@@ -229,3 +229,10 @@
 }
 @media(min-width:901px) and (max-width:1150px){.nt-reference .nt-profile-quote{font-size:10px}}
 @media(max-width:900px){.nt-reference .nt-footer-bottom{grid-column:1/-1;border-left:0;border-top:1px solid #ffffff45;padding:10px 0}.nt-reference .nt-profile-quote{position:relative;opacity:1;pointer-events:auto;bottom:auto;right:auto;align-self:flex-start;margin-top:8px}}
+
+/* The original hero photograph is reconstructed as a clean, full-width
+   background from the supplied reference, not a repeated blurred portrait. */
+@media(min-width:901px){
+.nt-reference .nt-hero{background:#faf5ed url('/assets/images/nowtrades-reference/hero-backdrop.webp') center center/100% 100% no-repeat}
+.nt-reference .nt-hero:before,.nt-reference .nt-hero-art{display:none}
+}
