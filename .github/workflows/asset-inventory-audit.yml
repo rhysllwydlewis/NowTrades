@@ -119,6 +119,63 @@ jobs:
           write('static-asset-dimensions.csv',['asset','width_or_viewbox','height_or_viewbox','bytes','sha256'],[(a,*dimensions(a),pathlib.Path(a).stat().st_size,hashlib.sha256(pathlib.Path(a).read_bytes()).hexdigest()) for a in assets])
 
           summary={'sources':len(relevant),'scanned':len(filesummary),'read_errors':len(read_errors),'static_assets':len(assets),'referenced_static_assets':sum(bool(v) for v in inv.values()),'unresolved_static_usage':sum(not v for v in inv.values()),'literal_media_occurrences':sum(map(len,refs.values())),'distinct_media_literals':len(refs),'external_occurrences':sum(map(len,external.values())),'distinct_external_media_literals':len(external),'inline_svg_occurrences':len(svg),'unique_svg_markup':len({x[2] for x in svg}),'data_uri_occurrences':len(data),'colour_occurrences':sum(map(len,colors.values())),'distinct_colour_literals':len(colors),'icon_selector_occurrences':sum(map(len,classes.values())),'distinct_icon_selectors':len(classes)}
+          # Conservative per-item proposal: preserve unresolved contexts for review.
+          # Exact markup hashes do not imply visual equivalence, and colour strings
+          # cannot be safely globally substituted even when they match old brand hues.
+          grouped_svg=collections.defaultdict(list)
+          for p,line,hint_hash,hint,bytecount in svg:
+              grouped_svg[hint_hash].append((p,line,hint,bytecount))
+          brand_colour=re.compile(r'#(?:0b8073|13b6a2|006d7f|8fe3da)\b|rgba?\(\s*11\s*,\s*128\s*,\s*115(?:\s*,|\s*\))',re.I)
+          svg_proposals=[]
+          for key,occ in sorted(grouped_svg.items()):
+              p,line,hint,n=occ[0]
+              source=pathlib.Path(p).read_text(encoding='utf-8')
+              snippets=[m.group() for m in re.finditer(r'<svg\b[\s\S]*?</svg\s*>',source,re.I) if hashlib.sha256(m.group().encode()).hexdigest()[:16]==key]
+              sample=snippets[0] if snippets else ''
+              evidence=' '.join(x[0]+' '+x[2] for x in occ).lower()
+              if re.search(r'eventflow|event-flow',sample,re.I) and re.search(r'logo|wordmark|brand',sample+' '+evidence,re.I):
+                  proposed='REPLACE CANDIDATE';reason='Brand name and identity context; verify the SVG is the brand artwork rather than a generic icon.'
+              elif re.search(r'seasonal-theme-art|seasonal-theme\.js',evidence):
+                  proposed='KEEP / REVIEW';reason='Seasonal illustration; preserve artistic and semantic colours, verify placement.'
+              elif brand_colour.search(sample):
+                  proposed='RECOLOUR CANDIDATE';reason='Contains exact legacy brand hue; inspect whether fill is brand, status, chart or illustration before mapping.'
+              elif 'currentcolor' in sample.lower():
+                  proposed='KEEP GEOMETRY / REVIEW';reason='Inherits colour from surrounding component; inspect icon subject and token binding.'
+              elif re.search(r'logo|wordmark|wedding|florist|catering|venue|champagne|cake',sample+' '+(' '.join(x[2] for x in occ)),re.I):
+                  proposed='REVIEW';reason='Potential event-specific or identity artwork; visual review needed.'
+              else:
+                  proposed='REVIEW';reason='No sufficiently reliable brand or semantic signal; inspect geometry and placement.'
+              svg_proposals.append((key,len(occ),proposed,reason,p,line,hint,n,'; '.join(f'{x[0]}:{x[1]}' for x in occ)))
+          write('svg-proposals.csv',['markup_hash','occurrences','proposal','reason','example_source','line','hint','markup_chars','all_source_lines'],svg_proposals)
+          colours_proposals=[]
+          semantic={'#dc2626','#ef4444','#f59e0b','#10b981','#16a34a','#22c55e','#f97316','#3b82f6','#d97706','#b91c1c','#92400e'}
+          neutrals={'#fff','#ffffff','#000','#000000','#566176','#6b7280','#667085','#9ca3af','#e5e7eb','#0b1220','#e7eaf0','#374151','#17202f','#f3f4f6'}
+          for value,occ in sorted(colors.items()):
+              if brand_colour.search(value):
+                  decision='RECOLOUR CANDIDATE';reason='Known legacy brand colour or matching RGB family; map by role, never global substitution.'
+              elif value in semantic:
+                  decision='KEEP SEMANTICS / REVIEW';reason='Common status or semantic hue; preserve meaning and inspect usage.'
+              elif value in neutrals:
+                  decision='KEEP / REVIEW CONTRAST';reason='Common neutral; verify against light/dark palette and contrast.'
+              else:
+                  decision='REVIEW';reason='Colour role not established by literal alone; inspect styles, illustrations, statuses and charts.'
+              colours_proposals.append((value,len(occ),decision,reason,'; '.join(f'{p}:{line}' for p,line in occ)))
+          write('colour-proposals.csv',['literal','occurrences','proposal','reason','source_lines'],colours_proposals)
+          token_proposals=[]
+          for name in sorted({r[0] for r in token_rows}):
+              defs=[r for r in token_rows if r[0]==name and r[1]=='definition']
+              refs_count=sum(r[0]==name and r[1]=='reference' for r in token_rows)
+              if re.search(r'(?:^|[-_])(error|danger|success|warning|warn|info|destructive|chart|series)(?:$|[-_])',name,re.I):
+                  decision='KEEP SEMANTICS / REVIEW'
+              elif re.search(r'(?:^|[-_])(brand|primary|accent)(?:$|[-_])',name,re.I):
+                  decision='RECOLOUR CANDIDATE'
+              elif re.search(r'(?:^|[-_])(spacing|space|radius|font|line-height|duration|ease|z-index)(?:$|[-_])',name,re.I):
+                  decision='KEEP / REVIEW'
+              else:
+                  decision='REVIEW'
+              token_proposals.append((name,len(defs),refs_count,decision,'; '.join(f'{r[2]} ({r[3]}:{r[4]})' for r in defs)))
+          write('token-proposals.csv',['token','definitions','references','proposal','definition_values_and_sources'],token_proposals)
+          print('PROPOSAL_SUMMARY '+json.dumps({'svg':dict(collections.Counter(x[2] for x in svg_proposals)),'colours':dict(collections.Counter(x[2] for x in colours_proposals)),'tokens':dict(collections.Counter(x[3] for x in token_proposals))}),flush=True)
           (out/'summary.json').write_text(json.dumps(summary,indent=2))
           print('AUDIT_SUMMARY '+json.dumps(summary),flush=True)
           print('TOP_COLOURS '+json.dumps([(k,len(v)) for k,v in sorted(colors.items(),key=lambda kv:-len(kv[1]))[:25]]),flush=True)
