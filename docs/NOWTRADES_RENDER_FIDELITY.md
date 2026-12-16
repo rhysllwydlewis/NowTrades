@@ -1,3 +1,0 @@
-# Render fidelity
-
-Demo branch only. All 17 source image crops were extracted from the user-provided reference renders and verified by Git blob SHA. The desktop close-up takes priority for six first-row categories; the full reference provides the four second-row images, journey panels, footer CTA and sample portraits. Additional categories remain accessible through Browse all trades. Demo claims and fictional ratings are labelled. All visible buttons are native controls/links, not screenshot hotspots. Public job posting is a fixed simulation, not a production backend. The reference image includes browser chrome and two differing layouts; these are not reproduced as browser chrome. Live render must be checked after deploy.

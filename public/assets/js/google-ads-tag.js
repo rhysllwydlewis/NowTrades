@@ -25,9 +25,7 @@
 'use strict';
 
 (function () {
-  // No inherited EventFlow advertising account: intentionally disabled until a separate tag is configured.
-  const GOOGLE_ADS_ID = '';
-  if (!GOOGLE_ADS_ID) return;
+  const GOOGLE_ADS_ID = 'AW-16705708195';
   const AD_CONSENT_KEYS = ['ad_storage', 'ad_user_data', 'ad_personalization'];
   let loaded = false;
   let granted = false;

@@ -9,7 +9,7 @@ test.describe('Current supplier discovery contracts @backend', () => {
     const response = await page.goto('/suppliers', { waitUntil: 'domcontentloaded' });
 
     expect(response?.status()).toBeLessThan(500);
-    await expect(page).toHaveTitle(/tradespeople|NowTrades/i);
+    await expect(page).toHaveTitle(/supplier|Event-Flow\.co\.uk/i);
     await expect(page.locator('main, #main-content').first()).toBeVisible();
 
     const searchControls = page.locator(
@@ -19,12 +19,12 @@ test.describe('Current supplier discovery contracts @backend', () => {
   });
 
   test('supplier query parameters remain on the directory URL', async ({ page }) => {
-    await page.goto('/suppliers?category=Plumbing&q=repair', { waitUntil: 'domcontentloaded' });
+    await page.goto('/suppliers?category=Venues&q=barn', { waitUntil: 'domcontentloaded' });
 
     const url = new URL(page.url());
     expect(url.pathname).toBe('/suppliers');
-    expect(url.searchParams.get('category')).toBe('Plumbing');
-    expect(url.searchParams.get('q')).toBe('repair');
+    expect(url.searchParams.get('category')).toBe('Venues');
+    expect(url.searchParams.get('q')).toBe('barn');
   });
 
   test('supplier search API returns a controlled JSON response', async ({ request }) => {

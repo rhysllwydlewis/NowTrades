@@ -11,17 +11,17 @@ import { test, expect } from '@playwright/test';
 
 test.describe('SEO Canonicals', () => {
   const publicPages = [
-    { path: '/', canonical: 'https://nowtrades.com/' },
-    { path: '/guides', canonical: 'https://nowtrades.com/guides' },
-    { path: '/suppliers', canonical: 'https://nowtrades.com/suppliers' },
-    { path: '/marketplace', canonical: 'https://nowtrades.com/marketplace' },
-    { path: '/pricing', canonical: 'https://nowtrades.com/pricing' },
-    { path: '/start', canonical: 'https://nowtrades.com/start' },
-    { path: '/for-suppliers', canonical: 'https://nowtrades.com/for-suppliers' },
-    { path: '/faq', canonical: 'https://nowtrades.com/faq' },
-    { path: '/contact', canonical: 'https://nowtrades.com/contact' },
-    { path: '/privacy', canonical: 'https://nowtrades.com/privacy' },
-    { path: '/terms', canonical: 'https://nowtrades.com/terms' },
+    { path: '/', canonical: 'https://event-flow.co.uk/' },
+    { path: '/guides', canonical: 'https://event-flow.co.uk/guides' },
+    { path: '/suppliers', canonical: 'https://event-flow.co.uk/suppliers' },
+    { path: '/marketplace', canonical: 'https://event-flow.co.uk/marketplace' },
+    { path: '/pricing', canonical: 'https://event-flow.co.uk/pricing' },
+    { path: '/start', canonical: 'https://event-flow.co.uk/start' },
+    { path: '/for-suppliers', canonical: 'https://event-flow.co.uk/for-suppliers' },
+    { path: '/faq', canonical: 'https://event-flow.co.uk/faq' },
+    { path: '/contact', canonical: 'https://event-flow.co.uk/contact' },
+    { path: '/privacy', canonical: 'https://event-flow.co.uk/privacy' },
+    { path: '/terms', canonical: 'https://event-flow.co.uk/terms' },
   ];
 
   const articlePages = [
@@ -35,7 +35,7 @@ test.describe('SEO Canonicals', () => {
     'birthday-party-planning-guide',
   ].map(slug => ({
     path: `/articles/${slug}`,
-    canonical: `https://nowtrades.com/articles/${slug}`,
+    canonical: `https://event-flow.co.uk/articles/${slug}`,
   }));
 
   const allPages = [...publicPages, ...articlePages];
