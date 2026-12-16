@@ -13,3 +13,5 @@ Homepage variants share the same responsive markup, current-origin links, EventF
 ## QA pass 2
 - Explicit quote controls are constrained to owned, approved and non-test trade listings; server verifies recipients and ignores client-supplied business names. Request fields are bounded; secure request preparation retries token acquisition. Search excludes legacy/non-trade and test listings. Inherited Google Ads tag is disabled. Demo seeding defaults off and is blocked in production. Confirm new NowTrades mailboxes and separate business/legal settings before launch.
 - This branch remains staging-only until the full inherited suite is adapted and browser/database acceptance checks pass. The 25-mile radius is a deliberate default and is visible to users.
+
+- Added error/retry and mobile navigation browser tests, native SVG category artwork, real-owner gating in directory cards and protection from legacy preview CSS injection.

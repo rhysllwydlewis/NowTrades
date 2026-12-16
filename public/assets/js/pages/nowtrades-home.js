@@ -31,7 +31,7 @@
     art.append(quote);return art;
   }
   async function load(){if(!featured)return;featured.replaceChildren(el('p','Loading tradespeople…'));try{
-    const res=await fetch('/api/v2/search/suppliers?limit=20&sortBy=rating',{credentials:'same-origin',signal:AbortSignal.timeout(12000)});
+    const res=await fetch('/api/v2/search/suppliers?limit=20&sortBy=rating',{credentials:'same-origin',...(typeof AbortSignal.timeout==='function'?{signal:AbortSignal.timeout(12000)}:{})});
     if(!res.ok)throw Error('Search failed');
     const body=await res.json();if(!Array.isArray(body?.data?.results))throw Error('Unexpected response');
     const cards=body.data.results.filter(s=>s?.id&&typeof s?.name==='string'&&s.name.trim()&&s.approved===true&&!s.isTest&&known.has(s.category)).map(card).filter(Boolean).slice(0,3);

@@ -17,11 +17,30 @@ test('full postcode uses distance search',async({page})=>{
  await expect(page).toHaveURL(/postcode=CF10\+1AA&maxDistance=25&sort=distance/);
 });
 test('featured card uses canonical profile and opens real quote modal',async({page})=>{
- await page.route('**/api/v2/search/suppliers?**',r=>r.fulfill({json:{success:true,data:{results:[{id:'trade-test',name:'Test Plumbing',category:'Plumbing',location:'Cardiff',publicProfilePath:'/supplier/test-plumbing--0123456789abcdef',reviewCount:0}],pagination:{total:1,page:1,totalPages:1}}}}));
+ await page.route('**/api/v2/search/suppliers?**',r=>r.fulfill({json:{success:true,data:{results:[{id:'trade-test',approved:true,ownerUserId:'user-trade-test',name:'Test Plumbing',category:'Plumbing',location:'Cardiff',publicProfilePath:'/supplier/test-plumbing--0123456789abcdef',reviewCount:0}],pagination:{total:1,page:1,totalPages:1}}}}));
  await page.goto('/');
  await expect(page.locator('#nt-featured a', {hasText:'View profile'})).toHaveAttribute('href','/supplier/test-plumbing--0123456789abcdef');
  await page.locator('#nt-featured').getByRole('button',{name:'Request a quote'}).click();
  await expect(page.locator('#quote-request-modal')).toHaveClass(/open/);
  await expect(page.locator('#quote-event-type')).toBeVisible();
  await expect(page.locator('#quote-suppliers-list')).toContainText('Test Plumbing');
+});
+test('error state recovers without fake listings',async({page})=>{
+ let fail=true;
+ await page.route('**/api/v2/search/suppliers?**',r=>fail?r.fulfill({status:503,body:'unavailable'}):r.fulfill({json:{success:true,data:{results:[]}}}));
+ await page.goto('/');
+ await expect(page.locator('#nt-featured')).toContainText('couldn’t load');
+ fail=false;
+ await page.getByRole('button',{name:'Try again'}).click();
+ await expect(page.locator('#nt-featured')).toContainText('No trade profiles');
+});
+test('mobile navigation and disclosure controls',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/');
+ await page.locator('#ef-mobile-toggle').click();
+ await expect(page.locator('#ef-mobile-menu')).toBeVisible();
+ await expect(page.locator('#ef-mobile-menu').getByText('Find Trades',{exact:true})).toHaveAttribute('href','/suppliers');
+ await page.keyboard.press('Escape');
+ await page.locator('a[href="#listing-standards"]').click();
+ await expect(page.locator('#listing-standards')).toHaveAttribute('open','');
 });

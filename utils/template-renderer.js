@@ -222,10 +222,11 @@ function injectGlobalAnalyticsScripts(content, requestPath) {
 }
 
 function buildHomepageV3Preview(content) {
-  return addBodyClass(content, 'home-v3-page');
+  return content.includes('class="nt-home"') ? content : addBodyClass(content, 'home-v3-page');
 }
 
 function buildHomepageV2Preview(content) {
+  if (content.includes('class="nt-home"')) return content;
   let result = addBodyClass(content, 'home-v2-white-fade-page');
   result = injectHeadSnippet(
     result,

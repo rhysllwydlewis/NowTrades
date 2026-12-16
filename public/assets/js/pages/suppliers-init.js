@@ -365,7 +365,7 @@ function createSupplierCard(supplier, position) {
 
       <!-- RIGHT: Action buttons -->
       <div class="sp-card-actions">
-        <button type="button" class="ef-cta sp-btn sp-btn--primary btn-request-trade-quote" data-supplier-id="${escapeHtml(supplier.id)}" data-supplier-name="${escapeHtml(supplier.name)}" data-supplier-category="${escapeHtml(supplier.category || '')}">Request a quote</button>
+        ${supplier.ownerUserId ? `<button type="button" class="ef-cta sp-btn sp-btn--primary btn-request-trade-quote" data-supplier-id="${escapeHtml(supplier.id)}" data-supplier-name="${escapeHtml(supplier.name)}" data-supplier-category="${escapeHtml(supplier.category || '')}">Request a quote</button>` : ''}
         <button class="ef-cta sp-btn ${shortlistActiveClass} btn-shortlist"
                 data-supplier-id="${escapeHtml(supplier.id)}"
                 data-supplier-name="${escapeHtml(supplier.name)}"
