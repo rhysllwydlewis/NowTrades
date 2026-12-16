@@ -1,0 +1,45 @@
+name: NowTrades targeted repair
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/nowtrades-targeted-repair.yml'
+      - 'jest.config.js'
+      - 'routes/quote-requests.js'
+
+permissions:
+  contents: read
+
+jobs:
+  failed-checks:
+    if: github.event.pull_request.number == 10 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HUSKY: '0'
+      NODE_ENV: test
+      JWT_SECRET: test-secret-for-jest-min-32-characters-long
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit
+      - name: Prepare exact formatting repair
+        run: |
+          npx prettier --write docs/NOWTRADES_HOMEPAGE_INTEGRATION.md e2e/nowtrades-homepage.spec.js models/Supplier.js public/assets/js/components/quote-request-modal.js public/assets/js/pages/nowtrades-home.js public/assets/js/pages/suppliers-init.js public/assets/js/utils/category-link.js routes/category-directory.js routes/quote-requests.js routes/search-v2.js seed.js services/searchService.js jest.config.js scripts/start-ci-mongo.cjs
+          echo 'FORMAT_PATCH_BEGIN'
+          git diff --no-color --unified=0
+          echo 'FORMAT_PATCH_END'
+      - name: Check formatting of corrected files
+        run: npx prettier --check docs/NOWTRADES_HOMEPAGE_INTEGRATION.md e2e/nowtrades-homepage.spec.js models/Supplier.js public/assets/js/components/quote-request-modal.js public/assets/js/pages/nowtrades-home.js public/assets/js/pages/suppliers-init.js public/assets/js/utils/category-link.js routes/category-directory.js routes/quote-requests.js routes/search-v2.js seed.js services/searchService.js jest.config.js scripts/start-ci-mongo.cjs
+      - name: Rerun failed ESLint check
+        run: npm run lint
+      - name: Rerun failed plan integration suites
+        if: always()
+        run: npx jest --runInBand --coverage=false tests/integration/plan-api.test.js tests/integration/ai-plan-route.test.js tests/unit/plan-pdf-brand.test.js
+      - name: Verify actual PDFKit runtime
+        if: always()
+        run: node -e "const PDF = require('pdfkit'); const doc = new PDF(); doc.on('data', () => {}); doc.text('NowTrades PDF runtime check'); doc.end();"

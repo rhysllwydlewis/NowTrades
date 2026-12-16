@@ -264,7 +264,7 @@ class QuoteRequestModal {
   /**
    * Submit quote request
    */
-  async fetchWithTimeout(url, options, timeout) {
+  static async fetchWithTimeout(url, options, timeout) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
     try {
@@ -279,7 +279,7 @@ class QuoteRequestModal {
   async prepareCsrfToken() {
     const existing = this.getCsrfToken();
     if (existing) return existing;
-    const { response, data } = await this.fetchWithTimeout(
+    const { response, data } = await QuoteRequestModal.fetchWithTimeout(
       '/api/v1/csrf-token',
       { credentials: 'same-origin', cache: 'no-store' },
       15000
@@ -334,7 +334,7 @@ class QuoteRequestModal {
 
   async sendQuote(requestData) {
     const token = await this.prepareCsrfToken();
-    const { response, data } = await this.fetchWithTimeout(
+    const { response, data } = await QuoteRequestModal.fetchWithTimeout(
       '/api/v1/quote-requests',
       {
         method: 'POST',
@@ -353,7 +353,7 @@ class QuoteRequestModal {
   handleSubmissionSuccess(result, requestData) {
     try {
       trackQuoteRequestSubmitted(this.suppliers.length, requestData.eventType);
-    } catch (_) {
+    } catch {
       // Analytics must not turn a successful submission into a retry.
     }
     const count = Number(result.data?.suppliersCount);

@@ -20,16 +20,15 @@ async function startServer() {
     },
     instanceOpts: [{ port: 27017 }],
   });
-  async function stop() {
-    await replica.stop();
-    process.exit(0);
-  }
-  process.once('SIGTERM', stop);
-  process.once('SIGINT', stop);
   console.log('MongoDB replica set ready');
-  // Keep the owner process alive so the memory-server cleanup watcher retains mongod.
-  await new Promise(() => {
-    setInterval(() => {}, 60000);
+  // The replica's child process retains a live event-loop handle. On runner
+  // shutdown, await real cleanup and allow Node to exit naturally.
+  await new Promise((resolve, reject) => {
+    function stop() {
+      replica.stop().then(resolve, reject);
+    }
+    process.once('SIGTERM', stop);
+    process.once('SIGINT', stop);
   });
 }
 
@@ -69,8 +68,9 @@ async function main() {
   if (process.env.CI !== 'true') {
     throw new Error('This script is intended for isolated CI runners only');
   }
-  const logPath = path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'nowtrades-ci-mongo.log');
-  const log = fs.openSync(logPath, 'w');
+  const logDir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'nowtrades-ci-mongo-'));
+  const logPath = path.join(logDir, 'mongo.log');
+  const log = fs.openSync(logPath, 'wx', 0o600);
   const child = spawn(process.execPath, [__filename, '--serve'], {
     detached: true,
     stdio: ['ignore', log, log],

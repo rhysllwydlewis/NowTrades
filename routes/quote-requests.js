@@ -64,9 +64,9 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
 
     if (typeof location !== 'string' || !location.trim() || location.length > 100 ||
         typeof notes !== 'string' || !notes.trim() || notes.length > 4000 ||
-        (budget != null && (typeof budget !== 'string' || budget.length > 100)) ||
-        (eventDate != null && typeof eventDate !== 'string') ||
-        (phone != null && (typeof phone !== 'string' || phone.length > 40))) {
+        (budget !== null && budget !== undefined && (typeof budget !== 'string' || budget.length > 100)) ||
+        (eventDate !== null && eventDate !== undefined && typeof eventDate !== 'string') ||
+        (phone !== null && phone !== undefined && (typeof phone !== 'string' || phone.length > 40))) {
       return res.status(400).json({ success: false, error: 'Enter a valid location and description of work.' });
     }
     // The server, not a browser-supplied name/category, determines who receives the enquiry.
