@@ -70,7 +70,7 @@
       'nt-avatar'
     );
     avatar.setAttribute('aria-label', `${avatar.textContent} – View ${s.name} profile`);
-    const photo = window.EFSupplierAvatar?.getSupplierPhotoUrl?.(s);
+    const photo = typeof s.photo === 'string' && /^\/assets\/images\/nowtrades-reference\/avatar[123]\.webp$/.test(s.photo) ? s.photo : window.EFSupplierAvatar?.getSupplierPhotoUrl?.(s);
     if (photo) {
       const img = el('img');
       img.alt = '';

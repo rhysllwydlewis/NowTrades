@@ -7,17 +7,18 @@ const path = require('node:path');
 const app = express();
 const root = path.join(__dirname, '..', 'public');
 const home = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const categories = ['Plumbing','Electrical','Roofing','Carpentry','Decorating','Building','Heating & Gas','Landscaping','Tiling','Handyman','Plastering','Windows & Doors','Other'];
+const categories = ['Plumbing','Electrical','Building','Carpentry','Decorating','Roofing','Heating & Gas','Landscaping','Tiling','Handyman','Plastering','Windows & Doors','Other'];
 const cities = ['Cardiff','Swansea','Bristol','London','Manchester','Birmingham'];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const trades = categories.map((category, i) => ({
   id: 'demo-trade-' + (i+1),
-  name: 'Demo ' + category + ' Services',
+  name: ['Riverside Plumbing (demo)','BrightSpark Electrical (demo)','Oakwood Builders (demo)'][i] || 'Demo ' + category + ' Services',
   category, location: cities[i%cities.length], approved: true,
+  ...(i<3?{logo:'/assets/images/nowtrades-reference/avatar'+(i+1)+'.webp',photo:'/assets/images/nowtrades-reference/avatar'+(i+1)+'.webp',averageRating:[4.9,4.8,4.9][i],reviewCount:[128,97,64][i]}:{}),
   ownerUserId: 'demo-owner-' + (i+1),
   publicProfilePath: '/supplier/demo-' + (i+1) + '--' + (i+1).toString(16).padStart(16,'0'),
   description_short: 'Fictional example business for testing the ' + category.toLowerCase() + ' customer journey.',
-  reviewCount: 0
+  ...(i>=3?{reviewCount:0}:{})
 }));
 const role = req => {
   const match = (req.headers.cookie || '').match(/(?:^|;\s*)nt_demo_role=(customer|supplier)(?:;|$)/);
@@ -79,7 +80,7 @@ app.get('/suppliers',(req,res)=>page(res,'Find trades','<h1>Find local tradespeo
 app.get('/supplier/:slug',(req,res)=>{
   const t=trades.find(t=>t.publicProfilePath===req.path);
   if(!t)return res.status(404).send('Demo business not found');
-  page(res,t.name,'<p class="nt-eyebrow">Fictional trade profile</p><h1>'+esc(t.name)+'</h1><p class="nt-lead">'+esc(t.location)+' · '+esc(t.category)+'</p>'+panel('About this business','<p>'+esc(t.description_short)+'</p><button id="demo-request-quote" class="nt-button">Request a test quote</button><script>document.getElementById("demo-request-quote").addEventListener("click",()=>window.dispatchEvent(new CustomEvent("openQuoteRequestModal",{detail:{items:[{id:'+JSON.stringify(t.id)+',name:'+JSON.stringify(t.name)+',category:'+JSON.stringify(t.category)+'}]}})));</script>')+'<section id="sp-section-reviews"><h2>Reviews</h2><p>No real reviews. This is a test profile.</p></section>');
+  page(res,t.name,'<p class="nt-eyebrow">Fictional trade profile</p><h1>'+esc(t.name)+'</h1><p class="nt-lead">'+esc(t.location)+' · '+esc(t.category)+'</p>'+panel('About this business','<p>'+esc(t.description_short)+'</p><button id="demo-request-quote" class="nt-button">Request a test quote</button><script>document.getElementById("demo-request-quote").addEventListener("click",()=>window.dispatchEvent(new CustomEvent("openQuoteRequestModal",{detail:{items:[{id:'+JSON.stringify(t.id)+',name:'+JSON.stringify(t.name)+',category:'+JSON.stringify(t.category)+'}]}})));</script>')+'<section id="sp-section-reviews"><h2>Reviews</h2><p>All ratings and reviews are fictional placeholders. This is a test profile.</p></section>');
 });
 app.get('/categories',(req,res)=>page(res,'Browse categories','<h1>Browse trades</h1><div class="nt-categories nt-demo-card-grid">'+categories.map(c=>'<a class="nt-category" href="/suppliers?category='+encodeURIComponent(c)+'"><span>'+esc(c)+'</span><span>Explore →</span></a>').join('')+'</div>'));
 app.get('/locations',(req,res)=>page(res,'Browse locations','<h1>Browse sample locations</h1><div class="nt-demo-links">'+cities.map(c=>button(c,'/suppliers?location='+encodeURIComponent(c))).join('')+'</div>'));
@@ -89,6 +90,9 @@ app.get(['/dashboard','/dashboard/customer','/dashboard/supplier','/settings','/
   if(!r)return res.redirect('/auth');
   page(res,'Test dashboard','<h1>'+esc(r==='supplier'?'Demo trade dashboard':'Demo customer dashboard')+'</h1><p class="nt-lead">Illustrative account workspace. Changes are not saved and no real messages are sent.</p>'+panel('Sample project','<p>Kitchen tap repair · Sample enquiry · Awaiting quote</p>'+button('Explore trades','/suppliers'))+panel('Account','<p>'+esc(user(req).name)+' · '+esc(user(req).email)+'</p><form method="post" action="/demo/logout"><button class="nt-button nt-outline">Sign out of demo</button></form>'));
 });
+app.get('/demo/job',(req,res)=>page(res,'Post a test job','<h1>Post a sample job</h1><p class="nt-lead">Try the job-posting journey using a fixed fictional example. No information will be stored or sent.</p>'+panel('Sample job','<p><strong>Trade:</strong> Plumbing</p><p><strong>Location:</strong> Cardiff</p><p><strong>Work:</strong> Repair a sample kitchen tap.</p><form action="/demo/job" method="post"><button class="nt-button">Submit sample job</button></form>')));
+app.post('/demo/job',(req,res)=>{req.resume();res.redirect(303,'/demo/job/success');});
+app.get('/demo/job/success',(req,res)=>page(res,'Sample job submitted','<h1>Demo job submitted</h1><p>No real job was created and no business was contacted.</p>'+button('Explore sample trades','/suppliers')));
 const content={
   '/for-suppliers':['Join as a trade','Explore the fixed sample trade account and review the marketplace journey.'],
   '/pricing':['Membership preview','Subscriptions and checkout are disabled in this demo.'],
