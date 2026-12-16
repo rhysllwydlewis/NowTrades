@@ -176,7 +176,7 @@ async function seed(options = {}) {
           name: 'Admin',
           email: demoAdminEmail,
           role: 'admin',
-          passwordHash: bcrypt.hashSync('Admin123!', 10),
+          passwordHash: bcrypt.hashSync(process.env.OWNER_PASSWORD, 10),
           createdAt: now,
           notify: true,
           marketingOptIn: false,

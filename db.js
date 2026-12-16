@@ -234,6 +234,9 @@ function getConnectionUri() {
  * @returns {Promise<Object>} Database instance
  */
 async function connect(maxRetries = 3, retryDelay = 2000) {
+  if (process.env.NOWTRADES_PRIVATE_DEMO === 'true') {
+    throw new Error('MongoDB-only feature unavailable in the database-free preview');
+  }
   if (db && connectionState === 'connected') {
     return db;
   }
