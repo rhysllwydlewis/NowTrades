@@ -1,6 +1,6 @@
 'use strict';
 
-// Private database-free preview of the real, restored EventFlow application.
+// Publicly accessible, isolated demonstration of the restored EventFlow application.
 // Do not use this launcher for production or actual customer data.
 const http = require('node:http');
 const crypto = require('node:crypto');
@@ -9,8 +9,6 @@ const { execFileSync } = require('node:child_process');
 if (!process.env.DATABASE_URL) throw Error('DATABASE_URL is required');
 // Exact top-level versions; separate from the original application lockfile.
 execFileSync('npm',['install','--prefix',path.join(__dirname,'neon-adapter'),'--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit',timeout:90000});
-const password = process.env.DEMO_GATE_PASSWORD;
-if (!password || password.length < 20) throw new Error('Private demo access password must be configured');
 if (process.env.MONGODB_URI || process.env.MONGODB_LOCAL_URI) throw new Error('Database connection is forbidden in this preview');
 process.env.NODE_ENV = 'development';
 process.env.NOWTRADES_PRIVATE_DEMO = 'true';
@@ -29,57 +27,8 @@ for (const key of Object.keys(process.env)) {
   if (/^(POSTMARK_|STRIPE_|OPENAI_|PEXELS_|SENTRY_|GOOGLE_|FACEBOOK_|APPLE_|REDIS_|AWS_)/.test(key)) delete process.env[key];
 }
 const port = Number(process.env.PORT || 3000);
-const expected = crypto.createHash('sha256').update('demo:' + password).digest();
-function authorized(req) {
-  const header = req.headers.authorization || '';
-  if (!header.startsWith('Basic ') || header.length > 1024) return false;
-  const candidate = crypto.createHash('sha256').update(Buffer.from(header.slice(6), 'base64')).digest();
-  return crypto.timingSafeEqual(expected, candidate);
-}
-// A normal browser form avoids failed or suppressed HTTP Basic Auth dialogs.
-const gateCookie = '__Host-nt_preview';
-const gateKey = crypto.createHmac('sha256', process.env.JWT_SECRET).update('preview-gate:'+password).digest();
-function gateSignature(payload) {
-  return crypto.createHmac('sha256', gateKey).update(payload).digest('base64url');
-}
-function equalText(a,b) {
-  const aa=Buffer.from(a),bb=Buffer.from(b);
-  return aa.length===bb.length && crypto.timingSafeEqual(aa,bb);
-}
-function gateSession(req) {
-  const cookie=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(gateCookie+'='));
-  if(!cookie)return false;
-  const [expires,nonce,signature,...extra]=cookie.slice(gateCookie.length+1).split('.');
-  if(extra.length||!/^\d{10,13}$/.test(expires||'')||!nonce||!signature)return false;
-  const now=Date.now();
-  if(Number(expires)<=now||Number(expires)>now+12*60*60*1000)return false;
-  return equalText(signature,gateSignature(expires+'.'+nonce));
-}
-function previewPage(res,status=200,incorrect=false) {
-  res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'});
-  res.end('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NowTrades | Private preview</title><style> *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f2f5f8;color:#182331;font:16px system-ui,sans-serif;padding:24px}main{width:min(100%,440px);padding:32px;background:white;border:1px solid #dce3e9;border-radius:18px;box-shadow:0 12px 40px #18233110}h1{margin:0 0 8px;font-size:28px}p{line-height:1.5;color:#526171}label{display:block;font-weight:600;margin-top:24px}input,button{font:inherit;width:100%;padding:13px;border-radius:9px;margin-top:8px}input{border:1px solid #99a7b5}button{background:#182331;color:white;border:0;font-weight:600;cursor:pointer}.error{color:#a12727}</style></head><body><main><h1>NowTrades</h1><p>Private preview. Enter the preview access password to continue.</p>'+ (incorrect?'<p class="error" role="alert">Incorrect password. Please try again.</p>':'')+'<form method="post" action="/__preview/access"><label for="password">Preview password</label><input id="password" name="password" type="password" required autocomplete="current-password" maxlength="512"><button type="submit">Open NowTrades</button></form></main></body></html>');
-}
-let failedAttempts=0,attemptWindow=0;
-async function openPreview(req,res) {
-  if(req.headers.origin && req.headers.origin!==process.env.BASE_URL){res.writeHead(403);return res.end();}
-  if(!String(req.headers['content-type']||'').startsWith('application/x-www-form-urlencoded')){res.writeHead(415);return res.end();}
-  const now=Date.now();
-  if(now-attemptWindow>=60000){attemptWindow=now;failedAttempts=0;}
-  if(failedAttempts>=30){res.writeHead(429,{'Retry-After':'60'});return res.end('Too many attempts. Try again in a minute.');}
-  let body='';
-  try {
-    for await(const chunk of req) {
-      body+=chunk;
-      if(Buffer.byteLength(body)>4096){res.writeHead(413);return res.end();}
-    }
-    const submitted=new URLSearchParams(body).get('password')||'';
-    const hash=crypto.createHash('sha256').update('demo:'+submitted).digest();
-    if(!crypto.timingSafeEqual(expected,hash)){failedAttempts++;return previewPage(res,401,true);}
-    const payload=(Date.now()+12*60*60*1000)+'.'+crypto.randomBytes(16).toString('base64url');
-    res.writeHead(303,{'Location':'/','Set-Cookie':gateCookie+'='+payload+'.'+gateSignature(payload)+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=43200'});
-    res.end();
-  } catch { if(!res.headersSent)res.writeHead(400);res.end(); }
-}
+// Rotate known seed-account passwords before serving the open demo.
+const testPasswords = Object.fromEntries(['admin','customer','supplier'].map(role=>[role,crypto.randomBytes(32).toString('hex')+'!aA1']));
 let app;
 let ready = false;
 const gateway = http.createServer((req, res) => {
@@ -88,25 +37,13 @@ const gateway = http.createServer((req, res) => {
   res.setHeader('Referrer-Policy','no-referrer');
   if (req.url === '/api/ready') {
     res.writeHead(ready ? 200 : 503, {'Content-Type':'application/json'});
-    return res.end(JSON.stringify({status:ready?'ok':'initializing',mode:'private-original-demo',database:'postgresql',externalDatabase:true}));
-  }
-  if (req.url.split('?')[0] === '/__preview/access' && req.method === 'POST') {
-    void openPreview(req,res);
-    return;
-  }
-  if (!authorized(req) && !gateSession(req)) {
-    if ((req.method === 'GET' || req.method === 'HEAD') && (req.url.split('?')[0] === '/' || String(req.headers.accept||'').includes('text/html'))) {
-      return previewPage(res);
-    }
-    res.writeHead(401, {'Content-Type':'text/plain'});
-    return res.end('Private demo. Open the homepage to enter the preview password.');
+    return res.end(JSON.stringify({status:ready?'ok':'initializing',mode:'public-isolated-demo',database:'postgresql',externalDatabase:true}));
   }
   if (!app) {
     res.writeHead(503, {'Content-Type':'text/plain'});
     return res.end('Original application initializing.');
   }
-  // Do not pass gateway credentials to application authentication handlers.
-  delete req.headers.authorization;
+  // Preserve the isolated fictional-data policy; the app's own auth still applies.
   req.privateDemoAuthorized = true;
   if (req.url.split('?')[0] === '/assets/js/config/canonical-base.js') {
     res.writeHead(200, {'Content-Type':'application/javascript'});
@@ -134,8 +71,7 @@ gateway.on('upgrade', (req,socket) => socket.destroy());
 gateway.listen(port,'0.0.0.0',()=>console.log('Private demo gateway listening'));
 async function extendedChecks(sessions){
   const base='http://127.0.0.1:'+port;
-  const authorization='Basic '+Buffer.from('demo:'+password).toString('base64');
-  const headers={authorization,origin:process.env.BASE_URL};
+  const headers={origin:process.env.BASE_URL};
   async function request(url,opts={}){
     const res=await fetch(base+url,{...opts,headers:{...headers,...opts.headers},redirect:'manual'});
     const type=res.headers.get('content-type')||'';
@@ -253,23 +189,21 @@ async function extendedChecks(sessions){
 }
 async function selfCheck() {
   const base = 'http://127.0.0.1:' + port;
-  const authorization = 'Basic ' + Buffer.from('demo:' + password).toString('base64');
-  const headers = {authorization,origin:process.env.BASE_URL};
-  const unauthed=await fetch(base+'/');if(!unauthed.ok||!(await unauthed.text()).includes('Preview password'))throw Error('Private gate page check failed');
-  const privateApi=await fetch(base+'/api/v1/auth/me');if(privateApi.status!==401)throw Error('Private API gate check failed');
-  const wrongGate=await fetch(base+'/__preview/access',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'password=invalid',redirect:'manual'});if(wrongGate.status!==401)throw Error('Invalid gate password accepted');
-  const formGate=await fetch(base+'/__preview/access',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({password}),redirect:'manual'});
-  const previewCookie=formGate.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
-  if(formGate.status!==303||!previewCookie.includes(gateCookie+'='))throw Error('Preview form login failed');
-  const browserHome=await fetch(base+'/?utm_source=chatgpt.com',{headers:{cookie:previewCookie,origin:process.env.BASE_URL}});
-  if(!browserHome.ok||!(await browserHome.text()).includes('Everything you need'))throw Error('Preview session homepage check failed');
+  const headers = {origin:process.env.BASE_URL};
+  const anon=await fetch(base+'/api/v1/auth/me');
+  if(!anon.ok||(await anon.json()).user!==null)throw Error('Anonymous session must not be authenticated');
+  const browserHome=await fetch(base+'/?utm_source=chatgpt.com');
+  if(!browserHome.ok||!(await browserHome.text()).includes('Everything you need'))throw Error('Anonymous homepage check failed');
+  const privateAdmin=await fetch(base+'/admin',{redirect:'manual'});
+  if(privateAdmin.ok)throw Error('Anonymous admin route unexpectedly accessible');
+  console.log('Verified password-free homepage and anonymous admin protection');
   const home = await fetch(base+'/',{headers});
   if (!home.ok || !(await home.text()).includes('Everything you need')) throw new Error('Original homepage check failed');
   const auth = await fetch(base+'/auth',{headers});
   if (!auth.ok || !(await auth.text()).includes('password')) throw new Error('Original auth page check failed');
   const sessions={};
-  for (const [role,loginPassword] of [['customer','Customer123!'],['supplier','Supplier123!']]) {
-    const login = await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({email:role+'@eventflow.local',password:loginPassword})});
+  for (const role of ['customer','supplier']) {
+    const login = await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({email:role+'@eventflow.local',password:testPasswords[role]})});
     const data = await login.json();
     if (!login.ok || data.user?.role !== role) throw new Error('Original '+role+' login failed: HTTP '+login.status);
     const cookie = login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
@@ -312,8 +246,16 @@ async function selfCheck() {
     const refreshed=await db.findOne('users',{id:admin.id},{throwOnError:true});
     if(!refreshed||!(await bcrypt.compare(ownerPassword,refreshed.passwordHash))) throw Error('Demo admin password could not be configured');
   }
-  // Existing seed fixtures stay explicitly marked as fictional. Only the gated
-  // preview's directory policy permits them to be viewed.
+  // Default seed credentials are public in the repository. Replace them before
+  // accepting public traffic; do not expose a shared privileged/demo login.
+  for (const [role,secret] of Object.entries(testPasswords)) {
+    const seeded=await db.findOne('users',{email:role+'@eventflow.local'});
+    if(!seeded)throw Error('Missing seeded '+role+' account');
+    await db.updateOne('users',seeded.id,{passwordHash:await bcrypt.hash(secret,10)},{throwOnError:true});
+    const updated=await db.findOne('users',{id:seeded.id},{throwOnError:true});
+    if(!updated||!(await bcrypt.compare(secret,updated.passwordHash)))throw Error('Could not protect seeded '+role+' account');
+  }
+  // Existing seed fixtures remain explicitly fictional.
   const supplierUser=await db.findOne('users',{email:'supplier@eventflow.local'});
   const supplierIds=['sup_xmkgxc6kd04f','sup_suj0sb6kd04f','sup_5n2run6kd04f'];
   for (const [i,id] of supplierIds.entries()) {
@@ -334,7 +276,7 @@ async function selfCheck() {
   const sessions=await selfCheck();
   await extendedChecks(sessions);
   ready = true;
-  console.log('Original application routes and test login verified; private demo ready');
+  console.log('Original application routes and test login verified; public isolated demo ready');
 })().catch(error=>{
   console.error('Private demo startup check failed:',error.message);
   gateway.close(()=>process.exit(1));
