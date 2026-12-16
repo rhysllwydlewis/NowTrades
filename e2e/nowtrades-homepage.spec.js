@@ -179,3 +179,29 @@ test('duplicate and test business records are excluded and ratings link to revie
  await expect(page.locator('.nt-rating')).toHaveAttribute('href',trade.publicProfilePath+'#sp-section-reviews');
  await expect(page.locator('#nt-featured')).not.toContainText('Hidden test listing');
 });
+
+test('quote submission works when AbortSignal.timeout is unavailable', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(AbortSignal, 'timeout', { value: undefined, configurable: true });
+  });
+  await openHome(page, [trade]);
+  await context.clearCookies({ name: 'csrf' });
+  await page.route('**/api/v1/csrf-token', route =>
+    route.fulfill({ json: { csrfToken: 'nowtrades-e2e-fallback-token' } })
+  );
+  let csrfHeader;
+  await page.route('**/api/v1/quote-requests', route => {
+    csrfHeader = route.request().headers()['x-csrf-token'];
+    return route.fulfill({ json: { success: true, data: { suppliersCount: 1 } } });
+  });
+  await page.locator('#nt-featured').getByRole('button', { name: 'Request a quote' }).click();
+  await page.locator('#quote-name').fill('Test Customer');
+  await page.locator('#quote-email').fill('customer@example.com');
+  await page.locator('#quote-event-type').selectOption('Repair');
+  await page.locator('#quote-location').fill('Cardiff');
+  await page.locator('#quote-budget').selectOption('Flexible');
+  await page.locator('#quote-notes').fill('Repair a leaking tap');
+  await page.locator('#quote-submit-btn').click();
+  await expect(page.locator('.quote-success')).toBeVisible();
+  expect(csrfHeader).toBe('nowtrades-e2e-fallback-token');
+});

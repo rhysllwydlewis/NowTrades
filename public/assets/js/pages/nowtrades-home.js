@@ -11,9 +11,9 @@
     if(category)params.set('category',category);
     const compact=location.replace(/\s/g,'').toUpperCase();
     if(/^(?:GIR0AA|[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2})$/.test(compact)){
-      params.set('postcode',compact.slice(0,-3)+' '+compact.slice(-3));params.set('maxDistance','25');params.set('sort','distance');
+      params.set('postcode',`${compact.slice(0, -3)} ${compact.slice(-3)}`);params.set('maxDistance','25');params.set('sort','distance');
     }else if(location)params.set('location',location);
-    return '/suppliers'+(params.size?'?'+params.toString():'');
+    return params.size ? `/suppliers?${params.toString()}` : '/suppliers';
   }
   function empty(message, retry) {
     const box=el('div','', 'nt-empty nt-panel'); const content=el('div','','nt-empty-copy');content.append(el('h3',retry?'Unable to load businesses':'Discover your next local trade'),el('p',message));box.append(content);
@@ -25,17 +25,17 @@
     const href=window.EventFlowSupplierLink?.supplierProfileHref(s);
     if(!href || href==='/suppliers') return null;
     const art=el('article','', 'nt-profile'); const top=el('div','','nt-profile-top');
-    const avatar=link(String(s.name).trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase(),href,'nt-avatar');avatar.setAttribute('aria-label',avatar.textContent+' – View '+s.name+' profile');
+    const avatar=link(String(s.name).trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase(),href,'nt-avatar');avatar.setAttribute('aria-label',`${avatar.textContent} – View ${s.name} profile`);
     const photo=window.EFSupplierAvatar?.getSupplierPhotoUrl?.(s);
-    if(photo){const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.addEventListener('load',()=>{avatar.textContent='';avatar.setAttribute('aria-label','View '+s.name+' profile');avatar.append(img);});img.src=photo;}
+    if(photo){const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.addEventListener('load',()=>{avatar.textContent='';avatar.setAttribute('aria-label',`View ${s.name} profile`);avatar.append(img);});img.src=photo;}
     const text=el('div');const h=el('h3');h.append(link(s.name,href));text.append(h);
     const rating=Number(s.averageRating||s.rating), count=Number(s.reviewCount);
-    if(Number.isFinite(rating)&&rating>0&&rating<=5&&Number.isInteger(count)&&count>0)text.append(link('★ '+rating.toFixed(1)+' ('+count+' reviews)',href+'#sp-section-reviews','nt-rating'));
+    if(Number.isFinite(rating)&&rating>0&&rating<=5&&Number.isInteger(count)&&count>0)text.append(link(`★ ${rating.toFixed(1)} (${count} reviews)`,`${href}#sp-section-reviews`,'nt-rating'));
     else text.append(el('small','No published reviews yet'));
-    if(s.location)text.append(link(String(s.location),'/suppliers?location='+encodeURIComponent(s.location)));
+    if(s.location)text.append(link(String(s.location),`/suppliers?location=${encodeURIComponent(s.location)}`));
     top.append(avatar,text);art.append(top);
-    if(s.description_short){const description=String(s.description_short).trim();art.append(el('p',description.length>180?description.slice(0,177).trimEnd()+'…':description,'nt-description'));}
-    if(s.category)art.append(link(s.category,'/suppliers?category='+encodeURIComponent(s.category),'nt-tag'));
+    if(s.description_short){const description=String(s.description_short).trim();art.append(el('p',description.length>180?`${description.slice(0, 177).trimEnd()}…`:description,'nt-description'));}
+    if(s.category)art.append(link(s.category,`/suppliers?category=${encodeURIComponent(s.category)}`,'nt-tag'));
     art.append(link('View profile',href,'nt-button nt-outline'));
     if(!s.ownerUserId){return art;}
     const quote=el('button','Request a quote','nt-button');quote.type='button';

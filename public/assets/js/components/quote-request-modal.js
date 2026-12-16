@@ -264,90 +264,124 @@ class QuoteRequestModal {
   /**
    * Submit quote request
    */
+  async fetchWithTimeout(url, options, timeout) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    try {
+      const response = await fetch(url, { ...options, signal: controller.signal });
+      const data = await response.json();
+      return { response, data };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async prepareCsrfToken() {
+    const existing = this.getCsrfToken();
+    if (existing) return existing;
+    const { response, data } = await this.fetchWithTimeout(
+      '/api/v1/csrf-token',
+      { credentials: 'same-origin', cache: 'no-store' },
+      15000
+    );
+    const token = this.getCsrfToken() || data.csrfToken || data.token;
+    if (!response.ok || !token) {
+      throw new Error('Unable to prepare a secure request. Please try again.');
+    }
+    return token;
+  }
+
+  buildRequestData(form) {
+    const formData = new FormData(form);
+    const requestData = {
+      name: formData.get('name').trim(),
+      email: formData.get('email'),
+      phone: formData.get('phone'),
+      eventType: formData.get('eventType'),
+      eventDate: formData.get('eventDate'),
+      location: formData.get('location').trim(),
+      budget: formData.get('budget'),
+      notes: formData.get('notes').trim(),
+      suppliers: this.suppliers.map(s => ({
+        supplierId: s.id,
+        supplierName: s.name,
+        category: s.category,
+      })),
+    };
+    if (!requestData.name || !requestData.location || !requestData.notes) {
+      throw new Error('Enter your name, property location and description of work.');
+    }
+    return requestData;
+  }
+
+  setSubmitting(submitting) {
+    this.submitting = submitting;
+    if (submitting) {
+      this.container.setAttribute('aria-busy', 'true');
+      this.container.querySelector('.quote-error')?.remove();
+    } else {
+      this.container.removeAttribute('aria-busy');
+    }
+    for (const selector of ['.quote-modal-close-btn', '#quote-cancel-btn', '#quote-submit-btn']) {
+      const button = this.container.querySelector(selector);
+      if (button) button.disabled = submitting;
+    }
+    const text = this.container.querySelector('#quote-submit-text');
+    const spinner = this.container.querySelector('#quote-submit-spinner');
+    if (text) text.style.display = submitting ? 'none' : 'inline';
+    if (spinner) spinner.style.display = submitting ? 'inline-block' : 'none';
+  }
+
+  async sendQuote(requestData) {
+    const token = await this.prepareCsrfToken();
+    const { response, data } = await this.fetchWithTimeout(
+      '/api/v1/quote-requests',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+        credentials: 'include',
+        body: JSON.stringify(requestData),
+      },
+      30000
+    );
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || 'Failed to submit request');
+    }
+    return data;
+  }
+
+  handleSubmissionSuccess(result, requestData) {
+    try {
+      trackQuoteRequestSubmitted(this.suppliers.length, requestData.eventType);
+    } catch (_) {
+      // Analytics must not turn a successful submission into a retry.
+    }
+    const count = Number(result.data?.suppliersCount);
+    this.showSuccess(Number.isInteger(count) && count > 0 ? count : this.suppliers.length);
+  }
+
+  handleSubmissionError(error) {
+    console.error('Quote request error:', error);
+    const timedOut = error.name === 'TimeoutError' || error.name === 'AbortError';
+    const message = timedOut
+      ? 'The connection timed out. Your request may have been received; check your enquiries before retrying.'
+      : error.message || 'Failed to submit quote request. Please try again.';
+    this.showError(message);
+  }
+
   async submitRequest() {
     if (this.submitting || !this.isOpen || !this.suppliers.length) return;
     const form = this.container.querySelector('#quote-request-form');
     if (!form || !form.reportValidity()) return;
-    const formData = new FormData(form);
-    this.submitting = true;
-    this.container.setAttribute('aria-busy', 'true');
-    this.container.querySelector('.quote-error')?.remove();
-    const closeBtn = this.container.querySelector('.quote-modal-close-btn');
-    const cancelBtn = this.container.querySelector('#quote-cancel-btn');
-    closeBtn.disabled = true;
-    cancelBtn.disabled = true;
-
-    const submitBtn = this.container.querySelector('#quote-submit-btn');
-    const submitText = this.container.querySelector('#quote-submit-text');
-    const submitSpinner = this.container.querySelector('#quote-submit-spinner');
-
-    // Disable submit button
-    submitBtn.disabled = true;
-    submitText.style.display = 'none';
-    submitSpinner.style.display = 'inline-block';
-
+    this.setSubmitting(true);
     try {
-      const requestData = {
-        name: formData.get('name').trim(),
-        email: formData.get('email'),
-        phone: formData.get('phone'),
-        eventType: formData.get('eventType'),
-        eventDate: formData.get('eventDate'),
-        location: formData.get('location').trim(),
-        budget: formData.get('budget'),
-        notes: formData.get('notes').trim(),
-        suppliers: this.suppliers.map(s => ({
-          supplierId: s.id,
-          supplierName: s.name,
-          category: s.category,
-        })),
-      };
-
-      if (!requestData.name || !requestData.location || !requestData.notes) throw new Error('Enter your name, property location and description of work.');
-      let token = this.getCsrfToken();
-      if (!token) {
-        const csrfResponse = await fetch('/api/v1/csrf-token', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000) });
-        if (!csrfResponse.ok) throw new Error('Unable to prepare a secure request. Please try again.');
-        const csrfData = await csrfResponse.json();
-        token = this.getCsrfToken() || csrfData.csrfToken || csrfData.token;
-      }
-      if (!token) throw new Error('Unable to prepare a secure request. Please try again.');
-      const response = await fetch('/api/v1/quote-requests', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token && { 'X-CSRF-Token': token }),
-        },
-        credentials: 'include',
-        body: JSON.stringify(requestData),
-        signal: AbortSignal.timeout(30000),
-      });
-
-      const result = await response.json();
-
-      if (response.ok && result.success) {
-        // Track success
-        try { trackQuoteRequestSubmitted(this.suppliers.length, requestData.eventType); } catch (_) { /* analytics must never turn successful submission into a retry */ }
-
-        // Show success message
-        const count=Number(result.data?.suppliersCount);
-        this.showSuccess(Number.isInteger(count)&&count>0?count:this.suppliers.length);
-      } else {
-        throw new Error(result.error || 'Failed to submit request');
-      }
+      const requestData = this.buildRequestData(form);
+      const result = await this.sendQuote(requestData);
+      this.handleSubmissionSuccess(result, requestData);
     } catch (error) {
-      console.error('Quote request error:', error);
-      this.showError(error.name==='TimeoutError'||error.name==='AbortError'?'The connection timed out. Your request may have been received; check your enquiries before retrying.':error.message || 'Failed to submit quote request. Please try again.');
-
-      // Re-enable submit button
-      submitBtn.disabled = false;
-      submitText.style.display = 'inline';
-      submitSpinner.style.display = 'none';
+      this.handleSubmissionError(error);
     } finally {
-      this.submitting = false;
-      this.container.removeAttribute('aria-busy');
-      closeBtn.disabled = false;
-      if (cancelBtn.isConnected) cancelBtn.disabled = false;
+      this.setSubmitting(false);
     }
   }
 
@@ -361,9 +395,9 @@ class QuoteRequestModal {
     const errorDiv = document.createElement('div');
     errorDiv.className = 'quote-error';
     modalBody.querySelector('.quote-error')?.remove();
-    errorDiv.setAttribute('role','alert');
-    const messageElement=document.createElement('p');
-    messageElement.textContent=String(message);
+    errorDiv.setAttribute('role', 'alert');
+    const messageElement = document.createElement('p');
+    messageElement.textContent = String(message);
     errorDiv.append(messageElement);
     errorDiv.style.cssText =
       'padding: 16px; margin-bottom: 16px; background: #ffebee; border: 1px solid #f44336; border-radius: 6px; color: #c62828; text-align: center;';
@@ -371,7 +405,7 @@ class QuoteRequestModal {
     // Insert at top of modal body
     modalBody.insertBefore(errorDiv, modalBody.firstChild);
 
-    errorDiv.tabIndex=-1;
+    errorDiv.tabIndex = -1;
     errorDiv.focus();
   }
 
