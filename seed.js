@@ -240,111 +240,139 @@ async function seed(options = {}) {
   const existingCategories = await dbUnified.read('categories');
   if (!Array.isArray(existingCategories) || existingCategories.length === 0) {
     const categories = [
-      {
-        id: 'cat_venues',
-        name: 'Venues',
-        slug: 'venues',
-        description:
-          'Find the perfect space for your event, from grand ballrooms to intimate gardens',
-        heroImage: '/assets/images/collage-venue.jpg',
-        icon: '⛪',
-        order: 1,
-        visible: true,
-      },
-      {
-        id: 'cat_catering',
-        name: 'Catering',
-        slug: 'catering',
-        description: 'Delicious food and drink options to suit every taste and budget',
-        heroImage: '/assets/images/collage-catering.jpg',
-        icon: '🍽️',
-        order: 2,
-        visible: true,
-      },
-      {
-        id: 'cat_entertainment',
-        name: 'Entertainment',
-        slug: 'entertainment',
-        description: 'Live music, DJs, performers and entertainment to make your event memorable',
-        heroImage: '/assets/images/collage-entertainment.jpg',
-        icon: '🎵',
-        order: 3,
-        visible: true,
-      },
-      {
-        id: 'cat_photography',
-        name: 'Photography',
-        slug: 'photography',
-        description: 'Professional photographers to capture every special moment',
-        heroImage: '/assets/images/collage-photography.jpg',
-        icon: '📸',
-        order: 4,
-        visible: true,
-      },
-      {
-        id: 'cat_videography',
-        name: 'Videography',
-        slug: 'videography',
-        description: 'Capture your special moments with professional video production',
-        heroImage: '',
-        icon: '🎥',
-        order: 5,
-        visible: true,
-      },
-      {
-        id: 'cat_decor',
-        name: 'Decorations',
-        slug: 'decorations',
-        description: 'Transform your venue with beautiful decorations and styling',
-        heroImage: '',
-        icon: '🎨',
-        order: 6,
-        visible: true,
-      },
-      // Additional categories (hidden by default, can be enabled via admin)
-      {
-        id: 'cat_floristry',
-        name: 'Floristry',
-        slug: 'floristry',
-        description: 'Stunning floral arrangements and bouquets for your event',
-        heroImage: '',
-        icon: '💐',
-        order: 7,
-        visible: false,
-      },
-      {
-        id: 'cat_music_djs',
-        name: 'Music & DJs',
-        slug: 'music-djs',
-        description: 'Professional DJs and music services to keep the party going',
-        heroImage: '',
-        icon: '🎧',
-        order: 8,
-        visible: false,
-      },
-      {
-        id: 'cat_lighting',
-        name: 'Lighting',
-        slug: 'lighting',
-        description: 'Create the perfect ambiance with professional lighting solutions',
-        heroImage: '',
-        icon: '💡',
-        order: 9,
-        visible: false,
-      },
-      {
-        id: 'cat_transport',
-        name: 'Transport',
-        slug: 'transport',
-        description: 'Luxury cars, coaches, and transportation services for your guests',
-        heroImage: '',
-        icon: '🚗',
-        order: 10,
-        visible: false,
-      },
-    ];
+  {
+    "id": "cat_plumbing",
+    "name": "Plumbing",
+    "slug": "plumbing",
+    "description": "Find local plumbing services.",
+    "heroImage": "",
+    "icon": "♒",
+    "order": 1,
+    "visible": true
+  },
+  {
+    "id": "cat_electrical",
+    "name": "Electrical",
+    "slug": "electrical",
+    "description": "Find local electrical services.",
+    "heroImage": "",
+    "icon": "ϟ",
+    "order": 2,
+    "visible": true
+  },
+  {
+    "id": "cat_roofing",
+    "name": "Roofing",
+    "slug": "roofing",
+    "description": "Find local roofing services.",
+    "heroImage": "",
+    "icon": "⌂",
+    "order": 3,
+    "visible": true
+  },
+  {
+    "id": "cat_carpentry",
+    "name": "Carpentry",
+    "slug": "carpentry",
+    "description": "Find local carpentry services.",
+    "heroImage": "",
+    "icon": "⚒",
+    "order": 4,
+    "visible": true
+  },
+  {
+    "id": "cat_decorating",
+    "name": "Decorating",
+    "slug": "decorating",
+    "description": "Find local decorating services.",
+    "heroImage": "",
+    "icon": "▧",
+    "order": 5,
+    "visible": true
+  },
+  {
+    "id": "cat_building",
+    "name": "Building",
+    "slug": "building",
+    "description": "Find local building services.",
+    "heroImage": "",
+    "icon": "▤",
+    "order": 6,
+    "visible": true
+  },
+  {
+    "id": "cat_heating_gas",
+    "name": "Heating & Gas",
+    "slug": "heating-gas",
+    "description": "Find local heating & gas services.",
+    "heroImage": "",
+    "icon": "♨",
+    "order": 7,
+    "visible": true
+  },
+  {
+    "id": "cat_landscaping",
+    "name": "Landscaping",
+    "slug": "landscaping",
+    "description": "Find local landscaping services.",
+    "heroImage": "",
+    "icon": "✿",
+    "order": 8,
+    "visible": true
+  },
+  {
+    "id": "cat_tiling",
+    "name": "Tiling",
+    "slug": "tiling",
+    "description": "Find local tiling services.",
+    "heroImage": "",
+    "icon": "▦",
+    "order": 9,
+    "visible": true
+  },
+  {
+    "id": "cat_handyman",
+    "name": "Handyman",
+    "slug": "handyman",
+    "description": "Find local handyman services.",
+    "heroImage": "",
+    "icon": "⚙",
+    "order": 10,
+    "visible": true
+  },
+  {
+    "id": "cat_plastering",
+    "name": "Plastering",
+    "slug": "plastering",
+    "description": "Find local plastering services.",
+    "heroImage": "",
+    "icon": "▰",
+    "order": 11,
+    "visible": true
+  },
+  {
+    "id": "cat_windows_doors",
+    "name": "Windows & Doors",
+    "slug": "windows-doors",
+    "description": "Find local windows & doors services.",
+    "heroImage": "",
+    "icon": "▥",
+    "order": 12,
+    "visible": true
+  },
+  {
+    "id": "cat_other",
+    "name": "Other",
+    "slug": "other",
+    "description": "Find local other services.",
+    "heroImage": "",
+    "icon": "＋",
+    "order": 13,
+    "visible": false
+  }
+];
     await dbUnified.write('categories', categories);
-    logger.info('Created categories for 2x3 grid (6 visible, 4 hidden)');
+    logger.info('Created NowTrades service categories');
   }
 
   // Suppliers

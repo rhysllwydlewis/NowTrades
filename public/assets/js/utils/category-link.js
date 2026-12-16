@@ -11,27 +11,59 @@
 })(typeof window !== 'undefined' ? window : globalThis, () => {
   const CATEGORY_DEFINITIONS = Object.freeze(
     [
-      ['Venues', 'venues'],
-      ['Catering', 'catering'],
-      ['Photography', 'photography'],
-      ['Videography', 'videography'],
-      ['Entertainment', 'entertainment'],
-      ['Music/DJ', 'music-dj'],
-      ['Florist', 'florist'],
-      ['Decor', 'decor'],
-      ['Transport', 'transport'],
-      ['Cake', 'cake'],
-      ['Stationery', 'stationery'],
-      ['Hair & Makeup', 'hair-makeup'],
-      ['Beauty', 'beauty'],
-      ['Bridalwear', 'bridalwear'],
-      ['Jewellery', 'jewellery'],
-      ['Celebrant', 'celebrant'],
-      ['Event Planner', 'event-planner'],
-      ['Wedding Fayre', 'wedding-fayre'],
-      ['Planning', 'planning'],
-      ['Other', 'other'],
-    ].map(([name, slug]) => Object.freeze({ name, slug }))
+  [
+    "Plumbing",
+    "plumbing"
+  ],
+  [
+    "Electrical",
+    "electrical"
+  ],
+  [
+    "Roofing",
+    "roofing"
+  ],
+  [
+    "Carpentry",
+    "carpentry"
+  ],
+  [
+    "Decorating",
+    "decorating"
+  ],
+  [
+    "Building",
+    "building"
+  ],
+  [
+    "Heating & Gas",
+    "heating-gas"
+  ],
+  [
+    "Landscaping",
+    "landscaping"
+  ],
+  [
+    "Tiling",
+    "tiling"
+  ],
+  [
+    "Handyman",
+    "handyman"
+  ],
+  [
+    "Plastering",
+    "plastering"
+  ],
+  [
+    "Windows & Doors",
+    "windows-doors"
+  ],
+  [
+    "Other",
+    "other"
+  ]
+].map(([name, slug]) => Object.freeze({ name, slug }))
   );
 
   // Display names used elsewhere (admin-managed category records, older
@@ -40,7 +72,7 @@
   // its filter. E.g. the seeded "Decorations" category record should link
   // to the "Decor" supplier category, not fall back to an unfiltered browse.
   const CATEGORY_ALIASES = Object.freeze({
-    decorations: 'Decor',
+    'heating-and-gas': 'Heating & Gas', 'windows-and-doors': 'Windows & Doors',
   });
 
   function normaliseCategoryToken(value) {

@@ -438,12 +438,27 @@ function createEmptyState(filters) {
     filters.maxDistance;
 
   const POPULAR_CATEGORIES = [
-    { label: 'Venues', value: 'Venues' },
-    { label: 'Photography', value: 'Photography' },
-    { label: 'Catering', value: 'Catering' },
-    { label: 'Music/DJ', value: 'Music/DJ' },
-    { label: 'Florist', value: 'Florist' },
-  ];
+  {
+    "label": "Plumbing",
+    "value": "Plumbing"
+  },
+  {
+    "label": "Electrical",
+    "value": "Electrical"
+  },
+  {
+    "label": "Roofing",
+    "value": "Roofing"
+  },
+  {
+    "label": "Carpentry",
+    "value": "Carpentry"
+  },
+  {
+    "label": "Decorating",
+    "value": "Decorating"
+  }
+];
 
   const categoryChips = POPULAR_CATEGORIES.map(
     cat => `
@@ -460,7 +475,7 @@ function createEmptyState(filters) {
       <p class="sp-empty-tips-label">Try:</p>
       <ul class="sp-empty-tips-list">
         <li>Removing the location filter to search further afield</li>
-        <li>Using a broader category (e.g. "Venues" instead of a specific style)</li>
+        <li>Using a broader category (e.g. "Plumbing" instead of a specific style)</li>
         <li>Searching by supplier name or service keyword</li>
       </ul>
     </div>`

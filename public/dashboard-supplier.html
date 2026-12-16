@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="ef-page" content="dash_supplier" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Supplier Dashboard — Event-Flow.co.uk</title>
+    <title>Supplier Dashboard — NowTrades</title>
     <meta name="robots" content="noindex,nofollow" />
     <meta name="csrf-token" content="" />
     <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2" />
@@ -40,11 +40,11 @@
       <div class="ef-container">
         <div class="ef-header-content">
           <!-- Brand Logo - Enhanced Animated -->
-          <a href="/" class="ef-brand" aria-label="Event-Flow.co.uk - Return to homepage">
+          <a href="/" class="ef-brand" aria-label="NowTrades - Return to homepage">
             <div class="ef-logo" aria-hidden="true">
               <div class="ef-logo-inner"></div>
             </div>
-            <span class="ef-brand-text">Event-Flow.co.uk</span>
+            <span class="ef-brand-text">NowTrades</span>
           </a>
 
           <!-- Desktop Navigation -->
@@ -118,14 +118,14 @@
         aria-label="Mobile navigation"
       >
         <nav class="ef-mobile-nav" aria-label="Primary navigation">
-          <a href="/start" class="ef-mobile-link">Plan an Event</a>
-          <a href="/suppliers" class="ef-mobile-link">Browse Suppliers</a>
+          <a href="/start" class="ef-mobile-link">Request Quotes</a>
+          <a href="/suppliers" class="ef-mobile-link">Find Trades</a>
           <a href="/public-calendar" class="ef-mobile-link">Events Calendar</a>
           <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
           <a href="/community" class="ef-mobile-link">Community</a>
           <a href="/guides" class="ef-mobile-link">Guides</a>
           <a href="/pricing" class="ef-mobile-link">Pricing</a>
-          <a href="/for-suppliers" class="ef-mobile-link">For Suppliers</a>
+          <a href="/for-suppliers" class="ef-mobile-link">For Tradespeople</a>
           <a href="/faq" class="ef-mobile-link">Help &amp; FAQ</a>
           <div class="ef-mobile-divider"></div>
           <a href="/auth" id="ef-mobile-auth" class="ef-mobile-link ef-mobile-primary">Log in</a>
@@ -494,26 +494,19 @@
                   <label class="sdh-label" for="sup-category">Category</label>
                   <select id="sup-category" name="category" class="sdh-input" required aria-describedby="sup-category-error">
                     <option value="">Choose a category…</option>
-                    <option>Venues</option>
-                    <option>Catering</option>
-                    <option>Photography</option>
-                    <option>Videography</option>
-                    <option>Entertainment</option>
-                    <option>Music/DJ</option>
-                    <option>Florist</option>
-                    <option>Decor</option>
-                    <option>Transport</option>
-                    <option>Cake</option>
-                    <option>Stationery</option>
-                    <option>Hair &amp; Makeup</option>
-                    <option>Beauty</option>
-                    <option>Bridalwear</option>
-                    <option>Jewellery</option>
-                    <option>Celebrant</option>
-                    <option>Event Planner</option>
-                    <option>Wedding Fayre</option>
-                    <option>Planning</option>
-                    <option>Other</option>
+                    <option value="Plumbing">Plumbing</option>
+<option value="Electrical">Electrical</option>
+<option value="Roofing">Roofing</option>
+<option value="Carpentry">Carpentry</option>
+<option value="Decorating">Decorating</option>
+<option value="Building">Building</option>
+<option value="Heating &amp; Gas">Heating &amp; Gas</option>
+<option value="Landscaping">Landscaping</option>
+<option value="Tiling">Tiling</option>
+<option value="Handyman">Handyman</option>
+<option value="Plastering">Plastering</option>
+<option value="Windows &amp; Doors">Windows &amp; Doors</option>
+<option value="Other">Other</option>
                   </select>
                   <p class="sdh-error" id="sup-category-error" role="alert"></p>
                 </div>
@@ -612,7 +605,7 @@
                   aria-describedby="sup-website-help sup-website-error"
                 />
                 <p class="sdh-help" id="sup-website-help">
-                  Enter your full website address. If no protocol is provided, https:// will be added when you save. You can use formats like https://event-flow.co.uk, www.event-flow.co.uk, or event-flow.co.uk.
+                  Enter your full website address. If no protocol is provided, https:// will be added when you save. You can use formats like https://nowtrades.com, www.event-flow.co.uk, or event-flow.co.uk.
                 </p>
                 <p class="sdh-error" id="sup-website-error" role="alert"></p>
               </div>
@@ -710,26 +703,19 @@
                   <label class="sdh-label" for="pkg-category">Primary category <span class="sdh-required" aria-hidden="true">*</span></label>
                   <select id="pkg-category" name="primaryCategoryKey" class="sdh-input" required>
                     <option value="">Choose a category…</option>
-                    <option value="Venues">Venues</option>
-                    <option value="Catering">Catering</option>
-                    <option value="Photography">Photography</option>
-                    <option value="Videography">Videography</option>
-                    <option value="Entertainment">Entertainment</option>
-                    <option value="Music/DJ">Music/DJ</option>
-                    <option value="Florist">Florist</option>
-                    <option value="Decor">Decor</option>
-                    <option value="Transport">Transport</option>
-                    <option value="Cake">Cake</option>
-                    <option value="Stationery">Stationery</option>
-                    <option value="Hair &amp; Makeup">Hair &amp; Makeup</option>
-                    <option value="Beauty">Beauty</option>
-                    <option value="Bridalwear">Bridalwear</option>
-                    <option value="Jewellery">Jewellery</option>
-                    <option value="Celebrant">Celebrant</option>
-                    <option value="Event Planner">Event Planner</option>
-                    <option value="Wedding Fayre">Wedding Fayre</option>
-                    <option value="Planning">Planning</option>
-                    <option value="Other">Other</option>
+                    <option value="Plumbing">Plumbing</option>
+<option value="Electrical">Electrical</option>
+<option value="Roofing">Roofing</option>
+<option value="Carpentry">Carpentry</option>
+<option value="Decorating">Decorating</option>
+<option value="Building">Building</option>
+<option value="Heating &amp; Gas">Heating &amp; Gas</option>
+<option value="Landscaping">Landscaping</option>
+<option value="Tiling">Tiling</option>
+<option value="Handyman">Handyman</option>
+<option value="Plastering">Plastering</option>
+<option value="Windows &amp; Doors">Windows &amp; Doors</option>
+<option value="Other">Other</option>
                   </select>
                 </div>
               </div>
@@ -961,7 +947,7 @@
             <button type="button" class="sdh-dialog__close" data-dialog-close aria-label="Close">&times;</button>
           </div>
           <div class="sdh-dialog__body">
-            <p class="sdh-note">Public events appear on the Event-Flow.co.uk public calendar. An administrator reviews every request. Your private calendar is not affected either way.</p>
+            <p class="sdh-note">Public events appear on the NowTrades public calendar. An administrator reviews every request. Your private calendar is not affected either way.</p>
             <div class="sdh-field">
               <label class="sdh-label" for="sdh-publisher-reason">What would you publish, and how often?</label>
               <textarea id="sdh-publisher-reason" class="sdh-input sdh-input--area" rows="4" maxlength="1000" required></textarea>
@@ -1147,7 +1133,7 @@
     <footer class="footer" role="contentinfo">
       <div class="container ef-footer-content">
         <div>
-          <strong>Event-Flow.co.uk</strong><br /><span class="small">Event planning made simple.</span>
+          <strong>NowTrades</strong><br /><span class="small">Event planning made simple.</span>
         </div>
         <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
         <div class="small">

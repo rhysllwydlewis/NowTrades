@@ -92,35 +92,27 @@ class QuoteRequestModal {
             </div>
 
             <div class="form-group">
-              <label for="quote-event-type">Event Type *</label>
+              <label for="quote-event-type">Job Type *</label>
               <select id="quote-event-type" name="eventType" required>
-                <option value="">Select event type</option>
-                <option value="Wedding">Wedding</option>
-                <option value="Corporate Event">Corporate Event</option>
-                <option value="Birthday Party">Birthday Party</option>
-                <option value="Anniversary">Anniversary</option>
-                <option value="Engagement">Engagement</option>
-                <option value="Conference">Conference</option>
-                <option value="Festival">Festival</option>
-                <option value="Other">Other</option>
+                <option value="">Select job type</option><option value="Repair">Repair</option><option value="Maintenance">Maintenance</option><option value="Installation">Installation</option><option value="Renovation">Renovation</option><option value="Emergency call-out">Emergency call-out</option><option value="Inspection">Inspection</option><option value="Other">Other</option>
               </select>
             </div>
 
             <div class="form-group">
-              <label for="quote-event-date">Event Date (optional)</label>
+              <label for="quote-event-date">Preferred Start Date (optional)</label>
               <input type="date" id="quote-event-date" name="eventDate" />
             </div>
 
             <div class="form-group">
-              <label for="quote-location">Event Location *</label>
-              <input type="text" id="quote-location" name="location" required placeholder="e.g., London, Manchester" />
+              <label for="quote-location">Property Location *</label>
+              <input type="text" id="quote-location" name="location" required placeholder="Town or postcode" />
             </div>
 
             <div class="form-group">
               <label for="quote-budget">Budget *</label>
               <select id="quote-budget" name="budget" required>
                 <option value="">Select budget range</option>
-                <option value="Under £1,000">Under £1,000</option>
+                <option value="Under £100">Under £100</option><option value="£100 - £500">£100 - £500</option><option value="£500 - £1,000">£500 - £1,000</option>
                 <option value="£1,000 - £2,000">£1,000 - £2,000</option>
                 <option value="£2,000 - £5,000">£2,000 - £5,000</option>
                 <option value="£5,000 - £10,000">£5,000 - £10,000</option>
@@ -130,8 +122,8 @@ class QuoteRequestModal {
             </div>
 
             <div class="form-group">
-              <label for="quote-notes">Additional Notes (optional)</label>
-              <textarea id="quote-notes" name="notes" rows="4" placeholder="Tell suppliers about your requirements..."></textarea>
+              <label for="quote-notes">Description of work</label>
+              <textarea id="quote-notes" name="notes" rows="4" required placeholder="Describe the work, access, urgency and any relevant details."></textarea>
             </div>
 
             <div class="quote-modal-actions">
@@ -247,12 +239,12 @@ class QuoteRequestModal {
     const listContainer = this.container.querySelector('#quote-suppliers-list');
 
     if (this.suppliers.length === 0) {
-      listContainer.innerHTML = '<p>No suppliers selected</p>';
+      listContainer.innerHTML = '<p>No tradespeople selected</p>';
       return;
     }
 
     listContainer.innerHTML = `
-      <p class="quote-suppliers-count">Requesting quotes from ${this.suppliers.length} supplier${this.suppliers.length > 1 ? 's' : ''}:</p>
+      <p class="quote-suppliers-count">Requesting quotes from ${this.suppliers.length} tradesperson${this.suppliers.length > 1 ? 's' : ''}:</p>
       <ul class="quote-suppliers">
         ${this.suppliers
           .map(
@@ -371,7 +363,7 @@ class QuoteRequestModal {
       <div class="quote-success">
         <div class="quote-success-icon">✓</div>
         <h3>Quote Requests Sent!</h3>
-        <p>Your quote request has been sent to ${supplierCount} supplier${supplierCount > 1 ? 's' : ''}.</p>
+        <p>Your quote request has been sent to ${supplierCount} tradesperson${supplierCount > 1 ? 's' : ''}.</p>
         <p>You'll receive responses via email within 24-48 hours.</p>
         <div class="quote-success-actions">
           <button class="ef-cta btn btn-secondary" id="quote-success-close">Close</button>
