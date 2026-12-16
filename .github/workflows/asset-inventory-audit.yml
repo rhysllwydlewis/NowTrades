@@ -20,9 +20,103 @@ jobs:
           import re, pathlib, subprocess, collections, json, hashlib, csv, urllib.parse, zipfile
           root=pathlib.Path('.')
           files=subprocess.check_output(['git','ls-files','-z']).decode().strip('\0').split('\0')
-          ext=re.compile(r'\.(html?|css|[cm]?js|jsx|tsx?|json|webmanifest|xml|svg|md|ejs|hbs|njk|mustache|vue|svelte)$',re.I)
+          ext=re.compile(r'\.(html?|css|[cm]?js|jsx|tsx?|json|webmanifest|xml|svg|md|ejs|hbs|njk|mustache|vue|svelte|scss|sass|less|mjs|cjs),re.I)
           media=re.compile(r'\.(svg|png|jpe?g|webp|avif|gif|ico|bmp|tiff?|woff2?|ttf|otf|eot|mp4|webm|mov|m4v|ogg|mp3|wav|lottie)$',re.I)
-          relevant=[p for p in files if ext.search(p) and (p.startswith(('public/','utils/','routes/','services/','config/','templates/','emails/','views/')) or p in ('server.js','seed.js'))]
+          relevant=[p for p in files if ext.search(p) and not p.startswith(('.github/','docs/','tests/','e2e/','.screenshots/','eslint-rules/')) and p not in ('package-lock.json','README.md','CHANGELOG.md','CLAUDE.md','CONTRIBUTING.md')]
+          assets=[p for p in files if p.startswith('public/') and media.search(p)]
+          inv={a:[] for a in assets}
+          basename=collections.defaultdict(list)
+          for a in assets: basename[pathlib.PurePosixPath(a).name].append(a)
+          refs=collections.defaultdict(list); colors=collections.defaultdict(list); svg=[]; data=[]; classes=collections.defaultdict(list); external=collections.defaultdict(list); filesummary=[]; read_errors=[]
+          urlpattern=re.compile(r'(?:https?://|/|(?:\.\.?/))?[A-Za-z0-9_@%+./~-]+\.(?:svg|png|jpe?g|webp|avif|gif|ico|woff2?|ttf|otf|eot|mp4|webm|mov|m4v|ogg|mp3|wav)(?:\?[^ \x22\x27<>);]+)?',re.I)
+          colorpattern=re.compile(r'(?<![\w-])#[0-9a-fA-F]{8}\b|(?<![\w-])#[0-9a-fA-F]{6}\b|(?<![\w-])#[0-9a-fA-F]{4}\b|(?<![\w-])#[0-9a-fA-F]{3}\b|(?:rgba?|hsla?|oklch|oklab|hwb|color)\([^)\r\n]{1,120}\)',re.I)
+          iconpattern=re.compile(r'\b(?:data-lucide|data-icon|icon-name)\s*=\s*[\x22\x27]([^\x22\x27]+)|\b((?:fa[srb]?|fa-solid|fa-regular|fa-brands|bi|lucide|material-icons|icon)-[a-z][\w-]*)\b',re.I)
+          for p in relevant:
+              try: s=pathlib.Path(p).read_text(encoding='utf-8')
+              except (UnicodeError,OSError) as e: read_errors.append((p,str(e))); continue
+              n=collections.Counter()
+              for m in urlpattern.finditer(s):
+                  value=m.group(); line=s.count('\n',0,m.start())+1; clean=value.split('?')[0]
+                  if value.startswith(('http://','https://')):
+                      external[clean].append((p,line));n['external']+=1;continue
+                  refs[clean].append((p,line));n['refs']+=1
+                  candidate=clean.lstrip('/')
+                  candidates=['public/'+candidate,candidate,str(pathlib.PurePosixPath(p).parent / clean)]
+                  found=[a for a in candidates if a in inv]
+                  if not found and len(basename[pathlib.PurePosixPath(clean).name])==1: found=basename[pathlib.PurePosixPath(clean).name]
+                  for a in set(found): inv[a].append((p,line))
+              for m in re.finditer(r'<svg\b[\s\S]*?</svg\s*>',s,re.I):
+                  line=s.count('\n',0,m.start())+1; raw=m.group()
+                  hint=re.search(r'(?:aria-label|class|id)\s*=\s*[\x22\x27]([^\x22\x27]+)',raw)
+                  svg.append((p,line,hashlib.sha256(raw.encode()).hexdigest()[:16],hint.group(1)[:160] if hint else '',len(raw)));n['svg']+=1
+              for m in re.finditer(r'data:(?:image|font|video|audio)/[A-Za-z0-9.+-]+[;,]',s,re.I):
+                  data.append((p,s.count('\n',0,m.start())+1,m.group()));n['data']+=1
+              if p.endswith(('.css','.svg','.html','.js','.mjs','.cjs','.xml','.webmanifest')):
+                  for m in colorpattern.finditer(s):
+                      v=m.group().lower()
+                      colors[v].append((p,s.count('\n',0,m.start())+1));n['colors']+=1
+                  for m in iconpattern.finditer(s):
+                      v=m.group(1) or m.group(2)
+                      classes[v].append((p,s.count('\n',0,m.start())+1));n['icons']+=1
+              filesummary.append((p,n['refs'],n['external'],n['svg'],n['data'],n['colors'],n['icons']))
+          out=pathlib.Path('asset-audit-output');out.mkdir()
+          def write(name,header,rows):
+              with (out/name).open('w',encoding='utf-8',newline='') as f:
+                  w=csv.writer(f);w.writerow(header);w.writerows(rows)
+          write('static-asset-usage.csv',['asset','reference_count','source_lines','decision'],[(a,len(v),'; '.join(f'{p}:{l}' for p,l in v),'UNASSIGNED') for a,v in inv.items()])
+          write('literal-media-references.csv',['reference','source','line'],[(v,p,l) for v,rows in refs.items() for p,l in rows])
+          write('remote-media.csv',['url','source','line'],[(v,p,l) for v,rows in external.items() for p,l in rows])
+          write('embedded-svg.csv',['source','line','markup_hash','label_or_class','markup_bytes'],svg)
+          write('embedded-data.csv',['source','line','mime'],data)
+          write('colour-literals.csv',['value','source','line'],[(v,p,l) for v,rows in colors.items() for p,l in rows])
+          write('icon-selectors.csv',['icon','source','line'],[(v,p,l) for v,rows in classes.items() for p,l in rows])
+          write('source-coverage.csv',['source','media_refs','external_refs','inline_svg','data_uri','colour_literals','icon_selectors'],filesummary)
+          write('read-errors.csv',['source','error'],read_errors)
+          import struct
+          def dimensions(p):
+              b=pathlib.Path(p).read_bytes()
+              if b.startswith(b'\x89PNG\r\n\x1a\n'): return struct.unpack('>II',b[16:24])
+              if b[:4]==b'RIFF' and b[8:12]==b'WEBP':
+                  if b[12:16]==b'VP8X':return (int.from_bytes(b[24:27],'little')+1,int.from_bytes(b[27:30],'little')+1)
+                  if b[12:16]==b'VP8L':
+                      n=int.from_bytes(b[21:25],'little');return ((n&16383)+1,((n>>14)&16383)+1)
+                  if b[12:16]==b'VP8 ':
+                      i=b.find(b'\x9d\x01\x2a',20)
+                      if i!=-1:return tuple(v&16383 for v in struct.unpack('<HH',b[i+3:i+7]))
+              if b[:2]==b'\xff\xd8':
+                  i=2
+                  while i+4<len(b):
+                      if b[i]!=255:i+=1;continue
+                      mark=b[i+1];i+=2
+                      if mark in (0xd8,0xd9,0x01):continue
+                      n=int.from_bytes(b[i:i+2],'big')
+                      if mark in (0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf):
+                          h,w=struct.unpack('>HH',b[i+3:i+7]);return w,h
+                      if n<2:break
+                      i+=n
+              if b[:4]==b'\0\0\1\0' and len(b)>=8:return b[6] or 256,b[7] or 256
+              if p.endswith('.svg'):
+                  m=re.search(rb'viewBox\s*=\s*["\x27]\s*[-\d.]+\s+[-\d.]+\s+([\d.]+)\s+([\d.]+)',b)
+                  if m:return m.group(1).decode(),m.group(2).decode()
+              return '', ''
+          write('static-asset-dimensions.csv',['asset','width_or_viewbox','height_or_viewbox','bytes','sha256'],[(a,*dimensions(a),pathlib.Path(a).stat().st_size,hashlib.sha256(pathlib.Path(a).read_bytes()).hexdigest()) for a in assets])
+
+          summary={'sources':len(relevant),'scanned':len(filesummary),'read_errors':len(read_errors),'static_assets':len(assets),'referenced_static_assets':sum(bool(v) for v in inv.values()),'unresolved_static_usage':sum(not v for v in inv.values()),'literal_media_occurrences':sum(map(len,refs.values())),'distinct_media_literals':len(refs),'external_occurrences':sum(map(len,external.values())),'distinct_external_media_literals':len(external),'inline_svg_occurrences':len(svg),'unique_svg_markup':len({x[2] for x in svg}),'data_uri_occurrences':len(data),'colour_occurrences':sum(map(len,colors.values())),'distinct_colour_literals':len(colors),'icon_selector_occurrences':sum(map(len,classes.values())),'distinct_icon_selectors':len(classes)}
+          (out/'summary.json').write_text(json.dumps(summary,indent=2))
+          print('AUDIT_SUMMARY '+json.dumps(summary),flush=True)
+          print('TOP_COLOURS '+json.dumps([(k,len(v)) for k,v in sorted(colors.items(),key=lambda kv:-len(kv[1]))[:25]]),flush=True)
+          print('UNRESOLVED_STATIC '+json.dumps([a for a,v in inv.items() if not v]),flush=True)
+          print('STATIC_REFERENCES '+json.dumps([[a,len(v)] for a,v in inv.items()]),flush=True)
+          PY
+      - name: Upload audit only
+        uses: actions/upload-artifact@v4
+        with:
+          name: nowtrades-asset-inventory
+          path: asset-audit-output/
+          retention-days: 30
+,re.I)
+          media=re.compile(r'\.(svg|png|jpe?g|webp|avif|gif|ico|bmp|tiff?|woff2?|ttf|otf|eot|mp4|webm|mov|m4v|ogg|mp3|wav|lottie)$',re.I)
+          relevant=[p for p in files if ext.search(p) and not p.startswith(('.github/','docs/','tests/','e2e/','.screenshots/','eslint-rules/')) and p not in ('package-lock.json','README.md','CHANGELOG.md','CLAUDE.md','CONTRIBUTING.md')]
           assets=[p for p in files if p.startswith('public/') and media.search(p)]
           inv={a:[] for a in assets}
           basename=collections.defaultdict(list)
