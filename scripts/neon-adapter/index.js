@@ -13,7 +13,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const url = new URL(process.env.DATABASE_URL);
 if (url.protocol !== 'postgresql:' && url.protocol !== 'postgres:') throw new Error('PostgreSQL URL required');
 url.searchParams.set('sslmode', 'verify-full');
-const pool = new Pool({connectionString:url.toString(),max:4,connectionTimeoutMillis:12000,idleTimeoutMillis:10000});
+const pool = new Pool({connectionString:url.toString(),max:4,enableChannelBinding:true,connectionTimeoutMillis:12000,idleTimeoutMillis:10000});
 pool.on('error',err=>console.warn('Preview PostgreSQL idle connection error:',err.code||err.name));
 const txContext = new AsyncLocalStorage();
 const encode = v => BSON.EJSON.stringify(v,{relaxed:true});
@@ -82,7 +82,7 @@ async function mutate(name,fn){
 }
 function compare(a,b,sort){for(const [k,d] of Object.entries(sort||{})){const x=nested(a,k),y=nested(b,k);if(same(x,y))continue;if(x==null)return -d;if(y==null)return d;return (x<y?-1:1)*d;}return 0;}
 function project(doc,spec){
- if(!spec||!Object.keys(spec).length)return doc;
+ if(!doc||!spec||!Object.keys(spec).length)return doc;
  // Query projection preserves ObjectId and Date values from the stored document.
  return new Query({}).find([doc],spec).first()||null;
 }

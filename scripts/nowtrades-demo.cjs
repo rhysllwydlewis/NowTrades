@@ -14,7 +14,7 @@ if (!password || password.length < 20) throw new Error('Private demo access pass
 if (process.env.MONGODB_URI || process.env.MONGODB_LOCAL_URI) throw new Error('Database connection is forbidden in this preview');
 process.env.NODE_ENV = 'development';
 process.env.NOWTRADES_PRIVATE_DEMO = 'true';
-process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex');
+process.env.JWT_SECRET = process.env.DEMO_JWT_SECRET || crypto.randomBytes(48).toString('hex');
 process.env.OWNER_EMAIL = 'private-owner@example.invalid';
 process.env.OWNER_PASSWORD = process.env.DEMO_OWNER_PASSWORD || crypto.randomBytes(32).toString('hex');
 process.env.ADMIN_DOMAINS = '';
@@ -53,6 +53,11 @@ const gateway = http.createServer((req, res) => {
   }
   // Do not pass gateway credentials to application authentication handlers.
   delete req.headers.authorization;
+  req.privateDemoAuthorized = true;
+  if (req.url.split('?')[0] === '/assets/js/config/canonical-base.js') {
+    res.writeHead(200, {'Content-Type':'application/javascript'});
+    return res.end('window.EF_CANONICAL_BASE = window.location.origin;');
+  }
   // Do not allow real external integrations or webhook calls through this preview.
   if (/^\/(?:internal\/|api\/(?:v[12]\/)?(?:webhooks\/|payments\/webhook|integrations\/))/.test(req.url)) {
     res.writeHead(403, {'Content-Type':'application/json'});
@@ -73,6 +78,80 @@ const gateway = http.createServer((req, res) => {
 });
 gateway.on('upgrade', (req,socket) => socket.destroy());
 gateway.listen(port,'0.0.0.0',()=>console.log('Private demo gateway listening'));
+async function extendedChecks(){
+  const base='http://127.0.0.1:'+port;
+  const authorization='Basic '+Buffer.from('demo:'+password).toString('base64');
+  const headers={authorization,origin:process.env.BASE_URL};
+  async function request(url,opts={}){
+    const res=await fetch(base+url,{...opts,headers:{...headers,...opts.headers},redirect:'manual'});
+    const type=res.headers.get('content-type')||'';
+    const body=type.includes('json')?await res.json():await res.text();
+    return {res,body,cookies:res.headers.getSetCookie().map(c=>c.split(';')[0])};
+  }
+  async function login(email,pw){
+    const x=await request('/api/v1/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password:pw})});
+    if(!x.res.ok||!x.body.user)throw Error('HTTP '+x.res.status+' login');
+    return x.cookies.join('; ');
+  }
+  async function csrf(cookie){
+    const x=await request('/api/v1/csrf-token',{headers:{cookie}});
+    if(!x.res.ok||!x.body.csrfToken)throw Error('CSRF endpoint '+x.res.status);
+    return {cookie:[cookie,...x.cookies].filter(Boolean).join('; '),'x-csrf-token':x.body.csrfToken,'content-type':'application/json'};
+  }
+  async function check(label,fn){
+    try{await fn();console.log('Extended check PASS: '+label);}
+    catch(e){console.error('Extended check FAIL: '+label+' — '+e.message);}
+  }
+  await check('original public page routes',async()=>{
+    for(const url of ['/suppliers','/marketplace','/public-calendar','/categories','/locations','/pricing','/faq','/auth']){
+      const x=await request(url);if(!x.res.ok)throw Error(url+' HTTP '+x.res.status);
+    }
+  });
+  await check('admin authentication and original admin route',async()=>{
+    const cookie=await login(process.env.OWNER_EMAIL,process.env.OWNER_PASSWORD);
+    const x=await request('/admin',{headers:{cookie}});
+    if(!x.res.ok)throw Error('HTTP '+x.res.status);
+  });
+  await check('supplier search API returns fictional suppliers',async()=>{
+    const x=await request('/api/v2/search/suppliers?limit=10');
+    if(!x.res.ok||!Array.isArray(x.body?.data?.results)||x.body.data.results.length<1)throw Error('HTTP '+x.res.status+' results '+(x.body?.data?.results?.length??'missing'));
+  });
+  await check('package search API',async()=>{
+    const x=await request('/api/v2/search/packages?limit=10');
+    if(!x.res.ok||!Array.isArray(x.body?.data?.results))throw Error('HTTP '+x.res.status);
+  });
+  await check('marketplace API',async()=>{
+    const x=await request('/api/v1/marketplace/listings');if(!x.res.ok)throw Error('HTTP '+x.res.status);
+  });
+  await check('original customer plan create/read/delete',async()=>{
+    const h=await csrf(await login('customer@eventflow.local','Customer123!'));
+    const x=await request('/api/v1/me/plans',{method:'POST',headers:h,body:JSON.stringify({name:'Private preview automated test',eventType:'Wedding',location:'Cardiff'})});
+    const id=x.body?.plan?.id||x.body?.id;
+    if(!x.res.ok||!id)throw Error('create HTTP '+x.res.status+' response keys '+Object.keys(x.body||{}).join(','));
+    try{const y=await request('/api/v1/me/plans/'+id,{headers:h});if(!y.res.ok)throw Error('read HTTP '+y.res.status);}
+    finally{const y=await request('/api/v1/me/plans/'+id,{method:'DELETE',headers:h});if(!y.res.ok)throw Error('delete HTTP '+y.res.status);}
+  });
+  await check('original calendar create/read/delete',async()=>{
+    const h=await csrf(await login('customer@eventflow.local','Customer123!'));
+    const x=await request('/api/v1/me/calendar-entries',{method:'POST',headers:h,body:JSON.stringify({title:'Private preview automated test',type:'meeting',date:'2027-01-10',time:'10:00'})});
+    const id=x.body?.entry?.id;
+    if(!x.res.ok||!id)throw Error('create HTTP '+x.res.status);
+    try{const y=await request('/api/v1/me/calendar-entries',{headers:h});if(!y.res.ok)throw Error('read HTTP '+y.res.status);}
+    finally{const y=await request('/api/v1/me/calendar-entries/'+id,{method:'DELETE',headers:h});if(!y.res.ok)throw Error('delete HTTP '+y.res.status);}
+  });
+  await check('original signup route creates a fictional customer account',async()=>{
+    const h=await csrf('');
+    const email='check-'+crypto.randomBytes(6).toString('hex')+'@example.invalid';
+    const pw='Demo-'+crypto.randomBytes(12).toString('hex')+'!';
+    try{
+      const x=await request('/api/v1/auth/register',{method:'POST',headers:h,body:JSON.stringify({firstName:'Demo',lastName:'Check',email,password:pw,role:'customer',location:'Cardiff',captchaToken:'private-demo'})});
+      if(x.res.status!==201||!x.body?.user?.id)throw Error('HTTP '+x.res.status+' '+String(x.body?.error||''));
+      await login(email,pw);
+    }finally{
+      const db=require('../db-unified');await db.deleteOne('users',{email});
+    }
+  });
+}
 async function selfCheck() {
   const base = 'http://127.0.0.1:' + port;
   const authorization = 'Basic ' + Buffer.from('demo:' + password).toString('base64');
@@ -104,8 +183,35 @@ async function selfCheck() {
   if (backend !== 'mongodb') throw new Error('Expected PostgreSQL document compatibility backend');
   console.log('PostgreSQL database connected');
   await require('../seed').seed({skipIfExists:false,seedUsers:true,seedSuppliers:true,seedPackages:true,autoMigrateFromLocal:false});
+  const ownerPassword=process.env.DEMO_OWNER_PASSWORD;
+  if(!ownerPassword || ownerPassword.length<20) throw Error('Demo owner password not configured');
+  const bcrypt=require('bcryptjs');
+  const admin=await db.findOne('users',{email:process.env.OWNER_EMAIL});
+  if(!admin) throw Error('Demo owner was not seeded');
+  if(!(await bcrypt.compare(ownerPassword,admin.passwordHash))) {
+    if(!(await db.updateOne('users',admin.id,{passwordHash:await bcrypt.hash(ownerPassword,10)}))) throw Error('Demo admin password could not be configured');
+  }
+  // Existing seed fixtures stay explicitly marked as fictional. Only the gated
+  // preview's directory policy permits them to be viewed.
+  const supplierUser=await db.findOne('users',{email:'supplier@eventflow.local'});
+  const supplierIds=['sup_xmkgxc6kd04f','sup_suj0sb6kd04f','sup_5n2run6kd04f'];
+  for (const [i,id] of supplierIds.entries()) {
+    const fixture=await db.findOne('suppliers',{id});
+    if(!fixture?.isTest)continue;
+    const fields={demoOnly:true,email:'supplier'+(i+1)+'@example.invalid',phone:''};
+    if(i===0&&supplierUser&&!fixture.ownerUserId){
+      const existing=await db.findOne('suppliers',{ownerUserId:supplierUser.id});
+      if(!existing)fields.ownerUserId=supplierUser.id;
+    }
+    await db.updateOne('suppliers',id,fields);
+  }
+  for(const id of ['pkg_pk1uq76kd04h','pkg_3e3fdh6kd04h','pkg_8b6fmw6kd04h']){
+    const fixture=await db.findOne('packages',{id});
+    if(fixture?.isTest)await db.updateOne('packages',id,{demoOnly:true});
+  }
   app = require('../server');
   await selfCheck();
+  await extendedChecks();
   ready = true;
   console.log('Original application routes and test login verified; private demo ready');
 })().catch(error=>{

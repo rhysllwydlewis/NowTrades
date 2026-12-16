@@ -55,12 +55,16 @@ function decision(reasons) {
   return { eligible: reasons.length === 0, reasons };
 }
 
+function privateDemoFixture(record) {
+  return process.env.NOWTRADES_PRIVATE_DEMO === 'true' && record?.demoOnly === true;
+}
+
 function supplierViewability(supplier, context = {}) {
   if (!supplier || typeof supplier !== 'object') {
     return decision([REASON_CODES.NOT_FOUND]);
   }
   const reasons = [];
-  if (lifecycle.isConfirmedTestFixture(supplier)) {
+  if (!privateDemoFixture(supplier) && lifecycle.isConfirmedTestFixture(supplier)) {
     reasons.push(REASON_CODES.TEST_FIXTURE);
   }
 
@@ -85,7 +89,7 @@ function supplierViewability(supplier, context = {}) {
 function supplierDirectoryEligibility(supplier, context = {}) {
   const base = supplierViewability(supplier, context);
   const reasons = [...base.reasons];
-  if (!reasons.includes(REASON_CODES.TEST_FIXTURE) && lifecycle.isKnownTestFixture(supplier)) {
+  if (!reasons.includes(REASON_CODES.TEST_FIXTURE) && !privateDemoFixture(supplier) && lifecycle.isKnownTestFixture(supplier)) {
     reasons.push(REASON_CODES.TEST_FIXTURE);
   }
   return decision(reasons);
@@ -131,7 +135,7 @@ function packageViewability(pkg, context = {}) {
     return decision([REASON_CODES.NOT_FOUND]);
   }
   const reasons = [];
-  if (lifecycle.isConfirmedTestFixture(pkg)) {
+  if (!privateDemoFixture(pkg) && lifecycle.isConfirmedTestFixture(pkg)) {
     reasons.push(REASON_CODES.TEST_FIXTURE);
   }
   const blocked = reasonForBlock(lifecycle.lifecycleBlockReason(pkg));
@@ -151,7 +155,7 @@ function packageViewability(pkg, context = {}) {
 function packageDirectoryEligibility(pkg, context = {}) {
   const base = packageViewability(pkg, context);
   const reasons = [...base.reasons];
-  if (!reasons.includes(REASON_CODES.TEST_FIXTURE) && lifecycle.isKnownTestFixture(pkg)) {
+  if (!reasons.includes(REASON_CODES.TEST_FIXTURE) && !privateDemoFixture(pkg) && lifecycle.isKnownTestFixture(pkg)) {
     reasons.push(REASON_CODES.TEST_FIXTURE);
   }
   return decision(reasons);
@@ -190,6 +194,7 @@ function canAppearInDirectory(record, context = {}) {
 }
 
 function canBeIndexed(record, context = {}) {
+  if (privateDemoFixture(record)) return decision([REASON_CODES.TEST_FIXTURE]);
   return isPackageContext(context)
     ? packageIndexEligibility(record, context)
     : supplierIndexEligibility(record, context);

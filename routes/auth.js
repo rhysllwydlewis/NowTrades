@@ -265,8 +265,10 @@ router.post(
       claimSupplierId,
     } = req.body || {};
 
+    // The gated, isolated preview permits only fictional account registration.
+    const privateDemo = process.env.NOWTRADES_PRIVATE_DEMO === 'true' && req.privateDemoAuthorized === true;
     // Verify ALTCHA token when the verifier is available
-    if (_verifyAltcha) {
+    if (_verifyAltcha && !privateDemo) {
       const captchaResult = await _verifyAltcha(captchaToken);
       if (!captchaResult.success) {
         return res
@@ -280,6 +282,10 @@ router.post(
     const userLastName = trimString(lastName, 40);
     const userFullName = `${userFirstName} ${userLastName}`.trim();
     const normalizedEmail = normalizeEmail(email);
+
+    if (privateDemo && !/@(?:example\.invalid|example\.com|nowtrades\.test|eventflow\.local)$/i.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'Private preview: use a fictional address such as customer1@example.invalid.' });
+    }
 
     // Required fields validation — firstName and lastName are always required
     if (!userFirstName || !userLastName) {
@@ -393,7 +399,8 @@ router.post(
       notify_account: true, // Transactional emails enabled by default
       notify_marketing: !!(req.body && req.body.marketingOptIn), // Marketing emails opt-in
       marketingOptIn: !!(req.body && req.body.marketingOptIn), // Deprecated, kept for backward compatibility
-      verified: isOwner, // Owner is pre-verified, others need verification
+      verified: isOwner || privateDemo, // Demo accounts are provisioned only inside the private preview
+      ...(privateDemo ? { demoOnly: true, demoVerification: true } : {}),
       isOwner: isOwner, // Special flag to protect owner account
       createdAt: new Date().toISOString(),
       ...(isOwner
@@ -413,7 +420,11 @@ router.post(
     // Send verification email via Postmark BEFORE saving user
     // This ensures we only create accounts when email can be sent
     // EXCEPT for owner email - skip verification email for owner
-    if (!isOwner) {
+    if (privateDemo) {
+      delete user.verificationToken;
+      delete user.verificationTokenExpiresAt;
+      logger.info('Fictional private demo account: real verification email suppressed');
+    } else if (!isOwner) {
       try {
         logger.info('Attempting to send verification email');
         const sendResult = await postmark.sendVerificationEmail(user, verificationToken);
