@@ -244,7 +244,7 @@ class QuoteRequestModal {
     }
 
     listContainer.innerHTML = `
-      <p class="quote-suppliers-count">Requesting quotes from ${this.suppliers.length} tradesperson${this.suppliers.length > 1 ? 's' : ''}:</p>
+      <p class="quote-suppliers-count">Requesting quotes from ${this.suppliers.length} ${this.suppliers.length === 1 ? 'tradesperson' : 'tradespeople'}:</p>
       <ul class="quote-suppliers">
         ${this.suppliers
           .map(
@@ -363,7 +363,7 @@ class QuoteRequestModal {
       <div class="quote-success">
         <div class="quote-success-icon">✓</div>
         <h3>Quote Requests Sent!</h3>
-        <p>Your quote request has been sent to ${supplierCount} tradesperson${supplierCount > 1 ? 's' : ''}.</p>
+        <p>Your quote request has been sent to ${supplierCount} ${supplierCount === 1 ? 'tradesperson' : 'tradespeople'}.</p>
         <p>You'll receive responses via email within 24-48 hours.</p>
         <div class="quote-success-actions">
           <button class="ef-cta btn btn-secondary" id="quote-success-close">Close</button>

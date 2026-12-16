@@ -37,7 +37,18 @@
     if(!cards.length){empty('No trade profiles are available yet. Be one of the first businesses to join.',false);return;}
     featured.replaceChildren(...cards);
   }catch(e){empty('We couldn’t load tradespeople just now.',true);}}
-  const form=document.getElementById('nt-search');if(form)form.addEventListener('submit',()=>{const input=form.elements.location;input.value=input.value.trim();if(!input.value)input.disabled=true;if(!form.elements.category.value)form.elements.category.disabled=true;});
+  const form=document.getElementById('nt-search');if(form)form.addEventListener('submit',e=>{
+    e.preventDefault();
+    const params=new URLSearchParams(), category=form.elements.category.value, location=form.elements.location.value.trim();
+    if(category)params.set('category',category);
+    if(/^(?:GIR\s*0AA|[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})$/i.test(location)){
+      params.set('postcode',location.toUpperCase());params.set('maxDistance','25');params.set('sort','distance');
+    }else if(location)params.set('location',location);
+    window.location.assign('/suppliers'+(params.size?'?'+params.toString():''));
+  });
+  for(const a of document.querySelectorAll('a[href="#listing-standards"],a[href="#reviews-info"]')){
+    a.addEventListener('click',()=>{const d=document.querySelector(a.getAttribute('href'));if(d)d.open=true;});
+  }
   function updateSignup(){const user=window.__authState?.getUser?.();document.querySelectorAll('.nt-signup').forEach(a=>{a.hidden=!!user;});}
   window.addEventListener('__auth-state-updated',updateSignup);window.__authState?.subscribe?.(updateSignup);updateSignup();load();
 })();

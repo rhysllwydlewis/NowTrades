@@ -365,6 +365,7 @@ function createSupplierCard(supplier, position) {
 
       <!-- RIGHT: Action buttons -->
       <div class="sp-card-actions">
+        <button type="button" class="ef-cta sp-btn sp-btn--primary btn-request-trade-quote" data-supplier-id="${escapeHtml(supplier.id)}" data-supplier-name="${escapeHtml(supplier.name)}" data-supplier-category="${escapeHtml(supplier.category || '')}">Request a quote</button>
         <button class="ef-cta sp-btn ${shortlistActiveClass} btn-shortlist"
                 data-supplier-id="${escapeHtml(supplier.id)}"
                 data-supplier-name="${escapeHtml(supplier.name)}"
@@ -1011,6 +1012,14 @@ function initSuppliersPage() {
 
   // Attach handlers to supplier cards
   function attachCardHandlers() {
+    resultsContainer.querySelectorAll(".btn-request-trade-quote").forEach(btn => {
+      if(btn.dataset.quoteBound)return;
+      btn.dataset.quoteBound="true";
+      btn.addEventListener("click",()=>{
+        if(!document.getElementById("quote-request-modal")) {showToast("Quote form unavailable. Please try again.");return;}
+        window.dispatchEvent(new CustomEvent("openQuoteRequestModal",{detail:{items:[{id:btn.dataset.supplierId,name:btn.dataset.supplierName,category:btn.dataset.supplierCategory}]}}));
+      });
+    });
     // Shortlist buttons
     resultsContainer.querySelectorAll('.btn-shortlist').forEach(btn => {
       btn.addEventListener('click', async e => {
