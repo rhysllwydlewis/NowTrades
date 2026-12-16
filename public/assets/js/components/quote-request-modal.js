@@ -79,17 +79,17 @@ class QuoteRequestModal {
 
             <div class="form-group">
               <label for="quote-name">Your Name *</label>
-              <input type="text" id="quote-name" name="name" autocomplete="name" maxlength="120" required />
+              <input type="text" id="quote-name" name="name" value="Demo Customer" readonly autocomplete="name" maxlength="120" required />
             </div>
 
             <div class="form-group">
               <label for="quote-email">Email *</label>
-              <input type="email" id="quote-email" name="email" autocomplete="email" maxlength="254" required />
+              <input type="email" id="quote-email" name="email" value="customer@example.invalid" readonly autocomplete="email" maxlength="254" required />
             </div>
 
             <div class="form-group">
               <label for="quote-phone">Phone (optional)</label>
-              <input type="tel" id="quote-phone" name="phone" autocomplete="tel" maxlength="40" />
+              <input type="tel" id="quote-phone" name="phone" readonly autocomplete="tel" maxlength="40" />
             </div>
 
             <div class="form-group">
@@ -106,7 +106,7 @@ class QuoteRequestModal {
 
             <div class="form-group">
               <label for="quote-location">Property Location *</label>
-              <input type="text" id="quote-location" name="location" maxlength="100" required placeholder="Town or postcode" />
+              <input type="text" id="quote-location" name="location" value="Cardiff" readonly maxlength="100" required placeholder="Town or postcode" />
             </div>
 
             <div class="form-group">
@@ -124,7 +124,7 @@ class QuoteRequestModal {
 
             <div class="form-group">
               <label for="quote-notes">Description of work</label>
-              <textarea id="quote-notes" name="notes" rows="4" maxlength="4000" required placeholder="Describe the work, access, urgency and any relevant details."></textarea>
+              <textarea id="quote-notes" name="notes" rows="4" maxlength="4000" required readonly>Demo request: please repair a sample kitchen tap.</textarea>
             </div>
 
             <div class="quote-modal-actions">
@@ -418,7 +418,7 @@ class QuoteRequestModal {
     modalBody.innerHTML = `
       <div class="quote-success">
         <div class="quote-success-icon">✓</div>
-        <h3>Quote Requests Sent!</h3>
+        <h3>Demo quote submitted</h3>
         <p>Your quote request has been sent to ${supplierCount} ${supplierCount === 1 ? 'tradesperson' : 'tradespeople'}.</p>
         <p>The tradespeople can respond to your enquiry. Response times vary by business.</p>
         <div class="quote-success-actions">
