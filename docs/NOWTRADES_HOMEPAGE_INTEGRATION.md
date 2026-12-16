@@ -27,3 +27,5 @@ Homepage variants share the same responsive markup, current-origin links, EventF
 - Removed the inherited unsupported claim of 24–48 hour quote response times.
 
 - Fixed the specific accessible-name mismatches reported by axe-core in the prior visual workflow: decorative brand mark no longer conflicts with a redundant link label; mobile navigation text and accessible labels now consistently describe trades, quotes and categories across the main destination pages. Prior visual workflow also flagged marketplace screenshot differences, which are outside the homepage redesign; those have not been accepted or suppressed.
+
+- First dedicated Chromium run: 9/10 tests passed. The responsive test exposed a late-appearing consent dialog and sticky header intercepting clicks. Corrected consent setup to wait for an explicit saved choice, scroll-position handling, and scroll padding; added a 320×568 small-phone check. The full 17-width matrix still needs a clean rerun on the amended commit.

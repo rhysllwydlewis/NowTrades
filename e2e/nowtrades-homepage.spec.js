@@ -3,8 +3,13 @@ import {test,expect} from '@playwright/test';
 const trade={id:'trade-test',approved:true,ownerUserId:'user-trade-test',name:'Test Plumbing',category:'Plumbing',location:'Cardiff',publicProfilePath:'/supplier/test-plumbing--0123456789abcdef',reviewCount:0};
 const result=(results=[])=>({success:true,data:{results,pagination:{total:results.length,page:1,totalPages:1}}});
 async function dismissConsent(page){
- const reject=page.locator('#cookie-consent-reject');
- if(await reject.isVisible()){await reject.click();await expect(reject).toBeHidden();}
+ await page.waitForFunction(()=>typeof window.CookieConsent?.hasConsent==='function');
+ if(!await page.evaluate(()=>window.CookieConsent.hasConsent())){
+   const reject=page.locator('#cookie-consent-reject');
+   await reject.waitFor({state:'visible'});await reject.click();
+   await page.waitForFunction(()=>window.CookieConsent.hasConsent());
+   await expect(page.locator('#cookie-consent-banner')).toHaveCount(0);
+ }
 }
 async function openHome(page,results=[]){
  await page.route('**/api/v2/search/suppliers?**',r=>r.fulfill({json:result(results)}));
@@ -99,10 +104,11 @@ test('cookie preferences open and close',async({page})=>{
 const widths=[320,360,375,390,414,480,640,768,820,900,1024,1100,1150,1280,1440,1920,2560];
 test('responsive layout and actionable homepage surfaces at 17 widths',async({page},testInfo)=>{
  test.setTimeout(120000);
+ await page.setViewportSize({width:320,height:568});
  await openHome(page,[trade]);
  for(const width of widths){
-   await page.setViewportSize({width,height:width<900?844:1000});
-   await page.evaluate(()=>window.scrollTo(0,0));
+   await page.setViewportSize({width,height:width===320?568:width<900?844:1000});
+   await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
    const layout=await page.evaluate(()=>({viewport:document.documentElement.clientWidth,document:document.documentElement.scrollWidth,body:document.body.scrollWidth,hero:document.querySelector('.nt-hero').getBoundingClientRect().width,search:document.querySelector('.nt-search').getBoundingClientRect().width}));
    expect(layout.document,'document horizontal overflow at '+width).toBeLessThanOrEqual(layout.viewport+2);
    expect(layout.body,'body horizontal overflow at '+width).toBeLessThanOrEqual(layout.viewport+2);
@@ -111,7 +117,9 @@ test('responsive layout and actionable homepage surfaces at 17 widths',async({pa
    await expect(page.locator('.nt-hero-art img')).toBeVisible();
    expect(await page.locator('.nt-hero-art img').evaluate(img=>img.complete&&img.naturalWidth>0)).toBeTruthy();
    for(const selector of ['#nt-search button','[data-trade-category="Plumbing"]','[data-trade-category="Windows & Doors"]','#nt-featured .nt-button','footer [data-cookie-prefs]']){
-      await page.locator(selector).first().click({trial:true,timeout:5000});
+      const target=page.locator(selector).first();
+      await target.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+      await target.click({trial:true,timeout:5000}).catch(error=>{throw new Error('Control '+selector+' not actionable at '+width+'px: '+error.message);});
    }
    if([320,390,768,1024,1440,1920].includes(width)){
      await page.evaluate(()=>window.scrollTo(0,0));

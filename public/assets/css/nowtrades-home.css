@@ -78,3 +78,9 @@
  .nt-home .nt-arrow{right:8px}
  .nt-home .nt-footer-grid{gap:16px 10px}
 }
+
+/* Keep keyboard focus and hash/scroll navigation clear of the sticky bars. */
+html:has(body.nt-home){scroll-padding-top:80px;scroll-padding-bottom:90px}
+.nt-home :is(a,button,input,select,textarea,summary){scroll-margin-block:10px}
+.nt-home .nt-skip{scroll-margin-top:0}
+@media(max-width:640px){.nt-home .cookie-consent-banner{max-height:calc(100dvh - 84px);overflow:auto;overscroll-behavior:contain}.nt-home .cookie-prefs-panel{max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}}
