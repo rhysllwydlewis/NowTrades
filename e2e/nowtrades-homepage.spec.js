@@ -140,3 +140,42 @@ test('header and footer links match the defined destinations',async({page})=>{
    if(url.pathname==='/'&&url.hash)await expect(page.locator(url.hash)).toHaveCount(1);
  }
 });
+
+test('popular searches preserve the entered location and normalise compact postcodes',async({page})=>{
+ await openHome(page);
+ await page.locator('#nt-location').fill('cf101aa');
+ const quick=page.locator('[data-quick-trade="Plumbing"]');
+ await expect(quick).toHaveAttribute('href','/suppliers?category=Plumbing&postcode=CF10+1AA&maxDistance=25&sort=distance');
+ await quick.click();
+ await expect(page).toHaveURL(/category=Plumbing&postcode=CF10\+1AA&maxDistance=25&sort=distance/);
+});
+test('quote pending prevents duplicate submits or closing, and errors are plain text',async({page,context})=>{
+ await openHome(page,[trade]);
+ await context.addCookies([{name:'csrf',value:'nowtrades-e2e-test',url:new URL(page.url()).origin}]);
+ let calls=0, release;
+ const gate=new Promise(resolve=>{release=resolve;});
+ await page.route('**/api/v1/quote-requests',async route=>{calls++;await gate;await route.fulfill({status:400,json:{success:false,error:'<b>Invalid request</b>'}});});
+ await page.locator('#nt-featured').getByRole('button',{name:'Request a quote'}).click();
+ await page.locator('#quote-name').fill('Test Customer');
+ await page.locator('#quote-email').fill('customer@example.com');
+ await page.locator('#quote-event-type').selectOption('Repair');
+ await page.locator('#quote-location').fill('Cardiff');
+ await page.locator('#quote-budget').selectOption('Flexible');
+ await page.locator('#quote-notes').fill('Repair a leaking tap');
+ await page.locator('#quote-submit-btn').click();
+ await expect(page.locator('#quote-request-modal')).toHaveAttribute('aria-busy','true');
+ await expect(page.locator('#quote-submit-btn')).toBeDisabled();
+ await page.keyboard.press('Escape');
+ await expect(page.locator('#quote-request-modal')).toHaveClass(/open/);
+ release();
+ await expect(page.locator('.quote-error')).toHaveText('<b>Invalid request</b>');
+ await expect(page.locator('.quote-error b')).toHaveCount(0);
+ await expect(page.locator('#quote-submit-btn')).toBeEnabled();
+ expect(calls).toBe(1);
+});
+test('duplicate and test business records are excluded and ratings link to reviews',async({page})=>{
+ await openHome(page,[{...trade,averageRating:4.8,reviewCount:3},{...trade},{...trade,id:'test-hidden',isTest:true,name:'Hidden test listing'}]);
+ await expect(page.locator('#nt-featured .nt-profile')).toHaveCount(1);
+ await expect(page.locator('.nt-rating')).toHaveAttribute('href',trade.publicProfilePath+'#sp-section-reviews');
+ await expect(page.locator('#nt-featured')).not.toContainText('Hidden test listing');
+});

@@ -11,6 +11,7 @@ class QuoteRequestModal {
     this.container = null;
     this.suppliers = [];
     this.showingSuccess = false;
+    this.submitting = false;
     this.previouslyFocused = null;
     this.init();
   }
@@ -41,7 +42,7 @@ class QuoteRequestModal {
 
     // Listen for custom event to open modal
     window.addEventListener('openQuoteRequestModal', e => {
-      this.open(e.detail.items || []);
+      this.open(e.detail?.items || []);
     });
   }
 
@@ -78,17 +79,17 @@ class QuoteRequestModal {
 
             <div class="form-group">
               <label for="quote-name">Your Name *</label>
-              <input type="text" id="quote-name" name="name" maxlength="120" required />
+              <input type="text" id="quote-name" name="name" autocomplete="name" maxlength="120" required />
             </div>
 
             <div class="form-group">
               <label for="quote-email">Email *</label>
-              <input type="email" id="quote-email" name="email" maxlength="254" required />
+              <input type="email" id="quote-email" name="email" autocomplete="email" maxlength="254" required />
             </div>
 
             <div class="form-group">
               <label for="quote-phone">Phone (optional)</label>
-              <input type="tel" id="quote-phone" name="phone" maxlength="40" />
+              <input type="tel" id="quote-phone" name="phone" autocomplete="tel" maxlength="40" />
             </div>
 
             <div class="form-group">
@@ -264,8 +265,17 @@ class QuoteRequestModal {
    * Submit quote request
    */
   async submitRequest() {
+    if (this.submitting || !this.isOpen || !this.suppliers.length) return;
     const form = this.container.querySelector('#quote-request-form');
+    if (!form || !form.reportValidity()) return;
     const formData = new FormData(form);
+    this.submitting = true;
+    this.container.setAttribute('aria-busy', 'true');
+    this.container.querySelector('.quote-error')?.remove();
+    const closeBtn = this.container.querySelector('.quote-modal-close-btn');
+    const cancelBtn = this.container.querySelector('#quote-cancel-btn');
+    closeBtn.disabled = true;
+    cancelBtn.disabled = true;
 
     const submitBtn = this.container.querySelector('#quote-submit-btn');
     const submitText = this.container.querySelector('#quote-submit-text');
@@ -278,14 +288,14 @@ class QuoteRequestModal {
 
     try {
       const requestData = {
-        name: formData.get('name'),
+        name: formData.get('name').trim(),
         email: formData.get('email'),
         phone: formData.get('phone'),
         eventType: formData.get('eventType'),
         eventDate: formData.get('eventDate'),
-        location: formData.get('location'),
+        location: formData.get('location').trim(),
         budget: formData.get('budget'),
-        notes: formData.get('notes'),
+        notes: formData.get('notes').trim(),
         suppliers: this.suppliers.map(s => ({
           supplierId: s.id,
           supplierName: s.name,
@@ -293,9 +303,10 @@ class QuoteRequestModal {
         })),
       };
 
+      if (!requestData.name || !requestData.location || !requestData.notes) throw new Error('Enter your name, property location and description of work.');
       let token = this.getCsrfToken();
       if (!token) {
-        const csrfResponse = await fetch('/api/v1/csrf-token', { credentials: 'same-origin', cache: 'no-store' });
+        const csrfResponse = await fetch('/api/v1/csrf-token', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000) });
         if (!csrfResponse.ok) throw new Error('Unable to prepare a secure request. Please try again.');
         const csrfData = await csrfResponse.json();
         token = this.getCsrfToken() || csrfData.csrfToken || csrfData.token;
@@ -309,6 +320,7 @@ class QuoteRequestModal {
         },
         credentials: 'include',
         body: JSON.stringify(requestData),
+        signal: AbortSignal.timeout(30000),
       });
 
       const result = await response.json();
@@ -318,18 +330,24 @@ class QuoteRequestModal {
         try { trackQuoteRequestSubmitted(this.suppliers.length, requestData.eventType); } catch (_) { /* analytics must never turn successful submission into a retry */ }
 
         // Show success message
-        this.showSuccess(result.data.suppliersCount);
+        const count=Number(result.data?.suppliersCount);
+        this.showSuccess(Number.isInteger(count)&&count>0?count:this.suppliers.length);
       } else {
         throw new Error(result.error || 'Failed to submit request');
       }
     } catch (error) {
       console.error('Quote request error:', error);
-      this.showError(error.message || 'Failed to submit quote request. Please try again.');
+      this.showError(error.name==='TimeoutError'||error.name==='AbortError'?'The connection timed out. Your request may have been received; check your enquiries before retrying.':error.message || 'Failed to submit quote request. Please try again.');
 
       // Re-enable submit button
       submitBtn.disabled = false;
       submitText.style.display = 'inline';
       submitSpinner.style.display = 'none';
+    } finally {
+      this.submitting = false;
+      this.container.removeAttribute('aria-busy');
+      closeBtn.disabled = false;
+      if (cancelBtn.isConnected) cancelBtn.disabled = false;
     }
   }
 
@@ -342,22 +360,19 @@ class QuoteRequestModal {
     // Create error message element
     const errorDiv = document.createElement('div');
     errorDiv.className = 'quote-error';
-    errorDiv.innerHTML = `
-      <div class="quote-error-icon">⚠️</div>
-      <p>${message}</p>
-    `;
+    modalBody.querySelector('.quote-error')?.remove();
+    errorDiv.setAttribute('role','alert');
+    const messageElement=document.createElement('p');
+    messageElement.textContent=String(message);
+    errorDiv.append(messageElement);
     errorDiv.style.cssText =
       'padding: 16px; margin-bottom: 16px; background: #ffebee; border: 1px solid #f44336; border-radius: 6px; color: #c62828; text-align: center;';
 
     // Insert at top of modal body
     modalBody.insertBefore(errorDiv, modalBody.firstChild);
 
-    // Remove after 5 seconds
-    setTimeout(() => {
-      if (errorDiv.parentNode) {
-        errorDiv.parentNode.removeChild(errorDiv);
-      }
-    }, 5000);
+    errorDiv.tabIndex=-1;
+    errorDiv.focus();
   }
 
   /**
@@ -391,6 +406,8 @@ class QuoteRequestModal {
    * Open modal
    */
   open(items = []) {
+    if(this.submitting || this.isOpen || !Array.isArray(items) || !items.some(item=>item?.id)) return;
+    this.container.querySelector('.quote-error')?.remove();
     // After a successful send the form was replaced by the success view;
     // restore it in place so a second request starts from a working form.
     if (this.showingSuccess) {
@@ -400,7 +417,7 @@ class QuoteRequestModal {
     }
 
     // Convert items to suppliers format
-    this.suppliers = items.map(item => ({
+    this.suppliers = [...new Map(items.filter(item=>item?.id).map(item=>[item.id,item])).values()].map(item => ({
       id: item.id,
       name: item.name,
       category: item.category,
@@ -411,6 +428,7 @@ class QuoteRequestModal {
     this.setOpenState(true);
     this.container.classList.add('open');
     this.renderSuppliers();
+    this.previousBodyOverflow=document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const closeBtn = this.container.querySelector('.quote-modal-close-btn');
     if (closeBtn) {
@@ -422,10 +440,11 @@ class QuoteRequestModal {
    * Close modal
    */
   close() {
+    if(this.submitting || !this.isOpen) return;
     this.isOpen = false;
     this.setOpenState(false);
     this.container.classList.remove('open');
-    document.body.style.overflow = '';
+    document.body.style.overflow = this.previousBodyOverflow || '';
 
     // Reset form
     const form = this.container.querySelector('#quote-request-form');
