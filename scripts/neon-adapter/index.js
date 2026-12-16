@@ -128,7 +128,7 @@ function compare(a,b,sort){for(const [k,d] of Object.entries(sort||{})){const x=
 function project(doc,spec){
  if(!doc||!spec||!Object.keys(spec).length)return doc;
  // Query projection preserves ObjectId and Date values from the stored document.
- return new Query({}).find([doc],spec).first()||null;
+ return new Query({}).find([doc],spec).all()[0]||null;
 }
 class Cursor{
  constructor(run,opts={}){this.run=run;this.s=opts.sort||null;this.n=opts.skip||0;this.l=opts.limit||0;this.p=opts.projection||null;this.pos=0;this.cached=null;}
