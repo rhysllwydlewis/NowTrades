@@ -15,9 +15,9 @@
     const href=window.EventFlowSupplierLink?.supplierProfileHref(s);
     if(!href || href==='/suppliers') return null;
     const art=el('article','', 'nt-profile'); const top=el('div','','nt-profile-top');
-    const avatar=link(String(s.name).trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase(),href,'nt-avatar');avatar.setAttribute('aria-label','View '+s.name+' profile');
+    const avatar=link(String(s.name).trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase(),href,'nt-avatar');avatar.setAttribute('aria-label',avatar.textContent+' – View '+s.name+' profile');
     const photo=window.EFSupplierAvatar?.getSupplierPhotoUrl?.(s);
-    if(photo){const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.addEventListener('load',()=>{avatar.textContent='';avatar.append(img);});img.src=photo;}
+    if(photo){const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.addEventListener('load',()=>{avatar.textContent='';avatar.setAttribute('aria-label','View '+s.name+' profile');avatar.append(img);});img.src=photo;}
     const text=el('div');const h=el('h3');h.append(link(s.name,href));text.append(h);
     const rating=Number(s.averageRating||s.rating), count=Number(s.reviewCount);
     if(Number.isFinite(rating)&&rating>0&&rating<=5&&Number.isInteger(count)&&count>0)text.append(link('★ '+rating.toFixed(1)+' ('+count+' reviews)',href,'nt-rating'));
