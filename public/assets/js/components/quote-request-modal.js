@@ -419,8 +419,8 @@ class QuoteRequestModal {
       <div class="quote-success">
         <div class="quote-success-icon">✓</div>
         <h3>Demo quote submitted</h3>
-        <p>Your quote request has been sent to ${supplierCount} ${supplierCount === 1 ? 'tradesperson' : 'tradespeople'}.</p>
-        <p>The tradespeople can respond to your enquiry. Response times vary by business.</p>
+        <p>Your simulated quote request completed for ${supplierCount} fictional ${supplierCount === 1 ? 'tradesperson' : 'tradespeople'}.</p>
+        <p>No data was saved and no message or email was sent.</p>
         <div class="quote-success-actions">
           <button class="ef-cta btn btn-secondary" id="quote-success-close">Close</button>
           <a href="/suppliers" class="btn btn-primary">Back to Search</a>
