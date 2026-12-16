@@ -2,16 +2,12 @@ module.exports = {
   // Test environment
   testEnvironment: 'node',
 
-  // Jest 29 runs in CommonJS; PDFKit 0.21's ESM dependencies need transformation.
-  transform: {
-    '^.+\\.[cm]?js$': [
-      'babel-jest',
-      { plugins: ['@babel/plugin-transform-modules-commonjs'] },
-    ],
+  // PDFKit 0.21 depends on ESM-only packages that Jest 29's CommonJS
+  // runtime cannot load (including import.meta.url). Delegate this dependency
+  // to the real Node 22 module loader, without mocking the PDF implementation.
+  moduleNameMapper: {
+    '^pdfkit$': '<rootDir>/tests/helpers/native-pdfkit.cjs',
   },
-  transformIgnorePatterns: [
-    '/node_modules/(?!(?:pdfkit|fontkit|brotli|dfa|fflate|restructure|unicode-properties|unicode-trie|png-js|linebreak|@noble/ciphers|@noble/hashes)/)',
-  ],
 
   // Parallel test execution
   maxWorkers: '50%',

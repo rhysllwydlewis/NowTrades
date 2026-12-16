@@ -68,7 +68,9 @@ async function main() {
   if (process.env.CI !== 'true') {
     throw new Error('This script is intended for isolated CI runners only');
   }
-  const logDir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'nowtrades-ci-mongo-'));
+  const logDir = fs.mkdtempSync(
+    path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'nowtrades-ci-mongo-')
+  );
   const logPath = path.join(logDir, 'mongo.log');
   const log = fs.openSync(logPath, 'wx', 0o600);
   const child = spawn(process.execPath, [__filename, '--serve'], {

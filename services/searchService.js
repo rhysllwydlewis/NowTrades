@@ -9,7 +9,8 @@ const dbUnified = require('../db-unified');
 const catalogCache = require('./catalogCache');
 const { cleanPrice, packagePriceAmount, packagePriceText } = require('../utils/packagePrice');
 const { canonicalCategoryValue } = require('../public/assets/js/utils/category-link.js');
-const isPublicTrade = s => s.approved === true && !s.isTest && Boolean(canonicalCategoryValue(s.category));
+const isPublicTrade = s =>
+  s.approved === true && !s.isTest && Boolean(canonicalCategoryValue(s.category));
 const {
   findOwnerUserForSupplier,
   hydrateSupplierProfilePhoto,
@@ -416,10 +417,7 @@ async function searchSuppliers(query) {
   // Build zero-results fallback before pagination (only on the first page)
   let fallback = null;
   if (total === 0 && normalizedQuery.page === 1) {
-    fallback = await buildZeroResultsFallback(
-      normalizedQuery,
-      suppliers.filter(isPublicTrade)
-    );
+    fallback = await buildZeroResultsFallback(normalizedQuery, suppliers.filter(isPublicTrade));
   }
 
   // Pagination

@@ -440,7 +440,8 @@ class QuoteRequestModal {
    * Open modal
    */
   open(items = []) {
-    if(this.submitting || this.isOpen || !Array.isArray(items) || !items.some(item=>item?.id)) return;
+    if (this.submitting || this.isOpen || !Array.isArray(items) || !items.some(item => item?.id))
+      return;
     this.container.querySelector('.quote-error')?.remove();
     // After a successful send the form was replaced by the success view;
     // restore it in place so a second request starts from a working form.
@@ -451,7 +452,9 @@ class QuoteRequestModal {
     }
 
     // Convert items to suppliers format
-    this.suppliers = [...new Map(items.filter(item=>item?.id).map(item=>[item.id,item])).values()].map(item => ({
+    this.suppliers = [
+      ...new Map(items.filter(item => item?.id).map(item => [item.id, item])).values(),
+    ].map(item => ({
       id: item.id,
       name: item.name,
       category: item.category,
@@ -462,7 +465,7 @@ class QuoteRequestModal {
     this.setOpenState(true);
     this.container.classList.add('open');
     this.renderSuppliers();
-    this.previousBodyOverflow=document.body.style.overflow;
+    this.previousBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const closeBtn = this.container.querySelector('.quote-modal-close-btn');
     if (closeBtn) {
@@ -474,7 +477,7 @@ class QuoteRequestModal {
    * Close modal
    */
   close() {
-    if(this.submitting || !this.isOpen) return;
+    if (this.submitting || !this.isOpen) return;
     this.isOpen = false;
     this.setOpenState(false);
     this.container.classList.remove('open');

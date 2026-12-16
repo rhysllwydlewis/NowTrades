@@ -55,19 +55,33 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       });
     }
 
-    if (!Array.isArray(suppliers) || suppliers.length === 0 || suppliers.length > MAX_SUPPLIERS_NOTIFIED) {
+    if (
+      !Array.isArray(suppliers) ||
+      suppliers.length === 0 ||
+      suppliers.length > MAX_SUPPLIERS_NOTIFIED
+    ) {
       return res.status(400).json({
         success: false,
         error: 'Choose between one and ten tradespeople',
       });
     }
 
-    if (typeof location !== 'string' || !location.trim() || location.length > 100 ||
-        typeof notes !== 'string' || !notes.trim() || notes.length > 4000 ||
-        (budget !== null && budget !== undefined && (typeof budget !== 'string' || budget.length > 100)) ||
-        (eventDate !== null && eventDate !== undefined && typeof eventDate !== 'string') ||
-        (phone !== null && phone !== undefined && (typeof phone !== 'string' || phone.length > 40))) {
-      return res.status(400).json({ success: false, error: 'Enter a valid location and description of work.' });
+    if (
+      typeof location !== 'string' ||
+      !location.trim() ||
+      location.length > 100 ||
+      typeof notes !== 'string' ||
+      !notes.trim() ||
+      notes.length > 4000 ||
+      (budget !== null &&
+        budget !== undefined &&
+        (typeof budget !== 'string' || budget.length > 100)) ||
+      (eventDate !== null && eventDate !== undefined && typeof eventDate !== 'string') ||
+      (phone !== null && phone !== undefined && (typeof phone !== 'string' || phone.length > 40))
+    ) {
+      return res
+        .status(400)
+        .json({ success: false, error: 'Enter a valid location and description of work.' });
     }
     // The server, not a browser-supplied name/category, determines who receives the enquiry.
     const targetIds = suppliers.map(s => s && (s.supplierId || s.id));
@@ -75,15 +89,36 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       return res.status(400).json({ success: false, error: 'Invalid trade selection' });
     }
     const distinctIds = [...new Set(targetIds)];
-    const targets = await Promise.all(distinctIds.map(id => dbUnified.findOne('suppliers', { id })));
-    if (targets.some(s => !s || s.approved !== true || s.isTest || !s.ownerUserId ||
-        !VALID_CATEGORIES.includes(s.category) || !(s.name || s.businessName))) {
-      return res.status(400).json({ success: false, error: 'One or more selected tradespeople cannot receive enquiries.' });
+    const targets = await Promise.all(
+      distinctIds.map(id => dbUnified.findOne('suppliers', { id }))
+    );
+    if (
+      targets.some(
+        s =>
+          !s ||
+          s.approved !== true ||
+          s.isTest ||
+          !s.ownerUserId ||
+          !VALID_CATEGORIES.includes(s.category) ||
+          !(s.name || s.businessName)
+      )
+    ) {
+      return res
+        .status(400)
+        .json({
+          success: false,
+          error: 'One or more selected tradespeople cannot receive enquiries.',
+        });
     }
     const ownerIds = [...new Set(targets.map(s => s.ownerUserId))];
     const owners = await Promise.all(ownerIds.map(id => dbUnified.findOne('users', { id })));
     if (owners.some(owner => !owner || owner.suspended === true || owner.banned === true)) {
-      return res.status(400).json({success:false,error:'One or more selected tradespeople cannot receive enquiries.'});
+      return res
+        .status(400)
+        .json({
+          success: false,
+          error: 'One or more selected tradespeople cannot receive enquiries.',
+        });
     }
     // Validate and sanitize phone if provided
     let sanitizedPhone = null;

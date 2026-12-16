@@ -27,19 +27,19 @@
  * publicCalendarPublisherOverride).
  */
 const VALID_CATEGORIES = [
-  "Plumbing",
-  "Electrical",
-  "Roofing",
-  "Carpentry",
-  "Decorating",
-  "Building",
-  "Heating & Gas",
-  "Landscaping",
-  "Tiling",
-  "Handyman",
-  "Plastering",
-  "Windows & Doors",
-  "Other"
+  'Plumbing',
+  'Electrical',
+  'Roofing',
+  'Carpentry',
+  'Decorating',
+  'Building',
+  'Heating & Gas',
+  'Landscaping',
+  'Tiling',
+  'Handyman',
+  'Plastering',
+  'Windows & Doors',
+  'Other',
 ];
 
 /**
