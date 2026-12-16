@@ -6,33 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  retry-public:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Prepare browser
-        run: |
-          mkdir -p /tmp/nt-retry
-          cd /tmp/nt-retry
-          npm init -y >/dev/null
-          npm install --no-audit --no-fund playwright
-          npx playwright install chromium
-      - name: Recheck interrupted public page states sequentially
-        run: |
-          cd /tmp/nt-retry
-          cat > retry.cjs <<'JS'
-          const {chromium}=require('playwright');const fs=require('fs');
-          (async()=>{const browser=await chromium.launch({args:['--no-sandbox']});const rows=[];
-          const tests=[['/dashboard',390],['/settings',390],['/messages',390],['/newsletter/confirmed',1440],['/newsletter/confirmed',390],['/newsletter/expired',1440],['/newsletter/expired',390],['/supplier',1440],['/supplier',390],['/articles/supplier-profile-optimisation-guide',390]];
-          for(const [route,width] of tests){const page=await browser.newPage({viewport:{width,height:width===390?844:900}});const row={route,width};const net=[];page.on('response',r=>{if(['image','font','media','stylesheet'].includes(r.request().resourceType()))net.push({url:r.url(),status:r.status()})});
-          try{const res=await page.goto('https://nowtrades-demo.onrender.com'+route,{waitUntil:'domcontentloaded',timeout:30000});row.status=res.status();await page.waitForTimeout(1800);row.finalUrl=page.url();row.dom=await page.evaluate(()=>({title:document.title,svg:document.querySelectorAll('svg').length,images:[...document.images].map(i=>({src:i.currentSrc||i.src,width:i.naturalWidth,height:i.naturalHeight})),overflow:document.documentElement.scrollWidth>innerWidth}));}catch(e){row.error=e.message;}row.network=net;rows.push(row);await page.close();await new Promise(r=>setTimeout(r,1200));}
-          await browser.close();fs.writeFileSync('public-retry.json',JSON.stringify(rows,null,2));console.log('RETRY_SUMMARY '+JSON.stringify(rows.map(({route,width,status,finalUrl,error})=>({route,width,status,finalUrl,error}))));})().catch(e=>{console.error(e);process.exit(1)});
-          JS
-          node retry.cjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: nowtrades-public-retry
-          path: /tmp/nt-retry/public-retry.json
   fixture-auth:
     runs-on: ubuntu-latest
     timeout-minutes: 9
@@ -69,6 +42,10 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          # Only the disposable CI checkout uses the existing E2E rate-limit skip.
+          p=Path('middleware/rateLimits.js')
+          s=p.read_text().replace("return process.env.NODE_ENV === 'test' && process.env.E2E_MODE === 'full';","return true; // isolated local asset audit only")
+          p.write_text(s)
           p=Path('scripts/neon-adapter/index.js')
           s=p.read_text().replace("url.searchParams.set('sslmode', 'verify-full')","url.searchParams.set('sslmode', 'disable')")
           p.write_text(s)
@@ -93,10 +70,10 @@ jobs:
           const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
           const base='http://localhost:3000';const root=process.env.GITHUB_WORKSPACE;
           const admin=fs.readdirSync(path.join(root,'public')).filter(x=>/^admin(?:-.*)?\.html$/.test(x)).map(x=>'/'+x.slice(0,-5));
-          const routes={admin,customer:['/dashboard/customer','/settings','/messages','/notifications','/plan','/budget','/guests','/timeline','/gallery','/wedding','/credits','/checkout','/support','/my-marketplace-listings','/compare'],supplier:['/dashboard/supplier','/settings','/messages','/notifications','/supplier/profile-customization','/supplier/subscription','/supplier/marketplace-new-listing','/support','/my-marketplace-listings']};
+          const routes={admin,public:['/newsletter/confirmed','/newsletter/expired','/supplier','/supplier?id=sup_xmkgxc6kd04f','/package?id=pkg_pk1uq76kd04h','/category/venues','/locations'],customer:['/dashboard/customer','/settings','/messages','/notifications','/plan','/budget','/guests','/timeline','/gallery','/wedding','/credits','/checkout','/support','/my-marketplace-listings','/compare'],supplier:['/dashboard/supplier','/settings','/messages','/notifications','/supplier/profile-customization','/supplier/subscription','/supplier/marketplace-new-listing','/support','/my-marketplace-listings']};
           (async()=>{const browser=await chromium.launch({args:['--no-sandbox']});const results=[];
           for(const role of Object.keys(routes)){const context=await browser.newContext();const email=role==='admin'?'private-owner@example.invalid':role+'@eventflow.local';const password=role==='admin'?process.env.AUDIT_OWNER_PASSWORD:'LocalAuditOnly-'+role+'-2026!aA1';
-          const login=await context.request.post(base+'/api/v1/auth/login',{headers:{origin:base},data:{email,password}});const me=await context.request.get(base+'/api/v1/auth/me');const session=await me.json();if(!login.ok()||!session.user){results.push({role,login:login.status(),me:me.status(),error:'session unavailable'});await context.close();continue;}
+          if(role!=='public'){const login=await context.request.post(base+'/api/v1/auth/login',{headers:{origin:base},data:{email,password}});const me=await context.request.get(base+'/api/v1/auth/me');const session=await me.json();if(!login.ok()||!session.user){results.push({role,login:login.status(),me:me.status(),error:'session unavailable'});await context.close();continue;}}
           const page=await context.newPage();
           for(const route of routes[role])for(const width of [1440,390]){const row={role,route,width};await page.setViewportSize({width,height:width===390?844:900});const net=[];const response=r=>{if(['image','font','media','stylesheet'].includes(r.request().resourceType()))net.push({url:r.url(),status:r.status()});};page.on('response',response);
           try{const res=await page.goto(base+route,{waitUntil:'domcontentloaded',timeout:10000});row.status=res.status();await page.waitForTimeout(350);row.finalUrl=page.url();row.dom=await page.evaluate(()=>({title:document.title,svg:document.querySelectorAll('svg').length,images:[...document.images].map(i=>({src:i.currentSrc||i.src,width:i.naturalWidth,height:i.naturalHeight})),assetUrls:[...new Set([...document.querySelectorAll('*')].flatMap(el=>{const s=getComputedStyle(el);return [s.backgroundImage,s.maskImage].flatMap(v=>[...v.matchAll(/url\(["']?([^"')]+)["']?\)/g)].map(m=>m[1]))}))],overflow:document.documentElement.scrollWidth>innerWidth}));if(['/admin','/dashboard/customer','/dashboard/supplier','/settings','/messages'].includes(route))await page.screenshot({path:'output/'+role+'-'+route.replaceAll('/','-')+'-'+width+'.png',fullPage:true,timeout:10000}).catch(()=>{});}catch(e){row.error=e.message;}finally{page.off('response',response);row.network=net;results.push(row);}}
