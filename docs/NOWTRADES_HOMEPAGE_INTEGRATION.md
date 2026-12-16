@@ -19,3 +19,9 @@ Homepage variants share the same responsive markup, current-origin links, EventF
 - Replaced the old wedding-specific trade onboarding and FAQ pages with real NowTrades journeys; updated directory and contact copy. The category directory now displays every registered category, even at launch with no listings. Existing per-category noindex rules remain in place. Pricing remains inherited and must not be enabled for transactions until independent Stripe setup and commercial review. The original EventFlow legal templates and all remaining destination pages still require launch review.
 
 - Postcode resolution now fails closed rather than showing misleading nationwide matches; the directory provides a specific recovery message. Featured trade cards use actual profile photography with initials fallback. Quote recipients with missing or blocked owner accounts are rejected. Deep links to trust disclosures now open their content.
+
+## Responsive and click-target completion pass
+- Added locally hosted photographic hero crop extracted from the approved render; source asset is 340×306 WebP, so a higher-resolution production asset remains desirable for large displays. Mobile now retains the photo.
+- Refined intrinsic sizing, tablet breakpoints, touch targets, footer spacing, quote dialog sizing and narrow-screen layout.
+- Added a dedicated browser QA workflow with 17 viewport widths (320–2560 CSS pixels), actionability checks, representative full-page screenshots, category mapping, cookie preferences, quote submission/reopening with mocked API, and same-origin href validation. This is browser/static acceptance coverage, not evidence of live database writes, payment or email delivery. The existing backend and security workflows remain required.
+- Removed the inherited unsupported claim of 24–48 hour quote response times.

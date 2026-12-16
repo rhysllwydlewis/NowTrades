@@ -1,0 +1,33 @@
+name: NowTrades responsive browser QA
+on:
+  pull_request:
+    paths:
+      - 'public/**'
+      - 'e2e/nowtrades-homepage.spec.js'
+      - '.github/workflows/nowtrades-responsive-browser.yml'
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/nowtrades-homepage.spec.js --project=chromium --retries=0 --workers=1
+        env:
+          E2E_MODE: static
+          CI: 'true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nowtrades-responsive-evidence
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 14
