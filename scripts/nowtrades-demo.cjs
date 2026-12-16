@@ -22,6 +22,9 @@ process.env.BASE_URL = 'https://nowtrades-demo.onrender.com';
 process.env.CANONICAL_BASE_URL = process.env.BASE_URL;
 process.env.EMAIL_ENABLED = 'false';
 process.env.WEBSOCKET_MODE = 'off';
+// This compatibility backend supports actual PostgreSQL transactions.
+process.env.MONGO_REPLICA_SET = 'true';
+process.env.ALTCHA_HMAC_KEY = crypto.createHmac('sha256',process.env.JWT_SECRET).update('private-preview-altcha').digest('hex');
 for (const key of Object.keys(process.env)) {
   if (/^(POSTMARK_|STRIPE_|OPENAI_|PEXELS_|SENTRY_|GOOGLE_|FACEBOOK_|APPLE_|REDIS_|AWS_)/.test(key)) delete process.env[key];
 }
@@ -78,7 +81,7 @@ const gateway = http.createServer((req, res) => {
 });
 gateway.on('upgrade', (req,socket) => socket.destroy());
 gateway.listen(port,'0.0.0.0',()=>console.log('Private demo gateway listening'));
-async function extendedChecks(){
+async function extendedChecks(sessions){
   const base='http://127.0.0.1:'+port;
   const authorization='Basic '+Buffer.from('demo:'+password).toString('base64');
   const headers={authorization,origin:process.env.BASE_URL};
@@ -124,7 +127,7 @@ async function extendedChecks(){
     const x=await request('/api/v1/marketplace/listings');if(!x.res.ok)throw Error('HTTP '+x.res.status);
   });
   await check('original customer plan create/read/delete',async()=>{
-    const h=await csrf(await login('customer@eventflow.local','Customer123!'));
+    const h=await csrf(sessions.customer);
     const x=await request('/api/v1/me/plans',{method:'POST',headers:h,body:JSON.stringify({name:'Private preview automated test',eventType:'Wedding',location:'Cardiff'})});
     const id=x.body?.plan?.id||x.body?.id;
     if(!x.res.ok||!id)throw Error('create HTTP '+x.res.status+' response keys '+Object.keys(x.body||{}).join(','));
@@ -132,12 +135,29 @@ async function extendedChecks(){
     finally{const y=await request('/api/v1/me/plans/'+id,{method:'DELETE',headers:h});if(!y.res.ok)throw Error('delete HTTP '+y.res.status);}
   });
   await check('original calendar create/read/delete',async()=>{
-    const h=await csrf(await login('customer@eventflow.local','Customer123!'));
+    const h=await csrf(sessions.customer);
     const x=await request('/api/v1/me/calendar-entries',{method:'POST',headers:h,body:JSON.stringify({title:'Private preview automated test',type:'meeting',date:'2027-01-10',time:'10:00'})});
     const id=x.body?.entry?.id;
     if(!x.res.ok||!id)throw Error('create HTTP '+x.res.status);
     try{const y=await request('/api/v1/me/calendar-entries',{headers:h});if(!y.res.ok)throw Error('read HTTP '+y.res.status);}
     finally{const y=await request('/api/v1/me/calendar-entries/'+id,{method:'DELETE',headers:h});if(!y.res.ok)throw Error('delete HTTP '+y.res.status);}
+  });
+  await check('marketplace listing create/read/update/delete',async()=>{
+    const h=await csrf(sessions.customer);
+    const x=await request('/api/v1/marketplace/listings',{method:'POST',headers:h,body:JSON.stringify({title:'Private preview automated listing',description:'Fictional listing for a temporary verification check.',price:12,category:'decor',condition:'good',images:[]})});
+    const id=x.body?.listing?.id;
+    if(!x.res.ok||!id)throw Error('create HTTP '+x.res.status);
+    try{
+      const y=await request('/api/v1/marketplace/listings/'+id,{headers:h});
+      if(!y.res.ok)throw Error('read HTTP '+y.res.status);
+      const z=await request('/api/v1/marketplace/listings/'+id,{method:'PUT',headers:h,body:JSON.stringify({price:15})});
+      if(!z.res.ok)throw Error('update HTTP '+z.res.status);
+      const persisted=await require('../db-unified').findOne('marketplace_listings',{id});
+      if(persisted?.price!==15)throw Error('listing price update not persisted');
+    }finally{
+      const y=await request('/api/v1/marketplace/listings/'+id,{method:'DELETE',headers:h});
+      if(!y.res.ok)throw Error('delete HTTP '+y.res.status);
+    }
   });
   await check('original signup route creates a fictional customer account',async()=>{
     const h=await csrf('');
@@ -146,7 +166,35 @@ async function extendedChecks(){
     try{
       const x=await request('/api/v1/auth/register',{method:'POST',headers:h,body:JSON.stringify({firstName:'Demo',lastName:'Check',email,password:pw,role:'customer',location:'Cardiff',captchaToken:'private-demo'})});
       if(x.res.status!==201||!x.body?.user?.id)throw Error('HTTP '+x.res.status+' '+String(x.body?.error||''));
-      await login(email,pw);
+      const cookie=x.cookies.join('; ');
+      const me=await request('/api/v1/auth/me',{headers:{cookie}});
+      if(!me.res.ok||me.body?.user?.id!==x.body.user.id)throw Error('signup authenticated session failed');
+      const signedIn=await login(email,pw);
+      const dash=await request('/dashboard/customer',{headers:{cookie:signedIn}});
+      if(!dash.res.ok)throw Error('signup dashboard HTTP '+dash.res.status);
+      console.log('Extended check PASS: new fictional account login/session/dashboard');
+      await check('messenger create/send/recipient-read',async()=>{
+        const h=await csrf(signedIn);
+        const supplier=await require('../db-unified').findOne('users',{email:'supplier@eventflow.local'});
+        const conv=await request('/api/v4/messenger/conversations',{method:'POST',headers:h,body:JSON.stringify({type:'direct',participantIds:[supplier.id]})});
+        const id=conv.body?.conversation?._id;
+        if(!conv.res.ok||typeof id!=='string')throw Error('conversation HTTP '+conv.res.status+' '+String(conv.body?.error||''));
+        const mongoCompat=await require('../db').getDb();
+        const {ObjectId}=require('mongodb');
+        const oid=new ObjectId(id);
+        const message='Fictional preview check '+crypto.randomBytes(6).toString('hex');
+        try{
+          const sent=await request('/api/v4/messenger/conversations/'+id+'/messages',{method:'POST',headers:h,body:JSON.stringify({type:'text',content:message,clientMessageId:crypto.randomUUID()})});
+          if(!sent.res.ok||!sent.body?.message?._id)throw Error('send HTTP '+sent.res.status+' '+String(sent.body?.error||''));
+          const received=await request('/api/v4/messenger/conversations/'+id+'/messages',{headers:{cookie:sessions.supplier}});
+          if(!received.res.ok||!received.body?.messages?.some(m=>m.content===message))throw Error('recipient read HTTP '+received.res.status);
+        }finally{
+          await mongoCompat.collection('chat_messages_v4').deleteMany({conversationId:oid});
+          await mongoCompat.collection('conversation_counters').deleteOne({_id:oid});
+          await mongoCompat.collection('conversations_v4').deleteOne({_id:oid});
+          await mongoCompat.collection('notifications').deleteMany({$or:[{conversationId:id},{'data.conversationId':id},{'metadata.conversationId':id}]});
+        }
+      });
     }finally{
       const db=require('../db-unified');await db.deleteOne('users',{email});
     }
@@ -161,12 +209,14 @@ async function selfCheck() {
   if (!home.ok || !(await home.text()).includes('Everything you need')) throw new Error('Original homepage check failed');
   const auth = await fetch(base+'/auth',{headers});
   if (!auth.ok || !(await auth.text()).includes('password')) throw new Error('Original auth page check failed');
+  const sessions={};
   for (const [role,loginPassword] of [['customer','Customer123!'],['supplier','Supplier123!']]) {
     const login = await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({email:role+'@eventflow.local',password:loginPassword})});
     const data = await login.json();
     if (!login.ok || data.user?.role !== role) throw new Error('Original '+role+' login failed: HTTP '+login.status);
     const cookie = login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
     if (!cookie.includes('token=')) throw new Error('Original login cookie missing');
+    sessions[role]=cookie;
     const me = await fetch(base+'/api/v1/auth/me',{headers:{...headers,cookie}});
     const current = await me.json();
     if (!me.ok || current.user?.role !== role) throw new Error('Original '+role+' session check failed');
@@ -174,6 +224,7 @@ async function selfCheck() {
     if (!dashboard.ok) throw new Error('Original '+role+' dashboard check failed: HTTP '+dashboard.status);
     console.log('Verified original '+role+' login, session and dashboard route');
   }
+  return sessions;
 }
 (async()=>{
   // The original server exports the real Express app; its production launcher
@@ -222,8 +273,8 @@ async function selfCheck() {
     if(fixture?.isTest)await db.updateOne('packages',id,{demoOnly:true});
   }
   app = require('../server');
-  await selfCheck();
-  await extendedChecks();
+  const sessions=await selfCheck();
+  await extendedChecks(sessions);
   ready = true;
   console.log('Original application routes and test login verified; private demo ready');
 })().catch(error=>{
