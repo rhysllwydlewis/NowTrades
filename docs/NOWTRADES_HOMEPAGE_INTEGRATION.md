@@ -15,3 +15,5 @@ Homepage variants share the same responsive markup, current-origin links, EventF
 - This branch remains staging-only until the full inherited suite is adapted and browser/database acceptance checks pass. The 25-mile radius is a deliberate default and is visible to users.
 
 - Added error/retry and mobile navigation browser tests, native SVG category artwork, real-owner gating in directory cards and protection from legacy preview CSS injection.
+
+- Replaced the old wedding-specific trade onboarding and FAQ pages with real NowTrades journeys; updated directory and contact copy. The category directory now displays every registered category, even at launch with no listings. Existing per-category noindex rules remain in place. Pricing remains inherited and must not be enabled for transactions until independent Stripe setup and commercial review. The original EventFlow legal templates and all remaining destination pages still require launch review.
