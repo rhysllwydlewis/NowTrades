@@ -72,6 +72,23 @@ jobs:
           write('icon-selectors.csv',['icon','source','line'],[(v,p,l) for v,rows in classes.items() for p,l in rows])
           write('source-coverage.csv',['source','media_refs','external_refs','inline_svg','data_uri','colour_literals','icon_selectors'],filesummary)
           write('read-errors.csv',['source','error'],read_errors)
+          # Capture CSS design-system declarations and references separately from colour literals.
+          token_rows=[]; style_rows=[]
+          features=re.compile(r'(?<![\w-])((?:[-\w]+-)?(?:background(?:-image|-color)?|box-shadow|text-shadow|filter|backdrop-filter|border(?:-color|-radius)?|outline(?:-color)?|fill|stroke|mask(?:-image)?|font-family|font-size|font-weight|letter-spacing|line-height|animation(?:-name)?|transition|opacity))\s*:\s*([^;{}\r\n]{1,900})',re.I)
+          token_def=re.compile(r'(--[a-zA-Z_][\w-]*)\s*:\s*([^;{}\r\n]{1,900})')
+          token_use=re.compile(r'var\(\s*(--[\w-]+)')
+          for p in relevant:
+              if not re.search(r'\.(css|scss|sass|less|html?|[cm]?js|jsx|tsx?|svg)$',p,re.I):continue
+              try:s=pathlib.Path(p).read_text(encoding='utf-8')
+              except (UnicodeError,OSError):continue
+              for m in token_def.finditer(s):token_rows.append((m.group(1),'definition',m.group(2).strip(),p,s.count('\n',0,m.start())+1))
+              for m in token_use.finditer(s):token_rows.append((m.group(1),'reference','',p,s.count('\n',0,m.start())+1))
+              for m in features.finditer(s):
+                  value=m.group(2).strip()
+                  style_rows.append((m.group(1).lower(),value,p,s.count('\n',0,m.start())+1))
+          write('css-design-tokens.csv',['token','kind','value','source','line'],token_rows)
+          write('style-declarations.csv',['property','value','source','line'],style_rows)
+          print('STYLE_SUMMARY '+json.dumps({'token_definitions':sum(r[1]=='definition' for r in token_rows),'token_references':sum(r[1]=='reference' for r in token_rows),'distinct_token_names':len({r[0] for r in token_rows}),'style_declarations':len(style_rows),'gradient_declarations':sum('gradient(' in r[1] for r in style_rows),'shadow_declarations':sum('shadow' in r[0] for r in style_rows),'font_declarations':sum(r[0].startswith('font-') for r in style_rows)}),flush=True)
           import struct
           def dimensions(p):
               b=pathlib.Path(p).read_bytes()
