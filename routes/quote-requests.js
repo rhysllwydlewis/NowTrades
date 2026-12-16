@@ -16,6 +16,7 @@ const { writeLimiter } = require('../middleware/rateLimits');
 const validator = require('validator');
 const { notifySupplierOfEnquiry } = require('../services/supplierEnquiryNotifier');
 const { getAppWebSocketServer } = require('../utils/appWebSocket');
+const { VALID_CATEGORIES } = require('../models/Supplier');
 
 /** A quote request names suppliers; only this many are told, so one request cannot fan out widely. */
 const MAX_SUPPLIERS_NOTIFIED = 10;
@@ -33,34 +34,52 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
     const user = await getUserFromCookie(req);
 
     // Validate required fields
-    if (!email || !validator.isEmail(email)) {
+    if (typeof email !== 'string' || email.length > 254 || !validator.isEmail(email)) {
       return res.status(400).json({
         success: false,
         error: 'Valid email is required',
       });
     }
 
-    if (!name || name.trim().length < 2) {
+    if (typeof name !== 'string' || name.trim().length < 2 || name.length > 120) {
       return res.status(400).json({
         success: false,
         error: 'Name is required',
       });
     }
 
-    if (!eventType || eventType.trim().length === 0) {
+    if (typeof eventType !== 'string' || eventType.trim().length === 0 || eventType.length > 100) {
       return res.status(400).json({
         success: false,
-        error: 'Event type is required',
+        error: 'Job type is required',
       });
     }
 
-    if (!suppliers || !Array.isArray(suppliers) || suppliers.length === 0) {
+    if (!Array.isArray(suppliers) || suppliers.length === 0 || suppliers.length > MAX_SUPPLIERS_NOTIFIED) {
       return res.status(400).json({
         success: false,
-        error: 'At least one supplier is required',
+        error: 'Choose between one and ten tradespeople',
       });
     }
 
+    if (typeof location !== 'string' || !location.trim() || location.length > 100 ||
+        typeof notes !== 'string' || !notes.trim() || notes.length > 4000 ||
+        (budget != null && (typeof budget !== 'string' || budget.length > 100)) ||
+        (eventDate != null && typeof eventDate !== 'string') ||
+        (phone != null && (typeof phone !== 'string' || phone.length > 40))) {
+      return res.status(400).json({ success: false, error: 'Enter a valid location and description of work.' });
+    }
+    // The server, not a browser-supplied name/category, determines who receives the enquiry.
+    const targetIds = suppliers.map(s => s && (s.supplierId || s.id));
+    if (targetIds.some(id => typeof id !== 'string' || !id || id.length > 160)) {
+      return res.status(400).json({ success: false, error: 'Invalid trade selection' });
+    }
+    const distinctIds = [...new Set(targetIds)];
+    const targets = await Promise.all(distinctIds.map(id => dbUnified.findOne('suppliers', { id })));
+    if (targets.some(s => !s || s.approved !== true || s.isTest || !s.ownerUserId ||
+        !VALID_CATEGORIES.includes(s.category) || !(s.name || s.businessName))) {
+      return res.status(400).json({ success: false, error: 'One or more selected tradespeople cannot receive enquiries.' });
+    }
     // Validate and sanitize phone if provided
     let sanitizedPhone = null;
     if (phone && phone.trim().length > 0) {
@@ -98,10 +117,10 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       location: location ? validator.escape(location.trim()) : null,
       budget: budget ? validator.escape(budget.trim()) : null,
       notes: notes ? validator.escape(notes.trim()) : null,
-      suppliers: suppliers.map(s => ({
-        supplierId: validator.escape(s.supplierId || s.id),
-        supplierName: validator.escape(s.supplierName || s.name),
-        category: s.category ? validator.escape(s.category) : null,
+      suppliers: targets.map(s => ({
+        supplierId: validator.escape(s.id),
+        supplierName: validator.escape(s.name || s.businessName),
+        category: validator.escape(s.category),
       })),
       status: 'pending',
       createdAt: new Date().toISOString(),

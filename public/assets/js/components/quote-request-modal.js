@@ -78,17 +78,17 @@ class QuoteRequestModal {
 
             <div class="form-group">
               <label for="quote-name">Your Name *</label>
-              <input type="text" id="quote-name" name="name" required />
+              <input type="text" id="quote-name" name="name" maxlength="120" required />
             </div>
 
             <div class="form-group">
               <label for="quote-email">Email *</label>
-              <input type="email" id="quote-email" name="email" required />
+              <input type="email" id="quote-email" name="email" maxlength="254" required />
             </div>
 
             <div class="form-group">
               <label for="quote-phone">Phone (optional)</label>
-              <input type="tel" id="quote-phone" name="phone" />
+              <input type="tel" id="quote-phone" name="phone" maxlength="40" />
             </div>
 
             <div class="form-group">
@@ -105,7 +105,7 @@ class QuoteRequestModal {
 
             <div class="form-group">
               <label for="quote-location">Property Location *</label>
-              <input type="text" id="quote-location" name="location" required placeholder="Town or postcode" />
+              <input type="text" id="quote-location" name="location" maxlength="100" required placeholder="Town or postcode" />
             </div>
 
             <div class="form-group">
@@ -123,7 +123,7 @@ class QuoteRequestModal {
 
             <div class="form-group">
               <label for="quote-notes">Description of work</label>
-              <textarea id="quote-notes" name="notes" rows="4" required placeholder="Describe the work, access, urgency and any relevant details."></textarea>
+              <textarea id="quote-notes" name="notes" rows="4" maxlength="4000" required placeholder="Describe the work, access, urgency and any relevant details."></textarea>
             </div>
 
             <div class="quote-modal-actions">
@@ -293,7 +293,14 @@ class QuoteRequestModal {
         })),
       };
 
-      const token = this.getCsrfToken();
+      let token = this.getCsrfToken();
+      if (!token) {
+        const csrfResponse = await fetch('/api/v1/csrf-token', { credentials: 'same-origin', cache: 'no-store' });
+        if (!csrfResponse.ok) throw new Error('Unable to prepare a secure request. Please try again.');
+        const csrfData = await csrfResponse.json();
+        token = this.getCsrfToken() || csrfData.csrfToken || csrfData.token;
+      }
+      if (!token) throw new Error('Unable to prepare a secure request. Please try again.');
       const response = await fetch('/api/v1/quote-requests', {
         method: 'POST',
         headers: {
@@ -308,7 +315,7 @@ class QuoteRequestModal {
 
       if (response.ok && result.success) {
         // Track success
-        trackQuoteRequestSubmitted(this.suppliers.length, requestData.eventType);
+        try { trackQuoteRequestSubmitted(this.suppliers.length, requestData.eventType); } catch (_) { /* analytics must never turn successful submission into a retry */ }
 
         // Show success message
         this.showSuccess(result.data.suppliersCount);

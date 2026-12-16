@@ -214,7 +214,7 @@ function injectGlobalAnalyticsScripts(content, requestPath) {
     );
   }
 
-  if (!isAdmin && !GOOGLE_ADS_TAG_BLOCKED_PATHS.has(pathName)) {
+  if (process.env.NOWTRADES_ENABLE_ADS === 'true' && !isAdmin && !GOOGLE_ADS_TAG_BLOCKED_PATHS.has(pathName)) {
     result = injectBodySnippet(result, GOOGLE_ADS_TAG_SCRIPT, '/assets/js/google-ads-tag.js');
   }
 

@@ -44,8 +44,8 @@ async function seed(options = {}) {
   const {
     skipIfExists = false,
     seedUsers = true,
-    seedSuppliers = true,
-    seedPackages = true,
+    seedSuppliers = false,
+    seedPackages = false,
     autoMigrateFromLocal = true, // New option to auto-migrate from local storage
   } = options;
 
@@ -110,7 +110,7 @@ async function seed(options = {}) {
     let usersModified = false;
 
     // Always ensure owner account exists (protected from deletion)
-    const ownerEmail = process.env.OWNER_EMAIL || 'admin@event-flow.co.uk';
+    const ownerEmail = process.env.OWNER_EMAIL || 'admin@nowtrades.com';
     // In production, OWNER_PASSWORD must be explicitly set — no default fallback.
     // In development, fall back to 'Admin123!' so the app starts without configuration.
     const isProduction = process.env.NODE_ENV === 'production';
@@ -169,7 +169,7 @@ async function seed(options = {}) {
     // Never create demo accounts with known passwords in production.
     if (!skipIfExists && process.env.NODE_ENV !== 'production') {
       // Check and create demo admin if it doesn't exist
-      const demoAdminEmail = 'admin@eventflow.local';
+      const demoAdminEmail = 'admin@nowtrades.local';
       if (!existingUsers.find(u => u.email === demoAdminEmail)) {
         const admin = {
           id: uid('usr'),
@@ -188,7 +188,7 @@ async function seed(options = {}) {
       }
 
       // Check and create demo supplier if it doesn't exist
-      const demoSupplierEmail = 'supplier@eventflow.local';
+      const demoSupplierEmail = 'supplier@nowtrades.local';
       if (!existingUsers.find(u => u.email === demoSupplierEmail)) {
         const supplier = {
           id: uid('usr'),
@@ -207,7 +207,7 @@ async function seed(options = {}) {
       }
 
       // Check and create demo customer if it doesn't exist
-      const demoCustomerEmail = 'customer@eventflow.local';
+      const demoCustomerEmail = 'customer@nowtrades.local';
       if (!existingUsers.find(u => u.email === demoCustomerEmail)) {
         const customer = {
           id: uid('usr'),
@@ -376,7 +376,7 @@ async function seed(options = {}) {
   }
 
   // Suppliers
-  if (seedSuppliers) {
+  if (seedSuppliers && process.env.NODE_ENV !== 'production') {
     const existingSuppliers = await dbUnified.read('suppliers');
     if (skipIfExists && existingSuppliers.length > 0) {
       logger.info(
@@ -505,7 +505,7 @@ async function seed(options = {}) {
   }
 
   // Packages
-  if (seedPackages) {
+  if (seedPackages && process.env.NODE_ENV !== 'production') {
     const existingPackages = await dbUnified.read('packages');
     if (skipIfExists && existingPackages.length > 0) {
       logger.info('Packages already exist, skipping package seed');

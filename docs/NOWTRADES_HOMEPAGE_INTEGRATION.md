@@ -9,3 +9,7 @@ Homepage variants share the same responsive markup, current-origin links, EventF
 - Replace illustrative hero and category art with approved photographic assets matching the render. Social links remain absent until real accounts exist. 
 - Run full CI and browser E2E against an isolated staging environment; verify actual registration, search, postcode matching, notifications, quote persistence and email deliveries. 
 - No production deployment or live customer-data migration from this branch.
+
+## QA pass 2
+- Explicit quote controls are constrained to owned, approved and non-test trade listings; server verifies recipients and ignores client-supplied business names. Request fields are bounded; secure request preparation retries token acquisition. Search excludes legacy/non-trade and test listings. Inherited Google Ads tag is disabled. Demo seeding defaults off and is blocked in production. Confirm new NowTrades mailboxes and separate business/legal settings before launch.
+- This branch remains staging-only until the full inherited suite is adapted and browser/database acceptance checks pass. The 25-mile radius is a deliberate default and is visible to users.
