@@ -45,16 +45,60 @@ function validate(rows,idxs){
   }
  }
 }
+function unsetNested(o,k){
+ const keys=k.split('.');
+ if(keys.some(x=>['__proto__','constructor','prototype'].includes(x)))throw Error('Unsafe field');
+ let p=o;for(const key of keys.slice(0,-1)){if(!p||typeof p!=='object'||!Object.hasOwn(p,key))return;p=p[key];}
+ if(p&&typeof p==='object') {if(Array.isArray(p)&&/^\d+$/.test(keys.at(-1)))p[Number(keys.at(-1))]=null;else delete p[keys.at(-1)];}
+}
 function modify(d,change,insert=false,opts={}){
  if(Array.isArray(change)){
-   // Pipeline updates execute as a one-document aggregation.
    const next=new Aggregator(plain(change),{scriptEnabled:false}).run([d])[0];
    if(!next)throw Error('Unsupported pipeline update');return withId(next);
  }
  if(!Object.keys(change).some(k=>k.startsWith('$')))return {...change,_id:d._id};
- const ops={...change};const onInsert=ops.$setOnInsert;delete ops.$setOnInsert;
- if(insert&&onInsert)ops.$set={...(ops.$set||{}),...onInsert};
- if(Object.keys(ops).length)update(d,ops,opts.arrayFilters||[],{cloneMode:'deep'});
+ const ops={...change};
+ const onInsert=ops.$setOnInsert;delete ops.$setOnInsert;
+ if(insert&&onInsert)ops.$set={...onInsert,...(ops.$set||{})};
+ for(const [op,fields] of Object.entries(ops)){
+  for(const [key,value] of Object.entries(fields||{})){
+   if(key==='_id'||key.startsWith('_id.'))throw Error('Immutable _id');
+   if(key.split('.').some(x=>x.startsWith('$'))){
+     // Positional updates use the query interpreter; never silently accept a
+     // positional operator that has not been implemented by the preview.
+     const changed=update(d,{[op]:{[key]:value}},opts.arrayFilters||[]);
+     if(!Array.isArray(changed))throw Error('Unsupported positional update');
+     continue;
+   }
+   const old=nested(d,key);
+   if(op==='$set')setNested(d,key,value);
+   else if(op==='$unset')unsetNested(d,key);
+   else if(op==='$inc'||op==='$mul'){
+    if(typeof value!=='number'||(old!==undefined&&typeof old!=='number'))throw Error('Numeric update requires numbers');
+    setNested(d,key,op==='$inc'?(old??0)+value:(old??0)*value);
+   }else if(op==='$min'||op==='$max'){
+    if(old===undefined||(op==='$min'?value<old:value>old))setNested(d,key,value);
+   }else if(op==='$currentDate'){setNested(d,key,new Date());}
+   else if(op==='$rename'){if(old!==undefined){setNested(d,value,old);unsetNested(d,key);}}
+   else if(['$push','$addToSet','$pull','$pullAll','$pop'].includes(op)){
+    if(old!==undefined&&!Array.isArray(old))throw Error('Array update requires an array');
+    let arr=[...(old||[])];
+    if(op==='$push'||op==='$addToSet'){
+     const additions=value&&Array.isArray(value.$each)?value.$each:[value];
+     if(op==='$addToSet'){for(const x of additions)if(!arr.some(y=>same(x,y)))arr.push(x);}
+     else{
+      const position=Number.isInteger(value?.$position)?value.$position:arr.length;
+      arr.splice(position,0,...additions);
+      if(value?.$sort!==undefined)arr.sort(typeof value.$sort==='number'?(a,b)=>(a===b?0:a<b?-1:1)*value.$sort:(a,b)=>compare(a,b,value.$sort));
+      if(Number.isInteger(value?.$slice))arr=value.$slice>=0?arr.slice(0,value.$slice):arr.slice(value.$slice);
+     }
+    }else if(op==='$pull')arr=arr.filter(x=>{if(value&&typeof value==='object'&&!Array.isArray(value)&&!(value instanceof Date)&&!(value instanceof ObjectId)){return !match(Object.keys(value).some(k=>k.startsWith('$'))?{v:x}:x,Object.keys(value).some(k=>k.startsWith('$'))?{v:value}:value);}return !same(x,value);});
+    else if(op==='$pullAll')arr=arr.filter(x=>!value.some(y=>same(x,y)));
+    else if(op==='$pop'){if(value===-1)arr.shift();else arr.pop();}
+    setNested(d,key,arr);
+   }else throw Error('Unsupported update operator: '+op);
+  }
+ }
  return d;
 }
 async function transaction(fn){
@@ -115,6 +159,7 @@ class Collection{
    return new Aggregator(plain(pipeline),{scriptEnabled:false,collectionResolver:n=>collections.get(n)||[]}).run(documents.map(plain));
   },opts);
  }
+ async replaceAll(docs){return mutate(this.collectionName,rows=>{rows.splice(0,rows.length,...docs.map(d=>clone(withId(d))));return true;});}
  async insertOne(doc){return mutate(this.collectionName,rows=>{withId(doc);rows.push(clone(doc));return {acknowledged:true,insertedId:doc._id};});}
  async insertMany(docs){return mutate(this.collectionName,rows=>{const insertedIds={};docs.forEach((d,i)=>{withId(d);insertedIds[i]=d._id;rows.push(clone(d));});return {acknowledged:true,insertedCount:docs.length,insertedIds};});}
  async _update(filter,change,opts={},many=false,returnDoc=false){

@@ -182,6 +182,16 @@ async function selfCheck() {
   const backend = await db.initializeDatabase();
   if (backend !== 'mongodb') throw new Error('Expected PostgreSQL document compatibility backend');
   console.log('PostgreSQL database connected');
+  const connection=await require('../db').getDb();
+  const probe=connection.collection('preview_write_probe');
+  const probeId='startup-'+crypto.randomBytes(6).toString('hex');
+  try {
+    await probe.insertOne({id:probeId,n:1,items:[]});
+    const changed=await probe.updateOne({id:probeId},{$set:{verified:true},$inc:{n:2},$push:{items:'checked'}});
+    const record=await probe.findOne({id:probeId});
+    if(changed.modifiedCount!==1||record.n!==3||record.verified!==true||record.items[0]!=='checked')throw Error('PostgreSQL update/read-back test failed');
+    console.log('PostgreSQL persisted write/read-back check passed');
+  } finally { await probe.deleteOne({id:probeId}); }
   await require('../seed').seed({skipIfExists:false,seedUsers:true,seedSuppliers:true,seedPackages:true,autoMigrateFromLocal:false});
   const ownerPassword=process.env.DEMO_OWNER_PASSWORD;
   if(!ownerPassword || ownerPassword.length<20) throw Error('Demo owner password not configured');
@@ -189,7 +199,9 @@ async function selfCheck() {
   const admin=await db.findOne('users',{email:process.env.OWNER_EMAIL});
   if(!admin) throw Error('Demo owner was not seeded');
   if(!(await bcrypt.compare(ownerPassword,admin.passwordHash))) {
-    if(!(await db.updateOne('users',admin.id,{passwordHash:await bcrypt.hash(ownerPassword,10)}))) throw Error('Demo admin password could not be configured');
+    await db.updateOne('users',admin.id,{passwordHash:await bcrypt.hash(ownerPassword,10)},{throwOnError:true});
+    const refreshed=await db.findOne('users',{id:admin.id},{throwOnError:true});
+    if(!refreshed||!(await bcrypt.compare(ownerPassword,refreshed.passwordHash))) throw Error('Demo admin password could not be configured');
   }
   // Existing seed fixtures stay explicitly marked as fictional. Only the gated
   // preview's directory policy permits them to be viewed.

@@ -548,6 +548,14 @@ async function write(collectionName, data) {
   try {
     if (dbType === 'mongodb') {
       const collection = mongodb.collection(collectionName);
+      if (process.env.NOWTRADES_PRIVATE_DEMO === 'true' && typeof collection.replaceAll === 'function') {
+        if (SINGLETON_COLLECTIONS.has(collectionName)) {
+          if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid singleton');
+          return collection.replaceAll([{id:'system', ...data}]);
+        }
+        if (!Array.isArray(data)) throw new Error('Invalid collection replacement');
+        return collection.replaceAll(data);
+      }
       if (SINGLETON_COLLECTIONS.has(collectionName)) {
         if (!data || typeof data !== 'object' || Array.isArray(data)) {
           throw new Error(`${collectionName} data must be a non-null object`);
