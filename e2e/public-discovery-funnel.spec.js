@@ -20,8 +20,8 @@ test.describe('Public discovery funnel against the real backend @backend', () =>
   test('homepage exposes the current public discovery destinations', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('a[href="/suppliers"]').first()).toBeVisible();
-    await expect(page.locator('a[href="/public-calendar"]').first()).toBeVisible();
-    await expect(page.locator('a[href="/marketplace"]').first()).toBeVisible();
+    await expect(page.locator('main a[href="/categories"]').first()).toBeVisible();
+    await expect(page.locator('main a[href="/locations"]').first()).toBeVisible();
   });
 
   test('supplier search returns the seeded supplier with its clean public path', async ({

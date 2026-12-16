@@ -1,8 +1,8 @@
 'use strict';
 
-const { createRequire } = require('node:module');
-
-// Node's native loader supports PDFKit's ESM dependency graph; Jest 29 does not.
-// Explicit jest.mock('pdfkit') in isolated tests still overrides the mapping.
+// Bypass Jest's CommonJS resolver for PDFKit's native ESM dependency graph.
+// Node 22 loads the real package without a mock or test-only PDF substitute.
+const { createRequire } = process.getBuiltinModule('module');
 const nativeRequire = createRequire(__filename);
-module.exports = nativeRequire('pdfkit');
+const pdfkit = nativeRequire('pdfkit');
+module.exports = typeof pdfkit === 'function' ? pdfkit : pdfkit.default;

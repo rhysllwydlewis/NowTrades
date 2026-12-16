@@ -737,8 +737,9 @@ test.describe('Supplier dashboard: every control works @backend', () => {
       data: {
         name: sender,
         email: 'dana@example.com',
-        eventType: 'Wedding',
-        notes: 'Photography for 80 guests',
+        eventType: 'Repair',
+        location: 'Cardiff',
+        notes: 'Repair a leaking tap',
         suppliers: [{ supplierId: fixtures.supplier.id, supplierName: fixtures.supplier.name }],
       },
     });
@@ -776,8 +777,9 @@ test.describe('Supplier dashboard: every control works @backend', () => {
       data: {
         name: sender,
         email: 'eli@example.com',
-        eventType: 'Party',
-        notes: 'Do you have a free date in June?',
+        eventType: 'Installation',
+        location: 'Cardiff',
+        notes: 'Do you have a free date in June?'
         suppliers: [{ supplierId: fixtures.supplier.id, supplierName: fixtures.supplier.name }],
       },
     });

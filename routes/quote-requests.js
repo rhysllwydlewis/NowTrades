@@ -103,22 +103,18 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
           !(s.name || s.businessName)
       )
     ) {
-      return res
-        .status(400)
-        .json({
-          success: false,
-          error: 'One or more selected tradespeople cannot receive enquiries.',
-        });
+      return res.status(400).json({
+        success: false,
+        error: 'One or more selected tradespeople cannot receive enquiries.',
+      });
     }
     const ownerIds = [...new Set(targets.map(s => s.ownerUserId))];
     const owners = await Promise.all(ownerIds.map(id => dbUnified.findOne('users', { id })));
     if (owners.some(owner => !owner || owner.suspended === true || owner.banned === true)) {
-      return res
-        .status(400)
-        .json({
-          success: false,
-          error: 'One or more selected tradespeople cannot receive enquiries.',
-        });
+      return res.status(400).json({
+        success: false,
+        error: 'One or more selected tradespeople cannot receive enquiries.',
+      });
     }
     // Validate and sanitize phone if provided
     let sanitizedPhone = null;

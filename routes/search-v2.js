@@ -82,13 +82,11 @@ router.get('/suppliers', searchCacheMiddleware({ fixedTtl: null }), async (req, 
     });
   } catch (error) {
     if (error.code === 'POSTCODE_UNRESOLVED') {
-      return res
-        .status(422)
-        .json({
-          success: false,
-          code: 'POSTCODE_UNRESOLVED',
-          error: 'We could not locate that postcode. Check it or search by town instead.',
-        });
+      return res.status(422).json({
+        success: false,
+        code: 'POSTCODE_UNRESOLVED',
+        error: 'We could not locate that postcode. Check it or search by town instead.',
+      });
     }
     logger.error('Supplier search error:', error);
     res.status(500).json({

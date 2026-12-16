@@ -1,5 +1,7 @@
 'use strict';
 
+// The legacy eslint resolver cannot resolve PDFKit's nested conditional exports.
+// eslint-disable-next-line node/no-missing-require
 const PDFDocument = require('pdfkit');
 
 test('loads real PDFKit and emits a valid PDF through Node module interoperability', async () => {

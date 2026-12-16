@@ -115,3 +115,6 @@ html:has(body.nt-home){scroll-padding-top:80px;scroll-padding-bottom:90px}
 .nt-home .nt-footer .nt-footer-bottom button{min-height:44px}
 .nt-home .nt-hero-art img{object-fit:cover}
 @media(max-width:640px){.nt-home .nt-empty{align-items:flex-start;flex-direction:column;padding:20px}.nt-home .nt-empty-actions{flex-shrink:1}.nt-home .nt-quick-search a{min-height:40px}.nt-home .nt-quick-search>span{width:100%}.nt-home .nt-footer-bottom{flex-wrap:wrap;gap:5px 14px}.nt-home .nt-footer-bottom .nt-back-top{margin-left:0}}
+
+/* Auth hint and confirmed account use the same signed-in header layout. */
+html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:none!important}

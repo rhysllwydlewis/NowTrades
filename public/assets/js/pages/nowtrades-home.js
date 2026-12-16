@@ -12,9 +12,9 @@
     return node;
   }
   function link(text, href, cls) {
-    const a = el('a', text, cls);
-    a.href = href;
-    return a;
+    const anchor = el('a', text, cls);
+    anchor.href = href;
+    return anchor;
   }
   function searchHref(category, rawLocation) {
     const params = new URLSearchParams();
@@ -39,10 +39,10 @@
     );
     box.append(content);
     if (retry) {
-      const b = el('button', 'Try again', 'nt-button');
-      b.type = 'button';
-      b.addEventListener('click', load);
-      box.append(b);
+      const retryButton = el('button', 'Try again', 'nt-button');
+      retryButton.type = 'button';
+      retryButton.addEventListener('click', load);
+      box.append(retryButton);
     } else {
       const actions = el('div', '', 'nt-empty-actions');
       actions.append(
@@ -85,9 +85,9 @@
       img.src = photo;
     }
     const text = el('div');
-    const h = el('h3');
-    h.append(link(s.name, href));
-    text.append(h);
+    const heading = el('h3');
+    heading.append(link(s.name, href));
+    text.append(heading);
     const rating = Number(s.averageRating || s.rating),
       count = Number(s.reviewCount);
     if (
@@ -188,7 +188,7 @@
         return;
       }
       featured.replaceChildren(...cards);
-    } catch (e) {
+    } catch {
       empty('We couldn’t load tradespeople just now.', true);
     }
   }
@@ -212,8 +212,8 @@
     'a[href="#listing-standards"],a[href="#reviews-info"]'
   )) {
     a.addEventListener('click', () => {
-      const d = document.querySelector(a.getAttribute('href'));
-      if (d) d.open = true;
+      const disclosure = document.querySelector(a.getAttribute('href'));
+      if (disclosure) disclosure.open = true;
     });
   }
   function revealHash() {
@@ -228,7 +228,7 @@
   function updateSignup() {
     const user = window.__authState?.getUser?.();
     document.querySelectorAll('.nt-signup').forEach(a => {
-      a.hidden = !!user;
+      a.hidden = Boolean(user);
     });
   }
   window.addEventListener('__auth-state-updated', updateSignup);
