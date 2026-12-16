@@ -36,6 +36,50 @@ function authorized(req) {
   const candidate = crypto.createHash('sha256').update(Buffer.from(header.slice(6), 'base64')).digest();
   return crypto.timingSafeEqual(expected, candidate);
 }
+// A normal browser form avoids failed or suppressed HTTP Basic Auth dialogs.
+const gateCookie = '__Host-nt_preview';
+const gateKey = crypto.createHmac('sha256', process.env.JWT_SECRET).update('preview-gate:'+password).digest();
+function gateSignature(payload) {
+  return crypto.createHmac('sha256', gateKey).update(payload).digest('base64url');
+}
+function equalText(a,b) {
+  const aa=Buffer.from(a),bb=Buffer.from(b);
+  return aa.length===bb.length && crypto.timingSafeEqual(aa,bb);
+}
+function gateSession(req) {
+  const cookie=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(gateCookie+'='));
+  if(!cookie)return false;
+  const [expires,nonce,signature,...extra]=cookie.slice(gateCookie.length+1).split('.');
+  if(extra.length||!/^\d{10,13}$/.test(expires||'')||!nonce||!signature)return false;
+  const now=Date.now();
+  if(Number(expires)<=now||Number(expires)>now+12*60*60*1000)return false;
+  return equalText(signature,gateSignature(expires+'.'+nonce));
+}
+function previewPage(res,status=200,incorrect=false) {
+  res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'});
+  res.end('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NowTrades | Private preview</title><style> *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f2f5f8;color:#182331;font:16px system-ui,sans-serif;padding:24px}main{width:min(100%,440px);padding:32px;background:white;border:1px solid #dce3e9;border-radius:18px;box-shadow:0 12px 40px #18233110}h1{margin:0 0 8px;font-size:28px}p{line-height:1.5;color:#526171}label{display:block;font-weight:600;margin-top:24px}input,button{font:inherit;width:100%;padding:13px;border-radius:9px;margin-top:8px}input{border:1px solid #99a7b5}button{background:#182331;color:white;border:0;font-weight:600;cursor:pointer}.error{color:#a12727}</style></head><body><main><h1>NowTrades</h1><p>Private preview. Enter the preview access password to continue.</p>'+ (incorrect?'<p class="error" role="alert">Incorrect password. Please try again.</p>':'')+'<form method="post" action="/__preview/access"><label for="password">Preview password</label><input id="password" name="password" type="password" required autocomplete="current-password" maxlength="512"><button type="submit">Open NowTrades</button></form></main></body></html>');
+}
+let failedAttempts=0,attemptWindow=0;
+async function openPreview(req,res) {
+  if(req.headers.origin && req.headers.origin!==process.env.BASE_URL){res.writeHead(403);return res.end();}
+  if(!String(req.headers['content-type']||'').startsWith('application/x-www-form-urlencoded')){res.writeHead(415);return res.end();}
+  const now=Date.now();
+  if(now-attemptWindow>=60000){attemptWindow=now;failedAttempts=0;}
+  if(failedAttempts>=30){res.writeHead(429,{'Retry-After':'60'});return res.end('Too many attempts. Try again in a minute.');}
+  let body='';
+  try {
+    for await(const chunk of req) {
+      body+=chunk;
+      if(Buffer.byteLength(body)>4096){res.writeHead(413);return res.end();}
+    }
+    const submitted=new URLSearchParams(body).get('password')||'';
+    const hash=crypto.createHash('sha256').update('demo:'+submitted).digest();
+    if(!crypto.timingSafeEqual(expected,hash)){failedAttempts++;return previewPage(res,401,true);}
+    const payload=(Date.now()+12*60*60*1000)+'.'+crypto.randomBytes(16).toString('base64url');
+    res.writeHead(303,{'Location':'/','Set-Cookie':gateCookie+'='+payload+'.'+gateSignature(payload)+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=43200'});
+    res.end();
+  } catch { if(!res.headersSent)res.writeHead(400);res.end(); }
+}
 let app;
 let ready = false;
 const gateway = http.createServer((req, res) => {
@@ -46,9 +90,16 @@ const gateway = http.createServer((req, res) => {
     res.writeHead(ready ? 200 : 503, {'Content-Type':'application/json'});
     return res.end(JSON.stringify({status:ready?'ok':'initializing',mode:'private-original-demo',database:'postgresql',externalDatabase:true}));
   }
-  if (!authorized(req)) {
-    res.writeHead(401, {'WWW-Authenticate':'Basic realm="Private NowTrades demo", charset="UTF-8"','Content-Type':'text/plain'});
-    return res.end('Private demo. Use the supplied preview access credentials.');
+  if (req.url.split('?')[0] === '/__preview/access' && req.method === 'POST') {
+    void openPreview(req,res);
+    return;
+  }
+  if (!authorized(req) && !gateSession(req)) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && (req.url.split('?')[0] === '/' || String(req.headers.accept||'').includes('text/html'))) {
+      return previewPage(res);
+    }
+    res.writeHead(401, {'Content-Type':'text/plain'});
+    return res.end('Private demo. Open the homepage to enter the preview password.');
   }
   if (!app) {
     res.writeHead(503, {'Content-Type':'text/plain'});
@@ -204,7 +255,14 @@ async function selfCheck() {
   const base = 'http://127.0.0.1:' + port;
   const authorization = 'Basic ' + Buffer.from('demo:' + password).toString('base64');
   const headers = {authorization,origin:process.env.BASE_URL};
-  const unauthed=await fetch(base+'/');if(unauthed.status!==401)throw Error('Private gate check failed');
+  const unauthed=await fetch(base+'/');if(!unauthed.ok||!(await unauthed.text()).includes('Preview password'))throw Error('Private gate page check failed');
+  const privateApi=await fetch(base+'/api/v1/auth/me');if(privateApi.status!==401)throw Error('Private API gate check failed');
+  const wrongGate=await fetch(base+'/__preview/access',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'password=invalid',redirect:'manual'});if(wrongGate.status!==401)throw Error('Invalid gate password accepted');
+  const formGate=await fetch(base+'/__preview/access',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({password}),redirect:'manual'});
+  const previewCookie=formGate.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
+  if(formGate.status!==303||!previewCookie.includes(gateCookie+'='))throw Error('Preview form login failed');
+  const browserHome=await fetch(base+'/?utm_source=chatgpt.com',{headers:{cookie:previewCookie,origin:process.env.BASE_URL}});
+  if(!browserHome.ok||!(await browserHome.text()).includes('Everything you need'))throw Error('Preview session homepage check failed');
   const home = await fetch(base+'/',{headers});
   if (!home.ok || !(await home.text()).includes('Everything you need')) throw new Error('Original homepage check failed');
   const auth = await fetch(base+'/auth',{headers});
