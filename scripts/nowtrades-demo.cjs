@@ -8,16 +8,17 @@ const app = express();
 const root = path.join(__dirname, '..', 'public');
 const home = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const categories = ['Plumbing','Electrical','Building','Carpentry','Decorating','Roofing','Heating & Gas','Landscaping','Tiling','Handyman','Plastering','Windows & Doors','Other'];
-const cities = ['Cardiff','Swansea','Bristol','London','Manchester','Birmingham'];
+const cities = ['Greater Manchester','West Yorkshire','Bristol','London','Manchester','Birmingham','Cardiff','Swansea'];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const trades = categories.map((category, i) => ({
   id: 'demo-trade-' + (i+1),
-  name: ['Riverside Plumbing (demo)','BrightSpark Electrical (demo)','Oakwood Builders (demo)'][i] || 'Demo ' + category + ' Services',
+  name: ['Riverside Plumbing','BrightSpark Electrical','Oakwood Builders'][i] || 'Demo ' + category + ' Services',
   category, location: cities[i%cities.length], approved: true,
   ...(i<3?{logo:'/assets/images/nowtrades-reference/avatar'+(i+1)+'.webp',photo:'/assets/images/nowtrades-reference/avatar'+(i+1)+'.webp',averageRating:[4.9,4.8,4.9][i],reviewCount:[128,97,64][i]}:{}),
   ownerUserId: 'demo-owner-' + (i+1),
   publicProfilePath: '/supplier/demo-' + (i+1) + '--' + (i+1).toString(16).padStart(16,'0'),
-  description_short: 'Fictional example business for testing the ' + category.toLowerCase() + ' customer journey.',
+  description_short: ['Reliable plumbing services for homes and businesses. Emergency call-outs and repairs.','Qualified electricians for installations, repairs and home improvements.','Experienced builders for renovations, extensions and property improvements.'][i] || 'Fictional example business for testing the ' + category.toLowerCase() + ' customer journey.',
+  demoTags: [['Heating & Gas'],['EV Charging'],['Renovations']][i] || [],
   ...(i>=3?{reviewCount:0}:{})
 }));
 const role = req => {
@@ -50,7 +51,7 @@ function results(req) {
   const postcode=String(req.query.postcode||'').toUpperCase().trim();
   const q=String(req.query.q||'').toLowerCase().trim();
   const postcodeCity=postcode.startsWith('CF')?'Cardiff':postcode.startsWith('SA')?'Swansea':postcode.startsWith('BS')?'Bristol':postcode.startsWith('M')?'Manchester':postcode.startsWith('B')?'Birmingham':null;
-  return trades.filter(t=>(!category||t.category===category)&&(!location||t.location.toLowerCase().includes(location))&&(!postcode||(postcodeCity&&t.location===postcodeCity))&&(!q||(t.name+' '+t.description_short).toLowerCase().includes(q)));
+  return trades.filter(t=>(!category||t.category===category)&&(!location||t.location.toLowerCase().includes(location))&&(!postcode||(postcodeCity&&t.location===postcodeCity))&&(!q||(t.name+' '+t.description_short+' '+t.demoTags.join(' ')).toLowerCase().includes(q)));
 }
 app.get('/api/v2/search/suppliers',(req,res)=>{
   const list=results(req);
@@ -70,6 +71,7 @@ function page(res, title, main) {
     .replace(/<script[^>]*src="[^"]*(?:sentry-browser-init|websocket-client|notification-dispatcher|notification-system)[^"]*"[^>]*><\/script>/gi,'')
     .replace('</head>','<meta name="robots" content="noindex,nofollow"><style>.nt-demo-banner{background:#fff1d6;color:#553700;padding:10px 20px;text-align:center;font-size:14px;font-weight:700;line-height:1.5}.nt-demo-panel{max-width:820px;margin:24px 0}.nt-demo-panel p{line-height:1.6}.nt-demo-links{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}.nt-demo-links form{margin:0}.nt-demo-card-grid{margin-top:24px}.nt-demo-card-grid .nt-profile h3 a{text-decoration:none}.nt-demo-card-grid .nt-profile .nt-button{margin-top:12px}</style></head>')
     .replace(/<body[^>]*>/,match=>match+'<div class="nt-demo-banner" role="note">NOWTRADES DEMO · Fictional businesses and test accounts only. No real enquiries, payments or personal information.</div>');
+  if (!main) html=html.replace('<div class="nt-demo-banner" role="note">NOWTRADES DEMO · Fictional businesses and test accounts only. No real enquiries, payments or personal information.</div>','');
   res.type('html').send(html);
 }
 function panel(title,body){return '<article class="nt-panel nt-demo-panel"><h2>'+esc(title)+'</h2>'+body+'</article>';}
@@ -96,13 +98,13 @@ app.get('/demo/job/success',(req,res)=>page(res,'Sample job submitted','<h1>Demo
 const content={
   '/for-suppliers':['Join as a trade','Explore the fixed sample trade account and review the marketplace journey.'],
   '/pricing':['Membership preview','Subscriptions and checkout are disabled in this demo.'],
-  '/faq':['Help and FAQs','Search the fictional trade directory, view sample profiles or choose a demonstration account.'],
+  '/faq':['Help and FAQs','Search the fictional trade directory, view sample profiles or choose a demonstration account. All example ratings are fictional. Listings are not independently verified and no real jobs are posted.'],
   '/contact':['Contact preview','No contact form or email is enabled. Do not submit real personal details.'],
   '/terms':['Demo terms','This is an illustrative test environment, not a live marketplace or a contract for services.'],
   '/privacy':['Demo privacy','No database is connected. Demo identity is kept in a temporary role cookie. Do not submit personal information.'],
   '/legal':['Legal preview','Business details and production legal documents are not configured.']
 };
-for(const [url,[title,body]] of Object.entries(content))app.get(url,(req,res)=>page(res,title,'<h1>'+esc(title)+'</h1>'+panel('Demo information','<p>'+esc(body)+'</p><div class="nt-demo-links">'+button('Choose test account','/auth')+button('Back to homepage','/')+'</div>')));
+for(const [url,[title,body]] of Object.entries(content))app.get(url,(req,res)=>page(res,title,'<h1>'+esc(title)+'</h1>'+panel('Demo information','<p id="listing-standards">'+esc(body)+'</p><p id="reviews-info">Sample profiles and reviews are illustrative only.</p><div class="nt-demo-links">'+button('Choose test account','/auth')+button('Back to homepage','/')+'</div>')));
 app.get('*',(req,res)=>{res.status(404);page(res,'Not available in demo','<h1>Not available in demo</h1><p>This production feature is intentionally unavailable in the database-free preview.</p>'+button('Back to homepage','/'));});
 const port = Number(process.env.PORT || 3000);
 app.listen(port,'0.0.0.0',()=>console.log('NowTrades isolated demo ready on port '+port));

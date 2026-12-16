@@ -120,3 +120,112 @@
 @media(max-width:900px){.nt-reference .nt-shell{width:92%}.nt-reference .ef-header .ef-container{width:92%}.nt-reference .nt-hero-grid{display:flex;flex-direction:column;gap:20px;padding:30px 0 0;min-height:0}.nt-reference .nt-hero-grid>div:first-child{width:100%}.nt-reference .nt-hero-art{position:relative;inset:auto;width:calc(100% + 8.7%);margin-left:-4.35%;height:300px;min-height:0;max-width:none}.nt-reference .nt-hero-art:after{background:linear-gradient(180deg,#f9f2e9 0%,#f9f2e900 14%)}.nt-reference .nt-hero-art img{object-position:50% 32%}.nt-reference .nt-desktop-break{display:none}.nt-reference .nt-trust{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:20px}.nt-reference .nt-categories{grid-template-columns:repeat(3,minmax(0,1fr))}.nt-reference .nt-category,.nt-reference .nt-category:nth-child(n+7){grid-column:auto;height:112px}.nt-reference .nt-how-grid{grid-template-columns:1fr 1fr}.nt-reference .nt-how-grid>.nt-how-intro{grid-column:1/-1}.nt-reference .nt-featured-section{display:block}.nt-reference .nt-featured{grid-template-columns:repeat(3,minmax(0,1fr))}.nt-reference .nt-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nt-reference .nt-join-actions{gap:13px}}
 @media(max-width:640px){.nt-reference .nt-shell,.nt-reference .ef-header .ef-container{width:calc(100% - 32px)}.nt-reference .ef-header-content{min-height:64px;gap:8px}.nt-reference .ef-header-actions{gap:6px}.nt-reference .nt-wordmark{font-size:26px}.nt-reference .nt-mark{width:36px;height:36px;border-radius:9px}.nt-reference .nt-mark svg{width:25px;height:25px}.nt-reference .ef-brand{gap:8px}.nt-reference .nt-hero h1{font-size:clamp(35px,8.7vw,48px);line-height:1.0}.nt-reference .nt-eyebrow{font-size:10px;letter-spacing:1.2px}.nt-reference .nt-search{display:grid;grid-template-columns:1fr;padding:8px;border-radius:14px}.nt-reference .nt-search label{padding:9px;gap:10px}.nt-reference .nt-search label+label{border-left:0;border-top:1px solid #e5e5e5}.nt-reference .nt-search button{grid-column:1;min-width:0;width:100%;margin:4px 0 0}.nt-reference .nt-search label>svg{width:25px;height:25px}.nt-reference .nt-search-field input,.nt-reference .nt-search-field select{font-size:16px}.nt-reference .nt-trust{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.nt-reference .nt-trust a{border:0;padding:0;gap:9px}.nt-reference .nt-trust a span{font-size:13px}.nt-reference .nt-trust small{font-size:11px}.nt-reference .nt-hero-art{width:calc(100% + 32px);margin-left:-16px;height:235px}.nt-reference .nt-categories{grid-template-columns:repeat(2,minmax(0,1fr))}.nt-reference .nt-category,.nt-reference .nt-category:nth-child(n+7){height:105px;padding:11px;gap:8px;font-size:14px}.nt-reference .nt-category .nt-category-icon,.nt-reference .nt-category-icon svg{width:23px;height:23px}.nt-reference .nt-how-grid,.nt-reference .nt-featured{grid-template-columns:1fr}.nt-reference .nt-journey{min-height:170px}.nt-reference .nt-journey>div{padding:14px}.nt-reference .nt-journey h3{font-size:20px}.nt-reference .nt-journey li{font-size:14px}.nt-reference .nt-journey li small{font-size:12px}.nt-reference .nt-featured-list{margin-top:10px}.nt-reference .nt-view-more{text-align:left}.nt-reference .nt-join{padding:24px 20px 112px}.nt-reference .nt-join:before{background:linear-gradient(180deg,#102838 0%,#102838 62%,#10283800 100%),url('/assets/images/nowtrades-reference/join.webp') right bottom/100% auto no-repeat}.nt-reference .nt-join-actions{flex-direction:column;align-items:flex-start}.nt-reference .nt-join-actions>a:not(.nt-button){min-height:28px}.nt-reference .nt-footer{padding-bottom:100px}.nt-reference .nt-footer-grid{gap:20px 13px}.nt-reference .nt-footer-brand{font-size:21px}.nt-reference .nt-footer-brand .nt-mark{width:29px;height:29px}.nt-reference .nt-footer-brand .nt-mark svg{width:20px;height:20px}}
 @media(max-width:360px){.nt-reference .nt-wordmark{font-size:22px}.nt-reference .nt-mark{width:32px;height:32px}.nt-reference .nt-category{font-size:13px}.nt-reference .nt-hero h1{font-size:34px}}
+
+/* Geometry pass: desktop uses the reference's actual proportional measurements.
+   Preserve real HTML controls, typography and accessible navigation. */
+.nt-reference .nt-demo-chip{font-size:10px;letter-spacing:.5px;background:#fff2d3;color:#754700;border:1px solid #f6c66a;border-radius:4px;padding:2px 5px;margin-left:4px;vertical-align:middle}
+.nt-reference .nt-demo-label{display:block;font-size:.78em;color:#65727b;margin-top:4px}
+.nt-reference .nt-profile-tags{display:flex;flex-wrap:wrap;gap:6px;position:relative;z-index:2}
+.nt-reference .nt-profile-location{display:block;line-height:1.25;font-size:12px!important}
+.nt-reference .nt-profile{position:relative;isolation:isolate}
+.nt-reference .nt-profile-overlay{position:absolute;inset:0;z-index:1;font-size:0;color:transparent;border-radius:inherit}
+.nt-reference .nt-profile-top a,.nt-reference .nt-profile-tags a{position:relative;z-index:2}
+.nt-reference .nt-profile-quote{position:absolute;bottom:8px;right:8px;z-index:3;padding:6px 9px;border:0;border-radius:7px;background:#ffab00;color:#102230;font-size:12px;font-weight:750;opacity:0;pointer-events:none}
+.nt-reference .nt-profile:hover .nt-profile-quote,.nt-reference .nt-profile:focus-within .nt-profile-quote{opacity:1;pointer-events:auto}
+.nt-reference .nt-footer-demo{display:block;font-size:12px;line-height:1.35;color:#e4edf2}
+.nt-reference .nt-footer-bottom{grid-column:auto;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;border-top:0;border-left:1px solid #ffffff45;padding:4px 0 4px 20px}
+.nt-reference .nt-footer-bottom button{font-size:12px;min-height:28px}
+@media(min-width:901px){
+ .nt-reference .nt-shell,.nt-reference .ef-header .ef-container{width:88%;max-width:1600px}
+ .nt-reference .ef-header{position:relative;top:auto}
+ .nt-reference .ef-header-content{height:5.05vw;min-height:0;gap:1.2vw}
+ .nt-reference .ef-brand{gap:.85vw}
+ .nt-reference .nt-mark{width:3.15vw;height:3.15vw;border-radius:.8vw}
+ .nt-reference .nt-mark svg{width:2.1vw;height:2.1vw}
+ .nt-reference .nt-wordmark{font-size:2.34vw;letter-spacing:-.075vw}
+ .nt-reference .ef-nav-desktop{display:flex;align-items:center;gap:3.15vw;margin:0 auto}
+ .nt-reference .ef-nav-desktop .ef-nav-link{font-size:1.13vw;padding:.7vw 0}
+ .nt-reference .ef-header-actions{gap:1.15vw}
+ .nt-reference #ef-auth-link{font-size:1.1vw;min-height:3.05vw;height:3.05vw;padding:.55vw 1.35vw!important;gap:.6vw;border-radius:.95vw!important}
+ .nt-reference #ef-auth-link svg{width:1.3vw;height:1.3vw}
+ .nt-reference .nt-desktop-signup:not([hidden]){display:inline-flex;min-height:3.05vw;height:3.05vw;font-size:1.1vw;padding:.55vw 1.55vw;border-radius:.95vw}
+ .nt-reference .ef-mobile-toggle,.nt-reference .ef-bottom-nav{display:none!important}
+ .nt-reference .nt-hero{background:linear-gradient(105deg,#faf6ef 0%,#f9f3e9 44%,#e4d9c9 100%)}
+ .nt-reference .nt-hero:before{inset:0 0 0 39%;background-position:left center;background-size:cover;filter:blur(12px);opacity:.24;mask-image:linear-gradient(90deg,transparent,#000 65%)}
+ .nt-reference .nt-hero-grid{display:block;height:31.2vw;min-height:0;padding:2.55vw 0 0}
+ .nt-reference .nt-hero-grid>div:first-child{width:65.3%;max-width:none}
+ .nt-reference .nt-hero-art{inset:0 calc((100% - 100vw)/2) 0 auto;width:34.1vw;height:100%;min-height:0;max-width:none;margin:0;border-radius:0}
+ .nt-reference .nt-hero-art img{object-fit:cover;object-position:center top}
+ .nt-reference .nt-hero-art:after{background:linear-gradient(90deg,#f9f3e9 0%,#f9f3e900 7%)}
+ .nt-reference .nt-eyebrow{font-size:.8vw;letter-spacing:.105vw;margin:0 0 .95vw;line-height:1.3}
+ .nt-reference .nt-eyebrow:before{width:2.05vw;height:.18vw}
+ .nt-reference .nt-hero h1{font-size:4.37vw;line-height:.97;letter-spacing:-.052em;font-weight:850}
+ .nt-reference .nt-lead{font-size:1.46vw;line-height:1.34;margin:.85vw 0 1.2vw;letter-spacing:-.025em}
+ .nt-reference .nt-search{grid-template-columns:36% 37% 27%;min-height:5.15vw;height:5.15vw;padding:.65vw;border-radius:1.15vw;gap:0}
+ .nt-reference .nt-search label{padding:0 .85vw;gap:.85vw}
+ .nt-reference .nt-search label>svg{width:1.8vw;height:1.8vw}
+ .nt-reference .nt-search-field>span{font-size:.94vw;line-height:1.1}
+ .nt-reference .nt-search-field input,.nt-reference .nt-search-field select{font-size:1.1vw;min-height:1.6vw;line-height:1.2}
+ .nt-reference .nt-search button{grid-column:auto;height:3.78vw;min-height:0;min-width:0;margin:0;padding:.3vw .6vw;font-size:1.3vw;gap:.8vw;border-radius:.95vw}
+ .nt-reference .nt-search button svg{width:1.6vw;height:1.6vw}
+ .nt-reference .nt-trust{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:2.05vw;gap:0}
+ .nt-reference .nt-trust a{min-height:2.7vw;gap:.8vw;padding:0 1.05vw}
+ .nt-reference .nt-trust a:first-child{padding-left:0}
+ .nt-reference .nt-trust a>svg{width:2.35vw;height:2.35vw}
+ .nt-reference .nt-trust a span{font-size:1.08vw;line-height:1.15}
+ .nt-reference .nt-trust small{font-size:.84vw;line-height:1.18;margin-top:.2vw}
+ .nt-reference h2{font-size:2.23vw;line-height:1.08;letter-spacing:-.045em}
+ .nt-reference .nt-section{padding:1.65vw 0 2.1vw}
+ .nt-reference .nt-section-head{margin-bottom:1.55vw}
+ .nt-reference .nt-section-head .nt-eyebrow{margin-bottom:.65vw}
+ .nt-reference .nt-text-link{font-size:1.05vw;min-height:0}
+ .nt-reference .nt-categories{gap:.65vw;grid-template-columns:repeat(12,minmax(0,1fr))}
+ .nt-reference .nt-category{grid-column:span 2;height:8.25vw;min-height:0;padding:.85vw 1vw;gap:.65vw;font-size:1.24vw;border-radius:.8vw}
+ .nt-reference .nt-category:nth-child(n+7){grid-column:span 3}
+ .nt-reference .nt-category .nt-category-icon,.nt-reference .nt-category-icon svg{width:1.9vw;height:1.9vw}
+ .nt-reference .nt-how{padding:2.15vw 0}
+ .nt-reference .nt-how-grid{grid-template-columns:.96fr 1fr 1fr;gap:1.25vw}
+ .nt-reference .nt-how-intro{padding:.45vw .3vw 0 0}
+ .nt-reference .nt-how-intro p:last-child{font-size:1.16vw;line-height:1.38;margin:.9vw 0}
+ .nt-reference .nt-journey{min-height:0;height:13.25vw;border-radius:1vw;grid-template-columns:21% minmax(0,1fr)}
+ .nt-reference .nt-journey>div{padding:.75vw .9vw}
+ .nt-reference .nt-journey h3{font-size:1.48vw;gap:.55vw}
+ .nt-reference .nt-journey h3 svg{width:1.85vw;height:1.85vw}
+ .nt-reference .nt-journey ol{margin:.7vw 0 0}
+ .nt-reference .nt-journey li{font-size:.91vw;line-height:1.16;padding-left:2.05vw;margin:.65vw 0}
+ .nt-reference .nt-journey li:before{width:1.55vw;height:1.55vw;font-size:.99vw}
+ .nt-reference .nt-journey li small{font-size:.76vw;margin-top:.15vw;line-height:1.2}
+ .nt-reference .nt-featured-section{grid-template-columns:.93fr 2.55fr;gap:1.2vw;padding:1.55vw 0 1.8vw}
+ .nt-reference .nt-featured-intro p:last-child{font-size:1.06vw;line-height:1.35;margin:.65vw 0}
+ .nt-reference .nt-view-more{margin-bottom:.65vw}
+ .nt-reference .nt-featured{gap:1.05vw;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .nt-reference .nt-profile{min-height:0;padding:.9vw 1vw;border-radius:.9vw;gap:0}
+ .nt-reference .nt-profile-top{gap:.8vw;align-items:center}
+ .nt-reference .nt-profile h3{font-size:1.02vw;line-height:1.2}
+ .nt-reference .nt-avatar{width:4.05vw;height:4.05vw;min-width:4.05vw}
+ .nt-reference .nt-profile .nt-rating{font-size:.93vw!important;line-height:1.25}
+ .nt-reference .nt-profile-location{font-size:.87vw!important}
+ .nt-reference .nt-profile .nt-description{font-size:.88vw;line-height:1.3;margin:.55vw 0}
+ .nt-reference .nt-profile .nt-tag{font-size:.78vw;line-height:1.2;padding:.3vw .7vw}
+ .nt-reference .nt-join-wrap{width:92%;max-width:1670px;padding:0 0 1.35vw}
+ .nt-reference .nt-join{min-height:0;height:14.2vw;padding:1.35vw 3.35vw;border-radius:1.2vw}
+ .nt-reference .nt-join:before{background:linear-gradient(90deg,#102838 0%,#102838 39%,#10283800 74%),url('/assets/images/nowtrades-reference/join.webp') right center/auto 100% no-repeat}
+ .nt-reference .nt-join .nt-eyebrow{margin-bottom:.5vw}
+ .nt-reference .nt-join h2{font-size:2.35vw}
+ .nt-reference .nt-join p:not(.nt-eyebrow){font-size:1.14vw;line-height:1.3;margin:.5vw 0 .8vw}
+ .nt-reference .nt-join-actions{gap:2vw;flex-wrap:nowrap}
+ .nt-reference .nt-join-actions .nt-button{font-size:1.05vw;min-height:3.05vw;padding:.65vw 1.25vw;border-radius:.6vw}
+ .nt-reference .nt-join-actions>a:not(.nt-button){font-size:.96vw;min-height:0;white-space:nowrap}
+ .nt-reference .nt-footer{padding:1.2vw 0 1.25vw}
+ .nt-reference .nt-footer-grid{grid-template-columns:1.55fr .86fr .9fr .88fr .95fr;gap:1.5vw}
+ .nt-reference .nt-footer-brand{font-size:1.8vw;gap:.6vw}
+ .nt-reference .nt-footer-brand .nt-mark{width:2.55vw;height:2.55vw;border-radius:.55vw}
+ .nt-reference .nt-footer-brand .nt-mark svg{width:1.7vw;height:1.7vw}
+ .nt-reference .nt-footer p{font-size:.98vw;margin:.55vw 0}
+ .nt-reference .nt-footer h3{font-size:1.02vw;margin:0 0 .35vw}
+ .nt-reference .nt-footer a:not(.nt-footer-brand),.nt-reference .nt-footer button{font-size:.91vw;min-height:0;line-height:1.4;padding:.12vw 0}
+ .nt-reference .nt-footer-demo{font-size:.87vw}
+ .nt-reference .nt-footer-bottom{padding-left:1.3vw;gap:.45vw}
+}
+@media(min-width:901px) and (max-width:1150px){.nt-reference .nt-profile-quote{font-size:10px}}
+@media(max-width:900px){.nt-reference .nt-footer-bottom{grid-column:1/-1;border-left:0;border-top:1px solid #ffffff45;padding:10px 0}.nt-reference .nt-profile-quote{position:relative;opacity:1;pointer-events:auto;bottom:auto;right:auto;align-self:flex-start;margin-top:8px}}

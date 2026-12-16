@@ -101,10 +101,10 @@
         link(`★ ${rating.toFixed(1)} (${count} reviews)`, `${href}#sp-section-reviews`, 'nt-rating')
       );
     else text.append(el('small', 'No published reviews yet'));
-    if (s.location)
-      text.append(
-        link(String(s.location), `/suppliers?location=${encodeURIComponent(s.location)}`)
-      );
+    if (s.location) {
+      const locationLink = link(`⌖ ${s.location}`, `/suppliers?location=${encodeURIComponent(s.location)}`, 'nt-profile-location');
+      text.append(locationLink);
+    }
     top.append(avatar, text);
     art.append(top);
     if (s.description_short) {
@@ -117,15 +117,16 @@
         )
       );
     }
-    if (s.category)
-      art.append(
-        link(s.category, `/suppliers?category=${encodeURIComponent(s.category)}`, 'nt-tag')
-      );
-    art.append(link('View profile', href, 'nt-button nt-outline'));
+    const tags = el('div', '', 'nt-profile-tags');
+    for (const tag of [s.category, ...(Array.isArray(s.demoTags) ? s.demoTags : [])].filter(Boolean)) {
+      tags.append(link(tag, known.has(tag) ? `/suppliers?category=${encodeURIComponent(tag)}` : `/suppliers?q=${encodeURIComponent(tag)}`, 'nt-tag'));
+    }
+    art.append(tags);
+    art.append(link('View profile', href, 'nt-profile-overlay'));
     if (!s.ownerUserId) {
       return art;
     }
-    const quote = el('button', 'Request a quote', 'nt-button');
+    const quote = el('button', 'Request a quote', 'nt-profile-quote');
     quote.type = 'button';
     quote.addEventListener('click', () => {
       if (!document.getElementById('quote-request-modal')) {
