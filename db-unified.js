@@ -59,7 +59,7 @@ function withTimeout(promise, timeoutMs, operationName) {
   ]);
 }
 
-function initializeDatabase() {
+async function initializeDatabase() {
   if (dbType) {
     if (initializationState !== 'completed') {
       initializationState = 'completed';
@@ -89,12 +89,13 @@ async function _doInitialize() {
       dbType = 'mongodb';
       initializationState = 'completed';
       initializationError = null;
-      logger.info('✅ Using MongoDB for data storage (PRIMARY)');
+      logger.info('✅ Using PostgreSQL for document storage (legacy compatibility interface)');
       await createIndexes();
       return dbType;
     }
   } catch (error) {
-    logger.info('MongoDB not available:', error.message);
+    if (process.env.NOWTRADES_PRIVATE_DEMO === 'true') { initializationState = 'failed'; initializationError = error.message; throw error; }
+    logger.info('Database not available:', error.message);
     initializationError = error.message;
   }
 
@@ -532,6 +533,7 @@ async function read(collectionName, options = {}) {
     if (options.throwOnError) {
       throw error;
     }
+    if (process.env.NOWTRADES_PRIVATE_DEMO === 'true') throw error;
     if (dbType !== 'local') {
       logger.info(`Falling back to local storage for ${collectionName}`);
       readFallbackCount++;
@@ -565,6 +567,7 @@ async function write(collectionName, data) {
     }
   } catch (error) {
     logger.error(`Error writing to ${collectionName}:`, error.message);
+    if (process.env.NOWTRADES_PRIVATE_DEMO === 'true') throw error;
     if (dbType !== 'local') {
       logger.warn(
         `⚠️  MongoDB write failed for ${collectionName}, falling back to local storage. ` +
@@ -1480,7 +1483,8 @@ async function getStatus() {
   return {
     backend: dbType || 'not initialized',
     connected: dbType === 'mongodb' ? await checkMongoConnection() : true,
-    database: mongoConfigured,
+    database: process.env.DATABASE_URL ? 'postgresql' : mongoConfigured,
+    engine: process.env.DATABASE_URL ? 'postgresql' : dbType,
   };
 }
 

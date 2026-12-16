@@ -4,6 +4,11 @@
 // Do not use this launcher for production or actual customer data.
 const http = require('node:http');
 const crypto = require('node:crypto');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+if (!process.env.DATABASE_URL) throw Error('DATABASE_URL is required');
+// Exact top-level versions; separate from the original application lockfile.
+execFileSync('npm',['install','--prefix',path.join(__dirname,'neon-adapter'),'--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit',timeout:90000});
 const password = process.env.DEMO_GATE_PASSWORD;
 if (!password || password.length < 20) throw new Error('Private demo access password must be configured');
 if (process.env.MONGODB_URI || process.env.MONGODB_LOCAL_URI) throw new Error('Database connection is forbidden in this preview');
@@ -11,7 +16,7 @@ process.env.NODE_ENV = 'development';
 process.env.NOWTRADES_PRIVATE_DEMO = 'true';
 process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex');
 process.env.OWNER_EMAIL = 'private-owner@example.invalid';
-process.env.OWNER_PASSWORD = crypto.randomBytes(32).toString('hex');
+process.env.OWNER_PASSWORD = process.env.DEMO_OWNER_PASSWORD || crypto.randomBytes(32).toString('hex');
 process.env.ADMIN_DOMAINS = '';
 process.env.BASE_URL = 'https://nowtrades-demo.onrender.com';
 process.env.CANONICAL_BASE_URL = process.env.BASE_URL;
@@ -36,7 +41,7 @@ const gateway = http.createServer((req, res) => {
   res.setHeader('Referrer-Policy','no-referrer');
   if (req.url === '/api/ready') {
     res.writeHead(ready ? 200 : 503, {'Content-Type':'application/json'});
-    return res.end(JSON.stringify({status:ready?'ok':'initializing',mode:'private-original-demo',externalDatabase:false}));
+    return res.end(JSON.stringify({status:ready?'ok':'initializing',mode:'private-original-demo',database:'postgresql',externalDatabase:true}));
   }
   if (!authorized(req)) {
     res.writeHead(401, {'WWW-Authenticate':'Basic realm="Private NowTrades demo", charset="UTF-8"','Content-Type':'text/plain'});
@@ -72,6 +77,7 @@ async function selfCheck() {
   const base = 'http://127.0.0.1:' + port;
   const authorization = 'Basic ' + Buffer.from('demo:' + password).toString('base64');
   const headers = {authorization,origin:process.env.BASE_URL};
+  const unauthed=await fetch(base+'/');if(unauthed.status!==401)throw Error('Private gate check failed');
   const home = await fetch(base+'/',{headers});
   if (!home.ok || !(await home.text()).includes('Everything you need')) throw new Error('Original homepage check failed');
   const auth = await fetch(base+'/auth',{headers});
@@ -95,7 +101,8 @@ async function selfCheck() {
   // remains untouched and is never started in this isolated preview.
   const db = require('../db-unified');
   const backend = await db.initializeDatabase();
-  if (backend !== 'local') throw new Error('Expected only temporary local storage');
+  if (backend !== 'mongodb') throw new Error('Expected PostgreSQL document compatibility backend');
+  console.log('PostgreSQL database connected');
   await require('../seed').seed({skipIfExists:false,seedUsers:true,seedSuppliers:true,seedPackages:true,autoMigrateFromLocal:false});
   app = require('../server');
   await selfCheck();
