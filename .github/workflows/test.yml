@@ -52,15 +52,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
-    # A real Redis for the two-instance Socket.IO test.
-    services:
-      redis:
-        image: redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -74,14 +65,24 @@ jobs:
       - name: Verify package-lock metadata
         run: npm run check:lockfile
 
-      - name: Start MongoDB replica set
-        uses: supercharge/mongodb-github-action@1.12.1
-        with:
-          mongodb-version: '7.0'
-          mongodb-replica-set: rs0
-
       - name: Clean install dependencies
         run: npm ci --prefer-offline --no-audit
+
+      - name: Start MongoDB replica set
+        timeout-minutes: 8
+        run: node scripts/start-ci-mongo.cjs
+
+      - name: Start local Redis
+        timeout-minutes: 5
+        run: |
+          if ! command -v redis-server >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y redis-server
+          fi
+          if ! redis-cli -h 127.0.0.1 -p 6379 ping >/dev/null 2>&1; then
+            redis-server --bind 127.0.0.1 --port 6379 --save "" --appendonly no --daemonize yes
+          fi
+          redis-cli -h 127.0.0.1 -p 6379 ping | grep -x PONG
 
       - name: Run replica-set and real-service tests (transactions, review replies, photo storage, two-instance sockets)
         run: npx jest --runInBand --coverage=false tests/unit/messenger-v4.test.js tests/integration/review-reply-real-mongo.test.js tests/integration/photo-storage-real-mongo.test.js tests/integration/websocket-multi-instance.test.js tests/integration/supplier-enquiries-real-mongo.test.js tests/integration/stripe-subscription-lifecycle-real-mongo.test.js
