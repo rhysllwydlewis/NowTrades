@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang='en-GB'>
+<head>
+  <meta charset='utf-8'>
+  <meta name='viewport' content='width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes'>
+  <meta name='theme-color' content='#0B8073'>
+  <title>Notifications — Event-Flow.co.uk</title>
+<meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2">
+  <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
+  <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
+  <link rel="stylesheet" href="/assets/css/navbar.css?v=18.6.0" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
+  <link rel='stylesheet' href='/assets/css/eventflow-17.0.0.css?v=18.3.0'>
+  <link rel='stylesheet' href='/assets/css/utilities.css?v=18.3.0'>
+  <link rel='stylesheet' href='/assets/css/components.css?v=18.4.5'>
+  <link rel='stylesheet' href='/assets/css/design-tokens.css?v=18.3.0'>
+  <link rel='stylesheet' href='/assets/css/liquid-glass.css?v=18.3.0'>
+  <link rel='stylesheet' href='/assets/css/animations.css?v=18.3.2'>
+  <link rel='stylesheet' href='/assets/css/mobile-optimizations.css?v=18.4.6'>
+  <link rel='icon' href='/favicon.svg'>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+  <style>
+    /* Page-specific notification list styles */
+    .notifications-page {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 2rem 1rem;
+    }
+
+    .notifications-header {
+      margin-bottom: 2rem;
+    }
+
+    .notifications-header h1 {
+      margin: 0 0 0.5rem 0;
+      font-size: 2rem;
+      color: var(--ef-text-dark);
+    }
+
+    .notifications-subtitle {
+      color: var(--ef-text-gray);
+      font-size: 0.875rem;
+    }
+
+    .notifications-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem;
+      background: var(--ef-glass-surface, rgba(255, 255, 255, 0.72));
+      border: 1px solid var(--ef-glass-border, rgba(255, 255, 255, 0.6));
+      backdrop-filter: blur(var(--ef-glass-blur-sm, 10px));
+      -webkit-backdrop-filter: blur(var(--ef-glass-blur-sm, 10px));
+      box-shadow: var(--ef-glass-shadow, 0 10px 32px rgba(7, 32, 53, 0.12));
+      border-radius: 14px;
+      margin-bottom: 1.5rem;
+    }
+
+    .notifications-filters {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .notifications-actions {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .filter-btn {
+      padding: 0.5rem 1rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--ef-text-gray);
+      background: rgba(255, 255, 255, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.62);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .filter-btn:hover {
+      background: rgba(11, 128, 115, 0.05);
+      border-color: var(--ef-primary);
+      color: var(--ef-primary);
+    }
+
+    .filter-btn.active {
+      background: var(--ef-glass-gradient, linear-gradient(135deg, #0B8073, #0c9688));
+      border-color: transparent;
+      color: white;
+      box-shadow: 0 8px 18px rgba(11, 128, 115, 0.22);
+    }
+
+    .action-btn {
+      padding: 0.5rem 1rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      border: 1px solid;
+    }
+
+    .action-btn-primary {
+      color: var(--ef-primary);
+      background: white;
+      border-color: var(--ef-primary);
+    }
+
+    .action-btn-primary:hover {
+      background: rgba(11, 128, 115, 0.1);
+    }
+
+    .action-btn-danger {
+      color: #ef4444;
+      background: white;
+      border-color: #ef4444;
+    }
+
+    .action-btn-danger:hover {
+      background: rgba(239, 68, 68, 0.1);
+    }
+
+    .action-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .notifications-full-list {
+      background: var(--ef-glass-surface-strong, rgba(255, 255, 255, 0.82));
+      border: 1px solid var(--ef-glass-border, rgba(255, 255, 255, 0.6));
+      border-radius: 16px;
+      box-shadow: var(--ef-glass-shadow, 0 10px 32px rgba(7, 32, 53, 0.12));
+      backdrop-filter: blur(var(--ef-glass-blur-md, 16px));
+      -webkit-backdrop-filter: blur(var(--ef-glass-blur-md, 16px));
+      overflow: hidden;
+    }
+
+    /* Full-page notification items - reuse dropdown styles but with some modifications */
+    .notifications-full-list .notification-item {
+      border-bottom: 1px solid var(--ef-border);
+    }
+
+    .notifications-full-list .notification-item:last-child {
+      border-bottom: none;
+    }
+
+    .notification-item-actions {
+      display: flex;
+      gap: 0.5rem;
+      flex-shrink: 0;
+    }
+
+    .notifications-empty {
+      padding: 4rem 2rem;
+      text-align: center;
+    }
+
+    .notifications-empty-icon {
+      font-size: 4rem;
+      margin-bottom: 1rem;
+      opacity: 0.5;
+    }
+
+    .notifications-empty-title {
+      font-size: 1.5rem;
+      font-weight: 600;
+      color: var(--ef-text-dark);
+      margin-bottom: 0.5rem;
+    }
+
+    .notifications-empty-text {
+      color: var(--ef-text-gray);
+      font-size: 0.875rem;
+    }
+
+    .notifications-loading {
+      padding: 1.25rem;
+      color: var(--ef-text-gray);
+    }
+
+    .notifications-skeleton-list {
+      display: grid;
+      gap: 0.8rem;
+    }
+
+    .notifications-skeleton {
+      display: grid;
+      grid-template-columns: 42px 1fr;
+      gap: 0.9rem;
+      padding: 0.85rem;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.5);
+    }
+
+    .notifications-skeleton .circle,
+    .notifications-skeleton .line {
+      background: linear-gradient(90deg, rgba(226, 232, 240, 0.8), rgba(248, 250, 252, 0.95), rgba(226, 232, 240, 0.8));
+      background-size: 220% 100%;
+      animation: ef-skeleton-shimmer 1.2s linear infinite;
+    }
+
+    .notifications-skeleton .circle {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+    }
+
+    .notifications-skeleton .line {
+      height: 10px;
+      border-radius: 9999px;
+      margin: 6px 0;
+    }
+
+    .notifications-skeleton .line.short { width: 35%; }
+    .notifications-skeleton .line.long { width: 88%; }
+    .notifications-skeleton .line.mid { width: 64%; }
+
+    @keyframes ef-skeleton-shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .notifications-loading-spinner {
+      display: inline-block;
+      width: 40px;
+      height: 40px;
+      border: 4px solid var(--ef-bg-gray);
+      border-top-color: var(--ef-primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 1rem;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .notifications-error {
+      padding: 1rem 1.1rem;
+      display: grid;
+      gap: 0.65rem;
+      color: #991b1b;
+      background: rgba(254, 226, 226, 0.74);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      border-radius: 12px;
+      margin-bottom: 1rem;
+    }
+    .notifications-error-actions { display: flex; gap: 0.6rem; }
+    .notifications-error-btn {
+      border: 1px solid #ef4444;
+      color: #991b1b;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.8);
+      padding: 0.4rem 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .notifications-error-btn:focus-visible,
+    .filter-btn:focus-visible,
+    .action-btn:focus-visible,
+    .load-more-btn:focus-visible {
+      outline: 3px solid rgba(11, 128, 115, 0.35);
+      outline-offset: 2px;
+    }
+
+    .load-more {
+      padding: 1rem;
+      text-align: center;
+      border-top: 1px solid var(--ef-border);
+    }
+
+    .load-more-btn {
+      padding: 0.75rem 2rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--ef-primary);
+      background: white;
+      border: 1px solid var(--ef-primary);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .load-more-btn:hover {
+      background: rgba(11, 128, 115, 0.1);
+    }
+
+    .load-more-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Mobile responsive */
+    @media (max-width: 768px) {
+      .notifications-page {
+        padding: 1rem 0.5rem;
+      }
+
+      .notifications-header h1 {
+        font-size: 1.5rem;
+      }
+
+      .notifications-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .notifications-filters,
+      .notifications-actions {
+        width: 100%;
+        justify-content: stretch;
+      }
+
+      .filter-btn,
+      .action-btn {
+        flex: 1;
+        text-align: center;
+      }
+    }
+  </style>
+    <link rel="stylesheet" href="/assets/css/signed-in-mobile-fixes.css?v=1.1.0" />
+  <link rel="stylesheet" href="/assets/css/eventflow-footer.css">
+</head>
+<body>
+<!-- TOP NAVBAR - GOLD STANDARD REBUILD -->
+<header class="ef-header" role="banner">
+  <div class="ef-container">
+    <div class="ef-header-content">
+      <!-- Brand Logo - Enhanced Animated -->
+      <a href="/" class="ef-brand" aria-label="Event-Flow.co.uk - Return to homepage">
+        <div class="ef-logo" aria-hidden="true">
+          <div class="ef-logo-inner"></div>
+        </div>
+        <span class="ef-brand-text">Event-Flow.co.uk</span>
+      </a>
+
+      <!-- Desktop Navigation -->
+      <nav class="ef-nav-desktop" aria-label="Main navigation">
+        <a href="/start" class="ef-nav-link">Plan</a>
+        <a href="/suppliers" class="ef-nav-link">Suppliers</a>
+        <a href="/public-calendar" class="ef-nav-link">Events</a>
+        <a href="/marketplace" class="ef-nav-link">Marketplace</a>
+        <a href="/community" class="ef-nav-link">Community</a>
+        <a href="/guides" class="ef-nav-link">Guides</a>
+        <a href="/pricing" class="ef-nav-link">Pricing</a>
+      </nav>
+
+      <!-- Actions -->
+      <div class="ef-header-actions">
+        <!-- Notification Bell (hidden by default, shown when logged in) -->
+        <button 
+          id="ef-notification-btn" 
+          class="ef-icon-btn" 
+          type="button" 
+          aria-label="View notifications"
+          style="display: none;"
+        >
+          <svg class="ef-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <span id="ef-notification-badge" class="ef-badge" style="display: none;"></span>
+        </button>
+
+        <!-- Auth Button (Desktop) -->
+        <a href="/auth" id="ef-auth-link" class="ef-btn ef-btn-primary">
+          Log in
+        </a>
+
+        <!-- Dashboard Link (Desktop, hidden by default) -->
+        <a href="#" id="ef-dashboard-link" class="ef-nav-link" style="display: none;">
+          Dashboard
+        </a>
+
+        <!-- Mobile Menu Toggle -->
+        <button 
+          id="ef-mobile-toggle" 
+          class="ef-mobile-toggle" 
+          type="button"
+          aria-label="Toggle menu"
+          aria-expanded="false"
+          aria-controls="ef-mobile-menu"
+        >
+          <span class="ef-toggle-line"></span>
+          <span class="ef-toggle-line"></span>
+          <span class="ef-toggle-line"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Menu -->
+  <div id="ef-mobile-menu" class="ef-mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile navigation">
+    <nav class="ef-mobile-nav" aria-label="Primary navigation">
+      <a href="/start" class="ef-mobile-link">Plan an Event</a>
+      <a href="/suppliers" class="ef-mobile-link">Browse Suppliers</a>
+      <a href="/public-calendar" class="ef-mobile-link">Events Calendar</a>
+      <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
+      <a href="/community" class="ef-mobile-link">Community</a>
+      <a href="/guides" class="ef-mobile-link">Guides</a>
+      <a href="/pricing" class="ef-mobile-link">Pricing</a>
+      <a href="/for-suppliers" class="ef-mobile-link">For Suppliers</a>
+      <a href="/faq" class="ef-mobile-link">Help &amp; FAQ</a>
+      <div class="ef-mobile-divider"></div>
+      <a href="/auth" id="ef-mobile-auth" class="ef-mobile-link ef-mobile-primary">Log in</a>
+      <a href="#" id="ef-mobile-dashboard" class="ef-mobile-link" style="display: none;">Dashboard</a>
+      <a href="/settings" rel="nofollow" id="ef-mobile-settings" class="ef-mobile-link" style="display: none;">Settings</a>
+      <a href="#" id="ef-mobile-logout" class="ef-mobile-link" style="display: none;">Log out</a>
+    </nav>
+  </div>
+</header>
+
+<!-- Notification Dropdown (Pre-rendered, shown/hidden by JS) -->
+<div id="notification-dropdown" class="notification-dropdown" role="dialog" aria-label="Notifications" style="display: none;">
+  <div class="notification-header">
+    <h3>Notifications</h3>
+    <button class="notification-mark-all" id="notification-mark-all-read" type="button">
+      Mark all as read
+    </button>
+  </div>
+  <div class="notification-list"></div>
+  <div class="notification-footer">
+    <a href="/notifications" rel="nofollow" class="notification-view-all">View all</a>
+  </div>
+</div>
+
+<script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
+<!-- Global error handler - catches all unhandled errors and API failures -->
+<script src="/assets/js/utils/global-error-handler.js?v=18.8.5" defer></script>
+<script src="/assets/js/utils/sentry-browser-init.js?v=ef2" defer></script>
+<script src="/assets/js/burger-menu.js?v=1.1.0" defer></script>
+<script src="/assets/js/navbar.js?v=1.3.2" defer></script>
+<script src="/assets/js/components.js?v=18.7.0" defer></script>
+<script src="/assets/js/animations.js" defer></script>
+<script src="/assets/js/notifications.js?v=2.0.4" defer></script>
+<script src="/assets/js/search.js" defer></script>
+<script src="/assets/js/websocket-client.js?v=2.0.2" defer></script>
+
+<main id="main-content" class='section'>
+  <div class='notifications-page'>
+    <div class="notifications-header">
+      <h1>Notifications</h1>
+      <p class="notifications-subtitle">Manage all your notifications in one place</p>
+    </div>
+
+    <!-- Toolbar with filters and actions -->
+    <div class="notifications-toolbar">
+      <div class="notifications-filters">
+        <button class="ef-cta filter-btn active" data-filter="all" aria-label="Show all notifications">
+          All
+        </button>
+        <button class="ef-cta filter-btn" data-filter="unread" aria-label="Show unread notifications">
+          Unread
+        </button>
+        <button class="ef-cta filter-btn" data-filter="read" aria-label="Show read notifications">
+          Read
+        </button>
+      </div>
+      <div class="notifications-actions">
+        <button class="ef-cta action-btn action-btn-primary" id="mark-all-read-btn" aria-label="Mark all notifications as read">
+          Mark all as read
+        </button>
+        <button class="ef-cta action-btn action-btn-danger" id="delete-all-btn" aria-label="Delete all notifications">
+          Delete all
+        </button>
+      </div>
+    </div>
+
+    <!-- Error message (hidden by default) -->
+    <div id="notifications-error" class="notifications-error" style="display: none;" role="alert">
+      <strong>Error loading notifications.</strong>
+      <span>There was a temporary issue loading your inbox.</span>
+      <div class="notifications-error-actions">
+        <button type="button" id="notifications-retry-btn" class="notifications-error-btn">Retry</button>
+      </div>
+    </div>
+
+    <!-- Full notification list -->
+    <div id="notifications-container" class="notifications-full-list">
+      <!-- Loading state -->
+      <div id="notifications-loading" class="notifications-loading" role="status" aria-live="polite">
+        <div class="notifications-skeleton-list" aria-hidden="true">
+          <div class="notifications-skeleton"><div class="circle"></div><div><div class="line long"></div><div class="line mid"></div><div class="line short"></div></div></div>
+          <div class="notifications-skeleton"><div class="circle"></div><div><div class="line long"></div><div class="line mid"></div><div class="line short"></div></div></div>
+          <div class="notifications-skeleton"><div class="circle"></div><div><div class="line long"></div><div class="line mid"></div><div class="line short"></div></div></div>
+        </div>
+        <p>Loading notifications...</p>
+      </div>
+
+      <!-- Empty state (hidden by default) -->
+      <div id="notifications-empty" class="notifications-empty" style="display: none;">
+        <div class="notifications-empty-icon">🔔</div>
+        <h2 class="notifications-empty-title">No notifications yet</h2>
+        <p class="notifications-empty-text">You're all caught up! New notifications will appear here.</p>
+      </div>
+
+      <!-- Notification items will be inserted here -->
+    </div>
+
+    <!-- Load more button -->
+    <div id="load-more-container" class="load-more" style="display: none;">
+      <button class="ef-cta load-more-btn" id="load-more-btn">
+        Load more
+      </button>
+    </div>
+  </div>
+</main>
+
+<footer class="footer" role="contentinfo">
+  <div class="container ef-footer-content">
+    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Event planning made simple.</span></div>
+    <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
+    <div class="small"><a href="/guides">Guides</a> ·
+      <a href="/credits">Credits</a> · <a href="/contact">Contact</a> · <a href="/legal">Legal Hub</a> · <button type="button" data-cookie-prefs>Cookie preferences</button></div>
+    <div class="footer-credit small">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></div>
+  </div>
+  </footer>
+<script src="/assets/js/components/eventflow-footer.js?v=6" defer></script>
+
+<!-- BOTTOM NAVBAR - GOLD STANDARD REBUILD (Mobile Only) -->
+<nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
+  <a href="/start" class="ef-bottom-link" aria-label="Plan your event">
+    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 20h9"/>
+      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+    </svg>
+    <span class="ef-bottom-label">Plan</span>
+  </a>
+  
+  <a href="/suppliers" class="ef-bottom-link" aria-label="Browse suppliers">
+    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8"/>
+      <path d="m21 21-4.35-4.35"/>
+    </svg>
+    <span class="ef-bottom-label">Suppliers</span>
+  </a>
+  
+  <a href="/guides" class="ef-bottom-link" aria-label="View guides">
+    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+    </svg>
+    <span class="ef-bottom-label">Guides</span>
+  </a>
+  
+  <!-- Dashboard with notification badge (shown when logged in) -->
+  <a href="#" id="ef-bottom-dashboard" class="ef-bottom-link" style="display: none;" aria-label="Go to dashboard">
+    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="7" height="7" rx="1"/>
+      <rect x="14" y="3" width="7" height="7" rx="1"/>
+      <rect x="14" y="14" width="7" height="7" rx="1"/>
+      <rect x="3" y="14" width="7" height="7" rx="1"/>
+    </svg>
+    <span class="ef-bottom-label">Dashboard</span>
+    <span id="ef-bottom-dashboard-badge" class="ef-badge" style="display: none;"></span>
+  </a>
+  
+  
+  <button 
+    id="ef-bottom-menu" 
+    class="ef-cta ef-bottom-link" 
+    type="button"
+    aria-label="Open menu"
+    aria-expanded="false"
+    aria-controls="ef-mobile-menu"
+  >
+    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="3" y1="12" x2="21" y2="12"/>
+      <line x1="3" y1="6" x2="21" y2="6"/>
+      <line x1="3" y1="18" x2="21" y2="18"/>
+    </svg>
+  </button>
+</nav>
+
+<!-- Page-specific JavaScript -->
+<script src="/assets/js/notification-dispatcher.js"></script>
+<script src="/assets/js/pages/notifications-init.js?v=1.0.1"></script>
+
+<script src="/assets/js/components/footer-nav.js" defer></script>
+<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+<link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
+<script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
+
+<!-- JadeAssist Chat Widget -->
+<script src="/assets/js/vendor/jade-widget.js" defer></script>
+<script src="/assets/js/jadeassist-init.v2.js" defer></script>
+</body>
+</html>
+

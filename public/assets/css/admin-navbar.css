@@ -1,0 +1,1416 @@
+/**
+ * Modern Admin Top Navbar Styles
+ * EventFlow-themed navigation bar for admin panel
+ *
+ * Layer: admin-navbar.css (Layer 4 of 6 — see admin-tokens.css for order)
+ * Scope: .admin-top-navbar and all child elements.
+ */
+
+/* Top Navbar Container */
+.admin-top-navbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 70px;
+  /* Glassmorphism: translucent white + backdrop blur */
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  /* Gradient border-bottom: teal shimmer */
+  border-bottom: none;
+  box-shadow:
+    0 1px 0 0 rgba(11, 128, 115, 0.18),
+    0 4px 24px rgba(0, 0, 0, 0.07),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.6);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+/* Navbar Content Container */
+.admin-navbar-content {
+  width: 100%;
+  max-width: 1920px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+/* Brand Section (Left) */
+.admin-navbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.admin-navbar-logo {
+  font-size: 28px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #0B8073 0%, #13B6A2 60%, #0ea5e9 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  text-decoration: none;
+  letter-spacing: -0.7px;
+  filter: drop-shadow(0 1px 2px rgba(11, 128, 115, 0.18));
+}
+
+.admin-navbar-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b7280;
+  padding-left: 12px;
+  border-left: 1.5px solid rgba(11, 128, 115, 0.22);
+  letter-spacing: 0.1px;
+}
+
+/* Navigation Links (Center) */
+.admin-navbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: center;
+  overflow-x: auto;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.admin-navbar-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.admin-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: #4b5563;
+  font-size: 9px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: pointer;
+  position: relative;
+}
+
+.admin-nav-btn:hover {
+  background: rgba(102, 126, 234, 0.08);
+  color: #0B8073;
+  transform: translateY(-1px);
+}
+
+.admin-nav-btn.active,
+.admin-nav-btn[aria-current="page"] {
+  background: linear-gradient(135deg, #0B8073 0%, #13B6A2 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.admin-nav-btn .nav-icon {
+  font-size: 11px;
+  width: 13px;
+  text-align: center;
+}
+
+/* Badge on nav buttons */
+.admin-nav-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  background: #ef4444;
+  color: white;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  box-shadow: 0 2px 4px rgba(239, 68, 68, 0.4);
+}
+
+.admin-nav-badge.badge-warning {
+  background: #f59e0b;
+}
+
+.admin-nav-badge.badge-info {
+  background: #3b82f6;
+}
+
+/* Right Section (User & Actions) */
+.admin-navbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+/* Database Status Indicator */
+.db-status-badge {
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.db-status-badge.db-mongodb {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.db-status-badge.db-local {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.db-status-badge.db-loading {
+  background: #e5e7eb;
+  color: #6b7280;
+}
+
+.db-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* Refresh Button */
+.navbar-icon-btn {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  min-width: 40px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid rgba(229, 231, 235, 0.9);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #6b7280;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.navbar-icon-btn svg {
+  stroke: currentColor;
+  fill: none;
+  width: 24px;
+  height: 24px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.navbar-icon-btn:hover {
+  background: rgba(11, 128, 115, 0.07);
+  border-color: rgba(11, 128, 115, 0.38);
+  color: #0B8073;
+  transform: scale(1.1);
+  box-shadow: 0 4px 14px rgba(11, 128, 115, 0.16);
+}
+
+.navbar-icon-btn:active {
+  transform: scale(0.98) rotate(180deg);
+}
+
+.navbar-icon-btn:focus-visible {
+  outline: 2px solid #0B8073;
+  outline-offset: 2px;
+}
+
+@keyframes navbar-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.navbar-icon-btn.spinning {
+  animation: navbar-spin 0.6s ease;
+}
+
+/* User Dropdown */
+.admin-user-dropdown {
+  position: relative;
+}
+
+.admin-user-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px 7px 7px;
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(229, 231, 235, 0.9);
+  border-radius: 40px;
+  color: #374151;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.admin-user-btn:hover {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(11, 128, 115, 0.35);
+  box-shadow: 0 4px 16px rgba(11, 128, 115, 0.12);
+}
+
+.admin-user-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0B8073 0%, #13B6A2 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-weight: 700;
+  font-size: 13px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(11, 128, 115, 0.35);
+}
+
+.admin-user-btn > span {
+  flex-shrink: 0;
+}
+
+.admin-user-btn > svg {
+  flex-shrink: 0;
+}
+
+.admin-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  min-width: 210px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 16px;
+  box-shadow:
+    0 20px 60px rgba(0, 0, 0, 0.13),
+    0 4px 16px rgba(0, 0, 0, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  padding: 8px;
+  display: none;
+  z-index: 1100;
+}
+
+.admin-dropdown-menu.show {
+  display: block;
+  animation: slideDown 0.2s ease;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.admin-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #374151;
+  font-size: 14px;
+  text-decoration: none;
+  transition: all 0.15s;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+}
+
+.admin-dropdown-item:hover {
+  background: rgba(11, 128, 115, 0.07);
+  color: #0B8073;
+}
+
+.admin-dropdown-divider {
+  height: 1px;
+  background: #e5e7eb;
+  margin: 8px 0;
+}
+
+/* Mobile Hamburger Menu */
+.admin-hamburger {
+  display: none;
+  width: 40px;
+  height: 40px;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.admin-hamburger span {
+  width: 20px;
+  height: 2px;
+  background: #374151;
+  border-radius: 2px;
+  transition: all 0.3s;
+}
+
+.admin-hamburger:hover {
+  background: #f9fafb;
+}
+
+.admin-hamburger.active span:nth-child(1) {
+  transform: rotate(45deg) translate(5px, 5px);
+}
+
+.admin-hamburger.active span:nth-child(2) {
+  opacity: 0;
+}
+
+.admin-hamburger.active span:nth-child(3) {
+  transform: rotate(-45deg) translate(5px, -5px);
+}
+
+/* Content Padding (to account for fixed navbar) */
+body.admin {
+  padding-top: 90px;
+}
+
+.admin-main-content {
+  max-width: 1920px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+/* Responsive Design */
+@media (max-width: 1200px) {
+  .admin-navbar-nav {
+    gap: 4px;
+  }
+  
+  .admin-nav-btn {
+    padding: 5px 8px;
+    font-size: 8px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .admin-navbar-title {
+    display: none;
+  }
+  
+  .admin-nav-btn .nav-label {
+    display: none;
+  }
+  
+  .admin-nav-btn {
+    padding: 6px;
+  }
+}
+
+@media (max-width: 768px) {
+  .admin-top-navbar {
+    padding: 0 16px;
+  }
+  
+  .admin-hamburger {
+    display: flex;
+  }
+  
+  .admin-navbar-nav {
+    position: fixed;
+    top: 70px;
+    left: 0;
+    right: 0;
+    background: white;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+    gap: 8px;
+    border-bottom: 1px solid #e5e7eb;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    max-height: calc(100vh - 70px);
+    overflow-y: auto;
+    display: none;
+  }
+  
+  .admin-navbar-nav.show {
+    display: flex;
+  }
+  
+  .admin-nav-btn .nav-label {
+    display: inline;
+  }
+  
+  .admin-nav-btn {
+    justify-content: flex-start;
+    padding: 8px 10px;
+  }
+  
+  .db-status-badge {
+    display: none;
+  }
+  
+  body.admin {
+    padding-top: 80px;
+  }
+}
+
+@media (max-width: 480px) {
+  .admin-navbar-logo {
+    font-size: 22px;
+  }
+  
+  .admin-navbar-actions {
+    gap: 8px;
+  }
+  
+  .navbar-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .navbar-icon-btn svg {
+    width: 26px;
+    height: 26px;
+    stroke-width: 2.6;
+  }
+
+  .admin-user-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 12px;
+  }
+
+  .admin-user-btn > span,
+  .admin-user-btn > svg {
+    display: none;
+  }
+
+  .admin-user-avatar {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+
+@media (max-width: 390px) {
+  .admin-top-navbar {
+    padding: 0 10px;
+  }
+
+  .admin-navbar-content {
+    gap: 8px;
+  }
+
+  .admin-navbar-logo {
+    font-size: 20px;
+  }
+
+  .admin-navbar-actions {
+    gap: 6px;
+  }
+
+  .navbar-icon-btn,
+  .admin-user-btn,
+  .admin-qnav-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+  }
+}
+
+/* Print styles */
+@media print {
+  .admin-top-navbar {
+    display: none;
+  }
+  
+  body.admin {
+    padding-top: 0;
+  }
+}
+
+/* ─── Reduced-motion: navbar animations ──────────────────────────────────
+   Suppresses slide and pulse animations when the OS "Reduce motion"
+   preference is enabled.
+   ──────────────────────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .admin-nav-btn,
+  .admin-user-btn,
+  .navbar-icon-btn,
+  .admin-dropdown-item,
+  .admin-hamburger span {
+    transition: none;
+  }
+
+  .db-status-dot {
+    animation: none;
+  }
+
+  .admin-dropdown-menu.show {
+    animation: none;
+  }
+
+  .admin-hamburger.active span:nth-child(1),
+  .admin-hamburger.active span:nth-child(3) {
+    transition: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   QUICK NAV  —  liquid-glass drawer + tile grid
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ─── Spacer (fills gap between burger and right actions) ──────────────── */
+
+.admin-navbar-spacer {
+  flex: 1;
+}
+
+/* ─── Quick Nav Burger Button ───────────────────────────────────────────── */
+
+.admin-qnav-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px 8px 12px;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1.5px solid rgba(11, 128, 115, 0.28);
+  border-radius: 40px;
+  color: #0B8073;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 0.22s,
+    transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.22s,
+    color 0.22s;
+  white-space: nowrap;
+  flex-shrink: 0;
+  letter-spacing: -0.1px;
+  box-shadow: 0 2px 8px rgba(11, 128, 115, 0.1);
+  width: auto;
+  margin-top: 0;
+}
+
+.admin-qnav-btn:hover {
+  background: rgba(11, 128, 115, 0.08);
+  border-color: rgba(11, 128, 115, 0.5);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(11, 128, 115, 0.2);
+}
+
+.admin-qnav-btn:active {
+  transform: translateY(0) scale(0.97);
+  box-shadow: none;
+  background: rgba(11, 128, 115, 0.14);
+}
+
+.admin-qnav-btn:focus-visible {
+  outline: 2px solid #0B8073;
+  outline-offset: 2px;
+}
+
+.admin-qnav-btn[aria-expanded="true"] {
+  background: linear-gradient(135deg, #0B8073, #13B6A2);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 6px 22px rgba(11, 128, 115, 0.38);
+  transform: translateY(0);
+}
+
+/* Animate the hamburger icon lines when expanded */
+.admin-qnav-btn[aria-expanded="true"] .admin-qnav-btn-icon line:nth-child(1) {
+  transform-origin: center;
+  transform: rotate(45deg) translate(3px, 6px);
+  transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.admin-qnav-btn[aria-expanded="true"] .admin-qnav-btn-icon line:nth-child(2) {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.admin-qnav-btn[aria-expanded="true"] .admin-qnav-btn-icon line:nth-child(3) {
+  transform-origin: center;
+  transform: rotate(-45deg) translate(3px, -6px);
+  transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.admin-qnav-btn-icon {
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .admin-navbar-actions .navbar-icon-btn,
+  .admin-qnav-btn {
+    flex: 0 0 auto;
+    margin-top: 0;
+  }
+
+  .admin-qnav-btn {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 12px;
+  }
+
+  .admin-qnav-btn-label {
+    display: none;
+  }
+
+  .admin-qnav-btn .admin-qnav-btn-icon {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+/* ─── Quick Nav Backdrop ────────────────────────────────────────────────── */
+
+.admin-qnav-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.42);
+  z-index: 1090;
+  opacity: 0;
+  pointer-events: none;
+  /* Closed means not rendered at all: a full-screen element that is only transparent still costs
+     a layer on every page, and a blur behind it costs a repaint of the page on every frame. */
+  visibility: hidden;
+  transition:
+    opacity 0.3s ease,
+    visibility 0s linear 0.3s;
+}
+
+.admin-qnav-backdrop.qnav-open {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition:
+    opacity 0.3s ease,
+    visibility 0s linear 0s;
+}
+
+/* ─── Quick Nav Panel — liquid glass drawer ─────────────────────────────── */
+
+.admin-qnav-panel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: min(420px, 90vw);
+  height: 100dvh;
+  height: 100vh; /* fallback */
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  /* Slide off-screen by default. admin-navbar.js also makes the closed drawer inert, so its links
+     cannot be tabbed to while it is aria-hidden. */
+  transform: translateX(calc(-1 * min(420px, 90vw)));
+  transition:
+    transform 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.35s ease;
+
+  /* Richer liquid glass (the blur is added while the drawer is open) */
+  background: rgba(248, 250, 252, 0.94);
+  /* Gradient inner border glow (right edge) */
+  border-right: 1px solid rgba(255, 255, 255, 0.72);
+  /* No outer shadow while closed: the 60px shadow of a drawer parked just off-screen otherwise
+     leaks a grey band onto the left edge of every admin page. */
+  box-shadow: none;
+}
+
+.admin-qnav-panel.qnav-open {
+  transform: translateX(0);
+  box-shadow:
+    12px 0 60px rgba(0, 0, 0, 0.16),
+    4px 0 16px rgba(0, 0, 0, 0.07),
+    inset 1px 0 0 rgba(255, 255, 255, 0.85),
+    inset -1px 0 0 rgba(11, 128, 115, 0.06);
+  backdrop-filter: blur(40px) saturate(220%) brightness(1.03);
+  -webkit-backdrop-filter: blur(40px) saturate(220%) brightness(1.03);
+}
+
+/* Prevent body scroll while the panel is open */
+.admin-qnav-body-lock {
+  overflow: hidden;
+}
+
+/* Full-width on very small screens */
+@media (max-width: 420px) {
+  .admin-qnav-panel {
+    width: 100vw;
+    transform: translateX(-100vw);
+  }
+}
+
+/* Inner flex column that fills the panel */
+.admin-qnav-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ─── Panel header ──────────────────────────────────────────────────────── */
+
+.admin-qnav-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid rgba(11, 128, 115, 0.1);
+  flex-shrink: 0;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(240, 253, 250, 0.75) 100%
+  );
+}
+
+.admin-qnav-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-qnav-spark {
+  color: #0B8073;
+  filter: drop-shadow(0 0 8px rgba(11, 128, 115, 0.55));
+  animation: qnav-spark-pulse 3s ease-in-out infinite;
+}
+
+@keyframes qnav-spark-pulse {
+  0%, 100% { filter: drop-shadow(0 0 8px rgba(11, 128, 115, 0.55)); }
+  50%       { filter: drop-shadow(0 0 14px rgba(19, 182, 162, 0.8)); }
+}
+
+.admin-qnav-title {
+  font-size: 18px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #0a5c53 0%, #0B8073 50%, #13B6A2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: -0.4px;
+  margin: 0;
+}
+
+.admin-qnav-close {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid rgba(229, 231, 235, 0.9);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.8);
+  color: #9ca3af;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  flex-shrink: 0;
+}
+
+.admin-qnav-close:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #ef4444;
+  transform: scale(1.12) rotate(90deg);
+}
+
+.admin-qnav-close:focus-visible {
+  outline: 2px solid #0B8073;
+  outline-offset: 2px;
+}
+
+.admin-qnav-close svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 3;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* ─── Search bar ────────────────────────────────────────────────────────── */
+
+.admin-qnav-search-wrap {
+  position: relative;
+  padding: 14px 24px;
+  flex-shrink: 0;
+  border-bottom: 1px solid rgba(11, 128, 115, 0.08);
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.admin-qnav-search-icon {
+  position: absolute;
+  left: 38px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #9ca3af;
+  pointer-events: none;
+  transition: color 0.2s;
+}
+
+.admin-qnav-search-wrap:focus-within .admin-qnav-search-icon {
+  color: #0B8073;
+}
+
+.admin-qnav-search {
+  width: 100%;
+  padding: 11px 14px 11px 40px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1.5px solid rgba(229, 231, 235, 0.8);
+  border-radius: 12px;
+  font-size: 14px;
+  color: #374151;
+  outline: none;
+  transition: border-color 0.25s, box-shadow 0.25s, background 0.25s;
+  box-sizing: border-box;
+}
+
+.admin-qnav-search:focus {
+  border-color: #0B8073;
+  background: #fff;
+  box-shadow:
+    0 0 0 4px rgba(11, 128, 115, 0.12),
+    0 2px 12px rgba(11, 128, 115, 0.1);
+}
+
+.admin-qnav-search::placeholder {
+  color: #9ca3af;
+}
+
+/* Remove built-in "x" clear button in some browsers */
+.admin-qnav-search::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+/* ─── Scrollable content area ───────────────────────────────────────────── */
+
+.admin-qnav-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.admin-qnav-content::-webkit-scrollbar {
+  width: 8px;
+}
+
+.admin-qnav-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-qnav-content::-webkit-scrollbar-thumb {
+  background: rgba(11, 128, 115, 0.22);
+  border-radius: 4px;
+}
+
+.admin-qnav-content::-webkit-scrollbar-thumb:hover {
+  background: rgba(11, 128, 115, 0.42);
+}
+
+/* ─── Group ─────────────────────────────────────────────────────────────── */
+
+.admin-qnav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-qnav-group-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: rgba(11, 128, 115, 0.6);
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(11, 128, 115, 0.1);
+}
+
+.admin-qnav-group-icon {
+  display: inline-flex;
+  color: #0a7569;
+}
+
+.admin-qnav-group-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ─── Tiles grid ────────────────────────────────────────────────────────── */
+
+.admin-qnav-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+@media (max-width: 340px) {
+  .admin-qnav-tiles {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ─── Individual tile ───────────────────────────────────────────────────── */
+
+/* Staggered entry animation */
+@keyframes qnav-tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.admin-qnav-panel.qnav-open .admin-qnav-tile {
+  animation: qnav-tile-in 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* nth-child stagger delays — up to 18 tiles per group */
+.admin-qnav-panel.qnav-open .admin-qnav-tile:nth-child(1)  { animation-delay: 0.04s; }
+.admin-qnav-panel.qnav-open .admin-qnav-tile:nth-child(2)  { animation-delay: 0.08s; }
+.admin-qnav-panel.qnav-open .admin-qnav-tile:nth-child(3)  { animation-delay: 0.12s; }
+.admin-qnav-panel.qnav-open .admin-qnav-tile:nth-child(4)  { animation-delay: 0.16s; }
+.admin-qnav-panel.qnav-open .admin-qnav-tile:nth-child(5)  { animation-delay: 0.20s; }
+.admin-qnav-panel.qnav-open .admin-qnav-tile:nth-child(6)  { animation-delay: 0.24s; }
+
+.admin-qnav-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 16px 8px 13px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1.5px solid rgba(229, 231, 235, 0.65);
+  border-radius: 16px;
+  text-decoration: none;
+  color: #374151;
+  transition:
+    background 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 0.22s,
+    color 0.22s,
+    transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.22s;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+/* Top-left glass shimmer */
+.admin-qnav-tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, transparent 55%);
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+.admin-qnav-tile:hover {
+  background: rgba(11, 128, 115, 0.07);
+  border-color: rgba(11, 128, 115, 0.32);
+  color: #0B8073;
+  transform: translateY(-4px) scale(1.02);
+  box-shadow:
+    0 10px 28px rgba(11, 128, 115, 0.15),
+    0 2px 6px rgba(11, 128, 115, 0.08);
+}
+
+.admin-qnav-tile:hover::before {
+  opacity: 1;
+}
+
+.admin-qnav-tile:active {
+  transform: translateY(0) scale(0.97);
+  box-shadow: none;
+}
+
+.admin-qnav-tile:focus-visible {
+  outline: 2px solid #0B8073;
+  outline-offset: 2px;
+}
+
+/* Active / current-page tile — teal ring + gradient fill */
+.admin-qnav-tile.active,
+.admin-qnav-tile[aria-current="page"] {
+  background: linear-gradient(
+    135deg,
+    rgba(11, 128, 115, 0.13) 0%,
+    rgba(19, 182, 162, 0.08) 100%
+  );
+  border-color: rgba(11, 128, 115, 0.5);
+  color: #0B8073;
+  box-shadow:
+    0 0 0 3px rgba(11, 128, 115, 0.18),
+    0 6px 20px rgba(11, 128, 115, 0.16);
+}
+
+/* Inner glow on active tile */
+.admin-qnav-tile.active::before,
+.admin-qnav-tile[aria-current="page"]::before {
+  opacity: 1;
+}
+
+/* Tile icon — frosted-glass circle */
+.admin-qnav-tile-icon {
+  color: #0a7569;
+  font-size: 22px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1.5px solid rgba(229, 231, 235, 0.7);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  flex-shrink: 0;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s, background 0.2s;
+}
+
+.admin-qnav-tile:hover .admin-qnav-tile-icon {
+  transform: scale(1.15) translateY(-2px);
+  background: rgba(240, 253, 250, 0.95);
+  box-shadow: 0 6px 16px rgba(11, 128, 115, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.admin-qnav-tile.active .admin-qnav-tile-icon,
+.admin-qnav-tile[aria-current="page"] .admin-qnav-tile-icon {
+  background: rgba(11, 128, 115, 0.1);
+  border-color: rgba(11, 128, 115, 0.3);
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.admin-qnav-tile-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Tile text body */
+.admin-qnav-tile-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.admin-qnav-tile-label {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: inherit;
+  letter-spacing: -0.2px;
+}
+
+.admin-qnav-tile-desc {
+  font-size: 9px;
+  color: #9ca3af;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  letter-spacing: 0.1px;
+}
+
+.admin-qnav-tile:hover .admin-qnav-tile-desc {
+  color: rgba(11, 128, 115, 0.65);
+}
+
+/* Badge counter on tile */
+.admin-qnav-tile-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  background: #ef4444;
+  color: #fff;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  box-shadow: 0 2px 5px rgba(239, 68, 68, 0.42);
+  z-index: 1;
+}
+
+/* ─── "No results" message ──────────────────────────────────────────────── */
+
+.admin-qnav-no-results {
+  text-align: center;
+  color: #9ca3af;
+  font-size: 14px;
+  padding: 32px 0;
+  margin: 0;
+}
+
+/* Ensure hidden attribute works for tiles, groups and badges (author flex/other rules override UA) */
+.admin-qnav-tile[hidden],
+.admin-qnav-group[hidden],
+.admin-qnav-tile-badge[hidden] {
+  display: none !important;
+}
+
+/* ─── Quick Nav reduced-motion overrides ────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-qnav-panel,
+  .admin-qnav-backdrop,
+  .admin-qnav-backdrop.qnav-open,
+  .admin-qnav-tile,
+  .admin-qnav-btn,
+  .admin-qnav-close {
+    transition: none;
+  }
+
+  .admin-qnav-panel.qnav-open .admin-qnav-tile {
+    animation: none;
+  }
+
+  .admin-qnav-tile:hover .admin-qnav-tile-icon {
+    transform: none;
+  }
+
+  .admin-qnav-spark {
+    animation: none;
+  }
+}
+
+/* ===========================================
+   ACTIVE PAGE INDICATOR
+   Set by highlightActivePage() in admin-navbar.js.
+   Gives admin a clear visual cue of their current section.
+   =========================================== */
+.admin-nav-btn.active,
+.admin-nav-btn[aria-current="page"] {
+  background: rgba(11, 128, 115, 0.15);
+  color: #0B8073;
+  font-weight: 600;
+}
+
+.admin-nav-btn.active .nav-icon,
+.admin-nav-btn[aria-current="page"] .nav-icon {
+  filter: none;
+  opacity: 1;
+}
+
+/* Underline accent on active link */
+.admin-nav-btn.active::after,
+.admin-nav-btn[aria-current="page"]::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 60%;
+  height: 2px;
+  background: #0B8073;
+  border-radius: 2px 2px 0 0;
+}
+
+/* ===========================================
+   FOCUS-VISIBLE — keyboard accessibility
+   =========================================== */
+.admin-nav-btn:focus-visible {
+  outline: 2px solid #0B8073;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.admin-qnav-btn:focus-visible,
+.admin-user-btn:focus-visible,
+.navbar-icon-btn:focus-visible {
+  outline: 2px solid #0B8073;
+  outline-offset: 2px;
+}
+
+/* ===========================================
+   DB STATUS DOT — pulsing live-status animation
+   =========================================== */
+.db-status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+  margin-right: 4px;
+  animation: db-dot-pulse 2.5s ease-in-out infinite;
+}
+
+@keyframes db-dot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.45; transform: scale(0.75); }
+}
+
+.db-mongodb .db-status-dot  { color: #10b981; }
+.db-local .db-status-dot    { color: #f59e0b; }
+.db-loading .db-status-dot  { color: #9ca3af; }
+
+/* Stop pulsing if user prefers reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .db-status-dot { animation: none; }
+}
+
+/* ===========================================
+   IS-HIDDEN UTILITY (replaces inline display:none on badges)
+   =========================================== */
+.is-hidden {
+  display: none !important;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ICON BUTTON VISIBILITY FIX
+   The .ef-cta class (styles.css) sets padding:10px 18px !important which
+   squishes 40×40 icon buttons to a 4×20 content area, making SVGs invisible.
+   These rules restore correct sizing and force explicit icon colours so that
+   SVG currentColor is never white-on-white or transparent.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Reset .ef-cta padding overrides for icon-only buttons */
+.navbar-icon-btn.ef-cta,
+.admin-notif-bell.ef-cta {
+  padding: 0 !important;
+  font-size: inherit !important;
+  font-weight: inherit !important;
+  border-radius: 10px !important;
+}
+
+/* .admin-qnav-close (the Quick Nav panel's close button) has the same
+   .ef-cta + 40×40 icon-button shape as the buttons above and was missing
+   from this reset — its 26×26 X icon was being squeezed into the ~4px-wide
+   content area .ef-cta's padding leaves inside a 40px box, rendering as a
+   barely-visible sliver instead of a normal close icon. Its own circular
+   border-radius (50%) is preserved rather than reset to 10px. */
+.admin-qnav-close.ef-cta {
+  padding: 0 !important;
+  font-size: inherit !important;
+  font-weight: inherit !important;
+}
+
+/* Explicit dark colour so SVG currentColor is always legible.
+   This beats any inherited transparent / white value. */
+.navbar-icon-btn,
+.admin-notif-bell {
+  color: #1e293b;
+}
+
+/* Force SVG to fill the button area and use the parent text colour */
+.navbar-icon-btn > svg,
+.admin-notif-bell > svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  fill: none;
+  opacity: 1;
+  visibility: visible;
+  overflow: visible;
+}
+
+/* Hover / focus */
+.navbar-icon-btn:hover,
+.navbar-icon-btn:focus-visible,
+.admin-notif-bell:hover,
+.admin-notif-bell:focus-visible {
+  color: #0B8073;
+}
+
+.navbar-icon-btn:focus-visible,
+.admin-notif-bell:focus-visible {
+  outline: 2px solid #0B8073;
+  outline-offset: 2px;
+}
+
+/* Admin shell refresh — calm surfaces and legible controls. */
+.admin-top-navbar { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 1px 0 #e2e9e9; }
+.admin-navbar-logo { background: none; -webkit-text-fill-color: #087d71; color: #087d71; filter: none; }
+.admin-qnav-btn { background: #f3f8f6; border: 1px solid #d4e8e2; border-radius: 8px; box-shadow: none; }
+.admin-qnav-btn:hover { transform: none; box-shadow: none; background: #e8f4f0; }
+.admin-qnav-btn[aria-expanded="true"] { background: #0b8073; box-shadow: none; }
+.navbar-icon-btn, .admin-user-btn { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid #dfe7e8; box-shadow: none; border-radius: 8px; }
+.navbar-icon-btn:hover, .admin-user-btn:hover { transform: none; box-shadow: none; background: #f1f8f5; }
+.admin-user-avatar { background: #0b8073; box-shadow: none; }
+.admin-dropdown-menu { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid #e2e9e9; border-radius: 10px; box-shadow: 0 12px 28px rgba(20,48,54,.12); }
+.admin-qnav-tile:hover { transform: none; }
+@media (max-width: 768px) { .admin-qnav-btn { border-radius: 8px; } }
+@media (prefers-reduced-motion: reduce) { .admin-qnav-tile, .admin-qnav-btn { transition: none; animation: none; } }

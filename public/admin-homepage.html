@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homepage Manager - Event-Flow.co.uk Admin</title>
+  <meta name="robots" content="noindex,nofollow">
+
+  <link rel="preload" href="/assets/css/styles.css?v=18.5.2" as="style">
+  <link rel="preload" href="/assets/css/admin.css?v=18.7.0" as="style">
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2">
+  <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/admin.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-cards.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5">
+  <link rel="stylesheet" href="/assets/css/admin-homepage-rebuild.css?v=18.7.0">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="msapplication-config" content="/browserconfig.xml">
+
+  <script src="/assets/js/components.js?v=18.7.0" defer></script>
+  <script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+</head>
+<body class="has-admin-navbar admin admin-homepage-manager">
+<div id="adminNavbarMount"></div>
+
+<main id="main-content" class="admin-homepage-shell">
+  <header class="homepage-admin-hero">
+    <div>
+      <p class="homepage-admin-eyebrow">Homepage Manager</p>
+      <h1>Manage Homepage 1, 2 and 3</h1>
+      <p>Choose which homepage is live, preview the others, and control the hero media queue without digging through the old collage controls.</p>
+    </div>
+    <div class="homepage-admin-actions">
+      <button id="backToDashboard" class="ef-cta btn btn-secondary" type="button">Back to dashboard</button>
+      <button id="refreshBtn" class="ef-cta btn btn-secondary" type="button">Refresh</button>
+      <a class="ef-cta btn btn-primary" href="/admin-media">Open Media Centre</a>
+    </div>
+  </header>
+
+  <div id="homepageStatus" class="homepage-status" role="status" aria-live="polite" hidden></div>
+
+  <section class="homepage-manager-section" aria-labelledby="liveHomepageHeading">
+    <div class="homepage-section-heading">
+      <div>
+        <p class="homepage-admin-eyebrow">Live selection</p>
+        <h2 id="liveHomepageHeading">Choose the live homepage</h2>
+      </div>
+      <p>Homepage 1 is the original site. Homepage 2 and 3 can be edited and previewed before you make either one live.</p>
+    </div>
+    <div id="homepageVersionCards" class="homepage-version-grid" aria-live="polite"></div>
+  </section>
+
+  <section id="homepageGuidanceWorkspace" class="homepage-manager-section homepage-guidance" aria-labelledby="guidanceHeading">
+    <div class="homepage-section-heading">
+      <div>
+        <p class="homepage-admin-eyebrow">Page guidance</p>
+        <h2 id="guidanceHeading">Guide visitors down the page</h2>
+      </div>
+      <p>Adds a "Next" arrow between sections, a "Browse" cue on each category card, a dotted path down the margin on wide screens and a Start planning card after the early-access steps. It applies to Homepage 1 and 3 and takes effect as soon as you switch it.</p>
+    </div>
+    <div class="homepage-guidance-control" data-homepage-toggle="guidance" data-on-label="Guidance is on" data-off-label="Guidance is off" data-on-toast="Homepage guidance switched on" data-off-toast="Homepage guidance switched off">
+      <label class="homepage-guidance-switch" for="homepageGuidanceToggle">
+        <input id="homepageGuidanceToggle" type="checkbox" role="switch" disabled aria-describedby="homepageGuidanceMeta" data-toggle-input>
+        <span class="homepage-guidance-track" aria-hidden="true"></span>
+        <span id="homepageGuidanceLabel" class="homepage-guidance-label" data-toggle-label>Loading...</span>
+      </label>
+      <p id="homepageGuidanceMeta" class="homepage-guidance-meta" aria-live="polite" data-toggle-meta></p>
+      <a class="ef-cta btn btn-secondary" href="/" target="_blank" rel="noopener">Open homepage</a>
+    </div>
+  </section>
+
+  <section id="homepageQuickLinksWorkspace" class="homepage-manager-section homepage-guidance" aria-labelledby="quickLinksHeading">
+    <div class="homepage-section-heading">
+      <div>
+        <p class="homepage-admin-eyebrow">Hero search</p>
+        <h2 id="quickLinksHeading">Quick links under the search bar</h2>
+      </div>
+      <p>The row of shortcuts under the hero search box: London venues, Canapés &amp; drinks, DJ packages and Corporate. On phones (Homepage 1) they sit in one line that swipes sideways. Switching this off hides the whole row on every screen, on Homepage 1 and 3, and takes effect as soon as you switch it.</p>
+    </div>
+    <div class="homepage-guidance-control" data-homepage-toggle="quick-links" data-on-label="Quick links are on" data-off-label="Quick links are off" data-on-toast="Quick links switched on" data-off-toast="Quick links switched off">
+      <label class="homepage-guidance-switch" for="homepageQuickLinksToggle">
+        <input id="homepageQuickLinksToggle" type="checkbox" role="switch" disabled aria-describedby="homepageQuickLinksMeta" data-toggle-input>
+        <span class="homepage-guidance-track" aria-hidden="true"></span>
+        <span id="homepageQuickLinksLabel" class="homepage-guidance-label" data-toggle-label>Loading...</span>
+      </label>
+      <p id="homepageQuickLinksMeta" class="homepage-guidance-meta" aria-live="polite" data-toggle-meta></p>
+      <a class="ef-cta btn btn-secondary" href="/" target="_blank" rel="noopener">Open homepage</a>
+    </div>
+    <p class="homepage-guidance-meta" style="padding: 0 24px 20px; margin: 0;">The sign-up popup has its own timing and on/off control under Admin &rarr; Settings.</p>
+  </section>
+
+  <section class="homepage-manager-layout" aria-label="Homepage editing workspace">
+    <aside class="homepage-version-sidebar">
+      <h2>Edit homepage</h2>
+      <div id="heroVersionTabs" class="homepage-version-tabs"></div>
+      <div class="homepage-preview-panel">
+        <p class="homepage-admin-eyebrow">Selected homepage</p>
+        <h3 id="selectedHomepageTitle">Homepage 1</h3>
+        <p id="selectedHomepageDescription">Loading homepage settings...</p>
+        <div class="homepage-preview-actions">
+          <a id="selectedHomepagePreview" class="ef-cta btn btn-secondary" href="/" target="_blank" rel="noopener">Preview</a>
+          <button id="publishSelectedHomepage" class="ef-cta btn btn-primary" type="button">Set live</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="homepage-editor-stack">
+      <section class="homepage-manager-section" aria-labelledby="heroManagerHeading">
+        <div class="homepage-section-heading">
+          <div>
+            <p class="homepage-admin-eyebrow">Hero Manager</p>
+            <h2 id="heroManagerHeading">Hero source and queue</h2>
+          </div>
+          <p id="heroManagerContext">Homepage 1 can use a collage. Homepage 2 and 3 use a single rotating hero playlist.</p>
+        </div>
+
+        <form id="heroSettingsForm" class="homepage-form-grid">
+          <fieldset>
+            <legend>Hero source</legend>
+            <label for="heroSourceMode">Media source</label>
+            <select id="heroSourceMode">
+              <option value="auto_pexels_photos">Automatic Pexels photos</option>
+              <option value="auto_pexels_videos">Automatic Pexels videos</option>
+              <option value="auto_pexels_mixed">Automatic Pexels photos and videos</option>
+              <option value="selected_pexels">Selected Pexels only</option>
+              <option value="selected_with_fallback">Selected media with automatic fallback</option>
+              <option value="uploads">Uploaded media only</option>
+            </select>
+
+            <div class="homepage-check-row">
+              <label><input id="heroMediaPhotos" type="checkbox"> Photos</label>
+              <label><input id="heroMediaVideos" type="checkbox"> Videos</label>
+            </div>
+
+            <label class="homepage-check-control">
+              <input id="heroFallbackEnabled" type="checkbox">
+              <span>Use automatic Pexels fallback when selected media is short</span>
+            </label>
+
+            <label for="heroFallbackMinimum">Minimum selected items before fallback</label>
+            <input id="heroFallbackMinimum" type="number" min="1" max="24" step="1">
+          </fieldset>
+
+          <fieldset>
+            <legend>Display behaviour</legend>
+            <label class="homepage-check-control">
+              <input id="heroEnabled" type="checkbox">
+              <span id="heroEnabledLabel">Enable hero media</span>
+            </label>
+
+            <label for="heroIntervalSeconds">Seconds between items</label>
+            <input id="heroIntervalSeconds" type="number" min="1" max="60" step="0.5">
+
+            <label for="heroTransitionEffect">Transition effect</label>
+            <select id="heroTransitionEffect">
+              <option value="fade">Fade</option>
+              <option value="crossfade">Crossfade</option>
+              <option value="slide">Slide</option>
+              <option value="zoom">Zoom</option>
+            </select>
+
+            <label for="heroTransitionDuration">Transition duration, ms</label>
+            <input id="heroTransitionDuration" type="number" min="300" max="3000" step="100">
+          </fieldset>
+
+          <fieldset>
+            <legend>Video playback</legend>
+            <label class="homepage-check-control"><input id="heroAutoplay" type="checkbox"><span>Autoplay videos</span></label>
+            <label class="homepage-check-control"><input id="heroMuted" type="checkbox"><span>Mute videos</span></label>
+            <label class="homepage-check-control"><input id="heroLoop" type="checkbox"><span>Loop videos</span></label>
+            <label for="heroQuality">Quality preference</label>
+            <select id="heroQuality">
+              <option value="hd">HD</option>
+              <option value="sd">SD</option>
+              <option value="auto">Auto</option>
+            </select>
+          </fieldset>
+
+          <fieldset>
+            <legend>Pexels search terms</legend>
+            <div class="homepage-query-grid">
+              <label>Photo venues<input id="queryPhotoVenues" type="text"></label>
+              <label>Photo catering<input id="queryPhotoCatering" type="text"></label>
+              <label>Photo entertainment<input id="queryPhotoEntertainment" type="text"></label>
+              <label>Photo photography<input id="queryPhotoPhotography" type="text"></label>
+              <label>Video venues<input id="queryVideoVenues" type="text"></label>
+              <label>Video catering<input id="queryVideoCatering" type="text"></label>
+              <label>Video entertainment<input id="queryVideoEntertainment" type="text"></label>
+              <label>Video photography<input id="queryVideoPhotography" type="text"></label>
+            </div>
+          </fieldset>
+
+          <div class="homepage-form-actions">
+            <button id="saveHeroSettings" class="ef-cta btn btn-primary" type="submit">Save homepage hero</button>
+            <button id="resetHeroSettings" class="ef-cta btn btn-secondary" type="button">Reset from saved</button>
+          </div>
+        </form>
+
+        <div class="homepage-queue-header">
+          <div>
+            <h3>Selected hero media queue</h3>
+            <p>Media added from Admin Media appears here so you can promote, demote or remove it.</p>
+          </div>
+          <a class="ef-cta btn btn-secondary" href="/admin-media">Add media</a>
+        </div>
+        <div id="heroMediaQueue" class="homepage-media-queue" aria-live="polite"></div>
+      </section>
+
+      <section class="homepage-manager-section" aria-labelledby="bodyManagerHeading">
+        <div class="homepage-section-heading">
+          <div>
+            <p class="homepage-admin-eyebrow">Rest of homepage</p>
+            <h2 id="bodyManagerHeading">Shared body content</h2>
+          </div>
+          <p>These category cards and category hero images are shared by Homepage 1, 2 and 3.</p>
+        </div>
+
+        <div class="homepage-body-toolbar">
+          <button id="addCategoryBtn" class="ef-cta btn btn-primary" type="button">Add category</button>
+        </div>
+
+        <h3>Homepage category cards</h3>
+        <div id="categoryCardsGrid" class="admin-category-cards-grid homepage-category-grid">
+          <div class="homepage-empty-state">Loading categories...</div>
+        </div>
+
+        <h3>Category page hero images</h3>
+        <div id="categoryList" class="category-list homepage-hero-image-grid">
+          <div class="homepage-empty-state">Loading category images...</div>
+        </div>
+      </section>
+    </div>
+  </section>
+</main>
+
+<div id="categoryModal" class="modal homepage-modal" hidden>
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 id="categoryModalTitle">Add category</h3>
+      <button id="closeCategoryModal" class="ef-cta modal-close" type="button" aria-label="Close category editor">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form id="categoryForm">
+        <input id="categoryId" type="hidden">
+        <input id="categoryHeroImage" type="hidden">
+        <input id="categoryPexelsAttribution" type="hidden">
+        <label for="categoryName">Category name</label>
+        <input id="categoryName" type="text" required placeholder="Venues">
+        <label for="categorySlug">URL slug</label>
+        <input id="categorySlug" type="text" required placeholder="venues">
+        <label for="categoryDescription">Description</label>
+        <textarea id="categoryDescription" rows="3" placeholder="Short homepage card description"></textarea>
+        <label for="categoryIcon">Short icon or initials</label>
+        <input id="categoryIcon" type="text" maxlength="4" placeholder="VEN">
+        <label class="homepage-check-control"><input id="categoryVisible" type="checkbox" checked><span>Visible on homepage</span></label>
+        <div class="homepage-image-tabs">
+          <button id="imgTabPexels" class="ef-cta btn btn-primary" type="button">Pexels search</button>
+          <button id="imgTabUpload" class="ef-cta btn btn-secondary" type="button">Upload image</button>
+        </div>
+        <div id="pexelsPanel">
+          <label for="pexelsSearchQuery">Search Pexels</label>
+          <div class="homepage-inline-control">
+            <input id="pexelsSearchQuery" type="text" placeholder="wedding venue">
+            <button id="searchPexelsBtn" class="ef-cta btn btn-secondary" type="button">Search</button>
+          </div>
+          <div id="pexelsResults" class="homepage-pexels-results" hidden><div id="pexelsResultsGrid" class="homepage-pexels-grid"></div></div>
+        </div>
+        <div id="uploadPanel" hidden>
+          <label for="categoryCustomImage">Upload custom image</label>
+          <input id="categoryCustomImage" type="file" accept="image/*">
+          <div id="customImagePreviewWrap" class="homepage-image-preview" hidden><img id="customImagePreview" alt="Custom image preview"></div>
+        </div>
+        <div id="selectedImagePreview" class="homepage-image-preview" hidden>
+          <img id="selectedImageThumbnail" alt="">
+          <p id="selectedImageCredit"></p>
+          <button id="clearSelectedImage" class="ef-cta btn btn-secondary" type="button">Clear image</button>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button id="cancelCategoryBtn" class="ef-cta btn btn-secondary" type="button">Cancel</button>
+      <button id="saveCategoryBtn" class="ef-cta btn btn-primary" type="button">Save category</button>
+    </div>
+  </div>
+</div>
+
+<footer class="footer" role="contentinfo">
+  <div class="container flex-between">
+    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Event planning made simple.</span></div>
+    <div class="version">Version: <span id="ef-version-label">loading...</span></div>
+    <div class="small"><a href="/contact">Contact</a> · <a href="/legal">Legal Hub</a> · <button type="button" data-cookie-prefs>Cookie preferences</button></div>
+    <div class="small homepage-footer-credit">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></div>
+  </div>
+</footer>
+
+<script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
+<script src="/assets/js/app.js?v=18.7.1"></script>
+<script src="/assets/js/admin-shared.js?v=18.7.0"></script>
+<script src="/assets/js/pages/admin-homepage-rebuild.js?v=18.4.1" defer></script>
+<script src="/assets/js/pages/admin-homepage-hardening.js?v=1.0.0" defer></script>
+<script src="/assets/js/pages/admin-homepage-guidance.js?v=2.0.0" defer></script>
+<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+</body>
+</html>

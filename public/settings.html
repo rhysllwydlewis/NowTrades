@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang='en-GB'>
+<head>
+  <meta charset='utf-8'>
+  <!-- Keep this tag as it is: a cached app.js older than 18.5.11 still runs its removed initSettings() for the tag "settings", which replaces this page with "Unable to load settings." if its request fails. -->
+  <meta name="ef-page" content="account_settings">
+  <meta name='viewport' content='width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes'>
+  <meta name='theme-color' content='#0B8073'>
+  <title>Settings — Event-Flow.co.uk</title>
+<meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2">
+  <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
+    <link rel="stylesheet" href="/assets/css/settings.css?v=20.0.2" />
+    <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
+    <link rel="stylesheet" href="/assets/css/navbar.css?v=18.6.0" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
+  <link rel='stylesheet' href='/assets/css/eventflow-17.0.0.css?v=18.3.0'>
+  <link rel='stylesheet' href='/assets/css/utilities.css?v=18.3.0'>
+  <link rel='stylesheet' href='/assets/css/components.css?v=18.4.5'>
+  <link rel='stylesheet' href='/assets/css/animations.css?v=18.3.2'>
+  <link rel='stylesheet' href='/assets/css/mobile-optimizations.css?v=18.4.6'>
+  <link rel='icon' href='/favicon.svg'>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+    <link rel="stylesheet" href="/assets/css/signed-in-mobile-fixes.css?v=1.1.0" />
+  <link rel="stylesheet" href="/assets/css/eventflow-footer.css">
+</head>
+<body class="settings-body">
+<!-- TOP NAVBAR - GOLD STANDARD REBUILD -->
+<header class="ef-header" role="banner">
+  <div class="ef-container">
+    <div class="ef-header-content">
+      <!-- Brand Logo - Enhanced Animated -->
+      <a href="/" class="ef-brand" aria-label="Event-Flow.co.uk - Return to homepage">
+        <div class="ef-logo" aria-hidden="true">
+          <div class="ef-logo-inner"></div>
+        </div>
+        <span class="ef-brand-text">Event-Flow.co.uk</span>
+      </a>
+
+      <!-- Desktop Navigation -->
+      <nav class="ef-nav-desktop" aria-label="Main navigation">
+        <a href="/start" class="ef-nav-link">Plan</a>
+        <a href="/suppliers" class="ef-nav-link">Suppliers</a>
+        <a href="/public-calendar" class="ef-nav-link">Events</a>
+        <a href="/marketplace" class="ef-nav-link">Marketplace</a>
+        <a href="/community" class="ef-nav-link">Community</a>
+        <a href="/guides" class="ef-nav-link">Guides</a>
+        <a href="/pricing" class="ef-nav-link">Pricing</a>
+      </nav>
+
+      <!-- Actions -->
+      <div class="ef-header-actions">
+        <!-- Notification Bell (hidden by default, shown when logged in) -->
+        <button 
+          id="ef-notification-btn" 
+          class="ef-icon-btn" 
+          type="button" 
+          aria-label="View notifications"
+          style="display: none;"
+        >
+          <svg class="ef-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <span id="ef-notification-badge" class="ef-badge" style="display: none;"></span>
+        </button>
+
+        <!-- Auth Button (Desktop) -->
+        <a href="/auth" id="ef-auth-link" class="ef-btn ef-btn-primary">
+          Log in
+        </a>
+
+        <!-- Dashboard Link (Desktop, hidden by default) -->
+        <a href="#" id="ef-dashboard-link" class="ef-nav-link" style="display: none;">
+          Dashboard
+        </a>
+
+        <!-- Mobile Menu Toggle -->
+        <button 
+          id="ef-mobile-toggle" 
+          class="ef-mobile-toggle" 
+          type="button"
+          aria-label="Toggle menu"
+          aria-expanded="false"
+          aria-controls="ef-mobile-menu"
+        >
+          <span class="ef-toggle-line"></span>
+          <span class="ef-toggle-line"></span>
+          <span class="ef-toggle-line"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Menu -->
+  <div id="ef-mobile-menu" class="ef-mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile navigation">
+    <nav class="ef-mobile-nav" aria-label="Primary navigation">
+      <a href="/start" class="ef-mobile-link">Plan an Event</a>
+      <a href="/suppliers" class="ef-mobile-link">Browse Suppliers</a>
+      <a href="/public-calendar" class="ef-mobile-link">Events Calendar</a>
+      <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
+      <a href="/community" class="ef-mobile-link">Community</a>
+      <a href="/guides" class="ef-mobile-link">Guides</a>
+      <a href="/pricing" class="ef-mobile-link">Pricing</a>
+      <a href="/for-suppliers" class="ef-mobile-link">For Suppliers</a>
+      <a href="/faq" class="ef-mobile-link">Help &amp; FAQ</a>
+      <div class="ef-mobile-divider"></div>
+      <a href="/auth" id="ef-mobile-auth" class="ef-mobile-link ef-mobile-primary">Log in</a>
+      <a href="#" id="ef-mobile-dashboard" class="ef-mobile-link" style="display: none;">Dashboard</a>
+      <a href="/settings" rel="nofollow" id="ef-mobile-settings" class="ef-mobile-link" style="display: none;">Settings</a>
+      <a href="#" id="ef-mobile-logout" class="ef-mobile-link" style="display: none;">Log out</a>
+    </nav>
+  </div>
+</header>
+
+    <!-- Notification Dropdown (Pre-rendered, shown/hidden by JS) -->
+    <div id="notification-dropdown" class="notification-dropdown" style="display: none;">
+      <div class="notification-header">
+        <h3>Notifications</h3>
+        <button class="notification-mark-all" id="notification-mark-all-read" type="button">
+          Mark all as read
+        </button>
+      </div>
+      <div class="notification-list"></div>
+      <div class="notification-footer">
+        <a href="/notifications" rel="nofollow" class="notification-view-all">View all</a>
+      </div>
+    </div>
+
+    <script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
+    <!-- Global error handler - catches all unhandled errors and API failures -->
+    <script src="/assets/js/utils/global-error-handler.js?v=18.8.5" defer></script>
+    <script src="/assets/js/utils/sentry-browser-init.js?v=ef2" defer></script>
+    <script src="/assets/js/burger-menu.js?v=1.1.0" defer></script>
+    <script src="/assets/js/navbar.js?v=1.3.2" defer></script>
+<script src="/assets/js/components.js?v=18.7.0" defer></script>
+<script src="/assets/js/animations.js" defer></script>
+<script src="/assets/js/notifications.js?v=2.0.4" defer></script>
+<script src="/assets/js/search.js" defer></script>
+<script src="/assets/js/websocket-client.js?v=2.0.2" defer></script>
+
+<main id="main-content" class="settings-page">
+<div class="settings-wrap">
+
+<header class="settings-hero">
+  <div class="settings-hero__copy">
+    <h1 class="settings-hero__title">Settings</h1>
+    <p class="settings-hero__lede">Your account details, how we contact you, and your security.</p>
+  </div>
+  <div class="settings-hero__actions">
+    <a href="/dashboard" id="settings-dashboard-link" class="settings-btn settings-btn--secondary" hidden>Back to dashboard</a>
+  </div>
+</header>
+
+<div class="settings-layout">
+
+<nav class="settings-nav" aria-label="Settings sections">
+  <a href="#account-card">Account</a>
+  <a href="#account-type-card" id="settings-nav-account-type" hidden>Account type</a>
+  <a href="#notifications-card">Notifications</a>
+  <a href="#security-card">Password</a>
+  <a href="#danger-zone-card">Delete account</a>
+</nav>
+
+<div class="settings-stack">
+
+<!-- Account -->
+<section class="settings-card" id="account-card" aria-labelledby="account-card-title">
+  <div class="settings-card__head">
+    <div>
+      <h2 class="settings-card__title" id="account-card-title">Account information</h2>
+      <p class="settings-card__sub">Your photo, name and contact details.</p>
+    </div>
+  </div>
+  <div class="settings-card__body">
+
+  <div class="settings-photo">
+    <div class="avatar-ring" id="avatar-wrapper">
+      <img id="avatar-preview" src="/assets/images/default-avatar.svg" alt="Your profile photo">
+      <div class="avatar-spinner-overlay" id="avatar-loading" aria-hidden="true">
+        <div class="settings-spinner"></div>
+      </div>
+    </div>
+    <div class="settings-photo__copy">
+      <p class="settings-label">Profile photo</p>
+      <div class="settings-btn-group">
+        <button type="button" id="avatar-upload-btn" class="settings-btn settings-btn--secondary settings-btn-sm">
+          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Upload photo
+        </button>
+        <input type="file" id="avatar-upload-input" class="settings-file-input" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-hidden="true">
+        <button type="button" id="avatar-delete-btn" class="settings-btn settings-btn--quiet settings-btn-sm" aria-label="Remove profile photo">Remove</button>
+      </div>
+      <p class="settings-hint">JPG, PNG or WebP. Up to 5 MB.</p>
+      <span id="avatar-status" class="settings-field-status" role="status" aria-live="polite"></span>
+    </div>
+  </div>
+
+  <div id="profile-loading" class="settings-loading" role="status">
+    <span class="settings-sr">Loading your account…</span>
+    <span class="settings-skel settings-skel--row" aria-hidden="true"></span>
+    <span class="settings-skel settings-skel--row" aria-hidden="true"></span>
+    <span class="settings-skel settings-skel--row" aria-hidden="true"></span>
+  </div>
+
+  <div id="profile-load-error" class="settings-notice settings-notice--error" role="alert" hidden>
+    <p><strong>We could not load your account details.</strong> Check your connection and try again.</p>
+    <button type="button" class="settings-btn settings-btn--secondary settings-btn-sm" id="profile-retry-btn">Try again</button>
+  </div>
+
+  <form id="profile-form" hidden>
+
+    <div class="settings-grid">
+      <div class="settings-field">
+        <label for="profile-firstName">First name</label>
+        <input type="text" id="profile-firstName" name="firstName" placeholder="John" maxlength="40" autocomplete="given-name">
+      </div>
+      <div class="settings-field">
+        <label for="profile-lastName">Last name</label>
+        <input type="text" id="profile-lastName" name="lastName" placeholder="Smith" maxlength="40" autocomplete="family-name">
+      </div>
+    </div>
+
+    <div class="settings-field">
+      <label for="profile-email">Email address</label>
+      <input type="email" id="profile-email" name="email" autocomplete="email" readonly aria-describedby="profile-email-help">
+      <p id="profile-email-help" class="settings-hint">This is the address you sign in with. To change it, <a href="/contact" id="profile-email-change-link">contact us</a>.</p>
+    </div>
+
+    <div id="email-unverified-notice" class="settings-notice settings-notice--warn" hidden>
+      <p><strong>Your email address is not verified yet.</strong> Verify it so we can reach you about your account.</p>
+      <div class="settings-btn-group">
+        <button type="button" class="settings-btn settings-btn--secondary settings-btn-sm" id="resend-verification-btn">Send verification email</button>
+        <span id="resend-verification-status" class="settings-field-status" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+
+    <div class="settings-field">
+      <label for="profile-phone">Phone number <span class="settings-sub-label">(optional)</span></label>
+      <input type="tel" id="profile-phone" name="phone" placeholder="07700 900123" maxlength="20" autocomplete="tel">
+    </div>
+
+    <div class="settings-grid">
+      <div class="settings-field">
+        <label for="profile-location">City / town <span class="settings-sub-label">(optional)</span></label>
+        <input type="text" id="profile-location" name="location" placeholder="London, UK" maxlength="100" autocomplete="address-level2">
+      </div>
+      <div class="settings-field">
+        <label for="profile-postcode">Postcode <span class="settings-sub-label">(optional)</span></label>
+        <input type="text" id="profile-postcode" name="postcode" placeholder="SW1A 1AA" maxlength="10" autocomplete="postal-code">
+      </div>
+    </div>
+
+    <div id="supplier-profile-callout" class="settings-notice settings-notice--info" hidden>
+      <p><strong>Supplier?</strong> This page controls your personal account details. Manage your business listing name, social links and supplier profile from your <a href="/dashboard/supplier">Supplier Dashboard</a>.</p>
+    </div>
+
+    <div class="settings-actions">
+      <button class="settings-btn settings-btn--primary" type="submit" id="profile-save-btn">Save changes</button>
+      <span id="profile-status" class="settings-status" role="status" aria-live="polite"></span>
+    </div>
+  </form>
+  </div>
+</section>
+
+<!-- Account type -->
+<section class="settings-card" id="account-type-card" aria-labelledby="account-type-title" hidden>
+  <div class="settings-card__head">
+    <div>
+      <h2 class="settings-card__title" id="account-type-title">Account type</h2>
+      <p class="settings-card__sub">Browse and book as a customer, or list your business as a supplier.</p>
+    </div>
+    <span id="account-type-badge" class="settings-pill settings-pill--accent">Currently: Customer</span>
+  </div>
+  <div class="settings-card__body">
+
+  <!-- Customer → Supplier -->
+  <div id="account-type-become-supplier" hidden>
+    <div class="settings-segment" role="group" aria-label="Switch account type">
+      <button type="button" class="settings-segment__btn is-active" id="account-type-pill-customer" aria-pressed="true">Stay a customer</button>
+      <button type="button" class="settings-segment__btn" id="account-type-pill-supplier" aria-pressed="false">Become a supplier</button>
+    </div>
+
+    <div id="account-type-supplier-fields" class="settings-account-type-fields" hidden>
+      <div class="settings-field">
+        <label for="at-company">Business / company name</label>
+        <input type="text" id="at-company" maxlength="100" placeholder="Your business name" autocomplete="organization">
+      </div>
+      <div class="settings-grid">
+        <div class="settings-field">
+          <label for="at-category">Category</label>
+          <select id="at-category" name="category">
+            <option value="">Choose a category…</option>
+            <option>Venues</option>
+            <option>Catering</option>
+            <option>Photography</option>
+            <option>Videography</option>
+            <option>Entertainment</option>
+            <option>Music/DJ</option>
+            <option>Florist</option>
+            <option>Decor</option>
+            <option>Transport</option>
+            <option>Cake</option>
+            <option>Stationery</option>
+            <option>Hair &amp; Makeup</option>
+            <option>Beauty</option>
+            <option>Bridalwear</option>
+            <option>Jewellery</option>
+            <option>Celebrant</option>
+            <option>Event Planner</option>
+            <option>Wedding Fayre</option>
+            <option>Planning</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <div class="settings-field">
+          <label for="at-location">Location <span class="settings-sub-label">(optional)</span></label>
+          <input type="text" id="at-location" maxlength="200" placeholder="London, UK" autocomplete="address-level2">
+        </div>
+      </div>
+      <p class="settings-note">You'll be moved to your new Supplier Dashboard to finish setting up your listing and submit it for review. Your customer account stays exactly as it is otherwise.</p>
+      <div class="settings-actions">
+        <button class="settings-btn settings-btn--primary" type="button" id="account-type-supplier-submit">Switch to a supplier account</button>
+        <span id="account-type-supplier-status" class="settings-status" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supplier → Customer -->
+  <div id="account-type-become-customer" hidden>
+    <div class="settings-row settings-row--split">
+      <div class="settings-row__text">
+        <p class="settings-row__title">Switch to a customer account</p>
+        <p class="settings-row__desc">Your supplier listing will be paused (not deleted) while you're a customer. You can switch back later to reactivate it.</p>
+      </div>
+      <button type="button" id="account-type-customer-trigger" class="settings-btn settings-btn--secondary settings-btn-sm">Switch to a customer account</button>
+    </div>
+    <span id="account-type-customer-status" class="settings-status" role="status" aria-live="polite"></span>
+  </div>
+  </div>
+</section>
+
+<!-- Notifications -->
+<section class="settings-card" id="notifications-card" aria-labelledby="notifications-title">
+  <div class="settings-card__head">
+    <div>
+      <h2 class="settings-card__title" id="notifications-title">Notification preferences</h2>
+      <p class="settings-card__sub">Choose which emails and sounds you get.</p>
+    </div>
+  </div>
+  <div class="settings-card__body">
+
+  <div class="settings-rows">
+    <div class="settings-row">
+      <label class="settings-row__text" for="notify">
+        <span class="settings-row__title">Email notifications</span>
+        <span class="settings-row__desc">Email me about activity on my account, such as new messages</span>
+      </label>
+      <label class="settings-switch">
+        <input id="notify" type="checkbox" role="switch">
+        <span class="settings-switch__track"></span>
+      </label>
+    </div>
+
+    <div class="settings-row">
+      <label class="settings-row__text" for="notification-sound-enabled">
+        <span class="settings-row__title">Notification sounds</span>
+        <span class="settings-row__desc">Play a tone for new enquiries and messages. Saved on this device only.</span>
+      </label>
+      <label class="settings-switch">
+        <input id="notification-sound-enabled" type="checkbox" role="switch" checked>
+        <span class="settings-switch__track"></span>
+      </label>
+    </div>
+  </div>
+
+  <div id="volume-control" class="settings-volume">
+    <div class="settings-volume__head">
+      <label for="notification-volume" class="settings-label">Sound volume</label>
+      <span class="settings-volume__value"><span id="volume-value">30</span>%</span>
+    </div>
+    <div class="settings-volume__slider">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/></svg>
+      <input type="range" id="notification-volume" min="0" max="100" value="30" aria-valuetext="30 percent" class="settings-range">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+    </div>
+    <div class="settings-volume__test">
+      <button type="button" id="test-notification-sound" class="settings-btn settings-btn--secondary settings-btn-sm">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        Test sound
+      </button>
+      <span id="test-sound-feedback" class="settings-status" role="status" aria-live="polite"></span>
+    </div>
+  </div>
+
+  <!-- Supplier reminder emails (supplier accounts only) -->
+  <div id="supplier-reminder-prefs" class="settings-group" hidden>
+    <h3 class="settings-group__title">Supplier reminder emails</h3>
+    <p class="settings-group__text">
+      Occasionally we'll email you reminders about outstanding items on your supplier account.
+      You can control which reminders you receive below.
+    </p>
+
+    <div class="settings-row settings-row--master">
+      <label class="settings-row__text" for="ap-enabled">
+        <span class="settings-row__title">Send me reminder emails about incomplete tasks</span>
+        <span class="settings-row__desc">Master switch for all reminders</span>
+      </label>
+      <label class="settings-switch">
+        <input id="ap-enabled" type="checkbox" role="switch" checked>
+        <span class="settings-switch__track"></span>
+      </label>
+    </div>
+
+    <div id="ap-sub-prefs" class="settings-rows settings-rows--indent">
+      <div class="settings-row">
+        <label class="settings-row__text" for="ap-missing-packages">
+          <span class="settings-row__title">Remind me to create packages</span>
+          <span class="settings-row__desc">Email me if I haven't created any service packages yet</span>
+        </label>
+        <label class="settings-switch">
+          <input id="ap-missing-packages" type="checkbox" role="switch" checked>
+          <span class="settings-switch__track"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <label class="settings-row__text" for="ap-incomplete-profile">
+          <span class="settings-row__title">Remind me to complete my profile</span>
+          <span class="settings-row__desc">Email me if my supplier profile is missing required information</span>
+        </label>
+        <label class="settings-switch">
+          <input id="ap-incomplete-profile" type="checkbox" role="switch" checked>
+          <span class="settings-switch__track"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <label class="settings-row__text" for="ap-missing-photos">
+          <span class="settings-row__title">Remind me to upload photos</span>
+          <span class="settings-row__desc">Email me if I haven't added any photos to my supplier listing</span>
+        </label>
+        <label class="settings-switch">
+          <input id="ap-missing-photos" type="checkbox" role="switch" checked>
+          <span class="settings-switch__track"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <label class="settings-row__text" for="ap-uncategorized">
+          <span class="settings-row__title">Remind me to pick a category</span>
+          <span class="settings-row__desc">Email me if my listing has no category, or is still set to "Other"</span>
+        </label>
+        <label class="settings-switch">
+          <input id="ap-uncategorized" type="checkbox" role="switch" checked>
+          <span class="settings-switch__track"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <label class="settings-row__text" for="ap-packages-missing-photos">
+          <span class="settings-row__title">Remind me about package photos</span>
+          <span class="settings-row__desc">Email me if one of my packages has no photo of its own. Photos on my profile don't count towards a package.</span>
+        </label>
+        <label class="settings-switch">
+          <input id="ap-packages-missing-photos" type="checkbox" role="switch" checked>
+          <span class="settings-switch__track"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Email & notification preferences (all account types) -->
+  <div id="email-notification-prefs" class="settings-group">
+    <h3 class="settings-group__title">Email &amp; marketing preferences</h3>
+
+    <div class="settings-rows">
+      <div class="settings-row">
+        <div class="settings-row__text">
+          <span class="settings-row__title">Newsletter</span>
+          <span class="settings-row__desc" id="newsletter-status-text">Loading…</span>
+        </div>
+        <button type="button" class="settings-btn settings-btn--secondary settings-btn-sm" id="newsletter-toggle-btn" disabled></button>
+      </div>
+
+      <div class="settings-row">
+        <label class="settings-row__text" for="community-digest-cadence">
+          <span class="settings-row__title">Community digest emails</span>
+          <span class="settings-row__desc">How often we email you about new community discussions</span>
+        </label>
+        <select id="community-digest-cadence" class="settings-select">
+          <option value="immediate">Immediately</option>
+          <option value="daily">Daily digest</option>
+          <!-- "weekly" matches the server default in routes/settings.js's GET handler so the
+               dropdown does not flash another value before settings-init.js loads the real one. -->
+          <option value="weekly" selected>Weekly digest</option>
+          <option value="none">Never</option>
+        </select>
+      </div>
+
+      <div class="settings-row" id="browse-nudge-row" hidden>
+        <label class="settings-row__text" for="browse-nudge-enabled">
+          <span class="settings-row__title">Saved-supplier reminders</span>
+          <span class="settings-row__desc">Occasional emails about suppliers you saved but haven't contacted yet</span>
+        </label>
+        <label class="settings-switch">
+          <input id="browse-nudge-enabled" type="checkbox" role="switch" checked>
+          <span class="settings-switch__track"></span>
+        </label>
+      </div>
+
+      <div class="settings-row" id="verification-reminder-row" hidden>
+        <label class="settings-row__text" for="verification-reminder-enabled">
+          <span class="settings-row__title">Email verification reminders</span>
+          <span class="settings-row__desc">Reminders to verify your email address (sent at most twice)</span>
+        </label>
+        <label class="settings-switch">
+          <input id="verification-reminder-enabled" type="checkbox" role="switch" checked>
+          <span class="settings-switch__track"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div class="settings-actions">
+    <button type="button" class="settings-btn settings-btn--primary" id="save-settings">Save preferences</button>
+    <span id="settings-status" class="settings-status" role="status" aria-live="polite"></span>
+  </div>
+  </div>
+</section>
+
+<!-- Password -->
+<section class="settings-card" id="security-card" aria-labelledby="security-title">
+  <div class="settings-card__head">
+    <div>
+      <h2 class="settings-card__title" id="security-title">Change password</h2>
+      <p class="settings-card__sub">Use a password you don't use anywhere else.</p>
+    </div>
+  </div>
+  <div class="settings-card__body">
+  <form id="change-password-form" novalidate>
+    <div class="settings-field">
+      <label for="cp-current">Current password</label>
+      <div class="form-row settings-pw">
+        <input type="password" id="cp-current" name="currentPassword" autocomplete="current-password" placeholder="Enter your current password">
+      </div>
+    </div>
+    <div class="settings-field">
+      <label for="cp-new">New password</label>
+      <div class="form-row settings-pw">
+        <input type="password" id="cp-new" name="newPassword" autocomplete="new-password" placeholder="At least 8 characters" aria-describedby="cp-help">
+      </div>
+      <p id="cp-help" class="settings-hint">At least 8 characters, with a letter and a number.</p>
+      <div id="cp-strength-bar" class="settings-strength" hidden><div id="cp-strength-fill" class="settings-strength__fill"></div></div>
+      <p id="cp-strength-label" class="settings-strength__label" hidden></p>
+    </div>
+    <div class="settings-field">
+      <label for="cp-confirm">Confirm new password</label>
+      <div class="form-row settings-pw">
+        <input type="password" id="cp-confirm" name="confirmPassword" autocomplete="new-password" placeholder="Repeat your new password">
+      </div>
+    </div>
+    <div class="settings-actions">
+      <button class="settings-btn settings-btn--primary" type="submit" id="cp-save-btn">Update password</button>
+      <span id="cp-status" class="settings-status" role="status" aria-live="polite"></span>
+    </div>
+  </form>
+  </div>
+</section>
+
+<!-- Danger zone -->
+<section class="settings-card settings-card--danger" id="danger-zone-card" aria-labelledby="danger-title">
+  <div class="settings-card__head">
+    <div>
+      <h2 class="settings-card__title" id="danger-title">Danger zone</h2>
+      <p class="settings-card__sub">Actions here cannot be undone.</p>
+    </div>
+  </div>
+  <div class="settings-card__body">
+    <div class="settings-row settings-row--split">
+      <div class="settings-row__text">
+        <p class="settings-row__title">Delete account</p>
+        <p class="settings-row__desc">Permanently delete your account and all associated data. This cannot be undone.</p>
+      </div>
+      <button type="button" id="delete-account-btn" class="settings-btn settings-btn--danger-outline settings-btn-sm">Delete account</button>
+    </div>
+  </div>
+</section>
+
+</div><!-- /.settings-stack -->
+</div><!-- /.settings-layout -->
+</div><!-- /.settings-wrap -->
+</main>
+
+<!-- Remove photo -->
+<dialog id="remove-photo-dialog" class="settings-dialog" aria-labelledby="remove-photo-title">
+  <div class="settings-dialog__header">
+    <h2 class="settings-dialog__title" id="remove-photo-title">Remove your profile photo?</h2>
+  </div>
+  <div class="settings-dialog__body">
+    <p class="settings-dialog__text">Your initials will be shown instead. You can upload a new photo at any time.</p>
+    <div class="settings-dialog__actions">
+      <button type="button" class="settings-btn settings-btn--secondary" id="remove-photo-cancel">Keep photo</button>
+      <button type="button" class="settings-btn settings-btn--danger" id="remove-photo-confirm">Remove photo</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Switch supplier → customer -->
+<dialog id="downgrade-dialog" class="settings-dialog" aria-labelledby="downgrade-title">
+  <div class="settings-dialog__header">
+    <h2 class="settings-dialog__title" id="downgrade-title">Switch to a customer account</h2>
+  </div>
+  <div class="settings-dialog__body">
+    <p class="settings-dialog__text">Switching to a customer account will:</p>
+    <ul class="settings-dialog__list">
+      <li>Pause your supplier listing, so it stops appearing in search and the marketplace</li>
+      <li>Cancel any active Pro subscription</li>
+      <li>Keep your business data. Switching back to supplier later reactivates it, pending a quick re-review</li>
+    </ul>
+    <div class="settings-field">
+      <label for="account-type-convert-confirm">Type <strong>CONVERT</strong> to confirm</label>
+      <input type="text" id="account-type-convert-confirm" autocomplete="off" placeholder="CONVERT">
+    </div>
+    <div class="settings-dialog__actions">
+      <button type="button" class="settings-btn settings-btn--secondary" id="downgrade-cancel">Keep supplier account</button>
+      <button type="button" class="settings-btn settings-btn--danger" id="downgrade-confirm" disabled>Switch to customer</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Delete account (three steps) -->
+<dialog id="delete-account-modal" class="settings-dialog" aria-labelledby="delete-modal-title">
+  <!-- Step 1: warning -->
+  <div id="delete-step-1">
+    <div class="settings-dialog__header">
+      <h2 class="settings-dialog__title" id="delete-modal-title">Delete account</h2>
+      <button type="button" id="delete-modal-close" aria-label="Close" class="settings-icon-btn">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="settings-dialog__body">
+      <div class="settings-notice settings-notice--error">
+        <div>
+          <p><strong>This action is permanent and cannot be reversed.</strong></p>
+          <p>Deleting your account will:</p>
+          <ul class="settings-dialog__list">
+            <li>Remove your personal data from Event-Flow.co.uk</li>
+            <li>Delete any supplier profiles you've created</li>
+            <li>Cancel all active subscriptions</li>
+            <li>Permanently remove your messages and reviews</li>
+          </ul>
+        </div>
+      </div>
+      <p class="settings-dialog__text">Are you sure you want to continue?</p>
+      <div class="settings-dialog__actions">
+        <button type="button" id="delete-step1-cancel" class="settings-btn settings-btn--secondary">Keep my account</button>
+        <button type="button" id="delete-step1-next" class="settings-btn settings-btn--danger">Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: email confirmation -->
+  <div id="delete-step-2" hidden>
+    <div class="settings-dialog__header">
+      <h2 class="settings-dialog__title" id="delete-modal-title-2">Confirm your identity</h2>
+    </div>
+    <div class="settings-dialog__body">
+      <p class="settings-dialog__text">To confirm deletion, type your email address below.</p>
+      <div class="settings-field">
+        <label for="delete-email-input">Your email address</label>
+        <input type="email" id="delete-email-input" placeholder="Enter your email…" autocomplete="off" aria-describedby="delete-email-hint delete-email-error">
+        <p id="delete-email-hint" class="settings-hint">Must match the email address on your account.</p>
+        <p id="delete-email-error" class="settings-dialog__error" role="alert" hidden></p>
+      </div>
+      <div class="settings-dialog__actions">
+        <button type="button" id="delete-step2-back" class="settings-btn settings-btn--secondary">Back</button>
+        <button type="button" id="delete-step2-next" class="settings-btn settings-btn--danger">Verify &amp; continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3: final confirmation -->
+  <div id="delete-step-3" hidden>
+    <div class="settings-dialog__header">
+      <h2 class="settings-dialog__title settings-dialog__title--danger" id="delete-modal-title-3">Final confirmation</h2>
+    </div>
+    <div class="settings-dialog__body">
+      <p class="settings-dialog__text">You are about to permanently delete your account. <strong>This cannot be undone.</strong></p>
+      <p class="settings-dialog__text">Select the button below to permanently delete your account.</p>
+      <div id="delete-step3-error" class="settings-dialog__error settings-dialog__error--box" role="alert" hidden></div>
+      <div class="settings-dialog__actions">
+        <button type="button" id="delete-step3-back" class="settings-btn settings-btn--secondary">Back</button>
+        <button type="button" id="delete-step3-confirm" class="settings-btn settings-btn--danger">Yes, permanently delete</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+    <script src="/assets/js/config/page-init.js" defer></script>
+<script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
+<script src="/assets/js/app.js?v=18.7.1" defer></script>
+<script src="/assets/js/pages/settings-init.js?v=2.0.4" defer></script>
+<footer class="footer" role="contentinfo">
+  <div class="container ef-footer-content">
+    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Event planning made simple.</span></div>
+    <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
+    <div class="small"><a href="/guides">Guides</a> ·
+      <a href="/credits">Credits</a> · <a href="/contact">Contact</a> · <a href="/legal">Legal Hub</a> · <button type="button" data-cookie-prefs>Cookie preferences</button></div>
+    <div class="footer-credit small">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></div>
+  </div>
+  </footer>
+<script src="/assets/js/components/eventflow-footer.js?v=6" defer></script>
+
+<!-- BOTTOM NAVBAR - GOLD STANDARD REBUILD (Mobile Only) -->
+<nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
+  <a href="/start" class="ef-bottom-link" aria-label="Plan your event">
+    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 20h9"/>
+      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+    </svg>
+    <span class="ef-bottom-label">Plan</span>
+  </a>
+  
+  <a href="/suppliers" class="ef-bottom-link" aria-label="Browse suppliers">
+    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8"/>
+      <path d="m21 21-4.35-4.35"/>
+    </svg>
+    <span class="ef-bottom-label">Suppliers</span>
+  </a>
+  
+  <a href="/guides" class="ef-bottom-link" aria-label="View guides">
+    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+    </svg>
+    <span class="ef-bottom-label">Guides</span>
+  </a>
+  
+  <!-- Dashboard with notification badge (shown when logged in) -->
+  <a href="#" id="ef-bottom-dashboard" class="ef-bottom-link" style="display: none;" aria-label="Go to dashboard">
+    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="7" height="7" rx="1"/>
+      <rect x="14" y="3" width="7" height="7" rx="1"/>
+      <rect x="14" y="14" width="7" height="7" rx="1"/>
+      <rect x="3" y="14" width="7" height="7" rx="1"/>
+    </svg>
+    <span class="ef-bottom-label">Dashboard</span>
+    <span id="ef-bottom-dashboard-badge" class="ef-badge" style="display: none;"></span>
+  </a>
+  
+  
+  <button 
+    id="ef-bottom-menu" 
+    class="ef-cta ef-bottom-link" 
+    type="button"
+    aria-label="Open menu"
+    aria-expanded="false"
+    aria-controls="ef-mobile-menu"
+  >
+    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="3" y1="12" x2="21" y2="12"/>
+      <line x1="3" y1="6" x2="21" y2="6"/>
+      <line x1="3" y1="18" x2="21" y2="18"/>
+    </svg>
+  </button>
+</nav>
+
+<script src="/assets/js/components/footer-nav.js" defer></script>
+<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+<link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
+<script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
+
+<!-- JadeAssist Chat Widget -->
+<script src="/assets/js/vendor/jade-widget.js" defer></script>
+<script src="/assets/js/jadeassist-init.v2.js" defer></script>
+</body>
+</html>
+

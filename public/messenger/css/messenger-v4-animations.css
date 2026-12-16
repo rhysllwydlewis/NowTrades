@@ -1,0 +1,165 @@
+/**
+ * Messenger v4 – Animations & Polish
+ * All CSS animations and transitions for the Messenger v4 UI.
+ * Imported by public/messenger/index.html.
+ *
+ * Design goals:
+ *  - Prefer CSS-only animations; minimal JS class toggling
+ *  - Respect prefers-reduced-motion
+ *  - Consistent with the liquid-glass design system
+ */
+
+/* ============================================================
+   0. Motion preference guard
+   Issue 6: canonical guard lives in messenger-v4-polish.css.
+   Removed nuclear *,*::before,*::after reset from here to
+   avoid triple-duplicate conflicts across the three CSS files.
+   ============================================================ */
+
+/* ============================================================
+   1. Message send – bubble slides up with fade-in
+   BEM class: .messenger-v4__message--fade-in (used by ChatViewV4.js)
+   ============================================================ */
+@keyframes msgBubbleEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* NOTE: .message-bubble.is-entering / .message-bubble--sent.is-entering are
+   non-BEM class names never used by messenger v4 JS. The canonical BEM class
+   .messenger-v4__message--fade-in is styled in messenger-v4-polish.css
+   section 8 (mvMsgEnter keyframe). The @keyframes above is kept as it
+   pairs with the polish-file animation. */
+
+/* ============================================================
+   2. New conversation – list item slides in from left
+   ============================================================ */
+@keyframes convItemSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Issue 11: use BEM class .messenger-v4__conversation-item instead of generic names */
+.messenger-v4__conversation-item.is-new {
+  animation: convItemSlideIn 0.28s ease-out both;
+}
+
+/* ============================================================
+   3. Typing indicator – three dots bounce with stagger
+   BEM: .messenger-v4__typing-dot (styled in messenger-v4-polish.css section 42)
+   @keyframes kept here for reference; polish.css section 1 motion guard covers it.
+   ============================================================ */
+@keyframes typingDot {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-6px);
+    opacity: 1;
+  }
+}
+
+/* NOTE: .typing-indicator__dot is a non-BEM class never used by messenger v4 JS.
+   The BEM typing-dot animation lives in messenger-v4.css (messenger-typing keyframes). */
+
+/* ============================================================
+   4. Unread badge – pulse animation on increment
+   BEM: .messenger-v4__unread-badge.is-pulsing (used by ConversationListV4.js)
+   Canonical pulse with teal accent. mvUnreadPulse keyframe lives in
+   messenger-v4-polish.css section 6.
+   ============================================================ */
+@keyframes badgePulse {
+  0%, 100% { transform: scale(1);    box-shadow: 0 0 0 0 rgba(11, 128, 115, 0.6); }
+  50%       { transform: scale(1.25); box-shadow: 0 0 0 6px rgba(11, 128, 115, 0); }
+}
+
+/* NOTE: .unread-badge.has-unread-pulse is a non-BEM selector never used by
+   messenger v4 JS. ConversationListV4.js adds .is-pulsing to
+   .messenger-v4__unread-badge, which is handled in messenger-v4-polish.css. */
+
+/* ============================================================
+   5. Conversation switch – cross-fade between chat views
+   BEM: .messenger-v4__messages.is-switching (used by ChatViewV4.js)
+   Canonical cross-fade is in messenger-v4-polish.css section 9
+   (mvChatFadeIn applied to .messenger-v4__messages.is-switching).
+   ============================================================ */
+@keyframes chatViewFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* NOTE: .chat-view.is-entering is a non-BEM selector never used by
+   messenger v4 JS. The BEM handler is in messenger-v4-polish.css. */
+
+/* ============================================================
+   6. Mobile panel transitions – slide between list and chat
+   Issue 9: complete slide keyframes (all 4 directions, opacity
+   transitions, correct easing) live in messenger-v4-polish.css
+   section 18.  Removed duplicate from here to avoid conflicts.
+   ============================================================ */
+
+/* ============================================================
+   7. Emoji reactions – pop + scale on add
+   BEM: .messenger-v4__reaction-pill.is-entering (styled in polish.css section 12)
+   ============================================================ */
+@keyframes reactionPop {
+  0%   { transform: scale(0);    opacity: 0; }
+  60%  { transform: scale(1.35); opacity: 1; }
+  100% { transform: scale(1);    opacity: 1; }
+}
+
+/* NOTE: .reaction-pill.is-entering is a non-BEM selector. The canonical BEM
+   selector .messenger-v4__reaction-pill.is-entering is in messenger-v4-polish.css
+   section 12 and shares the mvReactionPop keyframe defined there. */
+
+/* ============================================================
+   8. Read receipts – checkmark transitions from grey → teal
+   BEM: .messenger-v4__read-receipt (styled in messenger-v4-polish.css section 13)
+   NOTE: .read-receipt__icon / .read-receipt__icon--read are non-BEM selectors
+   never emitted by messenger v4 JS. The canonical BEM styles live in polish.css.
+   ============================================================ */
+
+/* ============================================================
+   9. Online presence – green dot fade-in / fade-out
+   BEM: .messenger-v4__presence-dot / .messenger-v4__presence-dot--online
+   (styled in messenger-v4.css). The pulse animation is messenger-pulse
+   defined in messenger-v4.css.
+   NOTE: .presence-dot / .presence-dot--online are non-BEM class names
+   never used by messenger v4 JS (which uses messenger-v4__presence-dot).
+   ============================================================ */
+@keyframes presenceFadeIn {
+  from { opacity: 0; transform: scale(0.6); }
+  to   { opacity: 1; transform: scale(1);   }
+}
+
+/* ============================================================
+   10. Glass effects – frosted glass cards
+   NOTE: .glass-card is a non-BEM generic class. Authoritative
+   glass styles for sidebar/chat live in messenger-v4-polish.css sections 2-3.
+   ============================================================ */
+
+/* ============================================================
+   11. Conversation item hover + active – BEM only
+   NOTE: The non-BEM .conversation-item and dead rgba(255,255,255,0.1)
+   hover have been removed. All hover/active styles live in
+   messenger-v4-polish.css sections 4-5 (which load last and win).
+   Only the .is-new entrance and .is-active aliases remain here.
+   ============================================================ */
+.messenger-v4__conversation-item.is-active,
+.messenger-v4__conversation-item--active {
+  background: rgba(11, 128, 115, 0.12);
+  border-left: 3px solid var(--messenger-primary, #0B8073);
+}

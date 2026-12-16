@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Media Centre — Event-Flow.co.uk Admin</title>
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2">
+  <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5">
+  <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2">
+  <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
+  <link rel="stylesheet" href="/assets/css/admin.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-cards.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
+  <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-media.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-management-overhaul.css?v=18.7.0">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="msapplication-config" content="/browserconfig.xml">
+  <script src="/assets/js/components.js?v=18.7.0" defer></script>
+  <script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+  <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=18.7.0">
+</head>
+<body class="has-admin-navbar admin">
+<div id="adminNavbarMount"></div>
+
+<main id="main-content" class="section">
+  <div class="dashboard-header">
+    <div class="header-content">
+      <div>
+        <h1 class="dashboard-title">Media Centre</h1>
+        <p class="dashboard-subtitle">Manage uploaded photos and videos, browse Pexels, and assign media directly to Homepage 1, 2 or 3</p>
+      </div>
+      <div class="header-actions">
+        <button class="ef-cta btn-secondary" id="backToDashboard">← Back to Dashboard</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <section id="adminManagementOverview" data-management-surface="media"></section>
+
+    <div class="card">
+      <div class="search-bar media-control-grid">
+        <input type="text" id="searchInput" placeholder="Search Pexels media (e.g. wedding, catering or venue)...">
+        <select id="mediaTypeSelect" aria-label="Media type">
+          <option value="photos">Photos</option>
+          <option value="videos">Videos</option>
+        </select>
+        <button class="ef-cta" id="searchBtn">Search</button>
+        <button id="curatedBtn" class="ef-cta pexels-btn-secondary">Curated</button>
+        <button id="popularVideosBtn" class="ef-cta pexels-btn-secondary">Popular Videos</button>
+      </div>
+
+      <div class="media-collection-row">
+        <input type="text" id="collectionIdInput" placeholder="Open a Pexels collection by ID...">
+        <button id="collectionBtn" class="ef-cta pexels-btn-secondary">Open Collection</button>
+      </div>
+
+      <div class="category-chips" id="categoryChips"></div>
+      <div id="resultsInfo" style="margin-bottom:1rem;color:#666;font-size:0.875rem;"></div>
+      <div id="loadingState" class="loading" style="display:none;"><p>Loading media...</p></div>
+      <div id="errorState" class="error" style="display:none;"></div>
+      <div class="pexels-grid" id="photoGrid"></div>
+
+      <div class="pagination" id="pagination" style="display:none;">
+        <button class="ef-cta" id="prevBtn">← Previous</button>
+        <span class="pagination-info" id="pageInfo"></span>
+        <button class="ef-cta" id="nextBtn">Next →</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="modal" id="photoModal">
+  <div class="modal-content">
+    <h2 id="photoModalTitle" class="sr-only">Media preview</h2>
+    <button class="ef-cta modal-close" id="modalClose" aria-label="Close media preview">×</button>
+    <div id="modalMediaMount">
+      <img class="modal-image" id="modalImage" src="" alt="">
+    </div>
+    <div class="modal-info">
+      <p id="modalPhotographer"></p>
+      <p id="modalDimensions"></p>
+      <div style="display:flex;gap:0.5rem;margin-top:1rem;">
+        <button class="ef-cta pexels-btn pexels-btn-primary" id="modalCopyUrl">Copy Media URL</button>
+        <button class="ef-cta pexels-btn pexels-btn-secondary" id="modalViewPexels">View on Pexels</button>
+        <button class="ef-cta pexels-btn pexels-btn-primary" id="modalUseHomepage">Use on homepage</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="assignmentModal" aria-hidden="true">
+  <div class="modal-content media-assignment-modal" role="dialog" aria-modal="true" aria-labelledby="assignmentTitle">
+    <button class="ef-cta modal-close" id="assignmentClose" aria-label="Close assignment dialog">×</button>
+    <h2 id="assignmentTitle">Use on homepage</h2>
+    <p class="small">Choose where this Pexels media should appear. Selected media is stored per homepage version, and you can choose whether this save should make the version use selected media immediately.</p>
+    <div id="assignmentPreview" class="assignment-preview"></div>
+    <label for="assignmentVersion">Homepage</label>
+    <select id="assignmentVersion">
+      <option value="v1">Homepage 1</option>
+      <option value="v2">Homepage 2</option>
+      <option value="v3">Homepage 3</option>
+    </select>
+    <label for="assignmentTarget">Placement</label>
+    <select id="assignmentTarget">
+      <option value="collage">Collage / grid</option>
+      <option value="hero">Hero media</option>
+      <option value="general">General homepage media</option>
+    </select>
+    <label for="assignmentModeAfterAssign">After saving</label>
+    <select id="assignmentModeAfterAssign">
+      <option value="selected_with_fallback">Use selected media with automatic fallback</option>
+      <option value="unchanged">Save selection only</option>
+      <option value="selected_pexels">Selected Pexels only</option>
+    </select>
+    <p class="small">Fallback will fill missing media from Pexels. Save selection only keeps the current homepage media source unchanged.</p>
+    <div class="assignment-actions">
+      <button class="ef-cta pexels-btn pexels-btn-secondary" id="assignmentCancel">Cancel</button>
+      <button class="ef-cta pexels-btn pexels-btn-primary" id="assignmentSave">Save assignment</button>
+    </div>
+  </div>
+</div>
+
+<footer class="footer" role="contentinfo">
+  <div class="container flex-between">
+    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Admin Panel</span></div>
+    <div class="small"><a href="/admin">Dashboard</a> · <a href="/legal">Legal Hub</a> · <button type="button" data-cookie-prefs>Cookie preferences</button></div>
+    <div class="small" style="width:100%;margin-top:8px;text-align:center;">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></div>
+  </div>
+</footer>
+
+<script src="/assets/js/admin-shared.js?v=18.7.0"></script>
+<script src="/assets/js/pages/admin-management-overhaul.js?v=18.7.0" defer></script>
+<script src="/assets/js/pages/admin-media-init.js?v=18.5.14" defer></script>
+<script src="/assets/js/pages/admin-media-upload-library.js?v=1.0.0" defer></script>
+<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+</body>
+</html>

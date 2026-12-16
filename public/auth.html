@@ -1,0 +1,1148 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="ef-page" content="auth" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes"
+    />
+    <meta name="theme-color" content="#0B8073" />
+    <title>Sign in / Create account — Event-Flow.co.uk</title>
+    <meta
+      name="description"
+      content="Securely log in to Event-Flow.co.uk or create a free account to plan events, shortlist UK suppliers, compare packages and manage enquiries."
+    />
+    <meta name="robots" content="noindex,nofollow" />
+    <link rel="preconnect" href="https://images.pexels.com" crossorigin />
+    <link rel="preconnect" href="https://accounts.google.com" crossorigin />
+    <link rel="preconnect" href="https://appleid.cdn-apple.com" crossorigin />
+    <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2" />
+    <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0" />
+    <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0" />
+    <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5" />
+    <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2" />
+    <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6" />
+    <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1" />
+    <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
+    <link rel="stylesheet" href="/assets/css/navbar.css?v=18.6.0" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
+    <link rel="stylesheet" href="/assets/css/p3-features.css?v=18.3.0" />
+    <link rel="stylesheet" href="/assets/css/liquid-glass.css?v=18.3.0" />
+    <link rel="stylesheet" href="/assets/css/auth.css?v=18.10.1" />
+    <meta name="sentry-dsn" content="" />
+    <meta name="sentry-release" content="eventflow@18.1.0" />
+    <meta name="sentry-environment" content="production" />
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+    <!-- Social preview (even for noindex pages — link previews still use these) -->
+  <meta property="og:image" content="https://event-flow.co.uk/assets/images/eventflow-og-image.png?v=5" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Event-Flow.co.uk — UK Event Suppliers &amp; Venues" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://event-flow.co.uk/assets/images/eventflow-og-image.png?v=5" />
+    <link rel="stylesheet" href="/assets/css/public-mobile-compact.css" />
+  <link rel="stylesheet" href="/assets/css/eventflow-footer.css">
+</head>
+  <body class="auth-page">
+<!-- TOP NAVBAR - GOLD STANDARD REBUILD -->
+    <header class="ef-header" role="banner">
+      <div class="ef-container">
+        <div class="ef-header-content">
+          <!-- Brand Logo - Enhanced Animated -->
+          <a href="/" class="ef-brand" aria-label="Event-Flow.co.uk - Return to homepage">
+            <div class="ef-logo" aria-hidden="true">
+              <div class="ef-logo-inner"></div>
+            </div>
+            <span class="ef-brand-text">Event-Flow.co.uk</span>
+          </a>
+
+          <!-- Desktop Navigation -->
+          <nav class="ef-nav-desktop" aria-label="Main navigation">
+            <a href="/start" class="ef-nav-link">Plan</a>
+            <a href="/suppliers" class="ef-nav-link">Suppliers</a>
+            <a href="/public-calendar" class="ef-nav-link">Events</a>
+            <a href="/marketplace" class="ef-nav-link">Marketplace</a>
+            <a href="/community" class="ef-nav-link">Community</a>
+            <a href="/guides" class="ef-nav-link">Guides</a>
+            <a href="/pricing" class="ef-nav-link">Pricing</a>
+          </nav>
+
+          <!-- Actions -->
+          <div class="ef-header-actions">
+            <!-- Notification Bell (hidden by default, shown when logged in) -->
+            <button
+              id="ef-notification-btn"
+              class="ef-icon-btn"
+              type="button"
+              aria-label="View notifications"
+              style="display: none"
+            >
+              <svg
+                class="ef-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span id="ef-notification-badge" class="ef-badge" style="display: none"></span>
+            </button>
+
+            <!-- Auth Button (Desktop) -->
+            <a href="/auth" id="ef-auth-link" class="ef-btn ef-btn-primary"> Log in </a>
+
+            <!-- Dashboard Link (Desktop, hidden by default) -->
+            <a href="#" id="ef-dashboard-link" class="ef-nav-link" style="display: none">
+              Dashboard
+            </a>
+
+            <!-- Mobile Menu Toggle -->
+            <button
+              id="ef-mobile-toggle"
+              class="ef-mobile-toggle"
+              type="button"
+              aria-label="Toggle menu"
+              aria-expanded="false"
+              aria-controls="ef-mobile-menu"
+            >
+              <span class="ef-toggle-line"></span>
+              <span class="ef-toggle-line"></span>
+              <span class="ef-toggle-line"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Menu -->
+      <div
+        id="ef-mobile-menu"
+        class="ef-mobile-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mobile navigation"
+      >
+        <nav class="ef-mobile-nav" aria-label="Primary navigation">
+          <a href="/start" class="ef-mobile-link">Plan an Event</a>
+          <a href="/suppliers" class="ef-mobile-link">Browse Suppliers</a>
+          <a href="/public-calendar" class="ef-mobile-link">Events Calendar</a>
+          <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
+          <a href="/community" class="ef-mobile-link">Community</a>
+          <a href="/guides" class="ef-mobile-link">Guides</a>
+          <a href="/pricing" class="ef-mobile-link">Pricing</a>
+          <a href="/for-suppliers" class="ef-mobile-link">For Suppliers</a>
+          <a href="/faq" class="ef-mobile-link">Help &amp; FAQ</a>
+          <div class="ef-mobile-divider"></div>
+          <a href="/auth" id="ef-mobile-auth" class="ef-mobile-link ef-mobile-primary">Log in</a>
+          <a href="#" id="ef-mobile-dashboard" class="ef-mobile-link" style="display: none;">Dashboard</a>
+          <a href="/settings" rel="nofollow" id="ef-mobile-settings" class="ef-mobile-link" style="display: none;">Settings</a>
+          <a href="#" id="ef-mobile-logout" class="ef-mobile-link" style="display: none;">Log out</a>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Notification Dropdown (Pre-rendered, shown/hidden by JS) -->
+    <div id="notification-dropdown" class="notification-dropdown" style="display: none">
+      <div class="notification-header">
+        <h3>Notifications</h3>
+        <button class="notification-mark-all" id="notification-mark-all-read" type="button">
+          Mark all as read
+        </button>
+      </div>
+      <div class="notification-list"></div>
+      <div class="notification-footer">
+        <a href="/notifications" rel="nofollow" class="notification-view-all">View all</a>
+      </div>
+    </div>
+
+    <!-- Load auth state manager first -->
+    <script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
+    <!-- Global error handler - catches all unhandled errors and API failures -->
+    <script src="/assets/js/utils/global-error-handler.js?v=18.8.5" defer></script>
+    <!-- Sentry browser error tracking -->
+    <script src="/assets/js/utils/sentry-browser-init.js?v=ef2" defer></script>
+    <!-- Burger menu - simple standalone implementation -->
+    <script src="/assets/js/burger-menu.js?v=1.1.0" defer></script>
+    <script src="/assets/js/navbar.js?v=1.3.2" defer></script>
+
+    <script src="/assets/js/components.js?v=18.7.0" defer></script>
+    <script src="/assets/js/animations.js" defer></script>
+    <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
+
+    <main id="main-content" class="auth-main">
+      <!-- Animated background blobs — give backdrop-filter something to refract -->
+      <div class="auth-bg" aria-hidden="true">
+        <div class="auth-bg-blob auth-bg-blob--1"></div>
+        <div class="auth-bg-blob auth-bg-blob--2"></div>
+        <div class="auth-bg-blob auth-bg-blob--3"></div>
+      </div>
+
+      <div class="auth-split">
+        <!-- Left panel: EventFlow branding visual (desktop only) -->
+        <!-- inert as well as aria-hidden, for the same reason as the homepage
+             collage: focusable content inside an aria-hidden container is
+             reachable by keyboard but invisible to a screen reader. -->
+        <div class="auth-split-left" aria-hidden="true" inert>
+          <!-- Pexels event photos — crossfading slideshow -->
+          <div class="auth-panel-photos">
+            <div class="auth-panel-photo auth-panel-photo--1"></div>
+            <div class="auth-panel-photo auth-panel-photo--2"></div>
+            <div class="auth-panel-photo auth-panel-photo--3"></div>
+            <div class="auth-panel-photo auth-panel-photo--4"></div>
+          </div>
+          <!-- Dark gradient overlay so text is always legible -->
+          <div class="auth-panel-overlay"></div>
+          <!-- Decorative background glass orbs (positioned relative to the panel) -->
+          <div class="auth-brand-blob-1"></div>
+          <div class="auth-brand-blob-2"></div>
+          <div class="auth-brand-blob-3"></div>
+          <!-- Brand content -->
+          <div class="auth-brand-visual">
+            <img
+              class="auth-brand-wordmark"
+              src="/assets/brand/eventflow-wordmark.svg?v=2"
+              alt="Event-Flow.co.uk"
+              width="300"
+            />
+            <p class="auth-brand-tagline">Plan unforgettable events</p>
+            <ul class="auth-brand-features">
+              <li><span class="auth-feature-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg></span> Discover local suppliers &amp; venues</li>
+              <li><span class="auth-feature-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span> Build detailed event timelines</li>
+              <li><span class="auth-feature-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z"/></svg></span> Message suppliers directly</li>
+              <li><span class="auth-feature-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3 6.5 7 .9-5.2 4.8 1.4 7L12 17.8 5.8 21.2l1.4-7L2 9.400l7-.9z"/></svg></span> Compare reviews &amp; packages</li>
+            </ul>
+          </div>
+          <!-- Trust stats row at the bottom -->
+          <div class="auth-panel-stats">
+            <div class="auth-panel-stat">
+              <span class="auth-panel-stat-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
+              <span class="auth-panel-stat-value">Approved</span>
+              <span class="auth-panel-stat-label">Supplier profiles</span>
+            </div>
+            <div class="auth-panel-stat-divider"></div>
+            <div class="auth-panel-stat">
+              <span class="auth-panel-stat-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z"/></svg></span>
+              <span class="auth-panel-stat-value">Secure</span>
+              <span class="auth-panel-stat-label">Direct messaging</span>
+            </div>
+            <div class="auth-panel-stat-divider"></div>
+            <div class="auth-panel-stat">
+              <span class="auth-panel-stat-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12v8H4v-8M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg></span>
+              <span class="auth-panel-stat-value">Free</span>
+              <span class="auth-panel-stat-label">Always free to join</span>
+            </div>
+          </div>
+          <!-- Pexels photo attribution (populated by auth-slideshow.js) -->
+          <p class="auth-panel-credit" id="auth-panel-credit" aria-live="polite"></p>
+        </div>
+
+        <!-- Right panel: auth form -->
+        <div class="auth-split-right">
+          <div class="auth-container">
+            <div class="auth-header">
+              <h1 class="auth-heading">Welcome back</h1>
+              <p class="auth-subtitle">
+                Log in to pick up your plans, shortlists and messages.
+              </p>
+            </div>
+
+            <!-- Intent-based contextual notice (populated by auth-intent.js) -->
+            <div
+              id="auth-intent-notice"
+              class="auth-status auth-status--intent"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              style="display: none"
+            ></div>
+
+            <!-- Tab switcher — ARIA tablist pattern -->
+            <div role="tablist" aria-label="Authentication options" class="auth-tabs">
+              <button
+                id="tab-signin"
+                role="tab"
+                type="button"
+                aria-selected="true"
+                aria-controls="panel-signin"
+                tabindex="0"
+                class="auth-tab"
+              >
+                Log in
+              </button>
+              <button
+                id="tab-create"
+                role="tab"
+                type="button"
+                aria-selected="false"
+                aria-controls="panel-create"
+                tabindex="-1"
+                class="auth-tab"
+              >
+                Create a free account
+              </button>
+            </div>
+
+            <!-- Shared status message -->
+            <div
+              id="auth-status"
+              class="auth-status"
+              role="alert"
+              aria-live="polite"
+              aria-atomic="true"
+            ></div>
+
+            <!-- SIGN IN PANEL -->
+            <div
+              id="panel-signin"
+              role="tabpanel"
+              aria-labelledby="tab-signin"
+              class="auth-tab-panel"
+            >
+              <form id="login-form" class="auth-card" action="#" novalidate autocomplete="on">
+                <div class="auth-loading-overlay" aria-hidden="true">
+                  <div class="auth-spinner"></div>
+                </div>
+
+                <div class="auth-google">
+                  <div
+                    id="google-signin-button"
+                    class="auth-google-button"
+                  ></div>
+                </div>
+
+                <div class="auth-apple" id="apple-signin-wrap" hidden>
+                  <button
+                    type="button"
+                    id="apple-signin-button"
+                    class="auth-apple-button"
+                    aria-label="Sign in with Apple"
+                  >
+                    <svg viewBox="0 0 384 512" aria-hidden="true" focusable="false">
+                      <path
+                        fill="currentColor"
+                        d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.3-41.7-84.7-44.6-35.4-2.8-74.1 20.6-88.1 20.6-14.7 0-49.1-19.6-76.2-19.1-52 .8-107.3 41.5-107.3 124.2 0 24.5 4.5 49.8 13.4 75.9 12 34.6 55.2 119.3 100.2 117.9 24.5-.6 41.8-17.4 73.7-17.4 30.9 0 46.9 17.4 74.2 17.4 45.4-.7 84.5-77.8 96-112.5-61.1-28.8-51.2-84.4-51.2-77.6zM255.1 90.3c26.5-31.4 24.1-60 23.3-70.3-23 1.3-49.7 15.9-64.9 33.8-16.8 19.4-26.6 43.6-24.5 69.9 24.6 1.9 47-11.3 66.1-33.4z"
+                      ></path>
+                    </svg>
+                    <span class="auth-apple-button__label">Sign in with Apple</span>
+                  </button>
+                </div>
+
+                <div class="auth-facebook" id="facebook-signin-wrap" hidden>
+                  <button
+                    type="button"
+                    id="facebook-signin-button"
+                    class="auth-facebook-button"
+                    aria-label="Continue with Facebook"
+                  >
+                    <svg viewBox="0 0 320 512" aria-hidden="true" focusable="false">
+                      <path
+                        fill="currentColor"
+                        d="M279.14 288l14.22-92.66h-88.91v-63.62c0-25.35 12.42-50.06 52.24-50.06h40.42V6.26S260.43 0 225.36 0c-73.22 0-121.08 44.38-121.08 124.72v70.62H22.89V288h81.39v224h100.17V288z"
+                      ></path>
+                    </svg>
+                    <span class="auth-facebook-button__label">Continue with Facebook</span>
+                  </button>
+                </div>
+
+                <div class="auth-divider"><span>or use email</span></div>
+
+                <div class="auth-field form-row">
+                  <label class="auth-label" for="login-email">Email address</label>
+                  <input
+                    id="login-email"
+                    name="email"
+                    type="email"
+                    class="auth-input auth-input--icon auth-input--mail"
+                    autocomplete="email"
+                    required
+                    placeholder="you@example.com"
+                    aria-required="true"
+                  />
+                </div>
+
+                <div class="auth-field form-row">
+                  <div class="auth-label-row">
+                    <label class="auth-label" for="login-password">Password</label>
+                    <a
+                      href="/forgot-password"
+                      class="auth-forgot-link auth-forgot-link--label"
+                      id="forgot-password-link"
+                      >Forgot password?</a
+                    >
+                  </div>
+                  <div class="auth-input-wrap auth-pw-wrap">
+                    <input
+                      id="login-password"
+                      name="password"
+                      type="password"
+                      class="auth-input auth-input--icon auth-input--lock has-toggle"
+                      autocomplete="current-password"
+                      required
+                      placeholder="Your password"
+                      aria-required="true"
+                    />
+                  </div>
+                  <div id="login-caps-lock-warning" class="auth-caps-warning">
+                    ⚠️ Caps Lock is on
+                  </div>
+                </div>
+
+                <div class="auth-field form-row" id="login-error-row">
+                  <div
+                    id="login-error"
+                    class="auth-error-msg error"
+                    role="alert"
+                    aria-live="assertive"
+                    aria-atomic="true"
+                  ></div>
+                </div>
+
+                <div class="auth-field auth-field--inline form-row">
+                  <label class="auth-checkbox-label checkbox-label-right" for="login-remember">
+                    <input
+                      type="checkbox"
+                      id="login-remember"
+                      name="remember"
+                      class="auth-checkbox"
+                    />
+                    <span class="auth-checkbox-custom"></span>
+                    <span>Remember me</span>
+                  </label>
+                  <a
+                    href="/forgot-password"
+                    class="auth-forgot-link auth-forgot-link--below"
+                    >Forgot password?</a
+                  >
+                </div>
+
+                <button
+                  class="auth-submit cta ef-btn ef-btn-primary auth-submit--full"
+                  type="submit"
+                >
+                  <span class="auth-submit-text">Log in</span>
+                  <span class="auth-submit-spinner" aria-hidden="true"></span>
+                </button>
+                <span
+                  class="auth-status-inline small"
+                  id="login-status"
+                  role="status"
+                  aria-live="polite"
+                ></span>
+
+                <div id="resend-verification-container" style="display: none">
+                  <button type="button" class="auth-resend-btn cta" id="resend-verification-btn">
+                    Resend Verification Email
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- CREATE ACCOUNT PANEL -->
+            <div
+              id="panel-create"
+              role="tabpanel"
+              aria-labelledby="tab-create"
+              hidden
+              class="auth-tab-panel"
+            >
+              <form id="register-form" class="auth-card" action="#" novalidate autocomplete="on">
+                <div class="auth-loading-overlay" aria-hidden="true">
+                  <div class="auth-spinner"></div>
+                </div>
+
+                <div class="auth-signup-choice" aria-describedby="signup-choice-help">
+                  <div class="auth-signup-choice__header">
+                    <span class="auth-step-badge" aria-label="Step 1">1</span>
+                    <div>
+                      <span class="auth-label auth-step-title" id="role-label"
+                        >Choose your account type</span
+                      >
+                      <p class="auth-field-help small" id="signup-choice-help">
+                        You can change this later in Settings.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    class="auth-role-picker"
+                    role="radiogroup"
+                    aria-labelledby="role-label"
+                    aria-required="true"
+                    id="reg-role-picker"
+                  >
+                    <button
+                      type="button"
+                      class="auth-role-option"
+                      data-role="customer"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      <span class="auth-role-icon" aria-hidden="true">
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M8 2v4M16 2v4M3 10h18" />
+                          <path d="M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+                          <path d="m9 16 2 2 4-4" />
+                        </svg>
+                      </span>
+                      <span class="auth-role-copy">
+                        <span class="auth-role-title">Customer</span>
+                        <span class="auth-role-description auth-sr-only"
+                          >Plan, shortlist and message suppliers.</span
+                        >
+                      </span>
+                      <span class="auth-role-check" aria-hidden="true"></span>
+                    </button>
+                    <button
+                      type="button"
+                      class="auth-role-option"
+                      data-role="supplier"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      <span class="auth-role-icon" aria-hidden="true">
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M3.5 9.5 5 4.2A1.5 1.5 0 0 1 6.4 3h11.2a1.5 1.5 0 0 1 1.4 1.2l1.5 5.3" />
+                          <path d="M4.5 9.5v10a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-10" />
+                          <path d="M9.5 21v-5.5h5V21" />
+                        </svg>
+                      </span>
+                      <span class="auth-role-copy">
+                        <span class="auth-role-title">Supplier</span>
+                        <span class="auth-role-description auth-sr-only"
+                          >List your business and manage enquiries.</span
+                        >
+                      </span>
+                      <span class="auth-role-check" aria-hidden="true"></span>
+                    </button>
+                  </div>
+                  <span
+                    class="auth-field-error small auth-role-error"
+                    id="reg-role-error"
+                    role="alert"
+                    aria-live="polite"
+                  ></span>
+                  <input type="hidden" id="reg-role" name="role" value="" />
+                  <input type="hidden" id="reg-claim-supplier-id" name="claimSupplierId" value="" />
+
+                  <div class="auth-signup-choice__divider"><span>Profile essentials</span></div>
+
+                  <div class="auth-field-row auth-field-row--location">
+                    <div class="auth-field form-row">
+                      <label class="auth-label auth-sr-only" for="reg-location">County or region *</label>
+                      <select
+                        id="reg-location"
+                        name="location"
+                        class="auth-input auth-input--icon auth-input--pin"
+                        required
+                        aria-required="true"
+                      >
+                        <option value="">County or region *</option>
+                        <option value="Bedfordshire">Bedfordshire</option>
+                        <option value="Berkshire">Berkshire</option>
+                        <option value="Bristol">Bristol</option>
+                        <option value="Buckinghamshire">Buckinghamshire</option>
+                        <option value="Cambridgeshire">Cambridgeshire</option>
+                        <option value="Cheshire">Cheshire</option>
+                        <option value="Cornwall">Cornwall</option>
+                        <option value="Cumbria">Cumbria</option>
+                        <option value="Derbyshire">Derbyshire</option>
+                        <option value="Devon">Devon</option>
+                        <option value="Dorset">Dorset</option>
+                        <option value="Durham">Durham</option>
+                        <option value="East Sussex">East Sussex</option>
+                        <option value="Essex">Essex</option>
+                        <option value="Gloucestershire">Gloucestershire</option>
+                        <option value="Greater London">Greater London</option>
+                        <option value="Greater Manchester">Greater Manchester</option>
+                        <option value="Hampshire">Hampshire</option>
+                        <option value="Herefordshire">Herefordshire</option>
+                        <option value="Hertfordshire">Hertfordshire</option>
+                        <option value="Isle of Wight">Isle of Wight</option>
+                        <option value="Kent">Kent</option>
+                        <option value="Lancashire">Lancashire</option>
+                        <option value="Leicestershire">Leicestershire</option>
+                        <option value="Lincolnshire">Lincolnshire</option>
+                        <option value="Merseyside">Merseyside</option>
+                        <option value="Norfolk">Norfolk</option>
+                        <option value="North Yorkshire">North Yorkshire</option>
+                        <option value="Northamptonshire">Northamptonshire</option>
+                        <option value="Northumberland">Northumberland</option>
+                        <option value="Nottinghamshire">Nottinghamshire</option>
+                        <option value="Oxfordshire">Oxfordshire</option>
+                        <option value="Rutland">Rutland</option>
+                        <option value="Shropshire">Shropshire</option>
+                        <option value="Somerset">Somerset</option>
+                        <option value="South Yorkshire">South Yorkshire</option>
+                        <option value="Staffordshire">Staffordshire</option>
+                        <option value="Suffolk">Suffolk</option>
+                        <option value="Surrey">Surrey</option>
+                        <option value="Tyne and Wear">Tyne and Wear</option>
+                        <option value="Warwickshire">Warwickshire</option>
+                        <option value="West Midlands">West Midlands</option>
+                        <option value="West Sussex">West Sussex</option>
+                        <option value="West Yorkshire">West Yorkshire</option>
+                        <option value="Wiltshire">Wiltshire</option>
+                        <option value="Worcestershire">Worcestershire</option>
+                        <option value="Wales">Wales</option>
+                        <option value="Scotland">Scotland</option>
+                        <option value="Northern Ireland">Northern Ireland</option>
+                      </select>
+                    </div>
+
+                    <div class="auth-field form-row">
+                      <label class="auth-label auth-sr-only" for="reg-postcode"
+                        >Postcode <span class="auth-label-optional">(Optional)</span></label
+                      >
+                      <input
+                        id="reg-postcode"
+                        name="postcode"
+                        type="text"
+                        class="auth-input auth-input--icon auth-input--pin"
+                        placeholder="Postcode"
+                        autocomplete="postal-code"
+                      />
+                    </div>
+                  </div>
+
+                  <!-- Supplier-specific fields (shown when supplier role is selected) -->
+                  <div id="supplier-fields" class="auth-supplier-fields" style="display: none">
+                    <div class="auth-field form-row">
+                      <label class="auth-label auth-sr-only" for="reg-company">Company name *</label>
+                      <input
+                        id="reg-company"
+                        name="company"
+                        type="text"
+                        class="auth-input auth-input--icon auth-input--shop"
+                        placeholder="Business name *"
+                        autocomplete="organization"
+                      />
+                    </div>
+                    <div class="auth-field-row auth-field-row--supplier">
+                      <div class="auth-field form-row">
+                        <label class="auth-label auth-sr-only" for="reg-jobtitle"
+                          >Job Title <span class="auth-label-optional">(Optional)</span></label
+                        >
+                        <input
+                          id="reg-jobtitle"
+                          name="jobtitle"
+                          type="text"
+                          class="auth-input auth-input--icon auth-input--user"
+                          placeholder="Job title (optional)"
+                          autocomplete="organization-title"
+                        />
+                      </div>
+                      <div class="auth-field form-row">
+                        <label class="auth-label auth-sr-only" for="reg-website"
+                          >Website <span class="auth-label-optional">(Optional)</span></label
+                        >
+                        <input
+                          id="reg-website"
+                          name="website"
+                          type="url"
+                          class="auth-input auth-input--icon auth-input--globe"
+                          placeholder="Website (optional)"
+                          autocomplete="url"
+                        />
+                      </div>
+                    </div>
+                    <div class="auth-field form-row auth-social-links">
+                      <div class="auth-social-toggles" role="group" aria-label="Social media links (optional)">
+                        <span class="auth-social-toggles__label">Socials <span class="auth-label-optional">(Optional)</span></span>
+                        <button type="button" class="auth-social-toggle" data-social-target="reg-instagram" aria-pressed="false" aria-label="Add Instagram link" title="Instagram"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/></svg></button>
+                        <button type="button" class="auth-social-toggle" data-social-target="reg-facebook" aria-pressed="false" aria-label="Add Facebook link" title="Facebook"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8z"/></svg></button>
+                        <button type="button" class="auth-social-toggle" data-social-target="reg-twitter" aria-pressed="false" aria-label="Add X / Twitter link" title="X / Twitter"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l16 16M20 4L4 20"/></svg></button>
+                        <button type="button" class="auth-social-toggle" data-social-target="reg-linkedin" aria-pressed="false" aria-label="Add LinkedIn link" title="LinkedIn"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 11v6M8 7.5h.01M12 17v-6M12 13a3 3 0 0 1 6 0v4"/></svg></button>
+                      </div>
+                      <input
+                        id="reg-instagram"
+                        name="instagram"
+                        type="url"
+                        class="auth-input auth-input--stacked auth-social-input"
+                        placeholder="Instagram URL"
+                        aria-label="Instagram link"
+                        hidden
+                      />
+                      <input
+                        id="reg-facebook"
+                        name="facebook"
+                        type="url"
+                        class="auth-input auth-input--stacked auth-social-input"
+                        placeholder="Facebook URL"
+                        aria-label="Facebook link"
+                        hidden
+                      />
+                      <input
+                        id="reg-twitter"
+                        name="twitter"
+                        type="url"
+                        class="auth-input auth-input--stacked auth-social-input"
+                        placeholder="Twitter/X URL"
+                        aria-label="X / Twitter link"
+                        hidden
+                      />
+                      <input
+                        id="reg-linkedin"
+                        name="linkedin"
+                        type="url"
+                        class="auth-input auth-input--stacked auth-social-input"
+                        placeholder="LinkedIn URL"
+                        aria-label="LinkedIn link"
+                        hidden
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="auth-google auth-google--signup">
+                  <div class="auth-google-heading">
+                    <span class="auth-step-badge auth-step-badge--muted" aria-label="Step 2">2</span>
+                    <span class="auth-step-title" id="auth-signup-step-title"
+                      >Continue with Google, Facebook or email</span
+                    >
+                  </div>
+                  <div
+                    id="google-signup-button"
+                    class="auth-google-button"
+                    aria-label="Sign up with Google"
+                  ></div>
+                  <div class="auth-apple" id="apple-signup-wrap" hidden>
+                    <button
+                      type="button"
+                      id="apple-signup-button"
+                      class="auth-apple-button"
+                      aria-label="Sign up with Apple"
+                    >
+                      <svg viewBox="0 0 384 512" aria-hidden="true" focusable="false">
+                        <path
+                          fill="currentColor"
+                          d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.3-41.7-84.7-44.6-35.4-2.8-74.1 20.6-88.1 20.6-14.7 0-49.1-19.6-76.2-19.1-52 .8-107.3 41.5-107.3 124.2 0 24.5 4.5 49.8 13.4 75.9 12 34.6 55.2 119.3 100.2 117.9 24.5-.6 41.8-17.4 73.7-17.4 30.9 0 46.9 17.4 74.2 17.4 45.4-.7 84.5-77.8 96-112.5-61.1-28.8-51.2-84.4-51.2-77.6zM255.1 90.3c26.5-31.4 24.1-60 23.3-70.3-23 1.3-49.7 15.9-64.9 33.8-16.8 19.4-26.6 43.6-24.5 69.9 24.6 1.9 47-11.3 66.1-33.4z"
+                        ></path>
+                      </svg>
+                      <span class="auth-apple-button__label">Sign up with Apple</span>
+                    </button>
+                  </div>
+                  <div class="auth-facebook" id="facebook-signup-wrap" hidden>
+                    <button
+                      type="button"
+                      id="facebook-signup-button"
+                      class="auth-facebook-button"
+                      aria-label="Sign up with Facebook"
+                    >
+                      <svg viewBox="0 0 320 512" aria-hidden="true" focusable="false">
+                        <path
+                          fill="currentColor"
+                          d="M279.14 288l14.22-92.66h-88.91v-63.62c0-25.35 12.42-50.06 52.24-50.06h40.42V6.26S260.43 0 225.36 0c-73.22 0-121.08 44.38-121.08 124.72v70.62H22.89V288h81.39v224h100.17V288z"
+                        ></path>
+                      </svg>
+                      <span class="auth-facebook-button__label">Sign up with Facebook</span>
+                    </button>
+                  </div>
+                  <p class="auth-google-note small">
+                    Choose your account type above before continuing with one of the options
+                    below.
+                  </p>
+                  <div class="auth-divider"><span>or use email</span></div>
+                </div>
+
+                <div class="auth-field-row">
+                  <div class="auth-field form-row">
+                    <label class="auth-label auth-sr-only" for="reg-firstname">First name</label>
+                    <input
+                      id="reg-firstname"
+                      name="firstname"
+                      type="text"
+                      class="auth-input auth-input--icon auth-input--user"
+                      autocomplete="given-name"
+                      required
+                      placeholder="First name"
+                      aria-required="true"
+                    />
+                  </div>
+                  <div class="auth-field form-row">
+                    <label class="auth-label auth-sr-only" for="reg-lastname">Last name</label>
+                    <input
+                      id="reg-lastname"
+                      name="lastname"
+                      type="text"
+                      class="auth-input auth-input--icon auth-input--user"
+                      autocomplete="family-name"
+                      required
+                      placeholder="Last name"
+                      aria-required="true"
+                    />
+                  </div>
+                </div>
+
+                <div class="auth-field form-row">
+                  <label class="auth-label auth-sr-only" for="reg-email">Email address</label>
+                  <input
+                    id="reg-email"
+                    name="email"
+                    type="email"
+                    class="auth-input auth-input--icon auth-input--mail"
+                    autocomplete="email"
+                    required
+                    placeholder="Email address"
+                    aria-required="true"
+                    aria-describedby="email-validation-msg"
+                  />
+                  <span
+                    class="auth-field-error small auth-validation-msg"
+                    id="email-validation-msg"
+                    aria-live="polite"
+                  ></span>
+                </div>
+
+                <div class="auth-field form-row">
+                  <label class="auth-label auth-sr-only" for="reg-password">Password</label>
+                  <div class="auth-input-wrap auth-pw-wrap">
+                    <input
+                      id="reg-password"
+                      name="password"
+                      type="password"
+                      class="auth-input auth-input--icon auth-input--lock has-toggle"
+                      autocomplete="new-password"
+                      required
+                      placeholder="Password (8+ characters)"
+                      aria-required="true"
+                      aria-describedby="password-strength-msg password-requirements"
+                    />
+                  </div>
+                  <div id="password-strength-container" style="display: none">
+                    <div class="auth-pwd-strength auth-strength-container">
+                      <div class="auth-pwd-bar auth-strength-track">
+                        <div
+                          id="password-strength-bar"
+                          class="auth-pwd-fill auth-strength-bar"
+                        ></div>
+                      </div>
+                      <span
+                        id="password-strength-label"
+                        class="auth-pwd-label auth-strength-label"
+                      ></span>
+                    </div>
+                    <span
+                      class="small auth-strength-msg"
+                      id="password-strength-msg"
+                      role="status"
+                    ></span>
+                  </div>
+                  <ul id="password-requirements" class="small auth-requirements">
+                    <li id="req-length">At least 8 characters</li>
+                    <li id="req-letter">Contains a letter</li>
+                    <li id="req-number">Contains a number</li>
+                  </ul>
+                  <div id="caps-lock-warning" class="auth-caps-warning">⚠️ Caps Lock is on</div>
+                </div>
+
+                <div class="auth-field form-row">
+                  <label class="auth-label auth-sr-only" for="reg-avatar"
+                    >Profile picture <span class="auth-label-optional">(Optional)</span></label
+                  >
+                  <div class="auth-file-upload">
+                    <input
+                      id="reg-avatar"
+                      name="avatar"
+                      type="file"
+                      class="auth-file-input"
+                      accept="image/jpeg,image/jpg,image/png,image/webp"
+                      aria-describedby="reg-avatar-help"
+                    />
+                    <label class="auth-file-btn" for="reg-avatar">
+                      <svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                      Add a photo
+                    </label>
+                    <span class="auth-file-name" id="reg-avatar-name">No image selected</span>
+                    <span class="small auth-file-help" id="reg-avatar-help">Optional. JPEG, PNG or WebP, max 5MB</span>
+                  </div>
+                </div>
+
+                <div class="auth-field auth-field--inline form-row">
+                  <label class="auth-checkbox-label checkbox-label-right small" for="reg-marketing">
+                    <input
+                      type="checkbox"
+                      id="reg-marketing"
+                      name="marketing"
+                      class="auth-checkbox"
+                    />
+                    <span class="auth-checkbox-custom"></span>
+                    <span>Send me planning tips and updates.</span>
+                  </label>
+                </div>
+
+                <div class="auth-field auth-field--inline form-row">
+                  <label class="auth-checkbox-label checkbox-label-right small" for="reg-terms">
+                    <input
+                      type="checkbox"
+                      id="reg-terms"
+                      name="terms"
+                      required
+                      aria-required="true"
+                      class="auth-checkbox"
+                    />
+                    <span class="auth-checkbox-custom"></span>
+                    <span
+                      >I agree to the
+                      <a href="/terms" target="_blank" rel="noopener noreferrer" class="auth-link"
+                        >Terms</a
+                      >
+                      and
+                      <a href="/privacy" target="_blank" rel="noopener noreferrer" class="auth-link"
+                        >Privacy Policy</a
+                      >. *</span
+                    >
+                  </label>
+                </div>
+
+                <div class="auth-field form-row" id="reg-altcha-container">
+                  <altcha-widget
+                    challengeurl="/api/v1/altcha/challenge"
+                    id="reg-altcha-widget"
+                  ></altcha-widget>
+                </div>
+
+                <div class="auth-role-recap" id="reg-role-recap" hidden>
+                  <span class="auth-role-recap__icon" aria-hidden="true">✓</span>
+                  <span class="auth-role-recap__text">
+                    You’re creating a
+                    <strong id="reg-role-recap-name">Customer</strong> account —
+                    <span id="reg-role-recap-desc"></span>
+                  </span>
+                  <button type="button" class="auth-role-recap__change" id="reg-role-recap-change">
+                    Change
+                  </button>
+                </div>
+
+                <button
+                  class="auth-submit cta ef-btn ef-btn-primary auth-submit--full"
+                  type="submit"
+                  data-default-label="Create account"
+                >
+                  <span class="auth-submit-text">Create account</span>
+                  <span class="auth-submit-spinner" aria-hidden="true"></span>
+                </button>
+                <p class="auth-security-note small"><svg class="auth-icon auth-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Your data is never sold.</p>
+                <span
+                  class="small auth-status-inline"
+                  id="reg-status"
+                  role="status"
+                  aria-live="polite"
+                ></span>
+              </form>
+            </div>
+
+            <!-- Trust row: the brand panel is desktop-only, so phones and
+                 tablets get its three reassurances here instead of nothing. -->
+            <ul class="auth-trust-row" aria-label="Why Event-Flow.co.uk">
+              <li><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Approved supplier profiles</span></li>
+              <li><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z"/></svg><span>Secure direct messaging</span></li>
+              <li><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12v8H4v-8M2 7h20v5H2zM12 22V7"/></svg><span>Always free to join</span></li>
+            </ul>
+          </div>
+          <!-- /.auth-container -->
+        </div>
+        <!-- /.auth-split-right -->
+      </div>
+      <!-- /.auth-split -->
+    </main>
+
+    <!-- Load utilities -->
+    <script src="/assets/js/utils/api-client.js" defer></script>
+    <script src="/assets/js/utils/auth-helpers.js" defer></script>
+    <script src="/assets/js/utils/form-validator.js?v=1.1.0" defer></script>
+    <script src="/assets/js/components/ErrorBoundary.js" defer></script>
+    <script src="/assets/js/utils/keyboard-nav.js" defer></script>
+    <script src="/assets/js/utils/mobile-enhancements.js" defer></script>
+
+    <script src="/assets/js/pages/auth-init.js?v=18.8.2" defer></script>
+    <script src="/assets/js/config/page-init.js"></script>
+    <script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
+    <script src="/assets/js/app.js?v=18.7.1" defer></script>
+
+    <!-- ALTCHA: loader shim that dynamically fetches the widget from CDN sources -->
+    <script src="/assets/js/vendor/altcha.min.js" defer></script>
+
+    <!-- ALTCHA widget initialisation: show loading state and re-create widget once custom element is ready -->
+    <script src="/assets/js/pages/auth-altcha-init.js" defer></script>
+
+    <!-- Fetch CSRF token on page load using api-client -->
+    <script src="/assets/js/pages/auth-api-init.js" defer></script>
+
+    <!-- Keeps the sign-up heading in step with which providers are available (must load before the provider scripts) -->
+    <script src="/assets/js/pages/auth-provider-heading.js?v=18.7.0" defer></script>
+
+    <!-- Google Identity Services sign-in/sign-up -->
+    <script src="/assets/js/pages/auth-google-init.js?v=18.6.3" defer></script>
+
+    <!-- Sign in with Apple -->
+    <script src="/assets/js/pages/auth-apple-init.js" defer></script>
+
+    <!-- Continue with Facebook -->
+    <script src="/assets/js/pages/auth-facebook-init.js?v=18.6.3" defer></script>
+
+    <!-- Initialize form validation -->
+    <script src="/assets/js/pages/auth-form-init.js?v=1.1.0" defer></script>
+
+    <!-- BOTTOM NAVBAR - GOLD STANDARD REBUILD (Mobile Only) -->
+    <nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
+      <a href="/start" class="ef-bottom-link" aria-label="Plan your event">
+        <svg
+          class="ef-bottom-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </svg>
+        <span class="ef-bottom-label">Plan</span>
+      </a>
+
+      <a href="/suppliers" class="ef-bottom-link" aria-label="Browse suppliers">
+        <svg
+          class="ef-bottom-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.35-4.35" />
+        </svg>
+        <span class="ef-bottom-label">Suppliers</span>
+      </a>
+
+      <a href="/guides" class="ef-bottom-link" aria-label="View guides">
+        <svg
+          class="ef-bottom-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        </svg>
+        <span class="ef-bottom-label">Guides</span>
+      </a>
+
+      <!-- Dashboard with notification badge (shown when logged in) -->
+      <a
+        href="#"
+        id="ef-bottom-dashboard"
+        class="ef-bottom-link"
+        style="display: none"
+        aria-label="Go to dashboard"
+      >
+        <svg
+          class="ef-bottom-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+        </svg>
+        <span class="ef-bottom-label">Dashboard</span>
+        <span id="ef-bottom-dashboard-badge" class="ef-badge" style="display: none"></span>
+      </a>
+
+      <button
+        id="ef-bottom-menu"
+        class="ef-cta ef-bottom-link"
+        type="button"
+        aria-label="Open menu"
+        aria-expanded="false"
+        aria-controls="ef-mobile-menu"
+      >
+        <svg
+          class="ef-bottom-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+      </button>
+    </nav>
+
+    <footer class="footer" role="contentinfo">
+      <div class="container ef-footer-content">
+        <div>
+          <strong>Event-Flow.co.uk</strong><br /><span class="small">Event planning made simple.</span>
+        </div>
+        <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
+        <div class="small">
+          <a href="/community">Community</a> · <a href="/guides">Guides</a> · <a href="/marketplace">Marketplace</a> ·
+          <a href="/credits">Credits</a> · <a href="/contact">Contact</a> ·
+          <a href="/legal">Legal Hub</a> ·
+          <button type="button" data-cookie-prefs>Cookie preferences</button>
+        </div>
+        <div class="small footer-credit">
+          Operated by
+          <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a>
+        </div>
+      </div>
+    </footer>
+<script src="/assets/js/components/eventflow-footer.js?v=6" defer></script>
+    <script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+    <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
+    <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
+    <script src="/assets/js/keyboard-shortcuts.js?v=1.0.1" defer></script>
+    <script src="/assets/js/pages/auth-slideshow.js" defer></script>
+    <script src="/assets/js/pages/auth-intent.js?v=18.5.11" defer></script>
+
+    <!-- JadeAssist Chat Widget -->
+    <script src="/assets/js/vendor/jade-widget.js" defer></script>
+    <script src="/assets/js/jadeassist-init.v2.js" defer></script>
+  </body>
+</html>
+

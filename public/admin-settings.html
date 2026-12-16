@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang='en-GB'>
+<head>
+  <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>System Settings — Event-Flow.co.uk Admin</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="/assets/css/tokens.css?v=18.3.0">
+<link rel="stylesheet" href="/assets/css/admin-tokens.css?v=18.7.0">
+<link rel='stylesheet' href='/assets/css/styles.css?v=18.5.2'>
+<link rel='stylesheet' href='/assets/css/eventflow-17.0.0.css?v=18.3.0'>
+  <link rel="stylesheet" href="/assets/css/admin.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-cards.css?v=18.7.0">
+<link rel='stylesheet' href='/assets/css/utilities.css?v=18.3.0'>
+<link rel='stylesheet' href='/assets/css/components.css?v=18.4.5'>
+<link rel='stylesheet' href='/assets/css/animations.css?v=18.3.2'><script src="/assets/js/components.js?v=18.7.0" defer></script>
+<script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+  <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
+  <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
+  <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=18.7.0">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+    <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=18.7.0">
+</head>
+<body class="has-admin-navbar admin">
+<div id="adminNavbarMount"></div>
+
+<main id="main-content" class="section">
+  <div class="container">
+    <div class="flex-between-mb">
+      <h1 class="my-0">System Settings</h1>
+      <a href="/admin" class="btn btn-secondary">← Back to Dashboard</a>
+    </div>
+    
+    <!-- Site Configuration -->
+    <div class="card">
+      <h2>Site Configuration</h2>
+      <form id="siteConfigForm" action="#">
+        <div class="form-row">
+          <label for="siteName">Site Name</label>
+          <input type="text" id="siteName" placeholder="Event-Flow.co.uk">
+        </div>
+        
+        <div class="form-row">
+          <label for="siteTagline">Tagline</label>
+          <input type="text" id="siteTagline" placeholder="Event planning made simple">
+        </div>
+        
+        <div class="form-row">
+          <label for="contactEmail">Contact Email</label>
+          <input type="email" id="contactEmail" placeholder="hello@event-flow.co.uk">
+        </div>
+        
+        <div class="form-row">
+          <label for="supportEmail">Support Email</label>
+          <input type="email" id="supportEmail" placeholder="support@event-flow.co.uk">
+        </div>
+        
+        <button type="submit" class="ef-cta btn btn-primary">Save Site Configuration</button>
+      </form>
+    </div>
+    
+    <!-- Feature Flags -->
+    <div class="card">
+      <h2>Feature Flags</h2>
+      <p class="small">Enable or disable features across the platform.</p>
+      
+      <div id="featureFlagsStatus" class="feature-flags-status" style="display: none;">
+        <strong>Status:</strong> <span id="featureFlagsStatusText">Loading...</span>
+      </div>
+      
+      <div id="featureFlags">
+        <div class="feature-item">
+          <div>
+            <strong>User Registration</strong>
+            <div class="small">Always on &mdash; allow new users to register</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="featureRegistration" data-locked-on checked disabled aria-label="User Registration — Always on">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        
+        <div class="feature-item">
+          <div>
+            <strong>Supplier Applications</strong>
+            <div class="small">Always on &mdash; allow suppliers to apply to join</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="featureSupplierApply" data-locked-on checked disabled aria-label="Supplier Applications — Always on">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        
+        <div class="feature-item">
+          <div>
+            <strong>Package Reviews</strong>
+            <div class="small">Always on &mdash; allow customers to leave reviews</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="featureReviews" data-locked-on checked disabled aria-label="Package Reviews — Always on">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        
+        <div class="feature-item">
+          <div>
+            <strong>Photo Uploads</strong>
+            <div class="small">Always on &mdash; allow suppliers to upload photos</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="featurePhotoUploads" data-locked-on checked disabled aria-label="Photo Uploads — Always on">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        
+        <div class="feature-item">
+          <div>
+            <strong>Support Tickets</strong>
+            <div class="small">Always on &mdash; allow users to create support tickets</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="featureSupportTickets" data-locked-on checked disabled aria-label="Support Tickets — Always on">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        
+        <div class="feature-item">
+          <div>
+            <strong>Require Package Approval</strong>
+            <div class="small">When enabled, new packages require admin approval before being visible</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="featureRequirePackageApproval" aria-label="Require Package Approval — New packages require admin approval before being visible">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="feature-item">
+          <div>
+            <strong>Require Public Event Approval</strong>
+            <div class="small">When enabled, new supplier calendar events go to pending review instead of publishing automatically</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="featureRequirePublicCalendarApproval" aria-label="Require Public Event Approval — New supplier calendar events go to pending review instead of publishing automatically">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        
+
+
+        <div class="feature-item">
+          <div>
+            <strong>Marketplace Availability</strong>
+            <div class="small">Enable date, postcode, radius and availability-aware supplier search when the rollout is ready</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="featureMarketplaceAvailability" aria-label="Marketplace Availability — Enable date, postcode, radius and availability-aware supplier search">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="feature-item">
+          <div>
+            <strong>Quote Booking</strong>
+            <div class="small">Enable structured quote-to-booking journeys for controlled accounts</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="featureQuoteBooking" aria-label="Quote Booking — Enable structured quote-to-booking journeys for controlled accounts">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="feature-item">
+          <div>
+            <strong>Booking Payments</strong>
+            <div class="small">Enable booking deposit collection only after Stripe booking-payment verification</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="featureBookingPayments" aria-label="Booking Payments — Enable booking deposit collection after Stripe verification">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        
+        <div class="feature-item">
+          <div>
+            <strong>Pexels Dynamic Collage</strong>
+            <div class="small">Enable cycling Pexels photos on homepage hero collage</div>
+            <div class="small" style="color: #b45309; margin-top: 4px;">
+              ⚠︎ <strong>Legacy:</strong> Use <a href="/admin-homepage" style="color: #1d4ed8; text-decoration: underline;">Homepage Settings → Collage Widget</a> for full control over photos, videos, and uploads.
+            </div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="featurePexelsCollage" aria-label="Pexels Dynamic Collage — Enable cycling Pexels photos on homepage hero collage (legacy)">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+      
+      <div id="featureFlagsLastUpdated" style="margin-top: 1rem; padding: 0.75rem; background: #f8f9fa; border-radius: 4px; font-size: 0.9rem; color: #666; display: none;">
+        <strong>Last updated:</strong> <span id="featureUpdatedTime">-</span> by <span id="featureUpdatedBy">-</span>
+      </div>
+      
+      <button class="ef-cta btn btn-primary mt-1" id="saveFeatureFlags" disabled>Save Feature Flags</button>
+      
+      <!-- Pexels Test Section -->
+      <div id="pexelsTestSection" style="margin-top: 1.5rem; padding: 1rem; background: #f8f9fa; border-radius: 8px; border-left: 4px solid #3b82f6; display: none;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+          <div>
+            <strong style="color: #17202f;">Pexels API Connection</strong>
+            <div class="small" style="color: #566176; margin-top: 0.25rem;">
+              Test your Pexels API key configuration and check fallback availability
+            </div>
+          </div>
+          <button class="btn btn-secondary" id="testPexelsBtn" style="padding: 0.5rem 1rem;">
+            Test Connection
+          </button>
+        </div>
+        
+        <div style="margin-bottom: 0.75rem; padding: 0.75rem; background: white; border-radius: 6px; font-size: 0.85rem; color: #566176;">
+          <strong style="color: #17202f;">Status Indicators:</strong><br>
+          <span style="display: block; margin-top: 0.25rem;">✓ <strong>API Connected</strong> - Live Pexels API is working</span>
+          <span style="display: block; margin-top: 0.25rem;">⚠︎ <strong>Using Fallback</strong> - API unavailable, using curated URLs</span>
+          <span style="display: block; margin-top: 0.25rem;"><strong>Custom Collage</strong> - Pexels feature disabled (see checkbox above)</span>
+          <span style="display: block; margin-top: 0.25rem;">✗ <strong>Unavailable</strong> - Both API and fallback failed</span>
+        </div>
+        
+        <div id="pexelsTestResult" style="display: none; padding: 0.75rem; border-radius: 6px; font-size: 0.9rem;">
+          <!-- Test results will appear here -->
+        </div>
+      </div>
+    </div>
+    
+    <!-- Email Automation -->
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;">
+        <div style="width:36px;height:36px;background:linear-gradient(135deg,#0B8073,#13B6A2);border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
+          <svg width="18" height="18" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+        </div>
+        <h2 style="margin:0;">Email Automation — Supplier Action Prompts</h2>
+      </div>
+      <p class="small">Automatically remind suppliers of outstanding actions (missing packages, incomplete profile, missing photos). Only suppliers with a verified email address and the setting enabled will receive these emails. The system is <strong>disabled by default</strong> to prevent accidental bulk sends.</p>
+
+      <div id="emailAutoSchedulerHealth" style="margin-bottom:0.75rem;padding:0.6rem 0.875rem;border-radius:8px;font-size:0.82rem;display:none;"></div>
+
+      <div id="emailAutomationStatus" class="feature-flags-status" style="display: none;">
+        <strong>Status:</strong> <span id="emailAutomationStatusText">Loading...</span>
+      </div>
+
+      <div id="emailAutomationSettings">
+        <div class="feature-item" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:0.875rem 1rem;margin-bottom:0.5rem;">
+          <div>
+            <strong>Enable Action-Prompt Emails</strong>
+            <div class="small">Master switch — when off, no automated reminders are sent</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="emailAutoEnabled" aria-label="Enable Action-Prompt Emails — master switch, when off no automated reminders are sent">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div style="margin-left:0.5rem;border-left:3px solid #e2e8f0;padding-left:0.875rem;display:flex;flex-direction:column;gap:0.375rem;margin-bottom:0.75rem;">
+          <div class="feature-item">
+            <div>
+              <strong>Remind: Missing Packages</strong>
+              <div class="small">Email suppliers who have not created any packages</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="emailAutoMissingPackages" aria-label="Remind: Missing Packages — Email suppliers who have not created any packages">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="feature-item">
+            <div>
+              <strong>Remind: Incomplete Profile</strong>
+              <div class="small">Email suppliers whose profiles are missing required fields</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="emailAutoIncompleteProfile" aria-label="Remind: Incomplete Profile — Email suppliers whose profiles are missing required fields">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="feature-item">
+            <div>
+              <strong>Remind: Missing Photos</strong>
+              <div class="small">Email suppliers who haven't uploaded any photos to their listing</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="emailAutoMissingPhotos" aria-label="Remind: Missing Photos — Email suppliers who haven't uploaded any photos">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="feature-item">
+            <div>
+              <strong>Remind: Uncategorized Listing</strong>
+              <div class="small">Email suppliers whose listing has no category, or is still set to "Other"</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="emailAutoUncategorized" aria-label="Remind: Uncategorized Listing — Email suppliers whose listing has no category or is set to Other">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="feature-item">
+            <div>
+              <strong>Remind: Package Photos Missing</strong>
+              <div class="small">Email suppliers who have at least one package with no photo of its own (profile photos don't count)</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="emailAutoPackagesMissingPhotos" aria-label="Remind: Package Photos Missing — Email suppliers who have a package with no photo">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-row" style="margin-top:0.5rem;">
+          <label for="emailAutoCron" style="font-weight:600;font-size:0.9rem;">Cron Schedule</label>
+          <input type="text" id="emailAutoCron" placeholder="0 9 * * *" style="font-family:monospace;max-width:220px;" aria-describedby="emailAutoCronHint">
+          <p id="emailAutoCronHint" class="small" style="margin-top:0.25rem;color:#566176;">Default: <code>0 9 * * *</code> (9 am daily). Stored in the database and applied at runtime — the active job is rescheduled automatically within 5 minutes of saving, or instantly after clicking <em>Save Email Automation</em>. The <code>ACTION_PROMPTS_CRON</code> env var overrides this value if set.</p>
+        </div>
+      </div>
+
+      <div id="emailAutoLastUpdated" style="margin-top:1rem;padding:0.75rem;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;font-size:0.875rem;color:#166534;display:none;">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="vertical-align:-2px;margin-right:4px;" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <strong>Last updated:</strong> <span id="emailAutoUpdatedTime">-</span> by <span id="emailAutoUpdatedBy">-</span>
+      </div>
+
+      <!-- Last run status -->
+      <div id="emailAutoLastRun" style="margin-top:0.75rem;padding:0.75rem 1rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:0.82rem;color:#3d4955;display:none;">
+        <strong>Last run:</strong>
+        <span id="emailAutoLastRunTime">-</span> &mdash;
+        scanned <strong id="emailAutoLastRunScanned">-</strong>,
+        sent <strong id="emailAutoLastRunSent">-</strong>,
+        skipped <strong id="emailAutoLastRunSkipped">-</strong>
+        <span id="emailAutoLastRunErrors" style="color:#dc2626;display:none;">, <strong id="emailAutoLastRunErrorCount">0</strong> error(s)</span>
+        <span id="emailAutoLastRunCapped" style="color:#b45309;display:none;"> &mdash; ⚠ run capped by limit</span>
+      </div>
+
+      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-top:1rem;">
+        <button class="ef-cta btn btn-primary" id="saveEmailAutomation" disabled>Save Email Automation</button>
+        <button class="ef-cta btn btn-secondary" id="emailAutoDryRun" type="button">Dry Run</button>
+        <button class="ef-cta btn btn-secondary" id="emailAutoSendNow" type="button" style="border-color:#dc2626;color:#dc2626;">Send Now…</button>
+      </div>
+
+      <!-- Confirmation modal for Send Now -->
+      <div id="emailAutoConfirmModal" role="dialog" aria-modal="true" aria-labelledby="emailAutoConfirmTitle" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:9999;align-items:center;justify-content:center;">
+        <div style="background:#fff;border-radius:12px;padding:1.5rem 1.75rem;max-width:440px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
+          <h3 id="emailAutoConfirmTitle" style="margin:0 0 0.75rem;font-size:1.1rem;color:#dc2626;">Send action-prompt emails now?</h3>
+          <p style="margin:0 0 1.25rem;font-size:0.9rem;color:#3d4955;">This will immediately send reminder emails to every eligible supplier with outstanding actions &mdash; including suppliers who haven't been emailed before (their usual 24h first-send delay is skipped). This action cannot be undone, and Send Now can only be used once every 24 hours.</p>
+          <div style="display:flex;gap:0.625rem;justify-content:flex-end;">
+            <button class="ef-cta btn" id="emailAutoConfirmCancel">Cancel</button>
+            <button class="ef-cta btn btn-primary" id="emailAutoConfirmSend" style="background:#dc2626;border-color:#dc2626;">Yes, Send Now</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Email Preview Tool -->
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;">
+        <div style="width:36px;height:36px;background:linear-gradient(135deg,#7c3aed,#a78bfa);border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
+          <svg width="18" height="18" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </div>
+        <h2 style="margin:0;">Email Preview — Action Prompts</h2>
+      </div>
+      <p class="small">Look up a supplier by user ID or email address to preview the exact action-prompt email they would receive. The preview is read-only — it does not send anything.</p>
+
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;align-items:flex-end;">
+        <div style="flex:1;min-width:220px;">
+          <label for="emailPreviewSupplierInput" style="display:block;font-weight:600;font-size:0.875rem;margin-bottom:0.3rem;">Supplier user ID or email</label>
+          <input type="text" id="emailPreviewSupplierInput" placeholder="e.g. user_abc123 or supplier@example.com" style="width:100%;padding:0.5rem 0.75rem;border:1px solid #d6d2c8;border-radius:6px;font-size:0.875rem;">
+        </div>
+        <button class="ef-cta btn btn-secondary" id="emailPreviewBtn" type="button">Preview</button>
+        <button class="ef-cta btn btn-secondary" id="emailPreviewSendToAdminBtn" type="button" style="display:none;border-color:#7c3aed;color:#7c3aed;">Send Preview to Me</button>
+      </div>
+
+      <div id="emailPreviewStatus" style="margin-bottom:0.5rem;display:none;"></div>
+
+      <div id="emailPreviewResult" style="display:none;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+        <div style="background:#f8fafc;padding:0.625rem 0.875rem;border-bottom:1px solid #e2e8f0;font-size:0.82rem;color:#3d4955;">
+          <strong>To:</strong> <span id="emailPreviewTo">—</span> &nbsp;|&nbsp;
+          <strong>Subject:</strong> <span id="emailPreviewSubject">—</span>
+        </div>
+        <div id="emailPreviewEligibility" style="padding:0.5rem 0.875rem;background:#f0fdf4;border-bottom:1px solid #e2e8f0;font-size:0.8rem;color:#3d4955;display:none;"></div>
+        <iframe id="emailPreviewIframe" title="Email preview" sandbox="allow-same-origin" style="width:100%;border:none;min-height:400px;display:block;"></iframe>
+      </div>
+
+      <!-- Send-to-admin confirmation modal -->
+      <div id="emailPreviewConfirmModal" role="dialog" aria-modal="true" aria-labelledby="emailPreviewConfirmTitle" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:9999;align-items:center;justify-content:center;">
+        <div style="background:#fff;border-radius:12px;padding:1.5rem 1.75rem;max-width:440px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
+          <h3 id="emailPreviewConfirmTitle" style="margin:0 0 0.75rem;font-size:1.1rem;color:#7c3aed;">Send preview email to your admin address?</h3>
+          <p id="emailPreviewConfirmMsg" style="margin:0 0 1.25rem;font-size:0.9rem;color:#3d4955;"></p>
+          <div style="display:flex;gap:0.625rem;justify-content:flex-end;">
+            <button class="ef-cta btn" id="emailPreviewConfirmCancel">Cancel</button>
+            <button class="ef-cta btn btn-primary" id="emailPreviewConfirmSend" style="background:#7c3aed;border-color:#7c3aed;">Yes, Send Preview</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Run History -->
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;">
+        <div style="width:36px;height:36px;background:linear-gradient(135deg,#0369a1,#38bdf8);border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
+          <svg width="18" height="18" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </div>
+        <h2 style="margin:0;">Action Prompt Run History</h2>
+      </div>
+      <p class="small">Shows the last 20 action-prompt email runs. Real sends only (dry-runs are not recorded).</p>
+      <div id="emailAutoRunHistoryContainer">
+        <p style="color:#566176;">History will appear here after the email automation settings are loaded.</p>
+      </div>
+    </div>
+
+    <!-- Audit Log Viewer -->
+    <div class="card">
+      <h2>Recent Audit Log</h2>
+      <p class="small">Shows the last 20 settings-related changes</p>
+      
+      <div id="auditLogContainer" style="max-height: 400px; overflow-y: auto;" tabindex="0" role="region" aria-label="Recent audit log">
+        <div style="padding: 2rem; text-align: center; color: #566176;">
+          Loading audit logs...
+        </div>
+      </div>
+      
+      <div style="margin-top: 1rem;">
+        <a href="/admin-audit" class="btn">View Full Audit Log</a>
+      </div>
+    </div>
+    
+    <!-- Database Health Check -->
+    <div class="card">
+      <h2>Database Health</h2>
+      <p class="small">Current database status and connectivity</p>
+      
+      <div class="feature-item">
+        <div>
+          <strong>Connection Status</strong>
+          <div class="small" id="dbConnectionStatus">Checking...</div>
+        </div>
+        <div id="dbStatusIndicator" style="width: 16px; height: 16px; border-radius: 50%; background: #ccc;"></div>
+      </div>
+      
+      <div class="feature-item">
+        <div>
+          <strong>Active Backend</strong>
+          <div class="small" id="dbBackendType">-</div>
+        </div>
+      </div>
+      
+      <div class="feature-item">
+        <div>
+          <strong>Query Performance</strong>
+          <div class="small" id="dbLastOperation">-</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Export/Import -->
+    <div class="card">
+      <h2>Settings Backup</h2>
+      <p class="small">Export and import system settings</p>
+      
+      <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+        <button class="ef-cta btn btn-secondary" id="exportSettings">
+          Export Settings
+        </button>
+        <button class="ef-cta btn btn-secondary" id="importSettings">
+          Import Settings
+        </button>
+      </div>
+      
+      <input type="file" id="importFileInput" accept=".json" style="display: none;">
+      
+      <div class="warning-banner" style="margin-top: 1rem;">
+        <strong>⚠︎ Warning:</strong> Importing settings will overwrite current configuration. Make sure to export a backup first.
+      </div>
+    </div>
+    
+    <!-- Database Backup & Restore -->
+    <div class="card">
+      <h2>Database Backup & Restore</h2>
+      <p class="small">Create full database backups or restore from previous backups.</p>
+      
+      <div style="margin: 1.5rem 0;">
+        <button class="ef-cta btn btn-primary" id="createBackupBtn">Create Backup</button>
+        <button class="ef-cta btn btn-secondary" id="listBackupsBtn" style="margin-left: 0.5rem;">View Backups</button>
+      </div>
+      
+      <div id="backupsListContainer" style="display: none; margin-top: 1rem;">
+        <h3 style="font-size: 1.1rem; margin-bottom: 0.75rem;">Available Backups</h3>
+        <div id="backupsList"></div>
+      </div>
+    </div>
+    
+    <!-- Maintenance Mode -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+        <h2 style="margin:0;">Maintenance Mode</h2>
+        <button class="ef-cta btn" id="quickToggleMaintenance" style="min-width:120px;">
+          <span id="maintenanceStatusText">Loading...</span>
+        </button>
+      </div>
+      <div class="warning-banner">
+        <strong>⚠︎ Warning:</strong> Enabling maintenance mode will make the site inaccessible to all users except admins.
+      </div>
+      
+      <div class="feature-item">
+        <div>
+          <strong>Maintenance Mode</strong>
+          <div class="small">Put the site in maintenance mode</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="maintenanceMode" aria-label="Maintenance Mode — Put the site in maintenance mode">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      
+      <div class="form-row" style="margin-top:1rem;">
+        <label for="maintenanceDuration">Auto-Disable Timer (Optional)</label>
+        <select id="maintenanceDuration">
+          <option value="">No auto-disable (manual only)</option>
+          <option value="15">15 minutes</option>
+          <option value="30">30 minutes</option>
+          <option value="60">1 hour</option>
+          <option value="120">2 hours</option>
+          <option value="240">4 hours</option>
+          <option value="480">8 hours</option>
+          <option value="1440">24 hours</option>
+        </select>
+        <div class="small" style="margin-top:0.5rem;color:#667;">
+          When set, maintenance mode will automatically disable after the selected duration. Leave blank to disable manually.
+        </div>
+        <div id="maintenanceCountdown" style="display:none;margin-top:0.5rem;padding:0.5rem;background:#f0f7ff;border-radius:6px;color:#4f46e5;font-weight:500;">
+        </div>
+      </div>
+      
+      <div class="form-row" style="margin-top:1rem;">
+        <label for="maintenanceMessage">Maintenance Message</label>
+        <textarea id="maintenanceMessage" rows="3" placeholder="We're performing scheduled maintenance. We'll be back soon!"></textarea>
+      </div>
+      
+      <button class="ef-cta btn btn-danger" id="saveMaintenanceMode">Update Maintenance Mode</button>
+    </div>
+
+    <!-- Sign-up Popup -->
+    <div class="card">
+      <h2 style="margin:0 0 0.25rem;">Sign-up Popup</h2>
+      <p class="small" style="margin-bottom:1rem;">Show a one-time sign-up prompt to signed-out visitors on the homepage.</p>
+
+      <div class="form-row">
+        <label id="signupPopupModeLabel">Mode</label>
+        <div class="signup-popup-mode-toggle" role="radiogroup" aria-labelledby="signupPopupModeLabel">
+          <button type="button" class="signup-popup-mode-btn is-selected" data-mode="disabled" aria-pressed="true">Disabled</button>
+          <button type="button" class="signup-popup-mode-btn" data-mode="popup" aria-pressed="false">Popup</button>
+          <button type="button" class="signup-popup-mode-btn" data-mode="banner" aria-pressed="false">Banner</button>
+        </div>
+        <div class="small" style="margin-top:0.5rem;color:#667;">
+          Disabled: never shown. Popup: full sign-up dialog. Banner: a compact bar with the same message.
+        </div>
+        <input type="hidden" id="signupPopupMode" value="disabled">
+      </div>
+
+      <div class="form-row" style="margin-top:1rem;">
+        <label for="signupPopupDelay">Delay before showing (seconds)</label>
+        <input type="number" id="signupPopupDelay" min="0" max="300" step="1" value="5">
+        <div class="small" style="margin-top:0.5rem;color:#667;">
+          Whole number of seconds after the homepage loads before the popup or banner appears.
+        </div>
+      </div>
+
+      <style>
+        .signup-popup-mode-toggle { display:flex; gap:0.5rem; margin-top:0.4rem; flex-wrap:wrap; }
+        .signup-popup-mode-btn {
+          flex:1 1 auto; min-width:100px; padding:0.55rem 0.9rem; border-radius:8px;
+          border:1px solid #d0d5dd; background:#fff; color:#344054; font-weight:600;
+          font-size:0.85rem; cursor:pointer; transition:background 0.15s,color 0.15s,border-color 0.15s;
+        }
+        .signup-popup-mode-btn:hover { border-color:#98a2b3; }
+        .signup-popup-mode-btn[aria-pressed="true"], .signup-popup-mode-btn.is-selected {
+          background:#0b8073; border-color:#0b8073; color:#fff;
+        }
+      </style>
+
+      <button class="ef-cta btn btn-primary" id="saveSignupPopup">Save Sign-up Popup Settings</button>
+    </div>
+
+    <!-- Seasonal Navbar Theme -->
+    <div class="card" id="seasonalThemeCard">
+      <h2 style="margin:0 0 0.25rem;">Seasonal Navbar Theme</h2>
+      <p class="small" style="margin-bottom:1rem;">A small themed decoration on the public navbar for UK occasions such as Halloween and Christmas. Everything runs on UK time.</p>
+
+      <div class="feature-item">
+        <div>
+          <strong>Auto schedule</strong>
+          <div class="small" id="seasonalAutoHelp">On: each theme switches on at 00:00 UK time on the first day of its occasion and off after its last day, and the site is plain in between. Off: you choose the theme yourself below.</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="seasonalAuto" aria-label="Auto schedule" aria-describedby="seasonalAutoHelp">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+
+      <div class="seasonal-status" id="seasonalStatus" role="status" aria-live="polite">Loading…</div>
+
+      <div id="seasonalManual" hidden>
+        <div class="form-row" style="margin-top:1rem;">
+          <label for="seasonalManualTheme">Theme</label>
+          <select id="seasonalManualTheme"></select>
+        </div>
+        <div class="form-row" style="margin-top:1rem;">
+          <label for="seasonalReturn">Return to the auto schedule on (optional)</label>
+          <input type="date" id="seasonalReturn" min="2025-01-01" max="2035-12-31">
+          <div class="small" style="margin-top:0.5rem;color:#667;">
+            Leave blank to keep this theme until you change it. Set a date so it can't be left on by mistake.
+          </div>
+        </div>
+      </div>
+
+      <fieldset class="seasonal-occasions" id="seasonalOccasions">
+        <legend>Occasions in the auto schedule</legend>
+        <div id="seasonalOccasionList"></div>
+        <div class="small" id="seasonalTableNote" style="margin-top:0.5rem;color:#667;" hidden></div>
+      </fieldset>
+
+      <style>
+        .seasonal-status { margin-top:1rem; padding:0.75rem 1rem; border-radius:8px; background:#f0f7f6; color:#344054; font-size:0.9rem; line-height:1.5; }
+        .seasonal-status strong { color:#101828; }
+        .seasonal-status .seasonal-warning { display:block; margin-top:0.35rem; color:#b54708; font-weight:600; }
+        .seasonal-occasions { margin:1rem 0; padding:0.75rem 1rem; border:1px solid #e4e7ec; border-radius:8px; }
+        .seasonal-occasions legend { padding:0 0.4rem; font-size:0.85rem; font-weight:600; color:#344054; }
+        .seasonal-occasions .checkbox-label-right { margin:0; padding:0.35rem 0; font-weight:500; font-size:0.9rem; }
+        .seasonal-occasions .checkbox-label-right input[type="checkbox"] { min-height:0; }
+        .seasonal-occasions .seasonal-dates { margin-left:auto; color:#667085; font-size:0.8rem; white-space:nowrap; }
+        .seasonal-save-note { margin:0 0 0.75rem; color:#667; }
+      </style>
+
+      <p class="small seasonal-save-note">Saved changes reach visitors within about five minutes.</p>
+      <button class="ef-cta btn btn-primary" id="saveSeasonalTheme">Save Seasonal Theme</button>
+    </div>
+
+    <!-- Content Management -->
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.25rem;flex-wrap:wrap;">
+        <h2 style="margin:0;">Content Management</h2>
+        <span style="display:inline-block;padding:0.15rem 0.55rem;border-radius:9999px;background:#f1f5f9;color:#475569;font-size:0.72rem;font-weight:700;letter-spacing:0.03em;text-transform:uppercase;">Read-only reference</span>
+      </div>
+      <p class="small" style="color:#667085;margin-bottom:16px;">Policy dates are version-controlled, per-policy metadata — this table cannot be edited here. Update <code>config/policyMetadata.js</code> in the same pull request as the policy wording; runtime overrides are intentionally disabled to prevent a date implying a policy changed when the wording didn't.</p>
+      <p><a class="ef-cta btn btn-primary" href="/admin-content?tab=legalDates">Open Policy Reviews</a></p>
+      
+      <div style="max-width: 600px;">
+        <div style="margin-top: 24px; padding-top: 24px; border-top: 1px solid #E7EAF0;">
+          <h3 class="h5">Current Placeholders</h3>
+          <table style="width:100%;font-size:0.875rem;">
+            <thead>
+              <tr style="border-bottom:2px solid #E7EAF0;">
+                <th style="padding:8px;text-align:left;">Placeholder</th>
+                <th style="padding:8px;text-align:left;">Current Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="border-bottom:1px solid #E7EAF0;">
+                <td style="padding:8px;"><code>{{COPYRIGHT_YEAR}}</code></td>
+                <td style="padding:8px;"><span id="currentYear">2026</span> (auto-updates)</td>
+              </tr>
+              <tr style="border-bottom:1px solid #E7EAF0;">
+                <td style="padding:8px;">Legal Hub material update</td>
+                <td style="padding:8px;"><span id="displayLegalLastUpdated">{{POLICY_LEGAL_HUB_LAST_UPDATED}}</span></td>
+              </tr>
+              <tr style="border-bottom:1px solid #E7EAF0;">
+                <td style="padding:8px;">Legal Hub effective date</td>
+                <td style="padding:8px;"><span id="displayLegalEffectiveDate">{{POLICY_LEGAL_HUB_EFFECTIVE_DATE}}</span></td>
+              </tr>
+              <tr>
+                <td style="padding:8px;"><code>{{ADMIN_EMAIL}}</code></td>
+                <td style="padding:8px;">admin@event-flow.co.uk</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="small" style="color:#667085;margin-top:12px;">
+            <a href="/docs/CONTENT_UPDATE_GUIDE.md" target="_blank">View full placeholder documentation →</a>
+          </p>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Ops Assistant -->
+    <div class="card">
+      <h2>Ops Assistant</h2>
+      <p class="small">A scheduled worker that helps with admin tasks (starting with the content review queue) by calling a signed internal API. It authenticates with its own secret key, separate from any admin login.</p>
+
+      <div id="opsAssistantStatus" class="feature-flags-status" style="display:none;">
+        <strong>Status:</strong> <span id="opsAssistantStatusText">Loading...</span>
+      </div>
+
+      <div class="warning-banner" style="margin-top:0.75rem;">
+        <strong>⚠︎ Warning:</strong> Generating a new secret does not disable the old one automatically &mdash; the change only takes effect once you update the <code>EVENTFLOW_OPS_BOT_HMAC_SECRET</code> environment variable and redeploy. The secret is shown once and is never stored or displayed again.
+      </div>
+
+      <button class="ef-cta btn btn-primary mt-1" id="generateOpsAssistantSecret">Generate New Secret</button>
+
+      <div id="opsAssistantSecretResult" style="display:none;margin-top:1rem;padding:0.875rem 1rem;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;">
+        <div class="small" style="margin-bottom:0.5rem;color:#166534;">Copy this now &mdash; it will not be shown again:</div>
+        <code id="opsAssistantSecretValue" style="display:block;word-break:break-all;background:#fff;border:1px solid #d1fae5;border-radius:6px;padding:0.625rem 0.75rem;font-size:0.85rem;"></code>
+        <div class="small" style="margin-top:0.5rem;color:#166534;" id="opsAssistantSecretInstructions"></div>
+      </div>
+
+      <!-- Confirmation modal for generating a new secret -->
+      <div id="opsAssistantConfirmModal" role="dialog" aria-modal="true" aria-labelledby="opsAssistantConfirmTitle" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:9999;align-items:center;justify-content:center;">
+        <div style="background:#fff;border-radius:12px;padding:1.5rem 1.75rem;max-width:440px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
+          <h3 id="opsAssistantConfirmTitle" style="margin:0 0 0.75rem;font-size:1.1rem;color:#0a7569;">Generate a new Ops Assistant secret?</h3>
+          <p style="margin:0 0 1.25rem;font-size:0.9rem;color:#3d4955;">The old secret will keep working until you replace it in your environment variables &mdash; this only creates a new one to copy in.</p>
+          <div style="display:flex;gap:0.625rem;justify-content:flex-end;">
+            <button class="ef-cta btn" id="opsAssistantConfirmCancel">Cancel</button>
+            <button class="ef-cta btn btn-primary" id="opsAssistantConfirmGenerate">Yes, Generate</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- System Information -->
+    <div class="card">
+      <h2>System Information</h2>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;">
+        <div class="card-info">
+          <div class="small">Version</div>
+          <strong id="systemVersion">v17.0.0</strong>
+        </div>
+        <div class="card-info">
+          <div class="small">Environment</div>
+          <strong id="systemEnv">Production</strong>
+        </div>
+        <div class="card-info">
+          <div class="small">Database</div>
+          <strong id="systemDB">MongoDB</strong>
+        </div>
+        <div class="card-info">
+          <div class="small">Uptime</div>
+          <strong id="systemUptime">-</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="footer" role="contentinfo">
+  <div class="container flex-between">
+    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Admin Panel</span></div>
+    <div class="small"><a href="/admin">Dashboard</a> · <a href="/admin-users">Users</a> · <a href="/legal">Legal Hub</a> · <button type="button" data-cookie-prefs>Cookie preferences</button></div>
+    <div class="small" style="width: 100%; margin-top: 8px; text-align: center;">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></div>
+  </div>
+  </footer>
+
+<script src="/assets/js/admin-shared.js?v=18.7.0"></script>
+<script src="/assets/js/pages/admin-settings-init.js?v=18.7.1" defer></script>
+<script src="/assets/js/pages/admin-signup-popup-init.js?v=1.0.0" defer></script>
+<script src="/assets/js/pages/admin-seasonal-theme-init.js?v=1.0.0" defer></script>
+<script src="/assets/js/pages/admin-ops-assistant-init.js?v=1.0.0" defer></script>
+
+<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+</body>
+</html>

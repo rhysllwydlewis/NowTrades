@@ -1,0 +1,3428 @@
+/**
+ * Auth Page — Gold Standard Rebuild
+ * Liquid glass design system for authentication forms.
+ *
+ * Selector specificity notes
+ * ─────────────────────────────────────────────────────────────
+ * `body.auth-page form.auth-card` = (0,2,1) — beats the global
+ * `.card { background:#fff … }` rule (0,1,0) in ui-ux-fixes.css
+ * without needing !important on the glass properties.
+ *
+ * The sole !important uses are annotated inline and exist only to
+ * override unscoped global rules in styles.css / ui-ux-fixes.css
+ * that use higher specificity or their own !important.
+ */
+
+/* ─────────────────────────────────────────────────────────────
+   1. CSS CUSTOM PROPERTIES
+───────────────────────────────────────────────────────────────*/
+body.auth-page {
+  --auth-header-h: 72px;
+  --auth-teal: #0b8073;
+  --auth-teal-light: #13b6a2;
+  --auth-teal-focus: rgba(11, 128, 115, 0.15);
+  --auth-teal-border: rgba(11, 128, 115, 0.2);
+  --auth-glass-bg: rgba(255, 255, 255, 0.82);
+  --auth-glass-blur: saturate(200%) blur(24px);
+  --auth-radius-card: 16px;
+  --auth-radius-input: 10px;
+  --auth-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Override mobile global `body { padding: 10px }` from styles.css
+     !important required — that rule uses !important in its media query */
+  padding: 0 !important;
+  background: linear-gradient(135deg, #f0fdf9 0%, #ecfdf5 50%, #f0f9ff 100%);
+  min-height: 100vh;
+  font-family: var(--auth-font);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   2. FULL-VIEWPORT MAIN WRAPPER
+───────────────────────────────────────────────────────────────*/
+body.auth-page .auth-main {
+  position: relative;
+  min-height: calc(100vh - var(--auth-header-h, 72px));
+  display: flex;
+  align-items: stretch;
+  overflow: clip;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   3. ANIMATED BACKGROUND BLOBS
+───────────────────────────────────────────────────────────────*/
+.auth-bg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.auth-bg-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  pointer-events: none;
+}
+
+.auth-bg-blob--1 {
+  width: 640px;
+  height: 640px;
+  top: -160px;
+  left: -120px;
+  background: radial-gradient(
+    circle,
+    rgba(19, 182, 162, 0.45) 0%,
+    rgba(11, 128, 115, 0.2) 55%,
+    transparent 100%
+  );
+  animation: authBlob1 14s ease-in-out infinite;
+}
+
+.auth-bg-blob--2 {
+  width: 520px;
+  height: 520px;
+  bottom: -120px;
+  right: -80px;
+  background: radial-gradient(
+    circle,
+    rgba(11, 128, 115, 0.22) 0%,
+    rgba(11, 128, 115, 0.08) 55%,
+    transparent 100%
+  );
+  animation: authBlob2 18s ease-in-out infinite;
+}
+
+.auth-bg-blob--3 {
+  width: 380px;
+  height: 380px;
+  top: 40%;
+  left: 35%;
+  background: radial-gradient(
+    circle,
+    rgba(79, 209, 199, 0.2) 0%,
+    rgba(19, 182, 162, 0.08) 55%,
+    transparent 100%
+  );
+  animation: authBlob3 22s ease-in-out infinite;
+}
+
+@keyframes authBlob1 {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(40px, 25px) scale(1.06);
+  }
+  66% {
+    transform: translate(-20px, 35px) scale(0.96);
+  }
+}
+
+@keyframes authBlob2 {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  40% {
+    transform: translate(-30px, -35px) scale(1.08);
+  }
+  75% {
+    transform: translate(20px, -15px) scale(0.94);
+  }
+}
+
+@keyframes authBlob3 {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.15);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   4. SPLIT-SCREEN LAYOUT
+───────────────────────────────────────────────────────────────*/
+body.auth-page .auth-split {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  position: relative;
+  z-index: 1;
+}
+
+/* Left panel hidden on mobile */
+body.auth-page .auth-split-left {
+  display: none;
+}
+
+/* Right panel: scrollable form column */
+body.auth-page .auth-split-right {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 2rem 1rem;
+}
+
+/* Desktop: 50/50 split */
+@media (min-width: 1024px) {
+  body.auth-page .auth-main {
+    min-height: calc(100vh - var(--auth-header-h, 72px));
+  }
+
+  body.auth-page .auth-split {
+    flex-direction: row;
+    min-height: calc(100vh - var(--auth-header-h, 72px));
+  }
+
+  /* !important overrides display:none from the mobile rule above */
+  body.auth-page .auth-split-left {
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 0;
+    position: sticky;
+    top: var(--auth-header-h, 72px);
+    height: calc(100vh - var(--auth-header-h, 72px));
+    overflow: hidden;
+    contain: layout paint;
+    padding-bottom: 5rem;
+    background: linear-gradient(145deg, #064e3b 0%, #0b8073 35%, #13b6a2 65%, #4fd1c7 100%);
+  }
+
+  body.auth-page .auth-split-right {
+    flex: 1 1 0;
+    overflow-y: auto;
+    padding: 2.5rem 3rem;
+    align-items: flex-start;
+    contain: layout paint;
+  }
+}
+
+/* Tablet */
+@media (min-width: 641px) and (max-width: 1023px) {
+  body.auth-page .auth-split-right {
+    padding: 1.75rem 1.5rem;
+    /* Navbar is position:fixed at ≤768px — compensate so form isn't hidden underneath */
+    padding-top: calc(var(--ef-header-height, 64px) + 1.75rem);
+  }
+}
+
+/* Narrow tablet: navbar still fixed but auth.css tablet breakpoint ends at 1023px;
+   un-pad above 769px where the header reverts to sticky and occupies normal flow */
+@media (min-width: 769px) and (max-width: 1023px) {
+  body.auth-page .auth-split-right {
+    padding-top: 1.75rem;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   5. LEFT PANEL — BRAND CONTENT
+───────────────────────────────────────────────────────────────*/
+
+/* Photo slideshow */
+.auth-panel-photos {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.auth-panel-photo {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0;
+  animation: authPhotoFade 32s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.auth-panel-photo--1 {
+  background-image: url('https://images.pexels.com/photos/787961/pexels-photo-787961.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=1600&dpr=2&q=85');
+  animation-delay: 0s;
+}
+
+.auth-panel-photo--2 {
+  background-image: url('https://images.pexels.com/photos/1444442/pexels-photo-1444442.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=1600&dpr=2&q=85');
+  animation-delay: 8s;
+}
+
+.auth-panel-photo--3 {
+  background-image: url('https://images.pexels.com/photos/1181406/pexels-photo-1181406.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=1600&dpr=2&q=85');
+  animation-delay: 16s;
+}
+
+.auth-panel-photo--4 {
+  background-image: url('https://images.pexels.com/photos/931177/pexels-photo-931177.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=1600&dpr=2&q=85');
+  animation-delay: 24s;
+}
+
+@keyframes authPhotoFade {
+  0% {
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  25% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Loading shimmer */
+.auth-photos--loading .auth-panel-photo--1 {
+  opacity: 0.55;
+  animation: authPhotoShimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes authPhotoShimmer {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+
+/* Dark gradient overlay, plus an extra radial scrim centred behind the text
+   block so heading/tagline/feature-list contrast stays readable even when
+   the rotating photo behind it is unusually bright. */
+.auth-panel-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 50%, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0) 70%),
+    linear-gradient(
+      160deg,
+      rgba(4, 78, 59, 0.72) 0%,
+      rgba(11, 128, 115, 0.62) 40%,
+      rgba(6, 95, 70, 0.75) 100%
+    );
+}
+
+/* Decorative glass orbs */
+.auth-brand-blob-1,
+.auth-brand-blob-2,
+.auth-brand-blob-3 {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.auth-brand-blob-1 {
+  width: 340px;
+  height: 340px;
+  top: -80px;
+  right: -100px;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.auth-brand-blob-2 {
+  width: 240px;
+  height: 240px;
+  bottom: -60px;
+  left: -80px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.auth-brand-blob-3 {
+  width: 120px;
+  height: 120px;
+  bottom: 30%;
+  right: 15%;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+/* Brand visual (centred in-flow by parent flex) */
+.auth-brand-visual {
+  position: relative;
+  z-index: 3;
+  width: calc(100% - 5rem);
+  max-width: 340px;
+  text-align: center;
+  color: #fff;
+  animation: authPanelFadeUp 0.7s 0.15s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* The site's actual brand mark is the wordmark logotype (same asset the
+   navbar and footer use) — there's no standalone icon glyph used anywhere
+   else on the site. eventflow-wordmark.svg has a transparent background, so
+   use drop-shadow (follows the letterforms' own silhouette) rather than
+   box-shadow (which would draw a rectangle around the transparent margins).
+   Flatten its native gradient to solid white via the same brightness(0)
+   invert(1) technique the footer already uses on its own dark background. */
+.auth-brand-wordmark {
+  display: block;
+  width: 300px;
+  max-width: 85%;
+  height: auto;
+  margin: 0 auto 0.75rem;
+  filter: brightness(0) invert(1) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.25));
+}
+
+.auth-brand-tagline {
+  font-size: 1rem;
+  font-weight: 400;
+  margin: 0;
+  opacity: 0.88;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.15);
+}
+
+.auth-brand-features {
+  list-style: none;
+  padding: 0;
+  margin: 1.5rem auto 0;
+  width: 100%;
+  text-align: left;
+}
+
+.auth-brand-features li {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.92);
+  padding: 0.45rem 0.75rem;
+  margin-bottom: 0.4rem;
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* Trust stats row */
+.auth-panel-stats {
+  position: absolute;
+  bottom: 2rem;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: none;
+  justify-content: center;
+  align-items: center;
+  gap: 0;
+  padding: 0 2.5rem;
+  animation: authPanelFadeUp 0.7s 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auth-panel-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  text-align: center;
+}
+
+.auth-panel-stat-value {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.03em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.auth-panel-stat-label {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.auth-panel-stat-divider {
+  width: 1px;
+  height: 32px;
+  background: rgba(255, 255, 255, 0.3);
+  flex-shrink: 0;
+  margin: 0 0.25rem;
+}
+
+@media (min-width: 1024px) {
+  body.auth-page .auth-panel-stats {
+    display: flex;
+  }
+}
+
+/* Pexels photo attribution */
+.auth-panel-credit {
+  position: absolute;
+  bottom: 0.5rem;
+  right: 0.875rem;
+  z-index: 4;
+  font-size: 0.6875rem;
+  color: rgba(255, 255, 255, 0.45);
+  display: none;
+  transition: opacity 0.4s ease;
+  margin: 0;
+}
+
+.auth-panel-credit:not(:empty) {
+  display: block;
+}
+
+.auth-panel-credit--fade {
+  animation: authCreditFade 0.5s ease forwards;
+}
+
+@keyframes authCreditFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.auth-panel-credit a {
+  color: rgba(255, 255, 255, 0.55);
+  text-decoration: none;
+}
+
+.auth-panel-credit a:hover {
+  color: rgba(255, 255, 255, 0.85);
+  text-decoration: underline;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   6. RIGHT PANEL — FORM CONTAINER
+───────────────────────────────────────────────────────────────*/
+
+/* Override auth-container sizing inside split layout */
+body.auth-page .auth-split-right .auth-container {
+  max-width: 520px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0;
+  animation: authFormSlideIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Page heading */
+.auth-header {
+  margin-bottom: 1rem;
+}
+
+.auth-header .auth-heading,
+h1.auth-heading {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #0b1220;
+  margin: 0 0 0.375rem;
+  line-height: 1.15;
+}
+
+.auth-subtitle {
+  margin-bottom: 0;
+  color: #667085;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   7. TAB SWITCHER
+───────────────────────────────────────────────────────────────*/
+.auth-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(227, 233, 239, 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(11, 128, 115, 0.1);
+  width: 100%;
+  margin-bottom: 1rem;
+}
+
+/* !important overrides `button { width:100%; margin-top:6px }` in styles.css
+   (that mobile rule has specificity 0,0,1 but its media query means we must
+   always apply our value; using !important is the least-invasive fix) */
+.auth-tab {
+  flex: 1;
+  padding: 8px 18px !important;
+  border: 1px solid transparent !important;
+  outline: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  background: transparent;
+  border-radius: 9px !important;
+  font-size: 0.875rem !important;
+  font-weight: 500 !important;
+  cursor: pointer;
+  color: #374151;
+  box-shadow: none !important;
+  width: auto !important;
+  margin-top: 0 !important;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.auth-tab:hover {
+  background: rgba(255, 255, 255, 0.7);
+  color: #0b8073;
+}
+
+.auth-tab[aria-selected='true'] {
+  background: rgba(255, 255, 255, 0.95);
+  color: #0b8073;
+  font-weight: 600;
+  box-shadow:
+    0 1px 4px rgba(11, 128, 115, 0.15),
+    0 0 0 1px rgba(11, 128, 115, 0.1) !important;
+  position: relative;
+}
+
+.auth-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 20%;
+  right: 20%;
+  height: 2px;
+  background: linear-gradient(90deg, #0b8073, #13b6a2);
+  border-radius: 1px;
+}
+
+.auth-tab:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.auth-tab:focus-visible {
+  outline: 2px solid #0b8073 !important;
+  outline-offset: 2px !important;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   8. STATUS MESSAGES
+───────────────────────────────────────────────────────────────*/
+.auth-status {
+  padding: 0.875rem 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  display: none;
+  animation: slideDown 0.3s ease;
+}
+
+.auth-status.is-visible {
+  display: block;
+}
+
+.auth-status.is-error {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+.auth-status.is-success {
+  background: #d1fae5;
+  color: #065f46;
+  border: 1px solid #6ee7b7;
+}
+
+.auth-status.is-warning {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.auth-status.is-info {
+  background: #dbeafe;
+  color: #1e40af;
+  border: 1px solid #93c5fd;
+}
+
+/* Intent notice — contextual redirect message */
+.auth-status--intent {
+  position: relative;
+  margin-bottom: 1rem;
+  padding-right: 2.5rem; /* room for the dismiss button */
+}
+
+.auth-status--intent .auth-intent-title {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+
+.auth-status--intent .auth-intent-body {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* Dismiss (×) button inside the intent notice */
+.auth-intent-dismiss {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  font-size: 1.125rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.65;
+  color: inherit;
+  transition: opacity 0.15s ease;
+}
+
+.auth-intent-dismiss:hover,
+.auth-intent-dismiss:focus-visible {
+  opacity: 1;
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.auth-status-inline {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  color: #667085;
+  min-height: 1.25em;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   9. GLASS CARD (auth-card)
+   Scoped to body.auth-page form.auth-card (0,2,1) to beat
+   `.card { background:#fff }` (0,1,0) from ui-ux-fixes.css.
+───────────────────────────────────────────────────────────────*/
+body.auth-page form.auth-card {
+  position: relative;
+  z-index: 1;
+  background: var(--auth-glass-bg);
+  backdrop-filter: var(--auth-glass-blur);
+  -webkit-backdrop-filter: var(--auth-glass-blur);
+  border-radius: var(--auth-radius-card);
+  border: 1px solid rgba(11, 128, 115, 0.14);
+  box-shadow:
+    0 10px 30px rgba(15, 23, 42, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+  padding: 1.25rem;
+  margin-bottom: 0;
+  display: block; /* reset any inherited display:flex from .card */
+  overflow: visible;
+  transition: box-shadow 0.3s ease;
+}
+
+/* Subtle shimmer highlight on card top edge */
+body.auth-page form.auth-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(11, 128, 115, 0.35) 40%,
+    rgba(255, 255, 255, 0.6) 50%,
+    rgba(11, 128, 115, 0.35) 60%,
+    transparent 100%
+  );
+  border-radius: var(--auth-radius-card) var(--auth-radius-card) 0 0;
+  pointer-events: none;
+}
+
+body.auth-page form.auth-card:hover {
+  box-shadow:
+    0 16px 40px rgba(15, 23, 42, 0.12),
+    inset 0 0 0 1px rgba(11, 128, 115, 0.18);
+}
+
+/* Loading overlay */
+.auth-loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--auth-radius-card);
+  z-index: 10;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.auth-loading-overlay.is-active {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.auth-spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(11, 128, 115, 0.2);
+  border-top-color: #0b8073;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   10. FORM FIELDS
+───────────────────────────────────────────────────────────────*/
+.auth-field {
+  margin-bottom: 0.625rem;
+}
+
+.auth-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.625rem;
+  margin-bottom: 0;
+  align-items: start;
+}
+
+.auth-label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 750;
+  color: #344054;
+  letter-spacing: -0.005em;
+  margin-bottom: 0.3rem;
+}
+
+.auth-label-optional {
+  font-weight: 500;
+  color: #98a2b3;
+}
+
+.auth-field-help,
+.auth-google-note,
+.auth-file-help,
+.auth-strength-msg,
+.auth-requirements {
+  color: #98a2b3;
+}
+
+.auth-field-help {
+  line-height: 1.35;
+  margin: 0.05rem 0 0;
+}
+
+/* Flat surface on purpose: this panel sits inside the glass form card and
+   holds its own bordered rows, so a third layer of gradient and shadow
+   here only muddies which of the three is the thing to act on. */
+.auth-signup-choice {
+  position: relative;
+  isolation: isolate;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(11, 128, 115, 0.16);
+  border-radius: 14px;
+  margin-bottom: 0.75rem;
+  padding: 0.875rem;
+}
+
+.auth-signup-choice__header,
+.auth-google-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  margin-bottom: 0.675rem;
+}
+
+.auth-step-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.5rem;
+  padding: 0 0.625rem;
+  border-radius: 999px;
+  background: rgba(11, 128, 115, 0.1);
+  border: 1px solid rgba(11, 128, 115, 0.18);
+  color: #0b8073;
+  font-size: 0.6875rem;
+  font-weight: 900;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  box-shadow: none;
+}
+
+.auth-step-badge--muted {
+  background: rgba(11, 128, 115, 0.07);
+  color: #0b8073;
+}
+
+.auth-step-title {
+  color: #0b8073;
+  font-weight: 800;
+}
+
+.auth-signup-choice__divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: #667085;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  margin: 0.75rem 0 0.55rem;
+  text-transform: uppercase;
+}
+
+.auth-signup-choice__divider::before,
+.auth-signup-choice__divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(11, 128, 115, 0.24), transparent);
+}
+
+.auth-field-row--location {
+  grid-template-columns: minmax(0, 1.25fr) minmax(130px, 0.75fr);
+}
+
+.auth-signup-choice .auth-field:last-child,
+.auth-supplier-fields .auth-field:last-child,
+.auth-field-row--supplier,
+.auth-field-row--location {
+  margin-bottom: 0;
+}
+
+.auth-supplier-fields {
+  animation: authSupplierReveal 0.24s ease both;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(11, 128, 115, 0.12);
+  border-radius: 16px;
+  margin-top: 0.675rem;
+  padding: 0.75rem;
+}
+
+.auth-google--signup {
+  background: rgba(255, 255, 255, 0.46);
+  border: 1px solid rgba(11, 128, 115, 0.1);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  padding: 0.75rem;
+}
+
+.auth-google-heading {
+  align-items: center;
+  color: #344054;
+  font-size: 0.875rem;
+  font-weight: 700;
+  margin-bottom: 0.625rem;
+}
+
+@keyframes authSupplierReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+body.auth-page .auth-label-row {
+  display: flex;
+  flex-direction: row; /* override .form-row > div { flex-direction: column } from ui-ux-fixes.css */
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.375rem;
+}
+
+.auth-label-row .auth-label {
+  margin-bottom: 0;
+}
+
+/* Inputs and selects */
+body.auth-page .auth-card .auth-input,
+body.auth-page .auth-card input.auth-input,
+body.auth-page .auth-card select.auth-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  font-size: 0.875rem;
+  font-family: var(--auth-font);
+  color: #111827;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1.5px solid var(--auth-teal-border);
+  border-radius: var(--auth-radius-input);
+  box-sizing: border-box;
+  appearance: none;
+  -webkit-appearance: none;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background 0.2s ease;
+  min-height: unset; /* reset global `input { min-height: 44px }` */
+}
+
+body.auth-page .auth-card .auth-input::placeholder {
+  color: #9ca3af;
+}
+
+body.auth-page .auth-card .auth-input:focus,
+body.auth-page .auth-card select.auth-input:focus {
+  outline: none;
+  border-color: #0b8073;
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--auth-teal-focus);
+}
+
+body.auth-page .auth-card .auth-input:hover:not(:focus) {
+  border-color: rgba(11, 128, 115, 0.4);
+}
+
+/* Select arrow */
+body.auth-page .auth-card select.auth-input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230B8073' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 18px;
+  padding-right: 40px;
+  cursor: pointer;
+}
+
+/* Stacked inputs (social media fields) — !important overrides the `margin-top` 
+   reset applied by `.auth-card .auth-input` selectors above */
+.auth-input--stacked {
+  margin-top: 0.5rem !important;
+}
+
+/* Password input wrap — gives toggle button its positioned context */
+.auth-input-wrap {
+  position: relative;
+}
+
+.auth-input-wrap .auth-input {
+  padding-right: 52px;
+}
+
+/* Restore !important here to beat `.auth-card .form-row input.has-toggle { padding-right: 52px !important }` */
+.auth-input-wrap .auth-input.has-toggle {
+  padding-right: 52px !important;
+}
+
+/* Password toggle button (injected by app.js via attachPasswordToggle) */
+.password-toggle {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  /* neutralize global `bottom: 12px / 13px` from styles.css so top+transform wins */
+  bottom: auto !important;
+  /* !important overrides `button:hover:not(:disabled) { transform: translateY(-1px) }` in p3-features.css */
+  transform: translateY(-50%) !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  color: #6b7280;
+  padding: 4px !important;
+  line-height: 0;
+  border-radius: 4px;
+  /* !important overrides `button { width:100%; margin-top:6px }` from styles.css */
+  width: auto !important;
+  margin-top: 0 !important;
+  /* neutralize `min-height/min-width: 44px` from mobile-optimizations.css */
+  min-height: unset !important;
+  min-width: unset !important;
+  height: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  /* !important overrides `button { transition: all }` in p3-features.css to prevent transform transition */
+  transition: color 0.2s ease !important;
+  /* overflow:visible lets the ::before touch-target pseudo-element extend beyond the
+     button's visual bounds without being clipped */
+  overflow: visible !important;
+}
+
+/* Hidden 44×44 px touch target so the icon-only button meets WCAG 2.5.5.
+   The pseudo-element is fully transparent — the visible icon is the SVG inside.
+   pointer-events:auto (default) ensures clicks on the extended area bubble up
+   to the parent button and trigger its click handler. */
+.password-toggle::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+}
+
+/* On the auth page anchor the toggle to the actual 42 px input height so that
+   validation messages or other layout changes cannot move it away from its input. */
+body.auth-page .auth-pw-wrap {
+  min-height: 42px;
+}
+
+body.auth-page .auth-pw-wrap > .password-toggle {
+  top: 21px !important;
+  bottom: auto !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  margin: 0 !important;
+  padding: 6px !important;
+  box-sizing: border-box;
+  line-height: 1;
+}
+
+body.auth-page .auth-pw-wrap > .password-toggle > svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  pointer-events: none;
+}
+
+.password-toggle:hover {
+  color: #0b8073;
+}
+
+.password-toggle:focus-visible {
+  outline: 2px solid #0b8073;
+  outline-offset: 2px;
+}
+
+/* Suppress browser-native password reveal/clear buttons so only the custom
+   .password-toggle is visible.
+   - ::-ms-reveal / ::-ms-clear  = Edge (legacy) & IE  password eye / × button
+   - ::-webkit-credentials-auto-fill-button = Chrome / Edge autofill key icon
+   - ::-webkit-contacts-auto-fill-button    = WebKit contacts autofill icon   */
+.auth-input-wrap input[type='password']::-ms-reveal,
+.auth-input-wrap input[type='password']::-ms-clear,
+.auth-input-wrap input[type='password']::-webkit-credentials-auto-fill-button,
+.auth-input-wrap input[type='password']::-webkit-contacts-auto-fill-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Forgot password link */
+.auth-forgot-link {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #0b8073;
+  text-decoration: none;
+  transition: color 0.2s ease;
+  white-space: nowrap;
+}
+
+.auth-forgot-link:hover {
+  color: #13b6a2;
+  text-decoration: underline;
+}
+
+/* Desktop: show inline in label row; hide below-input duplicate */
+.auth-forgot-link--below {
+  display: none;
+}
+
+/* Mobile: hide label-row link; show the one inside the remember-me row */
+@media (max-width: 640px) {
+  .auth-forgot-link--label {
+    display: none;
+  }
+
+  .auth-forgot-link--below {
+    display: inline-flex;
+    align-items: center;
+    min-height: auto;
+    margin-top: 0;
+    margin-left: auto;
+    padding-left: 0;
+    white-space: nowrap;
+    flex: 0 0 auto;
+    font-size: 0.8125rem;
+    line-height: 1;
+  }
+
+  /* Keep checkbox and forgot-password link on one line with clear spacing */
+  body.auth-page .auth-field--inline {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    column-gap: 0.6rem;
+    row-gap: 0;
+    flex-wrap: nowrap;
+  }
+
+  .auth-field--inline .auth-checkbox-label.checkbox-label-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0;
+    min-width: 0;
+    flex: 0 1 auto;
+    white-space: nowrap;
+  }
+
+  .auth-field--inline .auth-checkbox-label.checkbox-label-right > span:last-child {
+    white-space: nowrap;
+    font-size: 0.8125rem;
+    line-height: 1.2;
+  }
+
+  .auth-field--inline .auth-checkbox {
+    margin-top: 0;
+  }
+
+  #login-form .auth-submit--full {
+    margin-top: 0.5rem;
+  }
+  @media (max-width: 390px) {
+    body.auth-page .auth-field--inline {
+      gap: 0.35rem;
+    }
+
+    .auth-field--inline .auth-checkbox-label.checkbox-label-right > span:last-child {
+      font-size: 0.8125rem;
+    }
+
+    .auth-forgot-link--below {
+      font-size: 0.75rem;
+      padding-left: 0;
+    }
+  }
+}
+
+/* Inline field errors */
+.auth-error-msg,
+.auth-field-error {
+  display: none;
+  font-size: 0.8125rem;
+  color: #991b1b;
+  margin-top: 0.375rem;
+}
+
+.auth-error-msg[style*='display: block'],
+.auth-error-msg.is-visible {
+  display: block;
+}
+
+/* Caps lock warning */
+.auth-caps-warning {
+  display: none !important;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 6px 10px;
+  background: rgba(255, 243, 205, 0.95);
+  border: 1px solid #ffc107;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  color: #78350f;
+  font-weight: 500;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   11. CHECKBOX FIELDS
+───────────────────────────────────────────────────────────────*/
+.auth-field--inline {
+  display: flex;
+  align-items: center;
+}
+
+.auth-checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: #374151;
+  line-height: 1.4;
+}
+
+/* Actual checkbox */
+.auth-checkbox {
+  width: 1rem !important;
+  height: 1rem !important;
+  min-height: unset !important;
+  padding: 0 !important;
+  border-radius: 4px !important;
+  flex-shrink: 0;
+  margin-top: 2px;
+  cursor: pointer;
+  accent-color: #0b8073;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   12. PASSWORD STRENGTH METER
+───────────────────────────────────────────────────────────────*/
+.auth-pwd-strength,
+.auth-strength-container {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 0.5rem;
+  margin-bottom: 4px;
+}
+
+.auth-pwd-bar,
+.auth-strength-track {
+  flex: 1;
+  height: 6px;
+  background: #e3e9ef;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.auth-pwd-fill,
+.auth-strength-bar {
+  height: 100%;
+  width: 0;
+  background: #b00020;
+  border-radius: 3px;
+  transition:
+    width 0.3s ease,
+    background-color 0.3s ease;
+}
+
+.auth-pwd-label,
+.auth-strength-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  min-width: 52px;
+}
+
+.auth-strength-msg {
+  display: block;
+  font-size: 0.8125rem;
+  color: #667085;
+  margin-top: 2px;
+}
+
+.auth-requirements {
+  margin-top: 8px;
+  padding-left: 0;
+  list-style: none;
+  color: #666;
+  font-size: 0.875rem;
+  display: none;
+}
+
+/* Unmet/met state is shown with a ✕/✓ marker, not colour alone, so it still
+   reads correctly for colour-blind users or in forced-colours mode. */
+.auth-requirements li {
+  color: #b00020;
+  margin-bottom: 2px;
+  padding-left: 1.2em;
+  position: relative;
+}
+
+.auth-requirements li::before {
+  content: '✕';
+  position: absolute;
+  left: 0;
+  font-weight: 700;
+}
+
+.auth-requirements li.is-met {
+  color: #10b981;
+  font-weight: 600;
+}
+
+.auth-requirements li.is-met::before {
+  content: '✓';
+}
+
+.auth-validation-msg {
+  display: none;
+  color: #b00020;
+  font-size: 0.8125rem;
+  margin-top: 4px;
+}
+
+.auth-match-msg {
+  display: none;
+  font-size: 0.8125rem;
+  margin-top: 4px;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   13. ROLE PICKER
+   Choosing customer vs supplier is the single highest-cost
+   decision on this form — a wrong pick means a support ticket —
+   so the selected state is deliberately loud: filled icon tile,
+   solid check, 2px brand border. Scoped to body.auth-page so the
+   settings page's own `.role-pill` control keeps its own styling.
+───────────────────────────────────────────────────────────────*/
+.auth-role-picker,
+.role-toggle {
+  display: flex;
+  gap: 0.625rem;
+  margin-top: 0.275rem;
+}
+
+/* Unified styles for role-pill / auth-role-option */
+.role-pill,
+.auth-role-option {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 9px 13px;
+  border: 1.5px solid var(--auth-teal-border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.6);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #374151;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  /* Override `button { width:100%; margin-top:6px }` from styles.css */
+  width: auto !important;
+  margin-top: 0 !important;
+  text-align: center;
+}
+
+.role-pill:hover,
+.auth-role-option:hover {
+  border-color: rgba(11, 128, 115, 0.5);
+  background: rgba(11, 128, 115, 0.06);
+  color: #0b8073;
+}
+
+.role-pill.is-active,
+.auth-role-option.auth-role-option--active,
+.auth-role-option--active {
+  border-color: #0b8073;
+  background: rgba(11, 128, 115, 0.1);
+  color: #0b8073;
+  font-weight: 600;
+}
+
+.role-pill:focus-visible,
+.auth-role-option:focus-visible {
+  outline: 2px solid #0b8073;
+  outline-offset: 2px;
+}
+
+.auth-role-icon {
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+/* ── Auth-page role options ───────────────────────────────────
+   Two full-width rows rather than side-by-side tiles: the copy is
+   comparable line-for-line, the layout is identical on phone and
+   desktop, and the row that is chosen can carry real weight.
+───────────────────────────────────────────────────────────────*/
+body.auth-page .auth-role-picker {
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+body.auth-page .auth-role-picker .auth-role-option {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100% !important;
+  padding: 12px 14px;
+  border: 1.5px solid #dfe6e3;
+  border-radius: 10px;
+  background: #ffffff;
+  text-align: left;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+body.auth-page .auth-role-picker .auth-role-option:hover {
+  border-color: rgba(11, 128, 115, 0.5);
+  background: #f8fdfc;
+}
+
+/* The icon block flips to a solid fill on selection — a state change
+   that is legible at a glance, which a background tint alone was not. */
+body.auth-page .auth-role-picker .auth-role-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: #f1f5f4;
+  color: #667085;
+  transition:
+    background 0.18s ease,
+    color 0.18s ease;
+}
+
+body.auth-page .auth-role-picker .auth-role-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+body.auth-page .auth-role-picker .auth-role-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* #667085 rather than the lighter #98a2b3 used elsewhere for meta text:
+   at 11px this needs to clear 4.5:1 against the white row. */
+body.auth-page .auth-role-picker .auth-role-tag {
+  color: #667085;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+
+body.auth-page .auth-role-picker .auth-role-title {
+  color: #1d2939;
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+body.auth-page .auth-role-picker .auth-role-description {
+  color: #667085;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+/* Radio marker */
+body.auth-page .auth-role-check {
+  position: relative;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid #cbd5e1;
+  background: #fff;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+
+body.auth-page .auth-role-check::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.18s ease;
+}
+
+/* Selected */
+body.auth-page .auth-role-picker .auth-role-option--active {
+  border-color: #0b8073;
+  border-width: 1.5px;
+  background: #f0fbf8;
+  box-shadow: 0 0 0 1px #0b8073;
+}
+
+body.auth-page .auth-role-picker .auth-role-option--active .auth-role-icon {
+  background: #0b8073;
+  color: #ffffff;
+}
+
+body.auth-page .auth-role-picker .auth-role-option--active .auth-role-tag {
+  color: #0b8073;
+}
+
+body.auth-page .auth-role-picker .auth-role-option--active .auth-role-title {
+  color: #06544b;
+}
+
+body.auth-page .auth-role-picker .auth-role-option--active .auth-role-description {
+  color: #35635b;
+}
+
+body.auth-page .auth-role-picker .auth-role-option--active .auth-role-check {
+  border-color: #0b8073;
+  background: #0b8073;
+}
+
+body.auth-page .auth-role-picker .auth-role-option--active .auth-role-check::after {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* Nothing chosen yet — nudge, and flag it if submit was attempted */
+.auth-role-hint {
+  margin: 0.5rem 0 0;
+  color: #667085;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.auth-role-hint::before {
+  content: '↳ ';
+  color: #0b8073;
+}
+
+.auth-role-picker.is-role-chosen ~ .auth-role-hint {
+  display: none;
+}
+
+body.auth-page .auth-role-picker.is-role-missing .auth-role-option {
+  border-color: #dc2626;
+  background: #fff7f7;
+}
+
+/* `.auth-field-error` is display:none until something shows it. This one is
+   populated by app.js rather than the field validator, so it has to reveal
+   itself once it has text. */
+body.auth-page .auth-card .auth-role-error:not(:empty) {
+  display: block;
+  margin-top: 0.35rem;
+}
+
+/* Recap directly above the submit button — the last chance to spot a
+   wrong account type before it becomes a support ticket. */
+.auth-role-recap {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid rgba(11, 128, 115, 0.3);
+  border-radius: 12px;
+  background: rgba(11, 128, 115, 0.07);
+  color: #35635b;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.auth-role-recap[hidden] {
+  display: none;
+}
+
+.auth-role-recap__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #0b8073;
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 800;
+}
+
+.auth-role-recap__text {
+  flex: 1 1 auto;
+}
+
+.auth-role-recap__text strong {
+  color: #06544b;
+}
+
+body.auth-page .auth-card .auth-role-recap__change {
+  flex: 0 0 auto;
+  width: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0.25rem 0.5rem !important;
+  border: none !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #0b8073 !important;
+  font-size: 0.8125rem !important;
+  font-weight: 700 !important;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+body.auth-page .auth-card .auth-role-recap__change:hover {
+  background: rgba(11, 128, 115, 0.1) !important;
+}
+
+/* Supplier fields */
+#supplier-fields .auth-field + .auth-field {
+  margin-top: 0;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   14. FILE UPLOAD
+   The native "Choose File" control can't be themed, so it is
+   visually hidden (still focusable, still the accessible control)
+   and driven by its own <label>, styled as a secondary button.
+───────────────────────────────────────────────────────────────*/
+/* `.form-row > div { flex-direction: column }` in ui-ux-fixes.css would
+   otherwise stack the button on top of the filename and centre both. */
+body.auth-page .auth-card .form-row .auth-file-upload,
+.auth-file-upload {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--auth-teal-border);
+  border-radius: var(--auth-radius-input);
+  background: rgba(255, 255, 255, 0.5);
+  transition: all 0.2s ease;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.auth-file-upload:hover {
+  border-color: rgba(11, 128, 115, 0.4);
+  background: rgba(255, 255, 255, 0.8);
+}
+
+/* Visually hidden, but still in the tab order and still the element
+   that receives the file — never display:none. */
+body.auth-page .auth-card .auth-file-upload .auth-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.auth-file-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.8rem;
+  border: 1.5px solid rgba(11, 128, 115, 0.3);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #0b8073;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.auth-file-btn svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.auth-file-btn:hover {
+  background: rgba(11, 128, 115, 0.08);
+  border-color: #0b8073;
+}
+
+.auth-file-input:focus-visible + .auth-file-btn {
+  outline: 2px solid #0b8073;
+  outline-offset: 2px;
+}
+
+.auth-file-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #667085;
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-file-name.has-file {
+  color: #06544b;
+  font-weight: 600;
+}
+
+.auth-file-help {
+  display: block;
+  font-size: 0.8125rem;
+  color: #667085;
+  margin-top: 4px;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   15. SUBMIT BUTTON
+───────────────────────────────────────────────────────────────*/
+/* !important on display, width, padding, font-size, font-weight, border-radius, border,
+   background, color, and margin-top to beat `button { width:100%; margin-top:6px }` and
+   `.cta { ... }` in styles.css which have equal or broader specificity.
+   display:flex !important overrides `display:inline-block` from global .cta rules. */
+.auth-submit,
+body.auth-page .auth-card .cta {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100% !important;
+  height: 52px;
+  padding: 14px 24px !important;
+  font-size: 1rem !important;
+  font-weight: 700 !important;
+  border-radius: 12px !important;
+  border: none !important;
+  cursor: pointer;
+  background: linear-gradient(180deg, #16c3ad, #0ea896) !important;
+  color: #fff !important;
+  box-shadow: 0 4px 16px rgba(11, 128, 115, 0.3);
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+  margin-top: 0.75rem !important;
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-submit:hover:not(:disabled),
+body.auth-page .auth-card .cta:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(11, 128, 115, 0.4);
+}
+
+.auth-submit:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: 0 2px 8px rgba(11, 128, 115, 0.25);
+}
+
+.auth-submit:disabled,
+body.auth-page .auth-card .cta:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.auth-submit-spinner {
+  display: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+.auth-submit.is-loading .auth-submit-text {
+  opacity: 0.7;
+}
+
+.auth-submit.is-loading .auth-submit-spinner {
+  display: block;
+}
+
+/* Verify-actions buttons should not be full-width */
+body.auth-page .auth-card .verify-actions .cta {
+  width: auto !important;
+}
+
+/* Resend verification button */
+.auth-resend-btn {
+  margin-top: 0.75rem !important;
+  background: transparent !important;
+  color: #0b8073 !important;
+  border: 1.5px solid rgba(11, 128, 115, 0.3) !important;
+  font-size: 0.875rem !important;
+  height: 40px;
+  padding: 8px 16px !important;
+  box-shadow: none;
+}
+
+.auth-resend-btn:hover:not(:disabled) {
+  background: rgba(11, 128, 115, 0.06) !important;
+  border-color: #0b8073 !important;
+  transform: none;
+  box-shadow: none;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   16. INLINE LINKS
+───────────────────────────────────────────────────────────────*/
+.auth-link {
+  color: #0b8073;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.auth-link:hover {
+  color: #13b6a2;
+  text-decoration: underline;
+}
+
+/* Help / utility links */
+.auth-help-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: #0b8073;
+  font-size: 0.875rem;
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.2s ease;
+  margin-top: 1rem;
+}
+
+.auth-help-link:hover {
+  color: #13b6a2;
+  text-decoration: underline;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   17. FORM UTILITY CLASSES (kept for app.js compatibility)
+───────────────────────────────────────────────────────────────*/
+
+/* Keep .form-row compatible when used alongside .auth-field */
+body.auth-page .auth-card .form-row {
+  margin-bottom: 0.7rem;
+}
+
+body.auth-page .auth-card .form-row:last-child {
+  margin-bottom: 0;
+}
+
+/* Legacy input styles — applies to plain <input> without .auth-input class */
+body.auth-page
+  .auth-card
+  .form-row
+  input:not([type='checkbox']):not([type='file']):not([type='radio']),
+body.auth-page .auth-card .form-row select {
+  width: 100%;
+  padding: 12px 16px;
+  font-size: 0.875rem;
+  border-radius: var(--auth-radius-input);
+  border: 1.5px solid var(--auth-teal-border);
+  background: rgba(255, 255, 255, 0.8);
+  box-sizing: border-box;
+  min-height: unset;
+}
+
+body.auth-page
+  .auth-card
+  .form-row
+  input:not([type='checkbox']):not([type='file']):not([type='radio']):focus,
+body.auth-page .auth-card .form-row select:focus {
+  outline: none;
+  border-color: #0b8073;
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--auth-teal-focus);
+}
+
+/* Checkboxes inside form-row must not inherit text-input sizing */
+body.auth-page .auth-card .form-row input[type='checkbox'] {
+  width: 1rem !important;
+  height: 1rem !important;
+  min-height: unset !important;
+  padding: 0 !important;
+  border-radius: 4px !important;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: #0b8073;
+}
+
+/* Password toggle has-toggle padding */
+body.auth-page .auth-card .form-row input.has-toggle {
+  padding-right: 52px !important;
+}
+
+/* Checkbox label rows */
+body.auth-page .auth-card .checkbox-label-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: #374151;
+  line-height: 1.4;
+}
+
+/* Rate limit warning */
+.auth-rate-limit {
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  padding: 0.875rem 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+  display: none;
+  animation: slideDown 0.3s ease;
+}
+
+.auth-rate-limit.is-visible {
+  display: block;
+}
+.auth-rate-limit-text {
+  color: #92400e;
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin-bottom: 0.5rem;
+}
+.auth-rate-limit-timer {
+  color: #78350f;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Connection error */
+.auth-connection-error {
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+  padding: 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+  display: none;
+}
+
+.auth-connection-error.is-visible {
+  display: block;
+  animation: slideDown 0.3s ease;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   18. ENTRY ANIMATIONS
+───────────────────────────────────────────────────────────────*/
+@keyframes authFormSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes authPanelFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   19. MOBILE ( ≤ 640px )
+───────────────────────────────────────────────────────────────*/
+@media (max-width: 640px) {
+  body.auth-page .auth-split-right {
+    padding: 1.25rem 1rem;
+    /* Navbar is position:fixed at ≤768px — push content below it */
+    padding-top: calc(var(--ef-header-height, 64px) + 1.25rem);
+  }
+
+  .auth-header {
+    margin-bottom: 0.75rem;
+  }
+
+  .auth-header .auth-heading,
+  h1.auth-heading {
+    font-size: 1.5rem;
+  }
+
+  .auth-tabs {
+    margin-bottom: 0.75rem;
+  }
+
+  body.auth-page form.auth-card {
+    padding: 1.25rem !important;
+  }
+
+  .auth-field {
+    margin-bottom: 0.75rem;
+  }
+
+  .auth-field-row {
+    grid-template-columns: 1fr;
+  }
+
+  body.auth-page .auth-card .auth-input,
+  body.auth-page .auth-card input.auth-input,
+  body.auth-page .auth-card select.auth-input {
+    height: 44px;
+    font-size: 0.875rem;
+  }
+
+  body.auth-page .auth-card .form-row {
+    margin-bottom: 0.75rem;
+  }
+
+  .role-toggle,
+  .auth-role-picker {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .role-pill,
+  .auth-role-option {
+    width: 100% !important;
+    text-align: center;
+  }
+
+  /* Footer polish: ensure content is above bottom-nav and readable */
+  body.auth-page .auth-main {
+    /* leave room for fixed bottom nav (~64px) + iOS safe-area */
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.auth-page .footer {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.auth-page .footer .ef-footer-content {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.75rem;
+  }
+
+  body.auth-page .footer .ef-footer-content > div:last-child a,
+  body.auth-page .footer .ef-footer-content > div:last-child button {
+    display: inline-block;
+    padding: 0.25rem 0.5rem;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   19a. ULTRA-SMALL SCREENS ( ≤ 320px )
+───────────────────────────────────────────────────────────────*/
+@media (max-width: 320px) {
+  body.auth-page .auth-split-right {
+    padding: 0.75rem 0.625rem;
+    padding-top: calc(var(--ef-header-height, 64px) + 0.75rem);
+  }
+
+  body.auth-page form.auth-card {
+    padding: 1rem !important;
+  }
+
+  .auth-label-row {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .auth-label {
+    font-size: 0.8125rem;
+  }
+
+  body.auth-page .auth-card .auth-input,
+  body.auth-page .auth-card input.auth-input,
+  body.auth-page .auth-card select.auth-input {
+    height: 42px;
+    font-size: 0.875rem;
+    padding: 0 12px;
+  }
+
+  .auth-submit {
+    font-size: 0.875rem;
+    padding: 0.625rem 1rem;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   20. REDUCED MOTION
+───────────────────────────────────────────────────────────────*/
+@media (prefers-reduced-motion: reduce) {
+  .auth-panel-photo {
+    animation: none;
+    opacity: 0;
+  }
+  .auth-panel-photo--1 {
+    opacity: 1;
+  }
+  .auth-bg-blob--1,
+  .auth-bg-blob--2,
+  .auth-bg-blob--3,
+  .auth-brand-visual,
+  .auth-panel-stats,
+  .auth-split-right .auth-container {
+    animation: none;
+  }
+  body.auth-page form.auth-card,
+  .auth-submit,
+  .auth-tab,
+  .auth-input {
+    transition: none;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   21. HIGH CONTRAST
+───────────────────────────────────────────────────────────────*/
+@media (prefers-contrast: more) {
+  body.auth-page form.auth-card {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: #fff;
+    border: 2px solid #000;
+  }
+
+  body.auth-page .auth-tabs {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 2px solid #000;
+  }
+
+  body.auth-page .auth-card .auth-input,
+  body.auth-page .auth-card input.auth-input,
+  body.auth-page .auth-card select.auth-input,
+  body.auth-page .auth-card .form-row input,
+  body.auth-page .auth-card .form-row select {
+    border: 2px solid #000;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   22. VERIFY PAGE — RESEND FORM
+───────────────────────────────────────────────────────────────*/
+.verify-resend-box {
+  margin-top: 24px;
+  padding: 20px;
+  background: #f9fafb;
+  border-radius: 12px;
+  border: 1px solid #e7eaf0;
+}
+
+.verify-resend-box__label {
+  margin: 0 0 12px 0;
+  font-weight: 600;
+}
+
+.verify-resend-box__row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.verify-resend-box__input {
+  flex: 1;
+  min-width: 200px;
+  padding: 10px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.verify-resend-box__note {
+  margin: 12px 0 0 0;
+  color: #6b7280;
+}
+
+.verify-resend-box--success {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.verify-resend-box--success p {
+  margin: 0;
+  color: #166534;
+}
+
+/* Hint/secondary text below a verify status message */
+.verify-status__hint {
+  margin-top: 12px;
+  color: #6b7280;
+}
+
+/* Faded note below a verify status message (e.g. grace-period notice, redirect countdown) */
+.verify-status__note {
+  margin-top: 12px;
+  opacity: 0.8;
+}
+
+/* Slightly tighter note variant used for the redirect countdown */
+.verify-status__redirect {
+  margin-top: 8px;
+  opacity: 0.8;
+}
+
+/* Ensure the resend-form send button text does not wrap */
+.verify-resend-box .cta {
+  white-space: nowrap;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   23. FEATURE-FLAG DISABLED STATES
+───────────────────────────────────────────────────────────────*/
+
+/* Small note appended inside a disabled supplier role button */
+.auth-role-disabled-note {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: #b91c1c;
+  margin-top: 3px;
+  pointer-events: none;
+}
+
+/* Disabled role option */
+.role-pill[data-disabled='true'],
+.auth-role-option[data-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Warning status banner (e.g. registration disabled) */
+.auth-status--warning {
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 8px;
+  color: #92400e;
+  font-size: 0.875rem;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+/* Disabled "Create account" tab */
+#tab-create[aria-disabled='true'],
+#tab-create:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   24. GOOGLE IDENTITY SIGN-IN
+───────────────────────────────────────────────────────────────*/
+.auth-google {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.auth-google[hidden] {
+  display: none !important;
+}
+
+.auth-google-button {
+  align-items: center;
+  border-radius: 999px;
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  overflow: hidden;
+  position: relative;
+  transition:
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+
+.auth-google-button.is-ready:hover {
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.12);
+  transform: translateY(-1px);
+}
+
+.auth-google-button.is-loading::before {
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid rgba(17, 24, 39, 0.14);
+  border-radius: 999px;
+  color: #374151;
+  content: 'Loading Google sign-in…';
+  display: flex;
+  font-size: 0.875rem;
+  font-weight: 600;
+  height: 42px;
+  justify-content: center;
+  letter-spacing: 0.01em;
+  width: min(100%, 360px);
+}
+
+.auth-google-button.is-loading::after {
+  animation: spin 0.9s linear infinite;
+  border: 2px solid rgba(17, 24, 39, 0.14);
+  border-radius: 50%;
+  border-top-color: #4285f4;
+  content: '';
+  height: 16px;
+  position: absolute;
+  right: calc(50% - 155px);
+  width: 16px;
+}
+
+.auth-google-button--unavailable {
+  align-items: center;
+  background: rgba(11, 128, 115, 0.06);
+  border: 1px dashed rgba(11, 128, 115, 0.45);
+  border-radius: 999px;
+  color: var(--ef-text-muted);
+  display: flex;
+  font-size: 0.875rem;
+  font-weight: 700;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  text-align: center;
+}
+
+.auth-google-button iframe {
+  max-width: 100%;
+}
+
+.auth-google-note {
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.18);
+  border-radius: 12px;
+  color: #6b4f14;
+  margin: -2px 0 0;
+  padding: 0.65rem 0.8rem;
+  text-align: center;
+}
+
+.auth-divider {
+  align-items: center;
+  color: #6b7280;
+  display: flex;
+  font-size: 0.8125rem;
+  gap: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  background: rgba(107, 114, 128, 0.25);
+  content: '';
+  flex: 1;
+  height: 1px;
+}
+
+.auth-google-2fa-submit {
+  align-self: flex-start;
+  margin-top: 10px;
+}
+
+.auth-google-2fa-message {
+  display: block;
+  margin-top: 8px;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   24b. SIGN IN WITH APPLE
+───────────────────────────────────────────────────────────────*/
+.auth-apple {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin-bottom: 20px;
+}
+
+.auth-apple[hidden] {
+  display: none !important;
+}
+
+.auth-apple-button {
+  align-items: center;
+  background: #000000;
+  border: 1px solid #000000;
+  border-radius: 999px;
+  color: #ffffff;
+  cursor: pointer;
+  display: flex;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  gap: 0.5rem;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  width: 100%;
+  transition:
+    box-shadow 0.18s ease,
+    transform 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.auth-apple-button:hover {
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.18);
+  transform: translateY(-1px);
+}
+
+.auth-apple-button:active {
+  transform: translateY(0);
+}
+
+.auth-apple-button svg {
+  flex: 0 0 auto;
+  height: 18px;
+  width: 18px;
+}
+
+.auth-apple-button[aria-busy='true'] {
+  cursor: wait;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.auth-apple-button--disabled {
+  cursor: not-allowed;
+  opacity: 0.46;
+  filter: grayscale(0.18);
+  pointer-events: none;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   24c. CONTINUE WITH FACEBOOK
+───────────────────────────────────────────────────────────────*/
+.auth-facebook {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin-bottom: 20px;
+}
+
+.auth-facebook[hidden] {
+  display: none !important;
+}
+
+.auth-facebook-button {
+  align-items: center;
+  background: #1877f2;
+  border: 1px solid #1877f2;
+  border-radius: 999px;
+  color: #ffffff;
+  cursor: pointer;
+  display: flex;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  gap: 0.5rem;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  width: 100%;
+  transition:
+    box-shadow 0.18s ease,
+    transform 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.auth-facebook-button:hover {
+  box-shadow: 0 12px 24px rgba(24, 119, 242, 0.28);
+  transform: translateY(-1px);
+}
+
+.auth-facebook-button:active {
+  transform: translateY(0);
+}
+
+.auth-facebook-button svg {
+  flex: 0 0 auto;
+  height: 18px;
+  width: 18px;
+}
+
+.auth-facebook-button[aria-busy='true'] {
+  cursor: wait;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.auth-facebook-button--disabled {
+  cursor: not-allowed;
+  opacity: 0.46;
+  filter: grayscale(0.18);
+  pointer-events: none;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   25. CRITICAL AUTH PAGE POLISH — TRUST
+───────────────────────────────────────────────────────────────*/
+#login-error-row:has(#login-error:empty),
+#login-error-row:has(#login-error[style*='display: none']) {
+  display: none;
+}
+
+.auth-security-note {
+  align-items: flex-start;
+  background: rgba(6, 95, 70, 0.06);
+  border: 1px solid rgba(11, 128, 115, 0.14);
+  border-radius: 12px;
+  color: #475467;
+  display: flex;
+  gap: 0.5rem;
+  line-height: 1.45;
+  margin: 0.75rem 0 0;
+  padding: 0.7rem 0.85rem;
+}
+
+.auth-security-note::before {
+  content: '🔒';
+  flex: 0 0 auto;
+  line-height: 1.25;
+}
+
+.auth-role-picker:focus-within {
+  border-radius: 14px;
+  box-shadow: 0 0 0 4px rgba(11, 128, 115, 0.08);
+}
+
+.auth-status--warning.is-visible,
+.auth-status--warning:not([hidden]) {
+  display: block;
+}
+
+@media (max-width: 640px) {
+  .auth-security-note {
+    font-size: 0.8125rem;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   26. AUTH FORM RHYTHM + VALIDATION CLARITY
+───────────────────────────────────────────────────────────────*/
+.auth-breadcrumbs {
+  align-items: center;
+  color: #98a2b3;
+  display: flex;
+  font-size: 0.75rem;
+  font-weight: 750;
+  gap: 0.4rem;
+  letter-spacing: 0.025em;
+  margin: 0 0 0.55rem;
+  text-transform: uppercase;
+}
+
+.auth-breadcrumbs a {
+  color: #0b8073;
+  text-decoration: none;
+  /* The global mobile touch-target rule gives `main a` a 44px min-height.
+     In normal block flow the link's text then sits at the TOP of that box
+     while the sibling spans stay centred, so "Home" floated ~12px above
+     "/ Account". Centre the text inside the 44px target instead of
+     removing it. (Same root cause as the .breadcrumbs fix in
+     signed-in-mobile-fixes.css.) */
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.4;
+}
+
+.auth-breadcrumbs span {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.4;
+  min-height: 0;
+}
+
+.auth-breadcrumbs a:hover,
+.auth-breadcrumbs a:focus-visible {
+  text-decoration: underline;
+}
+
+body.auth-page .auth-card .auth-input.form-field-error,
+body.auth-page .auth-card input.auth-input.form-field-error,
+body.auth-page .auth-card select.auth-input.form-field-error {
+  background: #fff7f7;
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.08);
+}
+
+body.auth-page .auth-card .auth-input.form-field-success,
+body.auth-page .auth-card input.auth-input.form-field-success,
+body.auth-page .auth-card select.auth-input.form-field-success {
+  background: #f6fffb;
+  border-color: #10b981;
+}
+
+body.auth-page .auth-card .form-error-message,
+body.auth-page .auth-card .auth-field-error,
+body.auth-page .auth-card .auth-error-msg {
+  color: #b42318;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.35;
+  margin-top: 0.28rem;
+}
+
+body.auth-page .auth-card .form-error-message::before,
+body.auth-page .auth-card .auth-field-error:not(:empty)::before,
+body.auth-page .auth-card .auth-error-msg:not(:empty)::before {
+  content: '⚠ ';
+  font-weight: 800;
+}
+
+body.auth-page .auth-card .auth-input:disabled,
+body.auth-page .auth-card select.auth-input:disabled {
+  background: #f2f4f7;
+  color: #98a2b3;
+}
+
+.auth-role-title {
+  color: #344054;
+  font-weight: 850;
+}
+
+.auth-role-description {
+  color: #98a2b3;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.auth-role-option--active .auth-role-title,
+.auth-role-option--active .auth-role-description {
+  color: #0b8073;
+}
+
+@media (max-width: 640px) {
+  .auth-breadcrumbs {
+    margin-bottom: 0.4rem;
+  }
+}
+
+body.auth-page .auth-card .auth-field-help,
+body.auth-page .auth-card .auth-google-note,
+body.auth-page .auth-card .auth-file-help,
+body.auth-page .auth-card .auth-strength-msg,
+body.auth-page .auth-card .auth-requirements {
+  color: #98a2b3;
+}
+
+@media (max-width: 640px) {
+  body.auth-page form.auth-card {
+    padding: 1rem !important;
+  }
+
+  .auth-field,
+  body.auth-page .auth-card .form-row {
+    margin-bottom: 0.65rem;
+  }
+
+  body.auth-page .auth-card .auth-input,
+  body.auth-page .auth-card input.auth-input,
+  body.auth-page .auth-card select.auth-input {
+    height: 42px;
+  }
+}
+
+/* Auth layout regression guard: keep tabs as a readable two-column control. */
+body.auth-page .auth-tabs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+body.auth-page .auth-tab {
+  white-space: normal;
+}
+
+body.auth-page .auth-google-button,
+body.auth-page .google-signup-button {
+  inline-size: min(100%, var(--google-button-width, 320px));
+}
+
+/* ==========================================================================
+   Auth page simplification: icons in place of text
+   ========================================================================== */
+.auth-sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.auth-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: 0 0 auto;
+}
+
+.auth-icon--sm {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* Brand panel: icon tiles instead of emoji, icons above the trust stats */
+.auth-brand-features li {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.auth-feature-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.auth-panel-stat-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  margin-bottom: 2px;
+}
+
+/* Step badges become numbered dots */
+.auth-step-badge {
+  width: 1.5rem;
+  min-width: 1.5rem;
+  padding: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Role cards: larger icon block */
+body.auth-page .auth-role-picker .auth-role-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+body.auth-page .auth-role-picker .auth-role-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* Fields: leading icon, label kept for assistive tech only */
+body.auth-page .auth-card .auth-input.auth-input--icon {
+  background-repeat: no-repeat !important;
+  background-position: 12px center !important;
+  background-size: 18px 18px !important;
+  padding-left: 2.5rem !important;
+}
+
+/* Browsers drop a field's background image when they autofill it, which hides the icon but would
+   leave its gutter behind as an empty gap before the text. */
+body.auth-page .auth-card .auth-input.auth-input--icon:is(:-webkit-autofill, :autofill) {
+  padding-left: 14px !important;
+}
+
+body.auth-page .auth-card .auth-input.auth-input--user {
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='8' r='4'/><path d='M4 21c1-4 4-6 8-6s7 2 8 6'/></svg>") !important;
+}
+
+body.auth-page .auth-card .auth-input.auth-input--mail {
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='5' width='18' height='14' rx='2'/><path d='M3 7l9 6 9-6'/></svg>") !important;
+}
+
+body.auth-page .auth-card .auth-input.auth-input--lock {
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><rect x='5' y='11' width='14' height='10' rx='2'/><path d='M8 11V7a4 4 0 0 1 8 0v4'/></svg>") !important;
+}
+
+body.auth-page .auth-card .auth-input.auth-input--pin {
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z'/><circle cx='12' cy='10' r='2.5'/></svg>") !important;
+}
+
+body.auth-page .auth-card .auth-input.auth-input--globe {
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'/></svg>") !important;
+}
+
+body.auth-page .auth-card .auth-input.auth-input--shop {
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M4 21V5l8-3v19M12 9h8v12M4 21h16M8 8h1M8 12h1M8 16h1M15 13h1M15 17h1'/></svg>") !important;
+}
+
+/* Password rules as pills (the marker still carries met/unmet, not colour alone) */
+.auth-requirements li {
+  display: inline-block;
+  margin: 0 6px 6px 0;
+  padding: 2px 10px 2px 1.7em;
+  border-radius: 999px;
+  background: rgba(176, 0, 32, 0.07);
+  font-size: 0.75rem;
+}
+
+.auth-requirements li::before {
+  left: 0.65em;
+}
+
+.auth-requirements li.is-met {
+  background: rgba(16, 185, 129, 0.12);
+  color: #067a57;
+}
+
+/* Profile picture: camera button, filename only once a file is chosen */
+.auth-file-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.auth-file-name:not(.has-file) {
+  display: none;
+}
+
+/* Security note: icon and one short line, no box */
+.auth-security-note {
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #667085;
+}
+
+.auth-security-note::before {
+  content: none;
+}
+
+/* Supplier social links: icon toggles, one URL field opens per icon */
+.auth-social-toggles {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.auth-social-toggles__label {
+  margin-right: auto;
+  color: #344054;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.auth-social-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1.5px solid #dfe6e3;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #667085;
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease,
+    color 0.18s ease;
+}
+
+.auth-social-toggle:hover,
+.auth-social-toggle[aria-pressed='true'] {
+  border-color: #0b8073;
+  background: rgba(11, 128, 115, 0.08);
+  color: #0b8073;
+}
+
+.auth-social-toggle:focus-visible {
+  outline: 2px solid #0b8073;
+  outline-offset: 2px;
+}
+
+.auth-social-input[hidden] {
+  display: none;
+}
+
+/* `.form-row > div { flex-direction: column }` (ui-ux-fixes.css) would stack the icons */
+body.auth-page .auth-card .form-row .auth-social-toggles {
+  flex-direction: row;
+}
+
+/* Compact checkbox rows: global label margins plus .form-row spacing made each ~49px tall */
+#panel-create .auth-field--inline .auth-checkbox-label {
+  margin: 0;
+}
+
+#panel-create .auth-field--inline.form-row {
+  margin-bottom: 8px;
+}
+
+/* County select: fixed height so the text is not clipped by the vertical padding */
+body.auth-page .auth-card .auth-input.auth-input--icon:is(select) {
+  height: 42px;
+  padding-block: 0;
+  line-height: 1.2;
+}
+
+/* Profile picture: one compact row (button + hint) */
+.auth-file-upload {
+  padding: 8px 12px;
+}
+
+.auth-file-upload .auth-file-help {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.auth-file-name.has-file + .auth-file-help {
+  display: none;
+}
+
+/* Empty county select reads as a placeholder, like the text inputs */
+body.auth-page .auth-card select.auth-input--icon:required:invalid {
+  color: #98a2b3;
+}
+
+/* Field rows: even spacing at every width (row children carry no margin of their own) */
+#panel-create .auth-field-row {
+  gap: 0.625rem;
+  margin-bottom: 12px;
+}
+
+#panel-create .auth-field-row > .form-row {
+  margin-bottom: 0;
+}
+
+/* Short fields (first / last name) stay side by side on phones */
+@media (max-width: 640px) {
+  #panel-create .auth-field-row:not(.auth-field-row--location):not(.auth-field-row--supplier) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Log in: tighter label-to-input spacing */
+#login-form .form-row {
+  gap: 4px;
+}
+
+/* Checkbox rows: the empty custom-box span only added a 16px gap before the text,
+   and the global label weight made the copy bold */
+.auth-checkbox-custom {
+  display: none;
+}
+
+body.auth-page .auth-card .form-row .checkbox-label-right {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #475467;
+  gap: 10px;
+}
+
+/* Step 1 helper text matches the step title scale at every width */
+.auth-signup-choice__header .auth-field-help {
+  font-size: 0.8125rem;
+  margin: 2px 0 0;
+}
+
+/* Profile picture row: tighter box, hint centred on the button */
+.auth-file-upload {
+  padding: 6px 10px;
+}
+
+.auth-file-btn {
+  padding: 0.45rem 0.75rem;
+}
+
+.auth-file-upload .auth-file-help {
+  line-height: 1.3;
+}
+
+/* Phones: the 44px touch-target min-width pushed the checkbox text far to the right.
+   The whole label is the tap target, so keep it tall and let the box be its own size. */
+body.auth-page .auth-card .auth-checkbox {
+  min-width: 1rem !important;
+}
+
+body.auth-page .auth-card .form-row .checkbox-label-right {
+  min-height: 28px;
+}
+
+/* Account type: two icon-led cards side by side; the one-line descriptions stay
+   in the markup for screen readers only */
+body.auth-page .auth-card .auth-role-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+body.auth-page .auth-card .auth-role-picker .auth-role-option {
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 18px 10px 14px;
+  text-align: center;
+}
+
+body.auth-page .auth-card .auth-role-picker .auth-role-copy {
+  align-items: center;
+  text-align: center;
+}
+
+body.auth-page .auth-card .auth-role-picker .auth-role-title {
+  font-size: 1rem;
+}
+
+body.auth-page .auth-card .auth-role-picker .auth-role-check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+/* ==========================================================================
+   Auth refresh — calmer form column, honest social fallback, mobile trust row
+   --------------------------------------------------------------------------
+   Appended rather than folded into the sections above so the earlier rules
+   (and the tests that pin them) are untouched; everything here is scoped to
+   body.auth-page and wins on order or on the extra class.
+   ========================================================================== */
+
+/* Heading block: a subtitle that says what the tab is for */
+body.auth-page .auth-header {
+  margin-bottom: 1.125rem;
+}
+
+body.auth-page .auth-header .auth-heading {
+  font-size: clamp(1.625rem, 1.3rem + 1vw, 2rem);
+  margin-bottom: 0.375rem;
+}
+
+body.auth-page .auth-subtitle {
+  margin: 0;
+  color: #475467;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* Tabs: one selected state. The pill already shows which tab is active, so the
+   extra gradient underline under it was a second indicator saying the same
+   thing — and it sat 1px outside the pill on high-DPI screens. */
+body.auth-page .auth-tabs {
+  background: #e8eff0;
+  border: 0;
+  border-radius: 14px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  margin-bottom: 1rem;
+}
+
+body.auth-page .auth-tab {
+  min-height: 44px;
+  border-radius: 10px !important;
+  color: #475467;
+  font-weight: 600 !important;
+}
+
+body.auth-page .auth-tab[aria-selected='true'] {
+  background: #ffffff;
+  color: #0a6b60;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.08),
+    0 4px 12px rgba(15, 23, 42, 0.06) !important;
+}
+
+body.auth-page .auth-tab[aria-selected='true']::after {
+  content: none;
+}
+
+/* Card: solid surface. The translucent glass let the animated blobs tint the
+   form — teal behind the labels on phones — which cost contrast for no gain. */
+body.auth-page form.auth-card {
+  background: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid #e3eaeb;
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 18px 44px -18px rgba(11, 64, 58, 0.22);
+  padding: 1.75rem;
+}
+
+body.auth-page form.auth-card::before {
+  content: none;
+}
+
+body.auth-page form.auth-card:hover {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 18px 44px -18px rgba(11, 64, 58, 0.22);
+}
+
+/* Desktop: centre the form in its column. `margin: auto` on the flex child
+   centres it when there is spare height and falls back to the top when the
+   form is taller than the column, so nothing is ever clipped above the fold
+   (which `align-items: center` on a scrolling column would do). */
+@media (min-width: 1024px) {
+  body.auth-page .auth-split-right {
+    display: flex;
+  }
+
+  body.auth-page .auth-split-right .auth-container {
+    margin: auto;
+  }
+}
+
+/* Social sign-in fallback: a quiet inline note where the Google button would
+   be. It replaces a red page-level alert — the visitor did nothing wrong and
+   email sign-in still works. Overrides the 320px pill lock that
+   auth-google-signup.css applies to the live button. */
+body.auth-page .auth-google-button.auth-google-button--unavailable {
+  width: 100% !important;
+  inline-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 0;
+  padding: 10px 12px;
+  border: 1px solid #e3eaeb;
+  border-radius: 12px;
+  background: #f6f9f9;
+  color: #475467;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+  overflow: visible;
+}
+
+body.auth-page .auth-google-button.auth-google-button--unavailable::before {
+  content: '';
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 8v5M12 16.5v.01'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 8v5M12 16.5v.01'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+body.auth-page .auth-google-button.auth-google-button--unavailable::after {
+  content: none;
+}
+
+/* With no social provider on offer there is nothing for "or use email" to be
+   an alternative to, and nothing for the "choose an account type first" note
+   to gate — so both go, instead of dividing the form from an empty gap. */
+body.auth-page
+  #login-form:has(.auth-google-button--unavailable):has(#apple-signin-wrap[hidden]):has(
+    #facebook-signin-wrap[hidden]
+  )
+  > .auth-divider,
+body.auth-page
+  .auth-google--signup:has(.auth-google-button--unavailable):has(#apple-signup-wrap[hidden]):has(
+    #facebook-signup-wrap[hidden]
+  )
+  > :is(.auth-divider, .auth-google-note) {
+  display: none;
+}
+
+body.auth-page #login-form:has(.auth-google-button--unavailable) .auth-google {
+  margin-bottom: 16px;
+}
+
+/* Trust row: the photo panel and its three reassurances are desktop-only, so
+   below 1024px the form used to sit on a bare background. */
+body.auth-page .auth-trust-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+body.auth-page .auth-trust-row li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(11, 128, 115, 0.12);
+  color: #344054;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+
+body.auth-page .auth-trust-row .auth-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: #0b8073;
+}
+
+@media (min-width: 1024px) {
+  body.auth-page .auth-trust-row {
+    display: none;
+  }
+}
+
+/* A login screen is a single task. The newsletter band the shared footer adds
+   to every page put a second email field and a second submit button directly
+   under the form, so it is left off here. */
+body.auth-page .ef-nl-wrap {
+  display: none !important;
+}
+
+@media (max-width: 1023px) {
+  /* Blobs: full strength they turned the whole phone screen teal-grey. Keep a
+     hint of colour at the top and let the page background do the rest. */
+  body.auth-page .auth-bg-blob--1 {
+    opacity: 0.35;
+  }
+
+  body.auth-page .auth-bg-blob--3 {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  body.auth-page form.auth-card {
+    padding: 1.25rem !important;
+    border-radius: 18px;
+  }
+
+  body.auth-page .auth-subtitle {
+    font-size: 0.875rem;
+  }
+
+  /* Two short labels fit side by side; the long one wraps instead of
+     shrinking the tap target. */
+  body.auth-page .auth-tab {
+    padding: 8px 10px !important;
+    line-height: 1.25;
+  }
+}
+
+/* The signup slot dims its Google button until an account type is chosen;
+   a note that is not a control should not look disabled. */
+body.auth-page .auth-google-button.auth-google-button--unavailable.auth-google-button--disabled {
+  opacity: 1;
+  filter: none;
+}
+
+/* The inline status lines reserve a line of height for messages that are
+   usually not there, which left a dead band under each submit button. */
+body.auth-page .auth-card .auth-status-inline:empty {
+  min-height: 0;
+  margin-top: 0;
+}
+
+/* ==========================================================================
+   Standalone auth pages (forgot password, reset password)
+   --------------------------------------------------------------------------
+   These share the body class but not the split layout: just
+   main.section > .container > .auth-container. Unstyled, the form ran the
+   full width of the page, and on phones the heading sat underneath the fixed
+   header. They get the same centred column and card as the login form.
+   ========================================================================== */
+body.auth-page > main.section {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: calc(100vh - var(--auth-header-h, 72px));
+  padding: 3rem 1rem 4rem;
+}
+
+body.auth-page > main.section > .container {
+  width: 100%;
+}
+
+body.auth-page > main.section .auth-container {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 0;
+}
+
+body.auth-page > main.section h1 {
+  margin: 0 0 0.375rem;
+  color: #0b1220;
+  font-size: clamp(1.625rem, 1.3rem + 1vw, 2rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+body.auth-page > main.section .auth-subtitle {
+  margin: 0 0 1.25rem;
+}
+
+body.auth-page > main.section .auth-card {
+  background: #ffffff;
+  border: 1px solid #e3eaeb;
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 18px 44px -18px rgba(11, 64, 58, 0.22);
+  padding: 1.75rem;
+}
+
+@media (max-width: 768px) {
+  /* The header is position: fixed at this width, so the page starts under it. */
+  body.auth-page > main.section {
+    align-items: flex-start;
+    min-height: 0;
+    /* !important: the shared mobile sheets set `.section { padding }` with
+       !important, which is what left the heading under the header. */
+    padding: calc(var(--ef-header-height, 64px) + 1.5rem) 1rem 2.5rem !important;
+  }
+
+  body.auth-page > main.section .auth-card {
+    padding: 1.25rem;
+    border-radius: 18px;
+  }
+}
+
+/* A failed sign-in is reported in the alert above the button (#login-error).
+   app.js also copies the same sentence into the status line under the button,
+   so it appeared twice in the same card. The status line stays for progress
+   ("Signed in. Redirecting…"), which only shows once the alert is empty. */
+body.auth-page #login-form:has(#login-error:not(:empty)) #login-status {
+  display: none;
+}

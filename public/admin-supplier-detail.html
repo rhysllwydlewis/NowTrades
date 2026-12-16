@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>
+  
+  <!-- PHASE 2: Error boundary (must load before other components) -->
+  <script src="/assets/js/utils/global-error-handler.js?v=18.8.5" defer></script>
+  <script src="/assets/js/utils/sentry-browser-init.js?v=18.5.15" defer></script>
+  
+  <!-- PHASE 3: Core components -->
+  <script src="/assets/js/components/LoadingSpinner.js?v=18.5.14" defer></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Supplier Details — Event-Flow.co.uk Admin</title>
+<meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=18.3.0">
+<link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2">
+  <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5">
+  <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2">
+  <link rel="stylesheet" href="/assets/css/admin.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-supplier-detail.css?v=18.7.0">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+<script src="/assets/js/components.js?v=18.7.0" defer></script>
+<script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+  <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
+  <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
+  <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=18.7.0">
+</head>
+<body class="has-admin-navbar admin">
+<!-- Modern Top Navbar -->
+<div id="adminNavbarMount"></div>
+
+<main id="main-content" class="section admin-main-content">
+  <div class="container-max">
+    <div style="margin-bottom: 1rem;">
+      <a href="/admin-suppliers" class="link-white">
+        <span>←</span> Back to Suppliers
+      </a>
+    </div>
+
+    <div class="supplier-header" id="supplierHeader">
+      <div class="flex-between-start">
+        <div>
+          <h1 id="supplierName">Loading...</h1>
+          <div id="supplierStatus"></div>
+        </div>
+        <div class="verification-actions">
+          <button class="ef-cta btn btn-primary" id="editSupplierBtn">Edit Details</button>
+          <div class="verification-actions-divider"></div>
+          <button class="ef-cta btn btn-success" id="approveBtn">Approve</button>
+          <button class="ef-cta btn btn-warning" id="requestChangesBtn" title="Ask supplier to update their profile before approval">Request Changes</button>
+          <button class="ef-cta btn btn-danger" id="rejectBtn">Reject</button>
+          <button class="ef-cta btn btn-secondary" id="suspendBtn" title="Suspend this approved supplier">Suspend</button>
+          <div class="verification-actions-divider"></div>
+          <button class="ef-cta btn btn-info" id="verifySupplierBtn" title="Manually verify this supplier's identity">Verify Supplier</button>
+          <div class="verification-actions-divider"></div>
+          <button class="ef-cta btn btn-danger" id="deleteSupplierBtn" title="Permanently delete this supplier">Delete</button>
+        </div>
+      </div>
+      <div class="supplier-meta" id="supplierMeta"></div>
+    </div>
+
+    <div class="supplier-tabs">
+      <button class="ef-cta tab-btn active" data-tab="overview">Overview</button>
+      <button class="ef-cta tab-btn" data-tab="packages">Packages</button>
+      <button class="ef-cta tab-btn" data-tab="photos">Photos</button>
+      <button class="ef-cta tab-btn" data-tab="reviews">Reviews</button>
+      <button class="ef-cta tab-btn" data-tab="analytics">Analytics</button>
+      <button class="ef-cta tab-btn" data-tab="verification">Verification Audit</button>
+      <button class="ef-cta tab-btn" data-tab="action-prompts">Action Prompts</button>
+    </div>
+
+    <div id="overview" class="tab-content active">
+      <div class="info-card">
+        <h3>Business Information</h3>
+        <div class="info-grid" id="businessInfo"></div>
+      </div>
+
+      <div class="info-card">
+        <h3>Contact Information</h3>
+        <div class="info-grid" id="contactInfo"></div>
+      </div>
+
+      <div class="info-card">
+        <h3>Pro Plan Status</h3>
+        <div id="proPlanInfo"></div>
+      </div>
+
+      <div class="info-card">
+        <h3>Public Calendar Publishing</h3>
+        <div id="calendarOverrideInfo"></div>
+      </div>
+    </div>
+
+    <div id="packages" class="tab-content">
+      <div class="info-card">
+        <div class="flex-between-mb-1">
+          <h3 class="h3-my-0">Packages</h3>
+          <button class="ef-cta btn btn-primary" id="addPackageBtn">Add New Package</button>
+        </div>
+        <div class="package-list" id="packageList"></div>
+      </div>
+    </div>
+
+    <div id="photos" class="tab-content">
+      <div class="info-card">
+        <div class="flex-between-mb-1">
+          <h3 class="h3-my-0">Photo Gallery</h3>
+          <button class="ef-cta btn btn-primary" id="uploadPhotoBtn">Review photos</button>
+        </div>
+        <div class="photo-grid" id="photoGallery"></div>
+      </div>
+    </div>
+
+    <div id="reviews" class="tab-content">
+      <div class="info-card">
+        <h3>Customer Reviews</h3>
+        <div id="reviewsList"></div>
+      </div>
+    </div>
+
+    <div id="analytics" class="tab-content">
+      <div class="info-card">
+        <h3>Performance Metrics</h3>
+        <div class="stats-grid">
+          <div class="stat-box stat-box-purple">
+            <h4 id="totalViews">0</h4>
+            <p>Total Views</p>
+          </div>
+          <div class="stat-box stat-box-pink">
+            <h4 id="totalBookings">0</h4>
+            <p>Total Bookings</p>
+          </div>
+          <div class="stat-box stat-box-blue">
+            <h4 id="avgRating">0.0</h4>
+            <p>Average Rating</p>
+          </div>
+          <div class="stat-box stat-box-orange">
+            <h4 id="healthScore">0</h4>
+            <p>
+              Quality Score
+              <button type="button" class="stat-info-btn" id="qualityScoreInfoBtn" aria-expanded="false" aria-controls="qualityScoreInfoPopover" aria-label="What does Quality Score mean?">i</button>
+            </p>
+            <div class="stat-info-popover" id="qualityScoreInfoPopover" role="region" aria-label="What Quality Score means">
+              <p><strong>What this is:</strong> an internal admin-only quality signal. It blends profile completeness (30%) with response rate (25%), review rating (20%), booking count (15%) and photo count (10%).</p>
+              <p><strong>Why it can look low:</strong> 70% of it depends on activity — enquiries answered, reviews received, bookings made. A brand-new supplier with a fully complete profile but no activity yet will score low here. That's expected, not a fault with the profile.</p>
+              <p>See <strong>Profile Health</strong> alongside it for completeness alone — the same number the supplier sees on their own dashboard.</p>
+            </div>
+          </div>
+          <div class="stat-box stat-box-green">
+            <h4 id="profileHealthScore">0%</h4>
+            <p>
+              Profile Health
+              <button type="button" class="stat-info-btn" id="profileHealthInfoBtn" aria-expanded="false" aria-controls="profileHealthInfoPopover" aria-label="What does Profile Health mean?">i</button>
+            </p>
+            <div class="stat-info-popover" id="profileHealthInfoPopover" role="region" aria-label="What Profile Health means">
+              <p><strong>What this is:</strong> profile completeness only — exactly the percentage this supplier sees on their own dashboard's "Profile Health" card. It does not factor in bookings, reviews or response rate.</p>
+              <p id="profileHealthChecklistIntro">For this supplier:</p>
+              <ul id="profileHealthChecklist"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="action-prompts" class="tab-content">
+      <div class="info-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;margin-bottom:1rem;">
+          <h3 style="margin:0;">Action Prompt Emails</h3>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <button class="ef-cta btn btn-secondary" id="apCopyDebugBtn" type="button">Copy Debug Summary</button>
+            <button class="ef-cta btn btn-secondary" id="apRefreshBtn" type="button">↻ Refresh</button>
+          </div>
+        </div>
+        <div id="apDiagnosticsPanel">
+          <p style="color:#566176;">Click the <strong>Action Prompts</strong> tab to load diagnostics.</p>
+        </div>
+      </div>
+
+      <div class="info-card">
+        <h3>Admin Actions</h3>
+        <p class="small" style="color:#566176;margin-bottom:1rem;">Use these controls to manage reminder emails for this supplier. All actions are logged.</p>
+        <div style="display:flex;gap:0.625rem;flex-wrap:wrap;">
+          <button class="ef-cta btn btn-secondary" id="apEnableBtn" type="button" title="Re-enable action-prompt reminder emails for this supplier">Enable Reminders</button>
+          <button class="ef-cta btn btn-secondary" id="apDisableBtn" type="button" style="color:#dc2626;border-color:#dc2626;" title="Disable action-prompt reminder emails for this supplier">Disable Reminders</button>
+          <button class="ef-cta btn btn-secondary" id="apResetCadenceBtn" type="button" title="Reset the send-cadence counter so the supplier starts the daily→weekly→monthly cycle from scratch">Reset Cadence</button>
+        </div>
+        <div id="apActionStatus" style="margin-top:0.75rem;display:none;"></div>
+      </div>
+    </div>
+
+    <div id="verification" class="tab-content">
+      <div class="info-card">
+        <h3>Verification History</h3>
+        <div id="verificationTimeline" class="verification-timeline">
+          <p class="timeline-empty">Loading verification history…</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</main>
+<footer>
+  <div class="container flex-between">
+    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Admin Panel</span></div>
+    <div class="small"><a href="/admin">Dashboard</a> · <a href="/legal">Legal Hub</a> · <button type="button" data-cookie-prefs>Cookie preferences</button></div>
+  </div>
+</footer>
+
+<script src="/assets/js/admin-shared.js?v=18.7.0"></script>
+<script src="/assets/js/notification-system.js?v=18.5.14" defer></script>
+<script src="/assets/js/notification-dispatcher.js?v=18.5.14" defer></script>
+<!-- Note: global-error-handler.js already loaded in head -->
+<script src="/assets/js/admin-features.js?v=18.7.0" defer></script>
+<script src="/assets/js/components/profile-health-widget.js?v=18.3.1" defer></script>
+<script src="/assets/js/pages/admin-supplier-detail-init.js?v=18.7.0" defer></script>
+<script src="/assets/js/pages/admin-supplier-trust-consistency.js?v=18.7.1" defer></script>
+<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+
+</body>
+</html>

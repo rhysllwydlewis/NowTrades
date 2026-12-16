@@ -1,0 +1,1980 @@
+/**
+ * EventFlow Navigation - Gold Standard Implementation
+ * Completely rebuilt from scratch with modern, professional design
+ * Features: Smooth animations, accessibility, responsive design
+ */
+
+/* ========================================
+   NAV DESIGN TOKENS
+   Single source of truth for EF header z-index and dimensions
+   ======================================== */
+
+:root {
+  --ef-header-height: 64px;
+  /* .ef-bottom-nav's rendered height (padding + icon content) — kept as a
+     variable so anything reserving space for it (the body padding below,
+     the cookie banner's mobile offset in components.css) stays in sync
+     instead of drifting into separate hardcoded guesses again. */
+  --ef-bottom-nav-height: 76px;
+  --ef-z-header: 2000;
+  --ef-z-menu: 2001;
+  --ef-z-backdrop: 1998;
+}
+
+/* ========================================
+   CSS VARIABLES
+   ======================================== */
+
+:root {
+  --ef-primary: #0b8073;
+  --ef-primary-hover: #0a7067;
+  --ef-primary-dark: #096b60;
+  --ef-primary-light: #13b6a2;
+  --ef-bg-white: #ffffff;
+  --ef-bg-gray: #f8f9fa;
+  --ef-text-dark: #1f2937;
+  --ef-text-gray: #6b7280;
+  --ef-text-light: #9ca3af;
+  --ef-border: #e5e7eb;
+  --ef-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --ef-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  --ef-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  --ef-radius: 12px;
+  --ef-radius-sm: 8px;
+  --ef-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  --ef-ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ef-ease-back: cubic-bezier(0.68, -0.55, 0.265, 1.55);
+
+  /* Animation timing */
+  --ef-logo-spin-duration: 1.5s;
+  --ef-text-disappear-duration: 1.8s;
+  --ef-text-disappear-delay: 0.5s;
+  --ef-text-reappear-duration: 0.8s;
+  --ef-text-reappear-delay: 2.3s;
+  --ef-brand-text-max-width: 150px;
+  --ef-logo-gradient-a: #0b8073;
+  --ef-logo-gradient-b: #10b981;
+  --ef-logo-gradient-c: #34d399;
+  --ef-logo-glow: rgba(11, 128, 115, 0.35);
+  --ef-logo-ring: rgba(255, 255, 255, 0.42);
+}
+
+/* ========================================
+   TOP NAVBAR - HEADER
+   ======================================== */
+
+.ef-header {
+  position: sticky;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--ef-border);
+  box-shadow: var(--ef-shadow-sm);
+  transition:
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.ef-header.scrolled {
+  box-shadow: var(--ef-shadow-md);
+  background: rgba(255, 255, 255, 0.98);
+}
+
+.ef-container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.ef-header-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--ef-header-height);
+  gap: 16px;
+}
+
+/* ========================================
+   BRAND / LOGO - ENHANCED WITH ANIMATION
+   ======================================== */
+
+.ef-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  font-weight: 800;
+  font-size: 1.125rem;
+  color: var(--ef-text-dark);
+  transition: var(--ef-transition);
+  border-radius: var(--ef-radius-sm);
+  padding: 4px 8px;
+  margin-left: -8px;
+}
+
+.ef-brand:hover {
+  transform: translateY(-1px);
+}
+
+.ef-brand:hover .ef-logo-inner {
+  transform: translateY(-1px) scale(1.04);
+  box-shadow:
+    0 14px 28px rgba(20, 184, 166, 0.42),
+    inset 0 1px 1px rgba(255, 255, 255, 0.5),
+    inset 0 -2px 3px rgba(11, 18, 32, 0.22);
+}
+
+.ef-brand:hover .ef-logo::before {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.15);
+}
+
+.ef-brand:focus-visible {
+  outline: 2px solid var(--ef-primary);
+  outline-offset: 2px;
+}
+
+/* On mobile, reduce gap when text is hidden */
+@media (max-width: 767px) {
+  .ef-brand {
+    gap: 0;
+  }
+
+  /* Auth and Dashboard buttons are available in the hamburger menu — hide
+     them from the header on mobile to avoid a crowded, overflowing action bar.
+     On mobile the header should show only: logo | (bell) | hamburger */
+  .ef-header-actions #ef-auth-link,
+  .ef-header-actions #ef-dashboard-link {
+    display: none !important;
+  }
+}
+
+.ef-logo {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ef-logo::before {
+  content: '';
+  position: absolute;
+  width: 110%;
+  height: 110%;
+  border-radius: 16px;
+  background: radial-gradient(circle at 30% 20%, var(--ef-logo-glow), transparent 62%);
+  filter: blur(10px);
+  transform: translate(-50%, -50%) scale(1);
+  left: 50%;
+  top: 50%;
+  opacity: 0.62;
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+  pointer-events: none;
+}
+
+.ef-logo::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 15px;
+  border: 1px solid var(--ef-logo-ring);
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+.ef-logo-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  background: linear-gradient(
+    130deg,
+    var(--ef-logo-gradient-a) 0%,
+    var(--ef-logo-gradient-b) 46%,
+    var(--ef-logo-gradient-c) 100%
+  );
+  background-size: 180% 180%;
+  box-shadow:
+    0 6px 18px rgba(15, 118, 110, 0.36),
+    inset 0 1px 1px rgba(255, 255, 255, 0.45),
+    inset 0 -2px 3px rgba(11, 18, 32, 0.2);
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease,
+    filter 0.25s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Page startup animation - one rotation (only for users who don't prefer reduced motion) */
+@media (prefers-reduced-motion: no-preference) {
+  .ef-logo-inner {
+    animation:
+      logo-startup-spin var(--ef-logo-spin-duration) var(--ef-ease-bounce) forwards,
+      logo-gradient-shift 8s ease-in-out infinite,
+      logo-float 4.8s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-logo-inner {
+    animation: none;
+  }
+
+  .ef-logo::before {
+    transition: none;
+  }
+}
+
+.ef-logo-inner::before {
+  content: '';
+  position: absolute;
+  inset: -35% 40% auto -35%;
+  width: 80%;
+  height: 180%;
+  background: linear-gradient(
+    120deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(255, 255, 255, 0.15) 32%,
+    transparent 62%
+  );
+  transform: rotate(15deg);
+  pointer-events: none;
+  animation: logo-sheen 6.5s ease-in-out infinite;
+}
+
+.ef-logo-inner::after {
+  content: 'EF';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(11, 18, 32, 0.35);
+}
+
+/* Text disappear animation - right to left from 0.5s to 1.5s */
+@keyframes text-startup-disappear {
+  0% {
+    max-width: var(--ef-brand-text-max-width);
+    opacity: 1;
+  }
+  100% {
+    max-width: 0;
+    opacity: 0;
+  }
+}
+
+/* Text reappear animation - left to right */
+@keyframes text-startup-reappear {
+  0% {
+    max-width: 0;
+    opacity: 0;
+  }
+  100% {
+    max-width: var(--ef-brand-text-max-width);
+    opacity: 1;
+  }
+}
+
+/* Logo startup rotation - one full rotation on page load */
+@keyframes logo-startup-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/* Smooth logo lighting and color movement */
+@keyframes logo-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes logo-sheen {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: translateX(0) rotate(15deg);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(2px) rotate(15deg);
+  }
+}
+
+@keyframes logo-gradient-shift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.ef-brand-text {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, var(--ef-primary) 0%, var(--ef-primary-light) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  color: var(--ef-primary); /* Fallback for browsers that don't support background-clip */
+  white-space: nowrap;
+  overflow: hidden;
+  transition: all 0.3s ease-out;
+}
+
+/* Hide EventFlow text on mobile to save space */
+@media (max-width: 767px) {
+  .ef-brand-text {
+    display: none;
+    max-width: 0;
+    opacity: 0;
+    margin-left: 0;
+    animation: none;
+  }
+}
+
+@keyframes text-disappear {
+  0% {
+    max-width: 100px;
+    opacity: 1;
+    margin-left: 12px;
+  }
+  100% {
+    max-width: 0;
+    opacity: 0;
+    margin-left: 0;
+  }
+}
+
+/* ========================================
+   DESKTOP NAVIGATION - ENHANCED
+   ======================================== */
+
+.ef-nav-desktop {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: center;
+}
+
+.ef-nav-link {
+  padding: 8px 14px;
+  border-radius: var(--ef-radius);
+  color: var(--ef-text-gray);
+  text-decoration: none;
+  font-size: clamp(0.8125rem, 0.22vw + 0.76rem, 0.875rem);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: var(--ef-transition);
+  white-space: nowrap;
+  position: relative;
+}
+
+.ef-nav-link::after {
+  content: '';
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--ef-primary) 0%, var(--ef-primary-light) 100%);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.ef-nav-link:hover {
+  color: var(--ef-primary);
+  background: rgba(11, 128, 115, 0.08);
+}
+
+.ef-nav-link:hover::after {
+  width: 70%;
+}
+
+.ef-nav-link:focus-visible {
+  outline: 2px solid var(--ef-primary);
+  outline-offset: 2px;
+}
+
+.ef-nav-link[aria-current='page'] {
+  /* --ef-primary on this tinted background measures 4.08:1, just under the 4.5:1
+     WCAG AA threshold for 14px text. The darker step clears it at 5.4:1. */
+  color: var(--ef-primary-dark, #096b60);
+  background: rgba(11, 128, 115, 0.12);
+  font-weight: 600;
+}
+
+.ef-nav-link[aria-current='page']::after {
+  width: 80%;
+}
+
+/* ========================================
+   HEADER ACTIONS
+   ======================================== */
+
+.ef-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ef-header-actions > .ef-icon-btn,
+.ef-header-actions > .ef-btn,
+.ef-header-actions > .ef-nav-link,
+.ef-header-actions > .ef-mobile-toggle {
+  min-height: 44px;
+}
+
+/* ========================================
+   SIGNED-IN HEADER BEFORE THE SERVER HAS ANSWERED
+   ======================================== */
+
+/* utils/auth-hint.js marks <html> with .ef-hint-in, from <head> and before the first paint, when
+   this browser was signed in as a customer or supplier on the last page. Until navbar.js hears
+   from the server, the header then looks the way it is about to: no "Log in" flashing up for
+   someone who is signed in, and the nav links already where they will end up, instead of
+   jumping sideways when the signed-in buttons appear (the cause of mis-clicks on the nav).
+   navbar.js removes the class once the server has answered, whichever way it went.
+
+   These mirror the body.ef-signed-in / body.ef-account-menu-enabled rules that take over then. */
+html.ef-hint-in #ef-auth-link {
+  display: none !important;
+}
+
+@media (min-width: 1280px) {
+  /* Room for the bell, Account and Dashboard that replace "Log in". The width is that of this
+     device's own header when it was last settled (--ef-hint-actions-w, set by utils/auth-hint.js
+     from what navbar.js measured, since the fonts differ from device to device); 302.28px, which
+     is 44 + 130 + 104.28 + two 12px gaps in the reference rendering, is the first-visit default.
+     Pushed to the right edge so the buttons that are already drawn do not move when the others
+     arrive. */
+  html.ef-hint-in .ef-header-actions {
+    justify-content: flex-end;
+    min-width: var(--ef-hint-actions-w, 302.28px);
+  }
+}
+
+@media (max-width: 1279px) {
+  html.ef-hint-in .ef-nav-desktop {
+    display: none;
+  }
+
+  html.ef-hint-in .ef-mobile-toggle {
+    display: flex;
+  }
+}
+
+/* Desktop account navigation, shared by customers and suppliers. */
+.ef-account-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.ef-account-menu[hidden],
+.ef-account-panel[hidden],
+body.ef-account-menu-enabled #ef-auth-link {
+  display: none !important;
+}
+
+.ef-header-actions .ef-account-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 12px;
+  white-space: nowrap;
+}
+
+/* Keep the disclosure's click target fixed as hover/pressed styles change. */
+#ef-account-toggle {
+  transform: none;
+  transition-property: color, background-color, border-color, box-shadow;
+}
+
+.ef-account-menu svg {
+  display: block;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ef-account-menu .ef-account-chevron {
+  width: 14px;
+  height: 14px;
+}
+
+.ef-account-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: var(--ef-z-menu);
+  width: 208px;
+  padding: 6px;
+  border: 1px solid var(--ef-border);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: var(--ef-shadow-lg);
+}
+
+.ef-account-panel .ef-account-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ef-text-dark);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ef-account-panel .ef-account-item:hover,
+.ef-account-panel .ef-account-item[aria-current='page'] {
+  background: rgba(11, 128, 115, 0.08);
+  color: var(--ef-primary-dark);
+}
+
+.ef-account-menu :is(button, a):focus-visible {
+  outline: 2px solid var(--ef-primary);
+  outline-offset: 2px;
+}
+
+.ef-account-panel .ef-account-logout {
+  margin-top: 4px;
+  border-top: 1px solid var(--ef-border);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+@media (max-width: 1279px) {
+  .ef-account-menu {
+    display: none;
+  }
+}
+
+/* The wider Account control needs more room than the previous Log out link.
+   Keep all destinations in the hamburger until the full row fits. */
+@media (max-width: 1279px) {
+  body.ef-account-menu-enabled .ef-nav-desktop {
+    display: none;
+  }
+
+  body.ef-account-menu-enabled .ef-mobile-toggle {
+    display: flex;
+  }
+}
+
+/* Icon Button - Enhanced styling */
+.ef-icon-btn {
+  position: relative;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(11, 128, 115, 0.34);
+  background: #fff;
+  border-radius: var(--ef-radius);
+  color: var(--ef-primary);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(11, 128, 115, 0.1);
+  transition:
+    background-color 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease,
+    transform 0.16s ease;
+}
+
+.ef-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(11, 128, 115, 0.44);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.18);
+}
+
+.ef-icon-btn:active {
+  background: rgba(11, 128, 115, 0.14);
+  border-color: rgba(11, 128, 115, 0.5);
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.2);
+  transform: translateY(0) scale(0.98);
+}
+
+.ef-icon-btn[aria-current='page'],
+.ef-icon-btn[aria-pressed='true'],
+.ef-icon-btn[aria-expanded='true'],
+.ef-icon-btn.is-active {
+  background: rgba(11, 128, 115, 0.14);
+  border-color: rgba(11, 128, 115, 0.5);
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.2);
+}
+
+.ef-icon-btn:focus-visible {
+  outline: 2px solid var(--ef-primary);
+  outline-offset: 2px;
+}
+
+.ef-icon {
+  width: 24px;
+  height: 24px;
+}
+
+/* Keep bell icon weight visually aligned with neighboring text buttons */
+
+#ef-notification-btn {
+  overflow: visible;
+}
+
+#ef-notification-btn::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ef-primary) 0%, var(--ef-primary-light) 100%);
+  transform: translateX(-50%) scaleX(0);
+  opacity: 0;
+  transition:
+    transform 0.24s var(--ef-ease-bounce),
+    opacity 0.2s ease;
+}
+
+#ef-notification-btn[aria-expanded='true'],
+#ef-notification-btn.is-open {
+  background: rgba(11, 128, 115, 0.14);
+  border-color: rgba(11, 128, 115, 0.5);
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.2);
+}
+
+#ef-notification-btn[aria-expanded='true']::after,
+#ef-notification-btn.is-open::after {
+  transform: translateX(-50%) scaleX(1);
+  opacity: 1;
+}
+
+#ef-notification-btn .ef-icon {
+  transition: transform 0.24s var(--ef-ease-bounce);
+}
+
+#ef-notification-btn[aria-expanded='true'] .ef-icon,
+#ef-notification-btn.is-open .ef-icon {
+  transform: translateY(-1px) scale(1.06);
+}
+#ef-notification-btn .ef-icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.75;
+}
+
+/* Badge - Enhanced with pulse animation
+   Scoped to nav badge containers to avoid impacting generic page badges. */
+.ef-icon-btn .ef-badge,
+.ef-bottom-link .ef-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  color: white;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  box-sizing: border-box;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4);
+  animation: badge-pulse 2s ease-in-out infinite;
+  border: 2px solid white;
+}
+
+@keyframes badge-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.15);
+  }
+}
+
+/* Primary Button - Enhanced with better gradients */
+.ef-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 18px;
+  border-radius: var(--ef-radius);
+  font-size: clamp(0.8125rem, 0.16vw + 0.78rem, 0.875rem);
+  font-weight: 600;
+  text-decoration: none;
+  transition: var(--ef-transition);
+  cursor: pointer;
+  border: none;
+  white-space: nowrap;
+  position: relative;
+  overflow: hidden;
+}
+
+.ef-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0) 50%,
+    rgba(0, 0, 0, 0.1) 100%
+  );
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.ef-btn:hover::before {
+  opacity: 1;
+}
+
+.ef-btn-primary {
+  background: linear-gradient(135deg, var(--ef-primary) 0%, var(--ef-primary-light) 100%);
+  color: white;
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.3);
+}
+
+.ef-btn-primary:hover {
+  box-shadow: 0 6px 20px rgba(11, 128, 115, 0.4);
+  transform: translateY(-2px);
+}
+
+.ef-btn-primary:focus-visible {
+  outline: 2px solid var(--ef-primary);
+  outline-offset: 2px;
+}
+
+.ef-btn-secondary {
+  background: #fff;
+  color: var(--ef-primary);
+  box-shadow: 0 1px 2px rgba(11, 128, 115, 0.1);
+  border: 1px solid rgba(11, 128, 115, 0.32);
+}
+
+.ef-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(11, 128, 115, 0.44);
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.18);
+  transform: translateY(-2px);
+}
+
+.ef-btn-secondary:active,
+.ef-btn-secondary[aria-current='page'],
+.ef-btn-secondary[aria-pressed='true'] {
+  background: rgba(11, 128, 115, 0.14);
+  border-color: rgba(11, 128, 115, 0.5);
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.2);
+  transform: translateY(0) scale(0.98);
+}
+
+.ef-btn-secondary:focus-visible {
+  outline: 2px solid var(--ef-primary);
+  outline-offset: 2px;
+}
+
+/* Action-style top navbar buttons (e.g. Dashboard, Log out) */
+.ef-header #ef-dashboard-link,
+.ef-header .ef-btn-secondary {
+  background: #fff;
+  color: var(--ef-primary);
+  border: 1px solid rgba(11, 128, 115, 0.34);
+  box-shadow: 0 1px 2px rgba(11, 128, 115, 0.1);
+  transition:
+    background-color 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease,
+    transform 0.16s ease;
+}
+
+.ef-header #ef-dashboard-link:hover,
+.ef-header .ef-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(11, 128, 115, 0.44);
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.18);
+  transform: translateY(-1px);
+}
+
+.ef-header #ef-dashboard-link:active,
+.ef-header #ef-dashboard-link[aria-current='page'],
+.ef-header .ef-btn-secondary:active,
+.ef-header .ef-btn-secondary[aria-current='page'],
+.ef-header .ef-btn-secondary[aria-pressed='true'] {
+  background: rgba(11, 128, 115, 0.14);
+  border-color: rgba(11, 128, 115, 0.5);
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.2);
+  transform: translateY(0) scale(0.98);
+}
+
+/* Mobile Toggle - Enhanced */
+.ef-mobile-toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(11, 128, 115, 0.34);
+  background: #fff;
+  border-radius: var(--ef-radius);
+  cursor: pointer;
+  transition:
+    background-color 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease,
+    transform 0.16s ease;
+  padding: 0;
+}
+
+.ef-mobile-toggle:hover {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(11, 128, 115, 0.44);
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.18);
+  transform: translateY(-1px);
+}
+
+.ef-mobile-toggle:active {
+  background: rgba(11, 128, 115, 0.14);
+  border-color: rgba(11, 128, 115, 0.5);
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.2);
+  transform: translateY(0) scale(0.98);
+}
+
+.ef-mobile-toggle:focus-visible {
+  outline: 2px solid var(--ef-primary);
+  outline-offset: 2px;
+}
+
+.ef-toggle-line {
+  width: 18px;
+  height: 2px;
+  background: var(--ef-primary);
+  border-radius: 2px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ef-mobile-toggle[aria-expanded='true'] {
+  background: rgba(11, 128, 115, 0.14);
+  border-color: rgba(11, 128, 115, 0.5);
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-icon-btn,
+  .ef-header #ef-dashboard-link,
+  .ef-header .ef-btn-secondary,
+  .ef-mobile-toggle {
+    transition: none;
+    transform: none !important;
+  }
+}
+
+.ef-mobile-toggle[aria-expanded='true'] .ef-toggle-line:nth-child(1) {
+  transform: translateY(7.5px) rotate(45deg);
+}
+
+.ef-mobile-toggle[aria-expanded='true'] .ef-toggle-line:nth-child(2) {
+  opacity: 0;
+  transform: scaleX(0);
+}
+
+.ef-mobile-toggle[aria-expanded='true'] .ef-toggle-line:nth-child(3) {
+  transform: translateY(-7.5px) rotate(-45deg);
+}
+
+/* ========================================
+   MOBILE MENU - ENHANCED
+   ======================================== */
+
+.ef-mobile-menu {
+  position: fixed;
+  top: var(--ef-header-height);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  z-index: 1001;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-30px);
+  transition:
+    opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0.3s;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ef-mobile-menu.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+  /* Apply the interactive state immediately. WebKit can leave visibility
+     transitions pending as focus enters the menu and the background is inert. */
+  transition: none;
+}
+
+.ef-mobile-nav {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 20px 18px;
+  gap: 2px;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.ef-mobile-link {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 9px 14px;
+  border-radius: var(--ef-radius);
+  color: var(--ef-text-dark);
+  text-decoration: none;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  /* Inherited visibility must not become a transition on each link. */
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.ef-mobile-link::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: linear-gradient(90deg, var(--ef-primary) 0%, transparent 100%);
+  transition: width 0.3s ease;
+}
+
+.ef-mobile-link:hover::before,
+.ef-mobile-link:active::before {
+  width: 100%;
+}
+
+.ef-mobile-link:hover,
+.ef-mobile-link:active {
+  background: rgba(11, 128, 115, 0.08);
+  color: var(--ef-primary);
+}
+
+.ef-mobile-link:focus-visible {
+  outline: 2px solid var(--ef-primary);
+  outline-offset: 2px;
+}
+
+.ef-mobile-link[aria-current='page'] {
+  background: rgba(11, 128, 115, 0.12);
+  color: var(--ef-primary);
+  font-weight: 600;
+}
+
+.ef-mobile-link[aria-current='page']::after {
+  content: '✓';
+  margin-left: auto;
+  font-size: 1.25rem;
+}
+
+.ef-mobile-primary {
+  background: linear-gradient(135deg, var(--ef-primary) 0%, var(--ef-primary-light) 100%);
+  color: white;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.3);
+  margin-top: 8px;
+}
+
+.ef-mobile-primary::before {
+  display: none;
+}
+
+.ef-mobile-primary:hover,
+.ef-mobile-primary:active {
+  background: linear-gradient(135deg, var(--ef-primary-hover) 0%, var(--ef-primary) 100%);
+  color: white;
+  box-shadow: 0 6px 16px rgba(11, 128, 115, 0.4);
+  transform: translateY(-2px);
+}
+
+.ef-mobile-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--ef-border) 20%,
+    var(--ef-border) 80%,
+    transparent 100%
+  );
+  margin: 8px 0;
+}
+
+/* Mobile Menu Backdrop - Real element for click detection */
+.ef-menu-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: var(--ef-z-backdrop);
+  animation: ef-backdrop-fade 0.3s ease-out;
+  cursor: pointer;
+}
+
+/* Fallback: CSS pseudo-element backdrop (for non-JS scenarios) */
+body.ef-menu-open::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: var(--ef-z-backdrop);
+  animation: ef-backdrop-fade 0.3s ease-out;
+  pointer-events: none; /* Allow clicks to pass through to backdrop element */
+}
+
+@keyframes ef-backdrop-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+body.ef-menu-open {
+  overflow: hidden;
+}
+
+/* ========================================
+   BOTTOM NAVIGATION (Mobile Only) - ENHANCED
+   ======================================== */
+
+/* ── Safe-area bottom padding for notch devices (iPhone home indicator) */
+.ef-bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border-top: 1px solid rgba(255, 255, 255, 0.4);
+  padding: 10px 4px max(12px, env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.07);
+  gap: 4px;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .ef-bottom-nav {
+    background: rgba(255, 255, 255, 0.98);
+  }
+}
+
+#ef-bottom-menu .ef-bottom-label {
+  display: none;
+}
+
+.ef-bottom-link {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  color: var(--ef-text-gray);
+  text-decoration: none;
+  border-radius: var(--ef-radius);
+  transition: var(--ef-transition);
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  min-width: 44px;
+  -webkit-tap-highlight-color: transparent;
+  flex: 1 1 auto;
+  max-width: 80px;
+}
+
+.ef-bottom-link:hover,
+.ef-bottom-link:active {
+  color: var(--ef-primary);
+  background: rgba(11, 128, 115, 0.1);
+  transform: translateY(-3px);
+}
+
+.ef-bottom-link:focus-visible {
+  outline: 2px solid var(--ef-primary);
+  outline-offset: 2px;
+}
+
+.ef-bottom-link[aria-current='page'] {
+  color: var(--ef-primary);
+  font-weight: 600;
+}
+
+.ef-bottom-link[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 28px;
+  height: 4px;
+  background: linear-gradient(135deg, var(--ef-primary) 0%, var(--ef-primary-light) 100%);
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(11, 128, 115, 0.4);
+}
+
+.ef-bottom-icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+}
+
+.ef-bottom-label {
+  /* Not the shared --ef-text-gray (#6b7280). The bottom bar is translucent, so
+     on a tinted page like /marketplace the label sits on #cee6e3 rather than
+     white, where #6b7280 measures 3.70:1 at 11px. This is 5.78:1 on that tint
+     and 7.56:1 on white, so it passes wherever the bar happens to sit. Scoped
+     to the label rather than changed on the token, which is used far more
+     widely. */
+  color: #4b5563;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* Menu button specific styles - compact but usable */
+#ef-bottom-menu {
+  min-width: 48px;
+  max-width: 56px;
+  padding: 6px 8px;
+  flex-shrink: 1;
+}
+
+/* Logged-in state adjustments for bottom nav. html.ef-hint-in is the same state drawn before the
+   server has answered (see utils/auth-hint.js), so the bar does not resize and animate on every
+   page load for someone who is signed in. */
+.ef-bottom-nav.logged-in,
+html.ef-hint-in .ef-bottom-nav {
+  padding: 8px 4px 10px;
+  transition: padding 0.3s ease;
+}
+
+.ef-bottom-nav.logged-in .ef-bottom-link,
+html.ef-hint-in .ef-bottom-nav .ef-bottom-link {
+  min-width: 48px;
+  padding: 6px 8px;
+  gap: 3px;
+  transition: all 0.3s ease;
+}
+
+.ef-bottom-nav.logged-in #ef-bottom-menu,
+html.ef-hint-in .ef-bottom-nav #ef-bottom-menu {
+  min-width: 44px;
+  max-width: 52px;
+  padding: 6px 6px;
+}
+
+.ef-bottom-nav.logged-in .ef-bottom-icon,
+html.ef-hint-in .ef-bottom-nav .ef-bottom-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.ef-bottom-nav.logged-in .ef-bottom-label,
+html.ef-hint-in .ef-bottom-nav .ef-bottom-label {
+  font-size: 11px;
+}
+
+/* The Dashboard (and, where a page has it, Settings) tab that a signed-in person gets. */
+html.ef-hint-in #ef-bottom-dashboard,
+html.ef-hint-in #ef-bottom-settings {
+  display: flex !important;
+}
+
+/* ── Menu tab ───────────────────────────────────────────────────────────
+   The fourth item is a <button class="ef-cta ef-bottom-link"> on every page.
+   `.ef-cta` is the site's call-to-action style, so it arrived as a boxed,
+   shadowed button with no label beside three plain icon-and-label tabs. These
+   rules undo the button chrome and give it the label its neighbours have.
+
+   The label is generated here rather than added to the markup because the bar
+   is repeated in well over a hundred pages, several of them generated; one
+   rule keeps them all in step. It is ::before, not ::after, because
+   navigation-enhancements.css already uses .ef-bottom-link::after for the
+   active underline, and `order` drops it below the icon. The button keeps its
+   aria-label, so the accessible name is unchanged. */
+.ef-bottom-nav #ef-bottom-menu,
+.ef-bottom-nav #ef-bottom-menu.ef-cta {
+  flex: 1 1 auto;
+  width: auto !important;
+  min-width: 44px;
+  max-width: 80px;
+  min-height: 0;
+  margin: 0 !important;
+  padding: 6px 8px !important;
+  gap: 3px;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: var(--ef-radius) !important;
+  box-shadow: none !important;
+  color: var(--ef-text-gray) !important;
+  font-family: inherit;
+  font-weight: 500 !important;
+  line-height: 1.2;
+  transform: none;
+}
+
+.ef-bottom-nav #ef-bottom-menu:hover,
+.ef-bottom-nav #ef-bottom-menu:active,
+.ef-bottom-nav #ef-bottom-menu[aria-expanded='true'] {
+  background: rgba(11, 128, 115, 0.1) !important;
+  color: var(--ef-primary) !important;
+}
+
+.ef-bottom-nav #ef-bottom-menu::before {
+  content: 'Menu';
+  order: 2;
+  color: #4b5563; /* same as .ef-bottom-label — see the contrast note there */
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.ef-bottom-nav #ef-bottom-menu:hover::before,
+.ef-bottom-nav #ef-bottom-menu[aria-expanded='true']::before {
+  color: var(--ef-primary);
+}
+
+.ef-bottom-nav.logged-in #ef-bottom-menu,
+html.ef-hint-in .ef-bottom-nav #ef-bottom-menu {
+  min-width: 48px;
+  max-width: 80px;
+  gap: 3px;
+}
+
+/* Body padding for bottom nav */
+body {
+  padding-bottom: var(--ef-bottom-nav-height, 76px);
+}
+
+/* ========================================
+   RESPONSIVE DESIGN
+   ======================================== */
+
+/* Mobile - Z-index and visibility fixes */
+@media (max-width: 768px) {
+  /* Ensure Gold Standard header stays on top */
+  .ef-header {
+    z-index: var(--ef-z-header) !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+  }
+
+  /* Mobile menu below header but above everything else */
+  .ef-mobile-menu {
+    z-index: 1999 !important;
+    top: var(--ef-header-height) !important;
+  }
+
+  /* Ensure open state is properly visible */
+  .ef-mobile-menu.open {
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    transform: translateY(0) !important;
+  }
+
+  /* Backdrop for menu */
+  body.ef-menu-open::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: var(--ef-z-backdrop) !important;
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+
+  /* Prevent body scroll when menu is open */
+  body.ef-menu-open {
+    overflow: hidden !important;
+  }
+
+  /* Add body padding for fixed header on start page */
+  body:has(.ef-header) {
+    padding-top: var(--ef-header-height);
+  }
+
+  /* Fallback for browsers without :has() support */
+  .ef-header ~ main,
+  .ef-header + main {
+    margin-top: 0;
+  }
+}
+
+/* Tablet and Desktop */
+@media (min-width: 768px) {
+  .ef-nav-desktop {
+    display: flex;
+  }
+
+  .ef-mobile-toggle {
+    display: none;
+  }
+
+  .ef-icon-btn {
+    display: flex;
+  }
+
+  .ef-bottom-nav {
+    display: none;
+  }
+
+  body {
+    padding-bottom: 0;
+  }
+
+  .ef-header-content {
+    height: 72px;
+  }
+
+  .ef-header-actions {
+    gap: 12px;
+  }
+}
+
+/* Eight nav links plus the auth actions do not fit below 1024px. Measured
+   signed-out on the homepage, the actions ran 71px past the right edge of the
+   header at 768px, 67px at 900px and 50px at 1024px — the "Sign up" button was
+   partly off screen. The wordmark brand costs another ~90px over the old
+   square tile, so the band only got tighter. Keep the mobile menu until there
+   is genuinely room, exactly as the signed-in header below already does; it
+   lists every desktop destination, so nothing becomes unreachable. */
+@media (max-width: 1023px) {
+  .ef-nav-desktop {
+    display: none;
+  }
+
+  .ef-mobile-toggle {
+    display: flex;
+  }
+}
+
+/* The signed-out header fits the full desktop nav from 768px, but the
+   signed-in one adds a notifications button, "Log out" and "Dashboard" and
+   does not fit until ~1100px — below that the nav and the actions collided,
+   pushing the page into a horizontal scroll (measured 1081px of content in a
+   1024px viewport). Keep the mobile menu, which already lists every desktop
+   destination and more, until there is genuinely room. */
+@media (max-width: 1099px) {
+  body.ef-signed-in .ef-nav-desktop {
+    display: none;
+  }
+
+  body.ef-signed-in .ef-mobile-toggle {
+    display: flex;
+  }
+}
+
+/* Tablet tuning - keep controls readable without crowding nav links */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .ef-container {
+    padding: 0 18px;
+  }
+
+  .ef-nav-desktop {
+    gap: 4px;
+  }
+
+  .ef-nav-link {
+    padding: 8px 10px;
+    font-size: 0.75rem;
+  }
+
+  .ef-btn {
+    padding: 8px 14px;
+    font-size: 0.75rem;
+  }
+}
+
+/* Large Desktop */
+@media (min-width: 1024px) {
+  .ef-container {
+    padding: 0 32px;
+  }
+}
+
+/* Mobile - Small */
+@media (max-width: 480px) {
+  .ef-header-content {
+    gap: 10px;
+  }
+
+  .ef-header-actions {
+    gap: 8px;
+  }
+
+  .ef-brand-text {
+    font-size: 1rem;
+  }
+
+  #ef-auth-link {
+    padding: 9px 14px;
+    min-width: 72px;
+  }
+
+  .ef-bottom-link {
+    padding: 6px 2px;
+    min-width: 44px;
+    gap: 3px;
+  }
+
+  .ef-bottom-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .ef-bottom-label {
+    font-size: 11px;
+  }
+
+  /* Adjust menu button for smaller screens */
+  #ef-bottom-menu {
+    min-width: 44px;
+    max-width: 52px;
+    padding: 6px 6px;
+  }
+}
+
+/* Mobile - Extra Small (e.g., iPhone SE, older phones) */
+@media (max-width: 375px) {
+  .ef-container {
+    padding: 0 14px;
+  }
+
+  .ef-brand {
+    padding: 4px 6px;
+  }
+
+  #ef-auth-link {
+    padding: 8px 12px;
+    min-width: 68px;
+  }
+
+  .ef-mobile-toggle {
+    width: 42px;
+    height: 42px;
+  }
+
+  .ef-bottom-nav {
+    padding: 8px 2px 10px;
+    gap: 2px;
+  }
+
+  .ef-bottom-link {
+    padding: 6px 2px;
+    min-width: 44px; /* Maintain WCAG tap target */
+    max-width: 70px;
+    gap: 2px;
+    flex: 1 1 auto;
+  }
+
+  .ef-bottom-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .ef-bottom-label {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  #ef-bottom-menu {
+    min-width: 44px;
+    max-width: 60px;
+    padding: 6px 4px;
+    flex: 0 1 auto;
+  }
+}
+
+/* Mobile - Ultra Small (e.g., very old devices) */
+@media (max-width: 320px) {
+  .ef-container {
+    padding: 0 10px;
+  }
+
+  .ef-header-actions {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  #ef-auth-link {
+    min-width: auto;
+    padding: 7px 10px;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+  }
+
+  .ef-bottom-nav {
+    padding: 6px 1px 8px;
+    gap: 0;
+  }
+
+  .ef-bottom-link {
+    padding: 6px 1px;
+    min-width: 36px; /* Reduced from 44px for 320px screens */
+    max-width: 60px;
+    gap: 2px;
+    flex: 1 1 auto;
+  }
+
+  .ef-bottom-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .ef-bottom-label {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  #ef-bottom-menu {
+    min-width: 36px;
+    max-width: 56px;
+    padding: 6px 2px;
+    flex: 0 1 auto;
+  }
+
+  /* Ensure labels stay visible but compact */
+  .ef-bottom-nav.logged-in .ef-bottom-link,
+  html.ef-hint-in .ef-bottom-nav .ef-bottom-link {
+    padding: 6px 1px;
+    min-width: 36px;
+  }
+}
+
+/* Short landscape phones: preserve usable menu viewport */
+@media (max-height: 500px) and (max-width: 900px) {
+  .ef-mobile-nav {
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+
+  .ef-mobile-link {
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+}
+
+/* ========================================
+   TOUCH DEVICES – disable hover scale to prevent sticky states
+   ======================================== */
+
+@media (hover: none) and (pointer: coarse) {
+  .ef-icon-btn:hover {
+    transform: none;
+    box-shadow: none;
+    background: rgba(11, 128, 115, 0.08);
+  }
+
+  .ef-mobile-toggle:hover {
+    transform: none;
+    background: rgba(11, 128, 115, 0.08);
+  }
+
+  .ef-btn-primary:hover {
+    transform: none;
+  }
+
+  .ef-btn-secondary:hover {
+    transform: none;
+  }
+
+  .ef-bottom-link:hover,
+  .ef-bottom-link:active {
+    transform: none;
+  }
+}
+
+/* ========================================
+   ACCESSIBILITY
+   ======================================== */
+
+/* Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* High Contrast Mode */
+@media (prefers-contrast: high) {
+  .ef-header {
+    border-bottom-width: 2px;
+  }
+
+  .ef-nav-link,
+  .ef-mobile-link {
+    border: 1px solid transparent;
+  }
+
+  .ef-nav-link:hover,
+  .ef-mobile-link:hover {
+    border-color: currentColor;
+  }
+}
+
+/* Focus visible for keyboard navigation */
+.keyboard-nav *:focus {
+  outline: 2px solid var(--ef-primary);
+  outline-offset: 2px;
+}
+
+.keyboard-nav *:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ========================================
+   DARK MODE (Optional)
+   ======================================== */
+
+/* ========================================
+   MOBILE MENU VISIBILITY GUARANTEE
+   Added to ensure menu is visible above all overlays
+   ======================================== */
+
+/* This block is what actually makes the menu a full-height sheet, and it has
+   to cover every width where the hamburger can be opened — up to 1023px
+   signed-out, 1099px for other signed-in roles, and 1279px with an Account
+   control — not just phones.
+
+   `.ef-header` carries `backdrop-filter`, which makes it the containing block
+   for its `position: fixed` descendants. So the menu's `bottom: 0` resolves
+   against the *header*, not the viewport: without the explicit height below it
+   computed to 8px, and the menu opened as a sliver with its links spilling out
+   over a dimmed page. Phones never showed it because this rule caught them. */
+@media (max-width: 1279px) {
+  /* Force menu to be visible when open - highest specificity */
+  #ef-mobile-menu.open {
+    /* Distance from the top of the header to the top of the menu. Same reason
+       as above: it is measured inside the header, so it is the header's own
+       height rather than an offset from the top of the page. */
+    --ef-menu-offset: var(--ef-header-height, 64px);
+
+    display: block !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    z-index: var(--ef-z-menu) !important; /* Above overlay and header */
+    position: fixed !important;
+    top: var(--ef-menu-offset) !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    height: calc(100vh - var(--ef-menu-offset)) !important;
+    max-height: calc(100vh - var(--ef-menu-offset)) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    transform: none !important;
+    background: rgba(255, 255, 255, 0.98) !important;
+  }
+
+  /* Ensure backdrop is below menu */
+  body.ef-menu-open::before {
+    z-index: var(--ef-z-backdrop) !important;
+  }
+
+  /* `backdrop-filter` makes the header its own stacking context, so the menu
+     paints at the header's level no matter what z-index the menu itself
+     carries. From 768px the header sits at 1000, below the 1998 backdrop, so
+     the dimming covered the open menu completely. Scoped to the open state so
+     nothing about the header's normal layering changes. */
+  body.ef-menu-open .ef-header {
+    z-index: var(--ef-z-header);
+  }
+}
+
+/* From 768px the header content is 72px tall rather than 64px, so the menu has
+   to start 8px lower or it tucks under the header's bottom edge. Only the menu
+   offset moves; `--ef-header-height` itself is left alone because other pages
+   size their own top padding from it. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  #ef-mobile-menu.open {
+    --ef-menu-offset: 72px;
+  }
+}
+
+/* ========================================
+   PRINT STYLES
+   ======================================== */
+
+@media print {
+  .ef-header {
+    position: static;
+    box-shadow: none;
+    border: none;
+  }
+
+  .ef-mobile-toggle,
+  .ef-icon-btn,
+  .ef-bottom-nav,
+  .ef-mobile-menu {
+    display: none;
+  }
+}
+
+/* ========================================
+   NOTIFICATION SYSTEM STYLES
+   ======================================== */
+
+/* Notification bell loading state */
+.ef-notification-loading {
+  opacity: 0.6;
+  cursor: wait !important;
+  pointer-events: none;
+}
+
+.ef-notification-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(11, 128, 115, 0.1);
+  animation: notification-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes notification-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+/* Animation keyframes used by .ws-error-message below */
+
+@keyframes toast-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(100px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes toast-slide-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(100px);
+  }
+}
+
+/* WebSocket error message.
+   Real-time updates are a progressive enhancement — notifications still work
+   without the socket — so this is amber, not the red of a genuine failure.
+   (notifications.js used to set that colour inline, which also pinned the
+   notice to bottom:20px on every viewport and put it on top of the fixed
+   mobile bottom nav. Positioning belongs here, where it can vary per
+   breakpoint.) */
+.ws-error-message {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: rgba(180, 83, 9, 0.95);
+  color: white;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  z-index: 10000;
+  max-width: 300px;
+  cursor: pointer;
+  animation: toast-slide-in 0.3s ease-out;
+}
+
+/* Responsive adjustments for notifications */
+@media (max-width: 768px) {
+  #notification-toast-container {
+    right: 16px;
+    left: 16px;
+    top: 80px;
+  }
+
+  .notification-toast {
+    max-width: 100%;
+  }
+
+  .ws-error-message {
+    right: 16px;
+    left: 16px;
+    max-width: none;
+    /* Clear the fixed bottom nav, the home indicator below it, and the
+       rounded-square .back-to-top button (bottom: 5rem/4.5rem, up to 44px tall)
+       that also floats in this corner — 84px alone cleared the nav but the
+       taller toast still landed on top of the button. */
+    bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ========================================
+   NAVBAR TEXT CONSISTENCY
+   Ensures all navbar elements use the same font size
+   regardless of page-specific stylesheet overrides
+   ======================================== */
+
+/* Define shared navbar font size variables */
+:root {
+  --ef-nav-font-size: 0.875rem; /* 14px — matches the auth page appearance */
+  --ef-nav-font-size-tablet: 0.8rem; /* Tablet (768px–1023px) */
+  --ef-nav-font-size-mobile: 0.78rem; /* Ultra-small (≤320px) */
+}
+
+/* All nav links in the header should use the same size */
+.ef-header .ef-nav-link {
+  font-size: var(--ef-nav-font-size) !important;
+}
+
+/* Auth button (Log in / Log out) should match nav link size */
+.ef-header .ef-btn {
+  font-size: var(--ef-nav-font-size) !important;
+}
+
+/* Dashboard link should match exactly */
+.ef-header #ef-dashboard-link {
+  font-size: var(--ef-nav-font-size) !important;
+  /* This !important overrode the accessible aria-current colour set above,
+     leaving the link at 3.99:1 whenever /admin was the current page. */
+  color: var(--ef-primary-dark, #096b60) !important;
+  font-weight: 500 !important;
+  padding: 8px 14px !important;
+}
+
+@media (max-width: 1023px) and (min-width: 768px) {
+  .ef-header .ef-nav-link,
+  .ef-header .ef-btn {
+    font-size: var(--ef-nav-font-size-tablet) !important;
+  }
+}
+
+@media (max-width: 320px) {
+  .ef-header .ef-nav-link,
+  .ef-header .ef-btn {
+    font-size: var(--ef-nav-font-size-mobile) !important;
+  }
+}
+
+/* ── Additional focus-visible rings (public navbar) ────────────────────── */
+.ef-auth-btn:focus-visible,
+.ef-cta:focus-visible,
+.ef-notification-btn:focus-visible,
+.ef-mobile-toggle:focus-visible,
+.ef-bottom-link:focus-visible {
+  outline: 2px solid #0B8073;
+  outline-offset: 2px;
+}
+
+/* Mobile menu: aria-modal semantics */
+#ef-mobile-menu[aria-hidden="false"] {
+  /* burger-menu.js sets aria-hidden="false" when open */
+}
+
+/* Notification badge — ensure not tab-focusable (decorative) */
+.ef-notification-badge {
+  pointer-events: none;
+}
+

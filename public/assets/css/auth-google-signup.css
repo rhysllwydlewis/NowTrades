@@ -1,0 +1,76 @@
+/* Google / Facebook signup button polish — loaded by auth-google-init.js only on /auth.
+ *
+ * The account-type picker is styled entirely in auth.css. This file used to
+ * restyle it too: a 2-column grid whose selected state was a sliding ::before
+ * panel, plus `border: 0 !important; background: transparent !important` on
+ * each option. Two stylesheets owning one control meant the picker's own
+ * selected state could not be seen, and the slider sat under the left-hand
+ * option whether or not anything had been chosen.
+ */
+body.auth-page .auth-google-button.auth-google-button--disabled {
+  position: relative;
+  pointer-events: none;
+  opacity: 0.46;
+  filter: grayscale(0.18);
+}
+
+body.auth-page .auth-google-note {
+  border-radius: 0.85rem;
+  transition:
+    background 0.25s ease,
+    border-color 0.25s ease,
+    color 0.25s ease,
+    transform 0.25s ease;
+}
+
+body.auth-page .auth-google-note.is-ready {
+  background: rgba(209, 250, 229, 0.64);
+  border-color: rgba(16, 185, 129, 0.28);
+  color: #047857;
+}
+
+body.auth-page .auth-google-note.is-warning {
+  background: rgba(254, 243, 199, 0.74);
+  border-color: rgba(245, 158, 11, 0.28);
+  color: #92400e;
+}
+
+/* Keep late-loaded Google signup polish from undoing the auth.css fit fixes. */
+body.auth-page .auth-google-button {
+  inline-size: min(100%, var(--google-button-width, 320px));
+  margin-inline: auto;
+  max-inline-size: 100%;
+  min-inline-size: min(100%, 220px);
+  overflow: visible;
+}
+
+/* Google GIS intentionally renders its iframe wider than the requested visible
+   button and offsets it with negative horizontal margins. auth.css previously
+   capped that iframe at 100%, which removed the bleed area and cut off the
+   personalized pill's right-hand edge. Never constrain Google's iframe here. */
+body.auth-page .auth-google-button iframe {
+  max-width: none;
+  max-inline-size: none;
+}
+
+/* Fallback alignment. auth-facebook-init.js synchronizes the Facebook control
+   to the measured visible Google footprint at runtime. Keep this non-important
+   so the runtime inline width can win when GIS changes its rendered geometry. */
+body.auth-page .auth-facebook-button {
+  width: min(100%, var(--google-button-width, 320px));
+  margin-inline: auto;
+  max-width: 100%;
+}
+
+/* Keep only the EventFlow-owned container width locked. Google owns the child
+   div/iframe and its internal pixel geometry; forcing those children to 100%
+   clips the personalized pill's right-hand border. */
+body.auth-page .auth-google-button {
+  width: min(100%, var(--google-button-width, 320px)) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.auth-page .auth-google-note {
+    transition: none;
+  }
+}

@@ -1,0 +1,179 @@
+/**
+ * EventFlow public website brand assets.
+ *
+ * Keep the visible website identity separate from favicon/PWA/schema/BIMI assets.
+ * The mark and wordmark are independent files so each surface can use the
+ * appropriate version without compositing a new logo image.
+ */
+
+:root {
+  --eventflow-brand-mark: url('/assets/brand/eventflow-mark.svg');
+  --eventflow-brand-wordmark: url('/assets/brand/eventflow-wordmark.svg?v=2');
+}
+
+/* --------------------------------------------------------------------------
+   Primary public navbar
+   -------------------------------------------------------------------------- */
+
+.ef-brand {
+  gap: 10px;
+}
+
+/* The header lockup is the wordmark on its own. The EF tile sat immediately
+   beside a wordmark that already reads "EventFlow", so it said the same thing
+   twice and added a white plate to a white navbar. The mark asset is still
+   used where a square lockup is genuinely needed (favicon, auth panel). */
+.ef-brand .ef-logo {
+  display: none !important;
+}
+
+.ef-logo::before,
+.ef-logo::after,
+.ef-logo-inner::before,
+.ef-logo-inner::after {
+  content: none !important;
+  display: none !important;
+}
+
+.ef-logo-inner,
+.ef-brand:hover .ef-logo-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background: transparent var(--eventflow-brand-mark) center / contain no-repeat !important;
+  box-shadow: none !important;
+  filter: none !important;
+  transform: none !important;
+  animation: none !important;
+  overflow: visible;
+}
+
+/* `!important` because several page stylesheets hide the brand text on small
+   screens — navbar.css below 768px, customer-dashboard-polish.css below 768px,
+   home-v3-mobile.css. Every one of them was written when the EF tile carried
+   the lockup on mobile and the text was a redundant second copy of it. The
+   tile is gone, so those rules now leave `.ef-brand` an empty link with no
+   brand in it at all. Losing the cascade race is also possible on pages that
+   link this file themselves (admin-locations.html) rather than letting
+   navbar.js append it last, so pin the value rather than relying on order. */
+.ef-brand-text {
+  display: block !important;
+  flex: 0 0 188px;
+  width: 188px;
+  height: 40px;
+  max-width: 188px !important;
+  margin: 0 !important;
+  background: transparent var(--eventflow-brand-wordmark) center / contain no-repeat !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  letter-spacing: 0 !important;
+  opacity: 1 !important;
+  animation: none !important;
+}
+
+/* The wordmark is the only brand element now, so it stays visible all the way
+   down — it just gets smaller. It was previously hidden below 900px because
+   the mark carried the lockup there.
+
+   Below 1024px navbar.css hands the navigation over to the hamburger, so the
+   header is just brand + actions + toggle and there is room to spare. The step
+   runs on to 1099px because 1024–1099 is the tightest width that does show the
+   full nav: with the wordmark at its full size the actions ran past the edge of
+   the header. It is also where the signed-in header stops hiding its own nav.
+
+   The wordmark artwork is Event-Flow.co.uk (about 8.24:1), so every width below
+   is its height times that ratio; `contain` then draws it at the box height
+   minus the SVG's own margin. */
+@media (max-width: 1099px) {
+  .ef-brand-text {
+    flex: 0 0 176px;
+    width: 176px;
+    height: 32px;
+    max-width: 176px !important;
+  }
+}
+
+/* The tightest band that still shows the full nav, so it gets the smallest
+   desktop wordmark. */
+@media (min-width: 1024px) and (max-width: 1099px) {
+  .ef-brand-text {
+    flex: 0 0 150px;
+    width: 150px;
+    height: 28px;
+    max-width: 150px !important;
+  }
+}
+
+@media (max-width: 400px) {
+  .ef-brand-text {
+    flex: 0 0 148px;
+    width: 148px;
+    height: 28px;
+    max-width: 148px !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Public footer
+   The footer is dark. The wordmark is a single flat colour, so it is rendered
+   white with a filter and sits directly on the footer — a white plate behind a
+   logo reads as an unstyled image pasted onto the design, and it was the only
+   opaque rectangle anywhere in the footer.
+   -------------------------------------------------------------------------- */
+
+.ef-footer-premium .ef-brand-logo {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  background: transparent;
+  text-decoration: none;
+}
+
+.ef-footer-premium .ef-brand-logo-name {
+  display: block;
+  width: 230px;
+  height: 42px;
+  background: transparent var(--eventflow-brand-wordmark) center / contain no-repeat;
+  /* The artwork is one flat teal; flattening to black then inverting gives a
+     clean white without shipping a second asset that could drift from it. */
+  filter: brightness(0) invert(1);
+  color: transparent !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+}
+
+/* A smaller set of pages still render the older `.footer .ef-footer-content`
+   shell instead of the JS-enhanced premium footer. The contentinfo role is not
+   present on every legacy page, so target the actual footer structure rather
+   than making the visual identity depend on optional ARIA markup. */
+/* This shell renders on a white footer, so the wordmark keeps its own teal and
+   is NOT inverted like the dark premium footer above. The white plate goes
+   either way: on white it was invisible, and it would be wrong anywhere else. */
+.footer .ef-footer-content > div:first-child > strong {
+  display: inline-block;
+  width: 220px;
+  height: 38px;
+  padding: 0;
+  background: transparent var(--eventflow-brand-wordmark) center / contain no-repeat;
+  color: transparent !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  vertical-align: middle;
+}
+
+@media (max-width: 767px) {
+  .footer .ef-footer-content > div:first-child > strong {
+    width: 190px;
+    height: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-logo-inner,
+  .ef-brand-text {
+    animation: none !important;
+    transition: none !important;
+  }
+}

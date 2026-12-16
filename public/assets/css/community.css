@@ -1,0 +1,2200 @@
+/* ==========================================================================
+   EventFlow Community
+   Uses the shared EventFlow tokens, typography and button system. Nothing here
+   redefines a global; every rule is scoped to .efc-*.
+   ========================================================================== */
+
+.efc {
+  --efc-radius: 14px;
+  --efc-border: 1px solid rgba(15, 23, 42, 0.09);
+  --efc-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05);
+  --efc-muted: #5b6478;
+  /* Use EventFlow's own brand tokens so the community never looks bolted on. */
+  --efc-accent: var(--ef-primary, #0b8073);
+  --efc-accent-soft: rgba(11, 128, 115, 0.09);
+  /* The brand teal clears 4.5:1 on white but not on --efc-accent-soft, which is
+     what selected tabs and pills sit on. Text on a tinted surface uses this
+     darker step so those states meet WCAG AA rather than landing at ~4.1:1. */
+  --efc-accent-strong: var(--ef-primary-dark, #096b60);
+  --efc-surface: var(--ef-surface, #ffffff);
+  --efc-page: var(--ef-bg-muted, #f8fafb);
+  /* Community's own pale brand tint, deliberately NOT --ef-primary-light.
+     That global is declared four different ways across the site's stylesheets
+     — a pale #F2FBF9 in tokens.css, a saturated #13B6A2 in navbar.css and in
+     home-v2-navbar-parity.css, #0C9688 in design-tokens.css — and navbar.css
+     loads after tokens.css on every community page, so the pale value never
+     won here. The list and category hero was written for the pale tint (its
+     own literal fallback said so) but painted a saturated teal slab instead,
+     which dropped its body copy to 2.84:1 — under the 4.5:1 AA minimum.
+     Scoping the tint locally means this cannot be changed out from under the
+     component by a stylesheet that knows nothing about it. */
+  --efc-tint: #f2fbf9;
+  --efc-gap: 1.25rem;
+  /* Liquid-glass surface tokens: translucent panes over the page's brand-tinted
+     background rather than flat white cards. Kept as tokens, not a class
+     applied via HTML, so every surface below opts in through its own rule and
+     a browser without backdrop-filter support still gets a legible, near-solid
+     card — see the @supports block beside each surface that uses these. */
+  --efc-glass-bg: rgba(255, 255, 255, 0.66);
+  --efc-glass-bg-strong: rgba(255, 255, 255, 0.8);
+  --efc-glass-border: 1px solid rgba(255, 255, 255, 0.85);
+  --efc-glass-blur: blur(20px) saturate(160%);
+  --efc-glass-blur-sm: blur(12px) saturate(150%);
+  /* The inset highlight is what reads as "glass" rather than "translucent
+     plastic": a thin light line along the top edge, as if catching light. */
+  --efc-glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 1px 2px rgba(15, 23, 42, 0.05),
+    0 20px 44px rgba(15, 23, 42, 0.09);
+  --efc-glass-shadow-sm:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(15, 23, 42, 0.05),
+    0 10px 24px rgba(15, 23, 42, 0.07);
+  background: var(--efc-page);
+  color: #1a1f2e;
+}
+
+/* Fallback for browsers without backdrop-filter: an opaque-enough surface
+   still separates from the page without relying on blur to hide what's under
+   it. Applied per-surface below rather than globally, since some elements
+   (badges, inputs) intentionally stay solid regardless of glass support. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .efc {
+    --efc-glass-bg: var(--efc-surface);
+    --efc-glass-bg-strong: var(--efc-surface);
+  }
+}
+
+/* ── Skip link ─────────────────────────────────────────────────────────── */
+
+.efc-skip {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 200;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border-radius: 0 0 var(--efc-radius) 0;
+}
+.efc-skip:focus {
+  left: 0;
+}
+
+/* ── Layout ────────────────────────────────────────────────────────────── */
+
+.efc-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 1rem 4rem;
+}
+
+.efc-grid {
+  display: grid;
+  gap: var(--efc-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1024px) {
+  .efc-grid--sidebar {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+  }
+
+  /* Sticky to the BOTTOM edge, and deliberately not its own scroll container.
+     Pinning the top of a column that is taller than the viewport makes its
+     lower half unreachable: it stops moving while the page keeps going, so the
+     last cards can only be found by discovering a second, nested scrollbar.
+     Here that hid 1068px of 1936px — more than half the sidebar, including the
+     guidelines card that is supposed to be read before posting.
+     Sticking the bottom edge instead lets the whole column scroll past
+     normally and only then pins it, so every card is reachable with the page
+     scroll alone and nothing is ever sliced mid-item. */
+  .efc-grid--sidebar > .efc-side {
+    position: sticky;
+    top: auto;
+    bottom: 1rem;
+  }
+}
+
+.efc-section {
+  margin-top: 2rem;
+}
+
+.efc-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.efc-section__head h2 {
+  font-size: 1.125rem;
+  margin: 0;
+}
+
+.efc-section__link {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* ── Homepage stage ────────────────────────────────────────────────────────
+   The community homepage leads with a centred hero card flanked by two rails
+   of discussion previews, over a soft brand-tinted background. The rails only
+   flank on a wide screen; below 1200px they reflow into ordinary in-flow
+   cards under the hero, because hiding them would remove real discussion
+   links from small screens.
+   ------------------------------------------------------------------------ */
+
+.efc-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 3rem 0 2rem;
+  background:
+    radial-gradient(120% 90% at 50% 0%, #f0faf8 0%, rgba(240, 250, 248, 0) 60%),
+    linear-gradient(180deg, #f7fcfb 0%, var(--efc-page) 100%);
+  border-bottom: var(--efc-border);
+}
+
+/* The sibling list pages (`/community/discussions`, `/community/search`) carry
+   just the hero card, with no rails, category strip or join bar to taper into.
+   The home page's 2rem bottom padding was sized to lead into those; on its own
+   the card reads as cramped against the border below it. */
+.efc-stage--compact {
+  padding: 3rem 0;
+}
+
+/* ── Stage decoration ──────────────────────────────────────────────────── */
+
+.efc-stage__decor {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.efc-blob {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(19, 182, 162, 0.16), rgba(19, 182, 162, 0));
+}
+
+.efc-blob--a {
+  width: 620px;
+  height: 620px;
+  top: -260px;
+  left: -180px;
+}
+
+.efc-blob--b {
+  width: 520px;
+  height: 520px;
+  top: -160px;
+  right: -160px;
+}
+
+.efc-blob--c {
+  width: 380px;
+  height: 380px;
+  bottom: -220px;
+  left: 42%;
+}
+
+.efc-threads {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  /* Pinned to the viewBox height rather than stretched over the whole stage:
+     `inset: 0` scaled the arcs vertically by however tall the stage happened
+     to be, which dropped them below the hero and left two stray dashes
+     floating above the category strip. */
+  height: 620px;
+  stroke: rgba(11, 128, 115, 0.28);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 7;
+  fill: none;
+}
+
+/* The threads are drawn to a fixed 1440-wide composition. Below that they no
+   longer line up with anything, and a stray dashed arc reads as a rendering
+   fault rather than decoration. */
+@media (max-width: 1199px) {
+  .efc-threads {
+    display: none;
+  }
+}
+
+/* ── Stage layout ──────────────────────────────────────────────────────── */
+
+.efc-stage__inner {
+  position: relative;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 1rem;
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1200px) {
+  .efc-stage__inner {
+    grid-template-columns: minmax(0, 22rem) minmax(0, 41rem) minmax(0, 22rem);
+    align-items: center;
+    gap: 2rem;
+    /* The staggered middle card in each rail hangs 1.5rem outside its column.
+       This padding is what it hangs into: at 1rem the card was clipped by the
+       stage's overflow at every width from 1200px up. */
+    padding-inline: 2rem;
+  }
+  .efc-stage__card {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .efc-rail--left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .efc-rail--right {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+/* ── Hero card ─────────────────────────────────────────────────────────── */
+
+.efc-stage__card {
+  text-align: center;
+  padding: 2.5rem 1.5rem;
+  border-radius: 24px;
+  background: var(--efc-glass-bg-strong);
+  border: var(--efc-glass-border);
+  box-shadow: var(--efc-glass-shadow);
+}
+
+/* backdrop-filter is progressive: without it the card is still legible on the
+   glass-bg-strong fill (near-opaque white without support), so it is applied
+   only where supported rather than being propped up with a fallback. */
+@supports (backdrop-filter: blur(8px)) or (-webkit-backdrop-filter: blur(8px)) {
+  .efc-stage__card {
+    -webkit-backdrop-filter: var(--efc-glass-blur);
+    backdrop-filter: var(--efc-glass-blur);
+  }
+}
+
+@media (min-width: 640px) {
+  .efc-stage__card {
+    padding: 3rem 2.5rem;
+  }
+}
+
+.efc-stage__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 1.25rem;
+  border-radius: 50%;
+  background: var(--efc-accent);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(11, 128, 115, 0.28);
+}
+
+.efc-stage__badge svg {
+  width: 30px;
+  height: 30px;
+}
+
+.efc-stage__card h1 {
+  margin: 0 0 0.75rem;
+  /* Capped at 2.5rem: at 2.75rem "EventFlow Community" no longer fits the
+     centre column once the rails flank it, and wrapping the two words onto
+     separate lines pushed the search field below the fold. */
+  font-size: clamp(1.75rem, 3.2vw + 0.75rem, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: #0b1220;
+  text-wrap: balance;
+}
+
+.efc-stage__card > p {
+  margin: 0 auto;
+  max-width: 34rem;
+  font-size: 1.125rem;
+  line-height: 1.55;
+  color: var(--efc-muted);
+}
+
+/* ── Hero search ───────────────────────────────────────────────────────── */
+
+.efc-stage__search {
+  display: flex;
+  max-width: 34rem;
+  margin: 1.75rem auto 0;
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+}
+
+.efc-stage__search input[type='search'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 1rem;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+  color: #1a1f2e;
+}
+
+.efc-stage__search input[type='search']::placeholder {
+  /* 5.11:1 on white — placeholder text is still text and must meet AA. */
+  color: #666e80;
+  opacity: 1;
+}
+
+.efc-stage__search button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  border: 0;
+  background: var(--efc-accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.efc-stage__search button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.efc-stage__search button:hover {
+  background: var(--efc-accent-strong);
+}
+
+/* The input has no border of its own, so the usual outline would be clipped by
+   the wrapper's overflow. Ringing the whole control instead keeps the focus
+   state visible and matches where a click lands. */
+.efc-stage__search:focus-within {
+  outline: 3px solid var(--efc-accent);
+  outline-offset: 2px;
+}
+
+.efc-stage__search input[type='search']:focus-visible,
+.efc-stage__search button:focus-visible {
+  outline: none;
+}
+
+/* ── Hero calls to action ──────────────────────────────────────────────── */
+
+.efc-stage__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.efc-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 1.75rem;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+
+.efc-cta--solid {
+  /* White on --efc-accent measures 4.83:1. */
+  background: var(--efc-accent);
+  border-color: var(--efc-accent);
+  color: #fff;
+}
+
+.efc-cta--solid:hover {
+  background: var(--efc-accent-strong);
+  border-color: var(--efc-accent-strong);
+  color: #fff;
+}
+
+.efc-cta--ghost {
+  /* Solid white, not the translucent glass token: this button sits on the
+     already-translucent hero card, and stacking two glass layers here
+     softened the border past the point of reading as a button. */
+  background: #fff;
+  border-color: rgba(11, 128, 115, 0.35);
+  /* --efc-accent-strong rather than --efc-accent: 6.40:1 against white. */
+  color: var(--efc-accent-strong);
+}
+
+.efc-cta--ghost:hover {
+  border-color: var(--efc-accent);
+  background: var(--efc-accent-soft);
+}
+
+.efc-cta:focus-visible {
+  outline: 3px solid var(--efc-accent);
+  outline-offset: 2px;
+}
+
+/* ── Preview rails ─────────────────────────────────────────────────────── */
+
+.efc-rail:empty,
+.efc-rail__list:empty {
+  display: none;
+}
+
+.efc-rail__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.875rem;
+}
+
+/* Below the flanking breakpoint the two rails sit under the hero. Each rail
+   keeps its own single column and the two sit side by side, rather than each
+   rail becoming a two-across grid of its own: a rail holds three cards, and
+   three cards in a two-column grid leave an empty cell punched through the
+   middle of the layout. Side-by-side columns stay full whatever the count. */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .efc-stage__inner {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+  .efc-stage__card {
+    grid-column: 1 / -1;
+  }
+}
+
+.efc-preview {
+  background: var(--efc-glass-bg);
+  border: var(--efc-glass-border);
+  border-radius: 16px;
+  box-shadow: var(--efc-glass-shadow-sm);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .efc-preview {
+    -webkit-backdrop-filter: var(--efc-glass-blur-sm);
+    backdrop-filter: var(--efc-glass-blur-sm);
+  }
+}
+
+/* The staggered inset is what makes the rails read as floating around the hero
+   rather than as two plain columns. It only applies where they actually flank. */
+@media (min-width: 1200px) {
+  .efc-rail--left .efc-preview:nth-child(2) {
+    margin-left: -1.5rem;
+  }
+  .efc-rail--right .efc-preview:nth-child(2) {
+    margin-right: -1.5rem;
+  }
+}
+
+.efc-preview__link {
+  position: relative;
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.875rem;
+  border-radius: inherit;
+  text-decoration: none;
+  color: inherit;
+}
+
+.efc-preview__link:focus-visible {
+  outline: 3px solid var(--efc-accent);
+  outline-offset: 2px;
+}
+
+.efc-preview:hover {
+  border-color: rgba(11, 128, 115, 0.3);
+}
+
+.efc-preview__thumb {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--efc-accent-soft);
+}
+
+.efc-preview__thumb--icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--efc-accent-strong);
+}
+
+.efc-preview__thumb--icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.efc-preview__body {
+  display: block;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.efc-preview__title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #0b1220;
+  /* Two lines, then ellipsis: a long title otherwise pushes the card taller
+     than its neighbours and breaks the rail's rhythm. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.efc-preview__meta {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--efc-muted);
+}
+
+.efc-preview__stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--efc-muted);
+}
+
+.efc-preview__replies {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.efc-preview__replies svg {
+  width: 13px;
+  height: 13px;
+}
+
+.efc-preview__dot {
+  position: absolute;
+  top: 0.875rem;
+  right: 0.875rem;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  /* 3.37:1 against the white card — meets AA for a non-text indicator, and it
+     is never the only cue: the timestamp says the same thing in words. */
+  background: #12a150;
+}
+
+/* ── Category strip ────────────────────────────────────────────────────── */
+
+.efc-catstrip {
+  position: relative;
+  max-width: 1440px;
+  margin: 2.5rem auto 0;
+  padding: 0 1rem;
+}
+
+/* A site can have far more categories than fit on one row, and a strip that
+   simply ends at the edge reads as the whole list rather than a scrollable one.
+   Each edge carries a scrim that fades the sliced tile out into the strip's own
+   surface, with a real scroll button sitting on top of it.
+
+   Two earlier attempts were worse and are worth recording: a white-on-white
+   scrim over tiles that are already near-white was invisible, and a decorative
+   chevron badge on a see-through scrim landed directly on top of the next
+   tile's live text, which reads as a rendering fault. The scrim therefore
+   fades to near-opaque — its job is to hide the cut edge cleanly — and the
+   button, not the gradient, is what signals that the strip scrolls. */
+.efc-catstrip__edge {
+  position: absolute;
+  top: 0.75rem;
+  bottom: 0.75rem;
+  width: 5rem;
+  display: flex;
+  align-items: center;
+  /* The scrim must never swallow a click meant for a tile; only the button
+     inside it is interactive. */
+  pointer-events: none;
+  z-index: 1;
+}
+
+.efc-catstrip__edge[hidden] {
+  display: none;
+}
+
+.efc-catstrip__edge--start {
+  left: 1rem;
+  justify-content: flex-start;
+  border-radius: 20px 0 0 20px;
+  background: linear-gradient(270deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.97) 62%);
+}
+
+.efc-catstrip__edge--end {
+  right: 1rem;
+  justify-content: flex-end;
+  border-radius: 0 20px 20px 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.97) 62%);
+}
+
+.efc-catstrip__nav {
+  pointer-events: auto;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: var(--efc-accent);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(11, 128, 115, 0.35);
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.efc-catstrip__nav svg {
+  width: 17px;
+  height: 17px;
+}
+
+.efc-catstrip__nav:hover {
+  background: var(--efc-accent-strong);
+  transform: scale(1.06);
+}
+
+.efc-catstrip__nav:focus-visible {
+  outline: 3px solid var(--efc-accent-strong);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .efc-catstrip__nav {
+    transition: none;
+  }
+  .efc-catstrip__nav:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .efc-catstrip__edge {
+    background: none;
+  }
+  .efc-catstrip__nav {
+    border: 2px solid #1a1f2e;
+  }
+}
+
+@media (forced-colors: active) {
+  .efc-catstrip__edge {
+    background: none;
+  }
+  .efc-catstrip__nav {
+    border: 1px solid ButtonText;
+  }
+}
+
+.efc-catstrip__scroller {
+  list-style: none;
+  margin: 0;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--efc-glass-bg-strong);
+  border: var(--efc-glass-border);
+  border-radius: 20px;
+  box-shadow: var(--efc-glass-shadow-sm);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  /* Match the scroller's own padding, so a tile's snap position lines up with
+     where the tile is actually drawn. Without this the first tile snaps to
+     scrollLeft: 12px at rest rather than 0, which is enough to make the strip
+     report itself as already scrolled and show a "scroll left" button on a
+     strip nobody has touched yet. */
+  scroll-padding-inline: 0.75rem;
+  /* The round nav buttons plus the edge scrims are already the strip's scroll
+     affordance; a second, native scrollbar under them just doubles up on the
+     same message. Hide it rather than reserve space for it. */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.efc-catstrip__scroller::-webkit-scrollbar {
+  display: none;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .efc-catstrip__scroller {
+    -webkit-backdrop-filter: var(--efc-glass-blur);
+    backdrop-filter: var(--efc-glass-blur);
+  }
+}
+
+.efc-catstrip__item {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+
+.efc-cattile {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 14px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.efc-cattile:hover {
+  background: var(--efc-accent-soft);
+}
+
+.efc-cattile:focus-visible {
+  outline: 3px solid var(--efc-accent);
+  outline-offset: -2px;
+}
+
+.efc-caticon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--efc-accent-soft);
+  color: var(--efc-accent-strong);
+}
+
+.efc-caticon__glyph {
+  width: 20px;
+  height: 20px;
+}
+
+.efc-caticon__emoji {
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.efc-cattile__text {
+  display: block;
+  min-width: 0;
+}
+
+.efc-cattile__name {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0b1220;
+  white-space: nowrap;
+}
+
+.efc-cattile__count {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  color: var(--efc-muted);
+  white-space: nowrap;
+}
+
+.efc-cattile__chevron {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  color: #8892a4;
+}
+
+/* ── Join bar ──────────────────────────────────────────────────────────── */
+
+.efc-joinbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
+  max-width: 1440px;
+  margin: 1.75rem auto 0;
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  color: var(--efc-muted);
+  text-align: center;
+}
+
+.efc-joinbar > svg {
+  width: 20px;
+  height: 20px;
+  color: var(--efc-accent-strong);
+}
+
+.efc-joinbar__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+  color: var(--efc-accent-strong);
+}
+
+.efc-joinbar__link::after {
+  content: '›';
+  font-size: 1rem;
+  line-height: 1;
+}
+
+/* ── Motion and forced colours ─────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .efc-stage__decor {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .efc-stage__decor {
+    display: none;
+  }
+  .efc-stage__card,
+  .efc-preview,
+  .efc-catstrip__scroller,
+  .efc-discussion,
+  .efc-post,
+  .efc-side__card,
+  .efc-action,
+  .efc-reaction,
+  .efc-tab {
+    border: 1px solid CanvasText;
+  }
+  .efc-preview__dot {
+    background: Highlight;
+  }
+}
+
+/* ── Heading ───────────────────────────────────────────────────────────── */
+
+.efc-shell h1 {
+  /* Deliberately restrained: large enough to anchor the page, small enough that
+     a long discussion title does not dominate the screen on mobile. */
+  font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+  margin: 0 0 0.5rem;
+  line-height: 1.25;
+}
+
+/* ── Category page header ─────────────────────────────────────────────────
+   `/community/category/:slug` had no card treatment at all above its
+   discussion list, unlike every other landing page in the section (home,
+   discussions, search), which all lead with a glass hero card. It isn't
+   given the same full-bleed `.efc-stage` band those pages use, because its
+   heading, description, rules notice, follower count and follow button are
+   category-specific and only rendered by discussions.js once the category
+   API call resolves — a full-bleed hero would paint as an empty decorative
+   band before that, and permanently for anyone without JavaScript. Instead
+   it gets the smaller in-shell card treatment `.efc-preview` already uses,
+   and `:empty` hides it while there is nothing inside to show, the same
+   pattern `.efc-rail:empty` uses above for the homepage's rails. */
+.efc-category-hero {
+  padding: 1.5rem;
+  border-radius: 20px;
+  background: var(--efc-glass-bg-strong);
+  border: var(--efc-glass-border);
+  box-shadow: var(--efc-glass-shadow-sm);
+}
+
+.efc-category-hero:empty {
+  display: none;
+}
+
+@supports (backdrop-filter: blur(8px)) or (-webkit-backdrop-filter: blur(8px)) {
+  .efc-category-hero {
+    -webkit-backdrop-filter: var(--efc-glass-blur-sm);
+    backdrop-filter: var(--efc-glass-blur-sm);
+  }
+}
+
+.efc-field input:focus-visible,
+.efc-field select:focus-visible,
+.efc-field textarea:focus-visible {
+  outline: 3px solid var(--efc-accent);
+  outline-offset: 1px;
+}
+
+/* ── Cards ─────────────────────────────────────────────────────────────── */
+
+.efc-card {
+  background: var(--efc-surface);
+  border: var(--efc-border);
+  border-radius: var(--efc-radius);
+  box-shadow: var(--efc-shadow);
+  padding: 1rem 1.125rem;
+}
+
+.efc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.efc-discussion {
+  background: var(--efc-glass-bg-strong);
+  border: var(--efc-glass-border);
+  border-radius: var(--efc-radius);
+  box-shadow: var(--efc-glass-shadow-sm);
+  padding: 1rem 1.125rem;
+  /* Avatar beside the text: a column of faces gives the eye something to track
+     down a long list, which a wall of same-weight paragraphs does not. */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.875rem;
+  align-items: start;
+  transition:
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .efc-discussion {
+    -webkit-backdrop-filter: var(--efc-glass-blur-sm);
+    backdrop-filter: var(--efc-glass-blur-sm);
+  }
+}
+
+@media (hover: hover) {
+  .efc-discussion:hover {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.75),
+      0 1px 2px rgba(15, 23, 42, 0.05),
+      0 16px 32px rgba(15, 23, 42, 0.1);
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .efc-discussion {
+    transition: none;
+  }
+  .efc-discussion:hover {
+    transform: none;
+  }
+}
+
+.efc-discussion__main {
+  min-width: 0;
+}
+
+/* Moderation cards (admin reports, held content, appeals) have no avatar or main
+   wrapper, so they stack their children in one column instead of spreading them
+   across the three-column list layout, where long text was cut off. */
+.efc-discussion--stacked {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.efc-discussion--stacked .efc-discussion__excerpt {
+  overflow-wrap: anywhere;
+}
+
+/* A card whose discussion actually has a photo attachment shows it here, the
+   same signal previewCard already gives the hero rails. A long list of cards
+   with identical avatar-only left edges reads as flatter and less alive than
+   the community actually is. Cards without a photo simply keep the two-column
+   layout: this column collapses to nothing rather than leaving a gap. */
+.efc-discussion__thumb {
+  grid-column: 3;
+  width: 84px;
+  height: 84px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--efc-accent-soft);
+}
+
+@media (max-width: 639px) {
+  .efc-discussion__thumb {
+    display: none;
+  }
+}
+
+/* An unanswered question is the one a reader can most usefully act on. */
+.efc-discussion--unanswered {
+  border-left: 3px solid var(--efc-accent);
+}
+
+.efc-discussion__cue {
+  color: var(--efc-accent);
+  font-weight: 600;
+}
+
+.efc-discussion__title {
+  font-size: 1.125rem;
+  font-weight: 650;
+  margin: 0 0 0.375rem;
+  line-height: 1.35;
+}
+
+.efc-discussion__title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.efc-discussion__title a:hover,
+.efc-discussion__title a:focus-visible {
+  text-decoration: underline;
+}
+
+.efc-discussion__excerpt {
+  margin: 0 0 0.625rem;
+  color: var(--efc-muted);
+  font-size: 1rem;
+  /* Two lines, so cards keep a predictable rhythm however long the opening
+     post is. The full text is one click away and is never the only copy. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Counts sit on their own line so they stay together when the taxonomy above
+   them wraps, instead of leaving "Active 5 days ago" stranded by itself. */
+.efc-meta--stats {
+  margin-top: 0.25rem;
+}
+
+.efc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  align-items: center;
+  /* Deliberately not tiny: metadata is readable at a glance on mobile. */
+  font-size: 0.8125rem;
+  color: var(--efc-muted);
+  margin: 0;
+}
+
+/* The separator hangs off the END of the item before it, not the start of the
+   item it precedes. `.efc-meta` is a wrapping flex row, so a leading separator
+   becomes the first thing on every wrapped line — on a 390px thread header
+   that produced lines literally beginning "· Corporate event". Trailing the
+   previous item instead means a separator can only ever finish a line, which
+   reads as a continuation rather than a typo.
+
+   `:has()` is what makes this possible without touching the markup: style the
+   element that is followed by a separator item. Where it is unsupported no
+   separator renders at all and the row falls back to its flex `gap`, which is
+   still perfectly legible — never a misplaced glyph. */
+.efc-meta > *:has(+ .efc-meta__dot)::after {
+  content: '·';
+  margin-left: 0.75rem;
+}
+
+/* On a narrow screen this row wraps whatever we do — a post header carries a
+   date, a category, an event type and a region — so a separator can only ever
+   dangle at the end of a line instead of sitting between two items, which is
+   what it is for. Below the tablet breakpoint the spacing does the separating
+   on its own and the glyphs are dropped entirely. */
+@media (max-width: 767px) {
+  .efc-meta {
+    column-gap: 1rem;
+  }
+  .efc-meta > *:has(+ .efc-meta__dot)::after {
+    content: none;
+  }
+}
+
+/* ── Badges and flags ──────────────────────────────────────────────────── */
+
+.efc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+  /* Deliberately not `nowrap`, and capped at the container width. Badge text is
+     not always the short label this component was designed around — an operator
+     can name a category anything, and the official-answer badge used to carry a
+     whole verification sentence. A badge that cannot wrap widens its parent
+     instead, which pushed the whole thread page sideways on a 390px screen.
+     Short labels are unaffected: they never reach the cap in the first place. */
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Metadata that qualifies a badge without being part of its label. */
+.efc-verified {
+  font-size: 0.75rem;
+  color: var(--efc-muted);
+}
+
+.efc-badge--solved {
+  background: #e7f7ef;
+  color: #10693f;
+  border-color: #b8e6cd;
+}
+
+.efc-badge--official {
+  background: #eef2ff;
+  color: #3730a3;
+  border-color: #c7d2fe;
+}
+
+.efc-badge--supplier {
+  background: #fff7ed;
+  color: #9a3412;
+  border-color: #fed7aa;
+}
+
+.efc-badge--moderator {
+  background: #f1f5f9;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+.efc-badge--age {
+  background: #fef3c7;
+  color: #854d0e;
+  border-color: #fde68a;
+}
+
+.efc-badge--pending {
+  background: #f1f5f9;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+
+/* ── Notices ───────────────────────────────────────────────────────────── */
+
+.efc-notice {
+  border-radius: var(--efc-radius);
+  padding: 0.875rem 1rem;
+  margin: 1rem 0;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #713f12;
+  font-size: 1rem;
+}
+
+.efc-notice--info {
+  border-color: #c7d2fe;
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.efc-notice--danger {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+/* A plain link inside a notice takes the notice's own tone so it reads as part
+   of the message. A button must not: this selector outranks `.btn-primary`'s
+   own colour, so the "Log in or join" button in the signed-out composer prompt
+   inherited the info notice's indigo and rendered #3730a3 on the teal fill —
+   2.05:1, against a 4.5:1 requirement. */
+.efc-notice a:not(.btn) {
+  color: inherit;
+  font-weight: 600;
+}
+
+/* ── Filters ───────────────────────────────────────────────────────────── */
+
+.efc-filters {
+  background: var(--efc-surface);
+  border: var(--efc-border);
+  border-radius: var(--efc-radius);
+  padding: 1rem;
+  box-shadow: var(--efc-shadow);
+}
+
+.efc-filters__grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.efc-field label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.efc-field input,
+.efc-field select,
+.efc-field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.625rem;
+  border-radius: 10px;
+  border: var(--efc-border);
+  background: #fff;
+  font: inherit;
+  color: inherit;
+}
+
+.efc-field textarea {
+  min-height: 200px;
+  resize: vertical;
+}
+
+.efc-attachments-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.efc-attachment-thumb {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: var(--efc-border);
+}
+
+.efc-attachment-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.efc-attachment-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.efc-filters__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
+}
+
+/* The toggle only exists to collapse the panel where there is no room for it.
+   It also carries .efc-action, which is declared later in this file and sets
+   `display: inline-flex`; at equal specificity that rule won, so the button
+   appeared on desktop above an already-open panel. Doubling the class keeps the
+   intent — hidden unless the viewport is narrow — independent of source order. */
+.efc-filters-toggle.efc-filters-toggle {
+  display: none;
+  margin-bottom: 0.5rem;
+}
+
+@media (max-width: 767px) {
+  .efc-filters-toggle.efc-filters-toggle {
+    display: inline-flex;
+  }
+  .efc-filters[hidden] {
+    display: none;
+  }
+}
+
+/* ── Tabs ──────────────────────────────────────────────────────────────── */
+
+.efc-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  margin-bottom: 1rem;
+  scrollbar-width: thin;
+}
+
+.efc-tab {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0.5rem 0.875rem;
+  border-radius: 999px;
+  border: var(--efc-glass-border);
+  background: var(--efc-glass-bg-strong);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .efc-tab {
+    -webkit-backdrop-filter: var(--efc-glass-blur-sm);
+    backdrop-filter: var(--efc-glass-blur-sm);
+  }
+}
+
+.efc-tab[aria-selected='true'] {
+  background: var(--efc-accent-soft);
+  border-color: var(--efc-accent);
+  color: var(--efc-accent-strong);
+}
+
+/* ── Thread ────────────────────────────────────────────────────────────── */
+
+.efc-post {
+  background: var(--efc-glass-bg-strong);
+  border: var(--efc-glass-border);
+  border-radius: var(--efc-radius);
+  box-shadow: var(--efc-glass-shadow-sm);
+  padding: 1.125rem;
+  margin-bottom: 0.75rem;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .efc-post {
+    -webkit-backdrop-filter: var(--efc-glass-blur-sm);
+    backdrop-filter: var(--efc-glass-blur-sm);
+  }
+}
+
+/* The helpful/official rings stay as their own colour rather than tinting the
+   glass itself: a tinted blur over an arbitrary photo or code block in the
+   post body would wash it out, where a ring only touches the card's edge. */
+.efc-post--answer {
+  border-color: #b8e6cd;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 0 0 2px #e7f7ef inset,
+    0 10px 24px rgba(15, 23, 42, 0.07);
+}
+
+.efc-post--official {
+  border-color: #c7d2fe;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 0 0 2px #eef2ff inset,
+    0 10px 24px rgba(15, 23, 42, 0.07);
+}
+
+.efc-post--withdrawn {
+  background: #f8fafc;
+  color: var(--efc-muted);
+  font-style: italic;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .efc-post--withdrawn {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Arriving from a permalink, the reply you were sent to is marked so you can
+   see which one it was without counting down the page. */
+.efc-post--linked,
+.efc-post:target {
+  outline: 3px solid var(--efc-accent);
+  outline-offset: 2px;
+}
+
+.efc-permalink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.efc-permalink:hover,
+.efc-permalink:focus-visible {
+  text-decoration: underline;
+}
+
+.efc-mention {
+  color: var(--efc-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.efc-mention:hover,
+.efc-mention:focus-visible {
+  text-decoration: underline;
+}
+
+/* ── Thread status ─────────────────────────────────────────────────────── */
+
+.efc-thread-status {
+  margin: 0 0 1rem;
+  gap: 0.5rem 0.75rem;
+}
+
+.efc-jump {
+  font-weight: 600;
+}
+
+.efc-post__head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  margin-bottom: 0.75rem;
+}
+
+.efc-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--efc-accent-soft);
+  flex: 0 0 auto;
+}
+
+/* Most members have no photo. An initial identifies them; a repeated grey
+   silhouette does not. The hue is derived from the handle and carries no
+   meaning, so nothing is lost when colour is unavailable. */
+.efc-avatar--initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  color: hsl(var(--efc-avatar-hue, 174) 45% 26%);
+  background: hsl(var(--efc-avatar-hue, 174) 58% 92%);
+  user-select: none;
+}
+
+.efc-post__body {
+  font-size: 1rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.efc-post__body :is(p, ul, ol, blockquote) {
+  margin: 0 0 0.75rem;
+}
+
+.efc-post__body blockquote {
+  border-left: 3px solid var(--efc-accent);
+  padding-left: 0.875rem;
+  color: var(--efc-muted);
+}
+
+.efc-post__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.efc-post__attachments img {
+  max-width: 220px;
+  max-height: 220px;
+  border-radius: 10px;
+  border: var(--efc-border);
+  object-fit: cover;
+  display: block;
+}
+
+.efc-post__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.875rem;
+  padding-top: 0.75rem;
+  border-top: var(--efc-border);
+}
+
+.efc-action {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 8px;
+  border: var(--efc-glass-border);
+  background: var(--efc-glass-bg-strong);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .efc-action {
+    -webkit-backdrop-filter: var(--efc-glass-blur-sm);
+    backdrop-filter: var(--efc-glass-blur-sm);
+  }
+}
+
+.efc-action:hover {
+  border-color: var(--efc-accent);
+}
+
+.efc-action[aria-pressed='true'] {
+  background: var(--efc-accent-soft);
+  border-color: var(--efc-accent);
+  color: var(--efc-accent-strong);
+}
+
+/* ── Reactions ─────────────────────────────────────────────────────────── */
+
+.efc-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.875rem;
+}
+
+.efc-reaction {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.625rem;
+  border-radius: 999px;
+  border: var(--efc-glass-border);
+  background: var(--efc-glass-bg-strong);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #334155;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.1s ease;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .efc-reaction {
+    -webkit-backdrop-filter: var(--efc-glass-blur-sm);
+    backdrop-filter: var(--efc-glass-blur-sm);
+  }
+}
+
+.efc-reaction:hover {
+  border-color: var(--efc-accent);
+  transform: translateY(-1px);
+}
+
+.efc-reaction[aria-pressed='true'] {
+  background: var(--efc-accent-soft);
+  border-color: var(--efc-accent);
+  color: var(--efc-accent-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .efc-reaction {
+    transition: none;
+  }
+  .efc-reaction:hover {
+    transform: none;
+  }
+}
+
+.efc-disclosure {
+  margin: 0 0 0.625rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  font-size: 0.8125rem;
+}
+
+/* ── Pagination ────────────────────────────────────────────────────────── */
+
+.efc-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+
+.efc-pagination__status {
+  font-size: 0.875rem;
+  color: var(--efc-muted);
+}
+
+/* ── Empty, loading, error ─────────────────────────────────────────────── */
+
+.efc-empty {
+  background: var(--efc-surface);
+  border: 1px dashed rgba(15, 23, 42, 0.16);
+  border-radius: var(--efc-radius);
+  padding: 2rem 1.25rem;
+  text-align: center;
+  color: var(--efc-muted);
+}
+
+.efc-empty h3 {
+  margin: 0 0 0.375rem;
+  color: #1a1f2e;
+}
+
+.efc-skeleton {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.efc-skeleton__row {
+  height: 96px;
+  border-radius: var(--efc-radius);
+  background: linear-gradient(90deg, #eef1f6 25%, #f6f8fb 37%, #eef1f6 63%);
+  background-size: 400% 100%;
+  animation: efc-shimmer 1.4s ease infinite;
+}
+
+@keyframes efc-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+/* Page-load skeleton mirrors `.efc-grid--sidebar` so the community homepage
+   does not collapse to a single narrow column while loading, then jump wide
+   once the real two-column layout renders. */
+.efc-skeleton--page {
+  display: grid;
+  gap: var(--efc-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1024px) {
+  .efc-skeleton--page {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+  }
+}
+
+.efc-skeleton__main,
+.efc-skeleton__sidebar {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.efc-skeleton__card {
+  height: 132px;
+  border-radius: var(--efc-radius);
+  background: linear-gradient(90deg, #eef1f6 25%, #f6f8fb 37%, #eef1f6 63%);
+  background-size: 400% 100%;
+  animation: efc-shimmer 1.4s ease infinite;
+}
+
+.efc-skeleton--profile .efc-skeleton__head {
+  display: flex;
+  gap: 0.875rem;
+  align-items: center;
+  background: var(--efc-surface);
+  border: var(--efc-border);
+  border-radius: var(--efc-radius);
+  box-shadow: var(--efc-shadow);
+  padding: 1.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.efc-skeleton__avatar {
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #eef1f6 25%, #f6f8fb 37%, #eef1f6 63%);
+  background-size: 400% 100%;
+  animation: efc-shimmer 1.4s ease infinite;
+}
+
+.efc-skeleton__lines {
+  flex: 1;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.efc-skeleton__bar {
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, #eef1f6 25%, #f6f8fb 37%, #eef1f6 63%);
+  background-size: 400% 100%;
+  animation: efc-shimmer 1.4s ease infinite;
+}
+
+.efc-skeleton__bar--title {
+  width: 45%;
+  height: 18px;
+}
+
+.efc-skeleton__bar--short {
+  width: 30%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .efc-skeleton__row,
+  .efc-skeleton__card,
+  .efc-skeleton__avatar,
+  .efc-skeleton__bar {
+    animation: none;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── Sidebar ───────────────────────────────────────────────────────────── */
+
+.efc-side {
+  display: grid;
+  gap: var(--efc-gap);
+}
+
+.efc-side__card {
+  background: var(--efc-glass-bg-strong);
+  border: var(--efc-glass-border);
+  border-radius: var(--efc-radius);
+  box-shadow: var(--efc-glass-shadow-sm);
+  padding: 1rem 1.125rem;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .efc-side__card {
+    -webkit-backdrop-filter: var(--efc-glass-blur-sm);
+    backdrop-filter: var(--efc-glass-blur-sm);
+  }
+}
+
+.efc-side__card h2 {
+  font-size: 1rem;
+  margin: 0 0 0.625rem;
+}
+
+.efc-side__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+/* Counted lists keep the label and its number on one line. Other sidebar lists
+   stack normally, so a long title is never squeezed into a narrow column. */
+.efc-side__list--counts li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.efc-side__list--counts li > .efc-meta {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A long list is scrollable rather than stretching the sidebar past the main
+   column and leaving dead whitespace beside it. */
+.efc-side__list--scroll {
+  max-height: 20rem;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+/* ── EventFlow-native cards inside a thread ────────────────────────────── */
+
+.efc-native {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  margin: 1rem 0;
+}
+
+.efc-native__card {
+  border: var(--efc-border);
+  border-radius: var(--efc-radius);
+  padding: 0.875rem;
+  background: #fff;
+}
+
+.efc-native__kind {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--efc-accent);
+}
+
+/* ── Composer ──────────────────────────────────────────────────────────── */
+
+/* The composer is a long form, so it is capped well short of the shell width.
+   A 1180px-wide text input gives no sense of how much you have written and
+   drags the eye back across the whole viewport on every line. */
+.efc-composer-head {
+  max-width: 46rem;
+  margin: 0 auto 1.25rem;
+}
+
+.efc-composer-head > :first-child {
+  margin-top: 0;
+}
+
+.efc-composer-head p {
+  margin: 0.375rem 0 0;
+  color: var(--efc-muted);
+}
+
+.efc-composer {
+  display: grid;
+  gap: 1rem;
+  max-width: 46rem;
+  margin: 0 auto;
+}
+
+.efc-composer-card {
+  display: grid;
+  gap: 1rem;
+  background: var(--efc-surface);
+  border: var(--efc-border);
+  border-radius: var(--efc-radius);
+  padding: 1.25rem;
+  box-shadow: var(--efc-shadow);
+}
+
+.efc-composer-legend {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--efc-muted);
+}
+
+/* The helper text and the character count share a line where there is room and
+   stack where there is not, so the count never pushes the hint out of view. */
+.efc-field__foot {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.efc-field__foot p {
+  margin: 0;
+}
+
+.efc-composer-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.efc-composer-status {
+  margin: 0;
+  flex: 1 1 100%;
+}
+
+@media (min-width: 640px) {
+  .efc-composer-status {
+    flex: 1 1 auto;
+    text-align: right;
+  }
+}
+
+/* A checkbox and its label on one line. The site-wide `label { display: block }`
+   would otherwise drop the text below the control. */
+.efc-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  margin: 0;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* 20px matches the minimum mobile-optimizations.css enforces on touch
+   viewports. Declaring both dimensions keeps the control square there, rather
+   than 20px wide against an 18px height. */
+.efc-check input[type='checkbox'] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  margin: 0;
+  accent-color: var(--efc-accent);
+  cursor: pointer;
+}
+
+.efc-notice--age {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.efc-notice__title {
+  margin: 0;
+}
+
+.efc-composer__row {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.efc-duplicates {
+  border: 1px solid #c7d2fe;
+  background: #eef2ff;
+  border-radius: var(--efc-radius);
+  padding: 0.875rem 1rem;
+}
+
+.efc-charcount {
+  font-size: 0.8125rem;
+  color: var(--efc-muted);
+}
+
+/* ── Dialogs ───────────────────────────────────────────────────────────── */
+
+/* A browser without <dialog> support gives the element no user-agent style, so
+   it defaults to display: inline and the report form would sit in the page
+   permanently. This hides it when closed in every browser, and lets the
+   non-modal fallback in thread.js present it as a panel when opened. */
+.efc-dialog:not([open]) {
+  display: none;
+}
+
+.efc-dialog[open] {
+  margin: 1rem auto;
+  background: var(--efc-surface);
+}
+
+.efc-dialog {
+  border: none;
+  border-radius: var(--efc-radius);
+  padding: 0;
+  max-width: 480px;
+  width: calc(100% - 2rem);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+}
+
+.efc-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.44);
+}
+
+/* The dialog itself stays solid — a form is not a place to reduce legibility
+   for a look. The frosted glass moves here instead, to the scrim behind it:
+   the page blurs, the sheet in front of it stays crisp, matching how
+   Liquid-Glass sheet presentations actually work. */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .efc-dialog::backdrop {
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+}
+
+.efc-dialog__body {
+  padding: 1.25rem;
+  display: grid;
+  gap: 0.875rem;
+}
+
+.efc-dialog__actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+/* The composer modal. Wider than the report dialog because it holds the whole
+   form, and it scrolls internally so the action row is always reachable
+   without the page behind it moving. */
+.efc-dialog--composer {
+  max-width: 52rem;
+  width: calc(100% - 2rem);
+  max-height: min(90vh, 900px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+.efc-dialog--composer:not([open]) {
+  display: none;
+}
+
+.efc-dialog__scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.5rem;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Inside the modal the composer is already in a bounded column, so it drops the
+   page's own centring and width cap and simply fills the dialog. */
+.efc-dialog--composer .efc-composer,
+.efc-dialog--composer .efc-composer-head {
+  max-width: none;
+}
+
+/* The card borders would double up against the dialog's own edge. */
+.efc-dialog--composer .efc-composer-card {
+  box-shadow: none;
+  background: #fff;
+}
+
+.efc-dialog__close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: var(--efc-border);
+  border-radius: 999px;
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+}
+
+.efc-dialog__close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.efc-dialog__close:hover {
+  background: var(--efc-accent-soft);
+}
+
+/* The heading has to clear the close button, which is positioned over it. */
+.efc-dialog--composer .efc-composer-head {
+  padding-right: 3rem;
+}
+
+@media (max-width: 640px) {
+  .efc-dialog--composer {
+    max-height: 100dvh;
+    height: 100dvh;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .efc-dialog__scroll {
+    padding: 1.25rem 1rem 2rem;
+  }
+}
+
+/* ── Visually hidden ───────────────────────────────────────────────────── */
+
+.efc-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Server-rendered fallback ──────────────────────────────────────────── */
+
+/* The no-JavaScript content is real, indexable HTML. When the client scripts
+   boot they hide it and render the interactive view in its place. */
+.ef-community-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.ef-community-card,
+.ef-community-reply {
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  border-radius: 14px;
+  padding: 1rem;
+}
+
+.ef-community-card__meta,
+.ef-community-empty,
+.ef-community-pagination {
+  color: #5b6478;
+  font-size: 0.875rem;
+}
+
+.ef-community-flag {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  margin-right: 0.25rem;
+}
+
+.ef-community-flag--age {
+  background: #fef3c7;
+  color: #854d0e;
+}
+
+.ef-community-notice,
+.ef-community-disclosure {
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #713f12;
+}
+
+/* ── High-contrast and forced colours ──────────────────────────────────── */
+
+@media (prefers-contrast: more) {
+  .efc {
+    --efc-muted: #333b4d;
+    --efc-border: 1px solid #1a1f2e;
+    /* Someone asking for more contrast does not want their cards blurred and
+       see-through: collapse the glass tokens to solid, sharp-edged surfaces. */
+    --efc-glass-bg: var(--efc-surface);
+    --efc-glass-bg-strong: var(--efc-surface);
+    --efc-glass-border: 1px solid #1a1f2e;
+    --efc-glass-blur: none;
+    --efc-glass-blur-sm: none;
+  }
+}

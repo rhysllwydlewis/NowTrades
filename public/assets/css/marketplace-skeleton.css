@@ -1,0 +1,76 @@
+/*
+ * Marketplace compatibility layer for the canonical EventFlow skeleton system.
+ * The marketplace keeps its existing class names while sharing animation,
+ * colours, reduced-motion behaviour and responsive tokens with other pages.
+ * marketplace.html loads the canonical stylesheet first, avoiding a duplicate
+ * render-blocking request from this compatibility layer.
+ */
+
+.marketplace-skeleton {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1.5rem;
+  width: 100%;
+  margin: 2rem 0;
+}
+
+.marketplace-skeleton-card {
+  overflow: hidden;
+  background: var(--skeleton-surface);
+  border: 1px solid var(--skeleton-border);
+  border-radius: var(--skeleton-radius);
+  box-shadow: var(--skeleton-shadow);
+  animation: none;
+}
+
+.marketplace-skeleton-card .skeleton-image,
+.marketplace-skeleton-card .skeleton-text {
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-base) 20%,
+    var(--skeleton-highlight) 42%,
+    var(--skeleton-base) 64%
+  );
+  background-size: 220% 100%;
+  animation: ef-skeleton-shimmer 1.35s linear infinite;
+}
+
+.marketplace-skeleton-card .skeleton-image {
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: 0;
+}
+
+.marketplace-skeleton-card .skeleton-content {
+  padding: 1rem;
+}
+
+.marketplace-skeleton-card .skeleton-title {
+  width: 70%;
+  height: 1.25rem;
+}
+
+.marketplace-skeleton-card .skeleton-short {
+  width: 42%;
+}
+
+@media (max-width: 768px) {
+  .marketplace-skeleton {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 1rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .marketplace-skeleton {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketplace-skeleton-card,
+  .marketplace-skeleton-card .skeleton-image,
+  .marketplace-skeleton-card .skeleton-text {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Loading Spinner Demo</title>
+    <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5">
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            padding: 2rem;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .demo-container {
+            border: 2px dashed #ccc;
+            padding: 2rem;
+            margin: 1rem 0;
+            min-height: 200px;
+            position: relative;
+            border-radius: 8px;
+        }
+        button {
+            background: #0b8073;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1rem;
+            margin: 0.5rem;
+        }
+        button:hover {
+            background: #096b5f;
+        }
+        h1 {
+            color: #0b8073;
+        }
+        .info {
+            background: #f0f9ff;
+            border-left: 4px solid #0b8073;
+            padding: 1rem;
+            margin: 1rem 0;
+        }
+    </style>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+</head>
+<body>
+    <h1>Loading Spinner Component Demo</h1>
+    
+    <div class="info">
+        <strong>Features:</strong>
+        <ul>
+            <li>Three sizes: small, medium, large</li>
+            <li>Dark mode support</li>
+            <li>Accessibility: respects prefers-reduced-motion</li>
+            <li>XSS protection</li>
+            <li>Customizable messages</li>
+        </ul>
+    </div>
+
+    <h2>Demo 1: Medium Spinner (Default)</h2>
+    <div id="demo1" class="demo-container">
+        <p>Click the button to show a loading spinner in this container.</p>
+    </div>
+    <button class="ef-cta">Show Medium Spinner</button>
+    <button class="ef-cta">Hide Spinner</button>
+
+    <h2>Demo 2: Small Spinner</h2>
+    <div id="demo2" class="demo-container">
+        <p>Click to show a small loading spinner with custom message.</p>
+    </div>
+    <button class="ef-cta">Show Small Spinner</button>
+    <button class="ef-cta">Hide Spinner</button>
+
+    <h2>Demo 3: Large Spinner</h2>
+    <div id="demo3" class="demo-container">
+        <p>Click to show a large loading spinner.</p>
+    </div>
+    <button class="ef-cta">Show Large Spinner</button>
+    <button class="ef-cta">Hide Spinner</button>
+
+    <h2>Demo 4: Full Page Spinner</h2>
+    <button class="ef-cta">Show Full Page Spinner (3 seconds)</button>
+
+    <script src="/assets/js/components/LoadingSpinner.js"></script>
+    <script src="/assets/js/pages/demo-loading-spinner-init.js"></script>
+</body>
+</html>

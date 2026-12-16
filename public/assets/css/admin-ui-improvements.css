@@ -1,0 +1,729 @@
+/**
+ * Admin UI/UX Improvements — Layer 6: Checkboxes, Toggles, Bulk Actions
+ * =======================================================================
+ * Layer: admin-ui-improvements.css (Layer 6 of 6 — see admin-tokens.css)
+ * Scope: Table checkboxes, form checkboxes, toggle switches, bulk-action
+ *        bar, and small interactive component refinements.
+ *
+ * Fixes:
+ * - Checkbox/toggle alignment issues
+ * - Oversized checkboxes in tables
+ * - Feature item layout consistency
+ * - Form element spacing
+ * - Bulk actions bar styling
+ */
+
+/* ===========================================
+   1. TABLE CHECKBOXES
+   =========================================== */
+.checkbox-cell {
+  width: 44px;
+  text-align: center;
+  padding: 0.75rem 0.5rem !important;
+}
+
+.table-checkbox {
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+  accent-color: #0B8073; /* Fallback: default browser checkbox color for older browsers */
+  border-radius: 3px;
+  border: 1.5px solid #d6d2c8;
+  transition: all 0.15s ease;
+  vertical-align: middle;
+  margin: 0;
+}
+
+.table-checkbox:hover {
+  border-color: #0B8073;
+  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.1);
+}
+
+.table-checkbox:focus-visible {
+  outline: 2px solid #0B8073;
+  outline-offset: 2px;
+}
+
+tbody .checkbox-cell .table-checkbox,
+tbody .checkbox-cell .user-checkbox {
+  opacity: 0.7;
+  transition: opacity 0.15s ease;
+}
+
+tbody tr:hover .checkbox-cell .table-checkbox,
+tbody tr:hover .checkbox-cell .user-checkbox {
+  opacity: 1;
+}
+
+/* ===========================================
+   2. FORM CHECKBOXES
+   =========================================== */
+.checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  cursor: pointer;
+  user-select: none;
+  padding: 0.5rem 0;
+}
+
+.form-checkbox {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: #0B8073;
+  border: 2px solid #d6d2c8;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+  margin: 0;
+}
+
+.form-checkbox:hover {
+  border-color: #0B8073;
+}
+
+.form-checkbox:focus-visible {
+  outline: 2px solid #0B8073;
+  outline-offset: 2px;
+}
+
+.checkbox-text {
+  font-size: 0.95rem;
+  color: #3d4955;
+  line-height: 1.4;
+}
+
+.checkbox-label:hover .checkbox-text {
+  color: #17202f;
+}
+
+/* ===========================================
+   3. FEATURE ITEMS (Settings Page)
+   =========================================== */
+.feature-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 1rem 0;
+  border-bottom: 1px solid #e8e5de;
+  gap: 1rem;
+}
+
+.feature-item:last-child {
+  border-bottom: none;
+}
+
+.feature-item > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.feature-item strong {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #17202f;
+  line-height: 1.4;
+  margin-bottom: 0.25rem;
+}
+
+.feature-item .small {
+  font-size: 0.85rem;
+  color: #566176;
+  line-height: 1.5;
+}
+
+.feature-item .toggle-switch {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ===========================================
+   4. TOGGLE SWITCHES
+   =========================================== */
+.toggle-switch {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.toggle-slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #d6d2c8;
+  transition: all 0.25s ease;
+  border-radius: 24px;
+}
+
+.toggle-slider:before {
+  position: absolute;
+  content: "";
+  height: 18px;
+  width: 18px;
+  left: 3px;
+  bottom: 3px;
+  background-color: white;
+  transition: all 0.25s ease;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.toggle-switch input:checked + .toggle-slider {
+  background-color: #0B8073;
+}
+
+.toggle-switch input:checked + .toggle-slider:before {
+  transform: translateX(20px);
+}
+
+.toggle-switch input:focus-visible + .toggle-slider {
+  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.3);
+}
+
+.toggle-switch input:disabled + .toggle-slider {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ===========================================
+   5. BULK ACTIONS BAR
+   =========================================== */
+.bulk-actions-bar {
+  margin-top: 0.75rem;
+  padding: 0.875rem 1rem;
+  background: linear-gradient(to right, #f0f9ff, #f8fafc);
+  border-radius: 8px;
+  border: 1px solid #bfdbfe;
+}
+
+.bulk-actions-content {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  flex-wrap: wrap;
+}
+
+.bulk-selected-count {
+  font-weight: 600;
+  color: #1e40af;
+  font-size: 0.9rem;
+  padding: 0.25rem 0.75rem;
+  background: #dbeafe;
+  border-radius: 999px;
+}
+
+.bulk-action-select {
+  padding: 0.5rem 0.875rem;
+  border: 1px solid #d6d2c8;
+  border-radius: 6px;
+  background: white;
+  font-size: 0.875rem;
+  min-width: 150px;
+  cursor: pointer;
+}
+
+.bulk-action-select:focus {
+  outline: none;
+  border-color: #0B8073;
+  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.1);
+}
+
+/* ===========================================
+   6. RESPONSIVE ADJUSTMENTS
+   =========================================== */
+@media (max-width: 768px) {
+  .feature-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  
+  .feature-item .toggle-switch {
+    margin-top: 0;
+  }
+  
+  .bulk-actions-content {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  
+  .bulk-action-select {
+    width: 100%;
+  }
+  
+  .bulk-selected-count {
+    text-align: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .checkbox-cell {
+    width: 36px;
+    padding: 0.5rem 0.25rem !important;
+  }
+}
+
+/* ── Admin Review Moderation ───────────────────────────────────────────────── */
+
+/* Report warning banner on individual review cards */
+.review-report-warning {
+  color: #b45309;
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+}
+
+/* Row of action buttons on review cards */
+.review-action-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ===========================================
+   STAT CARD MINI (used in suppliers & analytics overview strips)
+   =========================================== */
+.stat-card-mini {
+  background: var(--admin-surface, #fff);
+  border: 1px solid var(--admin-border, #e8e5de);
+  border-radius: var(--admin-radius-md, 10px);
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  box-shadow: var(--admin-shadow-sm, 0 1px 3px rgba(0,0,0,0.05));
+  transition: box-shadow var(--admin-transition-fast, 0.15s ease);
+}
+
+.stat-card-mini:hover {
+  box-shadow: var(--admin-shadow-md, 0 4px 12px rgba(0,0,0,0.08));
+}
+
+.stat-card-mini .stat-label {
+  font-size: var(--admin-font-size-xs, 11px);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  color: var(--admin-text-muted, #566176);
+}
+
+.stat-card-mini .stat-value {
+  font-size: var(--admin-font-size-xl, 24px);
+  font-weight: 700;
+  color: var(--admin-text-primary, #17202f);
+  line-height: 1.1;
+}
+
+/* ===========================================
+   FILTER PANEL (supplier / package / user filter bars)
+   =========================================== */
+.filter-panel {
+  background: var(--admin-surface, #fff);
+  padding: 1.25rem;
+  border-radius: var(--admin-radius-md, 10px);
+  margin-bottom: 1.5rem;
+  box-shadow: var(--admin-shadow-md, 0 2px 8px rgba(0,0,0,0.08));
+  border: 1px solid var(--admin-border, #e8e5de);
+}
+
+.filter-row {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.filter-search-input {
+  flex: 1;
+  min-width: 220px;
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--admin-border, #e8e5de);
+  border-radius: var(--admin-radius-sm, 6px);
+  font-family: inherit;
+  font-size: var(--admin-font-size-base, 14px);
+  color: var(--admin-text-primary, #17202f);
+  transition: border-color var(--admin-transition-fast, 0.15s ease),
+              box-shadow var(--admin-transition-fast, 0.15s ease);
+}
+
+.filter-search-input:focus {
+  outline: none;
+  border-color: var(--admin-brand, #0B8073);
+  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.12);
+}
+
+.filter-select {
+  padding: 0.6rem 0.875rem;
+  border: 1px solid var(--admin-border, #e8e5de);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface, #fff);
+  font-family: inherit;
+  font-size: var(--admin-font-size-base, 14px);
+  color: var(--admin-text-primary, #17202f);
+  cursor: pointer;
+  transition: border-color var(--admin-transition-fast, 0.15s ease);
+}
+
+.filter-select:focus {
+  outline: none;
+  border-color: var(--admin-brand, #0B8073);
+  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.12);
+}
+
+/* styles.css gives every select width:100%, which made each dropdown in a wrapping .filter-row fill
+   a whole line of its own. */
+.filter-row .filter-select {
+  width: auto;
+  flex: 0 1 200px;
+  min-width: 150px;
+}
+
+/* Toolbar search input (used in users page) */
+.toolbar-search-input {
+  flex: 1;
+  min-width: 200px;
+}
+
+/* ===========================================
+   SUPPLIER BULK ACTIONS BAR
+   =========================================== */
+.supplier-bulk-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  background: linear-gradient(to right, #eff6ff, #f0f9ff);
+  border: 1px solid #bfdbfe;
+  border-radius: var(--admin-radius-md, 10px);
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.supplier-bulk-actions > span {
+  font-weight: 600;
+  color: #1e40af;
+  font-size: 0.875rem;
+}
+
+.bulk-btn-group {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.btn-bulk-approve {
+  background: var(--admin-success, #10b981);
+  color: #fff;
+  border: none;
+  border-radius: var(--admin-radius-sm, 6px);
+  padding: 0.4rem 0.875rem;
+  font-weight: 600;
+  font-size: var(--admin-font-size-sm, 12px);
+  cursor: pointer;
+  transition: background var(--admin-transition-fast, 0.15s ease),
+              transform var(--admin-transition-fast, 0.15s ease);
+}
+
+.btn-bulk-approve:hover { background: #059669; transform: translateY(-1px); }
+.btn-bulk-approve:active { transform: translateY(0); }
+
+.btn-bulk-danger {
+  background: var(--admin-danger, #ef4444);
+  color: #fff;
+  border: none;
+  border-radius: var(--admin-radius-sm, 6px);
+  padding: 0.4rem 0.875rem;
+  font-weight: 600;
+  font-size: var(--admin-font-size-sm, 12px);
+  cursor: pointer;
+  transition: background var(--admin-transition-fast, 0.15s ease),
+              transform var(--admin-transition-fast, 0.15s ease);
+}
+
+.btn-bulk-danger:hover { background: #dc2626; transform: translateY(-1px); }
+.btn-bulk-danger:active { transform: translateY(0); }
+
+.btn-bulk-action {
+  background: var(--admin-brand, #0B8073);
+  color: #fff;
+  border: none;
+  border-radius: var(--admin-radius-sm, 6px);
+  padding: 0.4rem 0.875rem;
+  font-weight: 600;
+  font-size: var(--admin-font-size-sm, 12px);
+  cursor: pointer;
+  transition: background var(--admin-transition-fast, 0.15s ease),
+              transform var(--admin-transition-fast, 0.15s ease);
+}
+
+.btn-bulk-action:hover { background: #097267; transform: translateY(-1px); }
+.btn-bulk-action:active { transform: translateY(0); }
+
+/* ===========================================
+   AUTO-APPROVE TOGGLE ROW (suppliers page setting card)
+   =========================================== */
+.ap-toggle-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.5rem 0;
+  flex-wrap: wrap;
+}
+
+.ap-toggle-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.ap-toggle-label label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: var(--admin-font-size-base, 14px);
+  cursor: pointer;
+}
+
+.ap-toggle-label span {
+  font-size: var(--admin-font-size-sm, 12px);
+  color: var(--admin-text-muted, #566176);
+  line-height: 1.5;
+}
+
+.ap-toggle-control {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-shrink: 0;
+}
+
+.ap-toggle-state {
+  font-size: var(--admin-font-size-sm, 12px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  min-width: 28px;
+  text-align: right;
+}
+
+.ap-toggle-state--on  { color: var(--admin-success,  #10b981); }
+.ap-toggle-state--off { color: var(--admin-text-muted, #566176); }
+
+/* ===========================================
+   TABLE UTILITIES
+   =========================================== */
+.table-wrapper {
+  overflow-x: auto;
+  margin-top: 0.625rem;
+  border-radius: var(--admin-radius-sm, 6px);
+}
+
+.table-empty-state {
+  text-align: center;
+  padding: 2.5rem 1rem;
+  color: var(--admin-text-faint, #9ca3af);
+  font-size: var(--admin-font-size-base, 14px);
+}
+
+/* ===========================================
+   PAGINATION
+   =========================================== */
+.admin-pagination {
+  margin-top: 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.pagination-btn-group {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* ===========================================
+   STATUS PILL (payments / inline status badges)
+   =========================================== */
+.status-pill {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--admin-radius-pill, 999px);
+  font-size: var(--admin-font-size-sm, 12px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ===========================================
+   PAGE HEADER ROW (payments header flex)
+   =========================================== */
+.page-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+/* ===========================================
+   SUPPLIER STATS GRID (override for supplier-specific layout)
+   =========================================== */
+.supplier-stats-grid {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+/* ===========================================
+   PAYMENTS GRIDS
+   =========================================== */
+.payments-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.payments-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+/* ===========================================
+   CARD UTILITIES
+   =========================================== */
+.card-mt {
+  margin-top: 1rem;
+}
+
+/* ===========================================
+   FOOTER CREDIT (full-width centred footer row)
+   =========================================== */
+.footer-credit {
+  width: 100%;
+  margin-top: 0.5rem;
+  text-align: center;
+}
+
+/* ===========================================
+   SUBSCRIPTION MODAL UTILITIES
+   =========================================== */
+.sub-status-skeleton-card {
+  height: 72px;
+  border-radius: 10px;
+}
+
+.subscription-remove-hint {
+  margin-bottom: 0.75rem;
+  font-size: 0.8125rem;
+}
+
+/* ===========================================
+   ADMIN PAGE CONTAINER
+   =========================================== */
+.admin-page-container {
+  padding-top: 1.5rem;
+  padding-bottom: 2rem;
+}
+
+
+/* Utility — hides element replacing inline display:none */
+.is-hidden { display: none !important; }
+
+/* ===========================================
+   ORPHANED-CLASS FIXES (audit, July 2026)
+   These classes are emitted by admin page JS but were never
+   defined in any stylesheet or inline <style> block, so the
+   elements rendered with browser defaults.
+   =========================================== */
+
+/* admin dashboard (admin-init.js) — health panel error rows
+   previously looked identical to healthy rows */
+.dash-health-row--error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 4px 0;
+  gap: 10px;
+}
+.dash-health-row--error .dash-health-row__label { color: #b91c1c; font-weight: 600; }
+
+/* admin-users / admin-external-contacts — empty states and
+   inline errors rendered as bare text */
+.admin-empty-state {
+  text-align: center;
+  color: #566176;
+  padding: 2.25rem 1rem;
+}
+.admin-inline-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  color: #b91c1c;
+  font-size: 0.875rem;
+  padding: 0.6rem 0.85rem;
+  margin: 0.5rem 0;
+}
+
+/* admin-reviews — error copy rendered black; stars rendered
+   at default text colour and size */
+.text-danger { color: #b91c1c; }
+.rating-stars { color: #b45309; font-size: 1.05rem; letter-spacing: 1px; }
+
+/* admin-packages: <table class="table"> is covered by the element-level
+   table/thead/th rules in admin-enhanced.css — no class rules needed
+   (class rules here would override the established table design on the
+   users and suppliers tables, which share the class). */
+
+/* admin-user-detail — intended two-column info grid rendered
+   as a stacked block list */
+.user-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px 18px;
+  margin: 0.5rem 0 1rem;
+}
+.info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: #f7f6f3;
+  border-radius: 8px;
+}
+
+/* admin-public-calendar — management panel header and empty state were
+   unstyled (the table itself is covered by admin-enhanced.css element rules) */
+.calendar-admin-panel__header { margin-bottom: 0.75rem; }
+.calendar-admin-panel__title { font-size: 1.05rem; font-weight: 700; margin: 0 0 2px; }
+.calendar-admin-panel__subtitle { font-size: 0.85rem; color: #566176; margin: 0; }
+.calendar-admin-empty { text-align: center; color: #566176; padding: 2rem 1rem; }
+.calendar-admin-actions-inline { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* admin-messenger-view — conversation/message IDs render via
+   .ef-msg-code (class enabled by the duplicate-attribute fix but
+   never defined anywhere) */
+.ef-msg-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82em;
+  background: #f0eee9;
+  border: 1px solid #e8e5de;
+  border-radius: 6px;
+  padding: 1px 6px;
+  word-break: break-all;
+}

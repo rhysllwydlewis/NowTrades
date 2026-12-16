@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Timeline Builder — Event-Flow.co.uk</title>
+<meta name="robots" content="noindex,nofollow">
+    <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2" />
+    <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6" />
+    <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1" />
+    <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
+    <link rel="stylesheet" href="/assets/css/navbar.css?v=18.6.0" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
+    <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0" />
+    <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0" />
+    <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5" />
+    <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2" />
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+      <link rel="stylesheet" href="/assets/css/signed-in-mobile-fixes.css?v=1.1.0" />
+  <link rel="stylesheet" href="/assets/css/eventflow-footer.css">
+</head>
+  <body>
+<!-- TOP NAVBAR - GOLD STANDARD REBUILD -->
+    <header class="ef-header" role="banner">
+      <div class="ef-container">
+        <div class="ef-header-content">
+          <!-- Brand Logo - Enhanced Animated -->
+          <a href="/" class="ef-brand" aria-label="Event-Flow.co.uk - Return to homepage">
+            <div class="ef-logo" aria-hidden="true">
+              <div class="ef-logo-inner"></div>
+            </div>
+            <span class="ef-brand-text">Event-Flow.co.uk</span>
+          </a>
+
+          <!-- Desktop Navigation -->
+          <nav class="ef-nav-desktop" aria-label="Main navigation">
+            <a href="/start" class="ef-nav-link">Plan</a>
+            <a href="/suppliers" class="ef-nav-link">Suppliers</a>
+            <a href="/public-calendar" class="ef-nav-link">Events</a>
+            <a href="/marketplace" class="ef-nav-link">Marketplace</a>
+            <a href="/community" class="ef-nav-link">Community</a>
+            <a href="/guides" class="ef-nav-link">Guides</a>
+            <a href="/pricing" class="ef-nav-link">Pricing</a>
+          </nav>
+
+          <!-- Actions -->
+          <div class="ef-header-actions">
+            <!-- Notification Bell (hidden by default, shown when logged in) -->
+            <button
+              id="ef-notification-btn"
+              class="ef-icon-btn"
+              type="button"
+              aria-label="View notifications"
+              style="display: none"
+            >
+              <svg
+                class="ef-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span id="ef-notification-badge" class="ef-badge" style="display: none"></span>
+            </button>
+
+            <!-- Auth Button (Desktop) -->
+            <a href="/auth" id="ef-auth-link" class="ef-btn ef-btn-primary"> Log in </a>
+
+            <!-- Dashboard Link (Desktop, hidden by default) -->
+            <a href="#" id="ef-dashboard-link" class="ef-nav-link" style="display: none">
+              Dashboard
+            </a>
+
+            <!-- Mobile Menu Toggle -->
+            <button
+              id="ef-mobile-toggle"
+              class="ef-mobile-toggle"
+              type="button"
+              aria-label="Toggle menu"
+              aria-expanded="false"
+              aria-controls="ef-mobile-menu"
+            >
+              <span class="ef-toggle-line"></span>
+              <span class="ef-toggle-line"></span>
+              <span class="ef-toggle-line"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Menu -->
+      <div
+        id="ef-mobile-menu"
+        class="ef-mobile-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mobile navigation"
+      >
+        <nav class="ef-mobile-nav" aria-label="Primary navigation">
+          <a href="/start" class="ef-mobile-link">Plan an Event</a>
+          <a href="/suppliers" class="ef-mobile-link">Browse Suppliers</a>
+          <a href="/public-calendar" class="ef-mobile-link">Events Calendar</a>
+          <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
+          <a href="/community" class="ef-mobile-link">Community</a>
+          <a href="/guides" class="ef-mobile-link">Guides</a>
+          <a href="/pricing" class="ef-mobile-link">Pricing</a>
+          <a href="/for-suppliers" class="ef-mobile-link">For Suppliers</a>
+          <a href="/faq" class="ef-mobile-link">Help &amp; FAQ</a>
+          <div class="ef-mobile-divider"></div>
+          <a href="/auth" id="ef-mobile-auth" class="ef-mobile-link ef-mobile-primary">Log in</a>
+          <a href="#" id="ef-mobile-dashboard" class="ef-mobile-link" style="display: none;">Dashboard</a>
+          <a href="/settings" rel="nofollow" id="ef-mobile-settings" class="ef-mobile-link" style="display: none;">Settings</a>
+          <a href="#" id="ef-mobile-logout" class="ef-mobile-link" style="display: none;">Log out</a>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Notification Dropdown (Pre-rendered, shown/hidden by JS) -->
+    <div id="notification-dropdown" class="notification-dropdown" hidden aria-hidden="true" style="display: none;">
+      <div class="notification-header">
+        <h3>Notifications</h3>
+        <button class="notification-mark-all" id="notification-mark-all-read" type="button">
+          Mark all as read
+        </button>
+      </div>
+      <div class="notification-list"></div>
+      <div class="notification-footer">
+        <a href="/notifications" rel="nofollow" class="notification-view-all">View all</a>
+      </div>
+    </div>
+
+    <script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
+    <script src="/assets/js/burger-menu.js?v=1.1.0" defer></script>
+    <script src="/assets/js/navbar.js?v=1.3.2" defer></script>
+    <script src="/assets/js/components.js?v=18.7.0" defer></script>
+    <script src="/assets/js/animations.js" defer></script>
+    <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
+    <script src="/assets/js/websocket-client.js?v=2.0.2" defer></script>
+
+    <main id="main-content" class="main-content">
+      <div class="container">
+        <div class="page-header">
+          <h1>Event Timeline</h1>
+          <p class="lead">
+            Plan and organize your event schedule with our interactive timeline builder.
+          </p>
+        </div>
+
+        <div id="timeline-builder"></div>
+      </div>
+    </main>
+
+    <footer class="footer" role="contentinfo">
+      <div class="container ef-footer-content">
+        <div>
+          <strong>Event-Flow.co.uk</strong><br /><span class="small">Event planning made simple.</span>
+        </div>
+        <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
+        <div class="small">
+          <a href="/guides">Guides</a> · <a href="/credits">Credits</a> ·
+          <a href="/contact">Contact</a> ·
+          <a href="/legal">Legal Hub</a> ·
+      <button type="button" data-cookie-prefs>Cookie preferences</button>
+        </div>
+        <div class="footer-credit small">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></div>
+      </div>
+  </footer>
+<script src="/assets/js/components/eventflow-footer.js?v=6" defer></script>
+
+    <!-- BOTTOM NAVBAR - GOLD STANDARD REBUILD (Mobile Only) -->
+    <nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
+      <a href="/start" class="ef-bottom-link" aria-label="Plan your event">
+        <svg
+          class="ef-bottom-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </svg>
+        <span class="ef-bottom-label">Plan</span>
+      </a>
+
+      <a href="/suppliers" class="ef-bottom-link" aria-label="Browse suppliers">
+        <svg
+          class="ef-bottom-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.35-4.35" />
+        </svg>
+        <span class="ef-bottom-label">Suppliers</span>
+      </a>
+
+      <a href="/guides" class="ef-bottom-link" aria-label="View guides">
+        <svg
+          class="ef-bottom-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        </svg>
+        <span class="ef-bottom-label">Guides</span>
+      </a>
+
+      <!-- Dashboard with notification badge (shown when logged in) -->
+      <a
+        href="#"
+        id="ef-bottom-dashboard"
+        class="ef-bottom-link"
+        style="display: none"
+        aria-label="Go to dashboard"
+      >
+        <svg
+          class="ef-bottom-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+        </svg>
+        <span class="ef-bottom-label">Dashboard</span>
+        <span id="ef-bottom-dashboard-badge" class="ef-badge" style="display: none"></span>
+      </a>
+
+      <button
+        id="ef-bottom-menu"
+        class="ef-cta ef-bottom-link"
+        type="button"
+        aria-label="Open menu"
+        aria-expanded="false"
+        aria-controls="ef-mobile-menu"
+      >
+        <svg
+          class="ef-bottom-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+      </button>
+    </nav>
+
+    <script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
+    <script src="/assets/js/app.js?v=18.7.1"></script>
+    <script src="/assets/js/utils/modal-a11y.js?v=18.8.1"></script>
+    <script src="/assets/js/components/timeline-builder.js"></script>
+    <script src="/assets/js/pages/timeline-init.js"></script>
+    <script src="/assets/js/components/footer-nav.js" defer></script>
+    <script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+    <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
+    <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
+
+    <!-- JadeAssist Chat Widget -->
+    <script
+      src="/assets/js/vendor/jade-widget.js"
+      defer
+    ></script>
+    <script src="/assets/js/jadeassist-init.v2.js" defer></script>
+</body>
+</html>
+

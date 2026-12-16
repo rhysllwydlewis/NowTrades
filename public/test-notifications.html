@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notification System Test - Event-Flow.co.uk</title>
+  <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2">
+  <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5">
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+    }
+    
+    .test-container {
+      max-width: 900px;
+      margin: 0 auto;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(20px);
+      padding: 40px;
+      border-radius: 20px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    }
+    
+    h1 {
+      margin: 0 0 10px 0;
+      color: #1f2937;
+      font-size: 32px;
+    }
+    
+    .subtitle {
+      color: #6b7280;
+      margin: 0 0 30px 0;
+      font-size: 16px;
+    }
+    
+    .test-section {
+      margin-top: 30px;
+    }
+    
+    .test-section h2 {
+      color: #4b5563;
+      font-size: 20px;
+      margin-bottom: 15px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    
+    .test-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    
+    .test-btn {
+      padding: 16px 20px;
+      border: none;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      color: white;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+    
+    .test-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+    }
+    
+    .test-btn:active {
+      transform: translateY(0);
+    }
+    
+    .btn-success { background: linear-gradient(135deg, #10b981, #059669); }
+    .btn-error { background: linear-gradient(135deg, #ef4444, #dc2626); }
+    .btn-warning { background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .btn-info { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+    .btn-purple { background: linear-gradient(135deg, #8b5cf6, #7c3aed); }
+    .btn-gray { background: linear-gradient(135deg, #6b7280, #4b5563); }
+    
+    .info-card {
+      background: rgba(59, 130, 246, 0.1);
+      border-left: 4px solid #3b82f6;
+      padding: 20px;
+      border-radius: 8px;
+      margin-top: 20px;
+    }
+    
+    .info-card h3 {
+      margin: 0 0 10px 0;
+      color: #3b82f6;
+      font-size: 18px;
+    }
+    
+    .info-card ul {
+      margin: 0;
+      padding-left: 20px;
+      color: #4b5563;
+    }
+    
+    .info-card li {
+      margin: 5px 0;
+    }
+
+    /* Keyboard chip used in the "What to Look For" list */
+    .info-card kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.4;
+      color: #1f2937;
+      background: #f3f4f6;
+      border: 1px solid #d1d5db;
+      border-bottom-width: 2px;
+      border-radius: 4px;
+    }
+
+    .info-card code {
+      font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+      font-size: 12px;
+      background: #f3f4f6;
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+    
+    .status-indicator {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      margin-right: 8px;
+      animation: pulse 2s infinite;
+    }
+    
+    .status-success { background: #10b981; }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+  </style>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+</head>
+<body>
+  <div class="test-container">
+    <h1>🎨 Notification System Test</h1>
+    <p class="subtitle">
+      <span class="status-indicator status-success"></span>
+      Testing glassmorphism notification system (Dark mode removed)
+    </p>
+    
+    <div class="test-section">
+      <h2>📢 Basic Notifications</h2>
+      <div class="test-grid">
+        <button class="ef-cta test-btn btn-success" data-test-action="success">
+          Success
+        </button>
+        <button class="ef-cta test-btn btn-error" data-test-action="error">
+          Error
+        </button>
+        <button class="ef-cta test-btn btn-warning" data-test-action="warning">
+          Warning
+        </button>
+        <button class="ef-cta test-btn btn-info" data-test-action="info">
+          Info
+        </button>
+      </div>
+    </div>
+    
+    <div class="test-section">
+      <h2>🔥 Stress Tests</h2>
+      <div class="test-grid">
+        <button class="ef-cta test-btn btn-purple" data-test-action="spam">
+          Spam Test (10 notifications)
+        </button>
+        <button class="ef-cta test-btn btn-purple" data-test-action="long-message">
+          Long Message
+        </button>
+        <button class="ef-cta test-btn btn-gray" data-test-action="clear-all">
+          Clear All
+        </button>
+      </div>
+    </div>
+    
+    <div class="test-section">
+      <h2>⏱️ Duration Tests</h2>
+      <div class="test-grid">
+        <button class="ef-cta test-btn btn-info" data-test-action="short">
+          Short Duration (2s)
+        </button>
+        <button class="ef-cta test-btn btn-info" data-test-action="long">
+          Long Duration (10s)
+        </button>
+        <button class="ef-cta test-btn btn-info" data-test-action="persistent">
+          Persistent
+        </button>
+      </div>
+    </div>
+    
+    <div class="info-card">
+      <h3>✨ What to Look For</h3>
+      <ul>
+        <li><strong>Glassmorphism:</strong> Translucent white backgrounds with blur effect</li>
+        <li><strong>Animations:</strong> Smooth slide-in from right, fade-out</li>
+        <li><strong>Shake Effect:</strong> Error notifications should shake on appear</li>
+        <li><strong>Colored Glows:</strong> Green (success), Red (error), Amber (warning), Blue (info)</li>
+        <li><strong>Hover Effects:</strong> Notifications scale slightly on hover</li>
+        <li><strong>Max Limit:</strong> Only 5 notifications visible at once</li>
+        <li><strong>No Dark Mode:</strong> Should only show light theme</li>
+        <li><strong>Mobile Responsive:</strong> Full width on small screens</li>
+        <li><strong>Keyboard (a11y):</strong> Press <kbd>Esc</kbd> to dismiss the top toast (skipped when an input is focused)</li>
+        <li><strong>Focus ring:</strong> Tab to a close button and you should see a blue outline</li>
+        <li><strong>Reduced motion:</strong> Slide-in/shake are suppressed when your OS sets <code>prefers-reduced-motion</code></li>
+      </ul>
+    </div>
+    
+    <div class="info-card" style="background: rgba(16, 185, 129, 0.1); border-left-color: #10b981;">
+      <h3>✅ System Status</h3>
+      <ul>
+        <li id="status-system">Checking notification system...</li>
+        <li id="status-css">Checking CSS...</li>
+        <li id="status-responsive">Checking responsive design...</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Load notification system -->
+  <script  src="/assets/js/notification-system.js"></script>
+<script  src="/assets/js/notification-dispatcher.js"></script>
+  <script src="/assets/js/pages/test-notifications-init.js"></script>
+</body>
+</html>

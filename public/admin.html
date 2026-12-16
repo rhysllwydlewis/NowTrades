@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin Dashboard — Event-Flow.co.uk</title>
+<meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/admin-tokens.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2">
+  <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5">
+  <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2">
+  <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
+  <link rel="stylesheet" href="/assets/css/admin.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-cards.css?v=18.7.0">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+  <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>
+  <script src="/assets/js/admin-shared.js?v=18.7.0"></script>
+  <script src="/assets/js/components.js?v=18.7.0" defer></script>
+  <script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+  <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
+  <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-dashboard-home.css?v=2">
+</head>
+<body class="has-admin-navbar admin adh-page">
+<div id="adminNavbarMount"></div>
+
+<!-- Main Content -->
+<main id="main-content" class="admin-main-content adh">
+
+  <!-- Hero: greeting, what to do next, two shortcuts -->
+  <header class="adh-hero">
+    <div class="adh-hero__text">
+      <h1 class="adh-hero__title" id="adhGreeting">Admin overview</h1>
+      <p class="adh-hero__next" id="adhNext" aria-live="polite">Checking what needs you…</p>
+      <p class="adh-hero__meta">
+        <span id="status" class="adh-status" aria-live="polite">Loading…</span>
+        <button id="refreshBtn" type="button" class="adh-link-btn" title="Reload the dashboard data">Refresh</button>
+      </p>
+    </div>
+    <div class="adh-hero__actions">
+      <a id="adhPrimary" class="adh-btn adh-btn--primary" href="/admin-users">Open Users Centre</a>
+      <a class="adh-btn" href="/admin-suppliers">Supplier Management</a>
+    </div>
+  </header>
+
+  <!-- Summary row -->
+  <section class="adh-summary" aria-label="Platform summary">
+    <div class="adh-summary__cell">
+      <p class="adh-summary__label">Total users</p>
+      <p class="adh-summary__value" id="totalUsersCount">—</p>
+      <p class="adh-summary__note" id="totalUsersChange">—</p>
+      <a class="adh-summary__link" href="/admin-users">Open Users Centre</a>
+    </div>
+    <div class="adh-summary__cell">
+      <p class="adh-summary__label">Active packages</p>
+      <p class="adh-summary__value" id="totalPackagesCount">—</p>
+      <p class="adh-summary__note" id="totalPackagesChange">—</p>
+      <a class="adh-summary__link" href="/admin-packages">Manage packages</a>
+    </div>
+    <div class="adh-summary__cell">
+      <p class="adh-summary__label">Suppliers</p>
+      <p class="adh-summary__value" id="totalSuppliersCount">—</p>
+      <p class="adh-summary__note" id="totalSuppliersChange">—</p>
+      <a class="adh-summary__link" href="/admin-suppliers">Supplier Management</a>
+    </div>
+    <div class="adh-summary__cell">
+      <p class="adh-summary__label">Revenue</p>
+      <p class="adh-summary__value" id="totalRevenueCount">—</p>
+      <p class="adh-summary__note" id="totalRevenueChange">—</p>
+      <a class="adh-summary__link" href="/admin-analytics?tab=payments">Payments</a>
+    </div>
+  </section>
+
+  <div class="adh-grid">
+    <div class="adh-col">
+
+      <!-- Needs your attention -->
+      <section class="adh-card" aria-labelledby="adhQueueTitle">
+        <header class="adh-card__head">
+          <div>
+            <h2 class="adh-card__title" id="adhQueueTitle">Needs your attention</h2>
+            <p class="adh-card__sub">Queues waiting for a decision.</p>
+          </div>
+        </header>
+        <ul class="adh-list">
+          <li class="adh-queue">
+            <div class="adh-queue__text">
+              <p class="adh-queue__title">Pending photos</p>
+              <p class="adh-queue__desc">Photos awaiting approval</p>
+            </div>
+            <span class="adh-count" id="adhPendingPhotosCount" aria-label="Pending photos">—</span>
+            <button id="reviewPhotosBtn" type="button" class="adh-btn adh-btn--sm">Review</button>
+          </li>
+          <li class="adh-queue">
+            <div class="adh-queue__text">
+              <p class="adh-queue__title">Pending reviews</p>
+              <p class="adh-queue__desc">Customer reviews to moderate</p>
+            </div>
+            <span class="adh-count" id="pendingReviewsCount" aria-label="Pending reviews">—</span>
+            <button id="reviewReviewsBtn" type="button" class="adh-btn adh-btn--sm">Review</button>
+          </li>
+          <li class="adh-queue">
+            <div class="adh-queue__text">
+              <p class="adh-queue__title">Content reports</p>
+              <p class="adh-queue__desc">Reports requiring action</p>
+            </div>
+            <span class="adh-count" id="pendingReportsCount" aria-label="Content reports">—</span>
+            <button id="reviewReportsBtn" type="button" class="adh-btn adh-btn--sm">Review</button>
+          </li>
+          <li class="adh-queue">
+            <div class="adh-queue__text">
+              <p class="adh-queue__title">Supplier verification</p>
+              <p class="adh-queue__desc">New suppliers to verify</p>
+            </div>
+            <span class="adh-count" id="pendingSupplierVerificationCount" aria-label="Suppliers to verify">—</span>
+            <button id="verifySuppliersBtn" type="button" class="adh-btn adh-btn--sm">Verify</button>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Account health -->
+      <section class="adh-card" aria-labelledby="adhHealthTitle">
+        <header class="adh-card__head">
+          <div>
+            <h2 class="adh-card__title" id="adhHealthTitle">Account health</h2>
+            <p class="adh-card__sub">User verification, provenance and supplier status.</p>
+          </div>
+        </header>
+        <div class="adh-health" id="dashHealthGrid" aria-live="polite">
+          <div class="adh-health__panel">
+            <div class="adh-health__head">
+              <h3 class="adh-health__title">User accounts</h3>
+              <a href="/admin-users" class="adh-link">Open Users Centre</a>
+            </div>
+            <div class="adh-rows" id="dashUserHealthRows">
+              <div class="adh-row adh-row--skeleton skeleton"></div>
+              <div class="adh-row adh-row--skeleton skeleton"></div>
+              <div class="adh-row adh-row--skeleton skeleton"></div>
+            </div>
+          </div>
+          <div class="adh-health__panel">
+            <div class="adh-health__head">
+              <h3 class="adh-health__title">Supplier accounts</h3>
+              <a href="/admin-suppliers" class="adh-link">Supplier Management</a>
+            </div>
+            <div class="adh-rows" id="dashSupplierHealthRows">
+              <div class="adh-row adh-row--skeleton skeleton"></div>
+              <div class="adh-row adh-row--skeleton skeleton"></div>
+              <div class="adh-row adh-row--skeleton skeleton"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Manage and export -->
+      <section class="adh-card" aria-labelledby="adhManageTitle">
+        <header class="adh-card__head">
+          <div>
+            <h2 class="adh-card__title" id="adhManageTitle">Manage and export</h2>
+            <p class="adh-card__sub">The main areas, with what is waiting in each.</p>
+          </div>
+          <div class="adh-card__actions">
+            <button id="downloadMarketingCsv" type="button" class="adh-btn adh-btn--sm">Export marketing list</button>
+            <button id="downloadAllJson" type="button" class="adh-btn adh-btn--sm">Export all data</button>
+          </div>
+        </header>
+        <ul class="adh-list">
+          <li class="adh-manage">
+            <div class="adh-manage__text">
+              <p class="adh-manage__title">Suppliers <span class="adh-pill" id="totalSuppliersCountCard" aria-label="Total suppliers">—</span></p>
+              <p class="adh-manage__desc">Supplier profiles, approvals and subscriptions</p>
+            </div>
+            <dl class="adh-manage__stats">
+              <div><dt>Pending approval</dt><dd id="pendingSuppliersCount">—</dd></div>
+              <div><dt>Pro+ subscribers</dt><dd id="proSuppliersCount">—</dd></div>
+            </dl>
+            <a href="/admin-suppliers" class="adh-btn adh-btn--sm">Manage suppliers</a>
+          </li>
+          <li class="adh-manage">
+            <div class="adh-manage__text">
+              <p class="adh-manage__title">Packages <span class="adh-pill" id="totalPackagesCountCard" aria-label="Total packages">—</span></p>
+              <p class="adh-manage__desc">Package listings, featured items and approvals</p>
+            </div>
+            <dl class="adh-manage__stats">
+              <div><dt>Pending approval</dt><dd id="pendingPackagesCount">—</dd></div>
+              <div><dt>Featured</dt><dd id="featuredPackagesCount">—</dd></div>
+            </dl>
+            <a href="/admin-packages" class="adh-btn adh-btn--sm">Manage packages</a>
+          </li>
+          <li class="adh-manage">
+            <div class="adh-manage__text">
+              <p class="adh-manage__title">Shared events calendar <span class="adh-pill" id="totalCalendarEventsCountCard" aria-label="Total events">—</span></p>
+              <p class="adh-manage__desc">Public events and supplier publishing access</p>
+            </div>
+            <dl class="adh-manage__stats">
+              <div><dt>Access requests</dt><dd id="pendingCalendarRequestsCount">—</dd></div>
+              <div><dt>Published</dt><dd id="publishedCalendarEventsCount">—</dd></div>
+            </dl>
+            <a href="/admin-public-calendar" class="adh-btn adh-btn--sm">Manage events</a>
+          </li>
+          <li class="adh-manage">
+            <div class="adh-manage__text">
+              <p class="adh-manage__title">Partners <span class="adh-pill" id="totalPartnersCountCard" aria-label="Total partners">—</span></p>
+              <p class="adh-manage__desc">Affiliate partners, referral credits and payout requests</p>
+            </div>
+            <dl class="adh-manage__stats">
+              <div><dt>Active</dt><dd id="activePartnersCount">—</dd></div>
+              <div><dt>Open payouts</dt><dd id="openPayoutRequestsCount">—</dd></div>
+            </dl>
+            <a href="/admin-partners" class="adh-btn adh-btn--sm">Manage partners</a>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <aside class="adh-col adh-col--side">
+
+      <!-- Quick links -->
+      <section class="adh-card" aria-labelledby="quick-actions-heading">
+        <header class="adh-card__head">
+          <div>
+            <h2 class="adh-card__title" id="quick-actions-heading">Quick links</h2>
+            <p class="adh-card__sub">Frequently used admin tools.</p>
+          </div>
+        </header>
+        <div class="adh-links" role="group" aria-labelledby="quick-actions-heading">
+          <button id="userManagementBtn" type="button" class="adh-linkrow">Users</button>
+          <button id="packageManagementBtn" type="button" class="adh-linkrow">Packages</button>
+          <button id="homepageChangesBtn" type="button" class="adh-linkrow">Homepage</button>
+          <button id="supportTicketsBtn" type="button" class="adh-linkrow">Enquiries</button>
+          <button id="paymentsAnalyticsBtn" type="button" class="adh-linkrow">Payments</button>
+          <button id="reportsQueueBtn" type="button" class="adh-linkrow">Reports</button>
+          <button id="eventsCalendarBtn" type="button" class="adh-linkrow">Events</button>
+          <button id="auditLogBtn" type="button" class="adh-linkrow">Audit log</button>
+          <button id="adminSettingsBtn" type="button" class="adh-linkrow">Settings</button>
+          <button id="contentManagementBtn" type="button" class="adh-linkrow">Content</button>
+          <button id="mediaCenterBtn" type="button" class="adh-linkrow">Media Center</button>
+          <button id="globalSearchBtn" type="button" class="adh-linkrow">Global search</button>
+          <button id="analyticsBtn" type="button" class="adh-linkrow">Analytics</button>
+          <button id="emailCentreBtn" type="button" class="adh-linkrow" title="Campaigns, templates, sent email logs and delivery status">Email Centre<span class="sr-only">: campaigns, templates, sent email logs and delivery status</span></button>
+          <button id="downloadUsersCsv" type="button" class="adh-linkrow">Export users (CSV)</button>
+        </div>
+      </section>
+
+      <!-- System analytics -->
+      <section class="adh-card" aria-labelledby="adhAnalyticsTitle">
+        <header class="adh-card__head">
+          <div>
+            <h2 class="adh-card__title" id="adhAnalyticsTitle">System analytics</h2>
+            <p class="adh-card__sub">Totals across the platform.</p>
+          </div>
+        </header>
+        <div id="analytics" class="analytics-grid"></div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Message moderation -->
+  <section class="adh-card" id="messageModerationSection" aria-labelledby="adhMessagesTitle">
+    <header class="adh-card__head">
+      <div>
+        <h2 class="adh-card__title" id="adhMessagesTitle">Message moderation</h2>
+        <p class="adh-card__sub">Search and review platform conversations.</p>
+      </div>
+    </header>
+    <div class="adh-toolbar">
+      <label for="msgModerationSearch" class="sr-only">Search conversations</label>
+      <input id="msgModerationSearch" type="text" placeholder="Search by name, email or conversation ID…" class="adh-input admin-messenger-search">
+      <label for="msgModerationStatus" class="sr-only">Conversation status</label>
+      <select id="msgModerationStatus" class="adh-input adh-input--select">
+        <option value="">All statuses</option>
+        <option value="active">Active</option>
+        <option value="closed">Closed</option>
+        <option value="archived">Archived</option>
+        <option value="deleted">Deleted</option>
+      </select>
+      <button id="msgModerationSearchBtn" type="button" class="adh-btn adh-btn--sm">Search</button>
+    </div>
+    <div class="adh-table-wrap">
+      <table id="msgModerationTable" class="adh-table admin-messenger-table" aria-label="Message Moderation">
+        <thead>
+          <tr>
+            <th class="admin-messenger-th" scope="col">Participants</th>
+            <th class="admin-messenger-th" scope="col">Context</th>
+            <th class="admin-messenger-th" scope="col">Last message</th>
+            <th class="admin-messenger-th admin-messenger-th--center" scope="col">Unread</th>
+            <th class="admin-messenger-th admin-messenger-th--center" scope="col">Action</th>
+          </tr>
+        </thead>
+        <tbody id="msgModerationBody">
+          <tr><td colspan="5" class="admin-messenger-state admin-messenger-state--loading">Loading conversations…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div id="msgModerationPager" class="adh-pager admin-messenger-pagination">
+      <button id="msgModerationPrev" type="button" class="adh-btn adh-btn--sm" disabled>Previous</button>
+      <span id="msgModerationPageInfo" class="adh-pager__info admin-messenger-page-info"></span>
+      <button id="msgModerationNext" type="button" class="adh-btn adh-btn--sm" disabled>Next</button>
+    </div>
+  </section>
+
+  <!-- Recent users -->
+  <section class="adh-card" aria-labelledby="adhUsersTitle">
+    <header class="adh-card__head">
+      <div>
+        <h2 class="adh-card__title" id="adhUsersTitle">Recent users</h2>
+        <p class="adh-card__sub">The 20 most recent. <a href="/admin-users" class="adh-link">View all in Users Centre</a></p>
+      </div>
+      <div class="adh-card__actions">
+        <button id="createUserBtn" type="button" class="adh-btn adh-btn--sm adh-btn--primary">Create user</button>
+      </div>
+    </header>
+    <div class="adh-toolbar">
+      <label for="userSearch" class="sr-only">Search recent users</label>
+      <input id="userSearch" type="text" placeholder="Search recent users…" class="adh-input">
+      <label for="userDateFilter" class="sr-only">Joined</label>
+      <select id="userDateFilter" class="adh-input adh-input--select">
+        <option value="all" selected>All time</option>
+        <option value="7">Last 7 days</option>
+        <option value="30">Last 30 days</option>
+      </select>
+    </div>
+    <div class="adh-table-wrap">
+      <table id="users" class="adh-table adh-table--users" aria-label="Recent users"></table>
+    </div>
+  </section>
+
+</main>
+<script src="/assets/js/notification-system.js?v=18.3.0" defer></script>
+<script src="/assets/js/notification-dispatcher.js?v=18.3.0" defer></script>
+<script src="/assets/js/utils/global-error-handler.js?v=18.8.5" defer></script>
+<script src="/assets/js/utils/sentry-browser-init.js?v=18.5.15" defer></script>
+<script src="/assets/js/pages/admin-init.js?v=18.7.0" defer></script>
+<script src="/assets/js/admin-features.js?v=18.7.0" defer></script>
+<script src="/assets/js/pages/admin-messages-init.js?v=18.3.2" defer></script>
+
+<footer class="footer" role="contentinfo">
+  <div class="container flex-between">
+    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Event planning made simple.</span></div>
+    <div class="version">Version: <span id="ef-version-label">loading…</span></div>
+    <div class="small">
+      <a href="/guides">Guides</a> ·
+      <a href="/credits">Credits</a> ·
+      <a href="/contact">Contact</a> ·
+      <a href="/legal">Legal Hub</a> · <button type="button" data-cookie-prefs>Cookie preferences</button>
+    </div>
+    <div class="small" style="width: 100%; margin-top: 8px; text-align: center;">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></div>
+  </div>
+  </footer>
+
+<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+</body>
+</html>

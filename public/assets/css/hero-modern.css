@@ -1,0 +1,1395 @@
+/* EventFlow Hero Modern Design - Clean Concept */
+/* Scoped styles for the new hero section without Tailwind dependency */
+
+/* ==========================================================================
+   CSS Custom Properties for Hero Section
+   Provides fluid responsive values using clamp() for smooth scaling
+   ========================================================================== */
+
+:root {
+  /* Hero section spacing */
+  --hero-padding-top: clamp(12px, 2vw, 24px);
+  --hero-padding-bottom: clamp(16px, 3vw, 32px);
+  --hero-gap: clamp(24px, 4vw, 48px);
+
+  /* Uniform hero element spacing — one token for all vertical gaps */
+  --hero-stack-gap: 12px;
+
+  /* Typography scaling */
+  --hero-h1-size: clamp(26px, 4vw + 1rem, 52px);
+  --hero-subcopy-size: clamp(15px, 1vw + 0.5rem, 18px);
+
+  /* Collage styling */
+  --collage-gap: clamp(10px, 2vw, 16px);
+  --collage-radius: clamp(12px, 2vw, 20px);
+}
+
+/* Hero section positioning */
+.hero-modern {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(to bottom, #f8fafc 0%, #f8fafc 50%, #f1f5f9 100%);
+  /* Issue 1 Fix: Add responsive margin-bottom for proper spacing */
+  margin-bottom: clamp(0.5rem, 1.2vw, 1rem);
+}
+
+/* Background decorative elements */
+.hero-bg-gradient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.hero-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(80px);
+  pointer-events: none;
+}
+
+.hero-blob-1 {
+  right: -144px;
+  top: -128px;
+  width: 320px;
+  height: 320px;
+  background: rgba(16, 185, 129, 0.45);
+}
+
+.hero-blob-2 {
+  left: -144px;
+  bottom: -112px;
+  width: 320px;
+  height: 320px;
+  background: rgba(56, 189, 248, 0.4);
+}
+
+.hero-grid-texture {
+  position: absolute;
+  inset: 0;
+  opacity: 0.06;
+  background-image: radial-gradient(circle at 1px 1px, rgba(15, 23, 42, 1) 1px, transparent 0);
+  background-size: 22px 22px;
+  pointer-events: none;
+}
+
+/* Hero grid override for modern layout */
+.hero-modern .hero-grid {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-modern .hero-grid > div:first-child {
+  position: relative;
+}
+
+/* Center hero content on mobile/tablet */
+@media (max-width: 1023px) {
+  .hero-modern .hero-grid > div:first-child {
+    text-align: center;
+  }
+
+  /* h1 already has display: flex and flex-direction: column (lines 118-119) */
+  .hero-modern h1 {
+    align-items: center; /* Centers flex children horizontally (cross-axis) */
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .hero-modern-subcopy {
+    margin-left: auto;
+    margin-right: auto;
+    text-align: center;
+  }
+}
+
+/* Center hero content on desktop too, matching mobile/tablet */
+@media (min-width: 1024px) {
+  .hero-modern .hero-grid > div:first-child {
+    text-align: center;
+  }
+
+  .hero-modern h1 {
+    align-items: center; /* Centers flex children horizontally (cross-axis) */
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .hero-modern-subcopy {
+    margin-left: auto;
+    margin-right: auto;
+    text-align: center;
+  }
+}
+
+/* Eyebrow badge - Hidden/removed */
+.hero-eyebrow {
+  display: none;
+}
+
+.hero-pulse-dot {
+  display: none;
+}
+
+/* Modern headline styles */
+.hero-modern h1 {
+  margin: 0 0 0 0;
+  font-size: clamp(28px, 4.6vw, 48px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+  max-width: 680px;
+  display: flex;
+  flex-direction: column;
+}
+
+.hero-modern h1 .hero-line-1,
+.hero-modern h1 .hero-line-2 {
+  display: block;
+}
+
+.hero-modern h1 .hero-highlight-text {
+  display: block;
+  position: relative;
+  color: #059669;
+  margin-top: 8px;
+}
+
+.hero-modern h1 .hero-highlight-bg {
+  position: absolute;
+  bottom: -12px;
+  height: 10px;
+  background: #d1fae5;
+  border-radius: 4px;
+  z-index: -1;
+}
+
+/* Subcopy paragraph */
+.hero-modern-subcopy {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.7;
+  color: #475569;
+  max-width: 660px;
+  /* Even out ragged line lengths instead of the default greedy wrap.
+     Unsupported browsers just keep the normal wrap — safe to always apply. */
+  text-wrap: balance;
+}
+
+/* ==========================================================================
+   Hero Content Inner — uniform vertical rhythm for all hero elements
+   ========================================================================== */
+.hero-content-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hero-stack-gap);
+}
+
+/* Reset individual element margins now handled by the flex gap */
+.hero-content-inner h1 {
+  margin-bottom: 0 !important;
+}
+
+.hero-content-inner .ef-search-bar {
+  margin-top: 0;
+  /* Centered on desktop by the min-width: 1024px block below */
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.hero-content-inner .ef-quick-tags {
+  margin-top: 0;
+  /* Centered on desktop by the min-width: 1024px block below */
+  justify-content: flex-start;
+}
+
+.hero-content-inner .hero-modern-ctas {
+  margin-top: 0 !important;
+}
+
+/* Mobile/tablet: center-align elements within hero content */
+@media (max-width: 1023px) {
+  .hero-content-inner .ef-search-bar {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .hero-content-inner .ef-quick-tags {
+    justify-content: center;
+  }
+}
+
+/* Desktop: center-align elements within hero content too. Must come after
+   the base .hero-content-inner rules above (same selector specificity, so
+   source order decides), otherwise those left-align declarations win. */
+@media (min-width: 1024px) {
+  .hero-content-inner .ef-search-bar {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .hero-content-inner .ef-quick-tags {
+    justify-content: center;
+  }
+}
+
+/* Staggered entrance animations for search elements */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-modern-ctas {
+    animation: efFadeUp 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: 500ms;
+  }
+}
+
+/* Trust indicators */
+.hero-trust {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: none;
+}
+
+@media (min-width: 640px) {
+  .hero-trust {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 24px;
+  }
+}
+
+.hero-trust-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #64748b;
+  font-weight: 500;
+  transition: all 0.25s;
+}
+
+.hero-trust-item:hover {
+  color: #059669;
+}
+
+.hero-trust-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%);
+  color: #059669;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+  box-shadow: 0 2px 4px rgba(16, 185, 129, 0.15);
+  transition: all 0.25s;
+}
+
+.hero-trust-item:hover .hero-trust-icon {
+  transform: scale(1.1) rotate(5deg);
+  box-shadow: 0 4px 8px rgba(16, 185, 129, 0.25);
+}
+
+/* CTA Container - Perfect centering */
+.hero-modern-ctas {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-3); /* 12px */
+  margin-top: 14px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+/* Base CTA - Uniform sizing */
+.hero-cta-base {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2); /* 8px */
+
+  /* Fixed height for alignment */
+  height: 48px;
+  padding: 0 24px;
+
+  /* Typography */
+  font-size: var(--hero-cta-size);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+
+  /* Shape */
+  border-radius: 16px;
+
+  /* Transitions */
+  transform: translateZ(0);
+  will-change: transform, box-shadow;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Primary CTA */
+.hero-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 48px;
+  padding: 0 24px;
+  background: var(--gradient-primary);
+  color: white;
+  border: none;
+  border-radius: 16px;
+  font-size: var(--hero-cta-size);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow:
+    0 2px 8px rgba(5, 150, 105, 0.2),
+    0 4px 16px rgba(5, 150, 105, 0.25),
+    inset 0 1px 1px rgba(255, 255, 255, 0.2);
+  transform: translateZ(0);
+  will-change: transform, box-shadow;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-cta-primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, transparent 100%);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.hero-cta-primary:hover {
+  background: var(--gradient-primary-hover);
+  transform: translateY(-2px) translateZ(0);
+  box-shadow:
+    0 4px 12px rgba(5, 150, 105, 0.3),
+    0 8px 24px rgba(5, 150, 105, 0.35),
+    0 0 30px rgba(16, 185, 129, 0.3),
+    inset 0 1px 2px rgba(255, 255, 255, 0.3);
+  text-decoration: none;
+}
+
+.hero-cta-primary:hover::before {
+  opacity: 1;
+}
+
+.hero-cta-primary:active {
+  transform: translateY(0) scale(1);
+}
+
+.hero-cta-primary:focus {
+  outline: 2px solid #10b981;
+  outline-offset: 2px;
+}
+
+/* Secondary CTA - Glass effect */
+.hero-cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 48px;
+  padding: 0 24px;
+  background: var(--glass-bg-light);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #0f172a;
+  border: 1.5px solid var(--glass-border);
+  border-radius: 16px;
+  font-size: var(--hero-cta-size);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow:
+    var(--glass-shadow-soft),
+    inset 0 1px 1px rgba(255, 255, 255, 0.5);
+  transform: translateZ(0);
+  will-change: transform, box-shadow;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-cta-secondary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, transparent 100%);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.hero-cta-secondary:hover {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(16, 185, 129, 0.4);
+  transform: translateY(-2px) translateZ(0);
+  box-shadow:
+    var(--glass-shadow-medium),
+    0 0 20px rgba(16, 185, 129, 0.1),
+    inset 0 1px 2px rgba(255, 255, 255, 0.7);
+  text-decoration: none;
+}
+
+.hero-cta-secondary:hover::before {
+  opacity: 1;
+  animation: shimmerSweep 0.8s ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes shimmerSweep {
+    0% {
+      transform: translateX(-100%) skewX(-15deg);
+    }
+    100% {
+      transform: translateX(100%) skewX(-15deg);
+    }
+  }
+}
+
+.hero-cta-secondary:active {
+  transform: translateY(0) scale(1);
+}
+
+.hero-cta-secondary:focus {
+  outline: 2px solid #10b981;
+  outline-offset: 2px;
+}
+
+/* Mobile: Side-by-side, not stacked */
+@media (max-width: 479px) {
+  .hero-modern-ctas {
+    flex-direction: row; /* Side-by-side, not column */
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .hero-cta-primary,
+  .hero-cta-secondary {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    height: 42px; /* Reduced for compact row fit */
+    padding: 0 9px;
+    font-size: 13px;
+    justify-content: center;
+  }
+
+  /* Hide icon on primary button to save space */
+  .hero-cta-primary svg {
+    display: none;
+  }
+}
+
+/* Further optimization for very small screens */
+@media (max-width: 380px) {
+  .hero-cta-primary,
+  .hero-cta-secondary {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+}
+
+/* Stack CTA buttons vertically at 320px to prevent clipping */
+@media (max-width: 320px) {
+  .hero-modern-ctas {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hero-cta-primary,
+  .hero-cta-secondary {
+    flex: none;
+    width: 100%;
+    justify-content: center;
+    height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .hero-cta-primary svg {
+    display: none;
+  }
+}
+
+/* Small tablets: Side by side but allow wrap */
+@media (min-width: 480px) and (max-width: 639px) {
+  .hero-modern-ctas {
+    flex-direction: row;
+    justify-content: center;
+  }
+
+  .hero-cta-primary,
+  .hero-cta-secondary {
+    flex: 1;
+    min-width: 140px;
+    max-width: 200px;
+  }
+}
+
+/* Tablet: Center CTAs */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .hero-modern-ctas {
+    justify-content: center;
+  }
+}
+
+/* Desktop: the two CTAs share the row's full width equally, edge to edge —
+   no alignment choice needed since there's no leftover space to align. */
+@media (min-width: 1024px) {
+  .hero-cta-primary,
+  .hero-cta-secondary {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+}
+
+.hero-cta-note {
+  display: none !important;
+  font-size: 13px;
+  color: #64748b;
+  margin: 0;
+  font-weight: 500;
+}
+
+@media (min-width: 640px) {
+  .hero-cta-note {
+    display: none !important;
+    margin-left: 12px;
+  }
+}
+
+/* Screen reader only utility */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* Animations - respect reduced motion */
+@media (prefers-reduced-motion: no-preference) {
+  .ef-fade-up {
+    animation: efFadeUp 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .ef-fade-up.delay-1 {
+    animation-delay: 80ms;
+  }
+  .ef-fade-up.delay-2 {
+    animation-delay: 160ms;
+  }
+  .ef-fade-up.delay-3 {
+    animation-delay: 240ms;
+  }
+  .ef-fade-up.delay-4 {
+    animation-delay: 320ms;
+  }
+
+  @keyframes efFadeUp {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .ef-float {
+    animation: efFloat 7s ease-in-out infinite;
+  }
+  .ef-float.slow {
+    animation-duration: 10s;
+  }
+
+  @keyframes efFloat {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-8px);
+    }
+  }
+
+  .ef-pulse-soft {
+    animation: efPulseSoft 3.2s ease-in-out infinite;
+  }
+
+  @keyframes efPulseSoft {
+    0%,
+    100% {
+      opacity: 0.65;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+
+  /* Search button pulse animation */
+  @keyframes searchPulse {
+    0% {
+      box-shadow:
+        0 2px 4px rgba(5, 150, 105, 0.2),
+        0 4px 12px rgba(5, 150, 105, 0.3),
+        0 0 0 0 rgba(16, 185, 129, 0.7);
+    }
+    50% {
+      box-shadow:
+        0 2px 4px rgba(5, 150, 105, 0.2),
+        0 4px 12px rgba(5, 150, 105, 0.3),
+        0 0 0 8px rgba(16, 185, 129, 0);
+    }
+    100% {
+      box-shadow:
+        0 2px 4px rgba(5, 150, 105, 0.2),
+        0 4px 12px rgba(5, 150, 105, 0.3),
+        0 0 0 0 rgba(16, 185, 129, 0);
+    }
+  }
+}
+
+/* Spinning animation for video loading indicator */
+@keyframes pexels-spin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+/* Mobile responsive adjustments */
+@media (max-width: 640px) {
+  .hero-modern h1 {
+    font-size: 28px;
+  }
+
+  /* Mobile text-lite version - hide second line for cleaner look */
+  .hero-modern h1 .hero-line-2 {
+    display: none;
+  }
+
+  .hero-modern-subcopy {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  /* Mobile text-lite version: show only the first sentence. Unlike the old
+     -webkit-line-clamp: 2, this always ends on a full stop instead of
+     mid-word wherever the second line happened to wrap. */
+  .hero-modern-subcopy__more {
+    display: none;
+  }
+
+  .hero-trust-item {
+    font-size: 13px;
+  }
+
+  .hero-trust-icon {
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
+  }
+}
+
+/* ========================================
+   HERO COLLAGE - 1x2x2 Grid Layout
+   Two-column layout with video + category cards
+   ======================================== */
+
+/* Two-column hero grid */
+@media (min-width: 1024px) {
+  .hero-modern {
+    /* Overridden by modern-landing.css's !important rule, kept in sync so
+       the two declarations don't silently drift apart. */
+    padding-top: clamp(20px, 2.5vw, 36px);
+    padding-bottom: clamp(20px, 2.5vw, 36px);
+  }
+
+  .hero-modern .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: clamp(32px, 4vw, 56px);
+    align-items: start;
+  }
+
+  .hero-modern .hero-grid > div:first-child {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: var(--hero-stack-gap);
+  }
+
+  .hero-modern .hero-grid > div:last-child {
+    display: flex;
+    align-items: stretch;
+    min-width: 0;
+    align-self: stretch;
+  }
+
+  .hero-collage {
+    width: 100%;
+    min-height: 0;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+}
+
+/* Small desktop / large tablet landscape */
+@media (min-width: 1024px) and (max-width: 1240px) {
+  .hero-modern .hero-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);
+    gap: clamp(22px, 2.8vw, 32px);
+  }
+
+  /* The narrower first column above squeezes the headline's own text
+     column to ~433-531px in this exact band, but its font-size
+     (clamp(28px, 4.6vw, 48px), based on full viewport width, not the
+     column it actually sits in) stays close to its 48px ceiling — wide
+     enough that "Everything you need" / "to organise an event" wrap a
+     second time inside their own line, turning the intended 3-line
+     headline into 5. Recalibrated against the real column width at each
+     edge of this band (measured via Range geometry, not estimated) so
+     both phrases keep to one line each throughout; the base clamp's
+     48px ceiling already fits once the grid reverts to its wider ratio
+     just above 1240px. */
+  .hero-modern h1 {
+    font-size: clamp(38px, 4.17vw - 4.7px, 47px);
+  }
+}
+
+
+/* Hero collage container - 2 row layout (video card removed):
+   Row 1: Venues + Catering cards - very tall
+   Row 2: Entertainment + Photography cards - very tall
+   This creates a 2x2 grid of very tall category cards */
+.hero-collage {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: var(--collage-gap);
+  min-height: clamp(320px, 26vw, 420px);
+  height: auto;
+  max-width: 100%;
+  overflow: visible;
+  /* Performance optimizations */
+  contain: layout style paint;
+}
+
+.hero-collage:hover {
+  will-change: transform;
+}
+
+/* Video card - HIDDEN (removed from layout) */
+.hero-video-card {
+  display: none !important;
+}
+
+/* Category cards */
+.hero-collage-card {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 5 / 4;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  display: block;
+  text-decoration: none;
+  background: #f8fafc;
+  /* Performance optimizations */
+  contain: layout style paint;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+.hero-collage-card:hover,
+.hero-collage-card:focus {
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
+  transform: translateY(-3px) scale(1.01);
+  text-decoration: none;
+}
+
+.hero-collage-card:focus {
+  /* Ensure focus state is visible for keyboard navigation */
+  outline: 2px solid #10b981;
+  outline-offset: 2px;
+}
+
+/* Collage card video elements - UPDATED to prevent video from being directly clickable */
+.hero-collage-card video {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center;
+  display: block;
+  transition:
+    opacity 0.4s ease-in-out,
+    transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  opacity: 0;
+  pointer-events: none; /* CRITICAL: Prevent video element from intercepting clicks */
+}
+
+.hero-collage-card video.video-loaded {
+  opacity: 1;
+}
+
+.hero-collage-card:hover video,
+.hero-collage-card:focus video {
+  transform: scale(1.1);
+}
+
+.hero-collage-card img {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center;
+  display: block;
+  transition:
+    opacity 0.4s ease-in-out,
+    transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  opacity: 1;
+}
+
+.hero-collage-card img.fading {
+  opacity: 0;
+}
+
+/* Issue 4 Fix: Collage loading states to prevent flash */
+.hero-collage-card.collage-loading {
+  opacity: 1;
+  pointer-events: none;
+}
+
+.hero-collage-card.collage-loaded {
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from { 
+    opacity: 1;
+  }
+  to { 
+    opacity: 1;
+  }
+}
+
+.hero-collage-card:hover img,
+.hero-collage-card:focus img {
+  transform: scale(1.1);
+}
+
+/* Category label - plain text over a gradient scrim, matching the city
+   card treatment (ef-home-locations__city-card-body) rather than a pill. */
+.hero-collage-card::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(6, 20, 18, 0) 55%, rgba(4, 16, 14, 0.78) 100%);
+  content: '';
+  pointer-events: none;
+}
+
+.hero-collage-label {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  top: auto;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.005em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  z-index: 2;
+  pointer-events: none; /* CRITICAL: Prevent label from blocking card clicks */
+  user-select: none; /* Prevent text selection */
+}
+
+/* Mobile responsive */
+@media (max-width: 1023px) {
+  .hero-modern .hero-grid {
+    display: block;
+  }
+
+  .hero-collage {
+    margin-top: 24px; /* REDUCED from 48px for better mobile spacing */
+    height: auto;
+    min-height: unset;
+    max-height: none; /* Allow content to determine height */
+    grid-template-rows: repeat(2, minmax(150px, 1fr));
+    overflow: visible; /* Changed from hidden to prevent clipping */
+  }
+
+  .hero-video-card {
+    min-height: 280px;
+  }
+
+  .hero-collage-card {
+    min-height: 0;
+  }
+
+  .hero-video-credit {
+    display: none;
+  }
+}
+
+/* Tablet adjustments */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .hero-collage {
+    /* Removed conflicting aspect-ratio and use grid-template-rows */
+    max-height: none;
+    gap: 8px;
+    grid-template-rows: repeat(2, minmax(170px, 1fr));
+  }
+
+  .hero-video-card {
+    min-height: 220px;
+  }
+
+  .hero-collage-card {
+    min-height: 170px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); /* Reduce shadow on tablet */
+  }
+}
+
+/* Small mobile adjustments - IMPROVED FOR BETTER UX */
+@media (max-width: 640px) {
+  .hero-collage {
+    gap: 6px; /* Further reduced gap for compact layout */
+    aspect-ratio: unset; /* Remove fixed aspect ratio causing cutoff */
+    max-height: none; /* Allow content to determine height */
+    grid-template-rows: repeat(2, minmax(132px, 1fr));
+    margin-top: 16px; /* Reduced from 24px */
+    margin-left: auto;
+    margin-right: auto;
+    justify-content: center;
+    padding: 0 4px; /* Small padding to prevent edge overflow */
+    overflow: visible; /* Prevent clipping */
+    contain: style; /* Reduced containment to prevent clipping */
+  }
+
+  .hero-video-card {
+    min-height: 120px; /* Reduced from 160px */
+    max-height: 150px; /* Reduced from 200px */
+    border-radius: 12px; /* Smaller radius on mobile */
+  }
+
+  .hero-collage-card {
+    min-height: 132px;
+    aspect-ratio: 4 / 3;
+    border-radius: 12px; /* Smaller radius on mobile */
+    width: 100%; /* Ensure full width */
+    max-width: 100%; /* Prevent overflow */
+  }
+
+  .hero-collage-label {
+    font-size: 12px; /* Smaller text */
+    top: auto; /* Keep position consistent with desktop */
+    left: 6px;
+    bottom: 6px;
+    pointer-events: none; /* Ensure label doesn't block clicks */
+    z-index: 2; /* Above gradient overlay */
+  }
+
+  /* Ensure images/videos fit properly on mobile */
+  .hero-collage-card img,
+  .hero-collage-card video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+}
+
+/* Extra small mobile adjustments */
+@media (max-width: 375px) {
+  .hero-collage {
+    grid-template-rows: repeat(2, minmax(120px, 1fr));
+  }
+
+  .hero-collage-card {
+    min-height: 120px;
+  }
+}
+
+/* Issue 1 Fix: Mobile spacing overrides for hero section */
+@media (max-width: 768px) {
+  .hero-modern {
+    margin-bottom: 0.35rem;
+  }
+  
+  .hero-collage {
+    margin-bottom: 0.35rem;
+  }
+}
+
+/* ============================================
+   MOBILE COLLAGE - HIGH-DPI OPTIMIZATION
+   ============================================ */
+
+@media (max-width: 768px) and (-webkit-min-device-pixel-ratio: 2),
+  (max-width: 768px) and (min-resolution: 192dpi) {
+  /* High-DPI mobile devices get optimized rendering */
+  .hero-collage-card img,
+  .hero-video-card video {
+    image-rendering: crisp-edges;
+  }
+}
+
+/* ============================================
+   MOBILE COLLAGE - REDUCED DATA MODE
+   ============================================ */
+
+@media (max-width: 768px) and (prefers-reduced-data: reduce) {
+  /* Reduce visual effects on slow connections */
+  .hero-collage-card {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+
+  .hero-video-card {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  }
+}
+
+/* Reduced motion support - Comprehensive */
+@media (prefers-reduced-motion: reduce) {
+  /* Disable all animations */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  /* Hero animations */
+  .ef-fade-up,
+  .ef-float,
+  .ef-float.slow {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  /* Hero elements */
+  .hero-video-card,
+  .hero-collage-card,
+  .hero-collage-card img,
+  .hero-collage-label,
+  .hero-modern-ctas,
+  .hero-cta-primary,
+  .hero-cta-secondary {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .hero-collage-card:hover,
+  .hero-collage-card:focus {
+    transform: none !important;
+  }
+
+  .hero-collage-card:hover img,
+  .hero-collage-card:focus img {
+    transform: none !important;
+  }
+
+  .hero-video-card video {
+    animation: none !important;
+  }
+
+  /* Blobs and decorative elements */
+  .hero-blob,
+  .hero-blob-1,
+  .hero-blob-2 {
+    animation: none !important;
+  }
+
+  /* Shimmer effects */
+  .hero-cta-primary::before,
+  .hero-cta-secondary::before {
+    animation: none !important;
+  }
+
+}
+
+/* ==========================================================================
+   High Contrast Mode Support
+   ========================================================================== */
+
+@media (prefers-contrast: high) {
+  .hero-modern {
+    background: #fff;
+  }
+
+  .hero-modern h1 {
+    color: #000;
+  }
+
+  .hero-modern-subcopy {
+    color: #333;
+  }
+
+  .hero-cta-primary {
+    background: #000;
+    color: #fff;
+    border: 2px solid #000;
+  }
+
+  .hero-cta-secondary {
+    background: #fff;
+    color: #000;
+    border: 2px solid #000;
+  }
+}
+
+/* ==========================================================================
+   Windows High Contrast Mode Support
+   ========================================================================== */
+
+@media (forced-colors: active) {
+  .hero-modern {
+    background: Canvas;
+  }
+
+  .hero-modern h1 {
+    color: CanvasText;
+  }
+
+  .hero-modern-subcopy {
+    color: CanvasText;
+  }
+
+  .hero-cta-primary,
+  .hero-cta-secondary {
+    border: 2px solid ButtonText;
+  }
+}
+
+/* ==========================================================================
+   Print Styles
+   ========================================================================== */
+
+@media print {
+  .hero-modern {
+    background: #fff !important;
+    padding: 20px 0;
+  }
+
+  .hero-collage,
+  .hero-blob,
+  .hero-bg-gradient {
+    display: none !important;
+  }
+
+  .hero-modern h1 {
+    font-size: 24pt;
+    color: #000;
+  }
+
+  .hero-modern-subcopy {
+    font-size: 12pt;
+    color: #333;
+  }
+
+  .hero-modern-ctas {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Ultra-wide Screen Support (1600px+)
+   ========================================================================== */
+
+@media (min-width: 1600px) {
+  .hero-modern .container {
+    max-width: 1400px;
+  }
+
+  .hero-grid {
+    gap: 80px;
+  }
+}
+
+/* ==========================================================================
+   Very Small Screen Support (<320px)
+   ========================================================================== */
+
+@media (max-width: 319px) {
+  .hero-modern {
+    padding: 24px 0 16px;
+  }
+
+  .hero-modern h1 {
+    font-size: 20px;
+  }
+
+  .hero-modern-subcopy {
+    font-size: 14px;
+  }
+}
+
+/* ==========================================================================
+   Hero Container Override
+   ========================================================================== */
+
+.hero-modern .container {
+  max-width: 1320px;
+  padding-left: clamp(12px, 3vw, 32px);
+  padding-right: clamp(12px, 3vw, 32px);
+}
+
+/* Extra space optimization for small mobile screens */
+@media (max-width: 400px) {
+  .hero-modern .container {
+    padding-left: clamp(6px, 2vw, 12px);
+    padding-right: clamp(6px, 2vw, 12px);
+  }
+}
+
+/* ==========================================================================
+   PART 6: Accessibility Enhancements - Focus Indicators
+   ========================================================================== */
+
+.hero-cta-primary:focus-visible,
+.hero-cta-secondary:focus-visible {
+  outline: 3px solid rgba(16, 185, 129, 0.6);
+  outline-offset: 3px;
+}
+
+/* ==========================================================================
+   PART 6: High Contrast Mode - Enhanced
+   ========================================================================== */
+
+@media (prefers-contrast: high) {
+  .hero-modern {
+    background: #ffffff;
+  }
+
+  .hero-modern h1,
+  .hero-modern-subcopy {
+    color: #000000;
+  }
+
+  .hero-cta-primary {
+    background: #000000;
+    color: #ffffff;
+    border: 2px solid #000000;
+  }
+
+  .hero-cta-secondary {
+    background: #ffffff;
+    color: #000000;
+    border: 2px solid #000000;
+  }
+
+  .hero-blob,
+  .hero-bg-gradient,
+  .hero-grid-texture {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   PART 6: Windows Forced Colors Mode - Enhanced
+   ========================================================================== */
+
+@media (forced-colors: active) {
+  .hero-cta-primary,
+  .hero-cta-secondary {
+    forced-color-adjust: none;
+    border: 2px solid CanvasText;
+  }
+
+  .hero-cta-primary {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .hero-blob,
+  .hero-bg-gradient {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   PART 6: Reduced Motion - Enhanced
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .hero-blob {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   PART 8: Performance Optimization - GPU Acceleration
+   ========================================================================== */
+
+.hero-modern,
+.hero-cta-primary,
+.hero-cta-secondary,
+.hero-blob {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+/* Contain for better paint performance */
+.collage .frame {
+  contain: layout style paint;
+}
+
+/* Will-Change Management - only on interaction */
+.hero-cta-primary:hover,
+.hero-cta-secondary:hover {
+  will-change: transform, box-shadow;
+}
+
+/* ==========================================================================
+   Homepage Section Spacing — intentional rhythm below the hero
+   ========================================================================== */
+
+/* Featured packages directly after the hero — tight, clean transition */
+.home-featured-section {
+  padding-top: 1.5rem;
+}
+
+/* Spotlight and subsequent sections — consistent vertical rhythm */
+.home-spotlight-section,
+.home-category-section,
+.home-trust-section {
+  padding-top: 3rem;
+}

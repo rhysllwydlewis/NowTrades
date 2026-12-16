@@ -1,0 +1,1632 @@
+/**
+ * Mobile Optimization CSS
+ * Comprehensive mobile-first improvements for all pages and account types
+ * Enhances functionality and visuals on mobile/small devices without breaking desktop
+ */
+
+/* ============================================
+   GLOBAL MOBILE IMPROVEMENTS
+   ============================================ */
+
+/* Improve tap targets on mobile (WCAG 2.1 AA - 44x44px minimum) */
+/* Scoped to content areas to avoid breaking navigation and header elements */
+@media (max-width: 768px) {
+  /* Ensure interactive elements in main content areas meet minimum size */
+  /* Excludes navigation, header, and specific UI components */
+  main a:not(.ef-nav-link):not(.ef-mobile-link):not(.ef-bottom-link):not([class*="ef-btn"]):not(.auth-tab):not(.auth-forgot-link):not(.auth-link),
+  main button:not(.ef-icon-btn):not(.ef-mobile-toggle):not(.ef-btn):not(.ef-search-bar__button):not(.back-to-top):not(.carousel-prev):not(.carousel-next):not(.package-gallery-nav):not(.guides-chip):not(.ef-testimonial-dot):not(.spc-avatar-delete-btn):not(.spc-camera-btn):not(.photo-delete-btn):not(.photo-remove-btn):not(.pkg-gallery-delete),
+  .form-row input[type="submit"],
+  .form-row input[type="button"],
+  .form-row input[type="checkbox"],
+  .form-row input[type="radio"],
+  .form-row select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  
+  /* Exception for inline links in paragraphs */
+  /* #package-breadcrumb/#category-breadcrumb: their "Home" links aren't
+     wrapped in a <li> like the supplier-page breadcrumb is (which the
+     `li a` exception below already covers), so without an equally-specific
+     override they alone got inflated to 44px next to their much shorter
+     sibling crumbs — "Home" visibly floated above the rest of the trail
+     instead of sitting on the same line. An ID selector is needed here,
+     not another class/attribute one: the touch-target rule above chains
+     seven `:not(.class)` exclusions, so anything short of ID-level
+     specificity loses to it regardless of source order. */
+  p a, .small a, li a, #package-breadcrumb a, #category-breadcrumb a {
+    min-height: unset;
+    min-width: unset;
+    padding: 2px 0;
+    display: inline-block;
+  }
+
+  /* The rule above only sets display and padding in practice: its min-height
+     and min-width lose to the touch-target selector, which chains seven :not()
+     classes. So a link inside a sentence became an inline-block still forced to
+     44px, and a link at the end of a line stretched that whole line, leaving
+     visible gaps in paragraphs, bullet lists and callouts.
+
+     Links in running text are exempt from the target-size rule (WCAG 2.5.8
+     "inline"), so they get their natural height back. `:not(#_)` is an ID-level
+     specificity bump (nothing has that id); it is the only way to beat the
+     chain above regardless of source order, as the breadcrumb note explains.
+
+     Deliberately not covered: a link that is the only thing in its list item
+     (`li a:only-child`), which is a row of links such as a table of contents or
+     a related-reading list and keeps its 44px target; buttons styled as links;
+     and the homepage's "More questions and answers" row, a standalone link in a
+     <p> that `.hws__more` is excluded for by name. CSS cannot see text around
+     a lone link, so the few `<li>text <a>x</a>` items whose link is the only
+     element child keep the 44px height. */
+  main p:not(.hws__more) a:not(.cta):not([class*="btn"]):not([class*="button"]):not(#_),
+  main .small a:not(.cta):not([class*="btn"]):not([class*="button"]):not(#_),
+  main li a:not(:only-child):not(.cta):not([class*="btn"]):not([class*="button"]):not(#_) {
+    min-height: unset;
+    min-width: unset;
+  }
+  
+  /* Larger text for better readability on mobile */
+  body {
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  
+  /* Prevent text size adjustment on orientation change */
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  
+  /* Smoother scrolling on mobile */
+  * {
+    -webkit-tap-highlight-color: rgba(0, 0, 0, 0.1);
+  }
+}
+
+/* ============================================
+   HEADER & NAVIGATION - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  /* Header positioning defers to navbar.css */
+  /* navbar.css is the single source of truth for .ef-header z-index and positioning */
+  
+  /* Brand optimization */
+  .brand {
+    font-size: 1rem;
+    gap: 8px;
+  }
+  
+  .brand .logo {
+    width: 28px;
+    height: 28px;
+  }
+  
+  /* Mobile navigation improvements */
+  .nav-inline {
+    display: none;
+  }
+  
+  /* Legacy .nav-toggle removed - EF header uses .ef-mobile-toggle */
+  
+  /* Legacy .nav-menu blocks removed - EF header uses #ef-mobile-menu styled in navbar.css */
+  
+  /* Legacy body.nav-open::before removed - EF header uses body.ef-menu-open */
+}
+
+/* ============================================
+   BUTTONS & FORMS - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  /* Full-width buttons on mobile */
+  /* A submit button that sits inside a search field is an icon, not a bar: made
+     full-width it swallows the input next to it. `.ef-search-bar__button` was
+     already excluded for this reason; the community hero's search is the same
+     shape and needs the same exemption. */
+  .cta, .btn, button[type="submit"]:not(.ef-search-bar__button):not(.efc-searchbtn), input[type="submit"] {
+    width: 100%;
+    min-height: 48px;
+    font-size: 16px;
+    padding: 14px 20px;
+  }
+  
+  /* Exception for inline buttons */
+  .cta.secondary, .btn.secondary {
+    width: auto;
+    min-width: 120px;
+  }
+  
+  /* Form improvements */
+  input, select, textarea {
+    font-size: 16px; /* Prevents zoom on iOS */
+    min-height: 48px;
+    padding: 12px 16px;
+  }
+  
+  textarea {
+    min-height: 120px;
+  }
+  
+  label {
+    font-size: 14px;
+    margin-bottom: 8px;
+  }
+  
+  .form-row {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  
+  .form-actions {
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+  }
+  
+  /* Better spacing for checkboxes and radios */
+  input[type="checkbox"], input[type="radio"] {
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    min-height: 20px;
+  }
+  
+  .checkbox-label-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+}
+
+/* ============================================
+   CARDS & CONTENT - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  .card {
+    padding: 16px;
+    border-radius: 12px;
+  }
+  
+  .cards {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  
+  /* Package cards optimization */
+  .pack img {
+    height: 180px;
+  }
+  
+  .pack-info {
+    padding: 14px;
+  }
+  
+  .pack-info h3 {
+    font-size: 1.125rem;
+  }
+  
+  /* Supplier cards */
+  .supplier-card {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  
+  .supplier-card img {
+    width: 100%;
+    height: 200px;
+  }
+}
+
+/* ============================================
+   HERO SECTIONS - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  .hero {
+    padding: 32px 0 24px;
+  }
+  
+  .hero-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  
+  h1 {
+    font-size: clamp(24px, 7vw, 32px);
+    line-height: 1.2;
+  }
+  
+  .lead {
+    font-size: 16px;
+  }
+  
+  .hero-cta {
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+  }
+  
+  .hero-cta .cta {
+    width: 100%;
+  }
+}
+
+/* ============================================
+   TABLES - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  /* Make tables scrollable horizontally */
+  table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+  
+  /* Or convert to cards for better mobile experience */
+  .table-responsive {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+  }
+  
+  /* Stack table cells vertically */
+  .table-mobile-stack thead {
+    display: none;
+  }
+  
+  .table-mobile-stack tbody,
+  .table-mobile-stack tr,
+  .table-mobile-stack td {
+    display: block;
+    width: 100%;
+  }
+  
+  .table-mobile-stack tr {
+    margin-bottom: 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  
+  .table-mobile-stack td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    display: block;
+    margin-bottom: 4px;
+    color: var(--muted);
+  }
+}
+
+/* ============================================
+   DASHBOARD - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  /* Dashboard cards */
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  
+  .dashboard-card {
+    padding: 16px;
+  }
+  
+  /* Stats grid */
+  .stats-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  
+  .stat-item {
+    padding: 16px;
+  }
+  
+  .stat-number {
+    font-size: 1.75rem;
+  }
+}
+
+/* ============================================
+   MODALS - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  .modal {
+    padding: 16px;
+  }
+  
+  .modal-content {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    border-radius: 16px 16px 0 0;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  
+  /* Bottom sheet style for mobile */
+  .modal.modal-bottom {
+    align-items: flex-end;
+  }
+  
+  .modal.modal-bottom .modal-content {
+    border-radius: 16px 16px 0 0;
+  }
+  
+  .modal-header {
+    padding: 16px;
+  }
+  
+  .modal-body {
+    padding: 16px;
+  }
+  
+  .modal-footer {
+    padding: 16px;
+    flex-direction: column;
+    gap: 12px;
+  }
+  
+  .modal-footer button {
+    width: 100%;
+  }
+}
+
+/* ============================================
+   ADMIN PAGES - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  .admin-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  
+  .admin-actions {
+    width: 100%;
+    flex-direction: column;
+    gap: 8px;
+  }
+  
+  .admin-actions button {
+    width: 100%;
+  }
+  
+  /* Admin tables */
+  .admin-table {
+    font-size: 14px;
+  }
+  
+  .admin-table td, .admin-table th {
+    padding: 10px 8px;
+  }
+  
+  /* Bulk actions */
+  .bulk-actions {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 16px;
+    background: white;
+    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.1);
+    z-index: 50;
+  }
+}
+
+/* ============================================
+   SEARCH & FILTERS - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  .search-bar {
+    width: 100%;
+  }
+  
+  .search-input {
+    font-size: 16px;
+    padding: 12px 16px;
+  }
+  
+  /* Filter panel */
+  .filters {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: white;
+    padding: 20px;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.15);
+    transform: translateY(100%);
+    transition: transform 0.3s ease;
+    z-index: 100;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+  
+  .filters.is-open {
+    transform: translateY(0);
+  }
+  
+  .filter-group {
+    margin-bottom: 20px;
+  }
+  
+  .filter-group label {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  
+  /* Filter toggle button */
+  .filter-toggle {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--ink);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    z-index: 99;
+  }
+}
+
+/* ============================================
+   FOOTER - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  .footer {
+    padding: 24px 0;
+    text-align: center;
+  }
+  
+  .footer > div {
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  
+  .footer-nav {
+    height: 60px;
+    padding: 0 12px;
+  }
+  
+  .footer-nav a {
+    font-size: 11px;
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* ============================================
+   IMAGES & MEDIA - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+  
+  /* Gallery improvements - 2-column mobile grid for visual appeal */
+  .collage {
+    grid-template-columns: repeat(2, 1fr);
+    grid-auto-rows: auto;
+    gap: 12px;
+  }
+  
+  /* Use aspect-ratio instead of fixed heights to prevent CLS */
+  .collage .frame {
+    aspect-ratio: 4/3;
+  }
+  
+  /* Video embeds */
+  iframe, video {
+    max-width: 100%;
+    height: auto;
+  }
+  
+  /* Map improvements */
+  .map-shell {
+    height: 300px;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  
+  .map-shell iframe {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+/* ============================================
+   EXTRA SMALL SCREENS - COLLAGE OPTIMIZATION
+   ============================================ */
+
+@media (max-width: 375px) {
+  .collage {
+    gap: 8px;
+  }
+  
+  .collage .frame {
+    aspect-ratio: 1/1;
+  }
+  
+  /* Smaller collage labels on tiny screens */
+  .hero-collage-label {
+    font-size: 11px;
+  }
+}
+
+/* ============================================
+   HIGH-DPI SCREENS - IMAGE OPTIMIZATION
+   ============================================ */
+
+@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
+  /* Enable image-rendering optimization for high-DPI */
+  .collage .frame img,
+  .hero-collage-card img {
+    image-rendering: crisp-edges;
+  }
+}
+
+/* ============================================
+   REDUCED DATA MODE - BANDWIDTH SAVING
+   ============================================ */
+
+@media (prefers-reduced-data: reduce) {
+  /* Disable background images to save bandwidth */
+  .hero-bg-gradient,
+  .hero-blob {
+    display: none;
+  }
+  
+  /* Use lighter shadows to reduce rendering cost */
+  .collage .frame,
+  .hero-collage-card {
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  }
+}
+
+/* ============================================
+   SPACING & LAYOUT - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  /* Override section padding for more compact mobile layout */
+  .section,
+  .ef-section {
+    padding: 24px 0 !important;
+  }
+  
+  /* Override inline padding-top styles
+     Note: This is a surgical fix for existing inline styles in index.html.
+     Matches any element with 'padding-top: 4rem' in style attribute.
+     Future improvement: Remove inline styles in favor of CSS classes. */
+  [style*="padding-top: 4rem"] {
+    padding-top: 24px !important;
+  }
+  
+  .container {
+    width: 92%;
+  }
+  
+  /* Reduce excessive spacing */
+  h2 {
+    font-size: 1.5rem;
+    margin-bottom: 12px;
+  }
+  
+  h3 {
+    font-size: 1.25rem;
+    margin-bottom: 10px;
+  }
+  
+  p {
+    margin-bottom: 14px;
+  }
+  
+  /* Section headers more compact */
+  .ef-section__header {
+    margin-bottom: 12px !important;
+  }
+  
+  .ef-section__kicker {
+    font-size: 0.75rem !important;
+    margin-bottom: 4px !important;
+  }
+  
+  .ef-section__title {
+    font-size: 1.25rem !important;
+    margin-bottom: 4px !important;
+  }
+  
+  .ef-section__subtitle {
+    font-size: 0.8125rem !important;
+    margin-bottom: 8px !important;
+  }
+}
+
+/* ============================================
+   SMALL MOBILE (320px - 480px)
+   ============================================ */
+
+@media (max-width: 480px) {
+  /* Further tighten section padding */
+  .section,
+  .ef-section {
+    padding: 16px 0 !important;
+  }
+  
+  /* Override inline padding-top styles */
+  [style*="padding-top: 4rem"] {
+    padding-top: 16px !important;
+  }
+  
+  .container {
+    width: 94%;
+  }
+  
+  .header-inner {
+    padding: 10px 0;
+  }
+  
+  .brand {
+    font-size: 0.875rem;
+  }
+  
+  h1 {
+    font-size: clamp(20px, 8vw, 28px);
+  }
+  
+  h2 {
+    font-size: 1.25rem;
+  }
+  
+  /* Further reduce section title size */
+  .ef-section__title {
+    font-size: 1.125rem !important;
+  }
+  
+  .card {
+    padding: 14px;
+  }
+  
+  .cta {
+    padding: 12px 16px;
+    font-size: 14px;
+  }
+  
+  input, select, textarea {
+    font-size: 16px;
+    padding: 10px 14px;
+  }
+  
+  /* Stats grid single column on very small screens */
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================
+   LANDSCAPE MOBILE
+   ============================================ */
+
+@media (max-width: 768px) and (orientation: landscape) {
+  .hero {
+    padding: 20px 0;
+  }
+  
+  .modal-content {
+    max-height: 85vh;
+  }
+  
+  /* Legacy .nav-menu removed - EF header uses #ef-mobile-menu */
+}
+
+/* ============================================
+   ACCESSIBILITY - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  /* Ensure focus indicators are visible */
+  *:focus {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+  
+  /* Improve contrast for small text */
+  .small {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+}
+
+/* ============================================
+   PERFORMANCE - MOBILE
+   ============================================ */
+
+@media (max-width: 768px) {
+  /* Reduce animations on mobile for better performance */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+  
+  /* Optimize rendering */
+  .card, .modal-content, .filters {
+    will-change: transform;
+    transform: translateZ(0);
+  }
+}
+
+/* ============================================
+   DESKTOP PACKAGE CARDS - NO OVERLAPPING
+   ============================================ */
+
+/* Desktop package cards - prevent overlapping text and buttons */
+@media (min-width: 768px) {
+  .pack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 0 !important;
+    height: 100%;
+  }
+  
+  .pack img {
+    width: 100%;
+    height: 240px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+  
+  .pack-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1.5rem;
+    flex: 1;
+    min-height: 0;
+  }
+  
+  .pack-info h3 {
+    margin: 0 0 0.5rem 0;
+    font-size: 1.25rem;
+    line-height: 1.3;
+  }
+  
+  .pack-info .small {
+    margin: 0;
+    flex: 1;
+    min-height: 0;
+  }
+  
+  .pack-info .cta,
+  .pack-info button {
+    margin-top: auto;
+    align-self: flex-start;
+    min-width: 120px;
+  }
+  
+  /* Card grid adjustments for desktop */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1.5rem;
+  }
+  
+  /* Ensure card actions don't overlap */
+  .card-content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    height: 100%;
+  }
+  
+  .card-actions {
+    margin-top: auto;
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    padding-top: 1rem;
+  }
+  
+  .card-actions button,
+  .card-actions .cta {
+    flex: 0 1 auto;
+    min-width: fit-content;
+  }
+}
+
+/* Larger desktop screens - more columns */
+@media (min-width: 1024px) {
+  .cards {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 2rem;
+  }
+  
+  .pack img {
+    height: 260px;
+  }
+}
+
+/* Extra large screens */
+@media (min-width: 1440px) {
+  .cards {
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  }
+}
+
+/* ============================================
+   ACCESSIBILITY ENHANCEMENTS (2025-2026)
+   ============================================ */
+
+/* High Contrast Mode Support */
+@media (prefers-contrast: high) {
+  .card, .pack, .modal, .dropdown-menu,
+  input, select, textarea, button {
+    border-width: 2px;
+    border-color: currentColor;
+  }
+  
+  a, button, .cta {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+  }
+  
+  /* Ensure sufficient contrast for text */
+  body {
+    background: white;
+    color: black;
+  }
+}
+
+/* ============================================
+   FORM INPUT iOS ZOOM PREVENTION
+   ============================================ */
+
+/* Ensure all form inputs have minimum 16px font-size to prevent iOS auto-zoom */
+/* Only target form elements to avoid affecting buttons with specific styling */
+@media (max-width: 768px) {
+  input:not([type="button"]):not([type="submit"]):not([type="reset"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* ============================================
+   IMAGE OPTIMIZATION
+   ============================================ */
+
+/* Ensure images in content areas are responsive */
+/* Exclude icons and small UI images */
+.hero img,
+.pack img,
+.card img,
+.photo img,
+.content img,
+.section img,
+article img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Maintain aspect ratio for specific image containers */
+.hero img,
+.pack img,
+.card img,
+.photo img {
+  object-fit: cover;
+}
+
+/* Keep avatars circular */
+.avatar {
+  object-fit: cover;
+  max-width: 100%;
+  height: auto;
+}
+
+/* ============================================
+   TYPOGRAPHY SCALING (Mobile-First)
+   ============================================ */
+
+/* Fluid typography using clamp() for headings */
+h1 {
+  font-size: clamp(1.75rem, 5vw, 2.5rem);
+}
+
+h2 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+}
+
+h3 {
+  font-size: clamp(1.25rem, 3vw, 1.75rem);
+}
+
+h4 {
+  font-size: clamp(1.125rem, 2.5vw, 1.5rem);
+}
+
+/* Ensure body text remains readable at all breakpoints */
+@media (max-width: 480px) {
+  body {
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  
+  .small, small {
+    font-size: 14px;
+  }
+}
+
+/* ============================================
+   ADDITIONAL 320PX BREAKPOINT STYLES
+   ============================================ */
+
+@media (max-width: 320px) {
+  /* Ultra-small devices (iPhone SE, etc.) */
+  
+  /* Tighter spacing on very small screens */
+  .container {
+    padding: 0 12px;
+  }
+  
+  /* Reduce button padding on smallest screens */
+  button, .cta, .btn {
+    padding: 10px 16px;
+    font-size: 14px;
+  }
+  
+  /* Legacy .nav-menu gap removed - EF header uses #ef-mobile-menu */
+  
+  /* Smaller hero text on very small screens */
+  .hero h1 {
+    font-size: 1.5rem;
+  }
+  
+  .hero .lead {
+    font-size: 0.875rem;
+  }
+  
+  /* Cards take full width with minimal margin */
+  .cards {
+    gap: 12px;
+  }
+  
+  .card, .pack {
+    margin: 0;
+  }
+  
+  /* Reduce modal padding */
+  .modal-header,
+  .modal-body,
+  .modal-footer {
+    padding: 12px;
+  }
+  
+  /* Table improvements for very small screens */
+  table {
+    font-size: 14px;
+  }
+  
+  td, th {
+    padding: 8px 4px;
+  }
+}
+
+/* ============================================
+   ADDITIONAL 480PX BREAKPOINT STYLES
+   ============================================ */
+
+@media (max-width: 480px) {
+  /* Small mobile devices */
+  
+  /* Full-width CTAs on mobile */
+  .hero .cta,
+  .checkout .cta,
+  .payment-form button[type="submit"],
+  .form-actions button,
+  .card-actions .cta {
+    width: 100%;
+    justify-content: center;
+  }
+  
+  /* Stack button groups */
+  .button-group,
+  .form-actions,
+  .card-actions {
+    flex-direction: column;
+    gap: 12px;
+  }
+  
+  .button-group button,
+  .button-group .cta {
+    width: 100%;
+  }
+  
+  /* Single column layouts */
+  .grid-2,
+  .grid-3,
+  .grid-4 {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  
+  /* Stats grid single column */
+  .stats-grid,
+  .dashboard-stats {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  
+  /* Package cards single column */
+  .cards,
+  .marketplace-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  
+  /* Hero section stacking */
+  .hero {
+    text-align: center;
+    padding: 2rem 1rem;
+  }
+  
+  .hero-content {
+    flex-direction: column;
+    align-items: center;
+  }
+  
+  /* Featured carousel single card view */
+  .carousel-container {
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+  
+  .carousel-item {
+    scroll-snap-align: start;
+    flex: 0 0 100%;
+  }
+  
+  /* Prevent horizontal overflow */
+  .section,
+  .container,
+  .wrapper {
+    overflow-x: hidden;
+  }
+}
+
+/* ============================================
+   DASHBOARD RESPONSIVE IMPROVEMENTS
+   ============================================ */
+
+@media (max-width: 768px) {
+  .admin-main {
+    margin-left: 0;
+    width: 100%;
+  }
+  
+  /* Stats grid single column on mobile */
+  .admin-stats {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  
+  /* Action buttons stack vertically */
+  .admin-actions {
+    flex-direction: column;
+    gap: 12px;
+  }
+  
+  .admin-actions button {
+    width: 100%;
+  }
+}
+
+/* ============================================
+   ADMIN PANEL RESPONSIVE IMPROVEMENTS
+   ============================================ */
+
+@media (max-width: 768px) {
+  /* Data tables with horizontal scroll and sticky first column */
+  .admin-table-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    position: relative;
+  }
+  
+  .admin-table {
+    min-width: 600px;
+  }
+  
+  .admin-table th:first-child,
+  .admin-table td:first-child {
+    position: sticky;
+    left: 0;
+    background: white;
+    z-index: 10;
+    box-shadow: 2px 0 4px rgba(0, 0, 0, 0.05);
+  }
+  
+  /* Admin forms full-width inputs */
+  .admin-form input,
+  .admin-form select,
+  .admin-form textarea {
+    width: 100%;
+  }
+  
+  .admin-form .form-row {
+    flex-direction: column;
+    gap: 12px;
+  }
+  
+  /* Admin navigation hamburger menu */
+  .admin-nav-toggle {
+    display: flex !important;
+  }
+  
+  .admin-nav-inline {
+    display: none;
+  }
+}
+
+/* ============================================
+   CHECKOUT FLOW RESPONSIVE IMPROVEMENTS
+   ============================================ */
+
+@media (max-width: 480px) {
+  /* Payment forms single column layout */
+  .checkout-container,
+  .payment-form {
+    padding: 1rem;
+  }
+  
+  .payment-form .form-row {
+    flex-direction: column;
+    gap: 12px;
+  }
+  
+  .payment-form input {
+    width: 100%;
+  }
+  
+  /* Order summary collapsible on mobile */
+  .order-summary {
+    position: relative;
+  }
+  
+  .order-summary-header {
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px;
+    background: #F9FAFB;
+    border-radius: 8px;
+    margin-bottom: 8px;
+  }
+  
+  .order-summary-content {
+    overflow: hidden;
+    transition: max-height 0.3s ease-out, padding 0.3s ease-out;
+    max-height: 0;
+    padding: 0;
+  }
+  
+  .order-summary-content.is-expanded {
+    max-height: 500px;
+    padding: 12px;
+    overflow-y: auto;
+  }
+  
+  /* Full-width payment buttons */
+  .payment-form button[type="submit"],
+  .checkout-actions button {
+    width: 100%;
+    margin-top: 12px;
+  }
+}
+
+/* ============================================
+   MESSAGES & CONVERSATION RESPONSIVE
+   ============================================ */
+
+@media (max-width: 768px) {
+  /* Chat interface optimization for mobile keyboard */
+  .conversation-container,
+  .messages-container {
+    height: calc(100vh - 60px);
+    padding: 0;
+  }
+  
+  .conversation-messages,
+  .message-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+  }
+  
+  /* Touch-friendly message spacing */
+  .message-item {
+    margin-bottom: 16px;
+    padding: 12px;
+  }
+  
+  /* Fixed compose area at bottom */
+  .conversation-compose,
+  .message-compose {
+    position: sticky;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: white;
+    border-top: 1px solid #E5E7EB;
+    padding: 12px;
+    z-index: 10;
+  }
+  
+  .conversation-compose textarea,
+  .message-compose textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+/* ============================================
+   MARKETPLACE RESPONSIVE IMPROVEMENTS
+   ============================================ */
+
+@media (max-width: 768px) {
+  /* Filter sidebar converts to bottom sheet or modal */
+  .marketplace-filters,
+  .filter-sidebar {
+    position: fixed;
+    bottom: -100%;
+    left: 0;
+    right: 0;
+    background: white;
+    border-radius: 14px 14px 0 0;
+    padding: 20px;
+    max-height: 80vh;
+    overflow-y: auto;
+    z-index: 1000;
+    transition: bottom 0.3s ease-out;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15);
+  }
+  
+  .marketplace-filters.is-open,
+  .filter-sidebar.is-open {
+    bottom: 0;
+  }
+  
+  .filter-toggle {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 999;
+    display: flex !important;
+  }
+  
+  /* Marketplace grid single column on mobile */
+  .marketplace-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Single column layout for package cards */
+  .marketplace-grid,
+  .package-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  /* Ensure no text overflow in cards */
+  /* :not(.spc-name) — the supplier business-name heading sets its own size
+     and clamp; this generic card rule was overriding both and cutting real
+     business names off after two lines regardless of how much room the
+     card actually had. */
+  .pack h3,
+  .card h3:not(.spc-name),
+  .package-title {
+    font-size: 1.125rem;
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  /* :not(.spc-checklist-subtitle) — this one-line checklist caption isn't a
+     card description; the generic 3-line clamp here was cutting its last
+     clause off mid-sentence.
+     :not(.perf-tip__title):not(.perf-tip__desc) — the Performance Tips
+     widget's title/desc <p> tags live inside an element with class "card"
+     too; this rule's 14px font + 3-line clamp overrode their own compact
+     13px/12px sizing and truncated them well before the clamp was needed.
+     :not(.sd-empty-state__desc):not(.sd-reviews-placeholder__desc) — same
+     failure mode for the dashboard's empty-state copy (analytics chart,
+     earnings teaser, reviews placeholder): their own unclamped styling
+     wraps fine, but this override's 3-line clamp cut them off mid-word. */
+  .pack p,
+  .card
+    p:not(.spc-checklist-subtitle):not(.perf-tip__title):not(.perf-tip__desc):not(
+      .sd-empty-state__desc
+    ):not(.sd-reviews-placeholder__desc),
+  .package-description {
+    font-size: 0.875rem;
+    line-height: 1.5;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+  }
+  
+  .pack .price,
+  .card .price {
+    font-size: 1.25rem;
+  }
+}
+
+/* ============================================
+   HOMEPAGE MOBILE OPTIMIZATIONS
+   Compact layout for all homepage sections
+   ============================================ */
+
+/* Trust Badges - 2x2 Grid */
+@media (max-width: 768px) {
+  .ef-grid.ef-grid--auto-sm {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 10px !important;
+  }
+  
+  .ef-card {
+    padding: 14px !important;
+  }
+  
+  .ef-card__icon {
+    font-size: 28px !important;
+    margin-bottom: 6px !important;
+    width: 48px !important;
+    height: 48px !important;
+  }
+  
+  .ef-card__icon .ef-icon {
+    width: 24px !important;
+    height: 24px !important;
+  }
+  
+  .ef-card__title {
+    font-size: 13px !important;
+    margin-bottom: 2px !important;
+  }
+  
+  .ef-card__text {
+    font-size: 12px !important;
+    line-height: 1.3 !important;
+  }
+}
+
+/* How It Works - Tighter Step Cards */
+@media (max-width: 768px) {
+  .ef-grid.ef-grid--3 {
+    gap: 10px !important;
+  }
+  
+  .ef-step-indicator {
+    width: 28px !important;
+    height: 28px !important;
+    font-size: 14px !important;
+    margin-bottom: 6px !important;
+  }
+  
+  .ef-card--center {
+    padding: 14px !important;
+  }
+  
+  .ef-card--center .ef-card__title {
+    font-size: 14px !important;
+  }
+  
+  .ef-card--center .ef-card__text {
+    font-size: 12px !important;
+  }
+}
+
+/* Stats Bar - Compact 2x2 */
+@media (max-width: 768px) {
+  .ef-section.ef-section--gradient {
+    padding: 24px 0 !important;
+  }
+  
+  .ef-stats-grid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 12px !important;
+  }
+  
+  .ef-stat {
+    padding: 12px !important;
+  }
+  
+  .ef-stat__number {
+    font-size: 1.5rem !important;
+  }
+  
+  .ef-stat__label {
+    font-size: 0.875rem !important;
+  }
+}
+
+/* Testimonials - Compact Quote */
+@media (max-width: 768px) {
+  .ef-testimonial-content {
+    padding: 16px !important;
+  }
+  
+  .ef-testimonial-quote {
+    font-size: 0.875rem !important;
+    line-height: 1.4 !important;
+  }
+  
+  .ef-testimonial-stars {
+    font-size: 14px !important;
+    margin-bottom: 6px !important;
+  }
+  
+  .ef-testimonials-dots {
+    margin-top: 8px !important;
+    gap: 6px !important;
+  }
+
+  .ef-testimonial-dot {
+    width: 8px;
+    height: 8px;
+    min-width: 8px;
+    min-height: 8px;
+  }
+}
+
+/* Guides - Compact Cards with Truncation */
+@media (max-width: 768px) {
+  #guides-list.ef-grid--3 {
+    gap: 10px !important;
+  }
+  
+  #guides-list .ef-card {
+    padding: 14px !important;
+  }
+  
+  #guides-list .ef-card__title {
+    font-size: 14px !important;
+    margin-bottom: 4px !important;
+  }
+  
+  #guides-list .ef-card__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
+
+/* Supplier CTA - Tighter Layout */
+@media (max-width: 768px) {
+  .ef-section--subtle-gradient {
+    padding: 20px 0 !important;
+  }
+  
+  .ef-features {
+    gap: 8px !important;
+  }
+  
+  .ef-feature__title {
+    font-size: 0.8125rem !important;
+  }
+  
+  .ef-feature__text {
+    font-size: 0.75rem !important;
+  }
+  
+  .ef-badge--primary {
+    font-size: 0.6875rem !important;
+    padding: 3px 8px !important;
+  }
+}
+
+/* Newsletter - Minimal */
+@media (max-width: 768px) {
+  .ef-section--gradient {
+    padding: 20px 0 !important;
+  }
+  
+  .ef-newsletter-form {
+    gap: 8px !important;
+  }
+  
+  .ef-newsletter-form__note {
+    font-size: 0.6875rem !important;
+    margin-top: 4px !important;
+  }
+}
+
+/* Marketplace Preview - Tighter Skeleton */
+@media (max-width: 768px) {
+  .ef-skeleton-card {
+    padding: 10px !important;
+  }
+  
+  .ef-skeleton-image {
+    height: 120px !important;
+  }
+}
+
+/* Footer gradient bridge — compact on mobile */
+@media (max-width: 768px) {
+  .ef-footer-gradient-bridge {
+    height: 72px !important;
+  }
+}
+
+/* ============================================
+   SEO INTRO TEXT — Hidden on mobile
+   These paragraphs improve crawlability but
+   are not needed on small screens where every
+   pixel counts. Text remains in the HTML so
+   search engines index it on desktop renders.
+   ============================================ */
+@media (max-width: 768px) {
+  .seo-intro {
+    display: none !important;
+  }
+
+  .seo-intro-section {
+    display: none !important;
+  }
+}
+
+/* ============================================
+   PWA INSTALL BANNER — DESKTOP ONLY
+   The install banner is only shown on desktop
+   (≥769px) via JS gating. These CSS rules act
+   as a safety net to guarantee the banner never
+   appears on mobile/tablet screens, even if the
+   DOM element is somehow injected.
+   ============================================ */
+
+/* Hide the install banner on mobile and tablet */
+@media (max-width: 768px) {
+  #ef-pwa-install-banner {
+    display: none !important;
+  }
+}
+
+/* Keyboard-open state: hide banner to avoid overlapping the soft keyboard */
+@media (max-height: 400px) {
+  #ef-pwa-install-banner {
+    display: none !important;
+  }
+}

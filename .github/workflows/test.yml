@@ -1,0 +1,93 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Cancel in-progress runs when a new commit is pushed to the same branch/PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: '0'
+
+jobs:
+  smoke:
+    name: Smoke Tests (blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Verify package-lock metadata
+        run: npm run check:lockfile
+
+      - name: Clean install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Run smoke suites
+        run: npm run test:smoke
+        env:
+          NODE_ENV: test
+          JWT_SECRET: test-secret-for-jest-min-32-characters-long
+
+  # The full regression suite runs once in ci.yml and gates Build Verification.
+
+  mongo-replica-set-transactions:
+    name: Mongo Replica Set Transactions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # A real Redis for the two-instance Socket.IO test.
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Verify package-lock metadata
+        run: npm run check:lockfile
+
+      - name: Start MongoDB replica set
+        uses: supercharge/mongodb-github-action@1.12.1
+        with:
+          mongodb-version: '7.0'
+          mongodb-replica-set: rs0
+
+      - name: Clean install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Run replica-set and real-service tests (transactions, review replies, photo storage, two-instance sockets)
+        run: npx jest --runInBand --coverage=false tests/unit/messenger-v4.test.js tests/integration/review-reply-real-mongo.test.js tests/integration/photo-storage-real-mongo.test.js tests/integration/websocket-multi-instance.test.js tests/integration/supplier-enquiries-real-mongo.test.js tests/integration/stripe-subscription-lifecycle-real-mongo.test.js
+        env:
+          MULTI_INSTANCE_REDIS_URL: redis://127.0.0.1:6379
+          NODE_ENV: test
+          JWT_SECRET: test-secret-for-jest-min-32-characters-long
+          MONGO_REPLICA_SET: 'true'
+          MONGODB_URI: mongodb://127.0.0.1:27017/eventflow?replicaSet=rs0

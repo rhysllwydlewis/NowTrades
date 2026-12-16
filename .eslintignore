@@ -1,0 +1,16 @@
+node_modules
+dist
+build
+coverage
+uploads
+data
+outbox
+public/uploads
+*.min.js
+.env
+.env.*
+e2e
+playwright-report
+test-results
+public/assets/js/vendor/
+public/assets/vendor/

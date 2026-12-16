@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang='en-GB'>
+<head>
+  <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>
+<meta charset='utf-8'>
+  <meta name="ef-page" content="admin_messenger_view">
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>Conversation Viewer — Event-Flow.co.uk admin</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="/assets/css/tokens.css?v=18.3.0">
+<link rel='stylesheet' href='/assets/css/styles.css?v=18.5.2'>
+<link rel='stylesheet' href='/assets/css/eventflow-17.0.0.css?v=18.3.0'>
+<link rel='stylesheet' href='/assets/css/utilities.css?v=18.3.0'>
+<link rel='stylesheet' href='/assets/css/components.css?v=18.4.5'>
+<link rel='stylesheet' href='/assets/css/animations.css?v=18.3.2'>
+<link rel='stylesheet' href='/assets/css/admin.css?v=18.7.0'>
+<link rel='stylesheet' href='/assets/css/admin-enhanced.css?v=18.7.0'>
+<link rel='stylesheet' href='/assets/css/admin-navbar.css?v=18.7.0'>
+<link rel='stylesheet' href='/assets/css/admin-cards.css?v=18.7.0'><script src="/assets/js/components.js?v=18.7.0" defer></script>
+<script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+  <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
+  <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
+  <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=18.7.0">
+<style>
+  .amv-back-link { display:inline-flex; align-items:center; gap:0.4rem; font-size:0.9rem; color:var(--color-primary,#3b82f6); text-decoration:none; margin-bottom:1rem; }
+  .amv-back-link:hover { text-decoration:underline; }
+  .amv-meta-card { background:var(--glass-bg,rgba(255,255,255,.7)); border:1px solid var(--border-color,rgba(0,0,0,.1)); border-radius:0.75rem; padding:1rem 1.25rem; margin-bottom:1.25rem; }
+  .amv-meta-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:0.75rem; }
+  .amv-meta-item { display:flex; flex-direction:column; gap:0.1rem; }
+  .amv-meta-label { font-size:0.7rem; text-transform:uppercase; letter-spacing:.05em; opacity:0.55; font-weight:600; }
+  .amv-meta-value { font-size:0.9rem; font-weight:500; word-break:break-word; }
+  .amv-participants-list { margin:0.5rem 0 0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:0.4rem; }
+  .amv-participant-chip { background:rgba(99,102,241,.1); color:#4f46e5; border-radius:999px; padding:0.15rem 0.6rem; font-size:0.8rem; }
+  .amv-notice { background:rgba(251,191,36,.1); border:1px solid rgba(251,191,36,.4); color:#92400e; border-radius:0.5rem; padding:0.6rem 1rem; font-size:0.85rem; margin-bottom:1rem; display:flex; align-items:center; gap:0.5rem; }
+  .amv-messages-wrap { background:var(--glass-bg,rgba(255,255,255,.7)); border:1px solid var(--border-color,rgba(0,0,0,.1)); border-radius:0.75rem; overflow:hidden; }
+  .amv-messages-header { padding:0.75rem 1.25rem; border-bottom:1px solid var(--border-color,rgba(0,0,0,.1)); font-weight:600; font-size:0.9rem; display:flex; align-items:center; justify-content:space-between; }
+  .amv-messages-list { padding:0.75rem 1.25rem; max-height:600px; overflow-y:auto; display:flex; flex-direction:column; gap:0.75rem; }
+  .amv-msg { display:flex; flex-direction:column; gap:0.15rem; padding:0.6rem 0.8rem; border-radius:0.5rem; background:rgba(0,0,0,.03); border:1px solid rgba(0,0,0,.06); }
+  .amv-msg-meta { display:flex; gap:0.6rem; align-items:baseline; flex-wrap:wrap; }
+  .amv-msg-sender { font-size:0.78rem; font-weight:700; color:#1e40af; }
+  .amv-msg-time { font-size:0.72rem; opacity:0.5; }
+  .amv-msg-deleted { opacity:0.45; font-style:italic; }
+  .amv-msg-content { font-size:0.9rem; white-space:pre-wrap; word-break:break-word; }
+  .amv-msg-attachments { margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.4rem; }
+  .amv-attachment-chip { font-size:0.75rem; background:rgba(99,102,241,.08); border:1px solid rgba(99,102,241,.2); border-radius:0.3rem; padding:0.15rem 0.5rem; }
+  .amv-pagination { display:flex; align-items:center; gap:0.75rem; padding:0.75rem 1.25rem; border-top:1px solid var(--border-color,rgba(0,0,0,.1)); }
+  .amv-state { padding:2rem; text-align:center; opacity:0.6; font-size:0.9rem; }
+  .amv-state--error { color:#dc2626; opacity:1; }
+  .amv-load-more-btn { font-size:0.85rem; }
+</style>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+    <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=18.7.0">
+</head>
+<body class="has-admin-navbar admin">
+<div id="adminNavbarMount"></div>
+
+<main id="main-content" class="section">
+  <div class="dashboard-header">
+    <div class="header-content">
+      <div>
+        <h1 class="dashboard-title">Conversation Viewer</h1>
+        <p class="dashboard-subtitle">Read-only moderation view — changes to read state are not recorded</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <a href="/admin-messenger" class="amv-back-link" aria-label="Back to Messenger Moderation">
+      ← Back to Messenger Moderation
+    </a>
+
+    <div class="amv-notice" role="note" aria-live="polite">
+      <span>Admin moderation view. Messages are shown read-only and participant read states are not modified.</span>
+    </div>
+
+    <!-- Conversation metadata -->
+    <div class="amv-meta-card" id="convMeta" aria-live="polite">
+      <p class="amv-state">Loading conversation…</p>
+    </div>
+
+    <!-- Messages -->
+    <div class="amv-messages-wrap">
+      <div class="amv-messages-header">
+        <span>Messages</span>
+        <span id="msgCount" aria-live="polite"></span>
+      </div>
+      <div class="amv-messages-list" id="messagesList" role="log" aria-label="Conversation messages">
+        <p class="amv-state">Loading messages…</p>
+      </div>
+      <div class="amv-pagination" id="paginationRow" style="display:none;">
+        <button id="loadMoreBtn" class="ef-cta btn btn-secondary amv-load-more-btn" disabled>Load earlier messages</button>
+        <span id="paginationInfo" style="font-size:0.8rem;opacity:0.6;"></span>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="footer" role="contentinfo">
+  <div class="container flex-between">
+    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Event planning made simple.</span></div>
+    <div class="small"><a href="/admin">Admin</a> · <a href="/legal">Legal Hub</a> · <button type="button" data-cookie-prefs>Cookie preferences</button></div>
+    <div class="footer-credit small">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></div>
+  </div>
+</footer>
+
+<script src="/assets/js/admin-shared.js?v=18.7.0"></script>
+<script src="/assets/js/config/page-init.js?v=18.5.14"></script>
+<script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
+<script src="/assets/js/app.js?v=18.7.1"></script>
+
+<script src="/assets/js/pages/admin-messenger-view-init.js?v=18.7.1" defer></script>
+<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+</body>
+</html>
+

@@ -1,0 +1,2188 @@
+/*
+ * Homepage: wedding website, RSVP and seating plan showcase.
+ *
+ * Self-contained and scoped under .hws so it behaves the same on every homepage
+ * version (index.html and home-v2.html). The graphics are plain HTML, CSS and inline SVG:
+ * no images to download, crisp at any size, and the words in them stay real text.
+ */
+
+.hws {
+  /* The section's colours. These defaults are the original look; choosing a colour in the live
+     version sets every one of them from one palette, so the whole section changes together. */
+  --hws-teal: #0b8073;
+  --hws-teal-deep: #064f46;
+  --hws-teal-bright: #13b6a2;
+  --hws-mint: #eaf8f5;
+  --hws-line: rgba(15, 69, 61, 0.12);
+  --hws-plum: #8d3f6f;
+  --hws-band: #fdf6f9;
+  --hws-arc-c: #fdf2f6;
+  --hws-arc-b: #fbeaf1;
+  --hws-arc-a: #f7dfe9;
+  --hws-wash-a: rgba(251, 238, 244, 0.9);
+  --hws-wash-b: rgba(234, 248, 245, 0.95);
+  --hws-wash-c: #fdf9f6;
+  --hws-wash-d: #f4fbf9;
+  --hws-soft-1: #f1f5f4;
+  --hws-soft-2: #eef2f1;
+  --hws-soft-3: #dff5f1;
+  --hws-soft-4: #bfece4;
+  --hws-soft-5: #cdeee8;
+  --hws-soft-6: #dbe3e1;
+  --hws-glow: rgba(11, 128, 115, 0.28);
+  --hws-glow-2: rgba(11, 128, 115, 0.35);
+  --hws-shadow-c: #0d3f38;
+  --hws-ink: #17202f;
+  --hws-muted: #566176;
+  --hws-shadow:
+    0 24px 60px color-mix(in srgb, var(--hws-shadow-c) 14%, transparent),
+    0 2px 6px color-mix(in srgb, var(--hws-shadow-c) 6%, transparent);
+
+  position: relative;
+  padding: clamp(56px, 8vw, 104px) 0;
+  overflow: hidden;
+  color: var(--hws-ink);
+  background:
+    radial-gradient(circle at 92% 6%, var(--hws-wash-a), transparent 38rem),
+    radial-gradient(circle at 4% 96%, var(--hws-wash-b), transparent 36rem),
+    linear-gradient(180deg, #fff 0%, var(--hws-wash-c) 22%, var(--hws-wash-d) 100%);
+}
+
+.hws *,
+.hws *::before,
+.hws *::after {
+  box-sizing: border-box;
+}
+
+.hws :where(h2, h3, p, ul, ol, figure) {
+  margin: 0;
+  padding: 0;
+}
+
+.hws :where(ul, ol) {
+  list-style: none;
+}
+
+.hws :where(a, button, summary):focus-visible {
+  outline: 3px solid var(--hws-teal);
+  outline-offset: 3px;
+}
+
+.hws .hws__inner {
+  width: min(1200px, calc(100% - 48px));
+  margin-inline: auto;
+}
+
+@property --hws-teal {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0b8073;
+}
+
+@property --hws-teal-deep {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #064f46;
+}
+
+@property --hws-teal-bright {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #13b6a2;
+}
+
+@property --hws-mint {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #eaf8f5;
+}
+
+@property --hws-line {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(15, 69, 61, 0.12);
+}
+
+@property --hws-plum {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #8d3f6f;
+}
+
+@property --hws-arc-a {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f7dfe9;
+}
+
+@property --hws-arc-b {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #fbeaf1;
+}
+
+@property --hws-arc-c {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #fdf2f6;
+}
+
+@property --hws-band {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #fdf6f9;
+}
+
+@property --hws-wash-a {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(251, 238, 244, 0.9);
+}
+
+@property --hws-wash-b {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(234, 248, 245, 0.95);
+}
+
+@property --hws-wash-c {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #fdf9f6;
+}
+
+@property --hws-wash-d {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f4fbf9;
+}
+
+@property --hws-soft-1 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f1f5f4;
+}
+
+@property --hws-soft-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #eef2f1;
+}
+
+@property --hws-soft-3 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #dff5f1;
+}
+
+@property --hws-soft-4 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #bfece4;
+}
+
+@property --hws-soft-5 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #cdeee8;
+}
+
+@property --hws-soft-6 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #dbe3e1;
+}
+
+@property --hws-glow {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(11, 128, 115, 0.28);
+}
+
+@property --hws-glow-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(11, 128, 115, 0.35);
+}
+
+@property --hws-shadow-c {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0d3f38;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hws.hws--live {
+    transition:
+      --hws-teal 0.45s ease,
+      --hws-teal-deep 0.45s ease,
+      --hws-teal-bright 0.45s ease,
+      --hws-mint 0.45s ease,
+      --hws-line 0.45s ease,
+      --hws-plum 0.45s ease,
+      --hws-arc-a 0.45s ease,
+      --hws-arc-b 0.45s ease,
+      --hws-arc-c 0.45s ease,
+      --hws-band 0.45s ease,
+      --hws-wash-a 0.45s ease,
+      --hws-wash-b 0.45s ease,
+      --hws-wash-c 0.45s ease,
+      --hws-wash-d 0.45s ease,
+      --hws-soft-1 0.45s ease,
+      --hws-soft-2 0.45s ease,
+      --hws-soft-3 0.45s ease,
+      --hws-soft-4 0.45s ease,
+      --hws-soft-5 0.45s ease,
+      --hws-soft-6 0.45s ease,
+      --hws-glow 0.45s ease,
+      --hws-glow-2 0.45s ease,
+      --hws-shadow-c 0.45s ease;
+  }
+}
+
+/* ------------------------------------------------------------------ copy */
+
+.hws .hws__hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(40px, 6vw, 64px);
+  align-items: center;
+}
+
+.hws .hws__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--hws-teal);
+  background: #fff;
+  border: 1px solid var(--hws-line);
+  border-radius: 6px;
+}
+
+.hws .hws__copy {
+  text-align: center;
+}
+
+.hws .hws__copy h2 {
+  max-width: 17em;
+  margin-top: 18px;
+  margin-inline: auto;
+  font-size: clamp(30px, 3.6vw, 44px);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--hws-ink);
+  text-wrap: balance;
+}
+
+.hws .hws__lead {
+  max-width: 34em;
+  margin-top: 18px;
+  margin-inline: auto;
+  font-size: 18px;
+  line-height: 1.65;
+  color: var(--hws-muted);
+}
+
+.hws .hws__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 28px;
+}
+
+.hws .hws__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 0 24px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.hws .hws__btn .hws-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.hws .hws__btn:hover {
+  transform: translateY(-1px);
+}
+
+.hws .hws__btn--primary {
+  color: #fff;
+  background: var(--hws-teal);
+  box-shadow: 0 10px 24px var(--hws-glow);
+}
+
+.hws .hws__btn--primary:hover {
+  background: #096b60;
+}
+
+.hws .hws__btn--ghost {
+  color: var(--hws-teal);
+  background: #fff;
+  border-color: var(--hws-glow-2);
+}
+
+.hws .hws__btn--ghost:hover {
+  background: var(--hws-mint);
+}
+
+.hws .hws__note {
+  margin-top: 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--hws-muted);
+}
+
+/* ------------------------------------------------------------------ stage */
+
+.hws .hws__visual {
+  min-width: 0;
+}
+
+.hws .hws__frame {
+  --hws-s: 1;
+
+  width: calc(640px * var(--hws-s));
+  height: calc(664px * var(--hws-s));
+  margin-inline: auto;
+}
+
+.hws .hws__stage {
+  position: relative;
+  width: 640px;
+  height: 664px;
+  transform: scale(var(--hws-s));
+  transform-origin: 0 0;
+}
+
+.hws .hws__stage > * {
+  position: absolute;
+}
+
+.hws .hws__card {
+  padding: 18px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--hws-ink);
+  background: #fff;
+  border: 1px solid var(--hws-line);
+  border-radius: 22px;
+  box-shadow: var(--hws-shadow);
+}
+
+.hws .hws__card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.hws .hws__card-head strong {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.hws .hws__card-head span {
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--hws-muted);
+  background: var(--hws-soft-1);
+  border-radius: 6px;
+}
+
+/* RSVP tracker */
+
+.hws .hws__donut-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 12px;
+}
+
+.hws .hws__donut {
+  position: relative;
+  flex: none;
+  width: 88px;
+  height: 88px;
+}
+
+.hws .hws-donut {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hws .hws-seg {
+  fill: none;
+  stroke-width: 12;
+  transform: rotate(-90deg);
+  transform-origin: 48px 48px;
+}
+
+.hws .hws-seg--track {
+  stroke: var(--hws-soft-2);
+}
+
+.hws .hws-seg--yes {
+  stroke: var(--hws-teal);
+}
+
+.hws .hws-seg--no {
+  stroke: #e7a1bb;
+}
+
+.hws .hws-seg--wait {
+  stroke: #d5dde3;
+}
+
+.hws .hws__donut-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  font-size: 10px;
+  color: var(--hws-muted);
+}
+
+.hws .hws__donut-label strong {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--hws-ink);
+}
+
+.hws .hws__legend {
+  display: grid;
+  flex: 1;
+  gap: 7px;
+}
+
+.hws .hws__legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--hws-muted);
+}
+
+.hws .hws__legend i {
+  width: 9px;
+  height: 9px;
+  background: var(--hws-teal);
+  border-radius: 50%;
+}
+
+.hws .hws__legend i.is-no {
+  background: #e7a1bb;
+}
+
+.hws .hws__legend i.is-wait {
+  background: #d5dde3;
+}
+
+.hws .hws__legend b {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--hws-ink);
+}
+
+.hws .hws__replies {
+  display: grid;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hws-soft-2);
+}
+
+.hws .hws__replies li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 0;
+}
+
+.hws .hws__replies strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.hws .hws__replies span:not(.hws__avatar) {
+  font-size: 11px;
+  color: var(--hws-muted);
+}
+
+.hws .hws__replies em {
+  padding: 2px 9px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--hws-teal-deep);
+  background: var(--hws-mint);
+  border-radius: 6px;
+}
+
+.hws .hws__avatar {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--hws-teal-deep);
+  background: var(--hws-soft-5);
+  border-radius: 50%;
+}
+
+.hws .hws__avatar--b {
+  color: #7a2f5c;
+  background: #f6d9e6;
+}
+
+.hws .hws__avatar--c {
+  color: #6a4a10;
+  background: #f6e7c4;
+}
+
+/* The colours of the guest website on the phone. They default to the original plum look, so the
+   page is unchanged without JavaScript; the interactive sample swaps them from a chosen palette. */
+
+@property --hp-bg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #fff7fb;
+}
+
+@property --hp-text {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #2b1b2f;
+}
+
+@property --hp-muted {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #6e5a74;
+}
+
+@property --hp-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #8d3f6f;
+}
+
+@property --hp-on-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+
+@property --hp-ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #8d3f6f;
+}
+
+@property --hp-soft {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f7e4ee;
+}
+
+@property --hp-border {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #cdb1bf;
+}
+
+@property --hp-divider {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f0dde7;
+}
+
+@property --hp-deep {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #6a2d52;
+}
+
+@property --hp-mid {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #8d3f6f;
+}
+
+@property --hp-light {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #c98aa9;
+}
+
+@property --hp-hero-ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+
+.hws .hws__stage {
+  --hp-bg: #fff7fb;
+  --hp-text: #2b1b2f;
+  --hp-muted: #6e5a74;
+  --hp-accent: #8d3f6f;
+  --hp-on-accent: #ffffff;
+  --hp-ink: #8d3f6f;
+  --hp-soft: #f7e4ee;
+  --hp-border: #cdb1bf;
+  --hp-divider: #f0dde7;
+  --hp-deep: #6a2d52;
+  --hp-mid: #8d3f6f;
+  --hp-light: #c98aa9;
+  --hp-hero-ink: #ffffff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hws.hws--live .hws__stage {
+    transition:
+      --hp-bg 0.35s ease,
+      --hp-text 0.35s ease,
+      --hp-muted 0.35s ease,
+      --hp-accent 0.35s ease,
+      --hp-on-accent 0.35s ease,
+      --hp-ink 0.35s ease,
+      --hp-soft 0.35s ease,
+      --hp-border 0.35s ease,
+      --hp-divider 0.35s ease,
+      --hp-deep 0.35s ease,
+      --hp-mid 0.35s ease,
+      --hp-light 0.35s ease,
+      --hp-hero-ink 0.35s ease;
+  }
+}
+
+/* Phone: the guest wedding website */
+
+.hws .hws__phone {
+  order: -1;
+  width: 236px;
+  padding: 8px;
+  background: linear-gradient(160deg, #1d2536, #0e1520);
+  border-radius: 38px;
+  box-shadow:
+    0 30px 70px rgba(13, 25, 40, 0.34),
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.08);
+}
+
+.hws .hws__screen {
+  position: relative;
+  padding-bottom: 12px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--hp-text);
+  background: var(--hp-bg);
+  border-radius: 30px;
+}
+
+.hws .hws__screen::before {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 58px;
+  height: 14px;
+  content: '';
+  background: #0e1520;
+  border-radius: 999px;
+  transform: translateX(-50%);
+}
+
+.hws .hws__site-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26px 14px 8px;
+}
+
+.hws .hws__site-bar span {
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  font-size: 1.3em;
+  letter-spacing: 0.04em;
+}
+
+.hws .hws__site-bar b,
+.hws .hws__site-hero b,
+.hws .hws__site-rsvp b {
+  display: inline-block;
+  padding: 4px 11px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--hp-on-accent);
+  background: var(--hp-accent);
+  border-radius: 6px;
+}
+
+.hws .hws__site-hero {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  margin: 0 8px;
+  padding: 22px 12px 18px;
+  text-align: center;
+  color: var(--hp-hero-ink);
+  background: linear-gradient(160deg, var(--hp-deep), var(--hp-mid) 55%, var(--hp-light));
+  border-radius: 18px;
+}
+
+.hws .hws__site-hero small {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.hws .hws__site-hero strong {
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  font-size: 2.2em;
+  font-weight: 500;
+  line-height: 1.05;
+}
+
+.hws .hws__site-hero b {
+  margin-top: 6px;
+  color: var(--hp-ink);
+  background: #fff;
+}
+
+.hws .hws__site-plan {
+  display: grid;
+  gap: 8px;
+  margin: 12px 14px 4px;
+}
+
+.hws .hws__site-plan li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hp-divider);
+}
+
+.hws .hws__when {
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  font-size: 1.2em;
+  color: var(--hp-ink);
+}
+
+.hws .hws__site-plan span {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hws .hws__site-plan small {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--hp-muted);
+}
+
+.hws .hws__site-rsvp {
+  display: grid;
+  gap: 6px;
+  margin: 8px 8px 0;
+  padding: 12px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(141, 63, 111, 0.1);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--hp-accent) 14%, transparent);
+}
+
+.hws .hws__site-rsvp small {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.hws .hws__site-rsvp span {
+  padding: 7px 10px;
+  text-align: center;
+  color: var(--hp-text);
+  border: 1.5px solid var(--hp-border);
+  border-radius: 10px;
+}
+
+.hws .hws__site-rsvp span.is-on {
+  font-weight: 700;
+  color: var(--hp-ink);
+  background: var(--hp-soft);
+  border-color: var(--hp-accent);
+}
+
+.hws .hws__site-rsvp b {
+  margin-top: 2px;
+  text-align: center;
+}
+
+/* Seating plan */
+
+.hws .hws__seatmap {
+  position: relative;
+  max-width: 300px;
+  margin: 0 auto;
+}
+
+.hws .hws-seatmap {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.hws .hws-table {
+  fill: #f3fbf9;
+  stroke: var(--hws-teal);
+  stroke-width: 1.5;
+}
+
+.hws .hws-table.is-drop {
+  fill: var(--hws-soft-3);
+  stroke-width: 2;
+}
+
+.hws .hws-drop {
+  fill: none;
+  stroke: var(--hws-teal-bright);
+  stroke-dasharray: 4 4;
+  stroke-width: 1.5;
+}
+
+.hws .hws-seat {
+  fill: #fff;
+  stroke: #b6c7c3;
+  stroke-width: 1.2;
+}
+
+.hws .hws-seat.is-taken {
+  fill: var(--hws-teal);
+  stroke: var(--hws-teal);
+}
+
+.hws .hws-table-label {
+  font-size: 11px;
+  font-weight: 800;
+  fill: var(--hws-teal-deep);
+}
+
+.hws .hws__drag {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px 5px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--hp-on-accent);
+  background: var(--hp-accent);
+  border-radius: 8px;
+  box-shadow: 0 10px 22px rgba(141, 63, 111, 0.4);
+  transform: translateX(-50%) rotate(-4deg);
+}
+
+.hws .hws__drag .hws-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.hws .hws__unseated {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hws-soft-2);
+}
+
+.hws .hws__unseated small {
+  margin-right: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--hws-muted);
+}
+
+.hws .hws__unseated span {
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--hws-soft-1);
+  border-radius: 6px;
+}
+
+/* Floating chips */
+
+.hws .hws__chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid var(--hws-line);
+  box-shadow: var(--hws-shadow);
+}
+
+.hws .hws__chip--qr {
+  flex-direction: column;
+  padding: 10px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 18px;
+}
+
+.hws .hws-qr {
+  width: 58px;
+  height: 58px;
+}
+
+.hws .hws-qr path {
+  fill: none;
+  stroke: var(--hws-ink);
+}
+
+.hws .hws__chip--lock {
+  padding: 8px 14px 8px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 10px;
+}
+
+.hws .hws__chip--lock .hws-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--hws-teal);
+}
+
+/* The overlapping composition keeps its shape on every screen and is scaled to fit */
+
+.hws .hws__phone {
+  top: 16px;
+  left: 0;
+  z-index: 3;
+}
+
+.hws .hws__tracker {
+  top: 0;
+  left: 240px;
+  z-index: 2;
+  width: 400px;
+}
+
+.hws .hws__seating {
+  top: 334px;
+  left: 262px;
+  z-index: 2;
+  width: 378px;
+}
+
+.hws .hws__chip {
+  z-index: 4;
+}
+
+.hws .hws__chip--qr {
+  bottom: 40px;
+  left: 44px;
+}
+
+.hws .hws__chip--lock {
+  top: -24px;
+  right: 44px;
+}
+
+@media (max-width: 751px) {
+  .hws .hws__frame {
+    --hws-s: 0.9;
+  }
+}
+
+@media (max-width: 639px) {
+  .hws .hws__frame {
+    --hws-s: 0.8;
+  }
+}
+
+@media (max-width: 559px) {
+  .hws .hws__frame {
+    --hws-s: 0.68;
+  }
+}
+
+@media (max-width: 479px) {
+  .hws .hws__frame {
+    --hws-s: 0.6;
+  }
+}
+
+@media (max-width: 419px) {
+  .hws .hws__frame {
+    --hws-s: 0.54;
+  }
+}
+
+@media (max-width: 379px) {
+  .hws .hws__frame {
+    --hws-s: 0.5;
+  }
+}
+
+@media (max-width: 359px) {
+  .hws .hws__frame {
+    --hws-s: 0.46;
+  }
+}
+
+@media (max-width: 339px) {
+  .hws .hws__frame {
+    --hws-s: 0.4;
+  }
+}
+
+/* Side by side only when the stage leaves the copy a comfortable column (about 500px) */
+
+@media (min-width: 1280px) {
+  .hws .hws__hero {
+    grid-template-columns: minmax(0, 1fr) 640px;
+  }
+
+  /* Beside the graphic the copy reads left-aligned; stacked above it, it is centred */
+  .hws .hws__copy {
+    text-align: left;
+  }
+
+  .hws .hws__copy h2,
+  .hws .hws__lead {
+    margin-inline: 0;
+  }
+
+  .hws .hws__copy .hws__actions {
+    justify-content: flex-start;
+  }
+}
+
+/* ------------------------------------------------------------------ live sample */
+
+/*
+ * Only applies once home-wedding-showcase.js has upgraded the section (it adds .hws--live).
+ * Without the script none of this matches, and the static illustration above is what people see.
+ * Wide screens keep the overlapping composition at full size so the controls are easy to hit;
+ * narrow screens show one panel at a time with a small tab bar.
+ */
+
+/* Wide screens: the three steps on the left and Reset on the right. The bottom margin keeps the
+   toolbar clear of the floating "Private link" chip. */
+.hws .hws-playbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 640px;
+  margin: 0 auto 44px;
+}
+
+.hws .hws-view {
+  display: none;
+}
+
+.hws .hws-view {
+  min-height: 40px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--hws-ink);
+  cursor: pointer;
+  background: #fff;
+  border: 1.5px solid var(--hws-line);
+  border-radius: 10px;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.hws .hws-view:hover {
+  border-color: var(--hws-teal);
+}
+
+/* Reset is a quiet text button: it matters after you have tried something, not before. */
+.hws .hws-reset {
+  min-height: 40px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--hws-teal-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+}
+
+.hws .hws-reset:hover {
+  background: var(--hws-mint);
+}
+
+.hws .hws-reset:focus-visible,
+.hws .hws-view:focus-visible {
+  outline: 3px solid var(--hws-teal);
+  outline-offset: 2px;
+}
+
+.hws .hws-view[aria-pressed='true'] {
+  color: #fff;
+  background: var(--hws-teal);
+  border-color: var(--hws-teal);
+}
+
+.hws.hws--live .hws__frame {
+  --hws-s: 1 !important;
+
+  /* a little taller than the illustration: the seating card gains a guest row and a status line */
+  height: 736px;
+}
+
+.hws.hws--live .hws__stage {
+  height: 736px;
+}
+
+/* Wide: phone on the left, the two cards stacked on the right. One grid gap (24px) sits between
+   the phone and the cards and between the two cards, and both cards share the same width and edges. */
+@media (min-width: 720px) {
+  .hws.hws--live .hws__stage {
+    display: grid;
+    grid-template-columns: 236px 380px;
+    grid-template-rows: auto auto;
+    gap: 24px;
+    align-content: start;
+  }
+
+  .hws.hws--live .hws__stage > :is(.hws__phonecol, .hws__tracker, .hws__seating) {
+    position: static;
+    width: auto;
+  }
+
+  /* the phone, its colour selector and the QR card form one column with a fixed 14px between them,
+     however tall the phone is (it grows when the RSVP message or the meal choices appear) */
+  .hws.hws--live .hws__phonecol {
+    display: flex;
+    flex-direction: column;
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    gap: 14px;
+    align-items: center;
+    align-self: start;
+  }
+
+  .hws.hws--live .hws__phonecol .hws__chip {
+    position: static;
+  }
+
+  .hws.hws--live .hws__tracker {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .hws.hws--live .hws__seating {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+
+/* The phone: real controls drawn to look like the illustration */
+
+.hws.hws--live .hws__phone {
+  position: static;
+}
+
+.hws.hws--live .hws__site-hero small {
+  opacity: 1;
+}
+
+.hws .hws__site-hero .hws-phone-link {
+  color: var(--hp-ink);
+  background: #fff;
+}
+
+.hws .hws-phone-link,
+.hws .hws-send {
+  display: inline-block;
+  padding: 4px 11px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--hp-on-accent);
+  cursor: pointer;
+  background: var(--hp-accent);
+  border: 0;
+  border-radius: 6px;
+}
+
+.hws .hws-send {
+  margin-top: 2px;
+  text-align: center;
+}
+
+/* sitewide rules give every button a 44px (48px for submit) minimum with long :not() chains, so
+   the controls inside the small phone drawing and the guest chips need !important to size down */
+.hws .hws__screen .hws-phone-link,
+.hws .hws__screen .hws-send {
+  min-height: 26px !important;
+}
+
+.hws .hws-reply {
+  position: relative;
+  display: block;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.hws .hws-reply span {
+  display: block;
+  font-size: 1em;
+  line-height: 1.35;
+}
+
+.hws .hws-reply input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+}
+
+.hws .hws-reply input:checked + span {
+  font-weight: 700;
+  color: var(--hp-ink);
+  background: var(--hp-soft);
+  border-color: var(--hp-accent);
+}
+
+.hws .hws-reply input:focus-visible + span,
+.hws .hws-phone-link:focus-visible,
+.hws .hws-send:focus-visible,
+.hws .hws-see-replies:focus-visible {
+  outline: 3px solid var(--hws-teal);
+  outline-offset: 2px;
+}
+
+.hws .hws-rsvp-confirm {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--hws-teal-deep);
+}
+
+.hws .hws-rsvp-confirm:empty {
+  display: none;
+}
+
+.hws .hws-see-replies {
+  padding: 0;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--hp-ink);
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.hws .hws-see-replies[hidden] {
+  display: none;
+}
+
+/* both cards are on screen at once on wide screens, so the shortcut is only for the tabbed view */
+.hws .hws-see-replies {
+  display: none;
+}
+
+/* Guest replies */
+
+.hws .hws__replies .hws-new-reply {
+  padding-inline: 8px;
+  margin-inline: -8px;
+  background: var(--hws-mint);
+  border-radius: 10px;
+}
+
+.hws .hws__replies .hws-new-reply em {
+  background: #fff;
+}
+
+.hws .hws__replies .hws-new-reply[data-reply='no'] em {
+  color: var(--hp-ink);
+}
+
+/* a brief nudge so the change is noticed: the new row slides in, changed counts flash, a new seat pops */
+@media (prefers-reduced-motion: no-preference) {
+  .hws .hws__replies .hws-new-reply {
+    animation: hws-row-in 0.4s ease-out;
+  }
+
+  .hws .hws__legend b.is-changed {
+    border-radius: 4px;
+    animation: hws-flash 1s ease-out;
+  }
+
+  .hws .hws-seat.is-new {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: hws-seat-pop 0.4s ease-out;
+  }
+}
+
+@keyframes hws-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hws-flash {
+  0% {
+    background: var(--hws-soft-4);
+    box-shadow: 0 0 0 3px var(--hws-soft-4);
+  }
+
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+
+@keyframes hws-seat-pop {
+  0% {
+    transform: scale(0.4);
+  }
+
+  60% {
+    transform: scale(1.4);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+.hws .hws__avatar--you {
+  color: var(--hp-on-accent);
+  background: var(--hp-accent);
+}
+
+/* Seating */
+
+.hws .hws-table[role='button'] {
+  cursor: pointer;
+}
+
+/* the number and the dashed ring sit on top of the table; clicks must reach the table underneath */
+.hws.hws--live .hws-table-label,
+.hws.hws--live .hws-drop {
+  pointer-events: none;
+}
+
+.hws .hws-table.is-open:hover {
+  fill: var(--hws-soft-3);
+}
+
+/* an outline on an SVG circle is drawn as a box; a thick plum stroke follows the table's shape */
+.hws .hws-table[role='button']:focus,
+.hws .hws-table[role='button']:focus-visible {
+  outline: none !important;
+}
+
+.hws .hws-table[role='button']:focus-visible {
+  stroke: var(--hws-plum);
+  stroke-width: 4px;
+}
+
+.hws .hws-seat.is-new {
+  fill: var(--hp-accent);
+  stroke: var(--hp-accent);
+}
+
+.hws .hws__unseated .hws-guest {
+  min-height: 32px !important;
+  padding: 4px 11px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--hws-ink);
+  cursor: pointer;
+  background: var(--hws-soft-1);
+  border: 1.5px solid transparent;
+  border-radius: 6px;
+}
+
+.hws .hws__unseated .hws-guest[aria-pressed='true'] {
+  color: var(--hws-teal-deep);
+  background: var(--hws-mint);
+  border-color: var(--hws-teal);
+}
+
+.hws .hws__drag[hidden] {
+  display: none;
+}
+
+.hws .hws__unseated .hws-guest.is-seated::after {
+  content: ' \2713';
+}
+
+.hws .hws__unseated .hws-guest.is-seated {
+  color: var(--hws-muted);
+  cursor: default;
+  background: #fff;
+  border-color: var(--hws-soft-6);
+}
+
+.hws .hws-guest:focus-visible {
+  outline: 3px solid var(--hws-teal);
+  outline-offset: 2px;
+}
+
+.hws .hws-seat-status {
+  min-height: 2.8em;
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--hws-muted);
+}
+
+/* ------------------------------------------------------------------ steps, make it yours, meals */
+
+.hws .hws-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  clip-path: inset(50%);
+}
+
+.hws .hws-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.hws .hws-step {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 34px !important;
+  padding: 0 12px 0 6px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--hws-ink);
+  cursor: pointer;
+  background: #fff;
+  border: 1.5px solid var(--hws-line);
+  border-radius: 10px;
+}
+
+.hws .hws-step:hover {
+  border-color: var(--hws-teal);
+}
+
+.hws .hws-step__n {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  line-height: 1;
+  color: #fff;
+  place-items: center;
+  background: var(--hws-teal-deep);
+  border-radius: 50%;
+}
+
+.hws .is-done > .hws-step {
+  color: var(--hws-teal-deep);
+  background: var(--hws-mint);
+  border-color: var(--hws-teal);
+}
+
+.hws .is-done > .hws-step .hws-step__n {
+  background: var(--hws-teal);
+}
+
+.hws .hws-step:focus-visible,
+.hws .hws-autoseat:focus-visible,
+.hws .hws-finish__link:focus-visible {
+  outline: 3px solid var(--hws-teal);
+  outline-offset: 2px;
+}
+
+/* The colour selector: a handful of colours under the phone, between the phone and the QR card */
+.hws .hws-colours {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 14px;
+  background: #fff;
+  border: 1px solid var(--hws-line);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--hws-shadow-c) 8%, transparent);
+}
+
+.hws .hws-colours__label {
+  margin-right: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--hws-muted);
+}
+
+.hws .hws-step__short {
+  display: none;
+}
+
+.hws .hws-dot {
+  position: relative;
+  display: inline-grid;
+  margin: 0;
+  cursor: pointer;
+}
+
+.hws .hws-dot input {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.hws .hws-dot__face {
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: var(--dot);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.12);
+}
+
+.hws .hws-dot input:checked + .hws-dot__face {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px var(--hws-ink);
+}
+
+.hws .hws-dot input:focus-visible + .hws-dot__face {
+  outline: 3px solid var(--hws-teal);
+  outline-offset: 4px;
+}
+
+/* Meal choice: only guests who are coming are asked */
+.hws .hws-meals {
+  display: flex;
+  gap: 5px;
+}
+
+.hws .hws-meals[hidden] {
+  display: none;
+}
+
+.hws .hws-meal {
+  position: relative;
+  display: block;
+  flex: 1 1 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.hws .hws-meal input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+}
+
+.hws .hws-meal span {
+  display: block;
+  padding: 5px 2px;
+  font-size: 10px;
+  line-height: 1.3;
+  text-align: center;
+  background: #fff;
+  border-radius: 8px;
+}
+
+.hws .hws-meal input:checked + span {
+  font-weight: 700;
+  color: var(--hp-ink);
+  background: var(--hp-soft);
+  border-color: var(--hp-accent);
+}
+
+.hws .hws-meal input:focus-visible + span {
+  outline: 3px solid var(--hws-teal);
+  outline-offset: 2px;
+}
+
+/* the call to action that appears once the main flow has been tried */
+.hws .hws-finish {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: center;
+  max-width: 640px;
+  padding: 10px 14px;
+  margin: 14px auto 0;
+  background: var(--hws-mint);
+  border: 1px solid var(--hws-line);
+  border-radius: 14px;
+}
+
+.hws .hws-finish[hidden] {
+  display: none;
+}
+
+.hws .hws-finish p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--hws-teal-deep);
+}
+
+.hws .hws-finish__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  text-decoration: none;
+  background: var(--hws-teal);
+  border-radius: 10px;
+}
+
+.hws .hws-finish__link:hover {
+  background: var(--hws-teal-deep);
+}
+
+/* auto-seat sits on the same line as the seating message */
+.hws .hws-seat-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.hws .hws-seat-row .hws-seat-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.hws .hws-autoseat {
+  flex: none;
+  min-height: 32px !important;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--hws-teal-deep);
+  cursor: pointer;
+  background: #fff;
+  border: 1.5px solid var(--hws-teal);
+  border-radius: 8px;
+}
+
+.hws .hws-autoseat[aria-disabled='true'] {
+  color: var(--hws-muted);
+  cursor: default;
+  border-color: var(--hws-line);
+}
+
+/* dragging a guest onto a table (mouse and pen) */
+.hws .hws-ghost {
+  position: fixed;
+  z-index: 50;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  pointer-events: none;
+  background: var(--hws-plum);
+  border-radius: 8px;
+  box-shadow: 0 10px 22px rgba(141, 63, 111, 0.4);
+  transform: rotate(-3deg);
+}
+
+.hws.is-dragging,
+.hws.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.hws .hws-table.is-over {
+  fill: var(--hws-soft-4);
+  stroke-width: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hws .hws-finish {
+    animation: hws-row-in 0.4s ease-out;
+  }
+}
+
+/* Narrow screens: one panel at a time, drawn at full size */
+
+@media (max-width: 719px) {
+  .hws .hws-playbar {
+    gap: 6px;
+    justify-content: center;
+    margin-bottom: 14px;
+  }
+
+  /* tabs on the first row; the three steps and Reset share the second */
+  .hws .hws-view {
+    display: inline-flex;
+    flex: 1 1 30%;
+    align-items: center;
+    justify-content: center;
+    padding: 0 6px;
+    order: 1;
+  }
+
+  .hws .hws-steps {
+    flex: 1 1 calc(100% - 70px);
+    gap: 5px;
+    min-width: 0;
+    order: 2;
+  }
+
+  .hws .hws-steps > li {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .hws .hws-step {
+    justify-content: center;
+    width: 100%;
+    padding: 0 6px 0 4px;
+    font-size: 12px;
+  }
+
+  .hws .hws-step__full {
+    display: none;
+  }
+
+  .hws .hws-step__short {
+    display: inline;
+  }
+
+  .hws .hws-reset {
+    flex: 0 0 auto;
+    min-height: 40px;
+    order: 3;
+  }
+
+  /* the colour selector is as wide as the phone above it, with bigger tap targets */
+  .hws .hws-colours {
+    gap: 4px;
+    justify-content: space-between;
+    width: min(100%, 300px);
+    padding: 3px 12px;
+  }
+
+  .hws .hws-dot {
+    padding: 4px;
+  }
+
+  .hws .hws-dot__face {
+    width: 28px;
+    height: 28px;
+  }
+
+  .hws .hws-meal span {
+    padding: 9px 2px;
+    font-size: 12px;
+  }
+
+  .hws .hws-seat-row {
+    flex-wrap: wrap;
+  }
+
+  .hws .hws-autoseat {
+    min-height: 40px !important;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+
+  /* the phone and the colour selector stack, centred */
+  .hws.hws--live .hws__phonecol {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: center;
+    width: 100%;
+  }
+
+  .hws.hws--live .hws__unseated {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .hws.hws--live .hws__unseated small {
+    grid-column: 1 / -1;
+  }
+
+  .hws .hws-see-replies:not([hidden]) {
+    display: inline-block;
+    min-height: 40px;
+  }
+
+  .hws .hws-view,
+  .hws .hws-reset {
+    min-height: 44px;
+  }
+
+  .hws.hws--live .hws__frame {
+    width: auto;
+    height: auto;
+  }
+
+  .hws.hws--live .hws__stage {
+    display: flex;
+    justify-content: center;
+    width: auto;
+    height: auto;
+    transform: none;
+  }
+
+  .hws.hws--live .hws__stage > * {
+    position: static;
+  }
+
+  .hws.hws--live .hws__chip {
+    display: none;
+  }
+
+  .hws.hws--live .hws__stage[data-view='website'] > :is(.hws__tracker, .hws__seating),
+  .hws.hws--live .hws__stage[data-view='replies'] > :is(.hws__phonecol, .hws__seating),
+  .hws.hws--live .hws__stage[data-view='seating'] > :is(.hws__phonecol, .hws__tracker) {
+    display: none;
+  }
+
+  .hws.hws--live .hws__stage > :is(.hws__tracker, .hws__seating) {
+    width: min(100%, 440px);
+  }
+
+  .hws.hws--live .hws__phone {
+    width: min(100%, 300px);
+  }
+
+  .hws.hws--live .hws__screen {
+    font-size: 12px;
+  }
+
+  .hws.hws--live :is(.hws-phone-link, .hws-send, .hws-see-replies, .hws-rsvp-confirm),
+  .hws.hws--live .hws__site-rsvp small,
+  .hws.hws--live .hws__site-hero small {
+    font-size: 12px;
+  }
+
+  .hws.hws--live .hws-reply span {
+    padding: 11px 12px;
+  }
+
+  .hws.hws--live .hws__screen .hws-phone-link,
+  .hws.hws--live .hws__screen .hws-send {
+    min-height: 40px !important;
+    padding-inline: 14px;
+  }
+
+  .hws.hws--live .hws__unseated .hws-guest {
+    min-height: 40px !important;
+    padding-inline: 4px;
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .hws.hws--live .hws-seat-status {
+    font-size: 13px;
+  }
+}
+
+/* homepage-flow.css draws the section smaller and narrows its column on index.html; the live
+   sample needs real tap targets, so it takes the full-size composition back. */
+@media (min-width: 1280px) {
+  body.ef-home-flow main .hws.hws--live .hws__hero {
+    grid-template-columns: minmax(0, 1fr) 640px;
+  }
+
+  /* The copy starts level with the top of the phone (below the step guide) instead of floating
+     in the middle of a tall graphic with empty space above it. */
+  body.ef-home-flow main .hws.hws--live .hws__hero,
+  .hws.hws--live .hws__hero {
+    column-gap: 56px;
+    align-items: start;
+  }
+
+  .hws.hws--live .hws__copy {
+    margin-top: 88px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hws .hws-view {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ features */
+
+.hws .hws__features {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-top: clamp(40px, 5vw, 64px);
+}
+
+@media (min-width: 440px) {
+  .hws .hws__features {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1000px) {
+  .hws .hws__features {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+
+.hws .hws__feature {
+  padding: 22px;
+  background: #fff;
+  border: 1px solid var(--hws-line);
+  border-radius: 20px;
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--hws-shadow-c) 5%, transparent);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.hws .hws__feature:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px color-mix(in srgb, var(--hws-shadow-c) 10%, transparent);
+}
+
+.hws .hws__feature-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  color: var(--hws-teal);
+  background: var(--hws-mint);
+  border-radius: 14px;
+}
+
+.hws .hws__feature h3 {
+  margin-top: 14px;
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1.3;
+}
+
+.hws .hws__feature p {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--hws-muted);
+}
+
+@media (max-width: 439px) {
+  .hws .hws__feature {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr);
+    column-gap: 14px;
+    align-items: start;
+    padding: 16px 18px;
+  }
+
+  .hws .hws__feature-icon {
+    grid-row: span 2;
+  }
+
+  .hws .hws__feature h3 {
+    margin-top: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ FAQ */
+
+.hws .hws__faq {
+  margin-top: clamp(36px, 5vw, 56px);
+}
+
+.hws .hws__faq > h3 {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.hws .hws__faq-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 24px;
+}
+
+@media (min-width: 900px) {
+  .hws .hws__faq-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+.hws .hws__faq-item {
+  background: #fff;
+  border: 1px solid var(--hws-line);
+  border-radius: 16px;
+}
+
+.hws .hws__faq-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  list-style: none;
+  cursor: pointer;
+}
+
+.hws .hws__faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.hws .hws__faq-item summary .hws-icon {
+  flex: none;
+  color: var(--hws-teal);
+  transition: transform 0.2s ease;
+}
+
+.hws .hws__faq-item[open] summary .hws-icon {
+  transform: rotate(45deg);
+}
+
+.hws .hws__faq-item p {
+  padding: 0 20px 20px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--hws-muted);
+}
+
+.hws .hws__more {
+  margin-top: 18px;
+  text-align: center;
+}
+
+.hws .hws__more a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--hws-teal);
+  text-decoration: none;
+}
+
+.hws .hws__more a:hover {
+  text-decoration: underline;
+}
+
+.hws .hws__more .hws-icon {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 520px) {
+  .hws .hws__inner {
+    width: min(1200px, calc(100% - 32px));
+  }
+
+  .hws .hws__actions .hws__btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hws .hws__btn,
+  .hws .hws__feature,
+  .hws .hws__faq-item summary .hws-icon {
+    transition: none;
+  }
+
+  .hws .hws__btn:hover,
+  .hws .hws__feature:hover {
+    transform: none;
+  }
+}

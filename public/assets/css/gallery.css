@@ -1,0 +1,971 @@
+/*
+ * Photos page (/gallery): add, review and remove the photos on a supplier profile or a package.
+ *
+ * Only /gallery loads this file. It uses the same design language as the customer and supplier
+ * dashboards (customer-dashboard-home.css, supplier-dashboard-home.css) and the Settings page: a
+ * warm neutral page, white cards with a hairline border, one teal accent, hierarchy from size,
+ * weight and spacing instead of tinted cards, gradients or emoji. The tokens below are the
+ * dashboards' own values (tests/unit/gallery-page.test.js fails if they drift apart). Type sizes
+ * stay on the site scale (10 11 12 13 14 16 18 20 24 28 32).
+ *
+ * Structure, top to bottom:
+ *   1. Tokens, page frame and hero
+ *   2. Cards and layout
+ *   3. Buttons, fields, notices and status text
+ *   4. Add photos: drop zone, staged files, progress
+ *   5. Photo grid, loading and empty states
+ *   6. Dialogs: delete and viewer
+ *   7. Responsive, motion and high contrast
+ */
+
+/* ------------------------------------------------------------------ *
+ * 1. Tokens, page frame and hero
+ * ------------------------------------------------------------------ */
+
+.gallery-body {
+  --gl-bg: #f7f6f3;
+  --gl-surface: #fff;
+  --gl-surface-2: #fbfaf8;
+  --gl-ink: #17202f;
+  --gl-ink-2: #3d4955;
+  --gl-muted: #566176;
+  --gl-line: #e8e5de;
+  --gl-line-soft: #f0eee9;
+  --gl-line-strong: #d6d2c8;
+  --gl-accent: #0b8073;
+  --gl-accent-hover: #086b60;
+  --gl-accent-deep: #064f46;
+  --gl-accent-soft: #e7f3f0;
+  --gl-accent-line: #c4e1da;
+  --gl-ring: rgba(11, 128, 115, 0.32);
+  --gl-warn: #8a5300;
+  --gl-warn-soft: #fdf4df;
+  --gl-warn-line: #f3dca6;
+  --gl-danger: #b42318;
+  --gl-danger-hover: #8f1c12;
+  --gl-danger-soft: #fdecea;
+  --gl-danger-line: #f4c7c1;
+  --gl-ok: #17784c;
+  --gl-radius: 16px;
+  --gl-radius-sm: 10px;
+  --gl-shadow: 0 1px 2px rgba(23, 33, 43, 0.04), 0 1px 1px rgba(23, 33, 43, 0.03);
+  --gl-pop: 0 18px 48px rgba(23, 33, 43, 0.2), 0 4px 12px rgba(23, 33, 43, 0.08);
+
+  background: var(--gl-bg);
+  color: var(--gl-ink);
+}
+
+.gallery-page,
+.gallery-page *,
+.gallery-page *::before,
+.gallery-page *::after,
+.gallery-dialog,
+.gallery-dialog *,
+.gallery-dialog *::before,
+.gallery-dialog *::after,
+.gallery-lightbox,
+.gallery-lightbox *,
+.gallery-lightbox *::before,
+.gallery-lightbox *::after {
+  box-sizing: border-box;
+}
+
+.gallery-page {
+  padding: 32px 0 72px;
+  background: var(--gl-bg);
+  color: var(--gl-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.gallery-page :where(h1, h2, h3, p, ul, figure),
+.gallery-dialog :where(h2, p),
+.gallery-lightbox :where(p) {
+  margin: 0;
+  padding: 0;
+  font-family: inherit;
+  letter-spacing: normal;
+}
+
+.gallery-page :where(ul) {
+  list-style: none;
+}
+
+/* An author `display` on an element must not stop the `hidden` attribute from hiding it. */
+.gallery-page [hidden],
+.gallery-dialog [hidden],
+.gallery-lightbox [hidden] {
+  display: none !important;
+}
+
+.gallery-page :where(a, button, input, select):focus-visible,
+.gallery-dialog :where(a, button, select):focus-visible,
+.gallery-lightbox :where(a, button):focus-visible {
+  outline: 2px solid var(--gl-accent);
+  outline-offset: 2px;
+}
+
+.gallery-page .gallery-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.gallery-wrap {
+  width: min(1072px, 100%);
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+
+.gallery-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 32px;
+  margin-bottom: 24px;
+}
+
+.gallery-page .gallery-hero__title {
+  color: var(--gl-ink);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.gallery-page .gallery-hero__lede {
+  max-width: 60ch;
+  margin-top: 6px;
+  color: var(--gl-muted);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.gallery-hero__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ------------------------------------------------------------------ *
+ * 2. Cards and layout
+ * ------------------------------------------------------------------ */
+
+.gallery-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.gallery-card {
+  min-width: 0;
+  border: 1px solid var(--gl-line);
+  border-radius: var(--gl-radius);
+  background: var(--gl-surface);
+  box-shadow: var(--gl-shadow);
+}
+
+.gallery-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 20px 24px 0;
+}
+
+.gallery-page .gallery-card__title {
+  color: var(--gl-ink);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.gallery-page .gallery-card__title:focus {
+  outline: none;
+}
+
+.gallery-page .gallery-card__sub {
+  margin-top: 2px;
+  color: var(--gl-muted);
+  font-size: 13px;
+}
+
+.gallery-page .gallery-card__sub:empty {
+  display: none;
+}
+
+.gallery-card__body {
+  padding: 16px 24px 24px;
+}
+
+.gallery-page .gallery-state__text {
+  margin: 4px 0 16px;
+  max-width: 60ch;
+  color: var(--gl-ink-2);
+}
+
+/* The gallery picker is a slim card of its own, above the others. */
+.gallery-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 24px;
+  padding: 16px 24px;
+}
+
+.gallery-target__field {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 480px;
+}
+
+.gallery-page .gallery-target__meta {
+  flex: 1 1 200px;
+  padding-bottom: 10px;
+  color: var(--gl-muted);
+  font-size: 13px;
+}
+
+.gallery-page .gallery-target__meta:empty {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ *
+ * 3. Buttons, fields, notices and status text
+ * ------------------------------------------------------------------ */
+
+.gallery-page .gallery-btn,
+.gallery-dialog .gallery-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: var(--gl-radius-sm);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.gallery-page .gallery-btn-sm {
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.gallery-page .gallery-btn--primary,
+.gallery-dialog .gallery-btn--primary {
+  background: var(--gl-accent);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(11, 128, 115, 0.3);
+}
+
+.gallery-page .gallery-btn--primary:hover:not(:disabled),
+.gallery-dialog .gallery-btn--primary:hover:not(:disabled) {
+  background: var(--gl-accent-hover);
+  color: #fff;
+}
+
+.gallery-page .gallery-btn--secondary,
+.gallery-dialog .gallery-btn--secondary {
+  border-color: var(--gl-line-strong);
+  background: var(--gl-surface);
+  color: var(--gl-ink);
+}
+
+.gallery-page .gallery-btn--secondary:hover:not(:disabled),
+.gallery-dialog .gallery-btn--secondary:hover:not(:disabled) {
+  border-color: var(--gl-accent);
+  background: var(--gl-accent-soft);
+  color: var(--gl-accent-deep);
+}
+
+.gallery-page .gallery-btn--quiet {
+  background: transparent;
+  color: var(--gl-muted);
+}
+
+.gallery-page .gallery-btn--quiet:hover:not(:disabled) {
+  background: var(--gl-line-soft);
+  color: var(--gl-ink);
+}
+
+.gallery-page .gallery-btn--danger-outline {
+  border-color: var(--gl-danger-line);
+  background: var(--gl-surface);
+  color: var(--gl-danger);
+}
+
+.gallery-page .gallery-btn--danger-outline:hover:not(:disabled) {
+  border-color: var(--gl-danger);
+  background: var(--gl-danger-soft);
+  color: var(--gl-danger-hover);
+}
+
+.gallery-dialog .gallery-btn--danger {
+  background: var(--gl-danger);
+  color: #fff;
+}
+
+.gallery-dialog .gallery-btn--danger:hover:not(:disabled) {
+  background: var(--gl-danger-hover);
+  color: #fff;
+}
+
+.gallery-page .gallery-btn:disabled,
+.gallery-dialog .gallery-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gallery-page a:where(:not(.gallery-btn)) {
+  color: var(--gl-accent-deep);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--gl-accent-line);
+  text-underline-offset: 3px;
+}
+
+.gallery-page .gallery-label {
+  color: var(--gl-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.gallery-page .gallery-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 40px 0 14px;
+  border: 1px solid var(--gl-line-strong);
+  border-radius: var(--gl-radius-sm);
+  background-color: var(--gl-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23566176' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 16px;
+  color: var(--gl-ink);
+  font: inherit;
+  font-size: 14px;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+.gallery-page .gallery-select:disabled {
+  background-color: var(--gl-surface-2);
+  color: var(--gl-muted);
+  cursor: not-allowed;
+}
+
+.gallery-page .gallery-select--sm {
+  width: auto;
+  min-width: 160px;
+}
+
+.gallery-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gallery-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--gl-accent-line);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-accent-soft);
+  color: var(--gl-accent-deep);
+  font-size: 14px;
+}
+
+.gallery-notice--error {
+  border-color: var(--gl-danger-line);
+  background: var(--gl-danger-soft);
+  color: var(--gl-danger);
+}
+
+/* Status text: the script sets data-state, the colours live here (AA on white). */
+.gallery-page .gallery-status {
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.gallery-page .gallery-status:empty {
+  display: none;
+}
+
+.gallery-page [data-state='success'] {
+  color: var(--gl-ok);
+}
+
+.gallery-page [data-state='error'] {
+  color: var(--gl-danger);
+}
+
+.gallery-page [data-state='warn'] {
+  color: var(--gl-warn);
+}
+
+.gallery-page [data-state='info'] {
+  color: var(--gl-muted);
+}
+
+.gallery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+/* ------------------------------------------------------------------ *
+ * 4. Add photos: drop zone, staged files, progress
+ * ------------------------------------------------------------------ */
+
+.gallery-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 16px;
+  border: 1.5px dashed var(--gl-line-strong);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-surface-2);
+  text-align: center;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.gallery-drop.is-dragover {
+  border-color: var(--gl-accent);
+  background: var(--gl-accent-soft);
+}
+
+.gallery-page .gallery-drop__icon {
+  margin-bottom: 4px;
+  color: var(--gl-muted);
+}
+
+.gallery-page .gallery-drop__title {
+  color: var(--gl-ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.gallery-page .gallery-drop__or {
+  margin-bottom: 8px;
+  color: var(--gl-muted);
+  font-size: 13px;
+}
+
+.gallery-staged {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.gallery-staged__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--gl-line);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-surface);
+}
+
+.gallery-staged__thumb {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  background: var(--gl-line-soft);
+  object-fit: cover;
+}
+
+.gallery-staged__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gallery-staged__name {
+  overflow: hidden;
+  color: var(--gl-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gallery-staged__size {
+  color: var(--gl-muted);
+  font-size: 12px;
+}
+
+.gallery-page .gallery-staged__remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gl-muted);
+  cursor: pointer;
+}
+
+.gallery-page .gallery-staged__remove:hover:not(:disabled) {
+  background: var(--gl-danger-soft);
+  color: var(--gl-danger);
+}
+
+.gallery-page .gallery-staged__remove:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gallery-progress {
+  height: 8px;
+  margin: 16px 0 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--gl-line-soft);
+}
+
+.gallery-progress__fill {
+  display: block;
+  width: var(--gl-progress, 0%);
+  height: 100%;
+  border-radius: 999px;
+  background: var(--gl-accent);
+  transition: width 0.15s ease;
+}
+
+.gallery-staged:not([hidden]) ~ .gallery-status,
+.gallery-staged:not([hidden]) ~ .gallery-actions {
+  margin-top: 16px;
+}
+
+.gallery-drop ~ .gallery-status:not(:empty) {
+  margin-top: 16px;
+}
+
+.gallery-drop ~ .gallery-actions {
+  margin-top: 16px;
+}
+
+/* ------------------------------------------------------------------ *
+ * 5. Photo grid, loading and empty states
+ * ------------------------------------------------------------------ */
+
+.gallery-grid,
+.gallery-skeletons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.gallery-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--gl-line);
+  border-radius: 12px;
+  background: var(--gl-surface);
+}
+
+.gallery-page .gallery-tile__open {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--gl-line-soft);
+  cursor: zoom-in;
+}
+
+.gallery-tile__img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.gallery-page .gallery-pill {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--gl-warn-line);
+  border-radius: 6px;
+  background: var(--gl-warn-soft);
+  color: var(--gl-warn);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.gallery-tile__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-top: 1px solid var(--gl-line-soft);
+}
+
+.gallery-page .gallery-tile__label {
+  color: var(--gl-muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gallery-skel {
+  display: block;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #efede8 0%, #f7f6f3 50%, #efede8 100%);
+  background-size: 200% 100%;
+  animation: gallery-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes gallery-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.gallery-empty {
+  padding: 32px 16px;
+  border: 1px dashed var(--gl-line-strong);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-surface-2);
+  text-align: center;
+}
+
+.gallery-page .gallery-empty__title {
+  color: var(--gl-ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.gallery-page .gallery-empty__text {
+  margin-top: 4px;
+  color: var(--gl-muted);
+}
+
+/* ------------------------------------------------------------------ *
+ * 6. Dialogs: delete and viewer
+ * ------------------------------------------------------------------ */
+
+.gallery-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--gl-line);
+  border-radius: var(--gl-radius);
+  background: var(--gl-surface);
+  box-shadow: var(--gl-pop);
+  color: var(--gl-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.gallery-dialog::backdrop {
+  background: rgba(23, 32, 47, 0.5);
+}
+
+.gallery-dialog__header {
+  padding: 20px 24px 0;
+}
+
+.gallery-dialog .gallery-dialog__title {
+  color: var(--gl-ink);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.gallery-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 24px 24px;
+}
+
+.gallery-dialog__thumb {
+  width: 100%;
+  max-height: 200px;
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-line-soft);
+  object-fit: cover;
+}
+
+.gallery-dialog .gallery-dialog__text {
+  color: var(--gl-ink-2);
+}
+
+.gallery-dialog .gallery-dialog__error {
+  padding: 10px 14px;
+  border: 1px solid var(--gl-danger-line);
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-danger-soft);
+  color: var(--gl-danger);
+  font-size: 13px;
+}
+
+.gallery-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--gl-line);
+  background: var(--gl-surface-2);
+}
+
+/* The viewer fills the screen and is dark so the photo is what you look at. */
+.gallery-lightbox {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(15, 20, 28, 0.94);
+  color: #fff;
+}
+
+.gallery-lightbox[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.gallery-lightbox::backdrop {
+  background: rgba(15, 20, 28, 0.94);
+}
+
+.gallery-lightbox__bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+}
+
+.gallery-lightbox .gallery-lightbox__count {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Two classes, so the page's own link colour (.gallery-page a) cannot win on the dark background. */
+.gallery-lightbox .gallery-lightbox__link {
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.gallery-lightbox__close,
+.gallery-lightbox__nav {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+}
+
+.gallery-lightbox__close:hover,
+.gallery-lightbox__nav:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.gallery-lightbox :where(a, button):focus-visible {
+  outline-color: #fff;
+}
+
+.gallery-lightbox__stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 0;
+  padding: 0 16px 24px;
+}
+
+.gallery-lightbox__image {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* ------------------------------------------------------------------ *
+ * 7. Responsive, motion and high contrast
+ * ------------------------------------------------------------------ */
+
+@media (max-width: 900px) {
+  .gallery-grid,
+  .gallery-skeletons {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .gallery-page {
+    padding: 20px 0 56px;
+  }
+
+  .gallery-wrap {
+    padding-inline: 16px;
+  }
+
+  .gallery-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .gallery-page .gallery-hero__title {
+    font-size: 24px;
+  }
+
+  .gallery-card__head {
+    padding: 16px 16px 0;
+  }
+
+  .gallery-card__body {
+    padding: 12px 16px 16px;
+  }
+
+  .gallery-target {
+    padding: 16px;
+  }
+
+  .gallery-target__field {
+    max-width: none;
+  }
+
+  .gallery-grid,
+  .gallery-skeletons {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .gallery-staged {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gallery-actions .gallery-btn {
+    flex: 1 1 auto;
+  }
+
+  .gallery-dialog__header {
+    padding: 16px 16px 0;
+  }
+
+  .gallery-dialog__body {
+    padding: 12px 16px 16px;
+  }
+
+  .gallery-dialog__actions {
+    flex-direction: column-reverse;
+    padding: 12px 16px;
+  }
+
+  .gallery-dialog__actions .gallery-btn {
+    width: 100%;
+  }
+
+  .gallery-lightbox__stage {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-bottom: 16px;
+  }
+
+  .gallery-lightbox__image {
+    flex: 1 1 100%;
+    order: -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-page *,
+  .gallery-dialog * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Windows high contrast and similar: backgrounds are replaced, so the progress bar and the drop
+   zone need borders and system colours to stay readable. */
+@media (forced-colors: active) {
+  .gallery-progress {
+    border: 1px solid ButtonText;
+  }
+
+  .gallery-progress__fill {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .gallery-drop.is-dragover {
+    border-color: Highlight;
+  }
+}

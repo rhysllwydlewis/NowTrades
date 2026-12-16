@@ -1,0 +1,401 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+# Cancel in-progress runs when a new commit is pushed to the same branch/PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HUSKY: '0'
+
+jobs:
+  dependency-integrity:
+    name: Clean Install & Lockfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Verify package-lock metadata
+        run: npm run check:lockfile
+
+      - name: Clean install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+  lint:
+    name: ESLint
+    runs-on: ubuntu-latest
+    needs: dependency-integrity
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Clean install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Run ESLint
+        id: eslint
+        continue-on-error: true
+        run: npm run lint -- --format json --output-file eslint-report.json
+
+      - name: Upload ESLint diagnostics
+        if: steps.eslint.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: eslint-report
+          path: eslint-report.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Enforce ESLint result
+        if: steps.eslint.outcome == 'failure'
+        run: exit 1
+
+  formatting:
+    name: Formatting
+    runs-on: ubuntu-latest
+    needs: dependency-integrity
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Clean install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Check formatting
+        id: formatting
+        continue-on-error: true
+        run: npx prettier --list-different "**/*.{js,json,md}" > prettier-report.txt
+
+      - name: Upload formatting diagnostics
+        if: steps.formatting.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: prettier-report
+          path: prettier-report.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Enforce formatting result
+        if: steps.formatting.outcome == 'failure'
+        run: exit 1
+
+  smoke:
+    name: Smoke Tests (blocking)
+    runs-on: ubuntu-latest
+    needs: dependency-integrity
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Clean install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Run smoke suites
+        run: npm run test:smoke
+        env:
+          NODE_ENV: test
+          JWT_SECRET: test-secret-key-for-ci-testing-only-min-32-chars
+
+  homepage-typecheck:
+    name: Homepage TypeScript
+    runs-on: ubuntu-latest
+    needs: dependency-integrity
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Clean install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Type-check homepage sources
+        id: typecheck
+        continue-on-error: true
+        run: npm run typecheck:homepages -- --pretty false > homepage-typecheck.log 2>&1
+
+      - name: Upload homepage type-check diagnostics
+        if: steps.typecheck.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: homepage-typecheck-report
+          path: homepage-typecheck.log
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Enforce homepage type-check result
+        if: steps.typecheck.outcome == 'failure'
+        run: exit 1
+
+      - name: Verify generated homepage assets are current
+        id: homepage-assets
+        if: steps.typecheck.outcome == 'success'
+        continue-on-error: true
+        run: |
+          npm run build:homepages
+          git diff --exit-code -- public/assets/js/pages/home-v2.js public/assets/js/pages/home-v3.js public/assets/js/pages/home-v3-video.js
+
+      - name: Upload regenerated homepage assets
+        if: always() && steps.homepage-assets.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: regenerated-homepage-assets
+          path: |
+            public/assets/js/pages/home-v2.js
+            public/assets/js/pages/home-v3.js
+            public/assets/js/pages/home-v3-video.js
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Enforce generated homepage asset parity
+        if: always() && steps.homepage-assets.outcome == 'failure'
+        run: exit 1
+
+  full-regression:
+    name: Full Regression (blocking)
+    runs-on: ubuntu-latest
+    needs: dependency-integrity
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Clean install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Run full test suite
+        id: full-regression
+        run: npm run test:full -- --runInBand --json --outputFile=full-regression-results.json
+        env:
+          NODE_ENV: test
+          JWT_SECRET: test-secret-key-for-ci-testing-only-min-32-chars
+
+      - name: Upload full regression diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: full-regression-results-ci
+          path: |
+            full-regression-results.json
+            coverage/lcov.info
+            coverage/coverage-summary.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Report regression failure
+        if: always() && steps.full-regression.outcome == 'failure'
+        run: echo "::error::The full regression suite failed. Download full-regression-results-ci for the exact failing suites and assertions."
+
+      - name: Upload coverage reports
+        uses: codecov/codecov-action@v7
+        if: always()
+        with:
+          files: ./coverage/lcov.info
+          fail_ci_if_error: false
+
+  security:
+    name: Security Audit
+    runs-on: ubuntu-latest
+    needs: dependency-integrity
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Clean install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Run production dependency audit
+        run: npm run audit
+
+  build:
+    name: Build Verification
+    runs-on: ubuntu-latest
+    needs: [lint, formatting, smoke, homepage-typecheck, full-regression, security]
+    # A failed dependency normally skips this job, and skipped required jobs are merge-permissive.
+    # Always run the gate so prerequisite failures are reported as a real Build Verification failure.
+    if: ${{ always() }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Enforce required CI prerequisites
+        env:
+          LINT_RESULT: ${{ needs.lint.result }}
+          FORMATTING_RESULT: ${{ needs.formatting.result }}
+          SMOKE_RESULT: ${{ needs.smoke.result }}
+          HOMEPAGE_TYPECHECK_RESULT: ${{ needs.homepage-typecheck.result }}
+          FULL_REGRESSION_RESULT: ${{ needs.full-regression.result }}
+          SECURITY_RESULT: ${{ needs.security.result }}
+        run: |
+          failed=()
+          for result in \
+            "ESLint=${LINT_RESULT}" \
+            "Formatting=${FORMATTING_RESULT}" \
+            "Smoke=${SMOKE_RESULT}" \
+            "HomepageTypeScript=${HOMEPAGE_TYPECHECK_RESULT}" \
+            "FullRegression=${FULL_REGRESSION_RESULT}" \
+            "Security=${SECURITY_RESULT}"
+          do
+            if [[ "$result" != *=success ]]; then
+              failed+=("$result")
+            fi
+          done
+
+          if ((${#failed[@]} > 0)); then
+            printf '::error::Required CI prerequisites did not succeed: %s\n' "${failed[*]}"
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Clean install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Run build command
+        run: npm run build
+
+      - name: Build the Railway production image
+        run: docker build --tag eventflow-ci:${{ github.sha }} .
+
+      - name: Verify the Railway image starts with production dependencies
+        run: |
+          docker run --detach --name eventflow-ci-runtime --publish 3010:3000 \
+            --env NODE_ENV=test \
+            --env PORT=3000 \
+            --env JWT_SECRET=test-secret-key-for-container-verification-only \
+            eventflow-ci:${{ github.sha }}
+          trap 'docker logs eventflow-ci-runtime || true; docker rm --force eventflow-ci-runtime >/dev/null 2>&1 || true' EXIT
+
+          for i in $(seq 1 20); do
+            if curl -sf http://localhost:3010/api/health > /dev/null 2>&1; then
+              echo "Railway image health check passed after ${i}s"
+              exit 0
+            fi
+            if ! docker inspect --format='{{.State.Running}}' eventflow-ci-runtime 2>/dev/null | grep -q true; then
+              echo "Railway image exited before becoming healthy"
+              docker logs eventflow-ci-runtime
+              exit 1
+            fi
+            sleep 1
+          done
+
+          echo "Railway image did not become healthy within 20 seconds"
+          docker logs eventflow-ci-runtime
+          exit 1
+
+      - name: Verify server starts and health check passes
+        run: |
+          node server.js > /tmp/eventflow-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 15); do
+            if curl -sf http://localhost:3000/api/health > /dev/null 2>&1; then
+              echo "Server health check passed after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "Server did not become ready within 15 seconds"
+          cat /tmp/eventflow-server.log
+          exit 1
+        env:
+          NODE_ENV: test
+          JWT_SECRET: test-secret-key-for-ci-testing-only-min-32-chars
+
+  go-live-audit:
+    name: Go-Live Audit (security headers + health endpoints)
+    runs-on: ubuntu-latest
+    needs: [lint, formatting, smoke, homepage-typecheck]
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Clean install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Run go-live audit (local server)
+        run: npm run audit:golive
+        env:
+          NODE_ENV: development
+          JWT_SECRET: ci-golive-audit-test-secret-padding-abcdefghijklm
+          BASE_URL: http://localhost:3600
+          AUDIT_PORT: '3600'

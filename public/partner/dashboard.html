@@ -1,0 +1,700 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
+    <meta name="theme-color" content="#0B8073" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Partner Dashboard — Event-Flow.co.uk</title>
+    <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2" />
+    <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0" />
+    <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0" />
+    <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5" />
+    <link rel="stylesheet" href="/assets/css/partner.css?v=18.4.0" />
+    <link rel="stylesheet" href="/assets/css/partner-dashboard-v2.css?v=1.0.0" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  </head>
+  <body class="partner-page partner-dashboard-page">
+    <a class="partner-skip-link" href="#partner-panel-overview">Skip to dashboard content</a>
+
+    <header class="partner-app-header">
+      <a
+        href="/partner/dashboard"
+        class="partner-app-brand"
+        aria-label="Event-Flow.co.uk Partner dashboard home"
+      >
+        <span class="partner-app-mark" aria-hidden="true">EF</span>
+        <span>Event-Flow.co.uk <strong>Partners</strong></span>
+      </a>
+      <nav class="partner-header-links" aria-label="Partner resources">
+        <a href="/partner/media-pack.html">Share Pack</a>
+        <a href="/partner/terms.html">Programme Terms</a>
+        <button type="button" id="partner-logout-btn">Log out</button>
+      </nav>
+    </header>
+
+    <main class="partner-app-shell" id="main-content">
+      <section class="partner-app-intro" aria-labelledby="partner-page-title">
+        <div>
+          <p class="partner-app-eyebrow">Partner workspace</p>
+          <h1 id="partner-page-title">
+            <span id="partner-greeting-time">Welcome</span>,
+            <span id="partner-name-heading">Partner</span>
+          </h1>
+          <p id="partner-status-line" aria-live="polite">Loading your dashboard…</p>
+        </div>
+        <div
+          class="partner-app-account"
+          id="partner-user-name"
+          aria-label="Signed-in partner"
+        ></div>
+      </section>
+
+      <section
+        id="partner-disabled-panel"
+        class="partner-disabled-v2"
+        hidden
+        aria-labelledby="partner-disabled-title"
+      >
+        <div class="partner-disabled-v2__icon" aria-hidden="true">!</div>
+        <div>
+          <h2 id="partner-disabled-title">Partner account restricted</h2>
+          <p id="partner-disabled-msg">Your partner account is currently disabled.</p>
+          <p>You can still contact account support and reply to existing support tickets.</p>
+          <button type="button" class="partner-primary-btn" id="partner-disabled-support-btn">
+            Contact account support
+          </button>
+        </div>
+      </section>
+
+      <nav
+        class="partner-dashboard-tabs"
+        id="partner-dashboard-tabs"
+        role="tablist"
+        aria-label="Partner dashboard sections"
+      >
+        <button
+          type="button"
+          role="tab"
+          id="partner-tab-overview"
+          aria-controls="partner-panel-overview"
+          aria-selected="true"
+          tabindex="0"
+          data-panel="overview"
+        >
+          Overview
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="partner-tab-referrals"
+          aria-controls="partner-panel-referrals"
+          aria-selected="false"
+          tabindex="-1"
+          data-panel="referrals"
+        >
+          Referrals
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="partner-tab-rewards"
+          aria-controls="partner-panel-rewards"
+          aria-selected="false"
+          tabindex="-1"
+          data-panel="rewards"
+        >
+          Rewards
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="partner-tab-share"
+          aria-controls="partner-panel-share"
+          aria-selected="false"
+          tabindex="-1"
+          data-panel="share"
+        >
+          Share Tools
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="partner-tab-support"
+          aria-controls="partner-panel-support"
+          aria-selected="false"
+          tabindex="-1"
+          data-panel="support"
+        >
+          Support
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="partner-tab-settings"
+          aria-controls="partner-panel-settings"
+          aria-selected="false"
+          tabindex="-1"
+          data-panel="settings"
+        >
+          Settings
+        </button>
+      </nav>
+
+      <section
+        class="partner-dashboard-panel"
+        id="partner-panel-overview"
+        role="tabpanel"
+        aria-labelledby="partner-tab-overview"
+        data-dashboard-panel="overview"
+      >
+        <div
+          class="partner-balance-grid"
+          id="partner-balance-grid"
+          aria-label="Partner reward summary"
+          data-loading="true"
+        >
+          <article class="partner-balance-card partner-balance-card--primary">
+            <span>Available rewards</span>
+            <strong id="stat-balance-gbp">£—</strong>
+            <small><span id="stat-balance">—</span> points ready to redeem</small>
+          </article>
+          <article class="partner-balance-card">
+            <span>Maturing</span>
+            <strong id="stat-pending-gbp">£—</strong>
+            <small><span id="stat-pending">—</span> points becoming available</small>
+          </article>
+          <article class="partner-balance-card">
+            <span>Potential</span>
+            <strong id="stat-potential-gbp">£—</strong>
+            <small><span id="stat-potential">—</span> points still available</small>
+          </article>
+          <article class="partner-balance-card">
+            <span>Total earned</span>
+            <strong id="stat-earned-gbp">£—</strong>
+            <small><span id="stat-earned">—</span> points all time</small>
+          </article>
+        </div>
+
+        <div class="partner-overview-grid">
+          <section
+            class="partner-app-card partner-app-card--wide"
+            aria-labelledby="overview-link-title"
+          >
+            <div class="partner-card-heading">
+              <div>
+                <p class="partner-card-kicker">Main action</p>
+                <h2 id="overview-link-title">Share your referral link</h2>
+                <p>
+                  Send this link to genuine event suppliers. Your current partner code is included
+                  automatically.
+                </p>
+              </div>
+              <span
+                class="partner-code-pill"
+                id="partner-ref-code-badge"
+                tabindex="0"
+                role="button"
+                aria-label="Copy current partner code"
+                >—</span
+              >
+            </div>
+            <div class="partner-referral-link-row">
+              <code id="partner-ref-link">Loading…</code>
+              <button type="button" class="partner-primary-btn" id="partner-copy-btn">
+                Copy link
+              </button>
+            </div>
+            <div class="partner-share-actions">
+              <button type="button" class="partner-secondary-btn" id="partner-share-whatsapp">
+                Share on WhatsApp
+              </button>
+              <button type="button" class="partner-secondary-btn" id="partner-share-email">
+                Share by email
+              </button>
+              <button type="button" class="partner-link-btn" data-open-panel="share">
+                Open Share Tools
+              </button>
+            </div>
+          </section>
+
+          <section class="partner-app-card" aria-labelledby="milestone-heading">
+            <div class="partner-card-heading">
+              <div>
+                <p class="partner-card-kicker">Next reward</p>
+                <h2 id="milestone-heading">Redemption progress</h2>
+              </div>
+            </div>
+            <div class="partner-progress-meta">
+              <span id="milestone-value-label">Loading…</span>
+              <strong id="milestone-percent">0%</strong>
+            </div>
+            <div
+              class="partner-progress-track"
+              id="milestone-track"
+              role="progressbar"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <span id="milestone-fill"></span>
+            </div>
+            <p id="milestone-hint" class="partner-card-note"></p>
+            <button type="button" class="partner-link-btn" data-open-panel="rewards">
+              View rewards
+            </button>
+          </section>
+
+          <section class="partner-app-card" aria-labelledby="performance-heading">
+            <div class="partner-card-heading">
+              <div>
+                <p class="partner-card-kicker">Performance</p>
+                <h2 id="performance-heading">Referral activity</h2>
+              </div>
+            </div>
+            <dl class="partner-performance-list">
+              <div>
+                <dt>Suppliers referred</dt>
+                <dd id="performance-total">—</dd>
+              </div>
+              <div>
+                <dt>Active referrals</dt>
+                <dd id="performance-active">—</dd>
+              </div>
+              <div>
+                <dt>Completed journeys</dt>
+                <dd id="performance-completed">—</dd>
+              </div>
+              <div>
+                <dt>Paid conversions</dt>
+                <dd id="performance-paid">—</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section
+            class="partner-app-card partner-app-card--wide"
+            aria-labelledby="recent-referrals-heading"
+          >
+            <div class="partner-card-heading">
+              <div>
+                <p class="partner-card-kicker">Latest activity</p>
+                <h2 id="recent-referrals-heading">Recent referrals</h2>
+              </div>
+              <button type="button" class="partner-link-btn" data-open-panel="referrals">
+                View all
+              </button>
+            </div>
+            <div id="overview-referrals-container" class="partner-section-state" aria-live="polite">
+              <span class="partner-spinner" aria-hidden="true"></span>
+              <p>Loading recent referrals…</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section
+        class="partner-dashboard-panel"
+        id="partner-panel-referrals"
+        role="tabpanel"
+        aria-labelledby="partner-tab-referrals"
+        data-dashboard-panel="referrals"
+        hidden
+      >
+        <div class="partner-panel-heading">
+          <div>
+            <p class="partner-app-eyebrow">Referral pipeline</p>
+            <h2>Referred suppliers</h2>
+            <p>Track every advertised reward milestone without exposing supplier personal data.</p>
+          </div>
+          <div class="partner-panel-controls">
+            <label
+              >Show<select id="referral-filter">
+                <option value="all">All referrals</option>
+                <option value="active">Active</option>
+                <option value="completed">Completed</option>
+                <option value="expired">Expired</option>
+              </select></label
+            >
+            <label
+              >Sort<select id="referral-sort">
+                <option value="newest">Newest</option>
+                <option value="expiring">Expiring soon</option>
+                <option value="potential">Highest potential</option>
+              </select></label
+            >
+          </div>
+        </div>
+        <div id="referrals-container" class="partner-section-state" aria-live="polite">
+          <span class="partner-spinner" aria-hidden="true"></span>
+          <p>Loading referrals…</p>
+        </div>
+      </section>
+
+      <section
+        class="partner-dashboard-panel"
+        id="partner-panel-rewards"
+        role="tabpanel"
+        aria-labelledby="partner-tab-rewards"
+        data-dashboard-panel="rewards"
+        hidden
+      >
+        <div class="partner-panel-heading">
+          <div>
+            <p class="partner-app-eyebrow">Points and redemptions</p>
+            <h2>Rewards</h2>
+            <p>
+              Understand what you earned, when it becomes available and the progress of each
+              redemption.
+            </p>
+          </div>
+        </div>
+        <div class="partner-rewards-grid">
+          <section class="partner-app-card" aria-labelledby="breakdown-heading">
+            <div class="partner-card-heading">
+              <div><h3 id="breakdown-heading">Earnings breakdown</h3></div>
+            </div>
+            <div id="breakdown-container" class="partner-section-state">
+              <span class="partner-spinner" aria-hidden="true"></span>
+              <p>Loading breakdown…</p>
+            </div>
+          </section>
+          <section class="partner-app-card" aria-labelledby="redeem-heading">
+            <div class="partner-card-heading">
+              <div>
+                <h3 id="redeem-heading">Redeem rewards</h3>
+                <p id="cashout-rule-summary">Loading redemption rules…</p>
+              </div>
+            </div>
+            <div id="cashout-container" class="partner-section-state">
+              <span class="partner-spinner" aria-hidden="true"></span>
+              <p>Checking eligibility…</p>
+            </div>
+          </section>
+          <section
+            class="partner-app-card partner-app-card--full"
+            aria-labelledby="cashout-history-heading"
+          >
+            <div class="partner-card-heading">
+              <div>
+                <h3 id="cashout-history-heading">Redemption history</h3>
+                <p>Submitted → Approved → Processing → Delivered</p>
+              </div>
+            </div>
+            <div id="cashout-history-container" class="partner-section-state">
+              <span class="partner-spinner" aria-hidden="true"></span>
+              <p>Loading redemption history…</p>
+            </div>
+          </section>
+          <section
+            class="partner-app-card partner-app-card--full"
+            aria-labelledby="transaction-heading"
+          >
+            <div class="partner-card-heading">
+              <div>
+                <h3 id="transaction-heading">Points activity</h3>
+                <p id="transaction-count-label">Recent reward activity and balance movements.</p>
+              </div>
+            </div>
+            <div id="transactions-container" class="partner-section-state">
+              <span class="partner-spinner" aria-hidden="true"></span>
+              <p>Loading points activity…</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section
+        class="partner-dashboard-panel"
+        id="partner-panel-share"
+        role="tabpanel"
+        aria-labelledby="partner-tab-share"
+        data-dashboard-panel="share"
+        hidden
+      >
+        <div class="partner-panel-heading">
+          <div>
+            <p class="partner-app-eyebrow">Partner resources</p>
+            <h2>Share Tools</h2>
+            <p>Use approved messages and keep your current referral link attached.</p>
+          </div>
+        </div>
+        <div class="partner-resource-grid">
+          <article class="partner-resource-card">
+            <span aria-hidden="true">01</span>
+            <h3>Partner Share Pack</h3>
+            <p>Copy-ready Facebook, Instagram, WhatsApp, LinkedIn and email messages.</p>
+            <a href="/partner/media-pack.html" class="partner-primary-btn">Open Share Pack</a>
+          </article>
+          <article class="partner-resource-card">
+            <span aria-hidden="true">02</span>
+            <h3>Programme Terms</h3>
+            <p>
+              Review reward rules, attribution windows, acceptable promotion and redemption terms.
+            </p>
+            <a href="/partner/terms.html" class="partner-secondary-btn">Read Programme Terms</a>
+          </article>
+          <article class="partner-resource-card">
+            <span aria-hidden="true">03</span>
+            <h3>Quick sharing</h3>
+            <p>Share your current link immediately without copying an outdated code.</p>
+            <button type="button" class="partner-secondary-btn" id="share-panel-copy">
+              Copy current link</button
+            ><button type="button" class="partner-secondary-btn" id="share-panel-whatsapp">
+              Open WhatsApp
+            </button>
+          </article>
+        </div>
+      </section>
+
+      <section
+        class="partner-dashboard-panel"
+        id="partner-panel-support"
+        role="tabpanel"
+        aria-labelledby="partner-tab-support"
+        data-dashboard-panel="support"
+        hidden
+      >
+        <div class="partner-panel-heading">
+          <div>
+            <p class="partner-app-eyebrow">Help and account access</p>
+            <h2>Support</h2>
+            <p>Raise a ticket, follow replies and continue an existing conversation.</p>
+          </div>
+          <button type="button" class="partner-primary-btn" id="partner-support-btn">
+            Raise a support ticket
+          </button>
+        </div>
+        <div id="partner-tickets-container" class="partner-section-state" aria-live="polite">
+          <span class="partner-spinner" aria-hidden="true"></span>
+          <p>Loading support tickets…</p>
+        </div>
+      </section>
+
+      <section
+        class="partner-dashboard-panel"
+        id="partner-panel-settings"
+        role="tabpanel"
+        aria-labelledby="partner-tab-settings"
+        data-dashboard-panel="settings"
+        hidden
+      >
+        <div class="partner-panel-heading">
+          <div>
+            <p class="partner-app-eyebrow">Account controls</p>
+            <h2>Settings</h2>
+            <p>Update your identity, security and referral code.</p>
+          </div>
+        </div>
+        <div class="partner-settings-v2-grid">
+          <section class="partner-app-card" aria-labelledby="profile-settings-heading">
+            <h3 id="profile-settings-heading">Profile</h3>
+            <form id="partner-profile-form" class="partner-form-v2" novalidate>
+              <label
+                >First name<input
+                  id="settings-firstname"
+                  name="firstName"
+                  type="text"
+                  autocomplete="given-name"
+                  maxlength="40" /></label
+              ><label
+                >Last name<input
+                  id="settings-lastname"
+                  name="lastName"
+                  type="text"
+                  autocomplete="family-name"
+                  maxlength="40" /></label
+              ><label
+                >Company or channel <small>Optional</small
+                ><input id="settings-company" name="company" type="text" maxlength="100"
+              /></label>
+              <div class="partner-form-actions">
+                <button type="submit" class="partner-primary-btn" id="profile-save-btn">
+                  Save profile</button
+                ><span id="profile-status" role="status" aria-live="polite"></span>
+              </div>
+            </form>
+          </section>
+          <section class="partner-app-card" aria-labelledby="security-settings-heading">
+            <h3 id="security-settings-heading">Security</h3>
+            <form id="partner-password-form" class="partner-form-v2" novalidate>
+              <label
+                >Current password<span class="partner-password-wrap"
+                  ><input
+                    id="settings-current-pw"
+                    name="currentPassword"
+                    type="password"
+                    autocomplete="current-password"
+                  /><button
+                    type="button"
+                    data-password-target="settings-current-pw"
+                    aria-label="Show current password"
+                  >
+                    Show
+                  </button></span
+                ></label
+              ><label
+                >New password<span class="partner-password-wrap"
+                  ><input
+                    id="settings-new-pw"
+                    name="newPassword"
+                    type="password"
+                    autocomplete="new-password"
+                  /><button
+                    type="button"
+                    data-password-target="settings-new-pw"
+                    aria-label="Show new password"
+                  >
+                    Show
+                  </button></span
+                ></label
+              >
+              <div class="partner-form-actions">
+                <button type="submit" class="partner-primary-btn" id="password-save-btn">
+                  Change password</button
+                ><span id="password-status" role="status" aria-live="polite"></span>
+              </div>
+            </form>
+          </section>
+          <section
+            class="partner-app-card partner-app-card--full"
+            aria-labelledby="code-settings-heading"
+          >
+            <div class="partner-card-heading">
+              <div>
+                <h3 id="code-settings-heading">Partner code</h3>
+                <p>
+                  Historical codes remain valid so existing posts and messages continue to work.
+                </p>
+              </div>
+            </div>
+            <div class="partner-code-management">
+              <div><span>Current code</span><code id="partner-code-display">—</code></div>
+              <button type="button" class="partner-secondary-btn" id="partner-regen-btn">
+                Generate a new code
+              </button>
+            </div>
+            <div id="code-history-container" class="partner-section-state">
+              <span class="partner-spinner" aria-hidden="true"></span>
+              <p>Loading code history…</p>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <div
+      id="partner-toast"
+      class="partner-toast-v2"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+
+    <div id="support-modal-overlay" class="partner-dialog-overlay" hidden>
+      <section
+        class="partner-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="support-modal-title"
+        tabindex="-1"
+      >
+        <div class="partner-dialog-header">
+          <div>
+            <p class="partner-card-kicker">Event-Flow.co.uk Support</p>
+            <h2 id="support-modal-title">Raise a support ticket</h2>
+          </div>
+          <button
+            type="button"
+            class="partner-dialog-close"
+            data-close-dialog
+            aria-label="Close support dialog"
+          >
+            ×
+          </button>
+        </div>
+        <form id="support-ticket-form" class="partner-form-v2" novalidate>
+          <label
+            >Subject<input
+              id="support-subject"
+              name="subject"
+              type="text"
+              maxlength="150"
+              required /></label
+          ><label
+            >Message<textarea
+              id="support-message"
+              name="message"
+              maxlength="2000"
+              rows="6"
+              required
+            ></textarea>
+          </label>
+          <div id="support-modal-status" role="alert" aria-live="polite"></div>
+          <div class="partner-form-actions">
+            <button type="button" class="partner-secondary-btn" data-close-dialog>Cancel</button
+            ><button type="submit" class="partner-primary-btn" id="support-modal-submit">
+              Send ticket
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="partner-ticket-detail-overlay" class="partner-dialog-overlay" hidden>
+      <section
+        class="partner-dialog partner-dialog--wide"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="partner-ticket-detail-title"
+        tabindex="-1"
+      >
+        <div class="partner-dialog-header">
+          <div>
+            <p class="partner-card-kicker">Support conversation</p>
+            <h2 id="partner-ticket-detail-title">Support ticket</h2>
+          </div>
+          <button
+            type="button"
+            class="partner-dialog-close"
+            data-close-dialog
+            aria-label="Close ticket dialog"
+          >
+            ×
+          </button>
+        </div>
+        <div id="partner-ticket-detail-body" class="partner-section-state">
+          <span class="partner-spinner" aria-hidden="true"></span>
+          <p>Loading ticket…</p>
+        </div>
+      </section>
+    </div>
+
+    <div id="partner-confirm-overlay" class="partner-dialog-overlay" hidden>
+      <section
+        class="partner-dialog partner-dialog--small"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="partner-confirm-title"
+        aria-describedby="partner-confirm-message"
+        tabindex="-1"
+      >
+        <div class="partner-dialog-header"><h2 id="partner-confirm-title">Confirm action</h2></div>
+        <p id="partner-confirm-message"></p>
+        <div class="partner-form-actions">
+          <button type="button" class="partner-secondary-btn" id="partner-confirm-cancel">
+            Cancel</button
+          ><button type="button" class="partner-primary-btn" id="partner-confirm-ok">
+            Confirm
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
+    <script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+    <script src="/assets/js/pages/partner-dashboard-init.js?v=19.0.1" defer></script>
+  </body>
+</html>

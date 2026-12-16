@@ -1,0 +1,286 @@
+/* EventFlow 17.0.0 — Header / nav / theme tidy-ups (site-wide, updated) */
+
+/* 1) Desktop / shared header layout tweaks */
+.header .header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* New order: Logo – Plan – Suppliers – Login – Bell – Burger (Theme toggle moved to footer) */
+.header .nav-inline {
+  order: 1;
+}
+
+#notification-bell {
+  order: 2;
+}
+
+#burger {
+  order: 3;
+}
+
+/* Hide theme toggle in header - it's now in the footer */
+.header #theme-toggle {
+  display: none !important;
+}
+
+/* 2) Icon button base styles */
+
+.icon-button {
+  border: none;
+  background: transparent;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 140ms ease-out, transform 120ms ease-out;
+  position: relative;
+}
+
+.icon-button:hover {
+  background: rgba(15,23,42,.06);
+  transform: translateY(-1px);
+}
+
+/* Notification bell styling */
+.notification-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.notification-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background: #dc2626;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 999px;
+  min-width: 18px;
+  text-align: center;
+}
+
+/* Just the emoji – no extra ring */
+.theme-icon {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  position: static !important;
+  overflow: visible !important;
+}
+
+/* Completely disable the old layered circle backgrounds */
+.theme-icon::before,
+.theme-icon::after {
+  content: none !important;
+}
+
+/* Sun / moon are just the emoji, centred */
+.theme-icon-sun,
+.theme-icon-moon {
+  position: static !important;
+  inset: auto !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 1;
+  transition: opacity 140ms ease-out, transform 140ms ease-out;
+}
+
+/* Keep the existing light/dark fade between the two icons */
+.theme-icon-sun {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.theme-icon-moon {
+  opacity: 0;
+  transform: scale(0.85);
+}
+
+/* ========================================
+   LEGACY NAV TOGGLE - FOR LEGACY PAGES ONLY
+   EF header uses .ef-mobile-toggle in navbar.css
+   ======================================== */
+
+/* 3) Burger button – visible on desktop AND mobile (per user requirement) */
+.legacy-nav-toggle {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(15,23,42,.16);
+  background: rgba(255,255,255,.9);
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: background 140ms ease-out, transform 120ms ease-out, box-shadow 160ms ease-out;
+}
+
+.legacy-nav-toggle:hover {
+  background: rgba(15,23,42,.06);
+  transform: translateY(-1px);
+}
+
+/* Use the ☰ glyph so it's always visible */
+.legacy-nav-toggle::before {
+  content: '☰';
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* Hide internal bars */ .legacy-nav-toggle-bar {
+  display: none;
+}
+
+/* 4) Ensure brand text is always visible */
+@media (max-width: 520px) {
+  .brand-text {
+    display: inline !important;
+    font-size: 0.875rem;
+  }
+
+  .nav-inline .nav-main {
+    padding: 4px 8px;
+    font-size: 0.75rem;
+  }
+}
+
+/* 5) Fixed footer navigation bar */ .footer-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 56px;
+  background: rgba(255,255,255,0.95);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 0 16px;
+  box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+  pointer-events: auto;
+}
+
+.footer-nav-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 1120px;
+  gap: 16px;
+}
+
+.footer-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.footer-nav-link {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text);
+  text-decoration: none;
+  transition: background 140ms ease-out;
+  pointer-events: auto;
+}
+
+.footer-nav-link:hover {
+  background: rgba(15,23,42,.06);
+  text-decoration: none;
+}
+
+.footer-theme-btn {
+  border: none;
+  background: transparent;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  transition: background 140ms ease-out;
+  pointer-events: auto;
+}
+
+.footer-theme-btn:hover {
+  background: rgba(15,23,42,.06);
+}
+
+/* Add padding to body to account for fixed footer */
+body {
+  padding-bottom: 70px;
+}
+
+/* Mobile responsive footer - COMMENTED OUT to allow override in ui-ux-fixes.css */
+/* 
+@media (max-width: 600px) {
+  .footer-nav-links {
+    display: none;
+  }
+  
+  .footer-nav-content {
+    justify-content: center;
+  }
+}
+*/
+
+/* Footer theme icon button - nicer, smaller SVG icon */
+.footer-theme-icon-btn {
+  border: none;
+  background: transparent;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  transition: background 140ms ease-out, transform 140ms ease-out;
+  color: var(--text);
+  position: relative;
+  pointer-events: auto;
+}
+
+.footer-theme-icon-btn:hover {
+  background: rgba(15,23,42,.06);
+  transform: scale(1.1);
+}
+
+/* SVG icon transitions */
+.theme-icon-light,
+.theme-icon-dark {
+  transition: opacity 200ms ease-out, transform 200ms ease-out;
+  display: block;
+}
+
+.theme-icon-light {
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+}
+
+.theme-icon-dark {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.5);
+  position: absolute;
+}

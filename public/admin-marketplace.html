@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang='en-GB'>
+<head>
+  <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>Marketplace Management — Event-Flow.co.uk Admin</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="/assets/css/tokens.css?v=18.3.0">
+<link rel='stylesheet' href='/assets/css/styles.css?v=18.5.2'>
+<link rel='stylesheet' href='/assets/css/eventflow-17.0.0.css?v=18.3.0'>
+<link rel='stylesheet' href='/assets/css/utilities.css?v=18.3.0'>
+<link rel='stylesheet' href='/assets/css/components.css?v=18.4.5'>
+<link rel='stylesheet' href='/assets/css/animations.css?v=18.3.2'>
+<link rel='stylesheet' href='/assets/css/admin.css?v=18.7.0'>
+<link rel='stylesheet' href='/assets/css/admin-enhanced.css?v=18.7.0'>
+<link rel='stylesheet' href='/assets/css/admin-navbar.css?v=18.7.0'>
+<link rel='stylesheet' href='/assets/css/admin-cards.css?v=18.7.0'>
+<link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
+  <link rel='stylesheet' href='/assets/css/ui-ux-fixes.css?v=18.4.1'>
+<link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=18.7.0"><style>
+  .marketplace-hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: 16px;
+    padding: 28px;
+    margin-bottom: 24px;
+    background: #fff;
+    border: 1px solid #e8e5de;
+    color: #17202f;
+    box-shadow: none;
+  }
+  .marketplace-hero h1 {
+    margin: 0;
+    font-size: clamp(1.5rem, 2.5vw, 1.9rem);
+    color: #17202f;
+  }
+  .marketplace-hero p {
+    margin: 10px 0 0;
+    max-width: 62ch;
+    color: #566176;
+  }
+  .hero-actions {
+    margin-top: 20px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .hero-actions .cta.secondary {
+    background: #fff;
+    border: 1px solid #d6d2c8;
+    color: #17202f;
+  }
+  .hero-actions .cta.secondary:hover {
+    background: #f7f6f3;
+  }
+  .hero-metrics {
+    margin-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+  }
+  .hero-metric {
+    background: #f7f6f3;
+    border: 1px solid #e8e5de;
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .hero-metric .label {
+    font-size: 12px;
+    color: #566176;
+  }
+  .hero-metric .value {
+    margin-top: 6px;
+    font-size: 23px;
+    font-weight: 700;
+    color: #17202f;
+  }
+
+  .admin-stats-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+  }
+  .admin-stat-card {
+    border-radius: 14px;
+    padding: 16px;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.04);
+  }
+  .admin-stat-label {
+    color: #475569;
+  }
+  .admin-stat-value {
+    font-size: 28px;
+    line-height: 1.1;
+  }
+  .stat-footnote {
+    margin-top: 8px;
+    font-size: 12px;
+    color: #64748b;
+  }
+  .filter-btn:not(.active) {
+    background: #fff !important;
+    color: #3d4955 !important;
+    border: 1px solid #d6d2c8 !important;
+    box-shadow: none !important;
+  }
+  .filter-btn.active {
+    background: #0B8073 !important;
+    color: white !important;
+    border-color: #0B8073 !important;
+  }
+  .filter-btn:hover {
+    background: #f0eee9;
+  }
+  .filter-btn.active:hover {
+    background: #0a6d61 !important;
+  }
+  .listing-card {
+    display: grid;
+    grid-template-columns: 120px 1fr auto;
+    gap: 18px;
+    padding: 18px;
+    border: 1px solid #e8e5de;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    background: white;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  .listing-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+    border-color: #cbd5e1;
+  }
+  .listing-image {
+    width: 120px;
+    height: 120px;
+    object-fit: cover;
+    border-radius: 6px;
+    background: #f0eee9;
+  }
+  .listing-info h3 {
+    margin: 0 0 8px 0;
+    font-size: 16px;
+  }
+  .listing-meta {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: #566176;
+  }
+  .listing-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .status-badge {
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-block;
+    text-transform: capitalize;
+  }
+  .status-pending { background: #fef3c7; color: #92400e; }
+  .status-active { background: #d1fae5; color: #065f46; }
+  .status-sold { background: #e0e7ff; color: #3730a3; }
+  .status-removed { background: #fee2e2; color: #991b1b; }
+
+  @media (max-width: 900px) {
+    .marketplace-hero {
+      padding: 20px;
+      border-radius: 16px;
+    }
+    .listing-card {
+      grid-template-columns: 1fr;
+    }
+    .listing-actions {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+    .listing-actions .cta,
+    .listing-actions .cta.secondary,
+    .listing-actions .cta.ghost {
+      flex: 1 1 140px;
+    }
+  }
+</style>
+<script src="/assets/js/admin-shared.js?v=18.7.0"></script>
+<script src="/assets/js/components.js?v=18.7.0" defer></script>
+<script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+    <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=18.7.0">
+</head>
+<body class="has-admin-navbar admin">
+<div id="adminNavbarMount"></div>
+
+<main id="main-content" class="admin-content" style="padding-top:80px;">
+  <div class="container" style="max-width:1200px">
+    <section class="marketplace-hero">
+      <h1>Marketplace Management</h1>
+      <p>Moderate listings faster with live approval insights, conversion health, and streamlined controls for operations.</p>
+      <div class="hero-actions">
+        <button class="cta" id="heroReviewPendingBtn">Review Pending Listings</button>
+        <button class="cta secondary" id="heroRefreshBtn">Refresh Overview</button>
+      </div>
+      <div class="hero-metrics">
+        <div class="hero-metric">
+          <div class="label">Approval rate</div>
+          <div class="value" id="hero-approval-rate">0%</div>
+        </div>
+        <div class="hero-metric">
+          <div class="label">Sell-through rate</div>
+          <div class="value" id="hero-sell-through">0%</div>
+        </div>
+        <div class="hero-metric">
+          <div class="label">Pending oldest age</div>
+          <div class="value" id="hero-pending-age">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Stats -->
+    <div class="admin-stats-row" style="margin-bottom:24px">
+      <div class="admin-stat-card">
+        <div class="admin-stat-value" id="stat-total">0</div>
+        <div class="admin-stat-label">Total Listings</div>
+        <div class="stat-footnote" id="stat-total-footnote">All listing states</div>
+      </div>
+      <div class="admin-stat-card">
+        <div class="admin-stat-value" id="stat-pending">0</div>
+        <div class="admin-stat-label">Pending Approval</div>
+        <div class="stat-footnote" id="stat-pending-footnote">Needs moderation</div>
+      </div>
+      <div class="admin-stat-card">
+        <div class="admin-stat-value" id="stat-active">0</div>
+        <div class="admin-stat-label">Active Listings</div>
+        <div class="stat-footnote" id="stat-active-footnote">Live in marketplace</div>
+      </div>
+      <div class="admin-stat-card">
+        <div class="admin-stat-value" id="stat-sold">0</div>
+        <div class="admin-stat-label">Sold</div>
+        <div class="stat-footnote" id="stat-sold-footnote">Completed transactions</div>
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card" style="margin-bottom:24px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <button class="ef-cta filter-btn active" data-filter="all">All</button>
+        <button class="ef-cta filter-btn" data-filter="pending">Pending</button>
+        <button class="ef-cta filter-btn" data-filter="active">Active</button>
+        <button class="ef-cta filter-btn" data-filter="sold">Sold</button>
+        <button class="ef-cta filter-btn" data-filter="removed">Removed</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input type="text" id="searchInput" placeholder="Search listings..." style="flex:1;min-width:200px">
+        <select id="categoryFilter" aria-label="Filter by category">
+          <option value="">All Categories</option>
+          <option value="attire">Attire</option>
+          <option value="decor">Décor</option>
+          <option value="av-equipment">AV Equipment</option>
+          <option value="photography">Photography</option>
+          <option value="party-supplies">Party Supplies</option>
+          <option value="florals">Florals</option>
+        </select>
+        <button class="cta secondary" id="exportListingsBtn" title="Export listings to CSV">
+          Export
+        </button>
+        <button class="cta secondary" id="refreshListingsBtn" title="Refresh listings">
+          Refresh
+        </button>
+      </div>
+      <p class="small" id="lastUpdatedText" style="margin:8px 0 0 0;color:#566176;">Last updated: —</p>
+    </div>
+
+    <!-- Bulk Actions Bar -->
+    <div id="bulkActionsBar" style="display:none;margin-bottom:16px;padding:12px 16px;background:#f0eee9;border-radius:8px;align-items:center;gap:12px;">
+      <input type="checkbox" id="selectAll" style="cursor:pointer">
+      <span id="selectedCount" style="flex:1;font-weight:500;">0 selected</span>
+      <button class="cta" data-action="bulk-approve" style="padding:6px 12px;font-size:14px;">Approve Selected</button>
+      <button class="cta secondary" data-action="bulk-mark-sold" style="padding:6px 12px;font-size:14px;">Mark Sold</button>
+      <button class="cta ghost" data-action="bulk-delete" style="padding:6px 12px;font-size:14px;">Delete Selected</button>
+    </div>
+
+    <!-- Listings -->
+    <div id="listings-container">
+      <div class="card"><p>Loading listings...</p></div>
+    </div>
+  </div>
+</main>
+
+<footer class="footer" role="contentinfo">
+  <div class="container flex-between">
+    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Admin Panel</span></div>
+    <div class="small"><a href="/admin">Dashboard</a> · <a href="/legal">Legal Hub</a> · <button type="button" data-cookie-prefs>Cookie preferences</button></div>
+    <div class="small" style="width: 100%; margin-top: 8px; text-align: center;">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></div>
+  </div>
+  </footer>
+
+<script src="/assets/js/pages/admin-marketplace-init.js?v=18.7.0" defer></script>
+<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+<script src="/assets/js/pages/admin-marketplace-dom-init.js?v=18.5.14"></script>
+</body>
+</html>

@@ -1,0 +1,1326 @@
+/**
+ * P3 Features CSS
+ * Styles for P3 priority features
+ */
+
+/* ====================================
+   P3-02: New Supplier Badge
+   ==================================== */
+.new-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  background: linear-gradient(135deg, #13b6a2 0%, #0b8073 100%);
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 4px;
+  margin-left: 0.5rem;
+  vertical-align: middle;
+  animation: badge-pulse 2s ease-in-out infinite;
+}
+
+@keyframes badge-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+/* ====================================
+   P3-03: Breadcrumb Navigation
+   ==================================== */
+.breadcrumb-nav {
+  padding: 1rem 0;
+  margin-bottom: 1.5rem;
+}
+
+.breadcrumb-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.breadcrumb-item {
+  display: flex;
+  align-items: center;
+  color: #6b7280;
+}
+
+.breadcrumb-item a {
+  color: var(--accent, #13b6a2);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+.breadcrumb-item a:hover {
+  color: var(--ink, #0b8073);
+  text-decoration: underline;
+}
+
+.breadcrumb-item:not(:last-child)::after {
+  content: '›';
+  margin-left: 0.5rem;
+  color: #9ca3af;
+  font-size: 1rem;
+}
+
+.breadcrumb-item[aria-current='page'] {
+  color: #374151;
+  font-weight: 500;
+}
+
+/* ====================================
+   P3-04: Typing Indicator
+   ==================================== */
+.typing-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  background: #f3f4f6;
+  border-radius: 1rem;
+  font-size: 0.875rem;
+  color: #6b7280;
+  margin: 0.5rem 0;
+  animation: typing-fade-in 0.2s ease-in;
+}
+
+@keyframes typing-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.typing-dots {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.typing-dot {
+  width: 6px;
+  height: 6px;
+  background: #9ca3af;
+  border-radius: 50%;
+  animation: typing-bounce 1.4s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes typing-bounce {
+  0%, 60%, 100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-8px);
+  }
+}
+
+/* ====================================
+   P3-07: Annual Billing Toggle
+   ==================================== */
+.billing-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin: 2rem 0;
+}
+
+.billing-toggle-label {
+  font-weight: 500;
+  color: #374151;
+  transition: color 0.2s;
+}
+
+.billing-toggle-label.active {
+  color: var(--accent, #13b6a2);
+}
+
+.toggle-switch {
+  position: relative;
+  width: 50px;
+  height: 26px;
+  cursor: pointer;
+}
+
+.toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.toggle-slider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #e5e7eb;
+  border-radius: 26px;
+  transition: background 0.3s;
+}
+
+.toggle-slider::before {
+  content: '';
+  position: absolute;
+  height: 20px;
+  width: 20px;
+  left: 3px;
+  bottom: 3px;
+  background: white;
+  border-radius: 50%;
+  transition: transform 0.3s;
+}
+
+.toggle-switch input:checked + .toggle-slider {
+  background: var(--accent, #13b6a2);
+}
+
+.toggle-switch input:checked + .toggle-slider::before {
+  transform: translateX(24px);
+}
+
+.savings-badge {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 4px;
+  margin-left: 0.5rem;
+}
+
+/* ====================================
+   P3-08: Image Carousel
+   ==================================== */
+.image-carousel-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: carousel-fade-in 0.2s ease-in;
+}
+
+@keyframes carousel-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes carousel-nav-throb {
+  0%, 100% {
+    transform: translateY(-50%) scale(1);
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+  50% {
+    transform: translateY(-50%) scale(1.1);
+    box-shadow: 0 6px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+}
+
+.carousel-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.9);
+  cursor: pointer;
+}
+
+.carousel-content {
+  position: relative;
+  width: 94%;
+  max-width: 1400px;
+  /* Keep the lightbox large while preserving a small breathing margin. */
+  height: 84vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.carousel-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(20px) saturate(1.8);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  border-radius: 50%;
+  /* Explicit sizing — prevent any global button rule from stretching this */
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  box-sizing: border-box;
+  padding: 0;
+  line-height: 1;
+  font-size: 0;
+  /* display:flex centers the SVG icon inside the button */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  z-index: 5;
+}
+
+/* Ensure the X icon is visually proportionate inside the button hit target */
+.carousel-close svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.carousel-close:focus {
+  /* Remove browser default outline; focus ring is provided via box-shadow below */
+  outline: none;
+}
+
+.carousel-close:focus-visible {
+  /* Use box-shadow so the ring follows the circular border-radius perfectly */
+  outline: none;
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 0 0 3px rgba(255, 255, 255, 0.7);
+}
+
+.carousel-close:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.4);
+  transform: scale(1.08);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.carousel-close:active {
+  transform: scale(0.94);
+}
+
+.carousel-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(20px) saturate(1.8);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  border-radius: 50%;
+  width: 52px;
+  height: 52px;
+  min-width: 52px;
+  max-width: 52px;
+  min-height: 52px;
+  max-height: 52px;
+  box-sizing: border-box;
+  padding: 0;
+  line-height: 1;
+  font-size: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  /* Only transition background/border/shadow — animation handles transform to avoid conflict */
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  /* Sit above side-preview thumbnails so clicks always reach the button */
+  z-index: 4;
+}
+
+.carousel-nav:focus {
+  outline: none;
+}
+
+.carousel-nav:focus-visible {
+  outline: none;
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 0 0 3px rgba(255, 255, 255, 0.7);
+}
+
+.carousel-nav:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.4);
+  animation: carousel-nav-throb 0.7s ease-in-out infinite;
+}
+
+.carousel-nav:active {
+  transform: translateY(-50%) scale(0.94);
+  background: rgba(255, 255, 255, 0.16);
+  animation: none;
+}
+
+.carousel-prev {
+  left: 20px;
+}
+
+.carousel-next {
+  right: 20px;
+}
+
+.carousel-image-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.carousel-image {
+  max-width: 100%;
+  /* 82vh cap inside the 84vh content box. For images WITH a caption the
+     visible image will be shorter (the caption's ~3rem is absorbed from the
+     flex container's remaining space). This is intentional — captions are
+     rare and the few extra pixels lost are acceptable. */
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: 8px;
+  transition: opacity 0.15s ease-in-out;
+}
+
+/* When a caption is shown, reduce image height so both fit inside the 84vh box */
+.carousel-image-container:has(.carousel-caption[style*="display: block"]) .carousel-image,
+.carousel-image-container:has(.carousel-caption:not([style*="display: none"])) .carousel-image {
+  max-height: 76vh;
+}
+
+.carousel-image.is-loading {
+  background: rgba(255, 255, 255, 0.08);
+  /* Skeleton shimmer effect while the full-size image loads */
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.0) 0%,
+    rgba(255, 255, 255, 0.06) 40%,
+    rgba(255, 255, 255, 0.12) 50%,
+    rgba(255, 255, 255, 0.06) 60%,
+    rgba(255, 255, 255, 0.0) 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 200% 100%;
+  animation: carousel-skeleton-shimmer 1.5s ease-in-out infinite;
+  will-change: background-position;
+  /* Give the skeleton a minimum size so it's visible before the image loads */
+  min-width: 200px;
+  min-height: 150px;
+  border-radius: 8px;
+}
+
+@keyframes carousel-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Reset skeleton dimensions once image has loaded */
+.carousel-image:not(.is-loading) {
+  min-width: 0;
+  min-height: 0;
+}
+
+.carousel-caption {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  background: rgba(0, 0, 0, 0.7);
+  color: white;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  max-width: 600px;
+  text-align: center;
+}
+
+.carousel-counter {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px) saturate(1.5);
+  -webkit-backdrop-filter: blur(12px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  padding: 0.3rem 1rem;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 3;
+}
+
+.carousel-dots {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+}
+
+.carousel-dot {
+  /* 18×18px hit target (WCAG 2.5.5) while visual dot stays small via ::before */
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  outline: none;
+}
+
+.carousel-dot:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.65);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+.carousel-dot::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  transition: background 0.2s ease, transform 0.2s ease;
+  display: block;
+  flex-shrink: 0;
+}
+
+.carousel-dot.active::before {
+  background: rgba(255, 255, 255, 0.9);
+  transform: scale(1.4);
+}
+
+.carousel-dot:hover:not(.active)::before {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.carousel-divider {
+  width: 1px;
+  height: 12px;
+  background: rgba(255, 255, 255, 0.3);
+  flex-shrink: 0;
+}
+
+/* Prev/next thumbnail side previews */
+.carousel-side-preview {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  /* Do not intercept pointer events when invisible — ensures the nav button behind it remains clickable */
+  pointer-events: none;
+}
+
+.carousel-side-preview.visible {
+  opacity: 0.65;
+  pointer-events: auto;
+}
+
+.carousel-side-preview.visible:hover {
+  opacity: 1;
+  transform: translateY(-50%) scale(1.06);
+}
+
+.carousel-side-preview--prev {
+  left: 96px;
+}
+
+.carousel-side-preview--next {
+  right: 96px;
+}
+
+.carousel-side-preview__img {
+  width: 56px;
+  height: 42px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+  display: block;
+  background: rgba(0, 0, 0, 0.3);
+  transition: border-color 0.2s ease;
+}
+
+.carousel-side-preview:hover .carousel-side-preview__img {
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+/* ====================================
+   Mobile thumbnail strip (≤640 px)
+   Replaces side previews on small screens — shows all images in a
+   scrollable row at the bottom of the modal; active tile is highlighted.
+   ==================================== */
+.carousel-thumb-strip {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  /* 80px base height gives 12px padding + 56px thumbnail + 12px padding breathing room.
+     Grows with iOS home-indicator safe area so thumbnails are never squeezed. */
+  height: calc(80px + env(safe-area-inset-bottom, 0px));
+  min-height: 80px;
+  padding: 12px;
+  /* Reserve space for iOS home indicator */
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  /* Hidden on desktop; shown via the ≤640px media query below */
+  display: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  scroll-behavior: smooth;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  /* Subtle dark gradient scrim — dark enough to read thumbnails against the modal
+     background, light enough to not excessively darken the thumbnail images. */
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0.3) 70%, transparent 100%);
+  z-index: 3;
+}
+
+.carousel-thumb-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.carousel-thumb-item {
+  /* Hard-lock sizing so no global button rule (e.g. width:100%) can override */
+  flex: 0 0 auto !important;
+  width: 56px !important;
+  min-width: 56px !important;
+  max-width: 56px !important;
+  height: 56px !important;
+  min-height: 56px !important;
+  max-height: 56px !important;
+  margin-top: 0 !important;
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: border-color 0.2s ease, opacity 0.2s ease, transform 0.15s ease;
+  opacity: 0.6;
+  background: rgba(0, 0, 0, 0.3);
+  display: block;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  scroll-snap-align: center;
+}
+
+.carousel-thumb-item.active {
+  border-color: rgba(255, 255, 255, 0.9);
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+.carousel-thumb-item:hover:not(.active) {
+  opacity: 0.85;
+  border-color: rgba(255, 255, 255, 0.45);
+  transform: scale(1.05);
+}
+
+.carousel-thumb-item:focus {
+  outline: none;
+}
+
+.carousel-thumb-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.8);
+  outline-offset: 2px;
+}
+
+.carousel-thumb-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  display: block;
+}
+
+/* ====================================
+   P3-09: FAQ Voting
+   ==================================== */
+.faq-vote-section {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e5e7eb;
+}
+
+.faq-vote-label {
+  font-size: 0.875rem;
+  color: #6b7280;
+  margin-bottom: 0.5rem;
+}
+
+.faq-vote-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.faq-vote-btn {
+  padding: 0.5rem 1rem;
+  border: 1px solid #d1d5db;
+  background: white;
+  color: #374151;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.faq-vote-btn:hover {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.faq-vote-btn.voted {
+  background: var(--accent, #13b6a2);
+  color: white;
+  border-color: var(--accent, #13b6a2);
+}
+
+.faq-vote-thanks {
+  color: var(--accent, #13b6a2);
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin-top: 0.5rem;
+}
+
+/* ====================================
+   P3-10: Reading Time
+   ==================================== */
+.reading-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: #6b7280;
+  font-size: 0.875rem;
+  margin-bottom: 1rem;
+}
+
+.reading-time::before {
+  content: '📖';
+  font-size: 1rem;
+}
+
+/* ====================================
+   P3-11: Print Styles
+   ==================================== */
+@media print {
+  /* Hide navigation and interactive elements */
+  header,
+  nav,
+  .ef-header,
+  .navbar,
+  footer,
+  .sidebar,
+  .modal,
+  button:not(.print-button),
+  .social-share,
+  .comments-section,
+  .breadcrumb-nav,
+  .back-button,
+  .floating-action,
+  .cookie-consent,
+  .ef-burger,
+  .ef-header-actions {
+    display: none !important;
+  }
+
+  /* Optimize layout */
+  body {
+    font-size: 12pt;
+    line-height: 1.5;
+    color: #000;
+    background: #fff;
+  }
+
+  main,
+  article,
+  .content {
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Ensure black and white readability */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: #000;
+    page-break-after: avoid;
+  }
+
+  p,
+  li {
+    orphans: 3;
+    widows: 3;
+  }
+
+  /* Show link URLs */
+  a[href]::after {
+    content: ' (' attr(href) ')';
+    font-size: 0.8em;
+    color: #666;
+  }
+
+  /* Images */
+  img {
+    max-width: 100%;
+    page-break-inside: avoid;
+  }
+
+  /* Page breaks */
+  .page-break {
+    page-break-before: always;
+  }
+
+  /* Tables */
+  table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  th,
+  td {
+    border: 1px solid #000;
+    padding: 0.5rem;
+  }
+}
+
+/* Print button */
+.print-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  background: white;
+  border: 1px solid #d1d5db;
+  color: #374151;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.print-button:hover {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.print-button::before {
+  content: '🖨️';
+}
+
+/* ====================================
+   P3-14: Keyboard Shortcuts
+   ==================================== */
+.keyboard-shortcuts-modal .modal-content {
+  max-width: 500px;
+}
+
+.shortcuts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.shortcut-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem;
+  background: #f9fafb;
+  border-radius: 6px;
+}
+
+.shortcut-description {
+  font-size: 0.875rem;
+  color: #374151;
+}
+
+.shortcut-key,
+kbd {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  font-family: 'Courier New', monospace;
+  font-size: 0.875rem;
+  color: #1f2937;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.keyboard-shortcut-hint {
+  display: inline-block;
+  padding: 0.125rem 0.375rem;
+  background: #e5e7eb;
+  color: #6b7280;
+  font-size: 0.75rem;
+  border-radius: 3px;
+  margin-left: 0.5rem;
+  font-family: 'Courier New', monospace;
+}
+
+/* ====================================
+   P3-15: Recommended Suppliers Widget
+   ==================================== */
+.recommendations-widget {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin: 2rem 0;
+}
+
+.recommendations-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.recommendations-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #1f2937;
+  margin: 0;
+}
+
+.recommendations-view-all {
+  color: var(--accent, #13b6a2);
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+
+.recommendations-view-all:hover {
+  color: var(--ink, #0b8073);
+  text-decoration: underline;
+}
+
+.recommendations-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1rem;
+}
+
+.recommendation-card {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 1rem;
+  transition: all 0.2s;
+  cursor: pointer;
+}
+
+.recommendation-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* ====================================
+   P3-17: Zero-results Fallback State
+   ==================================== */
+
+/* Wrapper for the zero-results fallback view */
+.fallback-state {
+  padding: 2rem 0;
+}
+
+/* Header section: icon, headline, message, CTA */
+.fallback-state-header {
+  text-align: center;
+  padding: 2.5rem 1.5rem;
+  max-width: 540px;
+  margin: 0 auto 2rem;
+}
+
+.fallback-state-header h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #1f2937;
+  margin: 0.5rem 0 0.75rem;
+}
+
+/* Human-readable fallback message from the API */
+.fallback-message {
+  font-size: 1rem;
+  color: #4b5563;
+  line-height: 1.6;
+  margin: 0 0 0.5rem;
+}
+
+/* Small note listing which filter(s) were relaxed */
+.fallback-relaxed-note {
+  font-size: 0.8125rem;
+  color: #9ca3af;
+  font-style: italic;
+  margin: 0 0 1.25rem;
+}
+
+/* Suggestions section title + grid */
+.fallback-suggestions {
+  border-top: 1px solid #e5e7eb;
+  padding-top: 1.5rem;
+}
+
+.fallback-suggestions-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: #374151;
+  margin: 0 0 1.25rem;
+}
+
+/* ====================================
+   P3-16: UX Polish & Transitions
+   ==================================== */
+
+/* Smooth transitions for buttons (carousel controls have their own specific transitions) */
+button:not(.carousel-nav):not(.carousel-close):not(.carousel-dot):not(.carousel-thumb-item):not(.spc-avatar-delete-btn):not(.spc-camera-btn),
+.btn,
+a.button {
+  transition: all 0.2s ease-in-out;
+}
+
+button:hover:not(:disabled):not(.carousel-nav):not(.carousel-close):not(.carousel-dot):not(.carousel-thumb-item):not(.spc-avatar-delete-btn):not(.spc-camera-btn),
+.btn:hover:not(:disabled),
+a.button:hover {
+  transform: translateY(-1px);
+}
+
+/* Card transitions */
+.card,
+.supplier-card,
+.package-card {
+  transition: all 0.3s ease-in-out;
+}
+
+.card:hover,
+.supplier-card:hover,
+.package-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+/* Modal transitions */
+.modal {
+  transition: opacity 0.15s ease-in-out;
+}
+
+/* Focus indicators for accessibility */
+*:focus-visible {
+  outline: 2px solid var(--accent, #13b6a2);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Remove outline for mouse users */
+*:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Input focus states */
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--accent, #13b6a2);
+  box-shadow: 0 0 0 3px rgba(19, 182, 162, 0.1);
+}
+
+/* Link hover states */
+a {
+  transition: color 0.2s ease-in-out;
+}
+
+/* Image hover effects */
+img {
+  transition: transform 0.3s ease-in-out;
+}
+
+.gallery-image:hover,
+.supplier-photo:hover {
+  transform: scale(1.05);
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .breadcrumb-nav {
+    font-size: 0.8125rem;
+  }
+
+  .carousel-nav {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    max-width: 46px;
+    min-height: 46px;
+    max-height: 46px;
+  }
+
+  .carousel-prev {
+    left: 10px;
+  }
+
+  .carousel-next {
+    right: 10px;
+  }
+
+  .recommendations-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .new-badge {
+    font-size: 0.6875rem;
+    padding: 0.1875rem 0.375rem;
+  }
+}
+
+/* Accessibility: Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .card:hover,
+  .supplier-card:hover,
+  .package-card:hover {
+    transform: none;
+  }
+
+  button:hover:not(:disabled):not(.carousel-nav):not(.carousel-close):not(.carousel-dot):not(.carousel-thumb-item),
+  .btn:hover:not(:disabled) {
+    transform: none;
+  }
+
+  .carousel-nav:hover {
+    animation: none;
+    transform: translateY(-50%);
+  }
+
+  .carousel-side-preview.visible:hover {
+    transform: translateY(-50%);
+  }
+
+  .carousel-thumb-item {
+    transition: none;
+  }
+
+  /* Also suppress scale transforms on thumbnails for users with motion sensitivity */
+  .carousel-thumb-item.active,
+  .carousel-thumb-item:hover:not(.active) {
+    transform: none;
+  }
+
+  .carousel-image {
+    transition: none;
+  }
+
+  .carousel-image.is-loading {
+    animation: none;
+    /* Keep the static highlight centered when shimmer animation is disabled. */
+    background-position: 50% 0;
+  }
+}
+
+/* Hide side-preview thumbnails on small screens — not enough horizontal room.
+   The bottom thumbnail strip takes over on these widths. */
+@media (max-width: 640px) {
+  .carousel-side-preview {
+    display: none;
+  }
+
+  /* Show the mobile thumbnail strip */
+  .carousel-thumb-strip {
+    display: flex;
+  }
+
+  /* On mobile the thumbnail strip already provides visual navigation context,
+     so hide the dots to avoid a "double bar" look. Only the "N / total" text
+     counter remains, keeping the pill compact and clearly readable. */
+  .carousel-counter .carousel-dots,
+  .carousel-counter .carousel-divider {
+    display: none;
+  }
+
+  /* Make the counter pill width hug its content (just the text counter). */
+  .carousel-counter {
+    /* safe-area-inset-bottom for iOS home-indicator area */
+    bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    min-width: 0;
+    padding: 0.3rem 0.75rem;
+  }
+
+  /* When the gallery has only one image the thumbnail strip is hidden via JS
+     (.carousel-content--no-strip). Restore the counter to its desktop position
+     so it isn't floating awkwardly high above an invisible strip. */
+  .carousel-content--no-strip .carousel-counter {
+    bottom: 12px;
+  }
+
+  /* Shrink the main image to avoid overlapping the strip and counter.
+     Derivation: the parent .carousel-content container is 84vh tall. For the
+     vertically-centred image not to overlap the counter (bottom: 90px, height
+     ~32px), the counter top is 122px from the container bottom.
+     The condition for a centered image: (84vh − h) / 2 ≥ 122px → h ≤ 84vh − 244px.
+     We use 84vh − 252px for an 8px safety buffer across short mobile viewports. */
+  .carousel-image {
+    max-height: calc(84vh - 252px);
+  }
+
+  /* Single-image carousel: strip is hidden so image can use nearly full height. */
+  .carousel-content--no-strip .carousel-image {
+    max-height: calc(84vh - 60px);
+  }
+}
+
+/* Landscape mobile: viewport height is extremely short, so cap the image
+   and shift the counter to avoid overlap with the thumbnail strip. */
+@media (max-width: 640px) and (max-height: 450px) and (orientation: landscape) {
+  .carousel-image {
+    max-height: calc(100vh - 180px);
+  }
+
+  .carousel-counter {
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+    font-size: 0.75rem;
+    padding: 0.2rem 0.6rem;
+  }
+
+  .carousel-content {
+    height: 100vh;
+  }
+
+  .carousel-thumb-strip {
+    height: calc(60px + env(safe-area-inset-bottom, 0px));
+    min-height: 60px;
+    padding: 6px 8px;
+  }
+
+  .carousel-thumb-item {
+    width: 44px !important;
+    min-width: 44px !important;
+    max-width: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    max-height: 44px !important;
+  }
+}
+
+/* Improve short landscape viewport usability on phones/tablets that are taller
+   than the "extremely short" ≤450px case handled above. */
+@media (min-height: 451px) and (max-height: 500px) and (orientation: landscape) {
+  .carousel-content {
+    height: 92vh;
+  }
+
+  .carousel-image {
+    max-height: calc(100vh - 140px);
+  }
+}
+
+/* Image carousel modal: smaller nav arrows on small mobile screens */
+@media (max-width: 480px) {
+  .carousel-nav {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    max-width: 42px;
+    min-height: 42px;
+    max-height: 42px;
+  }
+
+  .carousel-close {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    max-width: 40px;
+    min-height: 40px;
+    max-height: 40px;
+  }
+
+  /* Bump up the X icon so it looks proportionate in the smaller button */
+  .carousel-close svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .carousel-prev {
+    left: 4px;
+  }
+
+  .carousel-next {
+    right: 4px;
+  }
+
+  .carousel-nav:hover {
+    animation: none;
+    transform: translateY(-50%) scale(1.08);
+  }
+}

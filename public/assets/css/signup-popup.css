@@ -1,0 +1,315 @@
+/* Sign-up popup — layered on top of the shared .modal-overlay/.modal
+   component (components.css) rather than redefining the glass card.
+   This is a marketing interstitial, not a utility dialog, so the header
+   and footer rules are relaxed into a single centred surface. */
+
+.signup-popup-modal {
+  max-width: 400px;
+  border-radius: var(--ef-radius-xl, 20px);
+  text-align: center;
+}
+
+/* Sit above the cookie-consent banner (z-index: 9999 in components.css) so
+   the two fixed overlays never fight for the same strip of a short mobile
+   viewport — the popup wins focus while open, the banner is still there after. */
+.signup-popup-overlay {
+  z-index: 10000;
+}
+
+/* ---------- Header: badge + heading, no divider ---------- */
+
+.signup-popup-overlay .modal-header {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--ef-space-4, 16px);
+  border-bottom: none;
+  padding: var(--ef-space-6, 32px) var(--ef-space-5, 24px) 0;
+}
+
+.signup-popup-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--ef-radius-full, 9999px);
+  background: var(--ef-gradient-primary, linear-gradient(135deg, #0b8073 0%, #13b6a2 100%));
+  box-shadow: 0 8px 20px rgba(11, 128, 115, 0.35);
+  color: #fff;
+}
+
+.signup-popup-badge svg {
+  width: 24px;
+  height: 24px;
+}
+
+.signup-popup-overlay .modal-title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: var(--ef-leading-snug, 1.375);
+  text-wrap: balance;
+}
+
+/* ---------- Close button: true top-right corner ----------
+   .modal-close also carries the shared .ef-cta class, whose sitewide rules in
+   styles.css (border-radius/padding/font-size !important, plus width:100%
+   under 600px) would otherwise stretch it into a full-width pill. */
+.signup-popup-overlay .modal-close {
+  position: absolute;
+  top: var(--ef-space-3, 12px);
+  right: var(--ef-space-3, 12px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border-radius: var(--ef-radius-full, 9999px) !important;
+  flex: none;
+}
+
+.signup-popup-overlay .modal-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- Body ---------- */
+
+.signup-popup-overlay .modal-body {
+  padding: var(--ef-space-3, 12px) var(--ef-space-5, 24px) 0;
+  overflow: visible;
+}
+
+.signup-popup-overlay .modal-body p {
+  margin: 0;
+  color: var(--muted, #667085);
+  font-size: 14px;
+  line-height: var(--ef-leading-normal, 1.5);
+  text-wrap: balance;
+}
+
+/* ---------- Footer: stacked CTA, then a quiet dismiss ---------- */
+
+.signup-popup-overlay .modal-footer {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--ef-space-3, 12px);
+  background: transparent;
+  border-top: none;
+  padding: var(--ef-space-5, 24px);
+}
+
+/* styles.css adds margin-top:6px to .cta below 600px, which would stack on
+   top of the flex gap and break the footer's spacing rhythm on mobile. */
+.signup-popup-overlay .modal-footer .cta {
+  margin-top: 0;
+}
+
+/* Confirm ("Log in / create account") — the one loud element on the card */
+.signup-popup-overlay .modal-footer .cta:not(.ghost) {
+  order: 1;
+  width: 100%;
+  padding: 13px 18px !important;
+  border-radius: var(--radius, 14px) !important;
+  background: var(--ef-gradient-primary, linear-gradient(135deg, #0b8073 0%, #13b6a2 100%));
+  box-shadow: 0 6px 18px rgba(11, 128, 115, 0.35);
+}
+
+.signup-popup-overlay .modal-footer .cta:not(.ghost):hover {
+  box-shadow: 0 8px 22px rgba(11, 128, 115, 0.45);
+}
+
+/* Cancel ("Not now") — a text link, deliberately not a second button */
+.signup-popup-overlay .modal-footer .cta.ghost {
+  order: 2;
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: var(--muted, #667085);
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  padding: var(--ef-space-1, 4px) !important;
+}
+
+.signup-popup-overlay .modal-footer .cta.ghost:hover {
+  background: none;
+  color: var(--text, #0b1220);
+  transform: none;
+  box-shadow: none;
+}
+
+@media (max-width: 480px) {
+  .signup-popup-modal {
+    max-width: 100%;
+  }
+
+  .signup-popup-overlay .modal-header {
+    padding-top: var(--ef-space-5, 24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signup-popup-modal,
+  .signup-popup-overlay .modal-close,
+  .signup-popup-overlay .modal-footer .cta {
+    transition: none;
+  }
+
+  .signup-popup-overlay .modal-close:hover {
+    transform: none;
+  }
+}
+
+/* ---------- Compact banner variant ----------
+   Same pitch/CTA as the popup, but a slim non-blocking bar instead of a
+   dialog. Sits above the cookie-consent banner (z-index: 9999) at a lower
+   layer than the popup overlay (10000) since the two never show together. */
+
+.signup-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9998;
+  transform: translateY(100%);
+  transition: transform 0.3s ease;
+  background: var(--card, #fff);
+  border-top: 1px solid var(--border, #e4e7ec);
+  box-shadow: 0 -8px 24px rgba(16, 24, 40, 0.12);
+}
+
+.signup-banner.signup-banner-visible {
+  transform: translateY(0);
+}
+
+.signup-banner-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-space-4, 16px);
+  padding: var(--ef-space-3, 12px) var(--ef-space-5, 24px);
+}
+
+.signup-banner-badge {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ef-radius-full, 9999px);
+  background: var(--ef-gradient-primary, linear-gradient(135deg, #0b8073 0%, #13b6a2 100%));
+  color: #fff;
+}
+
+.signup-banner-badge svg {
+  width: 18px;
+  height: 18px;
+}
+
+.signup-banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.signup-banner-text strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text, #0b1220);
+}
+
+.signup-banner-text span {
+  font-size: 13px;
+  color: var(--muted, #667085);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.signup-banner-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-space-2, 8px);
+}
+
+.signup-banner-cta {
+  padding: 9px 16px !important;
+  border-radius: var(--radius, 14px) !important;
+  background: var(--ef-gradient-primary, linear-gradient(135deg, #0b8073 0%, #13b6a2 100%));
+  box-shadow: 0 6px 18px rgba(11, 128, 115, 0.35);
+  font-size: 13px !important;
+  white-space: nowrap;
+}
+
+.signup-banner-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: var(--ef-radius-full, 9999px);
+  background: transparent;
+  color: var(--muted, #667085);
+  cursor: pointer;
+}
+
+.signup-banner-close:hover {
+  background: var(--surface-2, #f2f4f7);
+  color: var(--text, #0b1220);
+}
+
+.signup-banner-close svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 640px) {
+  .signup-banner-inner {
+    flex-wrap: wrap;
+    padding: var(--ef-space-3, 12px) var(--ef-space-4, 16px);
+  }
+
+  .signup-banner-text {
+    order: 1;
+    flex: 1 1 100%;
+  }
+
+  .signup-banner-text span {
+    white-space: normal;
+  }
+
+  .signup-banner-badge {
+    order: 0;
+  }
+
+  .signup-banner-close {
+    order: 2;
+  }
+
+  .signup-banner-actions {
+    order: 3;
+    flex: 1 1 100%;
+  }
+
+  .signup-banner-cta {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signup-banner {
+    transition: none;
+  }
+}

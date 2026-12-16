@@ -1,0 +1,27 @@
+node_modules
+dist
+build
+coverage
+.next
+.nuxt
+.cache
+*.min.js
+*.min.css
+package-lock.json
+uploads
+data
+outbox
+public/uploads
+.env
+.env.*
+utils/template-renderer.js
+public/assets/js/admin-navbar.js
+public/assets/js/notifications.js
+public/assets/js/pages/admin-messages-init.js
+public/assets/js/pages/admin-homepage-rebuild.js
+tests/integration/homepage-settings-video.test.js
+tests/unit/admin-notif-panel-viewport.test.js
+tests/unit/admin-notifications-empty-convos.test.js
+# Third-party generated bundles are not maintained by Prettier.
+public/assets/js/vendor/altcha-widget.js
+public/assets/vendor/chart.umd.js

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="ef-page" content="unsubscribed-action-prompts">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes">
+  <meta name="theme-color" content="#0B8073">
+  <title>Unsubscribed — Event-Flow.co.uk</title>
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2">
+  <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
+  <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
+  <link rel="stylesheet" href="/assets/css/navbar.css?v=18.6.0"><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
+  <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0">
+  <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5">
+  <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2">
+  <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+  <link rel="stylesheet" href="/assets/css/eventflow-footer.css">
+</head>
+<body>
+
+<header class="ef-header" role="banner">
+  <div class="ef-container">
+    <div class="ef-header-content">
+      <a href="/" class="ef-brand" aria-label="Event-Flow.co.uk - Return to homepage">
+        <div class="ef-logo" aria-hidden="true">
+          <div class="ef-logo-inner"></div>
+        </div>
+        <span class="ef-brand-text">Event-Flow.co.uk</span>
+      </a>
+
+      <nav class="ef-nav-desktop" aria-label="Main navigation">
+        <a href="/start" class="ef-nav-link">Plan</a>
+        <a href="/suppliers" class="ef-nav-link">Suppliers</a>
+        <a href="/public-calendar" class="ef-nav-link">Events</a>
+        <a href="/marketplace" class="ef-nav-link">Marketplace</a>
+        <a href="/community" class="ef-nav-link">Community</a>
+        <a href="/guides" class="ef-nav-link">Guides</a>
+        <a href="/pricing" class="ef-nav-link">Pricing</a>
+      </nav>
+
+      <div class="ef-header-actions">
+        <button id="ef-notification-btn" class="ef-icon-btn" type="button" aria-label="View notifications" style="display:none;">
+          <svg class="ef-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <span id="ef-notification-badge" class="ef-badge" style="display:none;"></span>
+        </button>
+        <a href="/auth" id="ef-auth-link" class="ef-btn ef-btn-primary">Log in</a>
+        <a href="#" id="ef-dashboard-link" class="ef-nav-link" style="display:none;">Dashboard</a>
+        <button id="ef-mobile-toggle" class="ef-mobile-toggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="ef-mobile-menu">
+          <span class="ef-toggle-line"></span>
+          <span class="ef-toggle-line"></span>
+          <span class="ef-toggle-line"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ef-mobile-menu" class="ef-mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile navigation">
+    <nav class="ef-mobile-nav" aria-label="Primary navigation">
+      <a href="/start" class="ef-mobile-link">Plan an Event</a>
+      <a href="/suppliers" class="ef-mobile-link">Browse Suppliers</a>
+      <a href="/public-calendar" class="ef-mobile-link">Events Calendar</a>
+      <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
+      <a href="/community" class="ef-mobile-link">Community</a>
+      <a href="/guides" class="ef-mobile-link">Guides</a>
+      <a href="/pricing" class="ef-mobile-link">Pricing</a>
+      <a href="/for-suppliers" class="ef-mobile-link">For Suppliers</a>
+      <a href="/faq" class="ef-mobile-link">Help &amp; FAQ</a>
+      <div class="ef-mobile-divider"></div>
+      <a href="/auth" id="ef-mobile-auth" class="ef-mobile-link ef-mobile-primary">Log in</a>
+      <a href="#" id="ef-mobile-dashboard" class="ef-mobile-link" style="display: none;">Dashboard</a>
+      <a href="/settings" rel="nofollow" id="ef-mobile-settings" class="ef-mobile-link" style="display: none;">Settings</a>
+      <a href="#" id="ef-mobile-logout" class="ef-mobile-link" style="display: none;">Log out</a>
+    </nav>
+  </div>
+</header>
+
+<div id="notification-dropdown" class="notification-dropdown" style="display:none;">
+  <div class="notification-header">
+    <h3>Notifications</h3>
+    <button class="notification-mark-all" id="notification-mark-all-read" type="button">Mark all as read</button>
+  </div>
+  <div class="notification-list"></div>
+  <div class="notification-footer">
+    <a href="/notifications" rel="nofollow" class="notification-view-all">View all</a>
+  </div>
+</div>
+
+<script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
+<script src="/assets/js/burger-menu.js?v=1.1.0" defer></script>
+<script src="/assets/js/navbar.js?v=1.3.2" defer></script>
+<script src="/assets/js/notifications.js?v=2.0.4" defer></script>
+
+<main id="main-content" class="section">
+  <div class="container">
+    <div style="max-width:520px;margin:3rem auto 4rem;text-align:center;">
+
+      <!-- ── Success state ────────────────────────────────── -->
+      <div id="success-content" style="display:none;">
+        <div style="width:80px;height:80px;background:linear-gradient(135deg,#0B8073,#13B6A2);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 1.75rem;box-shadow:0 8px 24px rgba(11,128,115,0.25);">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+        </div>
+        <h1 style="font-size: 1.75rem;font-weight:800;color:#0B1220;margin:0 0 1rem;letter-spacing:-0.5px;">You've been unsubscribed</h1>
+        <p style="font-size: 1rem;color:#475569;line-height:1.75;margin:0 0 0.5rem;">
+          You will no longer receive automated supplier profile reminder emails from Event-Flow.co.uk.
+        </p>
+        <p style="font-size: 1rem;color:#475569;line-height:1.75;margin:0 0 2rem;">
+          You can re-enable these at any time in your
+          <a href="/settings" style="color:#0B8073;font-weight:600;text-decoration:underline;text-underline-offset:2px;">account settings</a>.
+        </p>
+        <div style="display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;">
+          <a href="/" style="display:inline-flex;align-items:center;gap:0.4rem;padding:12px 28px;background:linear-gradient(135deg,#0B8073,#13B6A2);color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size: 0.875rem;box-shadow:0 4px 14px rgba(11,128,115,0.3);">
+            Back to Event-Flow.co.uk
+          </a>
+          <a href="/settings" style="display:inline-flex;align-items:center;gap:0.4rem;padding:12px 28px;background:#F1F5F9;color:#334155;border-radius:10px;text-decoration:none;font-weight:600;font-size: 0.875rem;border:1px solid #E2E8F0;">
+            Manage Preferences
+          </a>
+        </div>
+      </div>
+
+      <!-- ── Error state ──────────────────────────────────── -->
+      <div id="error-content" style="display:none;">
+        <div style="width:80px;height:80px;background:#FEF2F2;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 1.75rem;box-shadow:0 4px 16px rgba(220,38,38,0.12);">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+        </div>
+        <h2 style="font-size: 1.75rem;font-weight:800;color:#0B1220;margin:0 0 1rem;letter-spacing:-0.5px;">Something went wrong</h2>
+        <p style="font-size: 1rem;color:#475569;line-height:1.75;margin:0 0 2rem;" id="error-message">
+          This unsubscribe link is invalid or has expired.
+          You can manage your email preferences in your
+          <a href="/settings" style="color:#0B8073;font-weight:600;text-decoration:underline;text-underline-offset:2px;">account settings</a>.
+        </p>
+        <div style="display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;">
+          <a href="/" style="display:inline-flex;align-items:center;gap:0.4rem;padding:12px 28px;background:linear-gradient(135deg,#0B8073,#13B6A2);color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size: 0.875rem;box-shadow:0 4px 14px rgba(11,128,115,0.3);">
+            Back to Event-Flow.co.uk
+          </a>
+          <a href="/settings" style="display:inline-flex;align-items:center;gap:0.4rem;padding:12px 28px;background:#F1F5F9;color:#334155;border-radius:10px;text-decoration:none;font-weight:600;font-size: 0.875rem;border:1px solid #E2E8F0;">
+            Manage Preferences
+          </a>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</main>
+
+<footer class="footer" role="contentinfo">
+  <div class="container ef-footer-content">
+    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Event planning made simple.</span></div>
+    <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
+    <div class="small">
+      <a href="/guides">Guides</a> ·
+      <a href="/marketplace">Marketplace</a> ·
+      <a href="/credits">Credits</a> ·
+      <a href="/contact">Contact</a> ·
+      <a href="/legal">Legal Hub</a> ·
+      <button type="button" data-cookie-prefs>Cookie preferences</button>
+    </div>
+    <div class="small" style="width:100%;margin-top:8px;text-align:center;">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></div>
+  </div>
+</footer>
+
+    <nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
+      <a href="/start" class="ef-bottom-link" aria-label="Plan your event">
+        <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 20h9"/>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+        </svg>
+        <span class="ef-bottom-label">Plan</span>
+      </a>
+
+      <a href="/suppliers" class="ef-bottom-link" aria-label="Browse suppliers">
+        <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/>
+          <path d="m21 21-4.35-4.35"/>
+        </svg>
+        <span class="ef-bottom-label">Suppliers</span>
+      </a>
+
+      <a href="/guides" class="ef-bottom-link" aria-label="View guides">
+        <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        </svg>
+        <span class="ef-bottom-label">Guides</span>
+      </a>
+
+      <!-- Dashboard with notification badge (shown when logged in) -->
+      <a href="#" id="ef-bottom-dashboard" class="ef-bottom-link" style="display: none;" aria-label="Go to dashboard">
+        <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1"/>
+          <rect x="14" y="3" width="7" height="7" rx="1"/>
+          <rect x="14" y="14" width="7" height="7" rx="1"/>
+          <rect x="3" y="14" width="7" height="7" rx="1"/>
+        </svg>
+        <span class="ef-bottom-label">Dashboard</span>
+        <span id="ef-bottom-dashboard-badge" class="ef-badge" style="display: none;"></span>
+      </a>
+
+      <button
+        id="ef-bottom-menu"
+        class="ef-cta ef-bottom-link"
+        type="button"
+        aria-label="Open menu"
+        aria-expanded="false"
+        aria-controls="ef-mobile-menu"
+      >
+        <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="3" y1="12" x2="21" y2="12"/>
+          <line x1="3" y1="6" x2="21" y2="6"/>
+          <line x1="3" y1="18" x2="21" y2="18"/>
+        </svg>
+      </button>
+    </nav>
+<script src="/assets/js/components/eventflow-footer.js?v=6" defer></script>
+
+<script src="/assets/js/config/page-init.js"></script>
+<script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
+<script src="/assets/js/app.js?v=18.7.1" defer></script>
+<script src="/assets/js/components/footer-nav.js" defer></script>
+<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+<link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
+<script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
+<script src="/assets/js/pages/unsubscribed-action-prompts.js" defer></script>
+<script src="/assets/js/keyboard-shortcuts.js?v=1.0.1" defer></script>
+</body>
+</html>

@@ -1,0 +1,1875 @@
+/**
+ * Messenger v4 Styles
+ * Gold Standard Chat UI with Liquid Glass Design Language
+ * 
+ * Architecture:
+ * - Uses design system tokens from design-system.css
+ * - Uses liquid glass variables from liquid-glass.css
+ * - BEM naming convention
+ * - GPU-accelerated animations
+ * - Responsive breakpoints matching 6-tier system
+ * - Progressive enhancement for glassmorphism
+ */
+
+/* ============================================================================
+   CSS CUSTOM PROPERTIES
+   ============================================================================ */
+
+:root {
+  /* Messenger-specific color palette */
+  --messenger-primary: #0b8073;
+  --messenger-primary-dark: #0a6b5f;
+  --messenger-teal-gradient-start: rgba(11, 128, 115, 0.85);
+  --messenger-teal-gradient-end: rgba(10, 107, 95, 0.92);
+
+  /* Glass backgrounds */
+  --messenger-glass-light: rgba(255, 255, 255, 0.95);
+  --messenger-glass-medium: rgba(255, 255, 255, 0.72);
+  --messenger-glass-heavy: rgba(255, 255, 255, 0.15);
+
+  /* Message bubble colors */
+  --messenger-bubble-sent-bg: linear-gradient(
+    135deg,
+    var(--messenger-teal-gradient-start) 0%,
+    var(--messenger-teal-gradient-end) 100%
+  );
+  --messenger-bubble-received-bg: var(--messenger-glass-light);
+
+  /* Status colors */
+  --messenger-online: #10b981;
+  --messenger-offline: #6b7280;
+  --messenger-typing: #3b82f6;
+
+  /* Badge colors */
+  --messenger-unread-bg: var(--messenger-primary);
+  --messenger-unread-text: #ffffff;
+
+  /* Spacing (8px grid) */
+  --messenger-space-xs: 4px;
+  --messenger-space-sm: 8px;
+  --messenger-space-md: 12px;
+  --messenger-space-lg: 16px;
+  --messenger-space-xl: 24px;
+  --messenger-space-2xl: 32px;
+
+  /* Transitions */
+  --messenger-transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --messenger-transition-base: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --messenger-transition-slow: 350ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Shadows */
+  --messenger-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --messenger-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  --messenger-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  --messenger-shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+
+  /* Z-index layers */
+  --messenger-z-base: 1;
+  --messenger-z-dropdown: 100;
+  --messenger-z-sticky: 200;
+  --messenger-z-overlay: 300;
+  --messenger-z-modal: 400;
+  --messenger-z-toast: 500;
+
+  /* EventFlow shared tokens — defined here so messenger-v4.css is self-contained
+     and works correctly even when the host page does not load styles.css.
+     Values must stay in sync with:
+       --ef-text-base  → styles.css (body color: #1f2937) and eventflow-17.0.0.css
+       --ef-text-muted → tokens.css / customer-dashboard-improvements.css (#667085)
+     Used by conversation subtitles, timestamps, empty states, and search placeholder. */
+  --ef-text-base: #1a202c;
+  --ef-text-muted: #6b7280;
+}
+
+/* ============================================================================
+   MAIN CONTAINER
+   ============================================================================ */
+
+.messenger-v4 {
+  display: flex;
+  /* Issue 1: subtract fixed header so content isn't hidden behind it */
+  height: calc(100vh - var(--ef-header-height, 64px));
+  /* Issue 3: prevent unreasonable stretching on ultrawide monitors */
+  max-width: 1600px;
+  margin: 0 auto;
+  width: 100%;
+  background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  color: var(--ef-text-base, #1a202c);
+  overflow: hidden;
+  /* Issue 12: relative positioning required for absolute-positioned mobile panels */
+  position: relative;
+}
+
+/* Issue 4: scoped box-sizing reset so padding never causes overflow */
+.messenger-v4 *,
+.messenger-v4 *::before,
+.messenger-v4 *::after {
+  box-sizing: border-box;
+}
+
+/* ============================================================================
+   SIDEBAR (CONVERSATION LIST)
+   ============================================================================ */
+
+.messenger-v4__sidebar {
+  width: 360px;
+  min-width: 320px;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  background: var(--messenger-glass-medium);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-right: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: var(--messenger-shadow-lg);
+}
+
+.messenger-v4__sidebar-header {
+  padding: var(--messenger-space-lg);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.messenger-v4__search {
+  position: relative;
+  margin-bottom: var(--messenger-space-md);
+}
+
+.messenger-v4__search-input {
+  width: 100%;
+  padding: var(--messenger-space-md) var(--messenger-space-lg);
+  padding-left: 44px;
+  border: 1px solid rgba(11, 128, 115, 0.2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(8px);
+  font-size: 14px;
+  transition: all var(--messenger-transition-base);
+}
+
+.messenger-v4__search-input:focus {
+  outline: none;
+  border-color: var(--messenger-primary);
+  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.1);
+}
+
+/* Issue 5: keyboard focus-visible ring for search input (outline only; other
+   styles already applied by :focus above) */
+.messenger-v4__search-input:focus-visible {
+  outline: 2px solid var(--messenger-primary);
+  outline-offset: 2px;
+}
+
+.messenger-v4__search-icon {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ef-text-muted, #6b7280);
+  pointer-events: none;
+}
+
+.messenger-v4__filter-tabs {
+  display: flex;
+  gap: var(--messenger-space-sm);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.messenger-v4__filter-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.messenger-v4__filter-tab {
+  padding: var(--messenger-space-sm) var(--messenger-space-lg);
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ef-text-muted);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--messenger-transition-base);
+  white-space: nowrap;
+}
+
+.messenger-v4__filter-tab:hover {
+  background: rgba(11, 128, 115, 0.1);
+  color: var(--messenger-primary);
+}
+
+.messenger-v4__filter-tab--active {
+  background: var(--messenger-primary);
+  color: white;
+}
+
+.messenger-v4__conversation-list {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(11, 128, 115, 0.3) transparent;
+}
+
+.messenger-v4__conversation-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.messenger-v4__conversation-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.messenger-v4__conversation-list::-webkit-scrollbar-thumb {
+  background: rgba(11, 128, 115, 0.3);
+  border-radius: 3px;
+}
+
+.messenger-v4__conversation-item {
+  display: flex;
+  align-items: center;
+  gap: var(--messenger-space-md);
+  padding: var(--messenger-space-lg);
+  cursor: pointer;
+  transition: all var(--messenger-transition-base);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  position: relative;
+}
+
+.messenger-v4__conversation-item:hover {
+  background: rgba(11, 128, 115, 0.05);
+  transform: translateX(2px);
+}
+
+.messenger-v4__conversation-item--active {
+  background: rgba(11, 128, 115, 0.1);
+  border-left: 3px solid var(--messenger-primary);
+  padding-left: calc(var(--messenger-space-lg) - 3px);  /* compensate for border-left width */
+}
+
+.messenger-v4__conversation-item--unread {
+  background: rgba(11, 128, 115, 0.04);
+}
+
+.messenger-v4__conversation-item--unread .messenger-v4__conversation-name {
+  font-weight: 700;
+}
+
+.messenger-v4__conversation-item--unread .messenger-v4__message-preview {
+  color: var(--ef-text-base);
+}
+
+.messenger-v4__avatar-wrapper {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.messenger-v4__avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  overflow: hidden;
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+}
+
+.messenger-v4__presence-dot {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: var(--messenger-offline);
+}
+
+.messenger-v4__presence-dot--online {
+  background: var(--messenger-online);
+  animation: messenger-pulse 2s infinite;
+}
+
+@keyframes messenger-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+.messenger-v4__conversation-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.messenger-v4__conversation-header {
+  display: flex;
+  align-items: center;
+  gap: var(--messenger-space-sm);
+  margin-bottom: 4px;
+}
+
+.messenger-v4__conversation-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ef-text-base);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.messenger-v4__role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 12px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+.messenger-v4__role-badge--customer {
+  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
+  color: #1e40af;
+  border: 1px solid #3b82f6;
+}
+
+.messenger-v4__role-badge--supplier {
+  background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%);
+  color: #065f46;
+  border: 1px solid #10b981;
+}
+
+.messenger-v4__role-badge--partner {
+  background: linear-gradient(135deg, #ede9fe 0%, #c4b5fd 100%);
+  color: #4c1d95;
+  border: 1px solid #8b5cf6;
+}
+
+.messenger-v4__role-badge--admin {
+  background: linear-gradient(135deg, #fee2e2 0%, #fca5a5 100%);
+  color: #991b1b;
+  border: 1px solid #ef4444;
+}
+
+.messenger-v4__message-preview {
+  font-size: 14px;
+  color: var(--ef-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* "You: " prefix is set by JS in _buildPreview — no CSS ::before needed.
+   Style the you-span so the "You: " part reads slightly bolder than the snippet. */
+.messenger-v4__message-preview--you {
+  color: var(--ef-text-muted);
+}
+
+.messenger-v4__conversation-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.messenger-v4__timestamp {
+  font-size: 12px;
+  color: var(--ef-text-muted);
+  white-space: nowrap;
+}
+
+.messenger-v4__unread-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  background: var(--messenger-unread-bg);
+  color: var(--messenger-unread-text);
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 10px;
+  animation: messenger-scale-in var(--messenger-transition-base);
+}
+
+@keyframes messenger-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.messenger-v4__conversation-icons {
+  display: flex;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--ef-text-muted);
+}
+
+/* Context badge (for package/marketplace conversations) */
+.messenger-v4__context-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  margin-top: 4px;
+  background: rgba(11, 128, 115, 0.08);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--messenger-primary);
+}
+
+.messenger-v4__context-thumbnail {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+/* ============================================================================
+   MAIN CHAT VIEW
+   ============================================================================ */
+
+.messenger-v4__chat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: white;
+  position: relative;
+}
+
+.messenger-v4__chat-header {
+  display: flex;
+  align-items: center;
+  gap: var(--messenger-space-lg);
+  padding: var(--messenger-space-lg);
+  background: var(--messenger-glass-medium);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  box-shadow: var(--messenger-shadow-sm);
+  position: sticky;
+  top: 0;
+  z-index: var(--messenger-z-sticky);
+}
+
+.messenger-v4__chat-header-profile-link {
+  display: flex;
+  align-items: center;
+  gap: var(--messenger-space-lg);
+  flex: 1;
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.messenger-v4__chat-header-profile-link:hover .messenger-v4__chat-header-avatar,
+.messenger-v4__chat-header-profile-link:hover .messenger-v4__chat-header-name {
+  opacity: 0.8;
+}
+
+.messenger-v4__chat-header-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.messenger-v4__chat-header-name {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ef-text-base);
+  margin-bottom: 2px;
+  /* Prevent long names from wrapping over action buttons on narrow screens */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.messenger-v4__chat-header-status {
+  font-size: 13px;
+  color: var(--ef-text-muted);
+}
+
+.messenger-v4__chat-actions {
+  display: flex;
+  gap: var(--messenger-space-sm);
+}
+
+.messenger-v4__action-button {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
+  background: rgba(11, 128, 115, 0.1);
+  color: var(--messenger-primary);
+  cursor: pointer;
+  transition: all var(--messenger-transition-base);
+}
+
+.messenger-v4__action-button:hover {
+  background: var(--messenger-primary);
+  color: white;
+  transform: scale(1.05);
+}
+
+/* Context banner — compact info strip above the chat thread */
+.messenger-v4__context-banner {
+  padding: 8px var(--messenger-space-lg);
+  background: rgba(11, 128, 115, 0.04);
+  border-bottom: 1px solid rgba(11, 128, 115, 0.1);
+  display: flex;
+  align-items: center;
+  gap: var(--messenger-space-sm);
+  overflow: hidden;
+  min-height: 0;
+}
+
+.messenger-v4__context-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+.messenger-v4__context-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.messenger-v4__context-title {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--messenger-primary);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+
+.messenger-v4__context-subtitle {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--ef-text-muted, #9ca3af);
+  line-height: 1.3;
+}
+
+/* Messages area */
+.messenger-v4__messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--messenger-space-lg) var(--messenger-space-xl);  /* 16px top/bottom, 24px sides */
+  background: linear-gradient(to bottom, #fafbfc 0%, #ffffff 100%);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(11, 128, 115, 0.2) transparent;
+}
+
+.messenger-v4__messages::-webkit-scrollbar {
+  width: 8px;
+}
+
+.messenger-v4__messages::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.messenger-v4__messages::-webkit-scrollbar-thumb {
+  background: rgba(11, 128, 115, 0.2);
+  border-radius: 4px;
+}
+
+.messenger-v4__date-separator {
+  text-align: center;
+  /* Tighter margins — large gaps between separators made the thread feel empty */
+  margin: var(--messenger-space-md) 0 var(--messenger-space-sm);
+}
+
+.messenger-v4__date-separator-text {
+  display: inline-block;
+  padding: 3px 10px;
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 100px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ef-text-muted, #9ca3af);
+  letter-spacing: 0.3px;
+}
+
+/* Message bubbles */
+.messenger-v4__message {
+  display: flex;
+  gap: var(--messenger-space-xs);
+  margin-bottom: var(--messenger-space-sm);  /* 8px — tighter grouping within a day */
+  animation: messenger-fade-in-up var(--messenger-transition-base);
+  position: relative;
+}
+
+@keyframes messenger-fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.messenger-v4__message--sent {
+  flex-direction: row-reverse;
+}
+
+.messenger-v4__message-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  object-fit: cover;
+  flex-shrink: 0;
+  align-self: flex-end;
+}
+
+.messenger-v4__message--sent .messenger-v4__message-avatar {
+  display: none;
+}
+
+.messenger-v4__message-content {
+  max-width: 65%;
+  min-width: 120px;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.messenger-v4__message-bubble {
+  padding: var(--messenger-space-md) var(--messenger-space-lg);
+  border-radius: 18px;
+  position: relative;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.messenger-v4__message--received .messenger-v4__message-bubble {
+  background: var(--messenger-bubble-received-bg);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  color: var(--ef-text-base);
+  border-bottom-left-radius: 4px;
+}
+
+.messenger-v4__message--sent .messenger-v4__message-bubble {
+  background: var(--messenger-bubble-sent-bg);
+  color: white;
+  border-bottom-right-radius: 4px;
+  box-shadow: var(--messenger-shadow-md);
+}
+
+.messenger-v4__message-sender {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: var(--ef-text-base);
+}
+
+.messenger-v4__message--sent .messenger-v4__message-sender {
+  display: none;
+}
+
+.messenger-v4__message-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--messenger-space-sm);
+  margin-top: 4px;
+  font-size: 11px;
+  /* Issue 2: use a dim-but-visible base opacity so timestamps show on touch devices */
+  opacity: 0.6;
+  transition: opacity var(--messenger-transition-base);
+}
+
+.messenger-v4__message:hover .messenger-v4__message-meta {
+  opacity: 1;
+}
+
+.messenger-v4__message--sent .messenger-v4__message-meta {
+  justify-content: flex-end;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.messenger-v4__message--received .messenger-v4__message-meta {
+  color: var(--ef-text-muted);
+}
+
+.messenger-v4__message-time {
+  white-space: nowrap;
+}
+
+.messenger-v4__read-receipt {
+  display: flex;
+  gap: 1px;
+  opacity: 0.55;
+  transition:
+    opacity 0.15s ease,
+    color 0.2s ease;
+}
+
+/* Delivered: fully opaque grey — distinct from the faded 'sent' state */
+.messenger-v4__read-receipt--delivered {
+  opacity: 0.85;
+}
+
+/* Read: brand primary colour (e.g. blue) — the canonical "read" tick */
+.messenger-v4__read-receipt--read {
+  color: var(--messenger-primary);
+  opacity: 1;
+}
+
+/* Typing indicator */
+.messenger-v4__typing-indicator {
+  display: flex;
+  align-items: center;
+  gap: var(--messenger-space-md);
+  padding: var(--messenger-space-md);
+  margin-bottom: var(--messenger-space-md);
+}
+
+.messenger-v4__typing-bubble {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: var(--messenger-space-md) var(--messenger-space-lg);
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 18px;
+  border-bottom-left-radius: 4px;
+}
+
+.messenger-v4__typing-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ef-text-muted);
+  animation: messenger-typing 1.4s infinite;
+}
+
+.messenger-v4__typing-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.messenger-v4__typing-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes messenger-typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  30% {
+    transform: translateY(-10px);
+    opacity: 1;
+  }
+}
+
+/* ============================================================================
+   MESSAGE COMPOSER
+   ============================================================================ */
+
+.messenger-v4__composer {
+  padding: var(--messenger-space-lg);
+  background: white;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+  box-shadow: 0 -4px 6px -1px rgba(0, 0, 0, 0.05);
+}
+
+.messenger-v4__composer-input {
+  width: 100%;
+  min-height: 44px;
+  max-height: 200px;
+  padding: var(--messenger-space-md) var(--messenger-space-lg);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 22px;
+  font-size: 14px;
+  font-family: inherit;
+  resize: none;
+  transition: all var(--messenger-transition-base);
+}
+
+.messenger-v4__composer-input:focus {
+  outline: none;
+  border-color: var(--messenger-primary);
+  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.1);
+}
+
+.messenger-v4__composer-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--messenger-space-sm);
+  margin-top: var(--messenger-space-md);
+}
+
+.messenger-v4__composer-button {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ef-text-muted);
+  cursor: pointer;
+  transition: all var(--messenger-transition-base);
+}
+
+.messenger-v4__composer-button:hover {
+  background: rgba(11, 128, 115, 0.1);
+  color: var(--messenger-primary);
+}
+
+.messenger-v4__send-button {
+  margin-left: auto;
+  background: linear-gradient(
+    135deg,
+    var(--messenger-primary, #0b8073) 0%,
+    var(--messenger-primary-dark, #075f55) 100%
+  );
+  color: white;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* Liquid-glass highlight: subtle top-inner sheen that gives the button depth */
+.messenger-v4__send-button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.08) 45%,
+    rgba(255, 255, 255, 0) 70%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Keep the icon above the gloss layer */
+.messenger-v4__send-button > * {
+  position: relative;
+  z-index: 2;
+}
+
+.messenger-v4__send-button:hover {
+  background: linear-gradient(
+    135deg,
+    var(--messenger-primary-dark, #075f55) 0%,
+    var(--messenger-primary, #0b8073) 100%
+  );
+  transform: scale(1.05);
+}
+
+.messenger-v4__send-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ============================================================================
+   RESPONSIVE DESIGN
+   ============================================================================ */
+
+/* Tablet (< 1024px) */
+@media (max-width: 1023px) {
+  .messenger-v4__sidebar {
+    width: 320px;
+    min-width: 280px;
+  }
+
+  .messenger-v4__message-content {
+    max-width: 75%;
+    min-width: 110px;
+  }
+}
+
+/* Mobile (< 768px) */
+/* Issue 12: absolute positioning aligns with the polish-file slide transitions.
+   JS (MessengerAppV4.handleMobilePanel) uses inline style.display to toggle
+   panels; the CSS only sets the initial stack layout and default visibility. */
+@media (max-width: 767px) {
+  .messenger-v4__sidebar {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    /* Override desktop min-width: 320px so the panel never bleeds off-screen */
+    min-width: 0;
+    border-right: none;
+  }
+
+  .messenger-v4__chat {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    min-width: 0;
+    /* Chat is hidden by default on mobile; JS shows it via style.display='flex'
+       when a conversation is opened, and hides it again on back navigation. */
+    display: none;
+  }
+
+  /* Prevent wide content (long URLs, pre-formatted text) from causing horizontal scroll */
+  .messenger-v4__messages {
+    overflow-x: hidden;
+  }
+
+  /* Compact header: tighter gap and no-wrap so name + buttons all fit in one row */
+  .messenger-v4__chat-header {
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  /* Allow name/status block to shrink and clip with ellipsis */
+  .messenger-v4__chat-header-info {
+    overflow: hidden;
+  }
+
+  /* Smaller name/status text so the title doesn't crowd the action buttons */
+  .messenger-v4__chat-header-name {
+    font-size: 14px;
+  }
+
+  .messenger-v4__chat-header-status {
+    font-size: 12px;
+  }
+
+  /* Ensure message content column can shrink, preventing bubble overflow */
+  .messenger-v4__message-content {
+    max-width: 85%;
+    min-width: 100px;
+  }
+
+  /* Wrap long words / URLs inside bubbles on narrow screens */
+  .messenger-v4__message-bubble {
+    overflow-wrap: anywhere;
+  }
+
+  /* Date separator: force centering with auto side-margins in case padding offsets it */
+  .messenger-v4__date-separator {
+    margin-left: auto;
+    margin-right: auto;
+    width: fit-content;
+  }
+}
+
+/* Small-mobile (< 375px) — iPhone SE and similar narrow phones */
+/* Issue 3: shrink avatars, padding, and font sizes to prevent crowding */
+@media (max-width: 374px) {
+  .messenger-v4__avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 14px;
+  }
+
+  .messenger-v4__sidebar-header,
+  .messenger-v4__chat-header {
+    padding: 8px 12px;
+  }
+
+  /* Tighter header on very small screens */
+  .messenger-v4__chat-header {
+    gap: 6px;
+  }
+
+  /* Shrink in-header avatar to match sidebar avatar */
+  .messenger-v4__chat-header-avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 14px;
+  }
+
+  .messenger-v4__conversation-item {
+    padding: 8px 12px;
+  }
+
+  .messenger-v4__message-content {
+    max-width: 90%;
+    min-width: 80px;
+  }
+
+  .messenger-v4__composer {
+    padding: 8px 12px;
+  }
+
+  .messenger-v4__filter-tab {
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+}
+
+/* ============================================================================
+   ACCESSIBILITY & REDUCED MOTION
+   ============================================================================ */
+
+/* Issue 6: the canonical prefers-reduced-motion guard lives in messenger-v4-polish.css.
+   The nuclear *,*::before,*::after reset has been removed from here to avoid
+   triple-duplicate conflicts across the three CSS files. */
+
+/* Focus visible for keyboard navigation */
+.messenger-v4__conversation-item:focus-visible,
+.messenger-v4__action-button:focus-visible,
+.messenger-v4__composer-button:focus-visible,
+.messenger-v4__filter-tab:focus-visible {
+  outline: 2px solid var(--messenger-primary);
+  outline-offset: 2px;
+}
+
+/* Issue 7: expand high-contrast mode coverage to all interactive messenger elements */
+@media (prefers-contrast: high) {
+  /* Sent bubbles have a teal background — white border provides contrast */
+  .messenger-v4__message--sent .messenger-v4__message-bubble {
+    border: 2px solid #fff;
+  }
+
+  .messenger-v4__message--received .messenger-v4__message-bubble {
+    border: 2px solid currentColor;
+  }
+
+  .messenger-v4__conversation-item {
+    border: 1px solid currentColor;
+  }
+
+  .messenger-v4__conversation-item--active {
+    border: 2px solid var(--messenger-primary);
+    outline: 2px solid var(--messenger-primary);
+    outline-offset: -2px;
+  }
+
+  .messenger-v4__filter-tab {
+    border: 1px solid currentColor;
+  }
+
+  .messenger-v4__filter-tab--active {
+    border: 2px solid var(--messenger-primary);
+  }
+
+  .messenger-v4__search-input {
+    border: 2px solid currentColor;
+  }
+
+  .messenger-v4__composer-input {
+    border: 2px solid currentColor;
+  }
+
+  .messenger-v4__send-button {
+    border: 2px solid #fff;
+  }
+
+  .messenger-v4__unread-badge {
+    border: 1px solid currentColor;
+  }
+}
+
+/* ============================================================================
+   LOADING & SKELETON STATES
+   ============================================================================ */
+
+.messenger-v4__skeleton {
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: messenger-shimmer 1.5s infinite;
+  border-radius: 8px;
+}
+
+@keyframes messenger-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.messenger-v4__skeleton--avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+.messenger-v4__skeleton--text {
+  height: 12px;
+  margin-bottom: 8px;
+}
+
+.messenger-v4__skeleton--text--short {
+  width: 60%;
+}
+
+.messenger-v4__skeleton--text--long {
+  width: 100%;
+}
+
+/* ============================================================================
+   EMPTY STATES
+   ============================================================================ */
+
+.messenger-v4__empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--messenger-space-2xl);
+  text-align: center;
+  color: var(--ef-text-muted);
+  border-radius: 24px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.88), rgba(240, 253, 250, 0.72));
+  border: 1px solid rgba(19, 182, 162, 0.18);
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.08);
+}
+
+.messenger-v4__empty-icon {
+  font-size: 64px;
+  margin-bottom: var(--messenger-space-lg);
+  opacity: 0.3;
+}
+
+.messenger-v4__empty-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: var(--messenger-space-sm);
+  color: var(--ef-text-base);
+}
+
+.messenger-v4__empty-text {
+  font-size: 14px;
+  margin-bottom: var(--messenger-space-lg);
+  max-width: 400px;
+}
+
+.messenger-v4__empty-cta {
+  padding: var(--messenger-space-md) var(--messenger-space-xl);
+  background: var(--messenger-primary);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--messenger-transition-base);
+}
+
+.messenger-v4__empty-cta:hover {
+  background: var(--messenger-primary-dark);
+  transform: translateY(-2px);
+  box-shadow: var(--messenger-shadow-md);
+}
+
+/* ============================================================================
+   UTILITY CLASSES
+   ============================================================================ */
+
+.messenger-v4__hidden {
+  display: none !important;
+}
+
+.messenger-v4__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* ============================================================================
+   CUSTOM MODALS (Emoji Picker, Edit, Confirm)
+   ============================================================================ */
+
+.messenger-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity var(--messenger-transition-base);
+}
+
+.messenger-modal--visible {
+  opacity: 1;
+}
+
+.messenger-modal__overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+}
+
+.messenger-modal__content {
+  position: relative;
+  background: var(--ef-bg-elevated);
+  border-radius: 16px;
+  box-shadow: var(--messenger-shadow-xl);
+  max-width: 500px;
+  width: calc(100% - 2 * var(--messenger-space-lg));
+  max-height: 80vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.messenger-modal__content--small {
+  max-width: 400px;
+}
+
+.messenger-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--messenger-space-lg);
+  border-bottom: 1px solid var(--ef-border-subtle);
+}
+
+.messenger-modal__header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ef-text-base);
+}
+
+.messenger-modal__close {
+  padding: var(--messenger-space-xs);
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--ef-text-muted);
+  transition: all var(--messenger-transition-base);
+}
+
+.messenger-modal__close:hover {
+  background: var(--ef-bg-hover);
+  color: var(--ef-text-base);
+}
+
+.messenger-modal__body {
+  padding: var(--messenger-space-lg);
+  overflow-y: auto;
+}
+
+.messenger-modal__message {
+  margin: 0 0 var(--messenger-space-lg);
+  color: var(--ef-text-base);
+  line-height: 1.5;
+}
+
+.messenger-modal__textarea {
+  width: 100%;
+  min-height: 120px;
+  padding: var(--messenger-space-md);
+  border: 1px solid var(--ef-border-subtle);
+  border-radius: 8px;
+  background: var(--ef-bg-base);
+  color: var(--ef-text-base);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+  margin-bottom: var(--messenger-space-lg);
+  transition: all var(--messenger-transition-base);
+}
+
+.messenger-modal__textarea:focus {
+  outline: none;
+  border-color: var(--messenger-primary);
+  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.1);
+}
+
+.messenger-modal__actions {
+  display: flex;
+  gap: var(--messenger-space-md);
+  justify-content: flex-end;
+}
+
+.messenger-modal__button {
+  padding: var(--messenger-space-sm) var(--messenger-space-lg);
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--messenger-transition-base);
+}
+
+.messenger-modal__button--primary {
+  background: var(--messenger-primary);
+  color: white;
+}
+
+.messenger-modal__button--primary:hover {
+  background: var(--messenger-primary-dark);
+  transform: translateY(-1px);
+  box-shadow: var(--messenger-shadow-md);
+}
+
+.messenger-modal__button--secondary {
+  background: var(--ef-bg-hover);
+  color: var(--ef-text-base);
+}
+
+.messenger-modal__button--secondary:hover {
+  background: var(--ef-bg-subtle);
+}
+
+.messenger-modal__button--danger {
+  background: #ef4444;
+  color: white;
+}
+
+.messenger-modal__button--danger:hover {
+  background: #dc2626;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3);
+}
+
+/* Emoji Picker */
+.messenger-emoji-picker {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: var(--messenger-space-sm);
+}
+
+.messenger-emoji-picker__item {
+  padding: var(--messenger-space-md);
+  background: var(--ef-bg-base);
+  border: 1px solid var(--ef-border-subtle);
+  border-radius: 8px;
+  font-size: 24px;
+  cursor: pointer;
+  transition: all var(--messenger-transition-base);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.messenger-emoji-picker__item:hover,
+.messenger-emoji-picker__item:focus {
+  background: var(--ef-bg-hover);
+  border-color: var(--messenger-primary);
+  transform: scale(1.1);
+  outline: none;
+}
+
+.messenger-emoji-picker__item:active {
+  transform: scale(0.95);
+}
+
+/* Mobile Responsiveness — consistent 767px breakpoint (matches layout breakpoints above) */
+@media (max-width: 767px) {
+  .messenger-modal__content {
+    max-width: 100%;
+    width: calc(100% - 2 * var(--messenger-space-md));
+    max-height: 90vh;
+  }
+
+  .messenger-emoji-picker {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.messenger-v4__reconnect-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.15);
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.messenger-v4__reconnect-pill::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d97706;
+  box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.55);
+  animation: messenger-v4-pulse 1.4s ease-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes messenger-v4-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(217, 119, 6, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0);
+  }
+}
+
+.messenger-v4__readby-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ef-text-muted, #6b7280);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  padding: 2px 0;
+  border-radius: 4px;
+}
+
+.messenger-v4__readby-hint::before {
+  content: '';
+  width: 12px;
+  height: 8px;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 16'><path d='M12 0C5 0 0 8 0 8s5 8 12 8 12-8 12-8-5-8-12-8zm0 13a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'/></svg>")
+    center/contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 16'><path d='M12 0C5 0 0 8 0 8s5 8 12 8 12-8 12-8-5-8-12-8zm0 13a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'/></svg>")
+    center/contain no-repeat;
+  flex-shrink: 0;
+}
+
+.messenger-v4__readby-hint:hover,
+.messenger-v4__readby-hint:focus-visible {
+  color: var(--messenger-primary, #0b8073);
+  outline: none;
+}
+
+.messenger-v4__readby-hint:focus-visible {
+  box-shadow: 0 0 0 2px rgba(11, 128, 115, 0.25);
+}
+
+.messenger-v4__readby-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--messenger-z-modal, 400);
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: messengerReadByOverlayIn 160ms ease-out;
+}
+
+.messenger-v4__readby-modal {
+  background: #fff;
+  width: min(520px, 100%);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: var(--messenger-shadow-xl);
+  max-height: 85vh;
+  overflow: auto;
+  animation: messengerReadByModalIn 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes messengerReadByOverlayIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes messengerReadByModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .messenger-v4__readby-overlay,
+  .messenger-v4__readby-modal {
+    animation: none;
+  }
+}
+
+.messenger-v4__readby-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  gap: 12px;
+}
+
+.messenger-v4__readby-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ef-text-base, #1a202c);
+}
+
+.messenger-v4__readby-close {
+  border: 0;
+  background: rgba(0, 0, 0, 0.04);
+  color: var(--ef-text-base, #1a202c);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--messenger-transition-fast);
+}
+
+.messenger-v4__readby-close:hover,
+.messenger-v4__readby-close:focus-visible {
+  background: rgba(11, 128, 115, 0.12);
+  color: var(--messenger-primary, #0b8073);
+  outline: none;
+}
+
+.messenger-v4__readby-section {
+  margin-top: 4px;
+}
+
+.messenger-v4__readby-section + .messenger-v4__readby-section {
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  padding-top: 6px;
+}
+
+.messenger-v4__readby-section h4 {
+  margin: 10px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ef-text-muted, #6b7280);
+}
+
+.messenger-v4__readby-section ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.messenger-v4__readby-row {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+}
+
+.messenger-v4__readby-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(11, 128, 115, 0.24), rgba(11, 128, 115, 0.1));
+  color: var(--messenger-primary, #0b8073);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.messenger-v4__readby-name {
+  color: var(--ef-text-base, #1a202c);
+  font-size: 14px;
+}
+
+.messenger-v4__readby-time {
+  font-size: 12px;
+  color: var(--ef-text-muted, #6b7280);
+}
+
+.messenger-v4__participants-drawer {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: min(320px, 90vw);
+  background: #fff;
+  border-left: 1px solid rgba(0, 0, 0, 0.08);
+  z-index: var(--messenger-z-overlay, 300);
+  padding: 16px;
+  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+ * The drawer sets `display: flex` on its class, which defeats the UA default
+ * `[hidden] { display: none }`. Without this override, toggling the `hidden`
+ * attribute in JS (`_toggleParticipantsDrawer`) keeps the panel visible and
+ * the close (X) button appears to do nothing.
+ */
+.messenger-v4__participants-drawer[hidden] {
+  display: none !important;
+}
+
+.messenger-v4__participants-drawer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+.messenger-v4__participants-drawer-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ef-text-base, #1a202c);
+}
+
+.messenger-v4__participants-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  overflow-y: auto;
+}
+
+.messenger-v4__participants-row {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 4px;
+  border-radius: 8px;
+}
+
+.messenger-v4__participants-row:hover {
+  background: rgba(11, 128, 115, 0.06);
+}
+
+.messenger-v4__participants-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(11, 128, 115, 0.24), rgba(11, 128, 115, 0.1));
+  color: var(--messenger-primary, #0b8073);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.messenger-v4__participants-name {
+  color: var(--ef-text-base, #1a202c);
+  font-size: 14px;
+}
+
+.messenger-v4__participants-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--ef-text-muted, #6b7280);
+  background: rgba(148, 163, 184, 0.12);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+.messenger-v4__participants-status::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--messenger-offline, #6b7280);
+  opacity: 0.7;
+}
+
+.messenger-v4__participants-status--online {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.messenger-v4__participants-status--online::before {
+  background: var(--messenger-online, #10b981);
+  opacity: 1;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+}
+
+.messenger-v4__participants-status--away {
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.messenger-v4__participants-status--away::before {
+  background: #f59e0b;
+  opacity: 1;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
+}
+
+.messenger-v4__participants-status--offline {
+  color: #475569;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.messenger-v4__participants-status--offline::before {
+  background: #94a3b8;
+  opacity: 0.75;
+}
+
+.messenger-v4__system-message {
+  margin: 14px auto;
+  max-width: 90%;
+  text-align: center;
+  color: var(--ef-text-muted, #6b7280);
+  font-size: 12px;
+  background: rgba(148, 163, 184, 0.16);
+  border-radius: 999px;
+  padding: 6px 14px;
+  letter-spacing: 0.01em;
+}
+
+.messenger-v4__reply-preview {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-left: 3px solid var(--messenger-primary, #0b8073);
+  border-radius: 8px;
+  background: rgba(11, 128, 115, 0.08);
+  color: var(--ef-text-base, #1a202c);
+  text-align: left;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1.35;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color var(--messenger-transition-fast);
+}
+
+.messenger-v4__reply-preview:hover,
+.messenger-v4__reply-preview:focus-visible {
+  background: rgba(11, 128, 115, 0.14);
+  outline: none;
+}
+
+.messenger-v4__reply-preview-sender {
+  display: block;
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--messenger-primary, #0b8073);
+  margin-bottom: 2px;
+}
+
+.messenger-v4__reply-preview-snippet {
+  display: block;
+  color: var(--ef-text-muted, #6b7280);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.messenger-v4__message--sent .messenger-v4__reply-preview {
+  background: rgba(255, 255, 255, 0.22);
+  border-left-color: rgba(255, 255, 255, 0.85);
+  color: #fff;
+}
+
+.messenger-v4__message--sent .messenger-v4__reply-preview-sender {
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.messenger-v4__message--sent .messenger-v4__reply-preview-snippet {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.messenger-v4__message--highlight {
+  animation: messenger-v4-highlight 1.5s ease-out;
+}
+
+@keyframes messenger-v4-highlight {
+  0% {
+    background: rgba(20, 184, 166, 0.24);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@media (max-width: 640px) {
+  .messenger-v4__readby-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .messenger-v4__readby-modal {
+    width: 100%;
+    border-radius: 16px 16px 0 0;
+    max-height: 80vh;
+    animation: messengerReadBySheetIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes messengerReadBySheetIn {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .messenger-v4__readby-modal {
+      animation: none;
+    }
+  }
+}
+
+/* Composer inline error message */
+.messenger-v4__composer-error {
+  display: none;
+  padding: 6px 12px;
+  margin: 0 0 6px;
+  background: rgba(220, 38, 38, 0.06);
+  border: 1px solid rgba(220, 38, 38, 0.2);
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  color: #dc2626;
+  line-height: 1.4;
+}
