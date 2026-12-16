@@ -1,0 +1,50 @@
+name: Original visual asset catalogue
+on:
+  push:
+    branches: [audit/asset-inventory-20261216]
+    paths: [.github/workflows/asset-visual-catalogue.yml]
+permissions:
+  contents: read
+jobs:
+  catalogue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Create self-contained visual inventory
+        run: |
+          python3 - <<'PY'
+          import pathlib,subprocess,re,base64,html,mimetypes,hashlib,json
+          from collections import Counter
+          files=subprocess.check_output(['git','ls-files','-z']).decode().strip('\0').split('\0')
+          assets=[pathlib.Path(x) for x in files if x.startswith('public/') and re.search(r'\.(svg|png|jpe?g|webp|avif|gif|ico|woff2?|ttf|otf|eot|mp4|webm|mov|m4v|ogg|mp3|wav)$',x,re.I)]
+          def group(p):
+              s=str(p)
+              for needle,label in [('screenshots/','QA screenshot'),('/email/','Email branding'),('/brand/','Brand'),('/fonts/','Fonts'),('/cities/','City photos'),('/home-v3/','Alternative homepage'),('jade','Assistant'),('placeholder','Placeholder'),('default-avatar','Placeholder'),('test-pexels','Test fixture'),('eventflow-og','Social metadata'),('hero','Hero'),('collage','Category photos')]:
+                  if needle in s:return label
+              return 'Browser/PWA/other'
+          esc=html.escape
+          cards=[]; hashes=Counter(hashlib.sha256(p.read_bytes()).hexdigest() for p in assets)
+          for n,p in enumerate(assets,1):
+              raw=p.read_bytes();sha=hashlib.sha256(raw).hexdigest();kind=group(p);ext=p.suffix.lower()
+              if ext in ('.woff','.woff2','.ttf','.otf','.eot'):
+                  preview='<div class="nopreview">Font file — metadata only</div>'
+              else:
+                  mime=mimetypes.guess_type(p.name)[0] or 'application/octet-stream'
+                  preview='<img loading="lazy" alt="'+esc(p.name)+'" src="data:'+mime+';base64,'+base64.b64encode(raw).decode()+'">'
+              cards.append('<article data-group="'+esc(kind)+'"><figure>'+preview+'</figure><div class="meta"><span>V-'+str(n).zfill(3)+' · '+esc(kind)+'</span><h2>'+esc(p.name)+'</h2><p class="path">'+esc(str(p))+'</p><p>'+f'{len(raw):,} bytes · '+('Exact-byte duplicate' if hashes[sha]>1 else 'Unique hash')+'</p><p class="dim">Native size: '+('Font metadata only' if ext in ('.woff','.woff2','.ttf','.otf','.eot') else 'see original artwork')+'</p><p>Decision: <strong>UNASSIGNED</strong></p></div></article>')
+          groups=sorted({group(p) for p in assets})
+          header='''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NowTrades original asset catalogue</title><style>*{box-sizing:border-box}body{margin:0;padding:22px;font:14px/1.5 system-ui,sans-serif;color:#142b3c;background:#f4f6f8}header{background:#102d40;color:white;padding:22px;border-radius:12px}h1{margin:0;font-size:28px}p{margin:5px 0}.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0}input,select{padding:10px;border:1px solid #ccd6db;border-radius:6px;font:inherit}input{width:min(100%,340px)}main{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}article{min-width:0;background:white;border:1px solid #dce3e7;border-radius:10px;overflow:hidden}article[hidden]{display:none}figure{margin:0;display:grid;place-items:center;height:175px;background:repeating-conic-gradient(#f5f5f5 0% 25%,#fff 0% 50%) 50% / 16px 16px;border-bottom:1px solid #ddd;padding:10px}img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in}.meta{padding:12px}.meta span{color:#536775;font-size:12px}.meta h2{margin:5px 0;font-size:15px;overflow-wrap:anywhere}.path{font:11px/1.4 monospace;overflow-wrap:anywhere}.nopreview{color:#516875}dialog{max-width:96vw;max-height:96vh;border:0;border-radius:10px;padding:10px}dialog img{max-height:82vh;max-width:92vw;cursor:default}dialog button{display:block;margin:0 0 8px auto;padding:8px 14px}</style></head><body><header><h1>NowTrades — original visual asset catalogue</h1><p>Audit baseline: deployed EventFlow-derived commit 7c99ff46f47804beb06e928e511b3e964b3ebcaa. Every tracked public visual file is catalogued; font files are metadata only. Artwork is embedded. No assets have been replaced or classified.</p></header><div class="tools"><input id="q" placeholder="Search asset name or path"><select id="g"><option value="">All categories</option>'''
+          header+=''.join('<option>'+esc(g)+'</option>' for g in groups)+'</select><span id="count">'+str(len(assets))+' files</span></div><main>'
+          tail='''</main><dialog id="zoom"><button id="close">Close</button><img alt="Original artwork"></dialog><script>const q=document.querySelector('#q'),g=document.querySelector('#g'),count=document.querySelector('#count'),cards=[...document.querySelectorAll('article')],zoom=document.querySelector('#zoom');function filter(){let n=0;for(const c of cards){let ok=(!g.value||g.value===c.dataset.group)&&c.textContent.toLowerCase().includes(q.value.toLowerCase());c.hidden=!ok;if(ok)n++}count.textContent=n+' files'}q.oninput=filter;g.onchange=filter;for(const c of cards){const i=c.querySelector('img');if(!i)continue;const report=()=>{if(i.naturalWidth)c.querySelector('.dim').textContent='Native browser dimensions: '+i.naturalWidth+' × '+i.naturalHeight;};i.addEventListener('load',report);if(i.complete)report();i.onclick=()=>{zoom.querySelector('img').src=i.src;zoom.showModal()}}document.querySelector('#close').onclick=()=>zoom.close();</script></body></html>'''
+          out=pathlib.Path('asset-visual-output');out.mkdir()
+          result=header+''.join(cards)+tail;(out/'NowTrades_original_asset_catalogue.html').write_text(result,encoding='utf-8')
+          print('VISUAL_CATALOGUE '+json.dumps({'files':len(assets),'embedded_images':sum(p.suffix.lower() not in ('.woff','.woff2','.ttf','.otf','.eot') for p in assets),'external_image_sources':0,'html_bytes':len(result.encode())}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nowtrades-original-visual-catalogue
+          path: asset-visual-output/
+          retention-days: 30
