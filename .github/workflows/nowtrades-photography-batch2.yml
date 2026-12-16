@@ -1,8 +1,8 @@
-name: NowTrades standalone photography candidates
+name: NowTrades standalone photography candidates v2
 on:
   push:
     branches: [audit/asset-inventory-20261216]
-    paths: [.github/workflows/nowtrades-photography-batch2.yml]
+    paths: [.github/workflows/nowtrades-photography-batch2.yml, docs/nowtrades-asset-classification/build-photography-batch2.py]
 permissions:
   contents: read
 jobs:
