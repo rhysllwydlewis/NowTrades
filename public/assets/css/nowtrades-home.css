@@ -4,3 +4,5 @@
 .nt-category-icon svg{width:38px;height:38px;display:block}.nt-category{background-image:radial-gradient(ellipse at 100% 0,#ffffff17,transparent 70%)}.nt-category:after{content:"";position:absolute;width:95px;height:95px;border:1px solid #ffffff20;border-radius:20px;right:-35px;top:-42px;transform:rotate(35deg);pointer-events:none}.nt-home .nt-panel a:not(.nt-button){text-decoration:none}.nt-home .nt-panel a:hover{text-decoration:underline}.nt-home .nt-section-head a:focus-visible{outline-offset:6px}
 
 .nt-info-hero{max-width:1280px}.nt-info-hero h1{max-width:900px}.nt-info-cards{margin-top:24px}.nt-info-cards p{color:var(--nt-muted);line-height:1.6}.nt-info-cards a{font-weight:750}.nt-faq{max-width:840px;margin-top:28px}.nt-faq details{border:1px solid #dde4e7;border-radius:12px;margin:12px 0;padding:18px 20px;background:#fff}.nt-faq summary{font-weight:750;cursor:pointer}.nt-faq p{color:var(--nt-muted);line-height:1.6;margin:12px 0}.nt-faq a{font-weight:750}.nt-info-hero .nt-join-actions{margin-top:24px}
+
+.nt-avatar{overflow:hidden}.nt-avatar img{width:100%;height:100%;object-fit:cover;display:block}

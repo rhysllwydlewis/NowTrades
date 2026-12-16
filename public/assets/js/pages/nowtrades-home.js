@@ -16,6 +16,8 @@
     if(!href || href==='/suppliers') return null;
     const art=el('article','', 'nt-profile'); const top=el('div','','nt-profile-top');
     const avatar=link(String(s.name).trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase(),href,'nt-avatar');avatar.setAttribute('aria-label','View '+s.name+' profile');
+    const photo=window.EFSupplierAvatar?.getSupplierPhotoUrl?.(s);
+    if(photo){const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.addEventListener('load',()=>{avatar.textContent='';avatar.append(img);});img.src=photo;}
     const text=el('div');const h=el('h3');h.append(link(s.name,href));text.append(h);
     const rating=Number(s.averageRating||s.rating), count=Number(s.reviewCount);
     if(Number.isFinite(rating)&&rating>0&&rating<=5&&Number.isInteger(count)&&count>0)text.append(link('★ '+rating.toFixed(1)+' ('+count+' reviews)',href,'nt-rating'));
@@ -50,6 +52,8 @@
   for(const a of document.querySelectorAll('a[href="#listing-standards"],a[href="#reviews-info"]')){
     a.addEventListener('click',()=>{const d=document.querySelector(a.getAttribute('href'));if(d)d.open=true;});
   }
+  function revealHash(){const hash=window.location.hash;if(hash==='#listing-standards'||hash==='#reviews-info'){const target=document.querySelector(hash);if(target)target.open=true;}}
+  window.addEventListener('hashchange',revealHash);revealHash();
   function updateSignup(){const user=window.__authState?.getUser?.();document.querySelectorAll('.nt-signup').forEach(a=>{a.hidden=!!user;});}
   window.addEventListener('__auth-state-updated',updateSignup);window.__authState?.subscribe?.(updateSignup);updateSignup();load();
 })();

@@ -623,7 +623,12 @@ async function searchSuppliers(filters, page = 1, signal = null) {
   });
 
   if (!response.ok) {
-    throw new Error(`Search failed (${response.status})`);
+    const error = new Error(`Search failed (${response.status})`);
+    if (response.status === 422) {
+      const body = await response.json().catch(() => ({}));
+      if (body.code === 'POSTCODE_UNRESOLVED') error.code = body.code;
+    }
+    throw error;
   }
 
   const result = await response.json();
@@ -963,8 +968,8 @@ function initSuppliersPage() {
       resultsContainer.innerHTML = `
         <div class="sp-error-state" role="alert">
           <span class="sp-error-icon" aria-hidden="true">⚠️</span>
-          <h2 class="sp-error-title">Unable to load suppliers</h2>
-          <p class="sp-error-text">Please check your connection and try again.</p>
+          <h2 class="sp-error-title">${error.code === 'POSTCODE_UNRESOLVED' ? 'Postcode not found' : 'Unable to load tradespeople'}</h2>
+          <p class="sp-error-text">${error.code === 'POSTCODE_UNRESOLVED' ? 'Check the postcode or search by town instead.' : 'Please check your connection and try again.'}</p>
           <button class="ef-cta sp-btn sp-btn--primary error-state-action" id="retry-suppliers-btn">Try Again</button>
         </div>
       `;

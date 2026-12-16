@@ -44,3 +44,9 @@ test('mobile navigation and disclosure controls',async({page})=>{
  await page.locator('a[href="#listing-standards"]').click();
  await expect(page.locator('#listing-standards')).toHaveAttribute('open','');
 });
+test('an unresolved postcode does not show unrelated nationwide results',async({page})=>{
+ await page.route('**/api/v2/search/suppliers?**',r=>r.fulfill({status:422,json:{success:false,code:'POSTCODE_UNRESOLVED'}}));
+ await page.goto('/suppliers?postcode=ZZ99+9ZZ&maxDistance=25&sort=distance');
+ await expect(page.getByRole('heading',{name:'Postcode not found'})).toBeVisible();
+ await expect(page.locator('.sp-card')).toHaveCount(0);
+});

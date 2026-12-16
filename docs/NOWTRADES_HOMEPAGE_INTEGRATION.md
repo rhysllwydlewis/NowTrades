@@ -17,3 +17,5 @@ Homepage variants share the same responsive markup, current-origin links, EventF
 - Added error/retry and mobile navigation browser tests, native SVG category artwork, real-owner gating in directory cards and protection from legacy preview CSS injection.
 
 - Replaced the old wedding-specific trade onboarding and FAQ pages with real NowTrades journeys; updated directory and contact copy. The category directory now displays every registered category, even at launch with no listings. Existing per-category noindex rules remain in place. Pricing remains inherited and must not be enabled for transactions until independent Stripe setup and commercial review. The original EventFlow legal templates and all remaining destination pages still require launch review.
+
+- Postcode resolution now fails closed rather than showing misleading nationwide matches; the directory provides a specific recovery message. Featured trade cards use actual profile photography with initials fallback. Quote recipients with missing or blocked owner accounts are rejected. Deep links to trust disclosures now open their content.

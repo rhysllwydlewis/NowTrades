@@ -344,6 +344,11 @@ async function searchSuppliers(query) {
   let userCoords = null;
   if (normalizedQuery.postcode) {
     userCoords = await geocodeLocation(normalizedQuery.postcode);
+    if (!userCoords) {
+      const error = new Error('Unable to locate the supplied postcode.');
+      error.code = 'POSTCODE_UNRESOLVED';
+      throw error;
+    }
   }
 
   // Filter approved suppliers
