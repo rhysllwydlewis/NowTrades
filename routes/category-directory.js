@@ -362,8 +362,7 @@ router.get('/categories', publicReadLimiter, async (req, res, next) => {
     const html = applyContent(
       applyMeta(shell, {
         title: 'Find trades by category | NowTrades',
-        description:
-          'Find local trades and compare business profiles across the UK on NowTrades.',
+        description: 'Find local trades and compare business profiles across the UK on NowTrades.',
         canonicalUrl: `${origin}/categories`,
         indexable,
         pageType: 'category_hub',

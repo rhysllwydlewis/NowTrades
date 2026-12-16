@@ -34,7 +34,7 @@ async function check(input,categoryValue,expected){
  vm.runInNewContext(script,{document,window,URLSearchParams,AbortSignal,fetch:async()=>({ok:true,json:async()=>({data:{results:[]}})})});
  submit({preventDefault(){}});assert.equal(assigned,expected);
  await new Promise(resolve=>setImmediate(resolve));
- assert.equal(featured.children[0].children[0].textContent,'No trade profiles are available yet. Be one of the first businesses to join.');
+ assert.equal(featured.children[0].children[0].children[1].textContent,'No trade profiles are available yet. Be one of the first businesses to join.');
 }
 (async()=>{
  await check(' Cardiff ','Heating & Gas','/suppliers?category=Heating+%26+Gas&location=Cardiff');

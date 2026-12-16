@@ -439,27 +439,27 @@ function createEmptyState(filters) {
     filters.maxDistance;
 
   const POPULAR_CATEGORIES = [
-  {
-    "label": "Plumbing",
-    "value": "Plumbing"
-  },
-  {
-    "label": "Electrical",
-    "value": "Electrical"
-  },
-  {
-    "label": "Roofing",
-    "value": "Roofing"
-  },
-  {
-    "label": "Carpentry",
-    "value": "Carpentry"
-  },
-  {
-    "label": "Decorating",
-    "value": "Decorating"
-  }
-];
+    {
+      label: 'Plumbing',
+      value: 'Plumbing',
+    },
+    {
+      label: 'Electrical',
+      value: 'Electrical',
+    },
+    {
+      label: 'Roofing',
+      value: 'Roofing',
+    },
+    {
+      label: 'Carpentry',
+      value: 'Carpentry',
+    },
+    {
+      label: 'Decorating',
+      value: 'Decorating',
+    },
+  ];
 
   const categoryChips = POPULAR_CATEGORIES.map(
     cat => `
@@ -1017,12 +1017,27 @@ function initSuppliersPage() {
 
   // Attach handlers to supplier cards
   function attachCardHandlers() {
-    resultsContainer.querySelectorAll(".btn-request-trade-quote").forEach(btn => {
-      if(btn.dataset.quoteBound)return;
-      btn.dataset.quoteBound="true";
-      btn.addEventListener("click",()=>{
-        if(!document.getElementById("quote-request-modal")) {showToast("Quote form unavailable. Please try again.");return;}
-        window.dispatchEvent(new CustomEvent("openQuoteRequestModal",{detail:{items:[{id:btn.dataset.supplierId,name:btn.dataset.supplierName,category:btn.dataset.supplierCategory}]}}));
+    resultsContainer.querySelectorAll('.btn-request-trade-quote').forEach(btn => {
+      if (btn.dataset.quoteBound) return;
+      btn.dataset.quoteBound = 'true';
+      btn.addEventListener('click', () => {
+        if (!document.getElementById('quote-request-modal')) {
+          showToast('Quote form unavailable. Please try again.');
+          return;
+        }
+        window.dispatchEvent(
+          new CustomEvent('openQuoteRequestModal', {
+            detail: {
+              items: [
+                {
+                  id: btn.dataset.supplierId,
+                  name: btn.dataset.supplierName,
+                  category: btn.dataset.supplierCategory,
+                },
+              ],
+            },
+          })
+        );
       });
     });
     // Shortlist buttons

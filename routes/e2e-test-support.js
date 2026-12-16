@@ -184,15 +184,15 @@ router.post('/seed', async (req, res, next) => {
       ownerUserId: users.supplier.id,
       name: `E2E Valley Events ${runId}`,
       businessName: `E2E Valley Events ${runId}`,
-      category: 'Photography',
-      categories: ['Photography'],
+      category: 'Plumbing',
+      categories: ['Plumbing'],
       location: 'Cardiff, Wales',
       postcode: 'CF10 1AA',
       email: users.supplier.email,
       phone: '02920000001',
       description: `Deterministic approved supplier fixture for ${runId}.`,
-      description_short: 'Trusted event photography and planning services.',
-      tagline: 'Documenting celebrations across Wales',
+      description_short: 'Professional plumbing and maintenance services.',
+      tagline: 'Serving homes and businesses across Wales',
       approved: true,
       verified: true,
       verificationStatus: 'approved',
@@ -206,8 +206,8 @@ router.post('/seed', async (req, res, next) => {
       ownerUserId: users.pendingSupplier.id,
       name: `E2E Pending Events ${runId}`,
       businessName: `E2E Pending Events ${runId}`,
-      category: 'Venues',
-      categories: ['Venues'],
+      category: 'Building',
+      categories: ['Building'],
       location: 'Swansea, Wales',
       postcode: 'SA1 1AA',
       email: users.pendingSupplier.email,
@@ -228,8 +228,7 @@ router.post('/seed', async (req, res, next) => {
       approvedSupplier[photoSource] = '/favicon-144x144.png';
     }
     if (req.body?.supplierPublisher === true) {
-      approvedSupplier.category = 'Event Planner';
-      approvedSupplier.categories = ['Event Planner'];
+      approvedSupplier.publicCalendarPublisherOverride = true;
     }
     if (typeof req.body?.supplierPublisherOverride === 'boolean') {
       approvedSupplier.publicCalendarPublisherOverride = req.body.supplierPublisherOverride;

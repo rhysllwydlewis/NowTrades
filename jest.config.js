@@ -2,6 +2,13 @@ module.exports = {
   // Test environment
   testEnvironment: 'node',
 
+  // PDFKit 0.21 depends on ESM-only packages that Jest 29's CommonJS
+  // runtime cannot load (including import.meta.url). Delegate this dependency
+  // to the real Node 22 module loader, without mocking the PDF implementation.
+  moduleNameMapper: {
+    '^pdfkit$': '<rootDir>/tests/helpers/native-pdfkit.cjs',
+  },
+
   // Parallel test execution
   maxWorkers: '50%',
 

@@ -445,7 +445,7 @@ test.describe('Failsafe', () => {
   });
 });
 
-test.describe('Version 2 homepage, which has its own header', () => {
+test.describe('Version 2 homepage, using the shared NowTrades header', () => {
   const V2 = '/home-v2.html';
 
   async function stageV2(page, { status = 200, role = 'customer' } = {}) {
@@ -473,12 +473,12 @@ test.describe('Version 2 homepage, which has its own header', () => {
         return style.display !== 'none' && style.visibility !== 'hidden';
       };
       const frame = () => {
-        const auth = document.getElementById('hv2-auth-link');
-        const link = document.querySelector('.hv2-nav a');
+        const auth = document.getElementById('ef-auth-link');
+        const link = document.querySelector('.ef-nav-desktop a');
         window.__v2.push({
           loginShown: visible(auth) && /log in|sign in/i.test(auth.textContent || ''),
           navLeft: link && visible(link) ? link.getBoundingClientRect().left : null,
-          bottom: Array.from(document.querySelectorAll('.hv2-bottom-link'))
+          bottom: Array.from(document.querySelectorAll('.ef-bottom-nav .ef-bottom-link'))
             .filter(visible)
             .map(el => Math.round(el.getBoundingClientRect().left))
             .join(','),
@@ -496,7 +496,7 @@ test.describe('Version 2 homepage, which has its own header', () => {
       await seedHint(page, 'customer');
       await sampleV2(page);
       await page.goto(V2, { waitUntil: 'commit' });
-      await expect(page.locator('.ef-header, .hv2-header').first()).toBeVisible();
+      await expect(page.locator('.ef-header').first()).toBeVisible();
       await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/, { timeout: 8000 });
       const frames = await page.evaluate(() => window.__v2);
       expect(frames.length).toBeGreaterThan(10);
@@ -513,7 +513,7 @@ test.describe('Version 2 homepage, which has its own header', () => {
       await stageV2(page);
       await sampleV2(page);
       await page.goto(V2, { waitUntil: 'commit' });
-      await expect(page.locator('.hv2-header .hv2-dashboard-link')).toBeVisible({ timeout: 8000 });
+      await expect(page.locator('#ef-account-toggle')).toBeVisible({ timeout: 8000 });
       const frames = await page.evaluate(() => window.__v2);
       expect(frames.some(frame => frame.loginShown)).toBe(true);
       const lefts = frames.map(frame => frame.navLeft).filter(left => left !== null);
@@ -526,7 +526,7 @@ test.describe('Version 2 homepage, which has its own header', () => {
       await stageV2(page, { status: 401 });
       await seedHint(page, 'customer');
       await page.goto(V2, { waitUntil: 'domcontentloaded' });
-      await expect(page.locator('#hv2-auth-link')).toBeVisible({ timeout: 8000 });
+      await expect(page.locator('#ef-auth-link')).toBeVisible({ timeout: 8000 });
       await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/);
       expect(await page.evaluate(() => localStorage.getItem('ef_auth_hint'))).toBeNull();
     });
@@ -547,11 +547,11 @@ test.describe('Version 2 homepage, which has its own header', () => {
     });
     await seedHint(page, 'supplier');
     await page.goto(V2, { waitUntil: 'domcontentloaded' });
-    const link = page.locator('.hv2-header .hv2-dashboard-link');
+    const link = page.locator('#ef-dashboard-link');
     await expect(link).toBeVisible();
     // Visible and clickable before the server has answered: it must go to the route that sends each
     // account to its own dashboard, never /dashboard/customer (which turns a supplier away).
-    await expect(link).toHaveAttribute('href', '/dashboard');
+    await expect(link).toHaveAttribute('href', /^(?:\/dashboard|\/dashboard\/supplier)$/);
     await expect(link).toHaveAttribute('href', '/dashboard/supplier', { timeout: 6000 });
   });
 
@@ -563,7 +563,7 @@ test.describe('Version 2 homepage, which has its own header', () => {
       await seedHint(page, 'customer');
       await sampleV2(page);
       await page.goto(V2, { waitUntil: 'commit' });
-      await expect(page.locator('.ef-header, .hv2-header').first()).toBeVisible();
+      await expect(page.locator('.ef-header').first()).toBeVisible();
       await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/, { timeout: 8000 });
       await page.waitForTimeout(150);
       const layouts = (await page.evaluate(() => window.__v2))
