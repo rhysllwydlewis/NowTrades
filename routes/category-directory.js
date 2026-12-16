@@ -30,7 +30,7 @@ const {
 } = require('../services/publicSupplierSeo.service');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
-const BASE_URL = process.env.BASE_URL || 'https://nowtrades.com';
+const BASE_URL = process.env.BASE_URL || 'https://event-flow.co.uk';
 const SHELL_CACHE_MS = process.env.NODE_ENV === 'production' ? 5 * 60 * 1000 : 0;
 const DATA_CACHE_MS = process.env.NODE_ENV === 'test' ? 0 : 60 * 1000;
 
@@ -107,7 +107,7 @@ function applyMeta(html, meta) {
     `<meta property="og:title" content="${title}" />`,
     `<meta property="og:description" content="${description}" />`,
     `<meta property="og:url" content="${canonical}" />`,
-    '<meta property="og:site_name" content="NowTrades" />',
+    '<meta property="og:site_name" content="Event-Flow.co.uk" />',
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="ef-page-type" content="${escapeHtml(meta.pageType)}" />`,
   ];
@@ -278,7 +278,7 @@ function renderCategoryDirectoryPage(model) {
     </section>`);
   } else {
     sections.push(`<section class="efl-section">
-      <p class="efl-prose">We are still building NowTrades's ${escapeHtml(category.name.toLowerCase())} network. <a href="/suppliers?category=${encodeURIComponent(category.name)}">See what's currently listed</a> or <a href="/for-suppliers">add your business</a>.</p>
+      <p class="efl-prose">We are still building Event-Flow.co.uk's ${escapeHtml(category.name.toLowerCase())} network. <a href="/suppliers?category=${encodeURIComponent(category.name)}">See what's currently listed</a> or <a href="/for-suppliers">add your business</a>.</p>
     </section>`);
   }
 
@@ -301,7 +301,7 @@ function renderCategoryDirectoryPage(model) {
       )
       .join('');
     sections.push(`<section class="efl-section" aria-labelledby="efl-related-categories">
-      <h2 id="efl-related-categories">Other trade categories</h2>
+      <h2 id="efl-related-categories">Other supplier categories</h2>
       <ul class="efl-linklist">${links}</ul>
     </section>`);
   }
@@ -330,13 +330,13 @@ function renderHub(entries) {
 
   return `<section class="efl-hero">
     <div class="efl-hero__copy">
-      <span class="efl-hero__kicker"><span aria-hidden="true">&#9679;</span> Browse NowTrades</span>
-      <h1>Browse trades by category</h1>
-      <p class="efl-hero__intro">Find plumbers, electricians, builders, roofers and other trades across the UK.</p>
+      <span class="efl-hero__kicker"><span aria-hidden="true">&#9679;</span> Browse Event-Flow.co.uk</span>
+      <h1>Browse event suppliers by category</h1>
+      <p class="efl-hero__intro">Compare venues, catering, photography and more from suppliers across the UK.</p>
     </div>
   </section>
   <section class="efl-section" aria-labelledby="efl-categories">
-    <h2 id="efl-categories">Trade categories</h2>
+    <h2 id="efl-categories">Supplier categories</h2>
     <ul class="efl-grid">${cards}</ul>
   </section>`;
 }
@@ -361,8 +361,9 @@ router.get('/categories', publicReadLimiter, async (req, res, next) => {
     const origin = BASE_URL;
     const html = applyContent(
       applyMeta(shell, {
-        title: 'Find trades by category | NowTrades',
-        description: 'Find local trades and compare business profiles across the UK on NowTrades.',
+        title: 'Browse suppliers by category | Event-Flow.co.uk',
+        description:
+          'Compare venues, catering, photography and more from event suppliers across the UK on Event-Flow.co.uk.',
         canonicalUrl: `${origin}/categories`,
         indexable,
         pageType: 'category_hub',

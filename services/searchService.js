@@ -9,8 +9,6 @@ const dbUnified = require('../db-unified');
 const catalogCache = require('./catalogCache');
 const { cleanPrice, packagePriceAmount, packagePriceText } = require('../utils/packagePrice');
 const { canonicalCategoryValue } = require('../public/assets/js/utils/category-link.js');
-const isPublicTrade = s =>
-  s.approved === true && !s.isTest && Boolean(canonicalCategoryValue(s.category));
 const {
   findOwnerUserForSupplier,
   hydrateSupplierProfilePhoto,
@@ -345,15 +343,10 @@ async function searchSuppliers(query) {
   let userCoords = null;
   if (normalizedQuery.postcode) {
     userCoords = await geocodeLocation(normalizedQuery.postcode);
-    if (!userCoords) {
-      const error = new Error('Unable to locate the supplied postcode.');
-      error.code = 'POSTCODE_UNRESOLVED';
-      throw error;
-    }
   }
 
   // Filter approved suppliers
-  let results = suppliers.filter(isPublicTrade);
+  let results = suppliers.filter(s => s.approved);
 
   // Apply filters (pass userCoords for distance filtering)
   results = applyFilters(results, normalizedQuery, userCoords);
@@ -417,7 +410,10 @@ async function searchSuppliers(query) {
   // Build zero-results fallback before pagination (only on the first page)
   let fallback = null;
   if (total === 0 && normalizedQuery.page === 1) {
-    fallback = await buildZeroResultsFallback(normalizedQuery, suppliers.filter(isPublicTrade));
+    fallback = await buildZeroResultsFallback(
+      normalizedQuery,
+      suppliers.filter(s => s.approved)
+    );
   }
 
   // Pagination
@@ -451,7 +447,7 @@ async function searchSuppliers(query) {
   });
 
   // Calculate facets — reuse the already-loaded suppliers array (avoid a second DB read)
-  const facets = calculateFacets(suppliers.filter(isPublicTrade));
+  const facets = calculateFacets(suppliers.filter(s => s.approved));
 
   const duration = Date.now() - startTime;
 
@@ -494,7 +490,7 @@ async function searchPackages(query) {
   // Filter approved packages from approved suppliers
   let results = packages.filter(p => {
     const supplier = supplierMap[p.supplierId];
-    return p.approved && !p.isTest && supplier && isPublicTrade(supplier);
+    return p.approved && supplier && supplier.approved;
   });
 
   // Apply filters
@@ -1306,7 +1302,7 @@ async function getDiscoveryFeed({
 } = {}) {
   const suppliersRaw = await getCachedSuppliers();
   const suppliers = await hydrateSuppliersWithActivePro(suppliersRaw);
-  const approved = suppliers.filter(isPublicTrade);
+  const approved = suppliers.filter(s => s.approved);
 
   // Featured bucket — suppliers explicitly marked as featured, ranked by quality
   const featured = [...approved]
@@ -1472,7 +1468,7 @@ async function getPersonalizedFeed(userId, context = {}, options = {}) {
   const suppliers = await hydrateSuppliersWithActivePro(
     enrichSuppliersWithProfilePhotos(suppliersRaw, ownerUsers)
   );
-  const approved = suppliers.filter(isPublicTrade);
+  const approved = suppliers.filter(s => s.approved);
 
   // Build personalization signals from user search history when userId is known
   let preferredCategories = [];

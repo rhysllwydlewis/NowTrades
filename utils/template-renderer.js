@@ -214,7 +214,7 @@ function injectGlobalAnalyticsScripts(content, requestPath) {
     );
   }
 
-  if (process.env.NOWTRADES_ENABLE_ADS === 'true' && !isAdmin && !GOOGLE_ADS_TAG_BLOCKED_PATHS.has(pathName)) {
+  if (!isAdmin && !GOOGLE_ADS_TAG_BLOCKED_PATHS.has(pathName)) {
     result = injectBodySnippet(result, GOOGLE_ADS_TAG_SCRIPT, '/assets/js/google-ads-tag.js');
   }
 
@@ -222,11 +222,10 @@ function injectGlobalAnalyticsScripts(content, requestPath) {
 }
 
 function buildHomepageV3Preview(content) {
-  return content.includes('class="nt-home"') ? content : addBodyClass(content, 'home-v3-page');
+  return addBodyClass(content, 'home-v3-page');
 }
 
 function buildHomepageV2Preview(content) {
-  if (content.includes('class="nt-home"')) return content;
   let result = addBodyClass(content, 'home-v2-white-fade-page');
   result = injectHeadSnippet(
     result,

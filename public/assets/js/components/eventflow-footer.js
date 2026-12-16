@@ -91,7 +91,7 @@
       <div class="ef-nl-card">
         <div class="ef-nl-left">
           <div class="ef-nl-icon">${mailIcon(28)}</div>
-          <div class="ef-nl-copy"><h2>Stay Updated</h2><p>Get the latest home improvement tips, trade business spotlights, and special offers delivered to your inbox.</p></div>
+          <div class="ef-nl-copy"><h2>Stay Updated</h2><p>Get the latest event planning tips, supplier spotlights, and special offers delivered to your inbox.</p></div>
         </div>
         <div class="ef-nl-divider" aria-hidden="true"></div>
         <div class="ef-nl-right">
@@ -110,22 +110,22 @@
       ? `<nav class="ef-footer-nav" aria-label="Account links"><div class="ef-nav-head"><div class="ef-nav-head-icon">${navIcon('account')}</div><span class="ef-nav-head-label">Account</span></div><ul class="ef-nav-list"><li><a href="/auth">Log in</a></li><li><a href="/dashboard">Dashboard</a></li></ul></nav>`
       : '';
     const tagline = homepage
-      ? 'Find the right trade for your next project.'
-      : 'The UK trades marketplace.';
+      ? 'Everything you need to plan amazing events.'
+      : 'Event planning made simple.';
 
     return `${footerWaves()}${renderNewsletter(homepage)}
       <div class="ef-footer-inner">
         <div class="ef-footer-brand">
-          <a href="/" class="ef-brand-logo" aria-label="NowTrades home"><span class="ef-brand-logo-name">NowTrades</span></a>
+          <a href="/" class="ef-brand-logo" aria-label="Event-Flow.co.uk home"><span class="ef-brand-logo-name">Event-Flow.co.uk</span></a>
           <p class="ef-brand-tagline">${tagline}</p>
-          
+          <p class="ef-brand-operated">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></p>
         </div>
-        <nav class="ef-footer-nav" aria-label="Platform links"><div class="ef-nav-head"><div class="ef-nav-head-icon">${navIcon('platform')}</div><span class="ef-nav-head-label">Platform</span></div><ul class="ef-nav-list"><li><a href="/#request-quotes">Request Quotes</a></li><li><a href="/suppliers">Find Trades</a></li><li><a href="/categories">Trade categories</a></li><li><a href="/locations">Browse locations</a></li><li><a href="/pricing">Pricing</a></li></ul></nav>
-        <nav class="ef-footer-nav" aria-label="Resources links"><div class="ef-nav-head"><div class="ef-nav-head-icon">${navIcon('resources')}</div><span class="ef-nav-head-label">Resources</span></div><ul class="ef-nav-list"><li><a href="/faq">Help &amp; FAQ</a></li><li><a href="/for-suppliers">For Tradespeople</a></li><li><a href="/contact">Contact</a></li></ul></nav>
+        <nav class="ef-footer-nav" aria-label="Platform links"><div class="ef-nav-head"><div class="ef-nav-head-icon">${navIcon('platform')}</div><span class="ef-nav-head-label">Platform</span></div><ul class="ef-nav-list"><li><a href="/start">Plan an Event</a></li><li><a href="/suppliers">Browse Suppliers</a></li><li><a href="/community">Community</a></li><li><a href="/marketplace">Marketplace</a></li><li><a href="/pricing">Pricing</a></li></ul></nav>
+        <nav class="ef-footer-nav" aria-label="Resources links"><div class="ef-nav-head"><div class="ef-nav-head-icon">${navIcon('resources')}</div><span class="ef-nav-head-label">Resources</span></div><ul class="ef-nav-list"><li><a href="/guides">Guides</a></li><li><a href="/faq">Help &amp; FAQ</a></li><li><a href="/for-suppliers">For Suppliers</a></li><li><a href="/contact">Contact</a></li></ul></nav>
         <nav class="ef-footer-nav" aria-label="Legal links"><div class="ef-nav-head"><div class="ef-nav-head-icon">${navIcon('legal')}</div><span class="ef-nav-head-label">Legal</span></div><ul class="ef-nav-list"><li><a href="/legal">Legal Hub</a></li><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Service</a></li><li><button type="button" class="ef-cookie-link" data-cookie-prefs>Cookie preferences</button></li></ul></nav>
         ${accountColumn}
       </div>
-      <div class="ef-footer-bar"><div class="ef-footer-bar-inner"><p>© 2025–${year} NowTrades. All rights reserved.</p></div></div>`;
+      <div class="ef-footer-bar"><div class="ef-footer-bar-inner"><p>© 2025–${year} Event-Flow.co.uk. All rights reserved.</p></div></div>`;
   };
 
   const bindNewsletter = footer => {

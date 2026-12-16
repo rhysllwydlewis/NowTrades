@@ -11,7 +11,6 @@ class QuoteRequestModal {
     this.container = null;
     this.suppliers = [];
     this.showingSuccess = false;
-    this.submitting = false;
     this.previouslyFocused = null;
     this.init();
   }
@@ -42,7 +41,7 @@ class QuoteRequestModal {
 
     // Listen for custom event to open modal
     window.addEventListener('openQuoteRequestModal', e => {
-      this.open(e.detail?.items || []);
+      this.open(e.detail.items || []);
     });
   }
 
@@ -79,41 +78,49 @@ class QuoteRequestModal {
 
             <div class="form-group">
               <label for="quote-name">Your Name *</label>
-              <input type="text" id="quote-name" name="name" autocomplete="name" maxlength="120" required />
+              <input type="text" id="quote-name" name="name" required />
             </div>
 
             <div class="form-group">
               <label for="quote-email">Email *</label>
-              <input type="email" id="quote-email" name="email" autocomplete="email" maxlength="254" required />
+              <input type="email" id="quote-email" name="email" required />
             </div>
 
             <div class="form-group">
               <label for="quote-phone">Phone (optional)</label>
-              <input type="tel" id="quote-phone" name="phone" autocomplete="tel" maxlength="40" />
+              <input type="tel" id="quote-phone" name="phone" />
             </div>
 
             <div class="form-group">
-              <label for="quote-event-type">Job Type *</label>
+              <label for="quote-event-type">Event Type *</label>
               <select id="quote-event-type" name="eventType" required>
-                <option value="">Select job type</option><option value="Repair">Repair</option><option value="Maintenance">Maintenance</option><option value="Installation">Installation</option><option value="Renovation">Renovation</option><option value="Emergency call-out">Emergency call-out</option><option value="Inspection">Inspection</option><option value="Other">Other</option>
+                <option value="">Select event type</option>
+                <option value="Wedding">Wedding</option>
+                <option value="Corporate Event">Corporate Event</option>
+                <option value="Birthday Party">Birthday Party</option>
+                <option value="Anniversary">Anniversary</option>
+                <option value="Engagement">Engagement</option>
+                <option value="Conference">Conference</option>
+                <option value="Festival">Festival</option>
+                <option value="Other">Other</option>
               </select>
             </div>
 
             <div class="form-group">
-              <label for="quote-event-date">Preferred Start Date (optional)</label>
+              <label for="quote-event-date">Event Date (optional)</label>
               <input type="date" id="quote-event-date" name="eventDate" />
             </div>
 
             <div class="form-group">
-              <label for="quote-location">Property Location *</label>
-              <input type="text" id="quote-location" name="location" maxlength="100" required placeholder="Town or postcode" />
+              <label for="quote-location">Event Location *</label>
+              <input type="text" id="quote-location" name="location" required placeholder="e.g., London, Manchester" />
             </div>
 
             <div class="form-group">
               <label for="quote-budget">Budget *</label>
               <select id="quote-budget" name="budget" required>
                 <option value="">Select budget range</option>
-                <option value="Under £100">Under £100</option><option value="£100 - £500">£100 - £500</option><option value="£500 - £1,000">£500 - £1,000</option>
+                <option value="Under £1,000">Under £1,000</option>
                 <option value="£1,000 - £2,000">£1,000 - £2,000</option>
                 <option value="£2,000 - £5,000">£2,000 - £5,000</option>
                 <option value="£5,000 - £10,000">£5,000 - £10,000</option>
@@ -123,8 +130,8 @@ class QuoteRequestModal {
             </div>
 
             <div class="form-group">
-              <label for="quote-notes">Description of work</label>
-              <textarea id="quote-notes" name="notes" rows="4" maxlength="4000" required placeholder="Describe the work, access, urgency and any relevant details."></textarea>
+              <label for="quote-notes">Additional Notes (optional)</label>
+              <textarea id="quote-notes" name="notes" rows="4" placeholder="Tell suppliers about your requirements..."></textarea>
             </div>
 
             <div class="quote-modal-actions">
@@ -240,12 +247,12 @@ class QuoteRequestModal {
     const listContainer = this.container.querySelector('#quote-suppliers-list');
 
     if (this.suppliers.length === 0) {
-      listContainer.innerHTML = '<p>No tradespeople selected</p>';
+      listContainer.innerHTML = '<p>No suppliers selected</p>';
       return;
     }
 
     listContainer.innerHTML = `
-      <p class="quote-suppliers-count">Requesting quotes from ${this.suppliers.length} ${this.suppliers.length === 1 ? 'tradesperson' : 'tradespeople'}:</p>
+      <p class="quote-suppliers-count">Requesting quotes from ${this.suppliers.length} supplier${this.suppliers.length > 1 ? 's' : ''}:</p>
       <ul class="quote-suppliers">
         ${this.suppliers
           .map(
@@ -264,124 +271,66 @@ class QuoteRequestModal {
   /**
    * Submit quote request
    */
-  static async fetchWithTimeout(url, options, timeout) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeout);
-    try {
-      const response = await fetch(url, { ...options, signal: controller.signal });
-      const data = await response.json();
-      return { response, data };
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  async prepareCsrfToken() {
-    const existing = this.getCsrfToken();
-    if (existing) return existing;
-    const { response, data } = await QuoteRequestModal.fetchWithTimeout(
-      '/api/v1/csrf-token',
-      { credentials: 'same-origin', cache: 'no-store' },
-      15000
-    );
-    const token = this.getCsrfToken() || data.csrfToken || data.token;
-    if (!response.ok || !token) {
-      throw new Error('Unable to prepare a secure request. Please try again.');
-    }
-    return token;
-  }
-
-  buildRequestData(form) {
+  async submitRequest() {
+    const form = this.container.querySelector('#quote-request-form');
     const formData = new FormData(form);
-    const requestData = {
-      name: formData.get('name').trim(),
-      email: formData.get('email'),
-      phone: formData.get('phone'),
-      eventType: formData.get('eventType'),
-      eventDate: formData.get('eventDate'),
-      location: formData.get('location').trim(),
-      budget: formData.get('budget'),
-      notes: formData.get('notes').trim(),
-      suppliers: this.suppliers.map(s => ({
-        supplierId: s.id,
-        supplierName: s.name,
-        category: s.category,
-      })),
-    };
-    if (!requestData.name || !requestData.location || !requestData.notes) {
-      throw new Error('Enter your name, property location and description of work.');
-    }
-    return requestData;
-  }
 
-  setSubmitting(submitting) {
-    this.submitting = submitting;
-    if (submitting) {
-      this.container.setAttribute('aria-busy', 'true');
-      this.container.querySelector('.quote-error')?.remove();
-    } else {
-      this.container.removeAttribute('aria-busy');
-    }
-    for (const selector of ['.quote-modal-close-btn', '#quote-cancel-btn', '#quote-submit-btn']) {
-      const button = this.container.querySelector(selector);
-      if (button) button.disabled = submitting;
-    }
-    const text = this.container.querySelector('#quote-submit-text');
-    const spinner = this.container.querySelector('#quote-submit-spinner');
-    if (text) text.style.display = submitting ? 'none' : 'inline';
-    if (spinner) spinner.style.display = submitting ? 'inline-block' : 'none';
-  }
+    const submitBtn = this.container.querySelector('#quote-submit-btn');
+    const submitText = this.container.querySelector('#quote-submit-text');
+    const submitSpinner = this.container.querySelector('#quote-submit-spinner');
 
-  async sendQuote(requestData) {
-    const token = await this.prepareCsrfToken();
-    const { response, data } = await QuoteRequestModal.fetchWithTimeout(
-      '/api/v1/quote-requests',
-      {
+    // Disable submit button
+    submitBtn.disabled = true;
+    submitText.style.display = 'none';
+    submitSpinner.style.display = 'inline-block';
+
+    try {
+      const requestData = {
+        name: formData.get('name'),
+        email: formData.get('email'),
+        phone: formData.get('phone'),
+        eventType: formData.get('eventType'),
+        eventDate: formData.get('eventDate'),
+        location: formData.get('location'),
+        budget: formData.get('budget'),
+        notes: formData.get('notes'),
+        suppliers: this.suppliers.map(s => ({
+          supplierId: s.id,
+          supplierName: s.name,
+          category: s.category,
+        })),
+      };
+
+      const token = this.getCsrfToken();
+      const response = await fetch('/api/v1/quote-requests', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { 'X-CSRF-Token': token }),
+        },
         credentials: 'include',
         body: JSON.stringify(requestData),
-      },
-      30000
-    );
-    if (!response.ok || !data.success) {
-      throw new Error(data.error || 'Failed to submit request');
-    }
-    return data;
-  }
+      });
 
-  handleSubmissionSuccess(result, requestData) {
-    try {
-      trackQuoteRequestSubmitted(this.suppliers.length, requestData.eventType);
-    } catch {
-      // Analytics must not turn a successful submission into a retry.
-    }
-    const count = Number(result.data?.suppliersCount);
-    this.showSuccess(Number.isInteger(count) && count > 0 ? count : this.suppliers.length);
-  }
+      const result = await response.json();
 
-  handleSubmissionError(error) {
-    console.error('Quote request error:', error);
-    const timedOut = error.name === 'TimeoutError' || error.name === 'AbortError';
-    const message = timedOut
-      ? 'The connection timed out. Your request may have been received; check your enquiries before retrying.'
-      : error.message || 'Failed to submit quote request. Please try again.';
-    this.showError(message);
-  }
+      if (response.ok && result.success) {
+        // Track success
+        trackQuoteRequestSubmitted(this.suppliers.length, requestData.eventType);
 
-  async submitRequest() {
-    if (this.submitting || !this.isOpen || !this.suppliers.length) return;
-    const form = this.container.querySelector('#quote-request-form');
-    if (!form || !form.reportValidity()) return;
-    this.setSubmitting(true);
-    try {
-      const requestData = this.buildRequestData(form);
-      const result = await this.sendQuote(requestData);
-      this.handleSubmissionSuccess(result, requestData);
+        // Show success message
+        this.showSuccess(result.data.suppliersCount);
+      } else {
+        throw new Error(result.error || 'Failed to submit request');
+      }
     } catch (error) {
-      this.handleSubmissionError(error);
-    } finally {
-      this.setSubmitting(false);
+      console.error('Quote request error:', error);
+      this.showError(error.message || 'Failed to submit quote request. Please try again.');
+
+      // Re-enable submit button
+      submitBtn.disabled = false;
+      submitText.style.display = 'inline';
+      submitSpinner.style.display = 'none';
     }
   }
 
@@ -394,19 +343,22 @@ class QuoteRequestModal {
     // Create error message element
     const errorDiv = document.createElement('div');
     errorDiv.className = 'quote-error';
-    modalBody.querySelector('.quote-error')?.remove();
-    errorDiv.setAttribute('role', 'alert');
-    const messageElement = document.createElement('p');
-    messageElement.textContent = String(message);
-    errorDiv.append(messageElement);
+    errorDiv.innerHTML = `
+      <div class="quote-error-icon">⚠️</div>
+      <p>${message}</p>
+    `;
     errorDiv.style.cssText =
       'padding: 16px; margin-bottom: 16px; background: #ffebee; border: 1px solid #f44336; border-radius: 6px; color: #c62828; text-align: center;';
 
     // Insert at top of modal body
     modalBody.insertBefore(errorDiv, modalBody.firstChild);
 
-    errorDiv.tabIndex = -1;
-    errorDiv.focus();
+    // Remove after 5 seconds
+    setTimeout(() => {
+      if (errorDiv.parentNode) {
+        errorDiv.parentNode.removeChild(errorDiv);
+      }
+    }, 5000);
   }
 
   /**
@@ -419,8 +371,8 @@ class QuoteRequestModal {
       <div class="quote-success">
         <div class="quote-success-icon">✓</div>
         <h3>Quote Requests Sent!</h3>
-        <p>Your quote request has been sent to ${supplierCount} ${supplierCount === 1 ? 'tradesperson' : 'tradespeople'}.</p>
-        <p>The tradespeople can respond to your enquiry. Response times vary by business.</p>
+        <p>Your quote request has been sent to ${supplierCount} supplier${supplierCount > 1 ? 's' : ''}.</p>
+        <p>You'll receive responses via email within 24-48 hours.</p>
         <div class="quote-success-actions">
           <button class="ef-cta btn btn-secondary" id="quote-success-close">Close</button>
           <a href="/suppliers" class="btn btn-primary">Back to Search</a>
@@ -440,9 +392,6 @@ class QuoteRequestModal {
    * Open modal
    */
   open(items = []) {
-    if (this.submitting || this.isOpen || !Array.isArray(items) || !items.some(item => item?.id))
-      return;
-    this.container.querySelector('.quote-error')?.remove();
     // After a successful send the form was replaced by the success view;
     // restore it in place so a second request starts from a working form.
     if (this.showingSuccess) {
@@ -452,9 +401,7 @@ class QuoteRequestModal {
     }
 
     // Convert items to suppliers format
-    this.suppliers = [
-      ...new Map(items.filter(item => item?.id).map(item => [item.id, item])).values(),
-    ].map(item => ({
+    this.suppliers = items.map(item => ({
       id: item.id,
       name: item.name,
       category: item.category,
@@ -465,7 +412,6 @@ class QuoteRequestModal {
     this.setOpenState(true);
     this.container.classList.add('open');
     this.renderSuppliers();
-    this.previousBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const closeBtn = this.container.querySelector('.quote-modal-close-btn');
     if (closeBtn) {
@@ -477,11 +423,10 @@ class QuoteRequestModal {
    * Close modal
    */
   close() {
-    if (this.submitting || !this.isOpen) return;
     this.isOpen = false;
     this.setOpenState(false);
     this.container.classList.remove('open');
-    document.body.style.overflow = this.previousBodyOverflow || '';
+    document.body.style.overflow = '';
 
     // Reset form
     const form = this.container.querySelector('#quote-request-form');

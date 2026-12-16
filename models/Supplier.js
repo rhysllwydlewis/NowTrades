@@ -27,18 +27,25 @@
  * publicCalendarPublisherOverride).
  */
 const VALID_CATEGORIES = [
-  'Plumbing',
-  'Electrical',
-  'Roofing',
-  'Carpentry',
-  'Decorating',
-  'Building',
-  'Heating & Gas',
-  'Landscaping',
-  'Tiling',
-  'Handyman',
-  'Plastering',
-  'Windows & Doors',
+  'Venues',
+  'Catering',
+  'Photography',
+  'Videography',
+  'Entertainment',
+  'Music/DJ',
+  'Florist',
+  'Decor',
+  'Transport',
+  'Cake',
+  'Stationery',
+  'Hair & Makeup',
+  'Beauty',
+  'Bridalwear',
+  'Jewellery',
+  'Celebrant',
+  'Event Planner',
+  'Wedding Fayre',
+  'Planning',
   'Other',
 ];
 
@@ -47,7 +54,7 @@ const VALID_CATEGORIES = [
  * A supplier whose category is in this list can create/update/delete public
  * calendar events (subject to publicCalendarPublisherOverride).
  */
-const PUBLISHER_CATEGORIES = [];
+const PUBLISHER_CATEGORIES = ['Event Planner', 'Wedding Fayre'];
 
 /**
  * Valid supplier status values
