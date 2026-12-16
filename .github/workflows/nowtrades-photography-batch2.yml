@@ -1,0 +1,25 @@
+name: NowTrades standalone photography candidates
+on:
+  push:
+    branches: [audit/asset-inventory-20261216]
+    paths: [.github/workflows/nowtrades-photography-batch2.yml]
+permissions:
+  contents: read
+jobs:
+  photography:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install Pillow
+      - run: python docs/nowtrades-asset-classification/build-photography-batch2.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nowtrades-standalone-photography-batch2
+          path: nowtrades-artwork-batch2/
+          retention-days: 30
