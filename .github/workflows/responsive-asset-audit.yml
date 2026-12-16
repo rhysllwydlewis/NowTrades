@@ -1,0 +1,91 @@
+name: Responsive asset census
+on:
+  push:
+    branches: [audit/asset-inventory-20261216]
+    paths: [.github/workflows/responsive-asset-audit.yml]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install isolated browser tooling
+        run: |
+          mkdir -p /tmp/nt-audit
+          cd /tmp/nt-audit
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund playwright
+          npx playwright install chromium
+      - name: Census public pages in desktop and mobile
+        shell: bash
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/asset-browser-output"
+          cat > /tmp/nt-audit/census.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('fs'),path=require('path');
+          const out=path.join(process.env.GITHUB_WORKSPACE,'asset-browser-output');
+          const base='https://nowtrades-demo.onrender.com';
+          const routes=new Set(['/','/suppliers','/categories','/locations','/guides','/auth','/start','/for-suppliers','/marketplace','/pricing','/faq','/about','/contact','/legal','/privacy','/terms','/community','/public-calendar','/forgot-password','/support','/wedding','/dashboard','/admin','/settings','/messages','/compare','/offline.html','/newsletter/confirmed','/newsletter/expired','/newsletter/unsubscribe','/data-rights','/maintenance','/home-v2','/home-v3','/supplier','/package','/category','/location']);
+          for(const f of fs.readdirSync(path.join(process.env.GITHUB_WORKSPACE,'public/articles')))if(f.endsWith('.html'))routes.add('/articles/'+f.slice(0,-5));
+          const sizes=[{width:1440,height:900},{width:390,height:844}];
+          (async()=>{
+          const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+          const jobs=[...routes].flatMap(route=>sizes.map(viewport=>({route,viewport})));
+          const results=[];let idx=0;
+          const workers=Array.from({length:5},async()=>{
+            const context=await browser.newContext();
+            const page=await context.newPage();
+            while(idx<jobs.length){
+              const {route,viewport}=jobs[idx++];const row={route,width:viewport.width,assets:[],errors:[]};
+              await page.setViewportSize(viewport);
+              const request=new Map(); const onresponse=res=>{const req=res.request();if(['image','font','media','stylesheet'].includes(req.resourceType()))request.set(res.url(),{type:req.resourceType(),status:res.status()});};
+              const onfailed=req=>{if(['image','font','media','stylesheet'].includes(req.resourceType()))request.set(req.url(),{type:req.resourceType(),status:'FAILED'});};
+              page.on('response',onresponse);page.on('requestfailed',onfailed);
+              try{
+                const res=await page.goto(base+route,{waitUntil:'domcontentloaded',timeout:20000});
+                row.status=res?.status();row.finalUrl=page.url();
+                await page.waitForTimeout(450);
+                // Scroll to trigger lazy assets, without clicking or submitting forms.
+                await page.evaluate(()=>{window.scrollTo(0,document.body.scrollHeight);});
+                await page.waitForTimeout(350);
+                const dom=await page.evaluate(()=>{
+                  const assets=new Set(), colours=new Set(), imgs=[];
+                  for(const img of document.images){if(img.currentSrc)assets.add(img.currentSrc);if(img.src)assets.add(img.src);imgs.push({src:img.currentSrc||img.src,alt:img.alt,width:img.naturalWidth,height:img.naturalHeight,complete:img.complete});}
+                  for(const el of document.querySelectorAll('video,video source,svg use,link[rel*="icon"]')){for(const a of ['src','poster','href','xlink:href']){const v=el.getAttribute(a);if(v)assets.add(v);}}
+                  for(const el of document.querySelectorAll('*')){
+                    if(!el.getClientRects().length)continue;
+                    for(const pseudo of [null,'::before','::after']){const s=getComputedStyle(el,pseudo);
+                      for(const k of ['backgroundImage','maskImage','listStyleImage'])for(const m of s[k].matchAll(/url\(["']?([^"')]+)["']?\)/g))assets.add(m[1]);
+                      for(const k of ['color','backgroundColor','borderTopColor','fill','stroke'])if(s[k]&&s[k]!=='none')colours.add(s[k]);
+                    }
+                  }
+                  return {assets:[...assets],colours:[...colours],images:imgs,svgCount:document.querySelectorAll('svg').length,viewport:{width:innerWidth,documentWidth:document.documentElement.scrollWidth},title:document.title};
+                });
+                Object.assign(row,dom);
+                if(['/','/auth','/suppliers','/marketplace','/start','/for-suppliers','/guides'].includes(route)){
+                  await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:path.join(out,(route==='/'?'home':route.slice(1))+'-'+viewport.width+'.png'),fullPage:true,timeout:15000}).catch(e=>row.errors.push('screenshot:'+e.message));
+                }
+              }catch(e){row.errors.push(e.message);}
+              finally{page.off('response',onresponse);page.off('requestfailed',onfailed);row.network=[...request].map(([url,detail])=>({url,...detail}));results.push(row);}
+            }
+            await context.close();
+          });
+          await Promise.all(workers);await browser.close();
+          fs.writeFileSync(path.join(out,'responsive-census.json'),JSON.stringify(results,null,2));
+          const good=results.filter(r=>r.status>=200&&r.status<400),failed=results.filter(r=>r.errors.length||!(r.status>=200&&r.status<400));
+          console.log('BROWSER_SUMMARY '+JSON.stringify({routes:routes.size,states:results.length,successful:good.length,failed:failed.length,redirects:good.filter(r=>r.finalUrl!==base+r.route).length,distinctDomAssets:new Set(results.flatMap(r=>r.assets||[])).size,distinctNetworkAssets:new Set(results.flatMap(r=>r.network.map(a=>a.url))).size,svgOccurrences:results.reduce((a,r)=>a+(r.svgCount||0),0),distinctComputedColours:new Set(results.flatMap(r=>r.colours||[])).size,overflowStates:results.filter(r=>r.viewport?.documentWidth>r.viewport?.width).length}));
+          console.log('BROWSER_FAILURES '+JSON.stringify(failed.map(r=>({route:r.route,width:r.width,status:r.status,errors:r.errors.map(e=>e.slice(0,150))}))));
+          console.log('BROWSER_REDIRECTS '+JSON.stringify(good.filter(r=>r.finalUrl!==base+r.route).map(r=>({route:r.route,width:r.width,final:r.finalUrl}))));
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
+          node /tmp/nt-audit/census.cjs
+      - name: Upload read-only census and screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: nowtrades-responsive-asset-census
+          path: asset-browser-output/
+          retention-days: 30
