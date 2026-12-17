@@ -18,3 +18,10 @@ Baseline: [PR #11](https://github.com/rhysllwydlewis/NowTrades/pull/11) merged i
 Record each finding separately with priority, affected route or dependency, owner, fix/retirement decision, exact commit, test and evidence. Failed, untested and externally blocked are different states. Every verified interaction must name the expected result and actual observed result, including persistence where applicable.
 
 Use fixture-only identities and storage. Record committed-image/asset changes without exposing credentials or customer data. Verify the exact integrated revision in Chromium and on an appropriate isolated preview. A green fixture build is development evidence, not production readiness or approval to deploy.
+
+### First verification, 17 December
+
+- Hosting: the existing [Render demo](https://nowtrades-demo.onrender.com/) tracks `nowtrades/demo-render`. Render reports the #11 merge `f7c8271` live, and `GET /api/ready` returned HTTP 200 with status `ok`. The separate `nowtrades-web` service tracks `main`; it was not changed. No NowTrades-named Railway project appeared in the connected workspace. Do not treat either existing service as an exact PR #12 preview.
+- Fixture baseline: a disposable local PostgreSQL 19 and Chromium ran both existing backend acceptance cases: persisted project creation and marketplace create/read/edit/delete. This supplements but does not replace CI on PostgreSQL 16 or a restart test.
+- Preview readiness now includes the exact running revision when Render provides a full SHA; five unit assertions passed. Require a matching commit before claiming a new staging deployment was verified.
+- Browser inventory: initial automated scan used 171 route candidates and made 666 viewport observations, including retired article routes. This is not a completion count or proof of all interactions. A real navigation overflow at 1024px is being fixed and retested. Mocked legacy records are not evidence of live database contents.
