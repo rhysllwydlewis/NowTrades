@@ -49,14 +49,15 @@ const SLOW_QUERY_THRESHOLD = 1000;
 const SINGLETON_COLLECTIONS = new Set(['settings', 'content']);
 
 function withTimeout(promise, timeoutMs, operationName) {
+  let timer;
   return Promise.race([
     promise,
     new Promise((_, reject) => {
-      setTimeout(() => {
+      timer = setTimeout(() => {
         reject(new Error(`${operationName} timed out after ${timeoutMs}ms`));
       }, timeoutMs);
     }),
-  ]);
+  ]).finally(() => clearTimeout(timer));
 }
 
 async function initializeDatabase() {

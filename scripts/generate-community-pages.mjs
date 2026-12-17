@@ -339,7 +339,7 @@ ${
     <script src="/assets/js/components.js?v=18.7.0" defer></script>
     <script src="/assets/js/admin-navbar.js?v=${version('/assets/js/admin-navbar.js')}" defer></script>
 `
-      : `    <script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
+      : `    <script src="/assets/js/utils/auth-state.js?v=7db0ea13518c" defer></script>
     <script src="/assets/js/burger-menu.js?v=${version('/assets/js/burger-menu.js')}" defer></script>
     <script src="/assets/js/navbar.js?v=1.3.2" defer></script>
     <script src="/assets/js/notifications.js?v=2.0.4" defer></script>

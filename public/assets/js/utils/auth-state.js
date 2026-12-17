@@ -134,7 +134,12 @@
         });
         if (response.ok) {
           const data = await response.json();
-          const user = data.user || null;
+          const user = data?.user || null;
+          if (!user?.id) {
+            clearAuthState({ preserveProjectDraft: !data?.restricted });
+            this._setState(AUTH_STATES.UNAUTHENTICATED, null);
+            return { state: this.state, user: null };
+          }
           scopeDeviceData(user);
           this._setState(AUTH_STATES.AUTHENTICATED, user);
           return { state: this.state, user };

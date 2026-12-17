@@ -1,4 +1,7 @@
-const { previewReadiness, checkWithCleanup } = require('../../scripts/nowtrades-preview-readiness.cjs');
+const {
+  previewReadiness,
+  checkWithCleanup,
+} = require('../../scripts/nowtrades-preview-readiness.cjs');
 
 describe('NowTrades preview revision evidence', () => {
   test('reports the exact running commit without changing readiness', () => {
@@ -33,6 +36,38 @@ describe('preview checks preserve cleanup and original errors', () => {
       jest.fn().mockRejectedValue(errors[0]),
       jest.fn().mockRejectedValue(errors[1])
     );
-    await expect(result).rejects.toMatchObject({ errors, message: 'read failed; cleanup: delete failed' });
+    await expect(result).rejects.toMatchObject({
+      errors,
+      message: 'read failed; cleanup: delete failed',
+    });
+  });
+});
+
+describe('failed preview shutdown', () => {
+  const { closeFailedPreview } = require('../../scripts/nowtrades-preview-readiness.cjs');
+
+  test('stops accepting connections, drains them and then closes the database', async () => {
+    const calls = [];
+    let onClose;
+    const gateway = {
+      close: callback => {
+        calls.push('listener');
+        onClose = callback;
+      },
+      closeAllConnections: () => {
+        calls.push('connections');
+        onClose();
+      },
+    };
+    await closeFailedPreview(gateway, async () => calls.push('database'));
+    expect(calls).toEqual(['listener', 'connections', 'database']);
+  });
+
+  test('still closes the database if server shutdown reports a failure', async () => {
+    const failure = Error('listener close failed');
+    const gateway = { close: callback => callback(failure), closeAllConnections: jest.fn() };
+    const closeDatabase = jest.fn().mockResolvedValue(undefined);
+    await expect(closeFailedPreview(gateway, closeDatabase)).rejects.toBe(failure);
+    expect(closeDatabase).toHaveBeenCalledTimes(1);
   });
 });

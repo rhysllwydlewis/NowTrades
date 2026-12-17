@@ -60,12 +60,10 @@ test.describe('NowTrades account sessions @backend', () => {
             await expect(page.locator('#dbStatusBadge')).toContainText('PostgreSQL');
           }
           await expect(page.locator('body')).not.toContainText('Event-Flow.co.uk');
-          await test
-            .info()
-            .attach('admin-overview', {
-              body: await page.screenshot({ path: test.info().outputPath('admin-overview.png') }),
-              contentType: 'image/png',
-            });
+          await test.info().attach('admin-overview', {
+            body: await page.screenshot({ path: test.info().outputPath('admin-overview.png') }),
+            contentType: 'image/png',
+          });
           const openSignOut = async () => {
             if (!(await page.locator('#adminLogoutBtn').isVisible())) {
               await page.locator('#adminUserBtn').click();
@@ -91,4 +89,33 @@ test.describe('NowTrades account sessions @backend', () => {
       }
     );
   }
+});
+
+test('anonymous project navigation treats 200 null as signed out @backend', async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(process.env.E2E_MODE !== 'full', 'Requires the actual Express auth route');
+  await page.route(
+    url => url.origin !== new URL(baseURL).origin,
+    route => route.abort()
+  );
+  const authResponse = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/me'));
+  await page.goto('/start');
+  const response = await authResponse;
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ user: null });
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const manager = window.AuthStateManager;
+        if (!manager) return null;
+        const result = await manager.init();
+        return { state: result.state, user: result.user, authenticated: manager.isAuthenticated() };
+      })
+    )
+    .toEqual({ state: 'unauthenticated', user: null, authenticated: false });
+  const protectedPage = await page.request.get('/plan', { maxRedirects: 0 });
+  expect(protectedPage.status()).toBe(302);
+  expect(protectedPage.headers().location).toContain('/auth?');
 });

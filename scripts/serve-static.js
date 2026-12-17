@@ -564,10 +564,13 @@ app.get('/api/shortlist', (req, res) => {
 });
 
 // Stub auth check.
-// Default: returns 401 (logged-out) for normal E2E tests.
+// Match the real /me route: 200 with user:null means logged out.
 // Test override: if the request carries the cookie `test_auth=owner`, return the mock
 // supplier owner so the "Your listing" disabled-button state can be exercised in E2E tests.
-app.get('/api/v1/auth/me', (req, res) => {
+app.get(['/api/v1/auth/me', '/api/auth/me'], (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.set('Pragma', 'no-cache');
+  res.set('Vary', 'Cookie');
   const cookies = req.headers.cookie || '';
   if (cookies.includes('test_auth=owner')) {
     return res.json({
@@ -579,8 +582,12 @@ app.get('/api/v1/auth/me', (req, res) => {
       },
     });
   }
-  res.status(401).json({ error: 'Not authenticated' });
+  return res.json({ user: null });
 });
+
+// A fresh marketplace has an empty listing collection. Mirror the real
+// JSON response so the UI can render its empty state rather than HTML fallback.
+app.get('/api/v1/marketplace/listings', (_req, res) => res.json({ listings: [] }));
 
 // Stub public stats
 app.get('/api/stats/public', (req, res) => {

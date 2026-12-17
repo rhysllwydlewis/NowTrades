@@ -4,7 +4,7 @@
 // Do not use this launcher for production or actual customer data.
 const http = require('node:http');
 const crypto = require('node:crypto');
-const { previewReadiness, checkWithCleanup } = require('./nowtrades-preview-readiness.cjs');
+const { previewReadiness, checkWithCleanup, closeFailedPreview } = require('./nowtrades-preview-readiness.cjs');
 const { checkMarketplaceListing } = require('./nowtrades-preview-marketplace.cjs');
 if (!process.env.DATABASE_URL) throw Error('DATABASE_URL is required');
 if (process.env.MONGODB_URI || process.env.MONGODB_LOCAL_URI) throw new Error('Database connection is forbidden in this preview');
@@ -281,7 +281,12 @@ async function selfCheck() {
   await extendedChecks(sessions);
   ready = true;
   console.log('Original application routes and test login verified; public isolated demo ready');
-})().catch(error=>{
-  console.error('Private demo startup check failed:',error.message);
-  gateway.close(()=>process.exit(1));
+})().catch(async error => {
+  process.exitCode = 1;
+  console.error('Private demo startup check failed:', error.message);
+  try {
+    await closeFailedPreview(gateway, () => require('../db').close());
+  } catch (cleanupError) {
+    console.error('Private demo shutdown after startup failure:', cleanupError.message);
+  }
 });

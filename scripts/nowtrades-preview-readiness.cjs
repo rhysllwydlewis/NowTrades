@@ -30,4 +30,17 @@ async function checkWithCleanup(check, cleanup) {
   }
 }
 
-module.exports = { previewReadiness, checkWithCleanup };
+// Begin closing the listener before draining connections, so nothing new
+// can join while the preview is failing startup.
+async function closeFailedPreview(gateway, closeDatabase) {
+  return checkWithCleanup(
+    () =>
+      new Promise((resolve, reject) => {
+        gateway.close(error => (error ? reject(error) : resolve()));
+        gateway.closeAllConnections();
+      }),
+    closeDatabase
+  );
+}
+
+module.exports = { previewReadiness, checkWithCleanup, closeFailedPreview };

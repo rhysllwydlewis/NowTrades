@@ -261,8 +261,8 @@ function getMissingCriticalProductionConfig(baseUrl) {
   }
 
   const missing = [];
-  if (!process.env.MONGODB_URI) {
-    missing.push('MONGODB_URI');
+  if (!databaseConfig.isMongoAvailable()) {
+    missing.push('DATABASE_URL (valid PostgreSQL connection URL)');
   }
   if (!JWT_SECRET || hasPlaceholder || JWT_SECRET.length < 32) {
     missing.push('JWT_SECRET');
@@ -280,9 +280,9 @@ const EMAIL_ENABLED = emailConfig.EMAIL_ENABLED;
 function logIntegrationStartupSummary() {
   const integrationSummary = [
     {
-      name: 'MongoDB',
+      name: 'PostgreSQL',
       required: 'required',
-      status: process.env.MONGODB_URI ? 'configured' : 'missing',
+      status: databaseConfig.isMongoAvailable() ? 'configured' : 'missing_or_invalid',
     },
     {
       name: 'JWT secret',
@@ -1391,7 +1391,7 @@ app.use((req, res) => {
   const acceptsJson = headers.accept && headers.accept.includes('application/json');
 
   // Log 404 for debugging (but not for common static assets)
-  if (!url.match(/\.(ico|png|jpg|jpeg|gif|svg|css|js|woff|woff2|ttf)$/i)) {
+  if (!/\.(ico|png|jpg|jpeg|gif|svg|css|js|woff|woff2|ttf)$/i.test(url)) {
     logger.warn(`404 Not Found: [${logSafe(method)}] ${logSafe(url)}`);
   }
 
@@ -1597,6 +1597,42 @@ function startReviewRequestMaintenanceScheduler() {
   }
 }
 
+// Abort data-dependent startup without leaving a listening but unusable server.
+async function stopFailedDatabaseStartup(startupTimeout) {
+  process.exitCode = 1;
+  // Keep the startup deadline armed for a hung teardown, but allow a clean exit
+  // as soon as all live handles close.
+  startupTimeout.unref();
+  const httpClosed = new Promise((resolve, reject) => {
+    server.close(error => {
+      if (error && error.code !== 'ERR_SERVER_NOT_RUNNING') reject(error);
+      else resolve();
+    });
+    server.closeAllConnections();
+  });
+  const socketsClosed = Promise.resolve().then(() => wsServer?.io?.close());
+  try {
+    const results = await Promise.allSettled([httpClosed, socketsClosed]);
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        logger.error('Failed to close a startup listener', { type: result.reason?.name });
+      }
+    }
+  } finally {
+    const results = await Promise.allSettled([
+      Promise.resolve().then(() => require('./services/queue').shutdownQueues()),
+      Promise.resolve().then(() => cache.close()),
+      Promise.resolve().then(() => mongoDb.close()),
+      Promise.resolve().then(() => sentry.flush(2000)),
+    ]);
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        logger.error('Failed to close a startup dependency', { type: result.reason?.name });
+      }
+    }
+  }
+}
+
 /**
  * Initialize all services and start the server
  * This ensures proper startup and health checks before accepting requests
@@ -1609,7 +1645,7 @@ function startServer() {
     logger.error('='.repeat(60));
     logger.error('❌ STARTUP TIMEOUT');
     logger.error('='.repeat(60));
-    logger.error('Server startup took longer than 30 seconds');
+    logger.error('Server startup or database rollback took longer than 30 seconds');
     logger.error('This usually indicates:');
     logger.error('  - Database connection hanging');
     logger.error('  - Email service not responding');
@@ -1646,7 +1682,7 @@ function startServer() {
       logger.error('');
       logger.error('❌ ALLOW_DEGRADED_STARTUP=true is not permitted in production.');
       logger.error('   Remove this environment variable before deploying.');
-      process.exit(1);
+      throw new Error('Unsafe degraded startup in production');
     }
 
     if (missingCriticalConfig.length > 0) {
@@ -1655,7 +1691,7 @@ function startServer() {
       logger.error(`   Missing/invalid: ${missingCriticalConfig.join(', ')}`);
       logger.error('   Set the required environment variables and restart.');
       if (!allowDegradedStartup) {
-        process.exit(1);
+        throw new Error('Critical production configuration missing');
       }
       logger.warn(
         '   ALLOW_DEGRADED_STARTUP enabled; continuing with degraded startup (dev/test only).'
@@ -1684,7 +1720,7 @@ function startServer() {
         logger.error('');
         logger.error('📚 Setup guide: See MONGODB_SETUP_SIMPLE.md');
         logger.error('');
-        process.exit(1);
+        throw new Error('Invalid database connection URI format');
       }
 
       // Basic check for obvious placeholder values (detailed validation in db.js)
@@ -1707,42 +1743,10 @@ function startServer() {
         logger.error('📚 Step-by-step setup guide: MONGODB_SETUP_SIMPLE.md');
         logger.error('   Get your real connection string from: https://cloud.mongodb.com/');
         logger.error('');
-        process.exit(1);
+        throw new Error('Database connection URI contains placeholder values');
       }
 
       logger.info('   ✅ MongoDB URI format looks valid');
-    }
-
-    // Warn if using local storage in production (before initialization)
-    if (isProduction) {
-      if (!databaseConfig.isMongoAvailable()) {
-        logger.warn('');
-        logger.warn('='.repeat(70));
-        logger.warn('⚠️  WARNING: NO CLOUD DATABASE CONFIGURED');
-        logger.warn('='.repeat(70));
-        logger.warn('');
-        logger.warn('Running in LOCAL STORAGE MODE (non-persistent).');
-        logger.warn('');
-        logger.warn('⚠️  IMPORTANT:');
-        logger.warn('   • Data is stored in local JSON files');
-        logger.warn('   • Data will be LOST on server restart/redeployment');
-        logger.warn('   • NOT RECOMMENDED for production with real user data');
-        logger.warn('');
-        logger.warn('To set up persistent data storage with MongoDB Atlas:');
-        logger.warn('   1. Create account at: https://cloud.mongodb.com/');
-        logger.warn('   2. Follow the setup guide: MONGODB_SETUP_SIMPLE.md');
-        logger.warn('   3. Set MONGODB_URI environment variable');
-        logger.warn('');
-        logger.warn('📚 Documentation:');
-        logger.warn('   → Simple guide: MONGODB_SETUP_SIMPLE.md');
-        logger.warn('   → Technical guide: MONGODB_SETUP.md');
-        logger.warn('   → Deployment guide: DEPLOYMENT_GUIDE.md');
-        logger.warn('');
-        logger.warn('='.repeat(70));
-        logger.warn('');
-        logger.warn('Continuing with local storage...');
-        logger.warn('');
-      }
     }
 
     // 3. Start the server IMMEDIATELY (before database initialization)
@@ -1751,9 +1755,6 @@ function startServer() {
     logger.info('🚀 Starting server...');
 
     server.listen(PORT, '0.0.0.0', () => {
-      // Clear startup timeout - server started successfully
-      clearTimeout(startupTimeout);
-
       logger.info('');
       logger.info('='.repeat(60));
       logger.info(`✅ Server is ready!`);
@@ -1788,51 +1789,43 @@ function startServer() {
     // This allows the server to respond to healthchecks while database initializes
     // Note: In production, the app will exit if MongoDB is not properly configured
     (async () => {
+      const requiredDatabase =
+        isProduction ||
+        Boolean(process.env.DATABASE_URL) ||
+        process.env.NOWTRADES_PRIVATE_DEMO === 'true' ||
+        process.env.NOWTRADES_LOCAL_ACCEPTANCE === 'true';
       try {
         logger.info('   Connecting to database...');
         await dbUnified.initializeDatabase();
-        logger.info('   ✅ Database connection successful');
-
-        // Verify database connection in production
-        // IMPORTANT: This happens after server.listen() to allow health checks during startup,
-        // but will terminate the process if production is misconfigured with wrong database.
-        // This is intentional - the brief window allows orchestrators to detect the issue
-        // without blocking health checks, then the process exits for proper restart.
-        if (process.env.NODE_ENV === 'production') {
-          logger.info('');
-          logger.info('🔒 Verifying production database configuration...');
+        if (requiredDatabase) {
           const dbStatus = await dbUnified.getStatus();
-
-          if (dbStatus.backend !== 'mongodb') {
-            logger.error('');
-            logger.error('❌ CRITICAL: Production is using local file storage instead of MongoDB!');
-            logger.error('❌ Data will NOT persist between restarts!');
-            logger.error('❌ Check MONGODB_URI environment variable.');
-            logger.error('Current status:', dbStatus);
-            logger.error('');
-
-            // Fail fast - don't start server with wrong database
-            process.exit(1);
+          // 'mongodb' is the existing compatibility label, not the physical engine.
+          if (dbStatus.backend !== 'mongodb' || dbStatus.engine !== 'postgresql' || !dbStatus.connected) {
+            throw new Error('Required PostgreSQL connection is not ready');
           }
-
-          if (!dbStatus.connected) {
-            logger.error('');
-            logger.error('❌ CRITICAL: MongoDB configured but not connected!');
-            logger.error('');
-            process.exit(1);
-          }
-
-          logger.info('✅ Production database verification passed:', dbStatus);
-          logger.info('   ✅ MongoDB configured and connected');
-          logger.info('   ✅ Production database verification passed');
+          logger.info('   ✅ PostgreSQL configured and connected');
         }
+      } catch (error) {
+        if (requiredDatabase) {
+          logger.error('Required PostgreSQL startup failed; closing the server', {
+            type: error.code || error.name,
+          });
+          await stopFailedDatabaseStartup(startupTimeout);
+          return;
+        }
+        logger.warn('Optional development database unavailable; continuing without it', {
+          type: error.code || error.name,
+        });
+      }
+      clearTimeout(startupTimeout);
 
+      try {
         // Initialize WebSocket v2 with MongoDB
         try {
           const db = await mongoDb.getDb();
           initializeWebSocketV2(db);
-        } catch (error) {
-          logger.warn('   ⚠️  WebSocket v2 initialization deferred (MongoDB not available yet)');
+        } catch {
+          logger.warn('   ⚠️  WebSocket v2 initialization deferred (database not available yet)');
         }
 
         // Create database indexes for query optimization
@@ -2194,36 +2187,9 @@ function startServer() {
         // 4k. Initialize Review Request Maintenance Scheduler
         startReviewRequestMaintenanceScheduler();
       } catch (error) {
-        logger.error('');
-        logger.error('='.repeat(70));
-        logger.error('⚠️  DATABASE CONNECTION FAILED');
-        logger.error('='.repeat(70));
-        logger.error('');
-        logger.error('Warning: Could not connect to the database.');
-        logger.error('Server will continue running with limited functionality:');
-        logger.error('   • User authentication and data may not persist');
-        logger.error('   • Local file storage will be used (non-persistent)');
-        logger.error('   • Data will be lost on server restart');
-        logger.error('');
-        logger.error('Error details:');
-        logger.error(`   ${error.message}`);
-        logger.error('');
-
-        if (
-          error.message.includes('Invalid scheme') ||
-          error.message.includes('placeholder') ||
-          error.message.includes('MONGODB_URI')
-        ) {
-          logger.error('🔍 This looks like a MongoDB configuration issue.');
-          logger.error('');
-          logger.error('📚 Follow the setup guide:');
-          logger.error('   → MONGODB_SETUP_SIMPLE.md (beginner-friendly)');
-          logger.error('   → Get MongoDB Atlas free: https://cloud.mongodb.com/');
-          logger.error('');
-        }
-
-        logger.error('='.repeat(70));
-        logger.error('');
+        logger.error('Background service initialization failed', {
+          type: error.code || error.name,
+        });
       }
 
       // 5. Check email service
@@ -2282,7 +2248,7 @@ function startServer() {
     logger.error('='.repeat(60));
     logger.error('❌ STARTUP FAILED');
     logger.error('='.repeat(60));
-    logger.error('Error:', error.message);
+    logger.error(`Error: ${logSafe(error.message)}`);
     logger.error('');
     logger.error('Please fix the configuration issues and try again.');
     logger.error('See the documentation for setup instructions.');

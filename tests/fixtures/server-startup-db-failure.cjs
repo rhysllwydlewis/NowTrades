@@ -1,0 +1,11 @@
+// This preload never starts a database connection. It substitutes only the
+// connect/close methods to verify actual server startup and teardown.
+const db = require('../../db');
+db.connect = () =>
+  new Promise((_, reject) =>
+    setTimeout(
+      () => reject(Object.assign(new Error('synthetic failure'), { code: 'FIXTURE_DB_DOWN' })),
+      100
+    )
+  );
+db.close = async () => process.stdout.write('Synthetic database cleanup completed\n');

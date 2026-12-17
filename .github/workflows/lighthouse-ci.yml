@@ -8,6 +8,8 @@ on:
       - 'server.js'
       - '.lighthouserc*.json'
       - '.github/workflows/lighthouse-ci.yml'
+      - 'scripts/serve-static.js'
+      - 'scripts/start-lighthouse-server.sh'
       - 'scripts/summarize-lighthouse-results.mjs'
       - 'package*.json'
       - '.node-version'
