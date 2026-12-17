@@ -62,8 +62,17 @@ describe('Admin Regression — Empty-State Table Rendering', () => {
     expect(usersInitContent).toMatch(/data\.items|\.items\s*\|\|/);
   });
 
-  it('admin-suppliers-init accepts empty items list without crash', () => {
-    expect(suppliersInitContent).toContain('data.items');
+  it('admin-suppliers-init accepts current and legacy arrays, including a real empty list', () => {
+    const start = suppliersInitContent.indexOf('async function loadSuppliers(');
+    const end = suppliersInitContent.indexOf('async function refreshAfterMutation(', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const load = suppliersInitContent.slice(start, end);
+    expect(load).toMatch(/const suppliers = suppliersData\?\.items \?\? suppliersData\?\.suppliers;/);
+    expect(load).toMatch(/if \(!Array\.isArray\(suppliers\)\) \{[^}]*throw new Error/);
+    expect(load).toContain('allSuppliers = updated;');
+    expect(load).toContain('handleFilters();');
+    expect(load).not.toContain('filteredSuppliers =');
   });
 
   it('admin-messenger-init renders empty-state row instead of crashing', () => {
