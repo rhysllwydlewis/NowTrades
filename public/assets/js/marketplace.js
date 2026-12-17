@@ -559,6 +559,7 @@
                   🔗 Copy Link
                 </button>
               </div>
+              <p class="small" data-listing-share-status role="status"></p>
             </div>
           </div>
           <div class="listing-detail-actions">
@@ -1368,7 +1369,7 @@
 
     if (queryInput) {
       // Debounce search input
-      let searchTimeout;
+      let searchTimeout = null;
       queryInput.addEventListener('input', () => {
         clearTimeout(searchTimeout);
         searchTimeout = setTimeout(applyFilters, 300);
@@ -1396,10 +1397,10 @@
 
     function hasActiveFilters() {
       return (
-        (categoryFilter && categoryFilter.value) ||
-        (priceFilter && priceFilter.value) ||
-        (conditionFilter && conditionFilter.value) ||
-        (queryInput && queryInput.value.trim())
+        categoryFilter?.value ||
+        priceFilter?.value ||
+        conditionFilter?.value ||
+        queryInput?.value.trim()
       );
     }
   }
@@ -1573,6 +1574,7 @@
   function showToast(message, type = 'success') {
     const toast = document.createElement('div');
     toast.className = 'marketplace-toast';
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
     toast.textContent = message;
     toast.style.cssText = `
       position: fixed;
@@ -1589,13 +1591,56 @@
       animation: slideUp 0.3s ease;
     `;
 
-    document.body.appendChild(toast);
+    (document.querySelector('.listing-detail-overlay') || document.body).appendChild(toast);
 
     // Remove after 3 seconds
     setTimeout(() => {
       toast.style.animation = 'slideDown 0.3s ease';
       setTimeout(() => toast.remove(), 300);
     }, 3000);
+  }
+
+  window.copyListingLink = async function (listingId) {
+    const url = `${window.location.origin}/marketplace?listing=${encodeURIComponent(listingId)}`;
+    let copied = false;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      } catch (error) {
+        console.warn('Clipboard API did not copy the listing link:', error);
+      }
+    }
+    if (!copied) {
+      copied = fallbackCopyLink(url);
+    }
+    const message = copied ? 'Link copied to clipboard!' : 'Failed to copy link';
+    const status = document.querySelector('[data-listing-share-status]');
+    if (status) {
+      status.textContent = message;
+    } else {
+      showToast(message, copied ? 'success' : 'error');
+    }
+  };
+
+  function fallbackCopyLink(url) {
+    const opener = document.activeElement;
+    const textArea = document.createElement('textarea');
+    textArea.value = url;
+    textArea.style.position = 'fixed';
+    textArea.style.left = '-9999px';
+    const overlay = document.querySelector('.listing-detail-overlay');
+    (overlay || document.body).appendChild(textArea);
+    try {
+      textArea.select();
+      return Boolean(document.execCommand?.('copy'));
+    } catch (error) {
+      console.warn('Clipboard fallback did not copy the listing link:', error);
+      return false;
+    } finally {
+      textArea.remove();
+      opener?.focus();
+    }
   }
 
   // Add animation styles
@@ -1638,54 +1683,3 @@ window.shareOnTwitter = function (title, listingId) {
   const shareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
   window.open(shareUrl, '_blank', 'width=600,height=400');
 };
-
-window.copyListingLink = function (listingId) {
-  const url = `${window.location.origin}/marketplace?listing=${encodeURIComponent(listingId)}`;
-
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard
-      .writeText(url)
-      .then(() => {
-        // Use global toast if available, otherwise show alert
-        if (window.EFToast && window.EFToast.success) {
-          window.EFToast.success('Link copied to clipboard!');
-        } else {
-          alert('Link copied to clipboard!');
-        }
-      })
-      .catch(err => {
-        console.error('Failed to copy link:', err);
-        fallbackCopyLink(url);
-      });
-  } else {
-    fallbackCopyLink(url);
-  }
-};
-
-function fallbackCopyLink(url) {
-  const textArea = document.createElement('textarea');
-  textArea.value = url;
-  textArea.style.position = 'fixed';
-  textArea.style.left = '-9999px';
-  document.body.appendChild(textArea);
-  textArea.select();
-
-  try {
-    document.execCommand('copy');
-    // Use global toast if available, otherwise show alert
-    if (window.EFToast && window.EFToast.success) {
-      window.EFToast.success('Link copied to clipboard!');
-    } else {
-      alert('Link copied to clipboard!');
-    }
-  } catch (err) {
-    console.error('Failed to copy link:', err);
-    if (window.EFToast && window.EFToast.error) {
-      window.EFToast.error('Failed to copy link');
-    } else {
-      alert('Failed to copy link');
-    }
-  }
-
-  document.body.removeChild(textArea);
-}

@@ -49,8 +49,21 @@ test('project schedule saves only to the requested project and exposes failed wr
   await page.locator('#event-title').fill('Final inspection');
   await page.locator('#event-form [type=submit]').click();
   await expect(page.locator('#schedule-status')).toContainText('Schedule saved to project.');
-  page.once('dialog', dialog => dialog.accept());
-  await page.locator('[data-action="delete"]').click();
+  const deleteButton = page.locator('[data-action="delete"]');
+  const confirmation = page.getByRole('dialog', { name: 'Delete activity?' });
+  await deleteButton.click();
+  const cancel = confirmation.getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toBeFocused();
+  await cancel.press('Escape');
+  await expect(confirmation).toHaveCount(0);
+  await expect(deleteButton).toBeFocused();
+  expect(writes).toBe(3);
+  expect(timeline).toHaveLength(1);
+
+  await deleteButton.click();
+  await confirmation.getByRole('button', { name: 'Delete activity' }).click();
+  await expect(deleteButton).toHaveCount(0);
+  await expect(page.locator('#add-timeline-event')).toBeFocused();
   await expect(page.locator('#schedule-status')).toContainText('Schedule saved to project.');
   expect(timeline).toEqual([]);
   expect(writes).toBe(4);

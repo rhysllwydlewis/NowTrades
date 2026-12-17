@@ -552,11 +552,11 @@
 
     let html = '';
     if (currentPage > 0) {
-      html += `<button class="ef-cta pc-btn pc-btn-ghost" id="pc-prev-btn">← Previous</button>`;
+      html += '<button class="ef-cta pc-btn pc-btn-ghost" id="pc-prev-btn">← Previous</button>';
     }
     html += `<span style="align-self:center;font-size: 0.875rem;color:#6b7280;">Page ${currentPage + 1} of ${pages}</span>`;
     if (currentPage < pages - 1) {
-      html += `<button class="ef-cta pc-btn pc-btn-ghost" id="pc-next-btn">Next →</button>`;
+      html += '<button class="ef-cta pc-btn pc-btn-ghost" id="pc-next-btn">Next →</button>';
     }
     container.innerHTML = html;
 
@@ -827,7 +827,7 @@
   // ── Toast ─────────────────────────────────────────────────────────────────
   function showToast(message, type) {
     // Try the shared notification system if available
-    if (window.NotificationSystem && window.NotificationSystem.show) {
+    if (window.NotificationSystem?.show) {
       window.NotificationSystem.show(message, type);
       return;
     }

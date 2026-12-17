@@ -563,7 +563,9 @@
         });
       }
 
-      if (!calendarInstance) {void refreshCalendarFallback();}
+      if (!calendarInstance) {
+        refreshCalendarFallback();
+      }
       closeEntryModal(modal);
       showToast('Entry added to your calendar.', 'success');
     } catch (err) {
@@ -659,7 +661,9 @@
           ev.remove();
         }
       }
-      if (!calInst) {void refreshCalendarFallback();}
+      if (!calInst) {
+        refreshCalendarFallback();
+      }
       showToast('Entry deleted.', 'success');
     } catch {
       showToast('Could not delete entry. Please try again.', 'error');
@@ -1141,8 +1145,10 @@
 
   async function refreshCalendarFallback() {
     const list = document.getElementById('sup-cal-fallback-entries');
-    if (!list) {return;}
     const statusEl = document.getElementById('sup-cal-fallback-status');
+    if (!list || !statusEl) {
+      return;
+    }
     statusEl.textContent = 'Loading private entries…';
     try {
       const response = await fetch('/api/me/calendar-entries', { credentials: 'include' });
@@ -1182,7 +1188,7 @@
       '<button type="button" class="cal-fallback-empty__retry ef-cta">Refresh entries</button>' +
       '</div>';
     container.querySelector('.cal-fallback-empty__retry').addEventListener('click', refreshCalendarFallback);
-    void refreshCalendarFallback();
+    refreshCalendarFallback();
   }
 
   async function initSupplierCalendar() {

@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return plan;
   }
   let events = [];
-  let draftKey;
+  let draftKey = null;
   try {
     const response = await fetch('/api/v1/me/plans', { credentials: 'include' });
     if (!response.ok) {

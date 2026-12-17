@@ -624,7 +624,7 @@ router.put(
     try {
       const result = await resolveOwnedPackage(req.params.id, req, res);
       if (!result) {
-        return;
+        return res;
       }
       const { pkg } = result;
 
@@ -632,10 +632,9 @@ router.put(
       if (req.body.price !== undefined) {
         // A price is required to create a package, and it cannot be blanked by editing one.
         if (!priceFields(req.body.price).price) {
-          res.status(400).json({
+          return res.status(400).json({
             error: 'A price is required. Please enter a specific price for this package.',
           });
-          return;
         }
         Object.assign(pkgUpdates, priceFields(req.body.price));
       }
@@ -648,8 +647,9 @@ router.put(
           uploadedBy: req.userId,
         });
         if (imageUpdate.invalidImage) {
-          res.status(400).json({ error: 'Invalid image', details: imageUpdate.invalidImage });
-          return;
+          return res
+            .status(400)
+            .json({ error: 'Invalid image', details: imageUpdate.invalidImage });
         }
         Object.assign(pkgUpdates, imageUpdate.updates);
         imageProcessingError = imageUpdate.imageProcessingError;
@@ -668,14 +668,14 @@ router.put(
       }
       suppliersRouter.invalidatePackageCaches();
 
-      res.json({
+      return res.json({
         ok: true,
         package: { ...pkg, ...pkgUpdates },
         ...(imageProcessingError ? { imageProcessingError } : {}),
       });
     } catch (error) {
       logger.error('Error updating supplier package:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      return res.status(500).json({ error: 'Internal server error' });
     }
   }
 );
@@ -696,7 +696,7 @@ router.delete(
     try {
       const result = await resolveOwnedPackage(req.params.id, req, res);
       if (!result) {
-        return;
+        return res;
       }
 
       const deleted = await dbUnified.deleteOne(
@@ -723,7 +723,7 @@ router.delete(
           ownerUserId: result.own.ownerUserId,
         });
       }
-      res.json({ ok: true, message: 'Package deleted successfully' });
+      return res.json({ ok: true, message: 'Package deleted successfully' });
     } catch (error) {
       logger.error('Error deleting supplier package:', error);
       return res.status(500).json({ error: 'Internal server error' });
@@ -747,7 +747,7 @@ router.put(
     try {
       const result = await resolveOwnedPackage(req.params.id, req, res);
       if (!result) {
-        return;
+        return res;
       }
       const { pkg } = result;
       const updatedAt = Date.now();
@@ -770,7 +770,7 @@ router.put(
         return res.json({ ok: true, package: current });
       }
       suppliersRouter.invalidatePackageCaches();
-      res.json({ ok: true, package: { ...pkg, paused: true, updatedAt } });
+      return res.json({ ok: true, package: { ...pkg, paused: true, updatedAt } });
     } catch (error) {
       logger.error('Error pausing supplier package:', error);
       return res.status(500).json({ error: 'Internal server error' });
@@ -794,7 +794,7 @@ router.put(
     try {
       const result = await resolveOwnedPackage(req.params.id, req, res);
       if (!result) {
-        return;
+        return res;
       }
       const { pkg } = result;
 
@@ -839,7 +839,7 @@ router.put(
         return res.json({ ok: true, package: current });
       }
       suppliersRouter.invalidatePackageCaches();
-      res.json({ ok: true, package: { ...pkg, paused: false, updatedAt } });
+      return res.json({ ok: true, package: { ...pkg, paused: false, updatedAt } });
     } catch (error) {
       logger.error('Error unpausing supplier package:', error);
       return res.status(500).json({ error: 'Internal server error' });

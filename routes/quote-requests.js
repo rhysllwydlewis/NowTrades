@@ -21,174 +21,179 @@ const { VALID_CATEGORIES } = require('../models/Supplier');
 /** A quote request names suppliers; only this many are told, so one request cannot fan out widely. */
 const MAX_SUPPLIERS_NOTIFIED = 10;
 
+const QUOTE_RETRY_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const INVALID_QUOTE_TARGET = 'One or more selected tradespeople cannot receive enquiries.';
+
+function validQuoteRetryKey(key, user) {
+  return (
+    key === undefined || Boolean(user?.id && typeof key === 'string' && QUOTE_RETRY_KEY.test(key))
+  );
+}
+
+function requiredQuoteText(value, max, minimum = 1) {
+  return typeof value === 'string' && value.trim().length >= minimum && value.length <= max;
+}
+
+function optionalQuoteText(value, max = Infinity) {
+  return (
+    value === null || value === undefined || (typeof value === 'string' && value.length <= max)
+  );
+}
+
+function quoteFormError(body, user) {
+  const {
+    name,
+    email,
+    eventType,
+    location,
+    notes,
+    budget,
+    eventDate,
+    phone,
+    suppliers,
+    idempotencyKey,
+  } = body;
+  if (!validQuoteRetryKey(idempotencyKey, user)) {
+    return 'Quote retry key requires a signed-in account and valid UUID';
+  }
+  if (typeof email !== 'string' || email.length > 254 || !validator.isEmail(email)) {
+    return 'Valid email is required';
+  }
+  if (!requiredQuoteText(name, 120, 2)) {
+    return 'Name is required';
+  }
+  if (!requiredQuoteText(eventType, 100)) {
+    return 'Job type is required';
+  }
+  if (
+    !Array.isArray(suppliers) ||
+    suppliers.length === 0 ||
+    suppliers.length > MAX_SUPPLIERS_NOTIFIED
+  ) {
+    return 'Choose between one and ten tradespeople';
+  }
+  if (
+    ![
+      requiredQuoteText(location, 100),
+      requiredQuoteText(notes, 4000),
+      optionalQuoteText(budget, 100),
+      optionalQuoteText(eventDate),
+      optionalQuoteText(phone, 40),
+    ].every(Boolean)
+  ) {
+    return 'Enter a valid location and description of work.';
+  }
+  return null;
+}
+
+function cannotReceiveQuote(supplier) {
+  return (
+    !supplier ||
+    supplier.approved !== true ||
+    supplier.isTest ||
+    !supplier.ownerUserId ||
+    !VALID_CATEGORIES.includes(supplier.category) ||
+    !(supplier.name || supplier.businessName)
+  );
+}
+
+async function resolveQuoteTargets(suppliers) {
+  // The server, not a browser-supplied name/category, determines who receives the enquiry.
+  const targetIds = suppliers.map(supplier => supplier && (supplier.supplierId || supplier.id));
+  if (targetIds.some(id => typeof id !== 'string' || !id || id.length > 160)) {
+    return { error: 'Invalid trade selection' };
+  }
+  const distinctIds = [...new Set(targetIds)];
+  const targets = await Promise.all(distinctIds.map(id => dbUnified.findOne('suppliers', { id })));
+  if (targets.some(cannotReceiveQuote)) {
+    return { error: INVALID_QUOTE_TARGET };
+  }
+  const ownerIds = [...new Set(targets.map(supplier => supplier.ownerUserId))];
+  const owners = await Promise.all(ownerIds.map(id => dbUnified.findOne('users', { id })));
+  if (owners.some(owner => !owner || owner.suspended === true || owner.banned === true)) {
+    return { error: INVALID_QUOTE_TARGET };
+  }
+  return { targets, distinctIds };
+}
+
+function quoteContactDetails(phone, eventDate) {
+  let sanitizedPhone = null;
+  if (phone && phone.trim().length > 0) {
+    // Keep the existing allowed formatting and escape the stored public text.
+    if (!/^[\d\s+\-()]+$/.test(phone)) {
+      return { error: 'Invalid phone number format' };
+    }
+    sanitizedPhone = validator.escape(phone.trim());
+  }
+
+  const date = eventDate ? new Date(eventDate) : null;
+  if (date && Number.isNaN(date.getTime())) {
+    return { error: 'Invalid event date' };
+  }
+  return { sanitizedPhone, parsedEventDate: date };
+}
+
+function createQuoteRecord(
+  { name, email, eventType, location, budget, notes },
+  user,
+  targets,
+  details
+) {
+  const { sanitizedPhone, parsedEventDate } = details;
+  return {
+    id: `qr_${Date.now()}_${crypto.randomUUID()}`,
+    userId: user?.id || null,
+    name: validator.escape(name.trim()),
+    email: validator.normalizeEmail(email),
+    phone: sanitizedPhone,
+    eventType: validator.escape(eventType.trim()),
+    eventDate: parsedEventDate ? parsedEventDate.toISOString() : null,
+    location: location ? validator.escape(location.trim()) : null,
+    budget: budget ? validator.escape(budget.trim()) : null,
+    notes: notes ? validator.escape(notes.trim()) : null,
+    suppliers: targets.map(s => ({
+      supplierId: validator.escape(s.id),
+      supplierName: validator.escape(s.name || s.businessName),
+      category: validator.escape(s.category),
+    })),
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 /**
  * POST /api/quote-requests
  * Create a new quote request
  */
 router.post('/', writeLimiter, csrfProtection, async (req, res) => {
   try {
-    const {
-      name,
-      email,
-      phone,
-      eventType,
-      eventDate,
-      location,
-      budget,
-      notes,
-      suppliers,
-      idempotencyKey,
-    } = req.body;
-
-    // Get user if authenticated
+    const { phone, eventDate, suppliers, idempotencyKey } = req.body;
     const user = await getUserFromCookie(req);
 
-    if (
-      idempotencyKey !== undefined &&
-      (!user?.id ||
-        typeof idempotencyKey !== 'string' ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-          idempotencyKey
-        ))
-    ) {
-      return res
-        .status(400)
-        .json({
-          success: false,
-          error: 'Quote retry key requires a signed-in account and valid UUID',
-        });
+    const formError = quoteFormError(req.body, user);
+    if (formError) {
+      return res.status(400).json({ success: false, error: formError });
     }
 
-    // Validate required fields
-    if (typeof email !== 'string' || email.length > 254 || !validator.isEmail(email)) {
-      return res.status(400).json({
-        success: false,
-        error: 'Valid email is required',
-      });
+    const { targets, distinctIds, error: targetError } = await resolveQuoteTargets(suppliers);
+    if (targetError) {
+      return res.status(400).json({ success: false, error: targetError });
     }
 
-    if (typeof name !== 'string' || name.trim().length < 2 || name.length > 120) {
-      return res.status(400).json({
-        success: false,
-        error: 'Name is required',
-      });
+    const {
+      sanitizedPhone,
+      parsedEventDate,
+      error: contactError,
+    } = quoteContactDetails(phone, eventDate);
+    if (contactError) {
+      return res.status(400).json({ success: false, error: contactError });
     }
 
-    if (typeof eventType !== 'string' || eventType.trim().length === 0 || eventType.length > 100) {
-      return res.status(400).json({
-        success: false,
-        error: 'Job type is required',
-      });
-    }
-
-    if (
-      !Array.isArray(suppliers) ||
-      suppliers.length === 0 ||
-      suppliers.length > MAX_SUPPLIERS_NOTIFIED
-    ) {
-      return res.status(400).json({
-        success: false,
-        error: 'Choose between one and ten tradespeople',
-      });
-    }
-
-    if (
-      typeof location !== 'string' ||
-      !location.trim() ||
-      location.length > 100 ||
-      typeof notes !== 'string' ||
-      !notes.trim() ||
-      notes.length > 4000 ||
-      (budget !== null &&
-        budget !== undefined &&
-        (typeof budget !== 'string' || budget.length > 100)) ||
-      (eventDate !== null && eventDate !== undefined && typeof eventDate !== 'string') ||
-      (phone !== null && phone !== undefined && (typeof phone !== 'string' || phone.length > 40))
-    ) {
-      return res
-        .status(400)
-        .json({ success: false, error: 'Enter a valid location and description of work.' });
-    }
-    // The server, not a browser-supplied name/category, determines who receives the enquiry.
-    const targetIds = suppliers.map(s => s && (s.supplierId || s.id));
-    if (targetIds.some(id => typeof id !== 'string' || !id || id.length > 160)) {
-      return res.status(400).json({ success: false, error: 'Invalid trade selection' });
-    }
-    const distinctIds = [...new Set(targetIds)];
-    const targets = await Promise.all(
-      distinctIds.map(id => dbUnified.findOne('suppliers', { id }))
-    );
-    if (
-      targets.some(
-        s =>
-          !s ||
-          s.approved !== true ||
-          s.isTest ||
-          !s.ownerUserId ||
-          !VALID_CATEGORIES.includes(s.category) ||
-          !(s.name || s.businessName)
-      )
-    ) {
-      return res.status(400).json({
-        success: false,
-        error: 'One or more selected tradespeople cannot receive enquiries.',
-      });
-    }
-    const ownerIds = [...new Set(targets.map(s => s.ownerUserId))];
-    const owners = await Promise.all(ownerIds.map(id => dbUnified.findOne('users', { id })));
-    if (owners.some(owner => !owner || owner.suspended === true || owner.banned === true)) {
-      return res.status(400).json({
-        success: false,
-        error: 'One or more selected tradespeople cannot receive enquiries.',
-      });
-    }
-    // Validate and sanitize phone if provided
-    let sanitizedPhone = null;
-    if (phone && phone.trim().length > 0) {
-      // Basic phone validation - should contain only digits, spaces, +, -, ()
-      if (!/^[\d\s+\-()]+$/.test(phone)) {
-        return res.status(400).json({
-          success: false,
-          error: 'Invalid phone number format',
-        });
-      }
-      sanitizedPhone = validator.escape(phone.trim());
-    }
-
-    // Validate event date if provided
-    let parsedEventDate = null;
-    if (eventDate) {
-      parsedEventDate = new Date(eventDate);
-      if (isNaN(parsedEventDate.getTime())) {
-        return res.status(400).json({
-          success: false,
-          error: 'Invalid event date',
-        });
-      }
-    }
-
-    // Create quote request
-    const quoteRequest = {
-      id: `qr_${Date.now()}_${crypto.randomUUID()}`,
-      userId: user?.id || null,
-      name: validator.escape(name.trim()),
-      email: validator.normalizeEmail(email),
-      phone: sanitizedPhone,
-      eventType: validator.escape(eventType.trim()),
-      eventDate: parsedEventDate ? parsedEventDate.toISOString() : null,
-      location: location ? validator.escape(location.trim()) : null,
-      budget: budget ? validator.escape(budget.trim()) : null,
-      notes: notes ? validator.escape(notes.trim()) : null,
-      suppliers: targets.map(s => ({
-        supplierId: validator.escape(s.id),
-        supplierName: validator.escape(s.name || s.businessName),
-        category: validator.escape(s.category),
-      })),
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
+    const quoteRequest = createQuoteRecord(req.body, user, targets, {
+      sanitizedPhone,
+      parsedEventDate,
+    });
     const response = quote =>
       res.json({
         success: true,
@@ -223,12 +228,10 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       );
       if (!saved.inserted) {
         if (saved.document.retryFingerprint !== fingerprint) {
-          return res
-            .status(409)
-            .json({
-              success: false,
-              error: 'This retry key is already used for a different quote',
-            });
+          return res.status(409).json({
+            success: false,
+            error: 'This retry key is already used for a different quote',
+          });
         }
         return response(saved.document);
       }
@@ -262,7 +265,7 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
     return response(quoteRequest);
   } catch (error) {
     logger.error('Create quote request error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: 'Failed to submit quote request',
     });
@@ -290,13 +293,13 @@ router.get('/', async (req, res) => {
       .map(publicQuote)
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-    res.json({
+    return res.json({
       success: true,
       data: { requests: userRequests },
     });
   } catch (error) {
     logger.error('Get quote requests error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: 'Failed to retrieve quote requests',
     });
@@ -337,13 +340,13 @@ router.get('/:id', async (req, res) => {
       });
     }
 
-    res.json({
+    return res.json({
       success: true,
       data: { request: publicQuote(request) },
     });
   } catch (error) {
     logger.error('Get quote request error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: 'Failed to retrieve quote request',
     });

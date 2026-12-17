@@ -137,6 +137,30 @@ describe('POST /listings — city mapping on create', () => {
     expect(res.body.listing.locationCoordinates).toBeUndefined();
   });
 
+  it.each([
+    [{ title: 'x'.repeat(101) }, 'Title too long'],
+    [{ description: 'x'.repeat(1001) }, 'Description too long'],
+    [{ category: 'not-a-category' }, 'Invalid category'],
+    [{ condition: 'not-a-condition' }, 'Invalid condition'],
+  ])('rejects invalid listings before geocoding or writing: %j', async (invalid, error) => {
+    const app = createTestApp();
+    const response = await request(app)
+      .post('/api/v1/marketplace/listings')
+      .send({
+        title: 'Used drill',
+        description: 'Cordless drill for collection',
+        price: 25,
+        category: 'tools',
+        condition: 'good',
+        location: 'Cardiff',
+        ...invalid,
+      });
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe(error);
+    expect(require('../../utils/geocoding').geocodeLocation).not.toHaveBeenCalled();
+    expect(mockDbUnified.insertOne).not.toHaveBeenCalled();
+  });
+
   it('leaves citySlug unset for a listing with no location', async () => {
     const app = createTestApp();
     const res = await request(app).post('/api/v1/marketplace/listings').send({

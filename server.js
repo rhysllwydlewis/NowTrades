@@ -741,7 +741,7 @@ app.get('/events/:slug', apiLimiter, (req, res, next) => {
   if (!/^[a-zA-Z0-9_-]+$/.test(slug)) {
     return next();
   }
-  res.sendFile(path.join(__dirname, 'public', 'event-detail.html'));
+  return res.sendFile(path.join(__dirname, 'public', 'event-detail.html'));
 });
 
 // Block test/dev pages in production
@@ -1051,68 +1051,68 @@ const getAuthMeHandler = async (req, res) => {
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Vary', 'Cookie');
   try {
-    const p = getUserFromCookie(req);
-    if (!p) {
+    const sessionUser = getUserFromCookie(req);
+    if (!sessionUser) {
       return res.status(200).json({ user: null });
     }
     // Use a targeted findOne rather than loading all users into memory.
     // This endpoint is called on every page load (and multiple times per
     // dashboard), so avoiding the full collection scan meaningfully reduces
     // login and page-load latency.
-    const u = await dbUnified.findOne('users', { id: p.id });
-    if (!u) {
+    const account = await dbUnified.findOne('users', { id: sessionUser.id });
+    if (!account) {
       return res.status(200).json({ user: null });
     }
     // A suspended or banned account is signed out: pages that ask who is logged in see nobody.
-    const restriction = getAccountRestriction(u);
+    const restriction = getAccountRestriction(account);
     if (restriction) {
       return res.status(200).json({ user: null, restricted: restriction.type });
     }
-    const isOwner = isOwnerAccount(u);
+    const isOwner = isOwnerAccount(account);
 
     // For supplier users, include approval status so the frontend can show pending-approval UX
     let supplierApproved = null;
-    if (u.role === 'supplier') {
+    if (account.role === 'supplier') {
       try {
-        const supplierProfile = await dbUnified.findOne('suppliers', { ownerUserId: u.id });
+        const supplierProfile = await dbUnified.findOne('suppliers', { ownerUserId: account.id });
         supplierApproved = supplierProfile ? supplierProfile.approved === true : null;
       } catch (profileErr) {
         logger.warn('Could not fetch supplier profile for /api/auth/me', {
-          userId: u.id,
+          userId: account.id,
           error: profileErr.message,
         });
       }
     }
 
     const userData = {
-      id: u.id,
-      name: u.name,
-      firstName: u.firstName || u.name,
-      lastName: u.lastName || '',
-      email: u.email,
-      role: isOwner ? 'admin' : u.role,
+      id: account.id,
+      name: account.name,
+      firstName: account.firstName || account.name,
+      lastName: account.lastName || '',
+      email: account.email,
+      role: isOwner ? 'admin' : account.role,
       isOwner,
       // verified / emailVerified: both fields used by dashboard verification banner
-      verified: u.verified === true,
-      emailVerified: u.verified === true || u.emailVerified === true,
+      verified: account.verified === true,
+      emailVerified: account.verified === true || account.emailVerified === true,
       supplierApproved,
-      avatarUrl: u.avatarUrl || null,
+      avatarUrl: account.avatarUrl || null,
       // Profile fields used by settings and supplier profile pages
-      location: u.location || '',
-      postcode: u.postcode || '',
-      company: u.company || '',
-      jobTitle: u.jobTitle || '',
-      website: u.website || '',
-      socials: u.socials || {},
+      location: account.location || '',
+      postcode: account.postcode || '',
+      company: account.company || '',
+      jobTitle: account.jobTitle || '',
+      website: account.website || '',
+      socials: account.socials || {},
       // Subscription / feature fields used by dashboard tier display
-      isPro: u.isPro || false,
-      proExpiresAt: u.proExpiresAt || null,
-      subscriptionTier: u.subscriptionTier || 'free',
-      badges: u.badges || [],
+      isPro: account.isPro || false,
+      proExpiresAt: account.proExpiresAt || null,
+      subscriptionTier: account.subscriptionTier || 'free',
+      badges: account.badges || [],
       // Notification preferences
-      notify: u.notify !== false,
-      notify_account: u.notify_account !== false,
-      notify_marketing: u.notify_marketing === true,
+      notify: account.notify !== false,
+      notify_account: account.notify_account !== false,
+      notify_marketing: account.notify_marketing === true,
     };
     return res.json({ user: userData, ...userData });
   } catch (err) {
@@ -1371,7 +1371,7 @@ if (apiDocsEnabled) {
       path: req.path,
       ip: req.ip,
       userAgent: req.headers['user-agent'] || '',
-      referer: req.headers['referer'] || '',
+      referer: req.headers.referer || '',
     });
     return res.status(404).json({ error: 'Not found', status: 404 });
   });
@@ -1388,7 +1388,7 @@ app.use(errorHandler);
 app.use((req, res) => {
   const { method, url, headers } = req;
   const isApiRequest = url.startsWith('/api');
-  const acceptsJson = headers.accept && headers.accept.includes('application/json');
+  const acceptsJson = headers.accept?.includes('application/json');
 
   // Log 404 for debugging (but not for common static assets)
   if (!/\.(ico|png|jpg|jpeg|gif|svg|css|js|woff|woff2|ttf)$/i.test(url)) {
@@ -1405,7 +1405,7 @@ app.use((req, res) => {
   }
 
   // Return HTML for regular page requests
-  res.status(404).send(`
+  return res.status(404).send(`
     <!DOCTYPE html>
     <html lang="en">
     <head>
@@ -1485,7 +1485,7 @@ if (!VALID_WEBSOCKET_MODES.includes(WEBSOCKET_MODE)) {
   WEBSOCKET_MODE = 'v2'; // Update the constant, not just process.env
 }
 
-logger.info(`🔌 WebSocket Configuration:`);
+logger.info('🔌 WebSocket Configuration:');
 logger.info(`   Mode: ${WEBSOCKET_MODE}`);
 logger.info(`   Path: ${WEBSOCKET_PATH}`);
 
@@ -1494,8 +1494,8 @@ logger.info(`   Path: ${WEBSOCKET_PATH}`);
 // to prevent "server.handleUpgrade() was called more than once" errors
 const WebSocketServer = require('./websocket-server');
 const WebSocketServerV2 = require('./websocket-server-v2');
-let wsServer;
-let wsServerV2;
+let wsServer = null;
+let wsServerV2 = null;
 
 // Initialize v1 WebSocket Server (legacy notifications)
 if (WEBSOCKET_MODE === 'v1') {
@@ -1599,9 +1599,9 @@ function startReviewRequestMaintenanceScheduler() {
 
 // All shutdown requests share one drain. A signal cannot downgrade a fatal
 // rollback to success or interrupt dependency cleanup already in progress.
-let shutdownPromise;
+let shutdownPromise = null;
 let databaseStartupPending = false;
-let startupWatchdog;
+let startupWatchdog = null;
 let badgeEvaluationTimer;
 const runningBadgeEvaluations = new Set();
 
@@ -1824,7 +1824,7 @@ function startServer() {
     server.listen(PORT, '0.0.0.0', () => {
       logger.info('');
       logger.info('='.repeat(60));
-      logger.info(`✅ Server is ready!`);
+      logger.info('✅ HTTP listener started');
       logger.info('='.repeat(60));
       logger.info(`   Server: http://0.0.0.0:${PORT}`);
       logger.info(`   Local:  http://localhost:${PORT}`);

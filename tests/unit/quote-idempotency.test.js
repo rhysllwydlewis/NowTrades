@@ -59,3 +59,29 @@ test('returns the same quote on retry, rejects a changed payload, and scopes the
   expect(other.body.data.quoteRequestId).not.toBe(original.body.data.quoteRequestId);
   expect(records.size).toBe(2);
 });
+
+test.each([
+  [{ email: 'not an email' }, 'Valid email is required'],
+  [{ phone: 'call anytime' }, 'Invalid phone number format'],
+  [{ eventDate: 'next blue moon' }, 'Invalid event date'],
+  [{ suppliers: [] }, 'Choose between one and ten tradespeople'],
+])('refuses invalid quotes without writing or notifying: %j', async (invalid, error) => {
+  db.insertIfAbsent.mockClear();
+  notifySupplierOfEnquiry.mockClear();
+  const result = await request(app)
+    .post('/')
+    .send({
+      name: 'Fixture User',
+      email: 'fixture@example.invalid',
+      location: 'Cardiff',
+      eventType: 'Repairs',
+      notes: 'Repair tap',
+      suppliers: [{ id: 'synthetic-plumber' }],
+      idempotencyKey: randomUUID(),
+      ...invalid,
+    });
+  expect(result.status).toBe(400);
+  expect(result.body).toEqual({ success: false, error });
+  expect(db.insertIfAbsent).not.toHaveBeenCalled();
+  expect(notifySupplierOfEnquiry).not.toHaveBeenCalled();
+});

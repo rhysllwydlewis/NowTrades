@@ -4,7 +4,14 @@ import path from 'node:path';
 test('saved items link to a specific listing and can be removed under strict script policy', async ({
   page,
 }) => {
-  const listing = { id: 'trade_1', title: 'Drill', price: 25, status: 'active', approved: true, images: [] };
+  const listing = {
+    id: 'trade_1',
+    title: 'Drill',
+    price: 25,
+    status: 'active',
+    approved: true,
+    images: [],
+  };
   let saved = true;
   let error = true;
   const writes = [];
@@ -128,4 +135,63 @@ test('saved listing opens its seller; fallback composer retries failed sends wit
   expect(keys[0]).toMatch(/^[a-z0-9-]{36}$/);
   expect(keys[1]).toBe(keys[0]);
   expect(sends).toEqual(['Is this available?', 'Is this available?']);
+});
+
+test('listing share reports clipboard success and fallback failure without a browser alert', async ({
+  page,
+  baseURL,
+}) => {
+  await page
+    .context()
+    .addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+  const listing = {
+    id: 'share-test',
+    title: 'Test workbench',
+    description: 'A synthetic listing',
+    status: 'active',
+    price: 25,
+    images: [],
+  };
+  await page.route('**/api/**', route => {
+    const pathname = new URL(route.request().url()).pathname;
+    return route.fulfill({
+      json: pathname.endsWith('/marketplace/listings/' + listing.id)
+        ? { listing }
+        : pathname.endsWith('/marketplace/listings')
+          ? { listings: [listing] }
+          : {},
+    });
+  });
+  await page.addInitScript(() => {
+    let held = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async text => {
+          if (held) throw new Error('Clipboard access unavailable');
+          held = text;
+          document.documentElement.dataset.testCopiedText = text;
+        },
+      },
+    });
+    document.execCommand = () => false;
+  });
+  const alerts = [];
+  page.on('dialog', async dialog => {
+    alerts.push(dialog.message());
+    await dialog.dismiss();
+  });
+  await page.goto('/marketplace?listing=' + listing.id);
+  const copy = page.getByRole('button', { name: 'Copy Link' });
+  const status = page.locator('[data-listing-share-status]');
+  await copy.click();
+  await expect(status).toHaveText('Link copied to clipboard!');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-test-copied-text',
+    baseURL + '/marketplace?listing=' + listing.id
+  );
+  await copy.click();
+  await expect(status).toHaveText('Failed to copy link');
+  await expect(copy).toBeFocused();
+  expect(alerts).toEqual([]);
 });

@@ -171,7 +171,7 @@ class TimelineBuilder {
         if (actionType === 'edit') {
           this.editEvent(eventId);
         } else if (actionType === 'delete') {
-          this.deleteEvent(eventId);
+          this.deleteEvent(eventId, action);
         }
       }
     });
@@ -374,16 +374,44 @@ class TimelineBuilder {
     }
   }
 
-  deleteEvent(eventId) {
-    if (confirm('Are you sure you want to delete this activity?')) {
-      this.timelineData = this.timelineData.filter(e => String(e.id) !== String(eventId));
-      this.render();
-      this.attachEventListeners();
-
-      if (this.options.onEventDelete) {
-        this.options.onEventDelete(eventId);
-      }
+  deleteEvent(eventId, opener) {
+    if (document.getElementById('timeline-delete-confirm')) {
+      return;
     }
+    const dialog = document.createElement('dialog');
+    dialog.id = 'timeline-delete-confirm';
+    dialog.className = 'timeline-delete-confirm';
+    dialog.setAttribute('aria-labelledby', 'timeline-delete-title');
+    dialog.setAttribute('aria-describedby', 'timeline-delete-help');
+    dialog.innerHTML = `
+      <form method="dialog">
+        <h2 id="timeline-delete-title">Delete activity?</h2>
+        <p id="timeline-delete-help">This removes the activity from your project schedule.</p>
+        <div class="form-actions">
+          <button type="submit" class="cta secondary" value="cancel" autofocus>Cancel</button>
+          <button type="submit" class="cta" value="delete">Delete activity</button>
+        </div>
+      </form>
+    `;
+    dialog.addEventListener(
+      'close',
+      () => {
+        const confirmed = dialog.returnValue === 'delete';
+        dialog.remove();
+        if (!confirmed) {
+          opener?.focus();
+          return;
+        }
+        this.timelineData = this.timelineData.filter(e => String(e.id) !== String(eventId));
+        this.render();
+        this.attachEventListeners();
+        this.container.querySelector('#add-timeline-event')?.focus();
+        this.options.onEventDelete?.(eventId);
+      },
+      { once: true }
+    );
+    document.body.appendChild(dialog);
+    dialog.showModal();
   }
 
   formatTime(dateStr) {
@@ -437,6 +465,16 @@ class TimelineBuilder {
     const styles = document.createElement('style');
     styles.id = 'timeline-builder-styles';
     styles.textContent = `
+      .timeline-delete-confirm {
+        width: min(28rem, calc(100% - 2rem));
+        border: 1px solid #d2dce1;
+        border-radius: 16px;
+        padding: 1rem;
+        background: #fff;
+        color: #142c3d;
+      }
+      .timeline-delete-confirm::backdrop { background: rgba(15, 23, 42, 0.5); }
+      .timeline-delete-confirm .form-actions { flex-wrap: wrap; }
       .schedule-editor.modal-overlay.active {
         display: flex;
         position: fixed;

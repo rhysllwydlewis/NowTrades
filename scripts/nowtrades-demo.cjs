@@ -359,6 +359,7 @@ async function selfCheck() {
   }
   return sessions;
 }
+/** Verify a real disposable write and read-back before exposing the preview. */
 async function verifyDatabaseWrites() {
   const connection = await require('../db').getDb();
   const probe = connection.collection('preview_write_probe');
@@ -382,6 +383,7 @@ async function verifyDatabaseWrites() {
     await probe.deleteOne({ id: probeId });
   }
 }
+/** Add only missing preview trade categories and preserve existing fixture IDs. */
 async function syncTradeCategories(db) {
   const categoryRegistry =
     require('../public/assets/js/utils/category-link.js').CATEGORY_DEFINITIONS;
@@ -411,6 +413,7 @@ async function syncTradeCategories(db) {
     });
   }
 }
+/** Replace public seed credentials before the isolated demo accepts traffic. */
 async function secureDemoAccounts(db) {
   const ownerPassword = process.env.DEMO_OWNER_PASSWORD;
   if (!ownerPassword || ownerPassword.length < 20)
@@ -445,6 +448,7 @@ async function secureDemoAccounts(db) {
       throw Error(`Could not protect seeded ${role} account`);
   }
 }
+/** Mark only known synthetic seed records as preview-only inventory. */
 async function markDemoInventory(db) {
   // Existing seed fixtures remain explicitly fictional.
   const supplierUser = await db.findOne('users', { email: 'supplier@eventflow.local' });
@@ -464,6 +468,7 @@ async function markDemoInventory(db) {
     if (fixture?.isTest) await db.updateOne('packages', id, { demoOnly: true });
   }
 }
+/** Bring up the isolated preview and advertise readiness after all checks pass. */
 async function startDemo() {
   // The original server exports the real Express app; its production launcher
   // remains untouched and is never started in this isolated preview.
