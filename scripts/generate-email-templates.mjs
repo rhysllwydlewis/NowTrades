@@ -394,7 +394,7 @@ const TEMPLATES = {
         buttonBlock('{{baseUrl}}/auth', 'Log in now', { mb: 28 }),
         panel(
           'amber',
-          `<strong>Didn’t make this change?</strong> Contact our support team immediately at ${link('mailto:support@event-flow.co.uk', 'support@event-flow.co.uk')}. Your account security is our priority.`,
+          `<strong>Didn’t make this change?</strong> Contact our support team immediately at ${link('{{baseUrl}}/contact', 'contact support')}. Your account security is our priority.`,
           { mb: 0 }
         ),
       ].join('\n              '),
@@ -489,7 +489,7 @@ const TEMPLATES = {
           'teal'
         ),
         supportLine(
-          `Need support? Visit our ${link('{{baseUrl}}/faq', 'help centre')} or email ${link('mailto:support@event-flow.co.uk', 'support@event-flow.co.uk')}`
+          `Need support? Visit our ${link('{{baseUrl}}/faq', 'help centre')} or email ${link('{{baseUrl}}/contact', 'contact support')}`
         ),
       ].join('\n              '),
     }),
@@ -521,7 +521,7 @@ const TEMPLATES = {
           ],
         ]),
         supportLine(
-          `Questions about the programme? Contact us at ${link('mailto:hello@event-flow.co.uk', 'hello@event-flow.co.uk')}`
+          `Questions about the programme? Contact us at ${link('{{baseUrl}}/contact', 'contact support')}`
         ),
       ].join('\n              '),
     }),

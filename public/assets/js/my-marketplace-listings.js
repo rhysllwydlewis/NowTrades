@@ -352,7 +352,7 @@
    * Create listing card HTML with tags
    */
   function createListingCard(listing) {
-    const defaultImage = '/assets/images/collage-venue.jpg';
+    const defaultImage = '/assets/images/marketplace-placeholder.svg';
     const image = listing.images && listing.images[0] ? listing.images[0] : defaultImage;
     const timeAgo = getTimeAgo(listing.createdAt);
 
@@ -399,7 +399,7 @@
 
   function createSavedListingCard(savedItem) {
     const listing = savedItem.listing || {};
-    const defaultImage = '/assets/images/collage-venue.jpg';
+    const defaultImage = '/assets/images/marketplace-placeholder.svg';
     const image = listing.images && listing.images[0] ? listing.images[0] : defaultImage;
     const savedAt = savedItem.savedAt
       ? new Date(savedItem.savedAt).toLocaleDateString('en-GB')

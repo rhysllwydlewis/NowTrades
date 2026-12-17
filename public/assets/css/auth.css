@@ -243,22 +243,22 @@ body.auth-page .auth-split-right {
 }
 
 .auth-panel-photo--1 {
-  background-image: url('https://images.pexels.com/photos/787961/pexels-photo-787961.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=1600&dpr=2&q=85');
+  background-image: url('/assets/nowtrades/homeowner.webp');
   animation-delay: 0s;
 }
 
 .auth-panel-photo--2 {
-  background-image: url('https://images.pexels.com/photos/1444442/pexels-photo-1444442.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=1600&dpr=2&q=85');
+  background-image: url('/assets/nowtrades/tradesperson.webp');
   animation-delay: 8s;
 }
 
 .auth-panel-photo--3 {
-  background-image: url('https://images.pexels.com/photos/1181406/pexels-photo-1181406.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=1600&dpr=2&q=85');
+  background-image: url('/assets/nowtrades/trade-onboarding.webp');
   animation-delay: 16s;
 }
 
 .auth-panel-photo--4 {
-  background-image: url('https://images.pexels.com/photos/931177/pexels-photo-931177.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=1600&dpr=2&q=85');
+  background-image: url('/assets/nowtrades/job-planning.webp');
   animation-delay: 24s;
 }
 
