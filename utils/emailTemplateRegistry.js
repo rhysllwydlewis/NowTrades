@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { buildEmailButton } = require('./emailComponents');
+const { COLORS, buildEmailButton } = require('./emailComponents');
 
 const APP_BASE_URL = process.env.APP_BASE_URL || process.env.BASE_URL || 'http://localhost:3000';
 const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'support@nowtrades.com';
@@ -283,7 +283,7 @@ function buildSampleData(name) {
         '<ul><li>Add two more portfolio images.</li><li>Confirm your service area.</li></ul>',
       loginUrl: `${APP_BASE_URL}/dashboard/supplier`,
       managePrefsUrl: `${APP_BASE_URL}/settings`,
-      unsubscribeSection: ` &middot; <a href="${APP_BASE_URL}/api/auth/unsubscribe?preview=1" style="color:#006D7F;text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`,
+      unsubscribeSection: ` &middot; <a href="${APP_BASE_URL}/api/auth/unsubscribe?preview=1" style="color:${COLORS.link};text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`,
     },
     'newsletter-confirm': {
       confirmLink: `${APP_BASE_URL}/api/newsletter/confirm?token=preview-token`,
@@ -292,8 +292,8 @@ function buildSampleData(name) {
       unsubscribeLink: `${APP_BASE_URL}/newsletter/unsubscribe?email=preview%40example.com`,
     },
     'partner-welcome': {
-      refCode: 'EVENTFLOW25',
-      refLink: `${APP_BASE_URL}/partner?ref=EVENTFLOW25`,
+      refCode: 'NOWTRADES25',
+      refLink: `${APP_BASE_URL}/partner?ref=NOWTRADES25`,
       dashboardLink: `${APP_BASE_URL}/partner/dashboard`,
     },
     'supplier-verification-status': {

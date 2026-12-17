@@ -38,6 +38,7 @@ const photoUpload = require('../photo-upload');
 const { deleteUnusedStoredCopies } = require('../utils/photoStoredCopies');
 const { supplierPhotoRecords } = require('../utils/removedRecordPhotos');
 const postmark = require('../utils/postmark');
+const { COLORS } = require('../utils/emailComponents');
 const { FROM_SUPPORT: POSTMARK_FROM_SUPPORT_ADDR } = postmark;
 const { VERIFICATION_STATES } = require('../utils/supplierVerificationStateMachine');
 const { sanitiseText } = require('../utils/sanitise');
@@ -4081,7 +4082,7 @@ router.post(
         loginUrl: `${baseUrl}/dashboard/supplier`,
         managePrefsUrl: `${baseUrl}/settings`,
         unsubscribeSection: unsubscribeUrl
-          ? `&nbsp;&middot;&nbsp;<a href="${unsubscribeUrl}" style="color:#006D7F;text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`
+          ? `&nbsp;&middot;&nbsp;<a href="${unsubscribeUrl}" style="color:${COLORS.link};text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`
           : '',
       };
 
@@ -4184,7 +4185,7 @@ router.post(
         loginUrl: `${baseUrl}/dashboard/supplier`,
         managePrefsUrl: `${baseUrl}/settings`,
         unsubscribeSection: unsubscribeUrl
-          ? `&nbsp;&middot;&nbsp;<a href="${unsubscribeUrl}" style="color:#006D7F;text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`
+          ? `&nbsp;&middot;&nbsp;<a href="${unsubscribeUrl}" style="color:${COLORS.link};text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`
           : '',
       };
 
