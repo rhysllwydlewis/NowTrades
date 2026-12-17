@@ -875,7 +875,7 @@ const AdminShared = (function () {
 
   // Confirm dialog — uses showConfirmModal (no native dialog)
   function confirm(message) {
-    return showConfirmModal({ title: 'Confirm', message: message, confirmText: 'OK' });
+    return showConfirmModal({ title: 'Confirm', message, confirmText: 'OK' });
   }
 
   // Load badge counts for sidebar
@@ -885,7 +885,7 @@ const AdminShared = (function () {
 
       const elements = {
         newUsersCount: counts.newUsers || 0,
-        pendingPhotosCount: (counts.pending && counts.pending.photos) || 0,
+        pendingPhotosCount: counts.pending?.photos || 0,
         openTicketsCount: counts.openTickets || 0,
       };
 
@@ -1004,7 +1004,7 @@ const AdminShared = (function () {
 
   // Debounce function for search
   function debounce(func, wait = 300) {
-    let timeout;
+    let timeout = null;
     return function executedFunction(...args) {
       const later = () => {
         clearTimeout(timeout);
@@ -1538,7 +1538,7 @@ const AdminShared = (function () {
   function disableButton(button, loadingText = 'Loading...') {
     if (!button) {
       debugWarn('disableButton: button not found');
-      return () => {};
+      return () => undefined;
     }
 
     // Keep the button's markup, not just its text, so child elements a page writes into by id
@@ -1578,12 +1578,12 @@ const AdminShared = (function () {
 
     if (!button) {
       debugWarn('safeAction: button not found');
-      return;
+      return undefined;
     }
 
     // Prevent double-clicks
     if (button.disabled) {
-      return;
+      return undefined;
     }
 
     const restore = disableButton(button, loadingText);
@@ -1636,6 +1636,112 @@ const AdminShared = (function () {
     }
   }
 
+  function buildAdminFetchOptions(method, url, options) {
+    const isWriteOperation = ['POST', 'PUT', 'DELETE', 'PATCH'].includes(method.toUpperCase());
+    const opts = {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      },
+      credentials: 'include',
+    };
+
+    // Add CSRF token for write operations
+    if (isWriteOperation) {
+      if (window.__CSRF_TOKEN__) {
+        opts.headers['X-CSRF-Token'] = window.__CSRF_TOKEN__;
+      } else {
+        debugWarn(
+          `CSRF token missing for ${method} ${url} - request may be rejected by server`
+        );
+      }
+    }
+
+    if (options.body) {
+      opts.body =
+        typeof options.body === 'string' ? options.body : JSON.stringify(options.body);
+    }
+
+    return opts;
+  }
+
+  function checkAdminFetchAuth(response) {
+    // Handle auth failures
+    if (response.status === 401) {
+      debugWarn('401 Unauthorized - redirecting to login');
+      const currentPath = window.location.pathname;
+      const redirectUrl = `/auth?redirect=${encodeURIComponent(currentPath)}`;
+      window.location.href = redirectUrl;
+      throw new Error('Authentication required');
+    }
+
+    if (response.status === 403) {
+      debugWarn('403 Forbidden - insufficient permissions');
+      showToast('You do not have permission to perform this action', 'error');
+      throw new Error('Forbidden: Insufficient permissions');
+    }
+  }
+
+  async function readAdminFetchData(response) {
+    const contentType = response.headers.get('content-type');
+    if (typeof contentType === 'string' && contentType.includes('application/json')) {
+      return await response.json();
+    }
+
+    const text = await response.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { message: text };
+    }
+  }
+
+  async function handleAdminFetchResponse(response, url) {
+    checkAdminFetchAuth(response);
+    const data = await readAdminFetchData(response);
+
+    // Handle non-OK responses
+    if (!response.ok) {
+      // Special case: 424 Failed Dependency is used by some endpoints
+      // (e.g., Pexels test) to indicate a valid response about unavailable dependencies
+      // Return the data instead of throwing an error
+      if (response.status === 424 && data && typeof data === 'object') {
+        debugLog(`Failed dependency (424): ${url}`, data);
+        return data;
+      }
+
+      const errorMessage =
+        data.error || data.message || `Request failed with status ${response.status}`;
+
+      // Log error based on status
+      if (response.status >= 500) {
+        debugError(`Server error (${response.status}):`, errorMessage);
+      } else if (response.status === 404) {
+        debugLog(`Resource not found (404): ${url}`);
+      } else {
+        debugWarn(`Request failed (${response.status}):`, errorMessage);
+      }
+
+      // Create detailed error with response data
+      const error = new Error(errorMessage);
+      error.status = response.status;
+      error.data = data;
+      throw error;
+    }
+
+    return data;
+  }
+
+  function shouldRetryAdminFetch(error) {
+    if (error.message.includes('Authentication required') || error.message.includes('Forbidden')) {
+      return false;
+    }
+    // Retry server/network errors and the two transient client statuses only.
+    const isClientError = error.status >= 400 && error.status < 500;
+    return !isClientError || error.status === 408 || error.status === 429;
+  }
+
   /**
    * Enhanced adminFetch with timeout and retry logic
    * @param {string} url - API endpoint URL
@@ -1644,7 +1750,6 @@ const AdminShared = (function () {
    */
   async function adminFetchWithTimeout(url, options = {}) {
     const method = options.method || 'GET';
-    const isWriteOperation = ['POST', 'PUT', 'DELETE', 'PATCH'].includes(method.toUpperCase());
     const timeoutMs = options.timeout || 10000; // Default 10 second timeout
     const maxRetries = options.retries || 0; // Default no retries
 
@@ -1653,7 +1758,7 @@ const AdminShared = (function () {
     const RETRY_BACKOFF_FACTOR = 2; // Exponential backoff factor
     const RETRY_MAX_DELAY_MS = 5000; // Max 5 second delay between retries
 
-    let lastError;
+    const retryState = {};
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       if (attempt > 0) {
@@ -1669,117 +1774,17 @@ const AdminShared = (function () {
       try {
         debugLog(`${method} ${url}`, options.body ? { body: options.body } : '');
 
-        const opts = {
-          method,
-          headers: {
-            'Content-Type': 'application/json',
-            ...options.headers,
-          },
-          credentials: 'include',
-        };
-
-        // Add CSRF token for write operations
-        if (isWriteOperation) {
-          if (window.__CSRF_TOKEN__) {
-            opts.headers['X-CSRF-Token'] = window.__CSRF_TOKEN__;
-          } else {
-            debugWarn(
-              `CSRF token missing for ${method} ${url} - request may be rejected by server`
-            );
-          }
-        }
-
-        if (options.body) {
-          opts.body =
-            typeof options.body === 'string' ? options.body : JSON.stringify(options.body);
-        }
-
+        const opts = buildAdminFetchOptions(method, url, options);
         const response = await fetchWithTimeout(url, opts, timeoutMs);
-        const contentType = response.headers.get('content-type');
-        // Add null/undefined check before calling indexOf/includes
-        const isJson =
-          contentType &&
-          typeof contentType === 'string' &&
-          contentType.includes('application/json');
-
-        // Handle auth failures
-        if (response.status === 401) {
-          debugWarn('401 Unauthorized - redirecting to login');
-          const currentPath = window.location.pathname;
-          const redirectUrl = `/auth?redirect=${encodeURIComponent(currentPath)}`;
-          window.location.href = redirectUrl;
-          throw new Error('Authentication required');
+        const data = await handleAdminFetchResponse(response, url);
+        if (response.ok) {
+          debugLog(`${method} ${url} - Success`, data);
         }
-
-        if (response.status === 403) {
-          debugWarn('403 Forbidden - insufficient permissions');
-          showToast('You do not have permission to perform this action', 'error');
-          throw new Error('Forbidden: Insufficient permissions');
-        }
-
-        // Parse response
-        let data;
-        if (isJson) {
-          data = await response.json();
-        } else {
-          const text = await response.text();
-          try {
-            data = JSON.parse(text);
-          } catch {
-            data = { message: text };
-          }
-        }
-
-        // Handle non-OK responses
-        if (!response.ok) {
-          // Special case: 424 Failed Dependency is used by some endpoints
-          // (e.g., Pexels test) to indicate a valid response about unavailable dependencies
-          // Return the data instead of throwing an error
-          if (response.status === 424 && data && typeof data === 'object') {
-            debugLog(`Failed dependency (424): ${url}`, data);
-            return data;
-          }
-
-          const errorMessage =
-            data.error || data.message || `Request failed with status ${response.status}`;
-
-          // Log error based on status
-          if (response.status >= 500) {
-            debugError(`Server error (${response.status}):`, errorMessage);
-          } else if (response.status === 404) {
-            debugLog(`Resource not found (404): ${url}`);
-          } else if (response.status === 504) {
-            debugError(`Gateway timeout (504):`, errorMessage);
-          } else {
-            debugWarn(`Request failed (${response.status}):`, errorMessage);
-          }
-
-          // Create detailed error with response data
-          const error = new Error(errorMessage);
-          error.status = response.status;
-          error.data = data;
-          throw error;
-        }
-
-        debugLog(`${method} ${url} - Success`, data);
         return data;
       } catch (error) {
-        lastError = error;
+        retryState.lastError = error;
 
-        // Don't retry on auth errors or client errors (4xx except 408 and 429)
-        if (
-          error.message.includes('Authentication required') ||
-          error.message.includes('Forbidden') ||
-          (error.status >= 400 &&
-            error.status < 500 &&
-            error.status !== 408 &&
-            error.status !== 429)
-        ) {
-          throw error;
-        }
-
-        // If this is the last attempt or we're not retrying, throw
-        if (attempt === maxRetries) {
+        if (!shouldRetryAdminFetch(error) || attempt === maxRetries) {
           throw error;
         }
 
@@ -1788,7 +1793,7 @@ const AdminShared = (function () {
       }
     }
 
-    throw lastError;
+    throw retryState.lastError;
   }
 
   // Initialize admin page
@@ -1811,20 +1816,20 @@ const AdminShared = (function () {
       return;
     }
     try {
-      const r = await fetch('/api/v1/meta', { credentials: 'include' });
-      if (!r.ok) {
+      const response = await fetch('/api/v1/meta', { credentials: 'include' });
+      if (!response.ok) {
         label.textContent = 'unknown';
         return;
       }
-      const data = await r.json();
-      label.textContent = data && data.version ? data.version : 'dev';
+      const data = await response.json();
+      label.textContent = data?.version || 'dev';
       // Reveal wrapper in case it carries the hidden attribute
       const wrap = document.getElementById('ef-version-wrap') || label.closest('.version');
       if (wrap) {
         wrap.removeAttribute('hidden');
         wrap.removeAttribute('aria-hidden');
       }
-    } catch (_err) {
+    } catch {
       label.textContent = 'offline';
     }
   }
