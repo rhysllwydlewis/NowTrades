@@ -34,6 +34,42 @@ const budgetAmount = value => {
   return Math.round(Math.min(amount, MAX_BUDGET_AMOUNT) * 100) / 100;
 };
 
+const projectName = value =>
+  typeof value === 'string' ? stripHtml(value.trim()).trim().slice(0, 200) : '';
+
+// Null/empty is an explicit clear; undefined is the invalid-result sentinel.
+function parseProjectDate(value) {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const date = value.trim();
+  if (!date) {
+    return null;
+  }
+  if (Number.isNaN(Date.parse(date))) {
+    return undefined;
+  }
+
+  // Date.parse normalises some impossible calendar dates (e.g. 31 February).
+  // Check the calendar part separately without changing stored date/time formats.
+  const isoDay = /^(\d{4}-\d{2}-\d{2})(?:T|$)/.exec(date)?.[1];
+  if (isoDay && new Date(`${isoDay}T00:00:00Z`).toISOString().slice(0, 10) !== isoDay) {
+    return undefined;
+  }
+  return date;
+}
+
+const objectRows = value =>
+  Array.isArray(value)
+    ? value.filter(item => item && typeof item === 'object' && !Array.isArray(item))
+    : [];
+
+const budgetTotal = (items, field) =>
+  items.reduce((pence, item) => pence + Math.round(budgetAmount(item[field]) * 100), 0) / 100;
+
 /**
  * GET /api/me/plans
  * Get all plans for the current user
@@ -115,11 +151,11 @@ router.post(
 
       // Backward compatibility: older clients submit eventType without name,
       // while newer clients submit a human-friendly plan name.
+      const resolvedType = projectName(eventType);
       const resolvedName =
-        (name && String(name).trim()) ||
-        (eventName && String(eventName).trim()) ||
-        (eventType && `${String(eventType).trim()} Plan`) ||
-        '';
+        projectName(name) ||
+        projectName(eventName) ||
+        (resolvedType && projectName(`${resolvedType} Plan`));
 
       if (!resolvedName) {
         return res.status(400).json({ error: 'Plan name or event type is required' });
@@ -147,20 +183,16 @@ router.post(
             .filter(Boolean)
         : [];
 
-      // Validate date if provided (discard unparseable values; past dates are allowed for re-scheduling)
-      let resolvedDate = eventDate || date || null;
-      if (resolvedDate) {
-        const dateObj = new Date(resolvedDate);
-        if (isNaN(dateObj.getTime())) {
-          resolvedDate = null; // Discard invalid dates
-        }
+      const resolvedDate = parseProjectDate(eventDate === undefined ? date : eventDate);
+      if (resolvedDate === undefined) {
+        return res.status(400).json({ error: 'Enter a valid project date' });
       }
 
       const now = new Date().toISOString();
       const newPlan = {
         id: uid('plan'),
         userId,
-        name: stripHtml(resolvedName).slice(0, 200),
+        name: resolvedName,
         eventName: eventName ? stripHtml(String(eventName).trim()).slice(0, 200) : null,
         eventType: eventType ? String(eventType).trim().slice(0, 100) : null,
         eventDate: resolvedDate,
@@ -225,7 +257,10 @@ router.patch(
 
       // Update fields if provided — mirror POST sanitization rules
       if (name !== undefined) {
-        planUpdates.name = stripHtml(String(name).trim()).slice(0, 200);
+        planUpdates.name = projectName(name);
+        if (!planUpdates.name) {
+          return res.status(400).json({ error: 'Plan name is required' });
+        }
       }
       if (eventType !== undefined) {
         planUpdates.eventType = eventType
@@ -233,8 +268,11 @@ router.patch(
           : null;
       }
       if (eventDate !== undefined) {
-        const dateObj = eventDate ? new Date(eventDate) : null;
-        planUpdates.eventDate = dateObj && !isNaN(dateObj.getTime()) ? eventDate : null;
+        const resolvedDate = parseProjectDate(eventDate);
+        if (resolvedDate === undefined) {
+          return res.status(400).json({ error: 'Enter a valid project date' });
+        }
+        planUpdates.eventDate = resolvedDate;
         // Plans made before `eventDate` existed (and every plan created here) also carry the date in
         // `date`, and readers take `eventDate || date`. Left behind, an old `date` brings a cleared
         // or changed date back, so the two always move together.
@@ -255,10 +293,16 @@ router.patch(
         planUpdates.notes = notes ? stripHtml(String(notes).trim()).slice(0, 2000) : null;
       }
       if (timeline !== undefined) {
-        planUpdates.timeline = Array.isArray(timeline) ? timeline : [];
+        if (!Array.isArray(timeline)) {
+          return res.status(400).json({ error: 'timeline must be an array' });
+        }
+        planUpdates.timeline = timeline;
       }
       if (checklist !== undefined) {
-        planUpdates.checklist = Array.isArray(checklist) ? checklist : [];
+        if (!Array.isArray(checklist)) {
+          return res.status(400).json({ error: 'checklist must be an array' });
+        }
+        planUpdates.checklist = checklist;
       }
 
       planUpdates.updatedAt = new Date().toISOString();
@@ -335,15 +379,15 @@ router.get('/:planId/budget', authRequired, async (req, res) => {
       return res.status(404).json({ error: 'Plan not found' });
     }
 
-    const budgetItems = plan.budgetItems || [];
+    const budgetItems = objectRows(plan.budgetItems);
 
     res.json({
       success: true,
       budgetItems,
       count: budgetItems.length,
-      totalEstimated: budgetItems.reduce((sum, item) => sum + (item.estimated || 0), 0),
-      totalActual: budgetItems.reduce((sum, item) => sum + (item.actual || 0), 0),
-      totalPaid: budgetItems.reduce((sum, item) => sum + (item.paid || 0), 0),
+      totalEstimated: budgetTotal(budgetItems, 'estimated'),
+      totalActual: budgetTotal(budgetItems, 'actual'),
+      totalPaid: budgetTotal(budgetItems, 'paid'),
     });
   } catch (error) {
     logger.error('Error fetching budget:', error);
@@ -384,22 +428,22 @@ router.get('/:id/export', authRequired, async (req, res) => {
     doc.pipe(res);
 
     // Title
-    doc.fontSize(24).font('Helvetica-Bold').text('Event-Flow.co.uk Plan', { align: 'center' });
+    doc.fontSize(24).font('Helvetica-Bold').text('NowTrades Project', { align: 'center' });
     doc.moveDown(0.5);
 
     // Plan Details
     doc
       .fontSize(18)
       .font('Helvetica-Bold')
-      .text(plan.name || 'Untitled Event', 100, 120);
+      .text(plan.name || 'Untitled Project', 100, 120);
     doc.moveDown(0.5);
 
     doc.fontSize(12).font('Helvetica');
     if (plan.eventType) {
-      doc.text(`Event Type: ${plan.eventType}`, 100, doc.y);
+      doc.text(`Project Type: ${plan.eventType}`, 100, doc.y);
     }
     if (plan.eventDate) {
-      doc.text(`Event Date: ${new Date(plan.eventDate).toLocaleDateString()}`, 100, doc.y + 20);
+      doc.text(`Project Date: ${new Date(plan.eventDate).toLocaleDateString()}`, 100, doc.y + 20);
     }
     if (plan.location) {
       doc.text(`Location: ${plan.location}`, 100, doc.y + 20);
@@ -415,12 +459,13 @@ router.get('/:id/export', authRequired, async (req, res) => {
     doc.moveDown(2);
 
     // Budget Items Section
-    if (plan.budgetItems && plan.budgetItems.length > 0) {
+    const budgetItems = objectRows(plan.budgetItems);
+    if (budgetItems.length > 0) {
       doc.fontSize(14).font('Helvetica-Bold').text('Budget Breakdown', 100, doc.y);
       doc.moveDown(0.5);
 
       doc.fontSize(10).font('Helvetica');
-      plan.budgetItems.forEach((item, index) => {
+      budgetItems.forEach((item, index) => {
         if (doc.y > 700) {
           doc.addPage();
         }
@@ -430,7 +475,7 @@ router.get('/:id/export', authRequired, async (req, res) => {
           doc.y
         );
         doc.text(
-          `   Estimated: £${(item.estimated || 0).toFixed(2)} | Actual: £${(item.actual || 0).toFixed(2)} | Paid: £${(item.paid || 0).toFixed(2)}`,
+          `   Estimated: £${budgetAmount(item.estimated).toFixed(2)} | Actual: £${budgetAmount(item.actual).toFixed(2)} | Paid: £${budgetAmount(item.paid).toFixed(2)}`,
           100,
           doc.y + 15
         );
@@ -441,9 +486,9 @@ router.get('/:id/export', authRequired, async (req, res) => {
       });
 
       // Total Budget Summary
-      const totalEstimated = plan.budgetItems.reduce((sum, item) => sum + (item.estimated || 0), 0);
-      const totalActual = plan.budgetItems.reduce((sum, item) => sum + (item.actual || 0), 0);
-      const totalPaid = plan.budgetItems.reduce((sum, item) => sum + (item.paid || 0), 0);
+      const totalEstimated = budgetTotal(budgetItems, 'estimated');
+      const totalActual = budgetTotal(budgetItems, 'actual');
+      const totalPaid = budgetTotal(budgetItems, 'paid');
 
       doc.moveDown(1);
       doc.fontSize(12).font('Helvetica-Bold');
@@ -453,13 +498,14 @@ router.get('/:id/export', authRequired, async (req, res) => {
     }
 
     // Checklist Section
-    if (plan.checklist && plan.checklist.length > 0) {
+    const checklist = objectRows(plan.checklist);
+    if (checklist.length > 0) {
       doc.addPage();
-      doc.fontSize(14).font('Helvetica-Bold').text('Event Checklist', 100, 100);
+      doc.fontSize(14).font('Helvetica-Bold').text('Project Checklist', 100, 100);
       doc.moveDown(0.5);
 
       doc.fontSize(10).font('Helvetica');
-      plan.checklist.forEach((item, index) => {
+      checklist.forEach((item, index) => {
         if (doc.y > 700) {
           doc.addPage();
         }
@@ -473,23 +519,25 @@ router.get('/:id/export', authRequired, async (req, res) => {
     }
 
     // Timeline Section
-    if (plan.timeline && plan.timeline.length > 0) {
+    const schedule = objectRows(plan.timeline);
+    if (schedule.length > 0) {
       doc.addPage();
-      doc.fontSize(14).font('Helvetica-Bold').text('Event Timeline', 100, 100);
+      doc.fontSize(14).font('Helvetica-Bold').text('Project Schedule', 100, 100);
       doc.moveDown(0.5);
 
       doc.fontSize(10).font('Helvetica');
-      plan.timeline.forEach((item, index) => {
+      schedule.forEach((item, index) => {
         if (doc.y > 700) {
           doc.addPage();
         }
         doc.text(
-          `${item.time || ''} - ${item.activity || item.name || `Activity ${index + 1}`}`,
+          `${item.time || ''} - ${item.title || item.activity || item.name || `Activity ${index + 1}`}`,
           100,
           doc.y
         );
-        if (item.notes) {
-          doc.text(`   ${item.notes}`, 100, doc.y + 15);
+        const details = item.description || item.notes;
+        if (details) {
+          doc.text(`   ${details}`, 100, doc.y + 15);
         }
         doc.moveDown(0.5);
       });
@@ -499,14 +547,9 @@ router.get('/:id/export', authRequired, async (req, res) => {
     doc
       .fontSize(8)
       .font('Helvetica')
-      .text(
-        `Generated by Event-Flow.co.uk on ${new Date().toLocaleString()}`,
-        100,
-        doc.page.height - 50,
-        {
-          align: 'center',
-        }
-      );
+      .text(`Generated by NowTrades on ${new Date().toLocaleString()}`, 100, doc.page.height - 50, {
+        align: 'center',
+      });
 
     // Finalize PDF
     doc.end();

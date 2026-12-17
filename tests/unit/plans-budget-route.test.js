@@ -42,6 +42,25 @@ describe('POST /api/me/plans/:id/budget', () => {
     delete plan.budgetUpdatedAt;
   });
 
+  test('reads older stored budget rows as currency totals without changing stored values', async () => {
+    plan.budgetItems = [
+      null,
+      'old placeholder',
+      { item: 'Timber', estimated: '0.10', paid: '3.12' },
+      { item: 'Fixings', estimated: 0.2, actual: '2.05', paid: 'unknown' },
+    ];
+    const res = await request(app).get('/api/me/plans/p1/budget');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      count: 2,
+      totalEstimated: 0.3,
+      totalActual: 2.05,
+      totalPaid: 3.12,
+    });
+    expect(res.body.budgetItems[0].estimated).toBe('0.10');
+    expect(plan.budgetItems).toHaveLength(4);
+  });
+
   test('amounts are clamped to sensible pounds and pence', async () => {
     const res = await save({
       budgetItems: [

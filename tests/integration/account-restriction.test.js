@@ -23,6 +23,7 @@ function buildApp(users) {
   jest.resetModules();
 
   jest.doMock('../../middleware/rateLimits', () => ({
+    apiLimiter: noOp,
     authLimiter: noOp,
     resendEmailLimiter: noOp,
     strictAuthLimiter: noOp,
@@ -72,6 +73,7 @@ function buildApp(users) {
   app.use(express.json());
   app.use(cookieParser());
   app.use('/api/auth', authRoutes);
+  app.use(require('../../routes/dashboard'));
   app.get('/api/private', authRequired, (req, res) => res.json({ ok: true, id: req.user.id }));
   app.get('/private-page', authRequired, (req, res) => res.send('page'));
   return app;
@@ -222,6 +224,30 @@ describe('suspended and banned accounts', () => {
       expect(users[4].suspended).toBe(true);
     });
 
+    it.each(['/dashboard/customer', '/dashboard/customer/plans/pln_fixture'])(
+      'only serves %s to an active customer',
+      async url => {
+        const tradesperson = { id: 'trade', email: 'fixture-trade@example.test', role: 'supplier' };
+        const app = buildApp([...users, tradesperson]);
+        const get = () => request(app).get(url).set('Accept', 'text/html');
+        await get()
+          .expect(302)
+          .expect('Location', /reason=unauthenticated/);
+        await get()
+          .set('Cookie', sessionCookie(tradesperson))
+          .expect(302)
+          .expect('Location', '/auth?reason=forbidden&required=customer');
+        await get()
+          .set('Cookie', sessionCookie(users[1]))
+          .expect(302)
+          .expect('Location', '/auth?reason=suspended');
+        await get()
+          .set('Cookie', sessionCookie(users[0]))
+          .expect(200)
+          .expect('Content-Type', /html/);
+      }
+    );
+
     it('is signed out as far as GET /me is concerned', async () => {
       const app = buildApp(users);
       const suspended = await request(app)
@@ -229,9 +255,7 @@ describe('suspended and banned accounts', () => {
         .set('Cookie', sessionCookie(users[1]));
       expect(suspended.status).toBe(200);
       expect(suspended.body).toEqual({ user: null, restricted: 'suspended' });
-      const banned = await request(app)
-        .get('/api/auth/me')
-        .set('Cookie', sessionCookie(users[2]));
+      const banned = await request(app).get('/api/auth/me').set('Cookie', sessionCookie(users[2]));
       expect(banned.status).toBe(200);
       expect(banned.body).toEqual({ user: null, restricted: 'banned' });
       const ordinary = await request(app)

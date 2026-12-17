@@ -342,6 +342,7 @@ class QuoteRequestModal {
 
   async withIdempotencyKey(requestData) {
     const auth = await window.AuthStateManager?.init();
+    this.customerAccount = auth?.user?.role === 'customer';
     if (!auth?.user?.id || typeof window.crypto?.randomUUID !== 'function') {
       this.pendingSubmission = null;
       return requestData;
@@ -455,7 +456,9 @@ class QuoteRequestModal {
         <p>The tradespeople can respond to your enquiry. Response times vary by business.</p>
         <div class="quote-success-actions">
           <button class="ef-cta btn btn-secondary" id="quote-success-close">Close</button>
-          <a href="/suppliers" class="btn btn-primary">Back to Search</a>
+          ${this.customerAccount
+            ? '<a href="/dashboard/customer#customer-quotes" class="btn btn-primary">View your quote requests</a>'
+            : '<a href="/suppliers" class="btn btn-primary">Back to Search</a>'}
         </div>
       </div>
     `;
