@@ -27,6 +27,7 @@ process.env.NODE_ENV = 'test';
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(work => work()),
   read: jest.fn(),
   write: jest.fn().mockResolvedValue(undefined),
   find: jest.fn().mockResolvedValue([]),
@@ -392,6 +393,22 @@ describe('PUT /api/public-calendar/events/:id — ownership', () => {
       events: [SAMPLE_EVENT],
       suppliers: [PUBLISHER_SUPPLIER_DOC, OTHER_PUBLISHER_SUPPLIER_DOC],
     });
+  });
+
+  it('never writes back immutable DB fields or confirms a failed edit', async () => {
+    setupReadMock({
+      events: [{ ...SAMPLE_EVENT, _id: 'storage-id' }],
+      suppliers: [PUBLISHER_SUPPLIER_DOC],
+    });
+    dbUnified.updateOne.mockResolvedValueOnce(false);
+    const res = await withAuth(
+      request(app)
+        .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
+        .send({ title: 'New show', startDate: SAMPLE_EVENT.startDate }),
+      PUBLISHER_SUPPLIER_USER
+    );
+    expect(res.status).toBe(409);
+    expect(dbUnified.updateOne.mock.calls.at(-1)[2].$set).not.toHaveProperty('_id');
   });
 
   it('allows the owner to update their event', async () => {

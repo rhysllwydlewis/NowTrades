@@ -973,7 +973,7 @@ async function deleteOne(collectionName, id, options = {}) {
   }
 }
 
-async function deleteMany(collectionName, filter) {
+async function deleteMany(collectionName, filter, options = {}) {
   await initializeDatabase();
   try {
     if (dbType === 'mongodb') {
@@ -992,7 +992,25 @@ async function deleteMany(collectionName, filter) {
     }
   } catch (error) {
     logger.error(`Error in deleteMany for ${collectionName}:`, error.message);
+    if (options.throwOnError) {
+      throw error;
+    }
     return 0;
+  }
+}
+
+// PostgreSQL binds nested adapter calls to the same client via AsyncLocalStorage.
+// Only the offline JSON development store runs without rollback guarantees.
+async function withTransaction(work) {
+  await initializeDatabase();
+  if (dbType === 'local') {
+    return work();
+  }
+  const session = mongodb.client.startSession();
+  try {
+    return await session.withTransaction(work);
+  } finally {
+    await session.endSession();
   }
 }
 
@@ -1533,6 +1551,7 @@ module.exports = {
   insertOne,
   deleteOne,
   deleteMany,
+  withTransaction,
   uid,
   getDatabaseType,
   getDatabaseStatus,

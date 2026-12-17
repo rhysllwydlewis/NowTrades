@@ -426,6 +426,26 @@ describe('publisher access request', () => {
     ).toBe(true);
   });
 
+  it('rolls back a publisher approval if the supplier grant fails', async () => {
+    const created = await send(
+      'post',
+      '/api/public-calendar/publisher-request',
+      USERS.photographer,
+      { reason: 'Trade demonstration' }
+    );
+    expect(created.status).toBe(201);
+    fakeDb.__failOn('suppliers');
+    const response = await send(
+      'post',
+      `/api/public-calendar/publisher-requests/${created.body.request.id}/approve`,
+      USERS.admin,
+      {}
+    );
+    fakeDb.__failOn();
+    expect(response.status).toBe(500);
+    expect(fakeDb.__store().public_calendar_publisher_requests[0].status).toBe('pending');
+  });
+
   it('refuses a customer and an existing publisher', async () => {
     const customer = await send('post', '/api/public-calendar/publisher-request', USERS.customer, {
       reason: 'x',

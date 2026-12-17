@@ -386,6 +386,16 @@ describe('PUT /api/me/calendar-entries/:id', () => {
     expect(res.status).toBe(401);
   });
 
+  it('cannot acknowledge an unpersisted update', async () => {
+    dbUnified.updateOne.mockResolvedValueOnce(false);
+    const res = await withAuth(
+      request(app).put(`/api/me/calendar-entries/${EXISTING_ENTRY.id}`).send(updateBody),
+      USER_A
+    );
+    expect(res.status).toBe(500);
+    expect(res.body.ok).not.toBe(true);
+  });
+
   it('allows owner to update their entry', async () => {
     const res = await withAuth(
       request(app).put(`/api/me/calendar-entries/${EXISTING_ENTRY.id}`).send(updateBody),

@@ -287,6 +287,15 @@ function aggregateRows(rows, pipeline) {
 }
 
 const fake = {
+  withTransaction: jest.fn(async work => {
+    const snapshot = structuredClone(store);
+    try {
+      return await work();
+    } catch (error) {
+      store = snapshot;
+      throw error;
+    }
+  }),
   __reset,
   __failOn,
   __store: () => store,

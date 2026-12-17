@@ -753,11 +753,25 @@ router.put(
       if (data.title && data.title !== existing.title && !existing.slug) {
         updatedEvent.slug = `${makeSlug(data.title)}-${String(existing.id).replace(/^pce_/, '').slice(-8)}`;
       }
-      await dbUnified.updateOne(
+      // A fetched record includes the adapter's immutable _id. Only write
+      // edited fields; never replay the entire previously read document.
+      const changes = { ...data, updatedAt: updatedEvent.updatedAt, updatedByUserId: req.user.id };
+      if (updatedEvent.slug !== rawEvent.slug) {
+        changes.slug = updatedEvent.slug;
+      }
+      const filter = { id: existing.id, createdByUserId: existing.createdByUserId };
+      if (rawEvent.updatedAt) {
+        filter.updatedAt = rawEvent.updatedAt;
+      }
+      const saved = await dbUnified.updateOne(
         'public_calendar_events',
-        { id: existing.id },
-        { $set: updatedEvent }
+        filter,
+        { $set: changes },
+        { throwOnError: true }
       );
+      if (!saved) {
+        return res.status(409).json({ error: 'Calendar event changed. Refresh before editing.' });
+      }
       logger.info(
         `Public calendar event updated: ${updatedEvent.id} by user ${req.user.id}${req.user.role === 'admin' ? ' [admin]' : ''}`
       );
@@ -799,9 +813,23 @@ router.delete(
           };
           return;
         }
-        await dbUnified.deleteOne('public_calendar_events', { id: existing.id });
-        cascadeCount = await dbUnified.deleteMany('public_calendar_saves', {
-          eventId: existing.id,
+        await dbUnified.withTransaction(async () => {
+          const deleted = await dbUnified.deleteOne(
+            'public_calendar_events',
+            { id: existing.id, createdByUserId: existing.createdByUserId },
+            { throwOnError: true }
+          );
+          if (!deleted) {
+            earlyExit = { status: 404, body: { error: 'Event not found' } };
+            return;
+          }
+          cascadeCount = await dbUnified.deleteMany(
+            'public_calendar_saves',
+            {
+              eventId: existing.id,
+            },
+            { throwOnError: true }
+          );
         });
       });
       if (earlyExit) {
@@ -1042,22 +1070,30 @@ router.post(
           actionedAt: now,
           updatedAt: now,
         };
-        await dbUnified.updateOne(
-          'public_calendar_publisher_requests',
-          { id: req.params.id },
-          { $set: updateFields }
-        );
+        await dbUnified.withTransaction(async () => {
+          const saved = await dbUnified.updateOne(
+            'public_calendar_publisher_requests',
+            { id: req.params.id, status: existingRequest.status },
+            { $set: updateFields }
+          );
+          if (!saved) {
+            throw Error('Publishing request update failed');
+          }
+          if (action === 'approve') {
+            const granted = await dbUnified.updateOne(
+              'suppliers',
+              { id: existingRequest.supplierId },
+              { $set: { publicCalendarPublisherOverride: true, updatedAt: now } }
+            );
+            if (!granted) {
+              throw Error('Publisher grant failed');
+            }
+          }
+        });
         updatedRequest = { ...existingRequest, ...updateFields };
       }
       if (!updatedRequest) {
         return res.status(404).json({ error: 'Publishing request not found' });
-      }
-      if (action === 'approve') {
-        await dbUnified.updateOne(
-          'suppliers',
-          { id: updatedRequest.supplierId },
-          { $set: { publicCalendarPublisherOverride: true, updatedAt: new Date().toISOString() } }
-        );
       }
       res.json({ ok: true, request: updatedRequest });
     } catch (err) {
@@ -1202,11 +1238,14 @@ router.put(
           reviewedByAdminUserId: req.user.id,
           reviewedAt: new Date().toISOString(),
         };
-        await dbUnified.updateOne(
+        const saved = await dbUnified.updateOne(
           'public_calendar_event_reports',
           { id: req.params.id },
           { $set: reportUpdates }
         );
+        if (!saved) {
+          throw Error('Could not save report');
+        }
         updated = { ...existingReport, ...reportUpdates };
       }
       if (!updated) {
