@@ -390,48 +390,9 @@
    * `failed` means the replies could not be fetched: the tile then says so instead of reporting
    * "No guest list yet", which a failed request cannot tell us.
    */
-  function guestsTile(plan, rsvp, failed) {
-    // The summary describes this plan, so the guest list must open on it, not on the first plan.
-    const guestsHref = plan?.id ? `/guests?plan=${encodeURIComponent(plan.id)}` : '/guests';
-    /** An inline link to the guest list page with the given label markup. */
-    const link = text => `<a class="cdh-link" href="${guestsHref}">${text}</a>`;
-    if (failed) {
-      return tile(
-        'Guests',
-        `<p class="cdh-tile__value cdh-tile__value--empty">Not available</p>
-         <p class="cdh-tile__sub">We could not load guest replies just now.</p>
-         <p class="cdh-tile__sub"><button type="button" class="cdh-link" data-retry-steps>Try again</button> · ${link('Open guest list')}</p>`
-      );
-    }
-    if (rsvp?.totalGuests > 0) {
-      const replied = rsvp.responsesReceived || 0;
-      // People, not guest records: a reply can cover a whole party, and the guest list page
-      // counts the same way.
-      const people = rsvp.partySizeTotal || rsvp.attending || 0;
-      const attending = `${plural(people, 'person', 'people')} attending`;
-      return tile(
-        'Guests',
-        `<p class="cdh-tile__value">${replied}<span class="cdh-tile__unit"> of ${rsvp.totalGuests} replied</span></p>
-         ${bar((replied / rsvp.totalGuests) * 100, `${replied} of ${rsvp.totalGuests} guests have replied`)}
-         <p class="cdh-tile__sub">${attending} · ${link('Manage guests')}</p>`
-      );
-    }
-    const expected = parseInt(plan.guestCount || plan.guests || 0, 10) || 0;
-    if (expected > 0) {
-      return tile(
-        'Guests',
-        `<p class="cdh-tile__value">${expected.toLocaleString('en-GB')}<span class="cdh-tile__unit"> expected</span></p>
-         <p class="cdh-tile__sub">No guest list yet · ${link('Add guests')}</p>`
-      );
-    }
-    return tile(
-      'Guests',
-      `<p class="cdh-tile__value cdh-tile__value--empty">None added</p><p class="cdh-tile__sub">${link('Add your guest list')}</p>`
-    );
-  }
 
   /** Fills the summary grid with the four tiles, or an empty-state note when there is no plan. */
-  function renderSummary(plan, money, steps, rsvp, rsvpFailed) {
+  function renderSummary(plan, money, steps) {
     const grid = byId(ids.summary);
     if (!grid) {
       return;
@@ -725,15 +686,8 @@
     // A line counts when its category contains the name, so "Venue hire" covers Venue and
     // "Photography & video" covers Photography.
     const hasLineFor = name => categories.some(category => category?.includes(name));
-    // The same test the guest list uses for "is this a wedding".
-    const isWedding =
-      Boolean(plan?.weddingWebsite) ||
-      /wedding/i.test(`${plan?.eventType || ''} ${plan?.name || plan?.eventName || ''}`);
     return Object.entries(BUDGET_TO_SUPPLIER_CATEGORIES)
       .filter(([budgetCategory, supplierCategories]) => {
-        if (budgetCategory === 'attire' && !isWedding) {
-          return false;
-        }
         return !(
           hasLineFor(budgetCategory) ||
           supplierCategories.some(name => hasLineFor(name.toLowerCase()))
@@ -815,12 +769,11 @@
     const list = plans;
     const plan = pickFocusPlan(list);
 
-    const [stepsData, money, rsvpData] = await Promise.all([
+    const [stepsData, money] = await Promise.all([
       getJson(milestonesUrl(plan)),
       plan
         ? calculateSpent(plan)
         : Promise.resolve({ spent: 0, fromItems: 0, fromPackages: 0, unpriced: 0, unavailable: 0 }),
-      Promise.resolve(null),
     ]);
 
     if (thisRender !== latestRender) {
@@ -831,8 +784,7 @@
     const summary = { ...money, total };
 
     renderHero(plan, steps, Number(options?.limit) > 0 && list.length >= options.limit);
-    // No plan id means there was nothing to ask; a plan with no answer means the request failed.
-    renderSummary(plan, summary, steps, rsvpData?.summary, Boolean(plan?.id) && rsvpData === null);
+    renderSummary(plan, summary, steps);
     renderSteps(steps);
 
     if (!suggestionsRequested) {

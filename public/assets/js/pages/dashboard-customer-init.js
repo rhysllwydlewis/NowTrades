@@ -244,9 +244,6 @@ async function refreshDashboard() {
     window.CustomerDashboardHome
       ? window.CustomerDashboardHome.render(plans, { limit: planLimit })
       : Promise.resolve(),
-    window.initWeddingWebsiteDashboard
-      ? window.initWeddingWebsiteDashboard(plans || [])
-      : Promise.resolve(),
   ]);
 }
 
@@ -296,8 +293,6 @@ function showEditPlanModal(plan, onSaved, focusId) {
   const opener = document.activeElement;
 
   // A few old plans keep the guest list itself in `guests`; a number must never overwrite that.
-  const guestCountEditable = false; // NowTrades projects do not collect guest counts.
-  const expectedGuests = Number.parseInt(plan.guestCount || plan.guests, 10) || '';
 
   const dialog = document.createElement('dialog');
   dialog.id = 'cdh-plan-edit-dialog';
@@ -322,14 +317,6 @@ function showEditPlanModal(plan, onSaved, focusId) {
           <label class="cdh-label" for="cdh-pf-location">Location</label>
           <input class="cdh-input" type="text" id="cdh-pf-location" value="${escapeHtml(plan.location || '')}" maxlength="200" placeholder="e.g. London" autocomplete="off">
         </div>
-        ${
-          guestCountEditable
-            ? `<div class="cdh-field">
-          <label class="cdh-label" for="cdh-pf-guests">Expected guests</label>
-          <input class="cdh-input" type="number" id="cdh-pf-guests" value="${escapeHtml(String(expectedGuests))}" min="0" max="10000" step="1" inputmode="numeric" placeholder="e.g. 80">
-        </div>`
-            : ''
-        }
         <div class="cdh-field">
           <label class="cdh-label" for="cdh-pf-notes">Notes</label>
           <textarea class="cdh-input cdh-input--area" id="cdh-pf-notes" rows="3" maxlength="2000" placeholder="Anything else worth keeping with this plan">${escapeHtml(plan.notes || '')}</textarea>
@@ -725,7 +712,6 @@ async function initDashboard() {
     'loadCustomerPlans',
     'CustomerDashboardHome.render',
     'initCalendar',
-    'initWeddingWebsiteDashboard',
     'populateSavedSupplierStatus',
   ];
   const settledResults = await Promise.allSettled([
@@ -734,9 +720,6 @@ async function initDashboard() {
       ? window.CustomerDashboardHome.render(sharedPlans, { limit: planLimit })
       : Promise.resolve(),
     initCalendar(),
-    window.initWeddingWebsiteDashboard
-      ? window.initWeddingWebsiteDashboard(sharedPlans || [], user)
-      : Promise.resolve(),
     populateSavedSupplierStatus(),
   ]);
 

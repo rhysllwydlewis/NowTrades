@@ -1,0 +1,25 @@
+name: NowTrades integration checks
+on:
+  pull_request:
+    branches: ['nowtrades/demo-render']
+  push:
+    branches: ['nowtrades/production-artwork-integration']
+permissions:
+  contents: read
+jobs:
+  conversion-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+      - name: Check icon and page metadata
+        run: node scripts/check-nowtrades-artwork.cjs
+      - name: Check trade conversion contracts
+        run: node scripts/check-nowtrades-conversion.cjs
+      - name: Check changed JavaScript syntax
+        run: |
+          for file in public/assets/js/pages/nowtrades-project.js public/assets/js/pages/customer-dashboard-home.js public/assets/js/pages/dashboard-customer-init.js public/assets/js/pages/public-calendar-init.js public/assets/js/marketplace.js public/assets/js/my-marketplace-listings.js public/assets/js/utils/seo-helper.js routes/marketplace.js routes/customer-dashboard.js models/PublicCalendarEvent.js; do
+            node --check "$file"
+          done

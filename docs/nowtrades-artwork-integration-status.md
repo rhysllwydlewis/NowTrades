@@ -20,3 +20,9 @@ Target: isolated `nowtrades/production-artwork-integration` branch, based on the
 - Run Node regression script and full CI; resolve failures before merge. No production deploy performed.
 
 Commits: cbf5dfbb073d55f942f7274862c13441a73bd3d4 (icons); 6e7b3adad71404b4936f7fd8dec313d72805a0a4 (metadata and regression script).
+
+## 17 December follow-up
+- Marketplace UI, listing editor, category labels and create/update API now accept seven trade goods categories; legacy records remain compatible. Replaced wedding hero cards with local trade images and removed illustrative prices.
+- Public calendar now offers trade event types and preserves legacy event types, with existing publisher approval checks unchanged.
+- Replaced the event wizard at `/start` with a project form backed by the existing authenticated/CSRF-protected plans API. Draft restoration is session-scoped; saving requires explicit user action after sign-in. Removed the wedding card and RSVP call from customer dashboard and changed milestone and budget categories.
+- Shared SEO helper and robots branding updated. Existing legal texts, old direct wedding routes, other legacy template copy, full site asset inventory integration, dynamic content review and browser/CI acceptance are still open. This is not production-ready.
