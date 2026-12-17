@@ -61,6 +61,19 @@ test('@backend first-visit cookie dialog can be rejected by keyboard before skip
     );
     await page.setViewportSize({ width: 390, height: 844 });
     await loginAs(page, users.customer);
+    // Make the reveal outlast the old fixed focus delay. The keyboard journey should
+    // wait for the genuinely rendered dialog, not happen to pass on a fast frame.
+    await page.addInitScript(() => {
+      document.addEventListener(
+        'DOMContentLoaded',
+        () => {
+          const style = document.createElement('style');
+          style.textContent = '.cookie-consent-banner { transition-delay: 320ms !important; }';
+          document.head.append(style);
+        },
+        { once: true }
+      );
+    });
     await page.goto('/dashboard/customer');
     const banner = page.getByRole('dialog', { name: 'Cookie consent' });
     await expect(banner.getByRole('button', { name: 'Accept all cookies' })).toBeFocused();

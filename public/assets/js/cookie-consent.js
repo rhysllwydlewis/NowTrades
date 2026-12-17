@@ -343,25 +343,50 @@
       }
     };
 
+    const interaction = new AbortController();
+    const cancelOpeningFocus = () => interaction.abort();
+    const interactionOptions = { capture: true, signal: interaction.signal };
+    document.addEventListener('pointerdown', cancelOpeningFocus, interactionOptions);
+    document.addEventListener('keydown', cancelOpeningFocus, interactionOptions);
     document.body.appendChild(banner);
     setTimeout(() => {
       if (!banner.isConnected || hasConsent()) {
+        cancelOpeningFocus();
         return;
       }
       banner.classList.add('cookie-consent-visible');
-    }, 100);
-    setTimeout(() => {
-      // Focus the notice once, but never interrupt interaction that started
-      // while its opening animation was pending.
-      if (
-        banner.isConnected &&
-        !hasConsent() &&
-        document.activeElement === opener &&
-        opener === document.body
-      ) {
-        banner.querySelector('#cookie-consent-accept')?.focus();
+      // Timers do not guarantee a rendered frame. Focus only when the banner actually
+      // becomes visible, including under a delayed transition or no motion at all.
+      const deadline = performance.now() + 1000;
+      function focusWhenVisible() {
+        if (
+          interaction.signal.aborted ||
+          !banner.isConnected ||
+          hasConsent() ||
+          document.activeElement !== opener ||
+          opener !== document.body
+        ) {
+          cancelOpeningFocus();
+          return;
+        }
+        const style = window.getComputedStyle(banner);
+        if (style.visibility === 'visible' && Number(style.opacity) > 0) {
+          const accept = banner.querySelector('#cookie-consent-accept');
+          accept?.focus();
+          // The first visible computed style can precede a focusable rendered frame.
+          if (document.activeElement === accept) {
+            cancelOpeningFocus();
+            return;
+          }
+        }
+        if (performance.now() < deadline) {
+          requestAnimationFrame(focusWhenVisible);
+        } else {
+          cancelOpeningFocus();
+        }
       }
-    }, 150);
+      requestAnimationFrame(focusWhenVisible);
+    }, 100);
 
     document.getElementById('cookie-consent-accept').addEventListener('click', () => {
       finishChoice(acceptAllPrefs());
