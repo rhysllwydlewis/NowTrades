@@ -1,16 +1,4 @@
 (function () {
-  // Owner email used as a secondary admin check alongside the role check below.
-  // Server-side admin enforcement is the primary security control; this is a convenience guard only.
-  const OWNER_EMAIL = 'admin@event-flow.co.uk';
-
-  // Helper to check if email is owner (case-insensitive)
-  function isOwnerEmail(email) {
-    if (!email || !OWNER_EMAIL) {
-      return false;
-    }
-    return email.toLowerCase() === OWNER_EMAIL.toLowerCase();
-  }
-
   // Defensive error logging wrapper
   function safeExecute(fn, context) {
     try {
@@ -303,7 +291,7 @@
   }
 
   function userRowHtml(u) {
-    const isOwner = isOwnerEmail(u.email) || u.isOwner;
+    const isOwner = u.isOwner === true;
     const joined = u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—';
     const last = u.lastLoginAt
       ? `Last login ${new Date(u.lastLoginAt).toLocaleDateString()}`
@@ -791,8 +779,8 @@
         // Handle both wrapped ({ user: {...} }) and unwrapped formats for backward compatibility
         const user = me.user || me;
 
-        // Check if user is admin - either by role or by owner email
-        const isOwner = user.email === OWNER_EMAIL;
+        // Use server-authenticated account flags, not a hard-coded address.
+        const isOwner = user.isOwner === true;
         const isAdmin = user.role === 'admin' || isOwner;
 
         if (!isAdmin) {
@@ -2034,48 +2022,7 @@
       setupNavButton('reviewReportsBtn', '/admin-moderation?tab=reports');
       setupNavButton('verifySuppliersBtn', '/admin-suppliers');
 
-      const logoutBtn = document.getElementById('adminLogoutBtn');
-      if (logoutBtn) {
-        logoutBtn.addEventListener('click', () => {
-          // Wait for CSRF token to be available if not already set
-          const performLogout = function () {
-            api('/api/auth/logout', 'POST', {})
-              .then(() => {
-                // Clear any local storage
-                try {
-                  localStorage.clear();
-                } catch (e) {
-                  console.warn('Could not clear localStorage:', e);
-                }
-              })
-              .catch(err => {
-                console.error('Logout error:', err);
-                // Still redirect even if logout fails
-              })
-              .finally(() => {
-                window.location.href = '/';
-              });
-          };
-
-          if (window.__CSRF_TOKEN__) {
-            performLogout();
-          } else {
-            // Fetch token if not available, then logout
-            api('/api/csrf-token', 'GET')
-              .then(data => {
-                if (data && data.csrfToken) {
-                  window.__CSRF_TOKEN__ = data.csrfToken;
-                }
-              })
-              .catch(err => {
-                console.warn('Could not fetch CSRF token:', err);
-              })
-              .finally(() => {
-                performLogout();
-              });
-          }
-        });
-      }
+      // The shared admin navbar owns sign-out, including confirmation and cancellation.
 
       // Fetch CSRF token for state-changing requests
       api('/api/csrf-token', 'GET')

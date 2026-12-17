@@ -58,7 +58,7 @@ function safeLineBreakHtml(str) {
 // Customers read their tickets on /support (login required). There is no per-ticket
 // page, so an emailed `/tickets/<id>` link 404s.
 function publicTicketUrl() {
-  const baseUrl = process.env.APP_BASE_URL || process.env.BASE_URL || 'https://event-flow.co.uk';
+  const baseUrl = process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
   return `${baseUrl.replace(/\/$/, '')}/support`;
 }
 
@@ -212,7 +212,7 @@ router.post(
         const adminUsers = await dbUnified.find('users', { role: 'admin' });
         const notifSvc = await getNotificationService(req);
         const baseUrl =
-          process.env.APP_BASE_URL || process.env.BASE_URL || 'https://event-flow.co.uk';
+          process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
         const ticketCreatorName = newTicket.senderName || getUserDisplayName(req.user, 'User');
 
         for (const adminUser of adminUsers) {
@@ -613,7 +613,7 @@ router.post('/:id/reply', authRequired, csrfProtection, writeLimiter, async (req
         await postmark.sendMail({
           to: ticket.senderEmail,
           from: postmark.FROM_SUPPORT,
-          subject: `Reply to your Event-Flow.co.uk support ticket: ${ticket.subject}`,
+          subject: `Reply to your NowTrades support ticket: ${ticket.subject}`,
           template: 'support-ticket-reply',
           templateData: {
             name: ticket.senderName || 'there',
@@ -621,9 +621,9 @@ router.post('/:id/reply', authRequired, csrfProtection, writeLimiter, async (req
             replyMessageHtml: safeLineBreakHtml(message),
             ticketUrl,
             supportEmail: postmark.FROM_SUPPORT,
-            preheader: 'The Event-Flow.co.uk Support Team has replied to your ticket.',
+            preheader: 'The NowTrades Support Team has replied to your ticket.',
           },
-          text: `You have received a reply to your Event-Flow.co.uk support ticket.
+          text: `You have received a reply to your NowTrades support ticket.
 
 Ticket: ${ticket.subject}
 
@@ -645,7 +645,7 @@ View your ticket: ${ticketUrl}`,
         const adminUsers = await dbUnified.find('users', { role: 'admin' });
         const notifSvc = await getNotificationService(req);
         const baseUrl =
-          process.env.APP_BASE_URL || process.env.BASE_URL || 'https://event-flow.co.uk';
+          process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
         const replierName = reply.userName || 'User';
 
         for (const adminUser of adminUsers) {

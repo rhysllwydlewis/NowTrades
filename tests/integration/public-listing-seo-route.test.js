@@ -61,7 +61,7 @@ function createApp(overrides = {}, options = {}) {
     createPublicListingSeoRouter({
       dbUnified,
       logger,
-      baseUrl: 'https://event-flow.co.uk',
+      baseUrl: 'https://nowtrades.com',
       ...options,
     })
   );
@@ -89,7 +89,7 @@ describe('public package and event SEO routes', () => {
     expect(response.headers['x-robots-tag']).toBe('index, follow, max-image-preview:large');
     expect(response.headers['cache-control']).toContain('s-maxage=300');
     expect(response.text).toContain(
-      `<link rel="canonical" href="https://event-flow.co.uk/package/${slug}">`
+      `<link rel="canonical" href="https://nowtrades.com/package/${slug}">`
     );
     expect(response.text).toContain('<meta name="ef-public-package-id" content="pkg-1">');
     expect(response.text).toContain('id="package-structured-data"');
@@ -158,7 +158,7 @@ describe('public package and event SEO routes', () => {
 
     expect(response.headers['x-robots-tag']).toContain('index');
     expect(response.text).toContain(
-      `<link rel="canonical" href="https://event-flow.co.uk/events/${slug}">`
+      `<link rel="canonical" href="https://nowtrades.com/events/${slug}">`
     );
     expect(response.text).toContain('<meta name="ef-public-event-id" content="pce_12345678">');
     expect(response.text).toContain('id="event-structured-data"');

@@ -72,7 +72,7 @@ describe('public listing SEO compatibility edge cases', () => {
       priceType: 'free',
     };
 
-    const seo = buildEventSeoModel(cancelledEvent, { baseUrl: 'https://event-flow.co.uk' });
+    const seo = buildEventSeoModel(cancelledEvent, { baseUrl: 'https://nowtrades.com' });
     expect(seo.structuredData.eventStatus).toBe('https://schema.org/EventCancelled');
     expect(seo.structuredData.offers.availability).toBe('https://schema.org/SoldOut');
   });

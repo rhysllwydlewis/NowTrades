@@ -90,7 +90,7 @@
   .ef-brand-text {
     flex: 0 0 176px;
     width: 176px;
-    height: 32px;
+    height: 37px;
     max-width: 176px !important;
   }
 }
@@ -101,7 +101,7 @@
   .ef-brand-text {
     flex: 0 0 150px;
     width: 150px;
-    height: 28px;
+    height: 32px;
     max-width: 150px !important;
   }
 }
@@ -110,7 +110,7 @@
   .ef-brand-text {
     flex: 0 0 148px;
     width: 148px;
-    height: 28px;
+    height: 32px;
     max-width: 148px !important;
   }
 }
@@ -134,10 +134,9 @@
 .ef-footer-premium .ef-brand-logo-name {
   display: block;
   width: 230px;
-  height: 42px;
+  height: 49px;
   background: transparent url('/assets/nowtrades/logo-dark.svg') center / contain no-repeat;
-  /* The artwork is one flat teal; flattening to black then inverting gives a
-     clean white without shipping a second asset that could drift from it. */
+  /* The dark-surface SVG already contains white text and an amber mark. */
   filter: none;
   color: transparent !important;
   font-size: 0 !important;
@@ -154,7 +153,7 @@
 .footer .ef-footer-content > div:first-child > strong {
   display: inline-block;
   width: 220px;
-  height: 38px;
+  height: 47px;
   padding: 0;
   background: transparent var(--eventflow-brand-wordmark) center / contain no-repeat;
   color: transparent !important;
@@ -166,7 +165,7 @@
 @media (max-width: 767px) {
   .footer .ef-footer-content > div:first-child > strong {
     width: 190px;
-    height: 34px;
+    height: 40px;
   }
 }
 

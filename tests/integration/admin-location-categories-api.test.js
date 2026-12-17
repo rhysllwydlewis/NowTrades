@@ -111,10 +111,10 @@ beforeEach(() => {
   mockDb.reset();
   mockDb.seed('users', [{ id: 'user-1' }, admin, customer]);
   mockDb.seed('suppliers', [
-    supplier('v1', 'Venues'),
-    supplier('v2', 'Venues'),
-    supplier('v3', 'Venues'),
-    supplier('v4', 'Venues'),
+    supplier('v1', 'Plumbing'),
+    supplier('v2', 'Plumbing'),
+    supplier('v3', 'Plumbing'),
+    supplier('v4', 'Plumbing'),
   ]);
   mockDb.seed('packages', []);
   mockDb.seed('public_calendar_events', []);
@@ -143,21 +143,21 @@ describe('GET /:slug/categories', () => {
       .get('/api/v1/admin/locations/cardiff/categories')
       .set('Cookie', authCookie(admin));
     expect(response.status).toBe(200);
-    expect(response.body.data.items.map(item => item.categorySlug)).toContain('venues');
-    const venues = response.body.data.items.find(item => item.categorySlug === 'venues');
-    expect(venues.supplierCount).toBe(4);
-    expect(venues.status).toBe('draft');
+    expect(response.body.data.items.map(item => item.categorySlug)).toContain('plumbing');
+    const plumbing = response.body.data.items.find(item => item.categorySlug === 'plumbing');
+    expect(plumbing.supplierCount).toBe(4);
+    expect(plumbing.status).toBe('draft');
   });
 
   it('keeps a category with an existing record visible even after its suppliers disappear', async () => {
     mockDb.seed('suppliers', []);
     mockDb.seed('location_category_pages', [
-      { locationSlug: 'cardiff', categorySlug: 'venues', status: 'published', managedBy: 'admin' },
+      { locationSlug: 'cardiff', categorySlug: 'plumbing', status: 'published', managedBy: 'admin' },
     ]);
     const response = await request(buildApp())
       .get('/api/v1/admin/locations/cardiff/categories')
       .set('Cookie', authCookie(admin));
-    expect(response.body.data.items.map(item => item.categorySlug)).toContain('venues');
+    expect(response.body.data.items.map(item => item.categorySlug)).toContain('plumbing');
   });
 
   it('404s for an unknown city', async () => {
@@ -171,13 +171,13 @@ describe('GET /:slug/categories', () => {
 describe('GET /:slug/categories/:categorySlug', () => {
   it('reports the quality gate and blockers for a fresh combination', async () => {
     const response = await request(buildApp())
-      .get('/api/v1/admin/locations/cardiff/categories/venues')
+      .get('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin));
     expect(response.status).toBe(200);
     expect(response.body.data.gate.passes).toBe(false);
-    expect(response.body.data.previewUrl).toBe('/locations/cardiff/venues');
+    expect(response.body.data.previewUrl).toBe('/locations/cardiff/plumbing');
     expect(response.body.data.draftPreviewUrl).toBe(
-      '/api/v1/admin/locations/cardiff/categories/venues/preview'
+      '/api/v1/admin/locations/cardiff/categories/plumbing/preview'
     );
     expect(response.body.data.limits).toEqual(LIMITS);
   });
@@ -193,12 +193,12 @@ describe('GET /:slug/categories/:categorySlug', () => {
 describe('PATCH /:slug/categories/:categorySlug', () => {
   it('creates a new record, marking it admin-managed', async () => {
     const response = await request(buildApp())
-      .patch('/api/v1/admin/locations/cardiff/categories/venues')
+      .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin))
       .send({
         status: 'published',
         content: {
-          intro: 'A hand-written introduction to Cardiff venues.',
+          intro: 'A hand-written introduction to Cardiff plumbing.',
           planningSections: [{ title: 'Booking timeline', body: 'Book six months ahead.' }],
         },
       });
@@ -206,11 +206,11 @@ describe('PATCH /:slug/categories/:categorySlug', () => {
     expect(response.status).toBe(200);
     expect(response.body.data.status).toBe('published');
     expect(response.body.data.managedBy).toBe('admin');
-    expect(response.body.data.content.intro).toBe('A hand-written introduction to Cardiff venues.');
+    expect(response.body.data.content.intro).toBe('A hand-written introduction to Cardiff plumbing.');
 
     const stored = mockDb
       .all('location_category_pages')
-      .find(row => row.locationSlug === 'cardiff' && row.categorySlug === 'venues');
+      .find(row => row.locationSlug === 'cardiff' && row.categorySlug === 'plumbing');
     expect(stored).toBeTruthy();
     expect(stored.status).toBe('published');
     expect(stored.publishedAt).toBeTruthy();
@@ -218,7 +218,7 @@ describe('PATCH /:slug/categories/:categorySlug', () => {
 
   it('rejects an unknown publication status', async () => {
     const response = await request(buildApp())
-      .patch('/api/v1/admin/locations/cardiff/categories/venues')
+      .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin))
       .send({ status: 'not-a-real-status' });
     expect(response.status).toBe(400);
@@ -226,18 +226,18 @@ describe('PATCH /:slug/categories/:categorySlug', () => {
 
   it('marks a page reviewed only as an explicit action, not a side effect', async () => {
     await request(buildApp())
-      .patch('/api/v1/admin/locations/cardiff/categories/venues')
+      .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin))
       .send({ content: { intro: 'First save.' } });
 
     const secondSave = await request(buildApp())
-      .patch('/api/v1/admin/locations/cardiff/categories/venues')
+      .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin))
       .send({ content: { intro: 'Second save, still not reviewed.' } });
     expect(secondSave.body.data.lastReviewedAt).toBeFalsy();
 
     const reviewed = await request(buildApp())
-      .patch('/api/v1/admin/locations/cardiff/categories/venues')
+      .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin))
       .send({ markReviewed: true });
     expect(reviewed.body.data.lastReviewedAt).toBeTruthy();
@@ -246,7 +246,7 @@ describe('PATCH /:slug/categories/:categorySlug', () => {
 
   it('writes an audit log entry tagged as a category page, not a city page', async () => {
     await request(buildApp())
-      .patch('/api/v1/admin/locations/cardiff/categories/venues')
+      .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin))
       .send({ status: 'published' });
 
@@ -255,12 +255,12 @@ describe('PATCH /:slug/categories/:categorySlug', () => {
       .find(row => row.action === 'location_category_page_updated');
     expect(entry).toBeTruthy();
     expect(entry.targetType).toBe('location_category_page');
-    expect(entry.details.categorySlug).toBe('venues');
+    expect(entry.details.categorySlug).toBe('plumbing');
   });
 
   it('refuses a non-admin caller', async () => {
     const response = await request(buildApp())
-      .patch('/api/v1/admin/locations/cardiff/categories/venues')
+      .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(customer))
       .send({ status: 'published' });
     expect(response.status).toBe(403);
@@ -270,7 +270,7 @@ describe('PATCH /:slug/categories/:categorySlug', () => {
 describe('GET /:slug/categories/:categorySlug/preview', () => {
   it('renders a draft combination that the public route would 404', async () => {
     const response = await request(buildApp())
-      .get('/api/v1/admin/locations/cardiff/categories/venues/preview')
+      .get('/api/v1/admin/locations/cardiff/categories/plumbing/preview')
       .set('Cookie', authCookie(admin));
     expect(response.status).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');

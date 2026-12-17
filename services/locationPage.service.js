@@ -28,7 +28,7 @@ const {
   QUALITY_SIGNALS,
 } = require('../models/LocationContent');
 
-const DEFAULT_BASE_URL = 'https://event-flow.co.uk';
+const DEFAULT_BASE_URL = 'https://nowtrades.com';
 
 /**
  * Keep editorial image links limited to ordinary web URLs before rendering.
@@ -389,9 +389,9 @@ function buildCityMetadata(input) {
   const title = truncate(
     (page && page.seo.title) ||
       [
-        `Event Suppliers in ${city.name}`,
+        `Tradespeople in ${city.name}`,
         topCategories.length ? topCategories.join(', ') : null,
-        'Event-Flow.co.uk',
+        'NowTrades',
       ]
         .filter(Boolean)
         .join(' | '),
@@ -401,7 +401,7 @@ function buildCityMetadata(input) {
   const description = truncate(
     (page && page.seo.metaDescription) ||
       (page && page.content.intro) ||
-      `Find event suppliers based in or serving ${city.name}, ${city.nation}. Compare profiles, packages and reviews, then contact suppliers through Event-Flow.co.uk.`,
+      `Find tradespeople based in or serving ${city.name}, ${city.nation}. Compare profiles, packages and reviews, then contact businesses through NowTrades.`,
     160
   );
 
@@ -409,7 +409,7 @@ function buildCityMetadata(input) {
     title,
     description,
     canonicalUrl,
-    heading: `Event suppliers in ${city.name}`,
+    heading: `Tradespeople in ${city.name}`,
     imageUrl: (page && page.content.heroImageUrl) || null,
   };
 }
@@ -464,7 +464,7 @@ function buildCollectionStructuredData(input) {
       '@type': 'ListItem',
       position: index + 1,
       url,
-      name: entry.supplier.name || entry.supplier.businessName || 'Event supplier',
+      name: entry.supplier.name || entry.supplier.businessName || 'Trade business',
     });
   });
 
@@ -574,7 +574,7 @@ function stableChoice(slug, count) {
 function categoryPhrase(categories) {
   const names = (categories || []).slice(0, 3).map(entry => entry.name);
   if (!names.length) {
-    return 'a range of event services';
+    return 'a range of trades';
   }
   if (names.length === 1) {
     return names[0];
@@ -588,23 +588,23 @@ function categoryPhrase(categories) {
  */
 const AUTOMATIC_INTRO_TEMPLATES = [
   ({ city, supplierCount, supplierNoun, categories, packageCount }) =>
-    `Event-Flow.co.uk lists ${supplierCount} ${supplierNoun} covering ${categoryPhrase(categories)} in ${city.name}${
+    `NowTrades lists ${supplierCount} ${supplierNoun} covering ${categoryPhrase(categories)} in ${city.name}${
       packageCount
-        ? `, with ${packageCount} ${packageCount === 1 ? 'package' : 'packages'} you can book directly`
+        ? `, with ${packageCount} ${packageCount === 1 ? 'package' : 'packages'} to compare`
         : ''
-    }. Compare profiles and message suppliers through Event-Flow.co.uk.`,
+    }. Compare profiles and message businesses through NowTrades.`,
   ({ city, supplierCount, supplierNoun, categories }) =>
-    `Looking for event suppliers in ${city.name}? Event-Flow.co.uk currently lists ${supplierCount} ${supplierNoun}, spanning ${categoryPhrase(
+    `Looking for tradespeople in ${city.name}? NowTrades currently lists ${supplierCount} ${supplierNoun}, spanning ${categoryPhrase(
       categories
     )}. Browse profiles and get in touch directly.`,
   ({ city, supplierCount, supplierNoun, categories, packageCount }) =>
-    `${city.name} has ${supplierCount} event ${supplierNoun} on Event-Flow.co.uk, covering ${categoryPhrase(categories)}${
+    `${city.name} has ${supplierCount} ${supplierNoun} on NowTrades, covering ${categoryPhrase(categories)}${
       packageCount
         ? ` and ${packageCount} ready-made ${packageCount === 1 ? 'package' : 'packages'}`
         : ''
-    }. See who is based locally and who travels to your event.`,
+    }. See who is based locally and who travels to your property.`,
   ({ city, supplierCount, supplierNoun, categories }) =>
-    `Planning an event in ${city.name}? Event-Flow.co.uk connects you with ${supplierCount} ${supplierNoun} covering ${categoryPhrase(
+    `Planning a project in ${city.name}? NowTrades connects you with ${supplierCount} ${supplierNoun} covering ${categoryPhrase(
       categories
     )}, each contactable directly through the platform.`,
 ];
@@ -664,7 +664,7 @@ function composeAutomaticIntro(
     template({
       city,
       supplierCount,
-      supplierNoun: supplierCount === 1 ? 'supplier' : 'suppliers',
+      supplierNoun: supplierCount === 1 ? 'business' : 'businesses',
       categories,
       packageCount,
     }) + alternateNameNote(city)

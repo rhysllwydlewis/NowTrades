@@ -68,7 +68,7 @@ router.post('/send-verification', resendEmailLimiter, authRequired, async (req, 
     );
 
     // Send verification email
-    const baseUrl = process.env.BASE_URL || 'https://event-flow.co.uk';
+    const baseUrl = process.env.BASE_URL || 'https://nowtrades.com';
     const verificationLink = `${baseUrl}/verify?token=${token}`;
 
     try {

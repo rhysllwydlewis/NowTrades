@@ -29,7 +29,7 @@
   <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>
   <script src="/assets/js/admin-shared.js?v=18.7.0"></script>
   <script src="/assets/js/components.js?v=18.7.0" defer></script>
-  <script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+  <script src="/assets/js/admin-navbar.js?v=b1db91b96218" defer></script>
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=18.7.0">
   <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=18.7.0">
@@ -53,7 +53,7 @@
     </div>
     <div class="adh-hero__actions">
       <a id="adhPrimary" class="adh-btn adh-btn--primary" href="/admin-users">Open Users Centre</a>
-      <a class="adh-btn" href="/admin-suppliers">Supplier Management</a>
+      <a class="adh-btn" href="/admin-suppliers">Trade business Management</a>
     </div>
   </header>
 
@@ -72,10 +72,10 @@
       <a class="adh-summary__link" href="/admin-packages">Manage packages</a>
     </div>
     <div class="adh-summary__cell">
-      <p class="adh-summary__label">Suppliers</p>
+      <p class="adh-summary__label">Trade businesses</p>
       <p class="adh-summary__value" id="totalSuppliersCount">—</p>
       <p class="adh-summary__note" id="totalSuppliersChange">—</p>
-      <a class="adh-summary__link" href="/admin-suppliers">Supplier Management</a>
+      <a class="adh-summary__link" href="/admin-suppliers">Trade business Management</a>
     </div>
     <div class="adh-summary__cell">
       <p class="adh-summary__label">Revenue</p>
@@ -123,8 +123,8 @@
           </li>
           <li class="adh-queue">
             <div class="adh-queue__text">
-              <p class="adh-queue__title">Supplier verification</p>
-              <p class="adh-queue__desc">New suppliers to verify</p>
+              <p class="adh-queue__title">Trade business verification</p>
+              <p class="adh-queue__desc">New trade businesses to verify</p>
             </div>
             <span class="adh-count" id="pendingSupplierVerificationCount" aria-label="Suppliers to verify">—</span>
             <button id="verifySuppliersBtn" type="button" class="adh-btn adh-btn--sm">Verify</button>
@@ -137,7 +137,7 @@
         <header class="adh-card__head">
           <div>
             <h2 class="adh-card__title" id="adhHealthTitle">Account health</h2>
-            <p class="adh-card__sub">User verification, provenance and supplier status.</p>
+            <p class="adh-card__sub">User verification, provenance and trade business status.</p>
           </div>
         </header>
         <div class="adh-health" id="dashHealthGrid" aria-live="polite">
@@ -154,8 +154,8 @@
           </div>
           <div class="adh-health__panel">
             <div class="adh-health__head">
-              <h3 class="adh-health__title">Supplier accounts</h3>
-              <a href="/admin-suppliers" class="adh-link">Supplier Management</a>
+              <h3 class="adh-health__title">Trade business accounts</h3>
+              <a href="/admin-suppliers" class="adh-link">Trade business Management</a>
             </div>
             <div class="adh-rows" id="dashSupplierHealthRows">
               <div class="adh-row adh-row--skeleton skeleton"></div>
@@ -181,14 +181,14 @@
         <ul class="adh-list">
           <li class="adh-manage">
             <div class="adh-manage__text">
-              <p class="adh-manage__title">Suppliers <span class="adh-pill" id="totalSuppliersCountCard" aria-label="Total suppliers">—</span></p>
-              <p class="adh-manage__desc">Supplier profiles, approvals and subscriptions</p>
+              <p class="adh-manage__title">Trade businesses <span class="adh-pill" id="totalSuppliersCountCard" aria-label="Total suppliers">—</span></p>
+              <p class="adh-manage__desc">Trade business profiles, approvals and subscriptions</p>
             </div>
             <dl class="adh-manage__stats">
               <div><dt>Pending approval</dt><dd id="pendingSuppliersCount">—</dd></div>
               <div><dt>Pro+ subscribers</dt><dd id="proSuppliersCount">—</dd></div>
             </dl>
-            <a href="/admin-suppliers" class="adh-btn adh-btn--sm">Manage suppliers</a>
+            <a href="/admin-suppliers" class="adh-btn adh-btn--sm">Manage trade businesses</a>
           </li>
           <li class="adh-manage">
             <div class="adh-manage__text">
@@ -204,7 +204,7 @@
           <li class="adh-manage">
             <div class="adh-manage__text">
               <p class="adh-manage__title">Shared events calendar <span class="adh-pill" id="totalCalendarEventsCountCard" aria-label="Total events">—</span></p>
-              <p class="adh-manage__desc">Public events and supplier publishing access</p>
+              <p class="adh-manage__desc">Public events and trade business publishing access</p>
             </div>
             <dl class="adh-manage__stats">
               <div><dt>Access requests</dt><dd id="pendingCalendarRequestsCount">—</dd></div>
@@ -344,7 +344,7 @@
 <script src="/assets/js/notification-dispatcher.js?v=18.3.0" defer></script>
 <script src="/assets/js/utils/global-error-handler.js?v=18.8.5" defer></script>
 <script src="/assets/js/utils/sentry-browser-init.js?v=18.5.15" defer></script>
-<script src="/assets/js/pages/admin-init.js?v=18.7.0" defer></script>
+<script src="/assets/js/pages/admin-init.js?v=460fe589142c" defer></script>
 <script src="/assets/js/admin-features.js?v=18.7.0" defer></script>
 <script src="/assets/js/pages/admin-messages-init.js?v=18.3.2" defer></script>
 

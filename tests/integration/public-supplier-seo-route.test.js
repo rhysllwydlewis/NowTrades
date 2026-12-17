@@ -13,7 +13,7 @@ function createApp(data, options = {}) {
   const supplierSeoRouter = createPublicSupplierSeoRouter({
     dbUnified,
     logger,
-    baseUrl: 'https://event-flow.co.uk',
+    baseUrl: 'https://nowtrades.com',
     ...options,
   });
   const app = express();
@@ -49,7 +49,7 @@ describe('public supplier SEO routes', () => {
       'public, max-age=60, s-maxage=300, stale-while-revalidate=60'
     );
     expect(response.text).toContain(
-      `<link rel="canonical" href="https://event-flow.co.uk/supplier/${slug}">`
+      `<link rel="canonical" href="https://nowtrades.com/supplier/${slug}">`
     );
     expect(response.text).toContain('<meta name="ef-public-supplier-id" content="supplier-123">');
     expect(response.text).toContain('<script src="/assets/js/supplier-route-context.js"></script>');
@@ -101,7 +101,7 @@ describe('public supplier SEO routes', () => {
     const response = await request(app).get(`/supplier/${slug}`).expect(200);
 
     expect(slug).toMatch(/^dragon-events-wales--[a-f0-9]{16}$/);
-    expect(response.text).toContain('Dragon Events Wales | Photography | Event-Flow.co.uk');
+    expect(response.text).toContain('Dragon Events Wales | Photography | NowTrades');
     expect(response.text).toContain('Legacy supplier profile description.');
   });
 

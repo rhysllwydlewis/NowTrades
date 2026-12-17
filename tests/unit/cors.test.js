@@ -53,7 +53,7 @@ describe('CORS Configuration', () => {
   describe('Origin Validation (Production)', () => {
     beforeEach(() => {
       // Set BASE_URL for production testing
-      process.env.BASE_URL = 'https://event-flow.co.uk';
+      process.env.BASE_URL = 'https://nowtrades.com';
 
       // Configure CORS for production (isProduction = true)
       app.use(cors(configureCORS(true)));
@@ -69,7 +69,7 @@ describe('CORS Configuration', () => {
     });
 
     test('should allow configured BASE_URL origin', async () => {
-      const response = await request(app).get('/test').set('Origin', 'https://event-flow.co.uk');
+      const response = await request(app).get('/test').set('Origin', 'https://nowtrades.com');
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ ok: true });
@@ -78,7 +78,7 @@ describe('CORS Configuration', () => {
     test('should allow www variant of BASE_URL', async () => {
       const response = await request(app)
         .get('/test')
-        .set('Origin', 'https://www.event-flow.co.uk');
+        .set('Origin', 'https://www.nowtrades.com');
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ ok: true });
@@ -94,14 +94,14 @@ describe('CORS Configuration', () => {
     test('should allow configured BASE_URL origin when env has a trailing slash', async () => {
       delete process.env.BASE_URL;
       app = express();
-      process.env.BASE_URL = 'https://event-flow.co.uk/';
+      process.env.BASE_URL = 'https://nowtrades.com/';
       app.use(cors(configureCORS(true)));
       app.get('/test', (req, res) => {
         res.json({ ok: true });
       });
       app.use(errorHandler);
 
-      const response = await request(app).get('/test').set('Origin', 'https://event-flow.co.uk');
+      const response = await request(app).get('/test').set('Origin', 'https://nowtrades.com');
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ ok: true });
@@ -117,7 +117,7 @@ describe('CORS Configuration', () => {
       });
       app.use(errorHandler);
 
-      const response = await request(app).get('/test').set('Origin', 'https://event-flow.co.uk');
+      const response = await request(app).get('/test').set('Origin', 'https://nowtrades.com');
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ ok: true });
@@ -142,9 +142,9 @@ describe('CORS Configuration', () => {
   describe('Multiple Allowed Origins', () => {
     beforeEach(() => {
       // Set BASE_URL and additional origins
-      process.env.BASE_URL = 'https://event-flow.co.uk';
+      process.env.BASE_URL = 'https://nowtrades.com';
       process.env.ALLOWED_ORIGINS =
-        'https://preview.event-flow.co.uk,https://staging.event-flow.co.uk';
+        'https://preview.nowtrades.com,https://staging.nowtrades.com';
 
       app.use(cors(configureCORS(true)));
       app.get('/test', (req, res) => {
@@ -159,7 +159,7 @@ describe('CORS Configuration', () => {
     });
 
     test('should allow primary BASE_URL', async () => {
-      const response = await request(app).get('/test').set('Origin', 'https://event-flow.co.uk');
+      const response = await request(app).get('/test').set('Origin', 'https://nowtrades.com');
 
       expect(response.status).toBe(200);
     });
@@ -167,19 +167,19 @@ describe('CORS Configuration', () => {
     test('should allow additional configured origins', async () => {
       const response1 = await request(app)
         .get('/test')
-        .set('Origin', 'https://preview.event-flow.co.uk');
+        .set('Origin', 'https://preview.nowtrades.com');
       expect(response1.status).toBe(200);
 
       const response2 = await request(app)
         .get('/test')
-        .set('Origin', 'https://staging.event-flow.co.uk');
+        .set('Origin', 'https://staging.nowtrades.com');
       expect(response2.status).toBe(200);
     });
 
     test('should reject origins not in allowed list', async () => {
       const response = await request(app)
         .get('/test')
-        .set('Origin', 'https://unknown.event-flow.co.uk');
+        .set('Origin', 'https://unknown.nowtrades.com');
 
       expect(response.status).toBe(403);
     });
@@ -187,7 +187,7 @@ describe('CORS Configuration', () => {
 
   describe('Preflight Requests', () => {
     beforeEach(() => {
-      process.env.BASE_URL = 'https://event-flow.co.uk';
+      process.env.BASE_URL = 'https://nowtrades.com';
       app.use(cors(configureCORS(true)));
       app.post('/api/data', (req, res) => {
         res.json({ ok: true });
@@ -202,7 +202,7 @@ describe('CORS Configuration', () => {
     test('should handle OPTIONS preflight request for allowed origin', async () => {
       const response = await request(app)
         .options('/api/data')
-        .set('Origin', 'https://event-flow.co.uk')
+        .set('Origin', 'https://nowtrades.com')
         .set('Access-Control-Request-Method', 'POST');
 
       expect(response.status).toBe(200);
@@ -222,7 +222,7 @@ describe('CORS Configuration', () => {
 
   describe('Railway Preview URLs', () => {
     beforeEach(() => {
-      process.env.BASE_URL = 'https://event-flow.co.uk';
+      process.env.BASE_URL = 'https://nowtrades.com';
 
       // Development mode should allow Railway preview URLs
       app.use(cors(configureCORS(false)));
@@ -252,7 +252,7 @@ describe('CORS Error Handler', () => {
 
   beforeEach(() => {
     app = express();
-    process.env.BASE_URL = 'https://event-flow.co.uk';
+    process.env.BASE_URL = 'https://nowtrades.com';
     process.env.NODE_ENV = 'production';
 
     app.use(cors(configureCORS(true)));

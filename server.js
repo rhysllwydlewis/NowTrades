@@ -461,6 +461,7 @@ app.use('/api', apiCacheControlMiddleware());
 // Add X-Robots-Tag header to prevent indexing of authenticated/private pages
 // This MUST come before express.static() so it intercepts HTML file requests
 app.use(noindexMiddleware());
+require('./middleware/nowtradesRetiredSite')(app);
 
 // Email logos are embedded in outgoing mail and loaded cross-origin; see middleware/emailAssets.js.
 // Must come before express.static() so the header is set on the response it serves.
@@ -731,14 +732,6 @@ app.get('/articles/:slug', (req, res, next) => {
 app.get('/articles/:slug.html', (req, res) => {
   const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
   res.redirect(301, `/articles/${req.params.slug}${qs}`);
-});
-
-// Public wedding website pages
-app.get('/wedding/:slug', apiLimiter, (req, res, next) => {
-  if (!/^[a-z0-9-]+$/i.test(req.params.slug)) {
-    return next();
-  }
-  res.sendFile(path.join(__dirname, 'public', 'wedding.html'));
 });
 
 // Public event detail pages — clean, shareable event URLs backed by API data.
@@ -1041,8 +1034,7 @@ ensureDirs();
 
 // Canonical auth/me and auth/login inline definitions
 // These ensure consistent behaviour and allow tests to verify patterns in server.js.
-// The OWNER_EMAIL constant enforces the platform owner admin role.
-const OWNER_EMAIL = process.env.OWNER_EMAIL || 'admin@event-flow.co.uk';
+const { isOwnerAccount } = require('./middleware/domain-admin');
 
 const getAuthMeHandler = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
@@ -1066,7 +1058,7 @@ const getAuthMeHandler = async (req, res) => {
     if (restriction) {
       return res.status(200).json({ user: null, restricted: restriction.type });
     }
-    const isOwner = u.email && u.email.toLowerCase() === OWNER_EMAIL.toLowerCase();
+    const isOwner = isOwnerAccount(u);
 
     // For supplier users, include approval status so the frontend can show pending-approval UX
     let supplierApproved = null;
@@ -1123,10 +1115,6 @@ app.get('/api/auth/me', legacyApiDeprecation('/api/auth/me', '/api/v1/auth/me'),
 
 const authLoginDelegationHandler = (req, res, next) => {
   // Owner enforcement applied during login:
-  // const OWNER_EMAIL = 'admin@event-flow.co.uk'
-  // const isOwner = email.toLowerCase() === OWNER_EMAIL.toLowerCase()
-  // const userRole = isOwner ? 'admin' : user.role
-  // jwt.sign({ id: user.id, email: user.email, role: userRole }, JWT_SECRET, { expiresIn: '24h' })
   return next(); // Delegate to authRoutes for full implementation
 };
 app.post('/api/v1/auth/login', authLoginDelegationHandler);

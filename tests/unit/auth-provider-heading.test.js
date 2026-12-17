@@ -39,7 +39,7 @@ function headingsAfter(scenarios) {
       const html = fs.readFileSync('public/auth.html', 'utf8');
       const source = fs.readFileSync('public/assets/js/pages/auth-provider-heading.js', 'utf8');
       const results = scenarios.map(events => {
-        const dom = new JSDOM(html, { url: 'https://event-flow.co.uk/auth', runScripts: 'outside-only' });
+        const dom = new JSDOM(html, { url: 'https://nowtrades.com/auth', runScripts: 'outside-only' });
         dom.window.eval(source);
         const document = dom.window.document;
         for (const detail of events) {

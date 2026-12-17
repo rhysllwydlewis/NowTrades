@@ -341,7 +341,7 @@ describe('pricing page rebuild', () => {
       // see the other sets — they have to be real buttons, not decoration.
       expect(pricingScript).toContain("dot.type = 'button'");
       expect(pricingScript).toContain("dot.setAttribute('aria-current', 'true')");
-      expect(pricingScript).toContain('Show supplier set ${i + 1} of ${pages.length}');
+      expect(pricingScript).toContain('Show trade profile group ${i + 1} of ${pages.length}');
       expect(pricingScript).toContain("matchMedia?.('(prefers-reduced-motion: reduce)')");
     });
 

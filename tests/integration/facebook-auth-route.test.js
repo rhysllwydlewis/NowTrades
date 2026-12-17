@@ -140,8 +140,8 @@ describe('Facebook auth route', () => {
       ok: true,
       facebookConfigured: true,
       facebookAppId: 'test-facebook-app-id',
-      facebookLoginUri: 'https://event-flow.co.uk/api/auth/callback/facebook',
-      expectedRedirectUri: 'https://event-flow.co.uk/api/auth/callback/facebook',
+      facebookLoginUri: 'https://nowtrades.com/api/auth/callback/facebook',
+      expectedRedirectUri: 'https://nowtrades.com/api/auth/callback/facebook',
     });
   });
 
@@ -234,7 +234,7 @@ describe('Facebook auth route', () => {
       role: 'supplier',
       returnTo: '/dashboard/supplier',
       location: 'Wales',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
     });
 
     const response = await request(app)
@@ -249,13 +249,13 @@ describe('Facebook auth route', () => {
       email: 'new-user@example.com',
       role: 'supplier',
       location: 'Wales',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
     });
     expect(insertedSuppliers).toHaveLength(1);
     expect(insertedSuppliers[0]).toMatchObject({
       ownerUserId: inserted[0].id,
       email: 'new-user@example.com',
-      name: 'Event-Flow.co.uk Test Events',
+      name: 'NowTrades Test Events',
       location: 'Wales',
     });
   });
@@ -269,7 +269,7 @@ describe('Facebook auth route', () => {
       context: 'signup',
       role: 'supplier',
       location: 'Wales',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
     });
 
     const response = await request(app)
@@ -320,7 +320,7 @@ describe('Facebook auth route', () => {
     expect(updates.some(entry => entry.update?.$set?.facebookSub === 'fb-sub-123')).toBe(true);
   });
 
-  it('rejects a different Facebook account already linked to another Event-Flow.co.uk user', async () => {
+  it('rejects a different Facebook account already linked to another NowTrades user', async () => {
     const linkedToSomeoneElse = {
       id: 'usr_other',
       email: 'someone-else@example.com',
@@ -419,7 +419,7 @@ describe('Facebook auth route', () => {
       context: 'signup',
       role: 'supplier',
       location: 'Wales',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
     });
 
     const response = await request(app)
@@ -473,7 +473,7 @@ describe('Facebook auth route', () => {
       context: 'signup',
       role: 'supplier',
       location: 'Wales',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
       website: 'https://example.com',
       ref: 'partner-code-123',
       analyticsSessionId: 'session-abc-123',

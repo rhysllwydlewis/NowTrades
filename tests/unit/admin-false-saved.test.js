@@ -107,12 +107,12 @@ function resetStore() {
     {
       id: 's1',
       name: 'Old Name',
-      category: 'Venues',
+      category: 'Electrical',
       location: 'Leeds',
       approved: true,
-      description_short: 'Barn hall',
+      description_short: 'Indoor lighting',
     },
-    { id: 's2', name: 'Other', category: 'Venues', approved: true, description_short: 'garden' },
+    { id: 's2', name: 'Other', category: 'Electrical', approved: true, description_short: 'garden' },
   ];
   mockStore.reviews = [];
   mockStore.audit_logs = [];
@@ -215,21 +215,21 @@ describe('F3 supplier Edit Details', () => {
 
   it('saves each field the page can send', async () => {
     const response = await request(app()).put('/api/admin/suppliers/s1').send({
-      category: 'Catering',
+      category: 'Plumbing',
       price_display: '£££',
       website: 'https://example.test',
       email: 'Hello@Example.test',
       phone: '0113 496 0000',
-      description_short: 'Great food',
+      description_short: 'Kitchen pipework',
     });
     expect(response.status).toBe(200);
     expect(mockStore.suppliers[0]).toMatchObject({
-      category: 'Catering',
+      category: 'Plumbing',
       price_display: '£££',
       website: 'https://example.test',
       email: 'hello@example.test',
       phone: '0113 496 0000',
-      description_short: 'Great food',
+      description_short: 'Kitchen pipework',
     });
     expect(mockStore.suppliers[0].name).toBe('Old Name');
   });
@@ -509,7 +509,7 @@ describe('F9 Suppliers page', () => {
       .send({ supplierIds: ['s1'] });
     expect(response.status).toBe(200);
     expect(response.body.taggedCount).toBe(1);
-    expect(mockStore.suppliers[0].tags).toEqual(expect.arrayContaining(['venue']));
+    expect(mockStore.suppliers[0].tags).toEqual(expect.arrayContaining(['electrical']));
     expect(mockStore.suppliers[1].tags).toBeUndefined();
   });
 

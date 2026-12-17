@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const seoEligibility = require('./seoEligibility.service');
 
-const DEFAULT_BASE_URL = 'https://event-flow.co.uk';
+const DEFAULT_BASE_URL = 'https://nowtrades.com';
 const SLUG_TOKEN_LENGTH = 16;
 const SEO_BLOCK_MARKER = 'eventflow-supplier-seo';
 const CAMPAIGN_QUERY_KEYS = [
@@ -184,7 +184,7 @@ function serializeJsonLd(value) {
 function safeBaseUrl(value) {
   try {
     const parsed = new URL(value || DEFAULT_BASE_URL);
-    if (parsed.protocol !== 'https:' || parsed.hostname !== 'event-flow.co.uk') {
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'nowtrades.com') {
       return DEFAULT_BASE_URL;
     }
     return parsed.origin;
@@ -196,7 +196,7 @@ function safeBaseUrl(value) {
 function safeImageUrl(value, baseUrl = DEFAULT_BASE_URL) {
   const raw = String(value || '').trim();
   if (!raw) {
-    return `${safeBaseUrl(baseUrl)}/assets/images/eventflow-og-image.png?v=5`;
+    return `${safeBaseUrl(baseUrl)}/assets/images/eventflow-og-image.png?v=6`;
   }
   try {
     const parsed = new URL(raw, safeBaseUrl(baseUrl));
@@ -205,7 +205,7 @@ function safeImageUrl(value, baseUrl = DEFAULT_BASE_URL) {
     }
     return parsed.href;
   } catch (_error) {
-    return `${safeBaseUrl(baseUrl)}/assets/images/eventflow-og-image.png?v=5`;
+    return `${safeBaseUrl(baseUrl)}/assets/images/eventflow-og-image.png?v=6`;
   }
 }
 
@@ -228,9 +228,9 @@ function numericValue(...values) {
 }
 
 function defaultSupplierDescription(name, category, location) {
-  const categoryPart = category ? `, a ${category} supplier` : '';
+  const categoryPart = category ? `, a ${category} business` : '';
   const locationPart = location ? ` based in ${location}` : '';
-  return `${name}${categoryPart}${locationPart} on Event-Flow.co.uk — compare packages, pricing and reviews from UK event suppliers.`;
+  return `${name}${categoryPart}${locationPart} on NowTrades — compare packages, pricing and reviews from UK trade businesses.`;
 }
 
 function supplierCategory(supplier) {
@@ -338,10 +338,10 @@ function buildSupplierSeoModel(supplier, options = {}) {
   const baseUrl = safeBaseUrl(options.baseUrl);
   const slug = buildPublicSupplierSlug(supplier);
   const canonicalUrl = `${baseUrl}/supplier/${slug}`;
-  const name = supplierDisplayName(supplier) || 'Event supplier';
+  const name = supplierDisplayName(supplier) || 'Trade business';
   const category = supplierCategory(supplier);
   const location = supplierLocation(supplier);
-  const title = truncate([name, category, 'Event-Flow.co.uk'].filter(Boolean).join(' | '), 70);
+  const title = truncate([name, category, 'NowTrades'].filter(Boolean).join(' | '), 70);
   const description = supplierDescription(supplier, name, category, location);
   const image = supplierImage(supplier, baseUrl);
   const structuredData = buildSupplierStructuredData(supplier, {

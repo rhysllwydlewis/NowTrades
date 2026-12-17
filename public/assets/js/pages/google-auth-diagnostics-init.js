@@ -1,7 +1,7 @@
 'use strict';
 (function () {
-  const EXPECTED_ORIGIN = 'https://event-flow.co.uk';
-  const EXPECTED_LOGIN_URI = 'https://event-flow.co.uk/api/auth/callback/google';
+  const EXPECTED_ORIGIN = 'https://nowtrades.com';
+  const EXPECTED_LOGIN_URI = 'https://nowtrades.com/api/auth/callback/google';
   const results = document.getElementById('results');
   const raw = document.getElementById('raw');
   const refresh = document.getElementById('refresh');
@@ -21,7 +21,7 @@
   }
 
   function fallbackLoginUriForThisBuild() {
-    if (window.location.hostname === 'event-flow.co.uk') {
+    if (window.location.hostname === 'nowtrades.com') {
       return `${window.location.origin}/api/auth/callback/google`;
     }
     return EXPECTED_LOGIN_URI;

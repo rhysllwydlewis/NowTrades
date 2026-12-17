@@ -48,8 +48,8 @@ describe('action prompt email copy', () => {
 
 describe('robots.txt', () => {
   test('opens with the site name', () => {
-    const text = generateRobotsTxt('https://event-flow.co.uk');
-    expect(text.startsWith('# Event-Flow.co.uk Robots.txt')).toBe(true);
+    const text = generateRobotsTxt('https://nowtrades.com');
+    expect(text.startsWith('# NowTrades Robots.txt')).toBe(true);
     expect(text).not.toMatch(OLD_NAME);
   });
 });
@@ -59,7 +59,7 @@ describe('location page copy', () => {
   const suppliers = n =>
     Array.from({ length: n }, (_, i) => ({ supplier: { id: `s${i}`, category: 'Photography' } }));
 
-  test('every city intro wording names Event-Flow.co.uk', () => {
+  test('every city intro wording names NowTrades', () => {
     const seen = new Set();
     for (let i = 0; i < 60; i += 1) {
       const intro = locationPages.composeAutomaticIntro(city(`town-${i}`), {
@@ -67,21 +67,21 @@ describe('location page copy', () => {
         categories: ['Photography', 'Catering'],
         packageCount: 2,
       });
-      expect(intro).toContain('Event-Flow.co.uk');
+      expect(intro).toContain('NowTrades');
       expect(intro).not.toMatch(OLD_NAME);
       seen.add(intro.replace(/town-\d+|Cardiff|\d+/g, '').slice(0, 24));
     }
     expect(seen.size).toBeGreaterThan(1);
   });
 
-  test('every city × category intro wording names Event-Flow.co.uk', () => {
+  test('every city × category intro wording names NowTrades', () => {
     const category = { slug: 'photography', name: 'Photography' };
     for (let i = 0; i < 60; i += 1) {
       const intro = categoryPages.composeAutomaticCategoryIntro(city(`town-${i}`), category, {
         rankedSuppliers: suppliers(1 + (i % 4)),
         packageCount: 1,
       });
-      expect(intro).toContain('Event-Flow.co.uk');
+      expect(intro).toContain('NowTrades');
       expect(intro).not.toMatch(OLD_NAME);
     }
   });
@@ -90,10 +90,10 @@ describe('location page copy', () => {
     const meta = locationPages.buildCityMetadata({
       city: city('cardiff'),
       rankedSuppliers: suppliers(2),
-      baseUrl: 'https://event-flow.co.uk',
+      baseUrl: 'https://nowtrades.com',
     });
-    expect(meta.title).toMatch(/\| Event-Flow\.co\.uk$/);
-    expect(meta.description).toContain('through Event-Flow.co.uk');
+    expect(meta.title).toMatch(/\| NowTrades$/);
+    expect(meta.description).toContain('through NowTrades');
     expect(`${meta.title} ${meta.description}`).not.toMatch(OLD_NAME);
   });
 
@@ -102,10 +102,10 @@ describe('location page copy', () => {
       city: city('cardiff'),
       category: { slug: 'photography', name: 'Photography' },
       rankedSuppliers: suppliers(2),
-      baseUrl: 'https://event-flow.co.uk',
+      baseUrl: 'https://nowtrades.com',
     });
-    expect(meta.title).toBe('Photography in Cardiff | Event-Flow.co.uk');
-    expect(meta.description).toContain('directly through Event-Flow.co.uk');
+    expect(meta.title).toBe('Photography in Cardiff | NowTrades');
+    expect(meta.description).toContain('directly through NowTrades');
     expect(`${meta.title} ${meta.description}`).not.toMatch(OLD_NAME);
   });
 });

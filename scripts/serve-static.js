@@ -93,6 +93,7 @@ const staticLimiter = rateLimit({
   legacyHeaders: false,
 });
 app.use(staticLimiter);
+require('../middleware/nowtradesRetiredSite')(app);
 
 // Serve the same client as the production Socket.IO server rather than the
 // HTML catch-all. This fixture does not simulate a working realtime transport.

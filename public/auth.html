@@ -25,7 +25,7 @@
     <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6" />
     <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1" />
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-    <link rel="stylesheet" href="/assets/css/navbar.css?v=18.6.0" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
+    <link rel="stylesheet" href="/assets/css/navbar.css?v=163dcaeee595" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=12aed861565e" data-eventflow-brand="true" />
     <link rel="stylesheet" href="/assets/css/p3-features.css?v=18.3.0" />
     <link rel="stylesheet" href="/assets/css/liquid-glass.css?v=18.3.0" />
     <link rel="stylesheet" href="/assets/css/auth.css?v=18.10.1" />
@@ -66,9 +66,9 @@
 
           <!-- Desktop Navigation -->
           <nav class="ef-nav-desktop" aria-label="Main navigation">
-            <a href="/#request-quotes" class="ef-nav-link">Plan</a>
-            <a href="/suppliers" class="ef-nav-link">Suppliers</a>
-            <a href="/public-calendar" class="ef-nav-link">Events</a>
+            <a href="/start" class="ef-nav-link">Plan</a>
+            <a href="/suppliers" class="ef-nav-link">Find Trades</a>
+            <a href="/public-calendar" class="ef-nav-link">Trade Calendar</a>
             <a href="/marketplace" class="ef-nav-link">Marketplace</a>
             <a href="/community" class="ef-nav-link">Community</a>
             <a href="/guides" class="ef-nav-link">Guides</a>
@@ -135,9 +135,9 @@
         aria-label="Mobile navigation"
       >
         <nav class="ef-mobile-nav" aria-label="Primary navigation">
-          <a href="/#request-quotes" class="ef-mobile-link">Request Quotes</a>
+          <a href="/start" class="ef-mobile-link">Plan a Project</a>
           <a href="/suppliers" class="ef-mobile-link">Find Trades</a>
-          <a href="/public-calendar" class="ef-mobile-link">Events Calendar</a>
+          <a href="/public-calendar" class="ef-mobile-link">Trade Calendar</a>
           <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
           <a href="/community" class="ef-mobile-link">Community</a>
           <a href="/guides" class="ef-mobile-link">Guides</a>
@@ -216,11 +216,11 @@
               alt="NowTrades"
               width="300"
             />
-            <p class="auth-brand-tagline">Plan unforgettable events</p>
+            <p class="auth-brand-tagline">Find the right trades for your project</p>
             <ul class="auth-brand-features">
-              <li><span class="auth-feature-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg></span> Discover local suppliers &amp; venues</li>
-              <li><span class="auth-feature-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span> Build detailed event timelines</li>
-              <li><span class="auth-feature-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z"/></svg></span> Message suppliers directly</li>
+              <li><span class="auth-feature-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg></span> Find local tradespeople</li>
+              <li><span class="auth-feature-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span> Plan your project schedule</li>
+              <li><span class="auth-feature-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z"/></svg></span> Message tradespeople directly</li>
               <li><span class="auth-feature-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3 6.5 7 .9-5.2 4.8 1.4 7L12 17.8 5.8 21.2l1.4-7L2 9.400l7-.9z"/></svg></span> Compare reviews &amp; packages</li>
             </ul>
           </div>
@@ -229,7 +229,7 @@
             <div class="auth-panel-stat">
               <span class="auth-panel-stat-icon"><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
               <span class="auth-panel-stat-value">Approved</span>
-              <span class="auth-panel-stat-label">Supplier profiles</span>
+              <span class="auth-panel-stat-label">Trade profiles</span>
             </div>
             <div class="auth-panel-stat-divider"></div>
             <div class="auth-panel-stat">
@@ -506,7 +506,7 @@
                       <span class="auth-role-copy">
                         <span class="auth-role-title">Customer</span>
                         <span class="auth-role-description auth-sr-only"
-                          >Plan, shortlist and message suppliers.</span
+                          >Plan projects, shortlist and message tradespeople.</span
                         >
                       </span>
                       <span class="auth-role-check" aria-hidden="true"></span>
@@ -960,7 +960,7 @@
             <!-- Trust row: the brand panel is desktop-only, so phones and
                  tablets get its three reassurances here instead of nothing. -->
             <ul class="auth-trust-row" aria-label="Why NowTrades">
-              <li><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Approved supplier profiles</span></li>
+              <li><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Trade business profiles</span></li>
               <li><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z"/></svg><span>Secure direct messaging</span></li>
               <li><svg class="auth-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12v8H4v-8M2 7h20v5H2zM12 22V7"/></svg><span>Always free to join</span></li>
             </ul>
@@ -983,7 +983,7 @@
     <script src="/assets/js/pages/auth-init.js?v=18.8.2" defer></script>
     <script src="/assets/js/config/page-init.js"></script>
     <script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
-    <script src="/assets/js/app.js?v=18.7.1" defer></script>
+    <script src="/assets/js/app.js?v=20562a99061f" defer></script>
 
     <!-- ALTCHA: loader shim that dynamically fetches the widget from CDN sources -->
     <script src="/assets/js/vendor/altcha.min.js" defer></script>
@@ -998,13 +998,13 @@
     <script src="/assets/js/pages/auth-provider-heading.js?v=18.7.0" defer></script>
 
     <!-- Google Identity Services sign-in/sign-up -->
-    <script src="/assets/js/pages/auth-google-init.js?v=18.6.3" defer></script>
+    <script src="/assets/js/pages/auth-google-init.js?v=4182c2030e22" defer></script>
 
     <!-- Sign in with Apple -->
-    <script src="/assets/js/pages/auth-apple-init.js" defer></script>
+    <script src="/assets/js/pages/auth-apple-init.js?v=3098c7caffc3" defer></script>
 
     <!-- Continue with Facebook -->
-    <script src="/assets/js/pages/auth-facebook-init.js?v=18.6.3" defer></script>
+    <script src="/assets/js/pages/auth-facebook-init.js?v=a7fb96cc8285" defer></script>
 
     <!-- Initialize form validation -->
     <script src="/assets/js/pages/auth-form-init.js?v=1.1.0" defer></script>

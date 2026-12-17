@@ -626,7 +626,9 @@ async function searchSuppliers(filters, page = 1, signal = null) {
     const error = new Error(`Search failed (${response.status})`);
     if (response.status === 422) {
       const body = await response.json().catch(() => ({}));
-      if (body.code === 'POSTCODE_UNRESOLVED') error.code = body.code;
+      if (body.code === 'POSTCODE_UNRESOLVED') {
+        error.code = body.code;
+      }
     }
     throw error;
   }
@@ -1018,7 +1020,9 @@ function initSuppliersPage() {
   // Attach handlers to supplier cards
   function attachCardHandlers() {
     resultsContainer.querySelectorAll('.btn-request-trade-quote').forEach(btn => {
-      if (btn.dataset.quoteBound) return;
+      if (btn.dataset.quoteBound) {
+        return;
+      }
       btn.dataset.quoteBound = 'true';
       btn.addEventListener('click', () => {
         if (!document.getElementById('quote-request-modal')) {

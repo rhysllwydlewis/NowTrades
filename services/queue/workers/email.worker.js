@@ -45,7 +45,7 @@ async function processEmailJob(job) {
     .slice(0, 120);
   const contextInfo = safeContextTitle ? ` (Re: ${safeContextTitle})` : '';
   const subject = `New message from ${safeSenderName}${contextInfo}`.slice(0, 200);
-  const baseUrl = String(process.env.BASE_URL || 'https://event-flow.co.uk').replace(/\/+$/, '');
+  const baseUrl = String(process.env.BASE_URL || 'https://nowtrades.com').replace(/\/+$/, '');
   const conversationId = encodeURIComponent(String(data.conversationId || ''));
   const preview = String(data.preview || '').substring(0, 200);
   const conversationUrl = `${baseUrl}/messenger/?conversation=${conversationId}`;

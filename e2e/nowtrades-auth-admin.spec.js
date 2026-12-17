@@ -1,0 +1,74 @@
+import { test, expect } from '@playwright/test';
+import {
+  cleanupBackendFixtures,
+  createRunId,
+  seedBackendFixtures,
+} from './helpers/backend-fixtures.js';
+
+test.describe('NowTrades account sessions @backend', () => {
+  test.skip(process.env.E2E_MODE !== 'full', 'Requires isolated backend fixtures');
+  const runId = createRunId('nt-auth');
+  let fixtures;
+  test.beforeAll(async ({ request }) => {
+    fixtures = await seedBackendFixtures(request, runId);
+  });
+  test.afterAll(async ({ request }) => {
+    await cleanupBackendFixtures(request, runId);
+  });
+  for (const role of ['customer', 'supplier', 'admin']) {
+    test(
+      role + ' signs in, receives the right access and signs out',
+      async ({ page, context, baseURL }) => {
+        await context.addCookies([
+          { name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL },
+        ]);
+        await page.route(
+          url => url.origin !== new URL(baseURL).origin,
+          route => route.abort()
+        );
+        const user = fixtures.users[role];
+        const me = async () => (await (await page.request.get('/api/v1/auth/me')).json()).user;
+        expect(await me()).toBeNull();
+        await page.goto('/auth');
+        await page.locator('#login-email').fill(user.email);
+        await page.locator('#login-password').fill(user.password);
+        await page.locator('#login-form [type="submit"]').click();
+        await expect.poll(me).toMatchObject({ id: user.id, role });
+        const response = await page.request.get('/admin', { maxRedirects: 0 });
+        if (role === 'admin') {
+          expect(response.ok()).toBe(true);
+          await expect(page).toHaveURL(new URL('/admin', baseURL).href);
+          await expect(page.locator('#adhGreeting')).toBeVisible();
+          await expect(page.locator('body')).not.toContainText('Event-Flow.co.uk');
+          await test
+            .info()
+            .attach('admin-overview', {
+              body: await page.screenshot({ path: test.info().outputPath('admin-overview.png') }),
+              contentType: 'image/png',
+            });
+          const openSignOut = async () => {
+            if (!(await page.locator('#adminLogoutBtn').isVisible())) {
+              await page.locator('#adminUserBtn').click();
+            }
+            await page.locator('#adminLogoutBtn').click();
+          };
+          await openSignOut();
+          await page.locator('.admin-modal-cancel').click();
+          expect(await me()).toMatchObject({ id: user.id, role });
+          await openSignOut();
+          await page.locator('.admin-modal-confirm').click();
+          await expect.poll(me).toBeNull();
+          return;
+        } else {
+          expect([302, 303, 403]).toContain(response.status());
+        }
+        const csrf = await (await page.request.get('/api/v1/csrf-token')).json();
+        const result = await page.request.post('/api/v1/auth/logout', {
+          headers: { 'x-csrf-token': csrf.csrfToken },
+        });
+        expect(result.ok()).toBe(true);
+        expect(await me()).toBeNull();
+      }
+    );
+  }
+});

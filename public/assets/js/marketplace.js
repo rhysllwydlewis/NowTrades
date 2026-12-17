@@ -246,11 +246,12 @@
             <h3 class="mp-error-title">Unable to load listings</h3>
             <p class="mp-error-body">There was a problem loading the Marketplace. Check your connection and try again.</p>
             <div class="mp-error-actions">
-              <button type="button" class="btn btn-primary" onclick="window.location.reload()">Try again</button>
-              <a href="/suppliers" class="btn btn-secondary">Browse suppliers instead</a>
+              <button type="button" class="btn btn-primary" data-retry-listings>Try again</button>
+              <a href="/suppliers" class="btn btn-secondary">Find tradespeople instead</a>
             </div>
           </div>
         `;
+        resultsContainer.querySelector('[data-retry-listings]').addEventListener('click', loadListings);
       }
     } finally {
       isLoadingListings = false;
@@ -548,13 +549,13 @@
             <div class="listing-detail-share">
               <h4 class="listing-detail-share-title">Share this listing</h4>
               <div class="listing-detail-share-actions">
-                <button onclick="shareOnFacebook('${listing.id}')" class="btn-share" type="button">
+                <button data-share="shareOnFacebook" class="btn-share" type="button">
                   📘 Facebook
                 </button>
-                <button onclick="shareOnTwitter('${escapeHtml(listing.title)}', '${listing.id}')" class="btn-share" type="button">
+                <button data-share="shareOnTwitter" class="btn-share" type="button">
                   🐦 Twitter
                 </button>
-                <button onclick="copyListingLink('${listing.id}')" class="btn-share" type="button">
+                <button data-share="copyListingLink" class="btn-share" type="button">
                   🔗 Copy Link
                 </button>
               </div>
@@ -628,6 +629,15 @@
 
     enhanceDialog(overlay, 'listing-detail-title', '.listing-detail-close');
 
+    overlay.querySelector('[data-share="shareOnFacebook"]').addEventListener('click', () => {
+      window.shareOnFacebook(listing.id);
+    });
+    overlay.querySelector('[data-share="shareOnTwitter"]').addEventListener('click', () => {
+      window.shareOnTwitter(listing.title, listing.id);
+    });
+    overlay.querySelector('[data-share="copyListingLink"]').addEventListener('click', () => {
+      window.copyListingLink(listing.id);
+    });
     const messageToggleBtn = overlay.querySelector('.listing-message-toggle');
     const inlineComposer = overlay.querySelector('.listing-inline-composer');
 
@@ -657,7 +667,7 @@
 
         composerCancelBtn.addEventListener('click', hideComposer);
 
-        composerSendBtn.addEventListener('click', async () => {
+        composerSendBtn.onclick = async () => {
           const message = composerInput.value.trim();
           if (!message) {
             composerStatus.textContent = 'Please enter a message.';
@@ -672,7 +682,7 @@
             statusEl: composerStatus,
             sendBtn: composerSendBtn,
           });
-        });
+        };
       } // end if inline composer
     }
 
@@ -811,60 +821,55 @@
 
       const sellerUserId = resolveListingSellerUserId(listing);
 
-      const sellerSupplierId = listing.sellerSupplierId || listing.supplierId || null;
-
-      if (!sellerUserId && !sellerSupplierId) {
+      if (!sellerUserId) {
         throw new Error('This listing is missing seller details. Please contact support.');
       }
 
       const csrfToken = await fetchCsrfToken();
 
-      // Use v4 API for conversation creation (2-step: create conversation, then send message)
-      const threadRes = await fetch('/api/v4/messenger/conversations', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken,
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          type: 'marketplace',
-          participantIds: [sellerUserId],
-          context: {
-            type: 'marketplace_listing',
-            referenceId: listing.id,
-            referenceTitle: listingTitle,
+      // Keep the conversation for retries on this listing only. Its creation is not delivery.
+      let conversationId = sendBtn.dataset.conversationId;
+      if (!conversationId) {
+        const threadRes = await fetch('/api/v4/messenger/conversations', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken,
           },
-        }),
-      });
-
-      let conversationId = null;
-
-      if (threadRes.ok) {
-        // v4 API succeeded - now send the initial message
-        const data = await threadRes.json();
-        conversationId = data.conversation?._id || data.conversation?.id;
-
-        if (conversationId && message.trim()) {
-          // Step 2: Send initial message to the conversation
-          try {
-            await fetch(`/api/v4/messenger/conversations/${conversationId}/messages`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-Token': csrfToken,
-              },
-              credentials: 'include',
-              body: JSON.stringify({ content: message.trim() }),
-            });
-          } catch (msgError) {
-            console.error('Failed to send initial message:', msgError);
-            // Continue anyway - conversation was created
-          }
-        }
-      } else {
+          credentials: 'include',
+          body: JSON.stringify({
+            type: 'marketplace',
+            participantIds: [sellerUserId],
+            context: {
+              type: 'marketplace_listing',
+              referenceId: listing.id,
+              referenceTitle: listingTitle,
+            },
+          }),
+        });
         const data = await threadRes.json().catch(() => ({}));
-        throw new Error(data.error || data.message || 'Failed to start conversation');
+        conversationId = data.conversation?._id || data.conversation?.id;
+        if (!threadRes.ok || !conversationId) {
+          throw new Error(data.error || data.message || 'Failed to start conversation');
+        }
+        sendBtn.dataset.conversationId = conversationId;
+      }
+
+      const response = await fetch(
+        `/api/v4/messenger/conversations/${encodeURIComponent(conversationId)}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken,
+          },
+          credentials: 'include',
+          body: JSON.stringify({ content: message.trim() }),
+        }
+      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success || !result.message) {
+        throw new Error(result.error || 'Message not sent. Please try again.');
       }
 
       // Show success message instead of redirecting
@@ -872,6 +877,8 @@
       statusEl.style.color = '#10b981';
 
       // Change button to "Go to Conversation"
+      const composer = sendBtn.closest('.listing-inline-composer');
+      composer.querySelector('.listing-inline-composer-input').readOnly = true;
       sendBtn.textContent = 'Go to Conversation';
       sendBtn.disabled = false;
       sendBtn.onclick = () => {
@@ -888,6 +895,9 @@
   // Helper functions
   function getTimeAgo(dateString) {
     const seconds = Math.floor((new Date() - new Date(dateString)) / 1000);
+    if (!dateString || !Number.isFinite(seconds)) {
+      return 'Date unavailable';
+    }
     const intervals = {
       year: 31536000,
       month: 2592000,
@@ -913,7 +923,7 @@
       good: 'Good',
       fair: 'Fair',
     };
-    return map[condition] || condition;
+    return map[condition] || 'Not specified';
   }
 
   function formatCategory(category) {

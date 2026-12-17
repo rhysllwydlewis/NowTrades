@@ -3,7 +3,7 @@
 const seoEligibility = require('./seoEligibility.service');
 const { packagePriceText } = require('../utils/packagePrice');
 
-const DEFAULT_BASE_URL = 'https://event-flow.co.uk';
+const DEFAULT_BASE_URL = 'https://nowtrades.com';
 const SEO_BLOCK_MARKERS = {
   package: 'eventflow-package-seo',
   event: 'eventflow-event-seo',
@@ -106,11 +106,11 @@ function safeBaseUrl(value) {
     const parsed = new URL(value || DEFAULT_BASE_URL);
     if (
       parsed.protocol !== 'https:' ||
-      !['event-flow.co.uk', 'www.event-flow.co.uk'].includes(parsed.hostname)
+      !['nowtrades.com', 'www.nowtrades.com'].includes(parsed.hostname)
     ) {
       return DEFAULT_BASE_URL;
     }
-    return parsed.hostname === 'www.event-flow.co.uk' ? DEFAULT_BASE_URL : parsed.origin;
+    return parsed.hostname === 'www.nowtrades.com' ? DEFAULT_BASE_URL : parsed.origin;
   } catch (_error) {
     return DEFAULT_BASE_URL;
   }
@@ -132,7 +132,7 @@ function safeHttpUrl(value, baseUrl = DEFAULT_BASE_URL) {
 function safeImageUrl(value, baseUrl = DEFAULT_BASE_URL) {
   return (
     safeHttpUrl(value, baseUrl) ||
-    `${safeBaseUrl(baseUrl)}/assets/images/eventflow-og-image.png?v=5`
+    `${safeBaseUrl(baseUrl)}/assets/images/eventflow-og-image.png?v=6`
   );
 }
 
@@ -392,7 +392,7 @@ function providerPostalAddress(supplier, location) {
 function defaultPackageDescription(name, supplierName, category, location) {
   const categoryPart = category ? `, a ${category} package` : '';
   const locationPart = location ? ` in ${location}` : '';
-  return `${name} from ${supplierName}${categoryPart}${locationPart} on Event-Flow.co.uk — compare pricing, photos and availability for UK event suppliers.`;
+  return `${name} from ${supplierName}${categoryPart}${locationPart} on NowTrades — compare pricing, photos and availability for UK trade businesses.`;
 }
 
 function normalizeForComparison(value) {
@@ -428,7 +428,7 @@ function buildPackageSeoModel(pkg, supplier, options = {}) {
   const slug = buildPublicPackageSlug(pkg);
   const canonicalUrl = `${baseUrl}/package/${slug}`;
   const name = packageTitle(pkg) || 'Event package';
-  const supplierName = supplierDisplayName(supplier) || 'Event-Flow.co.uk supplier';
+  const supplierName = supplierDisplayName(supplier) || 'NowTrades business';
   const category = stripMarkup(pkg?.primaryCategoryKey || pkg?.category || '');
   const location = stripMarkup(
     pkg?.location || supplier?.location || supplier?.town || supplier?.city || ''
@@ -442,7 +442,7 @@ function buildPackageSeoModel(pkg, supplier, options = {}) {
   );
   const image = packageImage(pkg, baseUrl);
   const price = numericPrice(packagePriceText(pkg) || pkg?.priceFrom);
-  const title = truncate([name, supplierName, 'Event-Flow.co.uk'].filter(Boolean).join(' | '), 70);
+  const title = truncate([name, supplierName, 'NowTrades'].filter(Boolean).join(' | '), 70);
   const structuredData = {
     '@context': 'https://schema.org',
     '@type': 'Service',
@@ -491,7 +491,7 @@ function eventLocationSummary(event) {
 
 function defaultEventDescription(name, locationName) {
   const locationPart = locationName ? `, ${locationName}` : '';
-  return `${name} on Event-Flow.co.uk${locationPart} — see the date, venue and booking details for this public event.`;
+  return `${name} on NowTrades${locationPart} — see the date, venue and booking details for this public event.`;
 }
 
 function buildEventSeoModel(event, options = {}) {
@@ -507,9 +507,9 @@ function buildEventSeoModel(event, options = {}) {
   const image = safeImageUrl(event?.featuredImageUrl || event?.imageUrl, baseUrl);
   const startDate = validDate(event?.startDate)?.toISOString();
   const endDate = validDate(event?.endDate)?.toISOString();
-  const organizerName = stripMarkup(event?.organiserName || 'Event-Flow.co.uk supplier');
+  const organizerName = stripMarkup(event?.organiserName || 'NowTrades business');
   const status = eventStatus(event);
-  const title = truncate(`${name} | Event-Flow.co.uk`, 70);
+  const title = truncate(`${name} | NowTrades`, 70);
   const ticketPrice = numericPrice(event?.ticketPrice);
   const structuredData = {
     '@context': 'https://schema.org',

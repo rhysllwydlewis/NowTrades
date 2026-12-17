@@ -25,7 +25,7 @@
     <link rel="manifest" href="/site.webmanifest">
     <meta name="msapplication-config" content="/browserconfig.xml">
   <script src="/assets/js/admin-shared.js?v=18.7.0"></script>
-  <script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+  <script src="/assets/js/admin-navbar.js?v=b1db91b96218" defer></script>
   <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=18.7.0">
 </head>
 <body class="has-admin-navbar admin">
@@ -302,7 +302,7 @@
 
     <div style="margin-bottom:1rem;">
       <label for="automationSubject">Subject</label>
-      <input id="automationSubject" type="text" class="form-control" placeholder="This week at Event-Flow.co.uk">
+      <input id="automationSubject" type="text" class="form-control" placeholder="This week at NowTrades">
     </div>
     <div style="margin-bottom:1rem;">
       <label for="automationTitle">Title (optional)</label>
@@ -333,8 +333,8 @@
 
   <section id="emailTabTemplates" role="tabpanel" aria-labelledby="emailTabButtonTemplates" class="email-centre-panel" hidden>
     <h2>Email template previews</h2>
-    <p class="small">Review every local Event-Flow.co.uk email with fixed sample data, hidden preheaders, plain-text fallbacks and test-send controls.</p>
-    <div class="email-preview-warning" role="note">Sample data only. Do not use the previews for real customer, supplier or subscriber content.</div>
+    <p class="small">Review every local NowTrades email with fixed sample data, hidden preheaders, plain-text fallbacks and test-send controls.</p>
+    <div class="email-preview-warning" role="note">Sample data only. Do not use the previews for real customer, trade business or subscriber content.</div>
   <section class="admin-card email-preview-toolbar" aria-label="Email preview filters">
     <label class="email-preview-search"><span>Search templates</span><input id="emailPreviewSearch" type="search" placeholder="Search by name, category or purpose"></label>
     <label><span>Category</span><select id="emailPreviewCategory"><option value="">All categories</option></select></label>
@@ -359,7 +359,7 @@
     <div id="reviewRequestSummaryCards" class="email-centre-stats" aria-live="polite"></div>
 
     <section class="admin-card email-centre-filters" aria-label="Review request filters">
-      <label><span>Supplier</span><input id="reviewRequestFilterSupplier" type="search" placeholder="Supplier name or ID"></label>
+      <label><span>Trade business</span><input id="reviewRequestFilterSupplier" type="search" placeholder="Supplier name or ID"></label>
       <label><span>Recipient</span><input id="reviewRequestFilterRecipient" type="search" placeholder="name@example.com"></label>
       <label><span>Status</span><select id="reviewRequestFilterStatus"><option value="">All statuses</option><option>pending</option><option>sent</option><option>opened</option><option>completed</option><option>failed</option><option>expired</option></select></label>
       <div class="email-centre-filter-actions">
@@ -379,7 +379,7 @@
       </div>
       <div class="email-log-table-wrap">
         <table class="email-log-table review-request-admin-table">
-          <thead><tr><th>Created</th><th>Supplier</th><th>Recipient</th><th>Request</th><th>Delivery</th><th>Outcome</th><th>Email</th></tr></thead>
+          <thead><tr><th>Created</th><th>Trade business</th><th>Recipient</th><th>Request</th><th>Delivery</th><th>Outcome</th><th>Email</th></tr></thead>
           <tbody id="reviewRequestRows"></tbody>
         </table>
       </div>
@@ -422,7 +422,7 @@
 
 <script src="/assets/js/utils/admin-pager.js?v=18.5.13" defer></script>
 <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
-<script src="/assets/js/pages/admin-campaigns-init.js?v=18.7.1" defer></script>
+<script src="/assets/js/pages/admin-campaigns-init.js?v=012a53af9f8e" defer></script>
 <script src="/assets/js/pages/admin-campaigns-automation-init.js?v=1.0.1" defer></script>
 <script src="/assets/js/pages/admin-email-previews-init.js?v=18.5.15" defer></script>
 <script src="/assets/js/pages/admin-emails-init.js?v=18.5.15" defer></script>

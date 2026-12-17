@@ -57,3 +57,71 @@ test('saved items link to a specific listing and can be removed under strict scr
   await expect(page.getByText('No saved items yet')).toBeVisible();
   expect(writes).toEqual(['synthetic-token']);
 });
+
+test('saved listing opens its seller; fallback composer retries failed sends without duplicates', async ({
+  page,
+  baseURL,
+}) => {
+  await page
+    .context()
+    .addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+  const listing = {
+    id: 'trade_1',
+    title: "Builder's drill",
+    price: 25,
+    status: 'active',
+    sellerUserId: 'seller',
+    category: 'tools',
+    images: [],
+  };
+  let creates = 0;
+  const sends = [];
+  const conversationId = '1234567890abcdef12345678';
+  await page.route('**/messenger/js/QuickComposeV4.js*', route => route.abort());
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const endpoint = new URL(request.url()).pathname;
+    const ok = json => route.fulfill({ json });
+    if (endpoint.endsWith('/auth/me')) {
+      return ok({ user: { id: 'buyer', role: 'customer', name: 'Test Buyer' } });
+    }
+    if (endpoint.endsWith('/csrf-token')) {
+      return ok({ csrfToken: 'synthetic-token' });
+    }
+    if (endpoint.endsWith('/marketplace/listings')) {
+      return ok({ listings: [listing] });
+    }
+    if (endpoint.endsWith('/marketplace/listings/trade_1')) {
+      return ok({ listing });
+    }
+    if (endpoint.endsWith('/messenger/conversations') && request.method() === 'POST') {
+      creates++;
+      return ok({ conversation: { _id: conversationId } });
+    }
+    if (endpoint.endsWith(`/${conversationId}/messages`)) {
+      sends.push(request.postDataJSON().content);
+      if (sends.length === 1) {
+        return route.fulfill({ status: 503, json: { error: 'Please retry' } });
+      }
+      return ok({ success: true, message: { _id: 'message' } });
+    }
+    return ok({});
+  });
+  await page.route('**/messenger/?conversation=*', route =>
+    route.fulfill({ body: '<h1>Conversation fixture</h1>', contentType: 'text/html' })
+  );
+  await page.goto('/marketplace?listing=trade_1', { waitUntil: 'domcontentloaded' });
+  await page.locator('.listing-message-toggle').click();
+  const input = page.locator('.listing-inline-composer-input');
+  const send = page.locator('.listing-inline-composer-send');
+  await input.fill('Is this available?');
+  await send.click();
+  await expect(page.locator('.listing-inline-composer-status')).toHaveText('Please retry');
+  await expect(input).toHaveValue('Is this available?');
+  await send.click();
+  await expect(send).toHaveText('Go to Conversation');
+  await send.click();
+  await expect(page).toHaveURL(new RegExp(`/messenger/\\?conversation=${conversationId}$`));
+  expect(creates).toBe(1);
+  expect(sends).toEqual(['Is this available?', 'Is this available?']);
+});

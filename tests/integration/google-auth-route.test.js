@@ -155,6 +155,32 @@ describe('Google auth route', () => {
     expect(inserted).toHaveLength(0);
   });
 
+  it('leaves reserved account provisioning to the operator', async () => {
+    const previous = process.env.OWNER_EMAIL;
+    try {
+      process.env.OWNER_EMAIL = 'owner@example.invalid';
+      const { app, inserted } = buildAuthApp({
+        googleProfile: {
+          sub: 'test-account',
+          email: 'owner@example.invalid',
+          email_verified: true,
+          emailAuthoritative: true,
+        },
+      });
+      const response = await request(app)
+        .post('/api/auth/callback/google')
+        .set('Cookie', ['g_csrf_token=csrf-token-123'])
+        .type('form')
+        .send({ credential: 'synthetic', g_csrf_token: 'csrf-token-123' })
+        .expect(303);
+      expect(response.headers.location).toContain('google_409');
+      expect(inserted).toHaveLength(0);
+    } finally {
+      if (previous === undefined) {delete process.env.OWNER_EMAIL;}
+      else {process.env.OWNER_EMAIL = previous;}
+    }
+  });
+
   it('creates a user, sets the app auth cookie, and redirects for a valid SIWG callback', async () => {
     const { app, inserted } = buildAuthApp();
     const state = encodeState({ returnTo: '/dashboard/customer?from=test', plan: 'starter' });
@@ -218,7 +244,7 @@ describe('Google auth route', () => {
       returnTo: '/dashboard/supplier',
       location: 'Wales',
       postcode: 'CF39 8AA',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
       jobTitle: 'Owner',
       website: 'example.com',
       socials: {
@@ -245,7 +271,7 @@ describe('Google auth route', () => {
       role: 'supplier',
       location: 'Wales',
       postcode: 'CF39 8AA',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
       jobTitle: 'Owner',
       website: 'example.com',
       socials: {
@@ -257,7 +283,7 @@ describe('Google auth route', () => {
     expect(insertedSuppliers[0]).toMatchObject({
       ownerUserId: inserted[0].id,
       email: 'new-user@gmail.com',
-      name: 'Event-Flow.co.uk Test Events',
+      name: 'NowTrades Test Events',
       location: 'Wales',
     });
   });
@@ -289,7 +315,7 @@ describe('Google auth route', () => {
       context: 'signup',
       role: 'supplier',
       location: 'Wales',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
     });
 
     const response = await request(app)
@@ -347,7 +373,7 @@ describe('Google auth route', () => {
 
     const response = await request(app)
       .post('/api/auth/callback/google')
-      .set('Origin', 'https://event-flow.co.uk')
+      .set('Origin', 'https://nowtrades.com')
       .set('Cookie', ['g_csrf_token=csrf-token-123'])
       .type('form')
       .send({
@@ -357,7 +383,7 @@ describe('Google auth route', () => {
       .expect(303);
 
     expect(response.headers.location).toBe('/dashboard/customer');
-    expect(response.headers['access-control-allow-origin']).toBe('https://event-flow.co.uk');
+    expect(response.headers['access-control-allow-origin']).toBe('https://nowtrades.com');
     expect(response.headers['set-cookie']?.join(';')).toContain('token=');
     expect(inserted).toHaveLength(1);
   });
@@ -450,7 +476,7 @@ describe('Google auth route', () => {
         remember: true,
         role: 'supplier',
         location: 'Wales',
-        company: 'Event-Flow.co.uk Test Events',
+        company: 'NowTrades Test Events',
       })
       .expect(200);
 
@@ -464,7 +490,7 @@ describe('Google auth route', () => {
     expect(insertedSuppliers[0]).toMatchObject({
       ownerUserId: userRecord.id,
       email: 'new-user@gmail.com',
-      name: 'Event-Flow.co.uk Test Events',
+      name: 'NowTrades Test Events',
       location: 'Wales',
     });
   });
@@ -481,7 +507,7 @@ describe('Google auth route', () => {
         remember: true,
         role: 'supplier',
         location: 'Wales',
-        company: 'Event-Flow.co.uk Test Events',
+        company: 'NowTrades Test Events',
       })
       .expect(500);
 

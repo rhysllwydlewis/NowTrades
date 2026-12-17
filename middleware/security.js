@@ -10,7 +10,7 @@ const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const logger = require('../utils/logger');
 
-const PRODUCTION_APP_ORIGINS = ['https://event-flow.co.uk', 'https://www.event-flow.co.uk'];
+const PRODUCTION_APP_ORIGINS = ['https://nowtrades.com', 'https://www.nowtrades.com'];
 
 // The supplier profile customisation page still contains two legacy inline scripts
 // in the static HTML shell. Keep CSP strict by allowing only their exact hashes
@@ -448,7 +448,7 @@ function createRateLimiters() {
  */
 function resolveCanonicalProductionOrigin() {
   const configured =
-    process.env.CANONICAL_BASE_URL || process.env.BASE_URL || 'https://event-flow.co.uk';
+    process.env.CANONICAL_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
 
   try {
     const parsed = new URL(configured);

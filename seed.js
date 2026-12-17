@@ -109,19 +109,11 @@ async function seed(options = {}) {
     const now = new Date().toISOString();
     let usersModified = false;
 
-    // Always ensure owner account exists (protected from deletion)
-    const ownerEmail = process.env.OWNER_EMAIL || 'admin@event-flow.co.uk';
-    // In production, OWNER_PASSWORD must be explicitly set — no default fallback.
-    // In development, fall back to 'Admin123!' so the app starts without configuration.
-    const isProduction = process.env.NODE_ENV === 'production';
-    const ownerPassword = process.env.OWNER_PASSWORD || (isProduction ? null : 'Admin123!');
-    if (!ownerPassword) {
-      // In production, refuse to create the owner account with a default password.
-      // This prevents accidentally deploying with a known weak credential.
-      logger.error(
-        '❌ CRITICAL: OWNER_PASSWORD is not set. Refusing to create owner account in production. ' +
-          'Set the OWNER_PASSWORD environment variable to a strong, unique password.'
-      );
+    // Only provision a new owner with explicit operator configuration.
+    const ownerEmail = require('./middleware/domain-admin').getOwnerEmail();
+    const ownerPassword = process.env.OWNER_PASSWORD;
+    if (!ownerEmail || !ownerPassword) {
+      logger.warn('Owner provisioning skipped: configure OWNER_EMAIL and OWNER_PASSWORD.');
     } else {
       const ownerExists = existingUsers.find(
         u => u.email.toLowerCase() === ownerEmail.toLowerCase()
@@ -129,7 +121,7 @@ async function seed(options = {}) {
       if (!ownerExists) {
         const owner = {
           id: uid('usr'),
-          name: 'Event-Flow.co.uk Owner',
+          name: 'NowTrades Owner',
           email: ownerEmail.toLowerCase(), // normalise so findOne({ email }) exact-match works
           role: 'admin',
           passwordHash: bcrypt.hashSync(ownerPassword, 10),
@@ -143,25 +135,9 @@ async function seed(options = {}) {
         };
         existingUsers.push(owner);
         usersModified = true;
-        logger.info(`✅ Created owner account: ${ownerEmail}`);
-        if (!process.env.OWNER_PASSWORD) {
-          // Dev-only fallback password is in use; warn so developers know to set it.
-          logger.warn(
-            '⚠️  Using dev-only default owner password. Set OWNER_PASSWORD before deploying to production.'
-          );
-        }
-      } else {
-        // Owner exists - ensure it has the correct flags
-        const ownerIdx = existingUsers.findIndex(
-          u => u.email.toLowerCase() === ownerEmail.toLowerCase()
-        );
-        if (!existingUsers[ownerIdx].isOwner || !existingUsers[ownerIdx].verified) {
-          existingUsers[ownerIdx].isOwner = true;
-          existingUsers[ownerIdx].verified = true;
-          existingUsers[ownerIdx].role = 'admin';
-          usersModified = true;
-          logger.info(`✅ Updated owner account flags: ${ownerEmail}`);
-        }
+        logger.info('Created configured owner account');
+      } else if (!ownerExists.isOwner) {
+        logger.warn('Owner address already in use. Review the account before granting privileges.');
       }
     }
 

@@ -333,18 +333,9 @@ router.post(
     // The unique index on users.email also protects against the race-condition
     // window between this check and the later insertOne.
     const existingUser = await dbUnified.findOne('users', { email: normalizedEmail });
-    if (existingUser) {
-      if (domainAdmin.isOwnerEmail(normalizedEmail)) {
-        return res.status(409).json({
-          error: 'Email already registered',
-          message: 'This email is reserved for the system owner account.',
-        });
-      }
+    // Owner accounts are provisioned separately, never by password registration.
+    if (existingUser || domainAdmin.isOwnerEmail(normalizedEmail)) {
       return res.status(409).json({ error: 'Email already registered' });
-    }
-    if (domainAdmin.isOwnerEmail(normalizedEmail) && !existingUser) {
-      // Owner doesn't exist yet — should only happen via seed, but allow it.
-      logger.warn('Owner account being created through registration (should use seed)');
     }
 
     // Parse socials object
@@ -363,20 +354,11 @@ router.post(
       logger.info('Founder badge awarded (new user registered within 6 months of launch)');
     }
 
-    // Determine role using domain-admin logic
-    // Owner email: always admin, always verified (skip verification email)
-    // Admin domain: initial role as requested, upgrade to admin AFTER verification
-    // Regular user: use requested role
-    const isOwner = domainAdmin.isOwnerEmail(normalizedEmail);
     const roleDecision = domainAdmin.determineRole(normalizedEmail, roleFinal, false); // Not verified yet
 
     // Log admin domain detection
     if (roleDecision.willUpgradeOnVerification) {
       logger.info('Admin domain detected: user will be promoted to admin after verification');
-    }
-
-    if (isOwner) {
-      logger.info('Owner account registration');
     }
 
     // Create user object first (needed for JWT token generation)
@@ -386,7 +368,7 @@ router.post(
       firstName: userFirstName,
       lastName: userLastName,
       email: normalizedEmail,
-      role: isOwner ? 'admin' : roleDecision.role, // Owner gets admin immediately
+      role: roleDecision.role,
       passwordHash: await bcrypt.hash(password, 10),
       location: userLocation,
       postcode: trimString(postcode, 10) || undefined,
@@ -399,13 +381,11 @@ router.post(
       notify_account: true, // Transactional emails enabled by default
       notify_marketing: !!(req.body && req.body.marketingOptIn), // Marketing emails opt-in
       marketingOptIn: !!(req.body && req.body.marketingOptIn), // Deprecated, kept for backward compatibility
-      verified: isOwner || privateDemo, // Demo accounts are provisioned only inside the private preview
+      verified: privateDemo, // Demo accounts are provisioned only inside the private preview
       ...(privateDemo ? { demoOnly: true, demoVerification: true } : {}),
-      isOwner: isOwner, // Special flag to protect owner account
+      isOwner: false,
       createdAt: new Date().toISOString(),
-      ...(isOwner
-        ? userProvenance.ownerProvenance(new Date().toISOString(), 'owner')
-        : userProvenance.emailPasswordPendingProvenance()),
+      ...userProvenance.emailPasswordPendingProvenance(),
     };
 
     // Generate JWT verification token
@@ -419,12 +399,11 @@ router.post(
 
     // Send verification email via Postmark BEFORE saving user
     // This ensures we only create accounts when email can be sent
-    // EXCEPT for owner email - skip verification email for owner
     if (privateDemo) {
       delete user.verificationToken;
       delete user.verificationTokenExpiresAt;
       logger.info('Fictional private demo account: real verification email suppressed');
-    } else if (!isOwner) {
+    } else {
       try {
         logger.info('Attempting to send verification email');
         const sendResult = await postmark.sendVerificationEmail(user, verificationToken);
@@ -442,8 +421,6 @@ router.post(
           details: process.env.NODE_ENV === 'development' ? emailError.message : undefined,
         });
       }
-    } else {
-      logger.info('Owner account - skipping verification email');
     }
 
     // Only save user after email is successfully sent
@@ -788,8 +765,7 @@ function buildGoogleUser({
 
   const badges = getFounderSignupBadges();
 
-  const isOwner = domainAdmin.isOwnerEmail(email);
-  const roleDecision = domainAdmin.determineRole(email, roleFinal, true);
+  const roleDecision = domainAdmin.determineRole(email, roleFinal, googleProfile.emailAuthoritative === true);
 
   return {
     id: uid('usr'),
@@ -797,7 +773,7 @@ function buildGoogleUser({
     firstName: givenName || derivedFirstName || 'Google',
     lastName: familyName || derivedLastParts.join(' ') || 'User',
     email,
-    role: isOwner ? 'admin' : roleDecision.role,
+    role: roleDecision.role,
     location: location ? String(location).trim().slice(0, 100) : 'Not specified',
     postcode: postcode ? String(postcode).trim().slice(0, 10) : undefined,
     company: company ? String(company).trim().slice(0, 100) : undefined,
@@ -808,7 +784,7 @@ function buildGoogleUser({
     notify_marketing: false,
     marketingOptIn: false,
     verified: true,
-    isOwner,
+    isOwner: false,
     ...userProvenance.googleSignupProvenance(nowIso),
     authProvider: 'google',
     authProviderIds: { google: googleSub },
@@ -888,6 +864,9 @@ router.post('/google', strictAuthLimiter, csrfProtection, async (req, res) => {
     }
 
     if (!user) {
+      if (domainAdmin.isOwnerEmail(email)) {
+        return res.status(409).json({ error: 'Email already registered' });
+      }
       const roleFinal = role === 'supplier' || role === 'customer' ? role : 'customer';
       const features = await getFeatureFlags();
 
@@ -1895,6 +1874,7 @@ router.get('/me', async (req, res) => {
       lastName: u.lastName,
       email: u.email,
       role: u.role,
+      isOwner: domainAdmin.isOwnerAccount(u),
       verified: u.verified === true,
       emailVerified: u.verified === true || u.emailVerified === true,
       supplierApproved,
@@ -2161,7 +2141,7 @@ router.put('/profile', authRequired, csrfProtection, async (req, res) => {
 
   if (email && email !== user.email) {
     const emailExists = await dbUnified.findOne('users', { email });
-    if (emailExists && emailExists.id !== user.id) {
+    if (domainAdmin.isOwnerEmail(email) || (emailExists && emailExists.id !== user.id)) {
       return res.status(400).json({ error: 'Email address is already in use' });
     }
 

@@ -245,14 +245,14 @@ describe('metadata', () => {
       city: cardiff,
       page: locationPages.normalisePageRecord(cardiff, null),
       rankedSuppliers: strongSuppliers,
-      baseUrl: 'https://event-flow.co.uk',
+      baseUrl: 'https://nowtrades.com',
     });
     expect(metadata.title).toContain('Cardiff');
     expect(metadata.title.length).toBeLessThanOrEqual(70);
     expect(metadata.description).toContain('Cardiff');
     expect(metadata.description.length).toBeLessThanOrEqual(160);
-    expect(metadata.canonicalUrl).toBe('https://event-flow.co.uk/locations/cardiff');
-    expect(metadata.heading).toBe('Event suppliers in Cardiff');
+    expect(metadata.canonicalUrl).toBe('https://nowtrades.com/locations/cardiff');
+    expect(metadata.heading).toBe('Tradespeople in Cardiff');
     // No hero chosen, so nothing to share as an og:image.
     expect(metadata.imageUrl).toBeNull();
   });
@@ -264,7 +264,7 @@ describe('metadata', () => {
         content: { heroImageUrl: 'https://cdn.example.com/cardiff.jpg' },
       }),
       rankedSuppliers: strongSuppliers,
-      baseUrl: 'https://event-flow.co.uk',
+      baseUrl: 'https://nowtrades.com',
     });
     expect(metadata.imageUrl).toBe('https://cdn.example.com/cardiff.jpg');
   });
@@ -281,27 +281,27 @@ describe('metadata', () => {
     expect(metadata.description).toBe('Editor description');
   });
 
-  it('always builds an absolute canonical on the Event-Flow.co.uk origin', () => {
+  it('always builds an absolute canonical on the NowTrades origin', () => {
     const metadata = locationPages.buildCityMetadata({
       city: cardiff,
       page: null,
       baseUrl: 'http://attacker.example.com',
     });
-    expect(metadata.canonicalUrl).toBe('https://event-flow.co.uk/locations/cardiff');
+    expect(metadata.canonicalUrl).toBe('https://nowtrades.com/locations/cardiff');
   });
 });
 
 describe('structured data', () => {
   it('emits a breadcrumb trail down to the city', () => {
-    const data = locationPages.buildBreadcrumbStructuredData(cardiff, 'https://event-flow.co.uk');
+    const data = locationPages.buildBreadcrumbStructuredData(cardiff, 'https://nowtrades.com');
     expect(data['@type']).toBe('BreadcrumbList');
     expect(data.itemListElement).toHaveLength(3);
-    expect(data.itemListElement[2].item).toBe('https://event-flow.co.uk/locations/cardiff');
+    expect(data.itemListElement[2].item).toBe('https://nowtrades.com/locations/cardiff');
     expect(data.itemListElement.map(item => item.position)).toEqual([1, 2, 3]);
   });
 
   it('stops at the hub when there is no city', () => {
-    const data = locationPages.buildBreadcrumbStructuredData(null, 'https://event-flow.co.uk');
+    const data = locationPages.buildBreadcrumbStructuredData(null, 'https://nowtrades.com');
     expect(data.itemListElement).toHaveLength(2);
   });
 
@@ -315,7 +315,7 @@ describe('structured data', () => {
       city: cardiff,
       metadata,
       rankedSuppliers: strongSuppliers,
-      supplierUrlFor: supplier => `https://event-flow.co.uk/supplier/${supplier.id}`,
+      supplierUrlFor: supplier => `https://nowtrades.com/supplier/${supplier.id}`,
     });
     expect(data['@type']).toBe('CollectionPage');
     expect(JSON.stringify(data)).not.toContain('LocalBusiness');

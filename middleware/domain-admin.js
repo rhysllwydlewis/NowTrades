@@ -13,8 +13,8 @@
 
 const logger = require('../utils/logger');
 
-// Get owner email from environment or use default
-const OWNER_EMAIL = process.env.OWNER_EMAIL || 'admin@event-flow.co.uk';
+// Owner privileges require explicit configuration; never inherit a previous site's address.
+const OWNER_EMAIL = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
 
 // Parse admin domains from environment variable
 function getAdminDomains() {
@@ -118,7 +118,7 @@ function isOwnerEmail(email) {
     return false;
   }
 
-  return email.toLowerCase().trim() === OWNER_EMAIL.toLowerCase();
+  return Boolean(OWNER_EMAIL) && email.toLowerCase().trim() === OWNER_EMAIL;
 }
 
 /**
@@ -196,6 +196,11 @@ function getOwnerEmail() {
   return OWNER_EMAIL;
 }
 
+// An address alone must never elevate an existing customer or trade account.
+function isOwnerAccount(user) {
+  return user?.role === 'admin' && (user.isOwner === true || isOwnerEmail(user.email));
+}
+
 /**
  * Get admin domains list
  * @returns {string[]} Array of admin domains
@@ -212,7 +217,7 @@ function logAdminAuthConfig() {
   const adminDomains = getAdminDomainsList();
 
   logger.info('Admin Authentication Configuration', {
-    ownerEmail,
+    ownerConfigured: Boolean(ownerEmail),
     adminDomainsCount: adminDomains.length,
     adminDomains: adminDomains.length > 0 ? adminDomains : 'none configured',
   });
@@ -227,6 +232,7 @@ function logAdminAuthConfig() {
 module.exports = {
   isAdminDomain,
   isOwnerEmail,
+  isOwnerAccount,
   determineRole,
   shouldUpgradeToAdminOnVerification,
   validateAdminDomainsFormat,

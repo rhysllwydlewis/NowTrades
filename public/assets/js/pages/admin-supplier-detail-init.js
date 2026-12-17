@@ -273,9 +273,8 @@
 
     // ── Public Calendar Override ───────────────────────────────────────────
     const override = supplierData.publicCalendarPublisherOverride;
-    // Derive whether the supplier can publish by default (from category)
-    const publisherCategories = ['Event Planner', 'Wedding Fayre'];
-    const defaultPublisher = publisherCategories.includes(supplierData.category || '');
+    // No NowTrades category has default publishing rights (models/Supplier.js).
+    const defaultPublisher = false;
     const effectivePublisher =
       override === true ? true : override === false ? false : defaultPublisher;
 
@@ -290,7 +289,7 @@
       <p><strong>Supplier category:</strong> ${AdminShared.escapeHtml(supplierData.category || 'Unknown')}</p>
       <p><strong>Default publishing right:</strong> ${defaultPublisher ? '<span style="color:#15803d">Yes</span>' : '<span style="color:#566176">No</span>'}</p>
       <p><strong>Override:</strong> ${overrideLabel}</p>
-      <p class="small" style="color:#566176;margin-top:0.35rem;">Publishing override: <strong>Forced ON</strong> = this supplier can publish events regardless of category; <strong>Forced OFF</strong> = this supplier cannot publish regardless of category; <strong>Auto</strong> = follow the category default (Event Planner and Wedding Fayre suppliers can publish).</p>
+      <p class="small" style="color:#566176;margin-top:0.35rem;">Publishing override: <strong>Forced ON</strong> = this business can publish trade events regardless of category; <strong>Forced OFF</strong> = this business cannot publish regardless of category; <strong>Auto</strong> = follow the category default shown above.</p>
       <p><strong>Effective permission:</strong> ${effectivePublisher ? '<span style="color:#15803d;font-weight:600">Can publish</span>' : '<span style="color:#b91c1c;font-weight:600">Read-only</span>'}</p>
       <div style="margin-top:1rem;border-top:1px solid #e8e5de;padding-top:1rem;">
         <h4 style="margin-bottom:0.75rem;font-size:0.9rem;font-weight:600;">Set Override</h4>

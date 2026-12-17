@@ -86,7 +86,7 @@ describe('homepage V2 hero design layer', () => {
         expect(decodeURIComponent(encoded)).toBe(label.replace('&amp;', '&'));
         expect(extractHero(html)).toContain(`<option value="${label}">`);
         expect(homeCss).toContain(`[data-photo="${slug}"]`);
-        expect(fs.existsSync(path.join(ROOT, 'public/assets/nowtrades', slug + '.webp'))).toBe(
+        expect(fs.existsSync(path.join(ROOT, 'public/assets/nowtrades', `${slug  }.webp`))).toBe(
           true
         );
       }

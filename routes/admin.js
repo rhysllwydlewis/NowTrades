@@ -2393,7 +2393,7 @@ router.post(
  * 2. Combines supplier name, descriptions, category, and amenities into searchable text
  * 3. Applies three types of tags:
  *    - Category-based tags: Direct mapping from supplier category (e.g., "Venues" -> venue, location, space)
- *    - Context-based tags: Keywords found in supplier text (e.g., "wedding", "luxury", "outdoor")
+ *    - Context-based tags: Keywords found in supplier text (e.g., "renovation", "luxury", "outdoor")
  *    - Location-based tags: Extracts words from location field (min 4 characters)
  * 4. Limits each supplier to 10 tags maximum to avoid overwhelming the system
  * 5. Creates an audit log entry tracking how many suppliers were tagged
@@ -2417,22 +2417,26 @@ router.post(
       );
       let taggedCount = 0;
 
-      // Common wedding/event industry tags mapped to supplier categories
-      // These tags are automatically applied based on the supplier's category field
+      // Only infer the declared trade, never qualifications or accreditation.
       const tagMapping = {
-        venues: ['venue', 'location', 'space', 'ceremony', 'reception'],
-        catering: ['food', 'catering', 'menu', 'dining', 'buffet', 'meal'],
-        photography: ['photo', 'photography', 'photographer', 'camera', 'pictures'],
-        entertainment: ['music', 'band', 'dj', 'entertainment', 'performance'],
-        flowers: ['flowers', 'floral', 'bouquet', 'decoration', 'decor'],
-        transport: ['transport', 'car', 'vehicle', 'limousine', 'travel'],
-        extras: ['extras', 'accessories', 'favors', 'gifts'],
+        plumbing: ['plumbing'],
+        electrical: ['electrical'],
+        roofing: ['roofing'],
+        carpentry: ['carpentry'],
+        decorating: ['decorating'],
+        building: ['building'],
+        heatinggas: ['heating', 'gas'],
+        landscaping: ['landscaping'],
+        tiling: ['tiling'],
+        handyman: ['handyman'],
+        plastering: ['plastering'],
+        windowsdoors: ['windows', 'doors'],
       };
 
       // Context-based tags that are applied when keywords are found in supplier text
       // Key = tag to add, Value = array of keywords that trigger the tag
       const contextTags = {
-        wedding: ['wedding', 'bride', 'groom', 'marriage', 'nuptial'],
+        renovation: ['renovation', 'refurbishment', 'remodelling'],
         outdoor: ['outdoor', 'garden', 'countryside', 'open-air'],
         indoor: ['indoor', 'barn', 'hall', 'ballroom'],
         luxury: ['luxury', 'premium', 'exclusive', 'upscale'],
@@ -3397,10 +3401,10 @@ router.get('/settings/site', authRequired, roleRequired('admin'), async (req, re
   try {
     const settings = (await dbUnified.read('settings')) || {};
     const site = settings.site || {
-      name: 'Event-Flow.co.uk',
+      name: 'NowTrades',
       tagline: 'Event planning made simple',
-      contactEmail: 'hello@event-flow.co.uk',
-      supportEmail: 'support@event-flow.co.uk',
+      contactEmail: 'hello@nowtrades.com',
+      supportEmail: 'support@nowtrades.com',
     };
     res.json(site);
   } catch (error) {
@@ -3424,10 +3428,10 @@ router.put(
 
       const settings = (await dbUnified.read('settings')) || {};
       settings.site = {
-        name: name || 'Event-Flow.co.uk',
+        name: name || 'NowTrades',
         tagline: tagline || 'Event planning made simple',
-        contactEmail: contactEmail || 'hello@event-flow.co.uk',
-        supportEmail: supportEmail || 'support@event-flow.co.uk',
+        contactEmail: contactEmail || 'hello@nowtrades.com',
+        supportEmail: supportEmail || 'support@nowtrades.com',
         updatedAt: new Date().toISOString(),
         updatedBy: req.user.email,
       };
@@ -4642,7 +4646,7 @@ router.post(
       // Notify the ticket creator by email (best-effort, non-blocking)
       if (ticket.senderEmail) {
         const baseUrl =
-          process.env.BASE_URL || process.env.APP_BASE_URL || 'https://event-flow.co.uk';
+          process.env.BASE_URL || process.env.APP_BASE_URL || 'https://nowtrades.com';
         // /support lists the customer's tickets; there is no per-ticket page.
         const ticketUrl = `${baseUrl.replace(/\/$/, '')}/support`;
         const senderName = ticket.senderName || 'there';
@@ -4672,7 +4676,7 @@ router.post(
           await postmark.sendMail({
             to: ticket.senderEmail,
             from: process.env.POSTMARK_FROM_SUPPORT || process.env.POSTMARK_FROM,
-            subject: `Reply to your Event-Flow.co.uk support ticket: ${subjectText}`,
+            subject: `Reply to your NowTrades support ticket: ${subjectText}`,
             template: 'support-ticket-reply',
             templateData: {
               name: senderName,
@@ -4680,7 +4684,7 @@ router.post(
               replyMessageHtml: safeLineBreakHtml(message),
               ticketUrl,
               supportEmail: process.env.POSTMARK_FROM_SUPPORT || process.env.POSTMARK_FROM,
-              preheader: 'The Event-Flow.co.uk Support Team has replied to your ticket.',
+              preheader: 'The NowTrades Support Team has replied to your ticket.',
             },
             text: [
               `Hi ${senderName},`,
@@ -4693,7 +4697,7 @@ router.post(
               `To view and respond to your ticket, please visit:`,
               ticketUrl,
               '',
-              '— The Event-Flow.co.uk Support Team',
+              '— The NowTrades Support Team',
             ].join('\n'),
             messageStream: 'outbound',
           });
@@ -4863,7 +4867,7 @@ router.post(
       // Email the original sender via Postmark (best-effort, non-blocking)
       if (enquiry.senderEmail) {
         const baseUrl =
-          process.env.BASE_URL || process.env.APP_BASE_URL || 'https://event-flow.co.uk';
+          process.env.BASE_URL || process.env.APP_BASE_URL || 'https://nowtrades.com';
         // Enquiries saved before the contact form stopped escaping on the way in hold "Can&#x27;t";
         // turn those back so the customer's subject line reads normally. The email template
         // escapes these values itself.
@@ -4898,14 +4902,14 @@ router.post(
             text: [
               `Hi ${senderName},`,
               '',
-              `Thank you for contacting Event-Flow.co.uk. We have a reply to your enquiry: "${subjectText}"`,
+              `Thank you for contacting NowTrades. We have a reply to your enquiry: "${subjectText}"`,
               '',
               message,
               '',
               'If you have any further questions, please visit our contact page:',
               `${baseUrl}/contact`,
               '',
-              '— The Event-Flow.co.uk Team',
+              '— The NowTrades Team',
             ].join('\n'),
             messageStream: 'outbound',
           });
@@ -5397,16 +5401,16 @@ router.get('/homepage/collage-widget', authRequired, roleRequired('admin'), asyn
       mediaTypes: { photos: true, videos: true },
       intervalSeconds: 2.5,
       pexelsQueries: {
-        venues: 'wedding venue elegant ballroom',
-        catering: 'wedding catering food elegant',
-        entertainment: 'live band wedding party',
-        photography: 'wedding photography professional',
+        venues: 'UK house renovation builders',
+        catering: 'kitchen installation carpentry',
+        entertainment: 'electrician installing light fixture',
+        photography: 'finished home renovation interior',
       },
       pexelsVideoQueries: {
-        venues: 'wedding venue video aerial',
-        catering: 'catering food preparation video',
-        entertainment: 'live band music performance video',
-        photography: 'wedding videography cinematic',
+        venues: 'house construction site',
+        catering: 'kitchen fitting carpentry',
+        entertainment: 'electrician wiring installation',
+        photography: 'finished home refurbishment',
       },
       uploadGallery: [],
       fallbackToPexels: true,
@@ -5873,18 +5877,18 @@ router.get('/public/pexels-collage', async (req, res) => {
     // Use new collageWidget.pexelsQueries, fallback to legacy pexelsCollageSettings for backward compatibility
     const pexelsQueries = collageWidget.pexelsQueries ||
       settings.pexelsCollageSettings?.queries || {
-        venues: 'wedding venue elegant ballroom',
-        catering: 'wedding catering food elegant',
-        entertainment: 'live band wedding party',
-        photography: 'wedding photography professional',
+        venues: 'UK house renovation builders',
+        catering: 'kitchen installation carpentry',
+        entertainment: 'electrician installing light fixture',
+        photography: 'finished home renovation interior',
       };
 
     // Get video queries if videos are enabled
     const pexelsVideoQueries = collageWidget.pexelsVideoQueries || {
-      venues: 'wedding venue video aerial',
-      catering: 'catering food preparation video',
-      entertainment: 'live band music performance video',
-      photography: 'wedding videography cinematic',
+      venues: 'house construction site',
+      catering: 'kitchen fitting carpentry',
+      entertainment: 'electrician wiring installation',
+      photography: 'finished home refurbishment',
     };
 
     // Support legacy pexelsCollageSettings for collection IDs if configured
@@ -6711,58 +6715,12 @@ router.get('/pexels/test', authRequired, roleRequired('admin'), async (req, res)
  */
 router.get('/analytics/competitors', authRequired, roleRequired('admin'), (req, res) => {
   try {
-    // Define key competitors
-    const competitors = [
-      {
-        name: 'Bridebook',
-        url: 'bridebook.co.uk',
-        description: 'Leading UK wedding planning platform',
-      },
-      {
-        name: 'Hitched',
-        url: 'hitched.co.uk',
-        description: 'Wedding venue and supplier directory',
-      },
-      {
-        name: 'WeddingWire',
-        url: 'weddingwire.co.uk',
-        description: 'International wedding marketplace',
-      },
-    ];
-
-    // Basic competitor feature analysis
-    const analysis = competitors.map(competitor => ({
-      name: competitor.name,
-      url: competitor.url,
-      description: competitor.description,
-      features: {
-        marketplace: true,
-        planning_tools: competitor.name === 'Bridebook',
-        guest_management: true,
-        supplier_directory: true,
-        budget_tracker: competitor.name === 'Bridebook',
-        seating_planner: competitor.name === 'Bridebook' || competitor.name === 'Hitched',
-      },
-      pricing: {
-        free_tier: true,
-        supplier_pricing: 'Subscription-based',
-        customer_pricing: 'Free',
-      },
-      userExperience: {
-        mobile_app: competitor.name === 'Bridebook' || competitor.name === 'WeddingWire',
-        modern_design: true,
-        easy_navigation: true,
-      },
-      marketPosition: {
-        primary_market: 'UK',
-        focus: competitor.name === 'Bridebook' ? 'Planning tools' : 'Supplier directory',
-      },
-    }));
-
+    // Do not present inherited sample comparisons as verified market research.
     res.json({
       success: true,
-      competitors: analysis,
-      lastUpdated: new Date().toISOString(),
+      competitors: [],
+      lastUpdated: null,
+      message: 'No verified trade platform comparisons are available yet.',
     });
   } catch (error) {
     logger.error('Error analyzing competitors:', error);
