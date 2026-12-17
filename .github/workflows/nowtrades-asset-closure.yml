@@ -21,10 +21,10 @@ jobs:
           node-version-file: '.node-version'
       - run: pip install Pillow
       - run: python scripts/close-nowtrades-assets.py
-      - run: node scripts/generate-email-templates.mjs && node scripts/generate-email-templates.mjs --check
-      - name: Commit reviewed archive and shared chrome
+      - run: node scripts/generate-email-templates.mjs --check
+      - name: Commit reviewed archive and shared chrome after email generation
         run: |
-          git add public/ docs/ email-templates/
+          git add public/ docs/
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if ! git diff --cached --quiet; then git commit -m 'Close remaining active brand assets and archive QA imagery'; fi
