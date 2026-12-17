@@ -21,6 +21,11 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '../..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const assetVersion = rel =>
+  createHash('sha256')
+    .update(fs.readFileSync(path.join(ROOT, 'public', rel)))
+    .digest('hex')
+    .slice(0, 12);
 const exists = rel => fs.existsSync(path.join(ROOT, rel));
 
 const html = read('public/dashboard-supplier.html');
@@ -63,7 +68,9 @@ describe('supplier dashboard home: stylesheets', () => {
   test('exactly one supplier-dashboard stylesheet is linked, and it is versioned', () => {
     const dashboardSheets = links.filter(href => /supplier-dashboard-/.test(href));
     expect(dashboardSheets).toHaveLength(1);
-    expect(dashboardSheets[0]).toMatch(/supplier-dashboard-home\.css\?v=\d+\.\d+\.\d+$/);
+    expect(dashboardSheets[0]).toBe(
+      `/assets/css/supplier-dashboard-home.css?v=${assetVersion('assets/css/supplier-dashboard-home.css')}`
+    );
   });
 
   test('the layered patch sheets are not linked from this page', () => {
@@ -568,7 +575,9 @@ describe('supplier dashboard home: structure', () => {
   });
 
   test('the dashboard guard script is loaded with a version number', () => {
-    expect(html).toMatch(/dashboard-guard\.js\?v=\d+\.\d+\.\d+/);
+    expect(html).toContain(
+      `src="/assets/js/dashboard-guard.js?v=${assetVersion('assets/js/dashboard-guard.js')}"`
+    );
   });
 });
 

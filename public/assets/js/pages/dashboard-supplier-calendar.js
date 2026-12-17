@@ -174,7 +174,7 @@
           currentSupplier = data.supplier || data;
         }
       }
-    } catch (_) {
+    } catch {
       /* network error — ignore */
     }
 
@@ -349,9 +349,10 @@
         { credentials: 'include' }
       );
       const data = await res.json();
-      const own = (data.events || []).filter(
-        ev => ev.createdByUserId === (currentSupplier && currentSupplier.ownerUserId)
-      );
+      const ownerUserId = currentSupplier?.ownerUserId;
+      const own = ownerUserId === undefined || ownerUserId === null
+        ? []
+        : (data.events || []).filter(ev => ev.createdByUserId === ownerUserId);
       const rows = own
         .slice(0, 8)
         .map(
@@ -906,13 +907,13 @@
 
     if (eventId) {
       // Edit mode
-      const ev = calendarInstance && calendarInstance.getEventById(`pub_${eventId}`);
+      const ev = calendarInstance?.getEventById(`pub_${eventId}`);
       titleEl.textContent = 'Edit Public Event';
       submitBtn.textContent = 'Save Changes';
       idInput.value = eventId;
       titleInput.value = ev ? ev.title : '';
       startInput.value = ev ? (ev.startStr || '').slice(0, 10) : '';
-      endInput.value = ev && ev.endStr ? ev.endStr.slice(0, 10) : '';
+      endInput.value = ev?.endStr?.slice(0, 10) ?? '';
       locationInput.value = ev ? ev.extendedProps.location || '' : '';
       descInput.value = ev ? ev.extendedProps.description || '' : '';
     } else {
@@ -1332,21 +1333,18 @@
       selectable: true,
       nowIndicator: true,
       // Click on a day cell — open personal entry modal
-      dateClick: function (info) {
+      dateClick(info) {
         openEntryModal(entryModal, info.dateStr);
       },
-      eventClick: function (info) {
+      eventClick(info) {
         info.jsEvent.preventDefault();
         if (info.event.extendedProps.personalEntry) {
           showDeletePopover(info.el, info.event.id, info.event.title, calendarInstance);
-          return;
-        }
-        if (info.event.extendedProps.publicEvent) {
+        } else if (info.event.extendedProps.publicEvent) {
           showPublicEventPopover(info.el, info.event);
-          return;
         }
       },
-      eventDidMount: function (info) {
+      eventDidMount(info) {
         const desc = info.event.extendedProps.description;
         const loc = info.event.extendedProps.location;
         const entryType = info.event.extendedProps.entryType;

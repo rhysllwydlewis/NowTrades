@@ -281,10 +281,11 @@ describe('notification dropdown', () => {
 
 // The version the generator puts on notifications.js (scripts/lib/article-chrome.mjs).
 const NOTIFICATIONS_VERSION = '2.0.4';
-const BURGER_MENU_VERSION = createHash('sha256')
-  .update(fs.readFileSync(path.join(ROOT, 'public/assets/js/burger-menu.js')))
-  .digest('hex')
-  .slice(0, 12);
+const assetVersion = rel =>
+  createHash('sha256')
+    .update(fs.readFileSync(path.join(ROOT, 'public/assets/js', rel)))
+    .digest('hex')
+    .slice(0, 12);
 
 describe('header scripts', () => {
   test.each(articles().map(article => [article.name, article.html]))(
@@ -311,9 +312,9 @@ describe('header scripts', () => {
     '%s loads the header scripts in one run, in order',
     (_name, html) => {
       const run = [
-        '<script defer="" src="/assets/js/utils/auth-state.js?v=7db0ea13518c"></script>',
-        `<script defer="" src="/assets/js/burger-menu.js?v=${BURGER_MENU_VERSION}"></script>`,
-        '<script defer="" src="/assets/js/navbar.js?v=1.3.2"></script>',
+        `<script defer="" src="/assets/js/utils/auth-state.js?v=${assetVersion('utils/auth-state.js')}"></script>`,
+        `<script defer="" src="/assets/js/burger-menu.js?v=${assetVersion('burger-menu.js')}"></script>`,
+        `<script defer="" src="/assets/js/navbar.js?v=${assetVersion('navbar.js')}"></script>`,
         `<script defer="" src="/assets/js/notifications.js?v=${NOTIFICATIONS_VERSION}"></script>`,
       ].join('\n');
       expect(html).toContain(run);

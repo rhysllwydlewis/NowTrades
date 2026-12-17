@@ -295,7 +295,7 @@ describe('package.html — breadcrumb double-separator fix', () => {
 
 // ─── package.html / package-init.js — category pill visual polish ────────────
 
-describe('package.html — category pill CSS class (teal design system)', () => {
+describe('package.html — category pill CSS class (NowTrades design system)', () => {
   it('defines .pkg-category-pill CSS class in the page <style> block', () => {
     expect(packageHtmlContent).toContain('.pkg-category-pill');
   });
@@ -304,13 +304,13 @@ describe('package.html — category pill CSS class (teal design system)', () => 
     expect(packageHtmlContent).toContain('#f0fdf9');
   });
 
-  it('.pkg-category-pill uses the teal ink colour (#0b8073) via explicit-specificity rule', () => {
+  it('.pkg-category-pill uses the NowTrades ink role via explicit-specificity rule', () => {
     // The teal text colour is set on the higher-specificity rule to beat the
     // card link colour reset (#package-content .card a:not(.sp-btn))
     const ruleIdx = packageHtmlContent.indexOf('a.pkg-category-pill');
     expect(ruleIdx).toBeGreaterThan(-1);
     const ruleBlock = packageHtmlContent.substring(ruleIdx, ruleIdx + 200);
-    expect(ruleBlock).toContain('#0b8073');
+    expect(ruleBlock).toMatch(/color:\s*var\(--nt-brand-ink,\s*#10283a\)/i);
   });
 
   it('package-init.js uses class="pkg-category-pill" instead of gray inline styles', () => {

@@ -373,9 +373,16 @@
   outline-offset: 2px;
 }
 
-.efc-stage__search input[type='search']:focus-visible,
-.efc-stage__search button:focus-visible {
+.efc-stage__search input[type='search']:focus-visible {
   outline: none;
+}
+
+.efc-stage__search button:focus-visible {
+  /* Distinguish the button inside the group ring. A white edge gives the
+     ochre outline contrast against the gold fill. */
+  outline: 2px solid var(--efc-focus);
+  outline-offset: -5px;
+  box-shadow: inset 0 0 0 6px #fff;
 }
 
 /* ── Hero calls to action ──────────────────────────────────────────────── */

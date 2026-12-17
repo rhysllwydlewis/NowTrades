@@ -11,11 +11,17 @@
  *   - the removed layers stay removed
  */
 
+const { createHash } = require('node:crypto');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '../..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const assetVersion = rel =>
+  createHash('sha256')
+    .update(fs.readFileSync(path.join(ROOT, 'public', rel)))
+    .digest('hex')
+    .slice(0, 12);
 const exists = rel => fs.existsSync(path.join(ROOT, rel));
 
 const html = read('public/dashboard-customer.html');
@@ -53,7 +59,9 @@ describe('customer dashboard home: stylesheets', () => {
   test('exactly one customer-dashboard stylesheet is linked, and it is versioned', () => {
     const dashboardSheets = links.filter(href => /customer-dashboard-/.test(href));
     expect(dashboardSheets).toHaveLength(1);
-    expect(dashboardSheets[0]).toMatch(/customer-dashboard-home\.css\?v=\d+\.\d+\.\d+$/);
+    expect(dashboardSheets[0]).toBe(
+      `/assets/css/customer-dashboard-home.css?v=${assetVersion('assets/css/customer-dashboard-home.css')}`
+    );
   });
 
   test('the layered patch sheets are not linked from this page', () => {
@@ -104,7 +112,9 @@ describe('customer dashboard home: stylesheets', () => {
   test('dashboard-guard no longer injects the removed mop-up and polish scripts', () => {
     const guard = read('public/assets/js/dashboard-guard.js');
     expect(guard).not.toMatch(/mop-up|customer-dashboard-polish/);
-    expect(html).toMatch(/dashboard-guard\.js\?v=\d+\.\d+\.\d+/);
+    expect(html).toContain(
+      `src="/assets/js/dashboard-guard.js?v=${assetVersion('assets/js/dashboard-guard.js')}"`
+    );
   });
 });
 
