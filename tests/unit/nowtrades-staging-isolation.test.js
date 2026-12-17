@@ -29,6 +29,9 @@ function boot(env) {
       if (name === './nowtrades-preview-response.cjs') {
         return require('../../scripts/nowtrades-preview-response.cjs');
       }
+      if (name === '../utils/preview-demo-accounts.cjs') {
+        return require('../../utils/preview-demo-accounts.cjs');
+      }
       if (name === '../db-unified') return database;
       throw new Error(`Unexpected fixture dependency: ${name}`);
     },

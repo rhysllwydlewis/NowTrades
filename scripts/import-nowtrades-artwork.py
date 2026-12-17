@@ -17,16 +17,23 @@ for name in selected:
     r=manifest[name]
     src=art/'photography'/f'{name}.webp'
     original=art/'source'/f'{name}.jpg'
-    assert hashlib.sha256(original.read_bytes()).hexdigest()==r['sha256'], name
+    original_sha256 = hashlib.sha256(original.read_bytes()).hexdigest()
+    if original_sha256 != r['sha256']:
+        raise ValueError(f'{original}: SHA-256 does not match the artwork manifest')
+    expected_size = tuple(map(int, r['target'].split('x')))
     with Image.open(src) as im:
-        w,h=im.size
-        assert (w,h)==tuple(map(int,r['target'].split('x'))), name
-        assert im.format=='WEBP', name
+        if im.size != expected_size:
+            raise ValueError(f'{src}: expected dimensions {expected_size}, got {im.size}')
+        if im.format != 'WEBP':
+            raise ValueError(f'{src}: expected WEBP format, got {im.format}')
         im.verify()
     shutil.copyfile(src,nt/f'{name}.webp')
     rows.append({'name':name,'source':r['source'],'original':r['original'],'size':r['master'],'source_sha256':r['sha256']})
-def render(svg,path,width,height=None):
-    cairosvg.svg2png(url=str(svg),write_to=str(path),output_width=width,output_height=height)
+def render(source_svg, output_path, output_width, output_height=None):
+    cairosvg.svg2png(
+        url=str(source_svg), write_to=str(output_path),
+        output_width=output_width, output_height=output_height,
+    )
 for master, name, width, height in [
     ('logo.svg', 'wordmark', 988, 207),
     ('logo-dark.svg', 'wordmark-white', 988, 207),
