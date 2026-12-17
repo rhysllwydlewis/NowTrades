@@ -35,11 +35,29 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nowtrades_ci
+          POSTGRES_PASSWORD: disposable_ci_password
+          POSTGRES_DB: nowtrades_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U nowtrades_ci -d nowtrades_e2e'
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       E2E_MODE: full
       NODE_ENV: test
       JWT_SECRET: nowtrades-isolated-e2e-secret-not-production
-      MONGODB_URI: mongodb://127.0.0.1:27017/eventflow_e2e?replicaSet=rs0
+      DATABASE_URL: postgresql://nowtrades_ci:disposable_ci_password@127.0.0.1:5432/nowtrades_e2e
+      NOWTRADES_LOCAL_ACCEPTANCE: 'true'
+      NOWTRADES_PRIVATE_DEMO: 'true'
+      MONGO_REPLICA_SET: 'true'
+      EMAIL_ENABLED: 'false'
       PLAYWRIGHT_VIDEO: 'off'
     steps:
       - uses: actions/checkout@v4
@@ -47,11 +65,8 @@ jobs:
         with:
           node-version-file: '.node-version'
           cache: npm
-      - uses: supercharge/mongodb-github-action@315db7fe45ac2880b7758f1933e6e5d59afd5e94
-        with:
-          mongodb-version: '7.0'
-          mongodb-replica-set: rs0
       - run: npm ci --prefer-offline --no-audit
+      - run: npm install --prefix scripts/neon-adapter --omit=dev --ignore-scripts --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test e2e/nowtrades-acceptance.spec.js --project=chromium --grep @backend
       - uses: actions/upload-artifact@v4
