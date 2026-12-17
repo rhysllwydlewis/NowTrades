@@ -16,3 +16,9 @@ When a PostgreSQL URL is configured, and in production or private preview, the u
 Single-field date TTL indexes are now applied on reads and before validating writes. The adapter sweeps expired documents every minute while connected, under a row lock per collection; locked collections retry on a later sweep. Offline time, contention and database errors can delay physical removal. This is not a guaranteed deletion deadline or a substitute for authorisation. TTL does not interpret text timestamps as dates.
 
 Run `node --test scripts/neon-adapter/acceptance.test.cjs` in the isolated backend job after installing root dependencies. It checks a fresh Node process reading and modifying typed data, concurrent increments, rollback, transaction visibility, expiry and unique-key reuse. It does not verify production recovery, throughput, migration, backups or external integrations. All records in each collection remain in one JSONB row; whole-collection read-modify-write callers can still lose concurrent edits.
+
+### Preview sign-in roles
+
+On the isolated Render preview, the sign-in page can fill the email for three fictional role accounts. Set independent, strong passwords as service-level secrets on **nowtrades-demo** only: `DEMO_CUSTOMER_PASSWORD`, `DEMO_TRADE_PASSWORD`, and `DEMO_FIXTURE_ADMIN_PASSWORD`. Do not copy them into production configuration, source, HTML, screenshots, or test logs. Share those one-off test credentials privately with the account owner only.
+
+An unset role keeps its randomly rotated fixture password and cannot be selected. The separate private owner login is unchanged. Selecting a role fills only the email; the normal app password and access checks still apply. After deploying, verify each role via a separate session and confirm the sign-in HTML contains no passwords.

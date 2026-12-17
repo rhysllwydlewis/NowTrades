@@ -566,6 +566,8 @@ function clearCache() {
   templateCache.clear();
 }
 
+const { renderPreviewLoginRoles } = require('./preview-login-roles.cjs');
+
 function templateMiddleware() {
   return async (req, res, next) => {
     if (req.method !== 'GET') {
@@ -593,7 +595,10 @@ function templateMiddleware() {
 
     try {
       const { content } = await getFile(filePath, requestPath, req);
-      let responseContent = content;
+      let responseContent =
+        originalRequestPath === '/auth' && process.env.NOWTRADES_PRIVATE_DEMO === 'true'
+          ? renderPreviewLoginRoles(content, req.nowTradesDemoLoginRoles)
+          : content;
       const articleMatch = originalRequestPath.match(/^\/articles\/([^/?#]+)(?:\.html)?$/);
       if (articleMatch) {
         responseContent = renderArticleDates(responseContent, articleMatch[1]);

@@ -22,6 +22,19 @@
   const panelSign = document.getElementById('panel-signin');
   const panelCreate = document.getElementById('panel-create');
 
+  panelSign?.querySelectorAll('[data-preview-login-email]').forEach(button => {
+    button.addEventListener('click', () => {
+      const email = document.getElementById('login-email');
+      const password = document.getElementById('login-password');
+      if (!email || !password) return;
+      email.value = button.dataset.previewLoginEmail;
+      password.value = '';
+      email.dispatchEvent(new Event('input', { bubbles: true }));
+      password.dispatchEvent(new Event('input', { bubbles: true }));
+      password.focus();
+    });
+  });
+
   function isDisabledTab(tab) {
     return !!(tab && (tab.disabled || tab.getAttribute('aria-disabled') === 'true'));
   }
