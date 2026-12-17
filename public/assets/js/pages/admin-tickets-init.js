@@ -836,7 +836,7 @@
       }
     });
 
-    let pendingReply;
+    let pendingReply = null;
     overlay.querySelector('#sendContactReplyBtn').addEventListener('click', async () => {
       const message = overlay.querySelector('#contactReplyMessage').value.trim();
       if (!message) {

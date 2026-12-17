@@ -104,7 +104,7 @@ function initializePostmark() {
     postmarkClient = new postmark.ServerClient(POSTMARK_API_KEY);
 
     POSTMARK_ENABLED = true;
-    logger.info(`✅ Postmark configured successfully`);
+    logger.info('✅ Postmark configured successfully');
     logger.info(`   From: ${POSTMARK_FROM}`);
     logger.info(`   Base URL: ${APP_BASE_URL}`);
     // Only log API key preview in development for debugging
@@ -143,7 +143,7 @@ function isRetryablePostmarkError(error) {
  * previously failed permanently on the first transient error.
  */
 async function sendEmailWithRetry(emailData, maxRetries = 3) {
-  let lastError;
+  let lastError = null;
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       return await postmarkClient.sendEmail(emailData);
@@ -465,7 +465,7 @@ async function sendMail(options) {
     messageStream: options.messageStream || 'outbound',
   };
   const emailLog = await createEmailAttemptLogSafe(logOptions);
-  const logId = emailLog && emailLog.id ? emailLog.id : null;
+  const logId = emailLog?.id || null;
 
   // Log email attempt for debugging (mask email in production)
   const isProduction = process.env.NODE_ENV === 'production';
