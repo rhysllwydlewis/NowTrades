@@ -1,6 +1,6 @@
 /**
  * Marketplace Routes
- * Marketplace listing endpoints for buying/selling event items
+ * Marketplace listing endpoints for buying/selling tools, materials and legacy listings
  */
 
 'use strict';
@@ -445,6 +445,13 @@ router.post(
       }
 
       const validCategories = [
+        'tools',
+        'materials',
+        'plumbing',
+        'electrical',
+        'garden',
+        'fixtures',
+        'workwear',
         'attire',
         'decor',
         'av-equipment',
@@ -720,6 +727,13 @@ router.put(
       }
       if (category) {
         const validCategories = [
+        'tools',
+        'materials',
+        'plumbing',
+        'electrical',
+        'garden',
+        'fixtures',
+        'workwear',
           'attire',
           'decor',
           'av-equipment',

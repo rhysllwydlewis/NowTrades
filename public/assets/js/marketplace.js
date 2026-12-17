@@ -423,6 +423,13 @@
 
     // Category icon mapping
     const categoryIcons = {
+      'tools': '🔧',
+      'materials': '🧱',
+      'plumbing': '🚰',
+      'electrical': '💡',
+      'garden': '🌿',
+      'fixtures': '🚪',
+      'workwear': '🥾',
       attire: '👗',
       decor: '🎨',
       'av-equipment': '🔊',
@@ -911,6 +918,13 @@
 
   function formatCategory(category) {
     const map = {
+      'tools': 'Tools & equipment',
+      'materials': 'Building materials',
+      'plumbing': 'Plumbing & heating',
+      'electrical': 'Electrical supplies',
+      'garden': 'Garden & landscaping',
+      'fixtures': 'Fixtures & fittings',
+      'workwear': 'Workwear & accessories',
       attire: 'Attire',
       decor: 'Décor',
       'av-equipment': 'AV Equipment',

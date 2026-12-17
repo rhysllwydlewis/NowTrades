@@ -131,7 +131,7 @@ async function extendedChecks(sessions){
   });
   await check('marketplace listing create/read/update/delete',async()=>{
     const h=await csrf(sessions.customer);
-    const x=await request('/api/v1/marketplace/listings',{method:'POST',headers:h,body:JSON.stringify({title:'Private preview automated listing',description:'Fictional listing for a temporary verification check.',price:12,category:'decor',condition:'good',images:[]})});
+    const x=await request('/api/v1/marketplace/listings',{method:'POST',headers:h,body:JSON.stringify({title:'Private preview automated listing',description:'Fictional listing for a temporary verification check.',price:12,category:'tools',condition:'good',images:[]})});
     const id=x.body?.listing?.id;
     if(!x.res.ok||!id)throw Error('create HTTP '+x.res.status);
     try{
