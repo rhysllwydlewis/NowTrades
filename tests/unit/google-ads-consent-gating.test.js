@@ -18,7 +18,9 @@ const ROOT = path.join(__dirname, '../..');
 const SOURCE = fs.readFileSync(path.join(ROOT, 'public/assets/js/google-ads-tag.js'), 'utf8');
 const AD_SIGNALS = ['ad_storage', 'ad_user_data', 'ad_personalization'];
 
-function loadTag(consent) {
+const TEST_ADS_ID = 'AW-12345678901';
+
+function loadTag(consent, id = TEST_ADS_ID) {
   const injectedScripts = [];
   const windowListeners = {};
   // Mutable so a test can change what `getConsent()` reports mid-session, the
@@ -27,6 +29,7 @@ function loadTag(consent) {
 
   const documentObject = {
     readyState: 'complete',
+    currentScript: { dataset: { googleAdsId: id } },
     head: { appendChild: script => injectedScripts.push(script) },
     createElement: () => ({}),
     addEventListener: jest.fn(),
@@ -84,7 +87,7 @@ describe('Google Ads tag consent gating', () => {
 
     const kinds = tag.commands().map(command => `${command[0]}:${command[1]}`);
     expect(kinds.slice(0, 2)).toEqual(['consent:default', 'consent:update']);
-    expect(kinds).toContain(`config:${'AW-16705708195'}`);
+    expect(kinds).toContain(`config:${TEST_ADS_ID}`);
 
     const [defaults] = tag.consentCommands('default');
     expect(defaults[2]).toEqual({
@@ -113,7 +116,7 @@ describe('Google Ads tag consent gating', () => {
     const tag = loadTag({ essential: true, functional: true, analytics: false, marketing: true });
 
     expect(tag.injectedScripts).toHaveLength(1);
-    expect(tag.injectedScripts[0].src).toContain('googletagmanager.com/gtag/js?id=AW-16705708195');
+    expect(tag.injectedScripts[0].src).toContain(`googletagmanager.com/gtag/js?id=${TEST_ADS_ID}`);
 
     const [update] = tag.consentCommands('update');
     AD_SIGNALS.forEach(signal => expect(update[2][signal]).toBe('granted'));
@@ -171,14 +174,43 @@ describe('Google Ads tag consent gating', () => {
     expect(tag.consentCommands('update')).toHaveLength(0);
   });
 
-  it('is injected on public pages and withheld from admin pages', () => {
-    const html = '<!doctype html><html><head></head><body><main>Page</main></body></html>';
+  it('does not initialise without a NowTrades tag identifier even with consent', () => {
+    const tag = loadTag({ marketing: true }, '');
+    expect(tag.commands()).toHaveLength(0);
+    expect(tag.injectedScripts).toHaveLength(0);
+  });
 
-    expect(injectGlobalAnalyticsScripts(html, '/suppliers.html')).toContain(
-      '/assets/js/google-ads-tag.js'
-    );
-    expect(injectGlobalAnalyticsScripts(html, '/admin-settings.html')).not.toContain(
-      '/assets/js/google-ads-tag.js'
-    );
+  describe('server injection', () => {
+    const html = '<!doctype html><html><head></head><body><main>Page</main></body></html>';
+    const render = pathname => injectGlobalAnalyticsScripts(html, pathname);
+    const env = process.env;
+
+    beforeEach(() => {
+      process.env = { ...env };
+      delete process.env.NOWTRADES_ENABLE_ADS;
+      delete process.env.NOWTRADES_GOOGLE_ADS_ID;
+      delete process.env.NOWTRADES_PRIVATE_DEMO;
+    });
+    afterEach(() => { process.env = env; });
+
+    it('requires explicit opt-in and a valid identifier', () => {
+      expect(render('/suppliers.html')).not.toContain('/assets/js/google-ads-tag.js');
+      process.env.NOWTRADES_ENABLE_ADS = 'true';
+      expect(render('/suppliers.html')).not.toContain('/assets/js/google-ads-tag.js');
+      process.env.NOWTRADES_GOOGLE_ADS_ID = 'AW-invalid';
+      expect(render('/suppliers.html')).not.toContain('/assets/js/google-ads-tag.js');
+      process.env.NOWTRADES_GOOGLE_ADS_ID = TEST_ADS_ID;
+      expect(render('/suppliers.html')).toContain(`data-google-ads-id="${TEST_ADS_ID}"`);
+    });
+
+    it('keeps demo, administration and private or token-bearing pages ad-free', () => {
+      process.env.NOWTRADES_ENABLE_ADS = 'true';
+      process.env.NOWTRADES_GOOGLE_ADS_ID = TEST_ADS_ID;
+      for (const route of ['/admin', '/admin-settings.html', '/verify.html', '/reset-password?token=example', '/messenger/index.html', '/checkout.html', '/dashboard-customer.html', '/settings']) {
+        expect(render(route)).not.toContain('/assets/js/google-ads-tag.js');
+      }
+      process.env.NOWTRADES_PRIVATE_DEMO = 'true';
+      expect(render('/suppliers.html')).not.toContain('/assets/js/google-ads-tag.js');
+    });
   });
 });

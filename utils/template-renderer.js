@@ -26,8 +26,7 @@ const GLOBAL_ANALYTICS_SCRIPTS = [
 ];
 const ADMIN_BEHAVIOUR_ANALYTICS_SCRIPT =
   '    <script src="/assets/js/pages/admin-behaviour-analytics.js?v=18.7.0" defer></script>';
-const GOOGLE_ADS_TAG_SCRIPT =
-  '    <script src="/assets/js/google-ads-tag.js?v=2"></script>';
+const GOOGLE_ADS_ID_PATTERN = /^AW-[0-9]{5,20}$/;
 // Token-bearing routes: loading a third-party script here would send the
 // current URL (including the verification/reset token) to Google via the
 // Referer header, even for a visitor who has already consented to analytics.
@@ -214,8 +213,18 @@ function injectGlobalAnalyticsScripts(content, requestPath) {
     );
   }
 
-  if (process.env.NOWTRADES_ENABLE_ADS === 'true' && !isAdmin && !GOOGLE_ADS_TAG_BLOCKED_PATHS.has(pathName)) {
-    result = injectBodySnippet(result, GOOGLE_ADS_TAG_SCRIPT, '/assets/js/google-ads-tag.js');
+  const adsId = process.env.NOWTRADES_GOOGLE_ADS_ID || '';
+  const adsPath = pathName.split('?')[0].replace(/\.html$/, '').replace(/\/$/, '');
+  const adsBlocked = GOOGLE_ADS_TAG_BLOCKED_PATHS.has(pathName) ||
+    /^\/(?:admin(?:[-/]|$)|verify(?:\/|$)|reset-password(?:\/|$)|dashboard(?:[-/]|$)|messenger(?:\/|$)|settings(?:\/|$)|checkout(?:\/|$)|payment-)/.test(adsPath);
+  if (process.env.NOWTRADES_ENABLE_ADS === 'true' &&
+      process.env.NOWTRADES_PRIVATE_DEMO !== 'true' &&
+      GOOGLE_ADS_ID_PATTERN.test(adsId) && !isAdmin && !adsBlocked) {
+    result = injectBodySnippet(
+      result,
+      `    <script src="/assets/js/google-ads-tag.js?v=3" data-google-ads-id="${adsId}"></script>`,
+      '/assets/js/google-ads-tag.js'
+    );
   }
 
   return result;
