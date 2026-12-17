@@ -380,10 +380,10 @@ router.get('/dashboard/stats', authRequired, roleRequired('admin'), async (req, 
     dashboardStatsCache = stats;
     dashboardStatsCacheTime = now;
 
-    res.json(stats);
+    return res.json(stats);
   } catch (error) {
     logger.error('Error fetching dashboard stats:', error);
-    res.status(500).json({ error: 'Failed to fetch dashboard statistics' });
+    return res.status(500).json({ error: 'Failed to fetch dashboard statistics' });
   }
 });
 
@@ -441,22 +441,22 @@ function formatActionDescription(log) {
   const targetType = log.targetType || '';
 
   const actionMap = {
-    user_suspended: `Suspended user`,
-    user_unsuspended: `Unsuspended user`,
-    user_verified: `Verified user`,
-    user_banned: `Banned user`,
+    user_suspended: 'Suspended user',
+    user_unsuspended: 'Unsuspended user',
+    user_verified: 'Verified user',
+    user_banned: 'Banned user',
     supplier_approved: `Approved supplier`,
-    supplier_rejected: `Rejected supplier`,
+    supplier_rejected: 'Rejected supplier',
     package_approved: `Approved package`,
-    package_rejected: `Rejected package`,
+    package_rejected: 'Rejected package',
     photo_approved: `Approved photo`,
-    photo_rejected: `Rejected photo`,
+    photo_rejected: 'Rejected photo',
     marketplace_listing_approved: `Approved marketplace listing`,
-    marketplace_listing_rejected: `Rejected marketplace listing`,
+    marketplace_listing_rejected: 'Rejected marketplace listing',
     BULK_PACKAGES_APPROVED: `Bulk approved packages`,
-    BULK_PACKAGES_FEATURED: `Bulk featured packages`,
-    BULK_USERS_VERIFIED: `Bulk verified users`,
-    BULK_USERS_SUSPENDED: `Bulk suspended users`,
+    BULK_PACKAGES_FEATURED: 'Bulk featured packages',
+    BULK_USERS_VERIFIED: 'Bulk verified users',
+    BULK_USERS_SUSPENDED: 'Bulk suspended users',
   };
 
   return actionMap[action] || `Performed ${action} on ${targetType}`;
@@ -540,9 +540,9 @@ router.get('/metrics/timeseries', authRequired, roleRequired('admin'), async (_r
     // Build date labels for the last 14 days
     const dateLabels = [];
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      dateLabels.push(d.toISOString().slice(0, 10));
+      const labelDate = new Date(today);
+      labelDate.setDate(labelDate.getDate() - i);
+      dateLabels.push(labelDate.toISOString().slice(0, 10));
     }
 
     // Load users and plans to count by createdAt date
@@ -904,24 +904,21 @@ router.post(
           ok: true,
           message: 'No duplicates found for this user',
           removed: 0,
-          dryRun: !!dryRun,
+          dryRun: Boolean(dryRun),
         });
       }
 
       // Determine which profile to keep:
       // If keepId is specified and valid, use it; otherwise keep the most recently updated.
-      let keepProfile;
-      if (keepId) {
-        keepProfile = group.find(s => s.id === keepId);
-        if (!keepProfile) {
-          return res.status(400).json({ error: 'keepId does not belong to this ownerUserId' });
-        }
-      } else {
-        keepProfile = group.reduce((best, s) => {
-          const bestTs = new Date(best.updatedAt || best.createdAt || 0).getTime();
-          const sTs = new Date(s.updatedAt || s.createdAt || 0).getTime();
-          return sTs > bestTs ? s : best;
-        });
+      const keepProfile = keepId
+        ? group.find(s => s.id === keepId)
+        : group.reduce((best, supplier) => {
+            const bestTs = new Date(best.updatedAt || best.createdAt || 0).getTime();
+            const supplierTs = new Date(supplier.updatedAt || supplier.createdAt || 0).getTime();
+            return supplierTs > bestTs ? supplier : best;
+          });
+      if (!keepProfile) {
+        return res.status(400).json({ error: 'keepId does not belong to this ownerUserId' });
       }
 
       const toDelete = group.filter(s => s.id !== keepProfile.id);
@@ -936,7 +933,7 @@ router.post(
       const reassignmentPlan = {}; // collectionName -> [{ id, fromSupplierId }]
 
       for (const collectionName of collectionsToReassign) {
-        let items;
+        let items = [];
         try {
           items = (await dbUnified.read(collectionName)) || [];
         } catch (_err) {
@@ -944,7 +941,6 @@ router.post(
             `cleanup-duplicates: could not read collection "${collectionName}" — skipping reassignment for this collection`,
             { collectionName, err: _err.message }
           );
-          items = [];
         }
         const affected = items.filter(
           item => item.supplierId && removedIds.includes(item.supplierId)
@@ -1015,7 +1011,7 @@ router.post(
         logger.warn('Failed to write audit log for duplicate cleanup:', auditErr.message);
       }
 
-      res.json({
+      return res.json({
         ok: true,
         dryRun: false,
         message: `Cleaned up ${toDelete.length} duplicate profile(s) for user ${ownerUserId}`,
@@ -1026,7 +1022,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error cleaning up duplicate suppliers:', error);
-      res.status(500).json({ error: 'Failed to clean up duplicates' });
+      return res.status(500).json({ error: 'Failed to clean up duplicates' });
     }
   }
 );
@@ -1085,10 +1081,10 @@ router.get('/suppliers/:id', authRequired, roleRequired('admin'), async (req, re
       proExpiresAt: supplier.proExpiresAt || null,
     };
 
-    res.json({ supplier: addPublicProfilePath(enrichedSupplier) });
+    return res.json({ supplier: addPublicProfilePath(enrichedSupplier) });
   } catch (error) {
     logger.error('Error reading supplier:', error);
-    res.status(500).json({ error: 'Failed to load supplier' });
+    return res.status(500).json({ error: 'Failed to load supplier' });
   }
 });
 
@@ -1126,10 +1122,10 @@ router.delete('/suppliers/:id', authRequired, roleRequired('admin'), csrfProtect
           ownerUserId: removedSupplier.ownerUserId,
         });
       }
-      res.json({ success: true });
+      return res.json({ success: true });
     } catch (error) {
       logger.error('Error deleting supplier:', error);
-      res.status(500).json({ error: 'Failed to delete supplier' });
+      return res.status(500).json({ error: 'Failed to delete supplier' });
     }
   }
 );
@@ -1147,7 +1143,7 @@ router.post('/suppliers/:id/approve', authRequired, roleRequired('admin'), csrfP
       if (i < 0) {
         return res.status(404).json({ error: 'Not found' });
       }
-      const approved = req.body && req.body.approved !== undefined ? !!(req.body.approved) : true;
+      const approved = req.body && req.body.approved !== undefined ? Boolean(req.body.approved) : true;
       const approval = approvalDecision(all[i]);
       if (approved && !approval.allowed) {
         return res.status(409).json({ error: 'Fixture approval blocked', code: approval.reason });
@@ -1171,10 +1167,10 @@ router.post('/suppliers/:id/approve', authRequired, roleRequired('admin'), csrfP
         details: { name: all[i].name, notes },
         ipAddress: req.ip,
       });
-      res.json({ ok: true, supplier: { ...all[i], ...updates } });
+      return res.json({ ok: true, supplier: { ...all[i], ...updates } });
     } catch (error) {
       logger.error('Error approving supplier:', error);
-      res.status(500).json({ error: 'Failed to approve supplier' });
+      return res.status(500).json({ error: 'Failed to approve supplier' });
     }
   }
 );
@@ -1213,10 +1209,10 @@ router.post(
         details: { reason: reason || '' },
         ipAddress: req.ip,
       });
-      res.json({ ok: true, supplier: { ...all[i], ...rejectedFields } });
+      return res.json({ ok: true, supplier: { ...all[i], ...rejectedFields } });
     } catch (error) {
       logger.error('Error rejecting supplier:', error);
-      res.status(500).json({ error: 'Failed to reject supplier' });
+      return res.status(500).json({ error: 'Failed to reject supplier' });
     }
   }
 );
@@ -1242,9 +1238,9 @@ router.post(
         return res.status(404).json({ error: 'Not found' });
       }
 
-      const s = all[i];
+      const supplier = all[i];
       const now = Date.now();
-      let updates;
+      let updates = null;
 
       if (mode === 'cancel') {
         updates = buildSupplierProRevokeUpdate({ revokedBy: req.user.id });
@@ -1275,32 +1271,32 @@ router.post(
         return res.status(400).json({ error: 'Invalid mode' });
       }
 
-      Object.assign(s, updates);
+      Object.assign(supplier, updates);
 
       // Optionally mirror Pro flag to the owning user, if present.
       try {
-        if (s.ownerUserId) {
-          await dbUnified.updateOne('users', { id: s.ownerUserId }, { $set: { isPro: !!s.isPro } });
+        if (supplier.ownerUserId) {
+          await dbUnified.updateOne('users', { id: supplier.ownerUserId }, { $set: { isPro: Boolean(supplier.isPro) } });
         }
       } catch {
         // ignore errors from user store
       }
 
-      all[i] = s;
+      all[i] = supplier;
       await dbUnified.updateOne('suppliers', { id: req.params.id }, { $set: updates });
 
-      const active = supplierIsProActiveFn ? await supplierIsProActiveFn(s) : s.isPro;
-      res.json({
+      const active = supplierIsProActiveFn ? await supplierIsProActiveFn(supplier) : supplier.isPro;
+      return res.json({
         ok: true,
         supplier: {
-          ...s,
+          ...supplier,
           isPro: active,
-          proExpiresAt: s.proExpiresAt || null,
+          proExpiresAt: supplier.proExpiresAt || null,
         },
       });
     } catch (error) {
       logger.error('Error updating supplier Pro status:', error);
-      res.status(500).json({ error: 'Failed to update supplier Pro status' });
+      return res.status(500).json({ error: 'Failed to update supplier Pro status' });
     }
   }
 );
@@ -1326,7 +1322,7 @@ router.post(
         });
       }
 
-      let demoSuppliers;
+      let demoSuppliers = [];
       try {
         const fileContent = fs.readFileSync(demoSuppliersPath, 'utf8');
         demoSuppliers = JSON.parse(fileContent);
@@ -1405,7 +1401,7 @@ router.post(
         },
       });
 
-      res.json({
+      return res.json({
         ok: true,
         inserted: insertedCount,
         updated: updatedCount,
@@ -1414,7 +1410,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error importing demo suppliers:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: `Failed to import demo suppliers: ${error.message}`,
       });
     }
@@ -1546,10 +1542,10 @@ router.post('/packages', authRequired, roleRequired('admin'), csrfProtection, as
       details: { packageTitle: newPackage.title },
     });
 
-    res.status(201).json({ success: true, package: newPackage });
+    return res.status(201).json({ success: true, package: newPackage });
   } catch (error) {
     logger.error('Error creating package:', error);
-    res.status(500).json({ error: 'Failed to create package' });
+    return res.status(500).json({ error: 'Failed to create package' });
   }
 });
 
@@ -1567,13 +1563,13 @@ router.post(
     if (!pkg) {
       return res.status(404).json({ error: 'Not found' });
     }
-    const approved = !!(req.body && req.body.approved);
+    const approved = Boolean(req.body?.approved);
     const approval = approvalDecision(pkg);
     if (approved && !approval.allowed) {
       return res.status(409).json({ error: 'Fixture approval blocked', code: approval.reason });
     }
     await dbUnified.updateOne('packages', { id: req.params.id }, { $set: { approved } });
-    res.json({ ok: true, package: { ...pkg, approved } });
+    return res.json({ ok: true, package: { ...pkg, approved } });
   }
 );
 
@@ -1591,9 +1587,9 @@ router.post(
     if (!pkg) {
       return res.status(404).json({ error: 'Not found' });
     }
-    const featured = !!(req.body && req.body.featured);
+    const featured = Boolean(req.body?.featured);
     await dbUnified.updateOne('packages', { id: req.params.id }, { $set: { featured } });
-    res.json({ ok: true, package: { ...pkg, featured } });
+    return res.json({ ok: true, package: { ...pkg, featured } });
   }
 );
 
@@ -1644,7 +1640,7 @@ router.post(
               'packages',
               { id },
               {
-                $set: { approved: !!approved, updatedAt: now, approvedBy: req.user.id },
+                $set: { approved: Boolean(approved), updatedAt: now, approvedBy: req.user.id },
               }
             )
           )
@@ -1663,14 +1659,14 @@ router.post(
         userAgent: req.get('user-agent'),
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: `Successfully ${approved ? 'approved' : 'rejected'} ${updatedCount} package(s)`,
         updatedCount,
       });
     } catch (error) {
       logger.error('Error bulk approving packages:', error);
-      res.status(500).json({ error: 'Failed to bulk approve packages' });
+      return res.status(500).json({ error: 'Failed to bulk approve packages' });
     }
   }
 );
@@ -1705,7 +1701,7 @@ router.post(
               'packages',
               { id },
               {
-                $set: { featured: !!featured, updatedAt: now, featuredBy: req.user.id },
+                $set: { featured: Boolean(featured), updatedAt: now, featuredBy: req.user.id },
               }
             )
           )
@@ -1724,14 +1720,14 @@ router.post(
         userAgent: req.get('user-agent'),
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: `Successfully ${featured ? 'featured' : 'unfeatured'} ${updatedCount} package(s)`,
         updatedCount,
       });
     } catch (error) {
       logger.error('Error bulk featuring packages:', error);
-      res.status(500).json({ error: 'Failed to bulk feature packages' });
+      return res.status(500).json({ error: 'Failed to bulk feature packages' });
     }
   }
 );
@@ -1782,14 +1778,14 @@ router.post(
         userAgent: req.get('user-agent'),
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: `Successfully deleted ${deletedCount} package(s)`,
         deletedCount,
       });
     } catch (error) {
       logger.error('Error bulk deleting packages:', error);
-      res.status(500).json({ error: 'Failed to bulk delete packages' });
+      return res.status(500).json({ error: 'Failed to bulk delete packages' });
     }
   }
 );
@@ -1829,10 +1825,10 @@ router.post('/suppliers/bulk-approve', authRequired, roleRequired('admin'), csrf
         userId: req.user.id,
         meta: { count },
       });
-      res.json({ success: true, count });
+      return res.json({ success: true, count });
     } catch (error) {
       logger.error('Bulk approve suppliers error:', error);
-      res.status(500).json({ error: 'Failed to bulk approve suppliers' });
+      return res.status(500).json({ error: 'Failed to bulk approve suppliers' });
     }
   }
 );
@@ -1860,8 +1856,8 @@ router.post('/suppliers/bulk-reject', authRequired, roleRequired('admin'), csrfP
       const count = toUpdate.length;
       await Promise.all(
         toUpdate.map(id => {
-          const s = all.find(sup => sup.id === id);
-          const newRejectionCount = ((s && s.verificationRejectionCount) || 0) + 1;
+          const supplier = all.find(item => item.id === id);
+          const newRejectionCount = (supplier?.verificationRejectionCount || 0) + 1;
           return dbUnified.updateOne('suppliers', { id }, {
             $set: {
               approved: false,
@@ -1881,10 +1877,10 @@ router.post('/suppliers/bulk-reject', authRequired, roleRequired('admin'), csrfP
         userId: req.user.id,
         meta: { count, notes: rejectionNotes },
       });
-      res.json({ success: true, count });
+      return res.json({ success: true, count });
     } catch (error) {
       logger.error('Bulk reject suppliers error:', error);
-      res.status(500).json({ error: 'Failed to bulk reject suppliers' });
+      return res.status(500).json({ error: 'Failed to bulk reject suppliers' });
     }
   }
 );
@@ -1908,10 +1904,10 @@ router.post('/suppliers/bulk-delete', authRequired, roleRequired('admin'), csrfP
         userId: req.user.id,
         meta: { count: toDelete.length },
       });
-      res.json({ success: true, deleted: toDelete.length });
+      return res.json({ success: true, deleted: toDelete.length });
     } catch (error) {
       logger.error('Bulk delete suppliers error:', error);
-      res.status(500).json({ error: 'Failed to bulk delete suppliers' });
+      return res.status(500).json({ error: 'Failed to bulk delete suppliers' });
     }
   }
 );
@@ -1956,10 +1952,10 @@ router.post(
         userId: req.user.id,
         meta: { count },
       });
-      res.json({ success: true, count, BULK_USERS_VERIFIED: AUDIT_ACTIONS.BULK_USERS_VERIFIED });
+      return res.json({ success: true, count, BULK_USERS_VERIFIED: AUDIT_ACTIONS.BULK_USERS_VERIFIED });
     } catch (error) {
       logger.error('Bulk verify users error:', error);
-      res.status(500).json({ error: 'Failed to bulk verify users' });
+      return res.status(500).json({ error: 'Failed to bulk verify users' });
     }
   }
 );
@@ -2016,10 +2012,10 @@ router.post(
         userId: req.user.id,
         meta: { count },
       });
-      res.json({ success: true, count, BULK_USERS_SUSPENDED: AUDIT_ACTIONS.BULK_USERS_SUSPENDED });
+      return res.json({ success: true, count, BULK_USERS_SUSPENDED: AUDIT_ACTIONS.BULK_USERS_SUSPENDED });
     } catch (error) {
       logger.error('Bulk suspend users error:', error);
-      res.status(500).json({ error: 'Failed to bulk suspend users' });
+      return res.status(500).json({ error: 'Failed to bulk suspend users' });
     }
   }
 );
@@ -2115,7 +2111,7 @@ router.get('/photos/pending', authRequired, roleRequired('admin'), async (req, r
           supplierName: supplier ? supplier.name : 'Unknown',
         };
       });
-    res.json({
+    return res.json({
       success: true,
       count: pendingPhotos.length,
       photos: pendingPhotos,
@@ -2123,7 +2119,7 @@ router.get('/photos/pending', authRequired, roleRequired('admin'), async (req, r
     });
   } catch (error) {
     logger.error('Error fetching pending photos:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to fetch pending photos',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
     });
@@ -2204,10 +2200,10 @@ router.post(
         details: { photoUrl: photo.url, supplierId: photo.supplierId },
       });
 
-      res.json({ success: true, message: 'Photo approved successfully', photo });
+      return res.json({ success: true, message: 'Photo approved successfully', photo });
     } catch (error) {
       logger.error('Error approving photo:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to approve photo',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -2265,10 +2261,10 @@ router.post(
         details: { rejectionReason, supplierId: photo.supplierId },
       });
 
-      res.json({ success: true, message: 'Photo rejected successfully', photo });
+      return res.json({ success: true, message: 'Photo rejected successfully', photo });
     } catch (error) {
       logger.error('Error rejecting photo:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to reject photo',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -2364,7 +2360,7 @@ router.post(
         }
       }
 
-      res.json({
+      return res.json({
         success: true,
         results: {
           total: photoIds.length,
@@ -2375,7 +2371,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error in batch photo action:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to process batch photo action',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -2785,10 +2781,10 @@ if (!fs.existsSync(heroImageUploadDir)) {
 
 const heroImageUpload = multer({
   storage: multer.diskStorage({
-    destination: function (req, file, cb) {
+    destination(req, file, cb) {
       cb(null, heroImageUploadDir);
     },
-    filename: function (req, file, cb) {
+    filename(req, file, cb) {
       const uniqueSuffix = `${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
       const ext = path.extname(file.originalname);
       cb(null, `hero-${uniqueSuffix}${ext}`);
@@ -2797,7 +2793,7 @@ const heroImageUpload = multer({
   limits: {
     fileSize: 10 * 1024 * 1024, // 10MB limit
   },
-  fileFilter: function (req, file, cb) {
+  fileFilter(req, file, cb) {
     // Allow only images
     const allowedTypes = /^image\/(jpeg|jpg|png|gif|webp)$/;
     if (!allowedTypes.test(file.mimetype)) {
@@ -2861,14 +2857,14 @@ router.post(
         details: { imageUrl },
       });
 
-      res.json({
+      return res.json({
         success: true,
         imageUrl,
         filename: req.file.filename,
       });
     } catch (error) {
       logger.error('Hero image upload error:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to upload hero image',
         message: error.message,
       });
@@ -2933,7 +2929,7 @@ router.post(
       details: { message, type },
     });
 
-    res.json({ success: true, announcement });
+    return res.json({ success: true, announcement });
   }
 );
 
@@ -2951,10 +2947,10 @@ router.get('/content/announcements/:id', authRequired, roleRequired('admin'), as
       return res.status(404).json({ error: 'Announcement not found' });
     }
 
-    res.json(announcement);
+    return res.json(announcement);
   } catch (error) {
     logger.error('Error reading announcement:', error);
-    res.status(500).json({ error: 'Failed to load announcement' });
+    return res.status(500).json({ error: 'Failed to load announcement' });
   }
 });
 
@@ -3000,7 +2996,7 @@ router.put(
       details: { message, type, active },
     });
 
-    res.json({ success: true, announcement: content.announcements[announcementIndex] });
+    return res.json({ success: true, announcement: content.announcements[announcementIndex] });
   }
 );
 
@@ -3036,7 +3032,7 @@ router.delete(
       details: { message: deleted.message },
     });
 
-    res.json({ success: true, message: 'Announcement deleted' });
+    return res.json({ success: true, message: 'Announcement deleted' });
   }
 );
 
@@ -3098,13 +3094,8 @@ router.post(
 
       // Fetch users by target audience
       const allUsers = (await dbUnified.read('users')) || [];
-      let targetedUsers;
-      if (target === 'all') {
-        targetedUsers = allUsers;
-      } else {
-        const roleMap = { customers: 'customer', suppliers: 'supplier', admins: 'admin' };
-        targetedUsers = allUsers.filter(u => u.role === roleMap[target]);
-      }
+      const roleMap = { customers: 'customer', suppliers: 'supplier', admins: 'admin' };
+      const targetedUsers = target === 'all' ? allUsers : allUsers.filter(u => u.role === roleMap[target]);
 
       // Send notifications
       const notificationService = await getNotificationService(req);
@@ -3138,10 +3129,10 @@ router.post(
         details: { target, notifiedCount },
       });
 
-      res.json({ success: true, announcement, notifiedCount });
+      return res.json({ success: true, announcement, notifiedCount });
     } catch (error) {
       logger.error('Error in quick notify announcement:', error);
-      res.status(500).json({ error: 'Failed to create and notify announcement' });
+      return res.status(500).json({ error: 'Failed to create and notify announcement' });
     }
   }
 );
@@ -3181,13 +3172,8 @@ router.post(
 
       // Fetch users by target audience
       const allUsers = (await dbUnified.read('users')) || [];
-      let targetedUsers;
-      if (target === 'all') {
-        targetedUsers = allUsers;
-      } else {
-        const roleMap = { customers: 'customer', suppliers: 'supplier', admins: 'admin' };
-        targetedUsers = allUsers.filter(u => u.role === roleMap[target]);
-      }
+      const roleMap = { customers: 'customer', suppliers: 'supplier', admins: 'admin' };
+      const targetedUsers = target === 'all' ? allUsers : allUsers.filter(u => u.role === roleMap[target]);
 
       // Send notifications
       const notificationService = await getNotificationService(req);
@@ -3221,10 +3207,10 @@ router.post(
         details: { target, notifiedCount },
       });
 
-      res.json({ success: true, notifiedCount });
+      return res.json({ success: true, notifiedCount });
     } catch (error) {
       logger.error('Error notifying announcement:', error);
-      res.status(500).json({ error: 'Failed to send announcement notifications' });
+      return res.status(500).json({ error: 'Failed to send announcement notifications' });
     }
   }
 );
@@ -3286,7 +3272,7 @@ router.post(
       details: { question, category },
     });
 
-    res.json({ success: true, faq });
+    return res.json({ success: true, faq });
   }
 );
 
@@ -3304,10 +3290,10 @@ router.get('/content/faqs/:id', authRequired, roleRequired('admin'), async (req,
       return res.status(404).json({ error: 'FAQ not found' });
     }
 
-    res.json(faq);
+    return res.json(faq);
   } catch (error) {
     logger.error('Error reading FAQ:', error);
-    res.status(500).json({ error: 'Failed to load FAQ' });
+    return res.status(500).json({ error: 'Failed to load FAQ' });
   }
 });
 
@@ -3353,7 +3339,7 @@ router.put(
       details: { question, category },
     });
 
-    res.json({ success: true, faq: content.faqs[faqIndex] });
+    return res.json({ success: true, faq: content.faqs[faqIndex] });
   }
 );
 
@@ -3389,7 +3375,7 @@ router.delete(
       details: { question: deleted.question },
     });
 
-    res.json({ success: true, message: 'FAQ deleted' });
+    return res.json({ success: true, message: 'FAQ deleted' });
   }
 );
 
@@ -3750,7 +3736,7 @@ router.put(
       }
 
       // Return verified data from database
-      res.json({ success: true, features: result.data.features, bulkAutoApproved });
+      return res.json({ success: true, features: result.data.features, bulkAutoApproved });
     } catch (error) {
       const totalTime = Date.now() - startTime;
       logger.error(
@@ -3768,7 +3754,7 @@ router.put(
         });
       }
 
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to update settings',
         details: process.env.NODE_ENV === 'development' ? error.message : undefined,
         duration: totalTime,
@@ -3850,7 +3836,7 @@ router.put(
         const schedule = require('node-schedule');
         let probeJob = null;
         try {
-          probeJob = schedule.scheduleJob(cron, () => {});
+          probeJob = schedule.scheduleJob(cron, () => undefined);
         } catch {
           probeJob = null;
         }
@@ -3915,13 +3901,14 @@ router.put(
         details: newActionPrompts,
       });
 
-      res.json({ success: true, actionPrompts: newActionPrompts });
+      const response = res.json({ success: true, actionPrompts: newActionPrompts });
 
       // Trigger immediate reschedule if cron changed (fire-and-forget)
-      notifyCronChanged().catch(() => {});
+      notifyCronChanged().catch(() => undefined);
+      return response;
     } catch (error) {
       logger.error('Error updating email-automation settings:', error);
-      res.status(500).json({ error: 'Failed to update settings' });
+      return res.status(500).json({ error: 'Failed to update settings' });
     }
   }
 );
@@ -4009,10 +3996,10 @@ router.post(
         details: { dryRun, force, limit, summary },
       });
 
-      res.json({ success: true, summary });
+      return res.json({ success: true, summary });
     } catch (error) {
       logger.error('Error running action-prompt emails:', error);
-      res.status(500).json({ error: 'Failed to run action-prompt emails' });
+      return res.status(500).json({ error: 'Failed to run action-prompt emails' });
     }
   }
 );
@@ -4090,7 +4077,7 @@ router.post(
 
       const cadenceEval = evaluateCadence(state, new Date());
 
-      res.json({
+      return res.json({
         ok: true,
         to: user.email,
         subject,
@@ -4107,7 +4094,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error generating action-prompt email preview:', error);
-      res.status(500).json({ error: 'Failed to generate email preview' });
+      return res.status(500).json({ error: 'Failed to generate email preview' });
     }
   }
 );
@@ -4208,7 +4195,7 @@ router.post(
         details: { supplierUserId, sentTo: adminEmail },
       });
 
-      res.json({
+      return res.json({
         ok: true,
         message: `Preview email sent to ${adminEmail}`,
         sentTo: adminEmail,
@@ -4216,7 +4203,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error sending action-prompt preview email:', error);
-      res.status(500).json({ error: 'Failed to send preview email' });
+      return res.status(500).json({ error: 'Failed to send preview email' });
     }
   }
 );
@@ -4261,7 +4248,7 @@ router.put('/settings/maintenance', authRequired, roleRequired('admin'), csrfPro
         enabled: enabled === true,
         message: message || "We're performing scheduled maintenance. We'll be back soon!",
         duration: duration ? Number(duration) : null, // Store duration in minutes
-        expiresAt: expiresAt,
+        expiresAt,
         updatedAt: new Date().toISOString(),
         updatedBy: req.user.email,
       };
@@ -4368,10 +4355,10 @@ router.put('/settings/signup-popup', authRequired, roleRequired('admin'), csrfPr
       });
 
       // Return verified data from database
-      res.json({ success: true, signupPopup: result.data.signupPopup });
+      return res.json({ success: true, signupPopup: result.data.signupPopup });
     } catch (error) {
       logger.error('Error updating signup popup settings:', error);
-      res.status(500).json({ error: 'Failed to update settings' });
+      return res.status(500).json({ error: 'Failed to update settings' });
     }
   }
 );
