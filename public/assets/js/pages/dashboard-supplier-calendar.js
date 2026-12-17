@@ -1162,6 +1162,7 @@
   // ── Calendar Initialization ────────────────────────────────────────────────
 
   const calendarLibraryUrl = 'https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js';
+  let calendarLibraryAttempt = 0;
 
   // The private entries and dashboard do not wait for the optional visual calendar.
   function loadFullCalendar() {
@@ -1180,7 +1181,10 @@
       };
       timer = setTimeout(() => finish(false), 5000);
       script.async = true;
-      script.src = calendarLibraryUrl;
+      // A timed-out script can still have a pending request. A distinct URL bypasses
+      // the browser's in-flight request sharing without changing the library version.
+      const attempt = calendarLibraryAttempt++;
+      script.src = attempt ? `${calendarLibraryUrl}?retry=${attempt}` : calendarLibraryUrl;
       script.onload = () => finish(true);
       script.onerror = () => finish(false);
       document.head.append(script);

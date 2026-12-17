@@ -34,7 +34,11 @@ const optionalWidget = `window.FullCalendar = { Calendar: class {
 test('private entry can be edited in list and optional calendar, without waiting for the CDN or losing a failed draft', async ({
   page,
 }) => {
-  let allowCalendar = false;
+  const calendarRequests = [];
+  let releaseOriginal = () => {};
+  const originalHeld = new Promise(resolve => {
+    releaseOriginal = resolve;
+  });
   let rejectEdit = true;
   const saves = [];
   let entry = {
@@ -48,9 +52,12 @@ test('private entry can be edited in list and optional calendar, without waiting
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.hostname === 'cdn.jsdelivr.net') {
-      return allowCalendar
-        ? route.fulfill({ contentType: 'application/javascript', body: optionalWidget })
-        : route.abort();
+      calendarRequests.push(url.href);
+      if (calendarRequests.length === 1) {
+        await originalHeld;
+        return route.abort();
+      }
+      return route.fulfill({ contentType: 'application/javascript', body: optionalWidget });
     }
     if (url.origin !== origin) {
       return route.abort();
@@ -97,10 +104,12 @@ test('private entry can be edited in list and optional calendar, without waiting
     return route.fulfill({ json: { suppliers: [], events: [] } });
   });
 
-  await page.goto(origin);
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
   const edit = page.getByRole('button', { name: 'Edit entry: Fixture survey' });
   await expect(edit).toBeVisible();
-  await expect(page.getByText('Could not load the full calendar.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Could not load the full calendar.', { exact: false })).toBeVisible({
+    timeout: 8000,
+  });
   await edit.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Edit private entry' });
@@ -140,12 +149,14 @@ test('private entry can be edited in list and optional calendar, without waiting
     },
   ]);
 
-  allowCalendar = true;
   await page.getByRole('button', { name: 'Load full calendar' }).click();
   const calendarEntry = page.getByRole('button', {
     name: 'Manage private entry: Updated fixture survey',
   });
   await expect(calendarEntry).toBeVisible();
+  const pinnedAsset = 'https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js';
+  expect(calendarRequests).toEqual([pinnedAsset, `${pinnedAsset}?retry=1`]);
+  releaseOriginal();
   await calendarEntry.focus();
   await page.keyboard.press('Space');
   await page
