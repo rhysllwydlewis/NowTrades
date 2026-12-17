@@ -157,3 +157,47 @@ describe('community discussions index empty-state gating', () => {
     expect(res.text).not.toContain('noindex');
   });
 });
+
+
+describe('flat community page aliases', () => {
+  it.each(['discussions', 'new', 'search', 'saved', 'following', 'guidelines', 'help'])(
+    'redirects %s aliases to the rendered canonical route without losing query filters',
+    async page => {
+      const canonical = `/community/${page}`;
+      const query = '?q=wet%20walls&page=2';
+      await request(app)
+        .get(`/community-${page}`)
+        .expect(301)
+        .expect('Location', canonical);
+      await request(app)
+        .get(`/community-${page}.html${query}`)
+        .expect(301)
+        .expect('Location', `${canonical}${query}`);
+      const result = await request(app).get(canonical).expect(200);
+      expect(result.text).toMatch(/<title>[^<]*NowTrades[^<]*<\/title>/);
+      expect(result.text).not.toContain('<!--COMMUNITY_HEAD-->');
+    }
+  );
+
+  it('preserves the existing forums redirect and its query string', async () => {
+    await request(app)
+      .get('/forums.html?q=walls')
+      .expect(301)
+      .expect('Location', '/community?q=walls');
+  });
+});
+
+describe('fully static community information pages', () => {
+  it.each([
+    ['guidelines', 'Community guidelines', 'Community guidelines', 'What we expect'],
+    ['help', 'Community help', 'Community help and appeals', 'Reporting content'],
+  ])('renders %s with its own heading and no duplicate fallback', async (page, h1, title, body) => {
+    const route = `/community/${page}`;
+    const response = await request(app).get(route).expect(200);
+    expect(response.text).toContain(`<title>${title} — NowTrades</title>`);
+    expect(response.text).toMatch(new RegExp(`<link rel="canonical" href="[^"]+${route}"`));
+    expect(response.text.match(/<h1\b[^>]*>.*?<\/h1>/g)).toEqual([`<h1>${h1}</h1>`]);
+    expect(response.text).toContain('<div id="efc-noscript"></div>');
+    expect(response.text).toContain(body);
+  });
+});

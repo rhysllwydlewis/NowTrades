@@ -14,7 +14,14 @@ describe.each([
   { NODE_ENV: 'development', NOWTRADES_PRIVATE_DEMO: 'true' },
 ])('Hosted fixture boundary %j', env => {
   const app = appFor(env);
-  test.each(['mobile-preview', 'supplier-card-showcase', 'messaging-demo', 'test-notifications'])(
+  test.each([
+    'mobile-preview',
+    'supplier-card-showcase',
+    'messaging-demo',
+    'test-notifications',
+    'demo-loading-spinner',
+    'google-auth-diagnostics',
+  ])(
     'hides %s and HTML alias before static rendering',
     async name => {
       for (const suffix of ['', '.html']) {
@@ -35,12 +42,21 @@ describe.each([
     '/notifications',
     '/home-v2-preview',
     '/api/v1/notifications',
+    '/api/auth/google/diagnostics',
+    '/api/v1/config',
   ])('does not intercept %s', async path => {
     await request(app).get(path).expect(200, 'next handler');
   });
 });
 test.each(['test', 'development'])('keeps local %s fixtures available', async NODE_ENV => {
-  await request(appFor({ NODE_ENV }))
-    .get('/supplier-card-showcase.html')
-    .expect(200, 'next handler');
+  const app = appFor({ NODE_ENV });
+  for (const path of [
+    '/supplier-card-showcase.html',
+    '/demo-loading-spinner',
+    '/demo-loading-spinner.html',
+    '/google-auth-diagnostics',
+    '/google-auth-diagnostics.html',
+  ]) {
+    await request(app).get(path).expect(200, 'next handler');
+  }
 });

@@ -252,3 +252,41 @@ test('the real missing-page response preserves its status and normal visitor nav
   await drawer.getByRole('link', { name: 'Pricing', exact: true }).click();
   await expect(page).toHaveURL(url => url.pathname === '/pricing');
 });
+
+test('optional newsletter stays in the NowTrades palette on hover and keyboard focus', async ({
+  page, context, baseURL,
+}) => {
+  await arrange(page, context, baseURL, 1440);
+  await openPage(page, '/about');
+  const newsletter = page.getByRole('region', { name: 'Stay Updated newsletter signup' });
+  const input = newsletter.getByRole('textbox', { name: 'Email address' });
+  const subscribe = newsletter.getByRole('button', { name: 'Subscribe' });
+
+  await expect(input).toBeVisible();
+  await expect(newsletter.locator('.ef-nl-input-wrap')).toHaveCSS('border-top-color', 'rgb(138, 121, 94)');
+  await expect(subscribe).toHaveCSS('background-color', 'rgb(255, 176, 32)');
+  await expect(subscribe).toHaveCSS('color', 'rgb(16, 40, 58)');
+  expect(await input.evaluate(el => getComputedStyle(el, '::placeholder').color))
+    .toBe('rgb(82, 103, 121)');
+  await subscribe.hover();
+  await expect(subscribe).toHaveCSS('background-color', 'rgb(233, 156, 37)');
+
+  await input.focus();
+  await expect(newsletter.locator('.ef-nl-input-wrap')).toHaveCSS('outline-color', 'rgb(165, 100, 0)');
+  await expect(newsletter.locator('.ef-nl-input-wrap')).toHaveCSS('box-shadow', 'none');
+  await page.keyboard.press('Tab');
+  await expect(subscribe).toBeFocused();
+  await expect(subscribe).toHaveCSS('outline-style', 'solid');
+  await expect(subscribe).toHaveCSS('outline-color', 'rgb(165, 100, 0)');
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const maxTransitionSeconds = await subscribe.evaluate(el => Math.max(
+    ...getComputedStyle(el).transitionDuration.split(',').map(duration => Number.parseFloat(duration)),
+  ));
+  expect(maxTransitionSeconds).toBeLessThan(0.001);
+  await input.scrollIntoViewIfNeeded();
+  await expect(input).toBeInViewport();
+  await expect(subscribe).toBeInViewport();
+  await expectNoOverflow(page);
+});

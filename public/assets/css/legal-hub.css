@@ -7,7 +7,7 @@
  * legal-pages.css and legal-pages.js.
  *
  * Design matches the customer and supplier dashboards: warm-neutral page, white
- * cards with hairline borders, one teal accent, hierarchy from type size and
+ * cards with hairline borders, a muted navy accent, hierarchy from type size and
  * spacing rather than tinted boxes. Type sizes stay on the site scale
  * (11 12 13 14 16 18 20 24 28 32).
  *
@@ -40,9 +40,9 @@
   --lh-line-strong: #d6d2c8;
   --lh-faint: #6b7587;
   --lh-accent: var(--nt-brand-ink, #10283a);
-  --lh-accent-hover: #086b60;
-  --lh-accent-soft: #e7f3f0;
-  --lh-accent-line: #c4e1da;
+  --lh-accent-hover: var(--nt-brand-ink-raised, #203f52);
+  --lh-accent-soft: var(--nt-brand-tint, #eaf0f2);
+  --lh-accent-line: var(--nt-brand-border, #dce4ea);
   --lh-ring: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.32);
   --lh-warn: #8a5300;
   --lh-warn-soft: #fdf4df;

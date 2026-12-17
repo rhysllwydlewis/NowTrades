@@ -22,7 +22,6 @@ const MOCK_SUPPLIERS = {
             id: 'package-mobile-polish-1',
             title: 'Full-day wedding photography',
             price: '300',
-            image: '/assets/images/placeholders/package-event.svg',
             gallery: [],
           },
           {
@@ -74,29 +73,14 @@ const MOCK_SUPPLIERS = {
   },
 };
 
-async function getFirstCarouselAlignment(page) {
-  return page
-    .locator('.sp-pkg-carousel')
-    .first()
-    .evaluate(carousel => {
-      const track = carousel.querySelector('.sp-pkg-carousel-track');
-      const items = [...track.querySelectorAll('.sp-pkg-mini')];
-      const transformMatch = String(track.style.transform || '').match(
-        /translateX\(\s*(-?\d+(?:\.\d+)?)px\s*\)/
-      );
-      const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 0;
-      const step = items[0].getBoundingClientRect().width + gap;
-      const offset = Math.abs(Number.parseFloat(transformMatch?.[1] || '0'));
-      const index = Math.min(items.length - 1, Math.max(0, Math.round(offset / step)));
-      const thumb = items[index].querySelector('.sp-pkg-mini-thumb');
-      const arrow = carousel.querySelector('.sp-pkg-arrow');
-      const thumbRect = thumb.getBoundingClientRect();
-      const arrowRect = arrow.getBoundingClientRect();
-      return {
-        thumbCentre: thumbRect.top + thumbRect.height / 2,
-        arrowCentre: arrowRect.top + arrowRect.height / 2,
-      };
+function controlCenterSpread(carousel) {
+  return carousel.locator('.sp-pkg-arrow, [data-pkg-position]').evaluateAll(controls => {
+    const centres = controls.map(control => {
+      const rect = control.getBoundingClientRect();
+      return rect.top + rect.height / 2;
     });
+    return Math.max(...centres) - Math.min(...centres);
+  });
 }
 
 async function dismissCookieConsent(page) {
@@ -171,7 +155,9 @@ test.describe('Suppliers page mobile polish', () => {
     expect(layers.filters).toBeGreaterThan(layers.results);
   });
 
-  test('stacks supplier information full-width with a horizontal action row', async ({ page }) => {
+  test('stacks supplier information with a balanced two-by-two quote action grid', async ({
+    page,
+  }) => {
     const card = page.locator('.sp-card').first();
     const cardBox = await card.boundingBox();
     const profileBox = await card.locator('.sp-card-profile').boundingBox();
@@ -193,14 +179,19 @@ test.describe('Suppliers page mobile polish', () => {
     expect(actionsBox).not.toBeNull();
     expect(profileBox.width).toBeGreaterThan(cardBox.width * 0.94);
     expect(actionsBox.width).toBeGreaterThan(cardBox.width * 0.94);
-    expect(actionBoxes).toHaveLength(3);
-    expect(
-      Math.max(...actionBoxes.map(box => box.y)) - Math.min(...actionBoxes.map(box => box.y))
-    ).toBeLessThan(3);
-    expect(actionBoxes.every(box => box.width > 80 && box.height >= 34)).toBe(true);
+    expect(actionBoxes).toHaveLength(4);
+    const [quote, save, profile, message] = actionBoxes;
+    await expect(card.getByRole('button', { name: 'Request a quote' })).toBeVisible();
+    expect(Math.abs(quote.y - save.y)).toBeLessThan(3);
+    expect(Math.abs(profile.y - message.y)).toBeLessThan(3);
+    expect(profile.y).toBeGreaterThanOrEqual(quote.y + quote.height);
+    expect(Math.abs(quote.x - profile.x)).toBeLessThan(3);
+    expect(actionBoxes.every(box => box.width > 80 && box.height >= 44)).toBe(true);
   });
 
-  test('formats GBP prices and keeps arrows aligned as package media changes', async ({ page }) => {
+  test('formats GBP prices and keeps mobile carousel controls aligned as package media changes', async ({
+    page,
+  }) => {
     const firstPrice = page.locator('.sp-pkg-mini-price').first();
     await expect(firstPrice).toHaveText('£300');
     await expect(page.locator('.sp-pkg-mini-price').nth(1)).toHaveText('£495');
@@ -213,22 +204,20 @@ test.describe('Suppliers page mobile polish', () => {
     );
     expect(fallbackHeight).toBeLessThanOrEqual(66);
 
-    const realImage = page.locator('.sp-pkg-mini-img').first();
+    const realImage = page.locator('.sp-pkg-mini-img:not(.sp-pkg-mini-img--placeholder)').first();
     await expect(realImage).toBeVisible();
     await expect
       .poll(() => realImage.evaluate(image => image.complete && image.naturalWidth > 0))
       .toBe(true);
 
-    const initialAlignment = await getFirstCarouselAlignment(page);
-    expect(Math.abs(initialAlignment.thumbCentre - initialAlignment.arrowCentre)).toBeLessThan(5);
+    const carousel = page.locator('.sp-pkg-carousel').first();
+    const position = carousel.locator('[data-pkg-position]');
+    await expect(position).toHaveText('1 of 3');
+    expect(await controlCenterSpread(carousel)).toBeLessThan(5);
 
-    const nextButton = page.locator('.sp-pkg-carousel .sp-pkg-arrow--next').first();
-    await expect(nextButton).toBeEnabled();
-    await nextButton.click();
-    await page.waitForTimeout(350);
-
-    const nextAlignment = await getFirstCarouselAlignment(page);
-    expect(Math.abs(nextAlignment.thumbCentre - nextAlignment.arrowCentre)).toBeLessThan(5);
+    await carousel.locator('.sp-pkg-arrow--next').click();
+    await expect(position).toHaveText('2 of 3');
+    expect(await controlCenterSpread(carousel)).toBeLessThan(5);
   });
 
   test('offers a touch-friendly description expansion control', async ({ page }) => {

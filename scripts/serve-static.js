@@ -164,7 +164,7 @@ app.use((req, res, next) => {
   if (!isAuthed) {
     return res.redirect(302, `/auth?redirect=${encodeURIComponent(req.originalUrl)}`);
   }
-  next();
+  return next();
 });
 
 // Stub /api/health endpoint for Playwright health check
@@ -854,12 +854,12 @@ function filterMockPublicCalendarEvents(query) {
     );
   }
   if (query.q) {
-    const q = String(query.q).toLowerCase();
+    const searchTerm = String(query.q).toLowerCase();
     events = events.filter(event =>
       [event.title, event.description, event.organiserName, event.location]
         .join(' ')
         .toLowerCase()
-        .includes(q)
+        .includes(searchTerm)
     );
   }
   events.sort((a, b) => new Date(a.startDate) - new Date(b.startDate));
@@ -888,7 +888,7 @@ app.get(
     if (!event) {
       return res.status(404).json({ error: 'Event not found' });
     }
-    res
+    return res
       .type('text/calendar')
       .send(
         `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:${event.id}@nowtrades.com\r\nDTSTART:${event.startDate.replace(/[-:]/g, '').replace('.000Z', 'Z')}\r\nSUMMARY:${event.title}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`
@@ -903,7 +903,7 @@ app.get(['/api/public-calendar/events/:id', '/api/v1/public-calendar/events/:id'
   if (!event) {
     return res.status(404).json({ error: 'Event not found' });
   }
-  res.json({ ok: true, event: { ...event, savedByMe: false } });
+  return res.json({ ok: true, event: { ...event, savedByMe: false } });
 });
 
 app.post(
@@ -919,7 +919,7 @@ app.get('/events/:slug', (req, res, next) => {
   if (!/^[a-zA-Z0-9_-]+$/.test(req.params.slug)) {
     return next();
   }
-  res.sendFile(path.join(PUBLIC_DIR, 'event-detail.html'));
+  return res.sendFile(path.join(PUBLIC_DIR, 'event-detail.html'));
 });
 
 // Canonical routes for other pages (matching server.js behavior)
@@ -1165,11 +1165,13 @@ const communityPages = [
     route: '/community/guidelines',
     file: 'community-guidelines.html',
     title: 'Community guidelines — NowTrades',
+    staticContent: true,
   },
   {
     route: '/community/help',
     file: 'community-help.html',
     title: 'Community help and appeals — NowTrades',
+    staticContent: true,
   },
 ];
 
@@ -1226,7 +1228,7 @@ function sendCommunityShell(res, page) {
     .send(
       html
         .replace('<!--COMMUNITY_HEAD-->', head)
-        .replace('<!--COMMUNITY_CONTENT-->', `<${level}>${title}</${level}>`)
+        .replace('<!--COMMUNITY_CONTENT-->', page.staticContent ? '' : `<${level}>${title}</${level}>`)
     );
 }
 

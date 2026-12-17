@@ -54,7 +54,7 @@
 
     try {
       const csrfToken = window.__CSRF_TOKEN__ || '';
-      await fetch('/api/v1/auth/forgot', {
+      const response = await fetch('/api/v1/auth/forgot', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -63,6 +63,16 @@
         credentials: 'include',
         body: JSON.stringify({ email }),
       });
+
+      if (!response.ok) {
+        if (statusEl) {
+          statusEl.textContent =
+            response.status === 429
+              ? 'Too many reset requests. Please wait a few minutes before trying again.'
+              : 'We could not request a reset link. Please try again in a moment.';
+        }
+        return;
+      }
 
       // Always show the same success message regardless of whether the
       // account exists, to prevent email enumeration attacks.
@@ -76,6 +86,7 @@
       if (statusEl) {
         statusEl.textContent = 'Something went wrong. Please try again in a moment.';
       }
+    } finally {
       submitBtn.disabled = false;
       submitBtn.removeAttribute('aria-busy');
     }
