@@ -60,12 +60,14 @@ describe('pages that load the public navbar', () => {
 
   test('every page uses the same version of navbar.js, navbar.css and auth-hint.js', () => {
     const versions = asset => new Set(pages.map(page => versionOf(page.html, asset)));
-    expect(versions('/assets/js/navbar.js')).toEqual(new Set(['1.3.2']));
-    const cssFingerprint = createHash('sha256')
-      .update(fs.readFileSync(path.join(PUBLIC, 'assets/css/navbar.css')))
-      .digest('hex')
-      .slice(0, 12);
-    expect(versions('/assets/css/navbar.css')).toEqual(new Set([cssFingerprint]));
+    const fingerprint = asset =>
+      createHash('sha256')
+        .update(fs.readFileSync(path.join(PUBLIC, asset)))
+        .digest('hex')
+        .slice(0, 12);
+    for (const asset of ['/assets/js/navbar.js', '/assets/css/navbar.css']) {
+      expect(versions(asset)).toEqual(new Set([fingerprint(asset)]));
+    }
     expect(versions('/assets/js/utils/auth-hint.js')).toEqual(new Set(['1.0.0']));
   });
 });

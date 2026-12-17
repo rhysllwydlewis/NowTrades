@@ -1,15 +1,4 @@
-/**
- * Every guide article carries its own copy of the site header, the mobile
- * bottom navigation and the footer. Nothing enforced that the 34 copies stayed
- * in step, and they did not: six different headers, two bottom navigations and
- * seven footers, and not one of the 34 had the Events or Community links that
- * index.html, guides.html, suppliers.html and pricing.html have all carried for
- * months. Nothing was broken, so nobody saw it.
- *
- * `scripts/generate-article-shells.mjs` now owns those three blocks and the
- * output is committed. `--check` regenerates in memory and compares, so drift
- * fails here instead of shipping.
- */
+/** Committed article chrome follows the same sources even on intentionally archived article files. */
 
 'use strict';
 
@@ -20,6 +9,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '../..');
 const GENERATOR = path.join(ROOT, 'scripts/generate-article-shells.mjs');
+const COMMUNITY_GENERATOR = path.join(ROOT, 'scripts/generate-community-pages.mjs');
 const ARTICLES = path.join(ROOT, 'public/articles');
 
 /**
@@ -47,7 +37,8 @@ function block(html, pattern) {
 
 const HEADER = /<header class="ef-header"[\s\S]*?<\/header>/;
 const BOTTOM_NAV = /<nav aria-label="Mobile bottom navigation"[\s\S]*?<\/nav>/;
-const FOOTER = /<footer class="footer"[\s\S]*?<\/footer>/;
+const FOOTER = /<footer\b[^>]*\bdata-nowtrades-footer(?=[\s=>])[^>]*>[\s\S]*?<\/footer>/;
+const FOOTER_SOURCE = path.join(ROOT, 'public/partials/nowtrades-footer.html');
 
 describe('the committed article shells match their template', () => {
   it('reports no drift', () => {
@@ -65,6 +56,14 @@ describe('the committed article shells match their template', () => {
     }
     expect(failed ? output : '').toBe('');
     expect(output).toContain('match the template');
+  });
+
+  it('keeps all generated community shells in step too', () => {
+    const output = execFileSync(process.execPath, [COMMUNITY_GENERATOR, '--check'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    });
+    expect(output).toMatch(/All \d+ community pages match the template/);
   });
 
   it('does not write anything in --check mode', () => {
@@ -123,6 +122,14 @@ describe('article navigation matches the rest of the site', () => {
       expect(missing).toEqual([]);
     }
   );
+
+  it('uses the canonical footer partial verbatim on every article', () => {
+    const expected = block(fs.readFileSync(FOOTER_SOURCE, 'utf8'), FOOTER);
+    expect(expected).not.toBeNull();
+    for (const article of all) {
+      expect(block(article.html, FOOTER)).toBe(expected);
+    }
+  });
 
   it('does not leave a version label no article script can fill', () => {
     // `#ef-version-label` is only ever populated by admin-shared.js and
@@ -291,8 +298,7 @@ describe('header scripts', () => {
   test.each(articles().map(article => [article.name, article.html]))(
     '%s loads notifications.js, so the header bell actually opens something',
     (_name, html) => {
-      // Every article renders the bell. None of the 34 loaded the script behind
-      // it, so on an article it was a control that did nothing at all.
+      // The bell needs its controller on rendered articles too.
       expect(html).toMatch(
         /<script defer="" src="\/assets\/js\/notifications\.js\?v=[\d.]+"><\/script>/
       );

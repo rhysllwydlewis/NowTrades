@@ -70,7 +70,7 @@ test('legal pages name NowTrades and VEXI and link to the local contact form', a
     }
   }
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/i);
-  await page.getByRole('link', { name: 'Contact', exact: true }).last().click();
+  await page.getByRole('link', { name: 'Contact Us', exact: true }).last().click();
   await checkShell(page, '/contact', /Contact NowTrades/);
   await expect(page.locator('#contact-form').getByRole('button', { name: 'Send message' })).toBeVisible();
 });

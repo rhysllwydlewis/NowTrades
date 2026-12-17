@@ -10,31 +10,24 @@
  *
  * Canonical sources, and why each one:
  *
- *   Site header  Read from public/guides.html at generation time rather than
- *                copied into this file. index.html, suppliers.html, guides.html
- *                and pricing.html all carry the same seven-link navigation, and
- *                guides.html and index.html are byte-identical here once
- *                whitespace and `aria-current` are normalised. Reading the live
- *                page means articles cannot drift from it again.
+ *   Site header  Shell and account controls come from guides.html; its public
+ *                links come from site-navigation.mjs before every write.
  *
- *   Bottom nav   Embedded below. guides.html has no bottom navigation, so there
- *                is no live page to read it from. The markup is content-identical
- *                to what all 34 articles ship and to the bottom navigation in
- *                generate-community-pages.mjs.
- *
- *   Footer       Embedded below, in the class-based form generate-community-pages.mjs
- *                uses. The inline styles the articles used to carry are exactly
- *                what `.ef-footer-content` (components.css) and `.footer-credit`
- *                (styles.css) were added to replace, and both stylesheets are
- *                already loaded by every article. guides.html's own footer is
- *                deliberately NOT the source: eventflow-footer.js replaces its
- *                innerHTML on load, so that markup never renders and has never
- *                been validated.
+ *   Bottom nav   Shared with the public site via bottom-navigation.mjs.
+ *   Footer       Shared first-paint visitor markup and assets.
  */
 
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BOTTOM_NAV_MARKUP } from './bottom-navigation.mjs';
+import { applySiteFooterAssets, footerAsset, SITE_FOOTER, SITE_FOOTER_PATTERN } from './nowtrades-footer.mjs';
+import {
+  DESKTOP_NAV_PATTERN,
+  MOBILE_NAV_PATTERN,
+  renderDesktopNav,
+  renderMobileNav,
+} from './site-navigation.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const publicDir = path.join(here, '..', '..', 'public');
@@ -43,64 +36,10 @@ const headerSourceFile = path.join(publicDir, 'guides.html');
 
 export const HEADER_PATTERN = /<header class="ef-header"[\s\S]*?<\/header>/;
 export const BOTTOM_NAV_PATTERN = /<nav aria-label="Mobile bottom navigation"[\s\S]*?<\/nav>/;
-export const FOOTER_PATTERN = /<footer class="footer"[\s\S]*?<\/footer>/;
+export const FOOTER_PATTERN = SITE_FOOTER_PATTERN;
 
-export const BOTTOM_NAV_MARKUP = `<nav aria-label="Mobile bottom navigation" class="ef-bottom-nav" role="navigation">
-<a aria-label="Plan your project" class="ef-bottom-link" href="/start">
-<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-<path d="M12 20h9"></path>
-<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-</svg>
-<span class="ef-bottom-label">Plan</span>
-</a>
-<a aria-label="Find trades" class="ef-bottom-link" href="/suppliers">
-<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-<circle cx="11" cy="11" r="8"></circle>
-<path d="m21 21-4.35-4.35"></path>
-</svg>
-<span class="ef-bottom-label">Trades</span>
-</a>
-<a aria-label="View guides" class="ef-bottom-link" href="/guides">
-<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-</svg>
-<span class="ef-bottom-label">Guides</span>
-</a>
-<!-- Dashboard with notification badge (shown when logged in) -->
-<a aria-label="Go to dashboard" class="ef-bottom-link" href="#" id="ef-bottom-dashboard" style="display: none;">
-<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-<rect height="7" rx="1" width="7" x="3" y="3"></rect>
-<rect height="7" rx="1" width="7" x="14" y="3"></rect>
-<rect height="7" rx="1" width="7" x="14" y="14"></rect>
-<rect height="7" rx="1" width="7" x="3" y="14"></rect>
-</svg>
-<span class="ef-bottom-label">Dashboard</span>
-<span class="ef-badge" id="ef-bottom-dashboard-badge" style="display: none;"></span>
-</a>
-<button aria-controls="ef-mobile-menu" aria-expanded="false" aria-label="Open menu" class="ef-cta ef-bottom-link" id="ef-bottom-menu" type="button">
-<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-<line x1="3" x2="21" y1="12" y2="12"></line>
-<line x1="3" x2="21" y1="6" y2="6"></line>
-<line x1="3" x2="21" y1="18" y2="18"></line>
-</svg>
-</button>
-</nav>`;
-
-export const FOOTER_MARKUP = `<footer class="footer" role="contentinfo">
-<div class="container ef-footer-content">
-<div><strong>NowTrades</strong><br/><span class="small">Find local trades and plan your project.</span></div>
-<div class="small">
-<a href="/guides">Guides</a> ·
-<a href="/marketplace">Marketplace</a> ·
-<a href="/credits">Credits</a> ·
-<a href="/contact">Contact</a> ·
-<a href="/legal">Legal Hub</a> ·
-<button data-cookie-prefs="" type="button">Cookie preferences</button>
-</div>
-<div class="footer-credit small"><a href="/about">About NowTrades</a></div>
-</div>
-</footer>`;
+export { BOTTOM_NAV_MARKUP };
+export const FOOTER_MARKUP = SITE_FOOTER;
 
 export const NOTIFICATION_DROPDOWN_MARKUP = `<!-- Notification dropdown: pre-rendered here, shown and hidden by notifications.js. -->
 <div id="notification-dropdown" class="notification-dropdown" hidden aria-hidden="true" style="display: none;">
@@ -129,8 +68,8 @@ export const NOTIFICATION_DROPDOWN_MARKUP = `<!-- Notification dropdown: pre-ren
  */
 export const HEADER_SCRIPTS = [
   '/assets/js/utils/auth-state.js?v=7db0ea13518c',
-  '/assets/js/burger-menu.js?v=2905a278e76d',
-  '/assets/js/navbar.js?v=4b03a00d4339',
+  footerAsset('/assets/js/burger-menu.js'),
+  footerAsset('/assets/js/navbar.js'),
   '/assets/js/notifications.js?v=2.0.4',
 ];
 
@@ -185,94 +124,11 @@ export async function readCanonicalHeader() {
 
   assertSafe(match[0], { name: 'site header', tag: 'header' }, 'guides.html');
 
-  // Articles are guides, so guides.html's own `aria-current="page"` on the
-  // Guides link is already correct for them and is carried over as-is.
-  return match[0];
-}
-
-/**
- * The canonical main navigation, parsed out of the same guides.html header.
- *
- * Scripts that build their own header markup (the community generator marks the
- * current section active and indents to its own shape) need the link list
- * rather than the finished block. Deriving it here means there is still only
- * one place the site's navigation is defined: a link added to guides.html
- * reaches the articles and the community pages alike.
- *
- * Anchors carrying an id are the auth/dashboard/logout controls, which are
- * per-page state rather than navigation, so they are excluded.
- * @returns {Promise<{desktop: Array<{href: string, label: string}>, mobile: Array<{href: string, label: string}>}>} The link lists.
- */
-export async function readCanonicalNavLinks() {
-  const header = await readCanonicalHeader();
-
-  const linksIn = (navPattern, linkClass) => {
-    const nav = header.match(navPattern);
-    if (!nav) {
-      throw new Error(`guides.html: no <nav> matching ${navPattern} in the canonical header.`);
-    }
-    // A class *token* match, not an exact attribute-value match: the auth,
-    // dashboard and logout controls in the same <nav> carry a second class
-    // (e.g. class="ef-mobile-link ef-mobile-primary") and must still be found
-    // here so the id-based filter below is what excludes them — not an
-    // accidental failure to match a compound class value.
-    const pattern = new RegExp(
-      `<a\\s([^>]*class="[^"]*\\b${linkClass}\\b[^"]*"[^>]*)>([^<]*)</a>`,
-      'g'
-    );
-    return [...nav[0].matchAll(pattern)]
-      .filter(match => !/\sid="/.test(match[1]))
-      .map(match => ({
-        href: (match[1].match(/href="([^"]+)"/) || [])[1],
-        label: match[2].trim(),
-      }))
-      .filter(link => link.href && link.label);
-  };
-
-  const desktop = linksIn(/<nav[^>]*class="ef-nav-desktop"[\s\S]*?<\/nav>/, 'ef-nav-link');
-  const mobile = linksIn(/<nav[^>]*class="ef-mobile-nav"[\s\S]*?<\/nav>/, 'ef-mobile-link');
-
-  if (desktop.length < 5 || mobile.length < 5) {
-    throw new Error(
-      `guides.html: parsed only ${desktop.length} desktop and ${mobile.length} mobile ` +
-        'navigation links, which is too few to be the real navigation.'
-    );
-  }
-
-  return { desktop, mobile };
-}
-
-/**
- * The canonical mobile navigation block, ready to drop into a generated header.
- *
- * `readCanonicalNavLinks` gives back the public links only. The block also
- * carries the divider and the log-in / dashboard / settings / log-out
- * controls, and those had drifted too: pages disagreed on whether the log-out
- * link existed at all, and #ef-mobile-settings — which navbar.js has always
- * shown and hidden alongside dashboard and logout on every login/logout —
- * only ever existed on two pages (dashboard-customer.html,
- * dashboard-supplier.html) rather than in the shared template. It is part of
- * this block now, which is also what makes it universal instead of a
- * two-page special case that a later chrome sync can delete by accident.
- * Returning the finished block keeps every generated header byte-identical
- * there, so the only way to change it is to change guides.html.
- * @param {string} indent Leading whitespace for the opening <nav> tag.
- * @returns {Promise<string>} The block, re-indented, with no trailing newline.
- */
-export async function readCanonicalMobileNav(indent = '') {
-  const header = await readCanonicalHeader();
-  const match = header.match(/[ \t]*<nav[^>]*class="ef-mobile-nav"[\s\S]*?<\/nav>/);
-
-  if (!match) {
-    throw new Error('guides.html: no <nav class="ef-mobile-nav"> in the canonical header.');
-  }
-
-  const block = match[0];
-  const base = block.match(/^[ \t]*/)[0];
-  return block
-    .split('\n')
-    .map(line => (line.startsWith(base) ? indent + line.slice(base.length) : line))
-    .join('\n');
+  // Articles belong to the Guides section, so their generated chrome starts
+  // with the same current section before the shared runtime recomputes it.
+  return match[0]
+    .replace(DESKTOP_NAV_PATTERN, () => renderDesktopNav('      ', '/guides'))
+    .replace(MOBILE_NAV_PATTERN, () => renderMobileNav('    ', '/guides'));
 }
 
 /**
@@ -435,5 +291,5 @@ export function applyChrome(source, file, blocks) {
     result = result.replace(block.pattern, () => block.markup);
   }
 
-  return applyHeaderScripts(applyNotificationDropdown(result, file), file);
+  return applySiteFooterAssets(applyHeaderScripts(applyNotificationDropdown(result, file), file));
 }

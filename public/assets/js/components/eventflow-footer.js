@@ -1,92 +1,14 @@
 'use strict';
-(function () {
-  const toast = (message, type) => {
-    if (typeof window.showToast === 'function') {
-      window.showToast(message, type || 'info');
-      return;
-    }
-    if (typeof window.showNotification === 'function') {
-      window.showNotification(message, type || 'info');
-    }
-  };
 
+// This historical URL is kept for existing pages. It now enhances the optional
+// newsletter only; the shared navigation is already in the page's HTML.
+(function () {
   const mailIcon = size => `
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="${size || 24}" height="${size || 24}">
       <rect x="2" y="4" width="20" height="16" rx="3"></rect><path d="M2 8l10 6 10-6"></path>
     </svg>`;
 
-  const navIcon = type => {
-    const icons = {
-      platform:
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>',
-      resources:
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>',
-      legal:
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>',
-      account:
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>',
-    };
-    return icons[type] || '';
-  };
-
-  const footerWaves = () =>
-    '<svg class="ef-footer-waves" viewBox="0 0 440 260" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M440 180 Q340 130 230 175 T30 160 T-40 180" stroke="rgba(255,255,255,0.07)" stroke-width="1.5" fill="none"></path><path d="M440 210 Q320 165 210 210 T10 195 T-40 210" stroke="rgba(255,255,255,0.05)" stroke-width="1.5" fill="none"></path><path d="M440 238 Q300 200 195 238 T-5 228 T-40 240" stroke="rgba(255,255,255,0.04)" stroke-width="1.5" fill="none"></path></svg>';
-
-  const isHomepage = () => Boolean(document.querySelector('.home-category-section'));
-
-  const loadHomepageAssets = () => {
-    if (!isHomepage()) {
-      return;
-    }
-    if (!document.querySelector('link[href*="homepage-approved-lower.css"]')) {
-      const style = document.createElement('link');
-      style.id = 'ef-approved-homepage-lower-styles';
-      style.rel = 'stylesheet';
-      style.href = '/assets/css/homepage-approved-lower.css?v=3';
-      document.head.appendChild(style);
-    }
-    if (!document.querySelector('script[src*="homepage-approved-lower.js"]')) {
-      const script = document.createElement('script');
-      script.id = 'ef-approved-homepage-lower-script';
-      script.src = '/assets/js/pages/homepage-approved-lower.js?v=3';
-      document.head.appendChild(script);
-    }
-  };
-
-  const isLegacyNewsletterBlock = (block, footer) => {
-    if (!block || footer.contains(block)) {
-      return false;
-    }
-    return (
-      /Stay Updated/.test(block.textContent || '') &&
-      /latest event planning tips/.test(block.textContent || '')
-    );
-  };
-
-  const removeLegacyNewsletterBlocks = footer => {
-    document
-      .querySelectorAll('.ef-newsletter-band, body > .ef-nl-wrap, main .ef-nl-wrap')
-      .forEach(block => {
-        if (
-          isLegacyNewsletterBlock(block, footer) ||
-          block.classList.contains('ef-newsletter-band')
-        ) {
-          block.remove();
-        }
-      });
-
-    document.querySelectorAll('main section, main div').forEach(block => {
-      if (isLegacyNewsletterBlock(block, footer)) {
-        const next = block.nextElementSibling;
-        block.remove();
-        if (next?.classList.contains('ef-section--gradient')) {
-          next.remove();
-        }
-      }
-    });
-  };
-
-  const renderNewsletter = homepage => `
+  const NEWSLETTER_MARKUP = `<div class="nt-site-newsletter">
     <section class="ef-nl-wrap" aria-label="Stay Updated newsletter signup">
       <div class="ef-nl-card">
         <div class="ef-nl-left">
@@ -99,50 +21,55 @@
             <label class="ef-nl-input-wrap" for="ef-footer-email">${mailIcon(18)}<span class="ef-footer-sr-only">Email address</span><input id="ef-footer-email" name="email" type="email" placeholder="Enter your email address" autocomplete="email" required></label>
             <button class="ef-nl-btn" type="submit">Subscribe</button>
           </form>
-          <p class="ef-nl-note">${homepage ? 'No spam, ever. Unsubscribe at any time.' : 'We respect your privacy. Unsubscribe at any time.'}</p>
+          <p class="ef-nl-note">Unsubscribe at any time.</p>
           <p class="ef-nl-feedback" aria-live="polite"></p>
         </div>
       </div>
-    </section>`;
+    </section></div>`;
 
-  const renderFooterHtml = (year, homepage) => {
-    const accountColumn = homepage
-      ? `<nav class="ef-footer-nav" aria-label="Account links"><div class="ef-nav-head"><div class="ef-nav-head-icon">${navIcon('account')}</div><span class="ef-nav-head-label">Account</span></div><ul class="ef-nav-list"><li><a href="/auth">Log in</a></li><li><a href="/dashboard">Dashboard</a></li></ul></nav>`
-      : '';
-    const tagline = homepage
-      ? 'Find local tradespeople and request quotes.'
-      : 'The UK trades marketplace.';
-
-    return `${footerWaves()}${renderNewsletter(homepage)}
-      <div class="ef-footer-inner">
-        <div class="ef-footer-brand">
-          <a href="/" class="ef-brand-logo" aria-label="NowTrades home"><span class="ef-brand-logo-name">NowTrades</span></a>
-          <p class="ef-brand-tagline">${tagline}</p>
-          <p class="ef-brand-operated">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></p>
-        </div>
-        <nav class="ef-footer-nav" aria-label="Platform links"><div class="ef-nav-head"><div class="ef-nav-head-icon">${navIcon('platform')}</div><span class="ef-nav-head-label">Platform</span></div><ul class="ef-nav-list"><li><a href="/#request-quotes">Request Quotes</a></li><li><a href="/suppliers">Find Trades</a></li><li><a href="/community">Community</a></li><li><a href="/marketplace">Marketplace</a></li><li><a href="/pricing">Pricing</a></li></ul></nav>
-        <nav class="ef-footer-nav" aria-label="Resources links"><div class="ef-nav-head"><div class="ef-nav-head-icon">${navIcon('resources')}</div><span class="ef-nav-head-label">Resources</span></div><ul class="ef-nav-list"><li><a href="/guides">Guides</a></li><li><a href="/faq">Help &amp; FAQ</a></li><li><a href="/for-suppliers">Join as a Trade</a></li><li><a href="/contact">Contact</a></li></ul></nav>
-        <nav class="ef-footer-nav" aria-label="Legal links"><div class="ef-nav-head"><div class="ef-nav-head-icon">${navIcon('legal')}</div><span class="ef-nav-head-label">Legal</span></div><ul class="ef-nav-list"><li><a href="/legal">Legal Hub</a></li><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Service</a></li><li><button type="button" class="ef-cookie-link" data-cookie-prefs>Cookie preferences</button></li></ul></nav>
-        ${accountColumn}
-      </div>
-      <div class="ef-footer-bar"><div class="ef-footer-bar-inner"><p>© 2025–${year} NowTrades. All rights reserved.</p></div></div>`;
-  };
-
-  const bindNewsletter = footer => {
-    const form = footer.querySelector('.ef-nl-row');
-    const input = footer.querySelector('input[name="email"]');
-    const button = footer.querySelector('.ef-nl-btn');
-    const feedback = footer.querySelector('.ef-nl-feedback');
-    if (!form || !input || !button || !feedback) {
-      return;
+  async function getCsrfToken() {
+    try {
+      const response = await fetch('/api/v1/csrf-token', { credentials: 'include' });
+      if (response.ok) {
+        const data = await response.json();
+        return data.csrfToken || data.token || '';
+      }
+    } catch {
+      // The subscription route handles missing tokens according to its own policy.
     }
+    return '';
+  }
+
+  async function submitSubscription(email) {
+    const csrfToken = await getCsrfToken();
+    const response = await fetch('/api/newsletter/subscribe', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
+      },
+      body: JSON.stringify({ email, source: 'footer' }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || data.message || 'Subscription failed');
+    }
+    return data.message || 'Please check your email to confirm your subscription.';
+  }
+
+  function bindNewsletter(panel) {
+    const form = panel.querySelector('.ef-nl-row');
+    const input = form.querySelector('input[name="email"]');
+    const button = form.querySelector('button[type="submit"]');
+    const feedback = panel.querySelector('.ef-nl-feedback');
 
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      const email = (input.value || '').trim();
+      if (button.disabled) {
+        return;
+      }
       feedback.className = 'ef-nl-feedback';
-      feedback.textContent = '';
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      if (!input.validity.valid) {
         feedback.classList.add('is-error');
         feedback.textContent = 'Please enter a valid email address.';
         input.focus();
@@ -153,83 +80,28 @@
       button.textContent = 'Subscribing…';
       feedback.textContent = 'Sending confirmation email…';
       try {
-        let csrfToken = '';
-        try {
-          const csrfRes = await fetch('/api/v1/csrf-token', { credentials: 'include' });
-          if (csrfRes.ok) {
-            const csrfData = await csrfRes.json();
-            csrfToken = csrfData.csrfToken || csrfData.token || '';
-          }
-        } catch (_) {
-          // Newsletter subscription can continue without a CSRF token when the endpoint permits it.
-        }
-
-        const response = await fetch('/api/newsletter/subscribe', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
-          },
-          body: JSON.stringify({ email, source: 'footer' }),
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(data.error || data.message || 'Subscription failed');
-        }
-        form.reset();
+        feedback.textContent = await submitSubscription(input.value.trim());
         feedback.classList.add('is-success');
-        feedback.textContent =
-          data.message || 'Please check your email to confirm your subscription.';
-        toast('Please check your email to confirm your subscription.', 'success');
+        form.reset();
       } catch (error) {
         feedback.classList.add('is-error');
-        feedback.textContent =
-          error && error.message
-            ? error.message
-            : 'Could not subscribe right now. Please try again.';
-        toast('Subscription failed', 'error');
+        feedback.textContent = error?.message || 'Could not subscribe right now. Please try again.';
       } finally {
         button.disabled = false;
         button.textContent = 'Subscribe';
       }
     });
-  };
+  }
 
-  const bindCookiePreferences = footer => {
-    footer.querySelectorAll('[data-cookie-prefs]').forEach(button => {
-      button.addEventListener('click', event => {
-        event.preventDefault();
-        if (window.CookieConsent && typeof window.CookieConsent.openPreferences === 'function') {
-          window.CookieConsent.openPreferences(event);
-          return;
-        }
-        window.location.href = '/legal#cookies';
-      });
-    });
-  };
-
-  const init = () => {
-    const homepage = isHomepage();
-    if (homepage) {
-      loadHomepageAssets();
-    }
-
-    const footer = document.querySelector('footer[role="contentinfo"]');
-    if (!footer || footer.dataset.efFooterEnhanced === 'true') {
+  function init() {
+    const footer = document.querySelector('footer[data-nowtrades-footer]');
+    if (!footer || document.querySelector('.nt-site-newsletter')) {
       return;
     }
-    removeLegacyNewsletterBlocks(footer);
-    footer.className = 'ef-footer-premium';
-    if (homepage) {
-      footer.classList.add('ef-approved-home-footer');
-    }
-    footer.dataset.efFooterEnhanced = 'true';
-    footer.innerHTML = renderFooterHtml(new Date().getFullYear(), homepage);
-    bindNewsletter(footer);
-    bindCookiePreferences(footer);
-  };
+    footer.insertAdjacentHTML('beforebegin', NEWSLETTER_MARKUP);
+    bindNewsletter(footer.previousElementSibling);
+  }
 
-  loadHomepageAssets();
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

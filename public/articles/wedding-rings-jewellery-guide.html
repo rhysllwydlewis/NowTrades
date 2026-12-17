@@ -28,7 +28,7 @@
 <link href="/assets/css/animations.css?v=18.3.2" rel="stylesheet"/>
 <link href="/assets/css/mobile-optimizations.css?v=18.4.6" rel="stylesheet"/>
 <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-<link href="/assets/css/navbar.css?v=37350f302476" rel="stylesheet"/>
+<link href="/assets/css/navbar.css?v=309f35052ab4" rel="stylesheet"/>
 <link data-eventflow-brand="true" href="/assets/css/eventflow-brand.css?v=36b12a58c8c8" rel="stylesheet"/>
 <link href="/favicon.svg" rel="icon"/>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&amp;display=swap" rel="stylesheet"/>
@@ -82,6 +82,7 @@
     ]
   }
   </script>
+  <link rel="stylesheet" href="/assets/css/nowtrades-footer.css?v=a6d6c1d71e1c">
 </head>
 <body class="gp-page">
 <header class="ef-header" role="banner">
@@ -99,11 +100,22 @@
       <nav class="ef-nav-desktop" aria-label="Main navigation">
         <a href="/start" class="ef-nav-link">Plan</a>
         <a href="/suppliers" class="ef-nav-link">Find Trades</a>
-        <a href="/public-calendar" class="ef-nav-link">Trade Calendar</a>
         <a href="/marketplace" class="ef-nav-link">Marketplace</a>
         <a href="/community" class="ef-nav-link">Community</a>
         <a href="/guides" class="ef-nav-link" aria-current="page">Guides</a>
-        <a href="/pricing" class="ef-nav-link">Pricing</a>
+        <details class="ef-nav-more">
+          <summary class="ef-nav-link">More</summary>
+          <div class="ef-nav-more-panel">
+            <a href="/public-calendar" class="ef-nav-link">Trade Calendar</a>
+            <a href="/pricing" class="ef-nav-link">Pricing</a>
+            <a href="/for-suppliers" class="ef-nav-link">For Tradespeople</a>
+            <a href="/#launch-section" class="ef-nav-link">How It Works</a>
+            <a href="/#request-quotes" class="ef-nav-link">Request Quotes</a>
+            <a href="/categories" class="ef-nav-link">Browse Categories</a>
+            <a href="/locations" class="ef-nav-link">Browse Locations</a>
+            <a href="/faq" class="ef-nav-link">Help &amp; FAQ</a>
+          </div>
+        </details>
       </nav>
 
       <!-- Actions -->
@@ -153,18 +165,23 @@
   <!-- Mobile Menu -->
   <div id="ef-mobile-menu" class="ef-mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile navigation">
     <nav class="ef-mobile-nav" aria-label="Primary navigation">
-      <a href="/start" class="ef-mobile-link">Plan a Project</a>
+      <a href="/start" class="ef-mobile-link">Plan</a>
       <a href="/suppliers" class="ef-mobile-link">Find Trades</a>
-      <a href="/public-calendar" class="ef-mobile-link">Trade Calendar</a>
       <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
       <a href="/community" class="ef-mobile-link">Community</a>
-      <a href="/guides" class="ef-mobile-link">Guides</a>
+      <a href="/guides" class="ef-mobile-link" aria-current="page">Guides</a>
+      <a href="/public-calendar" class="ef-mobile-link">Trade Calendar</a>
       <a href="/pricing" class="ef-mobile-link">Pricing</a>
       <a href="/for-suppliers" class="ef-mobile-link">For Tradespeople</a>
+      <a href="/#launch-section" class="ef-mobile-link">How It Works</a>
+      <a href="/#request-quotes" class="ef-mobile-link">Request Quotes</a>
+      <a href="/categories" class="ef-mobile-link">Browse Categories</a>
+      <a href="/locations" class="ef-mobile-link">Browse Locations</a>
       <a href="/faq" class="ef-mobile-link">Help &amp; FAQ</a>
       <div class="ef-mobile-divider"></div>
       <a href="/auth" id="ef-mobile-auth" class="ef-mobile-link ef-mobile-primary">Log in</a>
-      <a href="#" id="ef-mobile-dashboard" class="ef-mobile-link" style="display: none;">Dashboard</a>
+      <a href="/auth?tab=create" id="ef-mobile-signup" class="ef-mobile-link">Sign Up</a>
+      <a href="/dashboard" rel="nofollow" id="ef-mobile-dashboard" class="ef-mobile-link" style="display: none;">Dashboard</a>
       <a href="/settings" rel="nofollow" id="ef-mobile-settings" class="ef-mobile-link" style="display: none;">Settings</a>
       <a href="#" id="ef-mobile-logout" class="ef-mobile-link" style="display: none;">Log out</a>
     </nav>
@@ -378,64 +395,83 @@ Print
 </div>
 </article>
 </main>
-<footer class="footer" role="contentinfo">
-<div class="container ef-footer-content">
-<div><strong>NowTrades</strong><br/><span class="small">Find local trades and plan your project.</span></div>
-<div class="small">
-<a href="/guides">Guides</a> ·
-<a href="/marketplace">Marketplace</a> ·
-<a href="/credits">Credits</a> ·
-<a href="/contact">Contact</a> ·
-<a href="/legal">Legal Hub</a> ·
-<button data-cookie-prefs="" type="button">Cookie preferences</button>
-</div>
-<div class="footer-credit small"><a href="/about">About NowTrades</a></div>
-</div>
+<footer class="nt-site-footer" role="contentinfo" data-nowtrades-footer>
+  <div class="nt-site-footer-inner">
+    <div class="nt-site-footer-brand">
+      <a href="/" aria-label="NowTrades home"><img src="/assets/nowtrades/logo-dark.svg" alt="NowTrades" width="200" height="42"></a>
+      <p>The UK trades marketplace</p>
+      <p>Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></p>
+    </div>
+    <nav aria-label="For homeowners">
+      <h2>For homeowners</h2>
+      <ul>
+        <li><a href="/suppliers">Find Trades</a></li>
+        <li><a href="/#request-quotes">Request Quotes</a></li>
+        <li><a href="/#launch-section">How It Works</a></li>
+        <li><a href="/categories">Browse Categories</a></li>
+        <li><a href="/locations">Browse Locations</a></li>
+        <li><a href="/guides">Project Guides</a></li>
+        <li><a href="/marketplace">Marketplace</a></li>
+        <li><a href="/community">Community</a></li>
+        <li><a href="/public-calendar">Trade Calendar</a></li>
+        <li><a href="/faq">Help &amp; FAQs</a></li>
+      </ul>
+    </nav>
+    <nav aria-label="For tradespeople">
+      <h2>For tradespeople</h2>
+      <ul>
+        <li><a href="/auth?tab=create&amp;role=supplier">Join as a Trade</a></li>
+        <li><a href="/for-suppliers">Trade Member Benefits</a></li>
+        <li><a href="/pricing">Pricing</a></li>
+        <li><a href="/contact">Trade Support</a></li>
+      </ul>
+    </nav>
+    <nav aria-label="About NowTrades">
+      <h2>About NowTrades</h2>
+      <ul>
+        <li><a href="/#about">About Us</a></li>
+        <li><a href="/contact">Contact Us</a></li>
+        <li><a href="/terms">Terms &amp; Conditions</a></li>
+        <li><a href="/privacy">Privacy Policy</a></li>
+        <li><a href="/legal">Legal Hub</a></li>
+        <li><a href="/data-rights">Data Rights</a></li>
+        <li><a href="/community/guidelines">Community Guidelines</a></li>
+        <li><a href="/legal#illegal-content">Report Illegal Content</a></li>
+        <li><a href="/credits">Credits</a></li>
+      </ul>
+    </nav>
+    <div class="nt-site-footer-meta">
+      <span>© NowTrades</span>
+      <button type="button" data-cookie-prefs>Cookie preferences</button>
+      <a href="#top" class="nt-site-footer-top">Back to top <span aria-hidden="true">↑</span></a>
+    </div>
+  </div>
 </footer>
 <nav aria-label="Mobile bottom navigation" class="ef-bottom-nav" role="navigation">
-<a aria-label="Plan your project" class="ef-bottom-link" href="/start">
-<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-<path d="M12 20h9"></path>
-<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-</svg>
-<span class="ef-bottom-label">Plan</span>
-</a>
-<a aria-label="Find trades" class="ef-bottom-link" href="/suppliers">
-<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-<circle cx="11" cy="11" r="8"></circle>
-<path d="m21 21-4.35-4.35"></path>
-</svg>
-<span class="ef-bottom-label">Trades</span>
-</a>
-<a aria-label="View guides" class="ef-bottom-link" href="/guides">
-<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-</svg>
-<span class="ef-bottom-label">Guides</span>
-</a>
-<!-- Dashboard with notification badge (shown when logged in) -->
-<a aria-label="Go to dashboard" class="ef-bottom-link" href="#" id="ef-bottom-dashboard" style="display: none;">
-<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-<rect height="7" rx="1" width="7" x="3" y="3"></rect>
-<rect height="7" rx="1" width="7" x="14" y="3"></rect>
-<rect height="7" rx="1" width="7" x="14" y="14"></rect>
-<rect height="7" rx="1" width="7" x="3" y="14"></rect>
-</svg>
-<span class="ef-bottom-label">Dashboard</span>
-<span class="ef-badge" id="ef-bottom-dashboard-badge" style="display: none;"></span>
-</a>
-<button aria-controls="ef-mobile-menu" aria-expanded="false" aria-label="Open menu" class="ef-cta ef-bottom-link" id="ef-bottom-menu" type="button">
-<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-<line x1="3" x2="21" y1="12" y2="12"></line>
-<line x1="3" x2="21" y1="6" y2="6"></line>
-<line x1="3" x2="21" y1="18" y2="18"></line>
-</svg>
-</button>
+  <a aria-label="Request quotes" class="ef-bottom-link" data-bottom-tab="quotes" href="/#request-quotes">
+    <svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.4-3.6A8.5 8.5 0 1 1 21 11.5ZM8 11h8M8 15h5"></path></svg>
+    <span class="ef-bottom-label">Quotes</span>
+  </a>
+  <a aria-label="Find trades" class="ef-bottom-link" data-bottom-tab="trades" href="/suppliers">
+    <svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24"><path d="M21 21l-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"></path></svg>
+    <span class="ef-bottom-label">Trades</span>
+  </a>
+  <a aria-label="Browse categories" class="ef-bottom-link" data-bottom-tab="categories" href="/categories">
+    <svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24"><path d="M3 5h5v5H3zM3 14h5v5H3zM12 7.5h9M12 16.5h9"></path></svg>
+    <span class="ef-bottom-label">Categories</span>
+  </a>
+  <a aria-label="Go to dashboard" class="ef-bottom-link" data-bottom-tab="dashboard" href="/dashboard" id="ef-bottom-dashboard" style="display:none">
+    <svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"></path></svg>
+    <span class="ef-bottom-label">Dashboard</span>
+    <span class="ef-badge" id="ef-bottom-dashboard-badge" style="display:none"></span>
+  </a>
+  <button aria-controls="ef-mobile-menu" aria-expanded="false" aria-label="Open menu" class="ef-cta ef-bottom-link" id="ef-bottom-menu" type="button">
+    <svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"></path></svg>
+  </button>
 </nav>
 <script defer="" src="/assets/js/utils/auth-state.js?v=7db0ea13518c"></script>
-<script defer="" src="/assets/js/burger-menu.js?v=2905a278e76d"></script>
-<script defer="" src="/assets/js/navbar.js?v=4b03a00d4339"></script>
+<script defer="" src="/assets/js/burger-menu.js?v=9e0f709ef789"></script>
+<script defer="" src="/assets/js/navbar.js?v=adc969489785"></script>
 <script defer="" src="/assets/js/notifications.js?v=2.0.4"></script>
 <script src="/assets/js/cookie-consent.js?v=1fafd9359f49"></script>
 <script src="/assets/js/app.js?v=30d336b58cbc"></script>

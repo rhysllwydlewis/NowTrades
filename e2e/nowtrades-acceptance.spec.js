@@ -24,6 +24,44 @@ test.describe('NowTrades responsive public pages', () => {
       }
     });
   }
+
+  test('the desktop More menu and complete footer remain usable with scripts disabled', async ({
+    browser,
+    baseURL,
+  }) => {
+    const noScript = await browser.newContext({
+      baseURL, javaScriptEnabled: false, serviceWorkers: 'block',
+      viewport: { width: 1440, height: 900 },
+    });
+    try {
+      const localOrigin = new URL(baseURL).origin;
+      await noScript.route('**/*', route =>
+        new URL(route.request().url()).origin === localOrigin ? route.continue() : route.abort()
+      );
+      const page = await noScript.newPage();
+      for (const source of ['/', '/articles/plan-a-kitchen-renovation', '/community/discussions']) {
+        const response = await page.goto(source);
+        expect(response?.ok(), source).toBeTruthy();
+        const header = page.getByRole('navigation', { name: 'Main navigation', exact: true });
+        const more = header.locator('details.ef-nav-more');
+        await expect(header.getByRole('link', { name: 'Find Trades', exact: true })).toBeVisible();
+        await expect(more.getByRole('link', { name: 'Trade Calendar', exact: true })).toBeHidden();
+        await more.locator('summary').click();
+        await expect(more).toHaveAttribute('open', '');
+        await expect(more.getByRole('link', { name: 'Trade Calendar', exact: true })).toBeVisible();
+        await expect(more.getByRole('link', { name: 'Help & FAQ', exact: true })).toHaveAttribute('href', '/faq');
+        const footer = page.getByRole('contentinfo');
+        await expect(footer.getByRole('link', { name: 'Community Guidelines' })).toBeVisible();
+        await expect(footer.getByRole('link', { name: 'Data Rights' })).toHaveAttribute('href', '/data-rights');
+        await expect(footer.getByRole('link', { name: 'VEXI', exact: true })).toBeVisible();
+      }
+      await page.getByRole('navigation', { name: 'Main navigation', exact: true })
+        .getByRole('link', { name: 'Help & FAQ', exact: true }).click();
+      await expect(page).toHaveURL(/\/faq$/);
+    } finally {
+      await noScript.close();
+    }
+  });
   test('homepage search passes trade and postcode',async ({page,context,baseURL})=>{
     await consent(context,baseURL);
     await page.goto('/');
