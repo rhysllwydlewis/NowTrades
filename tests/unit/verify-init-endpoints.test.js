@@ -134,3 +134,73 @@ describe('verify-init.js — verification does not establish a session', () => {
     expect(location.href).toBe(destination);
   });
 });
+
+describe('verify-init.js — failure and recovery presentation', () => {
+  function harness(search) {
+    const elements = Object.fromEntries(
+      ['actions', 'heading', 'status', 'icon', 'container'].map(id => [
+        `verify-${id}`,
+        { style: {}, insertAdjacentHTML: jest.fn() },
+      ])
+    );
+    const retry = { addEventListener: jest.fn() };
+    const fetch = jest.fn();
+    const schedule = jest.fn(callback => callback());
+    const load = jest.fn();
+    const location = { hostname: 'preview.example.invalid', search, reload: jest.fn() };
+    vm.runInNewContext(content, {
+      URLSearchParams,
+      location,
+      window: { location },
+      document: {
+        readyState: 'loading',
+        addEventListener: load,
+        getElementById: id => (id === 'verify-retry-btn' ? retry : (elements[id] ?? null)),
+      },
+      console: { warn: jest.fn(), error: jest.fn() },
+      fetch,
+      setTimeout: schedule,
+    });
+    return { elements, fetch, location, retry, schedule, run: load.mock.calls[0][1] };
+  }
+
+  it('asks for a new link without calling the backend when the token is missing', async () => {
+    const { elements, fetch, run } = harness('');
+    await run();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(elements['verify-heading'].textContent).toBe('No Verification Token');
+    expect(elements['verify-container'].insertAdjacentHTML).toHaveBeenCalledWith(
+      'beforeend',
+      expect.stringContaining('Send new link')
+    );
+  });
+
+  test.each([
+    ['TOKEN_EXPIRED', 'This verification link has expired'],
+    ['INVALID_SIGNATURE', 'This verification link is invalid'],
+    ['TOKEN_REVOKED', 'This verification link has been revoked'],
+    ['INVALID_FORMAT', 'This verification link is malformed'],
+  ])('shows recovery for %s', async (code, copy) => {
+    const { elements, fetch, run } = harness('?token=fixture');
+    fetch.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ code }) });
+    await run();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(elements['verify-heading'].textContent).toBe('Verification Failed');
+    expect(elements['verify-status'].innerHTML).toContain(copy);
+    expect(elements['verify-container'].insertAdjacentHTML).toHaveBeenCalledTimes(1);
+    expect(elements['verify-actions'].innerHTML).toContain('Go to Sign In');
+  });
+
+  it('retries a network failure twice and then offers resend and reload', async () => {
+    const { elements, fetch, location, retry, schedule, run } = harness('?token=fixture');
+    fetch.mockRejectedValue(new Error('Fixture disconnected'));
+    await run();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(schedule.mock.calls.map(([, delay]) => delay)).toEqual([1000, 2000]);
+    expect(elements['verify-heading'].textContent).toBe('Connection Error');
+    expect(elements['verify-container'].insertAdjacentHTML).toHaveBeenCalledTimes(1);
+    expect(retry.addEventListener).toHaveBeenCalledWith('click', expect.any(Function));
+    retry.addEventListener.mock.calls[0][1]();
+    expect(location.reload).toHaveBeenCalledTimes(1);
+  });
+});

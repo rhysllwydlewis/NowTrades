@@ -99,6 +99,18 @@ describe('NowTrades contact reply persistence and provider outcomes', () => {
     }));
   });
 
+  test('escapes the HTML reply while keeping plain-text mail readable', async () => {
+    postmark.sendMail.mockResolvedValue({ provider: 'postmark', PostmarkMessageID: 'fixture-message' });
+    const replyText = 'Fixture <part> & notes\nSecond line';
+    await submit({ message: replyText }).expect(200);
+    const [payload] = postmark.sendMail.mock.calls[0];
+    expect(payload.template).toBe('contact-enquiry-reply');
+    expect(payload.templateData.replyMessageHtml).toBe(
+      'Fixture &lt;part&gt; &amp; notes<br>Second line'
+    );
+    expect(payload.text).toContain(replyText);
+  });
+
   test('retains a reply after provider failure and does not automatically resend it', async () => {
     postmark.sendMail.mockRejectedValueOnce(new Error('Synthetic provider unavailable'));
     const first = await submit().expect(200);

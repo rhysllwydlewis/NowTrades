@@ -98,7 +98,7 @@ router.use((req, res, next) => {
 });
 
 router.post('/seed', async (req, res, next) => {
-  const runId = normaliseRunId(req.body && req.body.runId);
+  const runId = normaliseRunId(req.body?.runId);
   if (!runId) {
     return res
       .status(400)
@@ -418,7 +418,7 @@ router.post('/seed', async (req, res, next) => {
 });
 
 router.post('/cleanup', async (req, res, next) => {
-  const runId = normaliseRunId(req.body && req.body.runId);
+  const runId = normaliseRunId(req.body?.runId);
   if (!runId) {
     return res.status(400).json({ error: 'Invalid runId' });
   }

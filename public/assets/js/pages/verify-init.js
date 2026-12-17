@@ -252,210 +252,231 @@
     throw lastError;
   }
 
-  // Main verification handler
+  function showMissingToken({ headingEl, iconEl, statusEl, containerEl }) {
+    console.warn('⚠️ No verification token found in URL');
+    if (headingEl) {
+      headingEl.textContent = 'No Verification Token';
+    }
+    if (iconEl) {
+      iconEl.textContent = '⚠️';
+    }
+    if (statusEl) {
+      statusEl.innerHTML = `
+        <p>No verification token was provided. Please check your email for the verification link, or request a new one below.</p>
+        <p class="small verify-status__hint">
+          If you just registered, the verification email should arrive within a few minutes. Don't forget to check your spam folder!
+        </p>
+      `;
+    }
+    if (containerEl) {
+      createResendForm('verify-container');
+    }
+  }
+
+  const expiredMessage =
+    'This verification link has expired. Verification links are valid for 24 hours for security reasons.';
+  const malformedMessage = 'This verification link is malformed. Please request a new one.';
+
+  function verificationFailureCopy(status, { code, error }) {
+    switch (code) {
+      case 'TOKEN_EXPIRED':
+        return { message: expiredMessage, showResend: true };
+      case 'INVALID_SIGNATURE':
+        return {
+          message:
+            'This verification link is invalid or has been tampered with. Please request a new one.',
+          showResend: true,
+        };
+      case 'TOKEN_REVOKED':
+        return {
+          message:
+            'This verification link has been revoked. This can happen if we updated our security system. Please request a new verification link.',
+          showResend: true,
+        };
+      case 'INVALID_FORMAT':
+      case 'MISSING_TOKEN':
+        return { message: malformedMessage, showResend: true };
+      default:
+        return genericVerificationFailure(status, error);
+    }
+  }
+
+  function genericVerificationFailure(status, error) {
+    if (status !== 400) {
+      return {
+        message: error || 'An unexpected error occurred during verification.',
+        showResend: false,
+      };
+    }
+    const detail = typeof error === 'string' ? error.toLowerCase() : '';
+    if (detail.includes('expired')) {
+      return { message: expiredMessage, showResend: true };
+    }
+    if (detail.includes('invalid')) {
+      return {
+        message:
+          'This verification link is invalid. It may have already been used or the link may be incorrect.',
+        showResend: true,
+      };
+    }
+    return { message: error || 'Unable to verify your email address.', showResend: true };
+  }
+
+  function showVerificationFailure(
+    { headingEl, iconEl, statusEl, containerEl, actionsEl },
+    status,
+    data
+  ) {
+    console.error(`❌ Verification failed: ${data.error || 'Unknown error'}`);
+    const { message, showResend } = verificationFailureCopy(status, data);
+    if (headingEl) {
+      headingEl.textContent = 'Verification Failed';
+    }
+    if (iconEl) {
+      iconEl.textContent = '❌';
+    }
+    if (statusEl) {
+      statusEl.innerHTML = `
+        <p><strong>Error:</strong> ${escapeHtml(message)}</p>
+        ${data.canResend ? '<p class="small verify-status__hint">You can request a new verification email below.</p>' : ''}
+      `;
+    }
+    if (showResend && containerEl) {
+      createResendForm('verify-container');
+    }
+    if (actionsEl) {
+      actionsEl.innerHTML = `
+        <a href="/auth" class="cta secondary">Go to Sign In</a>
+      `;
+    }
+  }
+
+  // Use the authenticated account rather than verification-response role metadata.
+  function verificationDestination(user) {
+    if (!user) {
+      return '/auth';
+    }
+    if (user.role === 'admin') {
+      return '/admin.html';
+    }
+    if (user.role === 'supplier') {
+      return '/dashboard/supplier';
+    }
+    return '/dashboard/customer';
+  }
+
+  async function showVerificationSuccess({ headingEl, iconEl, statusEl, actionsEl }, data) {
+    // Handle verification success (or already-verified)
+    const isAlreadyVerified = data.alreadyVerified === true;
+    // Verifying an address does not create a login session. Only offer a
+    // dashboard if the browser is signed into the account just verified.
+    const currentUser = await getCurrentUser();
+    const user = currentUser?.id && currentUser.id === data.user?.id ? currentUser : null;
+    const nextPage = user ? 'your dashboard' : 'sign-in';
+
+    if (headingEl) {
+      headingEl.textContent = isAlreadyVerified ? 'Already Verified' : 'Email Verified!';
+    }
+    if (iconEl) {
+      iconEl.textContent = '✓';
+      iconEl.style.color = '#22c55e';
+    }
+
+    if (statusEl) {
+      statusEl.innerHTML = isAlreadyVerified
+        ? `
+        <p><strong>Your email is already verified.</strong> You can proceed to ${nextPage}.</p>
+        <p class="small verify-status__redirect">Redirecting you to ${nextPage} in a few seconds...</p>
+      `
+        : `
+        <p><strong>Success!</strong> Your email address has been verified.</p>
+        <p class="small verify-status__note">
+          ${data.withinGracePeriod ? '⚠️ Note: Your verification link had expired, but we accepted it within the grace period.' : ''}
+        </p>
+        <p class="small verify-status__redirect">Redirecting you to ${nextPage} in a few seconds...</p>
+      `;
+    }
+
+    const redirectUrl = verificationDestination(user);
+
+    // Show manual navigation buttons
+    if (actionsEl) {
+      actionsEl.innerHTML = `
+        <a href="${redirectUrl}" class="cta">${user ? 'Go to Dashboard' : 'Go to Sign In'}</a>
+        <a href="/" class="cta secondary">Go to Home</a>
+      `;
+    }
+
+    // Auto-redirect after 3 seconds
+    setTimeout(() => {
+      window.location.href = redirectUrl;
+    }, 3000);
+
+    // Show confetti only for fresh verifications (not already-verified redirects)
+    if (!isAlreadyVerified && typeof efConfetti === 'function') {
+      setTimeout(efConfetti, 300);
+    }
+  }
+
+  function showConnectionError({ headingEl, iconEl, statusEl, actionsEl, containerEl }, err) {
+    console.error('❌ Verification error:', err);
+
+    if (headingEl) {
+      headingEl.textContent = 'Connection Error';
+    }
+    if (iconEl) {
+      iconEl.textContent = '⚠️';
+    }
+    if (statusEl) {
+      statusEl.innerHTML = `
+        <p><strong>Connection Error:</strong> Unable to connect to the server. Please check your internet connection and try again.</p>
+        <p class="small verify-status__hint">
+          If the problem persists, please contact support or request a new verification email.
+        </p>
+      `;
+    }
+    if (actionsEl) {
+      actionsEl.innerHTML = `
+        <button id="verify-retry-btn" class="cta">Try Again</button>
+        <a href="/auth" class="cta secondary">Go to Sign In</a>
+      `;
+      const retryBtn = document.getElementById('verify-retry-btn');
+      if (retryBtn) {
+        retryBtn.addEventListener('click', () => {
+          location.reload();
+        });
+      }
+    }
+
+    // Show option to resend after connection error
+    if (containerEl) {
+      createResendForm('verify-container');
+    }
+  }
+
   async function initVerify() {
-    const statusEl = document.getElementById('verify-status');
-    const iconEl = document.getElementById('verify-icon');
-    const headingEl = document.getElementById('verify-heading');
-    const actionsEl = document.getElementById('verify-actions');
-    const containerEl = document.getElementById('verify-container');
-
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
-
-    // Handle missing token
+    const elements = {
+      statusEl: document.getElementById('verify-status'),
+      iconEl: document.getElementById('verify-icon'),
+      headingEl: document.getElementById('verify-heading'),
+      actionsEl: document.getElementById('verify-actions'),
+      containerEl: document.getElementById('verify-container'),
+    };
+    const token = new URLSearchParams(window.location.search).get('token');
     if (!token) {
-      console.warn('⚠️ No verification token found in URL');
-      if (headingEl) {
-        headingEl.textContent = 'No Verification Token';
-      }
-      if (iconEl) {
-        iconEl.textContent = '⚠️';
-      }
-      if (statusEl) {
-        statusEl.innerHTML = `
-          <p>No verification token was provided. Please check your email for the verification link, or request a new one below.</p>
-          <p class="small verify-status__hint">
-            If you just registered, the verification email should arrive within a few minutes. Don't forget to check your spam folder!
-          </p>
-        `;
-      }
-      if (containerEl) {
-        createResendForm('verify-container');
-      }
+      showMissingToken(elements);
       return;
     }
 
-    // Perform verification with retry logic
     try {
       const { response, data } = await verifyEmailWithRetry(token);
-
       if (!response.ok) {
-        // Handle verification failure
-        console.error(`❌ Verification failed: ${data.error || 'Unknown error'}`);
-
-        if (headingEl) {
-          headingEl.textContent = 'Verification Failed';
-        }
-        if (iconEl) {
-          iconEl.textContent = '❌';
-        }
-
-        let errorMessage = '';
-        let showResend = true;
-        const errorCode = data.code || 'UNKNOWN_ERROR';
-
-        // Provide user-friendly error messages based on error code
-        switch (errorCode) {
-          case 'TOKEN_EXPIRED':
-            errorMessage =
-              'This verification link has expired. Verification links are valid for 24 hours for security reasons.';
-            break;
-          case 'INVALID_SIGNATURE':
-            errorMessage =
-              'This verification link is invalid or has been tampered with. Please request a new one.';
-            showResend = true;
-            break;
-          case 'TOKEN_REVOKED':
-            errorMessage =
-              'This verification link has been revoked. This can happen if we updated our security system. Please request a new verification link.';
-            showResend = true;
-            break;
-          case 'INVALID_FORMAT':
-          case 'MISSING_TOKEN':
-            errorMessage = 'This verification link is malformed. Please request a new one.';
-            showResend = true;
-            break;
-          default:
-            if (response.status === 400) {
-              if (data.error && data.error.toLowerCase().includes('expired')) {
-                errorMessage =
-                  'This verification link has expired. Verification links are valid for 24 hours for security reasons.';
-              } else if (data.error && data.error.toLowerCase().includes('invalid')) {
-                errorMessage =
-                  'This verification link is invalid. It may have already been used or the link may be incorrect.';
-              } else {
-                errorMessage = data.error || 'Unable to verify your email address.';
-              }
-            } else {
-              errorMessage = data.error || 'An unexpected error occurred during verification.';
-              showResend = false;
-            }
-        }
-
-        if (statusEl) {
-          statusEl.innerHTML = `
-            <p><strong>Error:</strong> ${escapeHtml(errorMessage)}</p>
-            ${data.canResend ? '<p class="small verify-status__hint">You can request a new verification email below.</p>' : ''}
-          `;
-        }
-
-        if (showResend && containerEl) {
-          createResendForm('verify-container');
-        }
-
-        if (actionsEl) {
-          actionsEl.innerHTML = `
-            <a href="/auth" class="cta secondary">Go to Sign In</a>
-          `;
-        }
-      } else {
-        // Handle verification success (or already-verified)
-        const isAlreadyVerified = data.alreadyVerified === true;
-        // Verifying an address does not create a login session. Only offer a
-        // dashboard if the browser is signed into the account just verified.
-        const currentUser = await getCurrentUser();
-        const user = currentUser?.id && currentUser.id === data.user?.id ? currentUser : null;
-        const nextPage = user ? 'your dashboard' : 'sign-in';
-
-        if (headingEl) {
-          headingEl.textContent = isAlreadyVerified ? 'Already Verified' : 'Email Verified!';
-        }
-        if (iconEl) {
-          iconEl.textContent = '✓';
-          iconEl.style.color = '#22c55e';
-        }
-
-        if (statusEl) {
-          statusEl.innerHTML = isAlreadyVerified
-            ? `
-            <p><strong>Your email is already verified.</strong> You can proceed to ${nextPage}.</p>
-            <p class="small verify-status__redirect">Redirecting you to ${nextPage} in a few seconds...</p>
-          `
-            : `
-            <p><strong>Success!</strong> Your email address has been verified.</p>
-            <p class="small verify-status__note">
-              ${data.withinGracePeriod ? '⚠️ Note: Your verification link had expired, but we accepted it within the grace period.' : ''}
-            </p>
-            <p class="small verify-status__redirect">Redirecting you to ${nextPage} in a few seconds...</p>
-          `;
-        }
-
-        // Route using the authenticated account, not untrusted page parameters.
-        let redirectUrl = '/auth'; // Default fallback
-
-        if (user) {
-          if (user.role === 'admin') {
-            redirectUrl = '/admin.html';
-          } else if (user.role === 'supplier') {
-            redirectUrl = '/dashboard/supplier';
-          } else {
-            redirectUrl = '/dashboard/customer';
-          }
-        }
-
-        // Show manual navigation buttons
-        if (actionsEl) {
-          actionsEl.innerHTML = `
-            <a href="${redirectUrl}" class="cta">${user ? 'Go to Dashboard' : 'Go to Sign In'}</a>
-            <a href="/" class="cta secondary">Go to Home</a>
-          `;
-        }
-
-        // Auto-redirect after 3 seconds
-        setTimeout(() => {
-          window.location.href = redirectUrl;
-        }, 3000);
-
-        // Show confetti only for fresh verifications (not already-verified redirects)
-        if (!isAlreadyVerified && typeof efConfetti === 'function') {
-          setTimeout(efConfetti, 300);
-        }
+        showVerificationFailure(elements, response.status, data);
+        return;
       }
+      await showVerificationSuccess(elements, data);
     } catch (err) {
-      console.error('❌ Verification error:', err);
-
-      if (headingEl) {
-        headingEl.textContent = 'Connection Error';
-      }
-      if (iconEl) {
-        iconEl.textContent = '⚠️';
-      }
-      if (statusEl) {
-        statusEl.innerHTML = `
-          <p><strong>Connection Error:</strong> Unable to connect to the server. Please check your internet connection and try again.</p>
-          <p class="small verify-status__hint">
-            If the problem persists, please contact support or request a new verification email.
-          </p>
-        `;
-      }
-      if (actionsEl) {
-        actionsEl.innerHTML = `
-          <button id="verify-retry-btn" class="cta">Try Again</button>
-          <a href="/auth" class="cta secondary">Go to Sign In</a>
-        `;
-        const retryBtn = document.getElementById('verify-retry-btn');
-        if (retryBtn) {
-          retryBtn.addEventListener('click', () => {
-            location.reload();
-          });
-        }
-      }
-
-      // Show option to resend after connection error
-      if (containerEl) {
-        createResendForm('verify-container');
-      }
+      showConnectionError(elements, err);
     }
   }
 

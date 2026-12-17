@@ -418,22 +418,40 @@ describe('Postmark — Admin Email Flows (route contract)', () => {
     expect(block).toContain('replyMessageHtml: safeLineBreakHtml(message)');
   });
 
-  it('admin contact enquiry reply sends email to senderEmail (non-blocking best-effort)', () => {
-    const enquiryIdx = adminContent.indexOf('/contact-enquiries/:id/reply');
-    expect(enquiryIdx).toBeGreaterThan(-1);
-    const block = adminContent.substring(enquiryIdx, enquiryIdx + 4000);
-    expect(block).toContain('postmark.sendMail');
-    expect(block).toContain('senderEmail');
-    expect(block).toContain('best-effort');
+  function contactReplySource() {
+    const helperStart = adminContent.indexOf('async function sendContactReplyEmail(');
+    const routeStart = adminContent.indexOf("  '/contact-enquiries/:id/reply',");
+    const routeEnd = adminContent.indexOf('// ---------- Payments', routeStart);
+    expect(helperStart).toBeGreaterThan(-1);
+    expect(routeStart).toBeGreaterThan(helperStart);
+    expect(routeEnd).toBeGreaterThan(routeStart);
+    return {
+      helper: adminContent.slice(helperStart, routeStart),
+      route: adminContent.slice(routeStart, routeEnd),
+    };
+  }
+
+  it('delegates a saved admin contact reply to the best-effort provider helper', () => {
+    const { helper, route } = contactReplySource();
+    expect(route).toContain('authRequired');
+    expect(route).toContain("roleRequired('admin')");
+    expect(route).toContain('csrfProtection');
+    expect(route.indexOf('await saveContactReply(')).toBeGreaterThan(-1);
+    expect(route.indexOf('await sendContactReplyEmail(')).toBeGreaterThan(
+      route.indexOf('await saveContactReply(')
+    );
+    expect(helper).toContain('await postmark.sendMail');
+    expect(helper).toContain('to: enquiry.senderEmail');
+    expect(helper).toContain('catch {');
+    expect(helper).toContain("return 'failed'");
   });
 
   it('admin contact enquiry reply XSS-escapes user content', () => {
-    const enquiryIdx = adminContent.indexOf('/contact-enquiries/:id/reply');
-    const block = adminContent.substring(enquiryIdx, enquiryIdx + 4000);
-    expect(block).toContain('escapeHtml');
-    expect(block).toContain('safeMessage');
-    expect(block).toContain("template: 'contact-enquiry-reply'");
-    expect(block).toContain('replyMessageHtml: safeMessage');
+    const { helper, route } = contactReplySource();
+    expect(route).toContain('await sendContactReplyEmail(enquiry, message)');
+    expect(helper).toContain('escapeHtml');
+    expect(helper).toContain("template: 'contact-enquiry-reply'");
+    expect(helper).toContain('replyMessageHtml: safeMessage');
   });
 
   it('admin routes require postmark utility at top level', () => {
