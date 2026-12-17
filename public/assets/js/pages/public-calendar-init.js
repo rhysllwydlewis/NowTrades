@@ -164,7 +164,7 @@
       notice.style.display = '';
       notice.innerHTML = forceDenied
         ? '<strong>Calendar publishing has been disabled for this supplier account by an administrator.</strong>'
-        : '<strong>Your supplier category does not currently include shared calendar publishing.</strong><br>Event Planner and Wedding Fayre suppliers can publish by default. Other suppliers can request publishing access if they regularly host public events such as open days, showcases, workshops, venue tours or fayres. <button type="button" class="ef-cta pc-btn pc-btn-sm pc-btn-primary" id="pc-request-access-btn">Request calendar publishing access</button>';
+        : '<strong>Your supplier category does not currently include shared calendar publishing.</strong><br>Approved trade businesses can request publishing access for trade shows, demonstrations, training or open days. <button type="button" class="ef-cta pc-btn pc-btn-sm pc-btn-primary" id="pc-request-access-btn">Request calendar publishing access</button>';
       document
         .getElementById('pc-request-access-btn')
         ?.addEventListener('click', submitPublisherRequest);
@@ -537,6 +537,11 @@
       Jewellery: '💍',
       Celebrant: '🎓',
       'Event Planner': '📋',
+      'Trade Show': '🛠️',
+      'Training Course': '📚',
+      'Product Demonstration': '🔧',
+      'Home Improvement Show': '🏠',
+      'Site Visit': '📍',
       'Wedding Fayre': '💒',
       Planning: '🗓️',
       Other: '⭐',
@@ -784,7 +789,7 @@
       featuredImageUrl: document.getElementById('pc-form-image').value,
       externalUrl: document.getElementById('pc-form-external').value,
       externalBookingUrl: document.getElementById('pc-form-external').value,
-      eventType: document.getElementById('pc-form-category').value || 'Other',
+      eventType: ["Trade Show","Training Course","Product Demonstration","Home Improvement Show","Site Visit","Wedding Fayre","Open Day","Supplier Showcase","Workshop","Venue Tour","Planning Event","Networking Event","Online Event","Other"].includes(document.getElementById('pc-form-category').value) ? document.getElementById('pc-form-category').value : 'Other',
       priceType: document.getElementById('pc-form-price-type').value,
       bookingRequired: document.getElementById('pc-form-booking-required').value === 'true',
     };

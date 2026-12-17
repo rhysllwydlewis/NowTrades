@@ -40,7 +40,7 @@ router.use(
   createPublicListingSeoRouter({
     dbUnified,
     logger,
-    baseUrl: process.env.BASE_URL || 'https://event-flow.co.uk',
+    baseUrl: process.env.BASE_URL || 'https://nowtrades.com',
     cacheTtlMs: process.env.E2E_MODE === 'full' ? 0 : undefined,
   })
 );

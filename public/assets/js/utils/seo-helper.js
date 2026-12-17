@@ -29,9 +29,9 @@ class SEOHelper {
       description:
         'Find suppliers, build your plan and keep everything in one place — beautifully simple on mobile and desktop.',
       keywords: 'event planning, wedding planning, suppliers, venues, catering',
-      author: 'Event-Flow.co.uk',
+      author: 'NowTrades',
       type: 'website',
-      image: '/assets/images/eventflow-og-image.png?v=5',
+      image: '/assets/nowtrades/hero-primary.webp',
       twitterCard: 'summary_large_image',
     };
   }
@@ -40,18 +40,18 @@ class SEOHelper {
    * Update page title
    * @param {string} title - Page title
    * @param {boolean} includeSiteName - Whether to append the site name suffix
-   *   When true the suffix " — EventFlow" is appended, but only if the title
-   *   does not already contain the brand (prevents "EventFlow … — EventFlow").
+   *   When true the suffix " — NowTrades" is appended, but only if the title
+   *   does not already contain the brand (prevents "NowTrades … — NowTrades").
    */
   setTitle(title, includeSiteName = true) {
     let fullTitle;
     if (includeSiteName) {
       // Avoid double-branding: skip the suffix when the title already ends with
-      // "— EventFlow" / "| EventFlow" (any case) or starts with "EventFlow —".
+      // "— NowTrades" / "| NowTrades" (any case) or starts with "NowTrades —".
       const alreadyBranded =
-        /[—|]\s*(event-flow\.co\.uk|eventflow)\s*$/iu.test(title) ||
-        /^(event-flow\.co\.uk|eventflow)\s*[—]/iu.test(title);
-      fullTitle = alreadyBranded ? title : `${title} — Event-Flow.co.uk`;
+        /[—|]\s*(nowtrades(?:\.com)?)\s*$/iu.test(title) ||
+        /^(nowtrades(?:\.com)?)\s*[—]/iu.test(title);
+      fullTitle = alreadyBranded ? title : `${title} — NowTrades`;
     } else {
       fullTitle = title;
     }
@@ -118,11 +118,11 @@ class SEOHelper {
     // If canonical already exists and points to production, do not override
     if (canonical && canonical.href) {
       const existingHref = canonical.href.toLowerCase();
-      // Check for exact domain match (not just prefix) to prevent bypasses like https://event-flow.co.uk.evil.com
-      // Only preserve non-www production URLs (https://event-flow.co.uk), not www variants
+      // Check for exact domain match (not just prefix) to prevent bypasses like https://nowtrades.com.evil.com
+      // Only preserve non-www production URLs (https://nowtrades.com), not www variants
       if (
-        existingHref.startsWith('https://event-flow.co.uk/') ||
-        existingHref === 'https://event-flow.co.uk'
+        existingHref.startsWith('https://nowtrades.com/') ||
+        existingHref === 'https://nowtrades.com'
       ) {
         // Production canonical already set in HTML, don't override
         if (isDebugEnabled()) {
@@ -213,11 +213,11 @@ class SEOHelper {
     // Special handling for og:url to respect production URLs
     if (property === 'og:url' && meta && meta.getAttribute('content')) {
       const existingContent = meta.getAttribute('content').toLowerCase();
-      // Check for exact domain match (not just prefix) to prevent bypasses like https://event-flow.co.uk.evil.com
-      // Only preserve non-www production URLs (https://event-flow.co.uk), not www variants
+      // Check for exact domain match (not just prefix) to prevent bypasses like https://nowtrades.com.evil.com
+      // Only preserve non-www production URLs (https://nowtrades.com), not www variants
       if (
-        existingContent.startsWith('https://event-flow.co.uk/') ||
-        existingContent === 'https://event-flow.co.uk'
+        existingContent.startsWith('https://nowtrades.com/') ||
+        existingContent === 'https://nowtrades.com'
       ) {
         // Production og:url already set in HTML, don't override
         if (isDebugEnabled()) {
@@ -240,7 +240,7 @@ class SEOHelper {
    * Get the canonical base URL for SEO purposes.
    * Prefers configured EF_CANONICAL_BASE over window.location.origin
    * to ensure consistent canonical URLs in all environments.
-   * @returns {string} - Canonical base URL (e.g., 'https://event-flow.co.uk')
+   * @returns {string} - Canonical base URL (e.g., 'https://nowtrades.com')
    */
   getCanonicalBase() {
     // Prefer explicit production base URL configuration

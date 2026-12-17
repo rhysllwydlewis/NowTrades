@@ -744,7 +744,8 @@
     const labels = {
       '/start': ['Request Quotes', '/#request-quotes'],
       '/suppliers': ['Find Trades','/suppliers'],
-      '/for-suppliers': ['Join as a Trade','/for-suppliers']
+      '/for-suppliers': ['Join as a Trade','/for-suppliers'],
+      '/public-calendar': ['Trade Events','/public-calendar']
     };
     for (const link of document.querySelectorAll('a.ef-nav-link,a.ef-mobile-link,a.ef-bottom-link')) {
       const original=link.getAttribute('href');

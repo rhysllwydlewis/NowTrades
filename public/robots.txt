@@ -1,4 +1,4 @@
-# Event-Flow.co.uk robots.txt
+# NowTrades robots.txt
 #
 # NOTE: production does not serve this file. The live app's /robots.txt route
 # (routes/static.js) generates one dynamically via sitemap.js#generateRobotsTxt
@@ -62,4 +62,4 @@ Disallow: /uploads/
 # and a crawler can only see that header if it is allowed to fetch the page.
 
 # Sitemap
-Sitemap: https://event-flow.co.uk/sitemap.xml
+Sitemap: https://nowtrades.com/sitemap.xml

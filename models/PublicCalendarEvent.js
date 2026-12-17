@@ -19,6 +19,11 @@ const MAX_EMAIL_LENGTH = 254;
 const EVENT_STATUSES = ['draft', 'pending_review', 'published', 'rejected', 'cancelled', 'expired'];
 const PUBLIC_EVENT_STATUSES = ['published'];
 const EVENT_TYPES = [
+  'Trade Show',
+  'Training Course',
+  'Product Demonstration',
+  'Home Improvement Show',
+  'Site Visit',
   'Wedding Fayre',
   'Open Day',
   'Supplier Showcase',

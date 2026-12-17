@@ -5,12 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes" />
     <meta name="theme-color" content="#0B8073" />
     <script src="/assets/js/config/canonical-base.js"></script>
-    <title>Public Events Calendar | Event-Flow.co.uk</title>
+    <title>Public Events Calendar | NowTrades</title>
     <meta
       name="description"
-      content="Browse upcoming wedding fayres, planning events and supplier showcases near you on the Event-Flow.co.uk public calendar, updated weekly."
+      content="Browse trade shows, training courses, product demonstrations and open days on the NowTrades calendar."
     />
-    <link rel="canonical" href="https://event-flow.co.uk/public-calendar" />
+    <link rel="canonical" href="https://nowtrades.com/public-calendar" />
     <link rel="preload" href="/assets/css/tokens.css?v=18.3.0" as="style" />
     <link rel="preload" href="/assets/css/styles.css?v=18.5.2" as="style" />
     <link rel="stylesheet" href="/assets/css/tokens.css?v=18.3.0" />
@@ -465,9 +465,9 @@
     <header class="ef-header" role="banner">
       <div class="ef-container">
         <div class="ef-header-content">
-          <a href="/" class="ef-brand" aria-label="Event-Flow.co.uk - Return to homepage">
+          <a href="/" class="ef-brand" aria-label="NowTrades - Return to homepage">
             <div class="ef-logo" aria-hidden="true"><div class="ef-logo-inner"></div></div>
-            <span class="ef-brand-text">Event-Flow.co.uk</span>
+            <span class="ef-brand-text">NowTrades</span>
           </a>
           <nav class="ef-nav-desktop" aria-label="Main navigation">
             <a href="/start" class="ef-nav-link">Plan</a>
@@ -531,8 +531,8 @@
     <section class="pc-hero" aria-label="Public Events Calendar hero">
       <div class="pc-hero__inner">
         <span class="pc-hero__eyebrow">📅 Events Calendar</span>
-        <h1>Wedding Fayres &amp; Upcoming Events</h1>
-        <p>Discover local wedding fayres, planning showcases and supplier events near you.</p>
+        <h1>Trade Shows &amp; Upcoming Events</h1>
+        <p>Discover trade shows, training, product demonstrations and business events near you.</p>
         <p class="pc-hero__explainer">Anyone can browse public events. Approved suppliers can publish events. Customers can save events to their planning calendar.</p>
         <div class="pc-hero__actions">
           <a href="/suppliers" class="pc-hero__cta pc-hero__cta--outline">
@@ -548,7 +548,7 @@
 
         <!-- Filters card (overlaps hero) -->
         <div class="pc-filters" role="search" aria-label="Filter events">
-          <p class="pc-filters__intro">Search upcoming public wedding fayres, open days, workshops, supplier showcases and venue tours.</p>
+          <p class="pc-filters__intro">Search upcoming trade shows, open days, training courses and workshops.</p>
           <div class="pc-filters__grid">
             <div class="pc-filters__field">
               <label for="pc-filter-q">Search</label>
@@ -558,6 +558,11 @@
               <label for="pc-filter-event-type">Event type</label>
               <select id="pc-filter-event-type">
                 <option value="">All event types</option>
+                <option>Trade Show</option>
+                <option>Training Course</option>
+                <option>Product Demonstration</option>
+                <option>Home Improvement Show</option>
+                <option>Site Visit</option>
                 <option>Wedding Fayre</option>
                 <option>Open Day</option>
                 <option>Supplier Showcase</option>
@@ -573,6 +578,15 @@
               <label for="pc-filter-category">Category</label>
               <select id="pc-filter-category">
                 <option value="">All categories</option>
+                <option>Plumbing</option>
+                <option>Electrical</option>
+                <option>Roofing</option>
+                <option>Carpentry</option>
+                <option>Decorating</option>
+                <option>Heating &amp; Gas</option>
+                <option>Landscaping</option>
+                <option>Tiling</option>
+                <option>Handyman</option>
                 <option>Venues</option>
                 <option>Catering</option>
                 <option>Photography</option>
@@ -703,12 +717,17 @@
           <div class="pc-form-row">
             <div class="pc-form__group">
               <label class="pc-form__label" for="pc-form-location">Location</label>
-              <input id="pc-form-location" type="text" class="pc-form__control" maxlength="200" placeholder="City or venue" />
+              <input id="pc-form-location" type="text" class="pc-form__control" maxlength="200" placeholder="Town or location" />
             </div>
             <div class="pc-form__group">
               <label class="pc-form__label" for="pc-form-category">Event type / category</label>
               <select id="pc-form-category" class="pc-form__control">
                 <option value="">Choose…</option>
+                <option>Trade Show</option>
+                <option>Training Course</option>
+                <option>Product Demonstration</option>
+                <option>Home Improvement Show</option>
+                <option>Site Visit</option>
                 <option>Wedding Fayre</option>
                 <option>Open Day</option>
                 <option>Supplier Showcase</option>
@@ -717,6 +736,15 @@
                 <option>Planning Event</option>
                 <option>Networking Event</option>
                 <option>Online Event</option>
+                <option>Plumbing</option>
+                <option>Electrical</option>
+                <option>Roofing</option>
+                <option>Carpentry</option>
+                <option>Decorating</option>
+                <option>Heating &amp; Gas</option>
+                <option>Landscaping</option>
+                <option>Tiling</option>
+                <option>Handyman</option>
                 <option>Venues</option>
                 <option>Catering</option>
                 <option>Photography</option>
@@ -775,7 +803,7 @@
 
     <footer class="footer" role="contentinfo">
       <div class="container ef-footer-content">
-        <div><strong>Event-Flow.co.uk</strong><br /><span class="small">Event planning made simple.</span></div>
+        <div><strong>NowTrades</strong><br /><span class="small">Find local tradespeople and plan your project.</span></div>
         <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
         <div class="small">
           <a href="/community">Community</a> · <a href="/guides">Guides</a> · <a href="/marketplace">Marketplace</a> ·
