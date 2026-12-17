@@ -207,6 +207,116 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
       expect([200, 404]).toContain(removed.status());
     }
   });
+  test('mobile quote retries the retained form and persists exactly one authenticated request', async ({ page, context, browser, baseURL }) => {
+    const quoteRun = createRunId('nt-quote');
+    const data = await seedBackendFixtures(page.request, quoteRun, { supplierTrade: true });
+    try {
+      await consent(context, baseURL);
+      await page.setViewportSize({ width: 375, height: 720 });
+      page.setDefaultTimeout(8000);
+      await loginAs(page, data.users.customer);
+      let requests = 0;
+      await page.route('**/api/v1/quote-requests', route => {
+        if (route.request().method() === 'POST' && ++requests === 1) {
+          return route.fulfill({ status: 503, json: { error: 'Temporary save failure' } });
+        }
+        return route.continue();
+      });
+      // Keep featured-card selection deterministic; quote writes, reads and notifications use
+      // the real backend and verify the selected trade against the seeded database.
+      await page.route(/\/api\/v2\/search\/suppliers\?/, route => route.fulfill({ json: {
+        data: { results: [{
+          id: data.supplier.id, name: data.supplier.name, category: 'Plumbing', approved: true,
+          ownerUserId: data.users.supplier.id, publicProfilePath: data.supplier.path,
+        }] },
+      } }));
+      await page.goto('/');
+      await page.locator('#nt-featured article').filter({ hasText: data.supplier.name }).getByRole('button', { name: 'Request a quote' }).click();
+      await page.locator('#quote-name').fill('Synthetic Quote Buyer');
+      await page.locator('#quote-email').fill(data.users.customer.email);
+      await page.locator('#quote-event-type').selectOption('Repair');
+      await page.locator('#quote-location').fill('Cardiff');
+      await page.locator('#quote-budget').selectOption('Flexible');
+      await page.locator('#quote-notes').fill('Replace kitchen tap and isolator.');
+      await page.locator('#quote-submit-btn').click();
+      await expect(page.locator('.quote-error')).toContainText('Temporary save failure');
+      await expect(page.locator('#quote-notes')).toHaveValue('Replace kitchen tap and isolator.');
+      await page.locator('#quote-submit-btn').click();
+      await expect(page.locator('.quote-success')).toContainText('1 tradesperson');
+      expect(requests).toBe(2);
+      const quotes = await page.request.get('/api/v1/quote-requests');
+      expect(quotes.ok()).toBeTruthy();
+      const owned = (await quotes.json()).data.requests;
+      expect(owned).toHaveLength(1);
+      expect(owned[0]).toMatchObject({
+        notes: 'Replace kitchen tap and isolator.',
+        suppliers: [{ supplierId: data.supplier.id, category: 'Plumbing' }],
+      });
+
+      const trade = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
+      try {
+        const recipient = await trade.newPage();
+        await loginAs(recipient, data.users.supplier);
+        await expect.poll(async () => {
+          const res = await recipient.request.get('/api/v1/notifications');
+          if (!res.ok()) return '';
+          return JSON.stringify(await res.json());
+        }).toContain('Synthetic Quote Buyer');
+      } finally {
+        await trade.close();
+      }
+    } finally {
+      await cleanupBackendFixtures(page.request, quoteRun);
+    }
+  });
+  test('mobile seller message retries a committed send without duplicating the message', async ({ page, context, browser, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.customer);
+    // Exercise the supported inline composer when the optional floating compose module fails.
+    await page.route('**/messenger/js/QuickComposeV4.js*', route => route.abort());
+    const sends = [];
+    let messageURL;
+    let committedStatus;
+    await page.route('**/api/v4/messenger/conversations/*/messages', async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      messageURL = new URL(route.request().url()).pathname;
+      sends.push(route.request().postDataJSON().clientMessageId);
+      if (sends.length !== 1) return route.continue();
+      const committed = await route.fetch();
+      committedStatus = committed.status();
+      // The first response is lost after the server has already accepted the write.
+      return route.fulfill({ status: 503, json: { error: 'Connection interrupted. Try again.' } });
+    });
+    await page.goto('/marketplace?listing=' + encodeURIComponent(fixtures.marketplaceListing.id));
+    await page.locator('.listing-message-toggle').click();
+    const input = page.locator('.listing-inline-composer-input');
+    const send = page.locator('.listing-inline-composer-send');
+    await input.fill('Could I collect the drill on Saturday?');
+    await send.click();
+    await expect(page.locator('.listing-inline-composer-status')).toHaveText('Connection interrupted. Try again.');
+    expect(committedStatus).toBeGreaterThanOrEqual(200);
+    expect(committedStatus).toBeLessThan(300);
+    await expect(input).toHaveValue('Could I collect the drill on Saturday?');
+    await send.click();
+    await expect(send).toHaveText('Go to Conversation');
+    expect(sends).toHaveLength(2);
+    expect(sends[0]).toBeTruthy();
+    expect(sends[1]).toBe(sends[0]);
+
+    const trade = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
+    try {
+      const recipient = await trade.newPage();
+      await loginAs(recipient, fixtures.users.supplier);
+      const inbox = await recipient.request.get(messageURL);
+      expect(inbox.ok(), await inbox.text()).toBeTruthy();
+      const { messages } = await inbox.json();
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatchObject({ content: 'Could I collect the drill on Saturday?' });
+    } finally {
+      await trade.close();
+    }
+  });
   test('trade listing create, read, edit, delete through real API',async({page})=>{
     await loginAs(page,fixtures.users.supplier);
     const headers={...E2E_HEADERS,'x-csrf-token':'backend-e2e-csrf-token'};

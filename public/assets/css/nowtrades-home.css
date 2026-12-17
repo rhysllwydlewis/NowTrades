@@ -144,22 +144,26 @@ html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:no
     );
 }
 .nt-home .nt-category[data-photo="electrical"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/electrical.webp')}
-.nt-home .nt-category[data-photo="roofing"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/roofing.webp')}
+.nt-home .nt-category[data-photo="roofing"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/roofing-home-320.webp')}
+.nt-home .nt-category[data-photo="roofing"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),image-set(url('/assets/nowtrades/roofing-home-320.webp') 1x, url('/assets/nowtrades/roofing-home-640.webp') 2x)}
 .nt-home .nt-category[data-photo="carpentry"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/carpentry.webp')}
 .nt-home .nt-category[data-photo="decorating"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/decorating.webp')}
 .nt-home .nt-category[data-photo="heating-gas"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/heating-gas.webp')}
-.nt-home .nt-category[data-photo="landscaping"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/landscaping.webp')}
+.nt-home .nt-category[data-photo="landscaping"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/landscaping-home-320.webp')}
+.nt-home .nt-category[data-photo="landscaping"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),image-set(url('/assets/nowtrades/landscaping-home-320.webp') 1x, url('/assets/nowtrades/landscaping-home-640.webp') 2x)}
 .nt-home .nt-category[data-photo="tiling"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/tiling.webp')}
 .nt-home .nt-category[data-photo="handyman"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/handyman.webp')}
 .nt-home .nt-how-photo{padding-left:100px;position:relative;overflow:hidden}
 .nt-home .nt-how-photo:before{content:"";position:absolute;left:0;top:0;bottom:0;width:82px;background-position:center;background-size:cover}
-.nt-home .nt-homeowner:before{background-image:url('/assets/nowtrades/homeowner.webp')}
-.nt-home .nt-tradeperson:before{background-image:url('/assets/nowtrades/tradesperson.webp')}
-.nt-home .nt-join{background:linear-gradient(90deg,#10283a 0%,#10283af5 44%,#10283a44 100%),url('/assets/nowtrades/recruitment-van.webp') right center/cover no-repeat}
+.nt-home .nt-homeowner:before{background-image:url('/assets/nowtrades/homeowner-home-180.webp')}
+.nt-home .nt-homeowner:before{background-image:image-set(url('/assets/nowtrades/homeowner-home-180.webp') 1x, url('/assets/nowtrades/homeowner-home-360.webp') 2x)}
+.nt-home .nt-tradeperson:before{background-image:url('/assets/nowtrades/tradesperson-home-180.webp')}
+.nt-home .nt-tradeperson:before{background-image:image-set(url('/assets/nowtrades/tradesperson-home-180.webp') 1x, url('/assets/nowtrades/tradesperson-home-360.webp') 2x)}
+.nt-home .nt-join{background:linear-gradient(90deg,#10283a 0%,#10283af5 44%,#10283a44 100%),url('/assets/nowtrades/recruitment-van-home-1280.webp') right center/cover no-repeat}
 .nt-home .nt-join h2,.nt-home .nt-join>p{max-width:680px}
 .nt-home .nt-hero .nt-search{background:#fff}
 @media(max-width:1100px){.nt-home .nt-hero{background-image:linear-gradient(90deg,#fff7e9ee 0%,#fff7e9e6 53%,#fff7e945 100%),url('/assets/nowtrades/hero-primary.webp')}.nt-home .nt-hero-grid{grid-template-columns:minmax(0,1fr)}.nt-home .nt-hero-art{display:none}.nt-home .nt-hero-grid>div:first-child{max-width:760px}}
-@media(max-width:760px){.nt-home .nt-categories{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nt-home .nt-category,.nt-home .nt-category:nth-child(n+6){grid-column:span 1;min-height:112px;padding:10px}.nt-home .nt-category:last-child{grid-column:1/-1}.nt-home .nt-hero{background:#fff6e6}.nt-home .nt-hero-art{display:block;visibility:visible;height:220px;min-height:220px;border-radius:12px}.nt-home .nt-hero-art img{object-position:right center}.nt-home .nt-hero-grid{padding-top:30px;padding-bottom:22px;gap:18px}.nt-home .nt-how-photo{padding-left:96px}.nt-home .nt-join{background-image:linear-gradient(90deg,#10283af7,#10283ad9),url('/assets/nowtrades/recruitment-van.webp')}}
+@media(max-width:760px){.nt-home .nt-categories{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nt-home .nt-category,.nt-home .nt-category:nth-child(n+6){grid-column:span 1;min-height:112px;padding:10px}.nt-home .nt-category:last-child{grid-column:1/-1}.nt-home .nt-hero{background:#fff6e6}.nt-home .nt-hero-art{display:block;visibility:visible;height:220px;min-height:220px;border-radius:12px}.nt-home .nt-hero-art img{object-position:right center}.nt-home .nt-hero-grid{padding-top:30px;padding-bottom:22px;gap:18px}.nt-home .nt-how-photo{padding-left:96px}.nt-home .nt-join{background-image:linear-gradient(90deg,#10283af7,#10283ad9),url('/assets/nowtrades/recruitment-van-home-1280.webp')}}
 
 /* Keep the approved photo and crop. On wider screens only, soften the
    backdrop beneath the text column, fading out before the portrait. */
@@ -189,4 +193,13 @@ html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:no
 .nt-home:not(.ef-home-guidance) .nt-trust,
 .nt-home:not(.ef-home-quicklinks) .nt-quick-search {
   display: none;
+}
+
+/* Keep the approved crops; serve reduced copies at the actual home feature sizes. */
+@media (min-width: 1281px) {
+  .nt-home .nt-join { background-image: linear-gradient(90deg,#10283a 0%,#10283af5 44%,#10283a44 100%), image-set(url('/assets/nowtrades/recruitment-van-home-1280.webp') 1x, url('/assets/nowtrades/recruitment-van-home-1920.webp') 1.5x); }
+}
+@media (max-width: 760px) {
+  .nt-home .nt-join { background-image: linear-gradient(90deg,#10283af7,#10283ad9), url('/assets/nowtrades/recruitment-van-home-768.webp'); }
+  .nt-home .nt-join { background-image: linear-gradient(90deg,#10283af7,#10283ad9), image-set(url('/assets/nowtrades/recruitment-van-home-768.webp') 1x, url('/assets/nowtrades/recruitment-van-home-1280.webp') 2x); }
 }

@@ -59,6 +59,9 @@ async function removeRun(runId) {
 
   await Promise.all([
     ...COLLECTIONS.map(name => dbUnified.deleteMany(name, { e2eRunId: runId })),
+    ...['plans', 'quoteRequests', 'customer_calendar_entries', 'notifications'].map(name =>
+      dbUnified.deleteMany(name, { userId: { $in: userIds } })
+    ),
     dbUnified.deleteMany('messages_v4', { senderId: { $in: userIds } }),
     dbUnified.deleteMany('conversations_v4', { 'participants.userId': { $in: userIds } }),
     dbUnified.deleteMany('audit_logs', { targetId: { $in: fixtureIds } }),
@@ -179,20 +182,23 @@ router.post('/seed', async (req, res, next) => {
 
     await Promise.all(Object.values(users).map(user => insert('users', user)));
 
+    const tradeProfile = req.body?.supplierTrade === true;
     const approvedSupplier = {
       id: `${prefix}-supplier`,
       ownerUserId: users.supplier.id,
-      name: `E2E Valley Events ${runId}`,
-      businessName: `E2E Valley Events ${runId}`,
-      category: 'Photography',
-      categories: ['Photography'],
+      name: `E2E Valley ${tradeProfile ? 'Plumbing' : 'Events'} ${runId}`,
+      businessName: `E2E Valley ${tradeProfile ? 'Plumbing' : 'Events'} ${runId}`,
+      category: tradeProfile ? 'Plumbing' : 'Photography',
+      categories: [tradeProfile ? 'Plumbing' : 'Photography'],
       location: 'Cardiff, Wales',
       postcode: 'CF10 1AA',
       email: users.supplier.email,
       phone: '02920000001',
       description: `Deterministic approved supplier fixture for ${runId}.`,
-      description_short: 'Trusted event photography and planning services.',
-      tagline: 'Documenting celebrations across Wales',
+      description_short: tradeProfile
+        ? 'Synthetic plumbing business for browser tests.'
+        : 'Trusted event photography and planning services.',
+      tagline: tradeProfile ? 'Plumbing repairs in Cardiff' : 'Documenting celebrations across Wales',
       approved: true,
       verified: true,
       verificationStatus: 'approved',

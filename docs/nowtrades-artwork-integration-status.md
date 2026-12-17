@@ -67,3 +67,7 @@ Chromium, local static entry point, external requests blocked: 320px/1× and 390
 ### Dynamic search and location follow-up
 
 Fixed NowTrades canonical origins, generated titles and fallback descriptions for trade profiles, packages, public trade events, city pages and city × category combinations. Retained internal route IDs and social image compatibility path; changed image revision to the active v6. Corrected brand container heights to fit the 458.03:96 logo artwork without relying on the previous teal logo filter. Targeted Jest assertions passed for 327 cases in 12 suites (including the 14 hero tests above). This and the earlier focused Jest selections do not establish overall suite success: the repository-wide coverage thresholds are unmet on filtered runs. No threshold or test configuration changed. Complete integrated suite remains the gate.
+
+### Home feature transfers
+
+The homepage now uses WebP derivatives of five approved photos, with no source crops or modifications. Originally these requests totalled 3,198,356 bytes. Chromium selected 99,346 bytes for 390px at 1×, 306,730 bytes for 390px at 2×, 183,798 bytes for 1440px at 1×, and 439,572 bytes for 1440px at 2×. No original of these five was requested in the local static run. Other uses of the original artwork are unchanged.
