@@ -5,7 +5,7 @@
 const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const baseURL = process.env.BASE_URL || 'http://127.0.0.1:4173';
-const target = '[data-nt-reveal]';
+const target = '[data-nt-reveal]:not([data-nt-reveal=featured])';
 const markers = ['#trade-categories', '#trade-locations', '#launch-section'];
 const heading = /^Find Local Trades, Now\.$/;
 const reveal = 'nt-motion-in';
@@ -126,6 +126,7 @@ async function normal(browser, width, height, keyboard) {
   );
   try {
     await noOverflow(page);
+    assert.equal(await underline(page), 'nt-hero-now-underline-in');
     assert.equal(
       await page.evaluate(() => {
         const search = document.querySelector('#nt-search').getBoundingClientRect();
@@ -218,6 +219,7 @@ async function fallbacks(browser) {
       false
     );
     try {
+      if (name === 'reduced motion') assert.equal(await underline(page), 'none');
       for (const id of markers) {
         await page.locator(id).scrollIntoViewIfNeeded();
         await restingVisible(page, `${id} ${target}, ${id}${target}`);
@@ -232,6 +234,87 @@ async function fallbacks(browser) {
   }
 }
 
+async function underline(page) {
+  return page
+    .locator('.nt-hero h1 > em')
+    .evaluate(word => getComputedStyle(word, '::after').animationName);
+}
+
+async function featuredCards(browser, reducedMotion) {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 844 },
+    reducedMotion,
+  });
+  const page = await context.newPage();
+  const approved = {
+    id: 'b1',
+    name: 'Plumbing fixture',
+    approved: true,
+    category: 'Plumbing',
+    publicProfilePath: '/supplier/test--0000000000000001',
+  };
+  let requests = 0;
+  try {
+    await page.addInitScript(() => {
+      window.ntFeaturedStarts = [];
+      document.addEventListener('animationstart', event => {
+        if (event.animationName === 'nt-featured-dissolve')
+          window.ntFeaturedStarts.push(event.target);
+      });
+    });
+    await page.route('**/api/v2/search/suppliers?limit=20&sortBy=rating', route => {
+      if (++requests === 1) return route.fulfill({ status: 503, json: {} });
+      return route.fulfill({
+        json: { data: { results: [approved, { ...approved, id: 'b2', isTest: true }] } },
+      });
+    });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const retry = page.locator('#nt-featured').getByRole('button', { name: 'Try again' });
+    await retry.waitFor({ state: 'attached' });
+    assert.equal(await page.locator('#nt-featured [data-nt-reveal]').count(), 0);
+    // Programmatic activation leaves the grid offscreen before the response.
+    await retry.evaluate(button => button.click());
+    const card = page.locator('#nt-featured > .nt-profile');
+    await card.waitFor({ state: 'attached' });
+    assert.equal(await card.count(), 1, 'test profiles do not enter the featured grid');
+    assert.match(
+      await card.getByRole('link', { name: 'View profile' }).getAttribute('href'),
+      /supplier/
+    );
+    assert.equal(
+      await page.evaluate(() => window.ntFeaturedStarts.length),
+      0,
+      'waits for scrolling'
+    );
+    await card.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    if (reducedMotion === 'reduce') {
+      assert.equal(await card.getAttribute('data-nt-reveal'), null);
+    } else {
+      await page.waitForFunction(() => window.ntFeaturedStarts.length === 1);
+      await page.waitForFunction(
+        el => !el.classList.contains('nt-motion-in'),
+        await card.elementHandle()
+      );
+    }
+    const count = reducedMotion === 'reduce' ? 0 : 1;
+    assert.equal(await page.evaluate(() => window.ntFeaturedStarts.length), count);
+    await card.getByRole('link', { name: 'View profile' }).focus();
+    assert.equal(
+      await card
+        .getByRole('link', { name: 'View profile' })
+        .evaluate(el => document.activeElement === el),
+      true
+    );
+    await restingVisible(page, '#nt-featured .nt-profile');
+    console.log(
+      `PASS featured cards with ${reducedMotion}: retry, real-profile filter, focus and motion`
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch(
     process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}
@@ -240,6 +323,8 @@ async function fallbacks(browser) {
     await normal(browser, 1440, 900, true);
     await normal(browser, 390, 844, false);
     await fallbacks(browser);
+    await featuredCards(browser, 'no-preference');
+    await featuredCards(browser, 'reduce');
   } finally {
     await browser.close();
   }
