@@ -23,6 +23,17 @@ jobs:
           node-version-file: '.node-version'
           cache: npm
       - run: npm ci --prefer-offline --no-audit
+      - name: Verify locked dependencies and behavioural contracts
+        run: |
+          npm run check:lockfile
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath \
+            tests/unit/public-calendar-permissions.test.js \
+            tests/unit/public-calendar-enforcement.test.js \
+            tests/unit/public-calendar-routes.test.js \
+            tests/unit/supplier-tips.test.js \
+            tests/unit/customer-dashboard-home.test.js \
+            tests/unit/customer-dashboard-resilience.test.js \
+            tests/unit/db-validation.test.js
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test e2e/nowtrades-acceptance.spec.js --project=chromium --grep-invert @backend
       - uses: actions/upload-artifact@v4

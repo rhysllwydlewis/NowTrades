@@ -267,10 +267,8 @@ describe('customer dashboard home: structure', () => {
       // messenger widget + unread badge manager
       'messenger-dashboard-widget',
       'unreadMessageBadge',
-      // wedding website app
-      'wedding-website-dashboard-card',
-      'wedding-website-status-pill',
-      'wedding-website-dashboard-root',
+      // project actions replace the wedding website
+      'nt-project-tools',
       // account type notice
       'account-type-notice',
       'account-type-notice-dismiss',
@@ -306,11 +304,11 @@ describe('customer dashboard home: structure', () => {
     );
     expect(titles).toEqual([
       'Next steps',
-      'Wedding Website &amp; RSVPs',
+      'Project tools',
       'Calendar',
       'Your plans',
       'Messages',
-      'Saved suppliers',
+      'Saved trades',
       'Support',
     ]);
   });
@@ -367,12 +365,18 @@ describe('customer dashboard home: data handling', () => {
     expect(initJs).toContain("'/suppliers?filter=saved'");
   });
 
-  test('the guests tile counts people attending, as the guest list page does', () => {
-    expect(homeJs).toContain('rsvp.partySizeTotal');
+  test('the summary and project tools replace guest management with real trade links', () => {
+    expect(main).not.toContain('wedding-website-');
+    expect(homeJs).not.toMatch(/rsvp-summary|rsvp\.partySizeTotal|\/guests\?/);
+    expect(homeJs).toContain("tile('Find trades'");
+    expect(homeJs).toContain('href="/suppliers"');
+    const tools = main.split('id="nt-project-tools"')[1].split('</section>')[0];
+    for (const url of ['/budget', '/suppliers', '/#request-quotes']) {
+      expect(tools).toContain(`href="${url}"`);
+    }
   });
 
-  test('summary links open the guest list and budget on the plan the summary describes', () => {
-    expect(homeJs).toContain('/guests?plan=${encodeURIComponent(plan.id)}');
+  test('the summary budget opens the correct project', () => {
     expect(homeJs).toContain('/budget?plan=${encodeURIComponent(plan.id)}');
   });
 
@@ -383,15 +387,16 @@ describe('customer dashboard home: data handling', () => {
 
   test('checklist steps that fill in an existing plan open the plan editor on their field', () => {
     expect(homeJs).toContain("'set-date': 'cdh-pf-date'");
-    expect(homeJs).toContain("'set-guests': 'cdh-pf-guests'");
+    expect(homeJs).not.toContain('cdh-pf-guests');
     expect(homeJs).toContain("'set-location': 'cdh-pf-location'");
     expect(homeJs).toContain('normaliseSteps(stepsData, plan)');
     expect(initJs).toContain('showEditPlanModal(plan, reloadDashboard, event.detail?.field)');
   });
 
   test('the plan editor never writes a guest count over a plan that keeps its guest list in `guests`', () => {
-    expect(initJs).toContain('const guestCountEditable = !Array.isArray(plan.guests);');
-    expect(initJs).toMatch(/if \(guestsInput\) \{\s+changes\.guests =/);
+    expect(initJs).not.toContain('cdh-pf-guests');
+    expect(initJs).not.toMatch(/changes\.guests\s*=/);
+    expect(initJs).toContain('body: JSON.stringify(changes)');
   });
 
   test('the primary action starts hidden so it never flashes the wrong label while plans load', () => {
@@ -444,70 +449,46 @@ describe('what the suggestions panel is told about the plan', () => {
   const needed = plan => dashboard.neededSupplierCategories(plan);
   const lines = (...categories) => categories.map(category => ({ category, item: 'x' }));
 
-  test('a plan with no budget lines still needs everything, so suggestions start broad', () => {
-    expect(needed({ eventType: 'party', budgetItems: [] })).toEqual(
-      expect.arrayContaining(['Venues', 'Catering', 'Photography', 'Entertainment', 'Decor'])
+  const trades = require('../../models/Supplier').VALID_CATEGORIES.filter(c => c !== 'Other');
+  test('the full trade catalogue is available before budgeting', () => {
+    expect(needed(null).sort()).toEqual([...trades].sort());
+    expect(needed({ budgetItems: [] }).sort()).toEqual([...trades].sort());
+  });
+  test.each(trades)('budgeting for %s excludes only that trade, ignoring case', category => {
+    const rest = trades.filter(c => c !== category);
+    expect(needed({ budgetItems: lines(category.toUpperCase()) }).sort()).toEqual(rest.sort());
+  });
+  test.each(['Windows', 'Doors', 'Replacement doors'])(
+    'a line for %s covers Windows & Doors',
+    label => {
+      expect(needed({ budgetItems: lines(label) })).not.toContain('Windows & Doors');
+    }
+  );
+  test.each([
+    { eventType: 'wedding' },
+    { name: 'Our wedding' },
+    { eventName: 'Our wedding' },
+    { weddingWebsite: { slug: 'legacy' } },
+    { eventType: 'corporate' },
+  ])('legacy project metadata %j must not recommend wedding services', legacy => {
+    expect(needed(legacy).sort()).toEqual([...trades].sort());
+  });
+  test('custom descriptions cover the named trades together', () => {
+    expect(
+      needed({
+        budgetItems: lines('Kitchen plumbing and tiling', 'Roofing works', 'Heating installation'),
+      }).sort()
+    ).toEqual(
+      trades.filter(c => !['Plumbing', 'Tiling', 'Roofing', 'Heating & Gas'].includes(c)).sort()
     );
-    expect(needed(null)).toEqual(expect.arrayContaining(['Venues', 'Catering']));
   });
-
-  test('a category with a budget line is no longer needed', () => {
-    const list = needed({ eventType: 'party', budgetItems: lines('Venue', 'Catering') });
-    expect(list).not.toContain('Venues');
-    expect(list).not.toContain('Catering');
-    expect(list).toEqual(expect.arrayContaining(['Photography', 'Entertainment', 'Decor']));
-  });
-
-  test('one budget category covers every supplier category it stands for', () => {
-    expect(needed({ budgetItems: lines('Photography') })).not.toEqual(
-      expect.arrayContaining(['Photography'])
-    );
-    expect(needed({ budgetItems: lines('Photography') })).not.toContain('Videography');
-    expect(needed({ budgetItems: lines('Decor') })).not.toContain('Florist');
-  });
-
-  test('a budget line named like the supplier category counts too, whatever its case', () => {
-    expect(needed({ budgetItems: lines('venues', ' CATERING ') })).not.toEqual(
-      expect.arrayContaining(['Venues'])
+  test('blank or unrelated lines cover nothing', () => {
+    expect(needed({ budgetItems: lines('', '  ', 'Other', 'Misc', 'Outdoors', 'Bodybuilding') }).sort()).toEqual(
+      [...trades].sort()
     );
   });
-
-  test('attire (bridalwear) is only needed for a wedding', () => {
-    expect(needed({ eventType: 'wedding', budgetItems: [] })).toContain('Bridalwear');
-    expect(needed({ eventType: 'corporate', budgetItems: [] })).not.toContain('Bridalwear');
-  });
-
-  test('a wedding is recognised the way the guest list recognises one', () => {
-    expect(needed({ name: 'Our Wedding', budgetItems: [] })).toContain('Bridalwear');
-    expect(needed({ eventName: 'Sam and Alex wedding', budgetItems: [] })).toContain('Bridalwear');
-    expect(needed({ weddingWebsite: { slug: 'sam-alex' }, budgetItems: [] })).toContain(
-      'Bridalwear'
-    );
-    expect(needed({ name: 'Office party', budgetItems: [] })).not.toContain('Bridalwear');
-  });
-
-  test('a budget line you wrote yourself still counts when its category names the thing', () => {
-    const list = needed({
-      eventType: 'party',
-      budgetItems: lines('Venue hire', 'Photography & video', 'Catering and drinks', 'Decoration'),
-    });
-    expect(list).not.toEqual(expect.arrayContaining(['Venues']));
-    expect(list).not.toEqual(expect.arrayContaining(['Photography']));
-    expect(list).not.toContain('Videography');
-    expect(list).not.toContain('Catering');
-    expect(list).not.toContain('Decor');
-    expect(list).not.toContain('Florist');
-    expect(list).toEqual(expect.arrayContaining(['Entertainment', 'Transport']));
-  });
-
-  test('a blank or unrelated category covers nothing', () => {
-    const list = needed({ eventType: 'party', budgetItems: lines('', '   ', 'Other', 'Misc') });
-    expect(list).toEqual(expect.arrayContaining(['Venues', 'Catering', 'Photography']));
-  });
-
-  test('a plan that has covered everything needs nothing', () => {
-    const all = lines('Venue', 'Catering', 'Photography', 'Entertainment', 'Decor', 'Transport');
-    expect(needed({ eventType: 'party', budgetItems: all })).toEqual([]);
+  test('a fully budgeted project needs no further suggestions', () => {
+    expect(needed({ budgetItems: lines(...trades) })).toEqual([]);
   });
 
   test('odd budget lines are ignored rather than breaking the panel', () => {

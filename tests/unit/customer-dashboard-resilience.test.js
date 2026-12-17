@@ -170,21 +170,18 @@ describe('the Support card', () => {
 });
 
 describe('the summary row', () => {
-  test('a failed guest-replies request says so instead of "No guest list yet"', () => {
-    for (const key of ['guestsFailing', 'guestsNetworkError']) {
-      const { tile, retry } = results.summary[key];
-      expect(tile).toContain('Not available');
-      expect(tile).toContain('could not load guest replies');
-      expect(tile).not.toContain('No guest list yet');
-      expect(retry).toBe(true);
+  test.each(['guestsFailing', 'guestsNetworkError', 'guestsNoList', 'guestsReplies'])(
+    'trade discovery replaces RSVP status even with legacy data (%s)',
+    key => {
+      expect(results.summary[key]).toMatchObject({
+        tile: expect.stringContaining('Browse local tradespeople'),
+        href: '/suppliers',
+        requestedReplies: false,
+        guestTile: false,
+        retry: false,
+      });
     }
-  });
-
-  test('a working request with no guests still reports the expected count and no list', () => {
-    expect(results.summary.guestsNoList.tile).toContain('80 expected');
-    expect(results.summary.guestsNoList.tile).toContain('No guest list yet');
-    expect(results.summary.guestsReplies.tile).toContain('2 of 4 replied');
-  });
+  );
 
   test('the Budget tile splits committed money into budget items and package prices', () => {
     expect(results.summary.budgetWithPackages).toContain('£1,400 of £5,000');

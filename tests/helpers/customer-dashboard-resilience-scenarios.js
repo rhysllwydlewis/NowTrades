@@ -474,22 +474,28 @@ async function summaryScenarios() {
       return answer(200, {});
     };
 
-  /** The Guests tile text once the summary has drawn. */
-  const guestsTileFor = async rsvp => {
-    const window = summaryWindow(fetchWith({ rsvp }));
+  /** Even for legacy plans, trade discovery must not depend on the retired RSVP service. */
+  const tradesTileFor = async rsvp => {
+    const urls = [];
+    const window = summaryWindow(fetchWith({ rsvp, urls }));
     await window.CustomerDashboardHome.render([plan]);
     return {
-      tile: tilesText(window).find(text => text.startsWith('Guests')),
+      tile: tilesText(window).find(text => text.startsWith('Find trades')),
+      href: window.document
+        .querySelector('#cdh-summary-grid a[href="/suppliers"]')
+        ?.getAttribute('href'),
+      requestedReplies: urls.some(url => url.includes('/rsvp-summary')),
+      guestTile: tilesText(window).some(text => text.startsWith('Guests')),
       retry: Boolean(window.document.querySelector('#cdh-summary-grid [data-retry-steps]')),
     };
   };
 
-  out.guestsFailing = await guestsTileFor(() => answer(500, { error: 'boom' }));
-  out.guestsNetworkError = await guestsTileFor(() => {
+  out.guestsFailing = await tradesTileFor(() => answer(500, { error: 'boom' }));
+  out.guestsNetworkError = await tradesTileFor(() => {
     throw new Error('offline');
   });
-  out.guestsNoList = await guestsTileFor(() => answer(200, { summary: { totalGuests: 0 } }));
-  out.guestsReplies = await guestsTileFor(() =>
+  out.guestsNoList = await tradesTileFor(() => answer(200, { summary: { totalGuests: 0 } }));
+  out.guestsReplies = await tradesTileFor(() =>
     answer(200, { summary: { totalGuests: 4, responsesReceived: 2, partySizeTotal: 3 } })
   );
 

@@ -385,12 +385,6 @@
     );
   }
 
-  /**
-   * Summary tile for guest replies, falling back to the expected guest count or an empty prompt.
-   * `failed` means the replies could not be fetched: the tile then says so instead of reporting
-   * "No guest list yet", which a failed request cannot tell us.
-   */
-
   /** Fills the summary grid with the four tiles, or an empty-state note when there is no plan. */
   function renderSummary(plan, money, steps) {
     const grid = byId(ids.summary);
@@ -535,7 +529,6 @@
    */
   const PLAN_FIELD_STEPS = {
     'set-date': 'cdh-pf-date',
-    'set-guests': 'cdh-pf-guests',
     'set-location': 'cdh-pf-location',
   };
 
@@ -670,12 +663,11 @@
    * The budget page's categories, and the supplier categories each one stands for. A plan with a
    * budget line in a category has started on it; one without has not.
    */
-  const BUDGET_TO_SUPPLIER_CATEGORIES = { plumbing: ['Plumbing'], electrical: ['Electrical'], roofing: ['Roofing'], carpentry: ['Carpentry'], decorating: ['Decorating'], heating: ['Heating & Gas'], landscaping: ['Landscaping'], tiling: ['Tiling'], handyman: ['Handyman'] };
+  const BUDGET_TO_SUPPLIER_CATEGORIES = { plumbing: ['Plumbing'], electrical: ['Electrical'], roofing: ['Roofing'], carpentry: ['Carpentry'], decorating: ['Decorating'], heating: ['Heating & Gas'], landscaping: ['Landscaping'], tiling: ['Tiling'], handyman: ['Handyman'], building: ['Building'], plastering: ['Plastering'], windows: ['Windows & Doors'] };
 
   /**
    * Supplier categories the plan has not covered yet, which is what the suggestions lean towards:
-   * a plan with venue and catering lines is shown photographers and entertainment, not more
-   * venues. Attire only counts for a wedding.
+   * a project with plumbing already budgeted should prioritise other trades.
    */
   function neededSupplierCategories(plan) {
     const categories = (Array.isArray(plan?.budgetItems) ? plan.budgetItems : []).map(item =>
@@ -683,13 +675,14 @@
         .trim()
         .toLowerCase()
     );
-    // A line counts when its category contains the name, so "Venue hire" covers Venue and
-    // "Photography & video" covers Photography.
-    const hasLineFor = name => categories.some(category => category?.includes(name));
+    // A line such as "Kitchen plumbing" counts for Plumbing.
+    const hasLineFor = name =>
+      categories.some(category => ` ${category.replace(/[^a-z]+/g, ' ')} `.includes(` ${name} `));
     return Object.entries(BUDGET_TO_SUPPLIER_CATEGORIES)
       .filter(([budgetCategory, supplierCategories]) => {
         return !(
           hasLineFor(budgetCategory) ||
+          (budgetCategory === 'windows' && hasLineFor('doors')) ||
           supplierCategories.some(name => hasLineFor(name.toLowerCase()))
         );
       })
