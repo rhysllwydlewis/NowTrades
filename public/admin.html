@@ -37,10 +37,11 @@
   <link rel="stylesheet" href="/assets/css/admin-dashboard-home.css?v=8425850a242e">
 </head>
 <body class="has-admin-navbar admin adh-page">
+<a class="ef-skip-link" href="#main-content">Skip to main content</a>
 <div id="adminNavbarMount"></div>
 
 <!-- Main Content -->
-<main id="main-content" class="admin-main-content adh">
+<main id="main-content" class="admin-main-content adh" tabindex="-1">
 
   <!-- Hero: greeting, what to do next, two shortcuts -->
   <header class="adh-hero">
@@ -104,7 +105,7 @@
               <p class="adh-queue__desc">Photos awaiting approval</p>
             </div>
             <span class="adh-count" id="adhPendingPhotosCount" aria-label="Pending photos">—</span>
-            <button id="reviewPhotosBtn" type="button" class="adh-btn adh-btn--sm">Review</button>
+            <a id="reviewPhotosBtn" href="/admin-moderation?tab=photos" aria-label="Review pending photos" class="adh-btn adh-btn--sm">Review</a>
           </li>
           <li class="adh-queue">
             <div class="adh-queue__text">
@@ -112,7 +113,7 @@
               <p class="adh-queue__desc">Customer reviews to moderate</p>
             </div>
             <span class="adh-count" id="pendingReviewsCount" aria-label="Pending reviews">—</span>
-            <button id="reviewReviewsBtn" type="button" class="adh-btn adh-btn--sm">Review</button>
+            <a id="reviewReviewsBtn" href="/admin-moderation?tab=reviews" aria-label="Review pending reviews" class="adh-btn adh-btn--sm">Review</a>
           </li>
           <li class="adh-queue">
             <div class="adh-queue__text">
@@ -120,7 +121,7 @@
               <p class="adh-queue__desc">Reports requiring action</p>
             </div>
             <span class="adh-count" id="pendingReportsCount" aria-label="Content reports">—</span>
-            <button id="reviewReportsBtn" type="button" class="adh-btn adh-btn--sm">Review</button>
+            <a id="reviewReportsBtn" href="/admin-moderation?tab=reports" aria-label="Review content reports" class="adh-btn adh-btn--sm">Review</a>
           </li>
           <li class="adh-queue">
             <div class="adh-queue__text">
@@ -128,7 +129,7 @@
               <p class="adh-queue__desc">New trade businesses to verify</p>
             </div>
             <span class="adh-count" id="pendingSupplierVerificationCount" aria-label="Suppliers to verify">—</span>
-            <button id="verifySuppliersBtn" type="button" class="adh-btn adh-btn--sm">Verify</button>
+            <a id="verifySuppliersBtn" href="/admin-suppliers?verification=awaiting" aria-label="Review pending trade verifications" class="adh-btn adh-btn--sm">Verify</a>
           </li>
         </ul>
       </section>
@@ -239,20 +240,20 @@
           </div>
         </header>
         <div class="adh-links" role="group" aria-labelledby="quick-actions-heading">
-          <button id="userManagementBtn" type="button" class="adh-linkrow">Users</button>
-          <button id="packageManagementBtn" type="button" class="adh-linkrow">Packages</button>
-          <button id="homepageChangesBtn" type="button" class="adh-linkrow">Homepage</button>
-          <button id="supportTicketsBtn" type="button" class="adh-linkrow">Enquiries</button>
-          <button id="paymentsAnalyticsBtn" type="button" class="adh-linkrow">Payments</button>
-          <button id="reportsQueueBtn" type="button" class="adh-linkrow">Reports</button>
-          <button id="eventsCalendarBtn" type="button" class="adh-linkrow">Trade Calendar</button>
-          <button id="auditLogBtn" type="button" class="adh-linkrow">Audit log</button>
-          <button id="adminSettingsBtn" type="button" class="adh-linkrow">Settings</button>
-          <button id="contentManagementBtn" type="button" class="adh-linkrow">Content</button>
-          <button id="mediaCenterBtn" type="button" class="adh-linkrow">Media Center</button>
-          <button id="globalSearchBtn" type="button" class="adh-linkrow">Global search</button>
-          <button id="analyticsBtn" type="button" class="adh-linkrow">Analytics</button>
-          <button id="emailCentreBtn" type="button" class="adh-linkrow" title="Campaigns, templates, sent email logs and delivery status">Email Centre<span class="sr-only">: campaigns, templates, sent email logs and delivery status</span></button>
+          <a id="userManagementBtn" href="/admin-users" class="adh-linkrow">Users</a>
+          <a id="packageManagementBtn" href="/admin-packages" class="adh-linkrow">Packages</a>
+          <a id="homepageChangesBtn" href="/admin-homepage" class="adh-linkrow">Homepage</a>
+          <a id="supportTicketsBtn" href="/admin-tickets" class="adh-linkrow">Enquiries</a>
+          <a id="paymentsAnalyticsBtn" href="/admin-analytics?tab=payments" class="adh-linkrow">Payments</a>
+          <a id="reportsQueueBtn" href="/admin-moderation?tab=reports" class="adh-linkrow">Reports</a>
+          <a id="eventsCalendarBtn" href="/admin-public-calendar" class="adh-linkrow">Trade Calendar</a>
+          <a id="auditLogBtn" href="/admin-audit" class="adh-linkrow">Audit log</a>
+          <a id="adminSettingsBtn" href="/admin-settings" class="adh-linkrow">Settings</a>
+          <a id="contentManagementBtn" href="/admin-content" class="adh-linkrow">Content</a>
+          <a id="mediaCenterBtn" href="/admin-media" class="adh-linkrow">Media Center</a>
+          <a id="globalSearchBtn" href="/admin-search" class="adh-linkrow">Global search</a>
+          <a id="analyticsBtn" href="/admin-analytics" class="adh-linkrow">Analytics</a>
+          <a id="emailCentreBtn" href="/admin-emails" class="adh-linkrow" title="Campaigns, templates, sent email logs and delivery status">Email Centre<span class="sr-only">: campaigns, templates, sent email logs and delivery status</span></a>
           <button id="downloadUsersCsv" type="button" class="adh-linkrow">Export users (CSV)</button>
         </div>
       </section>

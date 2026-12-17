@@ -488,18 +488,6 @@
     }
   }
 
-  function setCounter(id, value) {
-    const el = document.getElementById(id);
-    if (!el) {
-      return;
-    }
-    if (window.AdminShared?.animateCounter) {
-      window.AdminShared.animateCounter(el, value);
-    } else {
-      el.textContent = value;
-    }
-  }
-
   // Shared public calendar management card — load asynchronously (best-effort)
   async function loadCalendarCard() {
     try {
@@ -606,8 +594,9 @@
     if (usersChangeEl) {
       usersChangeEl.title =
         'Rolling seven-day signups compared with the immediately preceding seven days.';
-      usersChangeEl.textContent =
-        previousUsers === 0
+      usersChangeEl.textContent = !summary
+        ? '—'
+        : previousUsers === 0
           ? `${recentUsers} new · last 7 days`
           : `${recentUsers} vs ${previousUsers} · prior 7 days`;
     }
@@ -635,7 +624,7 @@
     );
   }
 
-  function renderAnalytics(metrics) {
+  async function renderAnalytics(metrics) {
     const el = document.getElementById('analytics');
     if (!el) {
       return;
@@ -643,10 +632,14 @@
     const counts = metrics?.counts || {};
     const metricsFailed = Boolean(metrics?.__error);
 
-    setCounter('totalUsersCount', summary?.total || counts.usersTotal || 0);
+    const totals = [
+      ['totalUsersCount', summary?.total ?? counts.usersTotal],
+      ['totalPackagesCount', counts.packagesTotal],
+      ['totalSuppliersCount', counts.suppliersTotal],
+    ];
+    // An old counter animation can overwrite a newer unavailable state.
+    totals.forEach(([id, value]) => setText(id, Number.isSafeInteger(value) && value >= 0 ? value : '—'));
     renderAccountHealth();
-    setCounter('totalPackagesCount', counts.packagesTotal || 0);
-    setCounter('totalSuppliersCount', counts.suppliersTotal || 0);
 
     // Management cards
     [
@@ -656,17 +649,19 @@
       ['proSuppliersCount', 'proSuppliers'],
       ['pendingPackagesCount', 'pendingPackages'],
       ['featuredPackagesCount', 'featuredPackages'],
-    ].forEach(([id, key]) => setText(id, counts[key] || 0));
+    ].forEach(([id, key]) => setText(id, counts[key] ?? '—'));
 
-    // Best-effort cards that load on their own; a failure leaves their "—"
-    loadCalendarCard();
-    loadPartnersCard();
-    loadRevenue();
+    [
+      'totalCalendarEventsCountCard', 'publishedCalendarEventsCount', 'pendingCalendarRequestsCount',
+      'totalPartnersCountCard', 'activePartnersCount', 'openPayoutRequestsCount',
+      'totalRevenueCount', 'totalRevenueChange',
+    ].forEach(id => setText(id, '—'));
 
     renderTrendNotes(counts, metricsFailed);
     el.innerHTML = metricsFailed
       ? '<div class="card"><p>Platform totals could not be loaded. Use Refresh to try again.</p></div>'
       : analyticsHtml(counts);
+    await Promise.all([loadCalendarCard(), loadPartnersCard(), loadRevenue()]);
   }
 
   // What is waiting for the admin, in the order it should be dealt with. undefined means the request
@@ -677,7 +672,7 @@
     {
       key: 'suppliers',
       id: 'pendingSupplierVerificationCount',
-      href: '/admin-suppliers',
+      href: '/admin-suppliers?verification=awaiting',
       action: 'Verify trade businesses',
       noun: ['trade business to verify', 'trade businesses to verify'],
     },
@@ -724,7 +719,13 @@
         primary.textContent = first.action;
         primary.setAttribute('href', first.href);
       }
-    } else if (loading) {
+      return;
+    }
+    if (primary) {
+      primary.textContent = 'Open Users Centre';
+      primary.setAttribute('href', '/admin-users');
+    }
+    if (loading) {
       nextEl.textContent = 'Checking what needs you…';
     } else if (unknown) {
       nextEl.textContent = 'Some queue counts could not be loaded. Use Refresh to try again.';
@@ -738,8 +739,8 @@
     const queue = QUEUES.find(q => q.key === key);
     const el = queue && document.getElementById(queue.id);
     if (el) {
-      el.textContent = value === null ? '—' : String(value);
-      el.title = value === null ? 'This count could not be loaded.' : '';
+      el.textContent = value === null || value === undefined ? '—' : String(value);
+      el.title = value === undefined ? 'Checking this count…' : value === null ? 'This count could not be loaded.' : '';
       el.classList.toggle('adh-count--attention', value > 0);
     }
     updateNext();
@@ -763,7 +764,32 @@
     el.textContent = first ? `Good ${part}, ${first}` : `Good ${part}`;
   }
 
+  async function loadQueue(key, endpoint) {
+    try {
+      const result = await api(endpoint);
+      const count = result?.count;
+      setQueueCount(key, Number.isSafeInteger(count) && count >= 0 ? count : null);
+    } catch (error) {
+      console.warn('Failed to load an admin queue:', error.message);
+      setQueueCount(key, null);
+    }
+  }
+
+  let dashboardLoad = null;
   function loadAll() {
+    if (dashboardLoad) {
+      return dashboardLoad;
+    }
+    const refresh = document.getElementById('refreshBtn');
+    refresh?.setAttribute('aria-disabled', 'true');
+    dashboardLoad = fetchDashboard().finally(() => {
+      dashboardLoad = null;
+      refresh?.removeAttribute('aria-disabled');
+    });
+    return dashboardLoad;
+  }
+
+  function fetchDashboard() {
     const statusEl = document.getElementById('status');
     if (statusEl) {
       statusEl.textContent = 'Checking admin…';
@@ -772,9 +798,9 @@
     QUEUES.forEach(q => {
       queueCounts[q.key] = undefined;
     });
-    updateNext();
+    QUEUES.forEach(q => setQueueCount(q.key, undefined));
 
-    api('/api/v1/auth/me')
+    return api('/api/v1/auth/me')
       .then(me => {
         // Handle both wrapped ({ user: {...} }) and unwrapped formats for backward compatibility
         const user = me.user || me;
@@ -857,38 +883,25 @@
           allSuppliers = [];
           allPackages = [];
           applyUserFilters();
-          renderAnalytics(metricsResp);
+          const sideCards = renderAnalytics(metricsResp);
           if (summaryLoadFailed) {
             renderAccountHealthFallback();
           }
 
-          // Update moderation queue counts
-          const pendingPhotos = (photosResp.photos || []).filter(p => !p.approved && !p.rejected);
-          const pendingReviews = (reviewsResp.reviews || []).filter(
-            r => !r.approved && !r.rejected
-          );
-
-          setQueueCount('photos', photosResp.__error ? null : pendingPhotos.length);
-          setQueueCount('reviews', reviewsResp.__error ? null : pendingReviews.length);
-
-          // The reports and supplier counts come from their own requests. A failed request leaves
-          // the count as "—" (unknown) instead of a reassuring 0.
-          api('/api/admin/reports/pending', 'GET')
-            .then(reportsResp => setQueueCount('reports', reportsResp.count || 0))
-            .catch(err => {
-              console.warn('Failed to load pending reports:', err.message);
-              setQueueCount('reports', null);
-            });
-
-          api('/api/admin/suppliers/pending-verification', 'GET')
-            .then(suppliersResp => setQueueCount('suppliers', suppliersResp.count || 0))
-            .catch(err => {
-              console.warn('Failed to load pending supplier verifications:', err.message);
-              setQueueCount('suppliers', null);
-            });
+          const pendingCount = items => Array.isArray(items)
+            ? items.filter(item => item && !item.approved && !item.rejected).length
+            : null;
+          setQueueCount('photos', photosResp.__error ? null : pendingCount(photosResp.photos));
+          setQueueCount('reviews', reviewsResp.__error ? null : pendingCount(reviewsResp.reviews));
+          await Promise.all([
+            loadQueue('reports', '/api/admin/reports/pending'),
+            loadQueue('suppliers', '/api/admin/suppliers/pending-verification'),
+            sideCards,
+          ]);
 
           if (statusEl) {
-            statusEl.textContent = metricsResp.__error
+            const partial = metricsResp.__error || summaryLoadFailed || QUEUES.some(q => queueCounts[q.key] === null);
+            statusEl.textContent = partial
               ? 'Dashboard loaded with warnings.'
               : summary
                 ? `${summary.total || 0} users · ${summary.suppliers ? summary.suppliers.total : 0} trade accounts`
@@ -1977,50 +1990,6 @@
           showCreateUserModal();
         });
       }
-
-      // Navigation button helpers with keyboard support
-      function setupNavButton(btnId, href) {
-        const btn = document.getElementById(btnId);
-        if (btn) {
-          btn.addEventListener('click', () => {
-            window.location.href = href;
-          });
-          // Support keyboard activation (Enter and Space)
-          btn.addEventListener('keydown', e => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              window.location.href = href;
-            }
-          });
-          // Make sure button is tabbable
-          if (!btn.hasAttribute('tabindex')) {
-            btn.setAttribute('tabindex', '0');
-          }
-        } else {
-          console.warn('Navigation button not found:', btnId);
-        }
-      }
-
-      setupNavButton('userManagementBtn', '/admin-users');
-      setupNavButton('packageManagementBtn', '/admin-packages');
-      setupNavButton('homepageChangesBtn', '/admin-homepage');
-      setupNavButton('supportTicketsBtn', '/admin-tickets');
-      setupNavButton('paymentsAnalyticsBtn', '/admin-analytics?tab=payments');
-      setupNavButton('reportsQueueBtn', '/admin-moderation?tab=reports');
-      setupNavButton('eventsCalendarBtn', '/admin-public-calendar');
-      setupNavButton('auditLogBtn', '/admin-audit');
-      setupNavButton('adminSettingsBtn', '/admin-settings');
-      setupNavButton('contentManagementBtn', '/admin-content');
-      setupNavButton('mediaCenterBtn', '/admin-media');
-      setupNavButton('globalSearchBtn', '/admin-search');
-      setupNavButton('analyticsBtn', '/admin-analytics');
-      setupNavButton('emailCentreBtn', '/admin-emails');
-
-      // Moderation queue buttons
-      setupNavButton('reviewPhotosBtn', '/admin-moderation?tab=photos');
-      setupNavButton('reviewReviewsBtn', '/admin-moderation?tab=reviews');
-      setupNavButton('reviewReportsBtn', '/admin-moderation?tab=reports');
-      setupNavButton('verifySuppliersBtn', '/admin-suppliers');
 
       // The shared admin navbar owns sign-out, including confirmation and cancellation.
 

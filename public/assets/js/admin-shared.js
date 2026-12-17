@@ -430,6 +430,94 @@ const AdminShared = (function () {
     }, 3000);
   }
 
+  // Share modal lifecycle across confirm and input prompts. The last active prompt
+  // owns keyboard handling; an older fade-out never changes focus or scroll later.
+  const modalStack = [];
+  let bodyScrollBeforeModal = null;
+
+  function activateAdminModal(overlay, dialog, initialFocus, onCancel, onTextEnter) {
+    const opener = document.activeElement;
+    if (modalStack.length === 0) {
+      bodyScrollBeforeModal = {
+        overflow: document.body.style.overflow,
+        paddingRight: document.body.style.paddingRight,
+      };
+      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+      document.body.style.overflow = 'hidden';
+      if (scrollbarWidth > 0) {
+        document.body.style.paddingRight = `${scrollbarWidth}px`;
+      }
+    }
+    const modal = { overlay, initialFocus };
+    modalStack.push(modal);
+
+    function handleKey(event) {
+      if (modalStack.at(-1) !== modal) {
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCancel();
+      } else if (event.key === 'Tab') {
+        trapAdminModalTab(event, dialog);
+      } else if (event.key === 'Enter' && !event.shiftKey && event.target === initialFocus) {
+        if (onTextEnter) {
+          event.preventDefault();
+          onTextEnter();
+        }
+      }
+    }
+
+    document.addEventListener('keydown', handleKey);
+    initialFocus.focus();
+    return () => {
+      const index = modalStack.indexOf(modal);
+      if (index === -1) {
+        return false;
+      }
+      const ownedFocus = modalStack.at(-1) === modal && overlay.contains(document.activeElement);
+      modalStack.splice(index, 1);
+      document.removeEventListener('keydown', handleKey);
+      overlay.inert = true;
+      overlay.style.pointerEvents = 'none';
+      overlay.style.animation = 'fadeOut 0.2s ease';
+      setTimeout(() => overlay.remove(), 200);
+
+      const remainingModal = modalStack.at(-1);
+      if (!remainingModal && bodyScrollBeforeModal) {
+        document.body.style.overflow = bodyScrollBeforeModal.overflow;
+        document.body.style.paddingRight = bodyScrollBeforeModal.paddingRight;
+        bodyScrollBeforeModal = null;
+      }
+      if (ownedFocus) {
+        if (remainingModal && !remainingModal.overlay.contains(opener)) {
+          remainingModal.initialFocus.focus();
+        } else if (opener?.isConnected) {
+          opener.focus();
+        }
+      }
+      return true;
+    };
+  }
+
+  function trapAdminModalTab(event, dialog) {
+    const focusable = Array.from(
+      dialog.querySelectorAll(
+        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter(element => element.tabIndex >= 0 && element.getClientRects().length);
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (!first) {
+      return;
+    }
+    const focused = document.activeElement;
+    if (!dialog.contains(focused) || focused === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  }
+
   /**
    * Show confirmation modal (better than browser confirm)
    * @param {Object} options - Configuration object
@@ -450,18 +538,6 @@ const AdminShared = (function () {
     } = options;
 
     return new Promise(resolve => {
-      // Store previously focused element for focus return
-      const previouslyFocused = document.activeElement;
-
-      // Lock body scroll
-      const originalOverflow = document.body.style.overflow;
-      const originalPaddingRight = document.body.style.paddingRight;
-      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-      document.body.style.overflow = 'hidden';
-      if (scrollbarWidth > 0) {
-        document.body.style.paddingRight = `${scrollbarWidth}px`;
-      }
-
       // Create modal overlay
       const overlay = document.createElement('div');
       overlay.className = 'admin-modal-overlay';
@@ -555,71 +631,25 @@ const AdminShared = (function () {
       const confirmBtn = dialog.querySelector('.admin-modal-confirm');
       const cancelBtn = dialog.querySelector('.admin-modal-cancel');
 
-      // Focus first interactive element
-      setTimeout(() => cancelBtn.focus(), 100);
-
-      // Focus trap
-      const focusableElements = dialog.querySelectorAll(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      );
-      const firstFocusable = focusableElements[0];
-      const lastFocusable = focusableElements[focusableElements.length - 1];
-
-      const trapFocus = e => {
-        if (e.key === 'Tab') {
-          if (e.shiftKey && document.activeElement === firstFocusable) {
-            e.preventDefault();
-            lastFocusable.focus();
-          } else if (!e.shiftKey && document.activeElement === lastFocusable) {
-            e.preventDefault();
-            firstFocusable.focus();
-          }
+      let cleanup = null;
+      const cancel = () => {
+        if (cleanup?.()) {
+          resolve(false);
         }
       };
-
-      dialog.addEventListener('keydown', trapFocus);
-
-      const cleanup = () => {
-        overlay.style.animation = 'fadeOut 0.2s ease';
-        setTimeout(() => {
-          overlay.remove();
-          // Restore body scroll
-          document.body.style.overflow = originalOverflow;
-          document.body.style.paddingRight = originalPaddingRight;
-          // Return focus
-          if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
-            previouslyFocused.focus();
-          }
-        }, 200);
-      };
+      cleanup = activateAdminModal(overlay, dialog, cancelBtn, cancel);
 
       confirmBtn.addEventListener('click', () => {
-        cleanup();
-        resolve(true);
-      });
-
-      cancelBtn.addEventListener('click', () => {
-        cleanup();
-        resolve(false);
-      });
-
-      // Close on overlay click
-      overlay.addEventListener('click', e => {
-        if (e.target === overlay) {
-          cleanup();
-          resolve(false);
+        if (cleanup()) {
+          resolve(true);
         }
       });
-
-      // Close on Escape key
-      const handleEscape = e => {
-        if (e.key === 'Escape') {
-          cleanup();
-          resolve(false);
-          document.removeEventListener('keydown', handleEscape);
+      cancelBtn.addEventListener('click', cancel);
+      overlay.addEventListener('click', event => {
+        if (event.target === overlay) {
+          cancel();
         }
-      };
-      document.addEventListener('keydown', handleEscape);
+      });
     });
   }
 
@@ -653,18 +683,6 @@ const AdminShared = (function () {
     } = options;
 
     return new Promise(resolve => {
-      // Store previously focused element for focus return
-      const previouslyFocused = document.activeElement;
-
-      // Lock body scroll
-      const originalOverflow = document.body.style.overflow;
-      const originalPaddingRight = document.body.style.paddingRight;
-      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-      document.body.style.overflow = 'hidden';
-      if (scrollbarWidth > 0) {
-        document.body.style.paddingRight = `${scrollbarWidth}px`;
-      }
-
       // Create modal overlay
       const overlay = document.createElement('div');
       overlay.className = 'admin-modal-overlay';
@@ -779,30 +797,6 @@ const AdminShared = (function () {
       const confirmBtn = dialog.querySelector('.admin-modal-confirm');
       const cancelBtn = dialog.querySelector('.admin-modal-cancel');
 
-      // Focus input field
-      setTimeout(() => inputField.focus(), 100);
-
-      // Focus trap
-      const focusableElements = dialog.querySelectorAll(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      );
-      const firstFocusable = focusableElements[0];
-      const lastFocusable = focusableElements[focusableElements.length - 1];
-
-      const trapFocus = e => {
-        if (e.key === 'Tab') {
-          if (e.shiftKey && document.activeElement === firstFocusable) {
-            e.preventDefault();
-            lastFocusable.focus();
-          } else if (!e.shiftKey && document.activeElement === lastFocusable) {
-            e.preventDefault();
-            firstFocusable.focus();
-          }
-        }
-      };
-
-      dialog.addEventListener('keydown', trapFocus);
-
       // Validation function
       const validateInput = () => {
         const value = inputField.value.trim();
@@ -841,58 +835,31 @@ const AdminShared = (function () {
         validateInput();
       }
 
-      const cleanup = () => {
-        overlay.style.animation = 'fadeOut 0.2s ease';
-        setTimeout(() => {
-          overlay.remove();
-          // Restore body scroll
-          document.body.style.overflow = originalOverflow;
-          document.body.style.paddingRight = originalPaddingRight;
-          // Return focus
-          if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
-            previouslyFocused.focus();
-          }
-        }, 200);
+      let cleanup = null;
+      const finish = (confirmed, value = null) => {
+        if (cleanup?.()) {
+          resolve({ confirmed, value });
+        }
       };
-
-      // Handle confirm
       const handleConfirm = () => {
         if (validateInput()) {
-          const value = inputField.value.trim();
-          cleanup();
-          resolve({ confirmed: true, value });
+          finish(true, inputField.value.trim());
         }
       };
-
+      cleanup = activateAdminModal(
+        overlay,
+        dialog,
+        inputField,
+        () => finish(false),
+        type === 'text' ? handleConfirm : null
+      );
       confirmBtn.addEventListener('click', handleConfirm);
-
-      // Handle cancel
-      cancelBtn.addEventListener('click', () => {
-        cleanup();
-        resolve({ confirmed: false, value: null });
-      });
-
-      // Close on overlay click
-      overlay.addEventListener('click', e => {
-        if (e.target === overlay) {
-          cleanup();
-          resolve({ confirmed: false, value: null });
+      cancelBtn.addEventListener('click', () => finish(false));
+      overlay.addEventListener('click', event => {
+        if (event.target === overlay) {
+          finish(false);
         }
       });
-
-      // Close on Escape key
-      const handleEscape = e => {
-        if (e.key === 'Escape') {
-          cleanup();
-          resolve({ confirmed: false, value: null });
-          document.removeEventListener('keydown', handleEscape);
-        } else if (e.key === 'Enter' && !e.shiftKey && type === 'text') {
-          // Submit on Enter for text inputs (but not textarea)
-          e.preventDefault();
-          handleConfirm();
-        }
-      };
-      document.addEventListener('keydown', handleEscape);
     });
   }
 
@@ -1124,6 +1091,9 @@ const AdminShared = (function () {
   // Keyboard shortcuts handler
   function initKeyboardShortcuts() {
     document.addEventListener('keydown', e => {
+      if (modalStack.length > 0) {
+        return;
+      }
       // Ctrl/Cmd + K - Command palette
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
         e.preventDefault();

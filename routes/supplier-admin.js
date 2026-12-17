@@ -266,6 +266,32 @@ router.get(
   }
 );
 
+const verificationSnapshot = (supplier, field) =>
+  supplier[field] === undefined ? { $exists: false } : supplier[field];
+
+async function saveVerificationDecision(supplier, updates, audit) {
+  return dbUnified.withTransaction(async () => {
+    const saved = await dbUnified.updateOne(
+      'suppliers',
+      {
+        id: supplier.id,
+        verificationStatus: verificationSnapshot(supplier, 'verificationStatus'),
+        verified: verificationSnapshot(supplier, 'verified'),
+        updatedAt: verificationSnapshot(supplier, 'updatedAt'),
+      },
+      { $set: updates },
+      { throwOnError: true }
+    );
+    if (!saved) {
+      return false;
+    }
+    if (!(await auditLog(audit))) {
+      throw new Error('Trade verification audit could not be saved');
+    }
+    return true;
+  });
+}
+
 /**
  * POST /api/admin/suppliers/:id/approve
  * Approve a supplier (state machine enforced)
@@ -278,8 +304,7 @@ router.post(
   writeLimiter,
   async (req, res) => {
     try {
-      const all = await dbUnified.read('suppliers');
-      const s = all.find(sup => sup.id === req.params.id);
+      const s = await dbUnified.findOne('suppliers', { id: req.params.id }, { throwOnError: true });
       if (!s) {
         return res.status(404).json({ error: 'Not found' });
       }
@@ -290,6 +315,9 @@ router.post(
       }
 
       const currentState = normaliseState(s.verificationStatus, s.verified);
+      if (currentState === VERIFICATION_STATES.APPROVED) {
+        return res.json({ ok: true, supplier: s, unchanged: true });
+      }
       const check = canTransition(currentState, VERIFICATION_STATES.APPROVED, 'admin');
       if (!check.allowed) {
         return res.status(409).json({ error: check.reason });
@@ -306,9 +334,7 @@ router.post(
         updatedAt: now,
       };
 
-      await dbUnified.updateOne('suppliers', { id: req.params.id }, { $set: updates });
-
-      auditLog({
+      const saved = await saveVerificationDecision(s, updates, {
         adminId: req.user.id,
         adminEmail: req.user.email,
         action: AUDIT_ACTIONS.SUPPLIER_APPROVED,
@@ -316,6 +342,9 @@ router.post(
         targetId: s.id,
         details: { name: s.name, notes: updates.verificationNotes },
       });
+      if (!saved) {
+        return res.status(409).json({ error: 'Trade verification changed. Reload and try again.' });
+      }
 
       // Non-blocking email notification to supplier
       sendVerificationEmail(s, 'approved', updates.verificationNotes).catch(emailErr => {
@@ -347,21 +376,23 @@ router.post(
   writeLimiter,
   async (req, res) => {
     try {
-      const all = await dbUnified.read('suppliers');
-      const s = all.find(sup => sup.id === req.params.id);
+      const s = await dbUnified.findOne('suppliers', { id: req.params.id }, { throwOnError: true });
       if (!s) {
         return res.status(404).json({ error: 'Not found' });
       }
 
       const currentState = normaliseState(s.verificationStatus, s.verified);
-      const check = canTransition(currentState, VERIFICATION_STATES.REJECTED, 'admin');
-      if (!check.allowed) {
-        return res.status(409).json({ error: check.reason });
-      }
-
       const rejectionNotes = sanitiseText((req.body && (req.body.notes || req.body.reason)) || '');
       if (!rejectionNotes) {
         return res.status(400).json({ error: 'A rejection reason is required' });
+      }
+
+      if (currentState === VERIFICATION_STATES.REJECTED) {
+        return res.json({ ok: true, supplier: s, unchanged: true });
+      }
+      const check = canTransition(currentState, VERIFICATION_STATES.REJECTED, 'admin');
+      if (!check.allowed) {
+        return res.status(409).json({ error: check.reason });
       }
 
       const now = new Date().toISOString();
@@ -379,9 +410,7 @@ router.post(
         updatedAt: now,
       };
 
-      await dbUnified.updateOne('suppliers', { id: req.params.id }, { $set: updates });
-
-      auditLog({
+      const saved = await saveVerificationDecision(s, updates, {
         adminId: req.user.id,
         adminEmail: req.user.email,
         action: AUDIT_ACTIONS.SUPPLIER_REJECTED,
@@ -389,6 +418,9 @@ router.post(
         targetId: s.id,
         details: { name: s.name, reason: rejectionNotes },
       });
+      if (!saved) {
+        return res.status(409).json({ error: 'Trade verification changed. Reload and try again.' });
+      }
 
       // Non-blocking email notification to supplier
       sendVerificationEmail(s, 'rejected', rejectionNotes).catch(emailErr => {
@@ -421,21 +453,23 @@ router.post(
   writeLimiter,
   async (req, res) => {
     try {
-      const all = await dbUnified.read('suppliers');
-      const s = all.find(sup => sup.id === req.params.id);
+      const s = await dbUnified.findOne('suppliers', { id: req.params.id }, { throwOnError: true });
       if (!s) {
         return res.status(404).json({ error: 'Not found' });
       }
 
       const currentState = normaliseState(s.verificationStatus, s.verified);
-      const check = canTransition(currentState, VERIFICATION_STATES.NEEDS_CHANGES, 'admin');
-      if (!check.allowed) {
-        return res.status(409).json({ error: check.reason });
-      }
-
       const reason = sanitiseText((req.body && req.body.reason) || '');
       if (!reason) {
         return res.status(400).json({ error: 'A reason for requesting changes is required' });
+      }
+
+      if (currentState === VERIFICATION_STATES.NEEDS_CHANGES) {
+        return res.json({ ok: true, supplier: s, unchanged: true });
+      }
+      const check = canTransition(currentState, VERIFICATION_STATES.NEEDS_CHANGES, 'admin');
+      if (!check.allowed) {
+        return res.status(409).json({ error: check.reason });
       }
 
       const now = new Date().toISOString();
@@ -448,9 +482,7 @@ router.post(
         updatedAt: now,
       };
 
-      await dbUnified.updateOne('suppliers', { id: req.params.id }, { $set: updates });
-
-      auditLog({
+      const saved = await saveVerificationDecision(s, updates, {
         adminId: req.user.id,
         adminEmail: req.user.email,
         action: AUDIT_ACTIONS.SUPPLIER_NEEDS_CHANGES,
@@ -458,6 +490,9 @@ router.post(
         targetId: s.id,
         details: { name: s.name, reason },
       });
+      if (!saved) {
+        return res.status(409).json({ error: 'Trade verification changed. Reload and try again.' });
+      }
 
       // Non-blocking email notification to supplier
       sendVerificationEmail(s, 'needs_changes', reason).catch(emailErr => {
@@ -490,21 +525,23 @@ router.post(
   writeLimiter,
   async (req, res) => {
     try {
-      const all = await dbUnified.read('suppliers');
-      const s = all.find(sup => sup.id === req.params.id);
+      const s = await dbUnified.findOne('suppliers', { id: req.params.id }, { throwOnError: true });
       if (!s) {
         return res.status(404).json({ error: 'Not found' });
       }
 
       const currentState = normaliseState(s.verificationStatus, s.verified);
-      const check = canTransition(currentState, VERIFICATION_STATES.SUSPENDED, 'admin');
-      if (!check.allowed) {
-        return res.status(409).json({ error: check.reason });
-      }
-
       const reason = sanitiseText((req.body && req.body.reason) || '');
       if (!reason) {
         return res.status(400).json({ error: 'A suspension reason is required' });
+      }
+
+      if (currentState === VERIFICATION_STATES.SUSPENDED) {
+        return res.json({ ok: true, supplier: s, unchanged: true });
+      }
+      const check = canTransition(currentState, VERIFICATION_STATES.SUSPENDED, 'admin');
+      if (!check.allowed) {
+        return res.status(409).json({ error: check.reason });
       }
 
       const now = new Date().toISOString();
@@ -518,9 +555,7 @@ router.post(
         updatedAt: now,
       };
 
-      await dbUnified.updateOne('suppliers', { id: req.params.id }, { $set: updates });
-
-      auditLog({
+      const saved = await saveVerificationDecision(s, updates, {
         adminId: req.user.id,
         adminEmail: req.user.email,
         action: AUDIT_ACTIONS.SUPPLIER_SUSPENDED,
@@ -528,6 +563,9 @@ router.post(
         targetId: s.id,
         details: { name: s.name, reason },
       });
+      if (!saved) {
+        return res.status(409).json({ error: 'Trade verification changed. Reload and try again.' });
+      }
 
       // Non-blocking email notification to supplier
       sendVerificationEmail(s, 'suspended', reason).catch(emailErr => {

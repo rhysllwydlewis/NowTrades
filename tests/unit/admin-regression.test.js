@@ -13,6 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 
+const ADMIN_PAGE = path.join(__dirname, '../../public/admin.html');
 const ADMIN_ROUTES = path.join(__dirname, '../../routes/admin.js');
 const ADMIN_INIT = path.join(__dirname, '../../public/assets/js/pages/admin-init.js');
 const PACKAGES_INIT = path.join(__dirname, '../../public/assets/js/pages/admin-packages-init.js');
@@ -23,6 +24,7 @@ const ADMIN_SHARED = path.join(__dirname, '../../public/assets/js/admin-shared.j
 const SANITISE_UTIL = path.join(__dirname, '../../utils/sanitise.js');
 
 let adminContent;
+let adminPage;
 let packagesInitContent;
 let photosInitContent;
 let usersInitContent;
@@ -32,6 +34,7 @@ let adminSharedContent;
 let sanitiseContent;
 
 beforeAll(() => {
+  adminPage = fs.readFileSync(ADMIN_PAGE, 'utf8');
   adminContent = fs.readFileSync(ADMIN_ROUTES, 'utf8');
   packagesInitContent = fs.readFileSync(PACKAGES_INIT, 'utf8');
   photosInitContent = fs.readFileSync(PHOTOS_INIT, 'utf8');
@@ -191,41 +194,39 @@ describe('Admin Regression — Route Error Resilience', () => {
 
 // ─── Navigation URL Consistency ──────────────────────────────────────────────
 
-describe('Admin Regression — Navigation Button URLs (clean, no .html)', () => {
-  // All quick-action and moderation-queue buttons must use canonical clean URLs
-  // (no .html extension). The server redirects .html→clean, but:
-  //  a) hash fragments (#...) are lost in server-side redirects
-  //  b) canonical URLs are the correct production behaviour
+describe('Admin Regression — Native admin overview navigation (canonical URLs)', () => {
   const expectedMappings = [
-    ['userManagementBtn', '/admin-users'],
-    ['packageManagementBtn', '/admin-packages'],
-    ['homepageChangesBtn', '/admin-homepage'],
-    ['supportTicketsBtn', '/admin-tickets'],
-    ['paymentsAnalyticsBtn', '/admin-analytics?tab=payments'],
-    ['reportsQueueBtn', '/admin-moderation?tab=reports'],
-    ['auditLogBtn', '/admin-audit'],
-    ['adminSettingsBtn', '/admin-settings'],
-    ['reviewPhotosBtn', '/admin-moderation?tab=photos'],
-    ['reviewReportsBtn', '/admin-moderation?tab=reports'],
-    // verifySuppliersBtn previously pointed to /admin-users.html#suppliers which
-    // (a) used the wrong page and (b) lost the hash in the server-side redirect
-    ['verifySuppliersBtn', '/admin-suppliers'],
+    ['userManagementBtn', '/admin-users', null],
+    ['packageManagementBtn', '/admin-packages', null],
+    ['homepageChangesBtn', '/admin-homepage', null],
+    ['supportTicketsBtn', '/admin-tickets', null],
+    ['paymentsAnalyticsBtn', '/admin-analytics?tab=payments', null],
+    ['reportsQueueBtn', '/admin-moderation?tab=reports', null],
+    ['eventsCalendarBtn', '/admin-public-calendar', null],
+    ['auditLogBtn', '/admin-audit', null],
+    ['adminSettingsBtn', '/admin-settings', null],
+    ['contentManagementBtn', '/admin-content', null],
+    ['mediaCenterBtn', '/admin-media', null],
+    ['globalSearchBtn', '/admin-search', null],
+    ['analyticsBtn', '/admin-analytics', null],
+    ['emailCentreBtn', '/admin-emails', null],
+    ['reviewPhotosBtn', '/admin-moderation?tab=photos', 'Review pending photos'],
+    ['reviewReviewsBtn', '/admin-moderation?tab=reviews', 'Review pending reviews'],
+    ['reviewReportsBtn', '/admin-moderation?tab=reports', 'Review content reports'],
+    ['verifySuppliersBtn', '/admin-suppliers?verification=awaiting', 'Review pending trade verifications'],
   ];
-
-  expectedMappings.forEach(([btnId, expectedHref]) => {
-    it(`setupNavButton('${btnId}', ...) targets '${expectedHref}' (no .html)`, () => {
-      // Match the exact setupNavButton call in admin-init.js
-      const escapedHref = expectedHref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const pattern = new RegExp(`setupNavButton\\(['"]${btnId}['"],\\s*['"]${escapedHref}['"]\\)`);
-      expect(adminInitContent).toMatch(pattern);
-    });
-
-    it(`setupNavButton('${btnId}', ...) does NOT use .html extension`, () => {
-      const htmlPattern = new RegExp(
-        `setupNavButton\\(['"]${btnId}['"],\\s*['"][^'"]*\\.html[^'"]*['"]\\)`
-      );
-      expect(adminInitContent).not.toMatch(htmlPattern);
-    });
+  it.each(expectedMappings)('%s is a native, keyboard-reachable link to %s', (id, destination, label) => {
+    const matches = [...adminPage.matchAll(new RegExp(`<([a-z]+)\\b([^>]*\\sid=["']${id}["'][^>]*)>`, 'gi'))];
+    expect(matches).toHaveLength(1);
+    const [, tag, attributes] = matches[0];
+    expect(tag).toBe('a');
+    const href = attributes.match(/\shref=["']([^"']+)["']/)?.[1];
+    expect(href).toBe(destination);
+    expect(new URL(href, 'https://nowtrades.test').pathname).not.toMatch(/\.html$/);
+    expect(attributes).not.toMatch(/\s(?:tabindex|role|onclick|onkeydown|aria-disabled)\s*=/i);
+    if (label) {
+      expect(attributes.match(/\saria-label=["']([^"']+)["']/)?.[1]).toBe(label);
+    }
   });
 });
 

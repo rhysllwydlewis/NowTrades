@@ -16,9 +16,15 @@
   // Initialize page
   async function init() {
     await loadAutoApproveVerificationFlag();
-    await loadSuppliers();
+    const loaded = await loadSuppliers();
     setupEventListeners();
-    renderTable();
+    const verification = document.getElementById('verificationFilter');
+    if (verification && new URLSearchParams(window.location.search).get('verification') === 'awaiting') {
+      verification.value = 'awaiting';
+    }
+    if (loaded) {
+      handleFilters();
+    }
   }
 
   // ── Auto-approve supplier verification toggle ─────────────────────────────
@@ -85,6 +91,7 @@
       filteredSuppliers = [...allSuppliers];
 
       updateStats();
+      return true;
     } catch (error) {
       console.error('Error loading suppliers:', error);
       showToast(`Failed to load suppliers: ${error.message}`, 'error');
@@ -94,6 +101,7 @@
         tbody.innerHTML =
           '<tr><td colspan="9" style="text-align: center; padding: 40px; color: #dc2626;">⚠︎ Error loading suppliers. Please refresh the page.</td></tr>';
       }
+      return false;
     }
   }
 
@@ -360,6 +368,7 @@
 
     filteredSuppliers = allSuppliers.filter(supplier => {
       const matchesSearch =
+        !search ||
         supplier.name?.toLowerCase().includes(search) ||
         supplier.email?.toLowerCase().includes(search);
 
@@ -381,7 +390,13 @@
         (subscription === 'free' && supplierTier === 'free');
 
       const supplierVerification = getEffectiveVerificationStatus(supplier);
-      const matchesVerification = verification === 'all' || supplierVerification === verification;
+      // Match the dashboard queue, including legacy records without a status.
+      const awaiting = !supplier.verified && (
+        !supplier.verificationStatus ||
+        ['pending', 'unverified', 'pending_review'].includes(supplier.verificationStatus)
+      );
+      const matchesVerification =
+        verification === 'all' || (verification === 'awaiting' ? awaiting : supplierVerification === verification);
 
       return (
         matchesSearch &&
