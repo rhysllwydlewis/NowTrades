@@ -202,7 +202,7 @@
             </div>
             <div class="pc-form__group">
               <label class="pc-form__label" for="pc-request-example">Example event title</label>
-              <input id="pc-request-example" class="pc-form__control" maxlength="200" placeholder="Autumn venue tour" />
+              <input id="pc-request-example" class="pc-form__control" maxlength="200" placeholder="Autumn trade show" />
             </div>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
@@ -520,29 +520,16 @@
 
   function getCategoryEmoji(category) {
     const map = {
-      Venues: '🏛️',
-      Catering: '🍽️',
-      Photography: '📸',
-      Videography: '🎥',
-      Entertainment: '🎭',
-      'Music/DJ': '🎵',
-      Florist: '🌸',
-      Decor: '✨',
-      Transport: '🚗',
-      Cake: '🎂',
-      Stationery: '📝',
-      'Hair & Makeup': '💄',
-      Beauty: '💅',
-      Bridalwear: '👗',
-      Jewellery: '💍',
-      Celebrant: '🎓',
-      'Event Planner': '📋',
+      Plumbing: '🔧',
+      Electrical: '⚡',
+      Roofing: '🏠',
+      Carpentry: '🪚',
+      Landscaping: '🌱',
       'Trade Show': '🛠️',
       'Training Course': '📚',
       'Product Demonstration': '🔧',
       'Home Improvement Show': '🏠',
       'Site Visit': '📍',
-      'Wedding Fayre': '💒',
       Planning: '🗓️',
       Other: '⭐',
     };
@@ -744,7 +731,15 @@
       document.getElementById('pc-form-start').value = (ev.startDate || '').slice(0, 16);
       document.getElementById('pc-form-end').value = (ev.endDate || '').slice(0, 16);
       document.getElementById('pc-form-location').value = ev.location || '';
-      document.getElementById('pc-form-category').value = ev.category || '';
+      // API categories are normalised to lower case. Keep event type independent of trade.
+      for (const [id, value] of [['pc-form-category', ev.category], ['pc-form-type', ev.eventType]]) {
+        const field = document.getElementById(id);
+        const option = Array.from(field.options).find(
+          item => item.value.toLowerCase() === String(value || '').toLowerCase()
+        );
+        // An unknown legacy value has no selection. Omit it on save unless replaced.
+        field.selectedIndex = option ? option.index : -1;
+      }
       document.getElementById('pc-form-description').value = ev.description || '';
       document.getElementById('pc-form-image').value = ev.imageUrl || '';
       document.getElementById('pc-form-external').value =
@@ -783,13 +778,17 @@
       startDate: document.getElementById('pc-form-start').value,
       endDate: document.getElementById('pc-form-end').value || undefined,
       location: document.getElementById('pc-form-location').value,
-      category: document.getElementById('pc-form-category').value,
+      category: document.getElementById('pc-form-category').selectedIndex < 0
+        ? undefined
+        : document.getElementById('pc-form-category').value,
       description: document.getElementById('pc-form-description').value,
       imageUrl: document.getElementById('pc-form-image').value,
       featuredImageUrl: document.getElementById('pc-form-image').value,
       externalUrl: document.getElementById('pc-form-external').value,
       externalBookingUrl: document.getElementById('pc-form-external').value,
-      eventType: ["Trade Show","Training Course","Product Demonstration","Home Improvement Show","Site Visit","Wedding Fayre","Open Day","Supplier Showcase","Workshop","Venue Tour","Planning Event","Networking Event","Online Event","Other"].includes(document.getElementById('pc-form-category').value) ? document.getElementById('pc-form-category').value : 'Other',
+      eventType: document.getElementById('pc-form-type').selectedIndex < 0
+        ? undefined
+        : document.getElementById('pc-form-type').value || 'Other',
       priceType: document.getElementById('pc-form-price-type').value,
       bookingRequired: document.getElementById('pc-form-booking-required').value === 'true',
     };
