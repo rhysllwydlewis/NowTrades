@@ -156,16 +156,16 @@ function wantsHtml(req) {
 /**
  * Answers a suspended or banned account (a redirect for a browser, a 403 for an API call), or
  * lets a timed suspension that has run out pass and tidies the record.
- * @param {Object} req - Express request
  * @param {Object} res - Express response
  * @param {Object} dbUser - The user as stored
+ * @param {boolean} htmlResponse - Whether to redirect for HTML navigation
  * @returns {Object|null} The response that was sent, or null when the account may continue
  */
-function restrictedAccountResponse(req, res, dbUser) {
+function restrictedAccountResponse(res, dbUser, htmlResponse) {
   const restriction = getAccountRestriction(dbUser);
   if (restriction) {
     logger.warn('Restricted account blocked', { userId: dbUser.id, type: restriction.type });
-    return wantsHtml(req)
+    return htmlResponse
       ? res.redirect(restrictionRedirect(restriction))
       : res.status(403).json(restrictionBody(restriction));
   }
@@ -188,7 +188,16 @@ function restrictedAccountResponse(req, res, dbUser) {
  * @param {Object} res - Express response object
  * @param {Function} next - Express next function
  */
-async function authRequired(req, res, next) {
+function authRequired(req, res, next) {
+  return verifyAuthenticatedAccount(req, res, next, wantsHtml(req));
+}
+
+/** Explicit page navigation retains sign-in redirects even without an Accept header. */
+function authRequiredForHtml(req, res, next) {
+  return verifyAuthenticatedAccount(req, res, next, true);
+}
+
+async function verifyAuthenticatedAccount(req, res, next, htmlResponse) {
   const u = getUserFromCookie(req);
   if (!u) {
     logger.warn('Authentication required but no valid user found', {
@@ -198,7 +207,7 @@ async function authRequired(req, res, next) {
       userAgent: req.get('user-agent'),
     });
 
-    if (wantsHtml(req)) {
+    if (htmlResponse) {
       const next_ = encodeURIComponent(req.originalUrl);
       return res.redirect(`/auth?reason=unauthenticated&next=${next_}`);
     }
@@ -219,7 +228,7 @@ async function authRequired(req, res, next) {
     const dbUser = await dbUnified.findOne('users', { id: u.id });
 
     if (!dbUser) {
-      if (wantsHtml(req)) {
+      if (htmlResponse) {
         const next_ = encodeURIComponent(req.originalUrl);
         return res.redirect(`/auth?reason=unauthenticated&next=${next_}`);
       }
@@ -230,7 +239,7 @@ async function authRequired(req, res, next) {
     }
 
     // A suspended or banned account stops working on its next request, not at its next sign-in.
-    const refusal = restrictedAccountResponse(req, res, dbUser);
+    const refusal = restrictedAccountResponse(res, dbUser, htmlResponse);
     if (refusal) {
       return refusal;
     }
@@ -465,6 +474,7 @@ module.exports = {
   getUserFromCookie,
   userExtractionMiddleware,
   authRequired,
+  authRequiredForHtml,
   roleRequired,
   requireVerifiedUser,
   requireApprovedSupplier,

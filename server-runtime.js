@@ -805,8 +805,8 @@ productionPublicRenderPages.forEach(routePath => {
 // Server-side auth guard for pages that require authentication.
 // These explicit routes MUST come before express.static() so the HTML is never
 // sent to unauthenticated users — preventing the "flash before redirect" that
-// client-side-only guards cannot prevent.  Uses the same getUserFromCookie
-// pattern as adminPageProtectionMiddleware so behaviour is consistent.
+// client-side-only guards cannot prevent. Admin pages below additionally
+// re-check the persisted account and role through the shared auth middleware.
 
 /**
  * Returns an Express middleware that redirects unauthenticated requests to
@@ -898,21 +898,9 @@ app.use('/partner/dashboard', apiLimiter, (req, res, next) => {
   return next();
 });
 
-// ---------- Admin Partner Page Protection ----------
-// /admin-partners requires admin role
-app.get('/admin-partners', apiLimiter, (req, res, next) => {
-  const user = getUserFromCookie(req);
-  if (!user) {
-    return res.redirect(
-      302,
-      `/auth?reason=unauthenticated&next=${encodeURIComponent(req.originalUrl)}`
-    );
-  }
-  if (user.role !== 'admin') {
-    return res.redirect(302, '/auth?reason=forbidden&required=admin');
-  }
-  return next();
-});
+// Retain the partner admin page's rate limit; the same admin HTML guard below
+// handles authentication and role checking for both partner route forms.
+app.get('/admin-partners', apiLimiter);
 
 // ---------- Admin HTML Page Protection ----------
 // CRITICAL: This middleware MUST come before express.static()
