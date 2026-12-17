@@ -22,7 +22,7 @@ describe('Service Worker', () => {
 
   describe('Cache Version', () => {
     it('should use updated cache version (not v1)', () => {
-      expect(swContent).toContain("CACHE_VERSION = 'eventflow-v");
+      expect(swContent).toContain("CACHE_VERSION = 'nowtrades-v");
       expect(swContent).not.toContain("CACHE_VERSION = 'eventflow-v1'");
     });
 
@@ -155,10 +155,20 @@ describe('PWA Install Prompt', () => {
     expect(pwaContent).toContain('standalone');
   });
 
-  it('should be included in index.html', () => {
-    const indexPath = path.join(__dirname, '../../public/index.html');
-    const indexContent = fs.readFileSync(indexPath, 'utf8');
-    expect(indexContent).toContain('pwa-install.js');
+  it.each(['index', 'home-v2'])('loads the versioned desktop install prompt once on %s', page => {
+    const html = fs.readFileSync(path.join(__dirname, '../../public', page + '.html'), 'utf8');
+    expect(
+      html.match(/<script src="\/assets\/js\/pwa-install\.js\?v=[a-z0-9.]+" defer><\/script>/g)
+    ).toHaveLength(1);
+    expect(html).toContain('href="/site.webmanifest"');
+    expect(pwaContent).toContain('Install NowTrades');
+  });
+
+  it('preserves preview suppression', () => {
+    expect(
+      fs.readFileSync(path.join(__dirname, '../../public/home-v3.html'), 'utf8')
+    ).not.toContain('pwa-install.js');
+    expect(pwaContent).toContain("'/home-v3'");
   });
 
   it('should be included in suppliers.html', () => {

@@ -451,8 +451,8 @@
     const facts = el('dl', 'sdh-facts-grid');
     fact(facts, 'Email', item.email, mailHref(item.email));
     fact(facts, 'Phone', item.phone, telHref(item.phone));
-    fact(facts, 'Event', item.eventType);
-    fact(facts, 'Event date', formatDate(item.eventDate));
+    fact(facts, 'Job type', item.eventType);
+    fact(facts, 'Preferred start date', formatDate(item.eventDate));
     fact(facts, 'Location', item.location);
     fact(facts, 'Budget', item.budget);
     pane.appendChild(facts);
@@ -542,7 +542,7 @@
     const help = el(
       'p',
       'sdh-note',
-      'Sent by email from Event-Flow.co.uk. Their answer comes to your account email address.'
+      'Your reply will be sent by email. Responses go to your account email address.'
     );
     help.id = 'sdh-enquiry-reply-help';
     const send = el('button', 'sdh-btn sdh-btn--primary sdh-btn--sm', 'Send reply');

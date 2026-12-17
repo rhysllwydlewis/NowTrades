@@ -213,7 +213,7 @@
     },
     packages: {
       title: 'Add a package',
-      text: 'A package is something customers can book, with a price. Suppliers with at least one package are easier to compare, so they get more enquiries.',
+      text: 'Describe a service you offer, what the price includes and the type of work it covers. This helps customers compare quotes.',
     },
     verify: {
       title: 'Get your profile verified',
@@ -221,7 +221,7 @@
     },
     photos: {
       title: 'Add photos',
-      text: 'Photos of your work are the first thing customers look at. Add a few to show what you do.',
+      text: 'Add photos of completed jobs to show customers the quality of your work.',
     },
   };
 
@@ -241,7 +241,7 @@
       {
         id: 'welcome',
         title: 'Welcome to your dashboard',
-        text: 'This is where you look after your Event-Flow.co.uk listing: your profile, packages, messages and reviews. A few short steps will get you ready for customers. You can skip them and come back from the Setup guide link.',
+        text: 'This is where you look after your NowTrades listing: your profile, packages, messages and reviews. A few short steps will get you ready for customers. You can skip them and come back from the Setup guide link.',
         note: '',
         cta: null,
       },
