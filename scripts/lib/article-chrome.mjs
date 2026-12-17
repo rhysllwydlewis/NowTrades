@@ -1,5 +1,5 @@
 /**
- * The canonical EventFlow site chrome, shared by every script that writes an
+ * The canonical NowTrades site chrome, shared by every script that writes an
  * article file.
  *
  * Two scripts need the same header, bottom navigation and footer:
@@ -46,19 +46,19 @@ export const BOTTOM_NAV_PATTERN = /<nav aria-label="Mobile bottom navigation"[\s
 export const FOOTER_PATTERN = /<footer class="footer"[\s\S]*?<\/footer>/;
 
 export const BOTTOM_NAV_MARKUP = `<nav aria-label="Mobile bottom navigation" class="ef-bottom-nav" role="navigation">
-<a aria-label="Plan your event" class="ef-bottom-link" href="/start">
+<a aria-label="Plan your project" class="ef-bottom-link" href="/start">
 <svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
 <path d="M12 20h9"></path>
 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
 </svg>
 <span class="ef-bottom-label">Plan</span>
 </a>
-<a aria-label="Browse suppliers" class="ef-bottom-link" href="/suppliers">
+<a aria-label="Find trades" class="ef-bottom-link" href="/suppliers">
 <svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
 <circle cx="11" cy="11" r="8"></circle>
 <path d="m21 21-4.35-4.35"></path>
 </svg>
-<span class="ef-bottom-label">Suppliers</span>
+<span class="ef-bottom-label">Trades</span>
 </a>
 <a aria-label="View guides" class="ef-bottom-link" href="/guides">
 <svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
@@ -89,7 +89,7 @@ export const BOTTOM_NAV_MARKUP = `<nav aria-label="Mobile bottom navigation" cla
 
 export const FOOTER_MARKUP = `<footer class="footer" role="contentinfo">
 <div class="container ef-footer-content">
-<div><strong>Event-Flow.co.uk</strong><br/><span class="small">Event planning made simple.</span></div>
+<div><strong>NowTrades</strong><br/><span class="small">Find local trades and plan your project.</span></div>
 <div class="small">
 <a href="/guides">Guides</a> ·
 <a href="/marketplace">Marketplace</a> ·
@@ -98,7 +98,7 @@ export const FOOTER_MARKUP = `<footer class="footer" role="contentinfo">
 <a href="/legal">Legal Hub</a> ·
 <button data-cookie-prefs="" type="button">Cookie preferences</button>
 </div>
-<div class="footer-credit small">Operated by <a href="https://vexi.co.uk" rel="noopener noreferrer" target="_blank">VEXI</a></div>
+<div class="footer-credit small"><a href="/about">About NowTrades</a></div>
 </div>
 </footer>`;
 

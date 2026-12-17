@@ -84,7 +84,44 @@ const canonicalDesktop = navLinks(guides, DESKTOP_NAV, 'ef-nav-link');
 const canonicalMobile = navLinks(guides, MOBILE_NAV, 'ef-mobile-link');
 const pages = sitePages();
 
-describe('site navigation is the same on every non-admin page', () => {
+// The approved quote landing pages have a deliberately shorter, conversion-focused
+// desktop header. Check their complete link sets too, not just the shared header.
+const quotePages = new Set([
+  'index.html',
+  'home-v2.html',
+  'home-v3.html',
+  'faq.html',
+  'for-suppliers.html',
+]);
+const quoteDesktop = [
+  { href: '/suppliers', label: 'Find Trades' },
+  { href: '/#request-quotes', label: 'Request Quotes' },
+  { href: '/#launch-section', label: 'How It Works' },
+  { href: '/for-suppliers', label: 'Join as a Trade' },
+];
+const quoteMobile = [
+  ...quoteDesktop,
+  { href: '/categories', label: 'Browse Categories' },
+  { href: '/locations', label: 'Browse Locations' },
+  { href: '/pricing', label: 'Pricing' },
+  { href: '/faq', label: 'Help &amp; FAQ' },
+  { href: '/auth?tab=create', label: 'Sign Up' },
+];
+
+describe('every non-admin page matches its NowTrades navigation contract', () => {
+  test('the planner and trade directory use real project destinations', () => {
+    for (const links of [canonicalDesktop, canonicalMobile]) {
+      expect(links).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ href: '/start' }),
+          { href: '/suppliers', label: 'Find Trades' },
+          { href: '/public-calendar', label: 'Trade Calendar' },
+        ])
+      );
+    }
+    expect(pages.filter(page => quotePages.has(page.name))).toHaveLength(quotePages.size);
+  });
+
   test('guides.html, the canonical source, has a navigation worth copying', () => {
     // Guards the rest of the file: a parse that silently returned [] would make
     // every assertion below vacuously true.
@@ -98,11 +135,15 @@ describe('site navigation is the same on every non-admin page', () => {
   });
 
   test.each(pages.map(page => [page.name, page]))('%s: desktop navigation', (_name, page) => {
-    expect(navLinks(page.html, DESKTOP_NAV, 'ef-nav-link')).toEqual(canonicalDesktop);
+    expect(navLinks(page.html, DESKTOP_NAV, 'ef-nav-link')).toEqual(
+      quotePages.has(page.name) ? quoteDesktop : canonicalDesktop
+    );
   });
 
   test.each(pages.map(page => [page.name, page]))('%s: mobile navigation', (_name, page) => {
-    expect(navLinks(page.html, MOBILE_NAV, 'ef-mobile-link')).toEqual(canonicalMobile);
+    expect(navLinks(page.html, MOBILE_NAV, 'ef-mobile-link')).toEqual(
+      quotePages.has(page.name) ? quoteMobile : canonicalMobile
+    );
   });
 
   test.each(pages.map(page => [page.name, page]))(
