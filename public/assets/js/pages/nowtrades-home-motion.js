@@ -32,7 +32,13 @@
     )
   );
   const mapMargin = Math.round(Math.min(170, Math.max(105, viewportHeight * 0.17)));
-  const journeyMargin = Math.round(Math.min(110, viewportHeight * 0.1));
+  const journeyTopInset = Math.min(70, Math.round(viewportHeight * 0.14));
+  const bottomNavHeight = home.querySelector('.ef-bottom-nav')?.getBoundingClientRect().height || 0;
+  const journeyMargin = Math.min(
+    Math.round(viewportHeight * 0.28),
+    Math.max(78, Math.ceil(bottomNavHeight) + 32)
+  );
+  const journeyAvailableHeight = viewportHeight - journeyMargin - journeyTopInset;
   const journeyDuration = 2800;
   const pending = new Map();
   const replayFrames = new Map();
@@ -175,8 +181,8 @@
   );
   // The demo frame needs room to play inside the viewport, not behind its lower edge.
   const journeyObserver = new IntersectionObserver(onIntersection, {
-    rootMargin: `0px 0px -${journeyMargin}px 0px`,
-    threshold: [0.4, 0.56],
+    rootMargin: `-${journeyTopInset}px 0px -${journeyMargin}px 0px`,
+    threshold: [0.25, 0.4, 0.56, 0.94],
   });
 
   for (const node of home.querySelectorAll(selector)) {
@@ -191,10 +197,21 @@
             ? journeyMargin
             : 0;
     const triggerEdge = viewportHeight - margin;
-    const ratio = kind === 'journey' ? (rect.height > viewportHeight * 0.9 ? 0.4 : 0.56) : 0;
+    const usableRatio = journeyAvailableHeight / Math.max(1, rect.height);
+    const ratio =
+      kind !== 'journey'
+        ? 0
+        : usableRatio >= 0.98
+          ? 0.94
+          : usableRatio >= 0.6
+            ? 0.56
+            : usableRatio >= 0.44
+              ? 0.4
+              : 0.25;
     const initiallyVisible = Math.max(
       0,
-      Math.min(rect.bottom, triggerEdge) - Math.max(0, rect.top)
+      Math.min(rect.bottom, triggerEdge) -
+        Math.max(kind === 'journey' ? journeyTopInset : 0, rect.top)
     );
     if (
       rect.width <= 0 ||

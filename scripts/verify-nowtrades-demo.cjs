@@ -29,7 +29,13 @@ function monitor() {
     const clip = getComputedStyle(el).clipPath;
     const inset = /^inset\(0(?:px|%)\s+([\d.]+)%/.exec(clip);
     if (inset) alpha *= Math.max(0, 1 - Number(inset[1]) / 100);
-    const y = Math.max(0, Math.min(innerHeight, r.bottom) - Math.max(0, r.top));
+    const nav = document.querySelector('.ef-bottom-nav');
+    const navRect = nav?.getBoundingClientRect();
+    const visibleBottom =
+      navRect?.height && getComputedStyle(nav).display !== 'none'
+        ? Math.min(innerHeight, navRect.top)
+        : innerHeight;
+    const y = Math.max(0, Math.min(visibleBottom, r.bottom) - Math.max(65, r.top));
     const x = Math.max(0, Math.min(innerWidth, r.right) - Math.max(0, r.left));
     return { alpha, fraction: r.width && r.height ? (x * y) / (r.width * r.height) : 0 };
   };
@@ -89,7 +95,7 @@ function score(frames, tag) {
   const consumed = playing[0].t;
   assert.ok(playing[0].app.fraction >= 0.42, `${tag}: started mostly off screen`);
   const seen = phases.map(name =>
-    playing.find(s => s.p[name].alpha >= 0.82 && s.p[name].fraction >= 0.45)
+    playing.find(s => s.p[name].alpha >= 0.82 && s.p[name].fraction >= 0.9)
   );
   assert.ok(
     seen.every(Boolean),
@@ -171,7 +177,7 @@ async function normal(browser, width, height, mobile) {
         name => {
           const f = window.ntDemoFrames.at(-1);
           const p = f?.play && f.p[name];
-          return p?.alpha >= 0.82 && p?.fraction >= 0.45;
+          return p?.alpha >= 0.82 && p?.fraction >= 0.9;
         },
         name,
         { timeout: 3500 }
