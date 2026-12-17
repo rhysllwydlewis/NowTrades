@@ -467,7 +467,7 @@
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   }
 
-  function openEntryModal(modal, dateStr, entry = null, opener) {
+  function openEntryModal(modal, dateStr, entry, opener) {
     modal.querySelector('#sup-cal-entry-title').value = entry?.title || '';
     modal.querySelector('#sup-cal-entry-type').value = entry?.type || '';
     modal.dataset.entryId = entry?.id || '';
@@ -1170,6 +1170,7 @@
     }
     return new Promise(resolve => {
       const script = document.createElement('script');
+      let timer = null;
       const finish = loaded => {
         clearTimeout(timer);
         script.onload = null;
@@ -1177,7 +1178,7 @@
         script.remove();
         resolve(loaded && Boolean(window.FullCalendar?.Calendar));
       };
-      const timer = setTimeout(() => finish(false), 5000);
+      timer = setTimeout(() => finish(false), 5000);
       script.async = true;
       script.src = calendarLibraryUrl;
       script.onload = () => finish(true);
@@ -1261,7 +1262,7 @@
     refreshCalendarFallback();
   }
 
-  async function initSupplierCalendar() {
+  function initSupplierCalendar() {
     const container = document.getElementById('supplier-events-calendar');
     if (!container) {
       return;
@@ -1362,7 +1363,7 @@
     activateView();
   }
 
-  let openCalendarOptionsAnchor;
+  let openCalendarOptionsAnchor = null;
   function openCalendarEventOptions(anchor, event) {
     // FullCalendar may also dispatch a click for a keyboard action before our key handler.
     if (openCalendarOptionsAnchor === anchor && document.querySelector('.cal-delete-popover')) {

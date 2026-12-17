@@ -625,6 +625,19 @@
     };
   }
 
+  /** A failed transport provides no authoritative delivery result. */
+  async function postReply(api, id, message, key) {
+    try {
+      return await api.sendJson(
+        `/api/supplier/enquiries/${encodeURIComponent(id)}/reply`,
+        'POST',
+        { message, idempotencyKey: key }
+      );
+    } catch {
+      return { ok: false, status: 0, data: {} };
+    }
+  }
+
   /** Sends the reply once per intent and rechecks the same operation after a connection loss. */
   async function sendReply(form) {
     const api = home();
@@ -656,16 +669,7 @@
     announce(attempt.notice);
     syncReplyForm(form, attempt, view.detail);
 
-    let result;
-    try {
-      result = await api.sendJson(
-        `/api/supplier/enquiries/${encodeURIComponent(id)}/reply`,
-        'POST',
-        { message, idempotencyKey: key }
-      );
-    } catch {
-      result = { ok: false, status: 0, data: {} };
-    }
+    const result = await postReply(api, id, message, key);
     const active = view.selectedId === id;
     if (!result.ok || !result.data?.enquiry) {
       Object.assign(attempt, replyProblem(result, unresolved));

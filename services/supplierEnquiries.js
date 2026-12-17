@@ -829,7 +829,7 @@ function replyEmailOptions({ supplier, owner, enquiry, text }) {
 }
 
 async function checkReservedReplyLimits(row, nowMs) {
-  let outcome;
+  let outcome = null;
   try {
     // Recheck after reserving so requests running in different processes or
     // using a different (or no) key cannot pass an already-started attempt.
@@ -855,7 +855,7 @@ async function checkReservedReplyLimits(row, nowMs) {
 }
 
 async function sendReservedReply(send, email, row) {
-  let delivery;
+  let delivery = null;
   try {
     delivery = await send(email);
   } catch {
