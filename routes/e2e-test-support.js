@@ -62,6 +62,8 @@ async function removeRun(runId) {
     ...['plans', 'quoteRequests', 'customer_calendar_entries', 'notifications'].map(name =>
       dbUnified.deleteMany(name, { userId: { $in: userIds } })
     ),
+    dbUnified.deleteMany('contact_enquiries', { senderEmail: `${prefix}-customer@example.test` }),
+    dbUnified.deleteMany('audit_logs', { adminId: `${prefix}-admin-user`, action: 'CONTACT_ENQUIRY_REPLIED' }),
     dbUnified.deleteMany('messages_v4', { senderId: { $in: userIds } }),
     dbUnified.deleteMany('conversations_v4', { 'participants.userId': { $in: userIds } }),
     dbUnified.deleteMany('audit_logs', { targetId: { $in: fixtureIds } }),

@@ -101,7 +101,7 @@ router.post('/contact', applyWriteLimiter, async (req, res) => {
 
     const savedEnquiry = await dbUnified.insertOne('contact_enquiries', enquiry);
     if (!savedEnquiry) {
-      logger.error('[CONTACT] Failed to save contact enquiry', { email: enquiry.email });
+      logger.error('[CONTACT] Failed to save contact enquiry', { enquiryId: enquiry.id });
       return res.status(500).json({ error: 'Failed to submit enquiry. Please try again.' });
     }
 
@@ -121,7 +121,6 @@ router.post('/contact', applyWriteLimiter, async (req, res) => {
 
     logger.info('Contact form submission saved', {
       id: enquiry.id,
-      senderEmail: enquiry.senderEmail,
     });
 
     return res.json({

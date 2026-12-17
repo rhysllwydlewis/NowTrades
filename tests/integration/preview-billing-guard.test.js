@@ -11,8 +11,9 @@
 const express = require('express');
 const request = require('supertest');
 
+const mockCreateCheckout = jest.fn();
 const mockStripeFactory = jest.fn(() => ({
-  checkout: { sessions: { create: jest.fn() } },
+  checkout: { sessions: { create: mockCreateCheckout } },
   customers: { create: jest.fn(), retrieve: jest.fn() },
 }));
 
@@ -53,6 +54,8 @@ const ENV_KEYS = [
   'STRIPE_SECRET_KEY',
   'STRIPE_PRO_PRICE_ID',
   'STRIPE_PRO_PLUS_PRICE_ID',
+  'STRIPE_SUBSCRIPTION_TRIAL_DAYS',
+  'STRIPE_AUTOMATIC_TAX_ENABLED',
   'RAILWAY_ENVIRONMENT_NAME',
   'RAILWAY_ENVIRONMENT',
 ];
@@ -140,14 +143,43 @@ describe('subscriptions-v2 checkout', () => {
     expect(mockStripeFactory).not.toHaveBeenCalled();
   });
 
-  test('a preview with a test key gets past the billing guard', async () => {
+  test('a test-mode checkout creates the expected session and pending payment', async () => {
     process.env.STRIPE_SECRET_KEY = 'sk_test_abc';
     process.env.RAILWAY_ENVIRONMENT_NAME = 'EventFlow-pr-1839';
+    const session = {
+      id: 'cs_test_fixture',
+      url: 'https://checkout.stripe.com/c/pay/cs_test_fixture',
+    };
+    mockCreateCheckout.mockResolvedValueOnce(session);
     const res = await request(appWithSubscriptions())
       .post('/api/v2/subscriptions/create-checkout-session')
-      .send({ planId: 'pro' });
-    expect(res.status).not.toBe(503);
+      .send({ planId: 'pro', billingInterval: 'month' })
+      .expect(200);
     expect(mockStripeFactory).toHaveBeenCalledWith('sk_test_abc', expect.any(Object));
+    expect(mockCreateCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'subscription',
+        customer: 'cus_1',
+        client_reference_id: 'user_1',
+        line_items: [{ price: 'price_pro_month', quantity: 1 }],
+        metadata: {
+          userId: 'user_1',
+          type: 'subscription',
+          planId: 'pro',
+          billingInterval: 'month',
+        },
+      }),
+      { idempotencyKey: 'checkout:user_1:pro:month' }
+    );
+    expect(require('../../db-unified').insertOne).toHaveBeenCalledWith(
+      'payments',
+      expect.objectContaining({
+        userId: 'user_1',
+        stripePaymentId: session.id,
+        status: 'pending',
+      })
+    );
+    expect(res.body).toEqual({ success: true, url: session.url, sessionId: session.id });
   });
 
   test('production with a live key builds Stripe exactly as before', async () => {

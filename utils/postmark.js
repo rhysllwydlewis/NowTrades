@@ -457,10 +457,11 @@ async function sendMail(options) {
     replyTo,
   } = options;
 
+  const privateContact = template === 'contact-enquiry-reply';
   const logOptions = {
     ...options,
     from,
-    subject: subject || '(from template)',
+    subject: privateContact ? 'NowTrades contact enquiry reply' : subject || '(from template)',
     messageStream: options.messageStream || 'outbound',
   };
   const emailLog = await createEmailAttemptLogSafe(logOptions);
@@ -474,8 +475,10 @@ async function sendMail(options) {
       ? to.join(',')
       : to;
 
-  logger.info(`📧 Attempting to send email to ${singleLine(recipientDisplay)}`);
-  logger.info(`   Subject: ${singleLine(subject) || '(from template)'}`);
+  if (!privateContact) {
+    logger.info(`📧 Attempting to send email to ${singleLine(recipientDisplay)}`);
+    logger.info(`   Subject: ${singleLine(subject) || '(from template)'}`);
+  }
   logger.info(`   Template: ${template || 'none'}`);
   logger.info(`   Message Stream: ${options.messageStream || 'outbound'}`);
 
@@ -526,10 +529,11 @@ async function sendMail(options) {
         { template, messageId: outboxMessageId }
       );
 
-      const sentAt = new Date().toISOString();
+      const sentAt = privateContact ? null : new Date().toISOString();
+      const status = privateContact ? 'suppressed' : 'sent';
       await updateEmailLogSafe(emailLog, {
         provider: 'outbox',
-        status: 'sent',
+        status,
         postmarkMessageId: outboxMessageId,
         sentAt,
       });
@@ -544,7 +548,7 @@ async function sendMail(options) {
         PostmarkMessageID: null,
         emailLogId: logId,
         provider: 'outbox',
-        emailLogStatus: 'sent',
+        emailLogStatus: status,
         sentAt,
       };
     }
@@ -624,8 +628,10 @@ async function sendMail(options) {
         ? await sendEmailWithRetry(emailData)
         : await postmarkClient.sendEmail(emailData);
       logger.info(`✅ Email sent successfully via Postmark`);
-      logger.info(`   To: ${singleLine(emailData.To)}`);
-      logger.info(`   Subject: ${singleLine(emailData.Subject)}`);
+      if (!privateContact) {
+        logger.info(`   To: ${singleLine(emailData.To)}`);
+        logger.info(`   Subject: ${singleLine(emailData.Subject)}`);
+      }
       logger.info(`   MessageID: ${response.MessageID}`);
       logger.info(`   Stream: ${emailData.MessageStream}`);
       const sentAt = new Date().toISOString();
@@ -644,9 +650,12 @@ async function sendMail(options) {
         sentAt,
       };
     } catch (err) {
-      logger.error('❌ Postmark send error:', err.message);
-      logger.error('   To:', singleLine(emailData.To));
-      logger.error('   Subject:', singleLine(emailData.Subject));
+      const errorMessage = privateContact ? 'Contact reply email provider error' : err.message;
+      logger.error('❌ Postmark send error:', errorMessage);
+      if (!privateContact) {
+        logger.error('   To:', singleLine(emailData.To));
+        logger.error('   Subject:', singleLine(emailData.Subject));
+      }
 
       // Save to outbox as fallback for debugging outside production critical auth flows
       if (!(criticalDelivery && process.env.NODE_ENV === 'production')) {
@@ -654,7 +663,7 @@ async function sendMail(options) {
       }
 
       // Re-throw error so calling code can handle it (e.g., rollback)
-      throw new Error(`Failed to send email via Postmark: ${err.message}`);
+      throw new Error(`Failed to send email via Postmark: ${errorMessage}`);
     }
   } catch (error) {
     await updateEmailLogSafe(emailLog, {

@@ -4808,9 +4808,12 @@ router.post(
   csrfProtection,
   async (req, res) => {
     try {
-      const enquiries = await dbUnified.read('contact_enquiries');
-      const index = enquiries.findIndex(e => e.id === req.params.id);
-      if (index < 0) {
+      const enquiry = await dbUnified.findOne(
+        'contact_enquiries',
+        { id: req.params.id },
+        { throwOnError: true }
+      );
+      if (!enquiry) {
         return res.status(404).json({ error: 'Enquiry not found' });
       }
 
@@ -4819,11 +4822,20 @@ router.post(
         return res.status(400).json({ error: 'Message is required' });
       }
 
-      const enquiry = enquiries[index];
-      const now = new Date().toISOString();
+      const requestId = req.body.requestId;
+      if (
+        requestId !== undefined &&
+        (typeof requestId !== 'string' || !validator.isUUID(requestId, 4))
+      ) {
+        return res.status(400).json({ error: 'Invalid reply request ID' });
+      }
 
+      const now = new Date().toISOString();
+      const claimKey = requestId
+        ? crypto.createHash('sha256').update(JSON.stringify([req.user.id, requestId])).digest('hex')
+        : null;
       const reply = {
-        id: uid('reply'),
+        id: claimKey ? `reply-${claimKey}` : uid('reply'),
         userId: req.user.id,
         userName: req.user.name || req.user.email,
         userRole: 'admin',
@@ -4831,30 +4843,57 @@ router.post(
         createdAt: now,
       };
 
-      if (!Array.isArray(enquiry.responses)) {
-        enquiry.responses = [];
+      // Claim a given browser submission in the same atomic update as its reply.
+      // A lost response must not cause a replay to append or send again.
+      const filter = { id: enquiry.id };
+      const changes = { updatedAt: now, lastReplyAt: now };
+      if (claimKey) {
+        const claimPath = `replyRequests.${claimKey}`;
+        filter[claimPath] = { $exists: false };
+        changes[claimPath] = true;
       }
-      enquiry.responses.push(reply);
+
+      const saved = await dbUnified.updateOne('contact_enquiries', filter, {
+        $push: { responses: reply },
+        $set: changes,
+      });
+
+      if (!saved && claimKey) {
+        const latest = await dbUnified.findOne(
+          'contact_enquiries',
+          { id: enquiry.id },
+          { throwOnError: true }
+        );
+        const recorded = latest?.responses?.find(item => item.id === reply.id);
+        if (recorded) {
+          if (recorded.message !== message) {
+            return res.status(409).json({ error: 'Reply request ID was used for a different message.' });
+          }
+          return res.json({ enquiry: latest, reply: recorded, emailStatus: 'already_recorded' });
+        }
+      }
+      if (!saved) {
+        logger.error('[CONTACT] Failed to record reply', { enquiryId: enquiry.id });
+        return res.status(500).json({ error: 'Failed to save reply. No email was sent.' });
+      }
+
+      enquiry.responses = [...(enquiry.responses || []), reply];
       enquiry.updatedAt = now;
       enquiry.lastReplyAt = now;
       if (enquiry.status === 'new') {
-        enquiry.status = 'in_progress';
+        const advanced = await dbUnified.updateOne(
+          'contact_enquiries',
+          { id: enquiry.id, status: 'new' },
+          { $set: { status: 'in_progress' } }
+        );
+        if (advanced) {
+          enquiry.status = 'in_progress';
+        }
       }
 
-      await dbUnified.updateOne(
-        'contact_enquiries',
-        { id: enquiry.id },
-        {
-          $set: {
-            responses: enquiry.responses,
-            updatedAt: enquiry.updatedAt,
-            lastReplyAt: enquiry.lastReplyAt,
-            status: enquiry.status,
-          },
-        }
-      );
-
-      // Email the original sender via Postmark (best-effort, non-blocking)
+      // Saving the reply and provider acceptance are separate. A local outbox or a
+      // disabled preview is not delivery, and a provider error does not undo a saved reply.
+      let emailStatus = 'not_sent';
       if (enquiry.senderEmail) {
         const baseUrl =
           process.env.BASE_URL || process.env.APP_BASE_URL || 'https://nowtrades.com';
@@ -4878,7 +4917,7 @@ router.post(
         try {
           // Uses the branded contact-enquiry-reply template instead of bare
           // inline HTML (see docs/EMAIL_TEMPLATES.md for the template list).
-          await postmark.sendMail({
+          const result = await postmark.sendMail({
             to: enquiry.senderEmail,
             from: POSTMARK_FROM_SUPPORT_ADDR,
             subject: `Re: ${subjectText}`,
@@ -4902,12 +4941,17 @@ router.post(
               '— The NowTrades Team',
             ].join('\n'),
             messageStream: 'outbound',
+            trackOpens: false,
+            trackLinks: 'None',
+            retryOnFailure: false,
           });
-          logger.info(
-            `📧 Contact enquiry reply sent to ${enquiry.senderEmail} for enquiry ${enquiry.id}`
-          );
-        } catch (emailError) {
-          logger.error(`Failed to send contact enquiry reply email for ${enquiry.id}:`, emailError);
+          if (result?.provider === 'postmark' && result.PostmarkMessageID) {
+            emailStatus = 'accepted';
+          }
+          logger.info('[CONTACT] Reply email outcome', { enquiryId: enquiry.id, emailStatus });
+        } catch (_emailError) {
+          emailStatus = 'failed';
+          logger.error('[CONTACT] Reply email provider error', { enquiryId: enquiry.id });
         }
       }
 
@@ -4918,10 +4962,10 @@ router.post(
         action: 'CONTACT_ENQUIRY_REPLIED',
         targetType: 'contact_enquiry',
         targetId: enquiry.id,
-        details: { subject: enquiry.subject, notified: Boolean(enquiry.senderEmail) },
+        details: { notified: emailStatus === 'accepted', emailStatus },
       });
 
-      return res.json({ enquiry, reply });
+      return res.json({ enquiry, reply, emailStatus });
     } catch (error) {
       logger.error('Error replying to contact enquiry:', error);
       return res.status(500).json({ error: 'Failed to reply to contact enquiry' });

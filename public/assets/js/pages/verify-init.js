@@ -362,6 +362,11 @@
       } else {
         // Handle verification success (or already-verified)
         const isAlreadyVerified = data.alreadyVerified === true;
+        // Verifying an address does not create a login session. Only offer a
+        // dashboard if the browser is signed into the account just verified.
+        const currentUser = await getCurrentUser();
+        const user = currentUser?.id && currentUser.id === data.user?.id ? currentUser : null;
+        const nextPage = user ? 'your dashboard' : 'sign-in';
 
         if (headingEl) {
           headingEl.textContent = isAlreadyVerified ? 'Already Verified' : 'Email Verified!';
@@ -374,20 +379,19 @@
         if (statusEl) {
           statusEl.innerHTML = isAlreadyVerified
             ? `
-            <p><strong>Your email is already verified.</strong> You can proceed to your dashboard.</p>
-            <p class="small verify-status__redirect">Redirecting you in a few seconds...</p>
+            <p><strong>Your email is already verified.</strong> You can proceed to ${nextPage}.</p>
+            <p class="small verify-status__redirect">Redirecting you to ${nextPage} in a few seconds...</p>
           `
             : `
             <p><strong>Success!</strong> Your email address has been verified.</p>
             <p class="small verify-status__note">
               ${data.withinGracePeriod ? '⚠️ Note: Your verification link had expired, but we accepted it within the grace period.' : ''}
             </p>
-            <p class="small verify-status__redirect">Redirecting you to your dashboard in a few seconds...</p>
+            <p class="small verify-status__redirect">Redirecting you to ${nextPage} in a few seconds...</p>
           `;
         }
 
-        // Get user to determine redirect destination
-        const user = data.user || (await getCurrentUser());
+        // Route using the authenticated account, not untrusted page parameters.
         let redirectUrl = '/auth'; // Default fallback
 
         if (user) {
@@ -403,7 +407,7 @@
         // Show manual navigation buttons
         if (actionsEl) {
           actionsEl.innerHTML = `
-            <a href="${redirectUrl}" class="cta">Go to Dashboard</a>
+            <a href="${redirectUrl}" class="cta">${user ? 'Go to Dashboard' : 'Go to Sign In'}</a>
             <a href="/" class="cta secondary">Go to Home</a>
           `;
         }

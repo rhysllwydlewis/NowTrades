@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createRunId, E2E_HEADERS } from './helpers/backend-fixtures.js';
 
-test('isolated signup offers resend when the local mailbox captures verification @backend', async ({
+test('a customer can resend verification, verify the address and sign in @backend', async ({
   page,
   request,
   context,
@@ -18,6 +18,7 @@ test('isolated signup offers resend when the local mailbox captures verification
     route => route.abort()
   );
   const email = `${createRunId('signup')}@example.test`;
+  const password = 'FixtureSignup42!safe';
   const mailSince = Date.now() - 100;
   const inbox = async () => {
     const response = await request.get(
@@ -31,7 +32,7 @@ test('isolated signup offers resend when the local mailbox captures verification
   await page.locator('#reg-firstname').fill('Fixture');
   await page.locator('#reg-lastname').fill('Customer');
   await page.locator('#reg-email').fill(email);
-  await page.locator('#reg-password').fill('FixtureSignup42!safe');
+  await page.locator('#reg-password').fill(password);
   await page.locator('#reg-location').selectOption('Greater London');
   await page.locator('#reg-terms').check();
 
@@ -62,5 +63,31 @@ test('isolated signup offers resend when the local mailbox captures verification
   );
   await page.locator('#resend-verify-btn').click();
   expect((await resend).ok()).toBe(true);
-  await expect.poll(async () => (await inbox())?.id).not.toBe(first.id);
+  let verificationPath;
+  await expect
+    .poll(async () => {
+      const mail = await inbox();
+      if (!mail?.id || mail.id === first.id) return false;
+      const match = (mail.html || mail.text || '').match(
+        /https?:\/\/[^\s"'<>]*\/verify\?token=[^\s"'<>]+/i
+      );
+      if (!match) return false;
+      const link = new URL(match[0]);
+      verificationPath = link.pathname + link.search;
+      return true;
+    })
+    .toBe(true);
+
+  await page.goto(verificationPath);
+  await expect(page.locator('#verify-heading')).toHaveText('Email Verified!');
+  const signIn = page.getByRole('link', { name: 'Go to Sign In' });
+  await expect(signIn).toHaveAttribute('href', '/auth');
+  await signIn.click();
+  await expect(page).toHaveURL(/\/auth$/);
+  await page.locator('#login-email').fill(email);
+  await page.locator('#login-password').fill(password);
+  await page.locator('#login-form [type="submit"]').click();
+  await expect(page).toHaveURL(/\/dashboard\/customer/);
+  const me = await (await page.request.get('/api/v1/auth/me')).json();
+  expect(me.user).toMatchObject({ email, role: 'customer', emailVerified: true });
 });
