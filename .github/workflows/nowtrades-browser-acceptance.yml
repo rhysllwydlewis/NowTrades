@@ -1,0 +1,63 @@
+name: NowTrades browser and backend acceptance
+on:
+  push:
+    branches: ['nowtrades/production-artwork-integration']
+  pull_request:
+    branches: ['nowtrades/demo-render']
+permissions:
+  contents: read
+concurrency:
+  group: nowtrades-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  HUSKY: '0'
+  CI: 'true'
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/nowtrades-acceptance.spec.js --project=chromium --grep-invert @backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nowtrades-browser-results
+          path: |
+            test-results/
+            playwright-report/
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      E2E_MODE: full
+      NODE_ENV: test
+      JWT_SECRET: nowtrades-isolated-e2e-secret-not-production
+      MONGODB_URI: mongodb://127.0.0.1:27017/eventflow_e2e?replicaSet=rs0
+      PLAYWRIGHT_VIDEO: 'off'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: npm
+      - uses: supercharge/mongodb-github-action@315db7fe45ac2880b7758f1933e6e5d59afd5e94
+        with:
+          mongodb-version: '7.0'
+          mongodb-replica-set: rs0
+      - run: npm ci --prefer-offline --no-audit
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/nowtrades-acceptance.spec.js --project=chromium --grep @backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nowtrades-backend-results
+          path: |
+            test-results/
+            playwright-report/

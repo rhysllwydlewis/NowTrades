@@ -26,3 +26,10 @@ Commits: cbf5dfbb073d55f942f7274862c13441a73bd3d4 (icons); 6e7b3adad71404b4936f7
 - Public calendar now offers trade event types and preserves legacy event types, with existing publisher approval checks unchanged.
 - Replaced the event wizard at `/start` with a project form backed by the existing authenticated/CSRF-protected plans API. Draft restoration is session-scoped; saving requires explicit user action after sign-in. Removed the wedding card and RSVP call from customer dashboard and changed milestone and budget categories.
 - Shared SEO helper and robots branding updated. Existing legal texts, old direct wedding routes, other legacy template copy, full site asset inventory integration, dynamic content review and browser/CI acceptance are still open. This is not production-ready.
+
+## Whole-site audit follow-up
+- 105 original asset rows: 40 changed, 32 retained, 13 public QA screenshots archived, 20 event-specific compatibility images archived but retained at their old paths for obsolete scripts/legacy data. Their proposed replacement remains outstanding; active marketplace fallback no longer uses those photos.
+- 163 page templates: 96 changed, 67 unchanged (56 articles, 4 information/legal pages, 3 legacy planning pages and 4 other templates). Shared chrome was updated without silently rewriting contractual or editorial content.
+- Native photo import: 12 assets meet proposed dimensions; hero and plumbing retain existing originals below target. Recruitment van already meets target. Existing hero is retained rather than replacing with unrelated stock. No upscaling claimed.
+- Email exports and generated templates updated; production sender/domain/DNS and actual email delivery require separate verification before launch. No live email or production data used.
+- New focused Playwright public-page and isolated MongoDB acceptance workflow added; full legacy CI remains a gate. Keep PR draft pending real results and remaining feature/content review.
