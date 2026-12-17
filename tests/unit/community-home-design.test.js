@@ -11,6 +11,7 @@
 'use strict';
 
 const fs = require('fs');
+const { createHash } = require('node:crypto');
 const path = require('path');
 const vm = require('vm');
 
@@ -221,10 +222,8 @@ describe('the community homepage shell', () => {
     // previously cached community.css leaves the hero unstyled, and against
     // the previously cached home.js the rails and category strip never fill.
     //
-    // The versions are read from the generator's ASSET_VERSIONS map rather than
-    // pinned here. Pinned literals had to be edited on every bump, which made
-    // the test look like an obstacle to routine work instead of a guard; the
-    // real contract is that the shell and the template agree on one version.
+    // Newer assets are pinned to their shipped bytes by the generator. Older
+    // shared styles still use the explicit version configured by the generator.
     const generator = fs.readFileSync(
       path.join(ROOT, 'scripts/generate-community-pages.mjs'),
       'utf8'
@@ -245,14 +244,22 @@ describe('the community homepage shell', () => {
       return match[1];
     }
 
+    const contentVersioned = generator.slice(
+      generator.indexOf('const CONTENT_VERSIONED = new Set(['),
+      generator.indexOf(']);', generator.indexOf('const CONTENT_VERSIONED = new Set(['))
+    );
     for (const asset of [
       '/assets/css/community.css',
-      '/assets/css/mobile-optimizations.css',
       '/assets/js/community/core.js',
       '/assets/js/community/home.js',
     ]) {
-      expect(html).toContain(`${asset}?v=${pinned(asset)}`);
+      expect(contentVersioned).toContain(`'${asset}'`);
+      const bytes = fs.readFileSync(path.join(ROOT, 'public', asset));
+      const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+      expect(html).toContain(`${asset}?v=${hash}`);
     }
+    const mobile = '/assets/css/mobile-optimizations.css';
+    expect(html).toContain(`${mobile}?v=${pinned(mobile)}`);
   });
 
   it('exempts the hero search button from the mobile full-width rule', () => {

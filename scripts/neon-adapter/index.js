@@ -322,6 +322,9 @@ async function sweepExpired() {
     });
   }
 }
+let connected = false;
+let promise;
+let closing;
 let sweepTimer;
 let sweeping;
 function scheduleSweep() {
@@ -820,9 +823,6 @@ const db = {
     },
   },
 };
-let connected = false;
-let promise;
-let closing;
 async function connect() {
   if (closing) {
     await closing;

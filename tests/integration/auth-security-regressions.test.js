@@ -121,7 +121,9 @@ describe('auth.html – security regressions', () => {
       const redirectBranch = appContent.indexOf('if (redirect)', verificationCheck);
 
       expect(verificationCheck).toBeGreaterThan(-1);
-      expect(appContent).toContain('showVerificationPending(email);');
+      expect(appContent.slice(verificationCheck)).toMatch(
+        /^if \(data\.requiresVerification\) \{\s*showVerificationPending\(email, data\.verificationEmailRequested === true\);\s*return;\s*\}/
+      );
       expect(appContent).toContain('Unverified accounts do not receive an auth cookie');
       expect(avatarUpload).toBeGreaterThan(verificationCheck);
       expect(redirectBranch).toBeGreaterThan(verificationCheck);

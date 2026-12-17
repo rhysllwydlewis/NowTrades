@@ -454,7 +454,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (guidesNoJsList) {
         guidesNoJsList.hidden = true;
       }
-    } catch (_) {
+    } catch {
       if (guidesLoading) {
         guidesLoading.style.display = 'none';
       }
@@ -574,7 +574,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (window.AuthStateManager) {
           try {
             await window.AuthStateManager.init();
-          } catch (_) {
+          } catch {
             /* ignore */
           }
           if (window.AuthStateManager.user) {

@@ -24,7 +24,21 @@ describe.each(pages)('%s trade showcase', file => {
     expect(how).toContain('How NowTrades works');
     expect(how).toContain('id="request-quotes"');
     expect(how).toContain('href="/suppliers"');
-    expect(how).toContain('href="/dashboard/customer"');
+    const homeownerPanel = how.match(
+      /<article[^>]*id="request-quotes"[^>]*>([\s\S]*?)<\/article>/
+    )?.[1];
+    expect(homeownerPanel).toBeDefined();
+    expect(
+      [...homeownerPanel.matchAll(/<li><a href="([^"]+)">([^<]+)/g)].map(match => match.slice(1))
+    ).toEqual([
+      ['#nt-search', 'Find the trade you need'],
+      ['/suppliers', 'Request quotes from local trades'],
+      ['/start', 'Plan a project'],
+    ]);
+    expect(homeownerPanel).not.toContain('href="/dashboard/customer"');
+    const start = read('start.html');
+    expect(start).toContain('id="nt-project-form"');
+    expect(start).toContain('name="location"');
     expect(how).toContain('href="/for-suppliers"');
   });
   test('search metadata identifies NowTrades and a real supplier query, not the removed wedding offer', () => {

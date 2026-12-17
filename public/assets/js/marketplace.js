@@ -1282,7 +1282,7 @@
         closeModal(overlay);
         loadListings();
         showToast(lat ? 'Location filter applied' : 'Location updated (no coordinates found)');
-      } catch (_err) {
+      } catch {
         // Network error — save without coordinates so UI still shows location text
         localStorage.setItem('marketplaceLocation', JSON.stringify({ postcode, radius }));
         updateLocationSummary(postcode, radius);

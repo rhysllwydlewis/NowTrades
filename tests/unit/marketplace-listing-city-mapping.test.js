@@ -114,6 +114,29 @@ describe('POST /listings — city mapping on create', () => {
     expect(res.body.listing.citySlugConfidence).toBe('high');
   });
 
+  it('saves a listing and uses its city text when the geocoder rejects', async () => {
+    const app = createTestApp();
+    const { geocodeLocation } = require('../../utils/geocoding');
+    geocodeLocation.mockRejectedValueOnce(new Error('Temporary geocoder outage'));
+
+    const res = await request(app).post('/api/v1/marketplace/listings').send({
+      title: 'Used drill',
+      description: 'Cordless drill for collection',
+      price: 25,
+      category: 'tools',
+      condition: 'good',
+      location: 'Cardiff',
+    });
+
+    expect(res.status).toBe(200);
+    expect(geocodeLocation).toHaveBeenCalledWith('Cardiff');
+    expect(LISTINGS.get(res.body.listing.id)).toMatchObject({
+      location: 'Cardiff',
+      citySlug: 'cardiff',
+    });
+    expect(res.body.listing.locationCoordinates).toBeUndefined();
+  });
+
   it('leaves citySlug unset for a listing with no location', async () => {
     const app = createTestApp();
     const res = await request(app).post('/api/v1/marketplace/listings').send({
@@ -208,6 +231,26 @@ describe('PUT /listings/:id — city mapping stays in step with edits', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.listing.citySlug).toBe('newport');
+  });
+
+  it('keeps the new city text but drops stale coordinates when re-geocoding rejects', async () => {
+    const app = createTestApp();
+    const created = await createListing(app, 'Cardiff');
+    expect(created.locationCoordinates).toBeTruthy();
+    const { geocodeLocation } = require('../../utils/geocoding');
+    geocodeLocation.mockRejectedValueOnce(new Error('Temporary geocoder outage'));
+
+    const res = await request(app)
+      .put(`/api/v1/marketplace/listings/${created.id}`)
+      .send({ location: 'Newport' });
+
+    expect(res.status).toBe(200);
+    expect(geocodeLocation).toHaveBeenLastCalledWith('Newport');
+    expect(LISTINGS.get(created.id)).toMatchObject({
+      location: 'Newport',
+      citySlug: 'newport',
+      locationCoordinates: null,
+    });
   });
 
   it('costs no re-derivation when an edit does not touch the location', async () => {

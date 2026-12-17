@@ -123,8 +123,7 @@ describe('Email Verification Integration Tests', () => {
       expect(mockUsers[0]).toHaveProperty('verificationTokenExpiresAt');
     });
 
-    it('should not create user if email sending fails', async () => {
-      // Mock email sending failure
+    it('keeps an unverified account recoverable when verification delivery fails', async () => {
       postmark.sendVerificationEmail.mockRejectedValueOnce(new Error('Email service unavailable'));
 
       const response = await request(app)
@@ -132,19 +131,28 @@ describe('Email Verification Integration Tests', () => {
         .send({
           firstName: 'Test',
           lastName: 'User',
-          name: 'Test User',
           email: 'fail@example.com',
           password: 'TestPass123',
           role: 'customer',
           location: 'London',
         })
-        .expect(500);
+        .expect(201);
 
-      expect(response.body).toHaveProperty('error');
-      expect(response.body.error).toContain('verification email');
+      expect(response.body).toMatchObject({
+        ok: true,
+        requiresVerification: true,
+        verificationEmailRequested: false,
+      });
+      expect(response.headers['set-cookie']).toBeUndefined();
+      expect(mockUsers).toHaveLength(1);
+      expect(mockUsers[0]).toMatchObject({ email: 'fail@example.com', verified: false });
 
-      // Verify user was NOT created
-      expect(mockUsers.length).toBe(0);
+      await request(app)
+        .post('/api/auth/resend-verification')
+        .send({ email: 'fail@example.com' })
+        .expect(200);
+      expect(postmark.sendVerificationEmail).toHaveBeenCalledTimes(2);
+      expect(mockUsers).toHaveLength(1);
     });
 
     it('should reject registration with existing email', async () => {

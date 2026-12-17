@@ -511,7 +511,7 @@ router.post(
           if (coords) {
             locationCoordinates = { lat: coords.latitude, lng: coords.longitude };
           }
-        } catch (_geocodeErr) {
+        } catch {
           // Geocoding failure is non-fatal; listing is still created without coordinates
         }
       }
@@ -831,7 +831,7 @@ router.put(
             if (coords) {
               listing.locationCoordinates = { lat: coords.latitude, lng: coords.longitude };
             }
-          } catch (_geocodeErr) {
+          } catch {
             // Geocoding failure is non-fatal; the listing keeps its new text
             // without coordinates, exactly like a listing created that way.
           }
