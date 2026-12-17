@@ -192,6 +192,21 @@ test.describe('Admin Dashboard — Export Buttons', () => {
 });
 
 test.describe('Admin Dashboard — Navbar Links', () => {
+  test('uses the same approved NowTrades logo as the public site', async ({ page }) => {
+    await page.goto('/');
+    const publicSrc = await page.locator('img.nt-brand-image').first().getAttribute('src');
+    expect(publicSrc).toMatch(/^\/assets\/nowtrades\/logo\.svg\?v=[a-f0-9]{12}$/);
+
+    await setupAdminMocks(page);
+    await page.goto('/admin.html');
+    const brand = page.getByRole('link', { name: 'NowTrades admin dashboard', exact: true });
+    const logo = brand.getByRole('img', { name: 'NowTrades', exact: true });
+    await expect(brand).toHaveAttribute('href', '/admin');
+    await expect(logo).toHaveAttribute('src', publicSrc);
+    await expect(logo).toBeVisible();
+    await expect.poll(() => logo.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  });
+
   const navLinks = [
     { text: 'Dashboard', href: '/admin' },
     { text: 'Users', href: '/admin-users' },

@@ -17,6 +17,7 @@ const browserTabFiles = new Map([
   ['/favicon.ico', 'ico'],
 ]);
 const navbar = '/assets/js/navbar.js';
+const adminNavbar = '/assets/js/admin-navbar.js';
 const manifest = '/site.webmanifest';
 const markAssets = [
   '/assets/nowtrades/logo.svg',
@@ -101,7 +102,8 @@ for (const asset of [brandCss, manifest]) {
   hashes.set(asset, fingerprint(stamp(`public${asset}`, markAssets)));
 }
 hashes.set(navbar, fingerprint(stamp(`public${navbar}`, [brandCss])));
-const all = [...markAssets, brandCss, manifest, navbar];
+hashes.set(adminNavbar, fingerprint(stamp(`public${adminNavbar}`, markAssets)));
+const all = [...markAssets, brandCss, manifest, navbar, adminNavbar];
 for (const prefix of ['public', 'templates']) {
   for (const page of listHtmlPages(join(root, prefix))) {
     stamp(`${prefix}/${page}`, all);
