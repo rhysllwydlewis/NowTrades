@@ -244,6 +244,13 @@ describe('Stripe Webhook Handler — handleInvoiceUpcoming renewal wording', () 
     await handleInvoiceUpcoming(makeUpcomingInvoice());
 
     expect(postmarkMock.sendMail).toHaveBeenCalledTimes(1);
+    expect(postmarkMock.sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: 'Your NowTrades subscription renews in 5 days',
+        template: 'subscription-renewal-reminder',
+        to: 'supplier@example.com',
+      })
+    );
     const { templateData } = postmarkMock.sendMail.mock.calls[0][0];
     expect(templateData.autoRenew).toBe('Enabled');
     expect(templateData.renewalMessage).not.toMatch(/set to cancel/i);

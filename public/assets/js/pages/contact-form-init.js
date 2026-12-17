@@ -24,69 +24,103 @@ document.addEventListener('DOMContentLoaded', () => {
     // A malformed address leaves the form empty, which is fine.
   }
 
-  // Handle async widget initialisation: show a loading placeholder until the
-  // altcha-widget custom element is defined, then replace it with a live widget.
   const altchaContainer = document.getElementById('contact-altcha-container');
-  let altchaReady = customElements.get('altcha-widget') !== undefined;
-
-  // Payload captured via statechange event — avoids Shadow DOM querySelector issues
+  const altchaWidget = document.getElementById('contact-altcha-widget');
+  const verificationUnavailable =
+    'Verification is unavailable. Your message has not been sent. Try verification again; your details will stay on this page.';
+  let altchaReady = false;
   let captchaPayload = null;
+  let loadTimeout = null;
+  let retried = false;
 
-  function bindAltchaEvents(widget) {
-    if (!widget) {
-      return;
+  function setStatus(message, colour = '') {
+    if (status) {
+      status.textContent = message;
+      status.style.color = colour;
     }
-    widget.addEventListener('statechange', e => {
-      if (e.detail && e.detail.state === 'verified') {
-        captchaPayload = e.detail.payload;
-      } else {
-        captchaPayload = null;
-      }
-    });
   }
 
-  // Bind events on the initial widget if it is already available
-  bindAltchaEvents(document.getElementById('contact-altcha-widget'));
+  if (altchaContainer && altchaWidget) {
+    const notice = document.createElement('p');
+    notice.className = 'small';
+    notice.setAttribute('role', 'status');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'cta secondary';
+    retry.textContent = 'Retry verification';
+    altchaContainer.append(notice, retry);
 
-  if (altchaContainer && !altchaReady) {
-    altchaContainer.innerHTML =
-      '<p class="small" style="color:#666;margin:0;">Loading verification\u2026</p>';
-
-    const onAltchaLoaded = function () {
-      altchaReady = true;
-      altchaContainer.innerHTML = '';
-      const widget = document.createElement('altcha-widget');
-      widget.setAttribute('challengeurl', '/api/v1/altcha/challenge');
-      widget.id = 'contact-altcha-widget';
-      altchaContainer.appendChild(widget);
-      bindAltchaEvents(widget);
-    };
-
-    document.addEventListener('altcha-loaded', onAltchaLoaded, { once: true });
-
-    // Timeout fallback: if the widget never loads, allow submission without CAPTCHA
-    setTimeout(() => {
-      if (!altchaReady) {
-        document.removeEventListener('altcha-loaded', onAltchaLoaded);
-        altchaContainer.innerHTML =
-          '<p class="small" style="color:#b45309;">\u26a0 Verification unavailable. You can still submit the form.</p>';
-        const stuck = document.getElementById('contact-altcha-widget');
-        if (stuck) {
-          stuck.remove();
-        }
+    function showUnavailable() {
+      if (altchaReady) {
+        return;
       }
-    }, 15000);
+      clearTimeout(loadTimeout);
+      notice.textContent = verificationUnavailable;
+      retry.hidden = false;
+    }
+
+    function showLoading() {
+      clearTimeout(loadTimeout);
+      altchaWidget.hidden = true;
+      notice.textContent = 'Loading verification…';
+      retry.hidden = true;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+      }
+      loadTimeout = setTimeout(showUnavailable, 15000);
+    }
+
+    function showWidget() {
+      clearTimeout(loadTimeout);
+      altchaReady = true;
+      altchaWidget.hidden = false;
+      retry.hidden = true;
+      notice.textContent = retried ? 'Verification is ready. Complete it to send your message.' : '';
+      if (submitBtn) {
+        submitBtn.disabled = false;
+      }
+    }
+
+    altchaWidget.addEventListener('statechange', event => {
+      const detail = event.detail;
+      captchaPayload = detail?.state === 'verified' ? detail.payload : null;
+    });
+
+    retry.addEventListener('click', () => {
+      if (customElements.get('altcha-widget')) {
+        showWidget();
+        return;
+      }
+      retried = true;
+      showLoading();
+      // Ask for a fresh copy of the same self-hosted widget after a failed module request.
+      const script = document.createElement('script');
+      script.type = 'module';
+      script.src = `/assets/js/vendor/altcha-widget.js?contact-retry=${Date.now()}`;
+      script.addEventListener('error', () => {
+        script.remove();
+        showUnavailable();
+      }, { once: true });
+      document.head.appendChild(script);
+    });
+
+    if (customElements.get('altcha-widget')) {
+      showWidget();
+    } else {
+      showLoading();
+      customElements.whenDefined('altcha-widget').then(showWidget);
+    }
   }
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    const altchaWidget = document.getElementById('contact-altcha-widget');
-    const captchaToken = captchaPayload || (altchaWidget && altchaWidget.value) || null;
-    if (altchaWidget && !captchaToken) {
-      if (status) {
-        status.textContent = 'Please complete the CAPTCHA verification.';
-        status.style.color = '#dc2626';
-      }
+    if (!altchaReady) {
+      setStatus('Verification must load before you can send your message.', '#b00020');
+      return;
+    }
+    const captchaToken = captchaPayload || altchaWidget.value || null;
+    if (!captchaToken) {
+      setStatus('Please complete the verification before sending your message.', '#b00020');
       return;
     }
     const name = document.getElementById('contact-name').value.trim();
