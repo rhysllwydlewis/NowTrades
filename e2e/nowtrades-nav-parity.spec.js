@@ -7,7 +7,10 @@ const more = [
   '/#request-quotes', '/categories', '/locations', '/faq',
 ];
 const menu = [...primary, ...more];
-const pages = ['/', '/suppliers', '/for-suppliers', '/pricing', '/guides', '/marketplace', '/faq', '/legal', '/auth'];
+const pages = [
+  '/', '/suppliers', '/for-suppliers', '/pricing', '/guides', '/articles/choosing-a-tradesperson',
+  '/marketplace', '/community', '/public-calendar', '/faq', '/legal', '/auth',
+];
 const footerLinks = [
   '/suppliers', '/#request-quotes', '/#launch-section', '/categories', '/locations',
   '/guides', '/marketplace', '/faq', '/community', '/public-calendar', '/for-suppliers',
@@ -41,6 +44,7 @@ async function arrange(page, context, baseURL, width) {
 async function openPage(page, path) {
   const response = await page.goto(path);
   expect(response?.status()).toBe(200);
+  expect(response.headers()['x-nowtrades-fixture-fallback']).toBeUndefined();
   expect(new URL(page.url()).pathname).toBe(path);
 }
 
