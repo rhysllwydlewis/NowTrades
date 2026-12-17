@@ -80,11 +80,20 @@ async function initializeDatabase() {
 // Must be comfortably below Jest's testTimeout (10 s) so that beforeAll/afterAll
 // hooks can fall back to local storage without hitting the hook deadline.
 
+function requiresDatabase() {
+  return (
+    Boolean(process.env.DATABASE_URL) ||
+    process.env.NODE_ENV === 'production' ||
+    process.env.NOWTRADES_PRIVATE_DEMO === 'true' ||
+    process.env.NOWTRADES_LOCAL_ACCEPTANCE === 'true'
+  );
+}
+
 async function _doInitialize() {
   initializationState = 'in_progress';
 
   try {
-    if (db.isMongoAvailable()) {
+    if (db.isMongoAvailable() || requiresDatabase()) {
       mongodb = await withTimeout(db.connect(), MONGO_CONNECT_TIMEOUT_MS, 'MongoDB connection');
       dbType = 'mongodb';
       initializationState = 'completed';
@@ -94,7 +103,11 @@ async function _doInitialize() {
       return dbType;
     }
   } catch (error) {
-    if (process.env.NOWTRADES_PRIVATE_DEMO === 'true') { initializationState = 'failed'; initializationError = error.message; throw error; }
+    if (requiresDatabase()) {
+      initializationState = 'failed';
+      initializationError = error.message;
+      throw error;
+    }
     logger.info('Database not available:', error.message);
     initializationError = error.message;
   }
@@ -103,7 +116,7 @@ async function _doInitialize() {
   initializationState = 'completed';
   initializationError = null;
   logger.info('⚠️  Using local file storage (not suitable for production)');
-  logger.info('   Set MONGODB_URI for cloud database storage');
+  logger.info('   Set DATABASE_URL for PostgreSQL storage');
   return dbType;
 }
 
@@ -533,7 +546,9 @@ async function read(collectionName, options = {}) {
     if (options.throwOnError) {
       throw error;
     }
-    if (process.env.NOWTRADES_PRIVATE_DEMO === 'true') throw error;
+    if (requiresDatabase()) {
+      throw error;
+    }
     if (dbType !== 'local') {
       logger.info(`Falling back to local storage for ${collectionName}`);
       readFallbackCount++;
@@ -548,12 +563,16 @@ async function write(collectionName, data) {
   try {
     if (dbType === 'mongodb') {
       const collection = mongodb.collection(collectionName);
-      if (process.env.NOWTRADES_PRIVATE_DEMO === 'true' && typeof collection.replaceAll === 'function') {
+      if (typeof collection.replaceAll === 'function') {
         if (SINGLETON_COLLECTIONS.has(collectionName)) {
-          if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid singleton');
-          return collection.replaceAll([{id:'system', ...data}]);
+          if (!data || typeof data !== 'object' || Array.isArray(data)) {
+            throw new Error('Invalid singleton');
+          }
+          return collection.replaceAll([{ id: 'system', ...data }]);
         }
-        if (!Array.isArray(data)) throw new Error('Invalid collection replacement');
+        if (!Array.isArray(data)) {
+          throw new Error('Invalid collection replacement');
+        }
         return collection.replaceAll(data);
       }
       if (SINGLETON_COLLECTIONS.has(collectionName)) {
@@ -575,7 +594,9 @@ async function write(collectionName, data) {
     }
   } catch (error) {
     logger.error(`Error writing to ${collectionName}:`, error.message);
-    if (process.env.NOWTRADES_PRIVATE_DEMO === 'true') throw error;
+    if (requiresDatabase()) {
+      throw error;
+    }
     if (dbType !== 'local') {
       logger.warn(
         `⚠️  MongoDB write failed for ${collectionName}, falling back to local storage. ` +
