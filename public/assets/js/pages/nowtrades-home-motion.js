@@ -31,59 +31,235 @@
       )
     )
   );
-  const journeyMargin = Math.round(Math.min(210, viewportHeight * 0.24));
+  const mapMargin = Math.round(Math.min(170, Math.max(105, viewportHeight * 0.17)));
+  const journeyTopInset = Math.min(70, Math.round(viewportHeight * 0.14));
+  const bottomNavHeight = home.querySelector('.ef-bottom-nav')?.getBoundingClientRect().height || 0;
+  const journeyMargin = Math.min(
+    Math.round(viewportHeight * 0.28),
+    Math.max(78, Math.ceil(bottomNavHeight) + 32)
+  );
+  const journeyAvailableHeight = viewportHeight - journeyMargin - journeyTopInset;
+  const journeyDuration = 2800;
   const pending = new Map();
+  const replayFrames = new Map();
+  const cleanupTimers = new Map();
+  const replayButtons = home.querySelectorAll('[data-nt-journey-replay]');
+  let lastServicesStart = -Infinity;
+  const deferredDemos = new Set();
+  let consentWatcher;
+  let consentTimer;
+
+  const cookieLayerOpen = () =>
+    home.classList.contains('ef-cookie-banner-open') ||
+    home.classList.contains('cookie-prefs-open');
+
+  function deferBehindConsent(target) {
+    deferredDemos.add(target);
+    if (consentWatcher || typeof window.MutationObserver !== 'function') {
+      return;
+    }
+
+    consentWatcher = new window.MutationObserver(() => {
+      window.clearTimeout(consentTimer);
+      if (cookieLayerOpen()) {
+        return;
+      }
+
+      // Let the existing consent dialog finish its close transition first.
+      consentTimer = window.setTimeout(() => {
+        if (cookieLayerOpen() || reducedMotion.matches) {
+          return;
+        }
+        for (const demo of deferredDemos) {
+          const state = pending.get(demo);
+          if (state) {
+            state.watcher.unobserve(demo);
+            state.watcher.observe(demo);
+          }
+        }
+        deferredDemos.clear();
+        consentWatcher.disconnect();
+        consentWatcher = undefined;
+      }, 330);
+    });
+    consentWatcher.observe(home, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  function clearMotion(target) {
+    window.cancelAnimationFrame(replayFrames.get(target));
+    window.clearTimeout(cleanupTimers.get(target));
+    replayFrames.delete(target);
+    cleanupTimers.delete(target);
+    if (target.classList.contains(activeClass)) {
+      target.classList.remove(activeClass);
+    }
+  }
+
+  function playMotion(target) {
+    if (reducedMotion.matches || target.contains(document.activeElement)) {
+      return;
+    }
+
+    clearMotion(target);
+    const kind = target.getAttribute('data-nt-reveal');
+    if (kind === 'services') {
+      lastServicesStart = window.performance.now();
+    }
+    target.classList.add(activeClass);
+    const duration = target.hasAttribute('data-nt-journey-demo')
+      ? journeyDuration
+      : kind === 'journey'
+        ? 1150
+        : 850;
+    cleanupTimers.set(
+      target,
+      window.setTimeout(() => clearMotion(target), duration)
+    );
+  }
+
+  function unwatch(target) {
+    const state = pending.get(target);
+    if (state) {
+      window.clearTimeout(state.wait);
+      state.watcher.unobserve(target);
+      pending.delete(target);
+    }
+  }
 
   const onIntersection = entries => {
-    for (const { target, isIntersecting } of entries) {
-      const watcher = pending.get(target);
-      if (!isIntersecting || !watcher) {
+    for (const { target, isIntersecting, intersectionRatio } of entries) {
+      const state = pending.get(target);
+      if (!isIntersecting || !state || intersectionRatio < state.ratio) {
         continue;
       }
 
-      pending.delete(target);
-      watcher.unobserve(target);
-      if (!reducedMotion.matches && !target.contains(document.activeElement)) {
-        target.classList.add(activeClass);
-        // Clear the marker after the longest descendant sequence, even if CSS is interrupted.
-        window.setTimeout(
-          () => target.classList.remove(activeClass),
-          target.dataset.ntReveal === 'journey' ? 1150 : 850
-        );
+      if (target.hasAttribute('data-nt-journey-demo') && cookieLayerOpen()) {
+        deferBehindConsent(target);
+        continue;
       }
+
+      unwatch(target);
+      playMotion(target);
     }
   };
 
   const observer = new IntersectionObserver(onIntersection);
-  // Give the mostly offscreen services grid some breathing room before it reveals.
-  // The shorter observer viewport does not change the page or how links receive focus.
   const servicesObserver = new IntersectionObserver(onIntersection, {
     rootMargin: `0px 0px -${servicesMargin}px 0px`,
   });
+  // Wait until the map is properly on screen rather than starting at its first edge.
+  const mapObserver = new IntersectionObserver(
+    entries => {
+      for (const { target, isIntersecting } of entries) {
+        const state = pending.get(target);
+        if (!isIntersecting || !state || state.wait) {
+          continue;
+        }
 
-  // Start the walkthrough when its cards, not just its heading, are on screen.
+        const wait = Math.max(0, 220 - (window.performance.now() - lastServicesStart));
+        if (!wait) {
+          unwatch(target);
+          playMotion(target);
+          continue;
+        }
+
+        state.wait = window.setTimeout(() => {
+          state.wait = 0;
+          if (pending.get(target) !== state) {
+            return;
+          }
+
+          const rect = target.getBoundingClientRect();
+          if (rect.bottom > 0 && rect.top < viewportHeight - mapMargin) {
+            unwatch(target);
+            playMotion(target);
+          }
+        }, wait);
+      }
+    },
+    { rootMargin: `0px 0px -${mapMargin}px 0px` }
+  );
+  // The demo frame needs room to play inside the viewport, not behind its lower edge.
   const journeyObserver = new IntersectionObserver(onIntersection, {
-    rootMargin: `0px 0px -${journeyMargin}px 0px`,
+    rootMargin: `-${journeyTopInset}px 0px -${journeyMargin}px 0px`,
+    threshold: [0.25, 0.4, 0.56, 0.94],
   });
 
   for (const node of home.querySelectorAll(selector)) {
     const rect = node.getBoundingClientRect();
-    const isServices = node.getAttribute('data-nt-reveal') === 'services';
-    const isJourney = node.getAttribute('data-nt-reveal') === 'journey';
-    const triggerEdge =
-      viewportHeight - (isServices ? servicesMargin : isJourney ? journeyMargin : 0);
+    const kind = node.getAttribute('data-nt-reveal');
+    const margin =
+      kind === 'services'
+        ? servicesMargin
+        : kind === 'postcode'
+          ? mapMargin
+          : kind === 'journey'
+            ? journeyMargin
+            : 0;
+    const triggerEdge = viewportHeight - margin;
+    const usableRatio = journeyAvailableHeight / Math.max(1, rect.height);
+    const ratio =
+      kind !== 'journey'
+        ? 0
+        : usableRatio >= 0.98
+          ? 0.94
+          : usableRatio >= 0.6
+            ? 0.56
+            : usableRatio >= 0.44
+              ? 0.4
+              : 0.25;
+    const initiallyVisible = Math.max(
+      0,
+      Math.min(rect.bottom, triggerEdge) -
+        Math.max(kind === 'journey' ? journeyTopInset : 0, rect.top)
+    );
     if (
-      rect.top <= triggerEdge ||
       rect.width <= 0 ||
       rect.height <= 0 ||
+      rect.bottom <= 0 ||
+      (ratio ? initiallyVisible / rect.height >= ratio : rect.top <= triggerEdge) ||
       node.contains(document.activeElement)
     ) {
       continue;
     }
 
-    const watcher = isServices ? servicesObserver : isJourney ? journeyObserver : observer;
-    pending.set(node, watcher);
+    const watcher =
+      kind === 'services'
+        ? servicesObserver
+        : kind === 'postcode'
+          ? mapObserver
+          : kind === 'journey'
+            ? journeyObserver
+            : observer;
+    pending.set(node, { watcher, ratio });
     watcher.observe(node);
+  }
+
+  for (const button of replayButtons) {
+    const demo = button.closest('.nt-journey')?.querySelector('[data-nt-journey-demo]');
+    if (!demo || demo.contains(button)) {
+      continue;
+    }
+
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      if (reducedMotion.matches) {
+        return;
+      }
+
+      unwatch(demo);
+      clearMotion(demo);
+      // Let the browser paint the class removal so the CSS sequence can start again.
+      replayFrames.set(
+        demo,
+        window.requestAnimationFrame(() => {
+          replayFrames.set(
+            demo,
+            window.requestAnimationFrame(() => playMotion(demo))
+          );
+        })
+      );
+    });
   }
 
   // The grid is populated asynchronously: loading, empty and retry content
@@ -108,7 +284,7 @@
         continue;
       }
       card.dataset.ntReveal = 'featured';
-      pending.set(card, observer);
+      pending.set(card, { watcher: observer, ratio: 0 });
       observer.observe(card);
     }
     return true;
@@ -123,16 +299,15 @@
   home.addEventListener('focusin', event => {
     let target = event.target.closest(selector);
     while (target && home.contains(target)) {
-      pending.get(target)?.unobserve(target);
-      pending.delete(target);
-      target.classList.remove(activeClass);
+      unwatch(target);
+      clearMotion(target);
       target = target.parentElement?.closest(selector);
     }
   });
 
   home.addEventListener('animationend', event => {
     if (event.animationName === 'nt-reveal-enter') {
-      event.target.classList.remove(activeClass);
+      clearMotion(event.target);
     }
   });
 
@@ -142,12 +317,25 @@
     }
 
     featuredMountObserver?.disconnect();
+    consentWatcher?.disconnect();
+    window.clearTimeout(consentTimer);
+    deferredDemos.clear();
     observer.disconnect();
     servicesObserver.disconnect();
+    mapObserver.disconnect();
     journeyObserver.disconnect();
+    for (const state of pending.values()) {
+      window.clearTimeout(state.wait);
+    }
     pending.clear();
+    for (const target of replayFrames.keys()) {
+      clearMotion(target);
+    }
+    for (const button of replayButtons) {
+      button.hidden = true;
+    }
     for (const element of home.querySelectorAll(`${selector}.${activeClass}`)) {
-      element.classList.remove(activeClass);
+      clearMotion(element);
     }
   };
 

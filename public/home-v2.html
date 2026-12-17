@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/assets/css/mobile-optimizations.css">
 <link rel="stylesheet" href="/assets/css/p3-features.css">
 <link rel="stylesheet" href="/assets/css/nowtrades-home.css?v=bbe66ec1d448">
-<link rel="stylesheet" href="/assets/css/nowtrades-home-motion.css?v=e6b8f09b813e">
+<link rel="stylesheet" href="/assets/css/nowtrades-home-motion.css?v=bc990a3c8eba">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://nowtrades.com/#organization","name":"NowTrades","url":"https://nowtrades.com/","logo":"https://nowtrades.com/assets/images/nowtrades-icon.svg?v=9acd1b59e0b0","description":"NowTrades helps UK customers find approved trade business listings and request quotes for home and property projects."},{"@type":"WebSite","@id":"https://nowtrades.com/#website","name":"NowTrades","url":"https://nowtrades.com/","publisher":{"@id":"https://nowtrades.com/#organization"},"potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://nowtrades.com/suppliers?q={search_term_string}"},"query-input":"required name=search_term_string"}}]}</script>
 <link rel="stylesheet" href="/assets/css/signup-popup.css">
   <link rel="stylesheet" href="/assets/css/nowtrades-footer.css?v=5514c3b323b3">
@@ -186,15 +186,34 @@
     <g transform="translate(198 133)"><g class="nt-location-pin nt-location-pin--third"><use href="#nt-location-pin" fill="#142c3d"/><circle cy="-4" r="2.5" fill="#fff"/></g></g>
   </svg>
 </section>
-<section class="nt-how" id="launch-section"><div class="nt-shell nt-how-grid"><div><p class="nt-eyebrow">Simple and straightforward</p><h2>How NowTrades works</h2><p>Find local tradespeople or grow your trade business.</p></div><article class="nt-panel nt-how-photo nt-homeowner" id="request-quotes"><h3>For homeowners</h3><ol><li><a href="#nt-search">Find the trade you need</a><small>Search by trade and location.</small></li><li><a href="/suppliers">Request quotes from local trades</a><small>Choose a business and send your requirements.</small></li><li><a href="/start">Plan a project</a><small>Set a budget and keep track of the work.</small></li></ol><a class="nt-button" href="/suppliers">Find trades and request quotes</a></article><article class="nt-panel nt-how-photo nt-tradeperson"><h3>For tradespeople</h3><ol><li><a href="/auth?tab=create&amp;role=supplier">Create a trade profile</a><small>Showcase your services and work.</small></li><li><a href="/dashboard/supplier">Manage job enquiries</a><small>Respond to prospective customers.</small></li><li><a href="/pricing">Grow your business</a><small>Explore available plans.</small></li></ol><a class="nt-button nt-outline" href="/for-suppliers">How trade listings work</a></article>
+<section class="nt-how" id="launch-section"><div class="nt-shell nt-how-grid"><div><p class="nt-eyebrow">Simple and straightforward</p><h2>How NowTrades works</h2><p>Find local tradespeople or grow your trade business.</p></div>
 <figure class="nt-journey">
-  <figcaption class="nt-journey__heading"><span>Example search</span><strong>From a postcode to a trade profile</strong></figcaption>
-  <ol class="nt-journey__steps" role="list" data-nt-reveal="journey">
-    <li class="nt-journey__card"><span class="nt-journey__number" aria-hidden="true">01</span><div><small>Choose a trade</small><strong>Plumbing</strong></div></li>
-    <li class="nt-journey__card"><span class="nt-journey__number" aria-hidden="true">02</span><div><small>Enter a postcode</small><strong>CF10 1EP</strong></div></li>
-    <li class="nt-journey__card nt-journey__card--profile"><span class="nt-journey__number" aria-hidden="true">03</span><div><small>Open a local profile</small><strong>Example plumbing profile</strong><span class="nt-journey__detail">Services and contact details</span></div></li>
-  </ol>
+  <figcaption class="nt-journey__heading">
+    <span>Example search</span><strong>Find a plumber, step by step</strong>
+  </figcaption>
+  <button class="nt-journey__replay" type="button" data-nt-journey-replay hidden><span aria-hidden="true">↻</span> Replay example</button>
+  <div class="nt-journey__app" data-nt-journey-demo data-nt-reveal="journey">
+    <div class="nt-journey__bar"><span>Now<span class="nt-journey__mark">Trades</span></span><span class="nt-journey__bar-note">Illustrative preview</span></div>
+    <ol class="nt-journey__flow" role="list">
+          <li data-nt-journey-phase="trade">
+            <span class="nt-journey__label"><span aria-hidden="true">01</span> Choose a trade</span>
+            <div class="nt-journey__field"><span class="nt-journey__hint" aria-hidden="true">Select a trade</span><strong class="nt-journey__value">Plumbing</strong><span class="nt-journey__glyph" aria-hidden="true">⌄</span></div>
+          </li>
+          <li data-nt-journey-phase="postcode">
+            <span class="nt-journey__label"><span aria-hidden="true">02</span> Enter a postcode</span>
+            <div class="nt-journey__field"><span class="nt-journey__hint" aria-hidden="true">Town or postcode</span><strong class="nt-journey__value">CF10 1EP</strong><span class="nt-journey__glyph" aria-hidden="true">⌖</span></div>
+          </li>
+      <li class="nt-journey__result" data-nt-journey-phase="profile">
+        <span class="nt-journey__label"><span aria-hidden="true">03</span> Open a local profile</span>
+        <div class="nt-journey__profile-shell">
+          <div class="nt-journey__waiting" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="nt-journey__profile"><img src="/assets/nowtrades/icon-plumbing.svg" alt="" width="26" height="26"><div><strong>Example plumbing profile</strong><span>See services and contact details</span></div></div>
+        </div>
+      </li>
+    </ol>
+  </div>
 </figure>
+<article class="nt-panel nt-how-photo nt-homeowner" id="request-quotes"><h3>For homeowners</h3><ol><li><a href="#nt-search">Find the trade you need</a><small>Search by trade and location.</small></li><li><a href="/suppliers">Request quotes from local trades</a><small>Choose a business and send your requirements.</small></li><li><a href="/start">Plan a project</a><small>Set a budget and keep track of the work.</small></li></ol><a class="nt-button" href="/suppliers">Find trades and request quotes</a></article><article class="nt-panel nt-how-photo nt-tradeperson"><h3>For tradespeople</h3><ol><li><a href="/auth?tab=create&amp;role=supplier">Create a trade profile</a><small>Showcase your services and work.</small></li><li><a href="/dashboard/supplier">Manage job enquiries</a><small>Respond to prospective customers.</small></li><li><a href="/pricing">Grow your business</a><small>Explore available plans.</small></li></ol><a class="nt-button nt-outline" href="/for-suppliers">How trade listings work</a></article>
 </div></section>
 <section class="nt-section nt-shell" id="featured-trades"><div class="nt-section-head"><div data-nt-reveal><p class="nt-eyebrow">Discover local businesses</p><h2>Explore trade businesses</h2></div><a class="nt-text-link" href="/suppliers">View more tradespeople →</a></div><div id="nt-featured" class="nt-featured" aria-live="polite"><div class="nt-loading" role="status"><span aria-hidden="true" class="nt-loading-icon"></span><span>Loading tradespeople…</span></div></div><noscript><style>#nt-featured{display:none}</style><p><a href="/suppliers">Browse the directory</a> to view businesses.</p></noscript></section>
 <section class="nt-shell nt-join-wrap"><div class="nt-join"><p class="nt-eyebrow" data-nt-reveal="trade-cta">Grow your trade business</p><h2>Put your trade business in front of customers.</h2><p>Create a professional profile, showcase your services and connect with customers.</p><div class="nt-join-actions"><a class="nt-button" href="/auth?tab=create&amp;role=supplier">Join as a Trade →</a><a href="/for-suppliers">✓ Receive enquiries</a><a href="/for-suppliers">✓ Build your reputation</a><a href="/pricing">✓ Explore membership</a></div></div></section>
@@ -280,6 +299,6 @@
 <script src="/assets/js/utils/category-link.js" defer></script>
 <script src="/assets/js/cookie-consent.js?v=1fafd9359f49" defer></script>
 <script src="/assets/js/pages/nowtrades-home.js?v=e5e73d8fc6e5" defer></script>
-<script src="/assets/js/pages/nowtrades-home-motion.js?v=4c4c126f63dd" defer></script>
+<script src="/assets/js/pages/nowtrades-home-motion.js?v=584509118d7a" defer></script>
 <script src="/assets/js/components/quote-request-modal.js?v=1294e768f737" type="module"></script><script src="/assets/js/pwa-install.js?v=454b85bbf4af" defer></script>
 </body></html>
