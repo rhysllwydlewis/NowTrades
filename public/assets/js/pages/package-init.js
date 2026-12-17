@@ -458,7 +458,7 @@ function wirePackageActions(pkg, supplier, currentUser) {
     if (pkg.id) {
       query.set('packageId', pkg.id);
     }
-    if (supplier && supplier.id) {
+    if (supplier?.id) {
       query.set('supplierId', supplier.id);
     }
     window.location.href = `/start?${query.toString()}`;

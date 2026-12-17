@@ -26,108 +26,99 @@ const {
 
 const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
 
-function buildSupplierThemeMutation(body = {}, existing = {}) {
-  const set = {};
-  const unset = {};
-  const requestedMode = hasOwn(body, 'themeMode') ? normaliseThemeMode(body.themeMode) : null;
+const invalidMutation = error => ({ error, set: {}, unset: {} });
+const automaticMutation = () => ({
+  set: { themeMode: 'automatic' },
+  unset: { themeColor: 1, heroPreset: 1 },
+});
+const presetMutation = heroPreset => ({
+  set: { themeMode: 'preset', heroPreset },
+  unset: { themeColor: 1 },
+});
+const customMutation = themeColor => ({
+  set: { themeMode: 'custom', themeColor },
+  unset: { heroPreset: 1 },
+});
 
-  if (hasOwn(body, 'themeMode') && !requestedMode) {
-    return { error: 'Invalid theme mode', set, unset };
+function explicitMutation(mode, preset, color) {
+  switch (mode) {
+    case 'automatic':
+      return automaticMutation();
+    case 'preset':
+      return preset
+        ? presetMutation(preset)
+        : invalidMutation('A valid hero preset is required for preset theme mode');
+    case 'custom':
+      return color
+        ? customMutation(color)
+        : invalidMutation('A valid six-digit hex colour is required for custom theme mode');
+    default:
+      return invalidMutation('Invalid theme mode');
   }
+}
 
-  const requestedPreset = hasOwn(body, 'heroPreset') ? normaliseHeroPreset(body.heroPreset) : null;
-  const requestedColor = hasOwn(body, 'themeColor') ? normaliseThemeColor(body.themeColor) : null;
+const isCleared = value => value === null || String(value).trim() === '';
 
-  if (requestedMode === 'automatic') {
-    set.themeMode = 'automatic';
-    unset.themeColor = 1;
-    unset.heroPreset = 1;
-    return { set, unset };
+function inferPresetMutation(body, existing, preset) {
+  if (!hasOwn(body, 'heroPreset')) {
+    return null;
   }
-
-  if (requestedMode === 'preset') {
-    if (!requestedPreset) {
-      return { error: 'A valid hero preset is required for preset theme mode', set, unset };
-    }
-    set.themeMode = 'preset';
-    set.heroPreset = requestedPreset;
-    unset.themeColor = 1;
-    return { set, unset };
+  if (!isCleared(body.heroPreset)) {
+    return preset ? presetMutation(preset) : invalidMutation('Invalid hero preset');
   }
-
-  if (requestedMode === 'custom') {
-    if (!requestedColor) {
-      return {
-        error: 'A valid six-digit hex colour is required for custom theme mode',
-        set,
-        unset,
-      };
-    }
-    set.themeMode = 'custom';
-    set.themeColor = requestedColor;
-    unset.heroPreset = 1;
-    return { set, unset };
-  }
-
-  // Backwards-compatible inference for existing clients that do not send themeMode.
-  if (hasOwn(body, 'heroPreset')) {
-    const presetWasCleared = body.heroPreset === null || String(body.heroPreset).trim() === '';
-    if (!presetWasCleared) {
-      if (!requestedPreset) {
-        return { error: 'Invalid hero preset', set, unset };
-      }
-      set.themeMode = 'preset';
-      set.heroPreset = requestedPreset;
-      unset.themeColor = 1;
-      return { set, unset };
-    }
-
-    // The inline owner editor sends heroPreset: '' together with themeColor when
-    // a custom colour or banner is selected. Let the colour branch below decide
-    // the effective mode instead of discarding the newly selected colour.
-    if (!hasOwn(body, 'themeColor')) {
-      unset.heroPreset = 1;
-      set.themeMode = normaliseThemeColor(existing.themeColor) ? 'custom' : 'automatic';
-      return { set, unset };
-    }
-  }
-
+  // The inline editor clears the old preset alongside a new custom colour.
+  // In that case the colour determines the mode.
   if (hasOwn(body, 'themeColor')) {
-    if (body.themeColor === null || String(body.themeColor).trim() === '') {
-      unset.themeColor = 1;
-      set.themeMode = normaliseHeroPreset(existing.heroPreset) ? 'preset' : 'automatic';
-      return { set, unset };
-    }
-    if (!requestedColor) {
-      return { error: 'Invalid theme colour', set, unset };
-    }
+    return null;
+  }
+  return {
+    set: { themeMode: normaliseThemeColor(existing.themeColor) ? 'custom' : 'automatic' },
+    unset: { heroPreset: 1 },
+  };
+}
 
-    // The legacy customisation page always submits EF teal, even when the supplier
-    // did not edit their theme. Preserve an existing preset, or category-driven
-    // automatic mode, instead of silently turning an unrelated save into custom teal.
-    const existingMode = normaliseThemeMode(existing.themeMode);
-    const existingPreset = normaliseHeroPreset(existing.heroPreset);
-    const isLegacyImplicitDefault =
-      (requestedColor === DEFAULT_THEME_COLOR || requestedColor === '#0B8073') &&
-      !normaliseThemeColor(existing.themeColor) &&
-      existingMode !== 'custom';
-    if (isLegacyImplicitDefault) {
-      if (existingPreset) {
-        set.themeMode = 'preset';
-      } else {
-        set.themeMode = 'automatic';
-        unset.heroPreset = 1;
-      }
-      unset.themeColor = 1;
-      return { set, unset };
-    }
-
-    set.themeMode = 'custom';
-    set.themeColor = requestedColor;
-    unset.heroPreset = 1;
+function inferColorMutation(body, existing, color) {
+  if (!hasOwn(body, 'themeColor')) {
+    return { set: {}, unset: {} };
+  }
+  const existingPreset = normaliseHeroPreset(existing.heroPreset);
+  if (isCleared(body.themeColor)) {
+    return {
+      set: { themeMode: existingPreset ? 'preset' : 'automatic' },
+      unset: { themeColor: 1 },
+    };
+  }
+  if (!color) {
+    return invalidMutation('Invalid theme colour');
   }
 
-  return { set, unset };
+  // Old and new colour pickers can send their default during an unrelated save.
+  // Keep existing automatic/preset behaviour unless a custom colour was saved
+  // already or the current request explicitly selected custom mode.
+  const implicitDefault =
+    (color === DEFAULT_THEME_COLOR || color === '#0B8073') &&
+    !normaliseThemeColor(existing.themeColor) &&
+    normaliseThemeMode(existing.themeMode) !== 'custom';
+  if (!implicitDefault) {
+    return customMutation(color);
+  }
+  return existingPreset
+    ? { set: { themeMode: 'preset' }, unset: { themeColor: 1 } }
+    : { set: { themeMode: 'automatic' }, unset: { heroPreset: 1, themeColor: 1 } };
+}
+
+function buildSupplierThemeMutation(body = {}, existing = {}) {
+  const mode = hasOwn(body, 'themeMode') ? normaliseThemeMode(body.themeMode) : null;
+  if (hasOwn(body, 'themeMode') && !mode) {
+    return invalidMutation('Invalid theme mode');
+  }
+
+  const preset = hasOwn(body, 'heroPreset') ? normaliseHeroPreset(body.heroPreset) : null;
+  const color = hasOwn(body, 'themeColor') ? normaliseThemeColor(body.themeColor) : null;
+
+  return mode
+    ? explicitMutation(mode, preset, color)
+    : inferPresetMutation(body, existing, preset) || inferColorMutation(body, existing, color);
 }
 
 module.exports = {
