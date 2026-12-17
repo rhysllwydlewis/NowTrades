@@ -46,6 +46,10 @@ jobs:
             tests/unit/test-audit-script.test.js \
             tests/unit/nowtrades-go-live-audit.test.js \
             tests/unit/nowtrades-preview-marketplace.test.js \
+            tests/unit/check-nowtrades-preview.test.js \
+            tests/unit/nowtrades-preview-response.test.js \
+            tests/unit/nowtrades-staging-isolation.test.js \
+            tests/unit/nowtrades-preview-readiness.test.js \
             tests/integration/nowtrades-openapi.test.js \
             tests/unit/faq-page-regressions.test.js \
             tests/unit/dashboard-keyboard-a11y.test.js \

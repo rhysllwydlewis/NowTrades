@@ -170,6 +170,10 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
       await reader.goto(url);
       await expect(reader.getByText('Measure kitchen units', { exact: true })).toBeVisible();
       await expect(reader.locator('#project-notes')).toHaveValue('Confirm meter clearance with the joiner.');
+      await test.info().attach('persisted-project', {
+        body: await reader.screenshot(),
+        contentType: 'image/png',
+      });
       const plans = await reader.request.get('/api/v1/me/plans');
       expect(plans.ok()).toBeTruthy();
       const items = (await plans.json()).plans;
@@ -272,7 +276,7 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
       await cleanupBackendFixtures(page.request, profileRun);
     }
   });
-  test('trade private calendar entry is saved from the mobile dashboard', async ({ page, context, baseURL }) => {
+  test('trade private calendar entry is saved from the mobile dashboard', async ({ page, context, browser, baseURL }) => {
     await consent(context, baseURL);
     await page.setViewportSize({ width: 375, height: 720 });
     await loginAs(page, fixtures.users.supplier);
@@ -291,21 +295,42 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
     const response = await saved;
     expect(response.ok(), await response.text()).toBeTruthy();
     const { entry } = await response.json();
+    const fresh = await browser.newContext({
+      baseURL, extraHTTPHeaders: E2E_HEADERS, viewport: { width: 375, height: 720 },
+    });
+    const customer = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
     try {
       await expect(page.locator('#sup-cal-entry-form')).toBeHidden();
-      await page.reload();
-      await page.locator('#availability-calendar summary').click();
-      const entries = page.getByRole('list', { name: 'Private calendar entries' });
+      await consent(fresh, baseURL);
+      const reader = await fresh.newPage();
+      await loginAs(reader, fixtures.users.supplier);
+      await reader.route('https://cdn.jsdelivr.net/npm/fullcalendar@*/index.global.min.js', route => route.abort());
+      await reader.goto('/dashboard/supplier');
+      await reader.locator('#availability-calendar summary').click();
+      const entries = reader.getByRole('list', { name: 'Private calendar entries' });
       await expect(entries.getByText('Measure cabinet openings', { exact: true })).toBeVisible();
-      const read = await page.request.get('/api/v1/me/calendar-entries');
+      await entries.scrollIntoViewIfNeeded();
+      await test.info().attach('persisted-private-calendar', {
+        body: await reader.screenshot(),
+        contentType: 'image/png',
+      });
+      const read = await reader.request.get('/api/v1/me/calendar-entries');
       expect(read.ok()).toBeTruthy();
       expect((await read.json()).entries).toContainEqual(expect.objectContaining({
         id: entry.id, title: 'Measure cabinet openings', description: 'Remember the sample doors',
       }));
+      const customerPage = await customer.newPage();
+      await loginAs(customerPage, fixtures.users.customer);
+      const customerCalendar = await customerPage.request.get('/api/v1/me/calendar-entries');
+      expect(customerCalendar.ok()).toBeTruthy();
+      expect((await customerCalendar.json()).entries).not.toContainEqual(
+        expect.objectContaining({ id: entry.id })
+      );
       await entries.getByRole('button', { name: 'Delete entry: Measure cabinet openings' }).click();
-      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await reader.getByRole('button', { name: 'Delete', exact: true }).click();
       await expect(entries.getByText('Measure cabinet openings', { exact: true })).toHaveCount(0);
     } finally {
+      await Promise.all([fresh.close(), customer.close()]);
       const removed = await page.request.delete('/api/v1/me/calendar-entries/' + entry.id);
       expect([200, 404]).toContain(removed.status());
     }

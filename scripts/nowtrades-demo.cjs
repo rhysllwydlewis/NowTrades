@@ -11,6 +11,7 @@ const {
   runPreviewChecks,
 } = require('./nowtrades-preview-readiness.cjs');
 const { checkMarketplaceListing } = require('./nowtrades-preview-marketplace.cjs');
+const { enforcePreviewResponse } = require('./nowtrades-preview-response.cjs');
 if (!process.env.DATABASE_URL) throw Error('DATABASE_URL is required');
 if (process.env.MONGODB_URI || process.env.MONGODB_LOCAL_URI)
   throw new Error('Database connection is forbidden in this preview');
@@ -46,9 +47,7 @@ const testPasswords = Object.fromEntries(
 let app = null;
 let ready = false;
 const gateway = http.createServer((req, res) => {
-  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
-  res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  enforcePreviewResponse(res);
   if (req.url === '/api/ready') {
     res.writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(previewReadiness(ready, process.env.RENDER_GIT_COMMIT)));
@@ -84,7 +83,6 @@ const gateway = http.createServer((req, res) => {
       const secure = cookie => (/;\s*secure(?:;|$)/i.test(cookie) ? cookie : `${cookie}; Secure`);
       value = Array.isArray(value) ? value.map(secure) : secure(String(value));
     }
-    if (name.toLowerCase() === 'x-robots-tag') value = 'noindex, nofollow, noarchive';
     return originalSetHeader(name, value);
   };
   app(req, res);
