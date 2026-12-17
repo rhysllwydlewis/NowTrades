@@ -67,7 +67,7 @@ describe('homepage V2 hero design layer', () => {
   test('the hero is actionable and uses trade copy across the variants', () => {
     for (const html of variants) {
       const hero = extractHero(html);
-      expect(hero).toContain('Find local tradespeople');
+      expect(hero).toContain('<h1>Find Local Trades, <em>Now.</em></h1>');
       expect(hero).toContain('placeholder="Enter town or postcode"');
       expect(hero).toContain('action="/suppliers" method="get"');
       expect(hero).not.toMatch(/venues|weddings|catering|event planning/i);
