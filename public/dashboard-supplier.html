@@ -195,7 +195,7 @@
           <div class="sdh-hero__copy">
             <h1 id="welcome-heading" class="sdh-hero__title">Welcome back</h1>
             <p id="sdh-lede" class="sdh-hero__lede" aria-live="polite">
-              Your trade profile, packages and incoming enquiries in one place.
+              Your trade profile, services and incoming enquiries in one place.
             </p>
             <p class="sdh-hero__guide"><button type="button" id="sdh-guide-open" class="sdh-link" hidden>Setup guide</button></p>
           </div>
@@ -270,7 +270,7 @@
             <section id="packages-section" class="sdh-card sdh-card--packages" aria-labelledby="packages-heading" data-needs-profile>
               <div class="sdh-card__head">
                 <div class="sdh-card__titles">
-                  <h2 id="packages-heading" class="sdh-card__title">Your packages</h2>
+                  <h2 id="packages-heading" class="sdh-card__title">Your services</h2>
                   <p id="pkg-limit-note" class="sdh-card__sub">What you offer, and what it costs.</p>
                 </div>
                 <div class="sdh-card__actions">
@@ -281,7 +281,7 @@
                     data-test="toggle-package-form"
                     aria-haspopup="dialog"
                   >
-                    <span class="label">Create package</span>
+                    <span class="label">Add service</span>
                   </button>
                 </div>
               </div>
@@ -702,8 +702,8 @@
       <dialog id="sdh-package-dialog" class="sdh-dialog sdh-dialog--editor" aria-labelledby="sdh-package-title" data-overlay="package">
         <div id="package-form-section" class="sdh-editor" data-test="package-form-section">
           <div class="sdh-dialog__head">
-            <h2 id="sdh-package-title" class="supplier-section-header sdh-dialog__title">Create a package</h2>
-            <button type="button" class="sdh-dialog__close" data-overlay-close aria-label="Close package editor">&times;</button>
+            <h2 id="sdh-package-title" class="supplier-section-header sdh-dialog__title">Add a service</h2>
+            <button type="button" class="sdh-dialog__close" data-overlay-close aria-label="Close service editor">&times;</button>
           </div>
           <form id="package-form" class="sdh-form sdh-editor__form" action="#" novalidate>
             <div class="sdh-dialog__body">
@@ -753,7 +753,7 @@
                   <label class="sdh-check"><input type="checkbox" id="pkg-event-inspection" name="eventTypes" value="inspection" /><span>Inspections</span></label>
                   <label class="sdh-check"><input type="checkbox" id="pkg-event-other" name="eventTypes" value="other" /><span>Other</span></label>
                 </div>
-                <p class="sdh-help">Select the types of work this package covers.</p>
+                <p class="sdh-help">Select the types of work this service covers.</p>
               </fieldset>
 
               <div class="sdh-field">
@@ -777,9 +777,9 @@
                 </div>
                 <div id="pkg-reuse-photo-panel" class="photo-preview-grid" hidden></div>
                 <p class="sdh-help">
-                  Packages without a photo show a plain placeholder to customers browsing search results.
+                  Services without a photo show a plain placeholder to customers browsing search results.
                 </p>
-                <a href="#" target="_blank" rel="noopener" id="pkg-manage-gallery-link" class="sdh-link" hidden>Manage all photos for this package</a>
+                <a href="#" target="_blank" rel="noopener" id="pkg-manage-gallery-link" class="sdh-link" hidden>Manage all photos for this service</a>
               </div>
 
               <div class="sdh-field" id="pkg-gallery-row" hidden>
@@ -798,7 +798,7 @@
             </div>
             <div class="sdh-dialog__foot">
               <span class="sdh-form__status" id="pkg-status" role="status" aria-live="polite"></span>
-              <button class="sdh-btn sdh-btn--primary" type="submit">Save package</button>
+              <button class="sdh-btn sdh-btn--primary" type="submit">Save service</button>
               <button type="button" class="sdh-btn sdh-btn--quiet" id="cancel-package-form">Cancel</button>
             </div>
           </form>
@@ -1001,13 +1001,13 @@
     <script src="/assets/js/config/page-init.js?v=048fff0fc7d3" defer></script>
     <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
     <script src="/assets/js/utils/checkout-url.js?v=1.0.0" defer></script>
-    <script src="/assets/js/pages/supplier-dashboard-home.js?v=1.1.6" defer></script>
+    <script src="/assets/js/pages/supplier-dashboard-home.js?v=nt-services-1" defer></script>
     <script src="/assets/js/pages/supplier-dashboard-overlays.js?v=1.0.0" defer></script>
     <script src="/assets/js/pages/supplier-dashboard-banner.js?v=1.0.0" defer></script>
     <script src="/assets/js/pages/supplier-dashboard-onboarding.js?v=7b72f4218f64" defer></script>
     <script src="/assets/js/pages/supplier-dashboard-enquiries.js?v=19698dbeca89" defer></script>
     <script src="/assets/js/pages/supplier-dashboard-fold.js?v=1.0.1" defer></script>
-    <script src="/assets/js/app.js?v=30d336b58cbc" defer></script>
+    <script src="/assets/js/app.js?v=nt-services-1" defer></script>
     <script src="/assets/js/unread-badge-manager.js?v=693393286d9c" defer></script>
     <script src="/assets/js/pages/dashboard-supplier-category.js?v=1.0.0" defer></script>
     <script src="/assets/js/pages/dashboard-supplier-coverage.js?v=1.0.0" defer></script>

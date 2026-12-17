@@ -1546,7 +1546,7 @@ function efConfirm(options) {
 
 /** Message shown in #pkg-status when the free-tier active package limit is reached. */
 const PKG_LIMIT_MESSAGE =
-  'You have reached the active package limit on the Starter plan. Upgrade to Pro to add more.';
+  'You have reached the active service limit on the Starter plan. Upgrade to Pro to add more.';
 
 async function initDashSupplier() {
   // Fetch CSRF token if not already available
@@ -2354,16 +2354,16 @@ async function initDashSupplier() {
    * @returns {string} The sentence.
    */
   function packageNoteText(activeCount, allowance) {
-    const noun = count => `${count} active package${count === 1 ? '' : 's'}`;
+    const noun = count => `${count} active service${count === 1 ? '' : 's'}`;
     if (allowance.limit !== null) {
       if (activeCount > allowance.limit) {
         const surplus = activeCount - allowance.limit;
         return `You have ${noun(activeCount)} but your plan allows ${allowance.limit}. Pause or delete ${surplus} to stay within your limit, or upgrade.`;
       }
-      return `${activeCount} of ${allowance.limit} active packages on your plan.`;
+      return `${activeCount} of ${allowance.limit} active services on your plan.`;
     }
     if (allowance.known) {
-      return activeCount ? `${noun(activeCount)}.` : 'Add a package to show what you offer.';
+      return activeCount ? `${noun(activeCount)}.` : 'Add a service to show what you offer.';
     }
     return 'What you offer, and what it costs.';
   }
@@ -2378,7 +2378,7 @@ async function initDashSupplier() {
   function packageCardHtml(p, readOnly) {
     const packageId = escapeAttr(String(p.id || ''));
     const image = escapeAttr(String(p.image || '/assets/images/package-placeholder.svg'));
-    const rawTitle = String(p.title || 'Untitled package');
+    const rawTitle = String(p.title || 'Untitled service');
     const title = escapeHtml(rawTitle);
     const titleAttr = escapeAttr(rawTitle);
     // One price, read the way the whole site reads it: `price_display` first, then `price`.
@@ -2400,8 +2400,8 @@ async function initDashSupplier() {
         : '',
     ].join('');
     const viewUnavailableReason = !approved
-      ? 'This package has no public page yet: it is awaiting approval'
-      : 'This package has no public page yet';
+      ? 'This service has no public page yet: it is awaiting approval'
+      : 'This service has no public page yet';
     const viewControl =
       approved && slug
         ? `<a href="/package?slug=${slug}" target="_blank" rel="noopener" class="sdh-link">View</a>`
@@ -2471,14 +2471,14 @@ async function initDashSupplier() {
     if (code === 'SUPPLIER_PROFILE_MISSING') {
       return packageMessageHtml(
         'Create your profile first',
-        'Packages belong to your profile. Create it, and you can add packages straight after.',
+        'Services belong to your profile. Create it, and you can add services straight after.',
         '<button type="button" class="sdh-btn sdh-btn--primary" data-sdh-action="edit-profile" data-sdh-focus="sup-name">Create profile</button>'
       );
     }
     if (code === 'SUPPLIER_NOT_APPROVED') {
       return packageMessageHtml(
-        'Packages unlock after approval',
-        'Your profile is waiting to be approved. You can add and manage packages as soon as it is.'
+        'Services unlock after approval',
+        'Your profile is waiting to be approved. You can add and manage services as soon as it is.'
       );
     }
     return '';
@@ -2497,14 +2497,14 @@ async function initDashSupplier() {
     if (window._supplierProfileMissing) {
       return {
         code: 'SUPPLIER_PROFILE_MISSING',
-        message: 'Create your profile before adding packages.',
+        message: 'Create your profile before adding services.',
         label: 'Profile setup needed',
       };
     }
     if (window._supplierApprovalBlocked) {
       return {
         code: 'SUPPLIER_NOT_APPROVED',
-        message: 'Package creation unlocks once your profile is approved.',
+        message: 'Adding services unlocks once your profile is approved.',
         label: 'Profile pending approval',
       };
     }
@@ -2564,10 +2564,10 @@ async function initDashSupplier() {
     const labelEl = toggleBtn.querySelector('.label');
     toggleBtn.disabled = atLimit;
     toggleBtn.title = atLimit
-      ? `You have reached your plan's ${limit}-package limit. Pause or delete a package, or upgrade your plan.`
+      ? `You have reached your plan's limit of ${limit} services. Pause or delete a service, or upgrade your plan.`
       : '';
     if (labelEl) {
-      labelEl.textContent = atLimit ? window._pkgLimitLabel : 'Create package';
+      labelEl.textContent = atLimit ? window._pkgLimitLabel : 'Add service';
     }
   }
 
@@ -2592,7 +2592,7 @@ async function initDashSupplier() {
     pkgsWrap.innerHTML =
       packageBlockedHtml(err.code) ||
       packageMessageHtml(
-        'Could not load your packages',
+        'Could not load your services',
         'Check your connection and try again.',
         '<button type="button" class="sdh-btn sdh-btn--secondary sdh-btn--sm" data-sdh-action="reload-packages">Try again</button>'
       );
@@ -2610,7 +2610,7 @@ async function initDashSupplier() {
     const note = document.getElementById('pkg-limit-note');
     if (note) {
       note.textContent = own.length
-        ? 'Your profile is not approved at the moment, so your packages can be seen here but not changed.'
+        ? 'Your profile is not approved at the moment, so your services can be seen here but not changed.'
         : 'What you offer, and what it costs.';
     }
     pkgsWrap.innerHTML = own.length
@@ -2653,7 +2653,7 @@ async function initDashSupplier() {
       // Store limit label text so togglePackageForm() can restore it after edit mode.
       window._pkgLimitLabel = atLimit
         ? `${activeCount}/${allowance.limit} active: limit reached`
-        : 'Create package';
+        : 'Add service';
 
       const toggleBtn = document.getElementById('toggle-package-form');
       if (toggleBtn) {
@@ -2667,8 +2667,8 @@ async function initDashSupplier() {
 
       if (items.length === 0) {
         pkgsWrap.innerHTML = packageMessageHtml(
-          'No packages yet',
-          'Create your first package to show what you offer and what it costs.'
+          'No services yet',
+          'Add your first service to show what you offer and what it costs.'
         );
         return;
       }
@@ -3641,8 +3641,12 @@ async function initDashSupplier() {
         const supplier = (window._efCachedSuppliers || []).find(
           item => String(item.id) === String(supplierIdInput.value)
         );
-        if (supplier?.publicProfilePath) {
-          window.open(`${supplier.publicProfilePath}?preview=true`, '_blank');
+        if (supplier?.id) {
+          window.open(
+            `/supplier?id=${encodeURIComponent(supplier.id)}&preview=true`,
+            '_blank',
+            'noopener'
+          );
           return;
         }
         if (statusEl) {
@@ -3701,11 +3705,11 @@ async function initDashSupplier() {
       // toast would sit behind it) and the first field to fix gets focus.
       clearPackageErrors();
       if (!payload.title || !String(payload.title).trim()) {
-        showPackageError('pkg-title', 'Please give the package a title.');
+        showPackageError('pkg-title', 'Please give the service a title.');
         return;
       }
       if (!payload.price || !String(payload.price).trim()) {
-        showPackageError('pkg-price', 'Please enter a price for this package.');
+        showPackageError('pkg-price', 'Please enter a price for this service.');
         return;
       }
       if (!payload.primaryCategoryKey) {
@@ -3749,7 +3753,7 @@ async function initDashSupplier() {
           body: JSON.stringify(payload),
         });
         await loadPackages();
-        efSay(saveResult?.imageProcessingError || 'Package saved.', 'success');
+        efSay(saveResult?.imageProcessingError || 'Service saved.', 'success');
         notifyDashboardChanged();
         pkgForm.reset();
 
@@ -3787,13 +3791,13 @@ async function initDashSupplier() {
         window.SupplierDashboardOverlays?.close('package');
       } catch (err) {
         if (err.code === 'SUPPLIER_PROFILE_MISSING') {
-          showPackageError('pkg-title', 'Create your profile before adding packages.');
+          showPackageError('pkg-title', 'Create your profile before adding services.');
         } else if (err.code === 'SUPPLIER_NOT_APPROVED') {
-          showPackageError('pkg-title', 'Package creation unlocks once your profile is approved.');
+          showPackageError('pkg-title', 'Adding services unlocks once your profile is approved.');
         } else {
           showPackageError(
             'pkg-title',
-            `Could not save the package: ${err.message || 'please try again'}`
+            `Could not save the service: ${err.message || 'please try again'}`
           );
         }
       } finally {
@@ -3903,7 +3907,7 @@ async function initDashSupplier() {
           const option = document.createElement('button');
           option.type = 'button';
           option.className = 'photo-preview-item pkg-reuse-photo-option';
-          option.setAttribute('aria-label', 'Use this photo for the package');
+          option.setAttribute('aria-label', 'Use this photo for the service');
           const img = document.createElement('img');
           img.src = url;
           img.alt = '';
@@ -3947,7 +3951,7 @@ async function initDashSupplier() {
         <p class="small">Upgrade to a paid plan to unlock extra visibility and insights.</p>
         <ul class="small" style="margin-bottom:8px">
           <li>Boosted placement in search results</li>
-          <li>Unlimited packages</li>
+          <li>Unlimited services</li>
           <li>Priority support</li>
         </ul>
         <div class="form-actions">
@@ -4082,7 +4086,7 @@ function resetPackageForm() {
   }
   const heading = document.querySelector('#package-form-section .supplier-section-header');
   if (heading) {
-    heading.textContent = 'Create a package';
+    heading.textContent = 'Add a service';
   }
 
   // Clear photo preview and hidden image input so old images don't bleed into new packages
@@ -4116,9 +4120,9 @@ function resetPackageForm() {
     if (toggleBtn) {
       toggleBtn.disabled = true;
       toggleBtn.classList.add('form-toggle-btn--at-limit');
-      toggleBtn.setAttribute('aria-label', 'Package limit reached: upgrade to create more');
+      toggleBtn.setAttribute('aria-label', 'Service limit reached: upgrade to create more');
       toggleBtn.title =
-        "You've reached your package limit. Pause or delete a package, or upgrade your plan.";
+        "You've reached your service limit. Pause or delete a service, or upgrade your plan.";
       const labelElRestore = toggleBtn.querySelector('.label');
       if (labelElRestore) {
         labelElRestore.textContent = window._pkgLimitLabel || 'Limit reached';
@@ -4241,14 +4245,14 @@ function editPackage(packageId) {
       // Update form heading
       const heading = formSection.querySelector('.supplier-section-header');
       if (heading) {
-        heading.textContent = 'Edit package';
+        heading.textContent = 'Edit service';
       }
 
       window.SupplierDashboardOverlays?.open('package', { focusId: 'pkg-title' });
     })
     .catch(e => {
       console.error('Error loading package for edit:', e);
-      efSay('Could not load the package. Please try again.', 'error');
+      efSay('Could not load the service. Please try again.', 'error');
     });
 }
 
@@ -4284,9 +4288,9 @@ function focusPackagesHeading() {
 
 async function deletePackage(packageId) {
   const confirmed = await efConfirm({
-    title: 'Delete this package?',
+    title: 'Delete this service?',
     message: 'This cannot be undone. Customers will no longer see it.',
-    confirmLabel: 'Delete package',
+    confirmLabel: 'Delete service',
   });
   if (!confirmed) {
     return;
@@ -4298,7 +4302,7 @@ async function deletePackage(packageId) {
       'DELETE'
     );
     if (!result.ok) {
-      efSay(`Could not delete the package: ${result.data.error || 'unknown error'}`, 'error');
+      efSay(`Could not delete the service: ${result.data.error || 'unknown error'}`, 'error');
       return;
     }
 
@@ -4306,11 +4310,11 @@ async function deletePackage(packageId) {
       await window._efLoadPackages();
     }
     notifyDashboardChanged();
-    efSay('Package deleted.', 'success');
+    efSay('Service deleted.', 'success');
     focusPackagesHeading();
   } catch (e) {
     console.error('Error deleting package:', e);
-    efSay('Could not delete the package. Please try again.', 'error');
+    efSay('Could not delete the service. Please try again.', 'error');
   }
 }
 
@@ -4322,7 +4326,7 @@ async function togglePackagePause(packageId, pause) {
       'PUT'
     );
     if (!result.ok) {
-      efSay(`Could not ${action} the package: ${result.data.error || 'unknown error'}`, 'error');
+      efSay(`Could not ${action} the service: ${result.data.error || 'unknown error'}`, 'error');
       return;
     }
 
@@ -4333,11 +4337,11 @@ async function togglePackagePause(packageId, pause) {
     }
     // The summary row counts active packages: ask for fresh numbers.
     notifyDashboardChanged();
-    efSay(pause ? 'Package paused.' : 'Package resumed.', 'success');
+    efSay(pause ? 'Service paused.' : 'Service resumed.', 'success');
     focusPackagesHeading();
   } catch (e) {
     console.error(`Error ${action}ing package:`, e);
-    efSay(`Could not ${action} the package. Please try again.`, 'error');
+    efSay(`Could not ${action} the service. Please try again.`, 'error');
   }
 }
 

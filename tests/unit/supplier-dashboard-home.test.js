@@ -787,7 +787,7 @@ describe('supplier dashboard home: pure logic', () => {
           },
           {
             id: 'first-package',
-            label: 'Create your first package',
+            label: 'Add your first service',
             done: false,
             locked: true,
             lockedReason: 'Your profile must be approved first',
@@ -1030,20 +1030,30 @@ describe('supplier dashboard home: pure logic', () => {
       expect(home.formatRating(null)).toBe('');
     });
 
+    test('keeps a local demo profile preview and rejects an external one', () => {
+      const profile = { topProfileId: 'demo-trade', publicProfilePath: '/supplier/example--0123456789abcdef' };
+      const previewProfilePath = '/supplier?id=demo-trade&preview=true';
+      expect(home.normaliseSummary({ profile: { ...profile, previewProfilePath } }).profile)
+        .toMatchObject({ publicProfilePath: profile.publicProfilePath, previewProfilePath });
+      expect(home.normaliseSummary({
+        profile: { ...profile, previewProfilePath: '//example.invalid/supplier?id=demo-trade' },
+      }).profile.previewProfilePath).toBe('');
+    });
+
     test('plan usage counts what the server counts, and says "no limit" honestly', () => {
-      expect(home.packageUsage(home.normaliseSummary(example))).toBe('2 of 50 active packages');
+      expect(home.packageUsage(home.normaliseSummary(example))).toBe('2 of 50 active services');
       expect(
         home.packageUsage(home.normaliseSummary({ packages: { total: 2, active: 2, limit: -1 } }))
-      ).toBe('2 active packages');
+      ).toBe('2 active services');
       expect(
         home.packageUsage(home.normaliseSummary({ packages: { total: 0, active: 0, limit: -1 } }))
-      ).toBe('No active packages yet');
+      ).toBe('No active services yet');
       expect(home.packageUsage(home.normaliseSummary({}))).toBe('');
       const free = home.normaliseSummary({
         packages: { active: 1 },
         subscription: { plan: 'free', limits: { maxPackages: 3 } },
       });
-      expect(home.packageUsage(free)).toBe('1 of 3 active packages');
+      expect(home.packageUsage(free)).toBe('1 of 3 active services');
     });
 
     test('plan names are the ones on the pricing page', () => {
@@ -1207,7 +1217,7 @@ describe('supplier dashboard home: rendered page', () => {
     expect(page.tiles[0].value).toBe('4');
     expect(page.tiles[1].value).toBe('85%');
     expect(page.tiles[2].value).toBe('4.5 out of 5');
-    expect(page.tiles[3].body).toContain('2 of 50 active packages');
+    expect(page.tiles[3].body).toContain('2 of 50 active services');
     // The headline action is the first setup step; the banner (an Edit profile field) is listed
     // as "Add banner" but never headlines the page.
     expect(page.primary).toMatchObject({ hidden: false, label: 'Add a photo to every package' });
@@ -1453,7 +1463,7 @@ describe('supplier dashboard home: rendered page', () => {
     const page = run({ summary: populated, suppliers: [{ id: 's1' }] });
     expect(page.plan).toContain('Pro');
     expect(page.plan).toContain('Renews on 10 August 2027');
-    expect(page.plan).toContain('Up to 50 active packages');
+    expect(page.plan).toContain('Up to 50 active services');
     expect(page.plan).toContain('90 days of visit history');
     expect(page.plan).not.toMatch(/more enquiries|3x/i);
   });
@@ -1489,7 +1499,7 @@ describe('supplier dashboard home: rendered page', () => {
     expect(tile.value).toBe('Pro');
     expect(tile.body).toContain('Payment failed');
     expect(tile.body).not.toContain('Starter');
-    expect(tile.body).not.toContain('active packages');
+    expect(tile.body).not.toContain('active services');
   });
 
   test('billing facts come from the subscription record: interval, start, next payment, card, discount, renewal', () => {

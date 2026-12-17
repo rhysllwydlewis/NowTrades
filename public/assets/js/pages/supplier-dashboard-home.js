@@ -262,10 +262,12 @@
     }
     const completeness = objectOrNull(profile.completeness);
     const publicPath = localHref(profile.publicProfilePath);
+    const previewPath = localHref(profile.previewProfilePath);
     return {
       name: typeof profile.name === 'string' ? profile.name : '',
       id: profile.topProfileId ? String(profile.topProfileId) : '',
       publicProfilePath: publicPath.startsWith('/') ? publicPath : '',
+      previewProfilePath: previewPath.startsWith('/supplier?') ? previewPath : '',
       score: percentOrNull(completeness?.score),
       checks: Array.isArray(completeness?.checks) ? completeness.checks : [],
     };
@@ -506,7 +508,7 @@
     if (packages && packages.total === 0) {
       steps.push({
         key: 'first-package',
-        label: 'Create your first package',
+        label: 'Add your first service',
         done: false,
         locked: verification?.approved === false,
         waiting: false,
@@ -668,7 +670,7 @@
     return model?.packages?.limit ?? limitOf(model?.subscription?.limits?.maxPackages);
   }
 
-  /** "2 of 3 active packages", "2 active packages" (no limit) or "No active packages", from the counts. */
+  /** "2 of 3 active services", "2 active services" (no limit) or "No active services", from the counts. */
   function packageUsage(model) {
     // The server counts every package that is not paused against the limit, awaiting approval included.
     const active = model?.packages?.counted ?? model?.packages?.active;
@@ -677,9 +679,9 @@
     }
     const limit = packageLimit(model);
     if (limit) {
-      return `${active.toLocaleString('en-GB')} of ${limit.toLocaleString('en-GB')} active packages`;
+      return `${active.toLocaleString('en-GB')} of ${limit.toLocaleString('en-GB')} active services`;
     }
-    return active === 0 ? 'No active packages yet' : plural(active, 'active package');
+    return active === 0 ? 'No active services yet' : plural(active, 'active service');
   }
 
   /** Reply figures are shown only with enough conversations behind them and a real value; otherwise null. */
@@ -742,7 +744,7 @@
     return {
       tone: 'warn',
       title: 'Get verified to go live',
-      text: 'Until we approve your profile, customers cannot find it, and you cannot create packages, send messages or publish calendar events.',
+      text: 'Until we approve your profile, customers cannot find it, and you cannot add services, send messages or publish calendar events.',
       action: 'verify',
     };
   }
@@ -770,7 +772,7 @@
     if (next) {
       return `Next: ${next.label.charAt(0).toLowerCase()}${next.label.slice(1)}.`;
     }
-    return 'Your profile, packages and messages in one place.';
+    return 'Your profile, services and messages in one place.';
   }
 
   /** True or false when the account says whether the email is verified; null when it does not say. */
@@ -1125,7 +1127,7 @@
       return { key: 'inbox', label: 'Open your inbox', href: '/messenger/' };
     }
     if (model?.packages?.total === 0 && model?.verification?.approved !== false) {
-      return { key: 'first-package', label: 'Create a package', href: '' };
+      return { key: 'first-package', label: 'Add a service', href: '' };
     }
     return null;
   }
@@ -1180,10 +1182,14 @@
     if (primary) {
       renderPrimaryButton(primary, model, noProfile);
     }
+    const previewPath = model?.profile?.previewProfilePath || '';
     const publicPath = model?.profile?.publicProfilePath || '';
-    const showPublic = Boolean(publicPath) && model?.verification?.approved !== false && !noProfile;
-    setPublicLink(byId(ids.secondary), showPublic, publicPath);
-    setPublicLink(byId(ids.viewPublic), showPublic, publicPath);
+    const showPublic = Boolean(previewPath || publicPath) && model?.verification?.approved !== false && !noProfile;
+    for (const id of [ids.secondary, ids.viewPublic]) {
+      const link = byId(id);
+      if (link) link.textContent = previewPath ? 'Preview public page' : 'View public page';
+      setPublicLink(link, showPublic, previewPath || publicPath);
+    }
   }
 
   /** The href for a step link: its own page, or the card its action works in. */
@@ -1732,7 +1738,7 @@
    * Plan
    * ------------------------------------------------------------------ */
 
-  /** "3 active packages, 10 photos, 7 days of analytics": what the plan includes, from its own limits. */
+  /** "3 active services, 10 photos, 7 days of analytics": what the plan includes, from its own limits. */
   function limitLines(limits) {
     const lines = [];
     const packages = limitOf(limits?.maxPackages);
@@ -1740,9 +1746,9 @@
     const analytics = limitOf(limits?.analyticsWindowDays);
     const areas = limitOf(limits?.maxServiceAreas);
     if (packages) {
-      lines.push(`Up to ${plural(packages, 'active package')}`);
+      lines.push(`Up to ${plural(packages, 'active service')}`);
     } else if (limits && limits.maxPackages !== undefined) {
-      lines.push('No limit on active packages');
+      lines.push('No limit on active services');
     }
     if (photos) {
       lines.push(`Up to ${plural(photos, 'profile photo')}`);
