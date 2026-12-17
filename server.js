@@ -1852,11 +1852,13 @@ function startServer() {
         // Initialize WebSocket v2 with MongoDB
         try {
           const db = await mongoDb.getDb();
+          if (shutdownPromise) return;
           initializeWebSocketV2(db);
         } catch {
           logger.warn('   ⚠️  WebSocket v2 initialization deferred (database not available yet)');
         }
 
+        if (shutdownPromise) return;
         // Create database indexes for query optimization
         logger.info('');
         logger.info('🔍 Creating database indexes...');
@@ -1868,6 +1870,7 @@ function startServer() {
           logger.warn('   Server will continue running, but queries may be slower');
         }
 
+        if (shutdownPromise) return;
         // Messenger v4 indexes (conversations_v4, chat_messages_v4).
         // These collections are not part of the legacy `addDatabaseIndexes`
         // sweep and would otherwise go un-indexed until a deployment happens
@@ -1875,11 +1878,13 @@ function startServer() {
         // messenger query in a fresh environment.
         try {
           const db = await mongoDb.getDb();
+          if (shutdownPromise) return;
           const {
             createConversationV4Indexes,
             createChatMessagesV4Indexes,
           } = require('./models/ConversationV4');
           await createConversationV4Indexes(db);
+          if (shutdownPromise) return;
           await createChatMessagesV4Indexes(db);
           logger.info('   ✅ Messenger v4 indexes created');
         } catch (v4IndexError) {
@@ -1887,6 +1892,7 @@ function startServer() {
           logger.warn('   Messenger queries may be slower until this is resolved');
         }
 
+        if (shutdownPromise) return;
         // EventFlow Community indexes and the idempotent category seed. Seeding
         // only ever adds missing categories — it never creates users, discussions
         // or replies, so no synthetic content can reach production.
@@ -1899,8 +1905,10 @@ function startServer() {
           logger.warn('   ⚠️  Could not create location indexes:', locationIndexError.message);
         }
 
+        if (shutdownPromise) return;
         try {
           await require('./services/communityIndexes.service').ensureIndexes();
+          if (shutdownPromise) return;
           const seedResult = await require('./services/community.service').seedCategories();
           logger.info(
             `   ✅ Community ready (${seedResult.created} categories seeded, ${seedResult.existing} already present)`
@@ -1909,10 +1917,12 @@ function startServer() {
           logger.warn('   ⚠️  Could not initialise the community:', communityError.message);
         }
 
+        if (shutdownPromise) return;
         // Auto-migrate v1 threads and messages to MongoDB (if needed)
         // DEPRECATED: This migration is from the v1→MongoDB transition.
         // It is disabled by default. Set LEGACY_STARTUP_MIGRATION=true to re-enable.
         setImmediate(async () => {
+          if (shutdownPromise) return;
           if (process.env.LEGACY_STARTUP_MIGRATION !== 'true') {
             // Migration has been completed; skip unless explicitly re-enabled.
             return;
@@ -1935,6 +1945,7 @@ function startServer() {
             }
 
             const db = await mongoDb.getDb();
+            if (shutdownPromise) return;
             const threadsCollection = db.collection('threads');
             const messagesCollection = db.collection('messages');
 
@@ -1949,6 +1960,7 @@ function startServer() {
 
               // Check if thread already exists in MongoDB
               const exists = await threadsCollection.findOne({ id: thread.id });
+              if (shutdownPromise) return;
               if (exists) {
                 continue;
               }
@@ -1985,6 +1997,7 @@ function startServer() {
 
               // Check if message already exists in MongoDB
               const exists = await messagesCollection.findOne({ id: message.id });
+              if (shutdownPromise) return;
               if (exists) {
                 continue;
               }
@@ -2016,6 +2029,7 @@ function startServer() {
           }
         });
 
+        if (shutdownPromise) return;
         // Profile-view events written before they had an expiry get one, in the background and in
         // small batches (utils/profileViewRetention.js). Idempotent; repeats at most weekly.
         // PROFILE_VIEW_RETENTION_BACKFILL=off disables it, =force ignores the completion record.
@@ -2033,10 +2047,12 @@ function startServer() {
         });
         logger.info('   ✅ Database seeding complete');
 
+        if (shutdownPromise) return;
         // 4a-2. Initialize default badge definitions
         try {
           const badgeManagement = require('./utils/badgeManagement');
           await badgeManagement.initializeDefaultBadges();
+          if (shutdownPromise) return;
           logger.info('   ✅ Badge definitions initialized');
 
           // 4a-3. Schedule periodic badge evaluation
@@ -2058,6 +2074,7 @@ function startServer() {
           logger.warn('   ⚠️  Badge initialization failed:', badgeInitError.message);
         }
 
+        if (shutdownPromise) return;
         // 4b. Validate admin authentication configuration
         logger.info('');
         logger.info('🔐 Validating admin authentication configuration...');
@@ -2318,7 +2335,8 @@ process.on('uncaughtException', error => {
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {
     logger.info(`${signal} signal received: closing HTTP server`);
-    void requestServerShutdown(databaseStartupPending ? 1 : 0,
+    void requestServerShutdown(
+      databaseStartupPending ? 1 : 0,
       databaseStartupPending ? startupWatchdog : undefined
     );
   });

@@ -103,3 +103,33 @@ test.each([
   },
   17000
 );
+
+test('a signal cancels optional WebSocket and scheduler startup after the database is verified', () => {
+  const child = spawnSync(
+    process.execPath,
+    ['--require', './tests/fixtures/server-signal-before-websocket.cjs', 'server.js'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 7000,
+      env: {
+        PATH: process.env.PATH,
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://synthetic@reserved.example.invalid/fixture',
+        JWT_SECRET: 'isolated-db-launch-fixture-secret-not-production',
+        BASE_URL: 'https://nowtrades.example.invalid',
+        EMAIL_ENABLED: 'false',
+        WEBSOCKET_MODE: 'v2',
+        PORT: '0',
+      },
+    }
+  );
+  expect(child.error).toBeUndefined();
+  const logs = child.stdout + child.stderr;
+  expect(child.status).toBe(0);
+  expect(logs).toContain('Synthetic WebSocket acquisition pending');
+  expect(logs).toContain('SIGTERM signal received: closing HTTP server');
+  expect(logs).toContain('Synthetic post-verification shutdown completed');
+  expect(logs).not.toContain('Unexpected WebSocket initialisation');
+  expect(logs).not.toContain('Database seeding complete');
+}, 9000);
