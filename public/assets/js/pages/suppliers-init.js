@@ -365,6 +365,7 @@ function createSupplierCard(supplier, position) {
 
       <!-- RIGHT: Action buttons -->
       <div class="sp-card-actions">
+        ${supplier.ownerUserId ? `<button type="button" class="ef-cta sp-btn sp-btn--primary btn-request-trade-quote" data-supplier-id="${escapeHtml(supplier.id)}" data-supplier-name="${escapeHtml(supplier.name)}" data-supplier-category="${escapeHtml(supplier.category || '')}">Request a quote</button>` : ''}
         <button class="ef-cta sp-btn ${shortlistActiveClass} btn-shortlist"
                 data-supplier-id="${escapeHtml(supplier.id)}"
                 data-supplier-name="${escapeHtml(supplier.name)}"
@@ -438,11 +439,26 @@ function createEmptyState(filters) {
     filters.maxDistance;
 
   const POPULAR_CATEGORIES = [
-    { label: 'Venues', value: 'Venues' },
-    { label: 'Photography', value: 'Photography' },
-    { label: 'Catering', value: 'Catering' },
-    { label: 'Music/DJ', value: 'Music/DJ' },
-    { label: 'Florist', value: 'Florist' },
+    {
+      label: 'Plumbing',
+      value: 'Plumbing',
+    },
+    {
+      label: 'Electrical',
+      value: 'Electrical',
+    },
+    {
+      label: 'Roofing',
+      value: 'Roofing',
+    },
+    {
+      label: 'Carpentry',
+      value: 'Carpentry',
+    },
+    {
+      label: 'Decorating',
+      value: 'Decorating',
+    },
   ];
 
   const categoryChips = POPULAR_CATEGORIES.map(
@@ -460,7 +476,7 @@ function createEmptyState(filters) {
       <p class="sp-empty-tips-label">Try:</p>
       <ul class="sp-empty-tips-list">
         <li>Removing the location filter to search further afield</li>
-        <li>Using a broader category (e.g. "Venues" instead of a specific style)</li>
+        <li>Using a broader category (e.g. "Plumbing" instead of a specific style)</li>
         <li>Searching by supplier name or service keyword</li>
       </ul>
     </div>`
@@ -607,7 +623,12 @@ async function searchSuppliers(filters, page = 1, signal = null) {
   });
 
   if (!response.ok) {
-    throw new Error(`Search failed (${response.status})`);
+    const error = new Error(`Search failed (${response.status})`);
+    if (response.status === 422) {
+      const body = await response.json().catch(() => ({}));
+      if (body.code === 'POSTCODE_UNRESOLVED') error.code = body.code;
+    }
+    throw error;
   }
 
   const result = await response.json();
@@ -947,8 +968,8 @@ function initSuppliersPage() {
       resultsContainer.innerHTML = `
         <div class="sp-error-state" role="alert">
           <span class="sp-error-icon" aria-hidden="true">⚠️</span>
-          <h2 class="sp-error-title">Unable to load suppliers</h2>
-          <p class="sp-error-text">Please check your connection and try again.</p>
+          <h2 class="sp-error-title">${error.code === 'POSTCODE_UNRESOLVED' ? 'Postcode not found' : 'Unable to load tradespeople'}</h2>
+          <p class="sp-error-text">${error.code === 'POSTCODE_UNRESOLVED' ? 'Check the postcode or search by town instead.' : 'Please check your connection and try again.'}</p>
           <button class="ef-cta sp-btn sp-btn--primary error-state-action" id="retry-suppliers-btn">Try Again</button>
         </div>
       `;
@@ -996,6 +1017,29 @@ function initSuppliersPage() {
 
   // Attach handlers to supplier cards
   function attachCardHandlers() {
+    resultsContainer.querySelectorAll('.btn-request-trade-quote').forEach(btn => {
+      if (btn.dataset.quoteBound) return;
+      btn.dataset.quoteBound = 'true';
+      btn.addEventListener('click', () => {
+        if (!document.getElementById('quote-request-modal')) {
+          showToast('Quote form unavailable. Please try again.');
+          return;
+        }
+        window.dispatchEvent(
+          new CustomEvent('openQuoteRequestModal', {
+            detail: {
+              items: [
+                {
+                  id: btn.dataset.supplierId,
+                  name: btn.dataset.supplierName,
+                  category: btn.dataset.supplierCategory,
+                },
+              ],
+            },
+          })
+        );
+      });
+    });
     // Shortlist buttons
     resultsContainer.querySelectorAll('.btn-shortlist').forEach(btn => {
       btn.addEventListener('click', async e => {
