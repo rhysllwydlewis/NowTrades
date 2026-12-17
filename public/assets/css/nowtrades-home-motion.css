@@ -40,7 +40,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .nt-home .nt-hero-grid > div:first-child > .nt-eyebrow::before {
     transform-origin: left center;
-    animation: nt-hero-accent-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: nt-hero-accent-in 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .nt-home .nt-hero-grid > div:first-child > .nt-lead {
@@ -529,7 +529,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .nt-home .nt-hero-grid h1 > em::after {
     transform-origin: left center;
-    animation: nt-hero-now-underline-in 480ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both;
+    animation: nt-hero-now-underline-in 580ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both;
   }
 }
 
@@ -574,5 +574,122 @@
 
   .nt-home #launch-section .nt-how-grid > div:first-child {
     grid-column: 1 / -1;
+  }
+}
+
+/* Scroll drives these three timelines. The ordinary replay button still uses timed animation. */
+@media (prefers-reduced-motion: no-preference) {
+  .nt-home
+    .nt-categories[data-nt-reveal='services'].nt-scroll-linked:not(.nt-motion-in)
+    > .nt-category:not(:focus-within) {
+    animation: nt-service-scroll-rise 500ms cubic-bezier(0.2, 0.7, 0.3, 1)
+      calc(var(--nt-scroll-time, 0ms) + var(--nt-scroll-stagger, 0ms)) both paused;
+  }
+
+  .nt-categories > .nt-category:nth-child(2),
+  .nt-categories > .nt-category:nth-child(6) {
+    --nt-scroll-stagger: 65ms;
+  }
+  .nt-categories > .nt-category:nth-child(3),
+  .nt-categories > .nt-category:nth-child(7) {
+    --nt-scroll-stagger: 130ms;
+  }
+  .nt-categories > .nt-category:nth-child(4),
+  .nt-categories > .nt-category:nth-child(8) {
+    --nt-scroll-stagger: 195ms;
+  }
+  .nt-categories > .nt-category:nth-child(5),
+  .nt-categories > .nt-category:nth-child(9) {
+    --nt-scroll-stagger: 260ms;
+  }
+
+  .nt-location-art[data-nt-reveal='postcode'].nt-scroll-linked:not(.nt-motion-in)
+    .nt-location-ring {
+    animation: nt-postcode-ring 820ms cubic-bezier(0.2, 0.65, 0.25, 1) var(--nt-scroll-time, 0ms)
+      both paused;
+  }
+
+  .nt-location-art[data-nt-reveal='postcode'].nt-scroll-linked:not(.nt-motion-in) .nt-location-pin {
+    animation: nt-postcode-pin 420ms cubic-bezier(0.2, 0.65, 0.25, 1)
+      calc(var(--nt-scroll-time, 0ms) + var(--nt-scroll-pin-delay, 340ms)) both paused;
+  }
+
+  .nt-location-pin--second {
+    --nt-scroll-pin-delay: 510ms;
+  }
+  .nt-location-pin--third {
+    --nt-scroll-pin-delay: 680ms;
+  }
+
+  .nt-journey__app.nt-scroll-linked:not(.nt-motion-in) [data-nt-journey-phase='trade'] {
+    --nt-scroll-search-phase: 540ms;
+  }
+  .nt-journey__app.nt-scroll-linked:not(.nt-motion-in) [data-nt-journey-phase='postcode'] {
+    --nt-scroll-search-phase: 1110ms;
+  }
+
+  .nt-journey__app.nt-scroll-linked:not(.nt-motion-in) .nt-journey__field {
+    animation: nt-demo-focus 500ms ease
+      calc(var(--nt-scroll-time, 0ms) + var(--nt-scroll-search-phase) - 170ms) both paused;
+  }
+
+  .nt-journey__app.nt-scroll-linked:not(.nt-motion-in) .nt-journey__hint {
+    animation: nt-demo-fade 140ms ease
+      calc(var(--nt-scroll-time, 0ms) + var(--nt-scroll-search-phase)) both paused;
+  }
+
+  .nt-journey__app.nt-scroll-linked:not(.nt-motion-in) .nt-journey__value {
+    animation: nt-demo-value 340ms ease
+      calc(var(--nt-scroll-time, 0ms) + var(--nt-scroll-search-phase) + 150ms) both paused;
+  }
+
+  .nt-journey__app.nt-scroll-linked:not(.nt-motion-in)
+    [data-nt-journey-phase='postcode']
+    .nt-journey__value {
+    animation: nt-demo-type 520ms steps(8, end)
+      calc(var(--nt-scroll-time, 0ms) + var(--nt-scroll-search-phase) + 150ms) both paused;
+    width: max-content;
+  }
+
+  .nt-journey__app.nt-scroll-linked:not(.nt-motion-in) .nt-journey__result::before {
+    animation: nt-demo-connector 550ms ease calc(var(--nt-scroll-time, 0ms) + 1740ms) both paused;
+  }
+
+  .nt-journey__app.nt-scroll-linked:not(.nt-motion-in) .nt-journey__waiting {
+    animation: nt-demo-fade 390ms ease calc(var(--nt-scroll-time, 0ms) + 2050ms) both paused;
+  }
+
+  .nt-journey__app.nt-scroll-linked:not(.nt-motion-in) .nt-journey__profile {
+    animation: nt-demo-profile 810ms cubic-bezier(0.2, 0.7, 0.2, 1)
+      calc(var(--nt-scroll-time, 0ms) + 2190ms) both paused;
+  }
+
+  @keyframes nt-service-scroll-rise {
+    from {
+      translate: 0 16px;
+      opacity: 0.8;
+    }
+    to {
+      translate: none;
+      opacity: 1;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (max-width: 760px) {
+  .nt-categories > .nt-category:nth-child(-n + 2) {
+    --nt-scroll-stagger: 0ms;
+  }
+  .nt-categories > .nt-category:nth-child(n + 3):nth-child(-n + 4) {
+    --nt-scroll-stagger: 65ms;
+  }
+  .nt-categories > .nt-category:nth-child(n + 5):nth-child(-n + 6) {
+    --nt-scroll-stagger: 130ms;
+  }
+  .nt-categories > .nt-category:nth-child(n + 7):nth-child(-n + 8) {
+    --nt-scroll-stagger: 195ms;
+  }
+  .nt-categories > .nt-category:nth-child(9) {
+    --nt-scroll-stagger: 260ms;
   }
 }

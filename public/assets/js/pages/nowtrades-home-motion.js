@@ -2,346 +2,322 @@
   'use strict';
 
   const home = document.body;
-  if (
-    !home?.classList.contains('nt-home') ||
-    typeof window.IntersectionObserver !== 'function' ||
-    typeof window.matchMedia !== 'function'
-  ) {
+  if (!home?.classList.contains('nt-home') || typeof window.matchMedia !== 'function') {
     return;
   }
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  if (reducedMotion.matches) {
-    return;
-  }
-
   const selector = '[data-nt-reveal]';
   const activeClass = 'nt-motion-in';
-  const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-  const services = home.querySelector('[data-nt-reveal="services"]');
-  const servicesMargin = Math.round(
-    Math.min(
-      viewportHeight * 0.8,
-      Math.max(
-        70,
-        viewportHeight * 0.18,
-        window.scrollY < 2 && services
-          ? viewportHeight - services.getBoundingClientRect().top + 90
-          : 0
-      )
-    )
-  );
-  const mapMargin = Math.round(Math.min(170, Math.max(105, viewportHeight * 0.17)));
-  const journeyTopInset = Math.min(70, Math.round(viewportHeight * 0.14));
-  const bottomNavHeight = home.querySelector('.ef-bottom-nav')?.getBoundingClientRect().height || 0;
-  const journeyMargin = Math.min(
-    Math.round(viewportHeight * 0.28),
-    Math.max(78, Math.ceil(bottomNavHeight) + 32)
-  );
-  const journeyAvailableHeight = viewportHeight - journeyMargin - journeyTopInset;
-  const journeyDuration = 2800;
-  const pending = new Map();
-  const replayFrames = new Map();
-  const cleanupTimers = new Map();
-  const replayButtons = home.querySelectorAll('[data-nt-journey-replay]');
-  let lastServicesStart = -Infinity;
-  const deferredDemos = new Set();
-  let consentWatcher;
-  let consentTimer;
+  const linkedClass = 'nt-scroll-linked';
+  const durations = { services: 760, postcode: 1100, journey: 3000 };
+  const phases = new Map();
+  const replays = new Map();
+  const pending = new Set();
+  const oneShotTimers = new Map();
+  const replayButtons = [];
+  const bottomNav = home.querySelector('.ef-bottom-nav');
+  let frame = 0;
+  let focusFrame = 0;
+  let observer;
+  let featuredObserver;
+  let layoutObserver;
+  let consentObserver;
+  let enabled = false;
 
-  const cookieLayerOpen = () =>
-    home.classList.contains('ef-cookie-banner-open') ||
-    home.classList.contains('cookie-prefs-open');
-
-  function deferBehindConsent(target) {
-    deferredDemos.add(target);
-    if (consentWatcher || typeof window.MutationObserver !== 'function') {
-      return;
-    }
-
-    consentWatcher = new window.MutationObserver(() => {
-      window.clearTimeout(consentTimer);
-      if (cookieLayerOpen()) {
-        return;
-      }
-
-      // Let the existing consent dialog finish its close transition first.
-      consentTimer = window.setTimeout(() => {
-        if (cookieLayerOpen() || reducedMotion.matches) {
-          return;
-        }
-        for (const demo of deferredDemos) {
-          const state = pending.get(demo);
-          if (state) {
-            state.watcher.unobserve(demo);
-            state.watcher.observe(demo);
-          }
-        }
-        deferredDemos.clear();
-        consentWatcher.disconnect();
-        consentWatcher = undefined;
-      }, 330);
-    });
-    consentWatcher.observe(home, { attributes: true, attributeFilter: ['class'] });
-  }
-
-  function clearMotion(target) {
-    window.cancelAnimationFrame(replayFrames.get(target));
-    window.clearTimeout(cleanupTimers.get(target));
-    replayFrames.delete(target);
-    cleanupTimers.delete(target);
-    if (target.classList.contains(activeClass)) {
-      target.classList.remove(activeClass);
-    }
-  }
-
-  function playMotion(target) {
-    if (reducedMotion.matches || target.contains(document.activeElement)) {
-      return;
-    }
-
-    clearMotion(target);
-    const kind = target.getAttribute('data-nt-reveal');
-    if (kind === 'services') {
-      lastServicesStart = window.performance.now();
-    }
-    target.classList.add(activeClass);
-    const duration = target.hasAttribute('data-nt-journey-demo')
-      ? journeyDuration
-      : kind === 'journey'
-        ? 1150
-        : 850;
-    cleanupTimers.set(
-      target,
-      window.setTimeout(() => clearMotion(target), duration)
-    );
-  }
-
-  function unwatch(target) {
-    const state = pending.get(target);
-    if (state) {
-      window.clearTimeout(state.wait);
-      state.watcher.unobserve(target);
-      pending.delete(target);
-    }
-  }
-
-  const onIntersection = entries => {
-    for (const { target, isIntersecting, intersectionRatio } of entries) {
-      const state = pending.get(target);
-      if (!isIntersecting || !state || intersectionRatio < state.ratio) {
-        continue;
-      }
-
-      if (target.hasAttribute('data-nt-journey-demo') && cookieLayerOpen()) {
-        deferBehindConsent(target);
-        continue;
-      }
-
-      unwatch(target);
-      playMotion(target);
-    }
-  };
-
-  const observer = new IntersectionObserver(onIntersection);
-  const servicesObserver = new IntersectionObserver(onIntersection, {
-    rootMargin: `0px 0px -${servicesMargin}px 0px`,
-  });
-  // Wait until the map is properly on screen rather than starting at its first edge.
-  const mapObserver = new IntersectionObserver(
-    entries => {
-      for (const { target, isIntersecting } of entries) {
-        const state = pending.get(target);
-        if (!isIntersecting || !state || state.wait) {
-          continue;
-        }
-
-        const wait = Math.max(0, 220 - (window.performance.now() - lastServicesStart));
-        if (!wait) {
-          unwatch(target);
-          playMotion(target);
-          continue;
-        }
-
-        state.wait = window.setTimeout(() => {
-          state.wait = 0;
-          if (pending.get(target) !== state) {
-            return;
-          }
-
-          const rect = target.getBoundingClientRect();
-          if (rect.bottom > 0 && rect.top < viewportHeight - mapMargin) {
-            unwatch(target);
-            playMotion(target);
-          }
-        }, wait);
-      }
-    },
-    { rootMargin: `0px 0px -${mapMargin}px 0px` }
-  );
-  // The demo frame needs room to play inside the viewport, not behind its lower edge.
-  const journeyObserver = new IntersectionObserver(onIntersection, {
-    rootMargin: `-${journeyTopInset}px 0px -${journeyMargin}px 0px`,
-    threshold: [0.25, 0.4, 0.56, 0.94],
-  });
+  const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
 
   for (const node of home.querySelectorAll(selector)) {
-    const rect = node.getBoundingClientRect();
     const kind = node.getAttribute('data-nt-reveal');
-    const margin =
-      kind === 'services'
-        ? servicesMargin
-        : kind === 'postcode'
-          ? mapMargin
-          : kind === 'journey'
-            ? journeyMargin
-            : 0;
-    const triggerEdge = viewportHeight - margin;
-    const usableRatio = journeyAvailableHeight / Math.max(1, rect.height);
-    const ratio =
-      kind !== 'journey'
-        ? 0
-        : usableRatio >= 0.98
-          ? 0.94
-          : usableRatio >= 0.6
-            ? 0.56
-            : usableRatio >= 0.44
-              ? 0.4
-              : 0.25;
-    const initiallyVisible = Math.max(
-      0,
-      Math.min(rect.bottom, triggerEdge) -
-        Math.max(kind === 'journey' ? journeyTopInset : 0, rect.top)
-    );
-    if (
-      rect.width <= 0 ||
-      rect.height <= 0 ||
-      rect.bottom <= 0 ||
-      (ratio ? initiallyVisible / rect.height >= ratio : rect.top <= triggerEdge) ||
-      node.contains(document.activeElement)
-    ) {
-      continue;
+    if (Object.prototype.hasOwnProperty.call(durations, kind)) {
+      phases.set(node, { kind, duration: durations[kind], sample: null, heldScroll: null });
     }
-
-    const watcher =
-      kind === 'services'
-        ? servicesObserver
-        : kind === 'postcode'
-          ? mapObserver
-          : kind === 'journey'
-            ? journeyObserver
-            : observer;
-    pending.set(node, { watcher, ratio });
-    watcher.observe(node);
   }
 
-  for (const button of replayButtons) {
+  function resetSample(node, phase) {
+    node.classList.remove(linkedClass);
+    node.style.removeProperty('--nt-scroll-time');
+    node.removeAttribute('data-nt-scroll-progress');
+    phase.sample = null;
+  }
+
+  function writeSample(node, phase, progress) {
+    const sample = progress.toFixed(3);
+    if (phase.sample !== sample) {
+      node.style.setProperty('--nt-scroll-time', `-${Math.round(progress * phase.duration)}ms`);
+      node.setAttribute('data-nt-scroll-progress', sample);
+      phase.sample = sample;
+    }
+    if (!node.classList.contains(linkedClass)) {
+      node.classList.add(linkedClass);
+    }
+  }
+
+  function measureProgress(rect, kind, height, bottomInset, scrollTop) {
+    const safeBottom = height - bottomInset;
+    const safeTop = clamp(height * 0.12, 65, 112);
+    const available = safeBottom - safeTop;
+    const travel =
+      kind === 'services'
+        ? clamp(available * 0.42, 180, 292)
+        : kind === 'postcode'
+          ? clamp(available * 0.36, 165, 265)
+          : clamp(available * 0.55, 190, 350);
+    // Short frames start mostly in view. Tall grids start with their first rows,
+    // not when the entire section fits (which never happens on some phones).
+    const entry =
+      kind === 'services'
+        ? Math.min(rect.height * 0.34, 112)
+        : kind === 'postcode'
+          ? Math.min(rect.height * 0.62, available * 0.28)
+          : clamp(rect.height - 60, rect.height * 0.37, available * 0.63);
+    const naturalStart = safeBottom - entry;
+    // Even if Services is already visible in a tall window, start after some actual scrolling.
+    const start =
+      kind === 'services' ? Math.min(naturalStart, rect.top + scrollTop - 16) : naturalStart;
+    const end = Math.max(safeTop + 10, start - travel);
+    return clamp((start - rect.top) / Math.max(1, start - end), 0, 1);
+  }
+
+  function paint() {
+    frame = 0;
+    if (!enabled) {
+      return;
+    }
+    const height = Math.min(
+      window.innerHeight || document.documentElement.clientHeight,
+      window.visualViewport?.height || Infinity
+    );
+    const nav = bottomNav?.getBoundingClientRect();
+    const bottomInset =
+      (nav && nav.height > 0 && nav.top < height ? Math.max(0, height - nav.top) : 0) + 22;
+    const consentOpen =
+      home.classList.contains('ef-cookie-banner-open') ||
+      home.classList.contains('cookie-prefs-open');
+    const currentScroll = window.scrollY;
+    const focused = document.activeElement;
+    // Read geometry once per region, all before the per-region writes.
+    const measurements = [...phases].map(([node, phase]) => ({
+      node,
+      phase,
+      rect: node.getBoundingClientRect(),
+    }));
+    for (const { node, phase, rect } of measurements) {
+      if (consentOpen || node.contains(focused) || !rect.height || replays.has(node)) {
+        if (phase.sample !== null) {
+          resetSample(node, phase);
+        }
+        continue;
+      }
+      if (phase.heldScroll !== null && Math.abs(currentScroll - phase.heldScroll) > 1) {
+        phase.heldScroll = null;
+      }
+      const progress =
+        phase.heldScroll !== null || height < 240
+          ? 1
+          : measureProgress(rect, phase.kind, height, bottomInset, currentScroll);
+      writeSample(node, phase, progress);
+    }
+  }
+
+  function schedule() {
+    if (enabled && !frame) {
+      frame = window.requestAnimationFrame(paint);
+    }
+  }
+
+  function cancelReplay(node, holdFinal) {
+    const replay = replays.get(node);
+    if (!replay) {
+      return;
+    }
+    window.cancelAnimationFrame(replay.raf);
+    window.clearTimeout(replay.timer);
+    replays.delete(node);
+    node.classList.remove(activeClass);
+    phases.get(node).heldScroll = holdFinal ? window.scrollY : null;
+    schedule();
+  }
+
+  for (const button of home.querySelectorAll('[data-nt-journey-replay]')) {
     const demo = button.closest('.nt-journey')?.querySelector('[data-nt-journey-demo]');
-    if (!demo || demo.contains(button)) {
+    if (!phases.has(demo) || demo.contains(button)) {
       continue;
     }
-
-    button.hidden = false;
+    replayButtons.push(button);
     button.addEventListener('click', () => {
-      if (reducedMotion.matches) {
+      if (!enabled) {
         return;
       }
-
-      unwatch(demo);
-      clearMotion(demo);
-      // Let the browser paint the class removal so the CSS sequence can start again.
-      replayFrames.set(
-        demo,
-        window.requestAnimationFrame(() => {
-          replayFrames.set(
-            demo,
-            window.requestAnimationFrame(() => playMotion(demo))
-          );
-        })
-      );
+      cancelReplay(demo, false);
+      resetSample(demo, phases.get(demo));
+      const replay = { raf: 0, timer: 0 };
+      replays.set(demo, replay);
+      replay.raf = window.requestAnimationFrame(() => {
+        replay.raf = window.requestAnimationFrame(() => {
+          demo.classList.add(activeClass);
+          replay.timer = window.setTimeout(() => cancelReplay(demo, true), durations.journey);
+        });
+      });
     });
   }
 
-  // The grid is populated asynchronously: loading, empty and retry content
-  // must stay static. Watch only until the renderer publishes approved cards.
-  const featured = document.getElementById('nt-featured');
-  let featuredMountObserver;
-  const observeFeatured = () => {
-    const cards = featured?.querySelectorAll(':scope > .nt-profile');
-    if (!cards?.length || reducedMotion.matches) {
-      return false;
-    }
-
-    featuredMountObserver?.disconnect();
-    for (const card of cards) {
-      const rect = card.getBoundingClientRect();
-      if (
-        rect.width <= 0 ||
-        rect.height <= 0 ||
-        rect.bottom <= 0 ||
-        card.contains(document.activeElement)
-      ) {
-        continue;
-      }
-      card.dataset.ntReveal = 'featured';
-      pending.set(card, { watcher: observer, ratio: 0 });
-      observer.observe(card);
-    }
-    return true;
-  };
-
-  if (featured && !observeFeatured() && typeof window.MutationObserver === 'function') {
-    featuredMountObserver = new window.MutationObserver(observeFeatured);
-    featuredMountObserver.observe(featured, { childList: true });
+  function clearOneShot(node) {
+    window.clearTimeout(oneShotTimers.get(node));
+    oneShotTimers.delete(node);
+    node.classList.remove(activeClass);
   }
 
-  // Cancel pending or active motion as soon as someone enters a reveal region with focus.
-  home.addEventListener('focusin', event => {
-    let target = event.target.closest(selector);
-    while (target && home.contains(target)) {
-      unwatch(target);
-      clearMotion(target);
-      target = target.parentElement?.closest(selector);
+  function unwatch(node) {
+    if (pending.delete(node)) {
+      observer?.unobserve(node);
     }
-  });
+  }
 
-  home.addEventListener('animationend', event => {
-    if (event.animationName === 'nt-reveal-enter') {
-      clearMotion(event.target);
+  function observeOneShot(node, includeVisible = false) {
+    const rect = node.getBoundingClientRect();
+    if (
+      observer &&
+      !node.contains(document.activeElement) &&
+      rect.width > 0 &&
+      rect.height > 0 &&
+      (includeVisible ? rect.bottom > 0 : rect.top >= window.innerHeight)
+    ) {
+      pending.add(node);
+      observer.observe(node);
     }
-  });
+  }
 
-  const stopOnReducedMotion = event => {
-    if (!event.matches) {
+  function observeFeatured() {
+    const cards = document.querySelectorAll('#nt-featured > .nt-profile');
+    if (!cards.length) {
+      return false;
+    }
+    featuredObserver?.disconnect();
+    for (const card of cards) {
+      card.setAttribute('data-nt-reveal', 'featured');
+      observeOneShot(card, true);
+    }
+    return true;
+  }
+
+  function start() {
+    if (enabled || reducedMotion.matches) {
       return;
     }
-
-    featuredMountObserver?.disconnect();
-    consentWatcher?.disconnect();
-    window.clearTimeout(consentTimer);
-    deferredDemos.clear();
-    observer.disconnect();
-    servicesObserver.disconnect();
-    mapObserver.disconnect();
-    journeyObserver.disconnect();
-    for (const state of pending.values()) {
-      window.clearTimeout(state.wait);
+    enabled = true;
+    for (const button of replayButtons) {
+      button.hidden = false;
     }
+    if (typeof window.IntersectionObserver === 'function') {
+      observer = new window.IntersectionObserver(entries => {
+        for (const { target, isIntersecting } of entries) {
+          if (!enabled || !isIntersecting || !pending.has(target)) {
+            continue;
+          }
+          unwatch(target);
+          if (!target.contains(document.activeElement)) {
+            target.classList.add(activeClass);
+            oneShotTimers.set(
+              target,
+              window.setTimeout(() => clearOneShot(target), 850)
+            );
+          }
+        }
+      });
+      for (const node of home.querySelectorAll(selector)) {
+        if (!phases.has(node) && node.getAttribute('data-nt-reveal') !== 'featured') {
+          observeOneShot(node);
+        }
+      }
+      const featured = document.getElementById('nt-featured');
+      if (featured && !observeFeatured() && typeof window.MutationObserver === 'function') {
+        featuredObserver = new window.MutationObserver(observeFeatured);
+        featuredObserver.observe(featured, { childList: true });
+      }
+    }
+    if (typeof window.ResizeObserver === 'function') {
+      layoutObserver = new window.ResizeObserver(schedule);
+      layoutObserver.observe(home);
+    }
+    if (typeof window.MutationObserver === 'function') {
+      consentObserver = new window.MutationObserver(schedule);
+      consentObserver.observe(home, { attributes: true, attributeFilter: ['class'] });
+    }
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    window.addEventListener('pageshow', schedule);
+    window.visualViewport?.addEventListener('resize', schedule, { passive: true });
+    schedule();
+  }
+
+  function stop() {
+    if (!enabled) {
+      return;
+    }
+    enabled = false;
+    window.cancelAnimationFrame(frame);
+    frame = 0;
+    window.cancelAnimationFrame(focusFrame);
+    focusFrame = 0;
+    window.removeEventListener('scroll', schedule);
+    window.removeEventListener('resize', schedule);
+    window.removeEventListener('pageshow', schedule);
+    window.visualViewport?.removeEventListener('resize', schedule);
+    observer?.disconnect();
+    featuredObserver?.disconnect();
+    layoutObserver?.disconnect();
+    consentObserver?.disconnect();
     pending.clear();
-    for (const target of replayFrames.keys()) {
-      clearMotion(target);
+    for (const node of oneShotTimers.keys()) {
+      clearOneShot(node);
+    }
+    for (const [node, phase] of phases) {
+      cancelReplay(node, false);
+      phase.heldScroll = null;
+      resetSample(node, phase);
     }
     for (const button of replayButtons) {
       button.hidden = true;
     }
-    for (const element of home.querySelectorAll(`${selector}.${activeClass}`)) {
-      clearMotion(element);
+  }
+
+  home.addEventListener('focusin', event => {
+    let node = event.target.closest?.(selector);
+    while (enabled && node && home.contains(node)) {
+      if (phases.has(node)) {
+        cancelReplay(node, false);
+        resetSample(node, phases.get(node));
+      } else {
+        unwatch(node);
+        clearOneShot(node);
+      }
+      node = node.parentElement?.closest(selector);
+    }
+  });
+  home.addEventListener('focusout', () => {
+    window.cancelAnimationFrame(focusFrame);
+    if (enabled) {
+      focusFrame = window.requestAnimationFrame(schedule);
+    }
+  });
+  home.addEventListener('animationend', event => {
+    if (event.animationName === 'nt-reveal-enter' && oneShotTimers.has(event.target)) {
+      clearOneShot(event.target);
+    }
+  });
+
+  const updateMotionPreference = event => {
+    if (event.matches) {
+      stop();
+    } else {
+      start();
     }
   };
-
   if (typeof reducedMotion.addEventListener === 'function') {
-    reducedMotion.addEventListener('change', stopOnReducedMotion);
+    reducedMotion.addEventListener('change', updateMotionPreference);
   } else if (typeof reducedMotion.addListener === 'function') {
-    reducedMotion.addListener(stopOnReducedMotion);
+    reducedMotion.addListener(updateMotionPreference);
   }
+  start();
 })();
