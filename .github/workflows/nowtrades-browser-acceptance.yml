@@ -34,6 +34,7 @@ jobs:
           npm run check:lockfile
           node scripts/sync-nowtrades-navigation.mjs --check
           node scripts/generate-email-templates.mjs --check
+          node --test scripts/qa/admin-fetch.contract.test.cjs scripts/nowtrades-production-smoke.check.mjs
           npx --no-install jest --runInBand --coverage=false --runTestsByPath \
             tests/unit/public-calendar-permissions.test.js \
             tests/unit/public-calendar-enforcement.test.js \
@@ -66,7 +67,8 @@ jobs:
             tests/integration/contact-form.test.js \
             tests/integration/auth-security-regressions.test.js \
             tests/integration/preview-billing-guard.test.js \
-            tests/integration/postmark-email-integration.test.js
+            tests/integration/postmark-email-integration.test.js \
+            tests/unit/admin-false-saved.test.js
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-brand-surface.spec.js e2e/nowtrades-theme.spec.js e2e/nowtrades-listings.spec.js e2e/nowtrades-plan.spec.js e2e/nowtrades-timeline.spec.js e2e/nowtrades-trade-private-calendar.spec.js e2e/nowtrades-cookie-focus.spec.js e2e/nowtrades-contact-verification.spec.js e2e/nowtrades-admin-modal-focus.spec.js e2e/nowtrades-quote.spec.js e2e/nowtrades-dynamic-shells.spec.js e2e/nowtrades-home-art.spec.js e2e/wedding-website-smoke.spec.js --project=chromium --grep-invert @backend
       - name: Generate source inventory (not runtime coverage)
@@ -137,7 +139,7 @@ jobs:
       - run: npm ci --prefer-offline --no-audit
       - run: node --test scripts/neon-adapter/acceptance.test.cjs
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-brand-surface.spec.js e2e/nowtrades-theme.spec.js e2e/nowtrades-signed-in-brand.spec.js e2e/nowtrades-auth-admin.spec.js e2e/nowtrades-admin-journey.spec.js e2e/nowtrades-admin-overview.spec.js e2e/nowtrades-admin-supplier-actions.spec.js e2e/nowtrades-customer-journey.spec.js e2e/nowtrades-quote-project-draft.spec.js e2e/nowtrades-dashboard-budget-link.spec.js e2e/nowtrades-trade-journey.spec.js e2e/nowtrades-dashboard-keyboard.spec.js e2e/nowtrades-live-details.spec.js e2e/nowtrades-messenger-navigation.spec.js e2e/nowtrades-password-recovery.spec.js e2e/nowtrades-signup-verification.spec.js --project=chromium --grep @backend
+      - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-brand-surface.spec.js e2e/nowtrades-theme.spec.js e2e/nowtrades-signed-in-brand.spec.js e2e/nowtrades-auth-admin.spec.js e2e/nowtrades-admin-journey.spec.js e2e/nowtrades-admin-overview.spec.js e2e/nowtrades-admin-supplier-actions.spec.js e2e/nowtrades-customer-journey.spec.js e2e/nowtrades-quote-project-draft.spec.js e2e/nowtrades-dashboard-budget-link.spec.js e2e/nowtrades-trade-journey.spec.js e2e/nowtrades-dashboard-keyboard.spec.js e2e/nowtrades-live-details.spec.js e2e/nowtrades-messenger-navigation.spec.js e2e/nowtrades-password-recovery.spec.js e2e/nowtrades-signup-verification.spec.js e2e/email-verification-link.spec.js --project=chromium --grep @backend
       - name: Verify the enquiry challenge and reply against the isolated server
         env:
           ALTCHA_HMAC_KEY: nowtrades-ci-disposable-challenge-not-production

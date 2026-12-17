@@ -18,10 +18,14 @@ const mockMatches = (record, filter = {}) =>
     if (key === '$or') {
       return expected.some(branch => mockMatches(record, branch));
     }
+    const value = key.split('.').reduce((current, field) => current?.[field], record);
     if (expected && typeof expected === 'object' && '$ne' in expected) {
-      return record[key] !== expected.$ne;
+      return value !== expected.$ne;
     }
-    return record[key] === expected;
+    if (expected && typeof expected === 'object' && '$exists' in expected) {
+      return (value !== undefined) === expected.$exists;
+    }
+    return value === expected;
   });
 
 jest.mock('../../middleware/auth', () => ({
@@ -49,6 +53,9 @@ jest.mock('../../utils/auditTrail', () => ({
   createAuditLog: jest.fn().mockResolvedValue({}),
 }));
 jest.mock('../../db-unified', () => ({
+  // The isolated PostgreSQL browser test exercises the real transaction. Here only
+  // run the callback so the router's review predicates are tested by the fixture.
+  withTransaction: jest.fn(async work => work()),
   read: jest.fn(async name => mockStore[name] || []),
   find: jest.fn(async (name, filter) =>
     (mockStore[name] || []).filter(item => mockMatches(item, filter))

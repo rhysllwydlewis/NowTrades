@@ -9,8 +9,8 @@ import {
 /**
  * The verification email, end to end: a supplier whose address is not verified asks for the email,
  * the email that is actually produced (kept by the app because no mail provider is configured
- * here) contains a link, and opening that link in a browser verifies the account. Nothing is mocked
- * between the button and the link.
+ * here) contains a link, and opening that link in a browser verifies the account. The request uses
+ * the real resend endpoint and the test-only mailbox rather than a mock provider.
  */
 
 /**
@@ -33,6 +33,13 @@ async function newestMailTo(request, email, since) {
 test.describe('Verification email link @backend', () => {
   const runId = createRunId('verify-link');
   let fixtures;
+
+  test.beforeEach(async ({ page, baseURL }) => {
+    await page.route(
+      url => url.origin !== new URL(baseURL).origin,
+      route => route.abort()
+    );
+  });
 
   test.beforeAll(async ({ request }) => {
     fixtures = await seedBackendFixtures(request, runId);
@@ -61,7 +68,7 @@ test.describe('Verification email link @backend', () => {
         { message: 'the verification email was produced' }
       )
       .toBeGreaterThan(0);
-    expect(mail).toMatch(/^Subject: Confirm your Event-Flow\.co\.uk account/im);
+    expect(mail).toMatch(/^Subject: Confirm your NowTrades account$/m);
 
     const link = mail.match(/https?:\/\/[^\s"'<>]*verify[^\s"'<>]*token=[^\s"'<>]+/i);
     expect(link, 'the email has a verification link').toBeTruthy();
@@ -72,6 +79,13 @@ test.describe('Verification email link @backend', () => {
     );
     await page.goto(`${baseURL}${url.pathname}${url.search}`);
     expect((await verified).ok()).toBe(true);
+    await expect(page.locator('#verify-heading')).toHaveText('Email Verified!');
+    await expect(page.getByRole('link', { name: 'Go to Sign In' })).toHaveAttribute(
+      'href',
+      '/auth'
+    );
+    const beforeLogin = await (await page.request.get('/api/auth/me')).json();
+    expect(beforeLogin.user).toBeNull();
 
     // The account can now sign in, and is reported as verified.
     const login = await page.request.post('/api/auth/login', {
@@ -83,9 +97,16 @@ test.describe('Verification email link @backend', () => {
     expect((me.user || me).verified).toBe(true);
   });
 
-  test('a link with a wrong token verifies nothing and says so', async ({ page, baseURL }) => {
-    const response = await page.goto(`${baseURL}/api/auth/verify?token=not-a-real-token`);
-    expect(response.status()).toBeLessThan(500);
-    await expect(page.locator('body')).not.toContainText(/verified successfully/i);
+  test('a link with a wrong token offers a new link without authenticating', async ({ page }) => {
+    const rejected = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && url.pathname === '/api/v1/auth/verify';
+    });
+    await page.goto('/verify?token=not-a-real-token');
+    expect((await rejected).status()).toBe(400);
+    await expect(page.locator('#verify-heading')).toHaveText('Verification Failed');
+    await expect(page.getByRole('button', { name: 'Send new link' })).toBeVisible();
+    const me = await (await page.request.get('/api/auth/me')).json();
+    expect(me.user).toBeNull();
   });
 });
