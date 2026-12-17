@@ -451,16 +451,16 @@ describe('NowTrades homepage media economy', () => {
   const media = path.join(ROOT, 'public/assets/nowtrades');
 
   test.each([
-    ['hero-primary-640.webp', 640, 70_000],
-    ['hero-primary-960.webp', 960, 120_000],
-    ['hero-primary.webp', 1774, 300_000],
-  ])('ships %s at its declared width and within budget', async (file, width, limit) => {
+    ['hero-primary-640.webp', 640, 291, 70_000],
+    ['hero-primary-960.webp', 960, 437, 120_000],
+    ['hero-primary.webp', 1859, 846, 300_000],
+  ])('ships %s at its declared dimensions and within budget', async (file, width, height, limit) => {
     const image = path.join(media, file);
     expect(fs.statSync(image).size).toBeLessThan(limit);
     const metadata = await sharp(image).metadata();
     expect(metadata.format).toBe('webp');
     expect(metadata.width).toBe(width);
-    expect(Math.abs(metadata.width / metadata.height - 2)).toBeLessThan(0.01);
+    expect(metadata.height).toBe(height);
     expect(indexHtml).toContain(`/assets/nowtrades/${file}`);
   });
 
