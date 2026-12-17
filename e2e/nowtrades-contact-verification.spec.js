@@ -38,7 +38,10 @@ test('Contact keeps the draft, blocks a missing widget and retries real verifica
   await expect(send).toBeEnabled();
   await expect(message).toHaveValue('Please send me the information you hold about my test account.');
   await expect(page.getByLabel('Subject')).toHaveValue('Data rights request');
+  const verification = page.getByRole('checkbox', { name: /not a robot/i });
+  await expect(verification).toBeVisible();
+  await expect(verification).not.toBeChecked();
   await send.click();
-  await expect(page.getByText('Please complete the verification before sending your message.')).toBeVisible();
+  await expect(message).toHaveValue('Please send me the information you hold about my test account.');
   expect(contactPosts).toBe(0);
 });

@@ -54,6 +54,27 @@ for (const [path, title, width] of publicPages) {
   });
 }
 
+test('legal pages name NowTrades and VEXI and link to the local contact form', async ({
+  page, context, baseURL,
+}) => {
+  await onlyLocal(page, context, baseURL);
+  for (const path of ['/legal', '/privacy', '/terms', '/data-rights']) {
+    await checkShell(page, path, /NowTrades/);
+    const pageText = await page.locator('body').innerText();
+    expect(pageText).toMatch(/\bVEXI\b/);
+    expect(pageText).not.toMatch(retiredBrand);
+    if (path !== '/data-rights') {
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        'href', new URL(path, 'https://nowtrades.com').href
+      );
+    }
+  }
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/i);
+  await page.getByRole('link', { name: 'Contact', exact: true }).last().click();
+  await checkShell(page, '/contact', /Contact NowTrades/);
+  await expect(page.locator('#contact-form').getByRole('button', { name: 'Send message' })).toBeVisible();
+});
+
 test.describe('Rendered public hubs and signed-in brand shells @backend', () => {
   test.skip(process.env.E2E_MODE !== 'full', 'Requires real isolated account fixtures');
 

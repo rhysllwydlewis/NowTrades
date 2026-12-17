@@ -70,7 +70,7 @@ describe('unclaimed supplier listings', () => {
   });
 
   it('states in the Terms that an unclaimed listing creates no contract or fee', () => {
-    expect(terms).toMatch(/does not create a contract between Event-Flow\.co\.uk and the business/);
+    expect(terms).toMatch(/does not create a contract between NowTrades and the business/);
     expect(terms).toMatch(/gives rise to no fee or subscription/);
     expect(terms).toMatch(/Nothing in these Terms binds a business that has not registered/);
   });
@@ -152,5 +152,29 @@ describe('policy page rendering', () => {
     // `overflow-x: hidden` on the root turns it into a scroll container and
     // silently disables `position: sticky` for the sidebar; `clip` does not.
     expect(legalStyles).toMatch(/overflow-x: hidden;\n {2}overflow-x: clip;/);
+  });
+});
+
+describe('legal brand and request channels', () => {
+  it.each([
+    ['legal', legal],
+    ['privacy', privacy],
+    ['terms', terms],
+    ['data-rights', read('public/data-rights.html')],
+    ['partner terms', read('public/partner/terms.html')],
+  ])('keeps %s on the confirmed NowTrades and VEXI identity with a first-party form', (_, html) => {
+    expect(html).toMatch(/NowTrades/);
+    expect(html).toMatch(/VEXI/);
+    expect(html).not.toMatch(/event-flow\.co\.uk|mailto:\{\{[A-Z_]+_EMAIL\}\}/i);
+    expect(html).toMatch(/href="\/contact(?:\?subject=[^"#]+)?#contact-form"/);
+  });
+
+  it('distinguishes data and illegal-content requests without changing their policy rules', () => {
+    const dataRights = read('public/data-rights.html');
+    for (const subject of ['Data Access Request', 'Account Deletion Request', 'Data Portability Request']) {
+      expect(dataRights).toContain(`/contact?subject=${encodeURIComponent(subject)}#contact-form`);
+    }
+    expect(legal).toContain('/contact?subject=Report%20illegal%20content#contact-form');
+    expect(read('public/contact.html')).toContain('id="contact-form"');
   });
 });

@@ -44,11 +44,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const notice = document.createElement('p');
     notice.className = 'small';
     notice.setAttribute('role', 'status');
+    notice.tabIndex = -1;
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.className = 'cta secondary';
     retry.textContent = 'Retry verification';
-    altchaContainer.append(notice, retry);
+    altchaContainer.append(notice);
 
     const showUnavailable = () => {
       if (altchaReady) {
@@ -56,14 +57,19 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       clearTimeout(loadTimeout);
       notice.textContent = verificationUnavailable;
-      retry.hidden = false;
+      altchaContainer.append(retry);
     };
 
     const showLoading = () => {
       clearTimeout(loadTimeout);
       altchaWidget.hidden = true;
+      altchaWidget.style.display = 'none';
       notice.textContent = 'Loading verification…';
-      retry.hidden = true;
+      const retryFocused = document.activeElement === retry;
+      retry.remove();
+      if (retryFocused) {
+        notice.focus();
+      }
       if (submitBtn) {
         submitBtn.disabled = true;
       }
@@ -74,7 +80,8 @@ document.addEventListener('DOMContentLoaded', () => {
       clearTimeout(loadTimeout);
       altchaReady = true;
       altchaWidget.hidden = false;
-      retry.hidden = true;
+      altchaWidget.style.removeProperty('display');
+      retry.remove();
       notice.textContent = retried ? 'Verification is ready. Complete it to send your message.' : '';
       if (submitBtn) {
         submitBtn.disabled = false;

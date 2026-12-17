@@ -107,8 +107,8 @@ Railway CLI logged in and linked to the project:
 railway run --environment EventFlow-pr-1839 -- env NODE_ENV=development node -e "require('./seed').seed({ skipIfExists: false }).then(() => process.exit(0), e => { console.error(e); process.exit(1); })"
 ```
 
-Replace `1839` with the pull request number. This creates (if missing) `supplier@eventflow.local`
-(password `Supplier123!`), `admin@eventflow.local` and a customer, plus demo suppliers and packages.
+Replace `1839` with the pull request number. This creates (if missing) `supplier@nowtrades.local`
+(password `Supplier123!`), `admin@nowtrades.local` and `customer@nowtrades.local`, plus demo suppliers and packages. Preview databases with historical demo addresses keep those existing accounts; the seed does not rename or duplicate them.
 
 Before you run it, **check that the preview's `MONGODB_URI` points at the preview's own database and
 not at production**: the command writes to whichever database the environment names. Those demo
