@@ -195,3 +195,79 @@ test('listing share reports clipboard success and fallback failure without a bro
   await expect(copy).toBeFocused();
   expect(alerts).toEqual([]);
 });
+
+test('floating seller compose reuses the same message key after a conversation conflict and send failure', async ({
+  page,
+  baseURL,
+}) => {
+  await page
+    .context()
+    .addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+  const listing = {
+    id: 'quick-listing',
+    title: 'Workshop bench',
+    description: 'Synthetic Marketplace listing',
+    sellerUserId: 'quick-seller',
+    price: 40,
+    status: 'active',
+    category: 'tools',
+    images: [],
+  };
+  const conversationId = '1234567890abcdef12345678';
+  const creates = [];
+  const sends = [];
+  await page.route('**/api/**', route => {
+    const req = route.request();
+    const pathname = new URL(req.url()).pathname;
+    const ok = json => route.fulfill({ json });
+    if (pathname.endsWith('/auth/me')) {
+      return ok({ user: { id: 'quick-buyer', role: 'customer', name: 'Fixture buyer' } });
+    }
+    if (pathname.endsWith('/marketplace/listings/' + listing.id)) return ok({ listing });
+    if (pathname.endsWith('/marketplace/listings')) return ok({ listings: [listing] });
+    if (pathname.endsWith('/messenger/conversations') && req.method() === 'POST') {
+      creates.push(req.postDataJSON());
+      return route.fulfill({ status: 409, json: { conversationId } });
+    }
+    if (pathname.endsWith(`/${conversationId}/messages`)) {
+      sends.push(req.postDataJSON());
+      if (sends.length === 1) {
+        return route.fulfill({ status: 503, json: { error: 'Fixture interrupted send' } });
+      }
+      return ok({ success: true, message: { _id: 'fixture-message' } });
+    }
+    return ok({});
+  });
+  await page.route('**/messenger/?conversation=*', route =>
+    route.fulfill({ body: '<h1>Fixture conversation</h1>', contentType: 'text/html' })
+  );
+  await page.goto('/marketplace?listing=' + listing.id);
+  await page.locator('.listing-message-toggle').click();
+  const panel = page.getByRole('dialog', { name: 'New Message' });
+  const input = panel.locator('#qcv4-message');
+  const send = panel.getByRole('button', { name: 'Send Message' });
+  await input.fill('Can I collect this on Saturday?');
+  await send.click();
+  await expect(panel.locator('#qcv4-error')).toContainText('Failed to send message.');
+  await expect(input).toHaveValue('Can I collect this on Saturday?');
+  await send.click();
+  await expect(page).toHaveURL(new RegExp(`/messenger/\\?conversation=${conversationId}$`));
+  expect(creates).toEqual(
+    Array(2).fill({
+      type: 'marketplace',
+      participantIds: ['quick-seller'],
+      context: {
+        type: 'marketplace_listing',
+        referenceId: listing.id,
+        referenceTitle: listing.title,
+      },
+    })
+  );
+  expect(sends[0].clientMessageId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(sends).toEqual(
+    Array(2).fill({
+      content: 'Can I collect this on Saturday?',
+      clientMessageId: sends[0].clientMessageId,
+    })
+  );
+});
