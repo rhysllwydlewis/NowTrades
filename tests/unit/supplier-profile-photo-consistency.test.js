@@ -20,7 +20,7 @@ const SUPPLIER_PROFILE_CSS = path.join(
   '../../public/assets/css/supplier-profile-v2.css'
 );
 
-function buildSafeRouteApp({ suppliers, users, packages = [], currentUser = null }) {
+function buildSafeRouteApp({ suppliers, users, packages = [], badges = [], currentUser = null }) {
   jest.resetModules();
   const supplierProfileSafeRouter = require('../../routes/supplier-profile-safe');
   const suppliersRouter = require('../../routes/suppliers');
@@ -36,7 +36,7 @@ function buildSafeRouteApp({ suppliers, users, packages = [], currentUser = null
         return packages;
       }
       if (collection === 'badges') {
-        return [];
+        return badges;
       }
       return [];
     }),
@@ -292,6 +292,46 @@ test('public profile renderer no longer resolves hero avatar from dashboard phot
 });
 
 describe('public supplier API profile-photo enrichment', () => {
+  test('public badge fallback gives neutral descriptions without rewriting stored evidence', async () => {
+    const historical = {
+      id: 'fast-responder',
+      name: 'Fast Responder',
+      type: 'custom',
+      description: 'Historical award wording',
+    };
+    const supplier = {
+      id: 'sup_fixture_badges',
+      name: 'Fixture Trade Business',
+      approved: true,
+      badges: [
+        'expert',
+        'fast-responder',
+        'dbs-checked',
+        'public-liability-verified',
+        'licence-verified',
+      ],
+    };
+    const { app, dbUnified } = buildSafeRouteApp({
+      suppliers: [supplier],
+      users: [],
+      badges: [historical],
+    });
+    const response = await request(app).get('/api/suppliers/sup_fixture_badges').expect(200);
+    const descriptions = Object.fromEntries(
+      response.body.badgeDetails.map(badge => [badge.id, badge.description])
+    );
+    expect(descriptions).toEqual({
+      expert: 'Awarded for experience recorded on the platform',
+      'fast-responder': 'Historical award wording',
+    });
+    expect(response.body.trustVerifications).toEqual({
+      publicLiability: { verified: false },
+      dbs: { verified: false },
+      licence: { verified: false },
+    });
+    expect(dbUnified.updateOne).not.toHaveBeenCalled();
+  });
+
   test('mounted safe supplier route resolves owner avatar when supplier ownerUserId points at user _id', async () => {
     const { app } = buildSafeRouteApp({
       users: [
