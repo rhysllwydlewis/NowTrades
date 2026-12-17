@@ -1,6 +1,6 @@
 /**
  * Modern Admin Top Navbar Styles
- * EventFlow-themed navigation bar for admin panel
+ * NowTrades navigation for the admin panel
  *
  * Layer: admin-navbar.css (Layer 4 of 6 — see admin-tokens.css for order)
  * Scope: .admin-top-navbar and all child elements.
@@ -17,7 +17,7 @@
   background: rgba(255, 255, 255, 0.82);
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
-  /* Gradient border-bottom: teal shimmer */
+  /* Subtle divider and shadow */
   border-bottom: none;
   box-shadow:
     0 1px 0 0 rgba(147, 73, 0, 0.18),
@@ -52,13 +52,9 @@
 .admin-navbar-logo {
   font-size: 28px;
   font-weight: 800;
-  background: linear-gradient(135deg, var(--nt-brand-link, #934900) 0%, var(--nt-brand-link, #934900) 60%, #0ea5e9 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--nt-brand-ink, #10283a);
   text-decoration: none;
   letter-spacing: -0.7px;
-  filter: drop-shadow(0 1px 2px rgba(147, 73, 0, 0.18));
 }
 
 .admin-navbar-title {
@@ -818,7 +814,7 @@ body.admin {
   background: linear-gradient(
     135deg,
     rgba(255, 255, 255, 0.85) 0%,
-    rgba(240, 253, 250, 0.75) 100%
+    var(--nt-brand-cream, #fff6e6) 100%
   );
 }
 
@@ -836,7 +832,7 @@ body.admin {
 
 @keyframes qnav-spark-pulse {
   0%, 100% { filter: drop-shadow(0 0 8px rgba(147, 73, 0, 0.55)); }
-  50%       { filter: drop-shadow(0 0 14px rgba(19, 182, 162, 0.8)); }
+  50%       { filter: drop-shadow(0 0 14px rgba(147, 73, 0, 0.36)); }
 }
 
 .admin-qnav-title {
@@ -994,7 +990,7 @@ body.admin {
 
 .admin-qnav-group-icon {
   display: inline-flex;
-  color: #0a7569;
+  color: var(--nt-brand-ink, #10283a);
 }
 
 .admin-qnav-group-icon svg {
@@ -1101,14 +1097,10 @@ body.admin {
   outline-offset: 2px;
 }
 
-/* Active / current-page tile — teal ring + gradient fill */
+/* Active page or containing section, using the home palette. */
 .admin-qnav-tile.active,
 .admin-qnav-tile[aria-current="page"] {
-  background: linear-gradient(
-    135deg,
-    rgba(147, 73, 0, 0.13) 0%,
-    rgba(19, 182, 162, 0.08) 100%
-  );
+  background: var(--nt-brand-cream, #fff6e6);
   border-color: rgba(147, 73, 0, 0.5);
   color: var(--nt-brand-link, #934900);
   box-shadow:
@@ -1124,7 +1116,7 @@ body.admin {
 
 /* Tile icon — frosted-glass circle */
 .admin-qnav-tile-icon {
-  color: #0a7569;
+  color: var(--nt-brand-ink, #10283a);
   font-size: 22px;
   line-height: 1;
   display: flex;
@@ -1142,7 +1134,7 @@ body.admin {
 
 .admin-qnav-tile:hover .admin-qnav-tile-icon {
   transform: scale(1.15) translateY(-2px);
-  background: rgba(240, 253, 250, 0.95);
+  background: var(--nt-brand-cream, #fff6e6);
   box-shadow: 0 6px 16px rgba(147, 73, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
@@ -1403,7 +1395,6 @@ body.admin {
 
 /* Admin shell refresh — calm surfaces and legible controls. */
 .admin-top-navbar { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 1px 0 #e2e9e9; }
-.admin-navbar-logo { background: none; -webkit-text-fill-color: var(--nt-brand-ink, #10283a); color: var(--nt-brand-ink, #10283a); filter: none; }
 .admin-qnav-btn { background: var(--nt-brand-cream, #fff6e6); border: 1px solid #d9ba8a; border-radius: 8px; box-shadow: none; }
 .admin-qnav-btn:hover { transform: none; box-shadow: none; background: #ffebca; }
 .admin-qnav-btn[aria-expanded="true"] { background: var(--nt-brand-amber, #ffb020); color: var(--nt-brand-ink, #10283a); box-shadow: none; }

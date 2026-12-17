@@ -79,11 +79,11 @@ const REGISTRY = [
   {
     route: '/admin-suppliers',
     htmlFile: 'admin-suppliers',
-    label: 'Suppliers',
+    label: 'Trade businesses',
     icon: '🏢',
     category: 'users',
     inNav: true,
-    desc: 'Supplier approvals & profiles',
+    desc: 'Trade approvals & profiles',
     badgeId: 'navBadgeSuppliers',
   },
   {
@@ -118,7 +118,7 @@ const REGISTRY = [
   {
     route: '/admin-public-calendar',
     htmlFile: 'admin-public-calendar',
-    label: 'Events',
+    label: 'Trade calendar',
     icon: '📅',
     category: 'catalogue',
     inNav: true,
@@ -143,7 +143,7 @@ const REGISTRY = [
     icon: '🛡️',
     category: 'moderation',
     inNav: true,
-    desc: 'Reviews, supplier photos and content reports waiting for a decision',
+    desc: 'Reviews, trade photos and content reports waiting for a decision',
     badgeId: 'navBadgeModeration',
   },
   {

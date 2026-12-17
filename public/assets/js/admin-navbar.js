@@ -79,9 +79,9 @@
     {
       href: '/admin-users',
       icon: 'users',
-      label: 'Users',
+      label: 'Users Centre',
       group: 'users',
-      desc: 'User accounts & management',
+      desc: 'User accounts, access and subscriptions',
     },
     {
       href: '/admin-suppliers',
@@ -126,7 +126,7 @@
       icon: 'moderation',
       label: 'Moderation',
       group: 'moderation',
-      desc: 'Reviews, supplier photos and content reports waiting for a decision',
+      desc: 'Reviews, trade photos and content reports waiting for a decision',
       badgeId: 'navBadgeModeration',
     },
     {
@@ -235,6 +235,13 @@
     { id: 'tools', label: 'Tools', icon: 'tools' },
   ];
 
+  const NAV_PAGE_ALIASES = new Map([['/admin/community', '/admin-community']]);
+  const NAV_PARENT_PAGES = new Map([
+    ['/admin-user-detail', '/admin-users'],
+    ['/admin-supplier-detail', '/admin-suppliers'],
+    ['/admin-messenger-view', '/admin-messenger'],
+  ]);
+
   // ── Notification bell state — declared here so init() can safely call
   // initNotifBell() synchronously when the script runs after DOMContentLoaded.
   // If these were declared after the init call site, a `let` temporal dead zone
@@ -292,14 +299,14 @@
       '    <!-- Brand -->',
       '    <div class="admin-navbar-brand">',
       '      <a href="/admin" class="admin-navbar-logo">NowTrades</a>',
-      '      <span class="admin-navbar-title">Admin Dashboard</span>',
+      '      <span class="admin-navbar-title">Admin dashboard</span>',
       '    </div>',
       '    <!-- Quick Nav Burger Button -->',
-      '    <button class="ef-cta admin-qnav-btn" id="adminQuickNavBtn"',
-      '            aria-label="Open quick navigation"',
+      '    <button type="button" class="ef-cta admin-qnav-btn" id="adminQuickNavBtn"',
+      '            aria-label="All sections" aria-haspopup="dialog"',
       '            aria-expanded="false"',
       '            aria-controls="adminQuickNav"',
-      '            title="Quick Navigation — all admin sections">',
+      '            title="All admin sections">',
       '      <svg class="admin-qnav-btn-icon" width="20" height="20" viewBox="0 0 20 20"',
       '           fill="none" stroke="currentColor" stroke-width="2"',
       '           stroke-linecap="round" aria-hidden="true">',
@@ -307,7 +314,7 @@
       '        <line x1="3" y1="10" x2="13" y2="10"/>',
       '        <line x1="3" y1="15" x2="17" y2="15"/>',
       '      </svg>',
-      '      <span class="admin-qnav-btn-label">All Sections</span>',
+      '      <span class="admin-qnav-btn-label">All sections</span>',
       '    </button>',
       '    <!-- Spacer -->',
       '    <div class="admin-navbar-spacer" aria-hidden="true"></div>',
@@ -423,7 +430,7 @@
     return [
       '<div class="admin-qnav-panel" id="adminQuickNav"',
       '     role="dialog" aria-modal="true"',
-      '     aria-label="Quick Navigation" aria-hidden="true" inert>',
+      '     aria-labelledby="adminQnavTitle" aria-hidden="true" inert>',
       '  <div class="admin-qnav-inner">',
       '    <!-- Header -->',
       '    <div class="admin-qnav-header">',
@@ -432,9 +439,9 @@
       '             fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">',
       '          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>',
       '        </svg>',
-      '        <h2 class="admin-qnav-title">Quick Nav</h2>',
+      '        <h2 id="adminQnavTitle" class="admin-qnav-title">All sections</h2>',
       '      </div>',
-      '      <button class="ef-cta admin-qnav-close" id="adminQnavClose"',
+      '      <button type="button" class="ef-cta admin-qnav-close" id="adminQnavClose"',
       '              aria-label="Close quick navigation">',
       '        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"',
       '             stroke="currentColor" stroke-width="2.5" aria-hidden="true">',
@@ -564,15 +571,13 @@
       }
       btn.setAttribute('aria-expanded', 'true');
       document.body.classList.add('admin-qnav-body-lock');
-      // Focus the search input after the slide-in starts
-      setTimeout(() => {
-        if (searchInput) {
-          searchInput.focus();
-        }
-      }, 60);
+      // The drawer is interactive after inert is removed; don't leave focus on the page
+      // while it animates, or queue focus that could run after an immediate Escape.
+      (searchInput || closeBtn)?.focus({ preventScroll: true });
     }
 
     function closePanel() {
+      btn.focus({ preventScroll: true });
       panel.setAttribute('aria-hidden', 'true');
       // A closed drawer is off-screen but its links are still in the DOM: inert keeps them out of
       // the tab order (aria-hidden alone leaves focusable controls inside a hidden region).
@@ -588,7 +593,6 @@
         searchInput.value = '';
         filterTiles('');
       }
-      btn.focus();
     }
 
     // Burger button toggles panel
@@ -628,9 +632,7 @@
         if (e.key === 'ArrowDown') {
           e.preventDefault();
           const firstTile = panel.querySelector('.admin-qnav-tile:not([hidden])');
-          if (firstTile) {
-            firstTile.focus();
-          }
+          firstTile?.focus();
         }
       });
     }
@@ -673,13 +675,14 @@
     const groups = document.querySelectorAll('.admin-qnav-group');
     const noResults = document.getElementById('adminQnavNoResults');
     let visibleCount = 0;
+    const terms = query.split(/\s+/).filter(Boolean);
 
     groups.forEach(group => {
       const tiles = group.querySelectorAll('.admin-qnav-tile');
       let groupVisible = 0;
       tiles.forEach(tile => {
-        const label = tile.getAttribute('data-label') || '';
-        const matches = !query || label.includes(query);
+        const searchable = `${tile.textContent} ${tile.getAttribute('href') || ''}`.toLowerCase();
+        const matches = terms.every(term => searchable.includes(term));
         tile.hidden = !matches;
         if (matches) {
           groupVisible++;
@@ -694,19 +697,19 @@
     }
   }
 
-  /**
-   * Add `.active` / `aria-current="page"` to the Quick Nav tile that
-   * corresponds to the current browser path.
-   */
+  /** Mark the exact page or, on a detail page, its enclosing section. */
   function highlightActiveTile() {
-    const currentPath = window.location.pathname.replace(/\.html$/, '');
+    const currentPath = window.location.pathname.replace(/\/$/, '').replace(/\.html$/, '');
+    const page = NAV_PAGE_ALIASES.get(currentPath) || currentPath;
+    const parent = NAV_PARENT_PAGES.get(page);
     const tiles = document.querySelectorAll('.admin-qnav-tile');
     tiles.forEach(tile => {
       const href = tile.getAttribute('href');
-      const isActive = href ? currentPath === href || currentPath.startsWith(`${href}/`) : false;
-      tile.classList.toggle('active', isActive);
-      if (isActive) {
+      tile.classList.toggle('active', href === page || href === parent);
+      if (href === page) {
         tile.setAttribute('aria-current', 'page');
+      } else if (href === parent) {
+        tile.setAttribute('aria-current', 'location');
       } else {
         tile.removeAttribute('aria-current');
       }
