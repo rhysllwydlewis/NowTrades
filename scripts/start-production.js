@@ -32,6 +32,7 @@ function startProduction({
   });
   const children = new Map([['web', web.child]]);
   const running = new Set(['web', 'worker']);
+  const signalHandlers = new Map();
   let stopping = false;
   let finalExitCode = 0;
   let workerDeadline = null;
@@ -41,8 +42,9 @@ function startProduction({
       return;
     }
     clearTimeout(workerDeadline);
-    process.off('SIGTERM', onTerm);
-    process.off('SIGINT', onInt);
+    for (const [signal, handler] of signalHandlers) {
+      process.off(signal, handler);
+    }
     process.exitCode = finalExitCode;
   };
 
@@ -65,9 +67,6 @@ function startProduction({
     finish();
   };
 
-  const onTerm = () => stop('SIGTERM', 0);
-  const onInt = () => stop('SIGINT', 0, 'SIGINT');
-
   function childExited(name, code) {
     if (!running.delete(name)) {
       return;
@@ -83,8 +82,11 @@ function startProduction({
     }
   }
 
-  process.on('SIGTERM', onTerm);
-  process.on('SIGINT', onInt);
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    const handler = () => stop(signal, 0, signal);
+    signalHandlers.set(signal, handler);
+    process.on(signal, handler);
+  }
   web.done.then(({ code }) => childExited('web', code));
 
   try {

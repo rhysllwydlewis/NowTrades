@@ -146,15 +146,15 @@ async function seed(options = {}) {
     // Create demo users only if skipIfExists is false (demo/dev mode).
     // Never create demo accounts with known passwords in production.
     if (!skipIfExists && process.env.NODE_ENV !== 'production') {
-      // Check and create demo admin if it doesn't exist
+      // Never create a privileged demo account without an explicit credential.
       const demoAdminEmail = 'admin@eventflow.local';
-      if (!existingUsers.find(u => u.email === demoAdminEmail)) {
+      if (ownerPassword && !existingUsers.some(u => u.email === demoAdminEmail)) {
         const admin = {
           id: uid('usr'),
           name: 'Admin',
           email: demoAdminEmail,
           role: 'admin',
-          passwordHash: bcrypt.hashSync(process.env.OWNER_PASSWORD, 10),
+          passwordHash: bcrypt.hashSync(ownerPassword, 10),
           createdAt: now,
           notify: true,
           marketingOptIn: false,

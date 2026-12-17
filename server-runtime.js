@@ -258,7 +258,7 @@ if (!JWT_SECRET || hasPlaceholder || JWT_SECRET.length < 32) {
   }
   logger.error('🔧 To generate a secure JWT_SECRET, run:');
   logger.error('   openssl rand -base64 32');
-  process.exit(1);
+  throw new Error('Invalid JWT_SECRET configuration');
 }
 
 function getMissingCriticalProductionConfig(baseUrl) {
@@ -412,9 +412,11 @@ const WEBHOOK_PATHS = [
 const jsonParser = express.json({ limit: '2mb' });
 app.use((req, res, next) => {
   if (WEBHOOK_PATHS.includes(req.path)) {
-    return next(); // Skip JSON parsing — route-level express.raw() will handle it
+    // Skip JSON parsing — route-level express.raw() will handle it.
+    next();
+  } else {
+    jsonParser(req, res, next);
   }
-  jsonParser(req, res, next);
 });
 app.use(cookieParser());
 
@@ -438,7 +440,7 @@ if (process.env.NODE_ENV === 'production') {
   if (missing.length > 0) {
     logger.error(`Production error: Missing required environment variables: ${missing.join(', ')}`);
     logger.error('Please set these in your .env file before deploying.');
-    process.exit(1);
+    throw new Error(`Missing required production configuration: ${missing.join(', ')}`);
   }
 }
 
@@ -540,15 +542,17 @@ canonicalPages.forEach(page => {
 // /supplier without an id is a dead-end; redirect crawlers to the listing page.
 app.get('/supplier', apiLimiter, (req, res) => {
   if (req.query.id) {
-    return res.sendFile(path.join(__dirname, 'public', 'supplier.html'));
+    res.sendFile(path.join(__dirname, 'public', 'supplier.html'));
+  } else {
+    res.redirect(301, '/suppliers');
   }
-  res.redirect(301, '/suppliers');
 });
 app.get('/supplier.html', (req, res) => {
   if (req.query.id) {
-    return res.redirect(301, `/supplier?id=${encodeURIComponent(req.query.id)}`);
+    res.redirect(301, `/supplier?id=${encodeURIComponent(req.query.id)}`);
+  } else {
+    res.redirect(301, '/suppliers');
   }
-  res.redirect(301, '/suppliers');
 });
 
 // /category and /category.html (legacy ?slug= links) are handled by
@@ -1713,10 +1717,7 @@ async function connectStartupDatabase() {
   } finally {
     databaseStartupPending = false;
   }
-  if (shutdownPromise) {
-    return false;
-  }
-  return true;
+  return !shutdownPromise;
 }
 
 async function initialiseDatabaseSupport() {
