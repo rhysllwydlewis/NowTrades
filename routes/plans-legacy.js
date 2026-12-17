@@ -345,14 +345,16 @@ router.post(
       const { token } = req.body || {};
 
       if (typeof token !== 'string' || !token.trim()) {
-        return res.status(400).json({ error: 'Guest plan token is required' });
+        res.status(400).json({ error: 'Guest plan token is required' });
+        return;
       }
 
       const pending = { guestToken: token, isGuestPlan: true, userId: null };
       const guestPlan = await dbUnified.findOne('plans', pending, { throwOnError: true });
 
       if (!guestPlan) {
-        return res.status(404).json({ error: 'Guest plan not found or already claimed' });
+        res.status(404).json({ error: 'Guest plan not found or already claimed' });
+        return;
       }
 
       // Check if user already has a plan (targeted findOne — no full scan)
@@ -362,10 +364,11 @@ router.post(
         { throwOnError: true }
       );
       if (existingUserPlan) {
-        return res.status(400).json({
+        res.status(400).json({
           error: 'You already have a plan. Guest plan cannot be claimed.',
           existingPlanId: existingUserPlan.id,
         });
+        return;
       }
 
       // Attach plan to user
@@ -384,7 +387,8 @@ router.post(
         { throwOnError: true }
       );
       if (!saved) {
-        return res.status(404).json({ error: 'Project not found or already claimed' });
+        res.status(404).json({ error: 'Project not found or already claimed' });
+        return;
       }
       const plan = { ...guestPlan, ...ownership };
       delete plan.guestToken;
@@ -404,15 +408,33 @@ router.post(
 
 router.get('/plan/export/pdf', applyAuthRequired, planOwnerOnly, async (req, res) => {
   try {
-    const p = await dbUnified.findOne('plans', { userId: req.userId });
-    if (!p) {
-      return res.status(400).json({ error: 'No plan saved' });
+    const savedPlan = await dbUnified.findOne('plans', { userId: req.userId });
+    if (!savedPlan) {
+      res.status(400).json({ error: 'No plan saved' });
+      return;
     }
 
-    // Load only the suppliers referenced in this user's plan (avoids full collection scan)
-    const supIds = (p.plan && p.plan.suppliers ? p.plan.suppliers : []).map(s => s.id);
-    const supplierDocs = supIds.length
-      ? await Promise.all(supIds.map(id => dbUnified.findOne('suppliers', { id })))
+    // New projects store their fields on the record, whereas the retired planner
+    // saved a nested document. Prepare either shape before starting the PDF stream.
+    const legacy = savedPlan.plan;
+    const summary = legacy
+      ? legacy.summary || {}
+      : {
+          name: savedPlan.name,
+          type: savedPlan.eventType,
+          date: savedPlan.eventDate || savedPlan.date,
+          location: savedPlan.location,
+          budget: savedPlan.budget,
+        };
+    const summaryText = JSON.stringify(summary, null, 2);
+    const scheduleText = JSON.stringify((legacy || savedPlan).timeline || [], null, 2);
+    const notesText = String((legacy || savedPlan).notes || 'None');
+
+    // Load only the suppliers referenced by the legacy planner; no new lookups
+    // are needed to export a flat project record.
+    const supplierIds = (legacy?.suppliers || []).map(supplier => supplier.id);
+    const supplierDocs = supplierIds.length
+      ? await Promise.all(supplierIds.map(id => dbUnified.findOne('suppliers', { id })))
       : [];
     const suppliers = supplierDocs.filter(Boolean);
 
@@ -428,22 +450,22 @@ router.get('/plan/export/pdf', applyAuthRequired, planOwnerOnly, async (req, res
     doc.moveDown();
 
     doc.fontSize(16).text('Project Summary', { underline: true });
-    doc.fontSize(12).text(JSON.stringify(p.plan.summary || {}, null, 2));
+    doc.fontSize(12).text(summaryText);
     doc.moveDown();
 
     doc.fontSize(16).text('Project Schedule', { underline: true });
-    doc.fontSize(12).text(JSON.stringify(p.plan.timeline || [], null, 2));
+    doc.fontSize(12).text(scheduleText);
     doc.moveDown();
 
     doc.fontSize(16).text('Tradespeople', { underline: true });
-    suppliers.forEach(s => {
-      doc.fontSize(14).text(s.name);
-      doc.fontSize(12).text(s.category);
+    suppliers.forEach(supplier => {
+      doc.fontSize(14).text(supplier.name);
+      doc.fontSize(12).text(supplier.category);
       doc.moveDown();
     });
 
     doc.fontSize(16).text('Notes', { underline: true });
-    doc.fontSize(12).text(p.plan.notes || 'None');
+    doc.fontSize(12).text(notesText);
     doc.moveDown();
 
     doc.end();
@@ -451,7 +473,7 @@ router.get('/plan/export/pdf', applyAuthRequired, planOwnerOnly, async (req, res
     logger.error('Error generating PDF export:', error);
     // Only send error response if headers not already sent (PDF streaming may have started)
     if (!res.headersSent) {
-      return res.status(500).json({ error: 'Internal server error' });
+      res.status(500).json({ error: 'Internal server error' });
     }
   }
 });

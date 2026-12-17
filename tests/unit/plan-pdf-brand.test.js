@@ -112,8 +112,11 @@ describe('GET /api/me/plans/:id/export', () => {
 });
 
 describe('GET /plan/export/pdf (legacy)', () => {
-  test('uses NowTrades project labels without changing the legacy download', async () => {
-    const legacy = require('../../routes/plans-legacy');
+  const legacy = require('../../routes/plans-legacy');
+  const app = express();
+  app.use('/api', legacy);
+
+  beforeEach(() => {
     legacy.initializeDependencies({
       dbUnified: { findOne: (...args) => mockFindOne(...args) },
       authRequired: (req, _res, next) => {
@@ -124,12 +127,13 @@ describe('GET /plan/export/pdf (legacy)', () => {
       roleRequired: () => (_req, _res, next) => next(),
       uid: () => 'new',
     });
+  });
+
+  test('uses NowTrades project labels without changing the legacy download', async () => {
     mockFindOne.mockResolvedValue({
       userId: 'u1',
       plan: { summary: { location: 'Cardiff' }, suppliers: [], notes: 'A saved customer note' },
     });
-    const app = express();
-    app.use('/api', legacy);
     const res = await request(app).get('/api/plan/export/pdf');
     expect(res.status).toBe(200);
     expect(res.headers['content-disposition']).toBe('attachment; filename=event_plan.pdf');
@@ -145,5 +149,53 @@ describe('GET /plan/export/pdf (legacy)', () => {
     );
     expect(mockTexts.join('\n')).toContain('Cardiff');
     expect(mockTexts.join('\n')).not.toMatch(OLD_NAME);
+  });
+
+  test('streams the saved values of a current flat project in the legacy download', async () => {
+    mockFindOne.mockResolvedValue({
+      id: 'flat-project',
+      userId: 'u1',
+      name: 'Kitchen plumbing repairs',
+      eventType: 'Plumbing',
+      eventDate: '2027-01-21',
+      location: 'Cardiff',
+      budget: '1250',
+      timeline: [{ title: 'Pressure test', time: '2027-01-21T10:30' }],
+      notes: 'Leave access to the stopcock.',
+    });
+
+    const res = await request(app)
+      .get('/api/plan/export/pdf')
+      .buffer(true)
+      .parse((stream, done) => {
+        const chunks = [];
+        stream.on('data', chunk => chunks.push(chunk));
+        stream.on('end', () => done(null, Buffer.concat(chunks)));
+        stream.on('error', error => done(error));
+      });
+
+    expect(mockFindOne).toHaveBeenCalledWith('plans', { userId: 'u1' });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/application\/pdf/);
+    expect(res.headers['content-disposition']).toBe('attachment; filename=event_plan.pdf');
+    expect(res.body.toString()).toBe('%PDF-mock');
+    expect(mockTexts[0]).toBe('NowTrades — Project Plan');
+
+    const summaryIndex = mockTexts.indexOf('Project Summary');
+    const scheduleIndex = mockTexts.indexOf('Project Schedule');
+    const tradesIndex = mockTexts.indexOf('Tradespeople');
+    const notesIndex = mockTexts.indexOf('Notes');
+    expect(summaryIndex).toBeGreaterThan(0);
+    expect(scheduleIndex).toBeGreaterThan(summaryIndex);
+    expect(tradesIndex).toBeGreaterThan(scheduleIndex);
+    expect(notesIndex).toBeGreaterThan(tradesIndex);
+    const summary = mockTexts.slice(summaryIndex + 1, scheduleIndex).join(' ');
+    for (const value of ['Kitchen plumbing repairs', 'Plumbing', '2027-01-21', 'Cardiff', '1250']) {
+      expect(summary).toContain(value);
+    }
+    const schedule = mockTexts.slice(scheduleIndex + 1, tradesIndex).join(' ');
+    expect(schedule).toContain('Pressure test');
+    expect(schedule).toContain('2027-01-21T10:30');
+    expect(mockTexts.slice(notesIndex + 1)).toContain('Leave access to the stopcock.');
   });
 });
