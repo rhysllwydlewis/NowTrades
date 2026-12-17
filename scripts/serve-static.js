@@ -1236,6 +1236,8 @@ app.use(express.static(PUBLIC_DIR));
 
 // Fallback to index.html for client-side routing
 app.get('*', staticLimiter, (req, res, next) => {
+  // Test clients must distinguish an HTML fallback from an actual destination.
+  res.setHeader('X-NowTrades-Fixture-Fallback', 'index');
   sendRenderedHtml(req, res, 'index.html').catch(next);
 });
 

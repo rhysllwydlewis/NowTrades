@@ -13,7 +13,22 @@ if (!paths.length) {
     if (!fn.endsWith('.html') || /^(partials|components)\//.test(fn)) continue;
     paths.push('/' + fn.replace(/\.html$/, '').replace(/(^|\/)index$/, '$1'));
   }
-  paths.unshift('/home-v2-preview', '/home-v3-preview');
+  paths.unshift(
+    '/home-v2-preview',
+    '/home-v3-preview',
+    '/community/discussions',
+    '/community/new',
+    '/community/search',
+    '/community/saved',
+    '/community/following',
+    '/community/guidelines',
+    '/community/help',
+    '/community/category/renovations',
+    '/community/discussion/demo-1',
+    '/community/member/fixture',
+    '/package/fitted-wardrobe',
+    '/events/spring-trade-show-static'
+  );
 }
 const primary = new Set([
   '/',
@@ -46,6 +61,15 @@ async function scan(browser, route) {
     await page.setViewportSize({ width: 320, height: 700 });
     const r = await page.goto(origin + route, { waitUntil: 'load', timeout: 20000 });
     record.status = r.status();
+    record.fixtureFallback = r.headers()['x-nowtrades-fixture-fallback'] === 'index';
+    if (record.fixtureFallback) {
+      // Exercise the actual file when available. Do not count it as route success.
+      const file = route + '.html';
+      if (!/^\/[a-z0-9/-]+\.html$/i.test(file) || !fs.existsSync('public' + file)) return;
+      const raw = await page.goto(origin + file, { waitUntil: 'load', timeout: 20000 });
+      if (!raw.ok() || raw.headers()['x-nowtrades-fixture-fallback']) return;
+      record.templateOnly = file;
+    }
     if (!r.ok()) return;
     if (route === '/checkout' && new URL(page.url()).pathname === route) {
       await page.waitForURL(url => url.pathname !== route, { timeout: 5000 });
@@ -53,7 +77,7 @@ async function scan(browser, route) {
     await page.evaluate(() => document.fonts.ready);
     record.landed = new URL(page.url()).pathname;
     record.title = await page.title();
-    if (!record.title || record.landed !== route) return;
+    if (!record.title || record.landed !== (record.templateOnly || route)) return;
     const controls = new Map();
     for (const width of widths) {
       const height = width === 1024 ? 768 : width < 500 ? 700 : 960;
@@ -166,6 +190,7 @@ async function scan(browser, route) {
     records.some(
       x =>
         x.errors.length ||
+        x.fixtureFallback ||
         x.controls?.some(c => c.id === 'ef-auth-link' && c.offscreen) ||
         x.layouts.some(l => l.overflow || l.legacy.length) ||
         (primary.has(x.route) && x.layouts.length !== widths.length)
