@@ -1,0 +1,38 @@
+name: NowTrades artwork exports
+on:
+  push:
+    branches: ['nowtrades/production-artwork-integration']
+    paths:
+      - 'scripts/import-nowtrades-artwork.py'
+      - '.github/workflows/nowtrades-artwork-exports.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  artwork:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install Pillow cairosvg
+      - name: Retrieve reviewed candidate artwork
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 49934837434 --name nowtrades-standalone-photography-batch2 --dir /tmp/nowtrades-reviewed
+      - name: Generate and validate assets
+        run: python scripts/import-nowtrades-artwork.py /tmp/nowtrades-reviewed
+      - name: Commit output to isolated branch only
+        run: |
+          git add public/assets/nowtrades public/assets/email public/assets/images public/mstile-150x150.png docs/nowtrades-asset-classification/imported-photography.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Import verified native-resolution imagery and export shared brand artwork'
+          git push origin HEAD:refs/heads/nowtrades/production-artwork-integration
+      - name: Verify artwork contracts
+        run: node scripts/check-nowtrades-artwork.cjs && node scripts/check-nowtrades-conversion.cjs
