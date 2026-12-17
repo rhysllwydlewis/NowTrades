@@ -2181,113 +2181,47 @@
     }
   };
 
-  // Event delegation for all dynamically created buttons
-  document.body.addEventListener('click', e => {
-    const target = e.target;
-    if (target.tagName !== 'BUTTON') {
+
+  // Delegated action names are explicit allowlists; never resolve arbitrary window members.
+  const recordActions = new Set([
+    'editUser', 'verifyUser', 'revokeAdmin', 'grantAdmin', 'deleteUser',
+    'editSupplier', 'approveSup', 'rejectSup', 'deleteSupplier', 'editPackage', 'deletePackage',
+  ]);
+  const flagActions = new Set(['approvePkg', 'featurePkg', 'approveReview']);
+  const recordDestinations = new Map([
+    ['viewSupplier', '/admin-supplier-detail'],
+    ['viewPackage', '/package'],
+  ]);
+
+  function runDashboardAction(action, id, param) {
+    if (action === 'closeReviewModal') {
+      window.closeReviewModal?.();
       return;
     }
-
-    const action = target.getAttribute('data-action');
-    if (!action) {
+    if (!id) {
       return;
     }
+    const destination = recordDestinations.get(action);
+    if (destination) {
+      window.location.href = `${destination}?id=${encodeURIComponent(id)}`;
+    } else if (recordActions.has(action)) {
+      window[action]?.(id);
+    } else if (flagActions.has(action) && param !== null) {
+      window[action]?.(id, param === 'true');
+    } else if (action === 'setProPlan' && param) {
+      window.setProPlan?.(id, param);
+    }
+  }
 
-    const id = target.getAttribute('data-id');
-    const param = target.getAttribute('data-param');
-
-    // Call the appropriate function based on the action
-    switch (action) {
-      case 'viewSupplier':
-        if (id) {
-          window.location.href = `/admin-supplier-detail?id=${encodeURIComponent(id)}`;
-        }
-        break;
-      case 'viewPackage':
-        if (id) {
-          window.location.href = `/package?id=${id}`;
-        }
-        break;
-      case 'editUser':
-        if (window.editUser && id) {
-          window.editUser(id);
-        }
-        break;
-      case 'verifyUser':
-        if (window.verifyUser && id) {
-          window.verifyUser(id);
-        }
-        break;
-      case 'revokeAdmin':
-        if (window.revokeAdmin && id) {
-          window.revokeAdmin(id);
-        }
-        break;
-      case 'grantAdmin':
-        if (window.grantAdmin && id) {
-          window.grantAdmin(id);
-        }
-        break;
-      case 'deleteUser':
-        if (window.deleteUser && id) {
-          window.deleteUser(id);
-        }
-        break;
-      case 'editSupplier':
-        if (window.editSupplier && id) {
-          window.editSupplier(id);
-        }
-        break;
-      case 'approveSup':
-        if (window.approveSup && id) {
-          window.approveSup(id);
-        }
-        break;
-      case 'rejectSup':
-        if (window.rejectSup && id) {
-          window.rejectSup(id);
-        }
-        break;
-      case 'deleteSupplier':
-        if (window.deleteSupplier && id) {
-          window.deleteSupplier(id);
-        }
-        break;
-      case 'setProPlan':
-        if (window.setProPlan && id && param) {
-          window.setProPlan(id, param);
-        }
-        break;
-      case 'editPackage':
-        if (window.editPackage && id) {
-          window.editPackage(id);
-        }
-        break;
-      case 'approvePkg':
-        if (window.approvePkg && id && param !== null) {
-          window.approvePkg(id, param === 'true');
-        }
-        break;
-      case 'featurePkg':
-        if (window.featurePkg && id && param !== null) {
-          window.featurePkg(id, param === 'true');
-        }
-        break;
-      case 'deletePackage':
-        if (window.deletePackage && id) {
-          window.deletePackage(id);
-        }
-        break;
-      case 'approveReview':
-        if (window.approveReview && id && param !== null) {
-          window.approveReview(id, param === 'true');
-        }
-        break;
-      case 'closeReviewModal':
-        if (window.closeReviewModal) {
-          window.closeReviewModal();
-        }
-        break;
+  // Nested SVGs and captions activate their owning button as well as direct clicks.
+  document.body.addEventListener('click', event => {
+    const button = event.target?.closest?.('button[data-action]');
+    if (button) {
+      runDashboardAction(
+        button.getAttribute('data-action'),
+        button.getAttribute('data-id'),
+        button.getAttribute('data-param')
+      );
     }
   });
 })();

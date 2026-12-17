@@ -478,7 +478,7 @@
           <td><span style="font-size: 12px; color: #566176;">${escapeHtml(supplier.tags?.join(', ') || 'None')}</span></td>
           <td>
             <div style="display: flex; flex-direction: column; gap: 6px;">
-              <div style="display: flex; gap: 8px;">
+              <div class="admin-supplier-row-actions">
                 <button data-action="view" data-id="${escapeHtml(supplier.id)}" class="ef-cta btn-xs" title="View Profile" aria-label="View profile">${ICON_VIEW}</button>
                 <button data-action="edit" data-id="${escapeHtml(supplier.id)}" class="ef-cta btn-xs" title="Edit" aria-label="Edit supplier">${ICON_EDIT}</button>
                 ${

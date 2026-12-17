@@ -1,0 +1,28 @@
+#suppliersTable .admin-supplier-row-actions {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 480px) {
+  /* Use the enclosing wrapper as the only horizontal scroller for sticky Actions. */
+  #suppliersTable {
+    display: table;
+    overflow: visible;
+  }
+
+  #suppliersTable .admin-supplier-row-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(44px, 1fr));
+    inline-size: 148px;
+    gap: 4px;
+  }
+
+  #suppliersTable .admin-supplier-row-actions > button {
+    box-sizing: border-box;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    padding-inline: 4px !important;
+    font-size: 12px !important;
+    white-space: normal;
+  }
+}
