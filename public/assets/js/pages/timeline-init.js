@@ -28,6 +28,36 @@ document.addEventListener('DOMContentLoaded', async () => {
   const container = document.getElementById('timeline-builder');
   const status = document.getElementById('schedule-status');
   const retry = document.getElementById('schedule-retry');
+  const picker = document.getElementById('schedule-project');
+  const notesForm = document.getElementById('project-notes-form');
+  const notes = document.getElementById('project-notes');
+  const notesStatus = document.getElementById('project-notes-status');
+  let savingNotes = false;
+  let savingSchedule = false;
+  const syncPicker = () => {
+    picker.disabled = savingNotes || savingSchedule;
+  };
+  async function patchProject(updates) {
+    const send = token => fetch(`/api/v1/me/plans/${encodeURIComponent(planId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+      credentials: 'include',
+      body: JSON.stringify(updates),
+    });
+    let response = await send(await getCsrfToken());
+    if (response.status === 403) {
+      window.__CSRF_TOKEN__ = '';
+      response = await send(await getCsrfToken());
+    }
+    if (!response.ok) {
+      throw new Error('Update failed');
+    }
+    const { success, plan } = await response.json();
+    if (!success || plan?.id !== planId) {
+      throw new Error('Project update unconfirmed');
+    }
+    return plan;
+  }
   let events = [];
   let draftKey;
   try {
@@ -47,7 +77,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     if (project) {
       planId = project.id;
-      const picker = document.getElementById('schedule-project');
       plans.forEach((plan, index) => {
         picker.add(new Option(plan.name || `Project ${index + 1}`, plan.id));
       });
@@ -55,6 +84,30 @@ document.addEventListener('DOMContentLoaded', async () => {
       picker.parentElement.hidden = false;
       picker.addEventListener('change', () => {
         window.location.assign(`/timeline?plan=${encodeURIComponent(picker.value)}`);
+      });
+      notes.value = project.notes || '';
+      notesForm.hidden = false;
+      notesForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (savingNotes) {return;}
+        const submit = notesForm.querySelector('button[type="submit"]');
+        savingNotes = true;
+        syncPicker();
+        submit.disabled = true;
+        notes.readOnly = true;
+        notesStatus.textContent = 'Saving project notes…';
+        try {
+          const saved = await patchProject({ notes: notes.value });
+          notes.value = saved.notes || '';
+          notesStatus.textContent = 'Project notes saved.';
+        } catch {
+          notesStatus.textContent = 'Notes not saved. Your changes are still here. Try again.';
+        } finally {
+          savingNotes = false;
+          syncPicker();
+          submit.disabled = false;
+          notes.readOnly = false;
+        }
       });
       events = Array.isArray(project.timeline) ? project.timeline : [];
       status.textContent = 'Changes are saved to the selected project.';
@@ -93,24 +146,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const snapshot = JSON.stringify(timeline.getData());
     status.textContent = 'Saving schedule…';
     retry.hidden = true;
-    const picker = document.getElementById('schedule-project');
-    picker.disabled = true;
+    savingSchedule = true;
+    syncPicker();
     queue = queue.then(async () => {
       try {
         if (planId) {
-          const token = await getCsrfToken();
-          if (!token) {
-            throw new Error('Missing session token');
-          }
-          const response = await fetch(`/api/v1/me/plans/${encodeURIComponent(planId)}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
-            credentials: 'include',
-            body: JSON.stringify({ timeline: JSON.parse(snapshot) }),
-          });
-          if (!response.ok || !(await response.json()).success) {
-            throw new Error('Update failed');
-          }
+          await patchProject({ timeline: JSON.parse(snapshot) });
         } else {
           localStorage.setItem(draftKey, snapshot);
         }
@@ -118,7 +159,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           status.textContent = planId
             ? 'Schedule saved to project.'
             : 'Saved in this browser only.';
-          picker.disabled = false;
+          savingSchedule = false;
+          syncPicker();
         }
       } catch {
         if (version === revision) {

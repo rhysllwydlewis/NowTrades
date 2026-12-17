@@ -93,7 +93,7 @@ describe('anonymous public HTML render path', () => {
     expect(res.text).toContain('id="nt-search"');
     expect(res.text).toMatch(/\/assets\/js\/pages\/nowtrades-home\.js\?v=/);
     expect(res.text).toMatch(/\/assets\/js\/pwa-install\.js\?v=/);
-    expect(res.text).toContain('class="nt-home"');
+    expect(res.text).toMatch(/<body\b[^>]*\bclass="nt-home(?:\s[^"]*)?"/i);
     expect(res.text).toContain('/assets/css/nowtrades-home.css');
     expect(res.text).toContain('hero-primary.webp');
     expect(res.text).not.toContain('home-v3-page');
@@ -115,7 +115,7 @@ describe('anonymous public HTML render path', () => {
       expect(res.text).toContain('id="nt-search"');
       expect(res.text).toMatch(/\/assets\/js\/pages\/nowtrades-home\.js\?v=/);
       expect(res.text).toMatch(/\/assets\/js\/pwa-install\.js\?v=/);
-      expect(res.text).toContain('class="nt-home"');
+      expect(res.text).toMatch(/<body\b[^>]*\bclass="nt-home(?:\s[^"]*)?"/i);
       expect(res.text).toContain('/assets/css/nowtrades-home.css');
       expect(res.text).toContain('hero-primary.webp');
       expect(res.text).not.toContain('home-v3-page');

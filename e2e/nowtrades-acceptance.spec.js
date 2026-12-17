@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { cleanupBackendFixtures, createRunId, loginAs, seedBackendFixtures, E2E_HEADERS } from './helpers/backend-fixtures.js';
+import { postWithCsrf, cleanupBackendFixtures, createRunId, loginAs, seedBackendFixtures, E2E_HEADERS } from './helpers/backend-fixtures.js';
 const backend = process.env.E2E_MODE === 'full';
 const consent = async (context, baseURL) => {
   await context.addCookies([{ name:'eventflow_cookie_consent', value:'rejected', url:baseURL }]);
@@ -84,7 +84,7 @@ test.describe('NowTrades responsive public pages', () => {
   });
 });
 test.describe('NowTrades real backend acceptance @backend',()=>{
-  test.skip(!backend,'Requires disposable MongoDB backend');
+  test.skip(!backend,'Requires disposable database backend');
   const runId=createRunId('nt-acceptance');
   let fixtures;
   test.beforeAll(async({request})=>{fixtures=await seedBackendFixtures(request,runId);});
@@ -108,6 +108,104 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
     expect(plan.location).toBe('Cardiff');
     expect(Number(plan.budget)).toBe(5000);
     await expect(page.locator('#wedding-website-dashboard-card')).toHaveCount(0);
+  });
+  test('mobile project schedule and notes persist to the selected project and load in a fresh session', async ({ page, context, browser, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.customer);
+    const makeProject = async name => {
+      const created = await postWithCsrf(page, '/api/v1/me/plans', { name, eventType: 'Carpentry' });
+      expect(created.ok(), await created.text()).toBeTruthy();
+      return (await created.json()).plan.id;
+    };
+    const unrelated = await makeProject('Do not change this project');
+    const selected = await makeProject('Mobile kitchen refit');
+    const url = '/timeline?plan=' + encodeURIComponent(selected);
+    await page.goto(url);
+    await expect(page.locator('#schedule-project')).toHaveValue(selected);
+    await page.locator('#add-timeline-event').click();
+    await page.locator('#event-title').fill('Measure kitchen units');
+    await page.locator('#event-time').fill('2027-02-01T09:30');
+    await page.locator('#event-category').selectOption('inspection');
+    await page.locator('#event-form [type=submit]').click();
+    await expect(page.locator('#schedule-status')).toContainText('Schedule saved to project.');
+
+    await page.locator('#project-notes').fill('Confirm meter clearance with the joiner.');
+    let failNotesOnce = true;
+    await page.route('**/api/v1/me/plans/' + selected, route => {
+      if (failNotesOnce && route.request().method() === 'PATCH' && route.request().postDataJSON().notes) {
+        failNotesOnce = false;
+        return route.fulfill({ status: 503, json: {} });
+      }
+      return route.continue();
+    });
+    await page.getByRole('button', { name: 'Save project notes' }).click();
+    await expect(page.locator('#project-notes-status')).toContainText('Notes not saved.');
+    await expect(page.locator('#project-notes')).toHaveValue('Confirm meter clearance with the joiner.');
+    await page.getByRole('button', { name: 'Save project notes' }).click();
+    await expect(page.locator('#project-notes-status')).toHaveText('Project notes saved.');
+
+    const fresh = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
+    try {
+      await consent(fresh, baseURL);
+      const reader = await fresh.newPage();
+      await loginAs(reader, fixtures.users.customer);
+      await reader.goto(url);
+      await expect(reader.getByText('Measure kitchen units', { exact: true })).toBeVisible();
+      await expect(reader.locator('#project-notes')).toHaveValue('Confirm meter clearance with the joiner.');
+      const plans = await reader.request.get('/api/v1/me/plans');
+      expect(plans.ok()).toBeTruthy();
+      const items = (await plans.json()).plans;
+      expect(items.find(plan => plan.id === unrelated).timeline).toEqual([]);
+      expect(items.find(plan => plan.id === unrelated).notes).toBeNull();
+      expect(items.find(plan => plan.id === selected).timeline).toHaveLength(1);
+      await reader.locator('[data-action="edit"]').click();
+      await reader.locator('#event-title').fill('Confirm kitchen measurements');
+      await reader.locator('#event-form [type=submit]').click();
+      await expect(reader.locator('#schedule-status')).toContainText('Schedule saved to project.');
+      await page.reload();
+      await expect(page.getByText('Confirm kitchen measurements', { exact: true })).toBeVisible();
+    } finally {
+      await fresh.close();
+    }
+  });
+  test('trade private calendar entry is saved from the mobile dashboard', async ({ page, context, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.supplier);
+    await page.route('https://cdn.jsdelivr.net/npm/fullcalendar@*/index.global.min.js', route => route.abort());
+    await page.goto('/dashboard/supplier');
+    await page.locator('#sup-cal-add-entry-btn').click();
+    await page.locator('#sup-cal-entry-title').fill('Measure cabinet openings');
+    await page.locator('#sup-cal-entry-type').selectOption('appointment');
+    const today = new Date().toISOString().slice(0, 10);
+    await page.locator('#sup-cal-entry-date').fill(today);
+    await page.locator('#sup-cal-entry-notes').fill('Remember the sample doors');
+    const saved = page.waitForResponse(response =>
+      response.url().endsWith('/api/me/calendar-entries') && response.request().method() === 'POST'
+    );
+    await page.locator('#sup-cal-entry-submit').click();
+    const response = await saved;
+    expect(response.ok(), await response.text()).toBeTruthy();
+    const { entry } = await response.json();
+    try {
+      await expect(page.locator('#sup-cal-entry-form')).toBeHidden();
+      await page.reload();
+      await page.locator('#availability-calendar summary').click();
+      const entries = page.getByRole('list', { name: 'Private calendar entries' });
+      await expect(entries.getByText('Measure cabinet openings', { exact: true })).toBeVisible();
+      const read = await page.request.get('/api/v1/me/calendar-entries');
+      expect(read.ok()).toBeTruthy();
+      expect((await read.json()).entries).toContainEqual(expect.objectContaining({
+        id: entry.id, title: 'Measure cabinet openings', description: 'Remember the sample doors',
+      }));
+      await entries.getByRole('button', { name: 'Delete entry: Measure cabinet openings' }).click();
+      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(entries.getByText('Measure cabinet openings', { exact: true })).toHaveCount(0);
+    } finally {
+      const removed = await page.request.delete('/api/v1/me/calendar-entries/' + entry.id);
+      expect([200, 404]).toContain(removed.status());
+    }
   });
   test('trade listing create, read, edit, delete through real API',async({page})=>{
     await loginAs(page,fixtures.users.supplier);

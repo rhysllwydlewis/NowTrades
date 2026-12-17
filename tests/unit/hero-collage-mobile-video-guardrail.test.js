@@ -268,27 +268,13 @@ describe('hero video mobile guardrail: markup', () => {
   test.each([
     ['index.html (V1)', indexHtml],
     ['home-v2.html (V2)', homeV2Html],
-  ])(
-    '%s ships the hero video with preload="none" and a sized poster from first paint',
-    (_label, html) => {
-      const videoTagMatch = html.match(/<video id="hero-pexels-video"[\s\S]*?<\/video>/);
-      expect(videoTagMatch).not.toBeNull();
-      const videoTag = videoTagMatch[0];
-
-      // Never metadata/auto: nothing should be fetched before JS decides to.
-      expect(videoTag).toMatch(/preload="none"/);
-      expect(videoTag).not.toMatch(/preload="(metadata|auto)"/);
-
-      // A real poster with real intrinsic dimensions, so there is no layout
-      // shift once JS (or a real video) replaces it.
-      expect(videoTag).toMatch(/poster="\/assets\/images\/hero-video-poster-960\.webp"/);
-      expect(videoTag).toMatch(/width="800"/);
-      expect(videoTag).toMatch(/height="450"/);
-
-      // The <source> is empty until JS decides to attach a real one.
-      expect(videoTag).toMatch(/<source src="" type="video\/mp4" id="hero-video-source">/);
-    }
-  );
+  ])('%s never loads a hero video and ships a local intrinsic-size picture', (_label, html) => {
+    expect(html).not.toMatch(/<video|type="video|pexels-client\.js/);
+    expect(html).toMatch(/<picture>\s*<source media="\(max-width: 760px\)"[^>]*640w[^>]*960w/);
+    expect(html).toMatch(
+      /<img src="\/assets\/nowtrades\/hero-primary\.webp" width="1774" height="887"/
+    );
+  });
 
   test('the hero video card is display:none on every viewport, confirming why an eager fetch was pure waste', () => {
     const css = fs.readFileSync(path.join(ROOT, 'public/assets/css/hero-modern.css'), 'utf8');

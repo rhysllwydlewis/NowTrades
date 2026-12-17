@@ -163,6 +163,14 @@
         <p id="schedule-status" role="status">Loading schedule…</p>
         <button id="schedule-retry" type="button" class="cta secondary" hidden>Retry save</button>
         <div id="timeline-builder"></div>
+        <form id="project-notes-form" aria-labelledby="project-notes-heading" hidden>
+          <h2 id="project-notes-heading">Project notes</h2>
+          <p id="project-notes-help">These notes are private to your account and saved with the selected project.</p>
+          <label for="project-notes">Notes</label>
+          <textarea id="project-notes" name="notes" rows="4" maxlength="2000" aria-describedby="project-notes-help"></textarea>
+          <button type="submit" class="cta secondary">Save project notes</button>
+          <p id="project-notes-status" role="status"></p>
+        </form>
       </div>
     </main>
 
@@ -292,7 +300,7 @@
     <script src="/assets/js/app.js?v=20562a99061f"></script>
     <script src="/assets/js/utils/modal-a11y.js?v=18.8.1"></script>
     <script src="/assets/js/components/timeline-builder.js?v=b9188778571f"></script>
-    <script src="/assets/js/pages/timeline-init.js?v=03e4fc233433"></script>
+    <script src="/assets/js/pages/timeline-init.js?v=8eb483f8afa3"></script>
     <script src="/assets/js/components/footer-nav.js" defer></script>
     <script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
     <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
