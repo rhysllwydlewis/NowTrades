@@ -16,6 +16,7 @@
  */
 
 const schedule = require('node-schedule');
+const { enqueueStartupWork } = require('../utils/startupWork');
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 const postmark = require('../utils/postmark');
@@ -336,7 +337,9 @@ function start() {
     return { scheduled: false, nextRun: null };
   }
 
-  setImmediate(() => schedulerLock.withLock(JOB_KEYS.BROWSE_NUDGE, runCatchUpIfMissed));
+  enqueueStartupWork(JOB_KEYS.BROWSE_NUDGE, () =>
+    schedulerLock.withLock(JOB_KEYS.BROWSE_NUDGE, runCatchUpIfMissed)
+  );
 
   const nextRun = scheduledJob.nextInvocation();
   logger.info(

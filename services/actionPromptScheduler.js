@@ -42,8 +42,8 @@ let _activeJob = null;
 let schedulingStopped = false;
 let cronPollTimer = null;
 let activeCronPoll = null;
-let catchUpImmediate;
-let activeCatchUp;
+let catchUpImmediate = null;
+let activeCatchUp = null;
 let _activeCronExpr = null;
 
 // ── RAG colour palette ──────────────────────────────────────────────────────

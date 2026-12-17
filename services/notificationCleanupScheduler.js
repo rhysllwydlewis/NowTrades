@@ -1,6 +1,7 @@
 'use strict';
 
 const schedule = require('node-schedule');
+const { enqueueStartupWork } = require('../utils/startupWork');
 const mongoDb = require('../db');
 const logger = require('../utils/logger');
 const NotificationService = require('./notification.service');
@@ -86,7 +87,7 @@ function start() {
   scheduledJob = schedule.scheduleJob({ rule: cronExpr, tz: 'Etc/UTC' }, () =>
     schedulerLock.withLock(JOB_KEYS.NOTIFICATION_CLEANUP, () => runTracked('scheduler'))
   );
-  setImmediate(() =>
+  enqueueStartupWork(JOB_KEYS.NOTIFICATION_CLEANUP, () =>
     schedulerLock.withLock(JOB_KEYS.NOTIFICATION_CLEANUP, () => runCatchUpIfMissed())
   );
   return { scheduled: Boolean(scheduledJob), nextRun: scheduledJob?.nextInvocation() || null };

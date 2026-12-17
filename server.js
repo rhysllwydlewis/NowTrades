@@ -1602,27 +1602,29 @@ function startReviewRequestMaintenanceScheduler() {
 let shutdownPromise = null;
 let databaseStartupPending = false;
 let startupWatchdog = null;
-let badgeEvaluationTimer;
+let badgeEvaluationTimer = null;
 const runningBadgeEvaluations = new Set();
 
 function requestServerShutdown(code, startupTimeout) {
   process.exitCode = Math.max(Number(process.exitCode) || 0, code);
-  if (shutdownPromise) return shutdownPromise;
+  if (shutdownPromise) {return shutdownPromise;}
   shutdownPromise = drainServer({ fatal: code !== 0, startupTimeout });
   return shutdownPromise;
 }
 
 async function drainScheduledWork() {
   clearInterval(badgeEvaluationTimer);
-  badgeEvaluationTimer = undefined;
+  badgeEvaluationTimer = null;
 
   const actionPrompts = require('./services/actionPromptScheduler');
   // Stop the action-prompt rescheduler synchronously before node-schedule
   // takes its snapshot. Both groups may still need the database to finish.
   const actionPromptDrain = actionPrompts.stopActionPromptScheduling();
+  const startupWorkDrain = require('./utils/startupWork').stopStartupWork();
   const scheduledJobDrain = require('node-schedule').gracefulShutdown();
   const results = await Promise.allSettled([
     actionPromptDrain,
+    startupWorkDrain,
     scheduledJobDrain,
     ...runningBadgeEvaluations,
   ]);
@@ -1643,11 +1645,11 @@ async function drainServer({ fatal, startupTimeout }) {
   shutdownTimeout.unref();
   const httpClosed = new Promise((resolve, reject) => {
     server.close(error => {
-      if (error && error.code !== 'ERR_SERVER_NOT_RUNNING') reject(error);
-      else resolve();
+      if (error && error.code !== 'ERR_SERVER_NOT_RUNNING') {reject(error);}
+      else {resolve();}
     });
-    if (fatal) server.closeAllConnections();
-    else server.closeIdleConnections();
+    if (fatal) {server.closeAllConnections();}
+    else {server.closeIdleConnections();}
   });
   const socketsClosed = Promise.resolve().then(() =>
     wsServerV2 ? wsServerV2.shutdown() : wsServer?.io?.close()
@@ -1672,12 +1674,8 @@ async function drainServer({ fatal, startupTimeout }) {
       }
     }
   }
-  if (!startupTimeout) {
-    // Normal shutdown may still have legacy scheduled timers. Exit only once
-    // after the shared drain, with any fatal code that arrived during cleanup.
-    clearTimeout(shutdownTimeout);
-    process.exit(Number(process.exitCode) || 0);
-  }
+  // Allow the runtime to finish closing its handles and flush buffered output.
+  // The unref'ed deadline stays armed if a real resource prevents natural exit.
 }
 
 async function connectStartupDatabase(startupTimeout) {
@@ -1978,14 +1976,14 @@ async function initialiseSeedAndBadgeWork() {
       (parseInt(process.env.BADGE_EVAL_INTERVAL_HOURS, 10) || 24) * 60 * 60 * 1000;
     badgeEvaluationTimer = setInterval(() => {
       if (shutdownPromise) {
-        return false;
+        return undefined;
       }
       const run = Promise.resolve()
         .then(() => badgeManagement.evaluateAllSupplierBadges())
         .then(results => logger.info('Scheduled badge evaluation complete:', results))
         .catch(error => logger.error('Scheduled badge evaluation failed:', error));
       runningBadgeEvaluations.add(run);
-      void run.then(
+      return run.then(
         () => runningBadgeEvaluations.delete(run),
         () => runningBadgeEvaluations.delete(run)
       );
@@ -2205,7 +2203,7 @@ async function initialiseInBackground(startupTimeout) {
       return;
     }
     // Deprecated explicit opt-in migration; normal deployments never import local records.
-    setImmediate(migrateLegacyStartupMessages);
+    require('./utils/startupWork').enqueueStartupWork('legacy-migration', migrateLegacyStartupMessages);
     if (!(await initialiseSeedAndBadgeWork()) || shutdownPromise) {
       return;
     }
@@ -2394,7 +2392,7 @@ function startServer() {
     // 4. Initialize database connection in background (non-blocking)
     // This allows the server to respond to healthchecks while database initializes
     // Required PostgreSQL startup failures trigger the bounded server rollback.
-    void initialiseInBackground(startupTimeout);
+    return initialiseInBackground(startupTimeout);
   } catch (error) {
     logger.error('');
     logger.error('='.repeat(60));
@@ -2405,7 +2403,7 @@ function startServer() {
     logger.error('Please fix the configuration issues and try again.');
     logger.error('See the documentation for setup instructions.');
     logger.error('='.repeat(60));
-    void requestServerShutdown(1, startupTimeout);
+    return requestServerShutdown(1, startupTimeout);
   }
 }
 
@@ -2430,7 +2428,7 @@ process.on('unhandledRejection', (reason, promise) => {
 process.on('uncaughtException', error => {
   logger.error('Uncaught exception during server operation', { type: error?.name || typeof error });
   sentry.captureException(error);
-  void requestServerShutdown(1, databaseStartupPending ? startupWatchdog : undefined);
+  return requestServerShutdown(1, databaseStartupPending ? startupWatchdog : undefined);
 });
 
 // Use the same promise as startup rollback. If a signal interrupts an
@@ -2438,7 +2436,7 @@ process.on('uncaughtException', error => {
 function handleServerSignal(signal) {
   logger.info(`${signal} signal received: closing HTTP server`);
   const interruptedStartup = databaseStartupPending;
-  void requestServerShutdown(
+  return requestServerShutdown(
     Number(interruptedStartup),
     interruptedStartup ? startupWatchdog : undefined
   );

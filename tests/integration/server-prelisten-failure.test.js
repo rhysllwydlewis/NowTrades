@@ -167,6 +167,7 @@ test.each([
     const logs = child.stdout + child.stderr;
     expect(child.error).toBeUndefined();
     expect(child.status).toBe(throwDuringDrain ? 1 : 0);
+    expect(logs).toContain(`Event loop drained naturally: ${  throwDuringDrain ? 1 : 0}`);
     if (migrateLegacy) {
       const writes = [...logs.matchAll(/Synthetic legacy insert (threads|messages) (.+)/g)];
       expect(writes.map(([, table, doc]) => [table, JSON.parse(doc)])).toEqual([
@@ -193,11 +194,14 @@ test.each([
     } else {
       expect(logs).not.toContain('Running legacy');
     }
-    if (throwDuringDrain) expect(logs).toContain('Uncaught exception during server operation');
+    if (throwDuringDrain) {expect(logs).toContain('Uncaught exception during server operation');}
     for (const mark of [
       'Badge evaluation entered',
       'Tracked badge timer cleared',
       'Action prompt drain started',
+      'Startup registry drain started',
+      'Synthetic startup work entered',
+      'Synthetic startup work completed',
       'Real scheduled job entered',
       'Real scheduled job completed',
       'Global scheduled job drain started',
@@ -209,12 +213,15 @@ test.each([
     }
     expect(logs).toContain('SIGTERM signal received');
     expect(logs).toContain('SIGINT signal received');
+    expect(logs).toContain('Startup registry admitted after shutdown: false');
+    expect(logs).not.toContain('Unexpected startup work after shutdown');
     expect(logs.indexOf('Action prompt drain started')).toBeLessThan(
       logs.indexOf('Global scheduled job drain started')
     );
     for (const mark of ['Database cleanup started', 'Cache cleanup started']) {
       expect(logs.indexOf('Global scheduled job drain completed')).toBeLessThan(logs.indexOf(mark));
       expect(logs.indexOf('Scheduled badge evaluation complete')).toBeLessThan(logs.indexOf(mark));
+      expect(logs.indexOf('Synthetic startup work completed')).toBeLessThan(logs.indexOf(mark));
     }
   },
   11000

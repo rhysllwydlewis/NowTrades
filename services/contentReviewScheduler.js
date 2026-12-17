@@ -1,6 +1,7 @@
 'use strict';
 
 const schedule = require('node-schedule');
+const { enqueueStartupWork } = require('../utils/startupWork');
 const logger = require('../utils/logger');
 const reviewTasks = require('./contentReviewTask.service');
 const { runScheduledJob } = require('./scheduledJobRunner');
@@ -80,7 +81,7 @@ function start() {
   scheduledJob = schedule.scheduleJob({ rule: '17 8 * * *', tz: 'Etc/UTC' }, () =>
     schedulerLock.withLock(JOB_KEYS.CONTENT_REVIEW, () => runTracked('scheduler'))
   );
-  setImmediate(() =>
+  enqueueStartupWork(JOB_KEYS.CONTENT_REVIEW, () =>
     schedulerLock.withLock(JOB_KEYS.CONTENT_REVIEW, () => runTracked('startup-catch-up'))
   );
   return { scheduled: Boolean(scheduledJob), nextRun: scheduledJob?.nextInvocation() || null };

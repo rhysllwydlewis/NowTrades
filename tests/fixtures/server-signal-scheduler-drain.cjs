@@ -5,7 +5,9 @@ const data = require('../../db-unified');
 const schedule = require('node-schedule');
 const badges = require('../../utils/badgeManagement');
 const actionPrompts = require('../../services/actionPromptScheduler');
+const startupWork = require('../../utils/startupWork');
 const note = text => process.stdout.write(text + '\n');
+process.once('beforeExit', code => note('Event loop drained naturally: ' + code));
 const syntheticUnavailable = async () => {
   throw new Error('No real database in lifecycle test');
 };
@@ -45,6 +47,7 @@ if (process.env.FIXTURE_VERIFY_LEGACY_MIGRATION === 'true') {
 
 let finishBadge;
 let finishJob;
+let releaseStartupWork;
 let badgeTimer;
 const interval = global.setInterval;
 const clear = global.clearInterval;
@@ -66,6 +69,13 @@ badges.evaluateAllSupplierBadges = () =>
   new Promise(resolve => {
     finishBadge = resolve;
     note('Badge evaluation entered');
+    startupWork.enqueueStartupWork('synthetic-startup-work', async () => {
+      note('Synthetic startup work entered');
+      await new Promise(resolveWork => {
+        releaseStartupWork = resolveWork;
+      });
+      note('Synthetic startup work completed');
+    });
     schedule.scheduleJob('synthetic-drain-job', new Date(Date.now() + 30), async () => {
       note('Real scheduled job entered');
       await new Promise(done => {
@@ -93,12 +103,24 @@ schedule.gracefulShutdown = async () => {
   });
   await result;
   note('Global scheduled job drain completed');
+  releaseStartupWork();
 };
 
 const stopActionPrompts = actionPrompts.stopActionPromptScheduling;
 actionPrompts.stopActionPromptScheduling = async () => {
   note('Action prompt drain started');
   await stopActionPrompts();
+};
+
+const stopStartupWork = startupWork.stopStartupWork;
+startupWork.stopStartupWork = () => {
+  note('Startup registry drain started');
+  const drain = stopStartupWork();
+  const admitted = startupWork.enqueueStartupWork('unexpected-after-shutdown', () => {
+    note('Unexpected startup work after shutdown');
+  });
+  note('Startup registry admitted after shutdown: ' + admitted);
+  return drain;
 };
 
 db.close = async () => note('Database cleanup started');
