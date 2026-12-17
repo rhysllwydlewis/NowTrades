@@ -1,5 +1,7 @@
 /* global document:readonly, window:readonly */
 import { test, expect } from '@playwright/test';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import {
   seedBackendFixtures,
   cleanupBackendFixtures,
@@ -15,6 +17,27 @@ test('@backend real detail pages use canonical routes and preserve synthetic cus
   const runId = createRunId('details');
   const fixture = await seedBackendFixtures(request, runId, { supplierTrade: true });
   const exceptions = [];
+  const delivered = new Set();
+  const profileAssets = [
+    'assets/js/pages/supplier-init.js',
+    'assets/js/pages/supplier-profile-public-polish.js',
+    'assets/js/supplier-profile-packages-v2.js',
+    'assets/js/supplier-profile-polish.js',
+    'assets/js/supplier-profile-polish-base.js',
+    'assets/js/supplier-profile-theme-owner.js',
+  ].map(asset => {
+    const fingerprint = createHash('sha256')
+      .update(readFileSync(`public/${asset}`))
+      .digest('hex')
+      .slice(0, 12);
+    return `/${asset}?v=${fingerprint}`;
+  });
+  page.on('response', response => {
+    const url = new URL(response.url());
+    if (url.origin === new URL(baseURL).origin && response.ok()) {
+      delivered.add(url.pathname + url.search);
+    }
+  });
   page.on('pageerror', error => exceptions.push(error.message));
   await page.route(
     url => url.origin !== new URL(baseURL).origin,
@@ -28,6 +51,15 @@ test('@backend real detail pages use canonical routes and preserve synthetic cus
       expect(response.status(), item.path).toBe(200);
       await expect(page.locator('main')).toBeVisible();
       await expect(page.locator('main')).toContainText(item.name || item.title);
+      if (item === fixture.supplier) {
+        const packageCards = page.locator('#supplier-package-cards-root[data-renderer="v2"]');
+        const packageLink = packageCards
+          .getByRole('link', { name: fixture.package.title, exact: true })
+          .first();
+        await expect(packageLink).toBeVisible();
+        await expect(packageLink).toHaveAttribute('href', fixture.package.path);
+        await expect.poll(() => profileAssets.filter(url => !delivered.has(url))).toEqual([]);
+      }
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         'href',
         new RegExp(`${item.path}$`)

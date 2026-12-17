@@ -14,6 +14,7 @@
  */
 
 const fs = require('fs');
+const { createHash } = require('node:crypto');
 const path = require('path');
 const vm = require('vm');
 const { execFileSync } = require('child_process');
@@ -554,17 +555,16 @@ describe('supplier dashboard home: structure', () => {
     publicPages
       .filter(page => /assets\/js\/app\.js/.test(page.text))
       .forEach(page => {
-        const match = page.text.match(/assets\/js\/app\.js\?v=(\d+(?:\.\d+)*)/);
+        const match = page.text.match(/assets\/js\/app\.js\?v=([^&"']+)/);
         versions.set(page.rel, match ? match[1] : null);
       });
     // No page may load it without a version, and all of them must agree (a page on an older URL
     // would keep running the copy a browser cached for up to 7 days).
     expect([...versions].filter(([, version]) => version === null).map(([rel]) => rel)).toEqual([]);
     expect([...new Set(versions.values())]).toHaveLength(1);
-    // The redesign shipped 18.5.7; later changes only move it forward.
-    const [major, minor, patch] = [...versions.values()][0].split('.').map(Number);
-    expect([major, minor, patch].join('.')).not.toBe('NaN.NaN.NaN');
-    expect(major * 1e6 + minor * 1e3 + patch).toBeGreaterThanOrEqual(18 * 1e6 + 5 * 1e3 + 7);
+    // A uniform key is insufficient if it points at a previous copy.
+    const exactFingerprint = createHash('sha256').update(appJs).digest('hex').slice(0, 12);
+    expect([...new Set(versions.values())]).toEqual([exactFingerprint]);
   });
 
   test('the dashboard guard script is loaded with a version number', () => {

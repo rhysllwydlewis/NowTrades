@@ -1968,6 +1968,17 @@ async function initDashSupplier() {
     }
   }
 
+  let profileEditorWired = false;
+  let profileLoaded = false;
+  function setSupplierProfileLoaded(loaded) {
+    profileLoaded = loaded;
+    const opener = document.getElementById('toggle-profile-form');
+    if (opener) {
+      opener.disabled = !profileEditorWired || !loaded;
+    }
+    return loaded;
+  }
+
   /** Tells the dashboard the profile could not be read and offers a retry in place of the card. */
   function showSupplierLoadError() {
     document.dispatchEvent(
@@ -1975,7 +1986,18 @@ async function initDashSupplier() {
     );
     if (supWrap) {
       supWrap.innerHTML =
-        '<div class="sdh-empty"><p class="sdh-empty__title">Could not load your profile</p><p class="sdh-empty__text">Check your connection and try again.</p><button type="button" class="sdh-btn sdh-btn--secondary sdh-btn--sm" data-sdh-action="reload">Try again</button></div>';
+        '<div class="sdh-empty"><p class="sdh-empty__title">Could not load your profile</p><p class="sdh-empty__text">Check your connection and try again.</p><button type="button" class="sdh-btn sdh-btn--secondary sdh-btn--sm" data-retry-supplier-profile>Try again</button></div>';
+      const retry = supWrap.querySelector('[data-retry-supplier-profile]');
+      retry.addEventListener('click', async () => {
+        retry.disabled = true;
+        const loaded = await loadSuppliers();
+        if (loaded) {
+          const opener = document.getElementById('toggle-profile-form');
+          if (opener && !opener.disabled) {
+            opener.focus();
+          }
+        }
+      });
     }
   }
 
@@ -2010,6 +2032,7 @@ async function initDashSupplier() {
   }
 
   async function loadSuppliers() {
+    setSupplierProfileLoaded(false);
     try {
       const d = await api('/api/me/suppliers');
       const items = d?.items && Array.isArray(d.items) ? d.items : [];
@@ -2023,13 +2046,13 @@ async function initDashSupplier() {
       document.dispatchEvent(new CustomEvent('sdh:suppliers', { detail: { suppliers: items } }));
 
       if (!supWrap) {
-        return;
+        return setSupplierProfileLoaded(true);
       }
 
       const toggleBtn = document.getElementById('toggle-profile-form');
       if (!hasSupplierProfile) {
         showEmptySupplierState(toggleBtn);
-        return;
+        return setSupplierProfileLoaded(true);
       }
 
       renderSupplierCards(items, currentUser);
@@ -2039,9 +2062,11 @@ async function initDashSupplier() {
       // always shows the saved profile.
       populateSupplierForm(supplierForEditing(items));
       labelProfileFormAsEdit(toggleBtn);
+      return setSupplierProfileLoaded(true);
     } catch (err) {
       console.error('Error loading suppliers:', err);
       showSupplierLoadError();
+      return setSupplierProfileLoaded(false);
     }
   }
 
@@ -2681,6 +2706,9 @@ async function initDashSupplier() {
   const toggleProfileFormBtn = document.getElementById('toggle-profile-form');
   if (toggleProfileFormBtn) {
     toggleProfileFormBtn.addEventListener('click', toggleProfileForm);
+    // A blank editor is not a safe substitute for a profile that has not loaded.
+    profileEditorWired = true;
+    setSupplierProfileLoaded(profileLoaded);
   }
 
   /**

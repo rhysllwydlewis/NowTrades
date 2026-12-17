@@ -81,3 +81,11 @@ A pasted email address in the website field was treated as a URL with a username
 ### Marketplace photo picker
 
 The historical test stopped before it reached the bubbling check because its copy of the editor omitted the real page’s load-retry button. It now executes the production HTML and keeps the exact pointer/keyboard click counts, with a repeated-key check added. Actual Chromium reproduced a separate defect: one click opened the picker correctly, but the native input retained the chosen path, so removing its preview did not prepare the input to detect selection of the same file again. The editor clears the native selection after copying the File objects, and ignores repeated key activation. At 375px, pointer, Enter and Space each opened exactly one chooser; one synthetic PNG was selected again after removing it each time and ultimately published against disposable PostgreSQL. Eleven targeted Jest assertions passed.
+
+### Supplier profile readiness and asset chain
+
+The trade dashboard rendered an enabled Edit profile button before its asynchronous load and event binding. It now disables that opener until the profile read succeeds and the handler is attached. Mobile Chromium verified this with the real profile request held pending, then reopened the editor and completed the website save/clear journey.
+
+The public profile now fingerprints its trust script in both the normal HTML and fallback injector. The package entry, theme, base and owner imports and loaded profile styles all use the exact child content fingerprints. When changing a leaf, refresh its importer before recalculating the entry hash. Three focused suites passed (31 checks). Chromium at 390px against disposable PostgreSQL requested all six expected current script URLs, rendered the approved synthetic package card, and followed its canonical record route with no uncaught errors.
+
+A failed initial profile read also keeps the opener disabled. The profile card’s Try again control now retries the profile read itself, not the unrelated dashboard summary. The 375px acceptance check holds the first GET, returns 503, verifies the editor remains unavailable, clicks Try again in place and completes the website edit after a real successful read. The focused supplier dashboard suite passed 66 checks.

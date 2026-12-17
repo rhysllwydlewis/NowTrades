@@ -200,8 +200,36 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
       page.setDefaultNavigationTimeout(10000);
       await page.setViewportSize({ width: 375, height: 720 });
       await loginAs(page, profile.users.supplier);
-      await page.goto('/dashboard/supplier', { waitUntil: 'domcontentloaded' });
-      await page.locator('#toggle-profile-form').click();
+      let releaseProfile;
+      const profileCanLoad = new Promise(resolve => { releaseProfile = resolve; });
+      let profileReadMustFail = true;
+      await page.route('**/api/me/suppliers', async route => {
+        await profileCanLoad;
+        if (profileReadMustFail && route.request().method() === 'GET') {
+          return route.fulfill({ status: 503, json: { error: 'Temporary profile read failure' } });
+        }
+        return route.continue();
+      });
+      const opener = page.locator('#toggle-profile-form');
+      try {
+        await page.goto('/dashboard/supplier', { waitUntil: 'domcontentloaded' });
+        await expect(opener).toBeDisabled();
+      } finally {
+        releaseProfile();
+      }
+      const retryProfile = page.locator('#my-suppliers').getByRole('button', { name: 'Try again' });
+      await expect(retryProfile).toBeVisible();
+      await expect(opener).toBeDisabled();
+      const recovered = page.waitForResponse(response =>
+        response.request().method() === 'GET' && response.url().endsWith('/api/me/suppliers')
+      );
+      profileReadMustFail = false;
+      await retryProfile.click();
+      expect((await recovered).ok()).toBeTruthy();
+      await expect(page).toHaveURL(/\/dashboard\/supplier$/);
+      await expect(retryProfile).toHaveCount(0);
+      await expect(opener).toBeEnabled();
+      await opener.click();
       const editor = page.locator('#sdh-profile-dialog');
       const website = page.locator('#sup-website');
       await expect(editor).toBeVisible();
