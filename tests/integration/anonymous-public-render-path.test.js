@@ -12,7 +12,7 @@ describe('anonymous public HTML render path', () => {
     expect(res.headers.expires).toBe('0');
     expect(res.headers.vary).toMatch(/Cookie/i);
     expect(res.text).toContain('eventflow-anonymous-sanitizer: active');
-    expect(res.text).toMatch(/Find local tradespeople/i);
+    expect(res.text).toContain('<h1>Find Local Trades, <em>Now.</em></h1>');
     expect(res.text).toMatch(/Browse all trades/i);
     expect(res.text).toMatch(/Popular trades and services/i);
     expect(res.text).toContain('id="ef-dashboard-link"');

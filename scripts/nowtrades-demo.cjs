@@ -338,14 +338,15 @@ async function selfCheck() {
   const anon = await fetch(`${base}/api/v1/auth/me`);
   if (!anon.ok || (await anon.json()).user !== null)
     throw Error('Anonymous session must not be authenticated');
+  const expectedHomeHero = '<h1>Find Local Trades, <em>Now.</em></h1>';
   const browserHome = await fetch(`${base}/?utm_source=chatgpt.com`);
-  if (!browserHome.ok || !(await browserHome.text()).includes('Find local tradespeople'))
+  if (!browserHome.ok || !(await browserHome.text()).includes(expectedHomeHero))
     throw Error('Anonymous homepage check failed');
   const privateAdmin = await fetch(`${base}/admin`, { redirect: 'manual' });
   if (privateAdmin.ok) throw Error('Anonymous admin route unexpectedly accessible');
   console.log('Verified password-free homepage and anonymous admin protection');
   const home = await fetch(`${base}/`, { headers });
-  if (!home.ok || !(await home.text()).includes('Find local tradespeople'))
+  if (!home.ok || !(await home.text()).includes(expectedHomeHero))
     throw new Error('Original homepage check failed');
   const auth = await fetch(`${base}/auth`, { headers });
   const authPage = await auth.text();
