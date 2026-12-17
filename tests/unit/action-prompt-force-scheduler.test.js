@@ -101,6 +101,13 @@ describe('runActionPrompts — force mode (admin "Send Now")', () => {
     expect(mockEvaluateCadence).toHaveBeenCalledWith(testUser.actionPromptState, expect.any(Date), {
       force: false,
     });
+    const [{ template, templateData }] = mockSendMail.mock.calls[0];
+    const { loadEmailTemplate } = jest.requireActual('../../utils/postmark');
+    const { renderPlainTextTemplate } = require('../../utils/emailTemplateRegistry');
+    expect(loadEmailTemplate(template, templateData)).toMatch(
+      /href="[^"]+\/email\/action-prompts\/unsubscribe\?token=[^"]+" style="color:#934900;/
+    );
+    expect(renderPlainTextTemplate(template, templateData)).toMatch(/^NowTrades\n/);
   });
 
   it('persists lastForceRunAt and a force:true history entry after a forced non-dry run', async () => {

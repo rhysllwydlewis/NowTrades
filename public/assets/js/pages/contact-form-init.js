@@ -50,16 +50,16 @@ document.addEventListener('DOMContentLoaded', () => {
     retry.textContent = 'Retry verification';
     altchaContainer.append(notice, retry);
 
-    function showUnavailable() {
+    const showUnavailable = () => {
       if (altchaReady) {
         return;
       }
       clearTimeout(loadTimeout);
       notice.textContent = verificationUnavailable;
       retry.hidden = false;
-    }
+    };
 
-    function showLoading() {
+    const showLoading = () => {
       clearTimeout(loadTimeout);
       altchaWidget.hidden = true;
       notice.textContent = 'Loading verification…';
@@ -68,9 +68,9 @@ document.addEventListener('DOMContentLoaded', () => {
         submitBtn.disabled = true;
       }
       loadTimeout = setTimeout(showUnavailable, 15000);
-    }
+    };
 
-    function showWidget() {
+    const showWidget = () => {
       clearTimeout(loadTimeout);
       altchaReady = true;
       altchaWidget.hidden = false;
@@ -79,7 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (submitBtn) {
         submitBtn.disabled = false;
       }
-    }
+    };
 
     altchaWidget.addEventListener('statechange', event => {
       const detail = event.detail;
