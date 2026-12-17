@@ -1,0 +1,86 @@
+[
+  {
+    "name": "electrical",
+    "source": "https://www.pexels.com/photo/close-up-photography-of-lights-1067465/",
+    "original": "5568x3712",
+    "size": "1600x1000",
+    "source_sha256": "405e3efabed6960581f2972f591517897e7dd6c9fc6b56b21417085ed72043e1"
+  },
+  {
+    "name": "roofing",
+    "source": "https://www.pexels.com/photo/a-close-up-of-a-red-clay-roof-27806096/",
+    "original": "7952x5304",
+    "size": "1600x1000",
+    "source_sha256": "7515f6f2a0e8e961e3f0be5c7f2366e02861d6ab00f7d979aa9d1e44dcb8dea2"
+  },
+  {
+    "name": "carpentry",
+    "source": "https://www.pexels.com/photo/construction-of-framework-of-house-with-softwood-materials-8817834/",
+    "original": "3599x5399",
+    "size": "1600x1000",
+    "source_sha256": "c198f9b55a9dd90b63bf6491234582da012b0251d4dd5897fd20757bf8881a79"
+  },
+  {
+    "name": "decorating",
+    "source": "https://www.pexels.com/photo/person-painting-the-wall-5641411/",
+    "original": "4160x6240",
+    "size": "1600x1000",
+    "source_sha256": "04ddaadb1c6cc64263aef438916d30ce64e8ae39ea82502f0959bc39cfb9c693"
+  },
+  {
+    "name": "heating-gas",
+    "source": "https://www.pexels.com/photo/white-steel-rib-radiator-in-a-new-bright-renovated-room-in-apartment-or-home-12034871/",
+    "original": "3374x2198",
+    "size": "1600x1000",
+    "source_sha256": "a4a2721bcfe5e96380321dfb38b7579d0d1f8c2d317750300f02afa04f9a5a49"
+  },
+  {
+    "name": "landscaping",
+    "source": "https://www.pexels.com/photo/a-lush-green-lawn-with-a-gate-and-trees-27397124/",
+    "original": "5568x3712",
+    "size": "1600x1000",
+    "source_sha256": "a333b85ead418b1fac43f7235d32a43ceb272a4a071b4ae697e4532dcbeb8986"
+  },
+  {
+    "name": "tiling",
+    "source": "https://www.pexels.com/photo/hand-in-a-glove-using-a-tile-levelling-tool-11806476/",
+    "original": "5568x3712",
+    "size": "1600x1000",
+    "source_sha256": "61cf9fea6375e692ec65ffda4f7f47b478717789c1937f06dfbc4e5ba13d793e"
+  },
+  {
+    "name": "handyman",
+    "source": "https://www.pexels.com/photo/repair-tools-in-container-with-hammer-and-screwdriver-4792478/",
+    "original": "4016x6016",
+    "size": "1600x1000",
+    "source_sha256": "012737c48e8651c09d0580612fd0ba5f5c0c3110f64b024dfba665aa623b66df"
+  },
+  {
+    "name": "homeowner",
+    "source": "https://www.pexels.com/photo/closed-door-of-house-1661576/",
+    "original": "3024x4032",
+    "size": "1200x1600",
+    "source_sha256": "93e5618ed263d512efdbc3b0eed1958da6283759f25dd945144263cb54ef4ffe"
+  },
+  {
+    "name": "tradesperson",
+    "source": "https://www.pexels.com/photo/person-wearing-a-tool-belt-8447885/",
+    "original": "4000x6000",
+    "size": "1200x1600",
+    "source_sha256": "9298dda481c30f1ba0ba4537967304d79b8d5ef8db04b34345ca63a2cb1e90df"
+  },
+  {
+    "name": "job-planning",
+    "source": "https://www.pexels.com/photo/architecture-plan-on-wooden-surface-4792483/",
+    "original": "6016x4016",
+    "size": "1600x1000",
+    "source_sha256": "f4e77b384fcad75168675433677322cc2b14e6ff51c18c7a9650dba5b3a3a3a5"
+  },
+  {
+    "name": "trade-onboarding",
+    "source": "https://www.pexels.com/photo/unrecognizable-man-drilling-hole-in-wooden-blank-5974382/",
+    "original": "1833x2624",
+    "size": "1600x1000",
+    "source_sha256": "f9aebb790d5a7f864a8bd3bb71bbd24ef363032b89c561687361d7bb1c0e2529"
+  }
+]
