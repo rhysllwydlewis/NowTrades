@@ -19,15 +19,14 @@ test.describe('Admin overview navigation and queue refresh @backend', () => {
     try {
       const fixture = await actor(page, context, baseURL, runId);
       await page.goto('/admin');
-      await page.keyboard.press('Tab');
-      const skip = page.getByRole('link', { name: 'Skip to main content' });
-      await expect(skip).toBeFocused();
-      await expect(skip).toBeInViewport();
-      await page.keyboard.press('Enter');
-      await expect(page.locator('#main-content')).toBeFocused();
+      await expect(page.getByRole('link', { name: /^skip to (main )?content$/i })).toHaveCount(0);
+      await expect(page.locator('main#main-content')).toHaveCount(1);
       const review = page.getByRole('link', { name: 'Review pending trade verifications' });
       await expect(review).toHaveAttribute('href', '/admin-suppliers?verification=awaiting');
-      await review.focus();
+      for (let i = 0; i < 25 && !(await review.evaluate(node => node === document.activeElement)); i++) {
+        await page.keyboard.press('Tab');
+      }
+      await expect(review).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/\/admin-suppliers\?verification=awaiting$/);
       await expect(page.getByRole('combobox', { name: 'Filter by verification status' })).toHaveValue('awaiting');

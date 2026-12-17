@@ -341,6 +341,13 @@ describe('forms and names', () => {
 });
 
 describe('keyboard users', () => {
+  test('cookie consent hands its own focus to the main landmark, not a new link', () => {
+    const js = read('public/assets/js/utils/keyboard-a11y.js');
+    expect(js).toContain("window.addEventListener('cookieConsentChanged'");
+    expect(js).toContain("document.activeElement?.closest('.cookie-consent-banner')");
+    expect(js).toContain(`document.querySelector('main#main-content[tabindex="-1"]')?.focus(`);
+  });
+
   test('signed-in pages retain a focusable main landmark without a skip link', () => {
     for (const page of ['dashboard-customer', 'dashboard-supplier', 'budget', 'plan', 'timeline']) {
       const html = read(`public/${page}.html`);

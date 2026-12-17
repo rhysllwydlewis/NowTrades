@@ -146,22 +146,18 @@
     });
   }
 
-  function enableSkipLink() {
-    const skip = document.querySelector('a.ef-skip-link[href="#main-content"]');
-    const main = document.getElementById('main-content');
-    if (!skip || !main) {
-      return;
-    }
-    skip.addEventListener('click', event => {
-      // Some smooth-scroll handlers cancel native fragment focus.
-      event.preventDefault();
-      main.focus({ preventScroll: true });
-      main.scrollIntoView({ block: 'start' });
+  function restoreFocusAfterCookieConsent() {
+    // The banner's original fallback was the skip link. When its own button
+    // still has focus, hand that focus to an existing main landmark instead.
+    window.addEventListener('cookieConsentChanged', () => {
+      if (document.activeElement?.closest('.cookie-consent-banner')) {
+        document.querySelector('main#main-content[tabindex="-1"]')?.focus({ preventScroll: true });
+      }
     });
   }
 
   function init() {
-    enableSkipLink();
+    restoreFocusAfterCookieConsent();
     watchBadges();
     watchBellDropdown();
     watchRetryButtons();

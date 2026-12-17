@@ -82,6 +82,7 @@ test('@backend first-visit cookie dialog can be rejected before resuming keyboar
     await page.keyboard.press('Enter');
     await expect(banner).toBeHidden();
     await expect(page.getByRole('link', { name: /^skip to (main )?content$/i })).toHaveCount(0);
+    await expect(page.locator('main#main-content')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('a:focus, button:focus, input:focus').first()).toBeVisible();
   } finally {
