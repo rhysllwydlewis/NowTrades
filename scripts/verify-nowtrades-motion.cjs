@@ -6,9 +6,9 @@ const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const baseURL = process.env.BASE_URL || 'http://127.0.0.1:4173';
 const target = '[data-nt-reveal]';
-const markers = ['#trade-categories', '#launch-section'];
+const markers = ['#trade-categories', '#trade-locations', '#launch-section'];
 const heading = /^Find Local Trades, Now\.$/;
-const reveal = 'nt-reveal-in';
+const reveal = 'nt-motion-in';
 
 async function open(browser, options, instrument) {
   const context = await browser.newContext({ baseURL, ...options });
@@ -73,7 +73,7 @@ async function keyboardSearch(page) {
   await page.keyboard.type('CF10 1EP');
   await Promise.all([page.waitForURL(url =>
     url.pathname === '/suppliers' && url.searchParams.get('category') === 'Plumbing' &&
-    url.searchParams.get('location') === 'CF10 1EP'), page.keyboard.press('Enter')]);
+    (url.searchParams.get('postcode') || url.searchParams.get('location')) === 'CF10 1EP'), page.keyboard.press('Enter')]);
 }
 
 async function normal(browser, width, height, keyboard) {
@@ -82,7 +82,8 @@ async function normal(browser, width, height, keyboard) {
     await noOverflow(page);
     const before = await page.locator(target).count();
     const required = page.locator(target).and(page.locator(markers.map(marker => `${marker}, ${marker} ${target}`).join(', ')));
-    assert.ok(await required.count() >= 2, 'services and how-it-works should both have motion hooks');
+    assert.ok(await required.count() >= 3, 'services, postcode and how-it-works should each have motion hooks');
+    const observed = async () => required.evaluateAll(els => els.map(el => window.ntQaSeen.get(el) || 0));
     for (const item of await required.all()) {
       await item.scrollIntoViewIfNeeded();
       await item.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
@@ -91,22 +92,23 @@ async function normal(browser, width, height, keyboard) {
     }
     await page.waitForFunction(token => !document.querySelector('.' + token), reveal);
     await restingVisible(page, target);
-    const first = await page.evaluate(() => [...window.ntQaSeen.values()].reduce((a, b) => a + b, 0));
+    const first = await observed();
+    assert.ok(first.every(n => n === 1), 'each marked section plays once');
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     for (const item of await required.all()) {
       await item.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     }
     assert.equal(await page.locator(target).count(), before);
-    assert.equal(await page.evaluate(() => [...window.ntQaSeen.values()].reduce((a, b) => a + b, 0)), first, 'reveals should not replay');
+    assert.deepEqual(await observed(), first, 'reveals should not replay');
     assert.deepEqual(errors, []);
-    console.log(`PASS motion ${width}x${height}: ${before} hooks; ${first} triggers; CLS ${await page.evaluate(() => window.ntQaShifts.reduce((a, b) => a + b, 0))}`);
+    console.log(`PASS motion ${width}x${height}: ${before} hooks; ${first.length} exercised; CLS ${await page.evaluate(() => window.ntQaShifts.reduce((a, b) => a + b, 0))}`);
     if (keyboard) {
       const tile = page.locator('#trade-categories a[data-trade-category="Plumbing"]');
       await tile.focus();
       assert.equal(await page.evaluate(() => document.activeElement.dataset.tradeCategory), 'Plumbing');
       await Promise.all([page.waitForURL(url => url.pathname === '/suppliers' && url.searchParams.get('category') === 'Plumbing'), page.keyboard.press('Enter')]);
-      await page.goto('/');
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
       await keyboardSearch(page);
       console.log('PASS keyboard search and category activation');
     }
