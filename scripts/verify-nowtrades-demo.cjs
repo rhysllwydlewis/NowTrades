@@ -1,237 +1,196 @@
 #!/usr/bin/env node
-// BASE_URL=https://nowtrades-demo.onrender.com NT_QA_FRAMES=/tmp/nt-frames node scripts/verify-nowtrades-demo.cjs
-// Run from repo with Playwright Chromium installed, or point CHROMIUM_PATH at system Chromium.
+// BASE_URL=https://nowtrades-demo.onrender.com node scripts/verify-nowtrades-demo.cjs
 const assert = require('node:assert/strict');
-const fs = require('node:fs/promises');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const baseURL = process.env.BASE_URL || 'http://127.0.0.1:4173';
-const frameDir = process.env.NT_QA_FRAMES;
+const kinds = ['services', 'postcode', 'journey'];
 const demo = '[data-nt-journey-demo]';
-const phase = name => `[data-nt-journey-phase="${name}"]`;
 const replay = '[data-nt-journey-replay]';
-const variants = ['/', '/home-v2', '/home-v3'];
-const phases = ['trade', 'postcode', 'profile'];
+const animationClass = 'nt-scroll-linked';
 
-function monitor() {
-  window.ntDemoFrames = [];
-  const sample = el => {
-    if (!el) return { alpha: 0, fraction: 0 };
-    const r = el.getBoundingClientRect();
-    let alpha = 1;
-    for (let n = el; n; n = n.parentElement) {
-      const css = getComputedStyle(n);
-      if (css.display === 'none' || css.visibility !== 'visible') {
-        alpha = 0;
-        break;
-      }
-      alpha *= Number(css.opacity);
-    }
-    const clip = getComputedStyle(el).clipPath;
-    const inset = /^inset\(0(?:px|%)\s+([\d.]+)%/.exec(clip);
-    if (inset) alpha *= Math.max(0, 1 - Number(inset[1]) / 100);
-    const nav = document.querySelector('.ef-bottom-nav');
-    const navRect = nav?.getBoundingClientRect();
-    const visibleBottom =
-      navRect?.height && getComputedStyle(nav).display !== 'none'
-        ? Math.min(innerHeight, navRect.top)
-        : innerHeight;
-    const y = Math.max(0, Math.min(visibleBottom, r.bottom) - Math.max(65, r.top));
-    const x = Math.max(0, Math.min(innerWidth, r.right) - Math.max(0, r.left));
-    return { alpha, fraction: r.width && r.height ? (x * y) / (r.width * r.height) : 0 };
-  };
-  const tick = () => {
-    const app = document.querySelector('[data-nt-journey-demo]');
-    const samplePhases = Object.fromEntries(
-      ['trade', 'postcode', 'profile'].map(name => [
-        name,
-        sample(
-          app?.querySelector(
-            `[data-nt-journey-phase="${name}"] ${name === 'profile' ? '.nt-journey__profile' : '.nt-journey__value'}`
-          )
-        ),
-      ])
-    );
-    const active = document
-      .getAnimations()
-      .filter(a => a.playState === 'running')
-      .map(a => a.animationName || '')
-      .filter(Boolean);
-    window.ntDemoFrames.push({
-      t: performance.now(),
+const picture = page =>
+  page.evaluate(() => {
+    const css = (e, props) => props.map(k => (e ? getComputedStyle(e)[k] : ''));
+    const bottomNav = document.querySelector('.ef-bottom-nav');
+    const footerRect = bottomNav?.getBoundingClientRect();
+    const bottom = footerRect?.height ? Math.min(innerHeight, footerRect.top) : innerHeight;
+    return {
       y: scrollY,
-      app: sample(app),
-      p: samplePhases,
-      play: app?.classList.contains('nt-motion-in') || false,
-      services: active.some(a => a.startsWith('nt-service')),
-      map: active.some(a => a.startsWith('nt-postcode')),
-    });
-    if (window.ntDemoFrames.length > 2500) window.ntDemoFrames.shift();
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      search: [
+        document.querySelector('#nt-category').value,
+        document.querySelector('#nt-location').value,
+      ],
+      parts: Object.fromEntries(
+        ['services', 'postcode', 'journey'].map(k => {
+          const el = document.querySelector(`[data-nt-reveal="${k}"]`);
+          const rect = el.getBoundingClientRect();
+          const sample = (selector, ...styles) =>
+            [...el.querySelectorAll(selector)].map(node => css(node, styles));
+          return [
+            k,
+            {
+              p: Number(el.dataset.ntScrollProgress),
+              t: el.style.getPropertyValue('--nt-scroll-time'),
+              on: el.classList.contains('nt-scroll-linked'),
+              vis: Math.max(0, Math.min(bottom, rect.bottom) - Math.max(65, rect.top)),
+              look:
+                k === 'services'
+                  ? sample('.nt-category', 'translate', 'opacity')
+                  : k === 'postcode'
+                    ? [
+                        ...sample('.nt-location-ring', 'strokeDashoffset'),
+                        ...sample('.nt-location-pin', 'opacity', 'transform'),
+                      ]
+                    : [
+                        ...sample('.nt-journey__value', 'opacity', 'clipPath'),
+                        ...sample('.nt-journey__profile', 'opacity', 'transform'),
+                      ],
+            },
+          ];
+        })
+      ),
+    };
+  });
+
+async function settle(page) {
+  await page.evaluate(
+    () =>
+      new Promise(r =>
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))
+      )
+  );
 }
-async function frame(page, width, suffix) {
-  if (!frameDir) return;
-  await page.screenshot({ path: `${frameDir}/${width}-${suffix}.png`, animations: 'allow' });
-}
-async function scroll(page, width, height) {
-  for (let i = 0; i < 100; i++) {
-    const state = await page.evaluate(() => window.ntDemoFrames.at(-1));
-    if (state?.play && state?.app?.fraction >= 0.9) return;
-    await page.evaluate(
-      step => window.scrollBy({ top: step, behavior: 'instant' }),
-      Math.round(height * 0.15)
-    );
-    // Use ordinary scroll increments and let real frames paint between steps.
-    await page.waitForTimeout(115);
-  }
-  throw new Error('demo never reached during scroll');
-}
-function score(frames, tag) {
-  const begin = frames.findIndex(s => s.play);
-  assert.ok(begin >= 0, `${tag}: demo never played`);
-  const end = frames.findIndex((s, i) => i > begin && !s.play);
-  const playing = frames.slice(begin, end < 0 ? undefined : end);
-  const consumed = playing[0].t;
-  assert.ok(playing[0].app.fraction >= 0.42, `${tag}: started mostly off screen`);
-  const seen = phases.map(name =>
-    playing.find(s => s.p[name].alpha >= 0.82 && s.p[name].fraction >= 0.9)
-  );
-  assert.ok(
-    seen.every(Boolean),
-    `${tag}: one or more phases never became visually readable in viewport`
-  );
-  const [trade, postcode, profile] = seen;
-  assert.ok(
-    postcode.t - trade.t >= 170 && profile.t - postcode.t >= 170,
-    `${tag}: phases not visibly staged`
-  );
-  assert.ok(
-    playing.some(
-      s => s.p.trade.alpha >= 0.82 && s.p.postcode.alpha <= 0.3 && s.p.profile.alpha <= 0.3
-    ),
-    `${tag}: missing visible first phase`
-  );
-  assert.ok(
-    playing.some(s => s.p.postcode.alpha >= 0.82 && s.p.profile.alpha <= 0.3),
-    `${tag}: missing visible second phase`
-  );
-  const overlapMs = frames
-    .filter(s => s.services && s.map)
-    .reduce((n, s) => {
-      const next = frames[frames.indexOf(s) + 1];
-      return n + (next ? next.t - s.t : 0);
-    }, 0);
-  console.log(
-    `${tag}: visual phase offsets ${seen.map(s => Math.round(s.t - consumed)).join('/')} ms; start in viewport ${Math.round(playing[0].app.fraction * 100)}%; Services/map overlap ${Math.round(overlapMs)}ms`
-  );
-  if (overlapMs > 450)
-    console.warn(`${tag}: QA review: appreciable Services and map motion at the same time`);
-}
-async function defaults(page) {
-  let res = await page.goto('/', { waitUntil: 'domcontentloaded' });
-  assert.equal(res.status(), 200);
+
+async function open(context, url = '/') {
+  const page = await context.newPage();
+  assert.equal((await page.goto(url, { waitUntil: 'domcontentloaded' })).status(), 200);
   await page.locator(demo).waitFor();
-  const noOverflow = () =>
-    document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1;
-  assert.equal(await page.evaluate(noOverflow), true, 'page has horizontal clipping');
-  const form = page.locator('#nt-search');
-  const originalValue = await form.locator('#nt-location').inputValue();
-  const originalTrade = await form.locator('#nt-category').inputValue();
-  assert.equal(await form.locator('button[type="submit"]').isEnabled(), true);
-  assert.equal(
-    await page
-      .locator(demo)
-      .locator('a, input, select, textarea, button, [tabindex="0"], [role="button"], [role="link"]')
-      .count(),
-    0,
-    'noninteractive demo has fake interactive elements'
-  );
-  return { form, originalValue, originalTrade };
+  return page;
 }
-async function normal(browser, width, height, mobile) {
+
+async function dismissConsent(page) {
+  const reject = page.locator('#cookie-consent-reject');
+  await reject
+    .waitFor({ state: 'visible', timeout: 3600 })
+    .then(() => reject.click())
+    .catch(() => {});
+  await settle(page);
+}
+
+async function real(browser, width, height) {
   const context = await browser.newContext({
     baseURL,
     viewport: { width, height },
-    deviceScaleFactor: 1,
-    isMobile: mobile,
-    hasTouch: mobile,
     reducedMotion: 'no-preference',
+    isMobile: width < 500,
+    hasTouch: width < 500,
   });
   try {
-    const page = await context.newPage();
-    const { form, originalValue, originalTrade } = await defaults(page);
-    const consent = page.getByRole('button', { name: 'Reject non-essential cookies' });
-    await consent
-      .waitFor({ state: 'visible', timeout: 3500 })
-      .then(() => consent.click())
-      .catch(() => {});
-    await page.evaluate(monitor);
-    await scroll(page, width, height);
-    await page.waitForFunction(() => window.ntDemoFrames.some(row => row.play), null, {
-      timeout: 4500,
-    });
-    // Capture three unrelated outputs in one genuine real-time sequence.
-    for (const name of phases) {
-      await page.waitForFunction(
-        name => {
-          const f = window.ntDemoFrames.at(-1);
-          const p = f?.play && f.p[name];
-          return p?.alpha >= 0.82 && p?.fraction >= 0.9;
-        },
-        name,
-        { timeout: 3500 }
-      );
-      await frame(page, width, name);
-    }
-    await page.waitForFunction(
-      selector => !document.querySelector(selector).classList.contains('nt-motion-in'),
-      demo,
-      { timeout: 5000 }
-    );
-    const primary = await page.evaluate(() => window.ntDemoFrames.slice());
-    score(primary, `${width}px auto`);
-    assert.equal(await form.locator('#nt-location').inputValue(), originalValue);
-    assert.equal(await form.locator('#nt-category').inputValue(), originalTrade);
-    await page.evaluate(() => scrollTo(0, 0));
-    await page.waitForTimeout(250);
-    await page.locator(demo).scrollIntoViewIfNeeded();
-    await page.waitForTimeout(500);
+    const page = await open(context);
+    await dismissConsent(page);
+    const original = (await picture(page)).search;
     assert.equal(
-      await page.locator(demo).evaluate(el => el.classList.contains('nt-motion-in')),
-      false,
-      'scroll re-entry should not restart'
+      await page.locator(demo).locator('a, button, select, input, [role=button]').count(),
+      0
     );
-    const button = page.locator(replay);
-    if (await button.isVisible()) {
-      await button.scrollIntoViewIfNeeded();
-      await page
-        .locator(demo)
-        .evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await button.evaluate(el => el.focus({ preventScroll: true }));
-      const scrollBefore = await page.evaluate(() => scrollY);
-      await page.evaluate(() => {
-        window.ntDemoFrames.length = 0;
-      });
-      await button.press('Enter');
-      assert.equal(
-        await button.evaluate(el => document.activeElement === el),
-        true,
-        'replay moved focus'
-      );
+    const walk = async direction => {
+      const out = [];
+      for (let i = 0; i < 110; i++) {
+        await page.evaluate(
+          step => window.scrollBy({ top: step, behavior: 'instant' }),
+          direction * Math.round(height * 0.06)
+        );
+        await settle(page);
+        const now = await picture(page);
+        const prior = out.at(-1);
+        assert.ok(
+          !prior || direction * (now.y - prior.y) >= 0,
+          'page must not move against requested scroll'
+        );
+        out.push(now);
+        if ((direction === 1 && now.parts.journey.p >= 0.99) || (direction === -1 && now.y === 0))
+          break;
+      }
+      return out;
+    };
+
+    const down = await walk(1);
+    const up = await walk(-1);
+    for (const part of kinds) {
+      const forward = down.map(x => x.parts[part]).filter(x => x.on && x.vis >= 45);
+      const reverse = up.map(x => x.parts[part]).filter(x => x.on && x.vis >= 45);
+      assert.ok(forward.length && reverse.length, `${part}: scroll span never exposed`);
+      assert.ok(forward.at(-1).p - forward[0].p >= 0.25, `${part}: forward progress`);
       assert.ok(
-        Math.abs((await page.evaluate(() => scrollY)) - scrollBefore) <= 12,
-        'replay jumped scroll'
+        reverse[0].p - reverse.at(-1).p >= 0.25,
+        `${part}: upward scroll reverses progress`
       );
-      await page.waitForFunction(() => window.ntDemoFrames.some(row => row.play));
-      await page.waitForFunction(
-        selector => !document.querySelector(selector).classList.contains('nt-motion-in'),
-        demo,
-        { timeout: 5000 }
+      const sharedPoint = down.find(
+        frame =>
+          frame.parts[part].on &&
+          frame.parts[part].p > 0.12 &&
+          frame.parts[part].p < 0.88 &&
+          up.some(other => other.y === frame.y)
       );
-      score(await page.evaluate(() => window.ntDemoFrames.slice()), `${width}px replay`);
+      if (sharedPoint) {
+        const atSameY = up.find(frame => frame.y === sharedPoint.y);
+        assert.equal(atSameY.parts[part].p, sharedPoint.parts[part].p);
+        assert.deepEqual(
+          atSameY.parts[part].look,
+          sharedPoint.parts[part].look,
+          `${part}: same scroll position produces the same painted state`
+        );
+      }
+      assert.ok(
+        forward.some(x => x.p > 0.1 && x.p < 0.9),
+        `${part}: no intermediate frame in view`
+      );
+      for (const direction of [forward, reverse]) {
+        assert.ok(
+          new Set(direction.map(x => JSON.stringify(x.look))).size >= 3,
+          `${part}: painted frame must change, not just progress number`
+        );
+      }
     }
-    await page.goto('/');
+
+    assert.deepEqual((await picture(page)).search, original);
+    assert.ok(down.every(x => x.overflow <= 1));
+    const middle = down.find(x => x.parts.journey.p > 0.24 && x.parts.journey.p < 0.68);
+    assert.ok(middle);
+    await page.evaluate(y => window.scrollTo({ top: y, behavior: 'instant' }), middle.y);
+    await settle(page);
+    const paused = await picture(page);
+    await page.waitForTimeout(350);
+    assert.deepEqual(await picture(page), paused, 'when the wheel stops the picture pauses');
+
+    const button = page.locator(replay);
+    const scrollBefore = (await picture(page)).y;
+    await button.evaluate(el => el.focus({ preventScroll: true }));
+    await page.keyboard.press('Enter');
+    assert.equal(await button.evaluate(el => el === document.activeElement), true);
+    assert.ok(
+      Math.abs((await picture(page)).y - scrollBefore) <= 2,
+      'replay must not scroll the page'
+    );
+    await page.waitForFunction(
+      s => document.querySelector(s).classList.contains('nt-motion-in'),
+      demo
+    );
+    await page.waitForFunction(
+      s => !document.querySelector(s).classList.contains('nt-motion-in'),
+      demo
+    );
+    assert.ok((await picture(page)).parts.journey.on);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await settle(page);
+    assert.equal(
+      await page.locator('.' + animationClass).count(),
+      0,
+      'runtime removes scrub state if reduced motion turns on'
+    );
+
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.locator('#nt-category').selectOption('Plumbing');
     await page.locator('#nt-location').fill('CF10 1EP');
     await Promise.all([
@@ -243,111 +202,56 @@ async function normal(browser, width, height, mobile) {
       ),
       page.locator('#nt-location').press('Enter'),
     ]);
+    console.log(
+      `PASS ${width}×${height}: three painted timelines reverse and pause; keyboard replay and real search work`
+    );
   } finally {
     await context.close();
   }
 }
-async function staticModes(browser) {
-  for (const [name, options] of [
-    ['reduced', { reducedMotion: 'reduce' }],
-    ['nojs', { javaScriptEnabled: false }],
-  ]) {
-    const context = await browser.newContext({
-      baseURL,
-      viewport: { width: 390, height: 844 },
-      ...options,
-    });
-    try {
-      const page = await context.newPage();
-      for (const route of variants) {
-        const response = await page.goto(route, { waitUntil: 'domcontentloaded' });
-        assert.equal(response.status(), 200);
-        assert.equal(
-          await page.locator(replay).isVisible(),
-          false,
-          `${name}: replay should be hidden`
-        );
-        for (const id of phases) {
-          const item = page.locator(phase(id));
-          assert.equal(await item.count(), 1);
-          assert.equal(await item.isVisible(), true);
-          assert.ok((await item.innerText()).trim().length > 0, `${name}: empty ${id}`);
-          assert.ok(
-            await item.evaluate(el => {
-              for (; el; el = el.parentElement) {
-                const css = getComputedStyle(el);
-                if (
-                  Number(css.opacity) < 0.8 ||
-                  css.visibility !== 'visible' ||
-                  css.display === 'none'
-                )
-                  return false;
-              }
-              return true;
-            }),
-            `${name}: ${id} should already be readable`
-          );
-        }
-        await page.locator(demo).scrollIntoViewIfNeeded();
-        if (name === 'reduced') {
-          assert.equal(
-            await page.locator(demo).evaluate(el => el.getAnimations({ subtree: true }).length),
-            0
-          );
-        }
-        console.log(
-          `PASS ${name} ${route}: all three demo phases readable without a replay control`
+
+async function fallback(browser, options) {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 844 },
+    ...options,
+  });
+  try {
+    for (const route of ['/', '/home-v2', '/home-v3']) {
+      const page = await open(context, route);
+      assert.equal(await page.locator('.' + animationClass).count(), 0);
+      assert.equal(await page.locator(replay).isVisible(), false);
+      for (const el of await page.locator('.nt-journey__value,.nt-journey__profile').all()) {
+        assert.ok(await el.isVisible());
+        assert.ok(
+          await el.evaluate(
+            n =>
+              Number(getComputedStyle(n).opacity) >= 0.95 && getComputedStyle(n).clipPath === 'none'
+          )
         );
       }
-    } finally {
-      await context.close();
+      await page.close();
     }
-  }
-}
-
-async function consentOverlay(browser) {
-  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
-  try {
-    const page = await context.newPage();
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    const reject = page.getByRole('button', { name: 'Reject non-essential cookies' });
-    await reject.waitFor({ state: 'visible' });
-    await page
-      .locator(demo)
-      .evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await page.evaluate(
-      () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    );
-    assert.equal(
-      await page.locator(demo).evaluate(el => el.classList.contains('nt-motion-in')),
-      false,
-      'demo should not start behind the consent banner'
-    );
-    await reject.click();
-    await page.waitForFunction(
-      selector => document.querySelector(selector).classList.contains('nt-motion-in'),
-      demo
-    );
-    console.log('PASS mobile demo waits for cookie banner to close');
+    console.log('PASS all static homepage variants', options);
   } finally {
     await context.close();
   }
 }
 
 (async () => {
-  if (frameDir) await fs.mkdir(frameDir, { recursive: true });
   const browser = await chromium.launch(
     process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}
   );
   try {
-    await normal(browser, 1440, 900, false);
-    await normal(browser, 390, 844, true);
-    await staticModes(browser);
-    await consentOverlay(browser);
+    await real(browser, 1440, 900);
+    await real(browser, 1440, 1120);
+    await real(browser, 390, 844);
+    await fallback(browser, { reducedMotion: 'reduce' });
+    await fallback(browser, { javaScriptEnabled: false });
   } finally {
     await browser.close();
   }
-})().catch(err => {
-  console.error(err);
+})().catch(error => {
+  console.error(error);
   process.exitCode = 1;
 });
