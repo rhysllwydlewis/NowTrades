@@ -4494,10 +4494,10 @@ router.get('/tickets/:id', authRequired, roleRequired('admin'), async (req, res)
       return res.status(404).json({ error: 'Ticket not found' });
     }
 
-    res.json({ ticket });
+    return res.json({ ticket });
   } catch (error) {
     logger.error('Error loading admin ticket:', error);
-    res.status(500).json({ error: 'Failed to load ticket' });
+    return res.status(500).json({ error: 'Failed to load ticket' });
   }
 });
 
@@ -4560,10 +4560,10 @@ router.put(
         }
       );
 
-      res.json({ ticket });
+      return res.json({ ticket });
     } catch (error) {
       logger.error('Error updating admin ticket:', error);
-      res.status(500).json({ error: 'Failed to update ticket' });
+      return res.status(500).json({ error: 'Failed to update ticket' });
     }
   }
 );
@@ -4681,10 +4681,10 @@ router.post(
               '',
               `You have received a reply to your support ticket: "${subjectText}"`,
               '',
-              `Reply from support team:`,
+              'Reply from support team:',
               message,
               '',
-              `To view and respond to your ticket, please visit:`,
+              'To view and respond to your ticket, please visit:',
               ticketUrl,
               '',
               '— The NowTrades Support Team',
@@ -4710,13 +4710,13 @@ router.post(
         action: 'TICKET_REPLIED',
         targetType: 'ticket',
         targetId: ticket.id,
-        details: { subject: ticket.subject, replyBy: 'admin', notified: !!ticket.senderEmail },
+        details: { subject: ticket.subject, replyBy: 'admin', notified: Boolean(ticket.senderEmail) },
       });
 
-      res.json({ ticket, reply });
+      return res.json({ ticket, reply });
     } catch (error) {
       logger.error('Error replying to admin ticket:', error);
-      res.status(500).json({ error: 'Failed to reply to ticket' });
+      return res.status(500).json({ error: 'Failed to reply to ticket' });
     }
   }
 );
@@ -4789,10 +4789,10 @@ router.put(
         }
       );
 
-      res.json({ enquiry });
+      return res.json({ enquiry });
     } catch (error) {
       logger.error('Error updating contact enquiry:', error);
-      res.status(500).json({ error: 'Failed to update contact enquiry' });
+      return res.status(500).json({ error: 'Failed to update contact enquiry' });
     }
   }
 );
@@ -4918,13 +4918,13 @@ router.post(
         action: 'CONTACT_ENQUIRY_REPLIED',
         targetType: 'contact_enquiry',
         targetId: enquiry.id,
-        details: { subject: enquiry.subject, notified: !!enquiry.senderEmail },
+        details: { subject: enquiry.subject, notified: Boolean(enquiry.senderEmail) },
       });
 
-      res.json({ enquiry, reply });
+      return res.json({ enquiry, reply });
     } catch (error) {
       logger.error('Error replying to contact enquiry:', error);
-      res.status(500).json({ error: 'Failed to reply to contact enquiry' });
+      return res.status(500).json({ error: 'Failed to reply to contact enquiry' });
     }
   }
 );
@@ -5029,7 +5029,7 @@ router.post(
         },
       });
 
-      res.json({
+      return res.json({
         ok: true,
         refund: {
           id: refund.id,
@@ -5041,7 +5041,7 @@ router.post(
     } catch (error) {
       logger.error('Error processing refund:', error);
       const statusCode = error.type === 'StripeInvalidRequestError' ? 400 : 500;
-      res.status(statusCode).json({ error: 'Failed to process refund', message: error.message });
+      return res.status(statusCode).json({ error: 'Failed to process refund', message: error.message });
     }
   }
 );
@@ -5129,10 +5129,10 @@ router.get('/stripe-analytics', authRequired, roleRequired('admin'), async (_req
       },
     };
 
-    res.json(analytics);
+    return res.json(analytics);
   } catch (error) {
     logger.error('Error fetching Stripe analytics:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to fetch Stripe analytics',
       available: false,
       message: error.message,
@@ -5254,7 +5254,7 @@ router.post(
         return res.status(404).json({ error: 'Listing not found' });
       }
 
-      listing.approved = !!approved;
+      listing.approved = Boolean(approved);
       // A rejected listing leaves the pending queue (the admin page has a Removed filter for it)
       listing.status = approved ? 'active' : 'removed';
       listing.updatedAt = new Date().toISOString();
@@ -5283,10 +5283,10 @@ router.post(
         userAgent: req.get('user-agent'),
       });
 
-      res.json({ ok: true, listing });
+      return res.json({ ok: true, listing });
     } catch (error) {
       logger.error('Error approving marketplace listing:', error);
-      res.status(500).json({ error: 'Failed to approve listing' });
+      return res.status(500).json({ error: 'Failed to approve listing' });
     }
   }
 );
@@ -5330,10 +5330,10 @@ router.delete(
         userAgent: req.get('user-agent'),
       });
 
-      res.json({ ok: true, deletedImageCount });
+      return res.json({ ok: true, deletedImageCount });
     } catch (error) {
       logger.error('Error deleting marketplace listing:', error);
-      res.status(500).json({ error: 'Failed to delete listing' });
+      return res.status(500).json({ error: 'Failed to delete listing' });
     }
   }
 );
@@ -5355,10 +5355,10 @@ if (!fs.existsSync(collageUploadDir)) {
 
 const collageUpload = multer({
   storage: multer.diskStorage({
-    destination: function (req, file, cb) {
+    destination: (req, file, cb) => {
       cb(null, collageUploadDir);
     },
-    filename: function (req, file, cb) {
+    filename: (req, file, cb) => {
       const uniqueSuffix = `${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
       const ext = path.extname(file.originalname);
       cb(null, `collage-${uniqueSuffix}${ext}`);
@@ -5367,7 +5367,7 @@ const collageUpload = multer({
   limits: {
     fileSize: 10 * 1024 * 1024, // 10MB limit for videos
   },
-  fileFilter: function (req, file, cb) {
+  fileFilter: (req, file, cb) => {
     // Allow images and videos
     const allowedTypes = /^(image|video)\//;
     if (!allowedTypes.test(file.mimetype)) {
@@ -5448,6 +5448,86 @@ router.get('/homepage/collage-widget', authRequired, roleRequired('admin'), asyn
   }
 });
 
+function collagePlaybackValidationError(widget) {
+  const { enabled, source, intervalSeconds, transition, preloading, videoQuality } = widget;
+  if (enabled !== undefined && typeof enabled !== 'boolean') {
+    return 'enabled must be a boolean';
+  }
+
+  if (source && !['pexels', 'uploads'].includes(source)) {
+    return 'source must be "pexels" or "uploads"';
+  }
+
+  if (intervalSeconds !== undefined) {
+    const interval = Number(intervalSeconds);
+    if (isNaN(interval) || interval < 1 || interval > 60) {
+      return 'intervalSeconds must be between 1 and 60';
+    }
+  }
+
+  if (
+    transition?.effect &&
+    !['fade', 'slide', 'zoom', 'crossfade'].includes(transition.effect)
+  ) {
+    return 'Invalid transition effect';
+  }
+
+  if (preloading?.count !== undefined) {
+    const count = Number(preloading.count);
+    if (isNaN(count) || count < 0 || count > 5) {
+      return 'Preloading count must be between 0 and 5';
+    }
+  }
+
+  if (videoQuality?.preference && !['hd', 'sd', 'auto'].includes(videoQuality.preference)) {
+    return 'Invalid video quality preference';
+  }
+  return null;
+}
+
+function collageUploadsValidationError(widget) {
+  const { enabled, source, uploadGallery } = widget;
+  // Validate uploadGallery structure if provided
+  if (uploadGallery !== undefined) {
+    if (!Array.isArray(uploadGallery)) {
+      return 'uploadGallery must be an array';
+    }
+    // Validate all items are non-empty strings
+    const invalidItems = uploadGallery.filter(item => typeof item !== 'string' || !item.trim());
+    if (invalidItems.length > 0) {
+      return 'All uploadGallery items must be non-empty strings';
+    }
+  }
+
+  // Mutual exclusivity check - only validate if source is uploads AND enabled is true
+  if (enabled && source === 'uploads' && (!uploadGallery || uploadGallery.length === 0)) {
+    return 'Upload gallery cannot be empty when source is "uploads" and widget is enabled';
+  }
+  return null;
+}
+
+function applyCollageWidgetFields(current, patch) {
+  for (const key of ['enabled', 'intervalSeconds', 'fallbackToPexels']) {
+    if (patch[key] !== undefined) {
+      current[key] = patch[key];
+    }
+  }
+  for (const key of ['source', 'mediaTypes', 'pexelsQueries', 'pexelsVideoQueries', 'uploadGallery']) {
+    if (patch[key]) {
+      current[key] = patch[key];
+    }
+  }
+  const nested = [
+    'heroVideo', 'videoQuality', 'transition', 'preloading', 'mobileOptimizations',
+    'contentFiltering', 'playbackControls',
+  ];
+  for (const key of nested) {
+    if (patch[key] !== undefined) {
+      current[key] = { ...current[key], ...patch[key] };
+    }
+  }
+}
+
 /**
  * PUT /api/admin/homepage/collage-widget
  * Update collage widget configuration
@@ -5459,77 +5539,11 @@ router.put(
   csrfProtection,
   async (req, res) => {
     try {
-      const {
-        enabled,
-        source,
-        mediaTypes,
-        intervalSeconds,
-        pexelsQueries,
-        pexelsVideoQueries,
-        uploadGallery,
-        fallbackToPexels,
-        heroVideo,
-        videoQuality,
-        transition,
-        preloading,
-        mobileOptimizations,
-        contentFiltering,
-        playbackControls,
-      } = req.body;
-
-      // Validation
-      if (enabled !== undefined && typeof enabled !== 'boolean') {
-        return res.status(400).json({ error: 'enabled must be a boolean' });
-      }
-
-      if (source && !['pexels', 'uploads'].includes(source)) {
-        return res.status(400).json({ error: 'source must be "pexels" or "uploads"' });
-      }
-
-      if (intervalSeconds !== undefined) {
-        const interval = Number(intervalSeconds);
-        if (isNaN(interval) || interval < 1 || interval > 60) {
-          return res.status(400).json({ error: 'intervalSeconds must be between 1 and 60' });
-        }
-      }
-
-      if (
-        transition?.effect &&
-        !['fade', 'slide', 'zoom', 'crossfade'].includes(transition.effect)
-      ) {
-        return res.status(400).json({ error: 'Invalid transition effect' });
-      }
-
-      if (preloading?.count !== undefined) {
-        const count = Number(preloading.count);
-        if (isNaN(count) || count < 0 || count > 5) {
-          return res.status(400).json({ error: 'Preloading count must be between 0 and 5' });
-        }
-      }
-
-      if (videoQuality?.preference && !['hd', 'sd', 'auto'].includes(videoQuality.preference)) {
-        return res.status(400).json({ error: 'Invalid video quality preference' });
-      }
-
-      // Validate uploadGallery structure if provided
-      if (uploadGallery !== undefined) {
-        if (!Array.isArray(uploadGallery)) {
-          return res.status(400).json({ error: 'uploadGallery must be an array' });
-        }
-        // Validate all items are non-empty strings
-        const invalidItems = uploadGallery.filter(item => typeof item !== 'string' || !item.trim());
-        if (invalidItems.length > 0) {
-          return res
-            .status(400)
-            .json({ error: 'All uploadGallery items must be non-empty strings' });
-        }
-      }
-
-      // Mutual exclusivity check - only validate if source is uploads AND enabled is true
-      if (enabled && source === 'uploads' && (!uploadGallery || uploadGallery.length === 0)) {
-        return res.status(400).json({
-          error: 'Upload gallery cannot be empty when source is "uploads" and widget is enabled',
-        });
+      const patch = req.body;
+      const validationError =
+        collagePlaybackValidationError(patch) || collageUploadsValidationError(patch);
+      if (validationError) {
+        return res.status(400).json({ error: validationError });
       }
 
       const settings = (await dbUnified.read('settings')) || {};
@@ -5537,64 +5551,7 @@ router.put(
         settings.collageWidget = {};
       }
 
-      // Update only provided fields
-      if (enabled !== undefined) {
-        settings.collageWidget.enabled = enabled;
-      }
-      if (source) {
-        settings.collageWidget.source = source;
-      }
-      if (mediaTypes) {
-        settings.collageWidget.mediaTypes = mediaTypes;
-      }
-      if (intervalSeconds !== undefined) {
-        settings.collageWidget.intervalSeconds = intervalSeconds;
-      }
-      if (pexelsQueries) {
-        settings.collageWidget.pexelsQueries = pexelsQueries;
-      }
-      if (pexelsVideoQueries) {
-        settings.collageWidget.pexelsVideoQueries = pexelsVideoQueries;
-      }
-      if (uploadGallery) {
-        settings.collageWidget.uploadGallery = uploadGallery;
-      }
-      if (fallbackToPexels !== undefined) {
-        settings.collageWidget.fallbackToPexels = fallbackToPexels;
-      }
-      if (heroVideo !== undefined) {
-        settings.collageWidget.heroVideo = { ...settings.collageWidget.heroVideo, ...heroVideo };
-      }
-      if (videoQuality !== undefined) {
-        settings.collageWidget.videoQuality = {
-          ...settings.collageWidget.videoQuality,
-          ...videoQuality,
-        };
-      }
-      if (transition !== undefined) {
-        settings.collageWidget.transition = { ...settings.collageWidget.transition, ...transition };
-      }
-      if (preloading !== undefined) {
-        settings.collageWidget.preloading = { ...settings.collageWidget.preloading, ...preloading };
-      }
-      if (mobileOptimizations !== undefined) {
-        settings.collageWidget.mobileOptimizations = {
-          ...settings.collageWidget.mobileOptimizations,
-          ...mobileOptimizations,
-        };
-      }
-      if (contentFiltering !== undefined) {
-        settings.collageWidget.contentFiltering = {
-          ...settings.collageWidget.contentFiltering,
-          ...contentFiltering,
-        };
-      }
-      if (playbackControls !== undefined) {
-        settings.collageWidget.playbackControls = {
-          ...settings.collageWidget.playbackControls,
-          ...playbackControls,
-        };
-      }
+      applyCollageWidgetFields(settings.collageWidget, patch);
 
       settings.collageWidget.updatedAt = new Date().toISOString();
       settings.collageWidget.updatedBy = req.user.email;
@@ -5612,13 +5569,13 @@ router.put(
       });
 
       // Return verified data from database, not in-memory object
-      res.json({
+      return res.json({
         success: true,
         collageWidget: result.data.collageWidget,
       });
     } catch (error) {
       logger.error('Error updating collage widget config:', error);
-      res.status(500).json({ error: 'Failed to update collage widget configuration' });
+      return res.status(500).json({ error: 'Failed to update collage widget configuration' });
     }
   }
 );
@@ -5655,10 +5612,10 @@ router.get('/homepage/collage-media', authRequired, roleRequired('admin'), (req,
       })
       .sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
 
-    res.json({ media });
+    return res.json({ media });
   } catch (error) {
     logger.error('Error listing collage media:', error);
-    res.status(500).json({ error: 'Failed to list collage media' });
+    return res.status(500).json({ error: 'Failed to list collage media' });
   }
 });
 
@@ -5700,13 +5657,13 @@ router.post(
         details: { count: uploadedMedia.length, files: uploadedMedia.map(m => m.filename) },
       });
 
-      res.json({
+      return res.json({
         success: true,
         media: uploadedMedia,
       });
     } catch (error) {
       logger.error('Error uploading collage media:', error);
-      res.status(500).json({ error: 'Failed to upload collage media' });
+      return res.status(500).json({ error: 'Failed to upload collage media' });
     }
   }
 );
@@ -5740,7 +5697,7 @@ router.delete(
 
       // Update settings to remove from uploadGallery if present
       const settings = (await dbUnified.read('settings')) || {};
-      if (settings.collageWidget && settings.collageWidget.uploadGallery) {
+      if (settings.collageWidget?.uploadGallery) {
         const fileUrl = `/uploads/homepage-collage/${filename}`;
         // Filter by comparing URLs without query parameters to handle cache busting
         settings.collageWidget.uploadGallery = settings.collageWidget.uploadGallery.filter(url => {
@@ -5761,13 +5718,13 @@ router.delete(
         details: { filename },
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: 'Media file deleted successfully',
       });
     } catch (error) {
       logger.error('Error deleting collage media:', error);
-      res.status(500).json({ error: 'Failed to delete collage media' });
+      return res.status(500).json({ error: 'Failed to delete collage media' });
     }
   }
 );
@@ -5801,6 +5758,196 @@ router.get('/maintenance/message', async (req, res) => {
     });
   }
 });
+
+function resolveCollageProviderQueries(settings, collageWidget) {
+  // Use new collageWidget.pexelsQueries, fallback to legacy pexelsCollageSettings for backward compatibility
+  const pexelsQueries = collageWidget.pexelsQueries ||
+    settings.pexelsCollageSettings?.queries || {
+      venues: 'UK house renovation builders',
+      catering: 'kitchen installation carpentry',
+      entertainment: 'electrician installing light fixture',
+      photography: 'finished home renovation interior',
+    };
+
+  // Get video queries if videos are enabled
+  const pexelsVideoQueries = collageWidget.pexelsVideoQueries || {
+    venues: 'house construction site',
+    catering: 'kitchen fitting carpentry',
+    entertainment: 'electrician wiring installation',
+    photography: 'finished home refurbishment',
+  };
+
+  // Support legacy pexelsCollageSettings for collection IDs if configured
+  const pexelsCollageSettings = settings.pexelsCollageSettings || {};
+  return { pexelsQueries, pexelsVideoQueries, pexelsCollageSettings };
+}
+
+async function fetchCollageCollection(pexels, collectionId, selection) {
+  const { category, shouldFetchPhotos, shouldFetchVideos } = selection;
+  logger.info(`📚 Fetching media from collection ${collectionId} for ${category}`);
+  const results = await pexels.getCollectionMedia(collectionId, 8, 1, 'all');
+  let media = results.media;
+  if (!shouldFetchPhotos) {
+    media = media.filter(item => item.type !== 'Photo');
+  }
+  if (!shouldFetchVideos) {
+    media = media.filter(item => item.type !== 'Video');
+  }
+  if (media.length === 0) {
+    logger.warn(`⚠️  No media found in collection ${collectionId}, falling back to search`);
+    return null;
+  }
+  return {
+    success: true,
+    category,
+    collectionId,
+    photos: media.filter(item => item.type === 'Photo'),
+    videos: media.filter(item => item.type === 'Video'),
+    usingFallback: false,
+    source: 'collection',
+  };
+}
+
+async function searchCollageProvider(pexels, queries, selection) {
+  const { pexelsQueries, pexelsVideoQueries } = queries;
+  const { category, shouldFetchPhotos, shouldFetchVideos } = selection;
+  // Use query-based searching (default behavior or fallback from empty collection)
+  const fetchPromises = [];
+
+  if (shouldFetchPhotos) {
+    const photoQuery = pexelsQueries[category] || category;
+    logger.info(`🔍 Searching photos with query: "${photoQuery}" for ${category}`);
+    fetchPromises.push(
+      pexels.searchPhotos(photoQuery, 4, 1).then(results => ({
+        type: 'photos',
+        items: results.photos,
+      }))
+    );
+  }
+
+  if (shouldFetchVideos) {
+    const videoQuery = pexelsVideoQueries[category] || category;
+    logger.info(`🎥 Searching videos with query: "${videoQuery}" for ${category}`);
+    fetchPromises.push(
+      pexels.searchVideos(videoQuery, 4, 1).then(results => ({
+        type: 'videos',
+        items: results.videos
+          .map(video => {
+            // Smallest rendition that is still big enough for a collage tile.
+            // Taking the first `hd` file shipped 5-9 MB of video per tile.
+            const videoFile = pickVideoFile(video.videoFiles || [], {
+              minWidth: COLLAGE_TILE_MIN_WIDTH,
+            });
+
+            // Add validation before using
+            if (!videoFile || !videoFile.link) {
+              if (isCollageDebugEnabled()) {
+                logger.warn(
+                  `[Pexels Collage] No valid video file found for video ${video.id}`
+                );
+              }
+              return null; // Filter out invalid videos
+            }
+
+            return {
+              type: 'video',
+              id: video.id,
+              url: video.url,
+              src: {
+                large: videoFile.link,
+                original: videoFile.link,
+              },
+              thumbnail: video.image,
+              videographer: video.user?.name || 'Pexels',
+              videographer_url: video.user?.url || 'https://www.pexels.com',
+              duration: video.duration,
+              width: video.width,
+              height: video.height,
+            };
+          })
+          .filter(v => v !== null), // Filter out null values
+      }))
+    );
+  }
+
+  const results = await Promise.all(fetchPromises);
+
+  // Separate photos and videos
+  const photosResult = results.find(r => r.type === 'photos');
+  const videosResult = results.find(r => r.type === 'videos');
+
+  return {
+    success: true,
+    category,
+    photos: photosResult?.items || [],
+    videos: videosResult?.items || [],
+    usingFallback: false,
+    source: 'search',
+  };
+}
+
+function curatedCollageResponse(selection) {
+  const { category, shouldFetchPhotos, shouldFetchVideos } = selection;
+  // If API not configured or failed, use fallback URLs from config
+  const {
+    getRandomFallbackPhotos,
+    getRandomFallbackVideos,
+  } = require('../config/pexels-fallback');
+
+  let fallbackPhotos = [];
+  let fallbackVideos = [];
+
+  if (shouldFetchPhotos) {
+    const rawPhotos = getRandomFallbackPhotos(4);
+    // Convert fallback photo format to match Pexels API format
+    fallbackPhotos = rawPhotos.map(photo => ({
+      id: photo.id,
+      url: photo.url,
+      photographer: photo.photographer,
+      photographer_url: photo.photographer_url || 'https://www.pexels.com',
+      src: {
+        original: photo.src.original,
+        large: photo.src.large,
+        medium: photo.src.medium,
+        small: photo.src.small,
+      },
+      alt: photo.alt,
+    }));
+  }
+
+  if (shouldFetchVideos) {
+    const rawVideos = getRandomFallbackVideos(4);
+    // Convert fallback video format to match expected format
+    fallbackVideos = rawVideos.map(video => {
+      const videoFile = video.videoFiles?.[0];
+      return {
+        type: 'video',
+        id: video.id,
+        url: video.url,
+        src: {
+          large: videoFile?.link || '',
+          original: videoFile?.link || '',
+        },
+        thumbnail: video.image,
+        videographer: 'Pexels',
+        videographer_url: 'https://www.pexels.com',
+        duration: video.duration,
+        width: videoFile?.width || 1920,
+        height: videoFile?.height || 1080,
+      };
+    });
+  }
+
+  return {
+    success: true,
+    category,
+    photos: fallbackPhotos,
+    videos: fallbackVideos,
+    usingFallback: true,
+    source: 'fallback',
+    message: 'Using curated fallback media from Pexels collection',
+  };
+}
 
 /**
  * GET /api/public/pexels-collage
@@ -5864,25 +6011,7 @@ router.get('/public/pexels-collage', async (req, res) => {
       });
     }
 
-    // Use new collageWidget.pexelsQueries, fallback to legacy pexelsCollageSettings for backward compatibility
-    const pexelsQueries = collageWidget.pexelsQueries ||
-      settings.pexelsCollageSettings?.queries || {
-        venues: 'UK house renovation builders',
-        catering: 'kitchen installation carpentry',
-        entertainment: 'electrician installing light fixture',
-        photography: 'finished home renovation interior',
-      };
-
-    // Get video queries if videos are enabled
-    const pexelsVideoQueries = collageWidget.pexelsVideoQueries || {
-      venues: 'house construction site',
-      catering: 'kitchen fitting carpentry',
-      entertainment: 'electrician wiring installation',
-      photography: 'finished home refurbishment',
-    };
-
-    // Support legacy pexelsCollageSettings for collection IDs if configured
-    const pexelsCollageSettings = settings.pexelsCollageSettings || {};
+    const queries = resolveCollageProviderQueries(settings, collageWidget);
 
     // Import Pexels service
     const { getPexelsService } = require('../utils/pexels-service');
@@ -5892,116 +6021,19 @@ router.get('/public/pexels-collage', async (req, res) => {
     const shouldFetchPhotos = photos === 'true';
     const shouldFetchVideos = videos === 'true';
 
-    // Try to use Pexels API first
+    const selection = { category, shouldFetchPhotos, shouldFetchVideos };
     if (pexels.isConfigured()) {
       try {
-        // Check if collection ID is configured for this category or globally
+        const { pexelsCollageSettings } = queries;
         const collectionId =
           pexelsCollageSettings.collectionIds?.[category] || pexelsCollageSettings.collectionId;
-
         if (collectionId) {
-          // Use collection-based fetching
-          logger.info(`📚 Fetching media from collection ${collectionId} for ${category}`);
-          const results = await pexels.getCollectionMedia(collectionId, 8, 1, 'all');
-
-          // Filter based on media type settings
-          let media = results.media;
-          if (!shouldFetchPhotos) {
-            media = media.filter(item => item.type !== 'Photo');
-          }
-          if (!shouldFetchVideos) {
-            media = media.filter(item => item.type !== 'Video');
-          }
-
-          if (media.length === 0) {
-            logger.warn(`⚠️  No media found in collection ${collectionId}, falling back to search`);
-            // Fall through to search-based approach
-          } else {
-            return res.json({
-              success: true,
-              category,
-              collectionId,
-              photos: media.filter(item => item.type === 'Photo'),
-              videos: media.filter(item => item.type === 'Video'),
-              usingFallback: false,
-              source: 'collection',
-            });
+          const media = await fetchCollageCollection(pexels, collectionId, selection);
+          if (media) {
+            return res.json(media);
           }
         }
-
-        // Use query-based searching (default behavior or fallback from empty collection)
-        const fetchPromises = [];
-
-        if (shouldFetchPhotos) {
-          const photoQuery = pexelsQueries[category] || category;
-          logger.info(`🔍 Searching photos with query: "${photoQuery}" for ${category}`);
-          fetchPromises.push(
-            pexels.searchPhotos(photoQuery, 4, 1).then(results => ({
-              type: 'photos',
-              items: results.photos,
-            }))
-          );
-        }
-
-        if (shouldFetchVideos) {
-          const videoQuery = pexelsVideoQueries[category] || category;
-          logger.info(`🎥 Searching videos with query: "${videoQuery}" for ${category}`);
-          fetchPromises.push(
-            pexels.searchVideos(videoQuery, 4, 1).then(results => ({
-              type: 'videos',
-              items: results.videos
-                .map(video => {
-                  // Smallest rendition that is still big enough for a collage tile.
-                  // Taking the first `hd` file shipped 5-9 MB of video per tile.
-                  const videoFile = pickVideoFile(video.videoFiles || [], {
-                    minWidth: COLLAGE_TILE_MIN_WIDTH,
-                  });
-
-                  // Add validation before using
-                  if (!videoFile || !videoFile.link) {
-                    if (isCollageDebugEnabled()) {
-                      logger.warn(
-                        `[Pexels Collage] No valid video file found for video ${video.id}`
-                      );
-                    }
-                    return null; // Filter out invalid videos
-                  }
-
-                  return {
-                    type: 'video',
-                    id: video.id,
-                    url: video.url,
-                    src: {
-                      large: videoFile.link,
-                      original: videoFile.link,
-                    },
-                    thumbnail: video.image,
-                    videographer: video.user?.name || 'Pexels',
-                    videographer_url: video.user?.url || 'https://www.pexels.com',
-                    duration: video.duration,
-                    width: video.width,
-                    height: video.height,
-                  };
-                })
-                .filter(v => v !== null), // Filter out null values
-            }))
-          );
-        }
-
-        const results = await Promise.all(fetchPromises);
-
-        // Separate photos and videos
-        const photosResult = results.find(r => r.type === 'photos');
-        const videosResult = results.find(r => r.type === 'videos');
-
-        return res.json({
-          success: true,
-          category,
-          photos: photosResult?.items || [],
-          videos: videosResult?.items || [],
-          usingFallback: false,
-          source: 'search',
-        });
+        return res.json(await searchCollageProvider(pexels, queries, selection));
       } catch (apiError) {
         logger.warn(
           `⚠️  Pexels API failed for ${logSafe(category)} (${logSafe(apiError.type || 'unknown')}): ${logSafe(apiError.message)}`
@@ -6013,65 +6045,7 @@ router.get('/public/pexels-collage', async (req, res) => {
       logger.info('ℹ️  Pexels API not configured, using fallback URLs');
     }
 
-    // If API not configured or failed, use fallback URLs from config
-    const {
-      getRandomFallbackPhotos,
-      getRandomFallbackVideos,
-    } = require('../config/pexels-fallback');
-
-    let fallbackPhotos = [];
-    let fallbackVideos = [];
-
-    if (shouldFetchPhotos) {
-      const rawPhotos = getRandomFallbackPhotos(4);
-      // Convert fallback photo format to match Pexels API format
-      fallbackPhotos = rawPhotos.map(photo => ({
-        id: photo.id,
-        url: photo.url,
-        photographer: photo.photographer,
-        photographer_url: photo.photographer_url || 'https://www.pexels.com',
-        src: {
-          original: photo.src.original,
-          large: photo.src.large,
-          medium: photo.src.medium,
-          small: photo.src.small,
-        },
-        alt: photo.alt,
-      }));
-    }
-
-    if (shouldFetchVideos) {
-      const rawVideos = getRandomFallbackVideos(4);
-      // Convert fallback video format to match expected format
-      fallbackVideos = rawVideos.map(video => {
-        const videoFile = video.videoFiles?.[0];
-        return {
-          type: 'video',
-          id: video.id,
-          url: video.url,
-          src: {
-            large: videoFile?.link || '',
-            original: videoFile?.link || '',
-          },
-          thumbnail: video.image,
-          videographer: 'Pexels',
-          videographer_url: 'https://www.pexels.com',
-          duration: video.duration,
-          width: videoFile?.width || 1920,
-          height: videoFile?.height || 1080,
-        };
-      });
-    }
-
-    res.json({
-      success: true,
-      category,
-      photos: fallbackPhotos,
-      videos: fallbackVideos,
-      usingFallback: true,
-      source: 'fallback',
-      message: 'Using curated fallback media from Pexels collection',
-    });
+    return res.json(curatedCollageResponse(selection));
   } catch (error) {
     logger.error('❌ Error fetching Pexels collage images:', error);
     logger.error('🔖 Error type:', error.type || 'unknown');
@@ -6079,7 +6053,7 @@ router.get('/public/pexels-collage', async (req, res) => {
     // Return appropriate status code based on error type
     const statusCode = error.statusCode || 500;
 
-    res.status(statusCode).json({
+    return res.status(statusCode).json({
       error: 'Failed to fetch Pexels images',
       message: error.userFriendlyMessage || error.message,
       errorType: error.type || 'unknown',
@@ -6234,7 +6208,7 @@ router.get('/public/pexels-video', async (req, res) => {
       };
     });
 
-    res.json({
+    return res.json({
       success: true,
       videos,
       query,
@@ -6249,7 +6223,7 @@ router.get('/public/pexels-video', async (req, res) => {
     // Return appropriate status code based on error type
     const statusCode = error.statusCode || 500;
 
-    res.status(statusCode).json({
+    return res.status(statusCode).json({
       error: 'Failed to fetch Pexels videos',
       message: error.userFriendlyMessage || error.message,
       errorType: error.type || 'unknown',
@@ -6347,16 +6321,16 @@ router.get('/audit/export', authRequired, roleRequired('admin'), async (req, res
 
       res.setHeader('Content-Type', 'text/csv');
       res.setHeader('Content-Disposition', `attachment; filename="audit-logs-${Date.now()}.csv"`);
-      res.send(csvContent);
+      return res.send(csvContent);
     } else {
       // JSON format
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('Content-Disposition', `attachment; filename="audit-logs-${Date.now()}.json"`);
-      res.json({ logs, count: logs.length, exportedAt: new Date().toISOString() });
+      return res.json({ logs, count: logs.length, exportedAt: new Date().toISOString() });
     }
   } catch (error) {
     logger.error('Error exporting audit logs:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to export audit logs',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
     });
@@ -6484,10 +6458,10 @@ router.get('/backup/list', authRequired, roleRequired('admin'), writeLimiter, (r
       })
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-    res.json({ backups: files });
+    return res.json({ backups: files });
   } catch (error) {
     logger.error('Error listing backups:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to list backups',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
     });
@@ -6555,7 +6529,7 @@ router.post(
         details: { filename, collectionsRestored: restoredCount },
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: 'Backup restored successfully',
         collectionsRestored: restoredCount,
@@ -6563,7 +6537,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error restoring backup:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to restore backup',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -6625,14 +6599,14 @@ router.post(
         details: { originalId: originalPkg.id, newId: duplicatePkg.id, title: duplicatePkg.title },
       });
 
-      res.status(201).json({
+      return res.status(201).json({
         success: true,
         message: 'Package duplicated successfully',
         package: duplicatePkg,
       });
     } catch (error) {
       logger.error('Error duplicating package:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to duplicate package',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -6674,7 +6648,7 @@ router.get('/pexels/test', authRequired, roleRequired('admin'), async (req, res)
 
     const data = await response.json();
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Pexels API is working correctly',
       apiKey: `${apiKey.substring(0, 10)}...`,
@@ -6689,7 +6663,7 @@ router.get('/pexels/test', authRequired, roleRequired('admin'), async (req, res)
     });
   } catch (error) {
     logger.error('Error testing Pexels API:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: 'Failed to test Pexels API',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
@@ -6756,7 +6730,7 @@ router.get('/content-dates', authRequired, roleRequired('admin'), async (req, re
     const status = dateService.getStatus();
     const { getPublicPolicyMetadata } = require('../config/policyMetadata');
 
-    res.json({
+    return res.json({
       success: true,
       config: { ...config.dates, autoUpdateEnabled: reviewSettings.enabled },
       policies: getPublicPolicyMetadata(),
@@ -6766,7 +6740,7 @@ router.get('/content-dates', authRequired, roleRequired('admin'), async (req, re
     });
   } catch (error) {
     logger.error('Error getting content dates:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to get content dates',
       message: error.message,
     });
@@ -6809,7 +6783,7 @@ router.get('/content-dates/articles', authRequired, roleRequired('admin'), async
 
     const articles = await dateService.getArticleDates();
 
-    res.json({
+    return res.json({
       success: true,
       articles,
       count: articles.length,
@@ -6817,7 +6791,7 @@ router.get('/content-dates/articles', authRequired, roleRequired('admin'), async
     });
   } catch (error) {
     logger.error('Error getting article dates:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to get article dates',
       message: error.message,
     });
@@ -6856,12 +6830,9 @@ router.post(
       await require('../services/contentReviewTask.service').updateSettings({ enabled }, req.user);
 
       // Restart or stop scheduler based on enabled state
-      let scheduleResult;
-      if (enabled) {
-        scheduleResult = dateService.scheduleMonthlyUpdate();
-      } else {
-        scheduleResult = dateService.cancelScheduledUpdate();
-      }
+      const scheduleResult = enabled
+        ? dateService.scheduleMonthlyUpdate()
+        : dateService.cancelScheduledUpdate();
 
       // Create audit log
       auditLog({
@@ -6873,7 +6844,7 @@ router.post(
         details: { enabled },
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: `Policy review reminders ${enabled ? 'enabled' : 'disabled'} successfully`,
         enabled,
@@ -6881,7 +6852,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error updating schedule:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to update schedule',
         message: error.message,
       });
@@ -6927,16 +6898,16 @@ router.get(
         configWritable = false;
       }
 
-      res.json({
+      return res.json({
         success: true,
         health: {
-          serviceLoaded: !!dateService,
+          serviceLoaded: Boolean(dateService),
           autoUpdateEnabled: reviewSettings.enabled,
           lastAutoCheck: config.dates.lastAutoCheck,
           lastManualUpdate: config.dates.lastManualUpdate,
           gitAvailable: changeCheck.evidenceAvailable !== false,
           contentUpToDate: changeCheck.evidenceAvailable === false ? null : !changeCheck.changed,
-          configWritable: configWritable,
+          configWritable,
           currentDates: {
             legalLastUpdated: config.dates.legalLastUpdated,
             legalEffectiveDate: config.dates.legalEffectiveDate,
@@ -6946,7 +6917,7 @@ router.get(
       });
     } catch (error) {
       logger.error('Error checking health:', error);
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         error: error.message,
       });
@@ -6989,7 +6960,7 @@ router.post(
         details: result,
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: result.changed
           ? 'Review check completed; policy review is required and public dates were not changed'
@@ -6998,7 +6969,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error performing date check:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to perform date check',
         message: error.message,
       });
@@ -7133,10 +7104,10 @@ router.get('/search', authRequired, roleRequired('admin'), async (req, res) => {
       }));
     }
 
-    res.json({ query: q, results, totals, limit, offset });
+    return res.json({ query: q, results, totals, limit, offset });
   } catch (err) {
     logger.error('Admin search error:', err);
-    res.status(500).json({ error: 'Search failed' });
+    return res.status(500).json({ error: 'Search failed' });
   }
 });
 
