@@ -43,7 +43,7 @@ function renderState(root, className, message) {
   card.className = `sp-card supplier-packages-v2 supplier-packages-v2--${className}`;
   const title = document.createElement('h2');
   title.className = 'sp-card-title';
-  title.textContent = 'Packages & Services';
+  title.textContent = 'Services';
   const body = document.createElement('p');
   body.className = 'supplier-packages-v2__state';
   body.textContent = message;
@@ -57,7 +57,7 @@ function createImage(item, debugImages) {
   img.className = 'supplier-package-card-v2__image';
   img.loading = 'lazy';
   img.decoding = 'async';
-  img.alt = escapeText(item.imageAlt || `${item.title || 'Package'} package image`);
+  img.alt = escapeText(item.imageAlt || `${item.title || 'Service'} image`);
   img.src = item.imageUrl || PACKAGE_PLACEHOLDER_URL;
   img.onerror = () => {
     const currentSrc = img.getAttribute('src') || '';
@@ -117,7 +117,7 @@ async function isAuthenticated() {
 async function addPackageToPlan(item, supplierId) {
   if (!(await isAuthenticated())) {
     const returnTo = window.location.pathname + window.location.search;
-    window.NotificationDispatcher?.info('Please log in to add packages to your plan.');
+    window.NotificationDispatcher?.info('Please log in to add services to your plan.');
     window.setTimeout(() => {
       window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=plan`;
     }, 500);
@@ -145,7 +145,7 @@ function createPackageCard(item, debugImages, fallbackSupplierId) {
     (item.slug
       ? `/package/${encodeURIComponent(item.slug)}`
       : `/package?id=${encodeURIComponent(item.id || '')}`);
-  const titleText = escapeText(item.title || 'Untitled package');
+  const titleText = escapeText(item.title || 'Untitled service');
   const supplierId = escapeText(item.supplierId || fallbackSupplierId || '');
 
   const mediaLink = document.createElement('a');
@@ -254,7 +254,7 @@ function renderPackages(root, items, options = {}) {
   const title = document.createElement('h2');
   title.className = 'sp-card-title';
   title.innerHTML =
-    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><polyline points="16 3 12 7 8 3"/></svg> Packages &amp; Services';
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><polyline points="16 3 12 7 8 3"/></svg> Services';
 
   const grid = document.createElement('div');
   grid.className = 'supplier-packages-v2__grid sp-packages-grid';
@@ -287,7 +287,7 @@ async function loadSupplierPackagesV2(options = {}) {
     return null;
   }
 
-  renderState(root, 'loading', 'Loading packages…');
+  renderState(root, 'loading', 'Loading services…');
   try {
     const fetchImpl = options.fetch || window.fetch.bind(window);
     const response = await fetchImpl(endpointForSupplier(supplierId, debugImages), {
@@ -304,7 +304,7 @@ async function loadSupplierPackagesV2(options = {}) {
     if (debugImages) {
       console.error('[supplier-packages-v2] failed to load package cards', error);
     }
-    renderState(root, 'error', 'Packages could not be loaded. Please try again.');
+    renderState(root, 'error', 'Services could not be loaded. Please try again.');
     return null;
   }
 }
