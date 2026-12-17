@@ -2,7 +2,7 @@
 
 /**
  * Guest list manager (/guests): pure helpers, the escaping guarantee, and the page's invariants.
- * The app is run against the real guests.html in jsdom (child process) with a mocked fetch.
+ * The app is run against the archived manager HTML in jsdom (child process) with a mocked fetch.
  */
 
 const fs = require('fs');
@@ -10,7 +10,7 @@ const { execFileSync } = require('child_process');
 const path = require('path');
 
 const PUBLIC = path.join(__dirname, '../../public');
-const html = fs.readFileSync(path.join(PUBLIC, 'guests.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '../fixtures/retired-guests.html'), 'utf8');
 const css = fs.readFileSync(path.join(PUBLIC, 'assets/css/guests.css'), 'utf8');
 const lib = require('../../public/assets/js/guests.js');
 
@@ -337,7 +337,7 @@ describe('splitDuplicates', () => {
   });
 });
 
-describe('the app, rendered into guests.html (jsdom)', () => {
+describe('the retired app, rendered into its archived template (jsdom)', () => {
   const runner = path.join(__dirname, '../helpers/guests-manager-scenario.js');
   const run = scenario =>
     JSON.parse(
@@ -621,7 +621,14 @@ describe('pickFocusPlan', () => {
   });
 });
 
-describe('page invariants', () => {
+describe('retired page and compatibility fixture', () => {
+  test('the customer route now leads to project contacts and keeps old exports accessible', () => {
+    const live = fs.readFileSync(path.join(PUBLIC, 'guests.html'), 'utf8');
+    expect(live).toContain('href="/plan#project-contacts"');
+    expect(live).toContain('href="/dashboard/customer"');
+    expect(live).toContain('previous-contact-lists.js');
+    expect(live).not.toMatch(/Event-Flow|RSVP|guest list|guests\.js/i);
+  });
   test('loads one page stylesheet and the single guests script, both versioned', () => {
     expect(html).toMatch(/\/assets\/css\/guests\.css\?v=[\w.]+/);
     expect(html).toMatch(/\/assets\/js\/guests\.js\?v=[\w.]+/);

@@ -246,11 +246,12 @@
             <h3 class="mp-error-title">Unable to load listings</h3>
             <p class="mp-error-body">There was a problem loading the Marketplace. Check your connection and try again.</p>
             <div class="mp-error-actions">
-              <button type="button" class="btn btn-primary" onclick="window.location.reload()">Try again</button>
-              <a href="/suppliers" class="btn btn-secondary">Browse suppliers instead</a>
+              <button type="button" class="btn btn-primary" data-retry-listings>Try again</button>
+              <a href="/suppliers" class="btn btn-secondary">Find tradespeople instead</a>
             </div>
           </div>
         `;
+        resultsContainer.querySelector('[data-retry-listings]').addEventListener('click', loadListings);
       }
     } finally {
       isLoadingListings = false;
@@ -548,16 +549,17 @@
             <div class="listing-detail-share">
               <h4 class="listing-detail-share-title">Share this listing</h4>
               <div class="listing-detail-share-actions">
-                <button onclick="shareOnFacebook('${listing.id}')" class="btn-share" type="button">
+                <button data-share="shareOnFacebook" class="btn-share" type="button">
                   📘 Facebook
                 </button>
-                <button onclick="shareOnTwitter('${escapeHtml(listing.title)}', '${listing.id}')" class="btn-share" type="button">
+                <button data-share="shareOnTwitter" class="btn-share" type="button">
                   🐦 Twitter
                 </button>
-                <button onclick="copyListingLink('${listing.id}')" class="btn-share" type="button">
+                <button data-share="copyListingLink" class="btn-share" type="button">
                   🔗 Copy Link
                 </button>
               </div>
+              <p class="small" data-listing-share-status role="status"></p>
             </div>
           </div>
           <div class="listing-detail-actions">
@@ -628,6 +630,15 @@
 
     enhanceDialog(overlay, 'listing-detail-title', '.listing-detail-close');
 
+    overlay.querySelector('[data-share="shareOnFacebook"]').addEventListener('click', () => {
+      window.shareOnFacebook(listing.id);
+    });
+    overlay.querySelector('[data-share="shareOnTwitter"]').addEventListener('click', () => {
+      window.shareOnTwitter(listing.title, listing.id);
+    });
+    overlay.querySelector('[data-share="copyListingLink"]').addEventListener('click', () => {
+      window.copyListingLink(listing.id);
+    });
     const messageToggleBtn = overlay.querySelector('.listing-message-toggle');
     const inlineComposer = overlay.querySelector('.listing-inline-composer');
 
@@ -657,7 +668,7 @@
 
         composerCancelBtn.addEventListener('click', hideComposer);
 
-        composerSendBtn.addEventListener('click', async () => {
+        composerSendBtn.onclick = async () => {
           const message = composerInput.value.trim();
           if (!message) {
             composerStatus.textContent = 'Please enter a message.';
@@ -672,7 +683,7 @@
             statusEl: composerStatus,
             sendBtn: composerSendBtn,
           });
-        });
+        };
       } // end if inline composer
     }
 
@@ -803,6 +814,8 @@
     return csrfData.csrfToken;
   }
 
+  const pendingSends = new WeakMap();
+
   async function submitMarketplaceMessage({ listing, listingTitle, message, statusEl, sendBtn }) {
     try {
       sendBtn.disabled = true;
@@ -811,60 +824,59 @@
 
       const sellerUserId = resolveListingSellerUserId(listing);
 
-      const sellerSupplierId = listing.sellerSupplierId || listing.supplierId || null;
-
-      if (!sellerUserId && !sellerSupplierId) {
+      if (!sellerUserId) {
         throw new Error('This listing is missing seller details. Please contact support.');
       }
 
       const csrfToken = await fetchCsrfToken();
 
-      // Use v4 API for conversation creation (2-step: create conversation, then send message)
-      const threadRes = await fetch('/api/v4/messenger/conversations', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken,
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          type: 'marketplace',
-          participantIds: [sellerUserId],
-          context: {
-            type: 'marketplace_listing',
-            referenceId: listing.id,
-            referenceTitle: listingTitle,
+      // Keep the conversation for retries on this listing only. Its creation is not delivery.
+      let conversationId = sendBtn.dataset.conversationId;
+      if (!conversationId) {
+        const threadRes = await fetch('/api/v4/messenger/conversations', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken,
           },
-        }),
-      });
-
-      let conversationId = null;
-
-      if (threadRes.ok) {
-        // v4 API succeeded - now send the initial message
-        const data = await threadRes.json();
-        conversationId = data.conversation?._id || data.conversation?.id;
-
-        if (conversationId && message.trim()) {
-          // Step 2: Send initial message to the conversation
-          try {
-            await fetch(`/api/v4/messenger/conversations/${conversationId}/messages`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-Token': csrfToken,
-              },
-              credentials: 'include',
-              body: JSON.stringify({ content: message.trim() }),
-            });
-          } catch (msgError) {
-            console.error('Failed to send initial message:', msgError);
-            // Continue anyway - conversation was created
-          }
-        }
-      } else {
+          credentials: 'include',
+          body: JSON.stringify({
+            type: 'marketplace',
+            participantIds: [sellerUserId],
+            context: {
+              type: 'marketplace_listing',
+              referenceId: listing.id,
+              referenceTitle: listingTitle,
+            },
+          }),
+        });
         const data = await threadRes.json().catch(() => ({}));
-        throw new Error(data.error || data.message || 'Failed to start conversation');
+        conversationId = data.conversation?._id || data.conversation?.id;
+        if (!threadRes.ok || !conversationId) {
+          throw new Error(data.error || data.message || 'Failed to start conversation');
+        }
+        sendBtn.dataset.conversationId = conversationId;
+      }
+
+      // A timeout can happen after storage. Reuse the same ID for an unchanged retry.
+      const previous = pendingSends.get(sendBtn);
+      const clientMessageId = previous?.message === message ? previous.id : crypto.randomUUID();
+      pendingSends.set(sendBtn, { message, id: clientMessageId });
+      const response = await fetch(
+        `/api/v4/messenger/conversations/${encodeURIComponent(conversationId)}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken,
+          },
+          credentials: 'include',
+          body: JSON.stringify({ content: message.trim(), clientMessageId }),
+        }
+      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success || !result.message) {
+        throw new Error(result.error || 'Message not sent. Please try again.');
       }
 
       // Show success message instead of redirecting
@@ -872,6 +884,8 @@
       statusEl.style.color = '#10b981';
 
       // Change button to "Go to Conversation"
+      const composer = sendBtn.closest('.listing-inline-composer');
+      composer.querySelector('.listing-inline-composer-input').readOnly = true;
       sendBtn.textContent = 'Go to Conversation';
       sendBtn.disabled = false;
       sendBtn.onclick = () => {
@@ -888,6 +902,9 @@
   // Helper functions
   function getTimeAgo(dateString) {
     const seconds = Math.floor((new Date() - new Date(dateString)) / 1000);
+    if (!dateString || !Number.isFinite(seconds)) {
+      return 'Date unavailable';
+    }
     const intervals = {
       year: 31536000,
       month: 2592000,
@@ -913,7 +930,7 @@
       good: 'Good',
       fair: 'Fair',
     };
-    return map[condition] || condition;
+    return map[condition] || 'Not specified';
   }
 
   function formatCategory(category) {
@@ -1027,7 +1044,7 @@
         method: isCurrentlySaved ? 'DELETE' : 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
+          'X-CSRF-Token': await fetchCsrfToken(),
         },
         credentials: 'include',
         body: isCurrentlySaved ? undefined : JSON.stringify({ listingId: listing.id }),
@@ -1266,7 +1283,7 @@
         closeModal(overlay);
         loadListings();
         showToast(lat ? 'Location filter applied' : 'Location updated (no coordinates found)');
-      } catch (_err) {
+      } catch {
         // Network error — save without coordinates so UI still shows location text
         localStorage.setItem('marketplaceLocation', JSON.stringify({ postcode, radius }));
         updateLocationSummary(postcode, radius);
@@ -1352,7 +1369,7 @@
 
     if (queryInput) {
       // Debounce search input
-      let searchTimeout;
+      let searchTimeout = null;
       queryInput.addEventListener('input', () => {
         clearTimeout(searchTimeout);
         searchTimeout = setTimeout(applyFilters, 300);
@@ -1380,10 +1397,10 @@
 
     function hasActiveFilters() {
       return (
-        (categoryFilter && categoryFilter.value) ||
-        (priceFilter && priceFilter.value) ||
-        (conditionFilter && conditionFilter.value) ||
-        (queryInput && queryInput.value.trim())
+        categoryFilter?.value ||
+        priceFilter?.value ||
+        conditionFilter?.value ||
+        queryInput?.value.trim()
       );
     }
   }
@@ -1557,6 +1574,7 @@
   function showToast(message, type = 'success') {
     const toast = document.createElement('div');
     toast.className = 'marketplace-toast';
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
     toast.textContent = message;
     toast.style.cssText = `
       position: fixed;
@@ -1573,13 +1591,56 @@
       animation: slideUp 0.3s ease;
     `;
 
-    document.body.appendChild(toast);
+    (document.querySelector('.listing-detail-overlay') || document.body).appendChild(toast);
 
     // Remove after 3 seconds
     setTimeout(() => {
       toast.style.animation = 'slideDown 0.3s ease';
       setTimeout(() => toast.remove(), 300);
     }, 3000);
+  }
+
+  window.copyListingLink = async function (listingId) {
+    const url = `${window.location.origin}/marketplace?listing=${encodeURIComponent(listingId)}`;
+    let copied = false;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      } catch (error) {
+        console.warn('Clipboard API did not copy the listing link:', error);
+      }
+    }
+    if (!copied) {
+      copied = fallbackCopyLink(url);
+    }
+    const message = copied ? 'Link copied to clipboard!' : 'Failed to copy link';
+    const status = document.querySelector('[data-listing-share-status]');
+    if (status) {
+      status.textContent = message;
+    } else {
+      showToast(message, copied ? 'success' : 'error');
+    }
+  };
+
+  function fallbackCopyLink(url) {
+    const opener = document.activeElement;
+    const textArea = document.createElement('textarea');
+    textArea.value = url;
+    textArea.style.position = 'fixed';
+    textArea.style.left = '-9999px';
+    const overlay = document.querySelector('.listing-detail-overlay');
+    (overlay || document.body).appendChild(textArea);
+    try {
+      textArea.select();
+      return Boolean(document.execCommand?.('copy'));
+    } catch (error) {
+      console.warn('Clipboard fallback did not copy the listing link:', error);
+      return false;
+    } finally {
+      textArea.remove();
+      opener?.focus();
+    }
   }
 
   // Add animation styles
@@ -1611,65 +1672,14 @@
 
 // Share functions
 window.shareOnFacebook = function (listingId) {
-  const url = `${window.location.origin}/marketplace?listing=${listingId}`;
+  const url = `${window.location.origin}/marketplace?listing=${encodeURIComponent(listingId)}`;
   const shareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
   window.open(shareUrl, '_blank', 'width=600,height=400');
 };
 
 window.shareOnTwitter = function (title, listingId) {
-  const url = `${window.location.origin}/marketplace?listing=${listingId}`;
-  const text = `Check out this item on Event-Flow.co.uk Marketplace: ${title}`;
+  const url = `${window.location.origin}/marketplace?listing=${encodeURIComponent(listingId)}`;
+  const text = `Check out this item on NowTrades Marketplace: ${title}`;
   const shareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
   window.open(shareUrl, '_blank', 'width=600,height=400');
 };
-
-window.copyListingLink = function (listingId) {
-  const url = `${window.location.origin}/marketplace?listing=${listingId}`;
-
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard
-      .writeText(url)
-      .then(() => {
-        // Use global toast if available, otherwise show alert
-        if (window.EFToast && window.EFToast.success) {
-          window.EFToast.success('Link copied to clipboard!');
-        } else {
-          alert('Link copied to clipboard!');
-        }
-      })
-      .catch(err => {
-        console.error('Failed to copy link:', err);
-        fallbackCopyLink(url);
-      });
-  } else {
-    fallbackCopyLink(url);
-  }
-};
-
-function fallbackCopyLink(url) {
-  const textArea = document.createElement('textarea');
-  textArea.value = url;
-  textArea.style.position = 'fixed';
-  textArea.style.left = '-9999px';
-  document.body.appendChild(textArea);
-  textArea.select();
-
-  try {
-    document.execCommand('copy');
-    // Use global toast if available, otherwise show alert
-    if (window.EFToast && window.EFToast.success) {
-      window.EFToast.success('Link copied to clipboard!');
-    } else {
-      alert('Link copied to clipboard!');
-    }
-  } catch (err) {
-    console.error('Failed to copy link:', err);
-    if (window.EFToast && window.EFToast.error) {
-      window.EFToast.error('Failed to copy link');
-    } else {
-      alert('Failed to copy link');
-    }
-  }
-
-  document.body.removeChild(textArea);
-}

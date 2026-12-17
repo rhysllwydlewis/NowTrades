@@ -39,6 +39,11 @@ let _running = false;
 
 // Track the currently active scheduled job and its cron expression
 let _activeJob = null;
+let schedulingStopped = false;
+let cronPollTimer = null;
+let activeCronPoll = null;
+let catchUpImmediate = null;
+let activeCatchUp = null;
 let _activeCronExpr = null;
 
 // ── RAG colour palette ──────────────────────────────────────────────────────
@@ -63,7 +68,7 @@ const RAG = {
     badgeText: '#FFFFFF',
     label: 'IMPORTANT',
     statusLabel: 'Quick Wins Available',
-    statusSubtitle: 'A few improvements will help your profile stand out to event planners.',
+    statusSubtitle: 'A few improvements will help your profile stand out to customers.',
     progressColor: '#D97706',
   },
   green: {
@@ -242,9 +247,9 @@ function buildRagHtml(report, baseUrl) {
     <tr>
       <td style="background:linear-gradient(135deg,#0B8073 0%,#0d9488 55%,#13B6A2 100%);border-radius:14px;padding:22px 24px;">
         <p style="margin:0 0 6px;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:0.8px;color:rgba(255,255,255,0.75);">&#128161; Did you know?</p>
-        <p style="margin:0 0 16px;font-size:15px;font-weight:700;color:#ffffff;line-height:1.5;">Suppliers with complete profiles and active packages receive up to <span style="text-decoration:underline;">3&times; more enquiries</span> on Event-Flow.co.uk.</p>
-        <p style="margin:0 0 18px;font-size:13px;color:rgba(255,255,255,0.88);line-height:1.6;">Every detail counts &mdash; from your description to your photos. Event planners compare profiles before reaching out, so make yours unmissable.</p>
-        <a href="${baseUrl}" style="display:inline-block;padding:10px 22px;background-color:rgba(255,255,255,0.18);border:1.5px solid rgba(255,255,255,0.55);color:#ffffff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:700;letter-spacing:0.2px;">Explore Event-Flow.co.uk &#8594;</a>
+        <p style="margin:0 0 16px;font-size:15px;font-weight:700;color:#ffffff;line-height:1.5;">A clear trade profile helps customers decide whether your services suit their project.</p>
+        <p style="margin:0 0 18px;font-size:13px;color:rgba(255,255,255,0.88);line-height:1.6;">Describe the jobs you take on, add the areas you cover and show recent examples of your work.</p>
+        <a href="${baseUrl}" style="display:inline-block;padding:10px 22px;background-color:rgba(255,255,255,0.18);border:1.5px solid rgba(255,255,255,0.55);color:#ffffff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:700;letter-spacing:0.2px;">Explore NowTrades &#8594;</a>
       </td>
     </tr>
   </table>`;
@@ -315,12 +320,12 @@ function generateActionPromptUnsubscribeToken(userId, email) {
  */
 function getEmailSubject(report, sendCount) {
   if (sendCount === 0) {
-    return 'A quick note on your Event-Flow.co.uk supplier profile';
+    return 'A quick note on your NowTrades trade profile';
   }
   if (report.ragStatus === 'red') {
-    return '\u26a0\ufe0f Action required on your Event-Flow.co.uk supplier profile';
+    return '\u26a0\ufe0f Action required on your NowTrades trade profile';
   }
-  return '\ud83d\udca1 Here\u2019s how to get more from Event-Flow.co.uk';
+  return '\ud83d\udca1 Here\u2019s how to get more from NowTrades';
 }
 
 /**
@@ -569,6 +574,9 @@ function resolveActiveCronExpr(dbSettings) {
  * @param {string} newCronExpr
  */
 function _rescheduleJob(newCronExpr) {
+  if (schedulingStopped) {
+    return;
+  }
   if (_activeJob) {
     _activeJob.cancel();
     _activeJob = null;
@@ -639,6 +647,12 @@ async function runCatchUpIfMissed() {
  * @returns {{ scheduled: boolean, cronExpr: string|null, nextRun: Date|null }}
  */
 function scheduleActionPrompts() {
+  if (schedulingStopped) {
+    return { scheduled: false, cronExpr: null, nextRun: null };
+  }
+  if (cronPollTimer && _activeJob) {
+    return { scheduled: true, cronExpr: _activeCronExpr, nextRun: _activeJob.nextInvocation() };
+  }
   const enabledEnv = process.env.ACTION_PROMPTS_ENABLED;
   const isProduction = process.env.NODE_ENV === 'production';
   const enabled =
@@ -656,29 +670,25 @@ function scheduleActionPrompts() {
     return { scheduled: false, cronExpr, nextRun: null };
   }
 
-  setImmediate(() => schedulerLock.withLock(JOB_KEYS.ACTION_PROMPTS, runCatchUpIfMissed));
+  clearImmediate(catchUpImmediate);
+  clearInterval(cronPollTimer);
+  catchUpImmediate = setImmediate(() => {
+    catchUpImmediate = null;
+    if (!schedulingStopped) {
+      activeCatchUp = schedulerLock
+        .withLock(JOB_KEYS.ACTION_PROMPTS, runCatchUpIfMissed)
+        .finally(() => {
+          activeCatchUp = null;
+        });
+    }
+  });
 
-  // Periodic poll to detect DB cron changes
-  setInterval(async () => {
-    try {
-      const enabledNow =
-        process.env.ACTION_PROMPTS_ENABLED !== undefined
-          ? process.env.ACTION_PROMPTS_ENABLED !== 'false' &&
-            process.env.ACTION_PROMPTS_ENABLED !== '0'
-          : process.env.NODE_ENV === 'production';
-      if (!enabledNow) {
-        return;
-      }
-      const settings = await dbUnified.read('settings');
-      const newCron = resolveActiveCronExpr(settings);
-      if (newCron !== _activeCronExpr) {
-        logger.info(
-          `[ActionPrompts] Cron changed (${_activeCronExpr} → ${newCron}) — rescheduling`
-        );
-        _rescheduleJob(newCron);
-      }
-    } catch (err) {
-      logger.debug('[ActionPrompts] Cron poll error (non-fatal):', err.message);
+  // Start at most one poll at a time; shutdown can await that read before DB close.
+  cronPollTimer = setInterval(() => {
+    if (!schedulingStopped && !activeCronPoll) {
+      activeCronPoll = pollCronSettings().finally(() => {
+        activeCronPoll = null;
+      });
     }
   }, CRON_POLL_INTERVAL_MS);
 
@@ -686,15 +696,50 @@ function scheduleActionPrompts() {
   return { scheduled: true, cronExpr, nextRun };
 }
 
+async function pollCronSettings() {
+  try {
+    const enabledNow =
+      process.env.ACTION_PROMPTS_ENABLED !== undefined
+        ? process.env.ACTION_PROMPTS_ENABLED !== 'false' &&
+          process.env.ACTION_PROMPTS_ENABLED !== '0'
+        : process.env.NODE_ENV === 'production';
+    if (!enabledNow) {
+      return;
+    }
+    const settings = await dbUnified.read('settings');
+    const newCron = resolveActiveCronExpr(settings);
+    if (!schedulingStopped && newCron !== _activeCronExpr) {
+      logger.info(`[ActionPrompts] Cron changed (${_activeCronExpr} → ${newCron}) — rescheduling`);
+      _rescheduleJob(newCron);
+    }
+  } catch (err) {
+    logger.debug('[ActionPrompts] Cron poll error (non-fatal):', err.message);
+  }
+}
+
+// Called before the process-wide node-schedule.gracefulShutdown(). Leave the
+// cron job registered so that drain can wait for an already running invocation.
+async function stopActionPromptScheduling() {
+  schedulingStopped = true;
+  clearInterval(cronPollTimer);
+  clearImmediate(catchUpImmediate);
+  cronPollTimer = null;
+  catchUpImmediate = null;
+  await Promise.allSettled([activeCronPoll, activeCatchUp]);
+}
+
 /**
  * Trigger an immediate reschedule after an admin cron update.
  * Called by the admin settings PUT endpoint so changes take effect faster than the poll.
  */
 async function notifyCronChanged() {
+  if (schedulingStopped) {
+    return;
+  }
   try {
     const settings = await dbUnified.read('settings');
     const newCron = resolveActiveCronExpr(settings);
-    if (newCron !== _activeCronExpr) {
+    if (!schedulingStopped && newCron !== _activeCronExpr) {
       logger.info(`[ActionPrompts] Admin triggered reschedule: ${_activeCronExpr} → ${newCron}`);
       _rescheduleJob(newCron);
     }
@@ -707,6 +752,7 @@ module.exports = {
   runActionPrompts,
   runCatchUpIfMissed,
   scheduleActionPrompts,
+  stopActionPromptScheduling,
   notifyCronChanged,
   generateActionPromptUnsubscribeToken,
   resolveUnsubscribeSecret,

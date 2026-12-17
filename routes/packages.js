@@ -15,12 +15,19 @@ const { packageGalleryAppendUpdate } = require('../utils/packageGalleryUpdate');
 const { packagePhotoRecords } = require('../utils/removedRecordPhotos');
 const router = express.Router();
 
-/**
- * Canonical set of allowed event type values.
- * Add new types here — the client-side form and display code read this via
- * GET /api/v1/me/packages/event-types so there is only one source of truth.
- */
+// Keep eventTypes on the wire so existing records and API clients remain readable.
+const PROJECT_TYPE_LABELS = {
+  repair: 'Repairs',
+  maintenance: 'Maintenance',
+  installation: 'Installation',
+  renovation: 'Renovation',
+  extension: 'Extensions',
+  'new-build': 'New builds',
+  inspection: 'Inspections',
+  other: 'Other',
+};
 const VALID_EVENT_TYPES = new Set([
+  ...Object.keys(PROJECT_TYPE_LABELS),
   'wedding',
   'birthday',
   'corporate',
@@ -28,20 +35,7 @@ const VALID_EVENT_TYPES = new Set([
   'christening',
   'graduation',
   'engagement',
-  'other',
 ]);
-
-/** Human-readable labels for each event type, used in API responses. */
-const EVENT_TYPE_LABELS = {
-  wedding: 'Wedding',
-  birthday: 'Birthday',
-  corporate: 'Corporate',
-  anniversary: 'Anniversary',
-  christening: 'Christening',
-  graduation: 'Graduation',
-  engagement: 'Engagement',
-  other: 'Other',
-};
 
 // Dependencies injected by server.js
 let dbUnified;
@@ -220,10 +214,7 @@ async function saveImageBase64(base64, namePrefix, owner) {
  * form to populate checkboxes dynamically. No auth required.
  */
 router.get('/me/packages/event-types', (req, res) => {
-  const types = [...VALID_EVENT_TYPES].map(value => ({
-    value,
-    label: EVENT_TYPE_LABELS[value] || value.charAt(0).toUpperCase() + value.slice(1),
-  }));
+  const types = Object.entries(PROJECT_TYPE_LABELS).map(([value, label]) => ({ value, label }));
   res.json({ eventTypes: types });
 });
 
@@ -287,14 +278,14 @@ router.post(
     }
 
     if (!eventTypes || !Array.isArray(eventTypes) || eventTypes.length === 0) {
-      return res.status(400).json({ error: 'At least one event type is required' });
+      return res.status(400).json({ error: 'Select at least one type of work' });
     }
 
     // Validate event types against the canonical allowed set
     const validEventTypes = eventTypes.filter(t => VALID_EVENT_TYPES.has(t));
     if (validEventTypes.length === 0) {
       return res.status(400).json({
-        error: `Invalid event type(s). Allowed values: ${[...VALID_EVENT_TYPES].join(', ')}`,
+        error: `Invalid type of work. Choose from: ${Object.values(PROJECT_TYPE_LABELS).join(', ')}`,
       });
     }
 
@@ -633,7 +624,7 @@ router.put(
     try {
       const result = await resolveOwnedPackage(req.params.id, req, res);
       if (!result) {
-        return;
+        return res;
       }
       const { pkg } = result;
 
@@ -641,10 +632,9 @@ router.put(
       if (req.body.price !== undefined) {
         // A price is required to create a package, and it cannot be blanked by editing one.
         if (!priceFields(req.body.price).price) {
-          res.status(400).json({
+          return res.status(400).json({
             error: 'A price is required. Please enter a specific price for this package.',
           });
-          return;
         }
         Object.assign(pkgUpdates, priceFields(req.body.price));
       }
@@ -657,8 +647,9 @@ router.put(
           uploadedBy: req.userId,
         });
         if (imageUpdate.invalidImage) {
-          res.status(400).json({ error: 'Invalid image', details: imageUpdate.invalidImage });
-          return;
+          return res
+            .status(400)
+            .json({ error: 'Invalid image', details: imageUpdate.invalidImage });
         }
         Object.assign(pkgUpdates, imageUpdate.updates);
         imageProcessingError = imageUpdate.imageProcessingError;
@@ -666,22 +657,25 @@ router.put(
       pkgUpdates.updatedAt = new Date().toISOString();
 
       // throwOnError: a failed write is a 500 the supplier sees, not an "ok" that saved nothing.
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'packages',
-        { id: pkg.id },
+        { id: pkg.id, supplierId: pkg.supplierId },
         { $set: pkgUpdates },
         { throwOnError: true }
       );
+      if (!saved) {
+        return res.status(409).json({ error: 'Package changed. Refresh and try again.' });
+      }
       suppliersRouter.invalidatePackageCaches();
 
-      res.json({
+      return res.json({
         ok: true,
         package: { ...pkg, ...pkgUpdates },
         ...(imageProcessingError ? { imageProcessingError } : {}),
       });
     } catch (error) {
       logger.error('Error updating supplier package:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      return res.status(500).json({ error: 'Internal server error' });
     }
   }
 );
@@ -702,7 +696,7 @@ router.delete(
     try {
       const result = await resolveOwnedPackage(req.params.id, req, res);
       if (!result) {
-        return;
+        return res;
       }
 
       const deleted = await dbUnified.deleteOne(
@@ -713,6 +707,9 @@ router.delete(
         },
         { throwOnError: true }
       );
+      if (!deleted) {
+        return res.status(404).json({ error: 'Package not found' });
+      }
       suppliersRouter.invalidatePackageCaches();
       // The package's stored photos go with it (except any something else uses, or another user's);
       // after the delete above, so the package does not count as a use of its own images. Only when
@@ -726,7 +723,7 @@ router.delete(
           ownerUserId: result.own.ownerUserId,
         });
       }
-      res.json({ ok: true, message: 'Package deleted successfully' });
+      return res.json({ ok: true, message: 'Package deleted successfully' });
     } catch (error) {
       logger.error('Error deleting supplier package:', error);
       return res.status(500).json({ error: 'Internal server error' });
@@ -750,18 +747,30 @@ router.put(
     try {
       const result = await resolveOwnedPackage(req.params.id, req, res);
       if (!result) {
-        return;
+        return res;
       }
       const { pkg } = result;
       const updatedAt = Date.now();
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'packages',
-        { id: pkg.id },
+        { id: pkg.id, supplierId: pkg.supplierId },
         { $set: { paused: true, updatedAt } },
         { throwOnError: true }
       );
+      if (!saved) {
+        // A repeated pause/resume can be a no-op. Confirm the requested state.
+        const current = await dbUnified.findOne(
+          'packages',
+          { id: pkg.id, supplierId: pkg.supplierId, paused: true },
+          { throwOnError: true }
+        );
+        if (!current) {
+          return res.status(409).json({ error: 'Package changed. Refresh and try again.' });
+        }
+        return res.json({ ok: true, package: current });
+      }
       suppliersRouter.invalidatePackageCaches();
-      res.json({ ok: true, package: { ...pkg, paused: true, updatedAt } });
+      return res.json({ ok: true, package: { ...pkg, paused: true, updatedAt } });
     } catch (error) {
       logger.error('Error pausing supplier package:', error);
       return res.status(500).json({ error: 'Internal server error' });
@@ -785,7 +794,7 @@ router.put(
     try {
       const result = await resolveOwnedPackage(req.params.id, req, res);
       if (!result) {
-        return;
+        return res;
       }
       const { pkg } = result;
 
@@ -811,14 +820,26 @@ router.put(
       }
 
       const updatedAt = Date.now();
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'packages',
-        { id: pkg.id },
+        { id: pkg.id, supplierId: pkg.supplierId },
         { $set: { paused: false, updatedAt } },
         { throwOnError: true }
       );
+      if (!saved) {
+        // A repeated pause/resume can be a no-op. Confirm the requested state.
+        const current = await dbUnified.findOne(
+          'packages',
+          { id: pkg.id, supplierId: pkg.supplierId, paused: false },
+          { throwOnError: true }
+        );
+        if (!current) {
+          return res.status(409).json({ error: 'Package changed. Refresh and try again.' });
+        }
+        return res.json({ ok: true, package: current });
+      }
       suppliersRouter.invalidatePackageCaches();
-      res.json({ ok: true, package: { ...pkg, paused: false, updatedAt } });
+      return res.json({ ok: true, package: { ...pkg, paused: false, updatedAt } });
     } catch (error) {
       logger.error('Error unpausing supplier package:', error);
       return res.status(500).json({ error: 'Internal server error' });
@@ -932,7 +953,7 @@ router.post(
       try {
         const written = await dbUnified.updateOne(
           'packages',
-          { id: req.params.id },
+          { id: req.params.id, supplierId: pkg.supplierId },
           packageGalleryAppendUpdate(pkg, [{ url, approved: true, uploadedAt: Date.now() }]),
           { throwOnError: true }
         );
@@ -1007,12 +1028,15 @@ router.delete(
           : PLACEHOLDER_PACKAGE_IMAGE || '';
       }
       // throwOnError: a failed write is a 500 the supplier sees, not an "ok" that saved nothing.
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'packages',
-        { id: req.params.id },
+        { id: pkg.id, supplierId: pkg.supplierId },
         { $set: updateFields },
         { throwOnError: true }
       );
+      if (!saved) {
+        return res.status(409).json({ error: 'Package changed. Refresh and try again.' });
+      }
       suppliersRouter.invalidatePackageCaches();
       // Delete the stored images behind the removed photo (an upload stores four), except any that
       // something else still uses. After the write above, so the removed photo does not count as
@@ -1101,12 +1125,15 @@ router.put(
       }
 
       // throwOnError: a failed write is a 500 the supplier sees, not an "ok" that saved nothing.
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'packages',
-        { id: req.params.id },
+        { id: pkg.id, supplierId: pkg.supplierId },
         { $set: updateFields },
         { throwOnError: true }
       );
+      if (!saved) {
+        return res.status(409).json({ error: 'Package changed. Refresh and try again.' });
+      }
       suppliersRouter.invalidatePackageCaches();
 
       res.json({

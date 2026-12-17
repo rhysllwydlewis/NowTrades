@@ -31,7 +31,7 @@
   <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>
   <script src="/assets/js/admin-shared.js?v=18.7.0"></script>
   <script src="/assets/js/components.js?v=18.7.0" defer></script>
-  <script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+  <script src="/assets/js/admin-navbar.js?v=d0db11c42ca1" defer></script>
 
   <style>
     /* ── Admin Partners page — light-theme overrides ──────────────────────── */
@@ -392,7 +392,7 @@
     <div class="header-content">
       <div>
         <h1 class="dashboard-title">Partner Programme</h1>
-        <p class="dashboard-subtitle">Manage affiliate partners and referrals, review cashout requests, and see which campaigns bring suppliers in</p>
+        <p class="dashboard-subtitle">Manage affiliate partners and referrals, review cashout requests, and see which campaigns bring trade businesses in</p>
       </div>
       <div class="header-actions">
         <span id="partner-summary" class="status-badge" aria-live="polite">Loading…</span>
@@ -594,7 +594,7 @@
       <div class="ap-empty-hero">
         <div class="ap-empty-title">No partners yet — be the first to invite one</div>
         <div class="ap-empty-sub">
-          The Event-Flow.co.uk Partner Programme is live and ready. Share the hidden sign-up link with trusted affiliates, influencers, and community promoters. Once they join, you'll manage everything from this page.
+          The NowTrades Partner Programme is live and ready. Share the hidden sign-up link with trusted affiliates, influencers, and community promoters. Once they join, you'll manage everything from this page.
         </div>
         <a href="/partner" target="_blank" rel="noopener" class="ap-empty-link">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
@@ -616,15 +616,15 @@
           </div>
           <div class="ap-step">
             <div class="ap-step-num">2</div>
-            <div class="ap-step-text">They receive a <strong>unique referral link</strong> like <code style="color:#4f46e5;font-size:0.78rem;">/auth?ref=p_XXXX&amp;role=supplier</code> to share with event suppliers.</div>
+            <div class="ap-step-text">They receive a <strong>unique referral link</strong> like <code style="color:#4f46e5;font-size:0.78rem;">/auth?ref=p_XXXX&amp;role=trade business</code> to share with event trade businesses.</div>
           </div>
           <div class="ap-step">
             <div class="ap-step-num">3</div>
-            <div class="ap-step-text">When a referred supplier <strong>creates their first package</strong> (within 30 days), the partner earns <strong style="color:#047857;">+10 credits</strong>.</div>
+            <div class="ap-step-text">When a referred trade business <strong>creates their first package</strong> (within 30 days), the partner earns <strong style="color:#047857;">+10 credits</strong>.</div>
           </div>
           <div class="ap-step">
             <div class="ap-step-num">4</div>
-            <div class="ap-step-text">When a referred supplier makes their <strong>first successful subscription payment</strong> (within 30 days, non-trial), the partner earns <strong style="color:#047857;">+100 credits</strong>.</div>
+            <div class="ap-step-text">When a referred trade business makes their <strong>first successful subscription payment</strong> (within 30 days, non-trial), the partner earns <strong style="color:#047857;">+100 credits</strong>.</div>
           </div>
           <div class="ap-step">
             <div class="ap-step-num">5</div>
@@ -642,17 +642,17 @@
           </thead>
           <tbody>
             <tr>
-              <td>First package created by referred supplier</td>
+              <td>First package created by referred trade business</td>
               <td><span class="ap-credit-pill">+10 cr</span></td>
-              <td style="color:#566176;font-size:0.78rem;">Once per supplier</td>
+              <td style="color:#566176;font-size:0.78rem;">Once per trade business</td>
             </tr>
             <tr>
               <td>First paid subscription (non-trial)</td>
               <td><span class="ap-credit-pill">+100 cr</span></td>
-              <td style="color:#566176;font-size:0.78rem;">Once per supplier</td>
+              <td style="color:#566176;font-size:0.78rem;">Once per trade business</td>
             </tr>
             <tr>
-              <td>Max per referred supplier</td>
+              <td>Max per referred trade business</td>
               <td><span class="ap-credit-pill">+110 cr</span></td>
               <td style="color:#566176;font-size:0.78rem;">Both bonuses stack</td>
             </tr>
@@ -661,7 +661,7 @@
 
         <div class="ap-section-title" style="margin-bottom:0.75rem;">Attribution Window</div>
         <p style="font-size:0.82rem;color:#566176;line-height:1.6;margin:0 0 1rem;">
-          Credits are only awarded if the supplier's first package or first payment happens <strong style="color:#17202f;">within 30 days</strong> of the supplier signing up via the referral link.
+          Credits are only awarded if the trade business's first package or first payment happens <strong style="color:#17202f;">within 30 days</strong> of the trade business signing up via the referral link.
         </p>
 
         <div class="ap-section-title" style="margin-bottom:0.75rem;">Credit Value</div>
@@ -693,7 +693,7 @@
         </div>
         <div class="ap-info-tile">
           <div class="ap-info-tile-title">Idempotent awards</div>
-          <div class="ap-info-tile-body">Each bonus is awarded at most once per supplier — no double-payments on retries.</div>
+          <div class="ap-info-tile-body">Each bonus is awarded at most once per trade business — no double-payments on retries.</div>
         </div>
         <div class="ap-info-tile">
           <div class="ap-info-tile-title">Trial exclusion</div>
@@ -726,7 +726,7 @@
           <div style="font-size:0.82rem;color:#3d4955;line-height:1.7;">
             First package → <span style="color:#047857;font-weight:700;">+10 cr</span><br>
             First paid subscription → <span style="color:#047857;font-weight:700;">+100 cr</span><br>
-            <span style="color:#566176;font-size:0.78rem;">Both within 30-day attribution window · once per supplier</span>
+            <span style="color:#566176;font-size:0.78rem;">Both within 30-day attribution window · once per trade business</span>
           </div>
         </div>
         <div>
@@ -736,7 +736,7 @@
         </div>
         <div>
           <div style="font-size:0.8rem;color:#566176;margin-bottom:0.4rem;">Referral Link Format</div>
-          <code style="font-size:0.78rem;color:#4f46e5;word-break:break-all;">/auth?ref=p_XXXXXXXX&amp;role=supplier</code>
+          <code style="font-size:0.78rem;color:#4f46e5;word-break:break-all;">/auth?ref=p_XXXXXXXX&amp;role=trade business</code>
           <div style="font-size:0.78rem;color:#566176;margin-top:0.25rem;">Each partner has a unique ref code</div>
         </div>
       </div>
@@ -834,7 +834,7 @@
     <section class="pcr-hero">
       <div>
         <h2 class="pcr-title">Campaign report</h2>
-        <p class="pcr-sub">Review which partners, sources and campaigns are driving supplier referrals. This supports the manual cashout review and helps spot suspicious or low-quality referral patterns before rewards are issued.</p>
+        <p class="pcr-sub">Review which partners, sources and campaigns are driving trade business referrals. This supports the manual cashout review and helps spot suspicious or low-quality referral patterns before rewards are issued.</p>
       </div>
       <div class="pcr-actions">
         <button class="pcr-btn pcr-btn--primary" id="pcr-refresh" type="button">Refresh</button>
@@ -852,8 +852,8 @@
       <section class="pcr-section">
         <div class="pcr-section-head"><h2 class="pcr-section-title">Manual cashout review checklist</h2></div>
         <ul class="pcr-checklist">
-          <li><strong>Check supplier quality:</strong> supplier name, company, location, category, package/profile activity and whether the profile appears genuine.</li>
-          <li><strong>Check campaign pattern:</strong> unusually high volume, repeated source names, duplicate supplier details or suspicious incomplete profiles should be reviewed before approval.</li>
+          <li><strong>Check trade business quality:</strong> trade business name, company, location, category, package/profile activity and whether the profile appears genuine.</li>
+          <li><strong>Check campaign pattern:</strong> unusually high volume, repeated source names, duplicate trade business details or suspicious incomplete profiles should be reviewed before approval.</li>
           <li><strong>Keep cashout manual:</strong> approve only after checking the partner, referral quality, available points and campaign context.</li>
           <li><strong>Use audit notes:</strong> manual bonuses and cashout approvals/rejections should record the reason clearly.</li>
         </ul>
@@ -871,7 +871,7 @@
 
       <section class="pcr-section">
         <div class="pcr-section-head"><h2 class="pcr-section-title">Recent referrals</h2><input class="pcr-search" id="pcr-search" type="search" placeholder="Search partner, supplier, source or campaign…"></div>
-        <div class="pcr-table-wrap"><table class="pcr-table"><thead><tr><th>Partner</th><th>Supplier</th><th>Source</th><th>Campaign</th><th>Qualifiers</th><th>Points</th><th>Signed up</th></tr></thead><tbody id="pcr-items-body"><tr><td colspan="7" class="pcr-empty">Loading…</td></tr></tbody></table></div>
+        <div class="pcr-table-wrap"><table class="pcr-table"><thead><tr><th>Partner</th><th>Trade business</th><th>Source</th><th>Campaign</th><th>Qualifiers</th><th>Points</th><th>Signed up</th></tr></thead><tbody id="pcr-items-body"><tr><td colspan="7" class="pcr-empty">Loading…</td></tr></tbody></table></div>
       </section>
     </div>
   </div>

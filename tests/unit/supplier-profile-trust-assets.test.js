@@ -2,6 +2,9 @@
 
 const fs = require('fs');
 const path = require('path');
+const { profileAssetVersion } = require('../helpers/supplier-profile-asset-fingerprint');
+const trustAsset = 'assets/js/pages/supplier-profile-public-polish.js';
+const trustUrl = `/${trustAsset}?v=${profileAssetVersion(trustAsset)}`;
 
 describe('supplier public trust asset wiring', () => {
   const root = path.resolve(__dirname, '../..');
@@ -9,9 +12,10 @@ describe('supplier public trust asset wiring', () => {
   test('loads the public trust correction from an explicitly versioned stable script id', () => {
     const html = fs.readFileSync(path.join(root, 'public/supplier.html'), 'utf8');
 
-    expect(html).toContain('id="supplier-profile-public-polish-script"');
-    expect(html).toContain('/assets/js/pages/supplier-profile-public-polish.js?v=2.0.1');
-    expect(html).toContain('/assets/js/pages/supplier-init.js?v=2.0.0');
+    expect(html).toContain(`id="supplier-profile-public-polish-script"`);
+    expect(html).toContain(`src="${trustUrl}"`);
+    const initAsset = 'assets/js/pages/supplier-init.js';
+    expect(html).toContain(`src="/${initAsset}?v=${profileAssetVersion(initAsset)}"`);
   });
 
   test('supplier init keeps stale public renderers behind the same fail-closed trust boundary', () => {
@@ -23,8 +27,11 @@ describe('supplier public trust asset wiring', () => {
     expect(source).toContain('supplier.verified = emailVerified');
     expect(source).toContain('delete supplier.insurance');
     expect(source).toContain('delete supplier.license');
-    expect(source).toContain('supplier-profile-public-polish.js?v=2.0.0');
-    expect(source).not.toContain('supplier-profile-public-polish.js?v=1.0.0');
+    expect(source).toContain("document.getElementById('supplier-profile-public-polish-script')");
+    expect(source).toContain(`script.src = '${trustUrl}'`);
+    expect(
+      source.match(/script\.src = '[^']*supplier-profile-public-polish\.js[^']*'/g)
+    ).toHaveLength(1);
     expect(source).toMatch(/DATA_IMAGE_RE\.test\(raw\)[\s\S]{0,80}return ''/);
   });
 

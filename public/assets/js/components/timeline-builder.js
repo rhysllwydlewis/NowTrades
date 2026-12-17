@@ -11,7 +11,7 @@ class TimelineBuilder {
       editable: options.editable !== false,
       // Pages that already render their own <h1> should pass showTitle:false —
       // otherwise the component's <h2> repeats it verbatim (the timeline page
-      // showed "Event Timeline" twice, one directly under the other).
+      // showed "Project schedule" twice, one directly under the other).
       showTitle: options.showTitle !== false,
       onEventAdd: options.onEventAdd || null,
       onEventUpdate: options.onEventUpdate || null,
@@ -22,7 +22,10 @@ class TimelineBuilder {
     this.container = null;
     this.timeline = null;
     this.draggedElement = null;
-    this.timelineData = this.options.events;
+    this.timelineData = this.options.events.map((event, index) => ({
+      ...event,
+      id: String(event.id ?? `activity-${index}`),
+    }));
 
     this.init();
   }
@@ -48,12 +51,12 @@ class TimelineBuilder {
     this.container.innerHTML = `
       <div class="timeline-builder">
         <div class="timeline-header">
-          ${this.options.showTitle ? '<h2>Event Timeline</h2>' : ''}
+          ${this.options.showTitle ? '<h2>Project schedule</h2>' : ''}
           ${
             this.options.editable
               ? `
             <button class="ef-cta btn btn-primary" id="add-timeline-event">
-              <span>+ Add Event</span>
+              <span>+ Add activity</span>
             </button>
           `
               : ''
@@ -75,13 +78,19 @@ class TimelineBuilder {
     if (!this.timelineData || this.timelineData.length === 0) {
       return `
         <div class="timeline-empty">
-          <p>No events scheduled yet. Add your first event to get started!</p>
+          <p>Add a site visit, delivery or inspection to start your schedule.</p>
         </div>
       `;
     }
 
-    // Sort events by time
+    // A saved drag order must survive re-rendering and reloads.
     const sortedEvents = [...this.timelineData].sort((a, b) => {
+      if (Number.isInteger(a.scheduleOrder) || Number.isInteger(b.scheduleOrder)) {
+        return (
+          (a.scheduleOrder ?? Number.MAX_SAFE_INTEGER) -
+          (b.scheduleOrder ?? Number.MAX_SAFE_INTEGER)
+        );
+      }
       const timeA = new Date(a.time || a.date).getTime();
       const timeB = new Date(b.time || b.date).getTime();
       return timeA - timeB;
@@ -92,21 +101,21 @@ class TimelineBuilder {
 
   renderEvent(event, index) {
     const time = this.formatTime(event.time || event.date);
-    const duration = event.duration || '1h';
+    const duration = event.duration || '';
     const category = event.category || 'general';
     const color = this.getCategoryColor(category);
 
     return `
       <div class="timeline-event ${this.options.editable ? 'draggable' : ''}" 
-           data-id="${event.id || index}" 
-           data-category="${category}"
+           data-id="${this.escapeHtml(event.id ?? index)}"
+           data-category="${this.escapeHtml(category)}"
            draggable="${this.options.editable}"
            style="border-left-color: ${color}">
         <div class="timeline-event-time">${time}</div>
         <div class="timeline-event-content">
           <div class="timeline-event-header">
             <h3 class="timeline-event-title">${this.escapeHtml(event.title)}</h3>
-            <span class="timeline-event-duration">${duration}</span>
+            <span class="timeline-event-duration">${this.escapeHtml(duration)}</span>
           </div>
           ${
             event.description
@@ -129,10 +138,10 @@ class TimelineBuilder {
           this.options.editable
             ? `
           <div class="timeline-event-actions">
-            <button class="btn-icon" data-action="edit" data-id="${event.id || index}" title="Edit" aria-label="Edit ${this.escapeHtml(event.title || 'event')}">
+            <button class="btn-icon" data-action="edit" data-id="${this.escapeHtml(event.id ?? index)}" title="Edit" aria-label="Edit ${this.escapeHtml(event.title || 'event')}">
               ✏️
             </button>
-            <button class="btn-icon" data-action="delete" data-id="${event.id || index}" title="Delete" aria-label="Delete ${this.escapeHtml(event.title || 'event')}">
+            <button class="btn-icon" data-action="delete" data-id="${this.escapeHtml(event.id ?? index)}" title="Delete" aria-label="Delete ${this.escapeHtml(event.title || 'event')}">
               🗑️
             </button>
           </div>
@@ -144,6 +153,8 @@ class TimelineBuilder {
   }
 
   attachEventListeners() {
+    // Bind to the current render, not the permanent host, to avoid duplicate actions.
+    const root = this.container.querySelector('.timeline-builder');
     // Add event button
     const addBtn = this.container.querySelector('#add-timeline-event');
     if (addBtn) {
@@ -151,7 +162,7 @@ class TimelineBuilder {
     }
 
     // Event actions (edit, delete)
-    this.container.addEventListener('click', e => {
+    root.addEventListener('click', e => {
       const action = e.target.closest('[data-action]');
       if (action) {
         const eventId = action.dataset.id;
@@ -160,7 +171,7 @@ class TimelineBuilder {
         if (actionType === 'edit') {
           this.editEvent(eventId);
         } else if (actionType === 'delete') {
-          this.deleteEvent(eventId);
+          this.deleteEvent(eventId, action);
         }
       }
     });
@@ -172,7 +183,7 @@ class TimelineBuilder {
   }
 
   setupDragAndDrop() {
-    this.container.addEventListener('dragstart', e => {
+    this.timeline.addEventListener('dragstart', e => {
       if (e.target.classList.contains('timeline-event')) {
         this.draggedElement = e.target;
         e.target.classList.add('dragging');
@@ -180,14 +191,14 @@ class TimelineBuilder {
       }
     });
 
-    this.container.addEventListener('dragend', e => {
+    this.timeline.addEventListener('dragend', e => {
       if (e.target.classList.contains('timeline-event')) {
         e.target.classList.remove('dragging');
         this.draggedElement = null;
       }
     });
 
-    this.container.addEventListener('dragover', e => {
+    this.timeline.addEventListener('dragover', e => {
       e.preventDefault();
       const afterElement = this.getDragAfterElement(e.clientY);
       const dragging = this.container.querySelector('.dragging');
@@ -201,7 +212,7 @@ class TimelineBuilder {
       }
     });
 
-    this.container.addEventListener('drop', e => {
+    this.timeline.addEventListener('drop', e => {
       e.preventDefault();
       this.reorderEvents();
     });
@@ -232,11 +243,10 @@ class TimelineBuilder {
     // Reorder timelineData based on new DOM order
     this.timelineData = newOrder
       .map(id => {
-        return this.timelineData.find(
-          e => String(e.id) === id || String(this.timelineData.indexOf(e)) === id
-        );
+        return this.timelineData.find(e => String(e.id) === id);
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      .map((event, scheduleOrder) => ({ ...event, scheduleOrder }));
 
     if (this.options.onEventMove) {
       this.options.onEventMove(this.timelineData);
@@ -246,16 +256,16 @@ class TimelineBuilder {
   showEventModal(event = null) {
     const isEdit = !!event;
     const modal = document.createElement('div');
-    modal.className = 'modal-overlay active';
+    modal.className = 'modal-overlay active schedule-editor';
     modal.innerHTML = `
-      <div class="modal-content">
+      <div class="schedule-panel">
         <div class="modal-header">
-          <h2 id="timeline-event-modal-title">${isEdit ? 'Edit Event' : 'Add Event'}</h2>
-          <button class="ef-cta modal-close" aria-label="Close" onclick="this.closest('.modal-overlay').remove()">×</button>
+          <h2 id="timeline-event-modal-title">${isEdit ? 'Edit activity' : 'Add activity'}</h2>
+          <button class="ef-cta modal-close" aria-label="Close" data-close-schedule>×</button>
         </div>
         <form id="event-form" class="modal-body">
           <div class="form-group">
-            <label for="event-title">Event Title *</label>
+            <label for="event-title">Activity title *</label>
             <input type="text" id="event-title" name="title" required value="${event ? this.escapeHtml(event.title) : ''}">
           </div>
           <div class="form-group">
@@ -264,17 +274,17 @@ class TimelineBuilder {
           </div>
           <div class="form-group">
             <label for="event-duration">Duration</label>
-            <input type="text" id="event-duration" name="duration" placeholder="e.g., 2h, 30min" value="${event ? event.duration : ''}">
+            <input type="text" id="event-duration" name="duration" placeholder="e.g., 2h, 30min" value="${this.escapeHtml(event?.duration || '')}">
           </div>
           <div class="form-group">
             <label for="event-category">Category</label>
             <select id="event-category" name="category">
               <option value="general" ${event?.category === 'general' ? 'selected' : ''}>General</option>
-              <option value="ceremony" ${event?.category === 'ceremony' ? 'selected' : ''}>Ceremony</option>
-              <option value="reception" ${event?.category === 'reception' ? 'selected' : ''}>Reception</option>
-              <option value="catering" ${event?.category === 'catering' ? 'selected' : ''}>Catering</option>
-              <option value="entertainment" ${event?.category === 'entertainment' ? 'selected' : ''}>Entertainment</option>
-              <option value="photography" ${event?.category === 'photography' ? 'selected' : ''}>Photography</option>
+              <option value="survey" ${event?.category === 'survey' ? 'selected' : ''}>Survey</option>
+              <option value="delivery" ${event?.category === 'delivery' ? 'selected' : ''}>Delivery</option>
+              <option value="installation" ${event?.category === 'installation' ? 'selected' : ''}>Installation</option>
+              <option value="inspection" ${event?.category === 'inspection' ? 'selected' : ''}>Inspection</option>
+              <option value="handover" ${event?.category === 'handover' ? 'selected' : ''}>Handover</option>
               <option value="other" ${event?.category === 'other' ? 'selected' : ''}>Other</option>
             </select>
           </div>
@@ -283,18 +293,21 @@ class TimelineBuilder {
             <textarea id="event-description" name="description" rows="3">${event ? this.escapeHtml(event.description || '') : ''}</textarea>
           </div>
           <div class="form-group">
-            <label for="event-supplier">Supplier (optional)</label>
+            <label for="event-supplier">Tradesperson (optional)</label>
             <input type="text" id="event-supplier" name="supplier" value="${event ? this.escapeHtml(event.supplier || '') : ''}">
           </div>
           <div class="modal-footer">
-            <button type="button" class="ef-cta btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
-            <button type="submit" class="ef-cta btn btn-primary">${isEdit ? 'Update' : 'Add'} Event</button>
+            <button type="button" class="ef-cta btn btn-secondary" data-close-schedule>Cancel</button>
+            <button type="submit" class="ef-cta btn btn-primary">${isEdit ? 'Update' : 'Add'} activity</button>
           </div>
         </form>
       </div>
     `;
 
     document.body.appendChild(modal);
+    modal.querySelectorAll('[data-close-schedule]').forEach(button => {
+      button.addEventListener('click', () => modal.remove());
+    });
     if (window.EFModalA11y) {
       window.EFModalA11y.enhance(modal, { labelledBy: 'timeline-event-modal-title' });
     }
@@ -355,29 +368,50 @@ class TimelineBuilder {
   }
 
   editEvent(eventId) {
-    const event = this.timelineData.find(
-      e =>
-        String(e.id) === String(eventId) || String(this.timelineData.indexOf(e)) === String(eventId)
-    );
+    const event = this.timelineData.find(e => String(e.id) === String(eventId));
     if (event) {
       this.showEventModal(event);
     }
   }
 
-  deleteEvent(eventId) {
-    if (confirm('Are you sure you want to delete this event?')) {
-      this.timelineData = this.timelineData.filter(
-        e =>
-          String(e.id) !== String(eventId) &&
-          String(this.timelineData.indexOf(e)) !== String(eventId)
-      );
-      this.render();
-      this.attachEventListeners();
-
-      if (this.options.onEventDelete) {
-        this.options.onEventDelete(eventId);
-      }
+  deleteEvent(eventId, opener) {
+    if (document.getElementById('timeline-delete-confirm')) {
+      return;
     }
+    const dialog = document.createElement('dialog');
+    dialog.id = 'timeline-delete-confirm';
+    dialog.className = 'timeline-delete-confirm';
+    dialog.setAttribute('aria-labelledby', 'timeline-delete-title');
+    dialog.setAttribute('aria-describedby', 'timeline-delete-help');
+    dialog.innerHTML = `
+      <form method="dialog">
+        <h2 id="timeline-delete-title">Delete activity?</h2>
+        <p id="timeline-delete-help">This removes the activity from your project schedule.</p>
+        <div class="form-actions">
+          <button type="submit" class="cta secondary" value="cancel" autofocus>Cancel</button>
+          <button type="submit" class="cta" value="delete">Delete activity</button>
+        </div>
+      </form>
+    `;
+    dialog.addEventListener(
+      'close',
+      () => {
+        const confirmed = dialog.returnValue === 'delete';
+        dialog.remove();
+        if (!confirmed) {
+          opener?.focus();
+          return;
+        }
+        this.timelineData = this.timelineData.filter(e => String(e.id) !== String(eventId));
+        this.render();
+        this.attachEventListeners();
+        this.container.querySelector('#add-timeline-event')?.focus();
+        this.options.onEventDelete?.(eventId);
+      },
+      { once: true }
+    );
+    document.body.appendChild(dialog);
+    dialog.showModal();
   }
 
   formatTime(dateStr) {
@@ -391,7 +425,7 @@ class TimelineBuilder {
     if (Number.isNaN(date.getTime())) {
       return '';
     }
-    return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
   }
 
   formatDateTimeLocal(dateStr) {
@@ -407,11 +441,11 @@ class TimelineBuilder {
   getCategoryColor(category) {
     const colors = {
       general: '#94A3B8',
-      ceremony: '#0B8073',
-      reception: '#13B6A2',
-      catering: '#F59E0B',
-      entertainment: '#8B5CF6',
-      photography: '#EC4899',
+      survey: '#0B8073',
+      delivery: '#13B6A2',
+      installation: '#F59E0B',
+      inspection: '#8B5CF6',
+      handover: '#EC4899',
       other: '#6B7280',
     };
     return colors[category] || colors.general;
@@ -420,7 +454,7 @@ class TimelineBuilder {
   escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
-    return div.innerHTML;
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   injectStyles() {
@@ -431,6 +465,52 @@ class TimelineBuilder {
     const styles = document.createElement('style');
     styles.id = 'timeline-builder-styles';
     styles.textContent = `
+      .timeline-delete-confirm {
+        width: min(28rem, calc(100% - 2rem));
+        border: 1px solid #d2dce1;
+        border-radius: 16px;
+        padding: 1rem;
+        background: #fff;
+        color: #142c3d;
+      }
+      .timeline-delete-confirm::backdrop { background: rgba(15, 23, 42, 0.5); }
+      .timeline-delete-confirm .form-actions { flex-wrap: wrap; }
+      .schedule-editor.modal-overlay.active {
+        display: flex;
+        position: fixed;
+        inset: 0;
+        z-index: 20000;
+        padding: 12px;
+        align-items: center;
+        justify-content: center;
+        background: rgba(15, 23, 42, 0.5);
+      }
+      .schedule-editor .schedule-panel {
+        width: min(100%, 520px);
+        max-height: calc(100dvh - 32px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: #fff;
+        border-radius: 16px;
+        color: #142c3d;
+      }
+      .schedule-editor #event-form {
+        overflow: visible;
+        padding: 16px;
+      }
+      .schedule-editor .modal-footer {
+        flex-wrap: wrap;
+        padding: 12px 0;
+      }
+      .schedule-editor .modal-header { padding: 16px; }
+      .schedule-editor .form-group { margin-bottom: 12px; }
+      .schedule-editor .form-group :is(input, textarea, select) {
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+        box-sizing: border-box;
+      }
+
       .timeline-builder {
         max-width: 900px;
         margin: 0 auto;
@@ -446,7 +526,7 @@ class TimelineBuilder {
         margin-bottom: 30px;
       }
 
-      /* At phone widths "Event Timeline" + "+ Add Event" cannot share a
+      /* At phone widths "Project schedule" + "+ Add activity" cannot share a
          row: the heading was shrinking to two lines and colliding with the
          button (gap: 0). Stack them instead. */
       @media (max-width: 640px) {

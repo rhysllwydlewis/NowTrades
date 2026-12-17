@@ -6,7 +6,7 @@ set -euo pipefail
 PORT="${PORT:-3000}"
 BASE_URL="http://127.0.0.1:${PORT}"
 
-node scripts/serve-static.js &
+PORT="$PORT" node scripts/serve-static.js &
 server_pid=$!
 
 cleanup() {

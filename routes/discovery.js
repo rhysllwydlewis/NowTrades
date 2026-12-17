@@ -57,8 +57,8 @@ function applyAuthRequired(req, res, next) {
  * @swagger
  * /api/v1/discovery/trending:
  *   get:
- *     summary: Get trending suppliers
- *     description: Retrieve list of trending event service suppliers
+ *     summary: Get trending trade businesses
+ *     description: Retrieve trending trade businesses
  *     tags:
  *       - Discovery
  *     parameters:
@@ -119,8 +119,8 @@ router.get('/trending', searchLimiter, async (req, res) => {
  * @swagger
  * /api/v1/discovery/new:
  *   get:
- *     summary: Get new suppliers
- *     description: Retrieve recently added event service suppliers
+ *     summary: Get new trade businesses
+ *     description: Retrieve recently added trade businesses
  *     tags:
  *       - Discovery
  *     parameters:
@@ -182,7 +182,7 @@ router.get('/new', searchLimiter, async (req, res) => {
  * /api/v1/discovery/popular-packages:
  *   get:
  *     summary: Get popular packages
- *     description: Retrieve most popular event packages
+ *     description: Retrieve popular trade service packages
  *     tags:
  *       - Discovery
  *     parameters:

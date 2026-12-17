@@ -6,24 +6,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const categoryEmoji = {
     Hiring: '🛠️',
     Renovation: '🏠',
-    Venues: '🏛️',
-    Catering: '🍽️',
-    Photography: '📸',
-    Timelines: '📅',
-    Sustainability: '🌿',
-    Budget: '💰',
-    Corporate: '💼',
-    Parties: '🎉',
-    Wedding: '💍',
     Planning: '📋',
-    Tips: '💡',
-    Trends: '✨',
-    Entertainment: '🎵',
-    Tools: '🛠️',
-    Décor: '🎨',
-    Stationery: '✉️',
-    Marketplace: '🛍️',
-    Transport: '🚗',
+    Budget: '💷',
+    Marketplace: '🛠️',
   };
 
   function escHtml(str) {
@@ -396,7 +381,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="guide-card--more__inner">
           <span class="guide-card--more__eyebrow">More guides</span>
           <h3 class="guide-card--more__title">${remainingCount} more ${remainingCount === 1 ? 'guide' : 'guides'} ready for you</h3>
-          <p class="guide-card--more__text">Keep browsing the full Event-Flow.co.uk guide library without the fallback link list clutter.</p>
+          <p class="guide-card--more__text">Explore more NowTrades guides to hiring tradespeople, planning work and comparing quotes.</p>
           <button class="guide-card--more__button" type="button">View all ${list.length} guides</button>
         </div>`;
       const moreButton = moreCard.querySelector('button');
@@ -430,26 +415,43 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function normaliseGuide(g) {
+  function guideDiscoveryFields(guide) {
+    const tags = Array.isArray(guide.tags) ? guide.tags : [];
+    const link = guide.href || guide.link || '';
+    const category = guide.category || '';
     return {
-      id: g.id,
-      title: g.title || '',
-      excerpt: g.excerpt || g.description || '',
-      image: g.image || '',
-      category: g.category || '',
-      tags: Array.isArray(g.tags) ? g.tags : [],
-      link: g.href || g.link || '',
-      slug: (g.href || g.link || '').replace('/articles/', ''),
-      summary: g.summary || g.excerpt || g.description || '',
-      difficulty: g.difficulty || 'Beginner',
-      primaryTag: g.primaryTag || (Array.isArray(g.tags) && g.tags[0]) || g.category || '',
-      readTime: g.readingMins || g.readTime || 0,
-      publishedDate: g.publishedDate || '',
-      lastUpdated: g.lastUpdated || g.publishedDate || '',
-      featured: g.featured || false,
-      featuredOrder: g.featuredOrder || 999,
-      affiliate: g.affiliate || false,
-      tool: g.tool || null,
+      category,
+      tags,
+      link,
+      slug: link.replace('/articles/', ''),
+      primaryTag: guide.primaryTag || tags[0] || category,
+    };
+  }
+
+  function guidePublicationFields(guide) {
+    const publishedDate = guide.publishedDate || '';
+    return {
+      readTime: guide.readingMins || guide.readTime || 0,
+      publishedDate,
+      lastUpdated: guide.lastUpdated || publishedDate,
+      featured: guide.featured || false,
+      featuredOrder: guide.featuredOrder || 999,
+    };
+  }
+
+  function normaliseGuide(guide) {
+    const excerpt = guide.excerpt || guide.description || '';
+    return {
+      id: guide.id,
+      title: guide.title || '',
+      excerpt,
+      image: guide.image || '',
+      summary: guide.summary || excerpt,
+      difficulty: guide.difficulty || 'Beginner',
+      affiliate: guide.affiliate || false,
+      tool: guide.tool || null,
+      ...guideDiscoveryFields(guide),
+      ...guidePublicationFields(guide),
     };
   }
 
@@ -469,7 +471,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (guidesNoJsList) {
         guidesNoJsList.hidden = true;
       }
-    } catch (_) {
+    } catch {
       if (guidesLoading) {
         guidesLoading.style.display = 'none';
       }
@@ -582,12 +584,14 @@ document.addEventListener('DOMContentLoaded', () => {
       el.addEventListener('click', async e => {
         const href = el.getAttribute('href') || '/';
         // Search, marketplace and the project brief are public; only saved-account tools need sign-in.
-        if (!['/budget', '/timeline'].includes(href)) return;
+        if (!['/budget', '/timeline'].includes(href)) {
+          return;
+        }
         e.preventDefault();
         if (window.AuthStateManager) {
           try {
             await window.AuthStateManager.init();
-          } catch (_) {
+          } catch {
             /* ignore */
           }
           if (window.AuthStateManager.user) {

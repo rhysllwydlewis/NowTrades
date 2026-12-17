@@ -11,7 +11,7 @@
   <script src="/assets/js/components/LoadingSpinner.js?v=18.5.14" defer></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Supplier Details — NowTrades Admin</title>
+  <title>Trade business Details — NowTrades Admin</title>
 <meta name="robots" content="noindex,nofollow">
   <link rel="stylesheet" href="/assets/css/tokens.css?v=18.3.0">
 <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2">
@@ -33,7 +33,7 @@
     <link rel="manifest" href="/site.webmanifest">
     <meta name="msapplication-config" content="/browserconfig.xml">
 <script src="/assets/js/components.js?v=18.7.0" defer></script>
-<script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+<script src="/assets/js/admin-navbar.js?v=d0db11c42ca1" defer></script>
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=18.7.0">
@@ -47,7 +47,7 @@
   <div class="container-max">
     <div style="margin-bottom: 1rem;">
       <a href="/admin-suppliers" class="link-white">
-        <span>←</span> Back to Suppliers
+        <span>←</span> Back to Trade businesses
       </a>
     </div>
 
@@ -65,7 +65,7 @@
           <button class="ef-cta btn btn-danger" id="rejectBtn">Reject</button>
           <button class="ef-cta btn btn-secondary" id="suspendBtn" title="Suspend this approved supplier">Suspend</button>
           <div class="verification-actions-divider"></div>
-          <button class="ef-cta btn btn-info" id="verifySupplierBtn" title="Manually verify this supplier's identity">Verify Supplier</button>
+          <button class="ef-cta btn btn-info" id="verifySupplierBtn" title="Manually verify this supplier's identity">Verify Trade business</button>
           <div class="verification-actions-divider"></div>
           <button class="ef-cta btn btn-danger" id="deleteSupplierBtn" title="Permanently delete this supplier">Delete</button>
         </div>
@@ -156,8 +156,8 @@
             </p>
             <div class="stat-info-popover" id="qualityScoreInfoPopover" role="region" aria-label="What Quality Score means">
               <p><strong>What this is:</strong> an internal admin-only quality signal. It blends profile completeness (30%) with response rate (25%), review rating (20%), booking count (15%) and photo count (10%).</p>
-              <p><strong>Why it can look low:</strong> 70% of it depends on activity — enquiries answered, reviews received, bookings made. A brand-new supplier with a fully complete profile but no activity yet will score low here. That's expected, not a fault with the profile.</p>
-              <p>See <strong>Profile Health</strong> alongside it for completeness alone — the same number the supplier sees on their own dashboard.</p>
+              <p><strong>Why it can look low:</strong> 70% of it depends on activity — enquiries answered, reviews received, bookings made. A brand-new trade business with a fully complete profile but no activity yet will score low here. That's expected, not a fault with the profile.</p>
+              <p>See <strong>Profile Health</strong> alongside it for completeness alone — the same number the trade business sees on their own dashboard.</p>
             </div>
           </div>
           <div class="stat-box stat-box-green">
@@ -167,8 +167,8 @@
               <button type="button" class="stat-info-btn" id="profileHealthInfoBtn" aria-expanded="false" aria-controls="profileHealthInfoPopover" aria-label="What does Profile Health mean?">i</button>
             </p>
             <div class="stat-info-popover" id="profileHealthInfoPopover" role="region" aria-label="What Profile Health means">
-              <p><strong>What this is:</strong> profile completeness only — exactly the percentage this supplier sees on their own dashboard's "Profile Health" card. It does not factor in bookings, reviews or response rate.</p>
-              <p id="profileHealthChecklistIntro">For this supplier:</p>
+              <p><strong>What this is:</strong> profile completeness only — exactly the percentage this trade business sees on their own dashboard's "Profile Health" card. It does not factor in bookings, reviews or response rate.</p>
+              <p id="profileHealthChecklistIntro">For this trade business:</p>
               <ul id="profileHealthChecklist"></ul>
             </div>
           </div>
@@ -192,7 +192,7 @@
 
       <div class="info-card">
         <h3>Admin Actions</h3>
-        <p class="small" style="color:#566176;margin-bottom:1rem;">Use these controls to manage reminder emails for this supplier. All actions are logged.</p>
+        <p class="small" style="color:#566176;margin-bottom:1rem;">Use these controls to manage reminder emails for this trade business. All actions are logged.</p>
         <div style="display:flex;gap:0.625rem;flex-wrap:wrap;">
           <button class="ef-cta btn btn-secondary" id="apEnableBtn" type="button" title="Re-enable action-prompt reminder emails for this supplier">Enable Reminders</button>
           <button class="ef-cta btn btn-secondary" id="apDisableBtn" type="button" style="color:#dc2626;border-color:#dc2626;" title="Disable action-prompt reminder emails for this supplier">Disable Reminders</button>
@@ -215,7 +215,7 @@
 </main>
 <footer>
   <div class="container flex-between">
-    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Admin Panel</span></div>
+    <div><strong>NowTrades</strong><br><span class="small">Admin Panel</span></div>
     <div class="small"><a href="/admin">Dashboard</a> · <a href="/legal">Legal Hub</a> · <button type="button" data-cookie-prefs>Cookie preferences</button></div>
   </div>
 </footer>
@@ -226,9 +226,9 @@
 <!-- Note: global-error-handler.js already loaded in head -->
 <script src="/assets/js/admin-features.js?v=18.7.0" defer></script>
 <script src="/assets/js/components/profile-health-widget.js?v=18.3.1" defer></script>
-<script src="/assets/js/pages/admin-supplier-detail-init.js?v=18.7.0" defer></script>
-<script src="/assets/js/pages/admin-supplier-trust-consistency.js?v=18.7.1" defer></script>
-<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+<script src="/assets/js/pages/admin-supplier-detail-init.js?v=0f37be22e3ed" defer></script>
+<script src="/assets/js/pages/admin-supplier-trust-consistency.js?v=00a5ff96e8cc" defer></script>
+<script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
 
 </body>
 </html>

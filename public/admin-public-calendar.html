@@ -30,7 +30,7 @@
     <meta name="msapplication-config" content="/browserconfig.xml">
   <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>
   <script src="/assets/js/admin-shared.js?v=18.7.0"></script>
-  <script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+  <script src="/assets/js/admin-navbar.js?v=d0db11c42ca1" defer></script>
 </head>
 <body class="has-admin-navbar admin">
 <div id="adminNavbarMount"></div>
@@ -39,7 +39,7 @@
     <section class="calendar-admin-hero" aria-labelledby="calendarAdminTitle">
       <div class="calendar-admin-hero__content"><span class="calendar-admin-eyebrow">Events / Management</span>
       <h1 id="calendarAdminTitle">Shared events calendar</h1>
-      <p>Manage public events and supplier publishing access.</p>
+      <p>Manage public events and trade business publishing access.</p>
       <div class="calendar-admin-actions">
         <button id="adminCalendarCreateBtn" class="ef-cta btn btn-primary" type="button">Create event</button>
         <a class="ef-cta btn btn-secondary" href="/public-calendar" target="_blank" rel="noopener noreferrer">View public calendar ↗</a>
@@ -57,7 +57,7 @@
       <div class="calendar-admin-panel__header">
         <div>
           <h2 id="calendarSettingsTitle" class="calendar-admin-panel__title">Publishing approval settings</h2>
-          <p class="calendar-admin-panel__subtitle">Choose whether supplier-created public events publish automatically or wait for manual admin approval.</p>
+          <p class="calendar-admin-panel__subtitle">Choose whether public events submitted by trade businesses publish automatically or wait for manual admin approval.</p>
           <span id="adminCalendarApprovalMode" class="calendar-admin-mode-pill">Loading mode…</span>
         </div>
         <label class="toggle-switch" for="adminCalendarRequireApproval" aria-label="Toggle manual public event approval">
@@ -80,7 +80,7 @@
       <form id="adminCalendarFilters" class="calendar-admin-filters" role="search">
         <div class="calendar-admin-field"><label for="eventSearchFilter">Search</label><input id="eventSearchFilter" type="search" placeholder="Title, organiser, location"></div>
         <div class="calendar-admin-field"><label for="eventStatusFilter">Status</label><select id="eventStatusFilter"><option value="all">All statuses</option><option value="published">Published</option><option value="draft">Draft</option><option value="pending_review">Pending review</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option><option value="expired">Expired</option></select></div>
-        <div class="calendar-admin-field"><label for="eventTypeFilter">Event type</label><select id="eventTypeFilter"><option value="">All types</option><option>Wedding Fayre</option><option>Open Day</option><option>Supplier Showcase</option><option>Workshop</option><option>Venue Tour</option><option>Planning Event</option><option>Networking Event</option><option>Online Event</option><option>Other</option></select></div>
+        <div class="calendar-admin-field"><label for="eventTypeFilter">Event type</label><select id="eventTypeFilter"><option value="">All types</option><option>Trade Show</option><option>Training Course</option><option>Product Demonstration</option><option>Home Improvement Show</option><option>Site Visit</option><option>Open Day</option><option>Workshop</option><option>Networking Event</option><option>Online Event</option><option>Other</option></select></div>
         <div class="calendar-admin-field"><label for="eventCountyFilter">County</label><input id="eventCountyFilter" type="text" placeholder="County"></div>
         <div class="calendar-admin-field"><label for="eventIncludePastFilter">Date range</label><select id="eventIncludePastFilter"><option value="true">All dates</option><option value="false">Upcoming/current</option></select></div>
         <button id="adminCalendarApplyFilters" class="ef-cta btn btn-primary" type="submit">Apply filters</button>
@@ -95,7 +95,7 @@
       <div class="calendar-admin-panel__header">
         <div>
           <h2 id="requestsPanelTitle" class="calendar-admin-panel__title">Publishing access requests</h2>
-          <p class="calendar-admin-panel__subtitle">Approve suitable suppliers or reject requests with a reason. Approval grants calendar publisher override.</p>
+          <p class="calendar-admin-panel__subtitle">Approve suitable trade businesses or reject requests with a reason. Approval grants calendar publisher override.</p>
         </div>
         <button id="adminCalendarRefreshRequests" class="ef-cta btn btn-secondary" type="button">Refresh</button>
       </div>
@@ -117,7 +117,7 @@
           <div class="calendar-admin-field"><label for="eventFormStatus">Status</label><select id="eventFormStatus"><option value="draft">Draft</option><option value="published">Published</option><option value="pending_review">Pending review</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option><option value="expired">Expired</option></select></div>
           <div class="calendar-admin-field"><label for="eventFormStart">Start *</label><input id="eventFormStart" type="datetime-local" required></div>
           <div class="calendar-admin-field"><label for="eventFormEnd">End</label><input id="eventFormEnd" type="datetime-local"></div>
-          <div class="calendar-admin-field"><label for="eventFormType">Event type</label><select id="eventFormType"><option>Wedding Fayre</option><option>Open Day</option><option>Supplier Showcase</option><option>Workshop</option><option>Venue Tour</option><option>Planning Event</option><option>Networking Event</option><option>Online Event</option><option>Other</option></select></div>
+          <div class="calendar-admin-field"><label for="eventFormType">Event type</label><select id="eventFormType"><option>Trade Show</option><option>Training Course</option><option>Product Demonstration</option><option>Home Improvement Show</option><option>Site Visit</option><option>Open Day</option><option>Workshop</option><option>Networking Event</option><option>Online Event</option><option>Other</option></select></div>
           <div class="calendar-admin-field"><label for="eventFormVenue">Venue / organiser</label><input id="eventFormVenue" maxlength="160" placeholder="Venue name"></div>
           <div class="calendar-admin-field"><label for="eventFormTown">Town / city</label><input id="eventFormTown" maxlength="160"></div>
           <div class="calendar-admin-field"><label for="eventFormCounty">County</label><input id="eventFormCounty" maxlength="160"></div>
@@ -137,7 +137,7 @@
   </div>
 
   <footer class="admin-footer">
-    <div class="footer-content"><span>Event-Flow.co.uk Admin</span><span>Shared calendar management</span></div>
+    <div class="footer-content"><span>NowTrades Admin</span><span>Shared calendar management</span></div>
   </footer>
   <script src="/assets/js/pages/admin-public-calendar-init.js?v=18.3.1" defer></script>
 </body>

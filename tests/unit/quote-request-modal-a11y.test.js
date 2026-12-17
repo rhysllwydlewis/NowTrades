@@ -24,6 +24,7 @@ const dom = new JSDOM('<!doctype html><body><button id="trigger">Request</button
 dom.window.eval(src);
 const doc = dom.window.document;
 const modal = new dom.window.__Q();
+modal.init();
 const out = {};
 const el = doc.getElementById('quote-request-modal');
 out.closedRole = el.getAttribute('role');

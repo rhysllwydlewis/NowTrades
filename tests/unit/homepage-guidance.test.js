@@ -313,25 +313,30 @@ describe('homepage served through the template middleware', () => {
     dbUnified.read.mockResolvedValue({});
     const res = await request(app()).get('/').expect(200);
     expect(bodyTag(res)).toContain('ef-home-guidance');
-    expect(res.text).toContain('class="ef-flow-seam"');
+    expect(res.text).toContain('class="nt-trust"');
   });
 
   test('switching it off drops the class on every route that serves the homepage template', async () => {
     dbUnified.read.mockResolvedValue({ homepageGuidance: { enabled: false } });
     for (const route of ['/', '/index.html']) {
       const res = await request(app()).get(route).expect(200);
-      expect(bodyTag(res)).toContain('ef-home-flow');
+      expect(bodyTag(res)).toContain('nt-home');
       expect(bodyTag(res)).not.toContain('ef-home-guidance');
     }
   });
 
-  test('V3 uses its own guidance without inheriting V1 display classes', async () => {
-    dbUnified.read.mockResolvedValue({ homepageGuidance: { enabled: false } });
-    const res = await request(app()).get('/home-v3-preview').expect(200);
-    expect(bodyTag(res)).toContain('home-v3-page');
-    expect(res.text).toContain('page-wayfinder');
-    expect(bodyTag(res)).not.toContain('ef-home-flow');
-  });
+  test.each(['/home-v2-preview', '/home-v3-preview'])(
+    'the guidance switch applies to %s without injecting legacy template code',
+    async route => {
+      dbUnified.read.mockResolvedValue({ homepageGuidance: { enabled: false } });
+      const res = await request(app()).get(route).expect(200);
+      expect(bodyTag(res)).toContain('nt-home');
+      expect(bodyTag(res)).not.toContain('ef-home-guidance');
+      expect(bodyTag(res)).toContain('ef-home-quicklinks');
+      expect(res.text).not.toMatch(/home-v[23]-(concept|navbar-parity)\.js/);
+      expect(bodyTag(res)).not.toContain('ef-home-flow');
+    }
+  );
 
   test('the quick-links switch is applied on its own', async () => {
     dbUnified.read.mockResolvedValue({ homepageQuickLinks: { enabled: false } });
@@ -340,10 +345,17 @@ describe('homepage served through the template middleware', () => {
     expect(bodyTag(res)).not.toContain('ef-home-quicklinks');
   });
 
-  test('the Homepage 2 file is left alone', async () => {
-    dbUnified.read.mockResolvedValue({ homepageGuidance: { enabled: false } });
-    const res = await request(app()).get('/home-v2-preview').expect(200);
-    expect(res.text).not.toContain('ef-flow-seam');
+  test('the stylesheet hides only the selected shortcut group, leaving search guidance intact', () => {
+    const css = read('public/assets/css/nowtrades-home.css');
+    expect(css).toMatch(
+      /\.nt-home:not\(\.ef-home-guidance\) \.nt-trust,\s*\.nt-home:not\(\.ef-home-quicklinks\) \.nt-quick-search:not\(\.nt-location-links\)\s*\{\s*display: none;/
+    );
+    expect(css).not.toMatch(/\.nt-home:not\(\.ef-home-guidance\)[^{}]*\.nt-search-note/);
+    for (const file of ['index.html', 'home-v2.html', 'home-v3.html']) {
+      const html = read(`public/${file}`);
+      expect(html).toMatch(/id="trade-locations"[\s\S]*?class="nt-quick-search nt-location-links"/);
+      expect(html).toContain('id="nt-search-note"');
+    }
   });
 
   test('a setting that cannot be read leaves guidance on, and the answer is never cached', async () => {

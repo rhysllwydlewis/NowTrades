@@ -1,6 +1,6 @@
 /**
  * JadeAssist Widget Initialization
- * Initializes the JadeAssist chat widget with EventFlow branding
+ * Initializes the JadeAssist chat widget with NowTrades branding
  * Enhanced with UX improvements: avatar, positioning, teaser, larger hit area
  * Updated to use JadeAssist PR #10 native config API which adds support for:
  * - debug mode, offsetBottom/Left positioning, mobile positioning overrides
@@ -38,16 +38,16 @@
   // A/B test variants (can be toggled via localStorage for testing)
   const TEASER_VARIANTS = {
     A: {
-      desktop: "Hi, I'm Jade — want help finding venues and trusted suppliers?",
-      mobile: 'Need help finding venues? 👋',
+      desktop: "Hi, I'm Jade. Need help planning a project?",
+      mobile: 'Need a local trade?',
     },
     B: {
-      desktop: 'Planning an event? Let me help you find the perfect suppliers! 🎉',
-      mobile: 'Planning an event? 🎉',
+      desktop: 'Need a quote? See what to include in your project brief.',
+      mobile: 'Planning a project?',
     },
     C: {
-      desktop: 'Find trusted event suppliers in minutes ⚡',
-      mobile: 'Find suppliers fast ⚡',
+      desktop: 'See how to compare quotes for your next job.',
+      mobile: 'Compare trade quotes',
     },
   };
 
@@ -288,7 +288,7 @@
         max-width: 280px;
         background: #fff;
         border-radius: 16px;
-        border-left: 3px solid #00B2A9;
+        border-left: 3px solid #10283A;
         box-shadow: 0 8px 24px rgba(0, 178, 169, 0.18);
         padding: 0;
         z-index: ${Z_INDEX.TEASER}; /* Below widget, above back-to-top */
@@ -315,7 +315,7 @@
       }
 
       .jade-teaser:focus-visible {
-        outline: 2px solid #00B2A9;
+        outline: 2px solid #10283A;
         outline-offset: 3px;
       }
 
@@ -357,11 +357,11 @@
 
       .jade-teaser-close:hover {
         background: rgba(0, 178, 169, 0.1);
-        color: #00B2A9;
+        color: #10283A;
       }
 
       .jade-teaser-close:focus-visible {
-        outline: 2px solid #00B2A9;
+        outline: 2px solid #10283A;
         outline-offset: 2px;
       }
 
@@ -435,7 +435,7 @@
         .jade-teaser-close:hover,
         .jade-teaser-close:active {
           background: rgba(0, 178, 169, 0.1);
-          color: #00B2A9;
+          color: #10283A;
         }
       }
 
@@ -557,13 +557,14 @@
 
       // Initialize with configuration using new API
       window.JadeWidget.init({
+        apiBaseUrl: '',
         // Brand colors
-        primaryColor: '#00B2A9',
-        accentColor: '#008C85',
+        primaryColor: '#10283A',
+        accentColor: '#934900',
 
         // Assistant configuration
         assistantName: 'Jade',
-        greetingText: "Hi! I'm Jade. Ready to plan your event?",
+        greetingText: "Hi, I'm Jade, a local NowTrades guide. I can explain how to find a trade, compare quotes or set a budget. No live chat is connected.",
         greetingTooltipText: '', // Disable built-in tooltip - using custom EventFlow teaser instead
 
         // Avatar (supported by JadeAssist PR #10 API)

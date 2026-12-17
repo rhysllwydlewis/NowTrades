@@ -115,7 +115,7 @@
     style.textContent = `
       .jade-avatar-button,
       .jade-launcher-dismiss {
-        animation: eventflow-jade-launcher-float 3s ease-in-out infinite !important;
+        animation: none !important;
       }
 
       @keyframes eventflow-jade-launcher-float {

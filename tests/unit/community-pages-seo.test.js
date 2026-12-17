@@ -16,14 +16,14 @@ describe('community page metadata', () => {
 
   it('sets the title, description and canonical', () => {
     const html = applyMeta(shell, {
-      title: 'Venues — Event-Flow.co.uk Community',
-      description: 'Discussions about venues.',
-      canonical: 'https://event-flow.co.uk/community/category/venues',
+      title: 'Roofing — NowTrades Community',
+      description: 'Discussions about roofing.',
+      canonical: 'https://nowtrades.com/community/category/roofing',
     });
-    expect(html).toContain('<title>Venues — Event-Flow.co.uk Community</title>');
-    expect(html).toContain('name="description" content="Discussions about venues."');
+    expect(html).toContain('<title>Roofing — NowTrades Community</title>');
+    expect(html).toContain('name="description" content="Discussions about roofing."');
     expect(html).toContain(
-      '<link rel="canonical" href="https://event-flow.co.uk/community/category/venues" />'
+      '<link rel="canonical" href="https://nowtrades.com/community/category/roofing" />'
     );
   });
 
@@ -31,11 +31,11 @@ describe('community page metadata', () => {
     const html = applyMeta(shell, {
       title: 'A discussion',
       description: 'Body',
-      canonical: 'https://event-flow.co.uk/community',
+      canonical: 'https://nowtrades.com/community',
       ogType: 'article',
     });
     expect(html).toContain('property="og:type" content="article"');
-    expect(html).toContain('property="og:site_name" content="Event-Flow.co.uk"');
+    expect(html).toContain('property="og:site_name" content="NowTrades"');
   });
 
   it('adds noindex only when asked', () => {
@@ -55,8 +55,8 @@ describe('community page metadata', () => {
       title: 'T',
       description: 'D',
       canonical: 'C',
-      prev: 'https://event-flow.co.uk/community/category/venues?page=1',
-      next: 'https://event-flow.co.uk/community/category/venues?page=3',
+      prev: 'https://nowtrades.com/community/category/roofing?page=1',
+      next: 'https://nowtrades.com/community/category/roofing?page=3',
     });
     expect(html).toContain('rel="prev"');
     expect(html).toContain('rel="next"');
@@ -97,7 +97,7 @@ describe('community server-rendered lists', () => {
     excerpt: 'We need a marquee for 120 guests.',
     replyCount: 3,
     uniqueViews: 42,
-    category: { name: 'Venues' },
+    category: { name: 'Roofing' },
     regionLabel: 'South East',
     eventTypeLabel: 'Wedding',
     author: { displayName: 'Sam' },

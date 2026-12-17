@@ -380,6 +380,8 @@ const REDIRECT_ALLOWED_PATHS = {
     '/checkout.html',
     '/supplier/subscription',
     '/supplier/subscription.html',
+    '/supplier/profile-customization',
+    '/supplier/profile-customization.html',
     '/my-marketplace-listings',
     '/my-marketplace-listings.html',
     '/supplier/marketplace-new-listing',
@@ -621,7 +623,7 @@ async function listSuppliers(params = {}) {
 // priority and compatibility rules (mirrors verification-badges.js); the
 // complexity is inherent to that, not something a structural split would
 // remove without duplicating the ordering logic across pieces.
-function supplierCard(s, user) {
+function supplierCard(s, user, inPlan = false) {
   const showAddAccount = !!user && user.role === 'customer';
   const alreadyLocal = lsGet().includes(s.id);
   const addBtn = showAddAccount
@@ -629,9 +631,6 @@ function supplierCard(s, user) {
     : `<button class="cta" data-add-local="${escapeHtml(s.id)}" ${alreadyLocal ? 'disabled' : ''}>${alreadyLocal ? 'Added' : 'Add to my plan'}</button>`;
 
   const tags = [];
-  if (s.maxGuests && s.maxGuests > 0) {
-    tags.push(`<span class="badge">Up to ${escapeHtml(String(s.maxGuests))} guests</span>`);
-  }
   if (Array.isArray(s.amenities)) {
     s.amenities.slice(0, 3).forEach(a => {
       tags.push(
@@ -727,7 +726,7 @@ function supplierCard(s, user) {
       <p class="small" style="margin-bottom: 8px;">${escapeHtml(s.description_short || '')}</p>
       <div class="supplier-badges" style="margin: 8px 0;">${supplierBadges.join('')}</div>
       <div class="small" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">${tags.join(' ')}</div>
-      <div class="form-actions">${addBtn}<a class="cta secondary" href="${supplierHref}">View details</a></div>
+      <div class="form-actions">${inPlan ? '' : addBtn}<a class="cta secondary" href="${supplierHref}">View details</a></div>
     </div>
   </div>`;
 }
@@ -913,9 +912,8 @@ async function initPlan() {
   const saveBtn = document.getElementById('save-notes');
   const status = document.getElementById('notes-status');
   const cloud = document.getElementById('cloud-status');
-  const eventSummary = document.getElementById('event-summary-body');
-
-  const PLAN_KEY = 'eventflow_plan_v2';
+  // An old shared browser key has no reliable owner. Do not display or migrate its contents.
+  const PLAN_KEY = user?.id ? `nowtrades_plan_v2:${user.id}` : null;
 
   function loadLocalPlan() {
     try {
@@ -933,38 +931,14 @@ async function initPlan() {
     }
   }
   function saveLocalPlan(plan) {
-    localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
-  }
-
-  const plan = loadLocalPlan();
-
-  // --- Event summary from start page (local only) ---
-  if (eventSummary) {
     try {
-      const raw = localStorage.getItem('eventflow_start');
-      if (raw) {
-        const data = JSON.parse(raw);
-        const bits = [];
-        if (data.type) {
-          bits.push(data.type);
-        }
-        if (data.date) {
-          bits.push(data.date);
-        }
-        if (data.location) {
-          bits.push(data.location);
-        }
-        if (data.guests) {
-          bits.push(`${data.guests} guests`);
-        }
-        eventSummary.textContent = bits.length
-          ? bits.join(' · ')
-          : 'Tell us about your event to see a quick summary here.';
-      } else {
-        eventSummary.textContent = 'Tell us about your event to see a quick summary here.';
-      }
+      localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
+      cloud.textContent = 'Saved in this browser';
+      return true;
     } catch {
-      eventSummary.textContent = 'Tell us about your event to see a quick summary here.';
+      cloud.textContent = 'Not saved. Browser storage is unavailable. Export your changes before leaving.';
+      status.textContent = '';
+      return false;
     }
   }
 
@@ -975,194 +949,62 @@ async function initPlan() {
     container.innerHTML = '<div class="card"><p>Loading your plan...</p></div>';
   }
 
-  // For authenticated users, always fetch from server
-  if (user && user.role === 'customer') {
-    try {
-      const r = await fetch('/api/v1/plan', {
-        credentials: 'include',
-      });
-      if (r.ok) {
-        const d = await r.json();
-        items = d.items || [];
-      } else {
-        console.error('Failed to load plan:', r.status);
-        if (container) {
-          container.innerHTML =
-            '<div class="card"><p>Error loading your plan. Please refresh the page.</p></div>';
-        }
-        return;
-      }
-    } catch (e) {
-      console.error('Error loading plan:', e);
-      if (container) {
-        container.innerHTML =
-          '<div class="card"><p>Error loading your plan. Please refresh the page.</p></div>';
-      }
-      return;
-    }
-  } else {
-    // For non-authenticated users, show message to sign in
-    if (container) {
-      container.innerHTML =
-        '<div class="card"><p>Sign in to a customer account to save and manage your plan.</p></div>';
-    }
+  if (!PLAN_KEY || user.role !== 'customer') {
+    container.innerHTML = '<p><a href="/auth?redirect=/plan">Sign in as a customer</a> to manage your project.</p>';
     return;
   }
 
-  if (container) {
-    if (!items.length) {
-      container.innerHTML =
-        '<div class="card"><p>Your plan is currently empty. Add suppliers from the Suppliers page to build it.</p></div>';
-    } else {
-      container.innerHTML = items.map(s => supplierCard(s, user)).join('');
-    }
-  }
-
-  // --- AI event planning assistant (optional, uses OpenAI if configured) ---
+  const plan = loadLocalPlan();
   try {
-    const aiInput = document.getElementById('ai-plan-input');
-    const aiRun = document.getElementById('ai-plan-run');
-    const aiOut = document.getElementById('ai-plan-output');
-    const aiUseCurrent = document.getElementById('ai-plan-use-current');
-
-    if (aiRun && aiOut) {
-      aiRun.addEventListener('click', async () => {
-        const promptText = ((aiInput && aiInput.value) || '').trim();
-        if (!promptText && !(aiUseCurrent && aiUseCurrent.checked)) {
-          if (aiInput) {
-            aiInput.focus();
-          }
-          return;
-        }
-
-        const summaryBits = [];
-        if (plan && typeof plan === 'object') {
-          if (Array.isArray(plan.guests) && plan.guests.length) {
-            summaryBits.push(`${plan.guests.length} guests in the guest list`);
-          }
-          if (Array.isArray(plan.tasks) && plan.tasks.length) {
-            summaryBits.push(`${plan.tasks.length} planning tasks`);
-          }
-          if (Array.isArray(plan.timeline) && plan.timeline.length) {
-            summaryBits.push(`${plan.timeline.length} timeline items`);
-          }
-          if (Array.isArray(plan.budgetItems) && plan.budgetItems.length) {
-            summaryBits.push(`${plan.budgetItems.length} budget lines`);
-          }
-        }
-
-        let finalPrompt = promptText;
-        if (aiUseCurrent && aiUseCurrent.checked) {
-          finalPrompt += `\n\nHere is my current plan data summary: ${
-            summaryBits.join(' • ') || 'No extra details yet.'
-          }`;
-        }
-
-        aiOut.innerHTML = '<p class="small">Thinking about your event…</p>';
-
-        try {
-          const r = await fetch('/api/v1/ai/plan', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
-            },
-            credentials: 'include',
-            body: JSON.stringify({ prompt: finalPrompt, plan }),
-          });
-          if (!r.ok) {
-            aiOut.innerHTML =
-              '<p class="small">Sorry, something went wrong while generating suggestions.</p>';
-            return;
-          }
-          const payload = await r.json();
-          const data = (payload && payload.data) || {};
-          const checklist = Array.isArray(data.checklist) ? data.checklist : [];
-          const timeline = Array.isArray(data.timeline) ? data.timeline : [];
-          const suppliers = Array.isArray(data.suppliers) ? data.suppliers : [];
-          const budget = Array.isArray(data.budget) ? data.budget : [];
-          const styleIdeas = Array.isArray(data.styleIdeas) ? data.styleIdeas : [];
-          const messages = Array.isArray(data.messages) ? data.messages : [];
-
-          let html = '';
-          if (checklist.length) {
-            html += `<h4>Suggested checklist</h4><ul>${checklist
-              .map(t => `<li>${escapeHtml(String(t))}</li>`)
-              .join('')}</ul>`;
-          }
-          if (timeline.length) {
-            html += `<h4>Sample timeline</h4><ul>${timeline
-              .map(
-                row =>
-                  `<li><strong>${escapeHtml(String(row.time || ''))}</strong> – ${escapeHtml(
-                    String(row.item || '')
-                  )}${
-                    row.owner
-                      ? ` <span class="small">(${escapeHtml(String(row.owner))})</span>`
-                      : ''
-                  }</li>`
-              )
-              .join('')}</ul>`;
-          }
-          if (suppliers.length) {
-            html += `<h4>Supplier tips</h4><ul>${suppliers
-              .map(
-                row =>
-                  `<li><strong>${escapeHtml(
-                    String(row.category || 'Supplier')
-                  )}:</strong> ${escapeHtml(String(row.suggestion || ''))}</li>`
-              )
-              .join('')}</ul>`;
-          }
-          if (budget.length) {
-            html += `<h4>Budget breakdown</h4><ul>${budget
-              .map(
-                row =>
-                  `<li><strong>${escapeHtml(String(row.item || 'Item'))}:</strong> ${escapeHtml(
-                    String(row.estimate || '')
-                  )}</li>`
-              )
-              .join('')}</ul>`;
-          }
-          if (styleIdeas.length) {
-            html += `<h4>Style &amp; theme ideas</h4><ul>${styleIdeas
-              .map(t => `<li>${escapeHtml(String(t))}</li>`)
-              .join('')}</ul>`;
-          }
-          if (messages.length) {
-            html += `<h4>Messages to suppliers</h4><ul>${messages
-              .map(t => `<li>${escapeHtml(String(t))}</li>`)
-              .join('')}</ul>`;
-          }
-
-          if (!html) {
-            html =
-              '<p class="small">AI did not return any structured suggestions. Try adding a bit more detail to your description.</p>';
-          }
-          aiOut.innerHTML = html;
-        } catch (err) {
-          console.error('AI planning error', err);
-          aiOut.innerHTML =
-            '<p class="small">Sorry, something went wrong while generating suggestions.</p>';
-        }
-      });
+    const response = await fetch('/api/v1/plan', { credentials: 'include' });
+    if (!response.ok) {
+      throw new Error('Shortlist unavailable');
     }
+    const data = await response.json();
+    items = data.items || [];
+    container.innerHTML = items.length
+      ? items.map(s => supplierCard(s, user, true)).join('')
+      : '<p><a href="/suppliers">Find tradespeople</a> to add to your shortlist.</p>';
   } catch {
-    // If anything fails, we just keep the page working without AI.
+    container.innerHTML = '<p role="alert">Could not load your shortlist. Your local project tools are still available.</p>';
   }
+
+  document.getElementById('print-plan').addEventListener('click', () => window.print());
+  document.getElementById('export-csv').addEventListener('click', () => {
+    const rows = [
+      ['Section', 'Name', 'Role or due date', 'Estimate', 'Actual', 'Notes'],
+      ...items.map(s => ['Shortlist', s.name, s.category, '', '', s.location]),
+      ...(plan.budgetItems || []).map(b => ['Budget', b.label, '', b.estimate, b.actual, b.notes]),
+      ...plan.guests.map(g => ['Contact', g.name, g.role, '', '', g.notes]),
+      ...plan.tasks.map(t => ['Task', t.label, t.due, '', '', t.done ? 'Done' : 'Open']),
+      ...plan.timeline.map(t => ['Schedule', t.item, t.time, '', '', t.owner]),
+      ['Notes', '', '', '', '', plan.notes],
+    ];
+    const cell = value => {
+      const text = String(value ?? '').replace(/"/g, '""');
+      const prefix = /^\s*[=+@-]/.test(text) ? "'" : '';
+      return `"${prefix}${text}"`;
+    };
+    const csv = rows.map(row => row.map(cell).join(',')).join('\r\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
+    link.download = 'nowtrades-project.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
 
   // --- Budget tracker (manual, but seeded with supplier count) ---
-  if (budgetEl) {
+  function renderBudget() {
     const totalSuppliers = items.length;
     let est = '';
     if (totalSuppliers === 0) {
       est =
-        'No suppliers added yet. Once you add venues, catering and more, you can track budget here.';
+        'Add estimates and actual costs below.';
     } else if (totalSuppliers === 1) {
       est =
-        'You have 1 supplier in your plan. Use this section to keep track of quotes and payments.';
+        'You have 1 tradesperson in your plan. Use this section to keep track of quotes and payments.';
     } else {
-      est = `You have ${totalSuppliers} suppliers in your plan. Use this section to track quotes and payments.`;
+      est = `You have ${totalSuppliers} tradespeople in your plan. Use this section to track quotes and payments.`;
     }
     const budgetItems = plan.budgetItems || [];
     budgetEl.innerHTML = `
@@ -1178,10 +1020,10 @@ async function initPlan() {
                 .map(
                   row => `
                 <tr data-id="${escapeAttr(row.id)}">
-                  <td>${escapeHtml(row.label || '')}</td>
-                  <td>${escapeHtml(row.estimate || '')}</td>
-                  <td>${escapeHtml(row.actual || '')}</td>
-                  <td>${escapeHtml(row.notes || '')}</td>
+                  <td data-label="Item">${escapeHtml(row.label || '')}</td>
+                  <td data-label="Estimate">${escapeHtml(row.estimate || '')}</td>
+                  <td data-label="Actual">${escapeHtml(row.actual || '')}</td>
+                  <td data-label="Notes">${escapeHtml(row.notes || '')}</td>
                   <td><button class="ef-cta link-button" data-remove-budget="${escapeAttr(row.id)}">Remove</button></td>
                 </tr>
               `
@@ -1190,14 +1032,14 @@ async function initPlan() {
             </tbody>
           </table>
         `
-            : `<p class="plan-list-empty">Add your first budget line below — for example “Venue”, “Catering” or “Photography”.</p>`
+            : '<p class="plan-list-empty">Add your first budget line below — for example “Materials”, “Labour” or “Waste removal”.</p>'
         }
       </div>
       <div class="form-row plan-inline-fields">
-        <input id="budget-label" type="text" placeholder="Item, e.g. Venue hire">
-        <input id="budget-estimate" type="text" placeholder="Estimate, e.g. £2,000">
-        <input id="budget-actual" type="text" placeholder="Actual (optional)">
-        <input id="budget-notes" type="text" placeholder="Notes (optional)">
+        <input id="budget-label" type="text" aria-label="Item, e.g. Materials" placeholder="Item, e.g. Materials">
+        <input id="budget-estimate" type="text" aria-label="Estimate, e.g. £2,000" placeholder="Estimate, e.g. £2,000">
+        <input id="budget-actual" type="text" aria-label="Actual (optional)" placeholder="Actual (optional)">
+        <input id="budget-notes" type="text" aria-label="Notes (optional)" placeholder="Notes (optional)">
         <button class="cta secondary" id="add-budget" type="button">Add line</button>
       </div>
     `;
@@ -1223,7 +1065,7 @@ async function initPlan() {
         }
         plan.budgetItems.push(row);
         saveLocalPlan(plan);
-        initPlan(); // simple re-render
+        renderBudget();
       });
     }
     budgetEl.querySelectorAll('[data-remove-budget]').forEach(btn => {
@@ -1231,7 +1073,7 @@ async function initPlan() {
         const id = btn.getAttribute('data-remove-budget');
         plan.budgetItems = (plan.budgetItems || []).filter(r => r.id !== id);
         saveLocalPlan(plan);
-        initPlan();
+        renderBudget();
       });
     });
   }
@@ -1245,21 +1087,21 @@ async function initPlan() {
     const guests = plan.guests || [];
     if (!guests.length) {
       host.innerHTML =
-        '<p class="plan-list-empty">No guests added yet. Start by adding your VIPs (wedding party, parents, etc.).</p>';
+        '<p class="plan-list-empty">Add a project contact below.</p>';
       return;
     }
     host.innerHTML = `
       <div class="plan-list-block">
         <table>
-          <thead><tr><th>Name</th><th>Role / side</th><th>Notes</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Role</th><th>Notes</th><th></th></tr></thead>
           <tbody>
             ${guests
               .map(
                 g => `
               <tr data-id="${escapeAttr(g.id)}">
-                <td>${escapeHtml(g.name || '')}</td>
-                <td>${escapeHtml(g.role || '')}</td>
-                <td>${escapeHtml(g.notes || '')}</td>
+                <td data-label="Name">${escapeHtml(g.name || '')}</td>
+                <td data-label="Role">${escapeHtml(g.role || '')}</td>
+                <td data-label="Notes">${escapeHtml(g.notes || '')}</td>
                 <td><button class="ef-cta link-button" data-remove-guest="${escapeAttr(g.id)}">Remove</button></td>
               </tr>
             `
@@ -1299,9 +1141,9 @@ async function initPlan() {
               .map(
                 t => `
               <tr data-id="${escapeAttr(t.id)}">
-                <td><input type="checkbox" data-toggle-task="${escapeAttr(t.id)}" ${t.done ? 'checked' : ''}></td>
-                <td>${escapeHtml(t.label || '')}</td>
-                <td>${escapeHtml(t.due || '')}</td>
+                <td data-label="Done"><input type="checkbox" aria-label="Complete ${escapeAttr(t.label)}" data-toggle-task="${escapeAttr(t.id)}" ${t.done ? 'checked' : ''}></td>
+                <td data-label="Task">${escapeHtml(t.label || '')}</td>
+                <td data-label="Due">${escapeHtml(t.due || '')}</td>
                 <td><button class="ef-cta link-button" data-remove-task="${escapeAttr(t.id)}">Remove</button></td>
               </tr>
             `
@@ -1343,7 +1185,7 @@ async function initPlan() {
     const timeline = plan.timeline || [];
     if (!timeline.length) {
       host.innerHTML =
-        '<p class="plan-list-empty">No timeline items yet. Add key parts of the day below.</p>';
+        '<p class="plan-list-empty">Add a site visit or milestone below.</p>';
       return;
     }
     host.innerHTML = `
@@ -1355,9 +1197,9 @@ async function initPlan() {
               .map(
                 t => `
               <tr data-id="${escapeAttr(t.id)}">
-                <td>${escapeHtml(t.time || '')}</td>
-                <td>${escapeHtml(t.item || '')}</td>
-                <td>${escapeHtml(t.owner || '')}</td>
+                <td data-label="Date or time">${escapeHtml(t.time || '')}</td>
+                <td data-label="Activity">${escapeHtml(t.item || '')}</td>
+                <td data-label="Who">${escapeHtml(t.owner || '')}</td>
                 <td><button class="ef-cta link-button" data-remove-timeline="${escapeAttr(t.id)}">Remove</button></td>
               </tr>
             `
@@ -1408,11 +1250,15 @@ async function initPlan() {
 
     const percent = Math.round((score / max) * 100);
     percentEl.textContent = `${percent}% complete`;
+    const ring = wrap.querySelector('.plan-ring-value');
+    if (ring) {
+      ring.style.strokeDashoffset = String(301.6 * (1 - percent / 100));
+    }
 
     const bits = [];
-    bits.push(hasSuppliers ? '✓ At least one supplier added' : '• Add at least one supplier');
-    bits.push(hasGuests ? '✓ Guest list started' : '• Start your guest list');
-    bits.push(hasTimeline ? '✓ Timeline started' : '• Add key parts of your day');
+    bits.push(hasSuppliers ? '✓ Tradesperson shortlisted' : '• Shortlist a tradesperson');
+    bits.push(hasGuests ? '✓ Project contact added' : '• Add a project contact');
+    bits.push(hasTimeline ? '✓ Schedule started' : '• Add a date to your schedule');
     if (totalTasks) {
       bits.push(`• Tasks: ${doneTasks}/${totalTasks} complete`);
     } else {
@@ -1422,6 +1268,7 @@ async function initPlan() {
     wrap.style.display = 'block';
   }
 
+  renderBudget();
   // Initial render from local plan
   renderGuests();
   renderTasks();
@@ -1503,12 +1350,11 @@ async function initPlan() {
     }
     notesEl.addEventListener('input', () => {
       plan.notes = notesEl.value;
-      saveLocalPlan(plan);
+      if (!saveLocalPlan(plan)) {
+        return;
+      }
       if (status) {
         status.textContent = 'Saved';
-      }
-      if (cloud) {
-        cloud.textContent = 'Saved locally';
       }
       if (status) {
         setTimeout(() => {
@@ -1521,12 +1367,11 @@ async function initPlan() {
   if (saveBtn) {
     saveBtn.addEventListener('click', () => {
       plan.notes = notesEl ? notesEl.value : '';
-      saveLocalPlan(plan);
+      if (!saveLocalPlan(plan)) {
+        return;
+      }
       if (status) {
         status.textContent = 'Saved';
-      }
-      if (cloud) {
-        cloud.textContent = 'Saved locally';
       }
       if (status) {
         setTimeout(() => {
@@ -1738,7 +1583,7 @@ async function initDashSupplier() {
       // Show success toast — webhook provisioning may take a few seconds
       setTimeout(() => {
         showToast(
-          '🎉 Welcome to Event-Flow.co.uk Professional! Your subscription is now active.',
+          '🎉 Welcome to NowTrades Professional! Your subscription is now active.',
           'success'
         );
         // Remove the billing=success query param from the URL without a reload
@@ -2123,6 +1968,17 @@ async function initDashSupplier() {
     }
   }
 
+  let profileEditorWired = false;
+  let profileLoaded = false;
+  function setSupplierProfileLoaded(loaded) {
+    profileLoaded = loaded;
+    const opener = document.getElementById('toggle-profile-form');
+    if (opener) {
+      opener.disabled = !profileEditorWired || !loaded;
+    }
+    return loaded;
+  }
+
   /** Tells the dashboard the profile could not be read and offers a retry in place of the card. */
   function showSupplierLoadError() {
     document.dispatchEvent(
@@ -2130,7 +1986,18 @@ async function initDashSupplier() {
     );
     if (supWrap) {
       supWrap.innerHTML =
-        '<div class="sdh-empty"><p class="sdh-empty__title">Could not load your profile</p><p class="sdh-empty__text">Check your connection and try again.</p><button type="button" class="sdh-btn sdh-btn--secondary sdh-btn--sm" data-sdh-action="reload">Try again</button></div>';
+        '<div class="sdh-empty"><p class="sdh-empty__title">Could not load your profile</p><p class="sdh-empty__text">Check your connection and try again.</p><button type="button" class="sdh-btn sdh-btn--secondary sdh-btn--sm" data-retry-supplier-profile>Try again</button></div>';
+      const retry = supWrap.querySelector('[data-retry-supplier-profile]');
+      retry.addEventListener('click', async () => {
+        retry.disabled = true;
+        const loaded = await loadSuppliers();
+        if (loaded) {
+          const opener = document.getElementById('toggle-profile-form');
+          if (opener && !opener.disabled) {
+            opener.focus();
+          }
+        }
+      });
     }
   }
 
@@ -2165,6 +2032,7 @@ async function initDashSupplier() {
   }
 
   async function loadSuppliers() {
+    setSupplierProfileLoaded(false);
     try {
       const d = await api('/api/me/suppliers');
       const items = d?.items && Array.isArray(d.items) ? d.items : [];
@@ -2178,13 +2046,13 @@ async function initDashSupplier() {
       document.dispatchEvent(new CustomEvent('sdh:suppliers', { detail: { suppliers: items } }));
 
       if (!supWrap) {
-        return;
+        return setSupplierProfileLoaded(true);
       }
 
       const toggleBtn = document.getElementById('toggle-profile-form');
       if (!hasSupplierProfile) {
         showEmptySupplierState(toggleBtn);
-        return;
+        return setSupplierProfileLoaded(true);
       }
 
       renderSupplierCards(items, currentUser);
@@ -2194,9 +2062,11 @@ async function initDashSupplier() {
       // always shows the saved profile.
       populateSupplierForm(supplierForEditing(items));
       labelProfileFormAsEdit(toggleBtn);
+      return setSupplierProfileLoaded(true);
     } catch (err) {
       console.error('Error loading suppliers:', err);
       showSupplierLoadError();
+      return setSupplierProfileLoaded(false);
     }
   }
 
@@ -2836,6 +2706,9 @@ async function initDashSupplier() {
   const toggleProfileFormBtn = document.getElementById('toggle-profile-form');
   if (toggleProfileFormBtn) {
     toggleProfileFormBtn.addEventListener('click', toggleProfileForm);
+    // A blank editor is not a safe substitute for a profile that has not loaded.
+    profileEditorWired = true;
+    setSupplierProfileLoaded(profileLoaded);
   }
 
   /**
@@ -3176,7 +3049,7 @@ async function initDashSupplier() {
       inputEl.value = '';
       return { ok: true, value: '' };
     }
-    if (/\s/.test(raw)) {
+    if (/[\s\\]/.test(raw)) {
       return { ok: false, value: raw, message: SUPPLIER_WEBSITE_INVALID_MESSAGE };
     }
     const hasHttpScheme = /^https?:\/\//i.test(raw);
@@ -3187,7 +3060,7 @@ async function initDashSupplier() {
     } catch {
       return { ok: false, value: raw, message: SUPPLIER_WEBSITE_INVALID_MESSAGE };
     }
-    if (!/^https?:$/i.test(parsed.protocol)) {
+    if (!/^https?:$/i.test(parsed.protocol) || parsed.username || parsed.password) {
       return { ok: false, value: raw, message: SUPPLIER_WEBSITE_INVALID_MESSAGE };
     }
     // For no-scheme input, require a plausible host shape (domain, localhost, or IPv4).
@@ -3205,8 +3078,8 @@ async function initDashSupplier() {
     if (parsed.href.length > SUPPLIER_WEBSITE_MAX_LENGTH) {
       return { ok: false, value: raw, message: SUPPLIER_WEBSITE_TOO_LONG_MESSAGE };
     }
-    inputEl.value = normalized;
-    return { ok: true, value: normalized };
+    inputEl.value = parsed.href;
+    return { ok: true, value: parsed.href };
   }
 
   const supForm = document.getElementById('supplier-form');
@@ -3840,7 +3713,7 @@ async function initDashSupplier() {
         return;
       }
       if (!payload.eventTypes || payload.eventTypes.length === 0) {
-        showPackageError('pkg-event-wedding', 'Please select at least one event type.');
+        showPackageError('pkg-event-repair', 'Select at least one type of work.');
         return;
       }
 
@@ -4058,14 +3931,14 @@ async function initDashSupplier() {
       const data = await r.json();
       if (!data.enabled) {
         host.innerHTML =
-          '<p class="small">Card payments and subscriptions are not set up yet. Ask your Event-Flow.co.uk admin to connect Stripe.</p>';
+          '<p class="small">Card payments and subscriptions are not set up yet. Please contact NowTrades support.</p>';
         return;
       }
 
       if (currentIsPro) {
         host.innerHTML = `
-          <p class="small"><strong>You're on Event-Flow.co.uk Pro.</strong> Thank you for supporting the platform.</p>
-          <p class="tiny" style="opacity:0.8;margin-top:4px">If you need to change your subscription or billing details, use the billing emails from Stripe or contact Event-Flow.co.uk support.</p>
+          <p class="small"><strong>You're on NowTrades Pro.</strong> Thank you for supporting the platform.</p>
+          <p class="tiny" style="opacity:0.8;margin-top:4px">If you need to change your subscription or billing details, use the billing emails from Stripe or contact NowTrades support.</p>
         `;
         return;
       }
@@ -4312,26 +4185,11 @@ function editPackage(packageId) {
         document.getElementById('pkg-supplier-id-hidden').value = pkg.supplierId;
       }
 
-      // Set event type checkboxes
-      // Set event type checkboxes
-      if (pkg.eventTypes && Array.isArray(pkg.eventTypes)) {
-        const ALL_EVENT_TYPES = [
-          'wedding',
-          'birthday',
-          'corporate',
-          'anniversary',
-          'christening',
-          'graduation',
-          'engagement',
-          'other',
-        ];
-        ALL_EVENT_TYPES.forEach(type => {
-          const el = document.getElementById(`pkg-event-${type}`);
-          if (el) {
-            el.checked = pkg.eventTypes.includes(type);
-          }
-        });
-      }
+      // Reset every checkbox when switching packages, including legacy or unclassified records.
+      const workTypes = Array.isArray(pkg.eventTypes) ? pkg.eventTypes : [];
+      document.querySelectorAll('#package-form input[name="eventTypes"]').forEach(input => {
+        input.checked = workTypes.includes(input.value);
+      });
 
       // Populate existing gallery photos for editing
       const galleryExisting = document.getElementById('pkg-gallery-existing');
@@ -6064,14 +5922,16 @@ document.addEventListener('DOMContentLoaded', () => {
           } else {
             // Helper: display the verification-pending success state and wire up resend.
             // Unverified accounts do not receive an auth cookie, so do not upload avatars or redirect yet.
-            const showVerificationPending = emailAddr => {
+            const showVerificationPending = (emailAddr, emailRequested) => {
               if (!regStatus) {
                 return;
               }
               regStatus.classList.add('reg-status-visible');
+              const emailHint = emailRequested
+                ? 'A verification email was requested. Check your inbox before signing in.'
+                : 'We could not request a verification email. Use Resend email below to verify your account.';
               regStatus.innerHTML =
-                '<span style="display:block;color:#0B8073;font-weight:500;">\u2713 Account created! Check your email to verify your account, then you can sign in.</span>' +
-                '<button type="button" id="resend-verify-btn" class="auth-resend-btn cta">Resend email</button>';
+                `<span style="display:block;color:#0B8073;font-weight:500;">Account created. ${emailHint}</span><button type="button" id="resend-verify-btn" class="auth-resend-btn cta">Resend email</button>`;
               const resendBtn = document.getElementById('resend-verify-btn');
               if (resendBtn) {
                 resendBtn.addEventListener('click', async () => {
@@ -6101,7 +5961,7 @@ document.addEventListener('DOMContentLoaded', () => {
             };
 
             if (data.requiresVerification) {
-              showVerificationPending(email);
+              showVerificationPending(email, data.verificationEmailRequested === true);
               return;
             }
 
@@ -6148,10 +6008,10 @@ document.addEventListener('DOMContentLoaded', () => {
                   `Ignoring untrusted redirect param: ${redirect} for role: ${user.role}`
                 );
                 // Don't redirect - fall through to show verification message
-                showVerificationPending(email);
+                showVerificationPending(email, data.verificationEmailRequested === true);
               }
             } else {
-              showVerificationPending(email);
+              showVerificationPending(email, data.verificationEmailRequested === true);
             }
           }
         } catch (err) {
@@ -6474,7 +6334,7 @@ function efInitVenueMap() {
   } catch {
     /* Ignore storage errors */
   }
-  const DEFAULT_QUERY = 'wedding venues in the UK';
+  const DEFAULT_QUERY = 'tradespeople in the UK';
 
   // Fetch Google Maps API key from server
   let mapsApiKey = '';
@@ -6509,9 +6369,15 @@ function efInitVenueMap() {
   }
 
   function showDefaultMap() {
-    mapFrame.src = buildMapUrl(DEFAULT_QUERY);
+    if (mapFrame.hasAttribute('data-src')) {
+      mapFrame.dataset.src = buildMapUrl(DEFAULT_QUERY);
+    } else if (!mapFrame.getAttribute('src') || mapFrame.getAttribute('src') === 'about:blank') {
+      mapFrame.src = buildMapUrl(DEFAULT_QUERY);
+    } else {
+      return;
+    }
     mapFrame.style.display = 'block';
-    setStatus('Showing venues across the UK. Share your location to refine your results.');
+    setStatus('Google Maps results are separate from NowTrades listings. Search by postcode or share your location.');
   }
 
   function updateForQuery(q, labelOverride) {
@@ -6519,7 +6385,7 @@ function efInitVenueMap() {
     if (!cleaned) {
       return;
     }
-    const query = `wedding venues near ${cleaned}`;
+    const query = `tradespeople near ${cleaned}`;
     mapFrame.src = buildMapUrl(query);
     mapFrame.style.display = 'block';
 
@@ -6527,6 +6393,9 @@ function efInitVenueMap() {
     setStatus(`Showing results near "${label}".`);
   }
 
+  if (useBtn && !navigator.geolocation) {
+    useBtn.hidden = true;
+  }
   if (useBtn && navigator.geolocation) {
     useBtn.addEventListener('click', () => {
       setStatus('Requesting your location…');
@@ -6555,6 +6424,11 @@ function efInitVenueMap() {
       const val = input.value.trim();
       if (!val) {
         setStatus('Type a postcode first.');
+        return;
+      }
+      if (!/^(?:GIR 0AA|[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2})$/i.test(val)) {
+        setStatus('Enter a UK postcode, for example SW1A 1AA.');
+        input.focus();
         return;
       }
       updateForQuery(val);

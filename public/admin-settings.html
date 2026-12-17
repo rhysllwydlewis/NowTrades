@@ -17,7 +17,7 @@
 <link rel='stylesheet' href='/assets/css/utilities.css?v=18.3.0'>
 <link rel='stylesheet' href='/assets/css/components.css?v=18.4.5'>
 <link rel='stylesheet' href='/assets/css/animations.css?v=18.3.2'><script src="/assets/js/components.js?v=18.7.0" defer></script>
-<script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+<script src="/assets/js/admin-navbar.js?v=d0db11c42ca1" defer></script>
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=18.7.0">
@@ -48,7 +48,7 @@
       <form id="siteConfigForm" action="#">
         <div class="form-row">
           <label for="siteName">Site Name</label>
-          <input type="text" id="siteName" placeholder="Event-Flow.co.uk">
+          <input type="text" id="siteName" placeholder="NowTrades">
         </div>
         
         <div class="form-row">
@@ -58,12 +58,12 @@
         
         <div class="form-row">
           <label for="contactEmail">Contact Email</label>
-          <input type="email" id="contactEmail" placeholder="hello@event-flow.co.uk">
+          <input type="email" id="contactEmail" placeholder="hello@nowtrades.com">
         </div>
         
         <div class="form-row">
           <label for="supportEmail">Support Email</label>
-          <input type="email" id="supportEmail" placeholder="support@event-flow.co.uk">
+          <input type="email" id="supportEmail" placeholder="support@nowtrades.com">
         </div>
         
         <button type="submit" class="ef-cta btn btn-primary">Save Site Configuration</button>
@@ -93,8 +93,8 @@
         
         <div class="feature-item">
           <div>
-            <strong>Supplier Applications</strong>
-            <div class="small">Always on &mdash; allow suppliers to apply to join</div>
+            <strong>Trade business Applications</strong>
+            <div class="small">Always on &mdash; allow trade businesses to apply to join</div>
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="featureSupplierApply" data-locked-on checked disabled aria-label="Supplier Applications — Always on">
@@ -116,7 +116,7 @@
         <div class="feature-item">
           <div>
             <strong>Photo Uploads</strong>
-            <div class="small">Always on &mdash; allow suppliers to upload photos</div>
+            <div class="small">Always on &mdash; allow trade businesses to upload photos</div>
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="featurePhotoUploads" data-locked-on checked disabled aria-label="Photo Uploads — Always on">
@@ -149,7 +149,7 @@
         <div class="feature-item">
           <div>
             <strong>Require Public Event Approval</strong>
-            <div class="small">When enabled, new supplier calendar events go to pending review instead of publishing automatically</div>
+            <div class="small">When enabled, new trade business calendar events go to pending review instead of publishing automatically</div>
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="featureRequirePublicCalendarApproval" aria-label="Require Public Event Approval — New supplier calendar events go to pending review instead of publishing automatically">
@@ -162,7 +162,7 @@
         <div class="feature-item">
           <div>
             <strong>Marketplace Availability</strong>
-            <div class="small">Enable date, postcode, radius and availability-aware supplier search when the rollout is ready</div>
+            <div class="small">Enable date, postcode, radius and availability-aware trade business search when the rollout is ready</div>
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="featureMarketplaceAvailability" aria-label="Marketplace Availability — Enable date, postcode, radius and availability-aware supplier search">
@@ -247,9 +247,9 @@
         <div style="width:36px;height:36px;background:linear-gradient(135deg,#0B8073,#13B6A2);border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
           <svg width="18" height="18" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
         </div>
-        <h2 style="margin:0;">Email Automation — Supplier Action Prompts</h2>
+        <h2 style="margin:0;">Email Automation — Trade business Action Prompts</h2>
       </div>
-      <p class="small">Automatically remind suppliers of outstanding actions (missing packages, incomplete profile, missing photos). Only suppliers with a verified email address and the setting enabled will receive these emails. The system is <strong>disabled by default</strong> to prevent accidental bulk sends.</p>
+      <p class="small">Automatically remind trade businesses of outstanding actions (missing packages, incomplete profile, missing photos). Only trade businesses with a verified email address and the setting enabled will receive these emails. The system is <strong>disabled by default</strong> to prevent accidental bulk sends.</p>
 
       <div id="emailAutoSchedulerHealth" style="margin-bottom:0.75rem;padding:0.6rem 0.875rem;border-radius:8px;font-size:0.82rem;display:none;"></div>
 
@@ -273,7 +273,7 @@
           <div class="feature-item">
             <div>
               <strong>Remind: Missing Packages</strong>
-              <div class="small">Email suppliers who have not created any packages</div>
+              <div class="small">Email trade businesses who have not created any packages</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="emailAutoMissingPackages" aria-label="Remind: Missing Packages — Email suppliers who have not created any packages">
@@ -284,7 +284,7 @@
           <div class="feature-item">
             <div>
               <strong>Remind: Incomplete Profile</strong>
-              <div class="small">Email suppliers whose profiles are missing required fields</div>
+              <div class="small">Email trade businesses whose profiles are missing required fields</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="emailAutoIncompleteProfile" aria-label="Remind: Incomplete Profile — Email suppliers whose profiles are missing required fields">
@@ -295,7 +295,7 @@
           <div class="feature-item">
             <div>
               <strong>Remind: Missing Photos</strong>
-              <div class="small">Email suppliers who haven't uploaded any photos to their listing</div>
+              <div class="small">Email trade businesses who haven't uploaded any photos to their listing</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="emailAutoMissingPhotos" aria-label="Remind: Missing Photos — Email suppliers who haven't uploaded any photos">
@@ -306,7 +306,7 @@
           <div class="feature-item">
             <div>
               <strong>Remind: Uncategorized Listing</strong>
-              <div class="small">Email suppliers whose listing has no category, or is still set to "Other"</div>
+              <div class="small">Email trade businesses whose listing has no category, or is still set to "Other"</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="emailAutoUncategorized" aria-label="Remind: Uncategorized Listing — Email suppliers whose listing has no category or is set to Other">
@@ -317,7 +317,7 @@
           <div class="feature-item">
             <div>
               <strong>Remind: Package Photos Missing</strong>
-              <div class="small">Email suppliers who have at least one package with no photo of its own (profile photos don't count)</div>
+              <div class="small">Email trade businesses who have at least one package with no photo of its own (profile photos don't count)</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="emailAutoPackagesMissingPhotos" aria-label="Remind: Package Photos Missing — Email suppliers who have a package with no photo">
@@ -359,7 +359,7 @@
       <div id="emailAutoConfirmModal" role="dialog" aria-modal="true" aria-labelledby="emailAutoConfirmTitle" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:9999;align-items:center;justify-content:center;">
         <div style="background:#fff;border-radius:12px;padding:1.5rem 1.75rem;max-width:440px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
           <h3 id="emailAutoConfirmTitle" style="margin:0 0 0.75rem;font-size:1.1rem;color:#dc2626;">Send action-prompt emails now?</h3>
-          <p style="margin:0 0 1.25rem;font-size:0.9rem;color:#3d4955;">This will immediately send reminder emails to every eligible supplier with outstanding actions &mdash; including suppliers who haven't been emailed before (their usual 24h first-send delay is skipped). This action cannot be undone, and Send Now can only be used once every 24 hours.</p>
+          <p style="margin:0 0 1.25rem;font-size:0.9rem;color:#3d4955;">This will immediately send reminder emails to every eligible trade business with outstanding actions &mdash; including trade businesses who haven't been emailed before (their usual 24h first-send delay is skipped). This action cannot be undone, and Send Now can only be used once every 24 hours.</p>
           <div style="display:flex;gap:0.625rem;justify-content:flex-end;">
             <button class="ef-cta btn" id="emailAutoConfirmCancel">Cancel</button>
             <button class="ef-cta btn btn-primary" id="emailAutoConfirmSend" style="background:#dc2626;border-color:#dc2626;">Yes, Send Now</button>
@@ -376,11 +376,11 @@
         </div>
         <h2 style="margin:0;">Email Preview — Action Prompts</h2>
       </div>
-      <p class="small">Look up a supplier by user ID or email address to preview the exact action-prompt email they would receive. The preview is read-only — it does not send anything.</p>
+      <p class="small">Look up a trade business by user ID or email address to preview the exact action-prompt email they would receive. The preview is read-only — it does not send anything.</p>
 
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;align-items:flex-end;">
         <div style="flex:1;min-width:220px;">
-          <label for="emailPreviewSupplierInput" style="display:block;font-weight:600;font-size:0.875rem;margin-bottom:0.3rem;">Supplier user ID or email</label>
+          <label for="emailPreviewSupplierInput" style="display:block;font-weight:600;font-size:0.875rem;margin-bottom:0.3rem;">Trade business user ID or email</label>
           <input type="text" id="emailPreviewSupplierInput" placeholder="e.g. user_abc123 or supplier@example.com" style="width:100%;padding:0.5rem 0.75rem;border:1px solid #d6d2c8;border-radius:6px;font-size:0.875rem;">
         </div>
         <button class="ef-cta btn btn-secondary" id="emailPreviewBtn" type="button">Preview</button>
@@ -686,7 +686,7 @@
               </tr>
               <tr>
                 <td style="padding:8px;"><code>{{ADMIN_EMAIL}}</code></td>
-                <td style="padding:8px;">admin@event-flow.co.uk</td>
+                <td style="padding:8px;">Configured owner account</td>
               </tr>
             </tbody>
           </table>
@@ -758,18 +758,18 @@
 
 <footer class="footer" role="contentinfo">
   <div class="container flex-between">
-    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Admin Panel</span></div>
+    <div><strong>NowTrades</strong><br><span class="small">Admin Panel</span></div>
     <div class="small"><a href="/admin">Dashboard</a> · <a href="/admin-users">Users</a> · <a href="/legal">Legal Hub</a> · <button type="button" data-cookie-prefs>Cookie preferences</button></div>
     <div class="small" style="width: 100%; margin-top: 8px; text-align: center;">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></div>
   </div>
   </footer>
 
 <script src="/assets/js/admin-shared.js?v=18.7.0"></script>
-<script src="/assets/js/pages/admin-settings-init.js?v=18.7.1" defer></script>
+<script src="/assets/js/pages/admin-settings-init.js?v=f8849c82ec7f" defer></script>
 <script src="/assets/js/pages/admin-signup-popup-init.js?v=1.0.0" defer></script>
 <script src="/assets/js/pages/admin-seasonal-theme-init.js?v=1.0.0" defer></script>
 <script src="/assets/js/pages/admin-ops-assistant-init.js?v=1.0.0" defer></script>
 
-<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+<script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
 </body>
 </html>

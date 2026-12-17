@@ -9,7 +9,6 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..', '..');
-const homepage = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
 
 function navigationMarkup(fileName) {
   const html = fs.readFileSync(path.join(root, 'public', fileName), 'utf8');
@@ -29,33 +28,21 @@ describe('public location discovery', () => {
     }
   );
 
-  it('pairs location discovery with category browsing near the top of the homepage', () => {
-    const locationSection = homepage.match(
-      /<section class="ef-home-locations"[\s\S]*?<\/section>/i
-    );
-
-    expect(locationSection).not.toBeNull();
-    // Category and location browsing are the two ways a visitor starts a
-    // search, and both link to the site's real indexable pages, so they sit
-    // together right after the hero — ahead of the marketplace/guides/steps
-    // content, which don't carry the same internal-linking value.
-    expect(homepage.indexOf('class="ef-home-locations"')).toBeGreaterThan(
-      homepage.indexOf('class="ef-section ef-section--bordered home-category-section"')
-    );
-    expect(homepage.indexOf('class="ef-home-locations"')).toBeLessThan(
-      homepage.indexOf('id="guides-section"')
-    );
-    expect(locationSection[0]).toContain('Find event suppliers near you');
-    expect(locationSection[0]).toContain('action="/suppliers"');
-    expect(locationSection[0]).toContain('href="/locations"');
-    expect(locationSection[0]).toContain('name="location"');
-    expect(locationSection[0]).toContain('Where is your event?');
-    // The grid is filled live from cities and counties ranked by supplier
-    // coverage, so the label must cover both kinds of place and must not claim
-    // a popularity ranking — nothing here measures popularity.
-    expect(locationSection[0]).toContain('Explore cities &amp; counties');
-    expect(locationSection[0]).not.toContain('Major UK cities');
-    expect(locationSection[0]).not.toContain('Popular right now');
-    expect(homepage).toContain('/assets/css/homepage-locations-refresh.css?v=3');
+  it('offers postcode search and genuine directory and city search links before the how-it-works section', () => {
+    for (const name of ['index.html', 'home-v2.html', 'home-v3.html']) {
+      const html = navigationMarkup(name).html;
+      const start = html.indexOf('id="trade-locations"');
+      expect(start).toBeGreaterThan(html.indexOf('id="trade-categories"'));
+      expect(start).toBeLessThan(html.indexOf('id="launch-section"'));
+      const discovery = html.slice(start, html.indexOf('</section>', start));
+      expect(discovery).toContain('Find tradespeople near you');
+      expect(discovery).toContain('href="/locations"');
+      for (const city of ['Cardiff', 'London', 'Glasgow', 'Belfast']) {
+        expect(discovery).toContain(`href="/suppliers?location=${city}"`);
+      }
+      expect(discovery).not.toMatch(/popular|verified|event suppliers/i);
+      expect(html).toContain('action="/suppliers" method="get" role="search"');
+      expect(html).toContain('name="location"');
+    }
   });
 });

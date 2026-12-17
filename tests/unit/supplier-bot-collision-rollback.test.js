@@ -5,7 +5,7 @@ function botSupplier() {
     id: 'sup_bot_existing',
     ownershipStatus: 'unclaimed',
     name: 'Example Venue',
-    category: 'Venues',
+    category: 'Building',
     website: 'https://example-venue.test/',
     email: 'hello@example-venue.test',
     status: 'draft',

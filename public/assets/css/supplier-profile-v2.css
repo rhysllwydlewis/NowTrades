@@ -172,6 +172,26 @@
    on .hero-media which wins over these class selectors, so they only fire for the
    category-default path. */
 
+.supplier-hero[data-category-preset="water"] .hero-media {
+  background: linear-gradient(135deg, #10283a 0%, #166b87 100%);
+}
+
+.supplier-hero[data-category-preset="craft"] .hero-media {
+  background: linear-gradient(135deg, #492e22 0%, #9c502c 100%);
+}
+
+.supplier-hero[data-category-preset="structure"] .hero-media {
+  background: linear-gradient(135deg, #10283a 0%, #395368 100%);
+}
+
+.supplier-hero[data-category-preset="power"] .hero-media {
+  background: linear-gradient(135deg, #18294e 0%, #2852a0 100%);
+}
+
+.supplier-hero[data-category-preset="garden"] .hero-media {
+  background: linear-gradient(135deg, #18392f 0%, #25644d 100%);
+}
+
 .supplier-hero[data-category-preset="wedding"] .hero-media {
   background: linear-gradient(135deg, #b76e79 0%, #e8a0ab 50%, #f4c2ca 100%);
 }

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The visible name is Event-Flow.co.uk. These tests run the text builders that
+ * The visible name is NowTrades. These tests run the text builders that
  * put it in front of visitors and check the old spelling is gone.
  */
 
@@ -21,16 +21,16 @@ const OLD_NAME = /event\s?flow(?![-.])/i;
 
 describe('action prompt email copy', () => {
   test.each([
-    [{ ragStatus: 'amber' }, 0, /^A quick note on your Event-Flow\.co\.uk supplier profile$/],
-    [{ ragStatus: 'red' }, 2, /Action required on your Event-Flow\.co\.uk supplier profile$/],
-    [{ ragStatus: 'amber' }, 2, /Here.s how to get more from Event-Flow\.co\.uk$/],
+    [{ ragStatus: 'amber' }, 0, /^A quick note on your NowTrades trade profile$/],
+    [{ ragStatus: 'red' }, 2, /Action required on your NowTrades trade profile$/],
+    [{ ragStatus: 'amber' }, 2, /Here.s how to get more from NowTrades$/],
   ])('subject for %j after %i emails', (report, sendCount, expected) => {
     const subject = getEmailSubject(report, sendCount);
     expect(subject).toMatch(expected);
     expect(subject).not.toMatch(OLD_NAME);
   });
 
-  test('the email body names Event-Flow.co.uk and links to the site', () => {
+  test('the email body names NowTrades and links to the site', () => {
     const html = buildRagHtml(
       {
         outstanding: [{ label: 'Add a photo', hint: 'Show your work' }],
@@ -38,18 +38,18 @@ describe('action prompt email copy', () => {
         ragStatus: 'amber',
         completionPercent: 50,
       },
-      'https://event-flow.co.uk'
+      'https://nowtrades.com'
     );
-    expect(html).toContain('Event-Flow.co.uk');
-    expect(html).toContain('href="https://event-flow.co.uk"');
+    expect(html).toContain('NowTrades');
+    expect(html).toContain('href="https://nowtrades.com"');
     expect(html).not.toMatch(OLD_NAME);
   });
 });
 
 describe('robots.txt', () => {
   test('opens with the site name', () => {
-    const text = generateRobotsTxt('https://event-flow.co.uk');
-    expect(text.startsWith('# Event-Flow.co.uk Robots.txt')).toBe(true);
+    const text = generateRobotsTxt('https://nowtrades.com');
+    expect(text.startsWith('# NowTrades Robots.txt')).toBe(true);
     expect(text).not.toMatch(OLD_NAME);
   });
 });
@@ -59,7 +59,7 @@ describe('location page copy', () => {
   const suppliers = n =>
     Array.from({ length: n }, (_, i) => ({ supplier: { id: `s${i}`, category: 'Photography' } }));
 
-  test('every city intro wording names Event-Flow.co.uk', () => {
+  test('every city intro wording names NowTrades', () => {
     const seen = new Set();
     for (let i = 0; i < 60; i += 1) {
       const intro = locationPages.composeAutomaticIntro(city(`town-${i}`), {
@@ -67,21 +67,21 @@ describe('location page copy', () => {
         categories: ['Photography', 'Catering'],
         packageCount: 2,
       });
-      expect(intro).toContain('Event-Flow.co.uk');
+      expect(intro).toContain('NowTrades');
       expect(intro).not.toMatch(OLD_NAME);
       seen.add(intro.replace(/town-\d+|Cardiff|\d+/g, '').slice(0, 24));
     }
     expect(seen.size).toBeGreaterThan(1);
   });
 
-  test('every city × category intro wording names Event-Flow.co.uk', () => {
+  test('every city × category intro wording names NowTrades', () => {
     const category = { slug: 'photography', name: 'Photography' };
     for (let i = 0; i < 60; i += 1) {
       const intro = categoryPages.composeAutomaticCategoryIntro(city(`town-${i}`), category, {
         rankedSuppliers: suppliers(1 + (i % 4)),
         packageCount: 1,
       });
-      expect(intro).toContain('Event-Flow.co.uk');
+      expect(intro).toContain('NowTrades');
       expect(intro).not.toMatch(OLD_NAME);
     }
   });
@@ -90,10 +90,10 @@ describe('location page copy', () => {
     const meta = locationPages.buildCityMetadata({
       city: city('cardiff'),
       rankedSuppliers: suppliers(2),
-      baseUrl: 'https://event-flow.co.uk',
+      baseUrl: 'https://nowtrades.com',
     });
-    expect(meta.title).toMatch(/\| Event-Flow\.co\.uk$/);
-    expect(meta.description).toContain('through Event-Flow.co.uk');
+    expect(meta.title).toMatch(/\| NowTrades$/);
+    expect(meta.description).toContain('through NowTrades');
     expect(`${meta.title} ${meta.description}`).not.toMatch(OLD_NAME);
   });
 
@@ -102,10 +102,10 @@ describe('location page copy', () => {
       city: city('cardiff'),
       category: { slug: 'photography', name: 'Photography' },
       rankedSuppliers: suppliers(2),
-      baseUrl: 'https://event-flow.co.uk',
+      baseUrl: 'https://nowtrades.com',
     });
-    expect(meta.title).toBe('Photography in Cardiff | Event-Flow.co.uk');
-    expect(meta.description).toContain('directly through Event-Flow.co.uk');
+    expect(meta.title).toBe('Photography in Cardiff | NowTrades');
+    expect(meta.description).toContain('directly through NowTrades');
     expect(`${meta.title} ${meta.description}`).not.toMatch(OLD_NAME);
   });
 });

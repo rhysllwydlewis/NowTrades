@@ -186,12 +186,8 @@ describe('shared hero collage module', () => {
     expect(homeV2HeroSource).toContain('api.cleanup()');
   });
 
-  test('index.html loads the module before home-init.js, which depends on its globals', () => {
-    const moduleIndex = indexHtml.indexOf('/assets/js/collage/hero-collage.js');
-    const homeInitIndex = indexHtml.indexOf('/assets/js/pages/home-init.js');
-
-    expect(moduleIndex).toBeGreaterThan(-1);
-    expect(homeInitIndex).toBeGreaterThan(moduleIndex);
+  test('the production homepage does not load the retired collage and its initializer', () => {
+    expect(indexHtml).not.toMatch(/hero-collage\.js|home-init\.js/);
 
     // home-init.js keeps calling these but no longer declares them.
     expect(homeInitSource).toMatch(/\bisDebugEnabled\(\)/);

@@ -20,14 +20,13 @@ const { renderArticleDates } = require('../services/articleMetadata.service');
 const templateCache = new Map();
 const ANONYMOUS_SANITIZER_COMMENT = '<!-- eventflow-anonymous-sanitizer: active -->';
 const GLOBAL_ANALYTICS_SCRIPTS = [
-  '    <script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>',
+  '    <script src="/assets/js/cookie-consent.js?v=4888" defer></script>',
   '    <script src="/assets/js/analytics-consent-upgrade.js?v=5" defer></script>',
   '    <script src="/assets/js/behaviour-analytics.js?v=3" defer></script>',
 ];
 const ADMIN_BEHAVIOUR_ANALYTICS_SCRIPT =
-  '    <script src="/assets/js/pages/admin-behaviour-analytics.js?v=18.7.0" defer></script>';
-const GOOGLE_ADS_TAG_SCRIPT =
-  '    <script src="/assets/js/google-ads-tag.js?v=2"></script>';
+  '    <script src="/assets/js/pages/admin-behaviour-analytics.js?v=18.7.1" defer></script>';
+const GOOGLE_ADS_ID_PATTERN = /^AW-[0-9]{5,20}$/;
 // Token-bearing routes: loading a third-party script here would send the
 // current URL (including the verification/reset token) to Google via the
 // Referer header, even for a visitor who has already consented to analytics.
@@ -214,19 +213,29 @@ function injectGlobalAnalyticsScripts(content, requestPath) {
     );
   }
 
-  if (process.env.NOWTRADES_ENABLE_ADS === 'true' && !isAdmin && !GOOGLE_ADS_TAG_BLOCKED_PATHS.has(pathName)) {
-    result = injectBodySnippet(result, GOOGLE_ADS_TAG_SCRIPT, '/assets/js/google-ads-tag.js');
+  const adsId = process.env.NOWTRADES_GOOGLE_ADS_ID || '';
+  const adsPath = pathName.split('?')[0].replace(/\.html$/, '').replace(/\/$/, '');
+  const adsBlocked = GOOGLE_ADS_TAG_BLOCKED_PATHS.has(pathName) ||
+    /^\/(?:admin(?:[-/]|$)|verify(?:\/|$)|reset-password(?:\/|$)|dashboard(?:[-/]|$)|messenger(?:\/|$)|settings(?:\/|$)|checkout(?:\/|$)|payment-)/.test(adsPath);
+  if (process.env.NOWTRADES_ENABLE_ADS === 'true' &&
+      process.env.NOWTRADES_PRIVATE_DEMO !== 'true' &&
+      GOOGLE_ADS_ID_PATTERN.test(adsId) && !isAdmin && !adsBlocked) {
+    result = injectBodySnippet(
+      result,
+      `    <script src="/assets/js/google-ads-tag.js?v=3" data-google-ads-id="${adsId}"></script>`,
+      '/assets/js/google-ads-tag.js'
+    );
   }
 
   return result;
 }
 
 function buildHomepageV3Preview(content) {
-  return content.includes('class="nt-home"') ? content : addBodyClass(content, 'home-v3-page');
+  return /<body\b[^>]*\bclass="[^"]*\bnt-home\b[^"]*"/i.test(content) ? content : addBodyClass(content, 'home-v3-page');
 }
 
 function buildHomepageV2Preview(content) {
-  if (content.includes('class="nt-home"')) return content;
+  if (/<body\b[^>]*\bclass="[^"]*\bnt-home\b[^"]*"/i.test(content)) return content;
   let result = addBodyClass(content, 'home-v2-white-fade-page');
   result = injectHeadSnippet(
     result,
@@ -596,7 +605,7 @@ function templateMiddleware() {
         responseContent = buildHomepageV3Preview(responseContent);
       }
       responseContent = isHomepagePreview ? addPreviewRobotsMeta(responseContent) : responseContent;
-      if (requestPath === HOMEPAGE_INDEX_FILE || requestPath === HOMEPAGE_V3_FILE) {
+      if ([HOMEPAGE_INDEX_FILE, HOMEPAGE_V2_FILE, HOMEPAGE_V3_FILE].includes(requestPath)) {
         responseContent = applyHomepageToggles(responseContent, await readHomepageToggles());
       }
 

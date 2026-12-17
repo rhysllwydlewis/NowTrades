@@ -157,7 +157,7 @@ router.get('/categories/:slug', publicReadLimiter, requireCommunityEnabled, asyn
     // Only the category is pushed down, never the rest of the query. This set
     // also feeds discussionCount and activeContributors, which describe the
     // category itself and must not move when a visitor narrows by region or
-    // event type — the filtered total is reported separately as
+    // project type — the filtered total is reported separately as
     // pagination.total.
     const inCategory = await loadPublicDiscussions({ category: slug }, now);
     const sort = SORT_OPTIONS.includes(req.query.sort) ? req.query.sort : 'latest-activity';
@@ -354,7 +354,7 @@ router.get('/home', publicReadLimiter, requireCommunityEnabled, async (req, res)
       .slice(0, 6)
       .map(item => ({
         handle: item.handle || null,
-        displayName: item.displayName || 'Event-Flow.co.uk member',
+        displayName: item.displayName || 'NowTrades member',
         helpfulAnswers: Number(item.helpfulAnswers || 0),
         level: item.level || 'contributor',
       }))
@@ -679,7 +679,7 @@ function normaliseStructuredFields(body) {
   const eventType = String(body.eventType || '').trim();
   if (eventType) {
     if (!EVENT_TYPES.includes(eventType)) {
-      errors.push('Unknown event type.');
+      errors.push('Unknown project type.');
     } else {
       values.eventType = eventType;
     }

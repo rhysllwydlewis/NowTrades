@@ -12,8 +12,9 @@ describe('anonymous public HTML render path', () => {
     expect(res.headers.expires).toBe('0');
     expect(res.headers.vary).toMatch(/Cookie/i);
     expect(res.text).toContain('eventflow-anonymous-sanitizer: active');
-    expect(res.text).toMatch(/Find UK Event Suppliers|Plan Your Event/i);
-    expect(res.text).toMatch(/Suppliers opening in stages|Browse UK event suppliers/i);
+    expect(res.text).toMatch(/Find local tradespeople/i);
+    expect(res.text).toMatch(/Browse all trades/i);
+    expect(res.text).toMatch(/Popular trades and services/i);
     expect(res.text).toContain('id="ef-dashboard-link"');
     expect(res.text).toContain('id="ef-bottom-dashboard"');
     expect(res.text).not.toMatch(
@@ -23,11 +24,31 @@ describe('anonymous public HTML render path', () => {
     expect(res.text).not.toMatch(
       /Mark all as read|View all|>\s*Dashboard\s*<|Log out|Notifications/
     );
-    expect(res.text).not.toMatch(/Verified Suppliers|Packages Available|Customer Reviews/i);
+    expect(res.text).not.toMatch(/Verified Suppliers|Packages Available|What Our Customers Say/i);
+    expect(res.text).toContain("Customer reviews<small>Where available</small>");
     expect(res.text).not.toMatch(/View All Marketplace Items/i);
   });
 
-  test('GET /start is template-rendered and keeps planner preload without stale auth/version text', async () => {
+  test.each(['/supplier/subscription', '/supplier/profile-customization'])(
+    '%s keeps account HTML private on both clean and static URLs',
+    async route => {
+      const alias = await request(app).get(`${route}.html`).set('Accept', 'text/html').expect(301);
+      expect(alias.headers.location).toBe(route);
+      for (const url of [route]) {
+        const res = await request(app).get(url).set('Accept', 'text/html').expect(302);
+        expect(new URL(res.headers.location, 'https://nowtrades.com').searchParams.get('redirect')).toBe(url);
+        expect(res.headers['cache-control']).toBe('private, no-store');
+      }
+    }
+  );
+
+  test.each(['/pricing', '/privacy', '/terms'])('%s remains publicly readable', async route => {
+      const alias = await request(app).get(`${route}.html`).set('Accept', 'text/html').expect(301);
+      expect(alias.headers.location).toBe(route);
+    await request(app).get(route).set('Accept', 'text/html').expect(200);
+  });
+
+  test('GET /start is template-rendered and keeps the project form without stale auth/version text', async () => {
     const res = await request(app).get('/start').expect(200);
 
     expect(res.headers['x-eventflow-template-renderer']).toBe('active');
@@ -35,7 +56,7 @@ describe('anonymous public HTML render path', () => {
     expect(res.headers['cache-control']).toBe('no-store, no-cache, must-revalidate, private');
     expect(res.headers.vary).toMatch(/Cookie/i);
     expect(res.text).toContain('eventflow-anonymous-sanitizer: active');
-    expect(res.text).toContain('id="wizard-preload"');
+    expect(res.text).toContain('id="nt-project-form"');
     expect(res.text).not.toMatch(
       /Version:\s*loading|Mark all as read|View all|>\s*Dashboard\s*<|Log out|Notifications/
     );
@@ -59,7 +80,8 @@ describe('anonymous public HTML render path', () => {
     expect(res.headers['x-eventflow-public-sanitizer']).toBe('anonymous-v2');
     expect(res.text).not.toMatch(/Loading guides|No guides found/i);
     expect(res.text).toContain('guides-nojs-list');
-    expect(res.text).toContain('/articles/event-planning-checklist-guide');
+    expect(res.text).toContain('/articles/planning-home-renovation');
+    expect(res.text).toContain('/articles/choosing-a-tradesperson');
   });
 
   test('GET /home-v2 renders the real V2 homepage preview', async () => {
@@ -68,10 +90,12 @@ describe('anonymous public HTML render path', () => {
     expect(res.headers['x-eventflow-template-renderer']).toBe('active');
     expect(res.headers['x-eventflow-public-sanitizer']).toBe('anonymous-v2');
     expect(res.headers['x-robots-tag']).toBe('noindex, nofollow');
-    expect(res.text).toContain('home-v2-page');
-    expect(res.text).toContain('/assets/css/home-v2.css?v=11');
-    expect(res.text).toContain('/assets/js/pages/home-v2.js?v=11');
-    expect(res.text).toContain('/assets/js/utils/pexels-client.js?v=5');
+    expect(res.text).toContain('id="nt-search"');
+    expect(res.text).toMatch(/\/assets\/js\/pages\/nowtrades-home\.js\?v=/);
+    expect(res.text).toMatch(/\/assets\/js\/pwa-install\.js\?v=/);
+    expect(res.text).toMatch(/<body\b[^>]*\bclass="nt-home(?:\s[^"]*)?"/i);
+    expect(res.text).toContain('/assets/css/nowtrades-home.css');
+    expect(res.text).toContain('hero-primary.webp');
     expect(res.text).not.toContain('home-v3-page');
     expect(res.text).not.toContain('/assets/css/home-v3-video.css');
     expect(res.text).not.toContain('/assets/js/pages/home-v3-video.js');
@@ -88,10 +112,12 @@ describe('anonymous public HTML render path', () => {
       expect(res.headers['x-eventflow-template-renderer']).toBe('active');
       expect(res.headers['x-eventflow-public-sanitizer']).toBe('anonymous-v2');
       expect(res.headers['x-robots-tag']).toBeUndefined();
-      expect(res.text).toContain('home-v2-page');
-      expect(res.text).toContain('/assets/css/home-v2.css?v=11');
-      expect(res.text).toContain('/assets/js/pages/home-v2.js?v=11');
-      expect(res.text).toContain('/assets/js/utils/pexels-client.js?v=5');
+      expect(res.text).toContain('id="nt-search"');
+      expect(res.text).toMatch(/\/assets\/js\/pages\/nowtrades-home\.js\?v=/);
+      expect(res.text).toMatch(/\/assets\/js\/pwa-install\.js\?v=/);
+      expect(res.text).toMatch(/<body\b[^>]*\bclass="nt-home(?:\s[^"]*)?"/i);
+      expect(res.text).toContain('/assets/css/nowtrades-home.css');
+      expect(res.text).toContain('hero-primary.webp');
       expect(res.text).not.toContain('home-v3-page');
       expect(res.text).not.toContain('/assets/css/home-v3-video.css');
       expect(res.text).not.toContain('/assets/js/pages/home-v3-video.js');

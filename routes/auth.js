@@ -156,6 +156,188 @@ function applyAdminVerificationUpgrade(user, updates) {
   return updates;
 }
 
+function validatePasswordSignup({ userFirstName, userLastName, normalizedEmail, password }) {
+  // Required fields validation — firstName and lastName are always required
+  if (!userFirstName || !userLastName) {
+    return 'First name and last name are required';
+  }
+  // Reject names that are purely non-alphabetic (e.g. ";;;", "<script>", "123").
+  // \p{L} matches any Unicode letter — covers Latin, Arabic, Chinese, Hebrew, Cyrillic, etc.
+  if (!/\p{L}/u.test(userFirstName) || !/\p{L}/u.test(userLastName)) {
+    return 'First and last name must contain at least one letter';
+  }
+  if (!normalizedEmail || !password) {
+    return 'Email and password are required';
+  }
+  if (!isUsableEmail(normalizedEmail)) {
+    return 'Invalid email';
+  }
+  if (typeof password !== 'string' || password.length > 1024) {
+    // bcrypt silently truncates at 72 bytes; a multi-KB password is either a
+    // mistake or a DoS probe — reject before we spend cycles hashing it.
+    return 'Password is too long (maximum 1,024 characters)';
+  }
+  if (!passwordOk(password)) {
+    return 'Weak password';
+  }
+  return null;
+}
+
+async function checkSignupCaptcha(captchaToken, privateDemo) {
+  // Verify ALTCHA token when the verifier is available
+  if (_verifyAltcha && !privateDemo) {
+    const captchaResult = await _verifyAltcha(captchaToken);
+    if (!captchaResult.success) {
+      return captchaResult.error || 'CAPTCHA verification failed';
+    }
+  }
+  return null;
+}
+
+async function dispatchSignupVerification(user, verificationToken, privateDemo) {
+  let verificationEmailRequested = false;
+  // Only send after reservation and profile setup. If delivery fails, the
+  // unverified account can retry via the existing verification-pending UI.
+  if (!privateDemo) {
+    try {
+      const sendResult = await postmark.sendVerificationEmail(user, verificationToken);
+      verificationEmailRequested =
+        sendResult?.provider === 'postmark' && sendResult?.emailLogStatus === 'sent';
+      await dbUnified.updateOne(
+        'users',
+        { id: user.id, verificationToken },
+        { $set: userProvenance.metadataFromSendResult(sendResult) }
+      );
+    } catch (error) {
+      logger.warn('[REGISTER] Verification delivery unavailable; resend remains available', {
+        userId: user.id,
+        error: error.message,
+      });
+    }
+  }
+  return verificationEmailRequested;
+}
+
+function establishVerifiedSignupSession(res, user) {
+  if (user.verified === true) {
+    // Fire-and-forget — doesn't need to block cookie+redirect
+    updateLastLogin(user.id).catch(err =>
+      logger.warn('[GOOGLE-LOGIN] updateLastLogin failed', { error: err.message })
+    );
+
+    const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
+      expiresIn: '7d',
+    });
+    // Only verified accounts are signed in immediately. New email/password accounts must
+    // complete verification before receiving an authenticated session.
+    setAuthCookie(res, token, { remember: true });
+  }
+}
+
+async function buildPasswordSignup({
+  socials, normalizedEmail, roleFinal, userFullName, userFirstName, userLastName, password,
+  userLocation, userCompany, postcode, jobTitle, website, privateDemo, marketingOptIn,
+}) {
+  // Parse socials object
+  const socialsParsed = socials
+    ? {
+        instagram: sanitizeOptionalUrl(socials.instagram),
+        facebook: sanitizeOptionalUrl(socials.facebook),
+        twitter: sanitizeOptionalUrl(socials.twitter),
+        linkedin: sanitizeOptionalUrl(socials.linkedin),
+      }
+    : {};
+
+  // Determine founder badge eligibility
+  const badges = getFounderSignupBadges();
+  if (badges.includes('founder')) {
+    logger.info('Founder badge awarded (new user registered within 6 months of launch)');
+  }
+
+  const roleDecision = domainAdmin.determineRole(normalizedEmail, roleFinal, false); // Not verified yet
+
+  // Log admin domain detection
+  if (roleDecision.willUpgradeOnVerification) {
+    logger.info('Admin domain detected: user will be promoted to admin after verification');
+  }
+
+  // Create user object first (needed for JWT token generation)
+  return {
+    id: uid('usr'),
+    name: String(userFullName).slice(0, 81), // firstName(40) + ' ' + lastName(40) = 81 max
+    firstName: userFirstName,
+    lastName: userLastName,
+    email: normalizedEmail,
+    role: roleDecision.role,
+    passwordHash: await bcrypt.hash(password, 10),
+    location: userLocation,
+    postcode: trimString(postcode, 10) || undefined,
+    company: userCompany || undefined,
+    jobTitle: trimString(jobTitle, 100) || undefined,
+    website: sanitizeOptionalUrl(website),
+    socials: socialsParsed,
+    badges,
+    notify: true, // Deprecated, kept for backward compatibility
+    notify_account: true, // Transactional emails enabled by default
+    notify_marketing: marketingOptIn, // Marketing emails opt-in
+    marketingOptIn, // Deprecated, kept for backward compatibility
+    verified: privateDemo, // Demo accounts are provisioned only inside the private preview
+    ...(privateDemo ? { demoOnly: true, demoVerification: true } : {}),
+    isOwner: false,
+    createdAt: new Date().toISOString(),
+    ...userProvenance.emailPasswordPendingProvenance(),
+  };
+}
+
+async function provisionPasswordSignup(req, res, user, claimSupplierId) {
+  if (user.role === 'supplier' && req.partnerRegistrationRisk) {
+    try {
+      await partnerRegistrationRisk.completeRegistrationRisk(req, user.id);
+    } catch (riskError) {
+      logger.error('[REGISTER] supplier registration risk metadata failed; rolling back user', {
+        userId: user.id,
+        error: riskError.message,
+      });
+      await dbUnified.deleteOne('users', { id: user.id });
+      return res.status(503).json({
+        error: 'Registration could not be completed safely. Please try again.',
+        code: 'REGISTRATION_RISK_UNAVAILABLE',
+      });
+    }
+  }
+
+  if (user.role === 'supplier') {
+    try {
+      await ensureSupplierProfileForUser(user, {
+        claimSupplierId: trimString(claimSupplierId, 64) || undefined,
+      });
+    } catch (profileError) {
+      logger.error('[REGISTER] failed to provision supplier profile; rolling back user', {
+        userId: user.id,
+        email: user.email,
+        error: profileError.message,
+      });
+
+      const rolledBack = await dbUnified.deleteOne('users', { id: user.id });
+      if (!rolledBack) {
+        await dbUnified.updateOne(
+          'users',
+          { id: user.id },
+          { $set: { supplierSetupStatus: 'profile_creation_failed' } }
+        );
+      }
+
+      return res.status(500).json({
+        error: 'Failed to create supplier profile. Please try again.',
+        code: 'SUPPLIER_PROFILE_PROVISIONING_FAILED',
+        message:
+          'We could not finish setting up your supplier business profile. Please try again or contact support if the problem continues.',
+      });
+    }
+  }
+  return null;
+}
+
 /**
  * POST /api/auth/register
  * Register a new user account
@@ -198,7 +380,7 @@ function applyAdminVerificationUpgrade(user, updates) {
  *                 example: customer
  *               location:
  *                 type: string
- *                 example: New York, NY
+ *                 example: Cardiff
  *     responses:
  *       201:
  *         description: User registered successfully
@@ -241,7 +423,7 @@ router.post(
       }
     }
     // Check registration feature flag for all registrations
-    next();
+    return next();
   },
   featureRequired('registration'),
   csrfProtection, // CSRF guard — was missing from registration unlike all other auth POSTs
@@ -267,14 +449,9 @@ router.post(
 
     // The gated, isolated preview permits only fictional account registration.
     const privateDemo = process.env.NOWTRADES_PRIVATE_DEMO === 'true' && req.privateDemoAuthorized === true;
-    // Verify ALTCHA token when the verifier is available
-    if (_verifyAltcha && !privateDemo) {
-      const captchaResult = await _verifyAltcha(captchaToken);
-      if (!captchaResult.success) {
-        return res
-          .status(400)
-          .json({ error: captchaResult.error || 'CAPTCHA verification failed' });
-      }
+    const captchaError = await checkSignupCaptcha(captchaToken, privateDemo);
+    if (captchaError) {
+      return res.status(400).json({ error: captchaError });
     }
 
     // Both firstName and lastName are required fields
@@ -287,32 +464,11 @@ router.post(
       return res.status(400).json({ error: 'Private preview: use a fictional address such as customer1@example.invalid.' });
     }
 
-    // Required fields validation — firstName and lastName are always required
-    if (!userFirstName || !userLastName) {
-      return res.status(400).json({ error: 'First name and last name are required' });
-    }
-    // Reject names that are purely non-alphabetic (e.g. ";;;", "<script>", "123").
-    // \p{L} matches any Unicode letter — covers Latin, Arabic, Chinese, Hebrew, Cyrillic, etc.
-    if (!/\p{L}/u.test(userFirstName) || !/\p{L}/u.test(userLastName)) {
-      return res
-        .status(400)
-        .json({ error: 'First and last name must contain at least one letter' });
-    }
-    if (!normalizedEmail || !password) {
-      return res.status(400).json({
-        error: 'Email and password are required',
-      });
-    }
-    if (!isUsableEmail(normalizedEmail)) {
-      return res.status(400).json({ error: 'Invalid email' });
-    }
-    if (typeof password !== 'string' || password.length > 1024) {
-      // bcrypt silently truncates at 72 bytes; a multi-KB password is either a
-      // mistake or a DoS probe — reject before we spend cycles hashing it.
-      return res.status(400).json({ error: 'Password is too long (maximum 1,024 characters)' });
-    }
-    if (!passwordOk(password)) {
-      return res.status(400).json({ error: 'Weak password' });
+    const registrationError = validatePasswordSignup({
+      userFirstName, userLastName, normalizedEmail, password,
+    });
+    if (registrationError) {
+      return res.status(400).json({ error: registrationError });
     }
 
     const roleFinal = role === 'supplier' || role === 'customer' ? role : 'customer';
@@ -333,80 +489,16 @@ router.post(
     // The unique index on users.email also protects against the race-condition
     // window between this check and the later insertOne.
     const existingUser = await dbUnified.findOne('users', { email: normalizedEmail });
-    if (existingUser) {
-      if (domainAdmin.isOwnerEmail(normalizedEmail)) {
-        return res.status(409).json({
-          error: 'Email already registered',
-          message: 'This email is reserved for the system owner account.',
-        });
-      }
+    // Owner accounts are provisioned separately, never by password registration.
+    if (existingUser || domainAdmin.isOwnerEmail(normalizedEmail)) {
       return res.status(409).json({ error: 'Email already registered' });
     }
-    if (domainAdmin.isOwnerEmail(normalizedEmail) && !existingUser) {
-      // Owner doesn't exist yet — should only happen via seed, but allow it.
-      logger.warn('Owner account being created through registration (should use seed)');
-    }
 
-    // Parse socials object
-    const socialsParsed = socials
-      ? {
-          instagram: sanitizeOptionalUrl(socials.instagram),
-          facebook: sanitizeOptionalUrl(socials.facebook),
-          twitter: sanitizeOptionalUrl(socials.twitter),
-          linkedin: sanitizeOptionalUrl(socials.linkedin),
-        }
-      : {};
-
-    // Determine founder badge eligibility
-    const badges = getFounderSignupBadges();
-    if (badges.includes('founder')) {
-      logger.info('Founder badge awarded (new user registered within 6 months of launch)');
-    }
-
-    // Determine role using domain-admin logic
-    // Owner email: always admin, always verified (skip verification email)
-    // Admin domain: initial role as requested, upgrade to admin AFTER verification
-    // Regular user: use requested role
-    const isOwner = domainAdmin.isOwnerEmail(normalizedEmail);
-    const roleDecision = domainAdmin.determineRole(normalizedEmail, roleFinal, false); // Not verified yet
-
-    // Log admin domain detection
-    if (roleDecision.willUpgradeOnVerification) {
-      logger.info('Admin domain detected: user will be promoted to admin after verification');
-    }
-
-    if (isOwner) {
-      logger.info('Owner account registration');
-    }
-
-    // Create user object first (needed for JWT token generation)
-    const user = {
-      id: uid('usr'),
-      name: String(userFullName).slice(0, 81), // firstName(40) + ' ' + lastName(40) = 81 max
-      firstName: userFirstName,
-      lastName: userLastName,
-      email: normalizedEmail,
-      role: isOwner ? 'admin' : roleDecision.role, // Owner gets admin immediately
-      passwordHash: await bcrypt.hash(password, 10),
-      location: userLocation,
-      postcode: trimString(postcode, 10) || undefined,
-      company: userCompany || undefined,
-      jobTitle: trimString(jobTitle, 100) || undefined,
-      website: sanitizeOptionalUrl(website),
-      socials: socialsParsed,
-      badges,
-      notify: true, // Deprecated, kept for backward compatibility
-      notify_account: true, // Transactional emails enabled by default
-      notify_marketing: !!(req.body && req.body.marketingOptIn), // Marketing emails opt-in
-      marketingOptIn: !!(req.body && req.body.marketingOptIn), // Deprecated, kept for backward compatibility
-      verified: isOwner || privateDemo, // Demo accounts are provisioned only inside the private preview
-      ...(privateDemo ? { demoOnly: true, demoVerification: true } : {}),
-      isOwner: isOwner, // Special flag to protect owner account
-      createdAt: new Date().toISOString(),
-      ...(isOwner
-        ? userProvenance.ownerProvenance(new Date().toISOString(), 'owner')
-        : userProvenance.emailPasswordPendingProvenance()),
-    };
+    const user = await buildPasswordSignup({
+      socials, normalizedEmail, roleFinal, userFullName, userFirstName, userLastName, password,
+      userLocation, userCompany, postcode, jobTitle, website, privateDemo,
+      marketingOptIn: Boolean(req.body?.marketingOptIn),
+    });
 
     // Generate JWT verification token
     const verificationToken = tokenUtils.generateVerificationToken(user, {
@@ -417,139 +509,42 @@ router.post(
     user.verificationToken = verificationToken;
     user.verificationTokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-    // Send verification email via Postmark BEFORE saving user
-    // This ensures we only create accounts when email can be sent
-    // EXCEPT for owner email - skip verification email for owner
     if (privateDemo) {
       delete user.verificationToken;
       delete user.verificationTokenExpiresAt;
-      logger.info('Fictional private demo account: real verification email suppressed');
-    } else if (!isOwner) {
-      try {
-        logger.info('Attempting to send verification email');
-        const sendResult = await postmark.sendVerificationEmail(user, verificationToken);
-        Object.assign(user, userProvenance.metadataFromSendResult(sendResult));
-        logger.info('Verification email sent successfully', {
-          emailLogId: user.lastVerificationEmailLogId,
-        });
-      } catch (emailError) {
-        logger.error('Failed to send verification email:', emailError.message);
+    }
 
-        // If email sending fails, don't create the user account
-        // This prevents orphaned unverified accounts
-        return res.status(500).json({
-          error: 'Failed to send verification email. Please try again later.',
-          details: process.env.NODE_ENV === 'development' ? emailError.message : undefined,
-        });
+    // Let the unique email index reserve this address before generating any mail.
+    try {
+      const inserted = await dbUnified.insertOne('users', user, { throwOnError: true });
+      if (!inserted) {
+        throw new Error('Account insert did not complete');
       }
-    } else {
-      logger.info('Owner account - skipping verification email');
-    }
-
-    // Only save user after email is successfully sent
-    const inserted = await dbUnified.insertOne('users', user);
-    if (!inserted) {
-      // insertOne returns null on error (e.g. a duplicate-key race between the
-      // duplicate check above and this write). The verification email has already
-      // been sent at this point — ops should investigate if this is seen frequently.
-      // The user is told to retry; a fresh attempt will re-send a new verification
-      // email and will succeed once the DB contention clears.
-      logger.error('[REGISTER] insertOne returned null — account not saved (email already sent)', {
-        email: normalizedEmail,
-      });
-      return res.status(500).json({
-        error: 'Failed to create account. Please try again.',
-      });
-    }
-
-    if (user.role === 'supplier' && req.partnerRegistrationRisk) {
-      try {
-        await partnerRegistrationRisk.completeRegistrationRisk(req, user.id);
-      } catch (riskError) {
-        logger.error('[REGISTER] supplier registration risk metadata failed; rolling back user', {
-          userId: user.id,
-          error: riskError.message,
-        });
-        await dbUnified.deleteOne('users', { id: user.id });
-        return res.status(503).json({
-          error: 'Registration could not be completed safely. Please try again.',
-          code: 'REGISTRATION_RISK_UNAVAILABLE',
-        });
+    } catch (error) {
+      if (error.code === 11000 || error.code === '23505') {
+        return res.status(409).json({ error: 'Email already registered' });
       }
+      logger.error('[REGISTER] Could not persist account', { error: error.message });
+      return res.status(500).json({ error: 'Failed to create account. Please try again.' });
     }
 
-    if (user.role === 'supplier') {
-      try {
-        await ensureSupplierProfileForUser(user, {
-          claimSupplierId: trimString(claimSupplierId, 64) || undefined,
-        });
-      } catch (profileError) {
-        logger.error('[REGISTER] failed to provision supplier profile; rolling back user', {
-          userId: user.id,
-          email: normalizedEmail,
-          error: profileError.message,
-        });
-
-        const rolledBack = await dbUnified.deleteOne('users', { id: user.id });
-        if (!rolledBack) {
-          await dbUnified.updateOne(
-            'users',
-            { id: user.id },
-            { $set: { supplierSetupStatus: 'profile_creation_failed' } }
-          );
-        }
-
-        return res.status(500).json({
-          error: 'Failed to create supplier profile. Please try again.',
-          code: 'SUPPLIER_PROFILE_PROVISIONING_FAILED',
-          message:
-            'We could not finish setting up your supplier business profile. Please try again or contact support if the problem continues.',
-        });
-      }
+    const provisioningRefusal = await provisionPasswordSignup(req, res, user, claimSupplierId);
+    if (provisioningRefusal) {
+      return provisioningRefusal;
     }
 
-    // Record partner referral if a valid ref code was provided (non-blocking)
-    if (refCode && user.role === 'supplier') {
-      try {
-        const partnerService = require('../services/partnerService');
-        const partner = await partnerService.getPartnerByRefCode(String(refCode).trim());
-        if (partner && partner.status === 'active') {
-          await partnerService.recordReferral({
-            partnerId: partner.id,
-            supplierUserId: user.id,
-            supplierCreatedAt: user.createdAt,
-          });
-          // Award sign-up bonus to the partner (non-blocking)
-          partnerService.awardReferralSignupBonus(user.id).catch(bonusErr => {
-            logger.warn('Partner referral signup bonus failed (non-blocking):', bonusErr.message);
-          });
-        }
-      } catch (_refErr) {
-        logger.warn('Partner referral recording failed (non-blocking):', _refErr.message);
-      }
-    }
-
-    if (user.verified === true) {
-      // Fire-and-forget — doesn't need to block cookie+redirect
-      updateLastLogin(user.id).catch(err =>
-        logger.warn('[GOOGLE-LOGIN] updateLastLogin failed', { error: err.message })
-      );
-
-      const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-        expiresIn: '7d',
-      });
-      // Only verified accounts are signed in immediately. New email/password accounts must
-      // complete verification before receiving an authenticated session.
-      setAuthCookie(res, token, { remember: true });
-    }
+    const verificationEmailRequested = await dispatchSignupVerification(user, verificationToken, privateDemo);
+    await recordSupplierPartnerReferral(refCode, user);
+    establishVerifiedSignupSession(res, user);
 
     // Prevent caching of registration responses
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.setHeader('Pragma', 'no-cache');
 
-    res.status(201).json({
+    return res.status(201).json({
       ok: true,
       requiresVerification: user.verified !== true,
+      verificationEmailRequested,
       user: { id: user.id, name: user.name, email: user.email, role: user.role },
     });
   }
@@ -563,7 +558,7 @@ router.post(
  * /api/v1/auth/login:
  *   post:
  *     summary: Login user
- *     description: Authenticate user with email and password, returns JWT token
+ *     description: Sign in with email and password and establish a browser session
  *     tags:
  *       - Authentication
  *     requestBody:
@@ -675,7 +670,7 @@ router.post('/login', strictAuthLimiter, async (req, res) => {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
 
-  logger.debug('[LOGIN] User found', { verified: user.verified, hasHash: !!user.passwordHash });
+  logger.debug('[LOGIN] User found', { verified: user.verified, hasHash: Boolean(user.passwordHash) });
 
   if (!user.passwordHash) {
     logger.error('[LOGIN] No password hash found');
@@ -730,16 +725,16 @@ router.post('/login', strictAuthLimiter, async (req, res) => {
   });
 
   // Set cookie with remember option: if remember is true, persist for 7 days; otherwise session-only
-  setAuthCookie(res, token, { remember: !!remember });
+  setAuthCookie(res, token, { remember: Boolean(remember) });
 
-  res.json({
+  return res.json({
     ok: true,
     user: { id: user.id, name: user.name, email: user.email, role: user.role },
   });
 });
 
 async function recordSupplierPartnerReferral(refCode, user) {
-  if (!refCode) {
+  if (!refCode || user.role !== 'supplier') {
     return;
   }
 
@@ -788,8 +783,7 @@ function buildGoogleUser({
 
   const badges = getFounderSignupBadges();
 
-  const isOwner = domainAdmin.isOwnerEmail(email);
-  const roleDecision = domainAdmin.determineRole(email, roleFinal, true);
+  const roleDecision = domainAdmin.determineRole(email, roleFinal, googleProfile.emailAuthoritative === true);
 
   return {
     id: uid('usr'),
@@ -797,7 +791,7 @@ function buildGoogleUser({
     firstName: givenName || derivedFirstName || 'Google',
     lastName: familyName || derivedLastParts.join(' ') || 'User',
     email,
-    role: isOwner ? 'admin' : roleDecision.role,
+    role: roleDecision.role,
     location: location ? String(location).trim().slice(0, 100) : 'Not specified',
     postcode: postcode ? String(postcode).trim().slice(0, 10) : undefined,
     company: company ? String(company).trim().slice(0, 100) : undefined,
@@ -808,7 +802,7 @@ function buildGoogleUser({
     notify_marketing: false,
     marketingOptIn: false,
     verified: true,
-    isOwner,
+    isOwner: false,
     ...userProvenance.googleSignupProvenance(nowIso),
     authProvider: 'google',
     authProviderIds: { google: googleSub },
@@ -817,6 +811,205 @@ function buildGoogleUser({
     avatarUrl: googleProfile.picture || undefined,
     createdAt: nowIso,
   };
+}
+
+async function assessGoogleSupplierRegistration(req, res, email, refCode) {
+  try {
+    const googleRisk = await partnerRegistrationRisk.assessRegistration({
+      req,
+      email,
+      role: 'supplier',
+      refCode,
+    });
+    req.partnerRegistrationRisk = googleRisk;
+    req.partnerRegistrationRiskFinalized = false;
+    if (googleRisk.action === 'block') {
+      req.partnerRegistrationRiskFinalized = true;
+      await partnerRegistrationRisk.recordRegistrationEvent({
+        assessment: googleRisk,
+        outcome: 'blocked',
+      });
+      return res.status(403).json({
+        error: 'We could not complete this registration automatically.',
+        code: 'REGISTRATION_RISK_BLOCKED',
+        appealPath: '/api/partner/abuse-appeals',
+      });
+    }
+    await partnerRegistrationRisk.recordRegistrationEvent({
+      assessment: googleRisk,
+      outcome: 'attempt',
+    });
+  } catch (riskError) {
+    logger.error('[GOOGLE-AUTH] registration risk assessment failed', {
+      error: riskError.message,
+    });
+    if (process.env.PARTNER_ABUSE_FAIL_OPEN !== 'true') {
+      return res.status(503).json({
+        error: 'Registration is temporarily unavailable. Please try again shortly.',
+        code: 'REGISTRATION_RISK_UNAVAILABLE',
+      });
+    }
+  }
+  return null;
+}
+
+async function provisionGoogleSupplier(req, res, user, refCode) {
+  try {
+    if (req.partnerRegistrationRisk) {
+      await partnerRegistrationRisk.completeRegistrationRisk(req, user.id);
+    }
+  } catch (riskError) {
+    logger.error('[GOOGLE-AUTH] risk metadata failed; rolling back new user', {
+      userId: user.id,
+      error: riskError.message,
+    });
+    await dbUnified.deleteOne('users', { id: user.id });
+    return res.status(503).json({
+      error: 'Registration could not be completed safely. Please try again.',
+      code: 'REGISTRATION_RISK_UNAVAILABLE',
+    });
+  }
+
+  try {
+    await ensureSupplierProfileForUser(user);
+  } catch (profileError) {
+    logger.error('[GOOGLE-AUTH] failed to provision supplier profile; rolling back user', {
+      userId: user.id,
+      email: user.email,
+      error: profileError.message,
+    });
+    const rolledBack = await dbUnified.deleteOne('users', { id: user.id });
+    if (!rolledBack) {
+      await dbUnified.updateOne(
+        'users',
+        { id: user.id },
+        { $set: { supplierSetupStatus: 'profile_creation_failed' } }
+      );
+    }
+    return res.status(500).json({
+      error: 'Failed to create supplier profile. Please try again.',
+      code: 'SUPPLIER_PROFILE_PROVISIONING_FAILED',
+    });
+  }
+
+  await recordSupplierPartnerReferral(refCode, user);
+  return null;
+}
+
+async function registerGoogleUser(req, res, {
+  googleProfile, email, nowIso, role, location, postcode, company, jobTitle, refCode,
+}) {
+  if (domainAdmin.isOwnerEmail(email)) {
+    return { refusal: res.status(409).json({ error: 'Email already registered' }) };
+  }
+  const roleFinal = role === 'supplier' || role === 'customer' ? role : 'customer';
+  const features = await getFeatureFlags();
+
+  if (!features.registration) {
+    return { refusal: res.status(503).json({
+      error: 'Feature temporarily unavailable',
+      message: 'New account registrations are temporarily unavailable. Please try again later.',
+      feature: 'registration',
+    }) };
+  }
+
+  if (roleFinal === 'supplier') {
+    if (!features.supplierApplications) {
+      return { refusal: res.status(503).json({
+        error: 'Feature temporarily unavailable',
+        message: 'Supplier applications are currently disabled. Please try again later.',
+        feature: 'supplierApplications',
+      }) };
+    }
+    if (!location) {
+      return { refusal: res.status(400).json({ error: 'Location is required for supplier sign up' }) };
+    }
+    if (!company) {
+      return { refusal: res.status(400).json({ error: 'Company name is required for suppliers' }) };
+    }
+  }
+
+  if (roleFinal === 'supplier') {
+    const refused = await assessGoogleSupplierRegistration(req, res, email, refCode);
+    if (refused) {
+      return { refusal: refused };
+    }
+  }
+
+  const user = buildGoogleUser({
+    googleProfile,
+    roleFinal,
+    location,
+    postcode,
+    company,
+    jobTitle,
+    nowIso,
+  });
+
+  const googleUserInserted = await dbUnified.insertOne('users', user);
+  if (!googleUserInserted) {
+    logger.error('[GOOGLE-AUTH] insertOne returned null — user account not saved', {
+      email: user.email,
+    });
+    return { refusal: res.status(500).json({ error: 'Failed to create account. Please try again.' }) };
+  }
+
+  if (roleFinal === 'supplier') {
+    const refused = await provisionGoogleSupplier(req, res, user, refCode);
+    if (refused) {
+      return { refusal: refused };
+    }
+  }
+  return { user };
+}
+
+async function completeGoogleLogin(res, account, nowIso, remember) {
+  let user = account;
+  if (user.verified === false) {
+    const googleVerifyUpdates = userProvenance.googleLinkProvenance(user, nowIso);
+    await dbUnified.updateOne('users', { id: user.id }, { $set: googleVerifyUpdates });
+    user = { ...user, ...googleVerifyUpdates };
+  }
+
+  const googleRestriction = getAccountRestriction(user);
+  if (googleRestriction) {
+    logger.warn('[GOOGLE LOGIN] Restricted account refused', {
+      userId: user.id,
+      type: googleRestriction.type,
+    });
+    return res.status(403).json(restrictionBody(googleRestriction));
+  }
+
+  if (user.twoFactorEnabled) {
+    logger.info('[GOOGLE LOGIN] 2FA required');
+    const tempToken = jwt.sign(
+      { id: user.id, email: user.email, role: user.role, requires2FA: true },
+      JWT_SECRET,
+      { expiresIn: '2m' }
+    );
+    return res.json({
+      ok: false,
+      requires2FA: true,
+      tempToken,
+      message: 'Please enter your 2FA code',
+    });
+  }
+
+  // Fire-and-forget — doesn't need to block the login response
+  updateLastLogin(user.id).catch(err =>
+    logger.warn('[GOOGLE-2FA] updateLastLogin failed', { error: err.message })
+  );
+
+  const tokenExpiry = remember ? '7d' : '24h';
+  const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
+    expiresIn: tokenExpiry,
+  });
+
+  setAuthCookie(res, token, { remember: Boolean(remember) });
+  return res.json({
+    ok: true,
+    user: { id: user.id, name: user.name, email: user.email, role: user.role },
+  });
 }
 
 /**
@@ -851,7 +1044,7 @@ router.post('/google', strictAuthLimiter, csrfProtection, async (req, res) => {
     });
     const existingByEmail = await dbUnified.findOne('users', { email });
 
-    if (user && user.email && (user.email || '').toLowerCase() !== email) {
+    if (user?.email && user.email.toLowerCase() !== email) {
       logger.warn('Google subject matched a user with a different email', { userId: user.id });
       return res.status(409).json({ error: 'Google account is linked to another user.' });
     }
@@ -888,178 +1081,16 @@ router.post('/google', strictAuthLimiter, csrfProtection, async (req, res) => {
     }
 
     if (!user) {
-      const roleFinal = role === 'supplier' || role === 'customer' ? role : 'customer';
-      const features = await getFeatureFlags();
-
-      if (!features.registration) {
-        return res.status(503).json({
-          error: 'Feature temporarily unavailable',
-          message: 'New account registrations are temporarily unavailable. Please try again later.',
-          feature: 'registration',
-        });
-      }
-
-      if (roleFinal === 'supplier') {
-        if (!features.supplierApplications) {
-          return res.status(503).json({
-            error: 'Feature temporarily unavailable',
-            message: 'Supplier applications are currently disabled. Please try again later.',
-            feature: 'supplierApplications',
-          });
-        }
-        if (!location) {
-          return res.status(400).json({ error: 'Location is required for supplier sign up' });
-        }
-        if (!company) {
-          return res.status(400).json({ error: 'Company name is required for suppliers' });
-        }
-      }
-
-      if (roleFinal === 'supplier') {
-        try {
-          const googleRisk = await partnerRegistrationRisk.assessRegistration({
-            req,
-            email,
-            role: 'supplier',
-            refCode,
-          });
-          req.partnerRegistrationRisk = googleRisk;
-          req.partnerRegistrationRiskFinalized = false;
-          if (googleRisk.action === 'block') {
-            req.partnerRegistrationRiskFinalized = true;
-            await partnerRegistrationRisk.recordRegistrationEvent({
-              assessment: googleRisk,
-              outcome: 'blocked',
-            });
-            return res.status(403).json({
-              error: 'We could not complete this registration automatically.',
-              code: 'REGISTRATION_RISK_BLOCKED',
-              appealPath: '/api/partner/abuse-appeals',
-            });
-          }
-          await partnerRegistrationRisk.recordRegistrationEvent({
-            assessment: googleRisk,
-            outcome: 'attempt',
-          });
-        } catch (riskError) {
-          logger.error('[GOOGLE-AUTH] registration risk assessment failed', {
-            error: riskError.message,
-          });
-          if (process.env.PARTNER_ABUSE_FAIL_OPEN !== 'true') {
-            return res.status(503).json({
-              error: 'Registration is temporarily unavailable. Please try again shortly.',
-              code: 'REGISTRATION_RISK_UNAVAILABLE',
-            });
-          }
-        }
-      }
-
-      user = buildGoogleUser({
-        googleProfile,
-        roleFinal,
-        location,
-        postcode,
-        company,
-        jobTitle,
-        nowIso,
+      const signup = await registerGoogleUser(req, res, {
+        googleProfile, email, nowIso, role, location, postcode, company, jobTitle, refCode,
       });
-
-      const googleUserInserted = await dbUnified.insertOne('users', user);
-      if (!googleUserInserted) {
-        logger.error('[GOOGLE-AUTH] insertOne returned null — user account not saved', {
-          email: user.email,
-        });
-        return res.status(500).json({ error: 'Failed to create account. Please try again.' });
+      if (signup.refusal) {
+        return signup.refusal;
       }
-
-      if (roleFinal === 'supplier') {
-        try {
-          if (req.partnerRegistrationRisk) {
-            await partnerRegistrationRisk.completeRegistrationRisk(req, user.id);
-          }
-        } catch (riskError) {
-          logger.error('[GOOGLE-AUTH] risk metadata failed; rolling back new user', {
-            userId: user.id,
-            error: riskError.message,
-          });
-          await dbUnified.deleteOne('users', { id: user.id });
-          return res.status(503).json({
-            error: 'Registration could not be completed safely. Please try again.',
-            code: 'REGISTRATION_RISK_UNAVAILABLE',
-          });
-        }
-
-        try {
-          await ensureSupplierProfileForUser(user);
-        } catch (profileError) {
-          logger.error('[GOOGLE-AUTH] failed to provision supplier profile; rolling back user', {
-            userId: user.id,
-            email: user.email,
-            error: profileError.message,
-          });
-          const rolledBack = await dbUnified.deleteOne('users', { id: user.id });
-          if (!rolledBack) {
-            await dbUnified.updateOne(
-              'users',
-              { id: user.id },
-              { $set: { supplierSetupStatus: 'profile_creation_failed' } }
-            );
-          }
-          return res.status(500).json({
-            error: 'Failed to create supplier profile. Please try again.',
-            code: 'SUPPLIER_PROFILE_PROVISIONING_FAILED',
-          });
-        }
-
-        await recordSupplierPartnerReferral(refCode, user);
-      }
+      user = signup.user;
     }
 
-    if (user.verified === false) {
-      const googleVerifyUpdates = userProvenance.googleLinkProvenance(user, nowIso);
-      await dbUnified.updateOne('users', { id: user.id }, { $set: googleVerifyUpdates });
-      user = { ...user, ...googleVerifyUpdates };
-    }
-
-    const googleRestriction = getAccountRestriction(user);
-    if (googleRestriction) {
-      logger.warn('[GOOGLE LOGIN] Restricted account refused', {
-        userId: user.id,
-        type: googleRestriction.type,
-      });
-      return res.status(403).json(restrictionBody(googleRestriction));
-    }
-
-    if (user.twoFactorEnabled) {
-      logger.info('[GOOGLE LOGIN] 2FA required');
-      const tempToken = jwt.sign(
-        { id: user.id, email: user.email, role: user.role, requires2FA: true },
-        JWT_SECRET,
-        { expiresIn: '2m' }
-      );
-      return res.json({
-        ok: false,
-        requires2FA: true,
-        tempToken,
-        message: 'Please enter your 2FA code',
-      });
-    }
-
-    // Fire-and-forget — doesn't need to block the login response
-    updateLastLogin(user.id).catch(err =>
-      logger.warn('[GOOGLE-2FA] updateLastLogin failed', { error: err.message })
-    );
-
-    const tokenExpiry = remember ? '7d' : '24h';
-    const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-      expiresIn: tokenExpiry,
-    });
-
-    setAuthCookie(res, token, { remember: !!remember });
-    return res.json({
-      ok: true,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role },
-    });
+    return await completeGoogleLogin(res, user, nowIso, remember);
   } catch (error) {
     logger.error('[GOOGLE LOGIN] Failed', { message: error.message });
     const status = error.statusCode || 500;
@@ -1067,6 +1098,15 @@ router.post('/google', strictAuthLimiter, csrfProtection, async (req, res) => {
     return res.status(status).json({ error: message });
   }
 });
+
+function decodeTwoFactorToken(tempToken) {
+  try {
+    return jwt.verify(tempToken, JWT_SECRET);
+  } catch {
+    logger.warn('[LOGIN-2FA] Temporary token could not be verified');
+    return null;
+  }
+}
 
 /**
  * POST /api/auth/login-2fa
@@ -1085,16 +1125,12 @@ router.post('/login-2fa', strictAuthLimiter, async (req, res) => {
     return res.status(400).json({ error: '2FA token or backup code is required' });
   }
 
-  // Verify temporary token
-  let decoded;
-  try {
-    decoded = jwt.verify(tempToken, JWT_SECRET);
-    if (!decoded.requires2FA) {
-      return res.status(400).json({ error: 'Invalid token' });
-    }
-  } catch (error) {
-    logger.error('[LOGIN-2FA] Token verification error:', error.message);
+  const decoded = decodeTwoFactorToken(tempToken);
+  if (!decoded) {
     return res.status(401).json({ error: 'Invalid or expired token' });
+  }
+  if (!decoded.requires2FA) {
+    return res.status(400).json({ error: 'Invalid token' });
   }
 
   // Get user — targeted lookup avoids full collection scan
@@ -1171,9 +1207,9 @@ router.post('/login-2fa', strictAuthLimiter, async (req, res) => {
     expiresIn: twoFaTokenExpiry,
   });
 
-  setAuthCookie(res, token, { remember: !!remember });
+  setAuthCookie(res, token, { remember: Boolean(remember) });
 
-  res.json({
+  return res.json({
     ok: true,
     user: { id: user.id, name: user.name, email: user.email, role: user.role },
   });
@@ -1225,7 +1261,7 @@ router.post('/forgot', passwordResetLimiter, async (req, res) => {
       'users',
       { id: user.id },
       {
-        $set: { resetToken: resetToken, resetTokenExpiresAt: expires },
+        $set: { resetToken, resetTokenExpiresAt: expires },
       }
     );
     logger.debug('[PASSWORD RESET] Token saved', { expires });
@@ -1235,7 +1271,7 @@ router.post('/forgot', passwordResetLimiter, async (req, res) => {
     await postmark.sendPasswordResetEmail(user, resetToken);
     logger.info('[PASSWORD RESET] Email sent successfully');
 
-    res.json({
+    return res.json({
       ok: true,
       message: 'Password reset email sent if account exists',
     });
@@ -1243,7 +1279,7 @@ router.post('/forgot', passwordResetLimiter, async (req, res) => {
     logger.error('[PASSWORD RESET] Failed to send email:', emailError.message);
 
     // Still return success to prevent email enumeration
-    res.json({
+    return res.json({
       ok: true,
       message: 'Password reset email sent if account exists',
     });
@@ -1257,7 +1293,7 @@ router.post('/forgot', passwordResetLimiter, async (req, res) => {
  */
 router.get('/verify', tokenLinkLimiter, async (req, res) => {
   const { token } = req.query || {};
-  logger.debug('Verification request received', { hasToken: !!token });
+  logger.debug('Verification request received', { hasToken: Boolean(token) });
 
   if (!token) {
     logger.error('Verification failed: Missing token');
@@ -1448,7 +1484,7 @@ router.get('/verify', tokenLinkLimiter, async (req, res) => {
     }
   })();
 
-  res.json({
+  return res.json({
     ok: true,
     message: 'Email verified successfully',
     user: {
@@ -1717,7 +1753,7 @@ router.post('/validate-reset-token', passwordResetLimiter, async (req, res) => {
 router.post('/reset-password', passwordResetLimiter, async (req, res) => {
   const { token, password } = req.body || {};
 
-  logger.debug('[PASSWORD RESET VERIFY] Request received', { hasToken: !!token });
+  logger.debug('[PASSWORD RESET VERIFY] Request received', { hasToken: Boolean(token) });
 
   if (!token || !password) {
     logger.warn('[PASSWORD RESET VERIFY] Missing token or password');
@@ -1789,10 +1825,10 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
     // Hash new password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Update user
-    await dbUnified.updateOne(
+    // Confirm the exact active token in the same write that consumes it.
+    const updated = await dbUnified.updateOne(
       'users',
-      { id: user.id },
+      { id: user.id, resetToken: token, resetTokenExpiresAt: user.resetTokenExpiresAt },
       {
         $set: {
           passwordHash: hashedPassword,
@@ -1800,8 +1836,12 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
           passwordChangedAt: new Date().toISOString(),
         },
         $unset: { resetToken: '', resetTokenExpiresAt: '' },
-      }
+      },
+      { throwOnError: true }
     );
+    if (!updated) {
+      return res.status(400).json({ error: 'Invalid or expired password reset link' });
+    }
 
     logger.info('[PASSWORD RESET VERIFY] Password updated successfully');
 
@@ -1814,14 +1854,14 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
       // Don't fail the reset if confirmation email fails
     }
 
-    res.json({
+    return res.json({
       ok: true,
       message: 'Password updated successfully. You can now log in.',
       user: { id: user.id, email: user.email },
     });
   } catch (error) {
     logger.error('[PASSWORD RESET VERIFY] Unexpected error:', error);
-    res.status(500).json({ error: 'Failed to reset password' });
+    return res.status(500).json({ error: 'Failed to reset password' });
   }
 });
 
@@ -1835,7 +1875,7 @@ router.post('/logout', authLimiter, csrfProtection, (_req, res) => {
   res.setHeader('Pragma', 'no-cache');
 
   clearAuthCookie(res);
-  res.json({ ok: true });
+  return res.json({ ok: true });
 });
 
 /**
@@ -1845,7 +1885,7 @@ router.post('/logout', authLimiter, csrfProtection, (_req, res) => {
  */
 router.get('/logout', (_req, res) => {
   res.setHeader('Allow', 'POST');
-  res.status(405).json({ error: 'Method Not Allowed. Use POST /api/auth/logout.' });
+  return res.status(405).json({ error: 'Method Not Allowed. Use POST /api/auth/logout.' });
 });
 
 /**
@@ -1858,60 +1898,61 @@ router.get('/me', async (req, res) => {
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Vary', 'Cookie');
 
-  const p = getUserFromCookie(req);
-  if (!p) {
+  const session = getUserFromCookie(req);
+  if (!session) {
     return res.json({ user: null });
   }
   // Targeted lookup — avoids full collection scan on every page load
-  const u = await dbUnified.findOne('users', { id: p.id });
-  if (!u) {
+  const user = await dbUnified.findOne('users', { id: session.id });
+  if (!user) {
     return res.json({ user: null });
   }
   // A suspended or banned account is signed out: pages that ask who is logged in see nobody.
-  const meRestriction = getAccountRestriction(u);
+  const meRestriction = getAccountRestriction(user);
   if (meRestriction) {
     return res.json({ user: null, restricted: meRestriction.type });
   }
 
   // For supplier users, include approval status so the frontend can show pending-approval UX
   let supplierApproved = null;
-  if (u.role === 'supplier') {
+  if (user.role === 'supplier') {
     try {
-      const supplierProfile = await dbUnified.findOne('suppliers', { ownerUserId: u.id });
+      const supplierProfile = await dbUnified.findOne('suppliers', { ownerUserId: user.id });
       supplierApproved = supplierProfile ? supplierProfile.approved === true : null;
     } catch (e) {
       logger.warn('Could not fetch supplier profile for GET /me', {
-        userId: u.id,
+        userId: user.id,
         error: e.message,
       });
     }
   }
 
-  res.json({
+  return res.json({
     user: {
-      id: u.id,
-      name: u.name,
-      firstName: u.firstName,
-      lastName: u.lastName,
-      email: u.email,
-      role: u.role,
-      verified: u.verified === true,
-      emailVerified: u.verified === true || u.emailVerified === true,
+      id: user.id,
+      name: user.name,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      role: user.role,
+      isOwner: domainAdmin.isOwnerAccount(user),
+      verified: user.verified === true,
+      emailVerified: user.verified === true || user.emailVerified === true,
       supplierApproved,
-      location: u.location,
-      postcode: u.postcode,
-      company: u.company,
-      jobTitle: u.jobTitle,
-      website: u.website,
-      socials: u.socials || {},
-      avatarUrl: u.avatarUrl,
-      badges: u.badges || [],
-      isPro: u.isPro || false,
-      proExpiresAt: u.proExpiresAt || null,
-      subscriptionTier: u.subscriptionTier || 'free',
-      notify: u.notify !== false,
-      notify_account: u.notify_account !== false,
-      notify_marketing: u.notify_marketing === true,
+      location: user.location,
+      postcode: user.postcode,
+      company: user.company,
+      jobTitle: user.jobTitle,
+      website: user.website,
+      socials: user.socials || {},
+      avatarUrl: user.avatarUrl,
+      badges: user.badges || [],
+      isPro: user.isPro || false,
+      proExpiresAt: user.proExpiresAt || null,
+      subscriptionTier: user.subscriptionTier || 'free',
+      notify: user.notify !== false,
+      notify_account: user.notify_account !== false,
+      notify_marketing: user.notify_marketing === true,
     },
   });
 });
@@ -1946,7 +1987,7 @@ router.put('/preferences', writeLimiter, authRequired, csrfProtection, async (re
   // Read back current values — targeted lookup avoids full collection scan
   const user = (await dbUnified.findOne('users', { id: req.user.id })) || {};
 
-  res.json({
+  return res.json({
     ok: true,
     preferences: {
       notify_account: user.notify_account !== false,
@@ -2016,7 +2057,7 @@ async function handleAccountUnsubscribe(req, res) {
     );
   }
 
-  res.json({
+  return res.json({
     ok: true,
     message:
       'You have been unsubscribed from marketing emails. You will still receive important account notifications.',
@@ -2041,6 +2082,15 @@ router.get('/unsubscribe', tokenLinkLimiter, handleAccountUnsubscribe);
  * as the GET link it mirrors.
  */
 router.post('/unsubscribe', tokenLinkLimiter, handleAccountUnsubscribe);
+
+async function requestVerificationResend(user, verificationToken) {
+  try {
+    return { ok: true, sendResult: await postmark.sendVerificationEmail(user, verificationToken) };
+  } catch {
+    logger.warn('Verification email resend request failed');
+    return { ok: false };
+  }
+}
 
 /**
  * POST /api/auth/resend-verification
@@ -2067,7 +2117,7 @@ router.post('/resend-verification', resendEmailLimiter, csrfProtection, async (r
     return res.json({
       ok: true,
       message:
-        'If this email is registered and unverified, a new verification email has been sent.',
+        'If this email is registered and unverified, a new verification email was requested.',
     });
   }
 
@@ -2083,7 +2133,7 @@ router.post('/resend-verification', resendEmailLimiter, csrfProtection, async (r
     return res.json({
       ok: true,
       message:
-        'If this email is registered and unverified, a new verification email has been sent.',
+        'If this email is registered and unverified, a new verification email was requested.',
     });
   }
 
@@ -2095,20 +2145,12 @@ router.post('/resend-verification', resendEmailLimiter, csrfProtection, async (r
   // Store token info
   const tokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(); // 24 hours
 
-  // Send verification email via Postmark BEFORE saving token
-  let sendResult;
-  try {
-    logger.info('Resending verification email');
-    sendResult = await postmark.sendVerificationEmail(user, verificationToken);
-    logger.info('Verification email resent successfully');
-  } catch (emailError) {
-    logger.error('Failed to resend verification email:', emailError.message);
-
-    // Return generic success to prevent email enumeration
+  const result = await requestVerificationResend(user, verificationToken);
+  if (!result.ok) {
     return res.json({
       ok: true,
       message:
-        'If this email is registered and unverified, a new verification email has been sent.',
+        'If this email is registered and unverified, a new verification email was requested.',
     });
   }
 
@@ -2118,14 +2160,14 @@ router.post('/resend-verification', resendEmailLimiter, csrfProtection, async (r
     { id: user.id },
     {
       $set: {
-        verificationToken: verificationToken,
+        verificationToken,
         verificationTokenExpiresAt: tokenExpiresAt,
-        ...userProvenance.metadataFromSendResult(sendResult),
+        ...userProvenance.metadataFromSendResult(result.sendResult),
       },
     }
   );
 
-  res.json({
+  return res.json({
     ok: true,
     message: 'A new verification email has been sent. Please check your inbox.',
   });
@@ -2161,7 +2203,7 @@ router.put('/profile', authRequired, csrfProtection, async (req, res) => {
 
   if (email && email !== user.email) {
     const emailExists = await dbUnified.findOne('users', { email });
-    if (emailExists && emailExists.id !== user.id) {
+    if (domainAdmin.isOwnerEmail(email) || (emailExists && emailExists.id !== user.id)) {
       return res.status(400).json({ error: 'Email address is already in use' });
     }
 
@@ -2221,7 +2263,7 @@ router.put('/profile', authRequired, csrfProtection, async (req, res) => {
   const updatedUser = { ...user, ...profileUpdates };
 
   // Return updated user info
-  res.json({
+  return res.json({
     ok: true,
     message:
       email && email !== emailOriginal
@@ -2288,10 +2330,10 @@ router.post('/change-password', authRequired, csrfProtection, authLimiter, async
       }
     );
 
-    res.json({ ok: true, message: 'Password updated successfully' });
+    return res.json({ ok: true, message: 'Password updated successfully' });
   } catch (err) {
     logger.error('change-password error:', err);
-    res.status(500).json({ error: 'Failed to update password' });
+    return res.status(500).json({ error: 'Failed to update password' });
   }
 });
 

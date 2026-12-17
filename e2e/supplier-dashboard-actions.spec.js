@@ -439,7 +439,7 @@ test.describe('Supplier dashboard: every control works @backend', () => {
     await page.fill('#pkg-title', title);
     await page.fill('#pkg-price', '£1,234');
     await page.selectOption('#pkg-category', { index: 1 });
-    await page.check('#pkg-event-wedding');
+    await page.check('#pkg-event-repair');
     await page.fill('#pkg-desc', 'A package made by the dashboard actions spec.');
     await page.locator('#package-form button[type=submit]').click();
     await expect(page.locator('#sdh-package-dialog[open]')).toHaveCount(0);

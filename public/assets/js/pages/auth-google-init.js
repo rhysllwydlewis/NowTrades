@@ -3,7 +3,7 @@
   const GIS_SRC = 'https://accounts.google.com/gsi/client';
   const ROLE_POLISH_CSS = '/assets/css/auth-google-signup.css?v=18.7.0';
   const GOOGLE_LOGIN_PATH = '/api/auth/callback/google';
-  const PRODUCTION_ORIGIN = 'https://event-flow.co.uk';
+  const PRODUCTION_ORIGIN = 'https://nowtrades.com';
   const GOOGLE_SIGNUP_RERENDER_DELAY = 160;
   const GOOGLE_BUTTON_MIN_WIDTH = 220;
   const GOOGLE_BUTTON_MAX_WIDTH = 320;
@@ -12,7 +12,7 @@
 
   function getGoogleLoginUri() {
     const origin =
-      window.location.hostname === 'event-flow.co.uk' ? window.location.origin : PRODUCTION_ORIGIN;
+      window.location.hostname === 'nowtrades.com' ? window.location.origin : PRODUCTION_ORIGIN;
     return `${origin}${GOOGLE_LOGIN_PATH}`;
   }
 

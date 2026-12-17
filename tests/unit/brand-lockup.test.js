@@ -163,9 +163,13 @@ describe('brand lockup', () => {
       expect(rule).not.toMatch(/background:\s*#ffffff/);
     });
 
-    it('inverts the teal artwork to white on the dark footer', () => {
+    it('uses the dedicated white-and-amber artwork on the dark footer', () => {
       const rule = ruleFor('.ef-footer-premium .ef-brand-logo-name');
-      expect(rule).toContain('filter: brightness(0) invert(1)');
+      expect(rule).toContain('/assets/nowtrades/logo-dark.svg');
+      expect(rule).toContain('filter: none');
+      const logo = readAsset('public/assets/nowtrades/logo-dark.svg');
+      expect(logo).toContain('fill="#FFFFFF"');
+      expect(logo).toContain('fill="#FFB020"');
     });
 
     it('does NOT invert on the legacy footer, which is white', () => {
@@ -178,7 +182,7 @@ describe('brand lockup', () => {
     });
   });
 
-  describe('Event-Flow.co.uk wordmark artwork', () => {
+  describe('NowTrades wordmark artwork', () => {
     /** @returns {number} Width / height of the wordmark SVG's viewBox. */
     const svgAspect = () => {
       const svg = readAsset('public/assets/brand/eventflow-wordmark.svg');
@@ -190,10 +194,10 @@ describe('brand lockup', () => {
       return w / h;
     };
 
-    it('reads Event-Flow.co.uk, matching the domain', () => {
+    it('uses the NowTrades accessible name and title', () => {
       const svg = readAsset('public/assets/brand/eventflow-wordmark.svg');
-      expect(svg).toContain('aria-label="Event-Flow.co.uk"');
-      expect(svg).toContain('<title>Event-Flow.co.uk</title>');
+      expect(svg).toContain('aria-label="NowTrades"');
+      expect(svg).toContain('<title>NowTrades</title>');
     });
 
     it('whitens cleanly: every gradient fill and stroke is one the email script rewrites', () => {
@@ -260,9 +264,26 @@ describe('brand lockup', () => {
     });
 
     it.each(pagesWithBrand.map(({ rel }) => [rel]))(
-      '%s links eventflow-brand.css directly',
+      '%s links its brand styles directly before first paint',
       rel => {
         const { html } = pagesWithBrand.find(p => p.rel === rel);
+        if (
+          ['index.html', 'home-v2.html', 'home-v3.html', 'faq.html', 'for-suppliers.html'].includes(
+            rel
+          )
+        ) {
+          const head = html.split('</head>')[0];
+          expect(head).toMatch(/<link rel="stylesheet" href="\/assets\/css\/nowtrades-home\.css/);
+          const brand = html.match(/<a href="\/" class="ef-brand"[^>]*>[\s\S]*?<\/a>/)[0];
+          if (brand.includes('nt-brand-image')) {
+            expect(brand).toContain('/assets/nowtrades/logo.svg');
+            expect(brand).toContain('alt="NowTrades"');
+          } else {
+            expect(brand).toContain('class="nt-mark"');
+            expect(brand).toContain('class="nt-wordmark">Now<span>Trades</span>');
+          }
+          return;
+        }
         expect(html).toMatch(/data-eventflow-brand=(["'])true\1/);
       }
     );

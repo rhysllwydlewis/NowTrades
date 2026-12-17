@@ -87,8 +87,8 @@ describe('email markup helpers', () => {
   const { buildEmailButton, renderDetailRow } = require('../../utils/emailComponents');
 
   it('builds a button for http(s) URLs and escapes the label', () => {
-    const html = buildEmailButton('https://event-flow.co.uk/a?b=1&c=2', '<b>Go</b>');
-    expect(html).toContain('href="https://event-flow.co.uk/a?b=1&amp;c=2"');
+    const html = buildEmailButton('https://nowtrades.com/a?b=1&c=2', '<b>Go</b>');
+    expect(html).toContain('href="https://nowtrades.com/a?b=1&amp;c=2"');
     expect(html).toContain('&lt;b&gt;Go&lt;/b&gt;');
     expect(html).not.toContain('<b>');
   });
@@ -101,8 +101,8 @@ describe('email markup helpers', () => {
   );
 
   it('keeps button padding on the table cell so Outlook honours it', () => {
-    const html = buildEmailButton('https://event-flow.co.uk', 'Go');
-    expect(html).toMatch(/<td[^>]*bgcolor="#006D7F"[^>]*padding:16px 40px/);
+    const html = buildEmailButton('https://nowtrades.com', 'Go');
+    expect(html).toMatch(/<td[^>]*bgcolor="#10283A"[^>]*padding:16px 40px/);
   });
 
   it('renders detail rows that match the rows templates inject', () => {
@@ -148,12 +148,12 @@ describe('send-time CTA markup uses the shared button', () => {
       title: 'Spring',
       bodyText: 'Hello',
       ctaText: 'Book <now>',
-      ctaUrl: 'https://event-flow.co.uk/offer?a=1',
+      ctaUrl: 'https://nowtrades.com/offer?a=1',
     });
     expect(message).toContain('class="cta-button"');
-    expect(message).toContain('href="https://event-flow.co.uk/offer?a=1"');
+    expect(message).toContain('href="https://nowtrades.com/offer?a=1"');
     expect(message).toContain('Book &lt;now&gt;');
-    expect(message).toMatch(/<td[^>]*bgcolor="#006D7F"[^>]*padding:16px 40px/);
+    expect(message).toMatch(/<td[^>]*bgcolor="#10283A"[^>]*padding:16px 40px/);
     expect(message).not.toContain('Book <now>');
   });
 });

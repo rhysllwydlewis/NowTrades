@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const { createHash } = require('node:crypto');
 const path = require('path');
 
 const read = relative => fs.readFileSync(path.join(__dirname, '../..', relative), 'utf8');
@@ -12,7 +13,7 @@ const themeCss = read('public/assets/css/supplier-profile-theme.css');
 const categoryCss = read('public/assets/css/supplier-profile-v2.css');
 
 describe('supplier profile visual overhaul contracts', () => {
-  test('resolves the profile accent from explicit mode, legacy values, category, then Event-Flow.co.uk default', () => {
+  test('resolves the profile accent from explicit mode, legacy values, category, then NowTrades default', () => {
     const resolve = supplier => sharedTheme.resolveSupplierTheme(supplier);
     expect(resolve({ themeMode: 'custom', themeColor: '#ec4899' })).toMatchObject({
       accent: '#EC4899',
@@ -87,15 +88,14 @@ describe('supplier profile visual overhaul contracts', () => {
   });
 
   test('replaces generic response claims and emoji detail icons with data-aware polish', () => {
-    expect(themeJs).toContain(
-      'Send a message and the supplier will reply through Event-Flow.co.uk.'
-    );
+    expect(themeJs).toContain('Send a message to the business through NowTrades.');
     expect(themeJs).toContain('Typically responds in around');
     expect(themeJs).toContain('icon.innerHTML = DETAIL_ICONS[label]');
     expect(themeCss).toMatch(/\.sp-detail-row__icon svg/);
   });
 
   test('cache-busts the visual theme layer', () => {
-    expect(themeJs).toContain('/assets/css/supplier-profile-theme.css?v=20.1.0');
+    const hash = createHash('sha256').update(themeCss).digest('hex').slice(0, 12);
+    expect(themeJs).toContain(`/assets/css/supplier-profile-theme.css?v=${hash}`);
   });
 });

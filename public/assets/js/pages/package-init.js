@@ -1,4 +1,3 @@
-/* global PackageGallery */
 window.__EF_PAGE__ = 'package';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -40,14 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // Breadcrumb
       if (categories && categories.length > 0) {
-        document.getElementById('breadcrumb-category').innerHTML = categories
-          .map(c => {
-            const href = window.EventFlowCategoryLink
-              ? window.EventFlowCategoryLink.categoryHref(c)
-              : `/suppliers?category=${encodeURIComponent(c.name || c.slug || '')}`;
-            return `<a href="${href}" style="text-decoration:none;color:inherit;">${c.name}</a>`;
-          })
-          .join(' · ');
+        renderTradeCategories('breadcrumb-category', categories, true);
         // Show the category segment (hidden by default to avoid 'Home › › Package')
         const catGroup = document.getElementById('breadcrumb-category-group');
         if (catGroup) {
@@ -56,32 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       document.getElementById('breadcrumb-package').textContent = pkg.title;
 
-      // Gallery — prefer resolvedGallery (pre-normalised by API, each item has a
-      // guaranteed `url` field and placeholder entries removed) over the raw gallery.
-      // When resolvedGallery is absent (older API or cached response) fall back to
-      // the raw gallery with our own filtering.
-      const rawGallery = pkg.resolvedGallery || pkg.gallery || [];
-      const PLACEHOLDER_PATH = '/assets/images/placeholders/';
-      const validGalleryImages = rawGallery.filter(img => {
-        if (!img) {
-          return false;
-        }
-        const url =
-          typeof img === 'string'
-            ? img
-            : img.url || img.src || img.path || img.image || img.originalUrl || img.thumbnail || '';
-        return url && !url.includes(PLACEHOLDER_PATH);
-      });
-      // Use filtered gallery; if empty, fall back to pkg.image (already normalised by API).
-      const galleryImages =
-        validGalleryImages.length > 0
-          ? validGalleryImages
-          : pkg.image && !pkg.image.includes(PLACEHOLDER_PATH)
-            ? [{ url: pkg.image }]
-            : [];
-      if (galleryImages.length > 0 && typeof PackageGallery !== 'undefined') {
-        new PackageGallery('package-gallery-container', galleryImages);
-      }
+      renderPackageGallery(pkg);
 
       // Title + badges
       document.getElementById('package-title').textContent = pkg.title;
@@ -94,78 +61,54 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // Categories
       if (categories && categories.length > 0) {
-        document.getElementById('package-categories').innerHTML = categories
-          .map(c => {
-            const href = window.EventFlowCategoryLink
-              ? window.EventFlowCategoryLink.categoryHref(c)
-              : `/suppliers?category=${encodeURIComponent(c.name || c.slug || '')}`;
-            return `<a href="${href}" class="pkg-category-pill">${c.icon || ''} ${c.name}</a>`;
-          })
-          .join('');
+        renderTradeCategories('package-categories', categories, false);
       }
 
-      // Price + location
-      const rawPrice = pkg.price_display || pkg.price;
-      const formatted = rawPrice
-        ? /^\d+(\.\d+)?$/.test(String(rawPrice))
-          ? `£${rawPrice}`
-          : rawPrice
-        : null;
-      const priceEl = document.getElementById('package-price');
-      if (priceEl) {
-        if (formatted) {
-          priceEl.textContent = formatted;
-          priceEl.classList.remove('price-not-set');
-        } else {
-          priceEl.textContent = 'Price not set';
-          priceEl.classList.add('price-not-set');
-        }
-      }
-      if (pkg.location) {
-        document.getElementById('package-location').innerHTML = `📍 ${pkg.location}`;
-      }
+      renderPackagePriceAndLocation(pkg);
 
       // Description
       document.getElementById('package-description').textContent =
         pkg.description || 'No description available.';
 
       // Tags
-      if (pkg.tags && pkg.tags.length > 0) {
-        document.getElementById('package-tags').innerHTML = pkg.tags
-          .map(t => `<span class="pkg-tag">#${t}</span>`)
-          .join('');
+      if (Array.isArray(pkg.tags)) {
+        const tags = document.getElementById('package-tags');
+        tags.replaceChildren();
+        for (const tag of pkg.tags) {
+          const badge = document.createElement('span');
+          badge.className = 'pkg-tag';
+          badge.textContent = `#${tag}`;
+          tags.append(badge);
+        }
       }
 
-      // Event types
-      if (pkg.eventTypes && pkg.eventTypes.length > 0) {
-        const etSection = document.getElementById('package-event-types-section');
-        if (etSection) {
-          etSection.style.display = 'block';
+      // Match the trade dashboard's supported project types. Never reinterpret
+      // a retired occasion as a job the business has offered to take on.
+      const projectTypes = new Map([
+        ['repair', 'Repairs'],
+        ['maintenance', 'Maintenance'],
+        ['installation', 'Installation'],
+        ['renovation', 'Renovation'],
+        ['extension', 'Extensions'],
+        ['new-build', 'New builds'],
+        ['inspection', 'Inspections'],
+        ['other', 'Other'],
+      ]);
+      const badges = document.getElementById('package-event-types');
+      const section = document.getElementById('package-event-types-section');
+      if (section && badges) {
+        badges.replaceChildren();
+        const types = Array.isArray(pkg.eventTypes) ? pkg.eventTypes : [];
+        for (const type of new Set(types.map(value => String(value).toLowerCase()))) {
+          if (!projectTypes.has(type)) {
+            continue;
+          }
+          const badge = document.createElement('span');
+          badge.className = 'pkg-event-type-pill';
+          badge.textContent = projectTypes.get(type);
+          badges.append(badge);
         }
-        const etContainer = document.getElementById('package-event-types');
-        if (etContainer) {
-          // Human-readable labels and distinct emojis for each event type
-          const EVENT_DISPLAY = {
-            wedding: { label: 'Wedding', emoji: '💍' },
-            birthday: { label: 'Birthday', emoji: '🎂' },
-            corporate: { label: 'Corporate', emoji: '💼' },
-            anniversary: { label: 'Anniversary', emoji: '🥂' },
-            christening: { label: 'Christening', emoji: '✨' },
-            graduation: { label: 'Graduation', emoji: '🎓' },
-            engagement: { label: 'Engagement', emoji: '💎' },
-            other: { label: 'Other', emoji: '🎉' },
-          };
-          etContainer.innerHTML = pkg.eventTypes
-            .map(et => {
-              const key = typeof et === 'string' ? et.toLowerCase() : String(et).toLowerCase();
-              const display = EVENT_DISPLAY[key] || {
-                label: key.charAt(0).toUpperCase() + key.slice(1),
-                emoji: '🎉',
-              };
-              return `<span class="pkg-event-type-pill"><span aria-hidden="true">${display.emoji}</span> ${display.label}</span>`;
-            })
-            .join('');
-        }
+        section.style.display = badges.childElementCount ? 'block' : 'none';
       }
 
       // ── Supplier sidebar widget ──────────────────────────────
@@ -287,8 +230,8 @@ function wireSaveClick(saveBtn, supplier, supplierProfileImage, supplierProfileH
     if (isActive) {
       await mgr.removeItem('supplier', supplier.id);
       saveBtn.classList.replace('sp-btn--shortlist-active', 'sp-btn--shortlist');
-      saveBtn.innerHTML = '♡ Save Supplier';
-      saveBtn.setAttribute('aria-label', 'Save supplier to shortlist');
+      saveBtn.innerHTML = '♡ Save business';
+      saveBtn.setAttribute('aria-label', 'Save business to shortlist');
     } else {
       await mgr.addItem({
         type: 'supplier',
@@ -520,4 +463,81 @@ function wirePackageActions(pkg, supplier, currentUser) {
     }
     window.location.href = `/start?${query.toString()}`;
   });
+}
+
+/** Render trade names as text, preserving the category registry's link policy. */
+function renderTradeCategories(id, categories, breadcrumb) {
+  const target = document.getElementById(id);
+  target.replaceChildren();
+  for (const category of categories) {
+    const link = document.createElement('a');
+    link.href = window.EventFlowCategoryLink
+      ? window.EventFlowCategoryLink.categoryHref(category)
+      : `/suppliers?category=${encodeURIComponent(category.name || category.slug || '')}`;
+    if (breadcrumb) {
+      if (target.childElementCount) {
+        target.append(' · ');
+      }
+      link.style.textDecoration = 'none';
+      link.style.color = 'inherit';
+    } else {
+      link.className = 'pkg-category-pill';
+    }
+    link.textContent = [!breadcrumb && category.icon, category.name].filter(Boolean).join(' ');
+    target.append(link);
+  }
+}
+
+/** Render gallery images, excluding old placeholder photos. */
+function renderPackageGallery(pkg) {
+  // Gallery — prefer resolvedGallery (pre-normalised by API, each item has a
+  // guaranteed `url` field and placeholder entries removed) over the raw gallery.
+  // When resolvedGallery is absent (older API or cached response) fall back to
+  // the raw gallery with our own filtering.
+  const rawGallery = pkg.resolvedGallery || pkg.gallery || [];
+  const PLACEHOLDER_PATH = '/assets/images/placeholders/';
+  const validGalleryImages = rawGallery.filter(img => {
+    if (!img) {
+      return false;
+    }
+    const url =
+      typeof img === 'string'
+        ? img
+        : img.url || img.src || img.path || img.image || img.originalUrl || img.thumbnail || '';
+    return url && !url.includes(PLACEHOLDER_PATH);
+  });
+  // Use filtered gallery; if empty, fall back to pkg.image (already normalised by API).
+  const galleryImages =
+    validGalleryImages.length > 0
+      ? validGalleryImages
+      : pkg.image && !pkg.image.includes(PLACEHOLDER_PATH)
+        ? [{ url: pkg.image }]
+        : [];
+  if (galleryImages.length > 0 && typeof window.PackageGallery?.mount === 'function') {
+    window.PackageGallery.mount('package-gallery-container', galleryImages);
+  }
+}
+
+/** Render the advertised price and public location. */
+function renderPackagePriceAndLocation(pkg) {
+  // Price + location
+  const rawPrice = pkg.price_display || pkg.price;
+  const formatted = rawPrice
+    ? /^\d+(\.\d+)?$/.test(String(rawPrice))
+      ? `£${rawPrice}`
+      : rawPrice
+    : null;
+  const priceEl = document.getElementById('package-price');
+  if (priceEl) {
+    if (formatted) {
+      priceEl.textContent = formatted;
+      priceEl.classList.remove('price-not-set');
+    } else {
+      priceEl.textContent = 'Price not set';
+      priceEl.classList.add('price-not-set');
+    }
+  }
+  if (pkg.location) {
+    document.getElementById('package-location').textContent = `📍 ${pkg.location}`;
+  }
 }

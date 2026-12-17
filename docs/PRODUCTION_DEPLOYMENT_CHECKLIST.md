@@ -40,8 +40,8 @@ The following audit was completed against the live codebase before publicising. 
 # Against a local server instance
 npm run audit:golive
 
-# Against the live site
-npm run audit:golive:live
+# Against the explicitly selected hosted NowTrades demo (read-only)
+AUDIT_TARGET=https://nowtrades-demo.onrender.com npm run audit:golive:live
 
 # Just check security headers (lighter, no server spin-up)
 npm run test:headers

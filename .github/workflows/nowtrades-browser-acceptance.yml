@@ -18,13 +18,44 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Record the tested checkout
+        run: |
+          echo "Tested checkout: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          echo "PR head: $PR_HEAD" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: '.node-version'
           cache: npm
       - run: npm ci --prefer-offline --no-audit
+      - name: Verify locked dependencies and behavioural contracts
+        run: |
+          npm run check:lockfile
+          node scripts/sync-nowtrades-navigation.mjs --check
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath \
+            tests/unit/public-calendar-permissions.test.js \
+            tests/unit/public-calendar-enforcement.test.js \
+            tests/unit/public-calendar-routes.test.js \
+            tests/unit/supplier-tips.test.js \
+            tests/unit/customer-dashboard-home.test.js \
+            tests/unit/customer-dashboard-resilience.test.js \
+            tests/unit/site-navigation-consistency.test.js \
+            tests/unit/article-shell-generator.test.js \
+            tests/unit/db-validation.test.js \
+            tests/unit/test-audit-script.test.js \
+            tests/unit/nowtrades-go-live-audit.test.js \
+            tests/unit/nowtrades-preview-marketplace.test.js \
+            tests/integration/nowtrades-openapi.test.js \
+            tests/unit/faq-page-regressions.test.js \
+            tests/unit/dashboard-keyboard-a11y.test.js \
+            tests/unit/lockfile-consistency.test.js \
+            tests/unit/structured-data-integrity.test.js \
+            tests/unit/nowtrades-fixture-pages.test.js
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/nowtrades-acceptance.spec.js --project=chromium --grep-invert @backend
+      - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-listings.spec.js e2e/nowtrades-plan.spec.js e2e/nowtrades-timeline.spec.js e2e/nowtrades-quote.spec.js e2e/nowtrades-dynamic-shells.spec.js e2e/nowtrades-home-art.spec.js e2e/wedding-website-smoke.spec.js --project=chromium --grep-invert @backend
+      - name: Generate source inventory (not runtime coverage)
+        run: QA_DIR=nowtrades-inventory node scripts/qa/inventory.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -32,6 +63,7 @@ jobs:
           path: |
             test-results/
             playwright-report/
+            nowtrades-inventory/
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -61,14 +93,20 @@ jobs:
       PLAYWRIGHT_VIDEO: 'off'
     steps:
       - uses: actions/checkout@v4
+      - name: Record the tested checkout
+        run: |
+          echo "Tested checkout: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          echo "PR head: $PR_HEAD" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: '.node-version'
           cache: npm
       - run: npm ci --prefer-offline --no-audit
-      - run: npm install --prefix scripts/neon-adapter --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: node --test scripts/neon-adapter/acceptance.test.cjs
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/nowtrades-acceptance.spec.js --project=chromium --grep @backend
+      - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-auth-admin.spec.js e2e/nowtrades-dashboard-keyboard.spec.js e2e/nowtrades-live-details.spec.js e2e/nowtrades-messenger-navigation.spec.js e2e/nowtrades-password-recovery.spec.js e2e/nowtrades-signup-verification.spec.js --project=chromium --grep @backend
       - uses: actions/upload-artifact@v4
         if: always()
         with:

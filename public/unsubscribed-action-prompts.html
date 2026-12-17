@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
   <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-  <link rel="stylesheet" href="/assets/css/navbar.css?v=18.6.0"><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
+  <link rel="stylesheet" href="/assets/css/navbar.css?v=163dcaeee595"><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=12aed861565e" data-eventflow-brand="true" />
   <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0">
   <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0">
   <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5">
@@ -41,8 +41,8 @@
 
       <nav class="ef-nav-desktop" aria-label="Main navigation">
         <a href="/start" class="ef-nav-link">Plan</a>
-        <a href="/suppliers" class="ef-nav-link">Suppliers</a>
-        <a href="/public-calendar" class="ef-nav-link">Events</a>
+        <a href="/suppliers" class="ef-nav-link">Find Trades</a>
+        <a href="/public-calendar" class="ef-nav-link">Trade Calendar</a>
         <a href="/marketplace" class="ef-nav-link">Marketplace</a>
         <a href="/community" class="ef-nav-link">Community</a>
         <a href="/guides" class="ef-nav-link">Guides</a>
@@ -70,14 +70,14 @@
 
   <div id="ef-mobile-menu" class="ef-mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile navigation">
     <nav class="ef-mobile-nav" aria-label="Primary navigation">
-      <a href="/start" class="ef-mobile-link">Plan an Event</a>
-      <a href="/suppliers" class="ef-mobile-link">Browse Suppliers</a>
-      <a href="/public-calendar" class="ef-mobile-link">Events Calendar</a>
+      <a href="/start" class="ef-mobile-link">Plan a Project</a>
+      <a href="/suppliers" class="ef-mobile-link">Find Trades</a>
+      <a href="/public-calendar" class="ef-mobile-link">Trade Calendar</a>
       <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
       <a href="/community" class="ef-mobile-link">Community</a>
       <a href="/guides" class="ef-mobile-link">Guides</a>
       <a href="/pricing" class="ef-mobile-link">Pricing</a>
-      <a href="/for-suppliers" class="ef-mobile-link">For Suppliers</a>
+      <a href="/for-suppliers" class="ef-mobile-link">For Tradespeople</a>
       <a href="/faq" class="ef-mobile-link">Help &amp; FAQ</a>
       <div class="ef-mobile-divider"></div>
       <a href="/auth" id="ef-mobile-auth" class="ef-mobile-link ef-mobile-primary">Log in</a>
@@ -99,8 +99,8 @@
   </div>
 </div>
 
-<script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
-<script src="/assets/js/burger-menu.js?v=1.1.0" defer></script>
+<script src="/assets/js/utils/auth-state.js?v=7db0ea13518c" defer></script>
+<script src="/assets/js/burger-menu.js?v=2905a278e76d" defer></script>
 <script src="/assets/js/navbar.js?v=1.3.2" defer></script>
 <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
 
@@ -117,7 +117,7 @@
         </div>
         <h1 style="font-size: 1.75rem;font-weight:800;color:#0B1220;margin:0 0 1rem;letter-spacing:-0.5px;">You've been unsubscribed</h1>
         <p style="font-size: 1rem;color:#475569;line-height:1.75;margin:0 0 0.5rem;">
-          You will no longer receive automated supplier profile reminder emails from Event-Flow.co.uk.
+          You will no longer receive automated trade profile reminder emails from NowTrades.
         </p>
         <p style="font-size: 1rem;color:#475569;line-height:1.75;margin:0 0 2rem;">
           You can re-enable these at any time in your
@@ -125,7 +125,7 @@
         </p>
         <div style="display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;">
           <a href="/" style="display:inline-flex;align-items:center;gap:0.4rem;padding:12px 28px;background:linear-gradient(135deg,#0B8073,#13B6A2);color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size: 0.875rem;box-shadow:0 4px 14px rgba(11,128,115,0.3);">
-            Back to Event-Flow.co.uk
+            Back to NowTrades
           </a>
           <a href="/settings" style="display:inline-flex;align-items:center;gap:0.4rem;padding:12px 28px;background:#F1F5F9;color:#334155;border-radius:10px;text-decoration:none;font-weight:600;font-size: 0.875rem;border:1px solid #E2E8F0;">
             Manage Preferences
@@ -150,7 +150,7 @@
         </p>
         <div style="display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;">
           <a href="/" style="display:inline-flex;align-items:center;gap:0.4rem;padding:12px 28px;background:linear-gradient(135deg,#0B8073,#13B6A2);color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size: 0.875rem;box-shadow:0 4px 14px rgba(11,128,115,0.3);">
-            Back to Event-Flow.co.uk
+            Back to NowTrades
           </a>
           <a href="/settings" style="display:inline-flex;align-items:center;gap:0.4rem;padding:12px 28px;background:#F1F5F9;color:#334155;border-radius:10px;text-decoration:none;font-weight:600;font-size: 0.875rem;border:1px solid #E2E8F0;">
             Manage Preferences
@@ -179,7 +179,7 @@
 </footer>
 
     <nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
-      <a href="/start" class="ef-bottom-link" aria-label="Plan your event">
+      <a href="/start" class="ef-bottom-link" aria-label="Plan your project">
         <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 20h9"/>
           <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
@@ -187,12 +187,12 @@
         <span class="ef-bottom-label">Plan</span>
       </a>
 
-      <a href="/suppliers" class="ef-bottom-link" aria-label="Browse suppliers">
+      <a href="/suppliers" class="ef-bottom-link" aria-label="Find trades">
         <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="8"/>
           <path d="m21 21-4.35-4.35"/>
         </svg>
-        <span class="ef-bottom-label">Suppliers</span>
+        <span class="ef-bottom-label">Trades</span>
       </a>
 
       <a href="/guides" class="ef-bottom-link" aria-label="View guides">
@@ -232,11 +232,11 @@
     </nav>
 <script src="/assets/js/components/eventflow-footer.js?v=6" defer></script>
 
-<script src="/assets/js/config/page-init.js"></script>
+<script src="/assets/js/config/page-init.js?v=048fff0fc7d3"></script>
 <script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
-<script src="/assets/js/app.js?v=18.7.1" defer></script>
+<script src="/assets/js/app.js?v=30d336b58cbc" defer></script>
 <script src="/assets/js/components/footer-nav.js" defer></script>
-<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+<script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
 <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
 <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
 <script src="/assets/js/pages/unsubscribed-action-prompts.js" defer></script>

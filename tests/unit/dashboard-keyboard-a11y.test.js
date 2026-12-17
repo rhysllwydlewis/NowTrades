@@ -166,8 +166,8 @@ describe('keyboard-a11y.js (header bell, bottom-bar link, Try again)', () => {
     expect(out.mouseRetryLeftAlone).toBe(true);
   });
 
-  test('the four signed-in pages load it', () => {
-    for (const page of ['dashboard-customer', 'dashboard-supplier', 'budget', 'guests']) {
+  test('active signed-in dashboard and project pages load it', () => {
+    for (const page of ['dashboard-customer', 'dashboard-supplier', 'budget', 'plan', 'timeline']) {
       expect(read(`public/${page}.html`)).toContain('/assets/js/utils/keyboard-a11y.js?v=');
     }
   });
@@ -310,13 +310,16 @@ describe('forms and names', () => {
   test('the plan editor ties its error to the field it is about', () => {
     const src = read('public/assets/js/pages/dashboard-customer-init.js');
     expect(src).toMatch(/nameInput\.setAttribute\('aria-describedby', 'cdh-pf-status'\)/);
-    expect(src).toMatch(/guestsInput\.setAttribute\('aria-describedby', 'cdh-pf-status'\)/);
+    expect(src).not.toContain('cdh-pf-guests');
+    expect(src).toContain('id="cdh-pf-status" role="status" aria-live="polite"');
     expect(src).toMatch(/event\.target\.removeAttribute\('aria-describedby'\)/);
   });
 
   test('visible text is inside the accessible name (WCAG 2.5.3 Label in Name)', () => {
     const html = read('public/dashboard-customer.html');
-    expect(html).toContain('aria-label="Open app, Wedding Website and RSVPs"');
+    expect(html).toContain('aria-labelledby="nt-project-tools"');
+    expect(html).toMatch(/<h2 id="nt-project-tools"[^>]*>Project tools<\/h2>/);
+    expect(html).toContain('href="/#request-quotes">Request quotes</a>');
     expect(html).toContain('aria-label="Add entry to calendar"');
     const widget = read('public/messenger/js/MessengerWidgetV4.js');
     // The conversation button is named by what is on it (name, preview, time, unread), not by a
@@ -339,7 +342,7 @@ describe('forms and names', () => {
 
 describe('keyboard users', () => {
   test('every page has a skip link as its first element, to a focusable <main>', () => {
-    for (const page of ['dashboard-customer', 'dashboard-supplier', 'budget', 'guests']) {
+    for (const page of ['dashboard-customer', 'dashboard-supplier', 'budget', 'plan', 'timeline']) {
       const html = read(`public/${page}.html`);
       expect(html).toMatch(
         /<body[^>]*>\s*<a class="ef-skip-link" href="#main-content">Skip to main content<\/a>/

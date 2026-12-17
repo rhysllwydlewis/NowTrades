@@ -72,7 +72,7 @@ function supplier(id, citySlug, overrides = {}) {
   return {
     id,
     name: `Supplier ${id}`,
-    category: 'Venues',
+    category: 'Building',
     approved: true,
     ownerUserId: 'user-1',
     baseLocation: { citySlug, source: 'postcode_lookup', confidence: 'high' },
@@ -126,10 +126,10 @@ function categoryPageRecord(citySlug, categorySlug, overrides = {}) {
 
 /** Four venue suppliers in Cardiff: enough to pass the category gate. */
 const strongVenueInventory = [
-  supplier('v1', 'cardiff', { category: 'Venues' }),
-  supplier('v2', 'cardiff', { category: 'Venues' }),
-  supplier('v3', 'cardiff', { category: 'Venues' }),
-  supplier('v4', 'cardiff', { category: 'Venues' }),
+  supplier('v1', 'cardiff', { category: 'Building' }),
+  supplier('v2', 'cardiff', { category: 'Building' }),
+  supplier('v3', 'cardiff', { category: 'Building' }),
+  supplier('v4', 'cardiff', { category: 'Building' }),
 ];
 
 /**
@@ -145,7 +145,7 @@ function unclaimedBotSupplier(id, citySlug, overrides = {}) {
   return {
     id,
     name: `Bot Listing ${id}`,
-    category: 'Venues',
+    category: 'Building',
     approved: true,
     ownershipStatus: 'unclaimed',
     acquisition: { source: 'supplier_bot', publicationScope: 'public_unclaimed' },
@@ -166,33 +166,33 @@ beforeEach(() => {
   mockDb.seed('packages', []);
   mockDb.seed('public_calendar_events', []);
   mockDb.seed('location_pages', [pageRecord('cardiff'), pageRecord('newport')]);
-  mockDb.seed('location_category_pages', [categoryPageRecord('cardiff', 'venues')]);
+  mockDb.seed('location_category_pages', [categoryPageRecord('cardiff', 'building')]);
 });
 
 describe('GET /locations/:citySlug/:categorySlug', () => {
   it('returns 200 for a published, indexable combination', async () => {
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.status).toBe(200);
-    expect(response.text).toContain('<h1>Venues in Cardiff</h1>');
+    expect(response.text).toContain('<h1>Building in Cardiff</h1>');
     expect(response.headers['x-robots-tag']).toBe('index, follow, max-image-preview:large');
     expect(response.text).toContain(
-      '<link rel="canonical" href="https://event-flow.co.uk/locations/cardiff/venues" />'
+      '<link rel="canonical" href="https://nowtrades.com/locations/cardiff/building" />'
     );
   });
 
   it('filters the supplier list to just this category', async () => {
     mockDb.seed('suppliers', [
       ...strongVenueInventory,
-      supplier('c1', 'cardiff', { category: 'Catering' }),
+      supplier('c1', 'cardiff', { category: 'Plumbing' }),
     ]);
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.text).toContain('data-supplier-id="v1"');
     expect(response.text).not.toContain('data-supplier-id="c1"');
   });
 
   it('includes a published-unclaimed Supplier Bot listing, with a disclosure badge', async () => {
     mockDb.seed('suppliers', [...strongVenueInventory, unclaimedBotSupplier('bot1', 'cardiff')]);
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.text).toContain('data-supplier-id="bot1"');
     expect(response.text).toContain('data-unclaimed="true"');
     expect(response.text).toContain('badge-unclaimed');
@@ -206,12 +206,12 @@ describe('GET /locations/:citySlug/:categorySlug', () => {
         acquisition: { source: 'supplier_bot', publicationScope: 'candidate' },
       }),
     ]);
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.text).not.toContain('data-supplier-id="bot2"');
   });
 
   it('does not badge an approved, claimed supplier as unclaimed', async () => {
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.text).not.toContain('data-unclaimed="true"');
     expect(response.text).not.toContain('badge-unclaimed');
   });
@@ -220,7 +220,7 @@ describe('GET /locations/:citySlug/:categorySlug', () => {
     // The avatar/arrow and meta text around the name aren't links themselves;
     // .efl-card__stretched-link (locations-public-refresh.css) extends the
     // one real link to cover the whole card.
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.text).toMatch(
       /<a class="efl-card__stretched-link" href="\/supplier\/supplier-v1--[a-f0-9]{16}"/
     );
@@ -228,29 +228,29 @@ describe('GET /locations/:citySlug/:categorySlug', () => {
 
   it('makes a package card in the category page clickable to its detail page', async () => {
     mockDb.seed('packages', [{ id: 'pkg-venue-1', supplierId: 'v1', name: 'Venue Hire Package' }]);
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.text).toContain(
       '<a class="efl-card__stretched-link" href="/package/pkg-venue-1">Venue Hire Package</a>'
     );
   });
 
   it('carries its own breadcrumb trail including the category', async () => {
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.text).toContain('aria-label="Breadcrumb"');
-    expect(response.text).toContain('>Venues</span>');
+    expect(response.text).toContain('>Building</span>');
     expect(response.text).toContain('href="/locations/cardiff"');
   });
 
   it('redirects an alias city spelling to the canonical URL', async () => {
-    const response = await request(buildApp()).get('/locations/caerdydd/venues');
+    const response = await request(buildApp()).get('/locations/caerdydd/building');
     expect(response.status).toBe(301);
-    expect(response.headers.location).toBe('/locations/cardiff/venues');
+    expect(response.headers.location).toBe('/locations/cardiff/building');
   });
 
   it('redirects a legacy category spelling to the canonical slug', async () => {
-    const response = await request(buildApp()).get('/locations/cardiff/Venues');
+    const response = await request(buildApp()).get('/locations/cardiff/Building');
     expect(response.status).toBe(301);
-    expect(response.headers.location).toBe('/locations/cardiff/venues');
+    expect(response.headers.location).toBe('/locations/cardiff/building');
   });
 
   it('404s for an unknown category', async () => {
@@ -260,69 +260,69 @@ describe('GET /locations/:citySlug/:categorySlug', () => {
 
   it('404s for a draft combination, so unfinished work is unreachable', async () => {
     mockDb.seed('location_category_pages', [
-      categoryPageRecord('cardiff', 'venues', { status: 'draft' }),
+      categoryPageRecord('cardiff', 'building', { status: 'draft' }),
     ]);
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.status).toBe(404);
   });
 
   it('serves a pilot combination as reachable but never indexable', async () => {
     mockDb.seed('location_category_pages', [
-      categoryPageRecord('cardiff', 'venues', { status: 'pilot' }),
+      categoryPageRecord('cardiff', 'building', { status: 'pilot' }),
     ]);
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.status).toBe(200);
     expect(response.headers['x-robots-tag']).toBe('noindex, follow');
     expect(response.text).toContain('in pilot');
   });
 
   it('drops to noindex when a published combination fails its own gate', async () => {
-    mockDb.seed('suppliers', [supplier('v1', 'cardiff', { category: 'Venues' })]);
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    mockDb.seed('suppliers', [supplier('v1', 'cardiff', { category: 'Building' })]);
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.status).toBe(200);
     expect(response.headers['x-robots-tag']).toBe('noindex, follow');
   });
 
   it('shows "still building" copy rather than a 404 when the category has since lost all its suppliers', async () => {
     mockDb.seed('suppliers', []);
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.status).toBe(200);
     expect(response.text).toContain('still building');
-    expect(response.text).toContain('See every supplier in Cardiff');
+    expect(response.text).toContain('See all tradespeople in Cardiff');
   });
 
   it('links to a sibling category page only once that page is published too', async () => {
     mockDb.seed('suppliers', [
       ...strongVenueInventory,
-      supplier('c1', 'cardiff', { category: 'Catering' }),
+      supplier('c1', 'cardiff', { category: 'Plumbing' }),
     ]);
-    const withoutSibling = await request(buildApp()).get('/locations/cardiff/venues');
-    expect(withoutSibling.text).not.toContain('href="/locations/cardiff/catering"');
+    const withoutSibling = await request(buildApp()).get('/locations/cardiff/building');
+    expect(withoutSibling.text).not.toContain('href="/locations/cardiff/plumbing"');
 
     mockDb.seed('location_category_pages', [
-      categoryPageRecord('cardiff', 'venues'),
-      categoryPageRecord('cardiff', 'catering'),
+      categoryPageRecord('cardiff', 'building'),
+      categoryPageRecord('cardiff', 'plumbing'),
     ]);
     locationRoutes.__internal.resetLocationDataCache();
-    const withSibling = await request(buildApp()).get('/locations/cardiff/venues');
-    expect(withSibling.text).toContain('href="/locations/cardiff/catering"');
+    const withSibling = await request(buildApp()).get('/locations/cardiff/building');
+    expect(withSibling.text).toContain('href="/locations/cardiff/plumbing"');
   });
 
   it('links to the same category in a nearby city only once that page is published', async () => {
     mockDb.seed('suppliers', [
       ...strongVenueInventory,
-      supplier('n1', 'newport', { category: 'Venues' }),
+      supplier('n1', 'newport', { category: 'Building' }),
     ]);
-    const withoutNearby = await request(buildApp()).get('/locations/cardiff/venues');
-    expect(withoutNearby.text).not.toContain('href="/locations/newport/venues"');
+    const withoutNearby = await request(buildApp()).get('/locations/cardiff/building');
+    expect(withoutNearby.text).not.toContain('href="/locations/newport/building"');
 
     mockDb.seed('location_category_pages', [
-      categoryPageRecord('cardiff', 'venues'),
-      categoryPageRecord('newport', 'venues'),
+      categoryPageRecord('cardiff', 'building'),
+      categoryPageRecord('newport', 'building'),
     ]);
     locationRoutes.__internal.resetLocationDataCache();
-    const withNearby = await request(buildApp()).get('/locations/cardiff/venues');
-    expect(withNearby.text).toContain('href="/locations/newport/venues"');
+    const withNearby = await request(buildApp()).get('/locations/cardiff/building');
+    expect(withNearby.text).toContain('href="/locations/newport/building"');
   });
 
   it('inherits the parent city’s hero image rather than resolving its own', async () => {
@@ -333,32 +333,32 @@ describe('GET /locations/:citySlug/:categorySlug', () => {
       pageRecord('newport'),
     ]);
 
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     // The rendered `src` is HTML-escaped (`&` becomes `&amp;`), so match a
     // substring free of query-string separators rather than the raw URL.
     expect(response.text).toContain('/photos/5743996/pexels-photo-5743996.jpeg');
   });
 
   it('carries its own analytics dimensions, distinct from the city page', async () => {
-    const response = await request(buildApp()).get('/locations/cardiff/venues');
+    const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.text).toContain(
       '<meta name="ef-page-type" content="location_city_category" />'
     );
     expect(response.text).toContain('<meta name="ef-location-slug" content="cardiff" />');
-    expect(response.text).toContain('<meta name="ef-category-slug" content="venues" />');
+    expect(response.text).toContain('<meta name="ef-category-slug" content="building" />');
   });
 
   it('the city page links straight to a published category page instead of a filtered search', async () => {
-    mockDb.seed('location_category_pages', [categoryPageRecord('cardiff', 'venues')]);
+    mockDb.seed('location_category_pages', [categoryPageRecord('cardiff', 'building')]);
     locationRoutes.__internal.resetLocationDataCache();
     const response = await request(buildApp()).get('/locations/cardiff');
-    expect(response.text).toContain('href="/locations/cardiff/venues"');
+    expect(response.text).toContain('href="/locations/cardiff/building"');
   });
 
   it('the city page falls back to a filtered search link for an unpublished category', async () => {
     mockDb.seed('location_category_pages', []);
     locationRoutes.__internal.resetLocationDataCache();
     const response = await request(buildApp()).get('/locations/cardiff');
-    expect(response.text).toContain('href="/suppliers?category=Venues&location=Cardiff"');
+    expect(response.text).toContain('href="/suppliers?category=Building&location=Cardiff"');
   });
 });

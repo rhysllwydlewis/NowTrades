@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const { createHash } = require('node:crypto');
 const path = require('path');
 
 const read = relative => fs.readFileSync(path.join(__dirname, '../..', relative), 'utf8');
@@ -36,6 +37,7 @@ describe('supplier profile layout balance contracts', () => {
   });
 
   test('cache-busts the corrected theme layer', () => {
-    expect(themeJs).toContain('/assets/css/supplier-profile-theme.css?v=20.1.0');
+    const hash = createHash('sha256').update(themeCss).digest('hex').slice(0, 12);
+    expect(themeJs).toContain(`/assets/css/supplier-profile-theme.css?v=${hash}`);
   });
 });

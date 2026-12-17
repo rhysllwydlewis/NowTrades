@@ -46,7 +46,7 @@
   <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2">
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-  <link rel="stylesheet" href="/assets/css/navbar.css?v=18.6.0" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
+  <link rel="stylesheet" href="/assets/css/navbar.css?v=163dcaeee595" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=12aed861565e" data-eventflow-brand="true" />
   <link rel="stylesheet" href="/assets/css/guides.css?v=19.8.0" />
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -83,7 +83,7 @@
 }</script>
   <link rel="stylesheet" href="/assets/css/eventflow-footer.css">
     <link rel="stylesheet" href="/assets/css/public-mobile-compact.css" />
-<link rel="stylesheet" href="/assets/css/nowtrades-guide.css?v=1"></head>
+<link rel="stylesheet" href="/assets/css/nowtrades-guide.css?v=d7022a6f3a48"></head>
 <body>
 <!-- TOP NAVBAR - GOLD STANDARD REBUILD -->
 <header class="ef-header" role="banner">
@@ -100,7 +100,7 @@
       <!-- Desktop Navigation -->
       <nav class="ef-nav-desktop" aria-label="Main navigation">
         <a href="/start" class="ef-nav-link">Plan</a>
-        <a href="/suppliers" class="ef-nav-link">Suppliers</a>
+        <a href="/suppliers" class="ef-nav-link">Find Trades</a>
         <a href="/public-calendar" class="ef-nav-link">Trade Calendar</a>
         <a href="/marketplace" class="ef-nav-link">Marketplace</a>
         <a href="/community" class="ef-nav-link">Community</a>
@@ -156,13 +156,13 @@
   <div id="ef-mobile-menu" class="ef-mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile navigation">
     <nav class="ef-mobile-nav" aria-label="Primary navigation">
       <a href="/start" class="ef-mobile-link">Plan a Project</a>
-      <a href="/suppliers" class="ef-mobile-link">Browse Suppliers</a>
+      <a href="/suppliers" class="ef-mobile-link">Find Trades</a>
       <a href="/public-calendar" class="ef-mobile-link">Trade Calendar</a>
       <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
       <a href="/community" class="ef-mobile-link">Community</a>
       <a href="/guides" class="ef-mobile-link">Guides</a>
       <a href="/pricing" class="ef-mobile-link">Pricing</a>
-      <a href="/for-suppliers" class="ef-mobile-link">For Suppliers</a>
+      <a href="/for-suppliers" class="ef-mobile-link">For Tradespeople</a>
       <a href="/faq" class="ef-mobile-link">Help &amp; FAQ</a>
       <div class="ef-mobile-divider"></div>
       <a href="/auth" id="ef-mobile-auth" class="ef-mobile-link ef-mobile-primary">Log in</a>
@@ -173,117 +173,105 @@
   </div>
 </header>
 
-    <!-- Notification Dropdown (Pre-rendered, shown/hidden by JS) -->
-    <div id="notification-dropdown" class="notification-dropdown" hidden aria-hidden="true" style="display: none;">
-      <div class="notification-header">
-        <h3>Notifications</h3>
-        <button class="notification-mark-all" id="notification-mark-all-read" type="button">
-          Mark all as read
-        </button>
-      </div>
-      <div class="notification-list"></div>
-      <div class="notification-footer">
-        <a href="/notifications" rel="nofollow" class="notification-view-all">View all</a>
-      </div>
-    </div>
+    <!-- Notification dropdown: pre-rendered here, shown and hidden by notifications.js. -->
+<div id="notification-dropdown" class="notification-dropdown" hidden aria-hidden="true" style="display: none;">
+<div class="notification-header">
+<h3>Notifications</h3>
+<button class="notification-mark-all" id="notification-mark-all-read" type="button">Mark all as read</button>
+</div>
+<div class="notification-list"></div>
+<div class="notification-footer">
+<a href="/notifications" rel="nofollow" class="notification-view-all">View all</a>
+</div>
+</div>
 
 <!-- Load auth state manager first -->
-<script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
+<script defer="" src="/assets/js/utils/auth-state.js?v=7db0ea13518c"></script>
+<script defer="" src="/assets/js/burger-menu.js?v=2905a278e76d"></script>
+<script defer="" src="/assets/js/navbar.js?v=1.3.2"></script>
+<script defer="" src="/assets/js/notifications.js?v=2.0.4"></script>
 <!-- Burger menu - simple standalone implementation -->
-<script src="/assets/js/burger-menu.js?v=1.1.0" defer></script>
-<script src="/assets/js/navbar.js?v=1.3.2" defer></script>
+
+
 
 <script src="/assets/js/components.js?v=18.7.0" defer></script>
 <script src="/assets/js/animations.js" defer></script>
-<script src="/assets/js/notifications.js?v=2.0.4" defer></script>
-<script src="/assets/js/search.js" defer></script>
-<script src="/assets/js/websocket-client.js?v=2.0.2" defer></script>
+
+<script src="/assets/js/search.js?v=fe8f28af5e1e" defer></script>
+
 
 <main id="main-content" class="nt-guide"><article><nav aria-label="Breadcrumb"><a href="/guides">Home improvement guides</a> / Renovation</nav><header><p class="nt-guide-tag">Renovation · 2 min read</p><h1>Plan a kitchen renovation</h1><p class="nt-guide-lede">Coordinate layouts, services, ordering and installation before committing to a kitchen design.</p></header><img class="nt-guide-hero" src="/assets/nowtrades/tiling.webp" alt="" width="1200" height="650" decoding="async"><div class="nt-guide-body"><section><h2>Start with an accurate survey</h2><p>Record the room dimensions, openings, service positions and access constraints. Have the layout checked by the relevant designer or installer before ordering.</p></section><section><h2>Coordinate the trades</h2><p>Discuss plumbing, electrical, ventilation and preparation requirements before cabinets are delivered. Ask who coordinates services and who verifies final dimensions.</p></section><section><h2>Confirm the specification</h2><p>Keep a schedule of units, appliances, worktops, fittings and finishes. Check lead times, delivery access and who handles incorrect or damaged items.</p></section><section><h2>Plan the handover</h2><p>Agree testing, final adjustments and snagging. Keep warranties, instructions and relevant installation documentation together.</p></section><aside class="nt-guide-action"><h2>Put your plan into action</h2><p>Use NowTrades to take the next step in your project.</p><a href="/suppliers" class="ef-cta">Find tradespeople</a> <a href="/guides">All guides</a></aside><p class="small">General planning information, not a substitute for a site-specific assessment by a competent professional.</p></div></article></main>
 
 <!-- BOTTOM NAVBAR - GOLD STANDARD REBUILD (Mobile Only) -->
-<nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
-  <a href="/start" class="ef-bottom-link" aria-label="Plan your project">
-    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M12 20h9"/>
-      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-    </svg>
-    <span class="ef-bottom-label">Plan</span>
-  </a>
-  
-  <a href="/suppliers" class="ef-bottom-link" aria-label="Browse suppliers">
-    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <circle cx="11" cy="11" r="8"/>
-      <path d="m21 21-4.35-4.35"/>
-    </svg>
-    <span class="ef-bottom-label">Suppliers</span>
-  </a>
-  
-  <a href="/guides" class="ef-bottom-link" aria-label="View guides">
-    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-    </svg>
-    <span class="ef-bottom-label">Guides</span>
-  </a>
-  
-  <!-- Dashboard with notification badge (shown when logged in) -->
-  <a href="#" id="ef-bottom-dashboard" class="ef-bottom-link" style="display: none;" aria-label="Go to dashboard">
-    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <rect x="3" y="3" width="7" height="7" rx="1"/>
-      <rect x="14" y="3" width="7" height="7" rx="1"/>
-      <rect x="14" y="14" width="7" height="7" rx="1"/>
-      <rect x="3" y="14" width="7" height="7" rx="1"/>
-    </svg>
-    <span class="ef-bottom-label">Dashboard</span>
-    <span id="ef-bottom-dashboard-badge" class="ef-badge" style="display: none;"></span>
-  </a>
-  
-  
-  <button 
-    id="ef-bottom-menu" 
-    class="ef-cta ef-bottom-link" 
-    type="button"
-    aria-label="Open menu"
-    aria-expanded="false"
-    aria-controls="ef-mobile-menu"
-  >
-    <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <line x1="3" y1="12" x2="21" y2="12"/>
-      <line x1="3" y1="6" x2="21" y2="6"/>
-      <line x1="3" y1="18" x2="21" y2="18"/>
-    </svg>
-  </button>
+<nav aria-label="Mobile bottom navigation" class="ef-bottom-nav" role="navigation">
+<a aria-label="Plan your project" class="ef-bottom-link" href="/start">
+<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+<path d="M12 20h9"></path>
+<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+</svg>
+<span class="ef-bottom-label">Plan</span>
+</a>
+<a aria-label="Find trades" class="ef-bottom-link" href="/suppliers">
+<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+<circle cx="11" cy="11" r="8"></circle>
+<path d="m21 21-4.35-4.35"></path>
+</svg>
+<span class="ef-bottom-label">Trades</span>
+</a>
+<a aria-label="View guides" class="ef-bottom-link" href="/guides">
+<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+</svg>
+<span class="ef-bottom-label">Guides</span>
+</a>
+<!-- Dashboard with notification badge (shown when logged in) -->
+<a aria-label="Go to dashboard" class="ef-bottom-link" href="#" id="ef-bottom-dashboard" style="display: none;">
+<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+<rect height="7" rx="1" width="7" x="3" y="3"></rect>
+<rect height="7" rx="1" width="7" x="14" y="3"></rect>
+<rect height="7" rx="1" width="7" x="14" y="14"></rect>
+<rect height="7" rx="1" width="7" x="3" y="14"></rect>
+</svg>
+<span class="ef-bottom-label">Dashboard</span>
+<span class="ef-badge" id="ef-bottom-dashboard-badge" style="display: none;"></span>
+</a>
+<button aria-controls="ef-mobile-menu" aria-expanded="false" aria-label="Open menu" class="ef-cta ef-bottom-link" id="ef-bottom-menu" type="button">
+<svg aria-hidden="true" class="ef-bottom-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+<line x1="3" x2="21" y1="12" y2="12"></line>
+<line x1="3" x2="21" y1="6" y2="6"></line>
+<line x1="3" x2="21" y1="18" y2="18"></line>
+</svg>
+</button>
 </nav>
 
 <footer class="footer" role="contentinfo">
-  <div class="container ef-footer-content">
-    <div><strong>NowTrades</strong><br><span class="small">Find local tradespeople and plan your project.</span></div>
-    <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
-    <div class="small">
-      <a href="/guides">Guides</a> ·
-      <a href="/marketplace">Marketplace</a> ·
-      <a href="/credits">Credits</a> ·
-      <a href="/contact">Contact</a> ·
-      <a href="/legal">Legal Hub</a> ·
-      <button type="button" data-cookie-prefs>Cookie preferences</button>
-    </div>
-    <div class="footer-credit small">Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></div>
-  </div>
-  </footer>
+<div class="container ef-footer-content">
+<div><strong>NowTrades</strong><br/><span class="small">Find local trades and plan your project.</span></div>
+<div class="small">
+<a href="/guides">Guides</a> ·
+<a href="/marketplace">Marketplace</a> ·
+<a href="/credits">Credits</a> ·
+<a href="/contact">Contact</a> ·
+<a href="/legal">Legal Hub</a> ·
+<button data-cookie-prefs="" type="button">Cookie preferences</button>
+</div>
+<div class="footer-credit small"><a href="/about">About NowTrades</a></div>
+</div>
+</footer>
 
 <script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
-<script src="/assets/js/app.js?v=18.7.1"></script>
+<script src="/assets/js/app.js?v=30d336b58cbc"></script>
 <script src="/assets/js/analytics-events.js" defer></script>
 
-<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+<script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
 <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
 <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
 
 <!-- JadeAssist Chat Widget -->
-<script src="/assets/js/vendor/jade-widget.js" defer></script>
-<script src="/assets/js/jadeassist-init.v2.js" defer></script>
-<script src="/assets/js/pwa-install.js?v=ef2" defer></script>
+<script src="/assets/js/vendor/jade-widget.js?v=c2c9f40a5dc2" defer></script>
+<script src="/assets/js/jadeassist-init.v2.js?v=d049036156ff" defer></script>
+<script src="/assets/js/pwa-install.js?v=b623ffa8a7fd" defer></script>
 <script src="/assets/js/components/eventflow-footer.js?v=6" defer></script>
 </body>
 </html>

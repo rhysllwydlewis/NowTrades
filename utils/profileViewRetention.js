@@ -21,6 +21,7 @@
 'use strict';
 
 const logger = require('./logger');
+const { enqueueStartupWork } = require('./startupWork');
 const dbUnified = require('../db-unified');
 
 /** Days a profile-view event is kept. Keep in step with public/privacy.html. */
@@ -209,8 +210,8 @@ function startProfileViewExpiryBackfill() {
   if (process.env.NODE_ENV === 'test') {
     return;
   }
-  setImmediate(() => {
-    runProfileViewExpiryBackfill().catch(error => {
+  enqueueStartupWork('profile-view-retention', () => {
+    return runProfileViewExpiryBackfill().catch(error => {
       logger.warn('Profile-view retention backfill failed (non-fatal):', error);
     });
   });

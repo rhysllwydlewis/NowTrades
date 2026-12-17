@@ -95,7 +95,7 @@ function pageRecord(slug, overrides = {}) {
     reviewedBy: 'editor@example.com',
     updatedAt: '2026-07-01T00:00:00.000Z',
     content: {
-      intro: `A human-written introduction to planning an event in ${slug}.`,
+      intro: `A human-written introduction to planning a project in ${slug}.`,
       planningSections: [
         { title: 'Where to look first', body: 'Practical, reviewed local guidance.' },
       ],
@@ -136,7 +136,7 @@ describe('GET /locations', () => {
     const response = await request(buildApp()).get('/locations');
     expect(response.status).toBe(200);
     expect(response.headers['content-type']).toMatch(/text\/html/);
-    expect(response.text).toContain('<h1>Event suppliers across the UK</h1>');
+    expect(response.text).toContain('<h1>Tradespeople across the UK</h1>');
     expect(response.text).toContain('class="efl-hero efl-hero--hub"');
     expect(response.text).toContain('class="efl-hub-visual"');
     expect(response.text).toContain('class="efl-card efl-city-card"');
@@ -283,12 +283,12 @@ describe('GET /locations/:citySlug', () => {
 
     const response = await request(buildApp()).get('/locations/cardiff');
     expect(response.status).toBe(200);
-    expect(response.text).toContain('<h1>Event suppliers in Cardiff</h1>');
+    expect(response.text).toContain('<h1>Tradespeople in Cardiff</h1>');
     expect(response.text).toContain('class="efl-hero efl-hero--city"');
     expect(response.text).toContain('class="efl-card__avatar"');
     expect(response.text).toContain('class="efl-planning__grid"');
     expect(response.text).toContain(
-      '<link rel="canonical" href="https://event-flow.co.uk/locations/cardiff" />'
+      '<link rel="canonical" href="https://nowtrades.com/locations/cardiff" />'
     );
     expect(response.text).toMatch(/<meta name="description" content="[^"]+" \/>/);
     expect(response.text).toContain('/photos/5743996/pexels-photo-5743996.jpeg');
@@ -392,7 +392,7 @@ describe('GET /locations/:citySlug', () => {
   it('returns a real 404 for an unknown slug, not a soft 404', async () => {
     const response = await request(buildApp()).get('/locations/atlantis');
     expect(response.status).toBe(404);
-    expect(response.text).not.toContain('Event suppliers in');
+    expect(response.text).not.toContain('Tradespeople in');
     expect(response.headers['x-robots-tag']).toBe('noindex, follow');
   });
 

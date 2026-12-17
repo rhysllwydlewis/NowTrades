@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const { createHash } = require('node:crypto');
 const path = require('path');
 const { safePublicSupplier } = require('../../utils/supplierPublicProfile');
 
@@ -49,7 +50,8 @@ describe('supplier profile owner theme editing', () => {
     expect(editor).toContain('window.SupplierProfileTheme?.applySupplierProfileTheme');
 
     const theme = read('public/assets/js/supplier-profile-polish.js');
-    expect(theme).toContain("import './supplier-profile-theme-owner.js?v=2'");
+    const hash = createHash('sha256').update(editor).digest('hex').slice(0, 12);
+    expect(theme).toContain(`import './supplier-profile-theme-owner.js?v=${hash}'`);
     expect(theme).toContain('applyAvatarTheme(theme.accent)');
   });
 });

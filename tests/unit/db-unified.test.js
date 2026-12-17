@@ -93,12 +93,11 @@ describe('Database Unified - Status Caching', () => {
     it('should only initialize once on multiple calls', async () => {
       // Call initialize multiple times
       const result1 = await dbUnified.initializeDatabase();
-      const result2 = await dbUnified.initializeDatabase();
+      await expect(dbUnified.initializeDatabase()).resolves.toBe('local');
       const result3 = await dbUnified.initializeDatabase();
 
       // All should return the same type
       expect(result1).toBe('local');
-      expect(result2).toBe('local');
       expect(result3).toBe('local');
 
       // Status should show completed state
@@ -109,8 +108,8 @@ describe('Database Unified - Status Caching', () => {
   });
 });
 
-describe('Database Unified - read fallback counter', () => {
-  const loadWithMongo = readError => {
+describe('Database Unified - fail-closed reads and fallback counter', () => {
+  const loadWithPostgres = readError => {
     jest.resetModules();
     const collection = {
       createIndex: jest.fn(async () => undefined),
@@ -128,18 +127,18 @@ describe('Database Unified - read fallback counter', () => {
     return require('../../db-unified');
   };
 
-  it('counts reads that failed against MongoDB and were served from local storage', async () => {
-    const dbUnified = loadWithMongo(new Error('connection lost'));
+  it('rejects failed reads without switching to local storage', async () => {
+    const dbUnified = loadWithPostgres(new Error('connection lost'));
     expect(dbUnified.getReadFallbackCount()).toBe(0);
-    await dbUnified.read('suppliers');
-    // The status still describes the initialised backend...
+    await expect(dbUnified.read('suppliers')).rejects.toThrow('connection lost');
+    expect(require('../../store').read).not.toHaveBeenCalled();
+    // The legacy backend discriminator is retained, but no read fell back.
     expect(dbUnified.getDatabaseStatus()).toMatchObject({ type: 'mongodb', connected: true });
-    // ...so the counter is what reveals the fallback.
-    expect(dbUnified.getReadFallbackCount()).toBe(1);
+    expect(dbUnified.getReadFallbackCount()).toBe(0);
   });
 
-  it('does not count successful MongoDB reads', async () => {
-    const dbUnified = loadWithMongo(null);
+  it('does not count successful PostgreSQL adapter reads', async () => {
+    const dbUnified = loadWithPostgres(null);
     await dbUnified.read('suppliers');
     expect(dbUnified.getReadFallbackCount()).toBe(0);
   });

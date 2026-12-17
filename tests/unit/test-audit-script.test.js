@@ -73,11 +73,16 @@ function runAudit(args) {
   }
   fs.writeFileSync(path.join(work, 'bin/timeout'), FAKE_TIMEOUT, { mode: 0o755 });
 
-  const run = spawnSync(process.execPath, ['scripts/test-audit.mjs', ...args], {
-    cwd: work,
-    encoding: 'utf8',
-    env: { ...process.env, PATH: `${path.join(work, 'bin')}:${process.env.PATH}`, CI: 'true' },
-  });
+  // These fixtures run no network I/O; do not load the host's experimental proxy agent.
+  const run = spawnSync(
+    process.execPath,
+    ['--no-use-env-proxy', 'scripts/test-audit.mjs', ...args],
+    {
+      cwd: work,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${path.join(work, 'bin')}:${process.env.PATH}`, CI: 'true' },
+    }
+  );
   const out = path.join(work, 'test-audit');
   const read = file => fs.readFileSync(path.join(out, file), 'utf8');
   return {

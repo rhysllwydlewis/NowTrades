@@ -1,6 +1,6 @@
 /**
  * JadeAssist Widget Initialization - v2
- * Initializes the JadeAssist chat widget with EventFlow branding.
+ * Initializes the JadeAssist chat widget with NowTrades branding.
  * Features:
  * - Teaser bubble with A/B testing, keyboard accessibility, analytics events
  * - Scroll-engagement detection (shows teaser after 25% page scroll)
@@ -8,7 +8,7 @@
  * - Debug mode via ?jade-debug query param (works in any environment)
  * - Safe-area inset support for iOS notched devices
  * - Double-init guard
- * - Configurable backend API URL (via window.JADEASSIST_CONFIG or built-in default)
+ * - Local project guidance; chat never uses a remote backend
  */
 
 'use strict';
@@ -22,22 +22,10 @@
 
   // ─── Configuration ────────────────────────────────────────────────────────
 
-  // Backend API base URL for JadeAssist.
-  // Override by setting window.JADEASSIST_CONFIG = { apiBaseUrl: 'https://...' } before this
-  // script loads (e.g. from a config snippet), or by changing JADEASSIST_API_BASE_URL in the
-  // server environment (served via /api/config and injected into window.JADEASSIST_CONFIG).
-  // Default points to the Railway-hosted backend service.
-  // Keep this default in sync with the default in routes/system.js (/api/config).
-  const API_BASE_URL =
-    (window.JADEASSIST_CONFIG && window.JADEASSIST_CONFIG.apiBaseUrl) ||
-    'https://jadeassistbackend-production.up.railway.app';
-
-  // EventFlow catalog API base URL — used by JadeAssist backend to fetch supplier/venue data.
-  // Injected via window.JADEASSIST_CONFIG.catalogApiBaseUrl (populated from /api/config).
-  // Falls back to empty string, meaning JadeAssist will use its own configured value.
-  const CATALOG_API_BASE_URL =
-    (window.JADEASSIST_CONFIG && window.JADEASSIST_CONFIG.catalogApiBaseUrl) || '';
-
+  // Local project guidance only. Do not send chat to a legacy host or
+  // accept an inherited endpoint from the previous site's configuration.
+  const API_BASE_URL = '';
+  const CATALOG_API_BASE_URL = '';
   const MAX_RETRIES = 50; // Maximum retry attempts (5 seconds with 100ms interval)
   const RETRY_INTERVAL = 100; // Retry interval in milliseconds
   const INIT_DELAY = 2000; // Delay before init attempt (ms) — prioritize page content first
@@ -67,16 +55,16 @@
   //   localStorage.setItem('jadeassist-teaser-variant', 'B'); location.reload();
   const TEASER_VARIANTS = {
     A: {
-      desktop: "Hi, I'm Jade — want help finding venues and trusted suppliers?",
-      mobile: 'Need help finding venues? 👋',
+      desktop: "Hi, I'm Jade. Need help planning a project?",
+      mobile: 'Need a local trade?',
     },
     B: {
-      desktop: 'Planning an event? Let me help you find the perfect suppliers! 🎉',
-      mobile: 'Planning an event? 🎉',
+      desktop: 'Need a quote? See what to include in your project brief.',
+      mobile: 'Planning a project?',
     },
     C: {
-      desktop: 'Find trusted event suppliers in minutes ⚡',
-      mobile: 'Find suppliers fast ⚡',
+      desktop: 'See how to compare quotes for your next job.',
+      mobile: 'Compare trade quotes',
     },
   };
 
@@ -259,7 +247,7 @@
         max-width: 280px;
         background: #fff;
         border-radius: 16px;
-        border-left: 3px solid #00B2A9;
+        border-left: 3px solid #10283A;
         box-shadow: 0 8px 24px rgba(0,178,169,.18);
         padding: 0;
         z-index: ${Z_INDEX.TEASER};
@@ -305,7 +293,7 @@
 
       /* Visible focus ring for keyboard navigation */
       .jade-teaser-open:focus-visible {
-        outline: 2px solid #00B2A9;
+        outline: 2px solid #10283A;
         outline-offset: 3px;
       }
 
@@ -333,7 +321,7 @@
         height: 36px;
         border-radius: 50%;
         flex-shrink: 0;
-        background: linear-gradient(135deg, #00B2A9 0%, #008C85 100%);
+        background: linear-gradient(135deg, #10283A 0%, #934900 100%);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -374,11 +362,11 @@
 
       .jade-teaser-close:hover {
         background: rgba(0,178,169,.1);
-        color: #00B2A9;
+        color: #10283A;
       }
 
       .jade-teaser-close:focus-visible {
-        outline: 2px solid #00B2A9;
+        outline: 2px solid #10283A;
         outline-offset: 2px;
       }
 
@@ -468,7 +456,7 @@
         .jade-teaser-close:hover,
         .jade-teaser-close:active {
           background: rgba(0, 178, 169, 0.1);
-          color: #00B2A9;
+          color: #10283A;
         }
       }
 
@@ -712,7 +700,7 @@
         console.log('[JadeAssist] Init config:', {
           apiBaseUrl: API_BASE_URL,
           catalogApiBaseUrl: CATALOG_API_BASE_URL || '(not set)',
-          primaryColor: '#00B2A9',
+          primaryColor: '#10283A',
           assistantName: 'Jade',
           avatarUrl,
           notificationBadgeUrl,
@@ -730,19 +718,19 @@
       applyCustomStyles();
 
       window.JadeWidget.init({
-        // Backend API (Railway-hosted JadeAssist service)
+        // An empty endpoint selects the local guide.
         apiBaseUrl: API_BASE_URL,
 
-        // EventFlow catalog API base URL (for JadeAssist to fetch supplier/venue data)
+        // No catalogue is shared with an external service.
         ...(CATALOG_API_BASE_URL ? { catalogApiBaseUrl: CATALOG_API_BASE_URL } : {}),
 
         // Brand colors
-        primaryColor: '#00B2A9',
-        accentColor: '#008C85',
+        primaryColor: '#10283A',
+        accentColor: '#934900',
 
         // Assistant identity
         assistantName: 'Jade',
-        greetingText: "Hi! I'm Jade. Ready to plan your event?",
+        greetingText: "Hi, I'm Jade, a local NowTrades guide. I can explain how to find a trade, compare quotes or set a budget. No live chat is connected.",
         // Native tooltip disabled — custom teaser bubble is used instead
         greetingTooltipText: '',
 

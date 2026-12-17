@@ -292,8 +292,6 @@ function showEditPlanModal(plan, onSaved, focusId) {
   document.getElementById('cdh-plan-edit-dialog')?.remove();
   const opener = document.activeElement;
 
-  // A few old plans keep the guest list itself in `guests`; a number must never overwrite that.
-
   const dialog = document.createElement('dialog');
   dialog.id = 'cdh-plan-edit-dialog';
   dialog.className = 'cdh-dialog';
@@ -386,16 +384,6 @@ function showEditPlanModal(plan, onSaved, focusId) {
       nameInput.focus();
       return;
     }
-    const guestsInput = dialog.querySelector('#cdh-pf-guests');
-    const guestsText = guestsInput ? guestsInput.value.trim() : '';
-    if (guestsInput && guestsText !== '' && !/^\d{1,5}$/u.test(guestsText)) {
-      statusEl.dataset.tone = 'error';
-      statusEl.textContent = 'Enter the number of guests as a whole number, up to 10,000.';
-      guestsInput.setAttribute('aria-invalid', 'true');
-      guestsInput.setAttribute('aria-describedby', 'cdh-pf-status');
-      guestsInput.focus();
-      return;
-    }
     saveBtn.disabled = true;
     saveBtn.textContent = 'Saving…';
     statusEl.textContent = '';
@@ -407,9 +395,6 @@ function showEditPlanModal(plan, onSaved, focusId) {
         location: dialog.querySelector('#cdh-pf-location').value.trim() || null,
         notes: dialog.querySelector('#cdh-pf-notes').value.trim() || null,
       };
-      if (guestsInput) {
-        changes.guests = guestsText === '' ? null : Number(guestsText);
-      }
       const response = await fetch(`/api/me/plans/${encodeURIComponent(plan.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },

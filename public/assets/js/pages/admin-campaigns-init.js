@@ -389,14 +389,14 @@
 
     // Initial default content
     if (subjectEl) {
-      subjectEl.value = 'News from Event-Flow.co.uk';
+      subjectEl.value = 'News from NowTrades';
       updateCharCounter();
     }
     if (titleEl) {
-      titleEl.value = 'Welcome to Event-Flow.co.uk';
+      titleEl.value = 'Welcome to NowTrades';
     }
     if (introEl) {
-      introEl.value = 'We have useful updates to share from the Event-Flow.co.uk team.';
+      introEl.value = 'We have useful updates to share from the NowTrades team.';
     }
     if (bodyTextEl) {
       bodyTextEl.value =

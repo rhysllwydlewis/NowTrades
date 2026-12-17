@@ -1,5 +1,5 @@
 /**
- * scripts/serve-static.js compresses responses the way production does.
+ * scripts/serve-static.js exercises selected production response contracts.
  *
  * It is the server Lighthouse, the visual tests and the browser tests run against. Without
  * compression it sent every page and script uncompressed (about 4.1 MB for the homepage against
@@ -42,7 +42,10 @@ function get(urlPath, headers = {}) {
       .get({ host: '127.0.0.1', port: PORT, path: urlPath, headers }, res => {
         const chunks = [];
         res.on('data', chunk => chunks.push(chunk));
-        res.on('end', () => resolve({ headers: res.headers, size: Buffer.concat(chunks).length }));
+        res.on('end', () => {
+          const body = Buffer.concat(chunks);
+          resolve({ headers: res.headers, size: body.length, status: res.statusCode, body });
+        });
       })
       .on('error', reject);
   });
@@ -57,6 +60,30 @@ afterAll(() => {
 });
 
 describe('the static test server', () => {
+  test.each(['/api/v1/auth/me', '/api/auth/me'])(
+    '%s matches production for anonymous sessions and preserves the isolated owner fixture',
+    async url => {
+      const anonymous = await get(url);
+      expect(anonymous.status).toBe(200);
+      expect(anonymous.headers['content-type']).toMatch(/application\/json/);
+      expect(anonymous.headers['cache-control']).toMatch(/no-store/);
+      expect(anonymous.headers.vary).toMatch(/Cookie/i);
+      expect(JSON.parse(anonymous.body.toString('utf8'))).toEqual({ user: null });
+
+      const signedIn = await get(url, { Cookie: 'test_auth=owner' });
+      expect(signedIn.status).toBe(200);
+      expect(JSON.parse(signedIn.body.toString('utf8')).user).toMatchObject({ role: 'supplier' });
+    }
+  );
+
+  test('provides the marketplace empty JSON response instead of falling back to HTML', async () => {
+    const result = await get('/api/v1/marketplace/listings?sort=newest');
+    expect(result.status).toBe(200);
+    expect(result.headers['content-type']).toMatch(/application\/json/);
+    expect(result.headers['x-nowtrades-fixture-fallback']).toBeUndefined();
+    expect(JSON.parse(result.body.toString('utf8'))).toEqual({ listings: [] });
+  });
+
   test('compresses the homepage with Brotli when the browser accepts it', async () => {
     const plain = await get('/', { 'Accept-Encoding': 'identity' });
     const packed = await get('/', { 'Accept-Encoding': 'br' });

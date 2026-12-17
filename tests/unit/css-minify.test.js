@@ -513,7 +513,7 @@ describe('createCssMinifyMiddleware', () => {
 
 describe('server.js wiring', () => {
   test('mounts the minifier after cache headers and before express.static serves public/', () => {
-    const source = fs.readFileSync(path.resolve(__dirname, '../../server.js'), 'utf8');
+    const source = fs.readFileSync(path.resolve(__dirname, '../../server-runtime.js'), 'utf8');
     const cacheHeaders = source.indexOf('app.use(staticCachingMiddleware())');
     const compression = source.indexOf('app.use(configureCompression())');
     const minifier = source.indexOf(

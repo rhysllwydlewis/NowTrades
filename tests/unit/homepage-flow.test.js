@@ -39,21 +39,21 @@ const contrast = (a, b) => {
 };
 
 describe('homepage flow layer wiring', () => {
-  test('is loaded by the production homepage with a cache-busting version', () => {
-    expect(index).toMatch(/\/assets\/css\/homepage-flow\.css\?v=\d+/);
+  test('loads the active trade layout with a cache-busting version', () => {
+    expect(index).toMatch(/nowtrades-home\.css\?v=[a-f\d]{12}/);
   });
 
-  test('loads after the layers it corrects, so it wins the cascade', () => {
-    const at = needle => index.indexOf(needle);
-    [
-      'homepage-approved-lower.css',
-      'home-wedding-showcase.css',
-      'homepage-locations-refresh.css',
-    ].forEach(sheet => expect(at('homepage-flow.css')).toBeGreaterThan(at(sheet)));
+  test('loads the active trade styles after shared components and navigation', () => {
+    const at = name => index.indexOf(name);
+    for (const sheet of ['components.css', 'navbar.css']) {
+      expect(at(sheet)).toBeGreaterThan(-1);
+      expect(at('nowtrades-home.css')).toBeGreaterThan(at(sheet));
+    }
+    expect(index).not.toMatch(/homepage-flow\.css|home-wedding-showcase\.css/);
   });
 
-  test('the homepage body carries the scope class from first paint, not only after the script runs', () => {
-    expect(index).toMatch(/<body class="ef-home-flow ef-home-guidance ef-home-quicklinks">/);
+  test('has its active scope and optional public links from first paint', () => {
+    expect(index).toMatch(/<body class="nt-home ef-home-guidance ef-home-quicklinks"/);
   });
 
   test('every rule is scoped to the production homepage', () => {
@@ -93,10 +93,12 @@ describe('quick links under the hero search', () => {
     expect(css).toMatch(/\.ef-quick-tags__tag\s*\{[^}]*width:\s*auto/);
   });
 
-  test('Homepage 3 applies the quick-link switch to its dedicated markup', () => {
-    expect(read('public/home-v3.html')).toContain('class="quick-links"');
-    expect(read('public/assets/css/home-v3-concept.css')).toMatch(
-      /body\.home-v3-page:not\(\.ef-home-quicklinks\) \.quick-links[^{]*\{[^}]*display:\s*none/
+  test('all three trade homepages apply the same optional quick-link setting', () => {
+    for (const page of ['index', 'home-v2', 'home-v3']) {
+      expect(read(`public/${page}.html`)).toContain('class="nt-quick-search"');
+    }
+    expect(read('public/assets/css/nowtrades-home.css')).toMatch(
+      /\.nt-home:not\(\.ef-home-quicklinks\) \.nt-quick-search:not\(\.nt-location-links\)\s*\{\s*display: none/
     );
   });
 
@@ -164,13 +166,13 @@ describe('homepage flow readability', () => {
     expect(css).toMatch(/\.ef-quick-tags__tag\s*\{[^}]*backdrop-filter:\s*none\s*!important/);
   });
 
-  test('quick links keep their width and are dropped, not squeezed, when the row is tight', () => {
-    expect(css).toMatch(/\.ef-quick-tags__tag\s*\{[^}]*flex:\s*0 0 auto/);
-    const searchBar = read('public/assets/js/ef-search-bar.js');
-    expect(searchBar).toContain(
-      'document.fonts?.ready?.then(() => this.scheduleQuickTagBalance())'
-    );
-    expect(index).toMatch(/ef-search-bar\.js\?v=/);
+  test('trade links wrap on narrow screens instead of hiding destinations', () => {
+    const active = read('public/assets/css/nowtrades-home.css');
+    expect(active).toMatch(/\.nt-quick-search\{[^}]*flex-wrap:wrap/);
+    expect(active).toMatch(/\.nt-quick-search a\{[^}]*min-height:34px/);
+    for (const trade of ['Plumbing', 'Electrical', 'Building', 'Roofing']) {
+      expect(index).toContain(`href="/suppliers?category=${trade}" data-quick-trade="${trade}"`);
+    }
   });
 
   test('narrow phones get the locations link at a readable size', () => {
@@ -183,11 +185,17 @@ describe('homepage guidance', () => {
     ...index.matchAll(/<div class="ef-flow-seam"><a href="#([^"]+)" aria-label="Next: ([^"]+)"/g),
   ];
 
-  test('every section seam has a pointer that leads to a real section', () => {
-    expect(seams.length).toBeGreaterThanOrEqual(5);
-    seams.forEach(([, target]) => {
-      expect(index).toMatch(new RegExp(`id="${target}"`));
-    });
+  test('approved trade section anchors point to real in-page destinations', () => {
+    for (const id of [
+      'request-quotes',
+      'launch-section',
+      'about',
+      'listing-standards',
+      'reviews-info',
+    ]) {
+      expect(index).toMatch(new RegExp(`href="(?:/)?#${id}"`));
+      expect(index).toMatch(new RegExp(`id="${id}"`));
+    }
   });
 
   test('the margin path covers every band between its first and last stop, and ends at the closing card', () => {
@@ -224,9 +232,9 @@ describe('homepage guidance', () => {
     });
   });
 
-  test('pointers carry a readable name and keep their words out of the accessibility tree', () => {
-    expect(index).toMatch(/class="ef-flow-seam__label" aria-hidden="true">Next: /);
-    seams.forEach(([, , label]) => expect(label.length).toBeGreaterThan(3));
+  test('hero guidance uses named links for quotes and local coverage', () => {
+    expect(index).toMatch(/href="#request-quotes"[^>]*>[^<]*<span>Request quotes/);
+    expect(index).toMatch(/href="\/locations"[^>]*>[^<]*<span>Local coverage/);
   });
 
   test('the early-access steps end with something to do', () => {
@@ -298,7 +306,11 @@ describe('category cards without a photo', () => {
 });
 
 describe('homepage search landmark', () => {
-  test('is labelled so it can be told apart from other landmarks', () => {
-    expect(index).toMatch(/class="ef-search-bar" role="search" aria-label="[^"]+"/);
+  test('is named and submits to the public trades directory without JavaScript', () => {
+    expect(index).toMatch(
+      /<form class="nt-search"[^>]*action="\/suppliers" method="get" role="search" aria-label="Find local trades"/
+    );
+    expect(index).toMatch(/<label><span>What trade do you need\?<\/span><select name="category"/);
+    expect(index).toMatch(/<label><span>Where are you\?<\/span><input/);
   });
 });

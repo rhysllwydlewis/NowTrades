@@ -12,16 +12,21 @@ const SWIPE_DISTANCE_PX = 40; // minimum swipe distance to trigger navigation
 const SWIPE_HORIZONTAL_BIAS = 1.5; // horizontal-to-vertical ratio required for swipe intent
 
 class PackageGallery {
-  constructor(containerId, images = []) {
-    this.container = document.getElementById(containerId);
-    if (!this.container) {
+  constructor(container, images) {
+    this.container = container;
+    this.images = images;
+    this.currentIndex = 0;
+  }
+
+  static mount(containerId, images = []) {
+    const container = document.getElementById(containerId);
+    if (!container) {
       console.warn(`PackageGallery: Container ${containerId} not found`);
       return;
     }
-    this.images = images;
-    this.currentIndex = 0;
-    this.injectStyles();
-    this.render();
+    const gallery = new PackageGallery(container, images);
+    gallery.injectStyles();
+    gallery.render();
   }
 
   injectStyles() {

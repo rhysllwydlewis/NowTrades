@@ -24,6 +24,7 @@
 'use strict';
 
 const schedule = require('node-schedule');
+const { enqueueStartupWork } = require('../utils/startupWork');
 
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
@@ -298,7 +299,7 @@ function scheduleAutoPublish({ db = dbUnified, log = logger, scheduleModule = sc
   // Publishing is idempotent (never re-processes a city it already
   // published or demotes one whose coverage later dips), so it's safe to
   // catch up on every boot if a scheduled tick was genuinely missed.
-  setImmediate(() =>
+  enqueueStartupWork(backgroundJobs.JOB_KEYS.LOCATION_AUTO_PUBLISH, () =>
     schedulerLock.withLock(backgroundJobs.JOB_KEYS.LOCATION_AUTO_PUBLISH, () =>
       runIfMissed(backgroundJobs.JOB_KEYS.LOCATION_AUTO_PUBLISH, runOnce, {
         expectedIntervalMs: EXPECTED_INTERVAL_MS,

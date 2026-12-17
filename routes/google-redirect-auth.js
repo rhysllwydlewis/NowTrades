@@ -23,7 +23,7 @@ const {
 const router = express.Router();
 const parseGoogleFormPost = express.urlencoded({ extended: false, limit: '32kb' });
 const GOOGLE_LOGIN_PATH = '/api/auth/callback/google';
-const PRODUCTION_ORIGIN = 'https://event-flow.co.uk';
+const PRODUCTION_ORIGIN = 'https://nowtrades.com';
 
 function getPublicBaseUrl() {
   const configured = String(process.env.BASE_URL || '')
@@ -300,8 +300,7 @@ function buildGoogleUser(googleProfile, nowIso, signupState = {}) {
   );
   const [derivedFirstName, ...derivedLastParts] = fullName.split(/\s+/);
   const requestedRole = signupState.role === 'supplier' ? 'supplier' : 'customer';
-  const isOwner = domainAdmin.isOwnerEmail(email);
-  const roleDecision = domainAdmin.determineRole(email, requestedRole, true);
+  const roleDecision = domainAdmin.determineRole(email, requestedRole, isAuthoritativeProfileEmail(googleProfile));
 
   return {
     id: uid('usr'),
@@ -309,7 +308,7 @@ function buildGoogleUser(googleProfile, nowIso, signupState = {}) {
     firstName: givenName || derivedFirstName || 'Google',
     lastName: familyName || derivedLastParts.join(' ') || 'User',
     email,
-    role: isOwner ? 'admin' : roleDecision.role,
+    role: roleDecision.role,
     location: signupState.location || 'Not specified',
     postcode: signupState.postcode || undefined,
     company: signupState.company || undefined,
@@ -322,7 +321,7 @@ function buildGoogleUser(googleProfile, nowIso, signupState = {}) {
     notify_marketing: false,
     marketingOptIn: false,
     verified: true,
-    isOwner,
+    isOwner: false,
     ...userProvenance.googleSignupProvenance(nowIso),
     authProvider: 'google',
     authProviderIds: { google: googleSub },
@@ -449,6 +448,11 @@ async function findOrCreateGoogleUser(googleProfile, state = {}) {
   }
 
   if (!user) {
+    if (domainAdmin.isOwnerEmail(email)) {
+      const error = new Error('Email already registered');
+      error.statusCode = 409;
+      throw error;
+    }
     await validateNewGoogleSignupState(signupState);
     user = buildGoogleUser(googleProfile, nowIso, signupState);
     const insertedUser = await dbUnified.insertOne('users', user);

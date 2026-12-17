@@ -68,7 +68,7 @@
     <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6" />
     <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1" />
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-    <link rel="stylesheet" href="/assets/css/navbar.css?v=18.6.0" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
+    <link rel="stylesheet" href="/assets/css/navbar.css?v=163dcaeee595" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=12aed861565e" data-eventflow-brand="true" />
     <link rel="stylesheet" href="/assets/css/marketplace.css?v=18.4.5" />
     <link rel="stylesheet" href="/assets/css/skeleton.css?v=2.1.1" />
     <!-- Issue 2 Fix: Marketplace skeleton loading CSS -->
@@ -118,8 +118,8 @@
       <!-- Desktop Navigation -->
       <nav class="ef-nav-desktop" aria-label="Main navigation">
         <a href="/start" class="ef-nav-link">Plan</a>
-        <a href="/suppliers" class="ef-nav-link">Suppliers</a>
-        <a href="/public-calendar" class="ef-nav-link">Events</a>
+        <a href="/suppliers" class="ef-nav-link">Find Trades</a>
+        <a href="/public-calendar" class="ef-nav-link">Trade Calendar</a>
         <a href="/marketplace" class="ef-nav-link">Marketplace</a>
         <a href="/community" class="ef-nav-link">Community</a>
         <a href="/guides" class="ef-nav-link">Guides</a>
@@ -173,14 +173,14 @@
   <!-- Mobile Menu -->
   <div id="ef-mobile-menu" class="ef-mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile navigation">
     <nav class="ef-mobile-nav" aria-label="Primary navigation">
-      <a href="/start" class="ef-mobile-link">Plan an Event</a>
-      <a href="/suppliers" class="ef-mobile-link">Browse Suppliers</a>
-      <a href="/public-calendar" class="ef-mobile-link">Events Calendar</a>
+      <a href="/start" class="ef-mobile-link">Plan a Project</a>
+      <a href="/suppliers" class="ef-mobile-link">Find Trades</a>
+      <a href="/public-calendar" class="ef-mobile-link">Trade Calendar</a>
       <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
       <a href="/community" class="ef-mobile-link">Community</a>
       <a href="/guides" class="ef-mobile-link">Guides</a>
       <a href="/pricing" class="ef-mobile-link">Pricing</a>
-      <a href="/for-suppliers" class="ef-mobile-link">For Suppliers</a>
+      <a href="/for-suppliers" class="ef-mobile-link">For Tradespeople</a>
       <a href="/faq" class="ef-mobile-link">Help &amp; FAQ</a>
       <div class="ef-mobile-divider"></div>
       <a href="/auth" id="ef-mobile-auth" class="ef-mobile-link ef-mobile-primary">Log in</a>
@@ -213,8 +213,8 @@
     <script src="/assets/js/components/LoadingSpinner.js" defer></script>
     
     <!-- PHASE 4: Feature-specific -->
-    <script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
-    <script src="/assets/js/burger-menu.js?v=1.1.0" defer></script>
+    <script src="/assets/js/utils/auth-state.js?v=7db0ea13518c" defer></script>
+    <script src="/assets/js/burger-menu.js?v=2905a278e76d" defer></script>
     <script src="/assets/js/navbar.js?v=1.3.2" defer></script>
     <script src="/assets/js/components.js?v=18.7.0" defer></script>
     <script src="/assets/js/animations.js" defer></script>
@@ -612,7 +612,7 @@
 
 <!-- BOTTOM NAVBAR - GOLD STANDARD REBUILD (Mobile Only) -->
 <nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
-  <a href="/start" class="ef-bottom-link" aria-label="Plan your event">
+  <a href="/start" class="ef-bottom-link" aria-label="Plan your project">
     <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M12 20h9"/>
       <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
@@ -620,12 +620,12 @@
     <span class="ef-bottom-label">Plan</span>
   </a>
   
-  <a href="/suppliers" class="ef-bottom-link" aria-label="Browse suppliers">
+  <a href="/suppliers" class="ef-bottom-link" aria-label="Find trades">
     <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="11" cy="11" r="8"/>
       <path d="m21 21-4.35-4.35"/>
     </svg>
-    <span class="ef-bottom-label">Suppliers</span>
+    <span class="ef-bottom-label">Trades</span>
   </a>
   
   <a href="/guides" class="ef-bottom-link" aria-label="View guides">
@@ -669,33 +669,33 @@
     <!-- Shortlist and Quote Request Components -->
     <script src="/assets/js/utils/shortlist-manager.js" type="module" defer></script>
     <script src="/assets/js/components/shortlist-drawer.js" type="module" defer></script>
-    <script src="/assets/js/components/quote-request-modal.js?v=1.1.0" type="module" defer></script>
+    <script src="/assets/js/components/quote-request-modal.js?v=f3e8a80d33ea" type="module" defer></script>
     <script src="/assets/js/components/ErrorBoundary.js" defer></script>
     <script src="/assets/js/utils/keyboard-nav.js" defer></script>
     <script src="/assets/js/utils/pexels-client.js" defer></script>
     <script src="/assets/js/utils/image-optimizer.js" defer></script>
     <script src="/assets/js/utils/performance-monitor.js" defer></script>
-    <script src="/assets/js/utils/seo-helper.js?v=3" defer></script>
+    <script src="/assets/js/utils/seo-helper.js?v=fcbd057f920c" defer></script>
     <script src="/assets/js/utils/mobile-enhancements.js" defer></script>
 
     <script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
-    <script src="/assets/js/app.js?v=18.7.1" defer></script>
+    <script src="/assets/js/app.js?v=30d336b58cbc" defer></script>
     <script src="/assets/js/components/footer-nav.js" defer></script>
-    <script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+    <script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
     <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
     <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
     <script src="/assets/js/utils/modal-a11y.js?v=18.8.1" defer></script>
-    <script src="/assets/js/marketplace.js?v=18.5.12" defer></script>
-    <script src="/messenger/js/QuickComposeV4.js?v=18.5.1" defer></script>
+    <script src="/assets/js/marketplace.js?v=3e61f34e45d0" defer></script>
+    <script src="/messenger/js/QuickComposeV4.js?v=2db903456956" defer></script>
     
     <script src="/assets/js/pages/marketplace-dom-init.js" defer></script>
     <script src="/assets/js/utils/p3-features.js" defer></script>
     <script src="/assets/js/keyboard-shortcuts.js?v=1.0.1" defer></script>
 
     <!-- JadeAssist Chat Widget - Using local build with positioning API -->
-    <script src="/assets/js/vendor/jade-widget.js" defer></script>
-    <script src="/assets/js/jadeassist-init.v2.js" defer></script>
-  <script src="/assets/js/pwa-install.js?v=ef2" defer></script>
+    <script src="/assets/js/vendor/jade-widget.js?v=c2c9f40a5dc2" defer></script>
+    <script src="/assets/js/jadeassist-init.v2.js?v=d049036156ff" defer></script>
+  <script src="/assets/js/pwa-install.js?v=b623ffa8a7fd" defer></script>
 <script src="/assets/js/components/eventflow-footer.js?v=6" defer></script>
 </body>
 </html>

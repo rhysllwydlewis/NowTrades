@@ -244,13 +244,10 @@ router.get('/config', apiLimiter, (req, res) => {
     version: APP_VERSION,
     sentryDsn: process.env.SENTRY_DSN_FRONTEND || '',
     altchaChallengeUrl: '/api/v1/altcha/challenge',
-    jadeAssistApiBaseUrl:
-      process.env.JADEASSIST_API_BASE_URL ||
-      // Keep this default in sync with API_BASE_URL in public/assets/js/jadeassist-init.v2.js
-      'https://jadeassistbackend-production.up.railway.app',
-    // Base URL for the EventFlow catalog API consumed by JadeAssist.
-    // Defaults to the same origin so JadeAssist can construct absolute URLs.
-    catalogApiBaseUrl: process.env.CATALOG_API_BASE_URL || '',
+    // NowTrades uses the in-browser project guide. Never disclose inherited
+    // chat endpoints or direct a visitor to the previous platform.
+    jadeAssistApiBaseUrl: '',
+    catalogApiBaseUrl: '',
   });
 });
 
@@ -444,7 +441,23 @@ router.get('/health', applyHealthCheckLimiter, async (_req, res) => {
  * Returns 200 only if MongoDB and the required messaging queue/worker are ready
  * NOTE: Contains internal debug info - should NOT be cached
  */
-router.get('/ready', applyHealthCheckLimiter, async (_req, res) => {
+function isRuntimeReady(req) {
+  const readiness = req.app.locals.isNowTradesRuntimeReady;
+  // Express imports (tests and the dedicated preview gateway) retain their
+  // existing, separately owned readiness policy.
+  return typeof readiness !== 'function' || readiness();
+}
+
+function sendRuntimeNotReady(res) {
+  return res.status(503).json({ status: 'not_ready', reason: 'Startup or shutdown in progress' });
+}
+
+router.get('/ready', applyHealthCheckLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  if (!isRuntimeReady(req)) {
+    return sendRuntimeNotReady(res);
+  }
+
   // Check if dependencies are initialized
   if (!mongoDb || !dbUnified) {
     return res.status(503).json({
@@ -453,9 +466,6 @@ router.get('/ready', applyHealthCheckLimiter, async (_req, res) => {
       error: 'Readiness probe dependencies not initialized',
     });
   }
-
-  // Do NOT cache - contains internal debug information
-  res.setHeader('Cache-Control', 'no-store, private');
 
   const timestamp = new Date().toISOString();
 
@@ -503,6 +513,10 @@ router.get('/ready', applyHealthCheckLimiter, async (_req, res) => {
     workerHeartbeatAgeMs: null,
     reason: 'health_check_failed',
   }));
+  // A request already awaiting Redis can overlap with the start of shutdown.
+  if (!isRuntimeReady(req)) {
+    return sendRuntimeNotReady(res);
+  }
   if (!queueHealth.ready) {
     return res.status(503).json({
       status: 'not_ready',

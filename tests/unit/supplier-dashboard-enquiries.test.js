@@ -111,7 +111,8 @@ describe('enquiries: the card and the drawer', () => {
     expect(log.detail).toContain('Email');
     expect(log.mailto).toBe('mailto:alice@example.com');
     expect(log.tel).toBe('tel:07123456789');
-    expect(log.detail).toContain('Event date12 June 2027');
+    expect(log.detail).toContain('Preferred start date12 June 2027');
+    expect(log.detail).toContain('Job type');
     expect(log.detail).toContain('Budget2000');
     expect(log.replyForms).toBe(1);
     expect(log.replyTextareas).toBe(1);

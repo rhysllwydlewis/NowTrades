@@ -2598,7 +2598,7 @@ router.post(
     }
 
     // Prevent revoking owner's admin privileges
-    if (user.email === 'admin@event-flow.co.uk' || user.isOwner) {
+    if (domainAdmin.isOwnerEmail(user.email) || user.isOwner) {
       return res
         .status(403)
         .json({ error: 'Cannot revoke admin privileges from the owner account' });
@@ -3084,7 +3084,7 @@ router.post(
         error:
           user.verified === true
             ? 'User is already verified'
-            : 'No Event-Flow.co.uk verification email is required for this account',
+            : 'No NowTrades verification email is required for this account',
       });
     }
 

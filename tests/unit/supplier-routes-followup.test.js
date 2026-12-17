@@ -453,7 +453,7 @@ describe('POST /verification/submit category', () => {
     });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('Invalid category');
-    expect(res.body.validCategories).toContain('Catering');
+    expect(res.body.validCategories).toEqual(require('../../models/Supplier').VALID_CATEGORIES);
   });
 });
 

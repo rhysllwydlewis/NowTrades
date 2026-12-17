@@ -237,7 +237,7 @@ describe('supplier profile routes', () => {
       id: 'sup_1',
       ownerUserId: 'usr_supplier',
       name: 'Example Supplier',
-      category: 'Photography',
+      category: 'Roofing',
       approved: true,
       location: 'Cardiff',
     };
@@ -318,7 +318,7 @@ describe('supplier profile routes', () => {
   it('maps a new profile onto a city as it is created', async () => {
     const response = await request(app())
       .post('/')
-      .send({ name: 'New Co', category: 'Photography', basePostcode: 'cf10 1aa' });
+      .send({ name: 'New Co', category: 'Roofing', basePostcode: 'cf10 1aa' });
 
     expect(response.status).toBe(200);
     expect(inserted.basePostcode).toBe('CF10 1AA');
@@ -329,7 +329,7 @@ describe('supplier profile routes', () => {
   it('keeps the legacy location string exactly as the supplier typed it', async () => {
     await request(app())
       .post('/')
-      .send({ name: 'New Co', category: 'Photography', location: 'Cardiff' });
+      .send({ name: 'New Co', category: 'Roofing', location: 'Cardiff' });
 
     expect(inserted.location).toBe('Cardiff');
     expect(inserted.baseLocation.citySlug).toBe('cardiff');
@@ -338,7 +338,7 @@ describe('supplier profile routes', () => {
   it('flags a profile it cannot map instead of guessing at one', async () => {
     await request(app())
       .post('/')
-      .send({ name: 'New Co', category: 'Photography', location: 'South Wales and the borders' });
+      .send({ name: 'New Co', category: 'Roofing', location: 'South Wales and the borders' });
 
     expect(inserted.baseLocation).toBeNull();
     expect(inserted.locationMappingReviewRequired).toBe(true);
@@ -347,7 +347,7 @@ describe('supplier profile routes', () => {
   it('rejects a malformed base postcode on create', async () => {
     const response = await request(app())
       .post('/')
-      .send({ name: 'New Co', category: 'Photography', basePostcode: 'XX' });
+      .send({ name: 'New Co', category: 'Roofing', basePostcode: 'XX' });
 
     expect(response.status).toBe(400);
     expect(response.body.error).toMatch(/postcode/i);
@@ -358,7 +358,7 @@ describe('supplier profile routes', () => {
       .post('/')
       .send({
         name: 'New Co',
-        category: 'Photography',
+        category: 'Roofing',
         location: 'Cardiff',
         serviceAreas: [{ type: 'city', slug: 'newport' }, { type: 'planet' }],
       });
@@ -373,7 +373,7 @@ describe('supplier profile routes', () => {
 
     await request(app()).post('/').send({
       name: 'New Co',
-      category: 'Photography',
+      category: 'Roofing',
       description_short,
       description_long,
       location,
@@ -384,24 +384,26 @@ describe('supplier profile routes', () => {
     expect(inserted.location).toBe(location);
   });
 
-  it('geocodes a Venues postcode on create and stores the normalized coordinates', async () => {
+  it('geocodes a Building postcode on create and stores the normalized coordinates', async () => {
     const response = await request(app())
       .post('/')
-      .send({ name: 'New Venue', category: 'Venues', venuePostcode: 'cf10 1aa' });
+      .send({ name: 'New Builder', category: 'Building', basePostcode: 'cf10 1aa' });
 
     expect(response.status).toBe(200);
-    expect(inserted.venuePostcode).toBe('CF10 1AA');
-    expect(inserted.latitude).toBe(51.4816);
-    expect(inserted.longitude).toBe(-3.1791);
+    expect(inserted.basePostcode).toBe('CF10 1AA');
+    expect(inserted.baseLocation.coordinates.coordinates[1]).toBe(51.4816);
+    expect(inserted.baseLocation.coordinates.coordinates[0]).toBe(-3.1791);
   });
 
-  it('creates a Venues profile even when the postcode cannot be geocoded', async () => {
+  it('creates a Building profile even when the postcode cannot be geocoded', async () => {
     const response = await request(app())
       .post('/')
-      .send({ name: 'New Venue', category: 'Venues', venuePostcode: 'sw1a 1aa' });
+      .send({ name: 'New Builder', category: 'Building', basePostcode: 'sw1a 1aa' });
 
     expect(response.status).toBe(200);
-    expect(inserted.venuePostcode).toBe('SW1A 1AA');
+    expect(inserted.basePostcode).toBe('SW1A 1AA');
+    expect(inserted.baseLocation?.coordinates).toBeUndefined();
+    expect(inserted.locationMappingReviewRequired).toBe(true);
     expect(inserted.latitude).toBeUndefined();
     expect(inserted.longitude).toBeUndefined();
   });
@@ -409,7 +411,7 @@ describe('supplier profile routes', () => {
   it('returns 500 without a race when the profile fails to insert', async () => {
     const response = await request(app({ insertOne: jest.fn(async () => false) }))
       .post('/')
-      .send({ name: 'New Co', category: 'Photography' });
+      .send({ name: 'New Co', category: 'Roofing' });
 
     expect(response.status).toBe(500);
     expect(response.body.error).toMatch(/failed to create supplier profile/i);
@@ -422,7 +424,7 @@ describe('supplier profile routes', () => {
       .post('/')
       .send({
         name: 'New Co',
-        category: 'Photography',
+        category: 'Roofing',
         location: 'Cardiff',
         serviceAreas: [
           { type: 'city', slug: 'cardiff' },
@@ -775,7 +777,7 @@ describe('supplier profile routes', () => {
   });
 
   it('does not geocode an unchanged venue postcode from a full form save', async () => {
-    supplier.category = 'Venues';
+    supplier.category = 'Building';
     supplier.venuePostcode = 'CF10 1AA';
     supplier.baseLocation = { citySlug: 'cardiff', source: 'postcode_lookup', confidence: 'high' };
     const unavailableLookup = jest.fn(async () => null);

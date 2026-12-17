@@ -767,7 +767,7 @@ class MessengerV4Service {
    * @param {Object} messageData.replyTo - Optional reply-to message
    * @returns {Object} Created message
    */
-  async sendMessage(conversationId, messageData) {
+  async sendMessage(conversationId, messageData, { onReplay } = {}) {
     // Get conversation and verify sender is a participant who hasn't
     // hard-deleted it for themselves — otherwise this would succeed here but
     // the route's post-op getConversation() (for the WS emit) throws
@@ -814,6 +814,7 @@ class MessengerV4Service {
           conversationId,
           clientMessageId,
         });
+        onReplay?.();
         return existing;
       }
     }
@@ -986,6 +987,7 @@ class MessengerV4Service {
 
     const inserted = await this._runRetryableTransaction(writeMessageAndConversation);
     if (inserted && inserted !== message) {
+      onReplay?.();
       return inserted;
     }
 

@@ -1,6 +1,8 @@
 'use strict';
 
-const { spawn } = require('child_process');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const { supervise } = require('../utils/webProcessSupervisor');
 
 const SHUTDOWN_GRACE_MS = 10_000;
 
@@ -15,80 +17,98 @@ function workerHealthPort(env = process.env) {
   return String(port);
 }
 
-function startProduction({ env = process.env, spawnProcess = spawn } = {}) {
-  const children = new Map();
+function startProduction({
+  env = process.env,
+  spawnProcess = spawn,
+  superviseWeb = supervise,
+  workerGraceMs = SHUTDOWN_GRACE_MS,
+} = {}) {
+  const workerPort = workerHealthPort(env);
+  const web = superviseWeb(path.resolve('server-runtime.js'), {
+    env: { ...env, EVENTFLOW_PROCESS_TYPE: 'web' },
+    execArgv: ['-r', './services/deploymentMetadataPreload.js'],
+    // The deployed web/worker launcher already has this stricter signal cap.
+    shutdownMs: SHUTDOWN_GRACE_MS,
+  });
+  const children = new Map([['web', web.child]]);
+  const running = new Set(['web', 'worker']);
+  const signalHandlers = new Map();
   let stopping = false;
   let finalExitCode = 0;
-  let forceExitTimer = null;
+  let workerDeadline = null;
 
-  const finishIfStopped = () => {
-    if (!stopping || [...children.values()].some(child => child.exitCode === null)) {
+  const finish = () => {
+    if (running.size !== 0) {
       return;
     }
-    if (forceExitTimer) {
-      clearTimeout(forceExitTimer);
+    clearTimeout(workerDeadline);
+    for (const [signal, handler] of signalHandlers) {
+      process.off(signal, handler);
     }
-    process.exit(finalExitCode);
+    process.exitCode = finalExitCode;
   };
 
-  const stop = (reason, exitCode) => {
+  const stop = (reason, code, signal = 'SIGTERM') => {
+    finalExitCode = Math.max(finalExitCode, code);
+    if (!stopping) {
+      stopping = true;
+      console.info(`[production] stopping web and worker processes (${reason})`);
+      web.stop(signal);
+      if (running.has('worker')) {
+        const worker = children.get('worker');
+        worker.kill(signal);
+        workerDeadline = setTimeout(() => {
+          finalExitCode = 1;
+          console.error('[production] worker shutdown deadline exceeded');
+          worker.kill('SIGKILL');
+        }, workerGraceMs);
+      }
+    }
+    finish();
+  };
+
+  function childExited(name, code) {
+    if (!running.delete(name)) {
+      return;
+    }
+    if (name === 'worker') {
+      clearTimeout(workerDeadline);
+    }
     if (stopping) {
-      return;
+      finalExitCode = Math.max(finalExitCode, code);
+      finish();
+    } else {
+      stop(`${name} exited unexpectedly`, code || 1);
     }
-    stopping = true;
-    finalExitCode = exitCode;
-    console.info(`[production] stopping web and worker processes (${reason})`);
+  }
 
-    for (const child of children.values()) {
-      if (child.exitCode === null) {
-        child.kill('SIGTERM');
-      }
-    }
-    forceExitTimer = setTimeout(() => {
-      for (const child of children.values()) {
-        if (child.exitCode === null) {
-          child.kill('SIGKILL');
-        }
-      }
-      process.exit(finalExitCode);
-    }, SHUTDOWN_GRACE_MS);
-    forceExitTimer.unref?.();
-    finishIfStopped();
-  };
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    const handler = () => stop(signal, 0, signal);
+    signalHandlers.set(signal, handler);
+    process.on(signal, handler);
+  }
+  web.done.then(({ code }) => childExited('web', code));
 
-  const launch = (name, args, childEnv) => {
-    const child = spawnProcess(process.execPath, args, {
+  try {
+    const worker = spawnProcess(process.execPath, ['scripts/worker.js'], {
       cwd: process.cwd(),
-      env: childEnv,
+      env: { ...env, EVENTFLOW_PROCESS_TYPE: 'worker', PORT: workerPort },
       stdio: 'inherit',
     });
-    children.set(name, child);
-    child.once('error', error => {
-      console.error(`[production] ${name} process failed to start`, error);
-      stop(`${name} startup failure`, 1);
-    });
-    child.once('exit', (code, signal) => {
-      if (!stopping) {
-        console.error(`[production] ${name} process exited`, { code, signal });
-        stop(`${name} process exited`, code || 1);
+    children.set('worker', worker);
+    worker.once('error', error => {
+      console.error('[production] worker process error', error.code || error.name);
+      if (worker.pid) {
+        stop('worker process error', 1);
+      } else {
+        childExited('worker', 1);
       }
-      finishIfStopped();
     });
-    return child;
-  };
-
-  launch('web', ['-r', './services/deploymentMetadataPreload.js', 'server.js'], {
-    ...env,
-    EVENTFLOW_PROCESS_TYPE: 'web',
-  });
-  launch('worker', ['scripts/worker.js'], {
-    ...env,
-    EVENTFLOW_PROCESS_TYPE: 'worker',
-    PORT: workerHealthPort(env),
-  });
-
-  process.once('SIGTERM', () => stop('SIGTERM', 0));
-  process.once('SIGINT', () => stop('SIGINT', 0));
+    worker.once('exit', (code, signal) => childExited('worker', signal ? 1 : (code ?? 1)));
+  } catch (error) {
+    console.error('[production] worker launch failed', error.code || error.name);
+    childExited('worker', 1);
+  }
 
   return children;
 }

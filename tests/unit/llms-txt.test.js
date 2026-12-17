@@ -17,7 +17,7 @@ jest.mock('../../utils/logger', () => ({
 
 const { generateLlmsTxt } = require('../../sitemap');
 
-const BASE_URL = 'https://event-flow.co.uk';
+const BASE_URL = 'https://nowtrades.com';
 
 describe('generateLlmsTxt', () => {
   let text;
@@ -27,11 +27,12 @@ describe('generateLlmsTxt', () => {
   });
 
   test('starts with an H1 site name', () => {
-    expect(text).toMatch(/^# Event-Flow\.co\.uk\n/);
+    expect(text).toMatch(/^# NowTrades\n/);
   });
 
   test('includes a summary blockquote', () => {
     expect(text).toMatch(/\n> .+\n/);
+    expect(text).not.toMatch(/Event.Flow|event suppliers/i);
   });
 
   test('links to key pages using the provided base URL', () => {
@@ -42,7 +43,7 @@ describe('generateLlmsTxt', () => {
   });
 
   test('respects a different base URL', () => {
-    const other = generateLlmsTxt('https://staging.example.com');
+    const other = generateLlmsTxt('https://staging.example.com/');
     expect(other).toContain('(https://staging.example.com/suppliers)');
     expect(other).not.toContain(BASE_URL);
   });

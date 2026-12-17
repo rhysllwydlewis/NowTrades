@@ -9,7 +9,7 @@ const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 
 // Owner email (cannot be demoted)
-const OWNER_EMAIL = 'admin@event-flow.co.uk';
+const { isOwnerAccount } = require('./domain-admin');
 
 /**
  * Permission definitions
@@ -110,9 +110,9 @@ class PermissionCache {
     this.ttl = ttlMs;
   }
 
-  get(userId) {
+  get(userId, signature) {
     const entry = this.cache.get(userId);
-    if (!entry) {
+    if (!entry || entry.signature !== signature) {
       return null;
     }
 
@@ -125,8 +125,9 @@ class PermissionCache {
     return entry.permissions;
   }
 
-  set(userId, permissions) {
+  set(userId, permissions, signature) {
     this.cache.set(userId, {
+      signature,
       permissions,
       expiresAt: Date.now() + this.ttl,
     });
@@ -161,19 +162,16 @@ function getUserPermissions(user) {
     return new Set();
   }
 
-  // Check cache first
-  const cached = permissionCache.get(user.id);
+  // Invalidate immediately when role, owner status or grants change.
+  const isOwner = isOwnerAccount(user);
+  const effectiveRole = isOwner ? 'owner' : user.role;
+  const signature = JSON.stringify([effectiveRole, user.customPermissions]);
+  const cached = user.id && permissionCache.get(user.id, signature);
   if (cached) {
     return new Set(cached);
   }
 
   const permissions = new Set();
-
-  // Determine if user is owner
-  const isOwner = (user.email || '').toLowerCase() === OWNER_EMAIL.toLowerCase() || user.isOwner;
-
-  // Add role-based permissions
-  const effectiveRole = isOwner ? 'owner' : user.role;
   const roleConfig = ROLES[effectiveRole];
 
   if (roleConfig) {
@@ -187,7 +185,9 @@ function getUserPermissions(user) {
 
   // Cache the result
   const permissionsArray = Array.from(permissions);
-  permissionCache.set(user.id, permissionsArray);
+  if (user.id) {
+    permissionCache.set(user.id, permissionsArray, signature);
+  }
 
   return permissions;
 }
@@ -204,7 +204,7 @@ function hasPermission(user, permission) {
   }
 
   // Owner always has all permissions
-  const isOwner = (user.email || '').toLowerCase() === OWNER_EMAIL.toLowerCase() || user.isOwner;
+  const isOwner = isOwnerAccount(user);
   if (isOwner) {
     return true;
   }
@@ -225,7 +225,7 @@ function hasAnyPermission(user, permissions) {
   }
 
   // Owner always has all permissions
-  const isOwner = (user.email || '').toLowerCase() === OWNER_EMAIL.toLowerCase() || user.isOwner;
+  const isOwner = isOwnerAccount(user);
   if (isOwner) {
     return true;
   }
@@ -246,7 +246,7 @@ function hasAllPermissions(user, permissions) {
   }
 
   // Owner always has all permissions
-  const isOwner = (user.email || '').toLowerCase() === OWNER_EMAIL.toLowerCase() || user.isOwner;
+  const isOwner = isOwnerAccount(user);
   if (isOwner) {
     return true;
   }

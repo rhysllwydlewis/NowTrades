@@ -7,10 +7,12 @@ const { aiLimiter } = require('../middleware/rateLimits');
 const router = express.Router();
 
 const RETIRED_RESPONSE = Object.freeze({
-  error: 'The legacy Event-Flow.co.uk AI planner has been retired.',
+  error: 'The previous AI planner has been retired.',
   code: 'AI_PLANNER_RETIRED',
   assistant: 'JadeAssist',
-  message: 'Use the supported Jade assistant in the Event-Flow.co.uk interface.',
+  message: 'Use the NowTrades project planner to organise your work, or browse the project guides.',
+  plannerUrl: '/start',
+  guidesUrl: '/guides',
 });
 
 function retiredPlanner(_req, res) {

@@ -98,6 +98,14 @@
     return title ? title.charAt(0).toUpperCase() + title.slice(1) : '';
   }
 
+  function formatDate(value) {
+    if (!value) {return 'Date not set';}
+    const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value);
+    return Number.isNaN(date.getTime())
+      ? 'Date not set'
+      : new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(date);
+  }
+
   function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text || '';
@@ -196,8 +204,8 @@
         notice.dataset.tone = '';
         notice.textContent =
           currentSupplier && currentSupplier.publicCalendarPublisherOverride === true
-            ? 'An administrator has allowed you to publish public events. They appear on the Event-Flow.co.uk public calendar. Your private entries stay private.'
-            : 'You can publish public events to the Event-Flow.co.uk public calendar and manage the ones you created. Your private entries stay private.';
+            ? 'An administrator has allowed you to publish public events. They appear on the NowTrades public calendar. Your private entries stay private.'
+            : 'You can publish public events to the NowTrades public calendar and manage the ones you created. Your private entries stay private.';
       }
       publisherBtns.forEach(el => {
         el.hidden = false;
@@ -351,10 +359,10 @@
             `<tr><td>${escapeHtml(ev.title)}</td><td>${escapeHtml(formatDate(ev.startDate))}</td><td><strong>${escapeHtml(ev.status || 'published')}</strong></td><td><a href="/events/${encodeURIComponent(ev.slug || ev.id)}">View</a></td></tr>`
         )
         .join('');
-      mount.innerHTML = `<div class="sup-my-public-events__head"><h3>My public events</h3><button type="button" class="sup-cal-publisher-only" id="sup-my-events-create">Create event</button></div>${own.length ? `<div class="sup-my-public-events__table"><table><thead><tr><th>Title</th><th>Date</th><th>Status</th><th>Public page</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="sup-my-public-events__empty">No public events yet. Create your first wedding fayre, open day, workshop or showcase.</p>'}`;
+      mount.innerHTML = `<div class="sup-my-public-events__head"><h3>My public events</h3><button type="button" class="sup-cal-publisher-only" id="sup-my-events-create">Create event</button></div>${own.length ? `<div class="sup-my-public-events__table"><table><thead><tr><th>Title</th><th>Date</th><th>Status</th><th>Public page</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="sup-my-public-events__empty">No public events yet. Create your first trade fair, open day, workshop or showcase.</p>'}`;
       document
         .getElementById('sup-my-events-create')
-        ?.addEventListener('click', () => openEventModal());
+        ?.addEventListener('click', () => openPublicEventModal(null, new Date().toISOString().slice(0, 10)));
     } catch {
       mount.innerHTML =
         '<h3>My public events</h3><p class="sup-my-public-events__empty">Unable to load your public events.</p>';
@@ -532,7 +540,7 @@
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.message || `Failed to save entry (${res.status})`);
+        throw new Error(data.error || data.message || `Failed to save entry (${res.status})`);
       }
 
       const data = await res.json();
@@ -555,6 +563,9 @@
         });
       }
 
+      if (!calendarInstance) {
+        refreshCalendarFallback();
+      }
       closeEntryModal(modal);
       showToast('Entry added to your calendar.', 'success');
     } catch (err) {
@@ -649,6 +660,9 @@
         if (ev) {
           ev.remove();
         }
+      }
+      if (!calInst) {
+        refreshCalendarFallback();
       }
       showToast('Entry deleted.', 'success');
     } catch {
@@ -826,7 +840,7 @@
           <input type="hidden" id="sup-cal-pub-event-id" name="id" value="">
           <div class="cal-entry-modal__field">
             <label for="sup-cal-pub-title" class="cal-entry-modal__label">Title <span aria-hidden="true">*</span></label>
-            <input type="text" id="sup-cal-pub-title" name="title" class="cal-entry-modal__input" maxlength="120" required aria-required="true" placeholder="e.g. Wedding Fayre – Spring 2026">
+            <input type="text" id="sup-cal-pub-title" name="title" class="cal-entry-modal__input" maxlength="120" required aria-required="true" placeholder="e.g. Kitchen fitting workshop">
           </div>
           <div class="cal-entry-modal__field">
             <label for="sup-cal-pub-start" class="cal-entry-modal__label">Start Date <span aria-hidden="true">*</span></label>
@@ -1129,16 +1143,52 @@
     });
   }
 
+  async function refreshCalendarFallback() {
+    const list = document.getElementById('sup-cal-fallback-entries');
+    const statusEl = document.getElementById('sup-cal-fallback-status');
+    if (!list || !statusEl) {
+      return;
+    }
+    statusEl.textContent = 'Loading private entries…';
+    try {
+      const response = await fetch('/api/me/calendar-entries', { credentials: 'include' });
+      if (!response.ok) {throw new Error('Could not load entries');}
+      const { entries } = await response.json();
+      const sorted = entries.slice().sort((a, b) =>
+        `${a.date}T${a.time || ''}`.localeCompare(`${b.date}T${b.time || ''}`)
+      );
+      list.replaceChildren();
+      for (const entry of sorted) {
+        const item = document.createElement('li');
+        const title = document.createElement('strong');
+        title.textContent = displayTitle(entry.title);
+        const details = document.createElement('p');
+        details.textContent = [formatDate(entry.date), entry.time, entry.description].filter(Boolean).join(' · ');
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'sdh-btn sdh-btn--secondary sdh-btn--sm';
+        remove.textContent = 'Delete entry';
+        remove.setAttribute('aria-label', `Delete entry: ${entry.title}`);
+        remove.addEventListener('click', () => showDeletePopover(remove, entry.id, entry.title, null));
+        item.append(title, details, remove);
+        list.append(item);
+      }
+      statusEl.textContent = sorted.length ? '' : 'No private entries yet.';
+    } catch {
+      statusEl.textContent = 'Could not load private entries. Refresh entries to try again.';
+    }
+  }
+
   function renderCalendarUnavailable(container) {
     container.innerHTML =
       '<div class="cal-fallback-empty">' +
-      '<p class="cal-fallback-empty__text">We couldn’t load the calendar. Check your connection and try again.</p>' +
-      '<button type="button" class="cal-fallback-empty__retry ef-cta">Try again</button>' +
+      '<p class="cal-fallback-empty__text">The calendar view is temporarily unavailable. You can still manage private entries below.</p>' +
+      '<ul id="sup-cal-fallback-entries" aria-label="Private calendar entries"></ul>' +
+      '<p id="sup-cal-fallback-status" role="status"></p>' +
+      '<button type="button" class="cal-fallback-empty__retry ef-cta">Refresh entries</button>' +
       '</div>';
-    const retryBtn = container.querySelector('.cal-fallback-empty__retry');
-    if (retryBtn) {
-      retryBtn.addEventListener('click', () => initSupplierCalendar());
-    }
+    container.querySelector('.cal-fallback-empty__retry').addEventListener('click', refreshCalendarFallback);
+    refreshCalendarFallback();
   }
 
   async function initSupplierCalendar() {
@@ -1147,15 +1197,6 @@
       return;
     }
 
-    if (typeof FullCalendar === 'undefined') {
-      const becameAvailable = await waitForFullCalendar();
-      if (!becameAvailable) {
-        renderCalendarUnavailable(container);
-        return;
-      }
-    }
-
-    await ensureCsrfToken();
     await loadSupplierProfile();
     updateCalendarHeader();
     bindPublisherDialog();
@@ -1170,6 +1211,7 @@
     const addEntryBtn = document.getElementById('sup-cal-add-entry-btn');
     if (addEntryBtn && !addEntryBtn._calWired) {
       addEntryBtn._calWired = true;
+      addEntryBtn.disabled = false;
       addEntryBtn.addEventListener('click', () => {
         const today = new Date().toISOString().slice(0, 10);
         openEntryModal(entryModal, today);
@@ -1183,6 +1225,14 @@
       addEventBtn.addEventListener('click', () => {
         openPublicEventModal(null, new Date().toISOString().slice(0, 10));
       });
+    }
+
+    if (typeof FullCalendar === 'undefined') {
+      const becameAvailable = await waitForFullCalendar();
+      if (!becameAvailable) {
+        renderCalendarUnavailable(container);
+        return;
+      }
     }
 
     let allEvents = [];

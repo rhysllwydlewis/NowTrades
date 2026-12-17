@@ -332,25 +332,33 @@ describe('RBAC Permission System', () => {
       expect(permissions.size).toBe(0);
     });
 
-    it('should detect owner by email (case insensitive)', () => {
-      const ownerByEmail = {
-        id: 'usr_owner2',
-        email: 'ADMIN@EVENT-FLOW.CO.UK',
-        role: 'customer',
-      };
-
-      expect(hasPermission(ownerByEmail, PERMISSIONS.USERS_DELETE)).toBe(true);
-    });
-
-    it('should detect owner by isOwner flag', () => {
-      const ownerByFlag = {
+    it('requires an admin role even if an owner flag is present', () => {
+      const account = {
         id: 'usr_owner3',
         email: 'other@example.com',
         role: 'customer',
         isOwner: true,
       };
+      expect(hasPermission(account, PERMISSIONS.USERS_DELETE)).toBe(false);
+      expect(hasPermission({ ...account, role: 'admin' }, PERMISSIONS.USERS_DELETE)).toBe(true);
+    });
 
-      expect(hasPermission(ownerByFlag, PERMISSIONS.USERS_DELETE)).toBe(true);
+    it('matches the configured owner case-insensitively for admins only', () => {
+      const original = process.env.OWNER_EMAIL;
+      try {
+        process.env.OWNER_EMAIL = 'owner@example.invalid';
+        jest.isolateModules(() => {
+          const permissions = require('../../middleware/permissions');
+          const account = { id: 'usr_owner2', email: 'OWNER@EXAMPLE.INVALID', role: 'customer' };
+          expect(permissions.hasPermission(account, PERMISSIONS.USERS_DELETE)).toBe(false);
+          expect(permissions.getUserPermissions({ ...account, role: 'admin' })).toEqual(
+            new Set(Object.values(PERMISSIONS))
+          );
+        });
+      } finally {
+        if (original === undefined) {delete process.env.OWNER_EMAIL;}
+        else {process.env.OWNER_EMAIL = original;}
+      }
     });
   });
 
@@ -369,22 +377,23 @@ describe('RBAC Permission System', () => {
       expect(getPermissionCacheStats().size).toBe(1);
     });
 
-    it('should serve repeated calls from the cache rather than recomputing', () => {
-      // Wall-clock timing comparisons between two near-instantaneous calls
-      // are dominated by millisecond quantization and CI scheduler/GC jitter
-      // (flaky under load — see git history), not by whether the cache was
-      // actually used. Assert the cache's real, observable effect instead:
-      // a cached result keeps reflecting the role it was computed for even
-      // after the user object's role changes, until the cache is cleared.
+    it('reuses the cache only while role and grants are unchanged', () => {
       clearPermissionCache();
       const user = { id: 'usr_cache_behaviour_test', email: 'cache@example.com', role: 'admin' };
 
       const firstCall = getUserPermissions(user);
       expect(getPermissionCacheStats().size).toBeGreaterThan(0);
 
+      expect(getUserPermissions(user)).toEqual(firstCall);
+      expect(getPermissionCacheStats().size).toBe(1);
       user.role = 'moderator';
       const secondCall = getUserPermissions(user);
-      expect(secondCall).toEqual(firstCall);
+      expect(secondCall).not.toEqual(firstCall);
+      expect(secondCall).toEqual(new Set(ROLES.moderator.permissions));
+      user.customPermissions = ['fixture:extra'];
+      expect(getUserPermissions(user).has('fixture:extra')).toBe(true);
+      user.customPermissions.length = 0;
+      expect(getUserPermissions(user)).toEqual(secondCall);
 
       clearPermissionCache();
       const thirdCall = getUserPermissions(user);

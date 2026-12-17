@@ -40,3 +40,36 @@ Commits: cbf5dfbb073d55f942f7274862c13441a73bd3d4 (icons); 6e7b3adad71404b4936f7
 - GitHub Actions run 50014781996 (commit 31e6440): seven browser checks and two real PostgreSQL checks passed, including responsive public templates, search, draft restoration, actual project persistence and marketplace create/read/update/delete. Evidence: https://github.com/rhysllwydlewis/NowTrades/actions/runs/50014781996.
 - Eight new trade guides, metadata, local artwork, search/filter catalogue and sitemap entries now replace event guides in NowTrades discovery. The 56 original catalogue entries remain archived and their former article routes now return 410/noindex on the NowTrades branch rather than misrepresenting their content. Added guide navigation, image and archive-boundary browser acceptance tests; these require a fresh run.
 - Remaining launch blockers: 20 old compatibility images (archived but still retained under historic paths), hero and plumbing source resolution below target, other legacy planning pages and admin/dynamic content, legal/business identity review, full browser matrix and legacy CI, production PostgreSQL design/migration, integrations and live deployment. This is not a production readiness claim.
+
+## Responsive sources and public trade discovery | 17 December 2026
+
+Base f7c8271, public fixes 61a9ce2 and 5d5d2b9 (branch dot-nt/brand). The supplied NowTrades consolidated review ZIP was matched against its SHA-256 manifest, not resampled. The active 960 × 600 plumbing photo exactly matches the review's 960px variant. The original 1536 × 960 WebP shows a sink trap, not the unrelated rejected doorknob from the later photo set. The 1774 × 887 primary hero is identical to the review's full WebP and the PNG source is also only 1774 × 887. Keep that composition pending a genuinely larger original rather than upscale or substitute a different scene.
+
+| Public asset in assets/nowtrades | Native size | Bytes | Decision |
+|---|---:|---:|---|
+| hero-primary-640.webp | 640 × 320 | 25,554 | Mobile picture, smallest source |
+| hero-primary-960.webp | 960 × 480 | 49,450 | Mobile picture, medium source |
+| hero-primary.webp | 1774 × 887 | 157,720 | Desktop background and high-density mobile |
+| plumbing-640.webp | 640 × 400 | 41,302 | Category background at 1× |
+| plumbing.webp | 960 × 600 | 76,284 | 2×, fallback and marketplace |
+| plumbing-1536.webp | 1536 × 960 | 229,624 | Original supplied image at 3× |
+
+Chromium, local static entry point, external requests blocked: 320px/1× and 390px/2× requested the small and medium pairs respectively. 430px/3× requested both full versions. 768, 1440 and 1920px at 1× requested only the full hero and smallest plumbing image. No duplicate hero request or document overflow observed. Not an external CDN or Lighthouse result. Hero design Jest suite: 14 passed, now covering the live three variants rather than expecting the retired wedding collage.
+
+| Priority | Public surface | Finding and disposition | Verification |
+|---|---|---|---|
+| P1 | Trade discovery | Five quick filters were not valid trade options. Replaced labels, icons and choices; corrected project CTA, FAQ schema, guide links and map query. | Chromium selected all 10 matching dropdown values. Submitted SW1A 1AA and checked the generated map query; external map rendering not tested. |
+| P1 | Marketing / pricing | Wedding disciplines and legacy authenticated customer notice, partner copy and old support address. Replaced with project language and a contact link. | Public pricing, partner, contact and support opened in Chromium. No paid operations exercised. |
+| P1 | Community | Public hero had unsupported social proof. Replaced hero, generator, stage labels, metadata, trade categories and project filters while retaining stored eventType keys. | Community, guide metadata and SEO helper: 869 passed across 18 suites with isolated fixtures. Existing records not migrated. |
+| P1 | Existing records | Existing operator categories and legacy discussions need an approved data migration before using an existing database. New seeds do not overwrite operator changes. | Open. Review and map or archive records in staging with an authorised backup first. |
+| P1 | Operator wording | Community guidelines and partner terms include legacy contractual references. | Open. Verify contracting identity and policies with the operator before editing or launch. |
+
+### Dynamic search and location follow-up
+
+Fixed NowTrades canonical origins, generated titles and fallback descriptions for trade profiles, packages, public trade events, city pages and city × category combinations. Retained internal route IDs and social image compatibility path; changed image revision to the active v6. Corrected brand container heights to fit the 458.03:96 logo artwork without relying on the previous teal logo filter. Targeted Jest assertions passed for 327 cases in 12 suites (including the 14 hero tests above). This and the earlier focused Jest selections do not establish overall suite success: the repository-wide coverage thresholds are unmet on filtered runs. No threshold or test configuration changed. Complete integrated suite remains the gate.
+
+### Home feature transfers
+
+The homepage now uses WebP derivatives of five approved photos, with no source crops or modifications. Originally these requests totalled 3,198,356 bytes. Chromium selected 99,346 bytes for 390px at 1×, 306,730 bytes for 390px at 2×, 183,798 bytes for 1440px at 1×, and 439,572 bytes for 1440px at 2×. No original of these five was requested in the local static run. Other uses of the original artwork are unchanged.
+
+Second homepage pass: six remaining large category photos fell from 1,110,240 bytes to 32,636 at 1× and 85,066 at 2×. All original crops, current card overlays and non-home consumers are preserved. Plumbing already has density-aware imagery, so those references were left unchanged.

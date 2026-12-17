@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { cleanupBackendFixtures, createRunId, loginAs, seedBackendFixtures, E2E_HEADERS } from './helpers/backend-fixtures.js';
+import { postWithCsrf, cleanupBackendFixtures, createRunId, loginAs, seedBackendFixtures, E2E_HEADERS } from './helpers/backend-fixtures.js';
 const backend = process.env.E2E_MODE === 'full';
 const consent = async (context, baseURL) => {
   await context.addCookies([{ name:'eventflow_cookie_consent', value:'rejected', url:baseURL }]);
@@ -84,11 +84,28 @@ test.describe('NowTrades responsive public pages', () => {
   });
 });
 test.describe('NowTrades real backend acceptance @backend',()=>{
-  test.skip(!backend,'Requires disposable MongoDB backend');
+  test.skip(!backend,'Requires disposable database backend');
   const runId=createRunId('nt-acceptance');
   let fixtures;
   test.beforeAll(async({request})=>{fixtures=await seedBackendFixtures(request,runId);});
   test.afterAll(async({request})=>{await cleanupBackendFixtures(request,runId);});
+  test('retired planner points a signed-in mobile customer to live planning help', async ({ page, context, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.customer);
+    const retired = await postWithCsrf(page, '/api/v1/ai/plan', {});
+    expect(retired.status()).toBe(410);
+    expect(await retired.json()).toMatchObject({
+      code: 'AI_PLANNER_RETIRED', plannerUrl: '/start', guidesUrl: '/guides',
+    });
+    await page.goto('/plan');
+    const guidance = page.getByRole('region', { name: 'Help planning your project' });
+    await guidance.getByRole('link', { name: 'Browse project guides' }).click();
+    await expect(page.getByRole('heading', { name: 'Home Improvement Guides' })).toBeVisible();
+    await page.goBack();
+    await guidance.getByRole('link', { name: 'Start a project' }).click();
+    await expect(page.getByRole('heading', { name: 'Plan your next home project' })).toBeVisible();
+  });
   test('authenticated project form creates real persisted project',async({page,context,baseURL})=>{
     await consent(context,baseURL);
     await loginAs(page,fixtures.users.customer);
@@ -108,6 +125,525 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
     expect(plan.location).toBe('Cardiff');
     expect(Number(plan.budget)).toBe(5000);
     await expect(page.locator('#wedding-website-dashboard-card')).toHaveCount(0);
+  });
+  test('mobile project schedule and notes persist to the selected project and load in a fresh session', async ({ page, context, browser, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.customer);
+    const makeProject = async name => {
+      const created = await postWithCsrf(page, '/api/v1/me/plans', { name, eventType: 'Carpentry' });
+      expect(created.ok(), await created.text()).toBeTruthy();
+      return (await created.json()).plan.id;
+    };
+    const unrelated = await makeProject('Do not change this project');
+    const selected = await makeProject('Mobile kitchen refit');
+    const url = '/timeline?plan=' + encodeURIComponent(selected);
+    await page.goto(url);
+    await expect(page.locator('#schedule-project')).toHaveValue(selected);
+    await page.locator('#add-timeline-event').click();
+    await page.locator('#event-title').fill('Measure kitchen units');
+    await page.locator('#event-time').fill('2027-02-01T09:30');
+    await page.locator('#event-category').selectOption('inspection');
+    await page.locator('#event-form [type=submit]').click();
+    await expect(page.locator('#schedule-status')).toContainText('Schedule saved to project.');
+
+    await page.locator('#project-notes').fill('Confirm meter clearance with the joiner.');
+    let failNotesOnce = true;
+    await page.route('**/api/v1/me/plans/' + selected, route => {
+      if (failNotesOnce && route.request().method() === 'PATCH' && route.request().postDataJSON().notes) {
+        failNotesOnce = false;
+        return route.fulfill({ status: 503, json: {} });
+      }
+      return route.continue();
+    });
+    await page.getByRole('button', { name: 'Save project notes' }).click();
+    await expect(page.locator('#project-notes-status')).toContainText('Notes not saved.');
+    await expect(page.locator('#project-notes')).toHaveValue('Confirm meter clearance with the joiner.');
+    await page.getByRole('button', { name: 'Save project notes' }).click();
+    await expect(page.locator('#project-notes-status')).toHaveText('Project notes saved.');
+
+    const fresh = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
+    try {
+      await consent(fresh, baseURL);
+      const reader = await fresh.newPage();
+      await loginAs(reader, fixtures.users.customer);
+      await reader.goto(url);
+      await expect(reader.getByText('Measure kitchen units', { exact: true })).toBeVisible();
+      await expect(reader.locator('#project-notes')).toHaveValue('Confirm meter clearance with the joiner.');
+      const plans = await reader.request.get('/api/v1/me/plans');
+      expect(plans.ok()).toBeTruthy();
+      const items = (await plans.json()).plans;
+      expect(items.find(plan => plan.id === unrelated).timeline).toEqual([]);
+      expect(items.find(plan => plan.id === unrelated).notes).toBeNull();
+      expect(items.find(plan => plan.id === selected).timeline).toHaveLength(1);
+      await reader.locator('[data-action="edit"]').click();
+      await reader.locator('#event-title').fill('Confirm kitchen measurements');
+      await reader.locator('#event-form [type=submit]').click();
+      await expect(reader.locator('#schedule-status')).toContainText('Schedule saved to project.');
+      await page.reload();
+      await expect(page.getByText('Confirm kitchen measurements', { exact: true })).toBeVisible();
+    } finally {
+      await fresh.close();
+    }
+  });
+  test('mobile trade website rejects an email, saves a bare domain as HTTPS and clears it publicly', async ({ page, context, browser, baseURL }) => {
+    const profileRun = createRunId('nt-profile-site');
+    const profile = await seedBackendFixtures(page.request, profileRun, { supplierTrade: true });
+    const guestContext = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
+    try {
+      await consent(context, baseURL);
+      await consent(guestContext, baseURL);
+      const blockExternal = route => route.abort();
+      await context.route(url => url.origin !== new URL(baseURL).origin, blockExternal);
+      await guestContext.route(url => url.origin !== new URL(baseURL).origin, blockExternal);
+      page.setDefaultTimeout(8000);
+      page.setDefaultNavigationTimeout(10000);
+      await page.setViewportSize({ width: 375, height: 720 });
+      await loginAs(page, profile.users.supplier);
+      let releaseProfile;
+      const profileCanLoad = new Promise(resolve => { releaseProfile = resolve; });
+      let profileReadMustFail = true;
+      await page.route('**/api/me/suppliers', async route => {
+        await profileCanLoad;
+        if (profileReadMustFail && route.request().method() === 'GET') {
+          return route.fulfill({ status: 503, json: { error: 'Temporary profile read failure' } });
+        }
+        return route.continue();
+      });
+      const opener = page.locator('#toggle-profile-form');
+      try {
+        await page.goto('/dashboard/supplier', { waitUntil: 'domcontentloaded' });
+        await expect(opener).toBeDisabled();
+      } finally {
+        releaseProfile();
+      }
+      const retryProfile = page.locator('#my-suppliers').getByRole('button', { name: 'Try again' });
+      await expect(retryProfile).toBeVisible();
+      await expect(opener).toBeDisabled();
+      const recovered = page.waitForResponse(response =>
+        response.request().method() === 'GET' && response.url().endsWith('/api/me/suppliers')
+      );
+      profileReadMustFail = false;
+      await retryProfile.click();
+      expect((await recovered).ok()).toBeTruthy();
+      await expect(page).toHaveURL(/\/dashboard\/supplier$/);
+      await expect(retryProfile).toHaveCount(0);
+      await expect(opener).toBeEnabled();
+      await opener.click();
+      const editor = page.locator('#sdh-profile-dialog');
+      const website = page.locator('#sup-website');
+      await expect(editor).toBeVisible();
+      await website.fill('hello@example.test');
+      await page.locator('#sup-create').click();
+      await expect(website).toHaveAttribute('aria-invalid', 'true');
+      await expect(website).toBeFocused();
+      await expect(page.locator('#sup-website-error')).toContainText('Please enter a valid website');
+      const rejected = await page.request.patch('/api/v1/me/suppliers/' + profile.supplier.id, {
+        data: { website: 'hello@example.test' },
+      });
+      expect(rejected.status()).toBe(400);
+
+      const submitWebsite = async value => {
+        await website.fill(value);
+        const saved = page.waitForResponse(response =>
+          response.request().method() === 'PATCH' && response.url().includes('/me/suppliers/')
+        );
+        await page.locator('#sup-create').click();
+        const result = await saved;
+        expect(result.ok(), await result.text()).toBeTruthy();
+        await expect(editor).not.toBeVisible();
+      };
+      await submitWebsite('WWW.example.test:443/services');
+      const visitor = await guestContext.newPage();
+      await visitor.goto(profile.supplier.path, { waitUntil: 'domcontentloaded', timeout: 10000 });
+      const publishedLink = visitor.getByRole('link', { name: 'Visit example.test in a new tab' });
+      await expect(publishedLink).toHaveAttribute('href', 'https://www.example.test/services');
+      await expect(publishedLink).toHaveAttribute('rel', /noopener.*noreferrer/);
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator('#toggle-profile-form').click();
+      await expect(website).toHaveValue('https://www.example.test/services');
+      await submitWebsite('');
+      await visitor.reload({ waitUntil: 'domcontentloaded', timeout: 10000 });
+      await expect(visitor.locator('#supplier-hero')).toContainText(profile.supplier.name);
+      await expect(publishedLink).toHaveCount(0);
+    } finally {
+      await guestContext.close();
+      await cleanupBackendFixtures(page.request, profileRun);
+    }
+  });
+  test('trade private calendar entry is saved from the mobile dashboard', async ({ page, context, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.supplier);
+    await page.route('https://cdn.jsdelivr.net/npm/fullcalendar@*/index.global.min.js', route => route.abort());
+    await page.goto('/dashboard/supplier');
+    await page.locator('#sup-cal-add-entry-btn').click();
+    await page.locator('#sup-cal-entry-title').fill('Measure cabinet openings');
+    await page.locator('#sup-cal-entry-type').selectOption('appointment');
+    const today = new Date().toISOString().slice(0, 10);
+    await page.locator('#sup-cal-entry-date').fill(today);
+    await page.locator('#sup-cal-entry-notes').fill('Remember the sample doors');
+    const saved = page.waitForResponse(response =>
+      response.url().endsWith('/api/me/calendar-entries') && response.request().method() === 'POST'
+    );
+    await page.locator('#sup-cal-entry-submit').click();
+    const response = await saved;
+    expect(response.ok(), await response.text()).toBeTruthy();
+    const { entry } = await response.json();
+    try {
+      await expect(page.locator('#sup-cal-entry-form')).toBeHidden();
+      await page.reload();
+      await page.locator('#availability-calendar summary').click();
+      const entries = page.getByRole('list', { name: 'Private calendar entries' });
+      await expect(entries.getByText('Measure cabinet openings', { exact: true })).toBeVisible();
+      const read = await page.request.get('/api/v1/me/calendar-entries');
+      expect(read.ok()).toBeTruthy();
+      expect((await read.json()).entries).toContainEqual(expect.objectContaining({
+        id: entry.id, title: 'Measure cabinet openings', description: 'Remember the sample doors',
+      }));
+      await entries.getByRole('button', { name: 'Delete entry: Measure cabinet openings' }).click();
+      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(entries.getByText('Measure cabinet openings', { exact: true })).toHaveCount(0);
+    } finally {
+      const removed = await page.request.delete('/api/v1/me/calendar-entries/' + entry.id);
+      expect([200, 404]).toContain(removed.status());
+    }
+  });
+  test('mobile quote retries the retained form and persists exactly one authenticated request', async ({ page, context, browser, baseURL }) => {
+    const quoteRun = createRunId('nt-quote');
+    const data = await seedBackendFixtures(page.request, quoteRun, { supplierTrade: true });
+    try {
+      await consent(context, baseURL);
+      await page.setViewportSize({ width: 375, height: 720 });
+      page.setDefaultTimeout(8000);
+      await loginAs(page, data.users.customer);
+      const keys = [];
+      let committedStatus;
+      let committedId;
+      await page.route('**/api/v1/quote-requests', async route => {
+        if (route.request().method() !== 'POST') return route.continue();
+        keys.push(route.request().postDataJSON().idempotencyKey);
+        if (keys.length === 1) {
+          return route.fulfill({ status: 503, json: { error: 'Temporary save failure' } });
+        }
+        if (keys.length === 2) {
+          const committed = await route.fetch();
+          committedStatus = committed.status();
+          committedId = (await committed.json()).data?.quoteRequestId;
+          return route.fulfill({ status: 503, json: { error: 'Connection interrupted. Try again.' } });
+        }
+        return route.continue();
+      });
+      // Keep featured-card selection deterministic; quote writes, reads and notifications use
+      // the real backend and verify the selected trade against the seeded database.
+      await page.route(/\/api\/v2\/search\/suppliers\?/, route => route.fulfill({ json: {
+        data: { results: [{
+          id: data.supplier.id, name: data.supplier.name, category: 'Plumbing', approved: true,
+          ownerUserId: data.users.supplier.id, publicProfilePath: data.supplier.path,
+        }] },
+      } }));
+      await page.goto('/');
+      await page.locator('#nt-featured article').filter({ hasText: data.supplier.name }).getByRole('button', { name: 'Request a quote' }).click();
+      await page.locator('#quote-name').fill('Synthetic Quote Buyer');
+      await page.locator('#quote-email').fill(data.users.customer.email);
+      await page.locator('#quote-event-type').selectOption('Repair');
+      await page.locator('#quote-location').fill('Cardiff');
+      await page.locator('#quote-budget').selectOption('Flexible');
+      await page.locator('#quote-notes').fill('Replace kitchen tap and isolator.');
+      await page.locator('#quote-submit-btn').click();
+      await expect(page.locator('.quote-error')).toContainText('Temporary save failure');
+      await expect(page.locator('#quote-notes')).toHaveValue('Replace kitchen tap and isolator.');
+      await page.locator('#quote-submit-btn').click();
+      await expect(page.locator('.quote-error')).toContainText('Connection interrupted. Try again.');
+      expect(committedStatus).toBe(200);
+      expect(committedId).toBeTruthy();
+      await expect(page.locator('#quote-notes')).toHaveValue('Replace kitchen tap and isolator.');
+      await page.locator('#quote-submit-btn').click();
+      await expect(page.locator('.quote-success')).toContainText('1 tradesperson');
+      expect(keys[0]).toMatch(/^[a-f0-9-]{36}$/);
+      expect(keys).toEqual([keys[0], keys[0], keys[0]]);
+      const quotes = await page.request.get('/api/v1/quote-requests');
+      expect(quotes.ok()).toBeTruthy();
+      const owned = (await quotes.json()).data.requests;
+      expect(owned).toHaveLength(1);
+      expect(owned[0]).toMatchObject({
+        id: committedId, notes: 'Replace kitchen tap and isolator.',
+        suppliers: [{ supplierId: data.supplier.id, category: 'Plumbing' }],
+      });
+
+      const trade = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
+      try {
+        const recipient = await trade.newPage();
+        await loginAs(recipient, data.users.supplier);
+        await expect.poll(async () => {
+          const res = await recipient.request.get('/api/v1/notifications');
+          if (!res.ok()) return 0;
+          const { notifications } = await res.json();
+          return notifications.filter(notification =>
+            notification.title === 'New quote request from Synthetic Quote Buyer'
+          ).length;
+        }).toBe(1);
+      } finally {
+        await trade.close();
+      }
+    } finally {
+      await cleanupBackendFixtures(page.request, quoteRun);
+    }
+  });
+  test('mobile seller message retries a committed send without duplicating the message', async ({ page, context, browser, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.customer);
+    // Exercise the supported inline composer when the optional floating compose module fails.
+    await page.route('**/messenger/js/QuickComposeV4.js*', route => route.abort());
+    const sends = [];
+    let messageURL;
+    let committedStatus;
+    await page.route('**/api/v4/messenger/conversations/*/messages', async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      messageURL = new URL(route.request().url()).pathname;
+      sends.push(route.request().postDataJSON().clientMessageId);
+      if (sends.length !== 1) return route.continue();
+      const committed = await route.fetch();
+      committedStatus = committed.status();
+      // The first response is lost after the server has already accepted the write.
+      return route.fulfill({ status: 503, json: { error: 'Connection interrupted. Try again.' } });
+    });
+    await page.goto('/marketplace?listing=' + encodeURIComponent(fixtures.marketplaceListing.id));
+    await page.locator('.listing-message-toggle').click();
+    const input = page.locator('.listing-inline-composer-input');
+    const send = page.locator('.listing-inline-composer-send');
+    await input.fill('Could I collect the drill on Saturday?');
+    await send.click();
+    await expect(page.locator('.listing-inline-composer-status')).toHaveText('Connection interrupted. Try again.');
+    expect(committedStatus).toBeGreaterThanOrEqual(200);
+    expect(committedStatus).toBeLessThan(300);
+    await expect(input).toHaveValue('Could I collect the drill on Saturday?');
+    await send.click();
+    await expect(send).toHaveText('Go to Conversation');
+    expect(sends).toHaveLength(2);
+    expect(sends[0]).toBeTruthy();
+    expect(sends[1]).toBe(sends[0]);
+
+    const trade = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
+    try {
+      const recipient = await trade.newPage();
+      await loginAs(recipient, fixtures.users.supplier);
+      const inbox = await recipient.request.get(messageURL);
+      expect(inbox.ok(), await inbox.text()).toBeTruthy();
+      const { messages } = await inbox.json();
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatchObject({ content: 'Could I collect the drill on Saturday?' });
+    } finally {
+      await trade.close();
+    }
+  });
+  test('mobile marketplace seller creates, edits, marks sold and deletes a free listing', async ({ page, context, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.supplier);
+    await page.goto('/supplier/marketplace-new-listing');
+    await page.locator('#listing-title').fill('Free oak offcuts');
+    await page.locator('#listing-description').fill('Several short lengths of oak for collection.');
+    await page.locator('#listing-price').fill('0');
+    await page.locator('#listing-category').selectOption('materials');
+    await page.locator('#listing-condition').selectOption('good');
+    const create = page.waitForResponse(response =>
+      response.url().endsWith('/api/marketplace/listings') && response.request().method() === 'POST'
+    );
+    await page.getByRole('button', { name: 'Publish Listing' }).click();
+    const created = await create;
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const { listing } = await created.json();
+    const listingURL = '/api/v1/marketplace/my-listings/' + listing.id;
+    try {
+      await expect(page).toHaveURL(/\/my-marketplace-listings$/);
+      const action = name => page.locator(`button[data-listing-action="${name}"][data-listing-id="${listing.id}"]`);
+      let failLoad = true;
+      await page.route('**' + listingURL, route => {
+        if (failLoad && route.request().method() === 'GET') {
+          failLoad = false;
+          return route.fulfill({ status: 503, json: {} });
+        }
+        return route.continue();
+      });
+      await action('editListing').click();
+      await expect(page.locator('#listing-load-status')).toContainText('Unable to load this listing');
+      await expect(page.getByRole('button', { name: 'Publish Listing' })).toBeDisabled();
+      await page.getByRole('button', { name: 'Retry loading listing' }).click();
+      await expect(page.getByRole('heading', { name: 'Edit Listing' })).toBeVisible();
+      await expect(page.locator('#listing-price')).toHaveValue('0');
+      await page.locator('#listing-description').fill('Oak offcuts, including two long boards.');
+      await page.getByRole('button', { name: 'Update Listing' }).click();
+      await expect(page).toHaveURL(/\/my-marketplace-listings$/);
+      const edited = await page.request.get(listingURL);
+      expect(edited.ok()).toBeTruthy();
+      expect((await edited.json()).listing).toMatchObject({
+        price: 0, description: 'Oak offcuts, including two long boards.',
+      });
+      page.once('dialog', dialog => dialog.accept());
+      await action('markAsSold').click();
+      await expect(action('markAsSold')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Sold', exact: true }).click();
+      await expect(action('editListing')).toBeVisible();
+      const sold = await page.request.get(listingURL);
+      expect((await sold.json()).listing.status).toBe('sold');
+      page.once('dialog', dialog => dialog.accept());
+      await action('deleteListing').click();
+      await expect(action('deleteListing')).toHaveCount(0);
+      expect((await page.request.get(listingURL)).status()).toBe(404);
+    } finally {
+      await page.request.delete('/api/v1/marketplace/listings/' + listing.id);
+    }
+  });
+  test('mobile buyer opens a saved listing and can remove it after it sells', async ({ page, context, browser, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.customer);
+    const sellerContext = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
+    const seller = await sellerContext.newPage();
+    let id;
+    try {
+      await loginAs(seller, fixtures.users.supplier);
+      const created = await postWithCsrf(seller, '/api/v1/marketplace/listings', {
+        title: 'Workbench for collection', description: 'Solid bench with a hardwood top.',
+        price: 35, category: 'tools', condition: 'good',
+      });
+      expect(created.ok(), await created.text()).toBeTruthy();
+      id = (await created.json()).listing.id;
+      await page.goto('/marketplace');
+      const card = page.locator(`.marketplace-item-card[data-listing-id="${id}"]`);
+      await card.getByRole('button', { name: 'Save item', exact: true }).click();
+      await expect(card.getByRole('button', { name: 'Unsave item' })).toHaveAttribute('aria-pressed', 'true');
+      await page.goto('/my-marketplace-listings');
+      await page.getByRole('button', { name: 'Saved Items' }).click();
+      const savedCard = page.locator('.listing-card').filter({ hasText: 'Workbench for collection' });
+      await savedCard.getByRole('link', { name: 'View in Marketplace' }).click();
+      await expect(page.locator('#listing-detail-title')).toHaveText('Workbench for collection');
+
+      const sold = await seller.request.put('/api/v1/marketplace/listings/' + id, {
+        data: { status: 'sold' },
+      });
+      expect(sold.ok(), await sold.text()).toBeTruthy();
+      await page.goto('/my-marketplace-listings');
+      await page.getByRole('button', { name: 'Saved Items' }).click();
+      await expect(savedCard.getByText('Sold', { exact: true })).toBeVisible();
+      await expect(savedCard.getByRole('link', { name: 'View in Marketplace' })).toHaveCount(0);
+      await savedCard.getByRole('button', { name: 'Remove Saved' }).click();
+      await expect(savedCard).toHaveCount(0);
+      const result = await page.request.get('/api/v1/marketplace/saved');
+      expect((await result.json()).savedItems).not.toContainEqual(expect.objectContaining({ id }));
+    } finally {
+      if (id) {
+        await page.request.delete('/api/v1/marketplace/saved/' + id);
+        await seller.request.delete('/api/v1/marketplace/listings/' + id);
+      }
+      await sellerContext.close();
+    }
+  });
+  test('mobile marketplace photo is published and can be removed after reopening the editor', async ({ page, context, browser, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.supplier);
+    await page.goto('/supplier/marketplace-new-listing');
+    await page.locator('#listing-title').fill('Bench vice with photo');
+    await page.locator('#listing-description').fill('A small vice used for sorting materials.');
+    await page.locator('#listing-price').fill('12.50');
+    await page.locator('#listing-category').selectOption('tools');
+    await page.locator('#listing-condition').selectOption('good');
+    const photo = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 240;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ead9bf';
+      ctx.fillRect(0, 0, 320, 240);
+      ctx.fillStyle = '#1d4861';
+      ctx.fillRect(48, 48, 224, 144);
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+    const input = page.locator('#listing-images');
+    const zone = page.locator('#image-upload-zone');
+    await input.evaluate(element => {
+      element.dataset.testClicks = '0';
+      element.addEventListener('click', () => {
+        element.dataset.testClicks = String(Number(element.dataset.testClicks) + 1);
+      });
+    });
+    const file = { name: 'synthetic-vice.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') };
+    let openCount = 0;
+    page.on('filechooser', () => { openCount += 1; });
+    const choose = async (activate, count) => {
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), activate()]);
+      await chooser.setFiles(file);
+      const preview = page.getByRole('img', { name: 'Listing photo 1', exact: true });
+      await expect(preview).toBeVisible();
+      await expect.poll(() => preview.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+      await expect(input).toHaveAttribute('data-test-clicks', String(count));
+      expect(openCount).toBe(count);
+      await expect(input).toHaveValue('');
+    };
+    const removePreview = async () => {
+      await page.getByRole('button', { name: 'Remove listing photo 1' }).click();
+      await expect(page.locator('#listing-images-status')).toHaveText('No photos selected.');
+    };
+    await choose(() => zone.click(), 1);
+    await removePreview();
+    await choose(() => zone.press('Enter'), 2);
+    await removePreview();
+    await choose(() => zone.press('Space'), 3);
+    const creation = page.waitForResponse(response =>
+      response.url().endsWith('/api/marketplace/listings') && response.request().method() === 'POST'
+    );
+    await page.getByRole('button', { name: 'Publish Listing' }).click();
+    const created = await creation;
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const { listing } = await created.json();
+    try {
+      await expect(page).toHaveURL(/\/my-marketplace-listings$/);
+      const persisted = await page.request.get('/api/v1/marketplace/listings/' + listing.id);
+      const { images } = (await persisted.json()).listing;
+      expect(images).toHaveLength(1);
+      const imageResponse = await page.request.get(images[0]);
+      expect(imageResponse.ok()).toBeTruthy();
+      expect(imageResponse.headers()['content-type']).toContain('image/');
+      const guest = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
+      try {
+        await consent(guest, baseURL);
+        const buyer = await guest.newPage();
+        await buyer.goto('/marketplace?listing=' + encodeURIComponent(listing.id));
+        await expect(buyer.locator('#listing-detail-title')).toHaveText('Bench vice with photo');
+        const displayed = buyer.locator(`.listing-detail-main-image img[src="${images[0]}"]`);
+        await expect(displayed).toBeVisible();
+        await expect.poll(() => displayed.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+      } finally {
+        await guest.close();
+      }
+      await page.goto('/supplier/marketplace-new-listing?edit=' + encodeURIComponent(listing.id));
+      await expect(page.locator('.image-preview-item img')).toBeVisible();
+      await expect(page.locator('.image-preview-item img')).toHaveAttribute('src', images[0]);
+      // Another photo is attached after this editor has loaded its selection.
+      const concurrentUpload = await page.request.post(
+        '/api/v1/photos/upload/batch?type=marketplace&id=' + encodeURIComponent(listing.id),
+        { multipart: { photos: { name: 'another-view.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') } } }
+      );
+      expect(concurrentUpload.ok(), await concurrentUpload.text()).toBeTruthy();
+      const concurrentUrls = (await concurrentUpload.json()).urls;
+      expect(concurrentUrls).toHaveLength(1);
+      expect(concurrentUrls[0]).not.toBe(images[0]);
+      await page.getByRole('button', { name: 'Remove listing photo 1' }).click();
+      await expect(page.locator('.image-preview-item img')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Update Listing' }).click();
+      await expect(page).toHaveURL(/\/my-marketplace-listings$/);
+      const changed = await page.request.get('/api/v1/marketplace/listings/' + listing.id);
+      expect((await changed.json()).listing.images).toEqual(concurrentUrls);
+      await page.goto('/supplier/marketplace-new-listing?edit=' + encodeURIComponent(listing.id));
+      await expect(page.getByRole('heading', { name: 'Edit Listing' })).toBeVisible();
+      await expect(page.locator('.image-preview-item img')).toHaveAttribute('src', concurrentUrls[0]);
+    } finally {
+      await page.request.delete('/api/v1/marketplace/listings/' + listing.id);
+    }
   });
   test('trade listing create, read, edit, delete through real API',async({page})=>{
     await loginAs(page,fixtures.users.supplier);

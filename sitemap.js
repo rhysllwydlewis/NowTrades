@@ -254,8 +254,19 @@ function xmlEscape(value) {
     .replace(/'/g, '&apos;');
 }
 
-function validLastModifiedOrFallback(value, fallback = '') {
-  return validLastModified(value) || validLastModified(fallback);
+function validLastModifiedOrFallback(...candidates) {
+  for (const value of candidates) {
+    const timestamp = validLastModified(value);
+    if (
+      timestamp &&
+      (typeof value !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+        timestamp.startsWith(`${value}T`))
+    ) {
+      return timestamp;
+    }
+  }
+  return '';
 }
 
 function appendUrl(xmlParts, location, lastmod = '') {
@@ -279,7 +290,7 @@ async function readCollection(collection) {
 
 /**
  * Generate sitemap XML.
- * Dates are emitted only when EventFlow has a genuine source timestamp. Static
+ * Dates are emitted only when NowTrades has a genuine source timestamp. Static
  * pages intentionally omit lastmod rather than claiming that every request was
  * a content update.
  *
@@ -370,7 +381,7 @@ async function generateSitemap(baseUrl) {
       appendUrl(
         xmlParts,
         `${normalizedBaseUrl}/supplier/${canonicalSlug}`,
-        validLastModifiedOrFallback(supplier.updatedAt || supplier.modifiedAt || supplier.createdAt)
+        validLastModifiedOrFallback(supplier.updatedAt, supplier.modifiedAt, supplier.createdAt)
       );
     });
   track('suppliers', suppliersIncluded, suppliersExcluded);
@@ -396,7 +407,7 @@ async function generateSitemap(baseUrl) {
       appendUrl(
         xmlParts,
         `${normalizedBaseUrl}/package/${canonicalSlug}`,
-        validLastModifiedOrFallback(pkg.updatedAt || pkg.modifiedAt || pkg.createdAt)
+        validLastModifiedOrFallback(pkg.updatedAt, pkg.modifiedAt, pkg.createdAt)
       );
     });
   track('packages', packagesIncluded, packagesExcluded);
@@ -415,7 +426,10 @@ async function generateSitemap(baseUrl) {
         xmlParts,
         `${normalizedBaseUrl}/events/${slug}`,
         validLastModifiedOrFallback(
-          event.updatedAt || event.publishedAt || event.modifiedAt || event.createdAt
+          event.updatedAt,
+          event.publishedAt,
+          event.modifiedAt,
+          event.createdAt
         )
       );
     });
@@ -518,7 +532,7 @@ async function generateSitemap(baseUrl) {
       appendUrl(
         xmlParts,
         `${normalizedBaseUrl}/community/category/${category.slug}`,
-        validLastModifiedOrFallback(category.updatedAt || category.createdAt)
+        validLastModifiedOrFallback(category.updatedAt, category.createdAt)
       );
     });
   track('communityCategories', categoriesIncluded, communityCategories.length - categoriesIncluded);
@@ -596,19 +610,20 @@ Crawl-delay: 1
  * @param {string} baseUrl - Base URL of the site
  * @returns {string} llms.txt content
  */
-function generateLlmsTxt(baseUrl) {
+function generateLlmsTxt(origin) {
+  const baseUrl = origin.replace(/\/+$/, '');
   return `# NowTrades
 
 > NowTrades is a UK trade services marketplace connecting homeowners with local tradespeople, with quote requests, business profiles and a tools and materials marketplace.
 
 ## Key pages
 
-- [Find suppliers](${baseUrl}/suppliers): Search and filter UK event suppliers by category and location
+- [Find tradespeople](${baseUrl}/suppliers): Search and filter UK trade businesses by trade and location
 - [Marketplace](${baseUrl}/marketplace): Buy and sell tools, materials and trade goods
 - [Planning guides](${baseUrl}/guides): Home improvement guides covering quotes, budgets, renovation and tradespeople
 - [Location hub](${baseUrl}/locations): City-by-city directories of tradespeople across the UK
 - [Public calendar](${baseUrl}/public-calendar): Trade shows, training, open days and demonstrations
-- [For suppliers](${baseUrl}/for-suppliers): How trade businesses list and receive enquiries on NowTrades
+- [For tradespeople and trade businesses](${baseUrl}/for-suppliers): How trade businesses list and receive enquiries on NowTrades
 
 ## Reference
 

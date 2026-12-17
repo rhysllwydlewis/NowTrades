@@ -112,14 +112,14 @@ beforeEach(() => {
   mockDb.updateOne.mockResolvedValue(true);
   mockCompleteRegistrationRisk.mockResolvedValue({ id: 'event_1' });
   mockCreatePartner.mockResolvedValue({ id: 'prt_1', refCode: 'P_TEST', status: 'active' });
-  mockSendVerificationEmail.mockResolvedValue({ provider: 'postmark', MessageID: 'msg_1' });
+  mockSendVerificationEmail.mockResolvedValue({ provider: 'postmark', MessageID: 'msg_1', emailLogStatus: 'sent' });
 });
 
 test('creates partners unverified and requires email verification before login', async () => {
   const response = await request(app()).post('/api/partner/register').send(registrationBody());
 
   expect(response.status).toBe(201);
-  expect(response.body).toMatchObject({ ok: true, requiresVerification: true });
+  expect(response.body).toMatchObject({ ok: true, requiresVerification: true, verificationEmailRequested: true });
   expect(response.headers['set-cookie']).toBeUndefined();
   expect(mockUsers[0]).toMatchObject({
     email: 'pat@example.com',
@@ -131,6 +131,19 @@ test('creates partners unverified and requires email verification before login',
   expect(mockSendVerificationEmail).toHaveBeenCalled();
   expect(mockCompleteRegistrationRisk).toHaveBeenCalledWith(expect.any(Object), 'usr_partner_1');
   expect(mockCreatePartner).toHaveBeenCalledWith('usr_partner_1');
+});
+
+test('does not report provider dispatch when verification mail only reached the outbox', async () => {
+  mockSendVerificationEmail.mockResolvedValueOnce({
+    provider: 'outbox',
+    status: 'disabled',
+    MessageID: 'local-outbox-fixture',
+    emailLogStatus: 'sent',
+  });
+  const result = await request(app()).post('/api/partner/register').send(registrationBody());
+  expect(result.status).toBe(201);
+  expect(result.body).toMatchObject({ requiresVerification: true, verificationEmailRequested: false });
+  expect(result.headers['set-cookie']).toBeUndefined();
 });
 
 test('does not create an account when the verification email cannot be sent', async () => {

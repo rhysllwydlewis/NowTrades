@@ -112,12 +112,21 @@ const normaliseWebsiteUrl = rawValue => {
   if (!raw) {
     return '';
   }
-  const candidate = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  const hasHttpScheme = /^https?:\/\//i.test(raw);
+  const candidate = hasHttpScheme ? raw : `https://${raw.replace(/^\/+/, '')}`;
   const href = (() => {
     try {
+      if (/[\s\\]/.test(raw)) {
+        throw new Error('unexpected whitespace or slash');
+      }
       const parsed = new URL(candidate);
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        throw new Error('unsupported protocol');
+      if (
+        !['http:', 'https:'].includes(parsed.protocol) ||
+        parsed.username ||
+        parsed.password ||
+        (!hasHttpScheme && !parsed.hostname.includes('.') && parsed.hostname !== 'localhost')
+      ) {
+        throw new Error('invalid website');
       }
       return parsed.href;
     } catch {

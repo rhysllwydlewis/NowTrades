@@ -1,5 +1,5 @@
 /**
- * EventFlow Go-Live Audit Script
+ * NowTrades go-live audit
  *
  * Runs a series of automated checks to verify production-readiness:
  *   1. Critical environment variables present and valid
@@ -9,7 +9,7 @@
  *
  * Usage:
  *   node scripts/go-live-audit.mjs                  # against local server
- *   AUDIT_TARGET=https://event-flow.co.uk node scripts/go-live-audit.mjs  # against live site
+ *   AUDIT_TARGET=https://nowtrades-demo.onrender.com npm run audit:golive:live
  *
  * Exit code 0 = all checks passed
  * Exit code 1 = one or more checks failed
@@ -23,10 +23,10 @@ import { setTimeout as sleep } from 'timers/promises';
 const AUDIT_TARGET = process.env.AUDIT_TARGET; // If set, skip local server spin-up
 const LOCAL_PORT = Number(process.env.AUDIT_PORT || 3600);
 const IS_LOCAL_AUDIT = !AUDIT_TARGET;
+const REQUIRE_REMOTE = process.argv.includes('--remote');
 const STARTUP_TIMEOUT = 30_000;
 const RETRY_INTERVAL = 500;
-const JWT_SECRET_FOR_TEST =
-  'audit-script-test-jwt-secret-do-not-use-in-production-padding-abcde';
+const JWT_SECRET_FOR_TEST = 'audit-script-test-jwt-secret-do-not-use-in-production-padding-abcde';
 
 // ANSI colours
 const C = {
@@ -59,7 +59,7 @@ function section(title) {
 
 // ─── 1. Environment variable checks (local only) ──────────────────────────
 
-function checkEnvVars() {
+async function checkEnvVars() {
   section('1 · Environment Variables');
 
   const nodeEnv = process.env.NODE_ENV || '(not set)';
@@ -67,12 +67,10 @@ function checkEnvVars() {
 
   // NODE_ENV
   if (nodeEnv === 'production') {
-    pass(`NODE_ENV=production`);
-    results.push(true);
-  } else {
-    warn(`NODE_ENV is '${nodeEnv}' — set to 'production' before deploying`);
-    results.push(null); // warning, not fatal here (audit can run locally)
+    fail('NODE_ENV', 'local audits never start the app in production mode');
+    return 1;
   }
+  pass('Local non-production mode');
 
   // JWT_SECRET
   const jwtSecret = process.env.JWT_SECRET || '';
@@ -96,22 +94,18 @@ function checkEnvVars() {
     results.push(true);
   }
 
-  // MONGODB_URI
-  const mongoUri = process.env.MONGODB_URI || '';
-  if (!mongoUri) {
-    if (IS_LOCAL_AUDIT && nodeEnv !== 'production') {
-      warn('MONGODB_URI', 'not set (local audit will use file-backed development storage)');
-      results.push(null);
-    } else {
-      fail('MONGODB_URI', 'not set');
+  // The active adapter supports PostgreSQL, not MongoDB.
+  if (!process.env.DATABASE_URL && nodeEnv !== 'production') {
+    warn('DATABASE_URL', 'not set; local fixture checks do not establish PostgreSQL readiness');
+  } else {
+    try {
+      const { default: validateDatabase } = await import('./neon-adapter/config.js');
+      if (!validateDatabase().localAcceptance) throw new Error('Not an isolated test database');
+      pass('Isolated PostgreSQL configuration');
+    } catch {
+      fail('DATABASE_URL', 'local audits only accept the isolated PostgreSQL test fixture');
       results.push(false);
     }
-  } else if (!mongoUri.startsWith('mongodb://') && !mongoUri.startsWith('mongodb+srv://')) {
-    fail('MONGODB_URI', 'invalid scheme');
-    results.push(false);
-  } else {
-    pass('MONGODB_URI');
-    results.push(true);
   }
 
   // BASE_URL
@@ -187,7 +181,7 @@ async function startLocalServer() {
       const res = await fetch(`http://localhost:${tryPort}/api/health`, {
         signal: AbortSignal.timeout(2000),
       });
-      if (res.status < 600) {
+      if (res.ok) {
         console.log(`  ${C.green}✓ Server ready on port ${tryPort}${C.reset}`);
         chosenPort = tryPort;
         return proc;
@@ -212,7 +206,7 @@ function stopServer(proc) {
 
 async function getHeaders(url) {
   const res = await fetch(url, {
-    redirect: 'follow',
+    redirect: 'manual',
     signal: AbortSignal.timeout(8000),
   });
   const hdrs = {};
@@ -236,6 +230,12 @@ async function checkSecurityHeaders(base) {
       fail(path, `fetch failed: ${e.message}`);
       failures++;
       continue;
+    }
+
+    const expectedStatus = path === '/this-should-404' ? 404 : 200;
+    if (r.status !== expectedStatus) {
+      fail(path, `expected HTTP ${expectedStatus}, got ${r.status}`);
+      failures++;
     }
 
     const h = r.headers;
@@ -310,21 +310,23 @@ async function checkHealthEndpoints(base) {
 
   const checks = [
     { path: '/api/health', expectedStatus: 200 },
-    { path: '/api/ready', expectedStatus: [200, 503] }, // 503 is valid if DB not connected
+    { path: '/api/ready', expectedStatus: IS_LOCAL_AUDIT ? [200, 503] : 200 },
     { path: '/api/v1/health', expectedStatus: 200 },
   ];
 
   for (const { path, expectedStatus } of checks) {
     const url = `${base}${path}`;
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(6000) });
       const ok = Array.isArray(expectedStatus)
-        ? expectedStatus.includes(r.status)
-        : r.status === expectedStatus;
-      if (ok) {
-        pass(`${path} → ${r.status}`);
+        ? expectedStatus.includes(response.status)
+        : response.status === expectedStatus;
+      if (ok && path === '/api/ready' && response.status === 503) {
+        warn(path, 'fixture database is not ready; this is not a database acceptance result');
+      } else if (ok) {
+        pass(`${path} → ${response.status}`);
       } else {
-        fail(`${path}`, `expected ${expectedStatus}, got ${r.status}`);
+        fail(`${path}`, `expected ${expectedStatus}, got ${response.status}`);
         failures++;
       }
     } catch (e) {
@@ -350,16 +352,23 @@ async function checkHttpsRedirect(domain) {
       signal: AbortSignal.timeout(8000),
     });
     const loc = res.headers.get('location') || '';
-    if ((res.status === 301 || res.status === 302) && loc.startsWith('https://')) {
+    const redirect = loc ? new URL(loc, httpUrl) : null;
+    if (
+      [301, 302, 307, 308].includes(res.status) &&
+      redirect?.protocol === 'https:' &&
+      redirect.hostname === domain
+    ) {
       pass(`HTTP→HTTPS redirect (${res.status} → ${loc})`);
     } else if (res.status >= 200 && res.status < 400) {
-      warn('HTTP→HTTPS redirect', `responded ${res.status} without redirect — ensure proxy enforces HTTPS`);
+      fail('HTTP→HTTPS redirect', `responded ${res.status} without a same-host HTTPS redirect`);
+      failures++;
     } else {
       fail('HTTP→HTTPS redirect', `status ${res.status}, location: ${loc || '(none)'}`);
       failures++;
     }
   } catch (e) {
-    warn('HTTP→HTTPS redirect', `could not reach HTTP endpoint: ${e.message}`);
+    fail('HTTP→HTTPS redirect', `could not reach HTTP endpoint: ${e.message}`);
+    failures++;
   }
 
   return failures;
@@ -367,23 +376,40 @@ async function checkHttpsRedirect(domain) {
 
 // ─── 6. npm audit ─────────────────────────────────────────────────────────
 
-async function runNpmAudit() {
+function runNpmAudit() {
   section('5 · npm audit (production dependencies)');
 
   return new Promise(resolve => {
-    const proc = spawn('npm', ['audit', '--production', '--json'], {
+    const proc = spawn('npm', ['audit', '--omit=dev', '--json'], {
       cwd: process.cwd(),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
     let out = '';
     proc.stdout.on('data', d => (out += d.toString()));
-    proc.stderr.on('data', d => (out += d.toString()));
+    // Registry/npm warnings are not part of the machine-readable JSON stream.
+    proc.stderr.resume();
 
-    proc.on('close', () => {
+    proc.on('error', () => {
+      fail('npm audit', 'could not start npm');
+      resolve(1);
+    });
+    proc.on('close', status => {
       try {
         const report = JSON.parse(out);
-        const vulns = report.metadata?.vulnerabilities || {};
+        const vulns = report.metadata?.vulnerabilities;
+        if (
+          report.error ||
+          !vulns ||
+          ![0, 1].includes(status) ||
+          !['critical', 'high', 'moderate', 'low'].every(
+            key => Number.isInteger(vulns[key]) && vulns[key] >= 0
+          ) ||
+          (status === 1 &&
+            !['critical', 'high', 'moderate', 'low', 'info'].some(key => vulns[key] > 0))
+        ) {
+          throw new Error('missing or inconsistent audit metadata');
+        }
         const critical = vulns.critical || 0;
         const high = vulns.high || 0;
         const moderate = vulns.moderate || 0;
@@ -403,8 +429,8 @@ async function runNpmAudit() {
           resolve(0);
         }
       } catch {
-        warn('npm audit: could not parse output — run `npm audit` manually');
-        resolve(0);
+        fail('npm audit', 'no valid vulnerability report received');
+        resolve(1);
       }
     });
   });
@@ -413,14 +439,32 @@ async function runNpmAudit() {
 // ─── Main ──────────────────────────────────────────────────────────────────
 
 async function main() {
+  if (REQUIRE_REMOTE && !AUDIT_TARGET) {
+    throw new Error('Set AUDIT_TARGET to the explicit HTTPS origin to check');
+  }
+  const remote = AUDIT_TARGET ? new URL(AUDIT_TARGET) : null;
+  if (remote) {
+    if (
+      remote.protocol !== 'https:' ||
+      remote.port ||
+      remote.username ||
+      remote.password ||
+      remote.pathname !== '/' ||
+      remote.search ||
+      remote.hash ||
+      /(?:^|\.)event-flow\.co\.uk\.?$/i.test(remote.hostname)
+    ) {
+      throw new Error(
+        'AUDIT_TARGET must be an HTTPS origin for NowTrades, not EventFlow or a URL with a path or credentials'
+      );
+    }
+  }
   console.log(`\n${C.bold}${C.blue}${'═'.repeat(60)}${C.reset}`);
-  console.log(`${C.bold}${C.blue}  Event-Flow.co.uk Go-Live Audit${C.reset}`);
+  console.log(`${C.bold}${C.blue}  NowTrades Go-Live Audit${C.reset}`);
   console.log(`${C.blue}${'═'.repeat(60)}${C.reset}`);
 
   const targetIsLive = !!AUDIT_TARGET;
-  const base = AUDIT_TARGET
-    ? AUDIT_TARGET.replace(/\/$/, '')
-    : `http://localhost:${LOCAL_PORT}`;
+  const base = remote?.origin ?? `http://localhost:${LOCAL_PORT}`;
 
   console.log(`  Target : ${base}`);
   console.log(`  Mode   : ${targetIsLive ? 'live site' : 'local server'}`);
@@ -429,7 +473,7 @@ async function main() {
 
   // 1. Env vars (local only — live env vars are on the host)
   if (!targetIsLive) {
-    totalFailures += checkEnvVars();
+    if ((await checkEnvVars()) !== 0) throw new Error('Invalid local audit configuration');
   }
 
   // 2. Spin up local server if needed
@@ -465,7 +509,9 @@ async function main() {
   // ── Summary ─────────────────────────────────────────────────────────────
   console.log(`\n${C.bold}${C.blue}${'═'.repeat(60)}${C.reset}`);
   if (totalFailures === 0) {
-    console.log(`${C.bold}${C.green}✓ All go-live checks passed!${C.reset}`);
+    console.log(`${C.bold}${C.green}✓ All checks for this audit mode passed.${C.reset}`);
+    if (IS_LOCAL_AUDIT)
+      console.log('Local fixture checks are not a production readiness decision.');
     console.log(`${C.blue}${'═'.repeat(60)}${C.reset}\n`);
     process.exit(0);
   } else {

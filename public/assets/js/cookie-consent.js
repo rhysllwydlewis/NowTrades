@@ -328,36 +328,51 @@
     // the banner's action buttons in the same bottom-left safe area on mobile.
     document.body.classList.add('ef-cookie-banner-open');
 
-    document.body.appendChild(banner);
-    // Focus first interactive element for keyboard users
-    requestAnimationFrame(() => {
-      const firstBtn = banner.querySelector('button, [href]');
-      if (firstBtn) {
-        firstBtn.focus();
+    const opener = document.activeElement;
+    const returnTarget = () =>
+      opener && opener !== document.body && opener.isConnected
+        ? opener
+        : document.querySelector('a.ef-skip-link');
+    const finishChoice = prefs => {
+      const ownsFocus = banner.contains(document.activeElement);
+      applyConsent(prefs);
+      removeBanner();
+      // Do not move focus if the person has already moved on.
+      if (ownsFocus) {
+        returnTarget()?.focus();
       }
-    });
+    };
 
+    document.body.appendChild(banner);
     setTimeout(() => {
+      if (!banner.isConnected || hasConsent()) {
+        return;
+      }
       banner.classList.add('cookie-consent-visible');
     }, 100);
-
-    // Focus the first action button for accessibility
-    const acceptBtn = document.getElementById('cookie-consent-accept');
-    if (acceptBtn) {
-      setTimeout(() => acceptBtn.focus(), 150);
-    }
+    setTimeout(() => {
+      // Focus the notice once, but never interrupt interaction that started
+      // while its opening animation was pending.
+      if (
+        banner.isConnected &&
+        !hasConsent() &&
+        document.activeElement === opener &&
+        opener === document.body
+      ) {
+        banner.querySelector('#cookie-consent-accept')?.focus();
+      }
+    }, 150);
 
     document.getElementById('cookie-consent-accept').addEventListener('click', () => {
-      applyConsent(acceptAllPrefs());
-      removeBanner();
+      finishChoice(acceptAllPrefs());
     });
 
     document.getElementById('cookie-consent-reject').addEventListener('click', () => {
-      applyConsent(defaultPrefs());
-      removeBanner();
+      finishChoice(defaultPrefs());
     });
 
     document.getElementById('cookie-consent-manage').addEventListener('click', () => {
+      _triggerEl = returnTarget();
       removeBanner();
       openPreferencesDialog(readConsentCookie() || defaultPrefs());
     });

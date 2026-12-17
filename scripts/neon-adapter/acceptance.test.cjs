@@ -1,0 +1,283 @@
+'use strict';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { randomUUID } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const { ObjectId } = require('mongodb');
+
+// Never connect to a non-local database, even when run outside of GitHub Actions.
+if (process.env.NOWTRADES_LOCAL_ACCEPTANCE !== 'true') {
+  throw Error('This test requires the isolated acceptance PostgreSQL service');
+}
+const adapter = require('./index.js'); // additionally validates database name, host and CI flags
+const name = `adapter_test_${randomUUID()}`;
+let db = null;
+let collection = null;
+test.before(async () => {
+  db = await adapter.connect();
+  collection = db.collection(name);
+});
+test.after(async () => {
+  try {
+    if (collection) {
+      await collection.drop();
+    }
+  } finally {
+    await adapter.close();
+  }
+});
+
+test('preserves typed project data across separate Node processes', async () => {
+  const _id = new ObjectId();
+  const due = new Date('2035-03-15T12:00:00Z');
+  await collection.insertOne({ _id, due, budget: 50 });
+  execFileSync(
+    process.execPath,
+    [
+      '-e',
+      `
+    const adapter = require('./index.js');
+    const { ObjectId } = require('mongodb');
+    (async () => {
+      const c = await adapter.getCollection(process.argv[1]);
+      const saved = await c.findOne({_id:new ObjectId(process.argv[2])});
+      if (!(saved.due instanceof Date) || saved.due.toISOString() !== process.argv[3]) throw Error('Date mismatch');
+      await c.updateOne({_id:saved._id}, {$inc:{budget:25}});
+    })().finally(adapter.close);
+  `,
+      name,
+      _id.toHexString(),
+      due.toISOString(),
+    ],
+    { cwd: __dirname }
+  );
+  assert.deepEqual(await collection.findOne({ _id }), { _id, due, budget: 75 });
+});
+
+test('concurrent updates survive row locking; a failed transaction rolls back', async () => {
+  const _id = new ObjectId();
+  await collection.insertOne({ _id, count: 0 });
+  await Promise.all(
+    Array.from({ length: 8 }, () => collection.updateOne({ _id }, { $inc: { count: 1 } }))
+  );
+  const session = db.client.startSession();
+  await assert.rejects(
+    session.withTransaction(async () => {
+      await collection.updateOne({ _id }, { $inc: { count: 1 } });
+      assert.equal((await collection.findOne({ _id })).count, 9);
+      throw Error('rollback');
+    }),
+    /rollback/
+  );
+  await session.endSession();
+  assert.equal((await collection.findOne({ _id })).count, 8);
+});
+
+test('partial TTL removes expired dates but preserves other rows and releases unique keys', async () => {
+  await collection.createIndex({ slot: 1 }, { unique: true, sparse: true });
+  await collection.createIndex(
+    { expires: 1 },
+    { expireAfterSeconds: 60, partialFilterExpression: { kind: 'temporary' } }
+  );
+  const past = new Date(Date.now() - 120000);
+  await collection.insertMany([
+    { slot: 1, kind: 'temporary', expires: past },
+    { slot: 2, kind: 'retained', expires: past },
+    { slot: 3, kind: 'temporary', expires: past.toISOString() },
+    { slot: 4, kind: 'temporary', expires: new Date(Date.now() + 60000) },
+    { slot: 5, kind: 'temporary' },
+  ]);
+  assert.equal(await collection.countDocuments({ slot: { $exists: true } }), 4);
+  assert.deepEqual(await collection.aggregate([{ $match: { slot: 1 } }]).toArray(), []);
+  await collection.insertOne({ slot: 1 });
+  await assert.rejects(collection.insertOne({ slot: 1 }), { code: 11000 });
+});
+
+test('physical expiry sweep removes only eligible BSON dates', async () => {
+  await collection.createIndex(
+    { expires: 1 },
+    { expireAfterSeconds: 60, partialFilterExpression: { kind: 'temporary' } }
+  );
+  await collection.insertOne({ slot: 6, kind: 'temporary', expires: new Date(0) });
+  const { Client } = require('pg');
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    const count = async () =>
+      (
+        await client.query(
+          'SELECT jsonb_array_length(documents) AS n FROM nowtrades_collections WHERE name=$1',
+          [name]
+        )
+      ).rows[0].n;
+    const before = await count();
+    await adapter.sweepExpired();
+    assert.equal(await count(), before - 1);
+    await adapter.sweepExpired();
+    assert.equal(await count(), before - 1);
+  } finally {
+    await client.end();
+  }
+});
+
+test('create and list collections honour the current transaction', async () => {
+  const session = db.client.startSession();
+  const temporary = `adapter_transaction_${randomUUID()}`;
+  await assert.rejects(
+    session.withTransaction(async () => {
+      await db.createCollection(temporary);
+      assert.equal((await db.listCollections({ name: temporary }).toArray()).length, 1);
+      throw Error('rollback');
+    }),
+    /rollback/
+  );
+  await session.endSession();
+  assert.equal((await db.listCollections({ name: temporary }).toArray()).length, 0);
+});
+
+test('simultaneous quote retries insert only one owned intent', async () => {
+  const identity = { userId: 'synthetic-customer', retryScope: randomUUID() };
+  const attempts = await Promise.all(
+    Array.from({ length: 8 }, () =>
+      collection.insertIfAbsent(identity, { ...identity, quoteId: randomUUID() })
+    )
+  );
+  assert.equal(attempts.filter(attempt => attempt.inserted).length, 1);
+  assert.equal(new Set(attempts.map(attempt => attempt.document.quoteId)).size, 1);
+  assert.equal(await collection.countDocuments(identity), 1);
+});
+
+test('can close twice and reconnect to persisted quote records in the same process', async () => {
+  const fixture = { userId: 'reconnect-customer', retryScope: randomUUID() };
+  const original = await collection.insertIfAbsent(fixture, { ...fixture, quoteId: randomUUID() });
+  await Promise.all([adapter.close(), adapter.close()]);
+  assert.equal(adapter.isConnected(), false);
+  const current = await adapter.getCollection(name);
+  assert.equal(adapter.isConnected(), true);
+  assert.equal((await current.findOne(fixture)).quoteId, original.document.quoteId);
+});
+
+test('restores a scoped synthetic export into a fresh PostgreSQL database', async () => {
+  const { Client } = require('pg');
+  const { readFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  const { BSON } = require('mongodb');
+  const restoreName = `nowtrades_restore_${randomUUID().replaceAll('-', '')}`;
+  const customerId = new ObjectId();
+  const projectId = new ObjectId();
+  const quoteId = new ObjectId();
+  const dueAt = new Date('2035-04-20T09:00:00.000Z');
+  await collection.createIndex({ _kind: 1, ownerId: 1 }, { name: 'restore_owner_lookup' });
+  await collection.insertMany([
+    { _id: customerId, _kind: 'customer' },
+    { _id: projectId, _kind: 'project', ownerId: customerId, dueAt },
+    { _id: quoteId, _kind: 'quote', ownerId: customerId, projectId },
+  ]);
+  const source = new Client({ connectionString: process.env.DATABASE_URL });
+  const targetUrl = new URL(process.env.DATABASE_URL);
+  targetUrl.pathname = `/${restoreName}`;
+  const target = new Client({ connectionString: targetUrl.toString() });
+  let created = false;
+  await source.connect();
+  try {
+    // Export only the known fixture collection using one consistent statement.
+    // Never export unrelated rows from the CI database.
+    const query =
+      'SELECT name, documents, indexes, updated_at::text AS updated_at FROM nowtrades_collections WHERE name=$1';
+    const snapshot = JSON.parse(JSON.stringify((await source.query(query, [name])).rows));
+    assert.equal(snapshot.length, 1);
+    // Identifier is generated in-process from a fixed prefix and hexadecimal UUID.
+    await source.query(`CREATE DATABASE ${restoreName}`);
+    created = true;
+    await target.connect();
+    await target.query(readFileSync(join(__dirname, 'schema.sql'), 'utf8'));
+    assert.equal((await target.query(query, [name])).rowCount, 0);
+    const [row] = snapshot;
+    await target.query(
+      'INSERT INTO nowtrades_collections (name,documents,indexes,updated_at) VALUES ($1,$2::jsonb,$3::jsonb,$4::timestamptz)',
+      [row.name, JSON.stringify(row.documents), JSON.stringify(row.indexes), row.updated_at]
+    );
+    const recovered = (await target.query(query, [name])).rows;
+    assert.deepEqual(recovered, snapshot);
+    const records = BSON.EJSON.parse(JSON.stringify(recovered[0].documents));
+    const restoredCustomer = records.find(d => d._kind === 'customer');
+    const restoredProject = records.find(d => d._kind === 'project');
+    const restoredQuote = records.find(d => d._kind === 'quote');
+    assert.ok(restoredCustomer._id.equals(customerId));
+    assert.ok(restoredProject.ownerId.equals(restoredCustomer._id));
+    assert.ok(restoredQuote.ownerId.equals(restoredCustomer._id));
+    assert.ok(restoredQuote.projectId.equals(restoredProject._id));
+    assert.deepEqual(restoredProject.dueAt, dueAt);
+    assert.equal(recovered[0].indexes.find(i => i.name === 'restore_owner_lookup').key.ownerId, 1);
+  } finally {
+    try {
+      await target.end();
+      if (created) {
+        await source.query(`DROP DATABASE ${restoreName}`);
+      }
+    } finally {
+      await source.end();
+    }
+  }
+});
+
+test('mutation helpers retain promise contracts and roll back grouped work on failure', async () => {
+  const fixture = { _id: new ObjectId(), tags: ['first', 'obsolete'] };
+  const inserted = collection.insertOne(fixture);
+  assert.ok(inserted instanceof Promise);
+  await inserted;
+  const updated = await collection.findOneAndUpdate(
+    { _id: fixture._id },
+    { $pull: { tags: 'obsolete' }, $addToSet: { tags: { $each: ['second', 'first'] } } },
+    { includeResultMetadata: true, returnDocument: 'after' }
+  );
+  assert.equal(updated.lastErrorObject.updatedExisting, true);
+  assert.deepEqual(updated.value.tags, ['first', 'second']);
+  await assert.rejects(
+    collection.bulkWrite([
+      { updateOne: { filter: { _id: fixture._id }, update: { $push: { tags: 'rollback' } } } },
+      { unsupportedOperation: {} },
+    ]),
+    /Unsupported bulk operation/
+  );
+  assert.deepEqual((await collection.findOne({ _id: fixture._id })).tags, ['first', 'second']);
+  await assert.rejects(collection.createIndex(null), { name: 'TypeError' });
+  await assert.rejects(db.dropCollection(''), /Invalid collection name/);
+  await assert.rejects(db.admin().command(), /Unsupported administrative command/);
+  const cursorClosed = collection.find({}).close();
+  assert.ok(cursorClosed instanceof Promise);
+  await cursorClosed;
+});
+
+test('keeps new-document defaults separate from ordinary field modifiers', async () => {
+  const fixture = { modifierTest: randomUUID() };
+  await collection.updateOne(
+    fixture,
+    {
+      $setOnInsert: { classification: 'default', createdOnly: true },
+      $set: { classification: 'explicit', stats: { total: 4 }, labels: ['old', 'kept'] },
+    },
+    { upsert: true }
+  );
+  await collection.updateOne(fixture, {
+    $setOnInsert: { createdOnly: false },
+    $mul: { 'stats.total': 3 },
+    $min: { 'stats.floor': 5 },
+    $max: { 'stats.ceiling': 13 },
+    $pull: { labels: 'old' },
+    $rename: { classification: 'projectType' },
+    $currentDate: { modifiedAt: true },
+  });
+  const current = await collection.findOne(fixture);
+  assert.equal(current.createdOnly, true);
+  assert.equal(current.projectType, 'explicit');
+  assert.equal(Object.hasOwn(current, 'classification'), false);
+  assert.deepEqual(current.stats, { total: 12, floor: 5, ceiling: 13 });
+  assert.deepEqual(current.labels, ['kept']);
+  assert.ok(current.modifiedAt instanceof Date);
+  await assert.rejects(
+    collection.updateOne(fixture, { $set: { '_id.value': 'fixture' } }),
+    /Immutable _id/
+  );
+  assert.ok((await collection.findOne(fixture))._id.equals(current._id));
+});

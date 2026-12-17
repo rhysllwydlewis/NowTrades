@@ -84,7 +84,7 @@ router.post(
     try {
       await postmark.sendMail({
         to,
-        subject: `[TEST] Event-Flow.co.uk ${detail.purpose}`,
+        subject: `[TEST] NowTrades ${detail.purpose}`,
         template: templateName,
         templateData: detail.sampleData,
         text: renderPlainTextTemplate(templateName, detail.sampleData),

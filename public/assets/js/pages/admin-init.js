@@ -1,16 +1,4 @@
 (function () {
-  // Owner email used as a secondary admin check alongside the role check below.
-  // Server-side admin enforcement is the primary security control; this is a convenience guard only.
-  const OWNER_EMAIL = 'admin@event-flow.co.uk';
-
-  // Helper to check if email is owner (case-insensitive)
-  function isOwnerEmail(email) {
-    if (!email || !OWNER_EMAIL) {
-      return false;
-    }
-    return email.toLowerCase() === OWNER_EMAIL.toLowerCase();
-  }
-
   // Defensive error logging wrapper
   function safeExecute(fn, context) {
     try {
@@ -160,7 +148,7 @@
         <button type="button" class="adh-btn adh-btn--sm" data-action="retryAccountHealth">Retry</button>
       </div>
       <div class="adh-row">
-        <span class="adh-row__label"><a href="/admin-suppliers">Supplier Management</a></span>
+        <span class="adh-row__label"><a href="/admin-suppliers">Manage trade businesses</a></span>
         <span class="adh-row__value">↗</span>
       </div>
       <div class="adh-row">
@@ -303,7 +291,7 @@
   }
 
   function userRowHtml(u) {
-    const isOwner = isOwnerEmail(u.email) || u.isOwner;
+    const isOwner = u.isOwner === true;
     const joined = u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—';
     const last = u.lastLoginAt
       ? `Last login ${new Date(u.lastLoginAt).toLocaleDateString()}`
@@ -457,7 +445,7 @@
         const supplierStats = summary.suppliers;
         supplierHealthEl.innerHTML = [
           {
-            label: 'Total supplier accounts',
+            label: 'Total trade accounts',
             value: supplierStats.total || 0,
             href: '/admin-users?role=supplier',
             warn: false,
@@ -475,7 +463,7 @@
             warn: false,
           },
           {
-            label: 'Supplier with no profile',
+            label: 'Trade business with no profile',
             value: supplierStats.suppliersWithoutProfile || 0,
             href: '/admin-users?issue=supplier_profile_missing',
             warn: (supplierStats.suppliersWithoutProfile || 0) > 0,
@@ -638,7 +626,7 @@
       '<div class="card">' +
       `<p><strong>Total Users:</strong> ${counts.usersTotal || 0}</p>` +
       `<p><strong>Users by role:</strong> ${roleParts}</p>` +
-      `<p><strong>Total Suppliers:</strong> ${counts.suppliersTotal || 0}</p>` +
+      `<p><strong>Total trade businesses:</strong> ${counts.suppliersTotal || 0}</p>` +
       `<p><strong>Total Packages:</strong> ${counts.packagesTotal || 0}</p>` +
       `<p><strong>Signups last 7 days:</strong> ${last7}</p>` +
       `<p><strong>Signups last 30 days:</strong> ${last30}</p>` +
@@ -658,7 +646,7 @@
     setCounter('totalUsersCount', summary?.total || counts.usersTotal || 0);
     renderAccountHealth();
     setCounter('totalPackagesCount', counts.packagesTotal || 0);
-    setCounter('totalSuppliersCount', summary?.byRole?.supplier || counts.suppliersTotal || 0);
+    setCounter('totalSuppliersCount', counts.suppliersTotal || 0);
 
     // Management cards
     [
@@ -690,8 +678,8 @@
       key: 'suppliers',
       id: 'pendingSupplierVerificationCount',
       href: '/admin-suppliers',
-      action: 'Verify suppliers',
-      noun: ['supplier to verify', 'suppliers to verify'],
+      action: 'Verify trade businesses',
+      noun: ['trade business to verify', 'trade businesses to verify'],
     },
     {
       key: 'photos',
@@ -791,8 +779,8 @@
         // Handle both wrapped ({ user: {...} }) and unwrapped formats for backward compatibility
         const user = me.user || me;
 
-        // Check if user is admin - either by role or by owner email
-        const isOwner = user.email === OWNER_EMAIL;
+        // Use server-authenticated account flags, not a hard-coded address.
+        const isOwner = user.isOwner === true;
         const isAdmin = user.role === 'admin' || isOwner;
 
         if (!isAdmin) {
@@ -903,7 +891,7 @@
             statusEl.textContent = metricsResp.__error
               ? 'Dashboard loaded with warnings.'
               : summary
-                ? `${summary.total || 0} users · ${summary.suppliers ? summary.suppliers.total : 0} suppliers`
+                ? `${summary.total || 0} users · ${summary.suppliers ? summary.suppliers.total : 0} trade accounts`
                 : summaryLoadFailed
                   ? 'Dashboard loaded with warnings.'
                   : 'Dashboard loaded.';
@@ -2034,48 +2022,7 @@
       setupNavButton('reviewReportsBtn', '/admin-moderation?tab=reports');
       setupNavButton('verifySuppliersBtn', '/admin-suppliers');
 
-      const logoutBtn = document.getElementById('adminLogoutBtn');
-      if (logoutBtn) {
-        logoutBtn.addEventListener('click', () => {
-          // Wait for CSRF token to be available if not already set
-          const performLogout = function () {
-            api('/api/auth/logout', 'POST', {})
-              .then(() => {
-                // Clear any local storage
-                try {
-                  localStorage.clear();
-                } catch (e) {
-                  console.warn('Could not clear localStorage:', e);
-                }
-              })
-              .catch(err => {
-                console.error('Logout error:', err);
-                // Still redirect even if logout fails
-              })
-              .finally(() => {
-                window.location.href = '/';
-              });
-          };
-
-          if (window.__CSRF_TOKEN__) {
-            performLogout();
-          } else {
-            // Fetch token if not available, then logout
-            api('/api/csrf-token', 'GET')
-              .then(data => {
-                if (data && data.csrfToken) {
-                  window.__CSRF_TOKEN__ = data.csrfToken;
-                }
-              })
-              .catch(err => {
-                console.warn('Could not fetch CSRF token:', err);
-              })
-              .finally(() => {
-                performLogout();
-              });
-          }
-        });
-      }
+      // The shared admin navbar owns sign-out, including confirmation and cancellation.
 
       // Fetch CSRF token for state-changing requests
       api('/api/csrf-token', 'GET')

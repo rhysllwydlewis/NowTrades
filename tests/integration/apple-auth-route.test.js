@@ -224,7 +224,7 @@ describe('Apple auth route', () => {
       role: 'supplier',
       returnTo: '/dashboard/supplier',
       location: 'Wales',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
     });
 
     const response = await request(app)
@@ -240,13 +240,13 @@ describe('Apple auth route', () => {
       email: 'new-user@privaterelay.appleid.com',
       role: 'supplier',
       location: 'Wales',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
     });
     expect(insertedSuppliers).toHaveLength(1);
     expect(insertedSuppliers[0]).toMatchObject({
       ownerUserId: inserted[0].id,
       email: 'new-user@privaterelay.appleid.com',
-      name: 'Event-Flow.co.uk Test Events',
+      name: 'NowTrades Test Events',
       location: 'Wales',
     });
   });
@@ -260,7 +260,7 @@ describe('Apple auth route', () => {
       context: 'signup',
       role: 'supplier',
       location: 'Wales',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
     });
 
     const response = await request(app)
@@ -358,8 +358,8 @@ describe('Apple auth route', () => {
       appleConfigured: true,
       appleClientId: 'uk.co.event-flow.web',
       appleClientIdsCount: 1,
-      appleLoginUri: 'https://event-flow.co.uk/api/auth/callback/apple',
-      expectedReturnUrl: 'https://event-flow.co.uk/api/auth/callback/apple',
+      appleLoginUri: 'https://nowtrades.com/api/auth/callback/apple',
+      expectedReturnUrl: 'https://nowtrades.com/api/auth/callback/apple',
     });
   });
 
@@ -422,7 +422,7 @@ describe('Apple auth route', () => {
     expect(response.headers.location).toBe('/auth?apple=error&reason=missing_credential');
   });
 
-  it('rejects a different Apple account already linked to another Event-Flow.co.uk user', async () => {
+  it('rejects a different Apple account already linked to another NowTrades user', async () => {
     const linkedToSomeoneElse = {
       id: 'usr_other',
       email: 'someone-else@example.com',
@@ -497,7 +497,7 @@ describe('Apple auth route', () => {
       context: 'signup',
       role: 'supplier',
       location: 'Wales',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
     });
 
     const response = await request(app)
@@ -518,7 +518,7 @@ describe('Apple auth route', () => {
       context: 'signup',
       role: 'supplier',
       location: 'Wales',
-      company: 'Event-Flow.co.uk Test Events',
+      company: 'NowTrades Test Events',
       website: 'https://example.com',
       ref: 'partner-code-123',
       analyticsSessionId: 'session-abc-123',

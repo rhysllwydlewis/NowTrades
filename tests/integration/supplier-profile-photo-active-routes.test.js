@@ -40,7 +40,7 @@ describe('supplier profile photos on active public search route', () => {
             id: 'sup_owner',
             ownerUserId: 'user_owner',
             name: 'Owner Matched Supplier',
-            category: 'Venues',
+            category: 'Plumbing',
             approved: true,
             email: 'private-owner@example.com',
             phone: 'secret-phone',
@@ -50,7 +50,7 @@ describe('supplier profile photos on active public search route', () => {
           {
             id: 'sup_legacy',
             name: 'Legacy Email Supplier',
-            category: 'Venues',
+            category: 'Plumbing',
             approved: true,
             contactEmail: 'LEGACY@example.com',
             logo: '/uploads/logo-legacy.webp',

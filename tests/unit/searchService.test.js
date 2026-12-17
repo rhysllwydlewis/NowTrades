@@ -25,10 +25,10 @@ describe('Search Service', () => {
   const mockSuppliers = [
     {
       id: 'sup1',
-      name: 'Wedding Photography Studio',
-      description_short: 'Professional wedding photography',
-      description_long: 'We specialize in beautiful wedding photography',
-      category: 'Photography',
+      name: 'Residential Roofing Studio',
+      description_short: 'Professional residential roofing',
+      description_long: 'We specialize in beautiful residential roofing',
+      category: 'Roofing',
       location: 'London',
       price_display: '$$',
       averageRating: 4.8,
@@ -38,15 +38,15 @@ describe('Search Service', () => {
       verified: true,
       isPro: true,
       amenities: ['WiFi', 'Parking'],
-      tags: ['wedding', 'photography', 'professional'],
+      tags: ['residential', 'roofing', 'professional'],
       createdAt: new Date().toISOString(),
     },
     {
       id: 'sup2',
-      name: 'Event Catering Services',
-      description_short: 'Catering for all events',
-      description_long: 'Professional catering services',
-      category: 'Catering',
+      name: 'Local Plumbing Services',
+      description_short: 'Plumbing for all projects',
+      description_long: 'Professional plumbing services',
+      category: 'Plumbing',
       location: 'Manchester',
       price_display: '$$$',
       averageRating: 4.5,
@@ -56,15 +56,15 @@ describe('Search Service', () => {
       verified: false,
       isPro: false,
       amenities: ['Delivery', 'Setup'],
-      tags: ['catering', 'events'],
+      tags: ['plumbing', 'events'],
       createdAt: new Date(Date.now() - 100 * 24 * 60 * 60 * 1000).toISOString(),
     },
     {
       id: 'sup3',
-      name: 'Venue Spaces',
-      description_short: 'Beautiful venues',
-      description_long: 'Wedding and event venues',
-      category: 'Venues',
+      name: 'Urban Spaces',
+      description_short: 'Beautiful building',
+      description_long: 'Residential and event building',
+      category: 'Building',
       location: 'London',
       price_display: '$$$$',
       averageRating: 4.2,
@@ -73,8 +73,8 @@ describe('Search Service', () => {
       featured: false,
       verified: true,
       isPro: false,
-      amenities: ['WiFi', 'Parking', 'Catering'],
-      tags: ['venues', 'wedding'],
+      amenities: ['WiFi', 'Parking', 'Plumbing'],
+      tags: ['building', 'residential'],
       createdAt: new Date(Date.now() - 200 * 24 * 60 * 60 * 1000).toISOString(),
     },
     {
@@ -89,8 +89,8 @@ describe('Search Service', () => {
     {
       id: 'pkg1',
       supplierId: 'sup1',
-      title: 'Wedding Photography Package',
-      description: 'Full day wedding photography',
+      title: 'Residential Roofing Package',
+      description: 'Full day residential roofing',
       price: 1500,
       approved: true,
       featured: true,
@@ -99,8 +99,8 @@ describe('Search Service', () => {
     {
       id: 'pkg2',
       supplierId: 'sup2',
-      title: 'Catering Package',
-      description: 'Premium catering for 100 guests',
+      title: 'Plumbing Package',
+      description: 'Premium plumbing for new kitchens',
       price: 5000,
       approved: true,
       featured: false,
@@ -137,17 +137,17 @@ describe('Search Service', () => {
     });
 
     it('should filter suppliers by text query', async () => {
-      const result = await searchService.searchSuppliers({ q: 'wedding' });
+      const result = await searchService.searchSuppliers({ q: 'residential' });
 
       expect(result.results.length).toBeGreaterThan(0);
       expect(result.results[0].id).toBe('sup1');
     });
 
     it('should filter by category', async () => {
-      const result = await searchService.searchSuppliers({ category: 'Photography' });
+      const result = await searchService.searchSuppliers({ category: 'Roofing' });
 
       expect(result.results.length).toBe(1);
-      expect(result.results[0].category).toBe('Photography');
+      expect(result.results[0].category).toBe('Roofing');
     });
 
     it('should filter by location', async () => {
@@ -206,7 +206,7 @@ describe('Search Service', () => {
 
     it('should sort by relevance when query provided', async () => {
       const result = await searchService.searchSuppliers({
-        q: 'wedding',
+        q: 'residential',
         sortBy: 'relevance',
       });
 
@@ -246,7 +246,7 @@ describe('Search Service', () => {
     });
 
     it('should include relevance scores when query provided', async () => {
-      const result = await searchService.searchSuppliers({ q: 'wedding' });
+      const result = await searchService.searchSuppliers({ q: 'residential' });
 
       result.results.forEach(s => {
         expect(s.relevanceScore).toBeDefined();
@@ -255,7 +255,7 @@ describe('Search Service', () => {
     });
 
     it('should include match information', async () => {
-      const result = await searchService.searchSuppliers({ q: 'wedding' });
+      const result = await searchService.searchSuppliers({ q: 'residential' });
 
       result.results.forEach(s => {
         expect(s.match).toBeDefined();
@@ -312,7 +312,7 @@ describe('Search Service', () => {
       const unclaimedBotSupplier = {
         id: 'sup5',
         name: 'Orchardleigh Estate',
-        category: 'Venues',
+        category: 'Building',
         location: 'Frome',
         approved: true,
         ownershipStatus: 'unclaimed',
@@ -345,7 +345,7 @@ describe('Search Service', () => {
       const malformedBotSupplier = {
         id: 'sup6',
         name: 'Malformed Bot Record',
-        category: 'Venues',
+        category: 'Building',
         location: 'Frome',
         approved: true,
         ownershipStatus: 'unclaimed',
@@ -388,14 +388,14 @@ describe('Search Service', () => {
     });
 
     it('should filter packages by text query', async () => {
-      const result = await searchService.searchPackages({ q: 'wedding' });
+      const result = await searchService.searchPackages({ q: 'residential' });
 
       expect(result.results.length).toBeGreaterThan(0);
-      expect(result.results[0].title.toLowerCase()).toContain('wedding');
+      expect(result.results[0].title.toLowerCase()).toContain('residential');
     });
 
     it('should filter packages by category (from supplier)', async () => {
-      const result = await searchService.searchPackages({ category: 'Photography' });
+      const result = await searchService.searchPackages({ category: 'Roofing' });
 
       expect(result.results.length).toBeGreaterThan(0);
       expect(result.results[0].supplier.id).toBe('sup1');
@@ -436,7 +436,7 @@ describe('Search Service', () => {
     });
 
     it('should include relevance scores when query provided', async () => {
-      const result = await searchService.searchPackages({ q: 'wedding' });
+      const result = await searchService.searchPackages({ q: 'residential' });
 
       result.results.forEach(pkg => {
         expect(pkg.relevanceScore).toBeDefined();
@@ -461,7 +461,7 @@ describe('Search Service', () => {
 
   describe('advancedSearch', () => {
     it('should search suppliers by default', async () => {
-      const result = await searchService.advancedSearch({ q: 'wedding' });
+      const result = await searchService.advancedSearch({ q: 'residential' });
 
       expect(result.results).toBeDefined();
       expect(result.results.length).toBeGreaterThan(0);
@@ -470,7 +470,7 @@ describe('Search Service', () => {
     it('should search packages when type is specified', async () => {
       const result = await searchService.advancedSearch({
         type: 'packages',
-        q: 'wedding',
+        q: 'residential',
       });
 
       expect(result.results).toBeDefined();
@@ -479,8 +479,8 @@ describe('Search Service', () => {
 
     it('should apply all search criteria', async () => {
       const result = await searchService.advancedSearch({
-        q: 'wedding',
-        category: 'Photography',
+        q: 'residential',
+        category: 'Roofing',
         location: 'London',
         minRating: 4.5,
       });
@@ -525,18 +525,18 @@ describe('Search Service', () => {
 
   describe('New Filters (Phase 4)', () => {
     it('should filter by eventType matching category', async () => {
-      const result = await searchService.searchSuppliers({ eventType: 'photography' });
+      const result = await searchService.searchSuppliers({ eventType: 'roofing' });
 
       expect(result.results.length).toBe(1);
       expect(result.results[0].id).toBe('sup1');
     });
 
     it('should filter by eventType matching tags', async () => {
-      const result = await searchService.searchSuppliers({ eventType: 'catering' });
+      const result = await searchService.searchSuppliers({ eventType: 'plumbing' });
 
       expect(result.results.length).toBeGreaterThan(0);
       result.results.forEach(s => {
-        const catMatch = (s.category || '').toLowerCase().includes('catering');
+        const catMatch = (s.category || '').toLowerCase().includes('plumbing');
         // tags are not projected in public fields, so category match is sufficient here
         expect(catMatch).toBe(true);
       });
@@ -549,8 +549,8 @@ describe('Search Service', () => {
           return Promise.resolve([
             {
               id: 'gbp1',
-              name: 'Budget Florist',
-              category: 'Decor',
+              name: 'Budget Decorator',
+              category: 'Decorating',
               location: 'London',
               price_display: '£',
               averageRating: 4.0,
@@ -558,8 +558,8 @@ describe('Search Service', () => {
             },
             {
               id: 'gbp2',
-              name: 'Premium Florist',
-              category: 'Decor',
+              name: 'Premium Decorator',
+              category: 'Decorating',
               location: 'London',
               price_display: '£££',
               averageRating: 4.5,
@@ -588,9 +588,9 @@ describe('Search Service', () => {
       dbUnified.read.mockImplementation(collection => {
         if (collection === 'suppliers') {
           return Promise.resolve([
-            { id: 'gp1', name: 'A', category: 'X', price_display: '£££', approved: true },
-            { id: 'gp2', name: 'B', category: 'X', price_display: '£', approved: true },
-            { id: 'gp3', name: 'C', category: 'X', price_display: '££', approved: true },
+            { id: 'gp1', name: 'A', category: 'Tiling', price_display: '£££', approved: true },
+            { id: 'gp2', name: 'B', category: 'Tiling', price_display: '£', approved: true },
+            { id: 'gp3', name: 'C', category: 'Tiling', price_display: '££', approved: true },
           ]);
         }
         return Promise.resolve([]);
@@ -607,9 +607,9 @@ describe('Search Service', () => {
       dbUnified.read.mockImplementation(collection => {
         if (collection === 'suppliers') {
           return Promise.resolve([
-            { id: 'gp1', name: 'A', category: 'X', price_display: '£££', approved: true },
-            { id: 'gp2', name: 'B', category: 'X', price_display: '£', approved: true },
-            { id: 'gp3', name: 'C', category: 'X', price_display: '££', approved: true },
+            { id: 'gp1', name: 'A', category: 'Tiling', price_display: '£££', approved: true },
+            { id: 'gp2', name: 'B', category: 'Tiling', price_display: '£', approved: true },
+            { id: 'gp3', name: 'C', category: 'Tiling', price_display: '££', approved: true },
           ]);
         }
         return Promise.resolve([]);
@@ -655,7 +655,7 @@ describe('Search Service', () => {
             {
               id: 'near',
               name: 'Near Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               // Cardiff coordinates
               location: { type: 'Point', coordinates: [-3.1791, 51.4816] },
@@ -663,7 +663,7 @@ describe('Search Service', () => {
             {
               id: 'far',
               name: 'Far Supplier',
-              category: 'Catering',
+              category: 'Plumbing',
               approved: true,
               // London coordinates
               location: { type: 'Point', coordinates: [-0.1278, 51.5074] },
@@ -691,7 +691,7 @@ describe('Search Service', () => {
             {
               id: 'geo1',
               name: 'Geo Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               location: { type: 'Point', coordinates: [-3.1791, 51.4816] },
             },
@@ -714,14 +714,14 @@ describe('Search Service', () => {
             {
               id: 'london',
               name: 'London Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               location: { type: 'Point', coordinates: [-0.1278, 51.5074] },
             },
             {
               id: 'cardiff',
               name: 'Cardiff Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               location: { type: 'Point', coordinates: [-3.1791, 51.4816] },
             },
@@ -747,7 +747,7 @@ describe('Search Service', () => {
             {
               id: 'geo2',
               name: 'Geo Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               location: { type: 'Point', coordinates: [-3.1791, 51.4816] },
             },
@@ -769,14 +769,14 @@ describe('Search Service', () => {
             {
               id: 'no-coords',
               name: 'No Coords Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               location: 'Birmingham',
             },
             {
               id: 'with-coords',
               name: 'Coords Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               location: { type: 'Point', coordinates: [-3.1791, 51.4816] },
             },
@@ -797,14 +797,14 @@ describe('Search Service', () => {
             {
               id: 'no-coords',
               name: 'No Coords Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               location: 'Birmingham',
             },
             {
               id: 'near',
               name: 'Near Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               location: { type: 'Point', coordinates: [-3.1791, 51.4816] },
             },
@@ -829,14 +829,14 @@ describe('Search Service', () => {
             {
               id: 'geo-london',
               name: 'London Venue',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               location: { type: 'Point', coordinates: [-0.1278, 51.5074] },
             },
             {
               id: 'str-manchester',
               name: 'Manchester Venue',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               location: 'Manchester',
             },
@@ -886,16 +886,16 @@ describe('Search Service', () => {
     });
 
     it('should trim q whitespace', () => {
-      const result = normalizeSupplierQuery({ q: '  wedding  ' });
-      expect(result.q).toBe('wedding');
+      const result = normalizeSupplierQuery({ q: '  residential  ' });
+      expect(result.q).toBe('residential');
     });
 
     it('should split amenities CSV string into array', () => {
-      const result = normalizeSupplierQuery({ amenities: 'WiFi, Parking, Catering' });
+      const result = normalizeSupplierQuery({ amenities: 'WiFi, Parking, Plumbing' });
       expect(Array.isArray(result.amenities)).toBe(true);
       expect(result.amenities).toContain('WiFi');
       expect(result.amenities).toContain('Parking');
-      expect(result.amenities).toContain('Catering');
+      expect(result.amenities).toContain('Plumbing');
     });
 
     it('should preserve amenities array as-is', () => {
@@ -994,9 +994,9 @@ describe('Search Service', () => {
   describe('calculateFacets', () => {
     it('should count suppliers per category', () => {
       const facets = searchService.calculateFacets(mockSuppliers.filter(s => s.approved));
-      const photography = facets.categories.find(c => c.name === 'Photography');
-      expect(photography).toBeDefined();
-      expect(photography.count).toBe(1);
+      const roofing = facets.categories.find(c => c.name === 'Roofing');
+      expect(roofing).toBeDefined();
+      expect(roofing.count).toBe(1);
     });
 
     it('should sort categories by count descending', () => {
@@ -1085,12 +1085,12 @@ describe('Search Service', () => {
   describe('newest sort uses updatedAt over createdAt', () => {
     it('should rank a recently-updated supplier above an older newly-created one', async () => {
       const recentlyUpdated = {
-        ...mockSuppliers[1], // catering
+        ...mockSuppliers[1], // plumbing
         createdAt: new Date(Date.now() - 200 * 24 * 60 * 60 * 1000).toISOString(), // old creation
         updatedAt: new Date().toISOString(), // just updated
       };
       const newlyCreated = {
-        ...mockSuppliers[0], // photography
+        ...mockSuppliers[0], // roofing
         createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(), // 5 days ago
         updatedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
       };
@@ -1119,33 +1119,33 @@ describe('Search Service', () => {
 
   describe('Phase 2: multi-word text filter', () => {
     it('should match suppliers that contain all query words (any order, any field)', async () => {
-      // sup1 = "Wedding Photography Studio" in London
-      const result = await searchService.searchSuppliers({ q: 'wedding london' });
+      // sup1 = "Residential Roofing Studio" in London
+      const result = await searchService.searchSuppliers({ q: 'residential london' });
 
-      // sup1 mentions "wedding" in name and "London" in location — should match
+      // sup1 mentions "residential" in name and "London" in location — should match
       expect(result.results.find(s => s.id === 'sup1')).toBeDefined();
     });
 
     it('should exclude suppliers that contain only some of the query words', async () => {
-      // "Manchester wedding" — sup2 is in Manchester but its text doesn't mention "wedding"
-      // (sup2 name is "Event Catering Services", tags: ['catering', 'events'])
-      const result = await searchService.searchSuppliers({ q: 'manchester wedding' });
+      // "Manchester residential" — sup2 is in Manchester but its text doesn't mention "residential"
+      // (sup2 name is "Local Plumbing Services", tags: ['plumbing', 'events'])
+      const result = await searchService.searchSuppliers({ q: 'manchester residential' });
 
       expect(result.results.find(s => s.id === 'sup2')).toBeUndefined();
     });
 
     it('should return no results when one word in a multi-word query matches nothing', async () => {
-      const result = await searchService.searchSuppliers({ q: 'wedding xyznonexistent' });
+      const result = await searchService.searchSuppliers({ q: 'residential xyznonexistent' });
 
       expect(result.results.length).toBe(0);
     });
 
     it('should still work correctly with a single-word query', async () => {
-      const result = await searchService.searchSuppliers({ q: 'catering' });
+      const result = await searchService.searchSuppliers({ q: 'plumbing' });
 
       expect(result.results.length).toBeGreaterThan(0);
       result.results.forEach(s => {
-        // The word "catering" may appear in name, category, description, amenities, or tags
+        // The word "plumbing" may appear in name, category, description, amenities, or tags
         const allText = [
           s.name || '',
           s.description_short || '',
@@ -1155,7 +1155,7 @@ describe('Search Service', () => {
         ]
           .join(' ')
           .toLowerCase();
-        expect(allText.includes('catering')).toBe(true);
+        expect(allText.includes('plumbing')).toBe(true);
       });
     });
   });
@@ -1168,7 +1168,7 @@ describe('Search Service', () => {
             {
               id: 'tied-a',
               name: 'Supplier A',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               averageRating: 4.5,
               reviewCount: 10,
@@ -1176,7 +1176,7 @@ describe('Search Service', () => {
             {
               id: 'tied-b',
               name: 'Supplier B',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               averageRating: 4.5,
               reviewCount: 50,
@@ -1199,7 +1199,7 @@ describe('Search Service', () => {
             {
               id: 'rev-a',
               name: 'Low Rated',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               averageRating: 3.5,
               reviewCount: 20,
@@ -1207,7 +1207,7 @@ describe('Search Service', () => {
             {
               id: 'rev-b',
               name: 'High Rated',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               averageRating: 4.8,
               reviewCount: 20,
@@ -1229,7 +1229,7 @@ describe('Search Service', () => {
             {
               id: 'plain',
               name: 'Plain Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               averageRating: 4.0,
               reviewCount: 10,
@@ -1239,7 +1239,7 @@ describe('Search Service', () => {
             {
               id: 'feat',
               name: 'Featured Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               averageRating: 4.0,
               reviewCount: 10,
@@ -1263,7 +1263,7 @@ describe('Search Service', () => {
             {
               id: 'cheap-plain',
               name: 'Cheap Plain',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               price_display: '£',
               averageRating: 3.0,
@@ -1273,7 +1273,7 @@ describe('Search Service', () => {
             {
               id: 'cheap-quality',
               name: 'Cheap Quality',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               price_display: '£',
               averageRating: 4.9,
@@ -1308,7 +1308,7 @@ describe('Search Service', () => {
             {
               id: 'low-q',
               name: 'Low Quality',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               averageRating: 2.0,
               reviewCount: 1,
@@ -1318,7 +1318,7 @@ describe('Search Service', () => {
             {
               id: 'high-q',
               name: 'High Quality',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               averageRating: 4.9,
               reviewCount: 200,
@@ -1340,7 +1340,7 @@ describe('Search Service', () => {
       const results = await searchService.getSimilarSuppliers('sup1');
 
       expect(Array.isArray(results)).toBe(true);
-      // sup1 is Photography/London; sup2 (Catering) and sup3 (Venues/London) are candidates
+      // sup1 is Roofing/London; sup2 (Plumbing) and sup3 (Building/London) are candidates
       // At least some results must be returned (not empty due to ID filter bug)
       expect(results.length).toBeGreaterThan(0);
     });
@@ -1371,9 +1371,9 @@ describe('Search Service', () => {
       dbUnified.read.mockImplementation(collection => {
         if (collection === 'suppliers') {
           return Promise.resolve([
-            { id: 'ref-only', name: 'Reference', category: 'Photography', approved: true },
-            { id: 'cand-a', name: 'Candidate A', category: 'Photography', approved: true },
-            { id: 'cand-b', name: 'Candidate B', category: 'Photography', approved: true },
+            { id: 'ref-only', name: 'Reference', category: 'Roofing', approved: true },
+            { id: 'cand-a', name: 'Candidate A', category: 'Roofing', approved: true },
+            { id: 'cand-b', name: 'Candidate B', category: 'Roofing', approved: true },
           ]);
         }
         return Promise.resolve([]);
@@ -1392,17 +1392,17 @@ describe('Search Service', () => {
             {
               id: 'ref',
               name: 'Reference Supplier',
-              category: 'Photography',
+              category: 'Roofing',
               price_display: '$$',
-              tags: ['wedding'],
+              tags: ['residential'],
               approved: true,
             },
             {
               id: 'same-cat',
               name: 'Same Category',
-              category: 'Photography',
+              category: 'Roofing',
               price_display: '$$',
-              tags: ['wedding'],
+              tags: ['residential'],
               approved: true,
               averageRating: 4.0,
               reviewCount: 10,
@@ -1410,7 +1410,7 @@ describe('Search Service', () => {
             {
               id: 'diff-cat',
               name: 'Different Category',
-              category: 'Catering',
+              category: 'Plumbing',
               price_display: '$$',
               tags: [],
               approved: true,
@@ -1439,7 +1439,7 @@ describe('Search Service', () => {
             {
               id: 'ref2',
               name: 'Reference',
-              category: 'Photography',
+              category: 'Roofing',
               approved: true,
               email: 'ref@test.com',
               phone: '0700000000',
@@ -1447,7 +1447,7 @@ describe('Search Service', () => {
             {
               id: 'sim1',
               name: 'Similar',
-              category: 'Photography',
+              category: 'Roofing',
               approved: true,
               email: 'sim@test.com',
               phone: '0711111111',
@@ -1495,7 +1495,7 @@ describe('Search Service', () => {
             Array.from({ length: 10 }, (_, i) => ({
               id: `f${i}`,
               name: `Featured ${i}`,
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               featured: true,
               averageRating: 4.0,
@@ -1518,7 +1518,7 @@ describe('Search Service', () => {
             {
               id: 'few-reviews',
               name: 'Few Reviews',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               averageRating: 5.0,
               reviewCount: 1,
@@ -1526,7 +1526,7 @@ describe('Search Service', () => {
             {
               id: 'many-reviews',
               name: 'Many Reviews',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               averageRating: 4.5,
               reviewCount: 10,
@@ -1549,7 +1549,7 @@ describe('Search Service', () => {
             {
               id: 'low-rated',
               name: 'Low Rated',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               averageRating: 3.5,
               reviewCount: 5,
@@ -1557,7 +1557,7 @@ describe('Search Service', () => {
             {
               id: 'high-rated',
               name: 'High Rated',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               averageRating: 4.9,
               reviewCount: 5,
@@ -1586,14 +1586,14 @@ describe('Search Service', () => {
             {
               id: 'new-one',
               name: 'New Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               createdAt: recent,
             },
             {
               id: 'old-one',
               name: 'Old Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               createdAt: old,
             },
@@ -1643,14 +1643,14 @@ describe('Search Service', () => {
             {
               id: 'geo-sup',
               name: 'Geo Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               location: { type: 'Point', coordinates: [-3.1791, 51.4816] },
             },
             {
               id: 'str-sup',
               name: 'String Supplier',
-              category: 'Venues',
+              category: 'Building',
               approved: true,
               location: 'Cardiff',
             },

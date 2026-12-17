@@ -24,7 +24,7 @@ const {
 const router = express.Router();
 const parseAppleFormPost = express.urlencoded({ extended: false, limit: '32kb' });
 const APPLE_LOGIN_PATH = '/api/auth/callback/apple';
-const PRODUCTION_ORIGIN = 'https://event-flow.co.uk';
+const PRODUCTION_ORIGIN = 'https://nowtrades.com';
 const APPLE_NONCE_COOKIE = 'apple_auth_nonce';
 const APPLE_NONCE_MAX_AGE_MS = 10 * 60 * 1000;
 
@@ -310,8 +310,7 @@ function buildAppleUser(appleProfile, appleUserInfo, nowIso, signupState = {}) {
   const fallbackName = email.split('@')[0] || 'Apple user';
   const fullName = (`${givenName} ${familyName}`.trim() || fallbackName).slice(0, 80);
   const requestedRole = signupState.role === 'supplier' ? 'supplier' : 'customer';
-  const isOwner = domainAdmin.isOwnerEmail(email);
-  const roleDecision = domainAdmin.determineRole(email, requestedRole, true);
+  const roleDecision = domainAdmin.determineRole(email, requestedRole, appleProfile.emailAuthoritative === true);
 
   return {
     id: uid('usr'),
@@ -319,7 +318,7 @@ function buildAppleUser(appleProfile, appleUserInfo, nowIso, signupState = {}) {
     firstName: givenName || 'Apple',
     lastName: familyName || 'User',
     email,
-    role: isOwner ? 'admin' : roleDecision.role,
+    role: roleDecision.role,
     location: signupState.location || 'Not specified',
     postcode: signupState.postcode || undefined,
     company: signupState.company || undefined,
@@ -332,7 +331,7 @@ function buildAppleUser(appleProfile, appleUserInfo, nowIso, signupState = {}) {
     notify_marketing: false,
     marketingOptIn: false,
     verified: true,
-    isOwner,
+    isOwner: false,
     ...userProvenance.appleSignupProvenance(nowIso),
     authProvider: 'apple',
     authProviderIds: { apple: appleSub },
@@ -457,6 +456,11 @@ async function findOrCreateAppleUser(appleProfile, appleUserInfo, state = {}) {
   }
 
   if (!user) {
+    if (domainAdmin.isOwnerEmail(email)) {
+      const error = new Error('Email already registered');
+      error.statusCode = 409;
+      throw error;
+    }
     await validateNewAppleSignupState(signupState);
     user = buildAppleUser(appleProfile, appleUserInfo, nowIso, signupState);
     const insertedUser = await dbUnified.insertOne('users', user);

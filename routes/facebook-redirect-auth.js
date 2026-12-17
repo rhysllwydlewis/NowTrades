@@ -23,7 +23,7 @@ const {
 
 const router = express.Router();
 const FACEBOOK_LOGIN_PATH = '/api/auth/callback/facebook';
-const PRODUCTION_ORIGIN = 'https://event-flow.co.uk';
+const PRODUCTION_ORIGIN = 'https://nowtrades.com';
 const FACEBOOK_CSRF_COOKIE = 'facebook_auth_csrf';
 const FACEBOOK_CSRF_MAX_AGE_MS = 10 * 60 * 1000;
 
@@ -302,8 +302,7 @@ function buildFacebookUser(facebookProfile, nowIso, signupState = {}) {
   );
   const [derivedFirstName, ...derivedLastParts] = fullName.split(/\s+/);
   const requestedRole = signupState.role === 'supplier' ? 'supplier' : 'customer';
-  const isOwner = domainAdmin.isOwnerEmail(email);
-  const roleDecision = domainAdmin.determineRole(email, requestedRole, true);
+  const roleDecision = domainAdmin.determineRole(email, requestedRole, facebookProfile.emailAuthoritative === true);
 
   return {
     id: uid('usr'),
@@ -311,7 +310,7 @@ function buildFacebookUser(facebookProfile, nowIso, signupState = {}) {
     firstName: givenName || derivedFirstName || 'Facebook',
     lastName: familyName || derivedLastParts.join(' ') || 'User',
     email,
-    role: isOwner ? 'admin' : roleDecision.role,
+    role: roleDecision.role,
     location: signupState.location || 'Not specified',
     postcode: signupState.postcode || undefined,
     company: signupState.company || undefined,
@@ -324,7 +323,7 @@ function buildFacebookUser(facebookProfile, nowIso, signupState = {}) {
     notify_marketing: false,
     marketingOptIn: false,
     verified: true,
-    isOwner,
+    isOwner: false,
     ...userProvenance.facebookSignupProvenance(nowIso),
     authProvider: 'facebook',
     authProviderIds: { facebook: facebookSub },
@@ -453,6 +452,11 @@ async function findOrCreateFacebookUser(facebookProfile, state = {}) {
   }
 
   if (!user) {
+    if (domainAdmin.isOwnerEmail(email)) {
+      const error = new Error('Email already registered');
+      error.statusCode = 409;
+      throw error;
+    }
     await validateNewFacebookSignupState(signupState);
     user = buildFacebookUser(facebookProfile, nowIso, signupState);
     const insertedUser = await dbUnified.insertOne('users', user);

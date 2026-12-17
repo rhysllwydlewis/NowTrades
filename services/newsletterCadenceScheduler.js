@@ -17,6 +17,7 @@
  */
 
 const schedule = require('node-schedule');
+const { enqueueStartupWork } = require('../utils/startupWork');
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 const { EMAIL_ENABLED } = require('../config/email');
@@ -181,7 +182,9 @@ function start() {
     return { scheduled: false, nextRun: null };
   }
 
-  setImmediate(() => schedulerLock.withLock(JOB_KEYS.NEWSLETTER_CADENCE, runCatchUpIfMissed));
+  enqueueStartupWork(JOB_KEYS.NEWSLETTER_CADENCE, () =>
+    schedulerLock.withLock(JOB_KEYS.NEWSLETTER_CADENCE, runCatchUpIfMissed)
+  );
 
   const nextRun = scheduledJob.nextInvocation();
   logger.info(

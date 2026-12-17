@@ -191,7 +191,9 @@ describe('premium guide template', () => {
   });
 
   test('material-update metadata records this substantive September rewrite', () => {
-    const guide = manifest.find(entry => entry.href === '/articles/event-travel-costs-guide');
+    const archived = JSON.parse(read('docs/nowtrades-asset-archive/legacy-event-guides.json'));
+    const guide = archived.find(entry => entry.href === '/articles/event-travel-costs-guide');
+    expect(manifest.some(entry => entry.href === '/articles/event-travel-costs-guide')).toBe(false);
     expect(guide).toBeDefined();
     expect(guide.publishedDate).toBe('2026-08-27');
     expect(guide.lastUpdated).toBe('2026-09-03');

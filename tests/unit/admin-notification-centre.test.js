@@ -64,7 +64,7 @@ describe('routes/admin-notifications.js', () => {
   });
 
   test('mounted in server.js', () => {
-    const src = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+    const src = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
     expect(src).toContain('admin-notifications');
   });
 

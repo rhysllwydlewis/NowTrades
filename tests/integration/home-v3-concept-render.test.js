@@ -28,21 +28,18 @@ describe('V3 concept routing', () => {
       expect(res.headers['x-robots-tag']).toBe('noindex, nofollow');
       expect(res.text).toContain('<meta name="robots" content="noindex,nofollow" />');
       expect(res.headers['cache-control']).toContain('no-store');
-      expect(res.text).toContain('Everything you need.');
+      expect(res.text).toContain('Find local tradespeople, <em>fast.</em>');
       for (const id of [
-        'categories',
-        'locations',
-        'packages',
-        'spotlight',
-        'wedding',
-        'how-it-works',
-        'guides',
-        'marketplace',
-        'for-suppliers',
+        'nt-search',
+        'trade-categories',
+        'featured-trades',
+        'request-quotes',
+        'listing-standards',
+        'reviews-info',
       ]) {
         expect(res.text).toContain(`id="${id}"`);
       }
-      expect(res.text).toContain('/assets/js/components/eventflow-footer.js?v=6');
+      expect(res.text).toMatch(/<footer[^>]*class="nt-footer"/);
       expect(res.text).not.toContain('This concept shows a captured selection');
       expect(res.text).not.toContain('Self-drive supercar hire');
       expect(res.text).not.toContain('/assets/css/home-v2.css');
@@ -53,17 +50,21 @@ describe('V3 concept routing', () => {
   test('regular root and V2 continue to serve their existing templates', async () => {
     const v1 = await request(app).get('/').expect(200);
     const v2 = await request(app).get('/home-v2-preview').expect(200);
-    expect(v1.text).toContain('hero hero-modern');
-    expect(v2.text).toContain('home-v2-white-fade-page');
+    expect(v1.text).toContain('class="nt-hero"');
+    expect(v2.text).toContain('class="nt-hero"');
+    expect(v2.text).not.toContain('home-v2-navbar-parity.js');
+    expect(v2.headers['x-robots-tag']).toBe('noindex, nofollow');
     expect(v1.text).not.toContain('home-v3-concept');
     expect(v2.text).not.toContain('home-v3-concept');
     expect(v1.headers['x-robots-tag']).toBeUndefined();
+    expect(v1.text).toContain('pwa-install.js');
   });
 
   test('selecting V3 through the existing manager serves it at root without preview robots', async () => {
     getActiveHomepageVersion.mockResolvedValue('v3');
     const res = await request(app).get('/').expect(200);
-    expect(res.text).toContain('Everything you need.');
+    expect(res.text).toContain('Find local tradespeople, <em>fast.</em>');
+    expect(res.text).not.toContain('pwa-install.js');
     expect(res.headers['x-robots-tag']).toBeUndefined();
     expect(res.text).not.toMatch(/name="robots"[^>]*noindex/);
   });

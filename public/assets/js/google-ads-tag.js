@@ -1,7 +1,7 @@
 /**
  * Google Ads tag (gtag.js) for conversion tracking.
  *
- * Loaded on every non-admin page by the server (see
+ * Loaded only on eligible pages when explicitly configured (see
  * injectGlobalAnalyticsScripts in utils/template-renderer.js), but the
  * third-party loader itself only runs once the visitor has granted the
  * `marketing` consent category.
@@ -25,9 +25,9 @@
 'use strict';
 
 (function () {
-  // No inherited EventFlow advertising account: intentionally disabled until a separate tag is configured.
-  const GOOGLE_ADS_ID = '';
-  if (!GOOGLE_ADS_ID) return;
+  // No inherited advertising account or client-side default.
+  const GOOGLE_ADS_ID = document.currentScript?.dataset?.googleAdsId || '';
+  if (!/^AW-[0-9]{5,20}$/.test(GOOGLE_ADS_ID)) return;
   const AD_CONSENT_KEYS = ['ad_storage', 'ad_user_data', 'ad_personalization'];
   let loaded = false;
   let granted = false;

@@ -41,14 +41,14 @@ describe('auth signup layout', () => {
     // requires a confirm-password field the page no longer has, which blocks
     // every email sign-up; an old auth-init.js leaves the social icons dead.
     expect(authHtml).toMatch(/\/assets\/js\/app\.js\?v=[\d.]+/);
-    expect(authHtml).toMatch(/\/assets\/js\/pages\/auth-init\.js\?v=[\d.]+/);
+    expect(authHtml).toMatch(/\/assets\/js\/pages\/auth-init\.js\?v=[a-z0-9.-]+/);
     expect(authHtml).not.toContain('id="reg-password-confirm"');
   });
 
   it('labels the signup choice as a guided two-step flow', () => {
     expect(authHtml).toContain('aria-label="Step 1"');
     expect(authHtml).toContain('Choose your account type');
-    expect(authHtml).toContain('Plan, shortlist and message suppliers.');
+    expect(authHtml).toContain('Plan projects, shortlist and message tradespeople.');
     expect(authHtml).toContain('List your business and manage enquiries.');
     expect(authHtml).toContain('aria-label="Step 2"');
     expect(authHtml).toContain('Continue with Google, Facebook or email');
@@ -69,9 +69,13 @@ describe('auth signup layout', () => {
 
   it('names the account type on the picker and again before submit', () => {
     expect(authHtml).toContain('<span class="auth-role-title">Customer</span>');
-    expect(authHtml).toContain('<span class="auth-role-title">Supplier</span>');
+    expect(authHtml).toContain('<span class="auth-role-title">Trade business</span>');
     expect(authHtml).toContain('id="reg-role-recap"');
     expect(authHtml).toContain('id="reg-role-recap-name"');
+    const authInit = fs.readFileSync(path.join(__dirname, '../../public/assets/js/pages/auth-init.js'), 'utf8');
+    expect(authInit).toContain("name: 'Trade business'");
+    expect(authInit).toContain("recap: 'plan projects, shortlist and message tradespeople.'");
+    expect(authInit).toContain('Create your trade business account');
     expect(authHtml).toContain('data-default-label="Create account"');
   });
 

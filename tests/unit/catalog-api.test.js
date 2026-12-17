@@ -56,8 +56,8 @@ const catalogRouter = require('../../routes/catalog');
 const makeSupplier = (overrides = {}) => ({
   id: 'sup_001',
   name: 'Test Supplier',
-  category: 'Photography',
-  description: 'Great photos',
+  category: 'Plumbing',
+  description: 'Local plumbing repairs',
   location: 'London',
   priceRange: '££',
   logo: 'https://example.com/logo.png',
@@ -156,8 +156,9 @@ describe('GET /api/catalog/categories', () => {
     const res = await request(app).get('/api/catalog/categories');
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body.categories)).toBe(true);
-    expect(res.body.categories).toContain('Venues');
-    expect(res.body.categories).toContain('Photography');
+    expect(res.body.categories).toEqual(expect.arrayContaining(['Plumbing', 'Heating & Gas']));
+    expect(res.body.categories).not.toContain('Venues');
+    expect(res.body.categories).not.toContain('Photography');
   });
 
   test('sets a public cache header', async () => {
@@ -188,11 +189,23 @@ describe('GET /api/catalog/suppliers', () => {
 
   test('canonicalises recognised category slugs and returns neutral results for unknown values', async () => {
     dbUnified.find.mockResolvedValue([
-      makeSupplier({ id: 'venue', category: 'Venues' }),
-      makeSupplier({ id: 'photo', category: 'Photography' }),
+      makeSupplier({ id: 'heating', category: 'Heating & Gas' }),
+      makeSupplier({ id: 'plumber', category: 'Plumbing' }),
+      makeVenue(),
     ]);
-    const recognised = await request(app).get('/api/catalog/suppliers?category=venues');
-    expect(recognised.body.suppliers.map(s => s.id)).toEqual(['venue']);
+    const recognised = await request(app)
+      .get('/api/catalog/suppliers?category=heating-gas')
+      .expect(200);
+    expect(recognised.body.suppliers.map(s => s.id)).toEqual(['heating']);
+    expect(recognised.body.total).toBe(1);
+    const recognisedName = await request(app)
+      .get('/api/catalog/suppliers')
+      .query({ category: 'HEATING & GAS' })
+      .expect(200);
+    expect(recognisedName.body.suppliers.map(s => s.id)).toEqual(['heating']);
+    const retired = await request(app).get('/api/catalog/suppliers?category=venues').expect(200);
+    expect(retired.body.suppliers).toEqual([]);
+    expect(retired.body.total).toBe(0);
     const unknown = await request(app).get('/api/catalog/suppliers?category=not-real');
     expect(unknown.body.suppliers).toEqual([]);
     expect(unknown.body.total).toBe(0);

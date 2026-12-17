@@ -290,7 +290,7 @@ describe('retired pages and version tags', () => {
       expect(fs.existsSync(path.join(ROOT, file))).toBe(false);
     }
     // the redirects stay, so old bookmarks still work
-    const server = read('server.js');
+    const server = read('server-runtime.js');
     expect(server).toContain("['/admin-pexels', '/admin-pexels.html']");
     expect(server).toContain("['/admin-content-dates', '/admin-content-dates.html']");
   });

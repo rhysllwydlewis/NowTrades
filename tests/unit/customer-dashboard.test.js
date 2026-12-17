@@ -104,13 +104,13 @@ describe('GET /api/v1/customer/milestones', () => {
   });
 
   it.each([
-    ['an empty guest list kept in `guests`', { guests: [] }, false],
-    ['an empty `guestList`', { guestList: [] }, false],
-    ['a head count of zero', { guests: 0, guestCount: 0 }, false],
-    ['a head count', { guests: '80' }, true],
-    ['an old-style guest list', { guests: [{ id: 'g1' }] }, true],
-    ['a guest list kept in `guestList`', { guestList: [{ id: 'g1' }] }, true],
-  ])('set-guests milestone with %s is done: %s', async (_label, fields, done) => {
+    ['an empty guest list kept in `guests`', { guests: [] }],
+    ['an empty `guestList`', { guestList: [] }],
+    ['a head count of zero', { guests: 0, guestCount: 0 }],
+    ['a head count', { guests: '80' }],
+    ['an old-style guest list', { guests: [{ id: 'g1' }] }],
+    ['a guest list kept in `guestList`', { guestList: [{ id: 'g1' }] }],
+  ])('legacy metadata %s does not change project progress', async (_label, fields) => {
     mockDb.find.mockImplementation(async col =>
       col === 'plans' ? [{ id: 'plan-1', userId: 'user-cust-1', ...fields }] : []
     );
@@ -118,7 +118,18 @@ describe('GET /api/v1/customer/milestones', () => {
       .get('/api/v1/customer/milestones')
       .set('x-test-user-role', 'customer');
     expect(res.status).toBe(200);
-    expect(res.body.milestones.find(m => m.id === 'set-guests').done).toBe(done);
+    expect(res.body.milestones.map(m => m.id)).toEqual([
+      'create-plan',
+      'set-date',
+      'set-budget',
+      'set-location',
+      'save-supplier',
+      'request-quote',
+    ]);
+    expect(res.body.completed).toBe(1);
+    expect(res.body.total).toBe(6);
+    expect(res.body.percent).toBe(17);
+    expect(res.body.milestones.find(m => m.id === 'request-quote').href).toBe('/#request-quotes');
   });
 
   /** Answers each collection the route reads from a small fixture. */
@@ -146,7 +157,8 @@ describe('GET /api/v1/customer/milestones', () => {
       shortlist: { items: [{ type: 'supplier', id: 's1', name: 'Tom', category: 'Photography' }] },
     });
     expect(done['save-supplier']).toBe(true);
-    expect(done['book-venue']).toBe(false);
+    expect(done).not.toHaveProperty('book-venue');
+    expect(done['request-quote']).toBe(false);
   });
 
   it('does not count a saved listing (not a supplier) as a saved supplier', async () => {
@@ -156,30 +168,22 @@ describe('GET /api/v1/customer/milestones', () => {
     expect(done['save-supplier']).toBe(false);
   });
 
-  it('counts a shortlisted venue, or a quote request to one, for the venue step', async () => {
-    expect(
-      (
-        await milestonesFor({
-          shortlist: { items: [{ type: 'supplier', id: 's2', name: 'Barn', category: 'Venues' }] },
-        })
-      )['book-venue']
-    ).toBe(true);
-    expect(
-      (
-        await milestonesFor({
-          quoteRequests: [
-            { id: 'qr1', suppliers: [{ supplierId: 's3', category: 'Wedding venue' }] },
-          ],
-        })
-      )['book-venue']
-    ).toBe(true);
-    expect(
-      (
-        await milestonesFor({
-          quoteRequests: [{ id: 'qr2', suppliers: [{ supplierId: 's4', category: 'Catering' }] }],
-        })
-      )['book-venue']
-    ).toBe(false);
+  it.each(['Building', 'Plumbing', 'Wedding venue'])(
+    'requests count independently of the business category, including legacy records (%s)',
+    async category => {
+      const done = await milestonesFor({
+        quoteRequests: [{ id: 'qr1', suppliers: [{ supplierId: 's3', category }] }],
+      });
+      expect(done['request-quote']).toBe(true);
+      expect(done).not.toHaveProperty('book-venue');
+    }
+  );
+  it('a saved business is not itself a quote request', async () => {
+    const done = await milestonesFor({
+      shortlist: { items: [{ type: 'supplier', id: 's2', name: 'Builder', category: 'Building' }] },
+    });
+    expect(done['request-quote']).toBe(false);
+    expect(done['save-supplier']).toBe(true);
   });
 
   it.each([
@@ -229,7 +233,7 @@ describe('GET /api/v1/customer/milestones', () => {
         'create-plan': true,
         'set-date': true,
         'set-location': true,
-        'set-guests': true,
+        'request-quote': false,
         'set-budget': true,
       });
     });
@@ -241,7 +245,7 @@ describe('GET /api/v1/customer/milestones', () => {
         'create-plan': true,
         'set-date': false,
         'set-location': false,
-        'set-guests': false,
+        'request-quote': false,
         'set-budget': false,
       });
     });
@@ -252,7 +256,7 @@ describe('GET /api/v1/customer/milestones', () => {
       expect(done).toMatchObject({
         'set-date': true,
         'set-location': true,
-        'set-guests': true,
+        'request-quote': false,
         'set-budget': true,
       });
     });

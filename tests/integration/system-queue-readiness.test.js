@@ -90,6 +90,38 @@ describe('system messaging queue readiness', () => {
     });
   });
 
+  it('stays unready during runtime startup despite a connected database', async () => {
+    app.locals.isNowTradesRuntimeReady = () => false;
+
+    const response = await request(app).get('/api/ready').expect(503);
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.body).toMatchObject({
+      status: 'not_ready',
+      reason: 'Startup or shutdown in progress',
+    });
+    expect(getQueueHealth).not.toHaveBeenCalled();
+
+    getQueueHealth.mockResolvedValue({
+      ready: true,
+      mode: 'redis',
+      producer: 'ready',
+      worker: 'healthy',
+    });
+    await request(app).get('/api/health').expect(200);
+  });
+
+  it('does not complete an in-flight readiness check successfully once drain starts', async () => {
+    let ready = true;
+    app.locals.isNowTradesRuntimeReady = () => ready;
+    getQueueHealth.mockImplementationOnce(async () => {
+      ready = false;
+      return { ready: true, mode: 'redis', producer: 'ready', worker: 'healthy' };
+    });
+
+    await request(app).get('/api/ready').expect(503);
+    expect(getQueueHealth).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps health HTTP 200 but marks the service degraded when fan-out is unavailable', async () => {
     getQueueHealth.mockResolvedValue({
       ready: false,

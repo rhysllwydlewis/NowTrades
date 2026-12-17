@@ -30,13 +30,13 @@ describe('Error Handling Integration', () => {
         expect(errorMiddlewareContent).toMatch(/error|err/i);
       } else {
         // Check server.js for error handling
-        const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+        const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
         expect(serverContent).toMatch(/app\.use.*error|catch.*error/i);
       }
     });
 
     it('should handle 404 errors', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 
       // Should have 404 handler
       expect(serverContent).toMatch(/404|Not Found|not found/);
@@ -192,7 +192,7 @@ describe('Error Handling Integration', () => {
     });
 
     it('should handle promise rejections', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 
       // Check for unhandled rejection handling
       const hasRejectionHandling =
@@ -336,7 +336,7 @@ describe('Error Handling Integration', () => {
     let serverContent;
 
     beforeAll(() => {
-      serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
     });
 
     it('should have rate limiting configured', () => {
@@ -514,7 +514,7 @@ describe('Error Handling Integration', () => {
     });
 
     it('should log errors with context', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 
       // Should log errors with useful information
       const hasContextualLogging = serverContent.match(/logger\.error.*{|console\.error.*{/s);
@@ -524,13 +524,13 @@ describe('Error Handling Integration', () => {
 
   describe('Error Recovery', () => {
     it('should have graceful shutdown handling', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 
       expect(serverContent).toMatch(/SIGTERM|SIGINT/);
     });
 
     it('should cleanup resources on errors', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 
       // Should handle process signals and cleanup
       expect(serverContent).toMatch(/process\.on|close|exit/);

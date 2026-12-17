@@ -1,4 +1,4 @@
-window.EF_CANONICAL_BASE = 'https://event-flow.co.uk';
+window.EF_CANONICAL_BASE = 'https://nowtrades.com';
 
 // Read page identifier from <meta name="ef-page" content="..."> if present
 (function () {

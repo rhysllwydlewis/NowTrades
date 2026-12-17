@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { enqueueStartupWork } = require('../utils/startupWork');
 const schedule = require('node-schedule');
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
@@ -130,7 +131,7 @@ function scheduleMaintenance({ db = dbUnified, log = logger, scheduleModule = sc
 
   // Expiry is idempotent (only touches requests still in an active status),
   // so it's safe to catch up on every boot if an hourly tick was missed.
-  setImmediate(() =>
+  enqueueStartupWork(backgroundJobs.JOB_KEYS.REVIEW_REQUEST_MAINTENANCE, () =>
     schedulerLock.withLock(backgroundJobs.JOB_KEYS.REVIEW_REQUEST_MAINTENANCE, () =>
       runIfMissed(
         backgroundJobs.JOB_KEYS.REVIEW_REQUEST_MAINTENANCE,

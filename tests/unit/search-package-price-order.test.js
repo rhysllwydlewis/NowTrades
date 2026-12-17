@@ -19,7 +19,7 @@ jest.mock('../../services/catalogCache', () => ({
   getTtl: jest.fn().mockReturnValue(300),
 }));
 
-const base = { approved: true, supplierId: 'sup-1', category: 'Catering' };
+const base = { approved: true, supplierId: 'sup-1', category: 'Plumbing' };
 const packages = [
   { ...base, id: 'p-dear', title: 'Dear', price: '£3,000', price_display: '£3,000' },
   { ...base, id: 'p-poa', title: 'Poa', price: 'POA', price_display: 'POA' },
@@ -33,7 +33,7 @@ beforeEach(() => {
   supplierIsProActive.mockImplementation(async () => false);
   dbUnified.read.mockImplementation(collection => {
     if (collection === 'suppliers') {
-      return Promise.resolve([{ id: 'sup-1', name: 'Sup', approved: true, category: 'Catering' }]);
+      return Promise.resolve([{ id: 'sup-1', name: 'Sup', approved: true, category: 'Plumbing' }]);
     }
     if (collection === 'packages') {
       return Promise.resolve(packages.map(item => ({ ...item })));

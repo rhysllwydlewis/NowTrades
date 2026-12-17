@@ -86,27 +86,16 @@ export function createBudgetTracker(budgetData, containerId) {
   const hasBreakdown = breakdown && Object.values(breakdown).some(val => val > 0);
 
   if (hasBreakdown) {
-    const categoryIcons = {
-      venue: '🏛️',
-      catering: '🍽️',
-      entertainment: '🎵',
-      photography: '📸',
-      decorations: '💐',
-      transport: '🚗',
-      beauty: '💄',
-      other: '📦',
-    };
-
-    const categoryLabels = {
-      venue: 'Venue',
-      catering: 'Catering',
-      entertainment: 'Entertainment',
-      photography: 'Photography',
-      decorations: 'Decorations',
-      transport: 'Transport',
-      beauty: 'Hair & Makeup',
-      other: 'Other',
-    };
+    const categories = new Map([
+      ['materials', 'Materials'],
+      ['labour', 'Labour'],
+      ['tools', 'Tools'],
+      ['equipment', 'Equipment'],
+      ['fees', 'Fees'],
+      ['contingency', 'Contingency'],
+      ['other', 'Other'],
+    ]);
+    const retired = new Set(['venue', 'catering', 'entertainment', 'photography', 'decorations', 'beauty']);
 
     const breakdownItems = Object.entries(breakdown)
       .filter(([_, value]) => value > 0)
@@ -116,8 +105,8 @@ export function createBudgetTracker(budgetData, containerId) {
         return `
           <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid #E7EAF0;">
             <div style="display: flex; align-items: center; gap: 0.5rem;">
-              <span style="font-size: 1.125rem;">${categoryIcons[category] || '📦'}</span>
-              <span style="font-size: 0.875rem; color: #667085;">${categoryLabels[category] || category}</span>
+              <span style="font-size: 1.125rem;">📦</span>
+              <span style="font-size: 0.875rem; color: #667085;">${retired.has(category.toLowerCase()) ? 'Other' : escapeHtml(categories.get(category.toLowerCase()) || category)}</span>
             </div>
             <div style="text-align: right;">
               <div style="font-size: 0.875rem; font-weight: 600; color: #0B1220;">£${value.toLocaleString('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</div>
@@ -155,7 +144,7 @@ export function createBudgetTracker(budgetData, containerId) {
             </div>
             <h3 class="sd-card-header__heading">Budget Tracker</h3>
           </div>
-          <p class="sd-card-header__subtitle">Your event spending overview.</p>
+          <p class="sd-card-header__subtitle">Your project spending overview.</p>
         </div>
         <div class="sd-card-header__actions">
           <span class="budget-status-badge budget-status-badge--${badgeText.toLowerCase().replace(' ', '-')}">${badgeText}</span>
@@ -214,7 +203,7 @@ export function createProgressRing(data, containerId) {
     return;
   }
 
-  const { percentage = 0, label = 'Event Progress', booked = 0, pending = 0 } = data;
+  const { percentage = 0, label = 'Project progress', booked = 0, pending = 0 } = data;
   const radius = 45;
   const circumference = 2 * Math.PI * radius;
 
@@ -231,7 +220,7 @@ export function createProgressRing(data, containerId) {
             </div>
             <h3 class="sd-card-header__heading">${escapeHtml(label)}</h3>
           </div>
-          <p class="sd-card-header__subtitle">Track your event planning completion.</p>
+          <p class="sd-card-header__subtitle">Track progress against your project checklist.</p>
         </div>
       </div>
       <div class="cd-card-body" style="text-align: center;">
@@ -323,7 +312,7 @@ export function createEventsTimeline(events, containerId, eventDate = null) {
               </div>
               <h3 class="sd-card-header__heading">Upcoming Tasks</h3>
             </div>
-            <p class="sd-card-header__subtitle">Reminders and countdown for your event.</p>
+            <p class="sd-card-header__subtitle">Reminders and key dates for your project.</p>
           </div>
         </div>
         <div class="cd-card-body">
@@ -339,7 +328,7 @@ export function createEventsTimeline(events, containerId, eventDate = null) {
   if (eventDate) {
     countdownHtml = `
       <div id="countdown-widget" style="background: linear-gradient(135deg, #0B8073 0%, #13B6A2 100%); border-radius: 12px; padding: 1.5rem; margin-bottom: 1rem; text-align: center;">
-        <div style="color: white; font-size: 0.875rem; margin-bottom: 0.5rem; opacity: 0.9;">🎉 Event Countdown</div>
+        <div style="color: white; font-size: 0.875rem; margin-bottom: 0.5rem; opacity: 0.9;">Project countdown</div>
         <div id="countdown-display" style="color: white;">
           <div class="countdown-widget" style="display: flex; justify-content: center; gap: 1.5rem; flex-wrap: wrap;">
             <div style="text-align: center;">
@@ -376,7 +365,7 @@ export function createEventsTimeline(events, containerId, eventDate = null) {
             </div>
             <h3 class="sd-card-header__heading">Upcoming Tasks</h3>
           </div>
-          <p class="sd-card-header__subtitle">Reminders and countdown for your event.</p>
+          <p class="sd-card-header__subtitle">Reminders and key dates for your project.</p>
         </div>
       </div>
       <div class="cd-card-body">
@@ -442,7 +431,7 @@ function initCountdown(eventDate) {
     }
 
     if (diff <= 0) {
-      display.innerHTML = '<div style="font-size: 1.75rem; font-weight: 700;">🎉 Event Day!</div>';
+      display.innerHTML = '<div style="font-size: 1.75rem; font-weight: 700;">Project start date reached</div>';
       return;
     }
 

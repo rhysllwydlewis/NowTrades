@@ -98,3 +98,21 @@ describe('GET /api/me/packages for a supplier who is not approved', () => {
     expect(res.body.code).toBe('SUPPLIER_NOT_APPROVED');
   });
 });
+
+it('offers the same trade work types as the package editor, not retired event categories', async () => {
+  const app = createApp({ suppliers: [], packages: [] });
+  const result = await request(app).get('/api/me/packages/event-types').expect(200);
+  const types = result.body.eventTypes.map(item => item.value);
+  const html = require('fs').readFileSync('public/dashboard-supplier.html', 'utf8');
+  expect(types).toEqual([
+    'repair',
+    'maintenance',
+    'installation',
+    'renovation',
+    'extension',
+    'new-build',
+    'inspection',
+    'other',
+  ]);
+  expect([...html.matchAll(/name="eventTypes" value="([^"]+)"/g)].map(m => m[1])).toEqual(types);
+});

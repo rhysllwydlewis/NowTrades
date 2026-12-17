@@ -53,6 +53,24 @@ describe('db-unified – aggregate() on local storage', () => {
     );
   });
 
+  it('keeps negative extrema and singleton values without fabricating empty groups', async () => {
+    const report = [
+      { $group: { _id: '$status', minimum: { $min: '$offset' }, maximum: { $max: '$offset' } } },
+    ];
+    await seedLogs([
+      { status: 'sent' },
+      { status: 'sent', offset: -8 },
+      { status: 'sent', offset: -3 },
+      { status: 'bounced', offset: -4 },
+    ]);
+    expect(await dbUnified.aggregate('email_logs', report)).toEqual([
+      { _id: 'sent', minimum: -8, maximum: -3 },
+      { _id: 'bounced', minimum: -4, maximum: -4 },
+    ]);
+    await seedLogs([]);
+    expect(await dbUnified.aggregate('email_logs', report)).toEqual([]);
+  });
+
   it('$match + $count reports how many documents matched a range filter', async () => {
     await seedLogs([
       { id: '1', createdAt: '2026-01-10T00:00:00.000Z' },

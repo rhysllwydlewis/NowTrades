@@ -9,6 +9,7 @@
     window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 
   let selectedImages = [];
+  let initialImageUrls = [];
   let isEditMode = false;
   let editingListingId = null;
   let currentUser = null;
@@ -21,23 +22,36 @@
   }
 
   async function init() {
-    // Check if user is authenticated
+    const status = document.getElementById('listing-load-status');
+    const retry = document.getElementById('listing-load-retry');
+    const form = document.getElementById('new-listing-form');
+    const submit = form.querySelector('button[type="submit"]');
+    retry.addEventListener('click', () => window.location.reload());
+
     const authOk = await checkAuth();
     if (!authOk) {
-      return; // User will be redirected
+      status.textContent = 'Unable to verify your account.';
+      retry.hidden = false;
+      return;
     }
 
-    // Check if we're in edit mode
     const urlParams = new URLSearchParams(window.location.search);
     editingListingId = urlParams.get('edit');
     if (editingListingId) {
       isEditMode = true;
-      await loadListingForEdit(editingListingId);
+      if (!(await loadListingForEdit(editingListingId))) {
+        status.textContent = 'Unable to load this listing. You can retry or return to your listings.';
+        retry.hidden = false;
+        return;
+      }
     }
 
     initImageUpload();
     initCharacterCount();
     initFormSubmission();
+    status.textContent = '';
+    status.hidden = true;
+    submit.disabled = false;
   }
 
   /**
@@ -96,7 +110,7 @@
    */
   async function loadListingForEdit(listingId) {
     try {
-      const res = await fetch(`/api/v1/marketplace/my-listings/${listingId}`, {
+      const res = await fetch(`/api/v1/marketplace/my-listings/${encodeURIComponent(listingId)}`, {
         credentials: 'include',
       });
 
@@ -110,7 +124,7 @@
       // Populate form fields
       document.getElementById('listing-title').value = listing.title || '';
       document.getElementById('listing-description').value = listing.description || '';
-      document.getElementById('listing-price').value = listing.price || '';
+      document.getElementById('listing-price').value = listing.price ?? '';
       document.getElementById('listing-location').value = listing.location || '';
       document.getElementById('listing-category').value = listing.category || '';
       document.getElementById('listing-condition').value = listing.condition || '';
@@ -123,18 +137,17 @@
             return imageUrl ? { url: imageUrl, existing: true } : null;
           })
           .filter(Boolean);
+        initialImageUrls = selectedImages.map(image => image.url);
         renderImagePreviews();
       }
 
       // Update page title
       document.querySelector('.form-header h1').textContent = 'Edit Listing';
-      document.querySelector('button[type="submit"]').textContent = 'Update Listing';
+      document.querySelector('#new-listing-form button[type="submit"]').textContent = 'Update Listing';
+      return true;
     } catch (error) {
       console.error('Error loading listing:', error);
-      showToast('Failed to load listing for editing', 'error');
-      setTimeout(() => {
-        window.location.href = '/my-marketplace-listings';
-      }, 2000);
+      return false;
     }
   }
 
@@ -161,9 +174,14 @@
     });
 
     zone.addEventListener('keydown', event => {
+      if (event.target !== zone) {
+        return;
+      }
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        input.click();
+        if (!event.repeat) {
+          input.click();
+        }
       }
     });
 
@@ -205,6 +223,9 @@
    */
   function handleFileSelect(e) {
     const files = Array.from(e.target.files);
+    // Keep the File objects, not the native selection. Selecting the same file
+    // after removing its preview must fire a new change event.
+    e.target.value = '';
     handleFiles(files);
   }
 
@@ -357,7 +378,7 @@
     const textarea = document.getElementById('listing-description');
     const counter = document.getElementById('char-count');
 
-    textarea.addEventListener('input', () => {
+    const updateCount = () => {
       const length = textarea.value.length;
       counter.textContent = length;
 
@@ -366,7 +387,9 @@
       } else {
         counter.style.color = '#6b7280';
       }
-    });
+    };
+    textarea.addEventListener('input', updateCount);
+    updateCount();
   }
 
   /**
@@ -598,7 +621,10 @@
 
       try {
         // Get CSRF token
-        const csrfToken = window.__CSRF_TOKEN__ || '';
+        const csrfToken = window.__CSRF_TOKEN__ || (await refreshCsrfToken());
+        if (!csrfToken) {
+          throw new Error('Could not verify your session. Refresh the page and try again.');
+        }
 
         // Prepare listing data WITHOUT images
         const listingData = {
@@ -611,13 +637,17 @@
           images: selectedImages.filter(img => !img.new).map(img => img.url),
         };
 
+        if (isEditMode) {
+          // Send only user-requested deletions. Other tabs may have since uploaded new photos.
+          const retainedImages = new Set(listingData.images);
+          listingData.removeImageUrls = initialImageUrls.filter(url => !retainedImages.has(url));
+        }
+
         // Validate required fields
         if (
           !listingData.title ||
           !listingData.description ||
-          listingData.price === undefined ||
-          listingData.price === null ||
-          listingData.price === '' ||
+          !Number.isFinite(listingData.price) ||
           !listingData.category ||
           !listingData.condition
         ) {
@@ -630,7 +660,7 @@
 
         // Submit to API
         const url = isEditMode
-          ? `/api/marketplace/listings/${editingListingId}`
+          ? `/api/marketplace/listings/${encodeURIComponent(editingListingId)}`
           : '/api/marketplace/listings';
 
         const method = isEditMode ? 'PUT' : 'POST';

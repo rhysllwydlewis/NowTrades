@@ -15,6 +15,7 @@
 'use strict';
 
 const schedule = require('node-schedule');
+const { enqueueStartupWork } = require('../utils/startupWork');
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 const sentry = require('../utils/sentry');
@@ -676,7 +677,9 @@ function scheduleChecks() {
     return { scheduled: false, cronExpr, nextRun: null };
   }
 
-  setImmediate(() => schedulerLock.withLock(JOB_KEYS.SYSTEM_CHECKS, runCatchUpIfMissed));
+  enqueueStartupWork(JOB_KEYS.SYSTEM_CHECKS, () =>
+    schedulerLock.withLock(JOB_KEYS.SYSTEM_CHECKS, runCatchUpIfMissed)
+  );
 
   const nextRun = job.nextInvocation();
   logger.info(

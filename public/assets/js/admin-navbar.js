@@ -86,9 +86,9 @@
     {
       href: '/admin-suppliers',
       icon: 'suppliers',
-      label: 'Suppliers',
+      label: 'Trade businesses',
       group: 'users',
-      desc: 'Supplier approvals & profiles',
+      desc: 'Trade approvals & profiles',
       badgeId: 'navBadgeSuppliers',
     },
     {
@@ -109,7 +109,7 @@
     {
       href: '/admin-public-calendar',
       icon: 'events',
-      label: 'Events',
+      label: 'Trade calendar',
       group: 'catalogue',
       desc: 'Shared calendar events & publishing requests',
       badgeId: 'navBadgePublicCalendar',
@@ -291,7 +291,7 @@
       '  <div class="admin-navbar-content">',
       '    <!-- Brand -->',
       '    <div class="admin-navbar-brand">',
-      '      <a href="/admin" class="admin-navbar-logo">Event-Flow.co.uk</a>',
+      '      <a href="/admin" class="admin-navbar-logo">NowTrades</a>',
       '      <span class="admin-navbar-title">Admin Dashboard</span>',
       '    </div>',
       '    <!-- Quick Nav Burger Button -->',
@@ -781,10 +781,15 @@
         return response.json();
       })
       .then(data => {
-        const dbType = data.dbType || 'unknown';
+        const dbType = data.engine || data.dbType || 'unknown';
         const dot = '<span class="db-status-dot"></span>';
 
-        if (dbType === 'mongodb') {
+        if (dbType === 'postgresql') {
+          statusBadge.className = 'db-status-badge db-mongodb';
+          statusBadge.innerHTML = `${dot} PostgreSQL`;
+          statusBadge.title = 'PostgreSQL via compatibility adapter';
+          statusBadge.setAttribute('aria-label', 'Database engine: PostgreSQL via compatibility adapter');
+        } else if (dbType === 'mongodb') {
           statusBadge.className = 'db-status-badge db-mongodb';
           statusBadge.innerHTML = `${dot} MongoDB`;
           statusBadge.title = 'Connected to MongoDB';
@@ -1015,13 +1020,26 @@
                 window.__CSRF_TOKEN__ = (await tokenRes.json()).csrfToken;
               }
             }
-            await fetch('/api/v1/auth/logout', {
+            const response = await fetch('/api/v1/auth/logout', {
               method: 'POST',
               headers: { 'X-CSRF-Token': window.__CSRF_TOKEN__ || '' },
               credentials: 'include',
             });
+            if (!response.ok || response.redirected) {
+              throw new Error('Sign-out request was not accepted');
+            }
           } catch {
-            /* Ignore logout errors */
+            window.__CSRF_TOKEN__ = '';
+            const message = 'Could not sign out. Please try again before leaving this device.';
+            if (typeof shared?.showToast === 'function') {
+              shared.showToast(message, 'error');
+            } else {
+              const warning = document.createElement('div');
+              warning.setAttribute('role', 'alert');
+              warning.textContent = message;
+              document.body.prepend(warning);
+            }
+            return;
           }
           // Clear any auth-related storage
           try {

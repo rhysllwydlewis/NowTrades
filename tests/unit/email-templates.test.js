@@ -620,14 +620,14 @@ describe('Email preview registry, preheaders and plain text', () => {
     const src = fs.readFileSync(path.join(__dirname, '../../routes/tickets.js'), 'utf8');
     expect(src).toContain('postmark.sendMail');
     expect(src).toContain("template: 'support-ticket-reply'");
-    expect(src).toContain('Reply to your Event-Flow.co.uk support ticket');
+    expect(src).toContain('Reply to your NowTrades support ticket');
     expect(src).toContain('safeLineBreakHtml(message)');
   });
 
-  test('emails carry the real Event-Flow.co.uk logos with readable alt text and no BIMI dependency', () => {
+  test('emails carry the real NowTrades logos with readable alt text and no BIMI dependency', () => {
     const html = loadEmailTemplate('verification', registry.buildSampleData('verification'));
     expect(html).toMatch(
-      /<img[^>]+src="[^"]*\/assets\/email\/eventflow-wordmark\.png\?v=\d+"[^>]*alt="Event-Flow\.co\.uk"/
+      /<img[^>]+src="[^"]*\/assets\/email\/eventflow-wordmark\.png\?v=\d+"[^>]*alt="NowTrades"/
     );
     // The footer mark sits beside the text "EventFlow", so it is decorative.
     expect(html).toMatch(

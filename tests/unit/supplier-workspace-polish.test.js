@@ -25,7 +25,7 @@ describe('supplier workspace visual and interaction consistency', () => {
     );
   });
 
-  it('uses the Event-Flow.co.uk workspace heading treatment without decorative title emoji', () => {
+  it('uses the NowTrades workspace heading treatment without decorative title emoji', () => {
     expect(listingHtml).toContain('supplier-page-eyebrow');
     expect(profileHtml).toContain('supplier-page-eyebrow');
     expect(profileHtml).toContain('>Profile customisation</h1>');
@@ -86,6 +86,6 @@ describe('supplier workspace visual and interaction consistency', () => {
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 5000,
     });
-    expect(JSON.parse(output)).toEqual({ afterPointer: 1, afterKeyboard: 2 });
+    expect(JSON.parse(output)).toEqual({ afterPointer: 1, afterKeyboard: 2, afterRepeat: 2 });
   });
 });

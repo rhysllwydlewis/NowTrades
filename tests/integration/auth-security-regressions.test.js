@@ -121,7 +121,9 @@ describe('auth.html – security regressions', () => {
       const redirectBranch = appContent.indexOf('if (redirect)', verificationCheck);
 
       expect(verificationCheck).toBeGreaterThan(-1);
-      expect(appContent).toContain('showVerificationPending(email);');
+      expect(appContent.slice(verificationCheck)).toMatch(
+        /^if \(data\.requiresVerification\) \{\s*showVerificationPending\(email, data\.verificationEmailRequested === true\);\s*return;\s*\}/
+      );
       expect(appContent).toContain('Unverified accounts do not receive an auth cookie');
       expect(avatarUpload).toBeGreaterThan(verificationCheck);
       expect(redirectBranch).toBeGreaterThan(verificationCheck);
@@ -130,7 +132,7 @@ describe('auth.html – security regressions', () => {
 
   describe('Google sign-in visibility', () => {
     it('loads the Google auth init script from auth.html', () => {
-      expect(content).toMatch(/auth-google-init\.js(\?v=[0-9.]+)?" defer/);
+      expect(content).toMatch(/auth-google-init\.js(\?v=[a-z0-9.-]+)?" defer/);
     });
 
     it('keeps a visible fallback instead of silently hiding Google sign-in when config is missing', () => {

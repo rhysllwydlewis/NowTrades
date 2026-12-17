@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { profileAssetVersion } = require('../helpers/supplier-profile-asset-fingerprint');
 
 const rendererPath = path.join(__dirname, '../../public/assets/js/supplier-profile-packages-v2.js');
 const supplierHtmlPath = path.join(__dirname, '../../public/supplier.html');
@@ -49,7 +50,10 @@ describe('supplier profile packages v2 renderer contract', () => {
 
   it('wires the new module into supplier.html with a dedicated mount point', () => {
     expect(supplierHtml).toContain('id="supplier-package-cards-root" data-renderer="v2"');
-    expect(supplierHtml).toMatch(/\/assets\/js\/supplier-profile-packages-v2\.js\?v=\d+\.\d+\.\d+/);
+    const asset = 'assets/js/supplier-profile-packages-v2.js';
+    expect(supplierHtml).toContain(
+      `<script type="module" src="/${asset}?v=${profileAssetVersion(asset)}"></script>`
+    );
   });
 
   it('removes the legacy packages API fetch and render call from supplier-profile load flow', () => {

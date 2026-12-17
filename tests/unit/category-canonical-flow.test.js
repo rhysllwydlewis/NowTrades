@@ -13,22 +13,20 @@ const ROOT = path.join(__dirname, '../..');
 const source = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8');
 
 describe('supplier category canonical flow', () => {
-  const suppliers = ['Venues', 'Catering', 'Entertainment', 'Photography'].map(
-    (category, index) => ({
-      id: `supplier-${index}`,
-      category,
-    })
-  );
+  const suppliers = ['Building', 'Plumbing', 'Electrical', 'Roofing'].map((category, index) => ({
+    id: `supplier-${index}`,
+    category,
+  }));
 
   test('the canonical registry exactly matches the supplier validation model', () => {
     expect(CATEGORY_DEFINITIONS.map(category => category.name)).toEqual(VALID_CATEGORIES);
   });
 
   test.each([
-    ['venues', 'Venues'],
-    ['CATERING', 'Catering'],
-    ['entertainment', 'Entertainment'],
-    ['Photography', 'Photography'],
+    ['building', 'Building'],
+    ['PLUMBING', 'Plumbing'],
+    ['electrical', 'Electrical'],
+    ['Roofing', 'Roofing'],
   ])('%s resolves consistently for URL/API/results as %s', (input, expected) => {
     expect(canonicalCategoryValue(input)).toBe(expected);
     expect(applySupplierFilters(suppliers, { category: input })).toEqual([

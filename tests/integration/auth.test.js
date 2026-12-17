@@ -97,7 +97,7 @@ describe('Authentication Routes', () => {
 
   describe('GET /api/v1/auth/me', () => {
     it('should have user info endpoint', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
       const authContent = fs.readFileSync(path.join(__dirname, '../../routes/auth.js'), 'utf8');
 
       // Check in either server.js or auth routes
@@ -109,7 +109,7 @@ describe('Authentication Routes', () => {
     });
 
     it('should return user data for authenticated users', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 
       // Verify user extraction
       expect(serverContent).toContain('getUserFromCookie') ||
@@ -212,7 +212,7 @@ describe('Authentication Routes', () => {
     });
 
     it('should sanitize user input', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 
       // Check for sanitization middleware
       const hasSanitization =
@@ -224,7 +224,7 @@ describe('Authentication Routes', () => {
 
     it('should use secure cookie options', () => {
       const authContent = fs.readFileSync(path.join(__dirname, '../../routes/auth.js'), 'utf8');
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 
       // Check for secure cookie settings in either file
       const hasSecureCookies =

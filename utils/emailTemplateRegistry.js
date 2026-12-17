@@ -5,8 +5,8 @@ const path = require('path');
 const { buildEmailButton } = require('./emailComponents');
 
 const APP_BASE_URL = process.env.APP_BASE_URL || process.env.BASE_URL || 'http://localhost:3000';
-const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'support@event-flow.co.uk';
-const HELLO_EMAIL = process.env.HELLO_EMAIL || 'hello@event-flow.co.uk';
+const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'support@nowtrades.com';
+const HELLO_EMAIL = process.env.HELLO_EMAIL || 'hello@nowtrades.com';
 
 const TEMPLATES_DIR = path.join(__dirname, '..', 'email-templates');
 
@@ -20,34 +20,34 @@ const CATEGORY_LABELS = {
 };
 
 const PREHEADERS = {
-  verification: 'Confirm your email address to finish setting up your Event-Flow.co.uk account.',
+  verification: 'Confirm your email address to finish setting up your NowTrades account.',
   'password-reset':
-    'Use this secure link to reset your Event-Flow.co.uk password. It expires in 1 hour.',
-  'password-reset-confirmation': 'Your Event-Flow.co.uk password was changed successfully.',
-  welcome: 'Your Event-Flow.co.uk account is ready.',
-  'welcome-customer': 'Your event planning dashboard is ready.',
-  'welcome-supplier': 'Complete your supplier profile and prepare to receive enquiries.',
-  marketing: 'See the latest Event-Flow.co.uk updates and planning improvements.',
-  notification: 'You have a new Event-Flow.co.uk account update.',
-  'new-message': 'You have a new message on Event-Flow.co.uk.',
-  'new-enquiry': 'A customer has sent you an enquiry on Event-Flow.co.uk.',
-  'supplier-enquiry-reply': 'A supplier has replied to your enquiry on Event-Flow.co.uk.',
-  'action-prompts': 'Review the supplier profile improvements recommended by Event-Flow.co.uk.',
-  'newsletter-confirm': 'Confirm your subscription to receive Event-Flow.co.uk updates.',
-  'newsletter-welcome': 'You are subscribed to Event-Flow.co.uk updates.',
+    'Use this secure link to reset your NowTrades password. It expires in 1 hour.',
+  'password-reset-confirmation': 'Your NowTrades password was changed successfully.',
+  welcome: 'Your NowTrades account is ready.',
+  'welcome-customer': 'Your project dashboard is ready.',
+  'welcome-supplier': 'Complete your trade profile and prepare to receive enquiries.',
+  marketing: 'See the latest NowTrades updates and planning improvements.',
+  notification: 'You have a new NowTrades account update.',
+  'new-message': 'You have a new message on NowTrades.',
+  'new-enquiry': 'A customer has sent you an enquiry on NowTrades.',
+  'supplier-enquiry-reply': 'A tradesperson has replied to your enquiry on NowTrades.',
+  'action-prompts': 'Review the trade profile improvements recommended by NowTrades.',
+  'newsletter-confirm': 'Confirm your subscription to receive NowTrades updates.',
+  'newsletter-welcome': 'You are subscribed to NowTrades updates.',
   'partner-welcome': 'Your referral code and partner dashboard are ready.',
   'supplier-verification-status': 'Your supplier verification status has been updated.',
-  'subscription-activated': 'Your supplier subscription is now active.',
-  'subscription-cancelled': 'Your supplier subscription cancellation has been confirmed.',
-  'subscription-upgraded': 'Your supplier subscription has been upgraded.',
-  'subscription-downgrade-scheduled': 'Your supplier subscription downgrade has been scheduled.',
+  'subscription-activated': 'Your trade subscription is now active.',
+  'subscription-cancelled': 'Your trade subscription cancellation has been confirmed.',
+  'subscription-upgraded': 'Your trade subscription has been upgraded.',
+  'subscription-downgrade-scheduled': 'Your trade subscription downgrade has been scheduled.',
   'subscription-payment-failed':
-    'Please update your payment method to keep your supplier features active.',
-  'subscription-renewal-reminder': 'Your supplier subscription renewal is coming up.',
-  'subscription-trial-ending': 'Your supplier subscription trial is ending soon.',
-  'support-ticket-reply': 'The Event-Flow.co.uk Support Team has replied to your ticket.',
-  'contact-enquiry-reply': 'Event-Flow.co.uk has replied to your enquiry.',
-  'review-request': 'You have been invited to share your experience on Event-Flow.co.uk.',
+    'Please update your payment method to keep your trade features active.',
+  'subscription-renewal-reminder': 'Your trade subscription renewal is coming up.',
+  'subscription-trial-ending': 'Your trade subscription trial is ending soon.',
+  'support-ticket-reply': 'The NowTrades Support Team has replied to your ticket.',
+  'contact-enquiry-reply': 'NowTrades has replied to your enquiry.',
+  'review-request': 'You have been invited to share your experience on NowTrades.',
 };
 
 const META = {
@@ -78,7 +78,7 @@ const META = {
   },
   'welcome-supplier': {
     category: 'welcome',
-    purpose: 'Supplier onboarding welcome',
+    purpose: 'Trade business onboarding welcome',
     variables: ['name'],
   },
   marketing: {
@@ -98,12 +98,12 @@ const META = {
   },
   'new-enquiry': {
     category: 'account',
-    purpose: 'A customer sent a supplier an enquiry or quote request',
+    purpose: 'A customer sent a tradesperson an enquiry or quote request',
     variables: ['senderName', 'enquiryLabel', 'previewHtml', 'enquiryUrl'],
   },
   'supplier-enquiry-reply': {
     category: 'supplier',
-    purpose: "A supplier's reply to a customer enquiry, sent from the supplier dashboard",
+    purpose: "A tradesperson's reply to a customer enquiry, sent from the trade dashboard",
     variables: ['customerName', 'supplierName', 'replyMessageHtml'],
   },
   'support-ticket-reply': {
@@ -125,12 +125,12 @@ const META = {
   },
   'review-request': {
     category: 'supplier',
-    purpose: 'Customer review request sent on behalf of a supplier',
+    purpose: 'Customer review request sent on behalf of a tradesperson',
     variables: ['name', 'supplierName', 'reviewLink', 'expiresInDays'],
   },
   'action-prompts': {
     category: 'supplier',
-    purpose: 'Supplier profile action prompt digest',
+    purpose: 'Trade profile action prompt digest',
     variables: ['name', 'actionsHtml', 'loginUrl', 'managePrefsUrl', 'unsubscribeSection'],
   },
   'newsletter-confirm': {
@@ -150,7 +150,7 @@ const META = {
   },
   'supplier-verification-status': {
     category: 'supplier',
-    purpose: 'Supplier verification decision update',
+    purpose: 'Trade business verification decision update',
     variables: [
       'name',
       'statusTitle',
@@ -259,28 +259,28 @@ function buildSampleData(name) {
     'welcome-customer': {},
     'welcome-supplier': {},
     marketing: {
-      title: 'Planning updates from Event-Flow.co.uk',
+      title: 'Planning updates from NowTrades',
       message:
-        '<p>We have improved supplier discovery and planning tools to help you keep your next event on track.</p><ul><li>Clearer supplier comparison</li><li>Updated planning guidance</li><li>More useful reminders</li></ul>',
+        '<p>We have improved tradesperson search and planning tools to help you keep your next project on track.</p><ul><li>Clearer trade profile comparison</li><li>Updated planning guidance</li><li>More useful reminders</li></ul>',
       unsubscribeLink: `${APP_BASE_URL}/api/auth/unsubscribe?preview=1`,
     },
     notification: {
-      title: 'Your Event-Flow.co.uk notification settings were updated',
+      title: 'Your NowTrades notification settings were updated',
       message: 'This is a sample account notification for preview and deliverability review.',
       preferencesLink: `${APP_BASE_URL}/settings`,
       ctaSection: `<table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:24px;"><tr><td align="center">${buildEmailButton(`${APP_BASE_URL}/settings`, 'Review settings')}</td></tr></table>`,
     },
     'support-ticket-reply': {
       name: 'Olivia Hart',
-      ticketSubject: 'Question about supplier package approval',
+      ticketSubject: 'Question about trade package approval',
       replyMessageHtml:
-        '<p>Thanks for getting in touch. Your package is now with our supplier review team.</p><p>We will update you as soon as the review is complete, usually within one working day.</p>',
+        '<p>Thanks for getting in touch. Your package is now with our business review team.</p><p>We will update you as soon as the review is complete, usually within one working day.</p>',
       ticketUrl: `${APP_BASE_URL}/support`,
       supportEmail: SUPPORT_EMAIL,
-      preheader: 'The Event-Flow.co.uk Support Team has replied to your ticket.',
+      preheader: 'The NowTrades Support Team has replied to your ticket.',
     },
     'action-prompts': {
-      summaryHtml: '<p>Your supplier profile is nearly ready for review.</p>',
+      summaryHtml: '<p>Your trade profile is nearly ready for review.</p>',
       actionsHtml:
         '<ul><li>Add two more portfolio images.</li><li>Confirm your service area.</li></ul>',
       loginUrl: `${APP_BASE_URL}/dashboard/supplier`,
@@ -300,13 +300,13 @@ function buildSampleData(name) {
     },
     'supplier-verification-status': {
       statusTitle: 'Verification approved',
-      statusMessage: 'Your supplier profile has passed review and is ready to receive enquiries.',
+      statusMessage: 'Your trade profile has passed review and is ready to receive enquiries.',
       notesSection:
         '<div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:10px;padding:12px 14px;margin-bottom:24px;"><strong>Reviewer note:</strong> Portfolio and insurance details look complete.</div>',
       dashboardUrl: `${APP_BASE_URL}/dashboard/supplier`,
       headerGradient: 'linear-gradient(135deg,#059669,#10B981)',
       ctaGradient: 'linear-gradient(135deg,#059669,#10B981)',
-      ctaText: 'Open Supplier Dashboard',
+      ctaText: 'Open Trade Dashboard',
     },
     // NOTE: `amount` is always a bare number string (e.g. "29.00") in every
     // billing template below — each template's own markup prepends the "£"
@@ -369,27 +369,27 @@ function buildSampleData(name) {
     },
     'new-message': {
       senderName: 'Jordan Lee',
-      contextSuffix: ' about "Wedding catering enquiry"',
+      contextSuffix: ' about "Kitchen fitting enquiry"',
       previewHtml:
-        'Hi! Just checking if you have availability for a 120-guest wedding in June — could you send over a quote?',
+        'Hi! Just checking if you have availability to fit a kitchen in June — could you send over a quote?',
       conversationUrl: `${APP_BASE_URL}/messenger/?conversation=preview-convo-id`,
     },
     'new-enquiry': {
       senderName: 'Jordan Lee',
       enquiryLabel: 'a quote request',
       previewHtml:
-        'Hi! Are you free for a 120-guest wedding on 12 June? Could you send over a quote?',
+        'Hi! Are you available for a kitchen installation on 12 June? Could you send over a quote?',
       enquiryUrl: `${APP_BASE_URL}/dashboard/supplier#sdh-enquiries`,
     },
     'supplier-enquiry-reply': {
       customerName: 'Jordan Lee',
       supplierName: 'Bloom & Co Florists',
       replyMessageHtml:
-        '<p>Thanks for getting in touch. We are free on 12 June and would love to quote.</p><p>Could you tell us the venue and how many tables you have?</p>',
+        '<p>Thanks for getting in touch. We are free on 12 June and would love to quote.</p><p>Could you tell us the postcode and how many units need fitting?</p>',
     },
     'contact-enquiry-reply': {
       name: 'Jordan Lee',
-      enquirySubject: 'Question about listing a venue',
+      enquirySubject: 'Question about listing a trade business',
       replyMessageHtml:
         '<p>Thanks for reaching out — venues can list for free during our launch period.</p><p>Let us know if you have any other questions!</p>',
       supportEmail: SUPPORT_EMAIL,
@@ -418,7 +418,7 @@ function isKnownTemplate(name) {
 }
 
 function getPreheader(name) {
-  return PREHEADERS[name] || 'An update from Event-Flow.co.uk.';
+  return PREHEADERS[name] || 'An update from NowTrades.';
 }
 
 function getTemplateDetails(name) {
@@ -427,7 +427,7 @@ function getTemplateDetails(name) {
   }
   const meta = META[name] || {
     category: 'account',
-    purpose: 'Event-Flow.co.uk email template',
+    purpose: 'NowTrades email template',
     variables: [],
   };
   return {
@@ -478,42 +478,42 @@ function stripHtml(value) {
  */
 const PLAIN_TEXT_BODIES = {
   verification: m => [
-    'Confirm your email address to finish setting up your Event-Flow.co.uk account.',
+    'Confirm your email address to finish setting up your NowTrades account.',
     '',
     `Confirm your email: ${m.verificationLink}`,
     '',
-    'If you did not create an Event-Flow.co.uk account, you can ignore this email.',
+    'If you did not create an NowTrades account, you can ignore this email.',
   ],
   'password-reset': m => [
-    'Use this secure link to reset your Event-Flow.co.uk password. It expires in 1 hour.',
+    'Use this secure link to reset your NowTrades password. It expires in 1 hour.',
     '',
     `Reset your password: ${m.resetLink}`,
     '',
     'If you did not request this reset, ignore this email and your password will stay unchanged.',
   ],
   'password-reset-confirmation': m => [
-    `Your Event-Flow.co.uk password was changed successfully${m.resetTime ? ` at ${m.resetTime}` : ''}.`,
+    `Your NowTrades password was changed successfully${m.resetTime ? ` at ${m.resetTime}` : ''}.`,
     '',
     `If this was not you, contact ${SUPPORT_EMAIL} immediately.`,
   ],
   'welcome-customer': () => [
-    'Your event planning dashboard is ready.',
+    'Your project dashboard is ready.',
     '',
     `Start planning: ${APP_BASE_URL}/dashboard/customer`,
     '',
     `Need help? Email ${HELLO_EMAIL}.`,
   ],
   welcome: () => [
-    'Your event planning dashboard is ready.',
+    'Your project dashboard is ready.',
     '',
     `Start planning: ${APP_BASE_URL}/start`,
     '',
     `Need help? Email ${HELLO_EMAIL}.`,
   ],
   'welcome-supplier': () => [
-    'Complete your supplier profile and prepare to receive enquiries.',
+    'Complete your trade profile and prepare to receive enquiries.',
     '',
-    `Open your supplier dashboard: ${APP_BASE_URL}/dashboard/supplier`,
+    `Open your trade dashboard: ${APP_BASE_URL}/dashboard/supplier`,
     '',
     `Need support? Email ${SUPPORT_EMAIL}.`,
   ],
@@ -541,7 +541,7 @@ const PLAIN_TEXT_BODIES = {
     '',
     `View your ticket: ${m.ticketUrl}`,
     '',
-    `The Event-Flow.co.uk Support Team — ${m.supportEmail || SUPPORT_EMAIL}`,
+    `The NowTrades Support Team — ${m.supportEmail || SUPPORT_EMAIL}`,
   ],
   'contact-enquiry-reply': m => [
     'We’ve replied to your enquiry.',
@@ -552,10 +552,10 @@ const PLAIN_TEXT_BODIES = {
     '',
     `Contact us again: ${APP_BASE_URL}/contact`,
     '',
-    `The Event-Flow.co.uk Team — ${m.supportEmail || SUPPORT_EMAIL}`,
+    `The NowTrades Team — ${m.supportEmail || SUPPORT_EMAIL}`,
   ],
   'review-request': m => [
-    `${m.supplierName} invited you to leave a review on Event-Flow.co.uk.`,
+    `${m.supplierName} invited you to leave a review on NowTrades.`,
     '',
     `Leave a review: ${m.reviewLink}`,
     '',
@@ -563,19 +563,19 @@ const PLAIN_TEXT_BODIES = {
   ],
   marketing: m => [m.title, '', stripHtml(m.message), '', `Unsubscribe: ${m.unsubscribeLink}`],
   'newsletter-confirm': m => [
-    'Confirm your subscription to receive Event-Flow.co.uk updates.',
+    'Confirm your subscription to receive NowTrades updates.',
     '',
     `Confirm subscription: ${m.confirmLink}`,
   ],
   'newsletter-welcome': m => [
-    'You are now subscribed to Event-Flow.co.uk updates.',
+    'You are now subscribed to NowTrades updates.',
     '',
-    `Browse suppliers: ${APP_BASE_URL}/suppliers`,
+    `Browse tradespeople: ${APP_BASE_URL}/suppliers`,
     '',
     `Unsubscribe: ${m.unsubscribeLink}`,
   ],
   'subscription-payment-failed': m => [
-    `We could not collect £${m.amount} for your ${m.planName} supplier subscription on ${m.attemptDate}.`,
+    `We could not collect £${m.amount} for your ${m.planName} trade subscription on ${m.attemptDate}.`,
     '',
     `Your premium features are paused. Update your payment method to restore them straight away — we'll also automatically retry the charge on ${m.nextRetryDate}.`,
     '',
@@ -584,7 +584,7 @@ const PLAIN_TEXT_BODIES = {
     `Need help? Email ${SUPPORT_EMAIL}.`,
   ],
   'subscription-activated': m => [
-    `Your ${m.planName} supplier subscription is active.`,
+    `Your ${m.planName} trade subscription is active.`,
     '',
     `Amount: £${m.amount}/${m.billingCycle}`,
     `Next billing date: ${m.renewalDate}`,
@@ -592,14 +592,14 @@ const PLAIN_TEXT_BODIES = {
     `Manage subscription: ${APP_BASE_URL}/supplier/subscription`,
   ],
   'subscription-cancelled': m => [
-    `Your ${m.planName} supplier subscription cancellation has been confirmed.`,
+    `Your ${m.planName} trade subscription cancellation has been confirmed.`,
     '',
     `Access remains available until: ${m.endDate}`,
     '',
     `Manage subscription: ${APP_BASE_URL}/supplier/subscription`,
   ],
   'subscription-upgraded': m => [
-    `Your Event-Flow.co.uk plan has been upgraded from ${m.previousPlan} to ${m.newPlan}.`,
+    `Your NowTrades plan has been upgraded from ${m.previousPlan} to ${m.newPlan}.`,
     '',
     `Effective date: ${m.effectiveDate}`,
     `Amount: £${m.amount}/${m.billingCycle}`,
@@ -607,7 +607,7 @@ const PLAIN_TEXT_BODIES = {
     `Open your dashboard: ${APP_BASE_URL}/dashboard/supplier`,
   ],
   'subscription-downgrade-scheduled': m => [
-    `Your Event-Flow.co.uk plan will change from ${m.currentPlan} to ${m.newPlan} on ${m.effectiveDate}.`,
+    `Your NowTrades plan will change from ${m.currentPlan} to ${m.newPlan} on ${m.effectiveDate}.`,
     `You keep your ${m.currentPlan} features until then.`,
     '',
     `Current billing: £${m.currentAmount}/${m.billingCycle}`,
@@ -633,14 +633,14 @@ const PLAIN_TEXT_BODIES = {
     `Manage subscription: ${APP_BASE_URL}/supplier/subscription`,
   ],
   'supplier-enquiry-reply': m => [
-    `Hi ${m.customerName}, ${m.supplierName} has replied to your enquiry on Event-Flow.co.uk:`,
+    `Hi ${m.customerName}, ${m.supplierName} has replied to your enquiry on NowTrades:`,
     '',
     stripHtml(m.replyMessageHtml),
     '',
     `Reply to this email to answer ${m.supplierName} directly.`,
   ],
   'new-enquiry': m => [
-    `${m.senderName} sent you ${m.enquiryLabel} through your Event-Flow.co.uk profile:`,
+    `${m.senderName} sent you ${m.enquiryLabel} through your NowTrades profile:`,
     '',
     `"${stripHtml(m.previewHtml)}"`,
     '',
@@ -671,7 +671,7 @@ const defaultPlainTextBody = (m, name) => [
   '',
   stripHtml(m.message || m.statusMessage || ''),
   '',
-  `Open Event-Flow.co.uk: ${APP_BASE_URL}`,
+  `Open NowTrades: ${APP_BASE_URL}`,
 ];
 
 /**
@@ -685,7 +685,7 @@ function renderPlainTextTemplate(name, data = {}) {
   const body = Object.hasOwn(PLAIN_TEXT_BODIES, name)
     ? PLAIN_TEXT_BODIES[name](merged)
     : defaultPlainTextBody(merged, name);
-  const lines = ['Event-Flow.co.uk', '', `Hi ${merged.name || 'there'},`, '', ...body];
+  const lines = ['NowTrades', '', `Hi ${merged.name || 'there'},`, '', ...body];
   return lines
     .filter((line, index, arr) => line !== '' || arr[index - 1] !== '')
     .join('\n')

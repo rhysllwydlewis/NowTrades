@@ -244,16 +244,16 @@ function buildCategoryMetadata(input) {
   const supplierCount = rankedSuppliers.length;
 
   const title = locationPages.truncate(
-    (page && page.seo.title) || `${category.name} in ${city.name} | Event-Flow.co.uk`,
+    (page && page.seo.title) || `${category.name} in ${city.name} | NowTrades`,
     70
   );
 
   const description = locationPages.truncate(
     (page && page.seo.metaDescription) ||
       (page && page.content.intro) ||
-      `Find ${category.name.toLowerCase()} suppliers based in or serving ${city.name}, ${
+      `Find ${category.name.toLowerCase()} businesses based in or serving ${city.name}, ${
         city.nation
-      }. Compare profiles and message suppliers directly through Event-Flow.co.uk.`,
+      }. Compare profiles and message businesses directly through NowTrades.`,
     160
   );
 
@@ -316,7 +316,7 @@ function buildCategoryCollectionStructuredData(input) {
       '@type': 'ListItem',
       position: index + 1,
       url,
-      name: entry.supplier.name || entry.supplier.businessName || 'Event supplier',
+      name: entry.supplier.name || entry.supplier.businessName || 'Trade business',
     });
   });
 
@@ -362,21 +362,21 @@ function buildCategoryCollectionStructuredData(input) {
  */
 const AUTOMATIC_CATEGORY_INTRO_TEMPLATES = [
   ({ city, category, supplierCount, supplierNoun, packageCount }) =>
-    `Event-Flow.co.uk lists ${supplierCount} ${category.name.toLowerCase()} ${supplierNoun} in ${city.name}${
+    `NowTrades lists ${supplierCount} ${category.name.toLowerCase()} ${supplierNoun} in ${city.name}${
       packageCount
-        ? `, with ${packageCount} ${packageCount === 1 ? 'package' : 'packages'} you can book directly`
+        ? `, with ${packageCount} ${packageCount === 1 ? 'package' : 'packages'} to compare`
         : ''
-    }. Compare profiles and message suppliers through Event-Flow.co.uk.`,
+    }. Compare profiles and message businesses through NowTrades.`,
   ({ city, category, supplierCount, supplierNoun }) =>
-    `Looking for ${category.name.toLowerCase()} in ${city.name}? Event-Flow.co.uk currently lists ${supplierCount} ${supplierNoun}. Browse profiles and get in touch directly.`,
+    `Looking for ${category.name.toLowerCase()} in ${city.name}? NowTrades currently lists ${supplierCount} ${supplierNoun}. Browse profiles and get in touch directly.`,
   ({ city, category, supplierCount, supplierNoun, packageCount }) =>
-    `${city.name} has ${supplierCount} ${category.name.toLowerCase()} ${supplierNoun} on Event-Flow.co.uk${
+    `${city.name} has ${supplierCount} ${category.name.toLowerCase()} ${supplierNoun} on NowTrades${
       packageCount
         ? `, with ${packageCount} ready-made ${packageCount === 1 ? 'package' : 'packages'}`
         : ''
-    }. See who is based locally and who travels to your event.`,
+    }. See who is based locally and who travels to your property.`,
   ({ city, category, supplierCount, supplierNoun }) =>
-    `Planning an event in ${city.name}? Event-Flow.co.uk connects you with ${supplierCount} ${category.name.toLowerCase()} ${supplierNoun}, each contactable directly through the platform.`,
+    `Planning a project in ${city.name}? NowTrades connects you with ${supplierCount} ${category.name.toLowerCase()} ${supplierNoun}, each contactable directly through the platform.`,
 ];
 
 /**
@@ -408,7 +408,7 @@ function composeAutomaticCategoryIntro(
     city,
     category,
     supplierCount,
-    supplierNoun: supplierCount === 1 ? 'supplier' : 'suppliers',
+    supplierNoun: supplierCount === 1 ? 'business' : 'businesses',
     packageCount,
   });
 }

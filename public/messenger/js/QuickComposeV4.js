@@ -163,6 +163,7 @@
 
   // ─── Panel DOM ──────────────────────────────────────────────────────────────
 
+  const pendingSends = new WeakMap();
   let _panel = null;
   let _backdrop = null;
   let _isOpen = false;
@@ -582,23 +583,98 @@
 
   // ─── Submit logic ─────────────────────────────────────────────────────────────
 
+  function conversationPayload(opts, recipientId) {
+    // Only other participants are supplied: the API adds the signed-in user.
+    const context = {};
+    if (opts.contextType) {
+      context.type = opts.contextType;
+    }
+    if (opts.contextId) {
+      context.referenceId = opts.contextId;
+    }
+    if (opts.contextTitle) {
+      context.referenceTitle = opts.contextTitle;
+    }
+    const type =
+      opts.contextType === 'marketplace_listing'
+        ? 'marketplace'
+        : opts.contextType === 'package'
+          ? 'enquiry'
+          : 'direct';
+    return {
+      type,
+      participantIds: [recipientId],
+      context: Object.keys(context).length ? context : undefined,
+    };
+  }
+
+  async function findOrCreateConversation(opts, recipientId) {
+    const response = await fetch('/api/v4/messenger/conversations', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': getCsrfToken(),
+      },
+      body: JSON.stringify(conversationPayload(opts, recipientId)),
+    });
+
+    const existing = response.status === 409;
+    if (!response.ok && !existing) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(
+        `Failed to create conversation (${response.status}): ${error.error || error.message || 'Unknown error'}`
+      );
+    }
+    const data = await response.json();
+    const conversationId =
+      data.conversation?._id ||
+      data.conversation?.id ||
+      (existing ? data.conversationId : data._id || data.id);
+    if (!conversationId) {
+      throw new Error('No conversation ID returned');
+    }
+    return conversationId;
+  }
+
+  async function sendInitialMessage(submitBtn, conversationId, messageText) {
+    // Match the server's conversation-scoped retry key after a lost response.
+    const previous = pendingSends.get(submitBtn);
+    const clientMessageId =
+      previous?.text === messageText && previous.conversationId === conversationId
+        ? previous.id
+        : crypto.randomUUID();
+    pendingSends.set(submitBtn, { id: clientMessageId, text: messageText, conversationId });
+
+    const response = await fetch(
+      `/api/v4/messenger/conversations/${encodeURIComponent(conversationId)}/messages`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': getCsrfToken(),
+        },
+        body: JSON.stringify({ content: messageText, clientMessageId }),
+      }
+    );
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(
+        `Failed to send message (${response.status}): ${error.error || error.message || 'Unknown error'}`
+      );
+    }
+  }
+
   async function _handleSubmit(opts) {
-    const ta = document.getElementById('qcv4-message');
+    const messageText = document.getElementById('qcv4-message')?.value.trim();
     const errorEl = document.getElementById('qcv4-error');
     const submitBtn = document.getElementById('qcv4-submit-btn');
-
-    const messageText = ta ? ta.value.trim() : '';
-    if (!messageText) {
+    if (!messageText || !submitBtn || submitBtn.disabled) {
       return;
     }
 
-    // Determine recipientId
-    let recipientId = opts.recipientId;
-    if (!recipientId) {
-      const recipientInput = document.getElementById('qcv4-recipient');
-      recipientId = recipientInput ? recipientInput.value.trim() : '';
-    }
-
+    const recipientId = opts.recipientId || document.getElementById('qcv4-recipient')?.value.trim();
     if (!recipientId) {
       _showError(
         errorEl,
@@ -614,92 +690,8 @@
     _hideError(errorEl);
 
     try {
-      // participantIds must only include OTHER participants - the backend adds the current user automatically
-      const participantIds = [recipientId];
-
-      // Build a canonical context object (type, referenceId, referenceTitle)
-      // to match the server-side schema in CONVERSATION_CONTEXT_TYPES /
-      // conversations_v4. Older field names (`id`, `title`) are intentionally
-      // avoided so search and banner rendering stay consistent.
-      const context = {};
-      if (opts.contextType) {
-        context.type = opts.contextType;
-      }
-      if (opts.contextId) {
-        context.referenceId = opts.contextId;
-      }
-      if (opts.contextTitle) {
-        context.referenceTitle = opts.contextTitle;
-      }
-
-      // Step 1: Create (or find existing) conversation
-      const createRes = await fetch('/api/v4/messenger/conversations', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': getCsrfToken(),
-        },
-        body: JSON.stringify({
-          type:
-            opts.contextType === 'marketplace_listing'
-              ? 'marketplace'
-              : opts.contextType === 'package'
-                ? 'enquiry'
-                : 'direct',
-          participantIds,
-          context: Object.keys(context).length ? context : undefined,
-        }),
-      });
-
-      let conversationId;
-      if (createRes.ok) {
-        const createData = await createRes.json();
-        conversationId =
-          (createData.conversation &&
-            (createData.conversation._id || createData.conversation.id)) ||
-          createData._id ||
-          createData.id;
-      } else if (createRes.status === 409) {
-        // Conversation already exists
-        const conflictData = await createRes.json();
-        conversationId =
-          (conflictData.conversation &&
-            (conflictData.conversation._id || conflictData.conversation.id)) ||
-          conflictData.conversationId;
-      } else {
-        const errBody = await createRes.json().catch(() => ({}));
-        throw new Error(
-          `Failed to create conversation (${createRes.status}): ${errBody.error || errBody.message || 'Unknown error'}`
-        );
-      }
-
-      if (!conversationId) {
-        throw new Error('No conversation ID returned');
-      }
-
-      // Step 2: Send initial message
-      const msgRes = await fetch(
-        `/api/v4/messenger/conversations/${encodeURIComponent(conversationId)}/messages`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': getCsrfToken(),
-          },
-          body: JSON.stringify({ content: messageText }),
-        }
-      );
-
-      if (!msgRes.ok) {
-        const errBody = await msgRes.json().catch(() => ({}));
-        throw new Error(
-          `Failed to send message (${msgRes.status}): ${errBody.error || errBody.message || 'Unknown error'}`
-        );
-      }
-
-      // Clear draft and redirect
+      const conversationId = await findOrCreateConversation(opts, recipientId);
+      await sendInitialMessage(submitBtn, conversationId, messageText);
       clearDraft();
       _close();
       window.location.href = `/messenger/?conversation=${encodeURIComponent(conversationId)}`;

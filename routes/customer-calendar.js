@@ -344,11 +344,14 @@ router.put(
         description: data.description !== undefined ? data.description : existing.description,
         updatedAt: new Date().toISOString(),
       };
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'customer_calendar_entries',
         { id: entryId, userId },
         { $set: patch }
       );
+      if (!saved) {
+        throw Error('Calendar entry was not saved');
+      }
       const updatedEntry = { ...existing, ...patch };
 
       logger.info(`Calendar entry updated: ${entryId} by user ${userId}`);

@@ -62,8 +62,8 @@ describe('public listing SEO service', () => {
   });
 
   test('builds Service and Offer structured data for public packages', () => {
-    const seo = buildPackageSeoModel(pkg, supplier, { baseUrl: 'https://event-flow.co.uk' });
-    expect(seo.canonicalUrl).toBe(`https://event-flow.co.uk/package/${pkg.slug}`);
+    const seo = buildPackageSeoModel(pkg, supplier, { baseUrl: 'https://nowtrades.com' });
+    expect(seo.canonicalUrl).toBe(`https://nowtrades.com/package/${pkg.slug}`);
     expect(seo.structuredData).toEqual(
       expect.objectContaining({
         '@type': 'Service',
@@ -95,7 +95,7 @@ describe('public listing SEO service', () => {
   });
 
   test('builds Event structured data with location and free offer', () => {
-    const seo = buildEventSeoModel(futureEvent, { baseUrl: 'https://event-flow.co.uk' });
+    const seo = buildEventSeoModel(futureEvent, { baseUrl: 'https://nowtrades.com' });
     expect(seo.structuredData).toEqual(
       expect.objectContaining({
         '@type': 'Event',
@@ -109,10 +109,10 @@ describe('public listing SEO service', () => {
   test('falls back to a generated package description with category and location', () => {
     const undescribedPkg = { ...pkg, description: '', description_short: '', descriptionShort: '' };
     const seo = buildPackageSeoModel(undescribedPkg, supplier, {
-      baseUrl: 'https://event-flow.co.uk',
+      baseUrl: 'https://nowtrades.com',
     });
     expect(seo.description).toBe(
-      'Full Day Wedding Photography from Cwm Valley Events, a photography package in Cardiff on Event-Flow.co.uk — compare pricing, photos and availability for UK eve…'
+      'Full Day Wedding Photography from Cwm Valley Events, a photography package in Cardiff on NowTrades — compare pricing, photos and availability for UK trade busi…'
     );
     expect(seo.description).toHaveLength(160);
   });
@@ -127,30 +127,30 @@ describe('public listing SEO service', () => {
       slug: 'party-package-pkg002',
     };
     const seo = buildPackageSeoModel(barePkg, bareSupplier, {
-      baseUrl: 'https://event-flow.co.uk',
+      baseUrl: 'https://nowtrades.com',
     });
     expect(seo.description).toBe(
-      'Party Package from Acme Events on Event-Flow.co.uk — compare pricing, photos and availability for UK event suppliers.'
+      'Party Package from Acme Events on NowTrades — compare pricing, photos and availability for UK trade businesses.'
     );
   });
 
   test('falls back to a generated event description with and without a location', () => {
     const undescribedEvent = { ...futureEvent, description: '' };
-    const seo = buildEventSeoModel(undescribedEvent, { baseUrl: 'https://event-flow.co.uk' });
+    const seo = buildEventSeoModel(undescribedEvent, { baseUrl: 'https://nowtrades.com' });
     expect(seo.description).toBe(
-      'Cardiff Wedding Fair on Event-Flow.co.uk, Cardiff City Hall, Cardiff, CF10 3ND — see the date, venue and booking details for this public event.'
+      'Cardiff Wedding Fair on NowTrades, Cardiff City Hall, Cardiff, CF10 3ND — see the date, venue and booking details for this public event.'
     );
 
     const noLocationEvent = { ...undescribedEvent, venueName: '', townCity: '', postcode: '' };
-    const bareSeo = buildEventSeoModel(noLocationEvent, { baseUrl: 'https://event-flow.co.uk' });
+    const bareSeo = buildEventSeoModel(noLocationEvent, { baseUrl: 'https://nowtrades.com' });
     expect(bareSeo.description).toBe(
-      'Cardiff Wedding Fair on Event-Flow.co.uk — see the date, venue and booking details for this public event.'
+      'Cardiff Wedding Fair on NowTrades — see the date, venue and booking details for this public event.'
     );
   });
 
   test('replaces generic metadata without changing body markup', () => {
-    const template = `<!doctype html><html><head><title>Generic</title><meta name="description" content="Generic"><link rel="canonical" href="https://event-flow.co.uk/events/"><script type="application/ld+json" id="event-structured-data">{}</script></head><body><main id="content">Unchanged body</main></body></html>`;
-    const seo = buildEventSeoModel(futureEvent, { baseUrl: 'https://event-flow.co.uk' });
+    const template = `<!doctype html><html><head><title>Generic</title><meta name="description" content="Generic"><link rel="canonical" href="https://nowtrades.com/events/"><script type="application/ld+json" id="event-structured-data">{}</script></head><body><main id="content">Unchanged body</main></body></html>`;
+    const seo = buildEventSeoModel(futureEvent, { baseUrl: 'https://nowtrades.com' });
     const html = renderSeoHtml(template, 'event', futureEvent.id, seo, true);
 
     expect(html).toContain('<main id="content">Unchanged body</main>');

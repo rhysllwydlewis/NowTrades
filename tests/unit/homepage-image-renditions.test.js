@@ -45,7 +45,11 @@ describe('homepage image renditions', () => {
   test('the generator reports every rendition present and in step with its master', () => {
     const result = spawnSync(
       process.execPath,
-      [path.join(ROOT, 'scripts/optimize-homepage-images.mjs'), '--check'],
+      [
+        '--disable-warning=UNDICI-EHPA',
+        path.join(ROOT, 'scripts/optimize-homepage-images.mjs'),
+        '--check',
+      ],
       { encoding: 'utf8' }
     );
     expect(result.stderr).toBe('');

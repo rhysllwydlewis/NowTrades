@@ -76,8 +76,8 @@ beforeEach(() => {
 
 describe('GET /categories/:categorySlug', () => {
   it('is reachable but noindex when below the supplier threshold', async () => {
-    mockDb.seed('suppliers', [supplier('1', 'Venues'), supplier('2', 'Venues')]);
-    const response = await request(buildApp()).get('/categories/venues');
+    mockDb.seed('suppliers', [supplier('1', 'Building'), supplier('2', 'Building')]);
+    const response = await request(buildApp()).get('/categories/building');
     expect(response.status).toBe(200);
     expect(response.headers['x-robots-tag']).toBe('noindex, follow');
     expect(response.text).toMatch(/content="noindex,follow"/);
@@ -85,96 +85,91 @@ describe('GET /categories/:categorySlug', () => {
 
   it('is indexable with a self-referencing canonical once there is real inventory', async () => {
     mockDb.seed('suppliers', [
-      supplier('1', 'Venues'),
-      supplier('2', 'Venues'),
-      supplier('3', 'Venues'),
+      supplier('1', 'Building'),
+      supplier('2', 'Building'),
+      supplier('3', 'Building'),
     ]);
-    const response = await request(buildApp()).get('/categories/venues');
+    const response = await request(buildApp()).get('/categories/building');
     expect(response.status).toBe(200);
     expect(response.headers['x-robots-tag']).toBe('index, follow, max-image-preview:large');
-    expect(response.text).toContain('href="https://event-flow.co.uk/categories/venues"');
-    expect(response.text).toContain('<h1>Venues suppliers across the UK</h1>');
+    expect(response.text).toContain(
+      '<link rel="canonical" href="https://nowtrades.com/categories/building" />'
+    );
+    expect(response.text).toContain('<h1>Building tradespeople across the UK</h1>');
     expect(response.text).toMatch(/<meta name="description" content="[^"]+" \/>/);
     expect(response.text).toContain('"@type":"CollectionPage"');
   });
 
+  it.each(['/categories', '/categories/building'])(
+    'keeps %s noindex when an isolated preview has adequate inventory',
+    async url => {
+      const previous = process.env.NOWTRADES_PRIVATE_DEMO;
+      try {
+        process.env.NOWTRADES_PRIVATE_DEMO = 'true';
+        mockDb.seed(
+          'suppliers',
+          ['1', '2', '3'].map(id => supplier(id, 'Building'))
+        );
+        const response = await request(buildApp()).get(url).expect(200);
+        expect(response.headers['x-robots-tag']).toBe('noindex, follow');
+        expect(response.headers['cache-control']).toBe('no-store');
+        expect(response.text).toContain('<meta name="robots" content="noindex,follow" />');
+      } finally {
+        if (previous === undefined) {
+          delete process.env.NOWTRADES_PRIVATE_DEMO;
+        } else {
+          process.env.NOWTRADES_PRIVATE_DEMO = previous;
+        }
+      }
+    }
+  );
+
   it('never surfaces an unapproved or test-fixture supplier', async () => {
     mockDb.seed('suppliers', [
-      supplier('1', 'Venues'),
-      supplier('2', 'Venues', { approved: false }),
-      supplier('3', 'Venues', { name: 'test-no2-yy7lo4' }),
+      supplier('1', 'Building'),
+      supplier('2', 'Building', { approved: false }),
+      supplier('3', 'Building', { name: 'test-no2-yy7lo4' }),
     ]);
-    const response = await request(buildApp()).get('/categories/venues');
+    const response = await request(buildApp()).get('/categories/building');
     expect(response.headers['x-robots-tag']).toBe('noindex, follow');
     expect(response.text).not.toContain('Supplier 2');
     expect(response.text).not.toContain('test-no2-yy7lo4');
   });
 
-  it('names wedding cake explicitly on the Cake category page', async () => {
-    mockDb.seed('suppliers', [supplier('1', 'Cake'), supplier('2', 'Cake'), supplier('3', 'Cake')]);
-    const response = await request(buildApp()).get('/categories/cake');
-    expect(response.status).toBe(200);
-    expect(response.text).toContain('Does Event-Flow.co.uk list wedding cake suppliers?');
-    expect(response.text).toContain('"@type":"FAQPage"');
-  });
-
-  it('names photo booth explicitly on the Entertainment category page', async () => {
-    mockDb.seed('suppliers', [
-      supplier('1', 'Entertainment'),
-      supplier('2', 'Entertainment'),
-      supplier('3', 'Entertainment'),
-    ]);
-    const response = await request(buildApp()).get('/categories/entertainment');
-    expect(response.status).toBe(200);
-    expect(response.text).toContain('Does Event-Flow.co.uk list photo booth suppliers?');
-  });
-
-  it('names wedding car hire explicitly on the Transport category page', async () => {
-    mockDb.seed('suppliers', [
-      supplier('1', 'Transport'),
-      supplier('2', 'Transport'),
-      supplier('3', 'Transport'),
-    ]);
-    const response = await request(buildApp()).get('/categories/transport');
-    expect(response.status).toBe(200);
-    expect(response.text).toContain('Does Event-Flow.co.uk list wedding car hire suppliers?');
-    expect(response.text).toContain('"@type":"FAQPage"');
-  });
-
-  it('names novelty catering explicitly on the Catering category page', async () => {
-    mockDb.seed('suppliers', [
-      supplier('1', 'Catering'),
-      supplier('2', 'Catering'),
-      supplier('3', 'Catering'),
-    ]);
-    const response = await request(buildApp()).get('/categories/catering');
-    expect(response.status).toBe(200);
-    expect(response.text).toContain(
-      'Does Event-Flow.co.uk list hog roasts, ice cream vans and other novelty catering?'
-    );
-  });
-
-  it('names wedding invitations explicitly on the Stationery category page', async () => {
-    mockDb.seed('suppliers', [
-      supplier('1', 'Stationery'),
-      supplier('2', 'Stationery'),
-      supplier('3', 'Stationery'),
-    ]);
-    const response = await request(buildApp()).get('/categories/stationery');
-    expect(response.status).toBe(200);
-    expect(response.text).toContain('Does Event-Flow.co.uk list wedding invitation suppliers?');
-  });
+  it.each([
+    ['plumbing', 'Plumbing', 'What should I include in a plumbing enquiry?'],
+    ['electrical', 'Electrical', 'How do I compare electrical quotes?'],
+    ['roofing', 'Roofing', 'What affects the cost of roofing work?'],
+    ['carpentry', 'Carpentry', 'What measurements does a carpenter need?'],
+    ['decorating', 'Decorating', 'What should a decorating quote cover?'],
+    ['landscaping', 'Landscaping', 'What should I ask a landscaper about access?'],
+    ['tiling', 'Tiling', 'What should I include in a tiling enquiry?'],
+    ['plastering', 'Plastering', 'How do I compare plastering estimates?'],
+  ])(
+    'publishes matching visible and machine-readable advice for %s',
+    async (slug, category, question) => {
+      mockDb.seed(
+        'suppliers',
+        ['1', '2', '3'].map(id => supplier(id, category))
+      );
+      const response = await request(buildApp()).get(`/categories/${  slug}`);
+      expect(response.status).toBe(200);
+      expect(response.text).toContain(`<summary>${  question  }</summary>`);
+      expect(response.text).toContain(`"name":"${  question  }"`);
+      expect(response.text).not.toMatch(/wedding|event-flow\.co\.uk/i);
+    }
+  );
 
   it('makes the whole supplier card clickable, not just the name', async () => {
     // The avatar/arrow and meta text around the name aren't links themselves;
     // .efl-card__stretched-link (locations-public-refresh.css) extends the
     // one real link to cover the whole card.
     mockDb.seed('suppliers', [
-      supplier('1', 'Venues'),
-      supplier('2', 'Venues'),
-      supplier('3', 'Venues'),
+      supplier('1', 'Building'),
+      supplier('2', 'Building'),
+      supplier('3', 'Building'),
     ]);
-    const response = await request(buildApp()).get('/categories/venues');
+    const response = await request(buildApp()).get('/categories/building');
     expect(response.text).toMatch(
       /<a class="efl-card__stretched-link" href="\/supplier\/supplier-1--[a-f0-9]{16}"/
     );
@@ -182,9 +177,9 @@ describe('GET /categories/:categorySlug', () => {
 
   it('redirects a non-canonical slug spelling to the canonical one', async () => {
     mockDb.seed('suppliers', []);
-    const response = await request(buildApp()).get('/categories/Venues');
+    const response = await request(buildApp()).get('/categories/Building');
     expect(response.status).toBe(301);
-    expect(response.headers.location).toBe('/categories/venues');
+    expect(response.headers.location).toBe('/categories/building');
   });
 
   it('falls through to the 404 handler for an unrecognised category', async () => {
@@ -196,7 +191,7 @@ describe('GET /categories/:categorySlug', () => {
 
 describe('GET /categories', () => {
   it('is noindex when no category currently has enough suppliers', async () => {
-    mockDb.seed('suppliers', [supplier('1', 'Venues')]);
+    mockDb.seed('suppliers', [supplier('1', 'Building')]);
     const response = await request(buildApp()).get('/categories');
     expect(response.status).toBe(200);
     expect(response.headers['x-robots-tag']).toBe('noindex, follow');
@@ -204,18 +199,18 @@ describe('GET /categories', () => {
 
   it('lists every populated category, most-covered first', async () => {
     mockDb.seed('suppliers', [
-      supplier('1', 'Venues'),
-      supplier('2', 'Venues'),
-      supplier('3', 'Venues'),
-      supplier('4', 'Catering'),
+      supplier('1', 'Building'),
+      supplier('2', 'Building'),
+      supplier('3', 'Building'),
+      supplier('4', 'Plumbing'),
     ]);
     const response = await request(buildApp()).get('/categories');
     expect(response.status).toBe(200);
     expect(response.headers['x-robots-tag']).toBe('index, follow, max-image-preview:large');
-    expect(response.text).toContain('href="/categories/venues"');
-    expect(response.text).toContain('href="/categories/catering"');
-    expect(response.text.indexOf('/categories/venues')).toBeLessThan(
-      response.text.indexOf('/categories/catering')
+    expect(response.text).toContain('href="/categories/building"');
+    expect(response.text).toContain('href="/categories/plumbing"');
+    expect(response.text.indexOf('/categories/building')).toBeLessThan(
+      response.text.indexOf('/categories/plumbing')
     );
   });
 
@@ -223,13 +218,13 @@ describe('GET /categories', () => {
     // The supplier-count meta line isn't a link itself; .efl-card__stretched-link
     // extends the one real link (the category name) to cover the whole tile.
     mockDb.seed('suppliers', [
-      supplier('1', 'Venues'),
-      supplier('2', 'Venues'),
-      supplier('3', 'Venues'),
+      supplier('1', 'Building'),
+      supplier('2', 'Building'),
+      supplier('3', 'Building'),
     ]);
     const response = await request(buildApp()).get('/categories');
     expect(response.text).toContain(
-      '<a class="efl-card__stretched-link" href="/categories/venues">Venues</a>'
+      '<a class="efl-card__stretched-link" href="/categories/building">Building</a>'
     );
   });
 });

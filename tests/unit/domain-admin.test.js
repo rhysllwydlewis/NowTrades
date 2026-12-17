@@ -5,10 +5,9 @@
 
 'use strict';
 
-const domainAdmin = require('../../middleware/domain-admin');
-
-// Store original env vars to restore after tests
 const originalEnv = { ...process.env };
+process.env.OWNER_EMAIL = 'admin@event-flow.co.uk';
+const domainAdmin = require('../../middleware/domain-admin');
 
 describe('Domain-Admin Middleware', () => {
   beforeEach(() => {
@@ -23,7 +22,16 @@ describe('Domain-Admin Middleware', () => {
   });
 
   describe('isOwnerEmail', () => {
-    it('should return true for default owner email', () => {
+    it('has no implicit owner when configuration is absent', () => {
+      jest.isolateModules(() => {
+        const unconfigured = require('../../middleware/domain-admin');
+        expect(unconfigured.getOwnerEmail()).toBe('');
+        expect(unconfigured.isOwnerEmail('admin@event-flow.co.uk')).toBe(false);
+        expect(unconfigured.isOwnerEmail(' ')).toBe(false);
+      });
+    });
+
+    it('should return true for configured owner email', () => {
       const result = domainAdmin.isOwnerEmail('admin@event-flow.co.uk');
       expect(result).toBe(true);
     });
@@ -250,7 +258,7 @@ describe('Domain-Admin Middleware', () => {
   });
 
   describe('getOwnerEmail', () => {
-    it('should return default owner email', () => {
+    it('should return configured owner email', () => {
       const email = domainAdmin.getOwnerEmail();
       expect(email).toBe('admin@event-flow.co.uk');
     });
@@ -302,12 +310,12 @@ describe('Domain-Admin Middleware', () => {
   describe('Integration scenarios', () => {
     beforeEach(() => {
       // Note: Can't test custom OWNER_EMAIL without module reload
-      // Using default owner email for these tests
+      // Using configured owner email for these tests
       process.env.ADMIN_DOMAINS = 'event-flow.co.uk,partner.com';
     });
 
     it('should handle complete registration flow for owner', () => {
-      // Using default owner email (admin@event-flow.co.uk)
+      // Using configured owner email (admin@event-flow.co.uk)
       // Step 1: Determine role during registration (not verified)
       const regRole = domainAdmin.determineRole('admin@event-flow.co.uk', 'customer', false);
       expect(regRole.role).toBe('admin');

@@ -97,4 +97,29 @@ describe('services/contentReviewScheduler.js — start()/stop()', () => {
     expect(job.cancel).toHaveBeenCalledTimes(1);
     expect(() => scheduler.stop()).not.toThrow();
   });
+  it('joins the actual startup catch-up through the shared registry while leaving cron registered', async () => {
+    process.env.CONTENT_REVIEW_ENABLED = 'true';
+    await new Promise(resolve => setImmediate(resolve));
+    let release = null;
+    schedulerLock.withLock.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          release = resolve;
+        })
+    );
+    scheduler.start();
+    const cronJob = schedule.scheduleJob.mock.results.at(-1).value;
+    await new Promise(resolve => setImmediate(resolve));
+    const { stopStartupWork } = require('../../utils/startupWork');
+    let joined = false;
+    const drain = stopStartupWork().then(() => {
+      joined = true;
+    });
+    await Promise.resolve();
+    expect(joined).toBe(false);
+    expect(cronJob.cancel).not.toHaveBeenCalled();
+    release();
+    await drain;
+    expect(joined).toBe(true);
+  });
 });

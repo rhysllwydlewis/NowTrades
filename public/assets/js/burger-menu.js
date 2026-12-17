@@ -51,6 +51,7 @@
 
     // State
     let isOpen = false;
+    let transition = 0;
     let lastFocusedElement = null;
 
     function updateToggleA11yState(open) {
@@ -120,6 +121,8 @@
       }
 
       isOpen = !isOpen;
+      transition += 1;
+      const opening = transition;
 
       if (DEBUG) {
         console.log(`🔄 Menu ${isOpen ? 'opening' : 'closing'}...`);
@@ -158,7 +161,11 @@
           // Use requestAnimationFrame to ensure DOM is fully updated
           requestAnimationFrame(() => {
             setTimeout(() => {
-              focusableElements[0].focus();
+              // A quick Escape must not let a delayed callback move focus
+              // back inside the closed menu, even after another open.
+              if (isOpen && opening === transition) {
+                focusableElements[0].focus();
+              }
             }, 100);
           });
         }
@@ -238,7 +245,9 @@
         // Return focus to the element that opened the menu
         if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
           requestAnimationFrame(() => {
-            lastFocusedElement.focus();
+            if (!isOpen && lastFocusedElement) {
+              lastFocusedElement.focus();
+            }
           });
         }
       }

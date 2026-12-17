@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6" />
     <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1" />
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-    <link rel="stylesheet" href="/assets/css/navbar.css?v=18.6.0" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
+    <link rel="stylesheet" href="/assets/css/navbar.css?v=163dcaeee595" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=12aed861565e" data-eventflow-brand="true" />
     <link rel="stylesheet" href="/assets/css/skeleton.css?v=2.1.1" />
     <link rel="stylesheet" href="/assets/css/supplier-dashboard-home.css?v=1.0.10" />
     <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>
@@ -50,8 +50,8 @@
           <!-- Desktop Navigation -->
           <nav class="ef-nav-desktop" aria-label="Main navigation">
             <a href="/start" class="ef-nav-link">Plan</a>
-            <a href="/suppliers" class="ef-nav-link">Suppliers</a>
-            <a href="/public-calendar" class="ef-nav-link">Events</a>
+            <a href="/suppliers" class="ef-nav-link">Find Trades</a>
+            <a href="/public-calendar" class="ef-nav-link">Trade Calendar</a>
             <a href="/marketplace" class="ef-nav-link">Marketplace</a>
             <a href="/community" class="ef-nav-link">Community</a>
             <a href="/guides" class="ef-nav-link">Guides</a>
@@ -118,9 +118,9 @@
         aria-label="Mobile navigation"
       >
         <nav class="ef-mobile-nav" aria-label="Primary navigation">
-          <a href="/start" class="ef-mobile-link">Request Quotes</a>
+          <a href="/start" class="ef-mobile-link">Plan a Project</a>
           <a href="/suppliers" class="ef-mobile-link">Find Trades</a>
-          <a href="/public-calendar" class="ef-mobile-link">Events Calendar</a>
+          <a href="/public-calendar" class="ef-mobile-link">Trade Calendar</a>
           <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
           <a href="/community" class="ef-mobile-link">Community</a>
           <a href="/guides" class="ef-mobile-link">Guides</a>
@@ -151,14 +151,14 @@
     </div>
 
     <!-- Load auth state manager first -->
-    <script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
+    <script src="/assets/js/utils/auth-state.js?v=7db0ea13518c" defer></script>
     <!-- Global error handler - catches all unhandled errors and API failures -->
     <script src="/assets/js/utils/global-error-handler.js?v=18.8.5" defer></script>
     <script src="/assets/js/utils/sentry-browser-init.js?v=ef2" defer></script>
     <!-- Burger menu - simple standalone implementation -->
-    <script src="/assets/js/burger-menu.js?v=1.1.0" defer></script>
+    <script src="/assets/js/burger-menu.js?v=2905a278e76d" defer></script>
     <script src="/assets/js/navbar.js?v=1.3.2" defer></script>
-    <script src="/assets/js/utils/keyboard-a11y.js?v=1.0.0" defer></script>
+    <script src="/assets/js/utils/keyboard-a11y.js?v=1.0.1" defer></script>
     <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
 
     <script src="/assets/js/websocket-client.js?v=2.0.2" defer></script>
@@ -233,6 +233,7 @@
                     id="toggle-profile-form"
                     data-test="toggle-profile-form"
                     aria-haspopup="dialog"
+                    disabled
                   >
                     <span class="label">Edit profile</span>
                   </button>
@@ -326,7 +327,7 @@
                     <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 1.5v11M1.5 7h11" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" /></svg>
                     Add public event
                   </button>
-                  <button type="button" id="sup-cal-add-entry-btn" class="sdh-btn sdh-btn--secondary sdh-btn--sm">
+                  <button type="button" id="sup-cal-add-entry-btn" disabled class="sdh-btn sdh-btn--secondary sdh-btn--sm">
                     <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 1.5v11M1.5 7h11" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" /></svg>
                     Add private entry
                   </button>
@@ -600,34 +601,34 @@
                   name="website"
                   class="sdh-input"
                   type="text"
+                  inputmode="url"
+                  autocapitalize="none"
+                  spellcheck="false"
                   placeholder="https://your-website.com"
                   maxlength="200"
                   aria-describedby="sup-website-help sup-website-error"
                 />
                 <p class="sdh-help" id="sup-website-help">
-                  Enter your full website address. If no protocol is provided, https:// will be added when you save. You can use formats like https://nowtrades.com, www.event-flow.co.uk, or event-flow.co.uk.
+                  Enter your full website address. If no protocol is provided, https:// will be added when you save. For example, https://example.co.uk or www.example.co.uk.
                 </p>
                 <p class="sdh-error" id="sup-website-error" role="alert"></p>
               </div>
 
               <div class="sdh-form__grid">
                 <div class="sdh-field">
-                  <label class="sdh-label" for="sup-license">License / Insurance</label>
+                  <label class="sdh-label" for="sup-license">Licence / insurance</label>
                   <input id="sup-license" name="license" class="sdh-input" placeholder="e.g. PLI £5m" maxlength="120" />
                 </div>
-                <div class="sdh-field">
-                  <label class="sdh-label" for="sup-max">Max guests</label>
-                  <input id="sup-max" name="maxGuests" class="sdh-input" type="number" min="0" step="1" />
-                </div>
+                <input id="sup-max" type="hidden" disabled />
               </div>
 
               <div class="sdh-field">
-                <label class="sdh-label" for="sup-amenities">Amenities (comma-separated)</label>
-                <input id="sup-amenities" name="amenities" class="sdh-input" placeholder="Parking, Garden, PA system" />
+                <label class="sdh-label" for="sup-amenities">Additional services (comma-separated)</label>
+                <input id="sup-amenities" name="amenities" class="sdh-input" placeholder="Emergency call-outs, waste removal" />
               </div>
 
               <div class="sdh-field" id="venue-postcode-row" hidden>
-                <label class="sdh-label" for="sup-venue-postcode">Venue postcode <span class="sdh-required" aria-hidden="true">*</span></label>
+                <label class="sdh-label" for="sup-venue-postcode">Business postcode <span class="sdh-required" aria-hidden="true">*</span></label>
                 <input
                   id="sup-venue-postcode"
                   name="venuePostcode"
@@ -636,7 +637,7 @@
                   aria-describedby="venue-postcode-help venue-postcode-error"
                   aria-required="false"
                 />
-                <p class="sdh-help" id="venue-postcode-help">Required for Venues category. Enter a valid UK postcode.</p>
+                <p class="sdh-help" id="venue-postcode-help">Enter a valid UK postcode.</p>
                 <p class="sdh-error" id="venue-postcode-error" role="alert"></p>
               </div>
 
@@ -723,16 +724,16 @@
               <fieldset class="sdh-fieldset">
                 <legend class="sdh-legend">Suitable for <span class="sdh-required" aria-hidden="true">*</span></legend>
                 <div class="sdh-checks">
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-wedding" name="eventTypes" value="wedding" /><span>Wedding</span></label>
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-birthday" name="eventTypes" value="birthday" /><span>Birthday</span></label>
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-corporate" name="eventTypes" value="corporate" /><span>Corporate</span></label>
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-anniversary" name="eventTypes" value="anniversary" /><span>Anniversary</span></label>
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-christening" name="eventTypes" value="christening" /><span>Christening</span></label>
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-graduation" name="eventTypes" value="graduation" /><span>Graduation</span></label>
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-engagement" name="eventTypes" value="engagement" /><span>Engagement</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-repair" name="eventTypes" value="repair" /><span>Repairs</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-maintenance" name="eventTypes" value="maintenance" /><span>Maintenance</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-installation" name="eventTypes" value="installation" /><span>Installation</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-renovation" name="eventTypes" value="renovation" /><span>Renovation</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-extension" name="eventTypes" value="extension" /><span>Extensions</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-new-build" name="eventTypes" value="new-build" /><span>New builds</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-inspection" name="eventTypes" value="inspection" /><span>Inspections</span></label>
                   <label class="sdh-check"><input type="checkbox" id="pkg-event-other" name="eventTypes" value="other" /><span>Other</span></label>
                 </div>
-                <p class="sdh-help">Select all event types this package is suitable for.</p>
+                <p class="sdh-help">Select the types of work this package covers.</p>
               </fieldset>
 
               <div class="sdh-field">
@@ -805,7 +806,7 @@
               </div>
               <div class="sdh-field">
                 <label class="sdh-label" for="sv-category">Category <span class="sdh-required" aria-hidden="true">*</span></label>
-                <input id="sv-category" name="category" type="text" class="sdh-input" required maxlength="80" placeholder="e.g. Photography, Venues, Catering" />
+                <input id="sv-category" name="category" type="text" class="sdh-input" required maxlength="80" placeholder="e.g. Plumbing, Electrical, Roofing" />
               </div>
               <div class="sdh-form__grid">
                 <div class="sdh-field">
@@ -977,16 +978,16 @@
       </dialog>
     </main>
 
-    <script src="/assets/js/config/page-init.js" defer></script>
+    <script src="/assets/js/config/page-init.js?v=048fff0fc7d3" defer></script>
     <script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
     <script src="/assets/js/utils/checkout-url.js?v=1.0.0" defer></script>
     <script src="/assets/js/pages/supplier-dashboard-home.js?v=1.1.6" defer></script>
     <script src="/assets/js/pages/supplier-dashboard-overlays.js?v=1.0.0" defer></script>
     <script src="/assets/js/pages/supplier-dashboard-banner.js?v=1.0.0" defer></script>
-    <script src="/assets/js/pages/supplier-dashboard-onboarding.js?v=1.1.2" defer></script>
-    <script src="/assets/js/pages/supplier-dashboard-enquiries.js?v=1.2.4" defer></script>
+    <script src="/assets/js/pages/supplier-dashboard-onboarding.js?v=7b72f4218f64" defer></script>
+    <script src="/assets/js/pages/supplier-dashboard-enquiries.js?v=1aeb1c93d9cb" defer></script>
     <script src="/assets/js/pages/supplier-dashboard-fold.js?v=1.0.1" defer></script>
-    <script src="/assets/js/app.js?v=18.7.1" defer></script>
+    <script src="/assets/js/app.js?v=30d336b58cbc" defer></script>
     <script src="/assets/js/unread-badge-manager.js?v=18.3.1" defer></script>
     <script src="/assets/js/pages/dashboard-supplier-category.js?v=1.0.0" defer></script>
     <script src="/assets/js/pages/dashboard-supplier-coverage.js?v=1.0.0" defer></script>
@@ -995,7 +996,7 @@
     <script type="module" src="/assets/js/supplier-gallery.js?v=18.3.3"></script>
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js" defer></script>
     <script src="/assets/js/utils/overlay-focus.js?v=1.0.0" defer></script>
-    <script src="/assets/js/pages/dashboard-supplier-calendar.js?v=1.0.4" defer></script>
+    <script src="/assets/js/pages/dashboard-supplier-calendar.js?v=d1b3d79b0dea" defer></script>
     <script src="/assets/js/dashboard-supplier-export.js?v=18.3.2" defer></script>
     <script src="/assets/js/pages/dashboard-supplier-verification.js?v=1.0.0" defer></script>
     <script src="/assets/js/keyboard-shortcuts.js?v=1.0.1" defer></script>
@@ -1133,7 +1134,7 @@
     <footer class="footer" role="contentinfo">
       <div class="container ef-footer-content">
         <div>
-          <strong>NowTrades</strong><br /><span class="small">Event planning made simple.</span>
+          <strong>NowTrades</strong><br /><span class="small">Find tradespeople and manage your projects.</span>
         </div>
         <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
         <div class="small">
@@ -1149,7 +1150,7 @@
       </div>
     </footer>
     <script src="/assets/js/components/eventflow-footer.js?v=6" defer></script>
-    <script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+    <script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
     <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
     <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
 

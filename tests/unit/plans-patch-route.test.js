@@ -33,6 +33,7 @@ jest.mock('../../db-unified', () => ({
   findOne: jest.fn(
     async (_c, query) => plans.find(p => p.id === query.id && p.userId === query.userId) || null
   ),
+  deleteOne: jest.fn(),
   updateOne: (...args) => mockUpdateOne(...args),
 }));
 jest.mock('../../store', () => ({ uid: () => 'plan_new' }));
@@ -55,6 +56,25 @@ describe('PATCH /api/me/plans/:id event date', () => {
       date: '2027-06-19',
     });
     mockUpdateOne.mockClear();
+  });
+
+  test('a failed edit cannot return success', async () => {
+    mockUpdateOne.mockResolvedValueOnce(false);
+    const res = await patch({ location: 'Bristol' });
+    expect(res.status).toBe(500);
+    expect(res.body.success).not.toBe(true);
+  });
+
+  test('delete requires the owner at write time and reports a lost match', async () => {
+    const db = require('../../db-unified');
+    db.deleteOne.mockResolvedValueOnce(false);
+    const res = await request(app).delete('/api/me/plans/p1');
+    expect(db.deleteOne).toHaveBeenCalledWith(
+      'plans',
+      { id: 'p1', userId: 'u1' },
+      { throwOnError: true }
+    );
+    expect(res.status).toBe(404);
   });
 
   test('changing the date changes the older `date` with it', async () => {

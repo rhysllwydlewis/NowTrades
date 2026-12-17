@@ -176,8 +176,25 @@ describe('package writes (routes/packages.js)', () => {
     }
   );
 
+  test.each(WRITES)(
+    '%s does not report success if the package disappears',
+    async (_name, method, url, body, fn) => {
+      db[fn].mockImplementationOnce(async () => {
+        db.findOne.mockResolvedValue(null);
+        return false;
+      });
+      const response = await request(app)[method](url).send(body);
+      expect(response.status).toBe(method === 'delete' ? 404 : 409);
+      expect(response.body.ok).not.toBe(true);
+      expect(db[fn].mock.calls[0][1]).toEqual({ id: PKG.id, supplierId: PKG.supplierId });
+    }
+  );
+
   test('pausing an already paused package (matched, nothing modified) is still a success', async () => {
-    db.updateOne.mockResolvedValue(false);
+    db.updateOne.mockImplementationOnce(async () => {
+      db.findOne.mockResolvedValue({ ...PKG, paused: true });
+      return false;
+    });
     const res = await request(app).put('/api/me/packages/pkg_1/pause').send({}).expect(200);
     expect(res.body.ok).toBe(true);
   });

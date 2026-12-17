@@ -1,6 +1,7 @@
 /* NowTrades homepage: all network operations are relative to the current origin. */
+'use strict';
+
 (() => {
-  'use strict';
   const featured = document.getElementById('nt-featured');
   const known = new Set(
     (window.EventFlowCategoryLink?.CATEGORY_DEFINITIONS || []).map(c => c.name)
@@ -77,12 +78,30 @@
       img.loading = 'lazy';
       img.decoding = 'async';
       img.referrerPolicy = 'no-referrer';
-      img.addEventListener('load', () => {
-        avatar.textContent = '';
-        avatar.setAttribute('aria-label', `View ${s.name} profile`);
-        avatar.append(img);
-      });
-      img.src = photo;
+      const initials = el('span', avatar.textContent, 'nt-avatar-initials');
+      initials.setAttribute('aria-hidden', 'true');
+      avatar.replaceChildren(initials, img);
+      avatar.setAttribute('aria-label', `View ${s.name} profile`);
+      img.addEventListener(
+        'load',
+        () => {
+          initials.remove();
+        },
+        { once: true }
+      );
+      img.addEventListener(
+        'error',
+        () => {
+          img.remove();
+        },
+        { once: true }
+      );
+      if (/^\/api\/photos\/[A-Za-z0-9_-]+$/.test(photo)) {
+        img.sizes = '48px';
+        img.src = `${photo}?w=160`;
+      } else {
+        img.src = photo;
+      }
     }
     const text = el('div');
     const heading = el('h3');

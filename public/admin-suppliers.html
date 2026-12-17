@@ -4,7 +4,7 @@
   <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>
 <meta charset='utf-8'>
 <meta name='viewport' content='width=device-width,initial-scale=1'>
-<title>Supplier Management — NowTrades Admin</title>
+<title>Trade business Management — NowTrades Admin</title>
 <meta name="robots" content="noindex,nofollow">
 <link rel="stylesheet" href="/assets/css/tokens.css?v=18.3.0">
 <link rel="stylesheet" href="/assets/css/admin-tokens.css?v=18.7.0">
@@ -18,7 +18,7 @@
 <link rel='stylesheet' href='/assets/css/admin-navbar.css?v=18.7.0'>
 <link rel='stylesheet' href='/assets/css/admin-cards.css?v=18.7.0'><script src="/assets/js/admin-shared.js?v=18.7.0"></script>
 <script src="/assets/js/components.js?v=18.7.0" defer></script>
-<script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+<script src="/assets/js/admin-navbar.js?v=d0db11c42ca1" defer></script>
 <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
 <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=18.7.0">
@@ -41,8 +41,8 @@
   <!-- Page Header -->
   <div class="section-header">
     <div>
-      <h1 class="section-title">Supplier Management</h1>
-      <p class="section-description">Manage all supplier profiles, approvals, and subscriptions</p>
+      <h1 class="section-title">Trade business Management</h1>
+      <p class="section-description">Manage all trade business profiles, approvals, and subscriptions</p>
     </div>
     <div class="button-group">
       <button id="exportSuppliersBtn" class="ef-cta btn-sm">Export List</button>
@@ -53,8 +53,8 @@
   <div class="card card-mt">
     <div class="ap-toggle-row">
       <div class="ap-toggle-label">
-        <label for="autoApproveVerificationToggle"><strong>Auto-approve new suppliers</strong></label>
-        <span id="autoApproveVerificationDesc">When ON, newly created supplier profiles are automatically approved and can immediately create packages, send messages and appear in search. Calendar publishing still follows the supplier category or an explicit admin override. When OFF, new suppliers start unapproved and must submit a verification request for admin review.</span>
+        <label for="autoApproveVerificationToggle"><strong>Auto-approve new trade businesses</strong></label>
+        <span id="autoApproveVerificationDesc">When ON, newly created trade business profiles are automatically approved and can immediately create packages, send messages and appear in search. Calendar publishing still follows the trade business category or an explicit admin override. When OFF, new trade businesses start unapproved and must submit a verification request for admin review.</span>
       </div>
       <div class="ap-toggle-control">
         <span class="ap-toggle-state ap-toggle-state--off" id="verificationToggleStateLabel" aria-live="polite">OFF</span>
@@ -69,7 +69,7 @@
   <!-- Stats Overview -->
   <div class="stats-grid supplier-stats-grid">
     <div class="stat-card-mini">
-      <div class="stat-label">Total Suppliers</div>
+      <div class="stat-label">Total Trade businesses</div>
       <div class="stat-value" id="totalSuppliers" aria-live="polite">—</div>
     </div>
     <div class="stat-card-mini">
@@ -89,7 +89,7 @@
   <!-- Filters -->
   <div class="filter-panel">
     <div class="filter-row" role="search" aria-label="Filter suppliers">
-      <label for="searchInput" class="sr-only">Search suppliers</label>
+      <label for="searchInput" class="sr-only">Search trade businesses</label>
       <input type="text" id="searchInput" placeholder="Search suppliers..." aria-label="Search suppliers" class="filter-search-input">
       <label for="approvalFilter" class="sr-only">Filter by approval status</label>
       <select id="approvalFilter" class="filter-select" aria-label="Filter by approval status">
@@ -137,7 +137,7 @@
 
   <!-- Bulk Actions -->
   <div id="bulkActionsBar" class="supplier-bulk-actions" style="display: none;" role="toolbar" aria-label="Bulk actions for selected suppliers">
-    <span id="selectedCount" aria-live="polite">0 suppliers selected</span>
+    <span id="selectedCount" aria-live="polite">0 trade businesses selected</span>
     <div class="bulk-btn-group">
       <button id="bulkApproveBtn" class="ef-cta btn-sm btn-bulk-approve">✓ Approve</button>
       <button id="bulkRejectBtn" class="ef-cta btn-sm btn-bulk-danger">✗ Reject</button>
@@ -165,7 +165,7 @@
         </thead>
         <tbody id="suppliersTableBody">
           <tr>
-            <td colspan="9" class="table-empty-state">Loading suppliers...</td>
+            <td colspan="9" class="table-empty-state">Loading trade businesses...</td>
           </tr>
         </tbody>
       </table>
@@ -174,7 +174,7 @@
 
   <!-- Pagination -->
   <nav class="admin-pagination" role="navigation" aria-label="Suppliers pagination">
-    <div id="paginationInfo" aria-live="polite">Showing 0 of 0 suppliers</div>
+    <div id="paginationInfo" aria-live="polite">Showing 0 of 0 trade businesses</div>
     <div class="pagination-btn-group">
       <button id="prevPageBtn" class="ef-cta btn-sm" disabled aria-label="Previous page">← Previous</button>
       <button id="nextPageBtn" class="ef-cta btn-sm" disabled aria-label="Next page">Next →</button>
@@ -184,8 +184,8 @@
   <!-- Developer tools: rarely needed, kept out of the main toolbar -->
   <details class="dev-tools card card-mt">
     <summary>Developer tools</summary>
-    <p class="small">Adds or updates demo suppliers from the bundled demo file. Only use this on a test site.</p>
-    <button id="importDemoSuppliersBtn" type="button" class="ef-cta btn-sm" aria-label="Import demo suppliers">Import demo suppliers</button>
+    <p class="small">Adds or updates demo trade businesses from the bundled demo file. Only use this on a test site.</p>
+    <button id="importDemoSuppliersBtn" type="button" class="ef-cta btn-sm" aria-label="Import demo suppliers">Import demo trade businesses</button>
   </details>
 
 </div>
@@ -207,6 +207,6 @@
 
 <script src="/assets/js/pages/admin-suppliers-init.js?v=18.7.0" defer></script>
 <script src="/assets/js/pages/admin-suppliers-health-consistency.js?v=2.0.1" defer></script>
-<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+<script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
 </body>
 </html>

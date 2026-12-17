@@ -4,7 +4,7 @@
  * Tests:
  *   - GET /events — open to all (anonymous and authenticated)
  *   - POST /events — rejects unauthenticated, non-supplier, non-publisher
- *   - POST /events — allows publisher supplier (Event Planner / Wedding Fayre)
+ *   - POST /events — allows publisher supplier (explicitly authorised)
  *   - POST /events — allows admin
  *   - PUT /events/:id — ownership check (publisher cannot edit others' events)
  *   - DELETE /events/:id — ownership check
@@ -27,6 +27,7 @@ process.env.NODE_ENV = 'test';
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(work => work()),
   read: jest.fn(),
   write: jest.fn().mockResolvedValue(undefined),
   find: jest.fn().mockResolvedValue([]),
@@ -92,15 +93,17 @@ const ADMIN_USER = { id: 'user_admin1', email: 'admin@test.com', role: 'admin', 
 const PUBLISHER_SUPPLIER_DOC = {
   id: 'sup_pub1',
   ownerUserId: 'user_pub1',
-  category: 'Event Planner',
+  category: 'Building',
+  publicCalendarPublisherOverride: true,
   name: 'EventPro Ltd',
   approved: true,
 };
 const OTHER_PUBLISHER_SUPPLIER_DOC = {
   id: 'sup_pub2',
   ownerUserId: 'user_pub2',
-  category: 'Wedding Fayre',
-  name: 'Fayre Co',
+  category: 'Plumbing',
+  publicCalendarPublisherOverride: true,
+  name: 'Plumbing Co',
   approved: true,
 };
 const NON_PUBLISHER_SUPPLIER_DOC = {
@@ -114,12 +117,12 @@ const NON_PUBLISHER_SUPPLIER_DOC = {
 /** Sample public calendar event owned by PUBLISHER_SUPPLIER_USER */
 const SAMPLE_EVENT = {
   id: 'pce_event1',
-  title: 'Spring Wedding Fayre',
+  title: 'Spring Trade Show',
   startDate: '2027-03-01T10:00:00.000Z',
   endDate: '2027-03-01T17:00:00.000Z',
   location: 'Manchester',
-  category: 'Wedding Fayre',
-  description: 'A big wedding fayre',
+  category: 'Trade Show',
+  description: 'A big trade show',
   createdByUserId: 'user_pub1',
   supplierId: 'sup_pub1',
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -268,7 +271,7 @@ describe('GET /api/public-calendar/events', () => {
 
   it('filters by category', async () => {
     setupReadMock({ events: [SAMPLE_EVENT] });
-    const res = await request(app).get('/api/public-calendar/events?category=Wedding+Fayre');
+    const res = await request(app).get('/api/public-calendar/events?category=Trade+Show');
     expect(res.status).toBe(200);
     expect(res.body.events.length).toBe(1);
   });
@@ -286,7 +289,7 @@ describe('POST /api/public-calendar/events', () => {
     title: 'Test Event',
     startDate: '2027-06-01T10:00:00Z',
     location: 'London',
-    category: 'Wedding Fayre',
+    category: 'Trade Show',
   };
 
   beforeEach(() => {
@@ -315,7 +318,7 @@ describe('POST /api/public-calendar/events', () => {
     expect(res.status).toBe(403);
   });
 
-  it('returns 201 for publisher supplier (Event Planner)', async () => {
+  it('returns 201 for publisher supplier (Building)', async () => {
     dbUnified.write.mockResolvedValue(undefined);
     const res = await withAuth(
       request(app).post('/api/public-calendar/events').send(validBody),
@@ -369,7 +372,7 @@ describe('POST /api/public-calendar/events', () => {
     expect(res.status).toBe(201);
   });
 
-  it('denies publish rights when publicCalendarPublisherOverride is false for Event Planner', async () => {
+  it('denies publish rights when publicCalendarPublisherOverride is false for Building', async () => {
     const blockedSupplier = { ...PUBLISHER_SUPPLIER_DOC, publicCalendarPublisherOverride: false };
     setupReadMock({ events: [], suppliers: [blockedSupplier] });
 
@@ -390,6 +393,22 @@ describe('PUT /api/public-calendar/events/:id — ownership', () => {
       events: [SAMPLE_EVENT],
       suppliers: [PUBLISHER_SUPPLIER_DOC, OTHER_PUBLISHER_SUPPLIER_DOC],
     });
+  });
+
+  it('never writes back immutable DB fields or confirms a failed edit', async () => {
+    setupReadMock({
+      events: [{ ...SAMPLE_EVENT, _id: 'storage-id' }],
+      suppliers: [PUBLISHER_SUPPLIER_DOC],
+    });
+    dbUnified.updateOne.mockResolvedValueOnce(false);
+    const res = await withAuth(
+      request(app)
+        .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
+        .send({ title: 'New show', startDate: SAMPLE_EVENT.startDate }),
+      PUBLISHER_SUPPLIER_USER
+    );
+    expect(res.status).toBe(409);
+    expect(dbUnified.updateOne.mock.calls.at(-1)[2].$set).not.toHaveProperty('_id');
   });
 
   it('allows the owner to update their event', async () => {
@@ -614,8 +633,8 @@ describe('GET /api/public-calendar/events/saved', () => {
           eventSnapshot: {
             title: SAMPLE_EVENT.title,
             startDate: SAMPLE_EVENT.startDate,
-            slug: 'spring-wedding-fayre-deleted',
-            eventType: 'Wedding Fayre',
+            slug: 'spring-trade-show-deleted',
+            eventType: 'Trade Show',
           },
         },
       ],
@@ -637,9 +656,9 @@ describe('GET /api/public-calendar/events/saved', () => {
 describe('GET /api/public-calendar/events — case-insensitive category filter', () => {
   let app;
   // Simulate an event stored with a mixed-case category (legacy data).
-  const mixedCaseEvent = { ...SAMPLE_EVENT, id: 'pce_mixed', category: 'Wedding Fayre' };
+  const mixedCaseEvent = { ...SAMPLE_EVENT, id: 'pce_mixed', category: 'Trade Show' };
   // Simulate an event stored with a lowercase category (created via the new API).
-  const lowerCaseEvent = { ...SAMPLE_EVENT, id: 'pce_lower', category: 'wedding fayre' };
+  const lowerCaseEvent = { ...SAMPLE_EVENT, id: 'pce_lower', category: 'trade show' };
 
   beforeEach(() => {
     app = buildApp();
@@ -647,19 +666,19 @@ describe('GET /api/public-calendar/events — case-insensitive category filter',
   });
 
   it('finds event stored with mixed-case category when query is lowercase', async () => {
-    const res = await request(app).get('/api/public-calendar/events?category=wedding+fayre');
+    const res = await request(app).get('/api/public-calendar/events?category=trade+show');
     expect(res.status).toBe(200);
     expect(res.body.events.map(e => e.id)).toContain('pce_mixed');
   });
 
   it('finds event stored with lowercase category when query is mixed-case', async () => {
-    const res = await request(app).get('/api/public-calendar/events?category=Wedding+Fayre');
+    const res = await request(app).get('/api/public-calendar/events?category=Trade+Show');
     expect(res.status).toBe(200);
     expect(res.body.events.map(e => e.id)).toContain('pce_lower');
   });
 
   it('returns both events regardless of stored-casing when query matches', async () => {
-    const res = await request(app).get('/api/public-calendar/events?category=WEDDING+FAYRE');
+    const res = await request(app).get('/api/public-calendar/events?category=TRADE+SHOW');
     expect(res.status).toBe(200);
     expect(res.body.events.length).toBe(2);
   });
@@ -794,12 +813,12 @@ describe('POST /api/public-calendar/events — URL validation', () => {
       request(app).post('/api/public-calendar/events').send({
         title: 'Cat Test',
         startDate: '2027-06-01T10:00:00Z',
-        category: 'Wedding Fayre',
+        category: 'Trade Show',
       }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(201);
-    expect(res.body.event.category).toBe('wedding fayre');
+    expect(res.body.event.category).toBe('trade show');
   });
 });
 
@@ -877,7 +896,7 @@ describe('Public calendar lifecycle, richer fields, export and publishing reques
     expect(res.body.events[0].status).toBe('published');
     expect(res.body.events[0].featuredImageUrl).toBe('https://example.com/old.jpg');
     expect(res.body.events[0].externalBookingUrl).toBe('https://example.com/book');
-    expect(res.body.events[0].slug).toMatch(/^spring-wedding-fayre-/);
+    expect(res.body.events[0].slug).toMatch(/^spring-trade-show-/);
   });
 
   it('finds events by county or postcode through the location filter', async () => {
@@ -982,7 +1001,7 @@ describe('Public calendar lifecycle, richer fields, export and publishing reques
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/calendar');
     expect(res.text).toContain('BEGIN:VCALENDAR');
-    expect(res.text).toContain('SUMMARY:Spring Wedding Fayre');
+    expect(res.text).toContain('SUMMARY:Spring Trade Show');
   });
 
   it('allows a non-publisher supplier to create a publishing access request', async () => {
@@ -1200,6 +1219,6 @@ describe('Public calendar admin management surfaces', () => {
     );
     expect(res.status).toBe(200);
     expect(res.body.reports[0].eventTitle).toBe(SAMPLE_EVENT.title);
-    expect(res.body.reports[0].eventSlug).toMatch(/^spring-wedding-fayre-/);
+    expect(res.body.reports[0].eventSlug).toMatch(/^spring-trade-show-/);
   });
 });

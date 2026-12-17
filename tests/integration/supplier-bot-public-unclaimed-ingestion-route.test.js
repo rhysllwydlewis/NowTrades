@@ -11,7 +11,7 @@ function payload(candidateId, businessName, website, overrides = {}) {
   return {
     candidateId,
     businessName,
-    category: 'Venues',
+    category: 'Building',
     location: 'South Wales',
     website,
     description: `${businessName} public description`,

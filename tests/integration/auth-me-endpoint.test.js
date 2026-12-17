@@ -40,7 +40,7 @@ describe('Auth Me Endpoint', () => {
 
       const authMeEndpoint = authContent.match(/router\.get\('\/me'[\s\S]*?^\}\);/m);
       expect(authMeEndpoint).toBeTruthy();
-      expect(authMeEndpoint[0]).toContain("if (u.role === 'supplier')");
+      expect(authMeEndpoint[0]).toContain("if (user.role === 'supplier')");
       expect(authMeEndpoint[0]).toContain('supplierApproved');
     });
 
@@ -85,18 +85,17 @@ describe('Auth Me Endpoint', () => {
       expect(adminInitContent).toContain('const user = me.user || me');
     });
 
-    it('should check owner email as fallback for admin access', () => {
+    it('should rely on the server for owner status', () => {
       const adminInitContent = fs.readFileSync(
         path.join(__dirname, '../../public/assets/js/pages/admin-init.js'),
         'utf8'
       );
 
-      // Verify owner email constant is defined
-      expect(adminInitContent).toContain("const OWNER_EMAIL = 'admin@event-flow.co.uk'");
-      expect(adminInitContent).toContain('isOwner');
+      expect(adminInitContent).not.toContain('OWNER_EMAIL');
+      expect(adminInitContent).toContain('user.isOwner === true');
     });
 
-    it('should check admin role or owner email', () => {
+    it('should check admin role or server owner flag', () => {
       const adminInitContent = fs.readFileSync(
         path.join(__dirname, '../../public/assets/js/pages/admin-init.js'),
         'utf8'
@@ -141,22 +140,16 @@ describe('Auth Me Endpoint - Mock Response Tests', () => {
       expect(mockResponse).toHaveProperty('role');
     });
 
-    it('should enforce admin role for owner email', () => {
-      const ownerEmail = 'admin@event-flow.co.uk';
-      const isOwner = ownerEmail.toLowerCase() === 'admin@event-flow.co.uk';
-      const userRole = isOwner ? 'admin' : 'customer';
-
-      expect(isOwner).toBe(true);
-      expect(userRole).toBe('admin');
+    it('recognises a provisioned admin owner', () => {
+      const { isOwnerAccount } = require('../../middleware/domain-admin');
+      expect(isOwnerAccount({ role: 'admin', isOwner: true })).toBe(true);
+      expect(isOwnerAccount({ role: 'admin', isOwner: false })).toBe(false);
     });
 
-    it('should not enforce admin role for non-owner email', () => {
-      const regularEmail = 'user@example.com';
-      const isOwner = regularEmail.toLowerCase() === 'admin@event-flow.co.uk';
-      const userRole = isOwner ? 'admin' : 'customer';
-
-      expect(isOwner).toBe(false);
-      expect(userRole).toBe('customer');
+    it('does not elevate a non-admin with a stale owner flag', () => {
+      const { isOwnerAccount } = require('../../middleware/domain-admin');
+      expect(isOwnerAccount({ role: 'customer', isOwner: true })).toBe(false);
+      expect(isOwnerAccount({ role: 'supplier', isOwner: true })).toBe(false);
     });
   });
 
@@ -186,13 +179,11 @@ describe('Auth Me Endpoint - Mock Response Tests', () => {
       expect(user.role).toBe('admin');
     });
 
-    it('should handle owner check in frontend', () => {
-      const mockUser = { email: 'admin@event-flow.co.uk', role: 'customer' };
-      const isOwner = mockUser.email === 'admin@event-flow.co.uk';
-      const isAdmin = mockUser.role === 'admin' || isOwner;
-
-      expect(isOwner).toBe(true);
-      expect(isAdmin).toBe(true); // Should be admin due to owner email
+    it('requires the owner flag rather than trusting an email in frontend checks', () => {
+      const mockUser = { email: 'admin@example.invalid', role: 'customer' };
+      const isAdmin = user => user.role === 'admin' || user.isOwner === true;
+      expect(isAdmin(mockUser)).toBe(false);
+      expect(isAdmin({ ...mockUser, isOwner: true })).toBe(true);
     });
   });
 });

@@ -195,11 +195,11 @@
     const banner = document.createElement('div');
     banner.id = BANNER_ID;
     banner.setAttribute('role', 'region');
-    banner.setAttribute('aria-label', 'Install Event-Flow.co.uk app');
+    banner.setAttribute('aria-label', 'Install NowTrades app');
     banner.innerHTML = `
       <span class="ef-pwa-icon" aria-hidden="true">📲</span>
       <span class="ef-pwa-text">
-        <strong>Install Event-Flow.co.uk</strong>
+        <strong>Install NowTrades</strong>
         Install on your computer for quick access
       </span>
       <button class="ef-cta ef-pwa-install-btn" type="button">Install</button>

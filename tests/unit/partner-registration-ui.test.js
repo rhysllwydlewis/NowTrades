@@ -10,7 +10,10 @@ const source = fs.readFileSync(
 
 test('partner signup keeps unverified users on the entry page with verification instructions', () => {
   expect(source).toContain('if (data.requiresVerification)');
-  expect(source).toMatch(/Check your email[^']*logging in/i);
+  expect(source).toContain('data.verificationEmailRequested === true');
+  expect(source).toContain('A verification email was requested.');
+  expect(source).toContain("recovery.href = '/verify'");
+  expect(source).toContain('Request a new verification email');
   expect(source).toContain('form.reset()');
   expect(source).not.toContain(
     "showStatus(status, '✓ Account created! Redirecting to your dashboard…', 'success')"

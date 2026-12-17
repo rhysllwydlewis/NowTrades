@@ -21,10 +21,18 @@ describe('WebSocket Server v2 Redis adapter error handling', () => {
     jest.resetModules();
     process.env = { ...originalEnv, REDIS_URL: 'redis://redis.internal:6379' };
 
-    mockSubClient = { on: jest.fn() };
+    mockSubClient = {
+      on: jest.fn(),
+      status: 'reconnecting',
+      quit: jest.fn(),
+      disconnect: jest.fn(),
+    };
     mockPubClient = {
       on: jest.fn(),
       duplicate: jest.fn(() => mockSubClient),
+      status: 'ready',
+      quit: jest.fn().mockResolvedValue('OK'),
+      disconnect: jest.fn(),
     };
 
     jest.doMock('ioredis', () => jest.fn().mockImplementation(() => mockPubClient));
@@ -43,8 +51,12 @@ describe('WebSocket Server v2 Redis adapter error handling', () => {
     jest.dontMock('../../utils/logger');
   });
 
-  it('attaches an error listener to the pub client at module load', () => {
-    require('../../websocket-server-v2');
+  it('creates no connection on import and installs the publisher listener when started', () => {
+    const WebSocketServerV2 = require('../../websocket-server-v2');
+    expect(mockPubClient.on).not.toHaveBeenCalled();
+
+    const ws = new WebSocketServerV2(http.createServer());
+    expect(ws.redisPublisher).toBe(mockPubClient);
 
     expect(mockPubClient.on).toHaveBeenCalledWith('error', expect.any(Function));
     const handler = mockPubClient.on.mock.calls.find(call => call[0] === 'error')[1];
@@ -70,5 +82,29 @@ describe('WebSocket Server v2 Redis adapter error handling', () => {
     expect(loggerMock.warn).toHaveBeenCalledWith('WebSocket Redis subscriber client error', {
       error: 'connect ECONNREFUSED 10.0.0.1:6379',
     });
+  });
+  it('awaits Socket.IO closure, closes both Redis clients once, and does not retry a disconnected client', async () => {
+    const WebSocketServerV2 = require('../../websocket-server-v2');
+    const ws = new WebSocketServerV2(http.createServer());
+    let finishSocketClose;
+    ws.io.close = jest.fn(
+      () =>
+        new Promise(resolve => {
+          finishSocketClose = resolve;
+        })
+    );
+
+    const shutdown = ws.shutdown();
+    expect(ws.shutdown()).toBe(shutdown);
+    expect(mockPubClient.quit).not.toHaveBeenCalled();
+    expect(mockSubClient.disconnect).not.toHaveBeenCalled();
+
+    finishSocketClose();
+    await shutdown;
+    expect(ws.io.close).toHaveBeenCalledTimes(1);
+    expect(mockPubClient.quit).toHaveBeenCalledTimes(1);
+    expect(mockPubClient.disconnect).toHaveBeenCalledTimes(1);
+    expect(mockSubClient.quit).not.toHaveBeenCalled();
+    expect(mockSubClient.disconnect).toHaveBeenCalledTimes(1);
   });
 });

@@ -2,6 +2,10 @@
 
 const fs = require('fs');
 const path = require('path');
+const { profileAssetVersion } = require('../helpers/supplier-profile-asset-fingerprint');
+
+const jsVersion = name => profileAssetVersion(`assets/js/${name}.js`);
+const cssVersion = name => profileAssetVersion(`assets/css/${name}.css`);
 
 const read = relative => fs.readFileSync(path.join(__dirname, '../..', relative), 'utf8');
 
@@ -78,13 +82,17 @@ describe('supplier profile theme consistency', () => {
     // imported dependencies first), it silently reset the <link> back onto
     // the base module's *old* href on every theme apply -- undoing any
     // cache-bust to the polish stylesheet. There must be exactly one owner.
-    expect(profileThemeJs).toContain("export * from './supplier-profile-polish-base.js'");
+    expect(profileThemeJs).toContain(
+      `export * from './supplier-profile-polish-base.js?v=${jsVersion('supplier-profile-polish-base')}'`
+    );
     expect(profileThemeJs).not.toContain('PROFILE_POLISH_STYLESHEET_ID');
     expect(profileThemeJs).not.toContain('supplier-profile-polish.css');
     expect(profileJs).toContain(
-      "const PROFILE_POLISH_STYLESHEET_HREF = '/assets/css/supplier-profile-polish.css?v="
+      `const PROFILE_POLISH_STYLESHEET_HREF = '/assets/css/supplier-profile-polish.css?v=${cssVersion('supplier-profile-polish')}'`
     );
-    expect(profileThemeJs).toContain('/assets/css/supplier-profile-theme.css?v=20.1.0');
+    expect(profileThemeJs).toContain(
+      `/assets/css/supplier-profile-theme.css?v=${cssVersion('supplier-profile-theme')}`
+    );
   });
 
   test('feeds the existing profile tokens from the resolved supplier accent', () => {
@@ -156,23 +164,36 @@ describe('supplier profile packages and reviews', () => {
   });
 
   test('loads the profile polish layer from the existing package module entry point', () => {
-    expect(packagesJs).toContain("import './supplier-profile-polish.js?v=5'");
-    expect(supplierHtml).toContain('supplier-profile-packages-v2.js?v=19.4.8');
+    expect(packagesJs).toContain(
+      `import './supplier-profile-polish.js?v=${jsVersion('supplier-profile-polish')}'`
+    );
+    expect(supplierHtml).toContain(
+      `src="/assets/js/supplier-profile-packages-v2.js?v=${jsVersion('supplier-profile-packages-v2')}"`
+    );
   });
 
-  test('the module chain that carries polish changes shares one cache-bust: bumping the leaf modules is worthless unless every importer between them and the entry <script> tag is bumped too', () => {
+  test('each edge in the module chain uses the child fingerprint: bumping the leaf modules is worthless unless every importer between them and the entry <script> tag is bumped too', () => {
     // packages-v2.js is the only <script> entry point for this chain. It
     // imports polish.js, which re-exports base.js. staticCachingMiddleware
     // caches JS for a week by exact URL (query string included), so a
     // returning browser only re-fetches a module whose own import
     // specifier's URL actually changed.
-    expect(profileThemeJs).toContain("export * from './supplier-profile-polish-base.js?v=3'");
-    expect(packagesJs).toContain("import './supplier-profile-polish.js?v=5'");
-    expect(supplierHtml).toContain('supplier-profile-packages-v2.js?v=19.4.8');
+    expect(profileThemeJs).toContain(
+      `export * from './supplier-profile-polish-base.js?v=${jsVersion('supplier-profile-polish-base')}'`
+    );
+    expect(profileThemeJs).toContain(
+      `import './supplier-profile-theme-owner.js?v=${jsVersion('supplier-profile-theme-owner')}'`
+    );
+    expect(packagesJs).toContain(
+      `import './supplier-profile-polish.js?v=${jsVersion('supplier-profile-polish')}'`
+    );
+    expect(supplierHtml).toContain(
+      `src="/assets/js/supplier-profile-packages-v2.js?v=${jsVersion('supplier-profile-packages-v2')}"`
+    );
   });
 
-  test('collapses zero-review scaffolding into one EventFlow-specific empty state', () => {
-    expect(profileJs).toContain("title.textContent = 'No Event-Flow.co.uk reviews yet'");
+  test('collapses zero-review scaffolding into one NowTrades empty state', () => {
+    expect(profileJs).toContain("title.textContent = 'No NowTrades reviews yet'");
     expect(profileJs).toContain("widget.classList.toggle('sp-reviews-widget--empty'");
     expect(profileCss).toMatch(/\.sp-reviews-widget--empty \.review-summary/);
     expect(profileCss).toMatch(/\.sp-reviews-widget--empty \.review-controls/);

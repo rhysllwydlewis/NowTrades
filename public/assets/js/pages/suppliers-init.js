@@ -131,7 +131,7 @@ function createSupplierCard(supplier, position) {
       ? ` (${escapeHtml(String(supplier.foundingYear))})`
       : '';
     badges.push(
-      `<span class="sp-badge sp-badge--founding badge-founding" title="Founding Supplier - Original member since 2024">⭐ Founding Supplier${yearLabel}</span>`
+      `<span class="sp-badge sp-badge--founding badge-founding" title="Founding member">⭐ Founding member${yearLabel}</span>`
     );
   }
   // Bot-sourced listings are published unclaimed (ownershipStatus === 'unclaimed')
@@ -150,7 +150,7 @@ function createSupplierCard(supplier, position) {
   // from actual evidence.
   if (supplier.approved) {
     badges.push(
-      '<span class="sp-badge sp-badge--approved badge-approved" aria-label="Approved listing" title="This listing has been approved by Event-Flow.co.uk. It does not confirm the supplier&#39;s identity, insurance or licensing.">Approved listing</span>'
+      '<span class="sp-badge sp-badge--approved badge-approved" aria-label="Approved listing" title="This listing has been approved by NowTrades. It does not confirm the business&#39;s identity, insurance or licensing.">Approved listing</span>'
     );
   }
   if (tier === 'pro_plus') {
@@ -477,7 +477,7 @@ function createEmptyState(filters) {
       <ul class="sp-empty-tips-list">
         <li>Removing the location filter to search further afield</li>
         <li>Using a broader category (e.g. "Plumbing" instead of a specific style)</li>
-        <li>Searching by supplier name or service keyword</li>
+        <li>Searching by business name or service keyword</li>
       </ul>
     </div>`
     : '';
@@ -485,11 +485,11 @@ function createEmptyState(filters) {
   return `
     <div class="sp-empty-state" role="status">
       <span class="sp-empty-icon" aria-hidden="true">🔍</span>
-      <h2 class="sp-empty-title">${hasFilters ? 'No suppliers match your search' : 'No suppliers found'}</h2>
+      <h2 class="sp-empty-title">${hasFilters ? 'No tradespeople match your search' : 'No tradespeople found'}</h2>
       <p class="sp-empty-text">${
         hasFilters
-          ? 'No suppliers match your current filters.'
-          : 'No suppliers are available at the moment — check back soon.'
+          ? 'No tradespeople match your current filters.'
+          : 'No tradespeople are available at the moment — check back soon.'
       }</p>
       ${tips}
       <div class="sp-empty-actions">
@@ -529,7 +529,7 @@ function createFallbackState(filters, fallback) {
       <div class="sp-fallback-header" role="status">
         <span class="sp-empty-icon" aria-hidden="true">🔍</span>
         <h2 class="sp-empty-title">No exact matches</h2>
-        <p class="sp-empty-text">${escapeHtml(message || 'No suppliers matched your search. Here are some alternatives.')}</p>
+        <p class="sp-empty-text">${escapeHtml(message || 'No tradespeople matched your search. Here are some alternatives.')}</p>
         ${relaxedNote}
         <div class="sp-empty-actions">
           ${hasFilters ? '<button class="ef-cta sp-btn sp-btn--secondary" id="clear-filters-btn">Clear filters</button>' : ''}
@@ -626,7 +626,9 @@ async function searchSuppliers(filters, page = 1, signal = null) {
     const error = new Error(`Search failed (${response.status})`);
     if (response.status === 422) {
       const body = await response.json().catch(() => ({}));
-      if (body.code === 'POSTCODE_UNRESOLVED') error.code = body.code;
+      if (body.code === 'POSTCODE_UNRESOLVED') {
+        error.code = body.code;
+      }
     }
     throw error;
   }
@@ -692,7 +694,7 @@ function initSuppliersPage() {
       filterRatingEl.value = currentFilters.minRating;
     }
     if (filterVerifiedEl) {
-      filterVerifiedEl.checked = !!currentFilters.verifiedOnly;
+      filterVerifiedEl.checked = Boolean(currentFilters.verifiedOnly);
     }
     if (filterSortEl && currentFilters.sort) {
       filterSortEl.value = currentFilters.sort;
@@ -713,11 +715,9 @@ function initSuppliersPage() {
   function syncQuickButtonActiveState(activeCategory) {
     document.querySelectorAll('[data-quick-category]').forEach(btn => {
       const btnCategory = btn.getAttribute('data-quick-category');
-      btn.classList.toggle('active', !!activeCategory && btnCategory === activeCategory);
-      btn.setAttribute(
-        'aria-pressed',
-        !!activeCategory && btnCategory === activeCategory ? 'true' : 'false'
-      );
+      const active = Boolean(activeCategory) && btnCategory === activeCategory;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
   }
 
@@ -930,7 +930,7 @@ function initSuppliersPage() {
       // Render results or empty state
       if (results.length === 0 && !append) {
         // Phase 3: when the API provides fallback suggestions, show them
-        if (fallback && fallback.suggestions && fallback.suggestions.length > 0) {
+        if (fallback?.suggestions?.length > 0) {
           resultsContainer.innerHTML = createFallbackState(currentFilters, fallback);
         } else {
           resultsContainer.innerHTML = createEmptyState(currentFilters);
@@ -991,8 +991,8 @@ function initSuppliersPage() {
 
     const loadMoreHTML = `
       <div class="sp-load-more-wrap">
-        <button id="load-more-btn" class="ef-cta sp-load-more-btn" aria-label="Load more suppliers (page ${pagination.page} of ${pagination.totalPages})">
-          Load more suppliers
+        <button id="load-more-btn" class="ef-cta sp-load-more-btn" aria-label="Load more tradespeople (page ${pagination.page} of ${pagination.totalPages})">
+          Load more tradespeople
           <span style="font-size:12px;color:#9ca3af;">${pagination.page} / ${pagination.totalPages}</span>
         </button>
       </div>
@@ -1018,7 +1018,9 @@ function initSuppliersPage() {
   // Attach handlers to supplier cards
   function attachCardHandlers() {
     resultsContainer.querySelectorAll('.btn-request-trade-quote').forEach(btn => {
-      if (btn.dataset.quoteBound) return;
+      if (btn.dataset.quoteBound) {
+        return;
+      }
       btn.dataset.quoteBound = 'true';
       btn.addEventListener('click', () => {
         if (!document.getElementById('quote-request-modal')) {
@@ -1049,7 +1051,7 @@ function initSuppliersPage() {
         // Gate behind authentication (Option A)
         if (!shortlistManager.isAuthenticated) {
           const returnTo = window.location.pathname + window.location.search;
-          showToast('Please log in to save suppliers to your shortlist.');
+          showToast('Please log in to save tradespeople to your shortlist.');
           setTimeout(() => {
             window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=save`;
           }, 800);
@@ -1103,7 +1105,7 @@ function initSuppliersPage() {
           e.preventDefault();
           e.stopImmediatePropagation();
           const returnTo = window.location.pathname + window.location.search;
-          showToast('Please log in to message suppliers.');
+          showToast('Please log in to message tradespeople.');
           setTimeout(() => {
             window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=message`;
           }, 800);
@@ -1196,7 +1198,7 @@ function initSuppliersPage() {
     'error',
     e => {
       const img = e.target;
-      if (img && img.matches && img.matches('.sp-pkg-mini-img') && !img.dataset.pf) {
+      if (img?.matches?.('.sp-pkg-mini-img') && !img.dataset.pf) {
         img.dataset.pf = '1';
         img.src = '/assets/images/package-placeholder.webp';
         img.alt = '';
@@ -1324,7 +1326,7 @@ function initSuppliersPage() {
     filterQueryEl.setAttribute('aria-controls', 'search-suggestions');
     filterQueryEl.setAttribute('aria-expanded', 'false');
 
-    let suggestTimer;
+    let suggestTimer = null;
     let lastSuggestionQuery = '';
 
     function hideSuggestions() {
@@ -1372,8 +1374,8 @@ function initSuppliersPage() {
 
     filterQueryEl.addEventListener('input', e => {
       clearTimeout(suggestTimer);
-      const q = e.target.value.trim();
-      suggestTimer = setTimeout(() => fetchSuggestions(q), 200);
+      const query = e.target.value.trim();
+      suggestTimer = setTimeout(() => fetchSuggestions(query), 200);
     });
 
     listEl.addEventListener('click', e => {
@@ -1410,9 +1412,10 @@ function initSuppliersPage() {
         }
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        if (focused && focused.previousElementSibling) {
-          focused.previousElementSibling.focus();
-          filterQueryEl.setAttribute('aria-activedescendant', focused.previousElementSibling.id);
+        const previous = focused?.previousElementSibling;
+        if (previous) {
+          previous.focus();
+          filterQueryEl.setAttribute('aria-activedescendant', previous.id);
         } else {
           filterQueryEl.focus();
           filterQueryEl.removeAttribute('aria-activedescendant');
@@ -1449,7 +1452,7 @@ function initSuppliersPage() {
 
   // Handle filter changes
   if (filterQueryEl) {
-    let debounceTimer;
+    let debounceTimer = null;
     filterQueryEl.addEventListener('input', e => {
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
@@ -1529,7 +1532,7 @@ function initSuppliersPage() {
   }
 
   if (filterPostcodeEl) {
-    let postcodeDebounce;
+    let postcodeDebounce = null;
     filterPostcodeEl.addEventListener('input', e => {
       clearTimeout(postcodeDebounce);
       postcodeDebounce = setTimeout(() => {

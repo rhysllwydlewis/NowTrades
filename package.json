@@ -7,8 +7,8 @@
   },
   "main": "server.js",
   "scripts": {
-    "dev": "node -r ./services/backgroundJobTelemetryBridge.js server.js",
-    "start": "node -r ./services/backgroundJobTelemetryBridge.js server.js",
+    "dev": "node scripts/start-web.js",
+    "start": "node scripts/start-web.js",
     "migrate": "node migrate-to-mongodb.js",
     "migrate:messenger-v4": "node scripts/migrate-to-messenger-v4.js",
     "check:lockfile": "node scripts/check-lockfile-consistency.mjs",
@@ -44,7 +44,7 @@
     "test:headers": "node scripts/verify-security-headers.mjs",
     "audit": "node scripts/audit-production-dependencies.mjs",
     "audit:golive": "node scripts/go-live-audit.mjs",
-    "audit:golive:live": "AUDIT_TARGET=https://event-flow.co.uk node scripts/go-live-audit.mjs",
+    "audit:golive:live": "node scripts/go-live-audit.mjs --remote",
     "audit:action-pins": "node scripts/audit-github-action-pins.mjs",
     "prepare": "husky install",
     "release:tag": "git tag -a v$npm_package_version -m \"Release v$npm_package_version\" && git push origin v$npm_package_version",
@@ -103,12 +103,13 @@
     "ioredis": "^5.9.3",
     "jsdom": "^28.1.0",
     "jsonwebtoken": "^9.0.2",
-    "link-preview-js": "^4.0.0",
+    "mingo": "6.7.1",
     "mongodb": "^7.10.0",
     "morgan": "^1.11.0",
     "multer": "^2.3.0",
     "node-schedule": "^2.1.1",
     "pdfkit": "^0.20.1",
+    "pg": "8.16.3",
     "postcss": "^8.5.19",
     "postmark": "^4.0.7",
     "qrcode": "^1.5.4",
@@ -120,8 +121,7 @@
     "swagger-ui-express": "^5.0.1",
     "twilio": "^5.12.2",
     "validator": "^13.15.22",
-    "winston": "^3.19.0",
-    "workbox-webpack-plugin": "^7.3.0"
+    "winston": "^3.19.0"
   },
   "vulnerabilities": {
     "xlsx": {
@@ -186,6 +186,12 @@
     "engine.io": "6.6.13",
     "qs": "^6.17.0",
     "socket.io-adapter": "2.5.9",
-    "ws": "8.23.2"
+    "ws": "8.23.2",
+    "bullmq": {
+      "semver": "7.8.6"
+    },
+    "swagger-jsdoc": {
+      "glob": "15.0.5"
+    }
   }
 }

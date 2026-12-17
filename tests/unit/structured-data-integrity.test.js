@@ -96,14 +96,14 @@ describe('structured data — /for-suppliers regression (the reported bad-escape
     expect(blocks[0]).not.toMatch(/\\'/);
     const data = JSON.parse(blocks[0]);
     expect(data['@type']).toBe('Service');
-    expect(data.description).toContain("UK's leading");
+    expect(data.description).toMatch(/trade business profile.*quote enquiries/i);
   });
 
   test('schema url matches the page’s actual canonical URL', () => {
     const canonical = html.match(/<link rel="canonical" href="([^"]+)">/)[1];
     const data = JSON.parse(blocks[0]);
     expect(data.url).toBe(canonical);
-    expect(canonical).toBe('https://event-flow.co.uk/for-suppliers');
+    expect(canonical).toBe('https://nowtrades.com/for-suppliers');
   });
 
   test('does not claim an unsupported supplier-facing "verified" trust signal', () => {
@@ -112,7 +112,7 @@ describe('structured data — /for-suppliers regression (the reported bad-escape
 });
 
 describe('structured data — Organization schema does not encode an unsupported verification claim', () => {
-  test.each(['public/index.html', 'public/home-v2.html'])(
+  test.each(['public/index.html', 'public/home-v2.html', 'public/home-v3.html'])(
     '%s Organization description says "approved", not "verified"',
     relPath => {
       const html = fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
@@ -124,13 +124,13 @@ describe('structured data — Organization schema does not encode an unsupported
 
       expect(org).toBeDefined();
       expect(org.description).not.toMatch(/verified/i);
-      expect(org.description).toMatch(/approved event suppliers/i);
+      expect(org.description).toMatch(/approved trade business listings/i);
     }
   );
 });
 
 describe('structured data — WebSite SearchAction is schema.org-compliant and non-crawlable', () => {
-  test.each(['public/index.html', 'public/home-v2.html'])(
+  test.each(['public/index.html', 'public/home-v2.html', 'public/home-v3.html'])(
     '%s SearchAction uses an EntryPoint target with urlTemplate',
     relPath => {
       const html = fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
@@ -148,7 +148,7 @@ describe('structured data — WebSite SearchAction is schema.org-compliant and n
       expect(typeof action.target).toBe('object');
       expect(action.target['@type']).toBe('EntryPoint');
       expect(action.target.urlTemplate).toBe(
-        'https://event-flow.co.uk/suppliers?q={search_term_string}'
+        'https://nowtrades.com/suppliers?q={search_term_string}'
       );
       expect(action['query-input']).toBe('required name=search_term_string');
     }
@@ -161,12 +161,13 @@ describe('structured data — WebSite SearchAction is schema.org-compliant and n
     ...walk(path.join(REPO_ROOT, 'services'), ['.js']),
   ];
 
-  test('the literal {search_term_string} placeholder (encoded or decoded) appears nowhere except inside the two SearchAction urlTemplate values', () => {
+  test('the literal {search_term_string} placeholder (encoded or decoded) appears nowhere except inside the homepage SearchAction urlTemplate values', () => {
     const ENCODED = '%7Bsearch_term_string%7D';
     const DECODED = '{search_term_string}';
     const allowedFiles = new Set([
       path.join(REPO_ROOT, 'public/index.html'),
       path.join(REPO_ROOT, 'public/home-v2.html'),
+      path.join(REPO_ROOT, 'public/home-v3.html'),
     ]);
 
     const offenders = [];

@@ -30,7 +30,7 @@
   <meta name="msapplication-config" content="/browserconfig.xml">
 
   <script src="/assets/js/components.js?v=18.7.0" defer></script>
-  <script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+  <script src="/assets/js/admin-navbar.js?v=d0db11c42ca1" defer></script>
 </head>
 <body class="has-admin-navbar admin admin-homepage-manager">
 <div id="adminNavbarMount"></div>
@@ -66,9 +66,9 @@
     <div class="homepage-section-heading">
       <div>
         <p class="homepage-admin-eyebrow">Page guidance</p>
-        <h2 id="guidanceHeading">Guide visitors down the page</h2>
+        <h2 id="guidanceHeading">Show shortcuts to homepage information</h2>
       </div>
-      <p>Adds a "Next" arrow between sections, a "Browse" cue on each category card, a dotted path down the margin on wide screens and a Start planning card after the early-access steps. It applies to Homepage 1 and 3 and takes effect as soon as you switch it.</p>
+      <p>Shows shortcuts to listing standards, customer reviews, quote requests and local coverage. It applies to all three homepage versions and takes effect immediately.</p>
     </div>
     <div class="homepage-guidance-control" data-homepage-toggle="guidance" data-on-label="Guidance is on" data-off-label="Guidance is off" data-on-toast="Homepage guidance switched on" data-off-toast="Homepage guidance switched off">
       <label class="homepage-guidance-switch" for="homepageGuidanceToggle">
@@ -87,7 +87,7 @@
         <p class="homepage-admin-eyebrow">Hero search</p>
         <h2 id="quickLinksHeading">Quick links under the search bar</h2>
       </div>
-      <p>The row of shortcuts under the hero search box: London venues, Canapés &amp; drinks, DJ packages and Corporate. On phones (Homepage 1) they sit in one line that swipes sideways. Switching this off hides the whole row on every screen, on Homepage 1 and 3, and takes effect as soon as you switch it.</p>
+      <p>Shows shortcuts to popular trade searches under the search box. Switching this off hides the row on all three homepage versions and takes effect immediately.</p>
     </div>
     <div class="homepage-guidance-control" data-homepage-toggle="quick-links" data-on-label="Quick links are on" data-off-label="Quick links are off" data-on-toast="Quick links switched on" data-off-toast="Quick links switched off">
       <label class="homepage-guidance-switch" for="homepageQuickLinksToggle">
@@ -191,14 +191,14 @@
           <fieldset>
             <legend>Pexels search terms</legend>
             <div class="homepage-query-grid">
-              <label>Photo venues<input id="queryPhotoVenues" type="text"></label>
-              <label>Photo catering<input id="queryPhotoCatering" type="text"></label>
-              <label>Photo entertainment<input id="queryPhotoEntertainment" type="text"></label>
-              <label>Photo photography<input id="queryPhotoPhotography" type="text"></label>
-              <label>Video venues<input id="queryVideoVenues" type="text"></label>
-              <label>Video catering<input id="queryVideoCatering" type="text"></label>
-              <label>Video entertainment<input id="queryVideoEntertainment" type="text"></label>
-              <label>Video photography<input id="queryVideoPhotography" type="text"></label>
+              <label>Photo search: building work<input id="queryPhotoVenues" type="text"></label>
+              <label>Photo search: kitchens<input id="queryPhotoCatering" type="text"></label>
+              <label>Photo search: electrical work<input id="queryPhotoEntertainment" type="text"></label>
+              <label>Photo search: finished projects<input id="queryPhotoPhotography" type="text"></label>
+              <label>Video search: building work<input id="queryVideoVenues" type="text"></label>
+              <label>Video search: kitchens<input id="queryVideoCatering" type="text"></label>
+              <label>Video search: electrical work<input id="queryVideoEntertainment" type="text"></label>
+              <label>Video search: finished projects<input id="queryVideoPhotography" type="text"></label>
             </div>
           </fieldset>
 
@@ -257,9 +257,9 @@
         <input id="categoryHeroImage" type="hidden">
         <input id="categoryPexelsAttribution" type="hidden">
         <label for="categoryName">Category name</label>
-        <input id="categoryName" type="text" required placeholder="Venues">
+        <input id="categoryName" type="text" required placeholder="Plumbing">
         <label for="categorySlug">URL slug</label>
-        <input id="categorySlug" type="text" required placeholder="venues">
+        <input id="categorySlug" type="text" required placeholder="plumbing">
         <label for="categoryDescription">Description</label>
         <textarea id="categoryDescription" rows="3" placeholder="Short homepage card description"></textarea>
         <label for="categoryIcon">Short icon or initials</label>
@@ -272,7 +272,7 @@
         <div id="pexelsPanel">
           <label for="pexelsSearchQuery">Search Pexels</label>
           <div class="homepage-inline-control">
-            <input id="pexelsSearchQuery" type="text" placeholder="wedding venue">
+            <input id="pexelsSearchQuery" type="text" placeholder="kitchen renovation">
             <button id="searchPexelsBtn" class="ef-cta btn btn-secondary" type="button">Search</button>
           </div>
           <div id="pexelsResults" class="homepage-pexels-results" hidden><div id="pexelsResultsGrid" class="homepage-pexels-grid"></div></div>
@@ -306,11 +306,11 @@
 </footer>
 
 <script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
-<script src="/assets/js/app.js?v=18.7.1"></script>
+<script src="/assets/js/app.js?v=30d336b58cbc"></script>
 <script src="/assets/js/admin-shared.js?v=18.7.0"></script>
 <script src="/assets/js/pages/admin-homepage-rebuild.js?v=18.4.1" defer></script>
 <script src="/assets/js/pages/admin-homepage-hardening.js?v=1.0.0" defer></script>
 <script src="/assets/js/pages/admin-homepage-guidance.js?v=2.0.0" defer></script>
-<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+<script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
 </body>
 </html>

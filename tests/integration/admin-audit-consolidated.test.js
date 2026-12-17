@@ -34,7 +34,7 @@ describe('Admin Audit Endpoints Consolidation', () => {
     });
 
     it('should not have audit-logs endpoint in server.js', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 
       // Verify endpoint is moved (should have comment about consolidation)
       expect(serverContent).toContain('Admin audit endpoints moved to routes/admin.js');

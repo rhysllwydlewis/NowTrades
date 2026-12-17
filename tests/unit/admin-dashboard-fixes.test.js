@@ -7,6 +7,7 @@
 'use strict';
 
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
@@ -15,6 +16,7 @@ const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 const HARNESS = `
 const fs = require('fs');
+const crypto = require('crypto');
 const { JSDOM } = require('jsdom');
 const html = fs.readFileSync('public/admin.html', 'utf8').replace(/<script[\\s\\S]*?<\\/script>/g, '');
 const scenario = process.argv[1];
@@ -100,6 +102,16 @@ function loadsAssetAtLeast(html, asset, min) {
     }
   }
   return true;
+}
+
+function contentVersionedScript(relativePath) {
+  const asset = `/assets/js/${relativePath}`;
+  const hash = crypto
+    .createHash('sha256')
+    .update(fs.readFileSync(path.join(ROOT, 'public', asset)))
+    .digest('hex')
+    .slice(0, 12);
+  return `${asset}?v=${hash}"`;
 }
 
 describe('the redesigned page', () => {
@@ -220,7 +232,7 @@ describe('the redesigned page', () => {
   });
 
   test('admin.html loads the changed scripts under new versions', () => {
-    expect(loadsAssetAtLeast(html, 'pages/admin-init.js', '18.5.5')).toBe(true);
+    expect(html).toContain(contentVersionedScript('pages/admin-init.js'));
     expect(html).toContain('admin-messages-init.js?v=18.3.2');
   });
 });
@@ -229,8 +241,8 @@ describe('the dashboard script, run against a faked server', () => {
   test('greets by first name, says what is next and fills the counts', () => {
     const out = runDashboard('ok');
     expect(out.greeting).toMatch(/^Good (morning|afternoon|evening), Rhys$/);
-    expect(out.next).toBe('Next: 1 supplier to verify and 2 more queues.');
-    expect(out.primary).toEqual(['Verify suppliers', '/admin-suppliers']);
+    expect(out.next).toBe('Next: 1 trade business to verify and 2 more queues.');
+    expect(out.primary).toEqual(['Verify trade businesses', '/admin-suppliers']);
     expect([out.photos, out.reviews, out.reports, out.suppliers]).toEqual(['2', '0', '3', '1']);
   });
 
@@ -329,6 +341,7 @@ describe('message moderation panel', () => {
   // scenarios report what the table showed at each step.
   const SCRIPT = `
 const fs = require('fs');
+const crypto = require('crypto');
 const { JSDOM } = require('jsdom');
 const source = fs.readFileSync('public/assets/js/pages/admin-messages-init.js', 'utf8');
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -456,7 +469,7 @@ describe('admin notification bell icons', () => {
       .filter(html => html.includes('admin-navbar.js?v='));
     expect(pages.length).toBeGreaterThan(20);
     for (const html of pages) {
-      expect(loadsAssetAtLeast(html, 'admin-navbar.js', '18.5.16')).toBe(true);
+      expect(html).toContain(contentVersionedScript('admin-navbar.js'));
     }
   });
 });

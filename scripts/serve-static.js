@@ -20,6 +20,7 @@ const PORT = process.env.PORT || 4173;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const {
   getFile,
+  replacePlaceholders,
   setHtmlNoStoreHeaders,
   appendVaryHeader,
   buildHomepageV2Preview,
@@ -32,9 +33,12 @@ const configureCompression = require('../middleware/compression');
 
 // This server has no database, so the legacy /category redirect below uses
 // this fixed list instead of the real `categories` collection — it's the
-// same set of categories the homepage hero collage always links to (see
-// data-category on public/index.html's .hero-collage-card elements).
+// include legacy slugs solely to exercise old bookmarked redirect URLs.
 const STATIC_CATEGORIES = [
+  { slug: 'plumbing', name: 'Plumbing' },
+  { slug: 'landscaping', name: 'Landscaping' },
+  { slug: 'carpentry', name: 'Carpentry' },
+  { slug: 'electrical', name: 'Electrical' },
   { slug: 'venues', name: 'Venues' },
   { slug: 'catering', name: 'Catering' },
   { slug: 'entertainment', name: 'Entertainment' },
@@ -90,6 +94,14 @@ const staticLimiter = rateLimit({
   legacyHeaders: false,
 });
 app.use(staticLimiter);
+require('../middleware/nowtradesRetiredSite')(app);
+
+// Serve the same client as the production Socket.IO server rather than the
+// HTML catch-all. This fixture does not simulate a working realtime transport.
+app.get('/socket.io/socket.io.min.js', (req, res) => {
+  const base = path.dirname(require.resolve('socket.io/package.json'));
+  res.sendFile(path.join(base, 'client-dist', 'socket.io.min.js'));
+});
 
 // Compress responses the way production does (Brotli or gzip, via the same middleware). Without
 // it this server sent every page and script uncompressed, so anything measured through it,
@@ -166,10 +178,10 @@ app.get('/api/v2/search/suppliers', (req, res) => {
   const mockSuppliers = [
     {
       id: 'mock-sup-1',
-      name: 'The Grand Venue',
-      category: 'Venues',
+      name: 'Example Garden Services',
+      category: 'Landscaping',
       location: 'London, UK',
-      description_short: 'Stunning event space in central London with capacity for 500 guests.',
+      description_short: 'Garden maintenance and landscaping across central London.',
       logo: '',
       approved: true,
       verified: true,
@@ -181,28 +193,28 @@ app.get('/api/v2/search/suppliers', (req, res) => {
       topPackages: [
         {
           id: 'mock-pkg-1',
-          slug: 'garden-party-package',
-          title: 'Garden Party Package',
+          slug: 'garden-clearance',
+          title: 'Garden Clearance',
           price: '£1,200 / event',
-          description: 'Full outdoor garden setup with catering, decorations and staff included.',
+          description: 'Clear overgrown beds and remove green waste.',
           image: '',
         },
         {
           id: 'mock-pkg-2',
-          slug: 'intimate-dinner',
-          title: 'Intimate Dinner',
+          slug: 'hedge-trimming',
+          title: 'Hedge Trimming',
           price: '£850 / event',
-          description: 'Intimate dining experience for up to 30 guests.',
+          description: 'Trim hedges and remove cuttings.',
           image: '',
         },
       ],
     },
     {
       id: 'mock-sup-2',
-      name: 'Pixel Perfect Photography',
-      category: 'Photography',
+      name: 'Example Joinery',
+      category: 'Carpentry',
       location: 'Manchester, UK',
-      description_short: 'Award-winning wedding and event photography since 2010.',
+      description_short: 'Bespoke storage and fitted wardrobes.',
       logo: '',
       approved: true,
       subscriptionTier: 'pro_plus',
@@ -210,20 +222,20 @@ app.get('/api/v2/search/suppliers', (req, res) => {
       topPackages: [
         {
           id: 'mock-pkg-3',
-          slug: 'wedding-full-day',
-          title: 'Wedding Full Day',
+          slug: 'fitted-wardrobe',
+          title: 'Fitted Wardrobe',
           price: '£1,800',
-          description: 'Full day wedding photography from prep to reception.',
+          description: 'Measure and fit a built-in wardrobe.',
           image: '',
         },
       ],
     },
     {
       id: 'mock-sup-3',
-      name: 'Simply Catering Co',
-      category: 'Catering',
+      name: 'Example Plumbing',
+      category: 'Plumbing',
       location: 'Birmingham, UK',
-      description_short: 'Fresh, locally-sourced catering for events of all sizes.',
+      description_short: 'Tap repairs and bathroom installations.',
       logo: '',
       approved: true,
       ownerUserId: '',
@@ -250,34 +262,34 @@ const PLACEHOLDER_IMG = '/assets/images/placeholders/package-event.svg';
 const mockCarouselPackages = [
   {
     id: 'mock-spot-1',
-    slug: 'barn-exclusive-hire',
-    title: 'Barn Exclusive Hire',
-    supplier_name: 'The Rustic Barn Venue',
-    description: 'Transform our stunning rustic barn into your dream event space.',
+    slug: 'patio-installation',
+    title: 'Patio Installation',
+    supplier_name: 'Example Paving',
+    description: 'Prepare the site and lay a new patio.',
     price_display: '£1,200',
     // image is placeholder — client-side resolver must fall back to gallery[0]
     image: PLACEHOLDER_IMG,
-    gallery: [{ url: '/assets/images/collage-venue.jpg' }],
+    gallery: [{ url: '/assets/nowtrades/landscaping.webp' }],
     featured: true,
   },
   {
     id: 'mock-spot-2',
-    slug: 'wedding-full-day-photography',
-    title: 'Wedding Full Day Photography',
-    supplier_name: 'Pixel Perfect Photography',
-    description: 'Full day wedding photography from prep to reception.',
+    slug: 'fitted-wardrobe',
+    title: 'Fitted Wardrobe',
+    supplier_name: 'Example Joinery',
+    description: 'Measure and fit a built-in wardrobe.',
     price_display: '£1,800',
     // image is a real path — resolver must use it directly
-    image: '/assets/images/collage-photography.jpg',
+    image: '/assets/nowtrades/carpentry.webp',
     gallery: [],
     featured: false,
   },
   {
     id: 'mock-spot-3',
-    slug: 'corporate-catering-package',
-    title: 'Corporate Catering Package',
-    supplier_name: 'Simply Catering Co',
-    description: 'Fresh, locally-sourced catering for events of all sizes.',
+    slug: 'tap-repair',
+    title: 'Tap Repair',
+    supplier_name: 'Example Plumbing',
+    description: 'Tap repairs and bathroom installations.',
     price_display: '£650',
     // both image and gallery are absent — resolver must return placeholder
     image: PLACEHOLDER_IMG,
@@ -286,13 +298,13 @@ const mockCarouselPackages = [
   },
   {
     id: 'mock-spot-4',
-    slug: 'garden-party-package',
-    title: 'Garden Party Package',
-    supplier_name: 'The Grand Venue',
-    description: 'Full outdoor garden setup with catering and staff included.',
+    slug: 'garden-clearance',
+    title: 'Garden Clearance',
+    supplier_name: 'Example Garden Services',
+    description: 'Clear overgrown beds and remove green waste.',
     price_display: '£950',
     image: PLACEHOLDER_IMG,
-    gallery: ['/assets/images/collage-catering.jpg'],
+    gallery: ['/assets/nowtrades/job-planning.webp'],
     featured: false,
   },
 ];
@@ -322,48 +334,48 @@ app.get('/api/packages/:slug', (req, res) => {
     package: {
       id: 'mock-pkg-detail-1',
       slug,
-      title: 'Barn Exclusive Hire',
+      title: 'Patio Installation',
       description:
-        'Transform our stunning rustic barn into your dream event space. ' +
-        'The exclusive hire package includes full access to the venue, on-site coordinator, ' +
-        'decorative lighting, and a dedicated events team to ensure your special day runs perfectly. ' +
-        'Perfect for weddings, milestone birthdays, and corporate celebrations.',
+        'Prepare the site and lay a new patio. ' +
+        'Includes excavation, a compacted sub-base, ' +
+        'paving slabs and jointing. ' +
+        'Ask about drainage options.',
       price: 1200,
       price_display: '£1,200',
       location: 'Herefordshire, UK',
       featured: true,
-      tags: ['rustic', 'barn', 'exclusive', 'wedding', 'celebration'],
-      eventTypes: ['Weddings', 'Birthdays', 'Corporate Events', 'Anniversaries'],
+      tags: ['patio', 'garden', 'paving'],
+      eventTypes: ['installation', 'renovation'],
       gallery: [
         {
-          url: '/assets/images/collage-venue.jpg',
-          alt: 'Rustic barn exterior with fairy lights',
+          url: '/assets/nowtrades/landscaping.webp',
+          alt: 'Landscaping work',
         },
         {
-          url: '/assets/images/collage-catering.jpg',
-          alt: 'Elegant event catering and table settings',
+          url: '/assets/nowtrades/job-planning.webp',
+          alt: 'Planning the project',
         },
         {
-          url: '/assets/images/collage-entertainment.jpg',
-          alt: 'Live entertainment at the venue',
+          url: '/assets/nowtrades/tradesperson.webp',
+          alt: 'Tradesperson',
         },
       ],
     },
     supplier: {
       id: 'mock-sup-1',
-      name: 'The Rustic Barn Venue',
-      blurb: 'Award-winning rural event venue in the heart of Herefordshire',
+      name: 'Example Paving',
+      blurb: 'Local paving team in Herefordshire',
       description_long:
-        'We have been hosting unforgettable events since 2008. ' +
-        'Our barn has been lovingly restored to offer a unique blend of rustic charm and modern amenities.',
-      category: 'Venues',
+        'Our team installs patios and paths. ' +
+        'We can also repair existing paving and replace damaged slabs.',
+      category: 'Landscaping',
       location: 'Herefordshire, UK',
       logo: '',
       verified: true,
       subscriptionTier: 'pro',
       ownerUserId: 'mock-owner-1',
     },
-    categories: [{ slug: 'venues', name: 'Venues', icon: '🏛️' }],
+    categories: [{ slug: 'landscaping', name: 'Landscaping', icon: '🌱' }],
   };
   res.json(mockPackage);
 });
@@ -372,13 +384,13 @@ app.get('/api/packages/:slug', (req, res) => {
 // Supports both /api/suppliers/:id and /api/v1/suppliers/:id endpoints
 const MOCK_SUPPLIER_PROFILE = {
   id: 'sup_demo1',
-  name: 'The Grand Rustic Venue',
-  tagline: 'A stunning countryside venue for weddings, corporate events and celebrations',
-  category: 'Venues',
+  name: 'Example Gardens',
+  tagline: 'Garden design and maintenance in the Cotswolds',
+  category: 'Landscaping',
   location: 'Cotswolds',
   postcode: 'GL54 1AB',
   phone: '+44 1234 567890',
-  website: 'https://thegrandrustic.co.uk',
+  website: 'https://gardens.example',
   rating: 4.8,
   reviewCount: 47,
   priceRange: 'From £2,500',
@@ -386,14 +398,14 @@ const MOCK_SUPPLIER_PROFILE = {
   bannerUrl: null,
   themeColor: '#0b8073',
   description_long:
-    'Nestled in the heart of the Cotswolds, The Grand Rustic Venue offers a magical setting for your special occasion. With exposed beams, original stone walls, and sweeping countryside views, we provide an unforgettable backdrop for weddings, corporate retreats, and private celebrations of all sizes.',
-  description_short: 'A stunning countryside venue in the Cotswolds.',
-  amenities: ['Free Parking', 'Catering Kitchen', 'Bridal Suite', 'AV Equipment', 'Outdoor Space'],
+    'Our team plans gardens, builds paths and installs driveways.',
+  description_short: 'Landscaping in the Cotswolds.',
+  amenities: ['Free Parking', 'Site visits', 'Design service'],
   highlights: [
-    'Stunning countryside views',
-    'Flexible layouts for up to 300 guests',
-    'Award-winning catering team',
-    'Dedicated event coordinator',
+    'Garden design',
+    'Bespoke planting plans',
+    'Local team',
+    'Dedicated project coordinator',
   ],
   completedEvents: 142,
   avgResponseTime: 4,
@@ -412,14 +424,14 @@ const MOCK_SUPPLIER_PROFILE = {
     { url: '/assets/images/placeholder-banner.svg', approved: true },
   ],
   socialLinks: {
-    instagram: 'https://instagram.com/grandrusticvenue',
-    facebook: 'https://facebook.com/grandrusticvenue',
+    instagram: 'https://instagram.com/examplegardens',
+    facebook: 'https://facebook.com/examplegardens',
   },
   featuredServices: [
-    'Wedding Hire',
-    'Corporate Events',
-    'Private Parties',
-    'Birthday Celebrations',
+    'Patios',
+    'Driveways',
+    'Paths',
+    'Hedges',
   ],
   badgeDetails: [
     {
@@ -446,20 +458,20 @@ app.get('/api/suppliers/:id/packages', (req, res) => {
     items: [
       {
         id: 'pkg-1',
-        slug: 'wedding-package',
-        title: 'Wedding Package',
+        slug: 'garden-design',
+        title: 'Garden Design',
         price_display: '£4,500',
         description:
-          'Full day wedding hire with catering coordination and dedicated event coordinator.',
+          'Site survey, planting plan and garden design.',
         image: '/assets/images/placeholder-banner.svg',
       },
       {
         id: 'pkg-2',
-        slug: 'corporate-day',
-        title: 'Corporate Day',
+        slug: 'new-driveway',
+        title: 'New Driveway',
         price_display: '£1,800',
         description:
-          'Half-day or full-day corporate event hire with AV equipment and on-site support.',
+          'Driveway design and installation.',
         image: '/assets/images/placeholder-banner.svg',
       },
       {
@@ -480,18 +492,18 @@ app.get('/api/v1/suppliers/:id/packages', (req, res) => {
     items: [
       {
         id: 'pkg-1',
-        slug: 'wedding-package',
-        title: 'Wedding Package',
+        slug: 'garden-design',
+        title: 'Garden Design',
         price_display: '£4,500',
-        description: 'Full day wedding hire with catering coordination and dedicated coordinator.',
+        description: 'Site survey, planting plan and garden design.',
         image: '/assets/images/placeholder-banner.svg',
       },
       {
         id: 'pkg-2',
-        slug: 'corporate-day',
-        title: 'Corporate Day',
+        slug: 'new-driveway',
+        title: 'New Driveway',
         price_display: '£1,800',
-        description: 'Half-day or full-day corporate event hire with AV equipment.',
+        description: 'Driveway design and installation.',
         image: '/assets/images/placeholder-banner.svg',
       },
     ],
@@ -510,7 +522,7 @@ app.get('/api/suppliers/:id/reviews', (req, res) => {
         customerName: 'Sarah J.',
         rating: 5,
         comment:
-          'Absolutely stunning venue. The staff were incredible and made our wedding day perfect.',
+          'Example review: patio installation.',
         createdAt: new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString(),
         verified: true,
       },
@@ -519,7 +531,7 @@ app.get('/api/suppliers/:id/reviews', (req, res) => {
         customerName: 'Marcus T.',
         rating: 5,
         comment:
-          'We held our company away-day here and it exceeded all expectations. Highly recommended!',
+          'Example review: driveway installation.',
         createdAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString(),
         verified: true,
       },
@@ -527,7 +539,7 @@ app.get('/api/suppliers/:id/reviews', (req, res) => {
         id: 'rev-3',
         customerName: 'Emma W.',
         rating: 4,
-        comment: 'Beautiful venue, very accommodating team. Would definitely book again.',
+        comment: 'Example review: planting plan.',
         createdAt: new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString(),
         verified: false,
       },
@@ -552,10 +564,13 @@ app.get('/api/shortlist', (req, res) => {
 });
 
 // Stub auth check.
-// Default: returns 401 (logged-out) for normal E2E tests.
+// Match the real /me route: 200 with user:null means logged out.
 // Test override: if the request carries the cookie `test_auth=owner`, return the mock
 // supplier owner so the "Your listing" disabled-button state can be exercised in E2E tests.
-app.get('/api/v1/auth/me', (req, res) => {
+app.get(['/api/v1/auth/me', '/api/auth/me'], (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.set('Pragma', 'no-cache');
+  res.set('Vary', 'Cookie');
   const cookies = req.headers.cookie || '';
   if (cookies.includes('test_auth=owner')) {
     return res.json({
@@ -567,8 +582,12 @@ app.get('/api/v1/auth/me', (req, res) => {
       },
     });
   }
-  res.status(401).json({ error: 'Not authenticated' });
+  return res.json({ user: null });
 });
+
+// A fresh marketplace has an empty listing collection. Mirror the real
+// JSON response so the UI can render its empty state rather than HTML fallback.
+app.get('/api/v1/marketplace/listings', (_req, res) => res.json({ listings: [] }));
 
 // Stub public stats
 app.get('/api/stats/public', (req, res) => {
@@ -748,24 +767,24 @@ function daysFromNow(days, hour, minute = 0) {
 const mockPublicCalendarEvents = [
   {
     id: 'pce_static_fayre',
-    slug: 'spring-wedding-fayre-static',
-    title: 'Spring Wedding Fayre',
+    slug: 'spring-trade-show-static',
+    title: 'Spring Trade Show',
     description:
-      'Meet trusted local suppliers, tour styled ceremony spaces and collect practical planning ideas for your celebration.',
+      'Meet local tradespeople and compare materials for your next project.',
     startDate: daysFromNow(14, 10),
     endDate: daysFromNow(14, 15),
-    location: 'The Grand Rustic Venue, Cotswolds',
-    venueName: 'The Grand Rustic Venue',
+    location: 'Example Gardens, Cotswolds',
+    venueName: 'Example Gardens',
     townCity: 'Cotswolds',
     county: 'Gloucestershire',
-    category: 'Wedding Fayre',
-    eventType: 'Wedding Fayre',
+    category: 'Carpentry',
+    eventType: 'Trade Show',
     priceType: 'free',
     bookingRequired: true,
-    organiserName: 'Event-Flow.co.uk Venues Collective',
+    organiserName: 'Example Trade Group',
     status: 'published',
-    featuredImageUrl: '/assets/images/collage-venue.jpg',
-    externalBookingUrl: 'https://example.com/spring-wedding-fayre',
+    featuredImageUrl: '/assets/nowtrades/landscaping.webp',
+    externalBookingUrl: 'https://example.com/spring-trade-show',
     createdByUserId: 'mock-supplier-user',
   },
   {
@@ -773,11 +792,11 @@ const mockPublicCalendarEvents = [
     slug: 'budget-planning-workshop-static',
     title: 'Budget Planning Workshop',
     description:
-      'A hands-on session for couples who want a realistic wedding budget, supplier shortlist and next-step checklist.',
+      'Plan a home improvement budget and compare written quotes.',
     startDate: daysFromNow(32, 18, 30),
     endDate: daysFromNow(32, 20),
     location: 'Online event',
-    category: 'Planning Event',
+    category: 'Plumbing',
     eventType: 'Workshop',
     priceType: 'paid',
     ticketPrice: 15,
@@ -785,29 +804,29 @@ const mockPublicCalendarEvents = [
     organiserName: 'JadeAssist Planning Team',
     status: 'published',
     isOnline: true,
-    featuredImageUrl: '/assets/images/collage-catering.jpg',
+    featuredImageUrl: '/assets/nowtrades/job-planning.webp',
     externalBookingUrl: 'https://example.com/budget-workshop',
     createdByUserId: 'mock-supplier-user-2',
   },
   {
     id: 'pce_static_tour',
-    slug: 'summer-venue-tour-static',
-    title: 'Summer Venue Tour',
+    slug: 'summer-site-visit-static',
+    title: 'Summer Site Visit',
     description:
-      'Walk through ceremony, reception and photography locations with the venue team and sample seasonal canapes.',
+      'See how the team prepared a listed building for renovation.',
     startDate: daysFromNow(60, 11),
     endDate: daysFromNow(60, 13),
     location: 'Riverside Hall, Manchester',
     venueName: 'Riverside Hall',
     townCity: 'Manchester',
     county: 'Greater Manchester',
-    category: 'Venues',
-    eventType: 'Venue Tour',
+    category: 'Landscaping',
+    eventType: 'Site Visit',
     priceType: 'free',
     bookingRequired: false,
     organiserName: 'Riverside Hall Events',
     status: 'published',
-    featuredImageUrl: '/assets/images/collage-entertainment.jpg',
+    featuredImageUrl: '/assets/nowtrades/tradesperson.webp',
     createdByUserId: 'mock-supplier-user-3',
   },
 ];
@@ -817,6 +836,10 @@ function filterMockPublicCalendarEvents(query) {
   const includePast = String(query.includePast || '').toLowerCase() === 'true';
   if (!includePast) {
     events = events.filter(event => new Date(event.endDate || event.startDate) >= new Date());
+  }
+  if (query.category) {
+    const category = String(query.category).trim().toLowerCase();
+    events = events.filter(event => String(event.category || '').toLowerCase() === category);
   }
   if (query.eventType) {
     const eventType = String(query.eventType).toLowerCase();
@@ -868,7 +891,7 @@ app.get(
     res
       .type('text/calendar')
       .send(
-        `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:${event.id}@event-flow.co.uk\r\nDTSTART:${event.startDate.replace(/[-:]/g, '').replace('.000Z', 'Z')}\r\nSUMMARY:${event.title}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`
+        `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:${event.id}@nowtrades.com\r\nDTSTART:${event.startDate.replace(/[-:]/g, '').replace('.000Z', 'Z')}\r\nSUMMARY:${event.title}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`
       );
   }
 );
@@ -903,7 +926,13 @@ app.get('/events/:slug', (req, res, next) => {
 // Note: /supplier, /category, and /package are all handled by explicit route handlers
 // above (including redirects and conditional package-detail serving).  Do not add
 // them back here.
+// The bare detail shell has no slug. Match the canonical server redirect.
+app.get(['/event-detail', '/event-detail.html'], (_req, res) => res.redirect(301, '/public-calendar'));
+
 const canonicalPages = [
+  'data-rights',
+  'reset-password',
+  'forgot-password',
   'start',
   'guides',
   'pricing',
@@ -1102,45 +1131,45 @@ app.get('/articles/:slug.html', (req, res) => {
 // browser suite can exercise navigation, layout and accessibility without a
 // database.
 const communityPages = [
-  { route: '/community', file: 'community.html', title: 'Event-Flow.co.uk Community' },
+  { route: '/community', file: 'community.html', title: 'NowTrades Community' },
   {
     route: '/community/discussions',
     file: 'community-discussions.html',
-    title: 'All discussions — Event-Flow.co.uk Community',
+    title: 'All discussions — NowTrades Community',
   },
   {
     route: '/community/new',
     file: 'community-new.html',
-    title: 'Start a discussion — Event-Flow.co.uk Community',
+    title: 'Start a discussion — NowTrades Community',
     noindex: true,
   },
   {
     route: '/community/search',
     file: 'community-search.html',
-    title: 'Search — Event-Flow.co.uk Community',
+    title: 'Search — NowTrades Community',
     noindex: true,
   },
   {
     route: '/community/saved',
     file: 'community-saved.html',
-    title: 'Saved discussions — Event-Flow.co.uk Community',
+    title: 'Saved discussions — NowTrades Community',
     noindex: true,
   },
   {
     route: '/community/following',
     file: 'community-following.html',
-    title: 'Following — Event-Flow.co.uk Community',
+    title: 'Following — NowTrades Community',
     noindex: true,
   },
   {
     route: '/community/guidelines',
     file: 'community-guidelines.html',
-    title: 'Community guidelines — Event-Flow.co.uk',
+    title: 'Community guidelines — NowTrades',
   },
   {
     route: '/community/help',
     file: 'community-help.html',
-    title: 'Community help and appeals — Event-Flow.co.uk',
+    title: 'Community help and appeals — NowTrades',
   },
 ];
 
@@ -1170,14 +1199,14 @@ function escapeCommunityHtml(value) {
 }
 
 function sendCommunityShell(res, page) {
-  const html = fs.readFileSync(path.join(PUBLIC_DIR, page.file), 'utf8');
+  const html = replacePlaceholders(fs.readFileSync(path.join(PUBLIC_DIR, page.file), 'utf8'));
   // The route can come from the request path, so everything interpolated here
   // is escaped — this mirrors routes/community-pages.js, which does the same.
   const title = escapeCommunityHtml(page.title);
-  const canonical = escapeCommunityHtml(`https://event-flow.co.uk${page.route || '/community'}`);
+  const canonical = escapeCommunityHtml(`https://nowtrades.com${page.route || '/community'}`);
   const head = [
-    `<title>${title} | Event-Flow.co.uk</title>`,
-    '<meta name="description" content="Ask questions, share experiences and get practical advice from people planning events and approved Event-Flow.co.uk supplier listings." />',
+    `<title>${title} | NowTrades</title>`,
+    '<meta name="description" content="Ask questions, share experiences and get practical advice from homeowners and tradespeople on NowTrades." />',
     `<link rel="canonical" href="${canonical}" />`,
     `<meta property="og:title" content="${title}" />`,
     page.noindex ? '<meta name="robots" content="noindex,follow" />' : '',
@@ -1213,6 +1242,15 @@ communityPatternPages.forEach(page => {
   });
 });
 
+// These files only work after the keyed route inserts record metadata.
+app.get(
+  ['/community-category', '/community-discussion', '/community-member'].flatMap(routePath => [
+    routePath,
+    `${routePath}.html`,
+  ]),
+  (_req, res) => res.redirect(301, '/community')
+);
+
 ['/forum', '/forums', '/forum.html', '/forums.html'].forEach(legacy => {
   app.get(legacy, staticLimiter, (req, res) => res.redirect(301, '/community'));
 });
@@ -1222,6 +1260,8 @@ app.use(express.static(PUBLIC_DIR));
 
 // Fallback to index.html for client-side routing
 app.get('*', staticLimiter, (req, res, next) => {
+  // Test clients must distinguish an HTML fallback from an actual destination.
+  res.setHeader('X-NowTrades-Fixture-Fallback', 'index');
   sendRenderedHtml(req, res, 'index.html').catch(next);
 });
 

@@ -5,7 +5,7 @@
   <meta name="ef-page" content="plan">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes">
   <meta name="theme-color" content="#0B8073">
-  <title>My Event Plan — Event-Flow.co.uk</title>
+  <title>My project plan — NowTrades</title>
 <meta name="robots" content="noindex,nofollow">
   <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2">
   <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0">
@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-    <link rel="stylesheet" href="/assets/css/navbar.css?v=18.6.0" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
+    <link rel="stylesheet" href="/assets/css/navbar.css?v=163dcaeee595" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=12aed861565e" data-eventflow-brand="true" />
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png">
@@ -28,25 +28,27 @@
     <meta name="msapplication-config" content="/browserconfig.xml">
     <link rel="stylesheet" href="/assets/css/signed-in-mobile-fixes.css?v=1.1.0" />
   <link rel="stylesheet" href="/assets/css/eventflow-footer.css">
+  <link rel="stylesheet" href="/assets/css/project-plan.css">
 </head>
 <body>
+    <a class="ef-skip-link" href="#main-content">Skip to main content</a>
 <!-- TOP NAVBAR - GOLD STANDARD REBUILD -->
 <header class="ef-header" role="banner">
   <div class="ef-container">
     <div class="ef-header-content">
       <!-- Brand Logo - Enhanced Animated -->
-      <a href="/" class="ef-brand" aria-label="Event-Flow.co.uk - Return to homepage">
+      <a href="/" class="ef-brand" aria-label="NowTrades - Return to homepage">
         <div class="ef-logo" aria-hidden="true">
           <div class="ef-logo-inner"></div>
         </div>
-        <span class="ef-brand-text">Event-Flow.co.uk</span>
+        <span class="ef-brand-text">NowTrades</span>
       </a>
 
       <!-- Desktop Navigation -->
       <nav class="ef-nav-desktop" aria-label="Main navigation">
         <a href="/start" class="ef-nav-link">Plan</a>
-        <a href="/suppliers" class="ef-nav-link">Suppliers</a>
-        <a href="/public-calendar" class="ef-nav-link">Events</a>
+        <a href="/suppliers" class="ef-nav-link">Find Trades</a>
+        <a href="/public-calendar" class="ef-nav-link">Trade Calendar</a>
         <a href="/marketplace" class="ef-nav-link">Marketplace</a>
         <a href="/community" class="ef-nav-link">Community</a>
         <a href="/guides" class="ef-nav-link">Guides</a>
@@ -100,14 +102,14 @@
   <!-- Mobile Menu -->
   <div id="ef-mobile-menu" class="ef-mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile navigation">
     <nav class="ef-mobile-nav" aria-label="Primary navigation">
-      <a href="/start" class="ef-mobile-link">Plan an Event</a>
-      <a href="/suppliers" class="ef-mobile-link">Browse Suppliers</a>
-      <a href="/public-calendar" class="ef-mobile-link">Events Calendar</a>
+      <a href="/start" class="ef-mobile-link">Plan a Project</a>
+      <a href="/suppliers" class="ef-mobile-link">Find Trades</a>
+      <a href="/public-calendar" class="ef-mobile-link">Trade Calendar</a>
       <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
       <a href="/community" class="ef-mobile-link">Community</a>
       <a href="/guides" class="ef-mobile-link">Guides</a>
       <a href="/pricing" class="ef-mobile-link">Pricing</a>
-      <a href="/for-suppliers" class="ef-mobile-link">For Suppliers</a>
+      <a href="/for-suppliers" class="ef-mobile-link">For Tradespeople</a>
       <a href="/faq" class="ef-mobile-link">Help &amp; FAQ</a>
       <div class="ef-mobile-divider"></div>
       <a href="/auth" id="ef-mobile-auth" class="ef-mobile-link ef-mobile-primary">Log in</a>
@@ -132,26 +134,20 @@
       </div>
     </div>
 
-    <script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
-    <script src="/assets/js/burger-menu.js?v=1.1.0" defer></script>
+    <script src="/assets/js/utils/auth-state.js?v=7db0ea13518c" defer></script>
+    <script src="/assets/js/burger-menu.js?v=2905a278e76d" defer></script>
     <script src="/assets/js/navbar.js?v=1.3.2" defer></script>
 <script src="/assets/js/components.js?v=18.7.0" defer></script>
 <script src="/assets/js/animations.js" defer></script>
 <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
-<script src="/assets/js/search.js" defer></script>
+<script src="/assets/js/search.js?v=fe8f28af5e1e" defer></script>
 <script src="/assets/js/websocket-client.js?v=2.0.2" defer></script>
 
-<main id="main-content" class="section">
+<main id="main-content" class="section" tabindex="-1">
   <div class="container">
-    <h1>My Event Plan</h1>
-    <section id="event-summary" class="card" style="margin-top:10px">
-      <h2 class="h4">Your event</h2>
-      <p id="event-summary-body" class="small">
-        Add details on the Start page to see your event summary here.
-      </p>
-    </section>
-
-    <div id="cloud-status" class="small">Sign in as a customer to save your plan.</div>
+    <h1>My project plan</h1>
+    <p class="small">Your shortlist is linked to your account. Budget lines, contacts, tasks, schedule and notes are saved only in this browser. Export a copy before clearing site data.</p>
+    <div id="cloud-status" class="small" role="status"></div>
     <div class="section" id="plan-progress-wrap">
       <div class="card plan-progress">
         <div class="plan-progress-visual">
@@ -166,8 +162,7 @@
         </div>
         <div class="plan-progress-text">
           <p class="small">
-            As you add different types of suppliers — venue, catering, photography, entertainment and more —
-            this ring will fill to show how complete your plan is. It&apos;s just for fun and doesn&apos;t affect anything behind the scenes.
+            Shortlist a tradesperson, add a contact, start your schedule and finish your checklist to complete your plan.
           </p>
           <div class="small" id="plan-progress-breakdown"></div>
         </div>
@@ -175,33 +170,26 @@
     </div>
 
     <section id="plan-list" class="section">
-      <div class="card"><p>Your plan is currently empty. Add suppliers to build it.</p></div>
+      <div class="card"><p>Your plan is currently empty. Add tradespeople to build it.</p></div>
     </section>
 
     <section class="section">
       <div class="card">
         <h3>Budget overview</h3>
-        <div id="plan-budget" class="small">Add suppliers to see a rough budget summary.</div>
+        <div id="plan-budget" class="small">Add tradespeople to see a rough budget summary.</div>
       </div>
     </section>
 
     <section class="section">
       <div class="card">
-        <h3>Planning assistant</h3>
-        <p class="small"><strong>JadeAssist is now the supported Event-Flow.co.uk assistant.</strong> Use the JadeAssist button in the bottom-left corner to ask for a checklist, timeline, supplier ideas or budget guidance for your event.</p>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="card">
-        <h3>Guest list</h3>
-        <p class="small">Keep track of who’s coming to your event.</p>
+        <h3 id="project-contacts" tabindex="-1">Project contacts</h3>
+        <p class="small">Keep a record of who is responsible for each part of the project.</p>
         <div id="plan-guests" class="plan-list-block"></div>
         <div class="form-row plan-inline-fields">
-          <input id="guest-name" type="text" placeholder="Guest name">
-          <input id="guest-side" type="text" placeholder="Role / side (e.g. Bride’s side)">
-          <input id="guest-notes" type="text" placeholder="Notes or dietary needs">
-          <button class="cta secondary" id="add-guest" type="button">Add guest</button>
+          <input id="guest-name" type="text" aria-label="Contact name" placeholder="Contact name">
+          <input id="guest-side" type="text" aria-label="Role, e.g. electrician" placeholder="Role, e.g. electrician">
+          <input id="guest-notes" type="text" aria-label="Contact notes" placeholder="Contact notes">
+          <button class="cta secondary" id="add-guest" type="button">Add contact</button>
         </div>
       </div>
     </section>
@@ -212,8 +200,8 @@
         <p class="small">Track key planning tasks and tick them off as you go.</p>
         <div id="plan-tasks" class="plan-list-block"></div>
         <div class="form-row plan-inline-fields">
-          <input id="task-label" type="text" placeholder="New task, e.g. ‘Book photographer’">
-          <input id="task-due" type="text" placeholder="Due (optional)">
+          <input id="task-label" type="text" aria-label="New task, e.g. ‘Confirm site access’" placeholder="New task, e.g. ‘Confirm site access’">
+          <input id="task-due" type="text" aria-label="Due (optional)" placeholder="Due (optional)">
           <button class="cta secondary" id="add-task" type="button">Add task</button>
         </div>
       </div>
@@ -221,62 +209,59 @@
 
     <section class="section">
       <div class="card">
-        <h3>Timeline / run sheet</h3>
-        <p class="small">Rough schedule for the day – useful for suppliers and your wedding party.</p>
+        <h3>Project schedule</h3>
+        <p class="small">List key dates, site visits and who will carry out each job.</p>
         <div id="plan-timeline" class="plan-list-block"></div>
         <div class="form-row plan-inline-fields">
-          <input id="timeline-time" type="text" placeholder="Time, e.g. 14:30">
-          <input id="timeline-item" type="text" placeholder="What happens?">
-          <input id="timeline-owner" type="text" placeholder="Who’s responsible?">
+          <input id="timeline-time" type="text" aria-label="Date or time" placeholder="Date or time">
+          <input id="timeline-item" type="text" aria-label="What happens?" placeholder="What happens?">
+          <input id="timeline-owner" type="text" aria-label="Who’s responsible?" placeholder="Who’s responsible?">
           <button class="cta secondary" id="add-timeline" type="button">Add item</button>
         </div>
       </div>
     </section>
 
     <section class="card">
-      <h3>My notes</h3>
-      <textarea id="plan-notes" rows="5" placeholder="Your notes…"></textarea>
+      <h3>Notes in this browser</h3>
+      <p class="small">To save notes to a specific project and access them on other devices, open the <a href="/timeline">Project Timeline</a>.</p>
+      <textarea id="plan-notes" aria-label="Project notes" rows="5" placeholder="Your notes…"></textarea>
       <div class="form-actions">
         <button class="cta" id="save-notes">Save notes</button>
         <span id="notes-status" class="small"></span>
       </div>
     </section>
 
+    <section class="section" aria-labelledby="plan-guidance-heading">
+      <div class="card">
+        <h2 id="plan-guidance-heading">Help planning your project</h2>
+        <p>Use the step-by-step planner to set up a project, or browse guides on budgeting and hiring tradespeople.</p>
+        <div class="form-actions">
+          <a class="cta" href="/start">Start a project</a>
+          <a class="cta secondary" href="/guides">Browse project guides</a>
+        </div>
+      </div>
+    </section>
+
     <div class="section dash-space-between">
       <div class="small">Ready to move forward?</div>
       <div class="form-actions">
-        <button class="cta" id="message-all">Message all</button>
+        <a class="cta" href="/messenger/">Open messages</a>
         <button class="cta secondary" id="export-csv">Export CSV</button>
         <button class="cta secondary" id="print-plan" type="button">Print plan</button>
       </div>
     </div>
 
-    <div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);align-items:center;justify-content:center;padding:16px">
-      <div class="plan-modal-card">
-        <h3>Copy emails &amp; message</h3>
-        <div class="card plan-code-text" id="modal-emails">Loading…</div>
-        <label>Your message</label>
-        <textarea id="modal-message" rows="6" placeholder="Write your message…"></textarea>
-        <div class="form-actions" style="margin-top:10px">
-          <button class="cta" id="open-mail">Open mail</button>
-          <button class="cta secondary" id="close-modal">Close</button>
-        </div>
-      </div>
-    </div>
-
-  
-    
   </div>
 </main>
     <script src="/assets/js/utils/pexels-client.js" defer></script>
-<script src="/assets/js/config/page-init.js" defer></script>
+<script src="/assets/js/config/page-init.js?v=048fff0fc7d3" defer></script>
 <script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
-<script src="/assets/js/app.js?v=18.7.1" defer></script>
+<script src="/assets/js/app.js?v=30d336b58cbc" defer></script>
 <script src="/assets/js/utils/supplier-link.js" defer></script>
 
 <footer class="footer" role="contentinfo">
   <div class="container ef-footer-content">
-    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Event planning made simple.</span></div>
+    <div><strong>NowTrades</strong><br><span class="small">Find tradespeople and manage your projects.</span></div>
     <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
     <div class="small"><a href="/guides">Guides</a> ·
       <a href="/credits">Credits</a> · <a href="/contact">Contact</a> · <a href="/legal">Legal Hub</a> · <button type="button" data-cookie-prefs>Cookie preferences</button></div>
@@ -287,7 +272,7 @@
 
 <!-- BOTTOM NAVBAR - GOLD STANDARD REBUILD (Mobile Only) -->
 <nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
-  <a href="/start" class="ef-bottom-link" aria-label="Plan your event">
+  <a href="/start" class="ef-bottom-link" aria-label="Plan your project">
     <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M12 20h9"/>
       <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
@@ -295,12 +280,12 @@
     <span class="ef-bottom-label">Plan</span>
   </a>
   
-  <a href="/suppliers" class="ef-bottom-link" aria-label="Browse suppliers">
+  <a href="/suppliers" class="ef-bottom-link" aria-label="Find tradespeople">
     <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="11" cy="11" r="8"/>
       <path d="m21 21-4.35-4.35"/>
     </svg>
-    <span class="ef-bottom-label">Suppliers</span>
+    <span class="ef-bottom-label">Tradespeople</span>
   </a>
   
   <a href="/guides" class="ef-bottom-link" aria-label="View guides">
@@ -341,13 +326,10 @@
 </nav>
 
 <script src="/assets/js/components/footer-nav.js" defer></script>
-<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+<script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
 <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
 <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
 
-<!-- JadeAssist Chat Widget -->
-<script src="/assets/js/vendor/jade-widget.js" defer></script>
-<script src="/assets/js/jadeassist-init.v2.js" defer></script>
+<script src="/assets/js/utils/keyboard-a11y.js?v=1.0.1" defer></script>
 </body>
 </html>
-

@@ -406,20 +406,20 @@ const TEMPLATES = {
       heroSpec: {
         pill: ['Welcome aboard', 'brand'],
         h1: 'Welcome to NowTrades',
-        sub: 'Hi {{name}}, your account is ready. You’re all set to start planning your perfect event.',
+        sub: 'Hi {{name}}, your account is ready. You’re all set to start planning your next project.',
       },
       body: [
         steps([
           [
-            'Discover suppliers',
-            'Browse verified venues, caterers, photographers and more, filtered by location, price and reviews.',
+            'Discover tradespeople',
+            'Find nearby builders, electricians, plumbers and other tradespeople.',
           ],
           [
             'Build your plan',
-            'Create your event checklist, track tasks and manage your budget all in one place.',
+            'Create your project checklist, track tasks and manage your budget all in one place.',
           ],
           [
-            'Message suppliers',
+            'Message tradespeople',
             'Request quotes, ask questions and manage conversations without leaving the platform.',
           ],
         ]),
@@ -434,27 +434,27 @@ const TEMPLATES = {
       heroSpec: {
         pill: ['Welcome aboard', 'brand'],
         h1: 'Let’s plan something great',
-        sub: 'Hi {{name}}, your account is ready. Here are the quickest ways to go from ideas to booked suppliers.',
+        sub: 'Hi {{name}}, your account is ready. Here are the quickest ways to go from ideas to a shortlist of tradespeople.',
       },
       body: [
         steps([
           [
-            'Discover suppliers',
-            'Compare trusted venues, caterers, photographers and more, filtered by location, style and budget.',
+            'Discover tradespeople',
+            'Compare trade businesses by location and the services they offer.',
           ],
           [
             'Build your plan',
-            'Keep tasks, deadlines and spending in one clear timeline so your event stays on track.',
+            'Keep tasks, deadlines and spending in one clear timeline so your project stays on track.',
           ],
           [
-            'Message suppliers',
-            'Send one message to several shortlisted suppliers and keep every reply in your dashboard.',
+            'Message tradespeople',
+            'Contact shortlisted businesses and keep track of replies in your dashboard.',
           ],
         ]),
-        buttonBlock('{{baseUrl}}/dashboard/customer', 'Start planning your event', { mb: 18 }),
-        `<p style="margin:0 0 28px;text-align:center;font-size:14px;font-weight:600;">${link('{{baseUrl}}/suppliers', 'Browse suppliers &rarr;')}<span style="color:#B7C6CB;">&nbsp;&nbsp;&nbsp;</span>${link('{{baseUrl}}/plan', 'Open checklist &rarr;')}</p>`,
+        buttonBlock('{{baseUrl}}/dashboard/customer', 'Start planning your project', { mb: 18 }),
+        `<p style="margin:0 0 28px;text-align:center;font-size:14px;font-weight:600;">${link('{{baseUrl}}/suppliers', 'Browse tradespeople &rarr;')}<span style="color:#B7C6CB;">&nbsp;&nbsp;&nbsp;</span>${link('{{baseUrl}}/plan', 'Open checklist &rarr;')}</p>`,
         TIP(
-          '<strong>Pro tip.</strong> Add your event date and guest count first. You’ll get better supplier matches and more accurate quotes.'
+          '<strong>Pro tip.</strong> Include the location, scope and preferred start date when requesting a quote.'
         ),
         HELP_LINE,
       ].join('\n              '),
@@ -462,11 +462,11 @@ const TEMPLATES = {
 
   'welcome-supplier': () =>
     shell({
-      title: 'Welcome to NowTrades Supplier Hub',
+      title: 'Welcome to NowTrades Trade Hub',
       heroSpec: {
-        pill: ['Supplier hub', 'brand'],
+        pill: ['Trade hub', 'brand'],
         h1: 'Welcome aboard, {{name}}',
-        sub: 'Your supplier account is live. Complete these steps to start receiving high-intent event enquiries.',
+        sub: 'Your trade account is live. Complete these steps to start receiving project enquiries.',
       },
       body: [
         steps([
@@ -485,7 +485,7 @@ const TEMPLATES = {
         ]),
         buttonBlock('{{baseUrl}}/dashboard/supplier', 'Go to your dashboard', { mb: 28 }),
         TIP(
-          '<strong>Pro tip.</strong> Suppliers with complete service descriptions and 6+ portfolio images typically receive more qualified enquiries.',
+          '<strong>Pro tip.</strong> Describe your services and add photos of completed projects so customers can see your work.',
           'teal'
         ),
         supportLine(
@@ -500,7 +500,7 @@ const TEMPLATES = {
       heroSpec: {
         pill: ['Partner programme', 'brand'],
         h1: 'Welcome to the Partner Programme, {{name}}',
-        sub: 'You now have everything you need to start referring suppliers to NowTrades and earn rewards for each one who joins.',
+        sub: 'You now have everything you need to start referring businesses to NowTrades and earn rewards for each one who joins.',
       },
       body: [
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;"><tr><td class="refbox" align="center" style="background-color:#EAF8F7;background:linear-gradient(135deg,#EAF8F7,#DDF3F1);border:1px solid #BFE7E1;border-radius:14px;padding:22px 28px;text-align:center;">${label('Your referral code')}<p class="refcode" style="margin:0 0 16px;font-size:28px;font-weight:800;color:${C.brandDark};letter-spacing:3px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">{{refCode}}</p>${label('Your unique referral link')}<p style="margin:0;font-size:13px;font-weight:600;word-break:break-all;"><a class="lnk" href="{{refLink}}" style="color:${C.brandDark};text-decoration:none;">{{refLink}}</a></p></td></tr></table>`,
@@ -509,7 +509,7 @@ const TEMPLATES = {
         steps([
           [
             'Share your referral link',
-            'Share your personal referral link with any supplier you’d like to invite to NowTrades.',
+            'Share your personal referral link with any trade business you’d like to invite to NowTrades.',
           ],
           [
             'They sign up and join',
@@ -517,7 +517,7 @@ const TEMPLATES = {
           ],
           [
             'Track referrals and rewards',
-            'View your referred suppliers and any earned rewards directly in your partner dashboard.',
+            'View your referred businesses and any earned rewards directly in your partner dashboard.',
           ],
         ]),
         supportLine(
@@ -536,8 +536,8 @@ const TEMPLATES = {
       },
       body: [
         checklist([
-          'New suppliers and venues',
-          'Event planning tips and guides',
+          'New trade businesses',
+          'Home improvement tips and guides',
           'Exclusive offers and early access',
           'Platform updates and new features',
         ]),
@@ -560,11 +560,11 @@ const TEMPLATES = {
       },
       body: [
         checklist(NEWSLETTER_BENEFITS),
-        para('Ready to get started? Browse our verified suppliers and begin planning your event.', {
+        para('Ready to get started? Browse local tradespeople and begin planning your project.', {
           mb: 24,
           extra: 'text-align:center;',
         }),
-        buttonBlock('{{baseUrl}}/suppliers', 'Browse suppliers', { mb: 28 }),
+        buttonBlock('{{baseUrl}}/suppliers', 'Browse tradespeople', { mb: 28 }),
         supportLine(
           `Changed your mind? ${link('{{unsubscribeLink}}', 'Unsubscribe')} at any time.`
         ),
@@ -677,7 +677,7 @@ const TEMPLATES = {
           { mb: 20 }
         ),
         para(
-          'Only leave a review if you have genuine experience with this supplier. NowTrades may moderate reviews to protect customers and suppliers.',
+          'Only leave a review if you have genuine experience with this tradesperson. NowTrades may moderate reviews to protect customers and suppliers.',
           { mb: 0, size: 13, tone: 'muted' }
         ),
       ].join('\n              '),
@@ -692,7 +692,7 @@ const TEMPLATES = {
       heroSpec: {
         pill: ['Profile check', 'brand'],
         h1: 'Hi {{name}}',
-        sub: 'We’ve done a quick check on your NowTrades supplier profile and put together a summary below. A few minutes spent on these items can noticeably improve how often customers discover and choose your business.',
+        sub: 'We’ve done a quick check on your NowTrades trade profile and put together a summary below. A few minutes spent on these items can noticeably improve how often customers discover and choose your business.',
       },
       body: [
         '<!-- RAG summary injected by the backend -->\n              {{actionsHtml}}',
@@ -709,7 +709,7 @@ const TEMPLATES = {
     shell({
       title: '{{statusTitle}} — NowTrades',
       strip: '{{headerGradient}}',
-      heroSpec: { pill: ['Supplier verification', 'brand'], h1: '{{statusTitle}}' },
+      heroSpec: { pill: ['Trade business verification', 'brand'], h1: '{{statusTitle}}' },
       body: [
         para('Hi {{name}},', { mb: 8 }),
         para('{{statusMessage}}', { mb: 24 }),

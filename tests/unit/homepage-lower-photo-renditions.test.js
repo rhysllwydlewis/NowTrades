@@ -262,9 +262,15 @@ describe('image error fallback', () => {
 });
 
 describe('wiring', () => {
-  test('index.html loads a cache-busted copy of the changed script', () => {
-    // Changed asset: its ?v= must move so returning visitors (7-day asset cache)
-    // pick it up. The exact number is not pinned.
-    expect(INDEX).toMatch(/homepage-approved-lower\.js\?v=\d+/);
+  test('live homepage uses a cache-busted 160px stored photo renderer', () => {
+    expect(INDEX).toMatch(/nowtrades-home[.]js[?]v=[a-f0-9]{12}/);
+    const live = fs.readFileSync(
+      path.join(__dirname, '../../public/assets/js/pages/nowtrades-home.js'),
+      'utf8'
+    );
+    expect(live).toContain('${photo}?w=160');
+    expect(live).toContain('avatar.replaceChildren(initials, img)');
+    expect(live).toMatch(/img.addEventListener[^a-z]+error/);
+    expect(live).toContain('img.remove()');
   });
 });

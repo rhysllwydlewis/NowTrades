@@ -8,6 +8,7 @@
 const request = require('supertest');
 const express = require('express');
 
+jest.mock('../../photo-upload', () => ({ deleteMarketplaceImages: jest.fn(async () => 1) }));
 const LISTINGS = new Map();
 
 const mockDbUnified = {
@@ -33,6 +34,7 @@ const mockDbUnified = {
     }
     return record;
   }),
+  deleteOne: jest.fn(),
   updateOne: jest.fn(async (collection, filter, update) => {
     if (collection !== 'marketplace_listings') {
       return true;
@@ -112,6 +114,53 @@ describe('POST /listings — city mapping on create', () => {
     expect(res.body.listing.citySlugConfidence).toBe('high');
   });
 
+  it('saves a listing and uses its city text when the geocoder rejects', async () => {
+    const app = createTestApp();
+    const { geocodeLocation } = require('../../utils/geocoding');
+    geocodeLocation.mockRejectedValueOnce(new Error('Temporary geocoder outage'));
+
+    const res = await request(app).post('/api/v1/marketplace/listings').send({
+      title: 'Used drill',
+      description: 'Cordless drill for collection',
+      price: 25,
+      category: 'tools',
+      condition: 'good',
+      location: 'Cardiff',
+    });
+
+    expect(res.status).toBe(200);
+    expect(geocodeLocation).toHaveBeenCalledWith('Cardiff');
+    expect(LISTINGS.get(res.body.listing.id)).toMatchObject({
+      location: 'Cardiff',
+      citySlug: 'cardiff',
+    });
+    expect(res.body.listing.locationCoordinates).toBeUndefined();
+  });
+
+  it.each([
+    [{ title: 'x'.repeat(101) }, 'Title too long'],
+    [{ description: 'x'.repeat(1001) }, 'Description too long'],
+    [{ category: 'not-a-category' }, 'Invalid category'],
+    [{ condition: 'not-a-condition' }, 'Invalid condition'],
+  ])('rejects invalid listings before geocoding or writing: %j', async (invalid, error) => {
+    const app = createTestApp();
+    const response = await request(app)
+      .post('/api/v1/marketplace/listings')
+      .send({
+        title: 'Used drill',
+        description: 'Cordless drill for collection',
+        price: 25,
+        category: 'tools',
+        condition: 'good',
+        location: 'Cardiff',
+        ...invalid,
+      });
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe(error);
+    expect(require('../../utils/geocoding').geocodeLocation).not.toHaveBeenCalled();
+    expect(mockDbUnified.insertOne).not.toHaveBeenCalled();
+  });
+
   it('leaves citySlug unset for a listing with no location', async () => {
     const app = createTestApp();
     const res = await request(app).post('/api/v1/marketplace/listings').send({
@@ -155,6 +204,46 @@ describe('PUT /listings/:id — city mapping stays in step with edits', () => {
     return res.body.listing;
   }
 
+  it.each(['12abc', 'Infinity', -1, 1.555, '', null])(
+    'rejects an invalid price %p on create and edit',
+    async price => {
+      const app = createTestApp();
+      const created = await createListing(app, 'Cardiff');
+      const bad = await request(app)
+        .post('/api/v1/marketplace/listings')
+        .send({ ...created, price });
+      expect(bad.status).toBe(400);
+      const edit = await request(app)
+        .put(`/api/v1/marketplace/listings/${created.id}`)
+        .send({ price });
+      expect(edit.status).toBe(400);
+      expect(mockDbUnified.updateOne).not.toHaveBeenCalled();
+    }
+  );
+  it('guards the owner and revision on edits, and reports a stale write', async () => {
+    const app = createTestApp();
+    const created = await createListing(app, 'Cardiff');
+    mockDbUnified.updateOne.mockResolvedValueOnce(false);
+    const edit = await request(app)
+      .put(`/api/v1/marketplace/listings/${created.id}`)
+      .send({ price: 0 });
+    expect(edit.status).toBe(409);
+    expect(mockDbUnified.updateOne.mock.calls[0][1]).toEqual({
+      id: created.id,
+      userId: 'user-1',
+      updatedAt: created.updatedAt,
+    });
+    expect(LISTINGS.get(created.id).price).toBe(50);
+  });
+  it('preserves images when a listing cannot be deleted', async () => {
+    const app = createTestApp();
+    const created = await createListing(app, 'Cardiff');
+    mockDbUnified.deleteOne.mockRejectedValueOnce(new Error('offline'));
+    const res = await request(app).delete(`/api/v1/marketplace/listings/${created.id}`);
+    expect(res.status).toBe(500);
+    expect(require('../../photo-upload').deleteMarketplaceImages).not.toHaveBeenCalled();
+  });
+
   it('re-derives the citySlug when the location text changes', async () => {
     const app = createTestApp();
     const created = await createListing(app, 'Cardiff');
@@ -166,6 +255,26 @@ describe('PUT /listings/:id — city mapping stays in step with edits', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.listing.citySlug).toBe('newport');
+  });
+
+  it('keeps the new city text but drops stale coordinates when re-geocoding rejects', async () => {
+    const app = createTestApp();
+    const created = await createListing(app, 'Cardiff');
+    expect(created.locationCoordinates).toBeTruthy();
+    const { geocodeLocation } = require('../../utils/geocoding');
+    geocodeLocation.mockRejectedValueOnce(new Error('Temporary geocoder outage'));
+
+    const res = await request(app)
+      .put(`/api/v1/marketplace/listings/${created.id}`)
+      .send({ location: 'Newport' });
+
+    expect(res.status).toBe(200);
+    expect(geocodeLocation).toHaveBeenLastCalledWith('Newport');
+    expect(LISTINGS.get(created.id)).toMatchObject({
+      location: 'Newport',
+      citySlug: 'newport',
+      locationCoordinates: null,
+    });
   });
 
   it('costs no re-derivation when an edit does not touch the location', async () => {

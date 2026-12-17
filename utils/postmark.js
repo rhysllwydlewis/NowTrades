@@ -4,8 +4,8 @@
  *
  * Environment Variables Required:
  * - POSTMARK_API_KEY: Your Postmark Server API key
- * - POSTMARK_FROM: Default sender email address (must be verified in Postmark - use noreply@event-flow.co.uk)
- * - EMAIL_DOMAIN: Base domain for all sender addresses (default: event-flow.co.uk). Set this to customise all FROM addresses at once.
+ * - POSTMARK_FROM: Default sender email address (must be verified in Postmark - use noreply@nowtrades.com)
+ * - EMAIL_DOMAIN: Base domain for all sender addresses (default: nowtrades.com). Set this to customise all FROM addresses at once.
  * - POSTMARK_FROM_BILLING: Billing emails sender (overrides EMAIL_DOMAIN-derived default)
  * - POSTMARK_FROM_SUPPORT: Support emails sender (overrides EMAIL_DOMAIN-derived default)
  * - POSTMARK_FROM_HELLO: Welcome/friendly emails sender (overrides EMAIL_DOMAIN-derived default)
@@ -75,7 +75,7 @@ const UNSUBSCRIBE_SECRET = process.env.UNSUBSCRIBE_SECRET || process.env.JWT_SEC
 // Named sender addresses per email category.
 // All addresses derive from EMAIL_DOMAIN by default, so forks only need to set one variable.
 // Each address can still be overridden individually via its own env var.
-const EMAIL_DOMAIN = process.env.EMAIL_DOMAIN || 'event-flow.co.uk';
+const EMAIL_DOMAIN = process.env.EMAIL_DOMAIN || 'nowtrades.com';
 const POSTMARK_FROM = process.env.POSTMARK_FROM || `noreply@${EMAIL_DOMAIN}`;
 const FROM_NOREPLY = process.env.POSTMARK_FROM_NOREPLY || `noreply@${EMAIL_DOMAIN}`;
 const FROM_HELLO = process.env.POSTMARK_FROM_HELLO || `hello@${EMAIL_DOMAIN}`;
@@ -747,7 +747,7 @@ async function sendVerificationEmail(user, verificationToken) {
 
   return sendMail({
     to: user.email,
-    subject: 'Confirm your Event-Flow.co.uk account',
+    subject: 'Confirm your NowTrades account',
     template: 'verification',
     templateData: {
       name: user.name || 'there',
@@ -775,7 +775,7 @@ async function sendPasswordResetEmail(user, resetToken) {
 
   return sendMail({
     to: user.email,
-    subject: 'Reset your Event-Flow.co.uk password',
+    subject: 'Reset your NowTrades password',
     template: 'password-reset',
     templateData: {
       name: user.name || 'there',
@@ -808,7 +808,7 @@ async function sendWelcomeEmail(user) {
 
   return sendMail({
     to: user.email,
-    subject: 'Welcome to Event-Flow.co.uk!',
+    subject: 'Welcome to NowTrades!',
     template: roleTemplate || template,
     templateData: {
       name: user.name || 'there',

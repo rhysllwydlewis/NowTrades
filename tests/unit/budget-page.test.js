@@ -9,6 +9,7 @@
  */
 
 const fs = require('fs');
+const { createHash } = require('node:crypto');
 const postcss = require('postcss');
 const path = require('path');
 
@@ -35,15 +36,14 @@ describe('budget page assets', () => {
   });
 
   test('the page-specific files carry a ?v= cache-buster', () => {
-    for (const asset of [
-      '/assets/css/budget-page.css',
-      '/assets/js/budget-calc.js',
-      '/assets/js/pages/budget-page.js',
-    ]) {
+    for (const asset of ['/assets/css/budget-page.css', '/assets/js/budget-calc.js']) {
       const ref = refs.find(m => m[1] === asset);
       expect(ref).toBeDefined();
       expect(ref[2]).toMatch(/^\?v=\d+\.\d+\.\d+$/);
     }
+    const pageScript = refs.find(m => m[1] === '/assets/js/pages/budget-page.js');
+    expect(pageScript).toBeDefined();
+    expect(pageScript[2]).toBe(`?v=${createHash('sha256').update(js).digest('hex').slice(0, 12)}`);
   });
 
   test('exactly one page stylesheet, and the layered old ones are gone', () => {
@@ -145,7 +145,7 @@ describe('budget.html markup', () => {
   });
 
   test('titles the page and keeps it out of search indexes', () => {
-    expect(html).toMatch(/<title>Budget[^<]*Event-Flow\.co\.uk<\/title>/);
+    expect(html).toMatch(/<title>Budget[^<]*NowTrades<\/title>/);
     expect(html).toContain('noindex');
   });
 });

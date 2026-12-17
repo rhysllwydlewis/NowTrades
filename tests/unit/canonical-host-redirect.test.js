@@ -10,7 +10,7 @@ function responseDouble() {
 }
 
 function requestDouble({
-  host = 'event-flow.co.uk',
+  host = 'nowtrades.com',
   path = '/',
   originalUrl = path,
   secure = true,
@@ -33,16 +33,22 @@ describe('canonical production host redirect', () => {
   const originalBase = process.env.BASE_URL;
 
   beforeEach(() => {
-    process.env.CANONICAL_BASE_URL = 'https://event-flow.co.uk';
-    process.env.BASE_URL = 'https://event-flow.co.uk';
+    process.env.CANONICAL_BASE_URL = 'https://nowtrades.com';
+    process.env.BASE_URL = 'https://nowtrades.com';
   });
 
   afterAll(() => {
-    if (originalCanonical === undefined) delete process.env.CANONICAL_BASE_URL;
-    else process.env.CANONICAL_BASE_URL = originalCanonical;
+    if (originalCanonical === undefined) {
+      delete process.env.CANONICAL_BASE_URL;
+    } else {
+      process.env.CANONICAL_BASE_URL = originalCanonical;
+    }
 
-    if (originalBase === undefined) delete process.env.BASE_URL;
-    else process.env.BASE_URL = originalBase;
+    if (originalBase === undefined) {
+      delete process.env.BASE_URL;
+    } else {
+      process.env.BASE_URL = originalBase;
+    }
   });
 
   test('does nothing outside production', () => {
@@ -69,7 +75,7 @@ describe('canonical production host redirect', () => {
 
   test('redirects a known HTTP host to canonical HTTPS with path and query intact', () => {
     const req = requestDouble({
-      host: 'www.event-flow.co.uk',
+      host: 'www.nowtrades.com',
       originalUrl: '/marketplace?category=decor',
       secure: false,
       forwardedProto: 'http',
@@ -82,14 +88,14 @@ describe('canonical production host redirect', () => {
     expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
     expect(res.redirect).toHaveBeenCalledWith(
       308,
-      'https://event-flow.co.uk/marketplace?category=decor'
+      'https://nowtrades.com/marketplace?category=decor'
     );
     expect(next).not.toHaveBeenCalled();
   });
 
   test('redirects the secure alternate host to the canonical host', () => {
     const req = requestDouble({
-      host: 'www.event-flow.co.uk',
+      host: 'www.nowtrades.com',
       originalUrl: '/suppliers',
       secure: true,
     });
@@ -98,12 +104,12 @@ describe('canonical production host redirect', () => {
 
     configureHTTPSRedirect(true)(req, res, next);
 
-    expect(res.redirect).toHaveBeenCalledWith(308, 'https://event-flow.co.uk/suppliers');
+    expect(res.redirect).toHaveBeenCalledWith(308, 'https://nowtrades.com/suppliers');
     expect(next).not.toHaveBeenCalled();
   });
 
   test('allows an already-secure canonical request through', () => {
-    const req = requestDouble({ host: 'event-flow.co.uk', secure: true });
+    const req = requestDouble({ host: 'nowtrades.com', secure: true });
     const res = responseDouble();
     const next = jest.fn();
 
@@ -132,7 +138,7 @@ describe('canonical production host redirect', () => {
   test('fails open without redirecting when canonical configuration is malformed', () => {
     process.env.CANONICAL_BASE_URL = 'not a URL';
     process.env.BASE_URL = '';
-    const req = requestDouble({ host: 'www.event-flow.co.uk', secure: true });
+    const req = requestDouble({ host: 'www.nowtrades.com', secure: true });
     const res = responseDouble();
     const next = jest.fn();
 
@@ -145,7 +151,7 @@ describe('canonical production host redirect', () => {
   test('fails open when canonical configuration points outside approved production hosts', () => {
     process.env.CANONICAL_BASE_URL = 'https://attacker.example/redirect';
     process.env.BASE_URL = '';
-    const req = requestDouble({ host: 'www.event-flow.co.uk', secure: true });
+    const req = requestDouble({ host: 'www.nowtrades.com', secure: true });
     const res = responseDouble();
     const next = jest.fn();
 
@@ -156,9 +162,9 @@ describe('canonical production host redirect', () => {
   });
 
   test('honours an explicitly configured www canonical origin', () => {
-    process.env.CANONICAL_BASE_URL = 'https://www.event-flow.co.uk/path-is-ignored';
+    process.env.CANONICAL_BASE_URL = 'https://www.nowtrades.com/path-is-ignored';
     const req = requestDouble({
-      host: 'event-flow.co.uk',
+      host: 'nowtrades.com',
       originalUrl: '/pricing',
       secure: true,
     });
@@ -167,7 +173,7 @@ describe('canonical production host redirect', () => {
 
     configureHTTPSRedirect(true)(req, res, next);
 
-    expect(res.redirect).toHaveBeenCalledWith(308, 'https://www.event-flow.co.uk/pricing');
+    expect(res.redirect).toHaveBeenCalledWith(308, 'https://www.nowtrades.com/pricing');
     expect(next).not.toHaveBeenCalled();
   });
 });

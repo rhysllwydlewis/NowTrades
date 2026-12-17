@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Runs the real /guests page (public/guests.html + public/assets/js/guests.js) in jsdom with a
+ * Runs the archived list manager (tests/fixtures/retired-guests.html + public/assets/js/guests.js) in jsdom with a
  * mocked API and prints what it rendered as JSON. Run in a child process, like the other
  * jsdom scenarios here, because jsdom's dependencies are ES modules that Jest cannot load.
  *
@@ -26,7 +26,7 @@ async function settle() {
 async function main() {
   const scenario = JSON.parse(Buffer.from(process.argv[2] || 'e30=', 'base64').toString('utf8'));
   const plans = scenario.plans || [{ id: 'p1', name: 'Our wedding', eventType: 'wedding' }];
-  const dom = new JSDOM(fs.readFileSync(path.join(root, 'public/guests.html'), 'utf8'), {
+  const dom = new JSDOM(fs.readFileSync(path.join(root, 'tests/fixtures/retired-guests.html'), 'utf8'), {
     url: 'http://localhost/guests',
     runScripts: 'outside-only',
   });

@@ -35,7 +35,7 @@
   <link rel="stylesheet" href="/assets/css/admin-cards.css?v=18.7.0">
   <script src="/assets/js/admin-shared.js?v=18.7.0"></script>
   <script src="/assets/js/components.js?v=18.7.0" defer></script>
-  <script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+  <script src="/assets/js/admin-navbar.js?v=d0db11c42ca1" defer></script>
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=18.7.0">
   <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=18.7.0">
@@ -52,7 +52,7 @@
     <div class="header-content">
       <div>
         <h1 class="dashboard-title">Moderation</h1>
-        <p class="dashboard-subtitle">Reviews, supplier photos and content reports waiting for a decision.</p>
+        <p class="dashboard-subtitle">Reviews, trade business photos and content reports waiting for a decision.</p>
       </div>
       <div class="header-actions">
         <button class="ef-cta btn-secondary" id="backToDashboard" type="button">← Back to Dashboard</button>
@@ -116,14 +116,14 @@
   <div id="panel-photos" role="tabpanel" aria-labelledby="tab-photos" hidden>
   <div class="container">
     <h2 class="admin-panel-title">Photo library</h2>
-    <p class="small">Manage supplier photos — toggle auto-approve to control moderation behaviour.</p>
+    <p class="small">Manage trade business photos — toggle auto-approve to control moderation behaviour.</p>
 
     <!-- Auto-approve toggle card -->
     <div class="card card-mt">
       <div class="ap-toggle-row">
         <div class="ap-toggle-label">
           <label for="photoAutoApproveToggle"><strong>Auto-approve uploads</strong></label>
-          <span id="photoAutoApproveDesc">When ON, supplier photos are immediately visible in the library. When OFF, each photo must be manually approved.</span>
+          <span id="photoAutoApproveDesc">When ON, trade business photos are immediately visible in the library. When OFF, each photo must be manually approved.</span>
         </div>
         <div class="ap-toggle-control">
           <span class="ap-toggle-state ap-toggle-state--on" id="photoToggleStateLabel" aria-live="polite">ON</span>
@@ -138,7 +138,7 @@
     <!-- Status banner (updated dynamically) -->
     <div id="photoStatusBanner" class="card card-mt" role="status" aria-live="polite">
       <div class="ap-status-banner ap-status-banner--on">
-        <p class="ap-status-banner__text"><strong>Auto-approval enabled</strong> — photos uploaded by suppliers are immediately visible. No manual approval needed.</p>
+        <p class="ap-status-banner__text"><strong>Auto-approval enabled</strong> — photos uploaded by trade businesses are immediately visible. No manual approval needed.</p>
       </div>
     </div>
 
@@ -146,11 +146,11 @@
     <div class="card card-mt">
       <div class="form-row">
         <div>
-          <label for="searchSupplier">Search by supplier name</label>
+          <label for="searchSupplier">Search by trade business name</label>
           <input id="searchSupplier" placeholder="Search by supplier name..." aria-label="Search suppliers">
         </div>
         <div class="ap-filter-supplier">
-          <label for="supplierNameFilter">Filter by supplier</label>
+          <label for="supplierNameFilter">Filter by trade business</label>
           <input id="supplierNameFilter" placeholder="Type supplier name…" autocomplete="off" aria-label="Filter by supplier name" aria-expanded="false" aria-haspopup="listbox" role="combobox">
           <ul id="supplierDropdown" role="listbox" aria-label="Matching suppliers" hidden></ul>
         </div>
@@ -220,6 +220,6 @@
 <script src="/assets/js/pages/admin-photos-init.js?v=18.7.0" defer></script>
 <script src="/assets/js/pages/admin-reports-init.js?v=18.7.0" defer></script>
 <script src="/assets/js/pages/admin-moderation-init.js?v=18.7.0" defer></script>
-<script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+<script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
 </body>
 </html>

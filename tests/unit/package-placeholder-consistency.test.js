@@ -72,7 +72,7 @@ describe('package placeholder consistency', () => {
     expect(packageInit).toContain("const PLACEHOLDER_PATH = '/assets/images/placeholders/';");
     expect(APPROVED_PLACEHOLDER).not.toContain('/assets/images/placeholders/');
     expect(packageInit).toContain('pkg.image && !pkg.image.includes(PLACEHOLDER_PATH)');
-    expect(packageInit).toContain("new PackageGallery('package-gallery-container', galleryImages)");
+    expect(packageInit).toContain("PackageGallery.mount('package-gallery-container', galleryImages)");
   });
 
   it('removes the former dark-green artwork from the legacy SVG fallback', () => {
@@ -83,6 +83,10 @@ describe('package placeholder consistency', () => {
 
     expect(legacySvg).not.toContain('#0B8073');
     expect(legacySvg).not.toContain('#065F54');
-    expect(legacySvg).toContain('../package-placeholder.webp');
+    expect(legacySvg).toBe(
+      fs.readFileSync(path.join(ROOT, 'public/assets/nowtrades/fallback.svg'), 'utf8')
+    );
+    expect(legacySvg).toContain('<title>Trade business placeholder</title>');
+    expect(legacySvg).toContain('#FFB020');
   });
 });

@@ -90,7 +90,7 @@
   .ef-brand-text {
     flex: 0 0 176px;
     width: 176px;
-    height: 32px;
+    height: 37px;
     max-width: 176px !important;
   }
 }
@@ -101,7 +101,7 @@
   .ef-brand-text {
     flex: 0 0 150px;
     width: 150px;
-    height: 28px;
+    height: 32px;
     max-width: 150px !important;
   }
 }
@@ -110,7 +110,7 @@
   .ef-brand-text {
     flex: 0 0 148px;
     width: 148px;
-    height: 28px;
+    height: 32px;
     max-width: 148px !important;
   }
 }
@@ -134,10 +134,9 @@
 .ef-footer-premium .ef-brand-logo-name {
   display: block;
   width: 230px;
-  height: 42px;
+  height: 49px;
   background: transparent url('/assets/nowtrades/logo-dark.svg') center / contain no-repeat;
-  /* The artwork is one flat teal; flattening to black then inverting gives a
-     clean white without shipping a second asset that could drift from it. */
+  /* The dark-surface SVG already contains white text and an amber mark. */
   filter: none;
   color: transparent !important;
   font-size: 0 !important;
@@ -154,7 +153,7 @@
 .footer .ef-footer-content > div:first-child > strong {
   display: inline-block;
   width: 220px;
-  height: 38px;
+  height: 47px;
   padding: 0;
   background: transparent var(--eventflow-brand-wordmark) center / contain no-repeat;
   color: transparent !important;
@@ -166,7 +165,7 @@
 @media (max-width: 767px) {
   .footer .ef-footer-content > div:first-child > strong {
     width: 190px;
-    height: 34px;
+    height: 40px;
   }
 }
 
@@ -179,5 +178,5 @@
 }
 
 /* Shared visual compatibility layer: legacy selectors retained for working routes. */
-:root{--nt-navy:#10283A;--nt-amber:#FFB020;--nt-amber-text:#B85D00;--nt-cream:#FFF6E6;--nt-muted:#526779;--nt-border:#DCE4EA}
+:root{--nt-navy:#10283A;--nt-amber:#FFB020;--nt-amber-text:#934900;--nt-cream:#FFF6E6;--nt-muted:#526779;--nt-border:#DCE4EA}
 .ef-header .ef-btn-primary{background:var(--nt-amber)!important;color:var(--nt-navy)!important;border-color:transparent!important}.ef-header .ef-nav-link[aria-current="page"],.ef-bottom-nav .ef-bottom-link[aria-current="page"]{color:var(--nt-amber-text)!important}.ef-footer-premium{background:var(--nt-navy)!important}.ef-footer-premium .ef-brand-logo-name{background-image:url('/assets/nowtrades/logo-dark.svg')!important}.ef-header .nt-brand-image{max-width:200px;height:auto}.ef-header .ef-brand-text{background-image:url('/assets/nowtrades/logo.svg')!important}

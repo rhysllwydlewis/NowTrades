@@ -4,12 +4,12 @@
   const FACEBOOK_OAUTH_DIALOG = 'https://www.facebook.com/v23.0/dialog/oauth';
   const FACEBOOK_LOGIN_PATH = '/api/auth/callback/facebook';
   const FACEBOOK_CSRF_PATH = '/api/auth/facebook/csrf';
-  const PRODUCTION_ORIGIN = 'https://event-flow.co.uk';
+  const PRODUCTION_ORIGIN = 'https://nowtrades.com';
   const SOCIAL_BUTTON_MAX_WIDTH = 320;
 
   function getFacebookLoginUri() {
     const origin =
-      window.location.hostname === 'event-flow.co.uk' ? window.location.origin : PRODUCTION_ORIGIN;
+      window.location.hostname === 'nowtrades.com' ? window.location.origin : PRODUCTION_ORIGIN;
     return `${origin}${FACEBOOK_LOGIN_PATH}`;
   }
 

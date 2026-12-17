@@ -1,8 +1,7 @@
 'use strict';
 
 /**
- * Public calendar publishing is a privilege (Event Planner and Wedding Fayre
- * suppliers by default, plus an admin override per supplier). These tests pin that
+ * Public calendar publishing is a privilege (explicit permission per trade business). These tests pin that
  * it is enforced SERVER-SIDE on every write path, and that a supplier's private
  * calendar is a separate feature that does not depend on it.
  */
@@ -66,17 +65,18 @@ const SUPPLIERS = [
   {
     id: 's-planner',
     ownerUserId: 'u-planner',
-    category: 'Event Planner',
+    category: 'Building',
+    publicCalendarPublisherOverride: true,
     name: 'Planner',
     approved: true,
     adminNotes: 'secret admin note',
     email: 'biz@example.com',
   },
-  { id: 's-photo', ownerUserId: 'u-photo', category: 'Photography', name: 'Photo', approved: true },
+  { id: 's-photo', ownerUserId: 'u-photo', category: 'Electrical', name: 'Photo', approved: true },
   {
     id: 's-disabled',
     ownerUserId: 'u-disabled',
-    category: 'Wedding Fayre',
+    category: 'Roofing',
     name: 'Disabled',
     approved: true,
     publicCalendarPublisherOverride: false,
@@ -84,7 +84,7 @@ const SUPPLIERS = [
   {
     id: 's-granted',
     ownerUserId: 'u-granted',
-    category: 'Photography',
+    category: 'Electrical',
     name: 'Granted',
     approved: true,
     publicCalendarPublisherOverride: true,
@@ -92,14 +92,16 @@ const SUPPLIERS = [
   {
     id: 's-unapproved',
     ownerUserId: 'u-unapproved',
-    category: 'Event Planner',
+    category: 'Building',
+    publicCalendarPublisherOverride: true,
     name: 'Unapproved',
     approved: false,
   },
   {
     id: 's-unverified',
     ownerUserId: 'u-unverified',
-    category: 'Event Planner',
+    category: 'Building',
+    publicCalendarPublisherOverride: true,
     name: 'Unverified',
     approved: true,
   },
@@ -216,7 +218,7 @@ describe('every publish path checks the category rule on the server', () => {
     expect(events[0].title).toBe('Autumn Fayre');
   });
 
-  it('an admin override of false blocks even a default-eligible category, with its own message', async () => {
+  it('an admin override of false blocks publishing, with its own message', async () => {
     const res = await send('post', '/api/public-calendar/events', USERS.disabledPlanner, NEW_EVENT);
 
     expect(res.status).toBe(403);
@@ -236,7 +238,7 @@ describe('every publish path checks the category rule on the server', () => {
     expect(res.body.event.createdByUserId).toBe('u-granted');
   });
 
-  it('a default-eligible category can publish', async () => {
+  it('a trade with an explicit grant can publish', async () => {
     const res = await send('post', '/api/public-calendar/events', USERS.planner, NEW_EVENT);
 
     expect(res.status).toBe(201);
@@ -371,8 +373,8 @@ describe('publisher access request', () => {
     expect(res.body.supplier).toEqual({
       id: 's-planner',
       name: 'Planner',
-      category: 'Event Planner',
-      publicCalendarPublisherOverride: null,
+      category: 'Building',
+      publicCalendarPublisherOverride: true,
     });
     expect(JSON.stringify(res.body)).not.toContain('secret admin note');
     expect(JSON.stringify(res.body)).not.toContain('biz@example.com');
@@ -422,6 +424,26 @@ describe('publisher access request', () => {
       fakeDb.__store().suppliers.find(supplier => supplier.id === 's-photo')
         .publicCalendarPublisherOverride
     ).toBe(true);
+  });
+
+  it('rolls back a publisher approval if the supplier grant fails', async () => {
+    const created = await send(
+      'post',
+      '/api/public-calendar/publisher-request',
+      USERS.photographer,
+      { reason: 'Trade demonstration' }
+    );
+    expect(created.status).toBe(201);
+    fakeDb.__failOn('suppliers');
+    const response = await send(
+      'post',
+      `/api/public-calendar/publisher-requests/${created.body.request.id}/approve`,
+      USERS.admin,
+      {}
+    );
+    fakeDb.__failOn();
+    expect(response.status).toBe(500);
+    expect(fakeDb.__store().public_calendar_publisher_requests[0].status).toBe('pending');
   });
 
   it('refuses a customer and an existing publisher', async () => {

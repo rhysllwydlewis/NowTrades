@@ -55,3 +55,17 @@ describe('suppliers results loading state', () => {
     }
   );
 });
+
+describe('suppliers results heading structure', () => {
+  it('gives dynamic trade-card headings a named results region without adding a visual row', () => {
+    const region = html.match(
+      /<section aria-labelledby="trade-results-heading">[\s\S]*?<\/section>/
+    );
+    expect(region).not.toBeNull();
+    expect(region[0]).toMatch(
+      /<h2 id="trade-results-heading" class="sr-only">Trade search results<\/h2>[\s\S]*?<div id="results" aria-live="polite">/
+    );
+    expect(script).toContain('<h3 class="sp-card-name">');
+    expect(read('public/assets/css/styles.css')).toMatch(/\.sr-only\s*\{[^}]*position: absolute/);
+  });
+});

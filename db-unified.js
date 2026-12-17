@@ -27,7 +27,7 @@ const MONGO_CONNECT_TIMEOUT_MS = process.env.NODE_ENV === 'test' ? 3000 : 10000;
 let dbType = null;
 let mongodb = null;
 // Reads that failed against MongoDB and were served from local storage instead.
-let readFallbackCount = 0;
+const readFallbackCount = 0;
 
 // Singleton promise to prevent concurrent initializations from each racing
 // to connect to MongoDB in parallel (causes N×10s timeouts in test environments).
@@ -49,22 +49,23 @@ const SLOW_QUERY_THRESHOLD = 1000;
 const SINGLETON_COLLECTIONS = new Set(['settings', 'content']);
 
 function withTimeout(promise, timeoutMs, operationName) {
+  let timer = null;
   return Promise.race([
     promise,
     new Promise((_, reject) => {
-      setTimeout(() => {
+      timer = setTimeout(() => {
         reject(new Error(`${operationName} timed out after ${timeoutMs}ms`));
       }, timeoutMs);
     }),
-  ]);
+  ]).finally(() => clearTimeout(timer));
 }
 
-async function initializeDatabase() {
+function initializeDatabase() {
   if (dbType) {
     if (initializationState !== 'completed') {
       initializationState = 'completed';
     }
-    return dbType;
+    return Promise.resolve(dbType);
   }
 
   // Serialize concurrent callers: all latecomers await the same promise.
@@ -80,11 +81,20 @@ async function initializeDatabase() {
 // Must be comfortably below Jest's testTimeout (10 s) so that beforeAll/afterAll
 // hooks can fall back to local storage without hitting the hook deadline.
 
+function requiresDatabase() {
+  return (
+    Boolean(process.env.DATABASE_URL) ||
+    process.env.NODE_ENV === 'production' ||
+    process.env.NOWTRADES_PRIVATE_DEMO === 'true' ||
+    process.env.NOWTRADES_LOCAL_ACCEPTANCE === 'true'
+  );
+}
+
 async function _doInitialize() {
   initializationState = 'in_progress';
 
   try {
-    if (db.isMongoAvailable()) {
+    if (db.isMongoAvailable() || requiresDatabase()) {
       mongodb = await withTimeout(db.connect(), MONGO_CONNECT_TIMEOUT_MS, 'MongoDB connection');
       dbType = 'mongodb';
       initializationState = 'completed';
@@ -94,7 +104,11 @@ async function _doInitialize() {
       return dbType;
     }
   } catch (error) {
-    if (process.env.NOWTRADES_PRIVATE_DEMO === 'true') { initializationState = 'failed'; initializationError = error.message; throw error; }
+    if (requiresDatabase()) {
+      initializationState = 'failed';
+      initializationError = error.message;
+      throw error;
+    }
     logger.info('Database not available:', error.message);
     initializationError = error.message;
   }
@@ -103,7 +117,7 @@ async function _doInitialize() {
   initializationState = 'completed';
   initializationError = null;
   logger.info('⚠️  Using local file storage (not suitable for production)');
-  logger.info('   Set MONGODB_URI for cloud database storage');
+  logger.info('   Set DATABASE_URL for PostgreSQL storage');
   return dbType;
 }
 
@@ -501,9 +515,9 @@ async function createSupplierEventIndexes() {
 /**
  * Read a whole collection (or the single document of a singleton collection such as `settings`).
  *
- * A failed read is logged and answered from the local store (or empty) unless `options.throwOnError`
- * is set, which rethrows instead. A caller whose safe default differs from "empty" (for example a
- * setting that switches a safeguard on) passes it, so a database outage is not read as "off".
+ * A configured database read failure is logged and rethrown, never answered with stale local data.
+ * Only the genuinely offline JSON store may return an empty result on failure unless the caller
+ * passes `options.throwOnError`.
  *
  * @param {string} collectionName - Collection
  * @param {{throwOnError?: boolean}} [options] - Pass throwOnError to rethrow failures
@@ -530,14 +544,8 @@ async function read(collectionName, options = {}) {
     }
   } catch (error) {
     logger.error(`Error reading from ${collectionName}:`, error.message);
-    if (options.throwOnError) {
+    if (options.throwOnError || dbType !== 'local' || requiresDatabase()) {
       throw error;
-    }
-    if (process.env.NOWTRADES_PRIVATE_DEMO === 'true') throw error;
-    if (dbType !== 'local') {
-      logger.info(`Falling back to local storage for ${collectionName}`);
-      readFallbackCount++;
-      return store.read(collectionName);
     }
     return SINGLETON_COLLECTIONS.has(collectionName) ? {} : [];
   }
@@ -548,13 +556,17 @@ async function write(collectionName, data) {
   try {
     if (dbType === 'mongodb') {
       const collection = mongodb.collection(collectionName);
-      if (process.env.NOWTRADES_PRIVATE_DEMO === 'true' && typeof collection.replaceAll === 'function') {
+      if (typeof collection.replaceAll === 'function') {
         if (SINGLETON_COLLECTIONS.has(collectionName)) {
-          if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid singleton');
-          return collection.replaceAll([{id:'system', ...data}]);
+          if (!data || typeof data !== 'object' || Array.isArray(data)) {
+            throw new Error('Invalid singleton');
+          }
+          return await collection.replaceAll([{ id: 'system', ...data }]);
         }
-        if (!Array.isArray(data)) throw new Error('Invalid collection replacement');
-        return collection.replaceAll(data);
+        if (!Array.isArray(data)) {
+          throw new Error('Invalid collection replacement');
+        }
+        return await collection.replaceAll(data);
       }
       if (SINGLETON_COLLECTIONS.has(collectionName)) {
         if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -575,22 +587,8 @@ async function write(collectionName, data) {
     }
   } catch (error) {
     logger.error(`Error writing to ${collectionName}:`, error.message);
-    if (process.env.NOWTRADES_PRIVATE_DEMO === 'true') throw error;
-    if (dbType !== 'local') {
-      logger.warn(
-        `⚠️  MongoDB write failed for ${collectionName}, falling back to local storage. ` +
-          `Data is saved locally but may not be replicated. Error: ${error.message}`
-      );
-      try {
-        store.write(collectionName, data);
-        return true;
-      } catch (fallbackError) {
-        logger.error(
-          `Critical: Both MongoDB and local storage failed for ${collectionName}. ` +
-            `MongoDB error: ${error.message}, Local storage error: ${fallbackError.message}`
-        );
-        return false;
-      }
+    if (dbType !== 'local' || requiresDatabase()) {
+      throw error;
     }
     return false;
   }
@@ -912,6 +910,21 @@ async function insertOne(collectionName, document, options = {}) {
   }
 }
 
+// For trusted equality filters; PostgreSQL serializes match and insert under one lock.
+async function insertIfAbsent(collectionName, filter, document) {
+  await initializeDatabase();
+  if (dbType === 'mongodb') {
+    return mongodb.collection(collectionName).insertIfAbsent(filter, document);
+  }
+  const rows = store.read(collectionName);
+  const existing = rows.find(row => matchesFilter(row, filter));
+  if (existing) {
+    return { inserted: false, document: existing };
+  }
+  store.write(collectionName, [...rows, document]);
+  return { inserted: true, document };
+}
+
 /**
  * Delete the first document matching `id` (a string id or a filter object).
  *
@@ -952,7 +965,7 @@ async function deleteOne(collectionName, id, options = {}) {
   }
 }
 
-async function deleteMany(collectionName, filter) {
+async function deleteMany(collectionName, filter, options = {}) {
   await initializeDatabase();
   try {
     if (dbType === 'mongodb') {
@@ -971,7 +984,25 @@ async function deleteMany(collectionName, filter) {
     }
   } catch (error) {
     logger.error(`Error in deleteMany for ${collectionName}:`, error.message);
+    if (options.throwOnError) {
+      throw error;
+    }
     return 0;
+  }
+}
+
+// PostgreSQL binds nested adapter calls to the same client via AsyncLocalStorage.
+// Only the offline JSON development store runs without rollback guarantees.
+async function withTransaction(work) {
+  await initializeDatabase();
+  if (dbType === 'local') {
+    return work();
+  }
+  const session = mongodb.client.startSession();
+  try {
+    return await session.withTransaction(work);
+  } finally {
+    await session.endSession();
   }
 }
 
@@ -1290,9 +1321,13 @@ function applyGroupAccumulator(expr, items) {
         ? items.length
         : values.reduce((sum, v) => sum + (typeof v === 'number' ? v : 0), 0);
     case '$max':
-      return values.reduce((max, v) => (max === undefined || v > max ? v : max), undefined);
+      return values.length
+        ? values.reduce((max, v) => (max === undefined || v > max ? v : max))
+        : undefined;
     case '$min':
-      return values.reduce((min, v) => (min === undefined || v < min ? v : min), undefined);
+      return values.length
+        ? values.reduce((min, v) => (min === undefined || v < min ? v : min))
+        : undefined;
     default:
       logger.warn(`Unsupported $group accumulator: ${op}`);
       return null;
@@ -1510,8 +1545,10 @@ module.exports = {
   incrementCounter,
   updateMany,
   insertOne,
+  insertIfAbsent,
   deleteOne,
   deleteMany,
+  withTransaction,
   uid,
   getDatabaseType,
   getDatabaseStatus,

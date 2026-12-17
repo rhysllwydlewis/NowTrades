@@ -48,19 +48,22 @@ function buildApp({ users, updates }) {
       return [];
     }),
     insertOne: jest.fn(async (_collection, doc) => {
+      if (users.some(user => user.email === doc.email)) {
+        throw Object.assign(new Error('Duplicate email'), { code: 11000 });
+      }
       users.push(doc);
       return doc;
     }),
     updateOne: jest.fn(async (_collection, query, update) => {
       updates.push({ query, update });
-      const user = users.find(u => u.id === query.id);
+      const user = users.find(u => Object.entries(query).every(([key, value]) => u[key] === value));
       if (user) {
         Object.assign(user, update.$set || {});
         if (update.$unset) {
           Object.keys(update.$unset).forEach(key => delete user[key]);
         }
       }
-      return true;
+      return Boolean(user);
     }),
     findOne: jest.fn(async (_collection, query) => {
       // Handle function filters (legacy token lookups), {id}, {email}, and {$or}
@@ -105,6 +108,68 @@ describe('auth account lifecycle security regressions', () => {
     jest.dontMock('../../middleware/csrf');
     jest.dontMock('../../utils/postmark');
     jest.dontMock('../../db-unified');
+  });
+
+  const signup = {
+    firstName: 'Example',
+    lastName: 'Customer',
+    email: 'signup@example.test',
+    location: 'Cardiff',
+    password: 'FixturePassword42',
+    role: 'customer',
+  };
+
+  it('reserves a normalised signup once and delivers one verification email', async () => {
+    const users = [];
+    const app = buildApp({ users, updates: [] });
+    const mail = require('../../utils/postmark');
+    mail.sendVerificationEmail.mockResolvedValueOnce({ provider: 'postmark', emailLogStatus: 'sent' });
+    const results = await Promise.all([
+      request(app).post('/api/auth/register').send(signup),
+      request(app).post('/api/auth/register').send({ ...signup, email: signup.email.toUpperCase() }),
+    ]);
+    expect(results.map(result => result.status).sort()).toEqual([201, 409]);
+    expect(results.find(result => result.status === 201).body.verificationEmailRequested).toBe(true);
+    expect(users).toHaveLength(1);
+    expect(mail.sendVerificationEmail).toHaveBeenCalledTimes(1);
+    expect(mail.sendVerificationEmail.mock.calls[0][1]).toBe(users[0].verificationToken);
+  });
+
+  it('keeps the email verification resend path available if the initial delivery fails', async () => {
+    const users = [];
+    const app = buildApp({ users, updates: [] });
+    const mail = require('../../utils/postmark');
+    mail.sendVerificationEmail.mockRejectedValueOnce(new Error('Fixture transport unavailable'));
+    const result = await request(app).post('/api/auth/register').send(signup).expect(201);
+    expect(result.body.requiresVerification).toBe(true);
+    expect(result.body.verificationEmailRequested).toBe(false);
+    expect(result.headers['set-cookie']).toBeUndefined();
+    expect(users).toHaveLength(1);
+    await request(app).post('/api/auth/resend-verification').send({ email: signup.email }).expect(200);
+    expect(mail.sendVerificationEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it('persists a new password, consumes the recovery link and confirms once', async () => {
+    const bcrypt = require('bcryptjs');
+    const email = 'recovery@example.test';
+    const token = require('../../utils/token').generatePasswordResetToken(email);
+    const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const users = [{ id: 'usr_recovery', email, resetToken: token, resetTokenExpiresAt: expires }];
+    const updates = [];
+    const app = buildApp({ users, updates });
+    const mail = require('../../utils/postmark');
+
+    await request(app).post('/api/auth/validate-reset-token').send({ token }).expect(200);
+    await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token, password: 'FixturePassword42' })
+      .expect(200)
+      .expect(({ body }) => expect(body.ok).toBe(true));
+    expect(await bcrypt.compare('FixturePassword42', users[0].passwordHash)).toBe(true);
+    expect(users[0].resetToken).toBeUndefined();
+    expect(updates[0].query).toEqual({ id: users[0].id, resetToken: token, resetTokenExpiresAt: expires });
+    await request(app).post('/api/auth/validate-reset-token').send({ token }).expect(400);
+    expect(mail.sendPasswordResetConfirmation).toHaveBeenCalledTimes(1);
   });
 
   it('rejects password reset JWTs that are not the active stored reset token', async () => {

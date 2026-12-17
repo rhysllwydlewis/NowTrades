@@ -33,7 +33,7 @@ describe('guides renamed to take the brand name out of their web addresses', () 
   test('server.js and the static test server both use the shared redirect', () => {
     const { RENAMED_ARTICLE_SLUGS } = require('../../middleware/renamedArticleSlugs');
     expect(RENAMED_ARTICLE_SLUGS).toEqual(OLD_TO_NEW);
-    for (const file of ['server.js', 'scripts/serve-static.js']) {
+    for (const file of ['server-runtime.js', 'scripts/serve-static.js']) {
       const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
       expect(source).toContain('app.get(RENAMED_ARTICLE_PATH, redirectRenamedArticle)');
     }

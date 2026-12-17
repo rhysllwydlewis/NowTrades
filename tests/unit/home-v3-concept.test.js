@@ -3,13 +3,13 @@ const path = require('path');
 const { buildHomepageV3Preview } = require('../../utils/template-renderer');
 
 describe('homepage V3 concept', () => {
-  test('renders the approved photo-bubble concept without the previous video stack', () => {
+  test('renders the NowTrades picture hero without the previous video stack', () => {
     const html = buildHomepageV3Preview(
       fs.readFileSync(path.join(__dirname, '../../public/home-v3.html'), 'utf8')
     );
-    expect(html).toContain('photo-orbit');
-    expect(html).toContain('Everything you need.');
-    expect(html).toContain('/assets/js/pages/home-v3-concept.js?v=4');
+    expect(html).toContain('class="nt-hero-art"');
+    expect(html).toContain('Find local tradespeople, <em>fast.</em>');
+    expect(html).toMatch(/nowtrades-home\.js\?v=/);
     expect(html).not.toContain('/assets/js/pages/home-v3-video.js');
     expect(html).not.toContain('/assets/js/pages/home-v2.js');
     expect(html).not.toContain('/assets/js/utils/pexels-client.js');
@@ -19,8 +19,8 @@ describe('homepage V3 concept', () => {
     const html = buildHomepageV3Preview(
       fs.readFileSync(path.join(__dirname, '../../public/home-v3.html'), 'utf8')
     );
-    expect(html).not.toMatch(/<video|<source|videos\.pexels\.com/);
-    expect(html).toContain('width="400"');
+    expect(html).not.toMatch(/<video|type="video|videos\.pexels\.com/);
+    expect(html).toContain('width="1774"');
     expect(html).toContain('decoding="async"');
   });
 });

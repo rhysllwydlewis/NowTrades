@@ -73,7 +73,7 @@ describe('Sign-up popup — targeting', () => {
   });
 
   it('sends the CTA to the real auth route', () => {
-    expect(popupJs).toContain("window.location.href = '/auth'");
+    expect(popupJs).toContain("window.location.href = '/auth?tab=create'");
   });
 });
 
@@ -122,7 +122,7 @@ describe('Sign-up popup — banner mode', () => {
 
   it('sends the banner CTA to the real auth route', () => {
     const block = popupJs.slice(popupJs.indexOf('function showBanner()'));
-    expect(block).toContain("window.location.href = '/auth'");
+    expect(block).toContain("window.location.href = '/auth?tab=create'");
   });
 
   it('styles the banner as a fixed, dismissible bottom bar below the popup overlay layer', () => {

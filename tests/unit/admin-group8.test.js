@@ -41,7 +41,7 @@ describe('retired pages', () => {
   });
 
   it('the static server and the app both redirect cashouts and the report, keeping the query', () => {
-    for (const file of ['server.js', 'scripts/serve-static.js']) {
+    for (const file of ['server-runtime.js', 'scripts/serve-static.js']) {
       const source = read(file);
       expect(source).toContain("['/admin-cashout-requests', 'cashouts']");
       expect(source).toContain("['/admin-partner-campaign-report', 'report']");
@@ -52,7 +52,7 @@ describe('retired pages', () => {
 
   it('no longer lists a retired page as a static admin page or guards it separately', () => {
     expect(read('scripts/serve-static.js')).not.toMatch(/^\s+'admin-cashout-requests',$/m);
-    expect(read('server.js')).not.toContain('Admin Cashout Requests Page Protection');
+    expect(read('server-runtime.js')).not.toContain('Admin Cashout Requests Page Protection');
   });
 
   it('the dashboard router no longer serves a retired page (the redirects run before it)', () => {

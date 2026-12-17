@@ -428,7 +428,7 @@ describe('startProfileViewExpiryBackfill', () => {
   test('server.js starts it with one plain call and no condition of its own', () => {
     const fs = require('fs');
     const path = require('path');
-    const source = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+    const source = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
     expect(source).toContain(
       "require('./utils/profileViewRetention').startProfileViewExpiryBackfill();"
     );

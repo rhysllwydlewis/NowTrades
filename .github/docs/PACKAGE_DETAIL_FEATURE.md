@@ -224,7 +224,7 @@ Image carousel with thumbnails and navigation.
 **Usage:**
 
 ```javascript
-const gallery = new PackageGallery('container-id', images);
+PackageGallery.mount('container-id', images);
 ```
 
 ### SupplierCard

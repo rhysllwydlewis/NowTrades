@@ -11,7 +11,7 @@ function payload(overrides = {}) {
   return {
     candidateId: 'candidate_pilot_1',
     businessName: 'Pilot Venue',
-    category: 'Venues',
+    category: 'Building',
     location: 'South Wales',
     website: 'https://pilot-venue.example/',
     description: 'Independent Event-Flow.co.uk pilot summary.',

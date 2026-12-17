@@ -27,10 +27,10 @@ const supplier = {
 };
 
 const template = `<!doctype html><html><head>
-  <title>Supplier Profile — Event-Flow.co.uk</title>
+  <title>Supplier Profile — NowTrades</title>
   <meta name="description" content="Generic supplier profile">
-  <meta property="og:title" content="Supplier Profile — Event-Flow.co.uk">
-  <meta name="twitter:title" content="Supplier Profile — Event-Flow.co.uk">
+  <meta property="og:title" content="Supplier Profile — NowTrades">
+  <meta name="twitter:title" content="Supplier Profile — NowTrades">
 </head><body><main><h1 id="supplier-name">Loading supplier</h1></main></body></html>`;
 
 describe('public supplier SEO service', () => {
@@ -56,14 +56,14 @@ describe('public supplier SEO service', () => {
     expect(buildPublicSupplierSlug(legacySupplier)).toMatch(/^dragon-events-wales--[a-f0-9]{16}$/);
     expect(buildSupplierSeoModel(legacySupplier)).toEqual(
       expect.objectContaining({
-        title: 'Dragon Events Wales | Photography | Event-Flow.co.uk',
+        title: 'Dragon Events Wales | Photography | NowTrades',
         description: 'Legacy supplier description.',
       })
     );
   });
 
-  test('falls back to the Event-Flow.co.uk share image when a supplier has no usable image', () => {
-    const fallback = 'https://event-flow.co.uk/assets/images/eventflow-og-image.png?v=5';
+  test('falls back to the NowTrades share image when a supplier has no usable image', () => {
+    const fallback = 'https://nowtrades.com/assets/images/eventflow-og-image.png?v=6';
     const withoutImage = { ...supplier, bannerUrl: undefined };
 
     expect(buildSupplierSeoModel(withoutImage).image).toBe(fallback);
@@ -71,7 +71,7 @@ describe('public supplier SEO service', () => {
       fallback
     );
     expect(buildSupplierSeoModel(supplier).image).toBe(
-      'https://event-flow.co.uk/uploads/banner.webp'
+      'https://nowtrades.com/uploads/banner.webp'
     );
   });
 
@@ -129,8 +129,8 @@ describe('public supplier SEO service', () => {
     );
     expect(rendered).toContain('<meta name="ef-public-supplier-id" content="supplier-123">');
     expect(rendered).toContain('<script src="/assets/js/supplier-route-context.js"></script>');
-    expect(rendered).toContain('<link rel="canonical" href="https://event-flow.co.uk/supplier/');
-    expect(rendered).toContain('Cŵm Valley Photography | Photography | Event-Flow.co.uk');
+    expect(rendered).toContain('<link rel="canonical" href="https://nowtrades.com/supplier/');
+    expect(rendered).toContain('Cŵm Valley Photography | Photography | NowTrades');
     expect(rendered).toContain('id="supplier-structured-data"');
     expect(rendered).not.toContain('Generic supplier profile');
   });
@@ -194,7 +194,7 @@ describe('public supplier SEO service', () => {
     const seo = buildSupplierSeoModel(undescribed);
 
     expect(seo.description).toBe(
-      'Cŵm Valley Photography, a Photography supplier based in Cardiff on Event-Flow.co.uk — compare packages, pricing and reviews from UK event suppliers.'
+      'Cŵm Valley Photography, a Photography business based in Cardiff on NowTrades — compare packages, pricing and reviews from UK trade businesses.'
     );
   });
 
@@ -208,7 +208,7 @@ describe('public supplier SEO service', () => {
     const seo = buildSupplierSeoModel(bareSupplier);
 
     expect(seo.description).toBe(
-      'Acme Events on Event-Flow.co.uk — compare packages, pricing and reviews from UK event suppliers.'
+      'Acme Events on NowTrades — compare packages, pricing and reviews from UK trade businesses.'
     );
   });
 });

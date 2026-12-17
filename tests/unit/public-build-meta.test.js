@@ -26,10 +26,11 @@ describe('public build marker and launch-state guardrails', () => {
   test('public/build-meta.json exists and matches package version', () => {
     const meta = JSON.parse(readPublic('build-meta.json'));
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-    expect(meta.app).toBe('Event-Flow.co.uk');
+    expect(meta.app).toBe('NowTrades');
     expect(meta.version).toBe(pkg.version);
-    expect(meta.marker).toBe('pr-1230-production-render-path-fix');
-    expect(meta.createdFor).toBe('production-render-path-fix-pr-1230');
+    expect(meta.marker).toBe('nowtrades-trades-platform');
+    expect(meta.source).toBe('static-public-build-marker');
+    expect(meta.purpose).toContain('does not confirm a deployment');
   });
 
   test('key public pages do not contain stale visible version loading text', () => {
@@ -40,18 +41,23 @@ describe('public build marker and launch-state guardrails', () => {
     });
   });
 
-  test('homepage keeps the controlled launch section and no fabricated names', () => {
+  test('homepage explains listing scope without fabricated testimonials', () => {
     const html = readPublic('index.html');
-    expect(html).toMatch(/Event-Flow\.co\.uk is opening|Early access/i);
+    expect(html).toContain('How NowTrades works');
+    expect(html).toContain('Reviewed for publication');
+    expect(html).toContain('Where available');
+    expect(html).not.toMatch(/Event-Flow\.co\.uk|every trade is verified|guaranteed quotes/i);
     expect(html).not.toMatch(/What Our Customers Say/i);
     expect(html).not.toMatch(/Sarah\s*&(?:amp;)?\s*Tom/i);
     expect(html).not.toMatch(/James Wilson|Emma Davies/i);
   });
 
-  test('/start keeps the public planner preload card', () => {
+  test('/start renders a usable project form before scripts load', () => {
     const html = readPublic('start.html');
-    expect(html).toContain('wizard-preload');
-    expect(html).toContain('Plan your event in minutes');
-    expect(html).toContain('Supplier categories to consider');
+    expect(html).toContain('Plan your next home project');
+    expect(html).toContain('<form id="nt-project-form"');
+    expect(html).toContain('<label for="nt-type">Project type</label>');
+    expect(html).toContain('Save project');
+    expect(html).not.toMatch(/wizard-preload|Plan your event in minutes/);
   });
 });

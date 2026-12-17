@@ -21,7 +21,7 @@ function botSupplier(overrides = {}) {
     id: 'sup_bot_existing',
     ownershipStatus: 'unclaimed',
     name: 'Example Venue',
-    category: 'Venues',
+    category: 'Building',
     location: 'Cardiff',
     website: 'https://example-venue.test/',
     email: 'hello@example-venue.test',
@@ -151,7 +151,7 @@ describe('Phase 2 Supplier Bot completion boundaries', () => {
     const payload = {
       candidateId: 'cand_packages',
       businessName: 'Package Venue',
-      category: 'Venues',
+      category: 'Building',
       location: 'Cardiff',
       website: 'https://package-venue.test',
       description: 'Venue description',

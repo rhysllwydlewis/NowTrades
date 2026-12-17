@@ -709,7 +709,7 @@ describe('Messenger client-side fixes', () => {
     });
 
     it('server.js initializes v4 collection indexes during startup', () => {
-      const src = fs.readFileSync(path.resolve(__dirname, '..', '..', 'server.js'), 'utf8');
+      const src = fs.readFileSync(path.resolve(__dirname, '..', '..', 'server-runtime.js'), 'utf8');
       expect(src).toContain('createConversationV4Indexes');
       expect(src).toContain('createChatMessagesV4Indexes');
       // Should be invoked inside an async startup block, not just required
@@ -718,7 +718,7 @@ describe('Messenger client-side fixes', () => {
     });
 
     it('wsServerV2 is given a db handle so the participant guard can run', () => {
-      const src = fs.readFileSync(path.resolve(__dirname, '..', '..', 'server.js'), 'utf8');
+      const src = fs.readFileSync(path.resolve(__dirname, '..', '..', 'server-runtime.js'), 'utf8');
       expect(src).toMatch(/wsServerV2\.db\s*=\s*db/);
     });
   });

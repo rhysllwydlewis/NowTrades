@@ -31,7 +31,6 @@ describe('aria-hidden containers do not trap keyboard focus', () => {
   // it removes the subtree from the tab order as well.
 
   it.each([
-    ['public/index.html', 'hero-video-card'],
     ['public/auth.html', 'auth-split-left'],
     ['public/suppliers.html', 'sp-map-section'],
   ])('%s: %s is inert while aria-hidden', (file, marker) => {
@@ -41,17 +40,22 @@ describe('aria-hidden containers do not trap keyboard focus', () => {
     expect(line).toMatch(/\binert\b/);
   });
 
-  it('the homepage hero category cards stay clickable', () => {
-    // The collage holds four labelled links to supplier categories. Marking the
-    // whole collage aria-hidden + inert (to cover its decorative video) made
-    // those links dead for every visitor. Only the video card may be inert.
-    const html = read('public/index.html');
-    const collageTag = html.match(/<div class="hero-collage"[^>]*>/);
-    expect(collageTag).not.toBeNull();
-    expect(collageTag[0]).not.toMatch(/\binert\b/);
-    expect(collageTag[0]).not.toContain('aria-hidden');
-    expect(html.match(/<a href="[^"]+" class="hero-collage-card"/g)).toHaveLength(4);
-  });
+  it.each(['index', 'home-v2', 'home-v3'])(
+    '%s keeps artwork decorative and trade links clickable',
+    page => {
+      const html = read(`public/${page}.html`);
+      const art = html.match(/<div class="nt-hero-art"[^>]*>[\s\S]*?<\/div>/)[0];
+      expect(art).toContain('aria-hidden="true"');
+      expect(art).not.toMatch(
+        /<(?:a|input|textarea|button|select|video|iframe)\b|tabindex|contenteditable/i
+      );
+      const quick = html.match(/<div class="nt-quick-search"[^>]*>[\s\S]*?<\/div>/)[0];
+      expect(quick).not.toMatch(/\binert\b|aria-hidden="true"|tabindex="-1"/);
+      expect(quick.match(/<a href="\/suppliers\?category=[^"]+" data-quick-trade=/g)).toHaveLength(
+        4
+      );
+    }
+  );
 
   it('the suppliers map keeps inert in step with aria-hidden when toggled', () => {
     // The section is opened and closed at runtime, so a static attribute alone

@@ -28,31 +28,40 @@ const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
 // This prevents the "server.handleUpgrade() was called more than once" error
 const WS_SERVER_INITIALIZED = Symbol.for('eventflow.wsServerInitialized');
 
-// Try to load Redis adapter for clustering (optional)
-let RedisAdapter;
-let redisClient;
-try {
-  const { createAdapter } = require('@socket.io/redis-adapter');
-  const Redis = require('ioredis');
-  RedisAdapter = createAdapter;
-
-  // Initialize Redis if REDIS_URL is set
-  if (process.env.REDIS_URL) {
-    redisClient = new Redis(process.env.REDIS_URL);
-    // Without a listener, ioredis logs "[ioredis] Unhandled error event" straight
-    // to stderr on every reconnect attempt instead of going through our logger.
-    redisClient.on('error', error => {
+// Socket.IO owns both clustering connections. Importing this module alone
+// must not connect to Redis (WebSocket mode may be off or startup may fail).
+function connectRedisPublisher() {
+  if (!process.env.REDIS_URL) {
+    return null;
+  }
+  try {
+    const Redis = require('ioredis');
+    const client = new Redis(process.env.REDIS_URL);
+    client.on('error', error => {
       logger.warn('WebSocket Redis client error', { error: error.message });
     });
     logger.info('Redis client initialized for WebSocket clustering');
-  }
-} catch (error) {
-  if (process.env.REDIS_URL) {
-    logger.warn('Redis URL configured but Redis adapter is not available', {
+    return client;
+  } catch (error) {
+    logger.warn('Redis URL configured but Redis publisher is not available', {
       error: error.message,
     });
-  } else {
-    logger.info('Redis adapter not available - clustering disabled (optional in current config)');
+    return null;
+  }
+}
+
+async function closeOwnedRedisClient(client) {
+  if (!client) {
+    return;
+  }
+  try {
+    // A ready client can flush commands. Never let a failed connection keep
+    // retrying during shutdown, nor queue QUIT waiting for a remote server.
+    if (client.status === 'ready') {
+      await client.quit();
+    }
+  } finally {
+    client.disconnect();
   }
 }
 
@@ -93,7 +102,10 @@ class WebSocketServerV2 {
     this.notificationService = notificationService;
 
     // Initialize presence service with Redis if available
-    this.presenceService = new PresenceService(redisClient);
+    this.redisPublisher = connectRedisPublisher();
+    this.redisSubscriber = null;
+    this.shutdownPromise = null;
+    this.presenceService = new PresenceService(this.redisPublisher);
 
     // Tracking maps
     this.userSockets = new Map(); // userId -> Set of socket IDs
@@ -103,16 +115,17 @@ class WebSocketServerV2 {
     this.typingUsers = new Map(); // threadId -> Set of userIds
 
     // Setup Redis adapter if available
-    if (RedisAdapter && redisClient) {
+    if (this.redisPublisher) {
       try {
-        const pubClient = redisClient;
-        const subClient = pubClient.duplicate();
+        const { createAdapter } = require('@socket.io/redis-adapter');
+        const subClient = this.redisPublisher.duplicate();
+        this.redisSubscriber = subClient;
         // duplicate() creates a new connection that does not inherit pubClient's
         // 'error' listener, so it would otherwise hit ioredis's raw stderr fallback.
         subClient.on('error', error => {
           logger.warn('WebSocket Redis subscriber client error', { error: error.message });
         });
-        this.io.adapter(RedisAdapter(pubClient, subClient));
+        this.io.adapter(createAdapter(this.redisPublisher, subClient));
         logger.info('Socket.IO Redis adapter enabled for clustering');
       } catch (error) {
         logger.error('Failed to setup Redis adapter', { error: error.message });
@@ -328,13 +341,11 @@ class WebSocketServerV2 {
     });
 
     // Periodic cleanup
-    const wsCleanupInterval = setInterval(() => {
+    this.cleanupInterval = setInterval(() => {
       this.cleanup();
     }, 300000); // Every 5 minutes
     // Allow the process to exit even if this timer is still active
-    if (wsCleanupInterval.unref) {
-      wsCleanupInterval.unref();
-    }
+    this.cleanupInterval.unref();
 
     logger.info('WebSocket Server v2 initialized');
   }
@@ -1027,22 +1038,32 @@ class WebSocketServerV2 {
    * Graceful shutdown
    */
   shutdown() {
-    try {
-      logger.info('Shutting down WebSocket server...');
-
-      // Disconnect all clients
-      this.io.disconnectSockets();
-
-      // Cleanup presence service
-      this.presenceService.destroy();
-
-      // Close server
-      this.io.close();
-
-      logger.info('WebSocket server shut down successfully');
-    } catch (error) {
-      logger.error('Shutdown error', { error: error.message });
+    if (!this.shutdownPromise) {
+      this.shutdownPromise = this.closeOwnedResources();
     }
+    return this.shutdownPromise;
+  }
+
+  async closeOwnedResources() {
+    logger.info('Shutting down WebSocket server...');
+    clearInterval(this.cleanupInterval);
+    this.presenceService.destroy();
+    try {
+      // Socket.IO performs client and adapter cleanup, including unsubscribe
+      // commands; keep both Redis connections open until it completes.
+      await this.io.close();
+    } finally {
+      const results = await Promise.allSettled([
+        closeOwnedRedisClient(this.redisSubscriber),
+        closeOwnedRedisClient(this.redisPublisher),
+      ]);
+      results.forEach(result => {
+        if (result.status === 'rejected') {
+          logger.warn('Failed to finish WebSocket Redis shutdown', { type: result.reason?.name });
+        }
+      });
+    }
+    logger.info('WebSocket server shut down successfully');
   }
 }
 

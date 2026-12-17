@@ -230,7 +230,7 @@ describe('accessible names track the corrected visible wording', () => {
   });
 
   test('the "Approved only" filter checkbox has no stale "verified" aria-label', () => {
-    expect(suppliersHtml).toContain('aria-label="Show approved suppliers only"');
+    expect(suppliersHtml).toContain('aria-label="Show approved listings only"');
     expect(suppliersHtml).not.toMatch(/aria-label="Show verified suppliers only"/i);
     expect(suppliersHtml).toContain('<span>Approved only</span>');
   });
@@ -257,9 +257,9 @@ describe('copy must match the real eligibility gate it describes, not just avoid
     // A blanket "verified" -> "approved" copy pass once flipped this
     // sentence to claim the opposite of what the code does.
     expect(actionPromptServiceJs).not.toMatch(/supplier[.?]\s*approved/);
-    expect(adminSettingsHtml).not.toMatch(/Only approved suppliers[^.]*receive these emails/);
+    expect(adminSettingsHtml).not.toMatch(/Only approved (?:suppliers|trade businesses)[^.]*receive these emails/);
     expect(adminSettingsHtml).toContain(
-      'Only suppliers with a verified email address and the setting enabled will receive these emails.'
+      'Only trade businesses with a verified email address and the setting enabled will receive these emails.'
     );
   });
 });

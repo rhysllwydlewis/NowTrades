@@ -19,7 +19,7 @@
 import {
   renderVerificationBadges,
   renderTierIcon,
-} from '/assets/js/utils/verification-badges.js?v=1.0.1';
+} from '/assets/js/utils/verification-badges.js?v=1.0.2';
 
 (function () {
   let supplierId = null;
@@ -169,17 +169,17 @@ import {
       return;
     }
 
-    const title = `${supplier.name} — Event-Flow.co.uk`;
+    const title = `${supplier.name} — NowTrades`;
     const description =
       supplier.metaDescription ||
       supplier.description ||
-      `View ${supplier.name} on Event-Flow.co.uk — the UK's leading event planning platform.`;
+      `View ${supplier.name} on NowTrades. Explore their services and send an enquiry.`;
     const image =
       supplier.openGraphImage ||
       supplier.bannerUrl ||
       supplier.coverImage ||
       supplier.logo ||
-      'https://event-flow.co.uk/assets/images/eventflow-og-image.png?v=5';
+      'https://nowtrades.com/assets/images/eventflow-og-image.png?v=6';
     // Reuse the page's own canonical URL (set server-side for the clean slug
     // route) rather than reconstructing a URL from an internal id — this
     // page is only ever reached through the canonical URL now that the
@@ -510,7 +510,7 @@ import {
       btnShare.onclick = async () => {
         const shareData = {
           title: supplier.name,
-          text: supplier.description || `Check out ${supplier.name} on Event-Flow.co.uk`,
+          text: supplier.description || `Check out ${supplier.name} on NowTrades`,
           url: window.location.href,
         };
         if (navigator.share) {

@@ -54,7 +54,7 @@ describe('skeleton surface compatibility layers', () => {
       'public/supplier.html',
       'public/suppliers.html',
     ];
-    const legacyConsumers = ['public/guides.html', 'public/home-v2.html', 'public/index.html'];
+    const legacyConsumers = ['public/guides.html'];
 
     canonicalConsumers.forEach(file =>
       expect(read(file)).toContain('/assets/css/skeleton.css?v=2.1.1')
@@ -66,6 +66,19 @@ describe('skeleton surface compatibility layers', () => {
       "link.href = '/assets/css/skeleton.css?v=2.1.1'"
     );
   });
+
+  it.each(['index', 'home-v2', 'home-v3'])(
+    '%s uses the versioned trade loading state rather than the legacy skeleton stylesheet',
+    name => {
+      const page = read(`public/${name}.html`);
+      const homeCss = read('public/assets/css/nowtrades-home.css');
+      expect(page).toMatch(/nowtrades-home\.css\?v=[0-9a-f]+/);
+      expect(page).not.toContain('/assets/css/loading-skeleton.css');
+      expect(page).toContain('class="nt-loading" role="status"');
+      expect(page).toContain('Loading tradespeople');
+      expect(homeCss).toMatch(/\.nt-home\s+\.nt-loading\s*\{[^}]*display:\s*flex/);
+    }
+  );
 
   it('keeps the established supplier-profile loading contract in its original file', () => {
     const profileCss = read('public/assets/css/supplier-profile-commercial-polish.css');

@@ -179,7 +179,7 @@ describe('package-init.js — gallery item filtering', () => {
 
   it('passes validGalleryImages (not rawGallery) to PackageGallery', () => {
     expect(packageInitContent).toContain(
-      "new PackageGallery('package-gallery-container', galleryImages)"
+      "PackageGallery.mount('package-gallery-container', galleryImages)"
     );
     // galleryImages must be derived from validGalleryImages (not rawGallery directly).
     // Find the galleryImages assignment and confirm it references validGalleryImages.
@@ -289,7 +289,7 @@ describe('package.html — breadcrumb double-separator fix', () => {
 
   it('package.html OG/Twitter URL uses clean path without .html extension', () => {
     expect(packageHtmlContent).not.toContain('package.html"');
-    expect(packageHtmlContent).toContain('event-flow.co.uk/package"');
+    expect(packageHtmlContent).toContain('nowtrades.com/package"');
   });
 });
 

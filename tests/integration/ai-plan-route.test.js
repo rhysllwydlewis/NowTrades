@@ -62,9 +62,16 @@ describe('Retired AI Plan Route', () => {
       expect(response.body).toEqual(
         expect.objectContaining({
           code: 'AI_PLANNER_RETIRED',
-          assistant: 'JadeAssist',
+          assistant: 'JadeAssist', // Kept for clients of the retired API.
+          plannerUrl: '/start',
+          guidesUrl: '/guides',
+          message: expect.stringContaining('NowTrades'),
         })
       );
+      expect(response.body.message).not.toMatch(/event-flow|eventflow/i);
+      for (const destination of [response.body.plannerUrl, response.body.guidesUrl]) {
+        await request(app).get(destination).expect(200);
+      }
     }
   );
 
@@ -72,10 +79,11 @@ describe('Retired AI Plan Route', () => {
     await request(app).post('/api/v1/ai/plan').send({}).expect(401);
   });
 
-  test('replaces the retired planner controls with a JadeAssist handoff', () => {
+  test('offers real planner and guide links instead of the retired controls', () => {
     const planHtml = fs.readFileSync(path.join(__dirname, '../../public/plan.html'), 'utf8');
 
-    expect(planHtml).toContain('JadeAssist is now the supported Event-Flow.co.uk assistant.');
+    expect(planHtml).toMatch(/href="\/start">Start a project<\/a>/);
+    expect(planHtml).toMatch(/href="\/guides">Browse project guides<\/a>/);
     expect(planHtml).not.toContain('id="ai-plan-run"');
     expect(planHtml).not.toContain('id="ai-plan-input"');
     expect(planHtml).not.toContain('Generate suggestions');

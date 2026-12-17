@@ -12,14 +12,14 @@ class QuoteRequestModal {
     this.suppliers = [];
     this.showingSuccess = false;
     this.submitting = false;
+    this.pendingSubmission = null;
     this.previouslyFocused = null;
-    this.init();
   }
 
   /**
    * Get CSRF token from cookie
    */
-  getCsrfToken() {
+  static getCsrfToken() {
     const cookies = document.cookie.split(';');
     for (const cookie of cookies) {
       const [name, value] = cookie.trim().split('=');
@@ -227,7 +227,7 @@ class QuoteRequestModal {
   /**
    * Escape text for safe interpolation into HTML
    */
-  escapeHtml(value) {
+  static escapeHtml(value) {
     const div = document.createElement('div');
     div.textContent = value === null || value === undefined ? '' : String(value);
     return div.innerHTML;
@@ -251,8 +251,8 @@ class QuoteRequestModal {
           .map(
             s => `
           <li class="quote-supplier-item">
-            <strong>${this.escapeHtml(s.name)}</strong>
-            ${s.category ? `<span class="quote-supplier-category">${this.escapeHtml(s.category)}</span>` : ''}
+            <strong>${QuoteRequestModal.escapeHtml(s.name)}</strong>
+            ${s.category ? `<span class="quote-supplier-category">${QuoteRequestModal.escapeHtml(s.category)}</span>` : ''}
           </li>
         `
           )
@@ -276,15 +276,17 @@ class QuoteRequestModal {
     }
   }
 
-  async prepareCsrfToken() {
-    const existing = this.getCsrfToken();
-    if (existing) return existing;
+  static async prepareCsrfToken() {
+    const existing = QuoteRequestModal.getCsrfToken();
+    if (existing) {
+      return existing;
+    }
     const { response, data } = await QuoteRequestModal.fetchWithTimeout(
       '/api/v1/csrf-token',
       { credentials: 'same-origin', cache: 'no-store' },
       15000
     );
-    const token = this.getCsrfToken() || data.csrfToken || data.token;
+    const token = QuoteRequestModal.getCsrfToken() || data.csrfToken || data.token;
     if (!response.ok || !token) {
       throw new Error('Unable to prepare a secure request. Please try again.');
     }
@@ -324,16 +326,38 @@ class QuoteRequestModal {
     }
     for (const selector of ['.quote-modal-close-btn', '#quote-cancel-btn', '#quote-submit-btn']) {
       const button = this.container.querySelector(selector);
-      if (button) button.disabled = submitting;
+      if (button) {
+        button.disabled = submitting;
+      }
     }
     const text = this.container.querySelector('#quote-submit-text');
     const spinner = this.container.querySelector('#quote-submit-spinner');
-    if (text) text.style.display = submitting ? 'none' : 'inline';
-    if (spinner) spinner.style.display = submitting ? 'inline-block' : 'none';
+    if (text) {
+      text.style.display = submitting ? 'none' : 'inline';
+    }
+    if (spinner) {
+      spinner.style.display = submitting ? 'inline-block' : 'none';
+    }
   }
 
-  async sendQuote(requestData) {
-    const token = await this.prepareCsrfToken();
+  async withIdempotencyKey(requestData) {
+    const auth = await window.AuthStateManager?.init();
+    if (!auth?.user?.id || typeof window.crypto?.randomUUID !== 'function') {
+      this.pendingSubmission = null;
+      return requestData;
+    }
+    const signature = JSON.stringify(requestData);
+    if (
+      this.pendingSubmission?.userId !== auth.user.id ||
+      this.pendingSubmission.signature !== signature
+    ) {
+      this.pendingSubmission = { userId: auth.user.id, signature, key: window.crypto.randomUUID() };
+    }
+    return { ...requestData, idempotencyKey: this.pendingSubmission.key };
+  }
+
+  static async sendQuote(requestData) {
+    const token = await QuoteRequestModal.prepareCsrfToken();
     const { response, data } = await QuoteRequestModal.fetchWithTimeout(
       '/api/v1/quote-requests',
       {
@@ -363,20 +387,28 @@ class QuoteRequestModal {
   handleSubmissionError(error) {
     console.error('Quote request error:', error);
     const timedOut = error.name === 'TimeoutError' || error.name === 'AbortError';
+    const timeoutMessage = this.pendingSubmission
+      ? 'The connection timed out. Try again without changing the form to check whether the request was received.'
+      : 'The connection timed out. Your request may have been received; check your enquiries before retrying.';
     const message = timedOut
-      ? 'The connection timed out. Your request may have been received; check your enquiries before retrying.'
+      ? timeoutMessage
       : error.message || 'Failed to submit quote request. Please try again.';
     this.showError(message);
   }
 
   async submitRequest() {
-    if (this.submitting || !this.isOpen || !this.suppliers.length) return;
+    if (this.submitting || !this.isOpen || !this.suppliers.length) {
+      return;
+    }
     const form = this.container.querySelector('#quote-request-form');
-    if (!form || !form.reportValidity()) return;
+    if (!form || !form.reportValidity()) {
+      return;
+    }
     this.setSubmitting(true);
     try {
-      const requestData = this.buildRequestData(form);
-      const result = await this.sendQuote(requestData);
+      const requestData = await this.withIdempotencyKey(this.buildRequestData(form));
+      const result = await QuoteRequestModal.sendQuote(requestData);
+      this.pendingSubmission = null;
       this.handleSubmissionSuccess(result, requestData);
     } catch (error) {
       this.handleSubmissionError(error);
@@ -440,8 +472,9 @@ class QuoteRequestModal {
    * Open modal
    */
   open(items = []) {
-    if (this.submitting || this.isOpen || !Array.isArray(items) || !items.some(item => item?.id))
+    if (this.submitting || this.isOpen || !Array.isArray(items) || !items.some(item => item?.id)) {
       return;
+    }
     this.container.querySelector('.quote-error')?.remove();
     // After a successful send the form was replaced by the success view;
     // restore it in place so a second request starts from a working form.
@@ -477,13 +510,16 @@ class QuoteRequestModal {
    * Close modal
    */
   close() {
-    if (this.submitting || !this.isOpen) return;
+    if (this.submitting || !this.isOpen) {
+      return;
+    }
     this.isOpen = false;
     this.setOpenState(false);
     this.container.classList.remove('open');
     document.body.style.overflow = this.previousBodyOverflow || '';
 
-    // Reset form
+    // Reset form and start a new intentional submission when reopened.
+    this.pendingSubmission = null;
     const form = this.container.querySelector('#quote-request-form');
     if (form) {
       form.reset();
@@ -497,12 +533,15 @@ class QuoteRequestModal {
 }
 
 // Initialize on DOM ready
+function initQuoteRequestModal() {
+  const modal = new QuoteRequestModal();
+  modal.init();
+}
+
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    new QuoteRequestModal();
-  });
+  document.addEventListener('DOMContentLoaded', initQuoteRequestModal, { once: true });
 } else {
-  new QuoteRequestModal();
+  initQuoteRequestModal();
 }
 
 export default QuoteRequestModal;

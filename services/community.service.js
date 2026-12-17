@@ -534,7 +534,7 @@ function stripInternalFields(doc) {
 function publicAuthor(author = {}) {
   return {
     handle: author.handle || null,
-    displayName: author.displayName || 'Event-Flow.co.uk member',
+    displayName: author.displayName || 'NowTrades member',
     avatarUrl: author.avatarUrl || null,
     accountType: author.accountType || 'customer',
     level: author.level || 'new_member',
@@ -1170,7 +1170,7 @@ async function buildAuthorCard(user, context = {}) {
       user.displayName ||
       user.firstName ||
       user.name ||
-      'Event-Flow.co.uk member',
+      'NowTrades member',
     avatarUrl: user.avatarUrl || user.photoUrl || null,
     accountType,
     level: level.key,

@@ -6,7 +6,7 @@
  *
  * Covers:
  *  - db-unified read/write/findOne/insertOne/updateOne/deleteOne with MongoDB mock
- *  - Graceful fallback to local (JSON) storage when MongoDB is unavailable
+ *  - Storage isolation: offline JSON only, configured database fails closed
  *  - Admin CRUD operations: users, suppliers, packages, photos, reports, tickets
  *  - Audit log persistence
  *  - Settings read/write (special 'settings' collection handling)
@@ -171,23 +171,60 @@ describe('MongoDB Integration — db-unified CRUD with mocked MongoDB', () => {
   });
 });
 
-describe('MongoDB Integration — Graceful Fallback to Local Storage', () => {
-  it('db-unified.js falls back to store.read() when MongoDB read fails', () => {
-    const src = readSrc('db-unified.js');
-    // Find read function and check fallback logic
-    const readIdx = src.indexOf('async function read(collectionName');
-    expect(readIdx).toBeGreaterThan(-1);
-    const readBlock = src.substring(readIdx, readIdx + 1500);
-    expect(readBlock).toContain('store.read(collectionName)');
-    expect(readBlock).toContain('Falling back to local storage');
+describe('Storage isolation — no local fallback on database failure', () => {
+  const oldEnv = process.env;
+  let store;
+  let db;
+  let collection;
+  let dbUnified;
+  beforeEach(() => {
+    jest.resetModules();
+    process.env = { ...oldEnv, NODE_ENV: 'test' };
+    delete process.env.DATABASE_URL;
+    delete process.env.NOWTRADES_PRIVATE_DEMO;
+    delete process.env.NOWTRADES_LOCAL_ACCEPTANCE;
+    collection = makeMongoCollectionMock([]);
+    collection.replaceAll = jest.fn();
+    db = { isMongoAvailable: jest.fn().mockReturnValue(false), connect: jest.fn() };
+    store = { read: jest.fn().mockReturnValue([{ id: 'local-only' }]), write: jest.fn() };
+    jest.doMock('../../db', () => db);
+    jest.doMock('../../store', () => store);
+    dbUnified = require('../../db-unified');
   });
-
-  it('db-unified.js falls back to store.write() when MongoDB write fails', () => {
-    const src = readSrc('db-unified.js');
-    const writeIdx = src.indexOf('async function write(collectionName, data)');
-    const writeBlock = src.substring(writeIdx, writeIdx + 1100);
-    expect(writeBlock).toContain('store.write(collectionName, data)');
-    expect(writeBlock).toContain('falling back to local storage');
+  afterEach(() => {
+    process.env = oldEnv;
+  });
+  it('rejects failed remote reads and writes without calling or shadow-writing the local store', async () => {
+    process.env.DATABASE_URL = 'postgresql://fixture.invalid/fixture';
+    db.connect.mockResolvedValue({ collection: () => collection });
+    collection.find.mockImplementation(() => ({
+      toArray: async () => {
+        throw Error('fixture read outage');
+      },
+    }));
+    collection.replaceAll.mockRejectedValueOnce(Error('fixture write outage'));
+    await expect(dbUnified.read('projects')).rejects.toThrow('fixture read outage');
+    await expect(dbUnified.write('projects', [{ id: 'synthetic-project' }])).rejects.toThrow(
+      'fixture write outage'
+    );
+    expect(collection.replaceAll).toHaveBeenCalledTimes(1);
+    expect(store.read).not.toHaveBeenCalled();
+    expect(store.write).not.toHaveBeenCalled();
+  });
+  it('rejects configured startup failure even when the backend is unavailable', async () => {
+    process.env.DATABASE_URL = 'postgresql://fixture.invalid/fixture';
+    db.connect.mockRejectedValueOnce(Error('fixture startup failure'));
+    await expect(dbUnified.write('projects', [{ id: 'synthetic-project' }])).rejects.toThrow(
+      'fixture startup failure'
+    );
+    expect(store.write).not.toHaveBeenCalled();
+  });
+  it('still reads and writes the local store when no database is configured', async () => {
+    const projects = [{ id: 'offline-project' }];
+    expect(await dbUnified.read('projects')).toEqual([{ id: 'local-only' }]);
+    await expect(dbUnified.write('projects', projects)).resolves.toBe(true);
+    expect(store.write).toHaveBeenCalledWith('projects', projects);
+    expect(db.connect).not.toHaveBeenCalled();
   });
 
   it('db-unified.js handles singleton collections as single documents (not arrays)', () => {

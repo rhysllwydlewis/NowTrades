@@ -11,11 +11,11 @@
     'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js';
   const APPLE_LOGIN_PATH = '/api/auth/callback/apple';
   const APPLE_NONCE_PATH = '/api/auth/apple/nonce';
-  const PRODUCTION_ORIGIN = 'https://event-flow.co.uk';
+  const PRODUCTION_ORIGIN = 'https://nowtrades.com';
 
   function getAppleLoginUri() {
     const origin =
-      window.location.hostname === 'event-flow.co.uk' ? window.location.origin : PRODUCTION_ORIGIN;
+      window.location.hostname === 'nowtrades.com' ? window.location.origin : PRODUCTION_ORIGIN;
     return `${origin}${APPLE_LOGIN_PATH}`;
   }
 

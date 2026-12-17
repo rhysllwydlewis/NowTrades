@@ -362,10 +362,10 @@ describe('GET /api/admin/partners/:id referral link', () => {
     }
   });
 
-  it('builds the supplier sign-up link on event-flow.co.uk when BASE_URL is not set', async () => {
+  it('builds the supplier sign-up link on nowtrades.com when BASE_URL is not set', async () => {
     delete process.env.BASE_URL;
     const res = await request(app).get('/api/admin/partners/p1').expect(200);
-    expect(res.body.partner.refLink).toBe('https://event-flow.co.uk/auth?ref=AAA&role=supplier');
+    expect(res.body.partner.refLink).toBe('https://nowtrades.com/auth?ref=AAA&role=supplier');
   });
 
   it('uses BASE_URL when it is set', async () => {

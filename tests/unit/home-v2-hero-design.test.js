@@ -1,17 +1,7 @@
-'use strict';
-
 /**
- * Homepage V2's hero design.
- *
- * V2 no longer mirrors V1's hero. `home-v2-hero-design.css` layers the V2
- * design on top of the parity bridge, and the markup it styles lives in
- * `home-v2.html`. Two things have to hold for that to keep working:
- *
- *   1. the design layer stays scoped to `.home-v2-page`, so V1 and V3 — which
- *      share `hero-modern.css`, `ef-search-bar.css` and `home-v2.css` — are not
- *      restyled by it, and
- *   2. the markup the design needs (icons, copy, collage categories) is present
- *      and V1's is left alone.
+ * NowTrades replaced the V2 event collage with a shared trade hero and nine
+ * photo links. Test that live interface on all variants; retain the independent
+ * geometry and scoping checks on the archived design layer below.
  */
 
 const fs = require('fs');
@@ -34,7 +24,10 @@ const searchBarCss = fs.readFileSync(
   'utf8'
 );
 
-const HERO_PATTERN = /<section class="hero hero-modern">[\s\S]*?\n {6}<\/section>/;
+const HERO_PATTERN = /<section class="nt-hero">[\s\S]*?<\/section>/;
+const homeV3Html = fs.readFileSync(path.join(ROOT, 'public/home-v3.html'), 'utf8');
+const homeCss = fs.readFileSync(path.join(ROOT, 'public/assets/css/nowtrades-home.css'), 'utf8');
+const variants = [indexHtml, homeV2Html, homeV3Html];
 
 function extractHero(html) {
   const match = html.match(HERO_PATTERN);
@@ -61,75 +54,70 @@ describe('homepage V2 hero design layer', () => {
     expect(unscoped).toEqual([]);
   });
 
-  test('the page loads the design layer after the parity bridge it overrides', () => {
-    const parityIndex = homeV2Html.indexOf('/assets/css/home-v2-hero-parity.css');
-    const designIndex = homeV2Html.indexOf('/assets/css/home-v2-hero-design.css');
-
-    expect(parityIndex).toBeGreaterThan(-1);
-    expect(designIndex).toBeGreaterThan(parityIndex);
-  });
-
-  test('the hero copy is the shortened one-line version', () => {
-    const hero = extractHero(homeV2Html);
-
-    expect(hero).toContain('Find venues, catering, entertainment and more.');
-    // The long V1 second sentence is gone.
-    expect(hero).not.toContain('Add options to your plan instantly');
-    expect(hero).toContain('placeholder="Search suppliers, packages, venues…"');
-  });
-
-  test('the quick tags and category selector carry line icons', () => {
-    const hero = extractHero(homeV2Html);
-    const tagIcons = hero.match(/class="hv2-quick-tag-icon"/g) || [];
-
-    expect(tagIcons).toHaveLength(4);
-    expect(hero).toContain('class="hv2-search-category-icon"');
-
-    // The icons are decorative; the accessible name comes from the label text
-    // and `data-search` is what `ef-search-bar.js` reads on click.
-    for (const search of ['london venues', 'canapés drinks', 'dj packages', 'corporate']) {
-      expect(hero).toContain(`data-search="${search}"`);
+  test('each page loads the active design after the shared navigation, not the retired collage', () => {
+    for (const html of variants) {
+      const nav = html.indexOf('/assets/css/navbar.css');
+      expect(nav).toBeGreaterThan(-1);
+      expect(html.indexOf('/assets/css/nowtrades-home.css')).toBeGreaterThan(nav);
+      expect(html).not.toMatch(/home-v2-hero-(?:parity|design)\.css/);
     }
   });
 
-  test('the collage labels use line icons rather than emoji', () => {
-    const hero = extractHero(homeV2Html);
-    const iconSpans = hero.match(/<span class="hero-collage-icon">/g) || [];
-
-    expect(iconSpans).toHaveLength(4);
-    for (const emoji of ['🏛️', '🍽️', '🎤', '📸']) {
-      expect(hero).not.toContain(emoji);
+  test('the hero is actionable and uses trade copy across the variants', () => {
+    for (const html of variants) {
+      const hero = extractHero(html);
+      expect(hero).toContain('Find local tradespeople');
+      expect(hero).toContain('placeholder="Enter town or postcode"');
+      expect(hero).toContain('action="/suppliers" method="get"');
+      expect(hero).not.toMatch(/venues|weddings|catering|event planning/i);
     }
   });
 
-  test('each collage card gets its own organic mask', () => {
-    const paths = new Set();
+  test('all nine trade photo links submit values supported by the hero selector', () => {
+    for (const html of variants) {
+      const links = [
+        ...html.matchAll(
+          /data-photo="([^"]+)"[^>]+href="\/suppliers\?category=([^"]+)" data-trade-category="([^"]+)"/g
+        ),
+      ];
+      expect(links).toHaveLength(9);
+      expect(new Set(links.map(link => link[1])).size).toBe(9);
+      for (const [, slug, encoded, label] of links) {
+        expect(decodeURIComponent(encoded)).toBe(label.replace('&amp;', '&'));
+        expect(extractHero(html)).toContain(`<option value="${label}">`);
+        expect(homeCss).toContain(`[data-photo="${slug}"]`);
+        expect(fs.existsSync(path.join(ROOT, 'public/assets/nowtrades', `${slug  }.webp`))).toBe(
+          true
+        );
+      }
+    }
+  });
 
+  test('each category label has its own decorative vector icon', () => {
+    for (const html of variants) {
+      const icons = [
+        ...html.matchAll(
+          /class="nt-category-icon" aria-hidden="true"><img src="([^"]+)"[^>]+alt=""/g
+        ),
+      ];
+      expect(icons).toHaveLength(9);
+      expect(new Set(icons.map(icon => icon[1])).size).toBe(9);
+      for (const [, icon] of icons) {
+        expect(icon).toMatch(/^\/assets\/nowtrades\/icon-[a-z-]+\.svg$/);
+        expect(fs.existsSync(path.join(ROOT, 'public', icon))).toBe(true);
+      }
+    }
+  });
+
+  test('the old masks remain scoped to archived styles and never reach the active layout', () => {
     for (const category of ['venues', 'catering', 'entertainment', 'photography']) {
-      expect(designCss).toContain(`.hero-collage-card[data-category='${category}']`);
       expect(designCss).toContain(`--hv2-mask: url(#hv2-mask-${category})`);
-
-      // The mask lives in the markup, in objectBoundingBox units so it scales
-      // with whatever size the card ends up at.
-      const clipPath = homeV2Html.match(
-        new RegExp(`<clipPath id="hv2-mask-${category}"[^>]*>\\s*<path d="([^"]+)"`)
-      );
-      expect(clipPath).toBeTruthy();
-      expect(homeV2Html).toContain(
-        `<clipPath id="hv2-mask-${category}" clipPathUnits="objectBoundingBox">`
-      );
-      paths.add(clipPath[1]);
     }
-
-    // Four distinct silhouettes, not one shape reused.
-    expect(paths.size).toBe(4);
-
-    // The overlapping layout only applies from the two-column breakpoint up;
-    // below it `hero-modern.css` keeps its 2x2 grid and the cards fall back to
-    // a plain radius.
-    expect(designCss).toMatch(/@media \(min-width: 1024px\)/);
-    expect(designCss).toContain('position: absolute');
-    expect(designCss).toMatch(/@media \(max-width: 1023px\)[\s\S]*?border-radius: 28px/);
+    for (const html of variants) {
+      expect(html).not.toMatch(/hv2-mask-|hero-collage-card|hero-collage-icon/);
+    }
+    expect(homeCss).toContain('@media(max-width:760px)');
+    expect(homeCss).toContain('grid-template-columns:repeat(2,minmax(0,1fr))');
   });
 
   test('the collage cards sit on the geometry measured from the design', () => {
@@ -234,23 +222,23 @@ describe('homepage V2 hero design layer', () => {
     expect(hidden[1]).toContain('display: none');
   });
 
-  test('each collage image advertises the width its own card actually gets', () => {
-    const hero = extractHero(homeV2Html);
-
-    // The four cards are no longer the same size, so they cannot share V1's
-    // single `25vw` slot — the feature card is roughly twice the others and
-    // would be served an under-resolved image on high-DPI displays.
-    const sizes = Array.from(hero.matchAll(/sizes="([^"]+)"/g), match => match[1]);
-
-    expect(sizes).toHaveLength(4);
-    expect(new Set(sizes).size).toBe(4);
-    for (const value of sizes) {
-      expect(value).toMatch(/^\(max-width: 1023px\) 46vw, \(max-width: 1699px\) \d+vw, \d+px$/);
+  test('the mobile hero selects native responsive photos and preserves the full-width desktop artwork', () => {
+    for (const html of variants) {
+      const hero = extractHero(html);
+      expect(hero).toContain('media="(max-width: 760px)"');
+      expect(hero).toContain('sizes="(max-width: 440px) 440px, 100vw"');
+      expect(hero).toContain('width="1774" height="887"');
+      expect(hero).toContain('fetchpriority="high"');
+      const candidates = [
+        ...hero.matchAll(/(\/assets\/nowtrades\/hero-primary[^ ]*?\.webp) (\d+)w/g),
+      ];
+      expect(candidates.map(match => Number(match[2]))).toEqual([640, 960, 1774]);
+      for (const [, src, width] of candidates) {
+        const image = fs.readFileSync(path.join(ROOT, 'public', src));
+        expect(image.toString('ascii', 8, 16)).toBe('WEBPVP8 ');
+        expect(image.readUInt16LE(26) & 0x3fff).toBe(Number(width));
+      }
     }
-
-    // The feature card asks for the largest slot of the four.
-    const declaredVw = sizes.map(value => Number(value.match(/(\d+)vw,/g)[1].match(/\d+/)[0]));
-    expect(Math.max(...declaredVw)).toBe(declaredVw[0]);
   });
 
   test('the header and the hero agree on the header height and the container', () => {
@@ -269,21 +257,13 @@ describe('homepage V2 hero design layer', () => {
     expect(navbarCss).toContain(`calc((100% - ${container}) / 2)`);
   });
 
-  test('V1 keeps the long subcopy and never picks up V2-only markup', () => {
-    // The design is V2-only. If someone applies it to V1 too, this is the test
-    // that should be deleted deliberately rather than the divergence
-    // spreading by accident.
-    //
-    // V1's collage labels dropped their emoji icons and pill background in
-    // favour of plain text over a gradient scrim (matching the city cards
-    // further down the page) — a deliberate V1-only change, tracked here so
-    // it isn't confused with V2's own icon treatment reappearing on V1.
-    const v1Hero = extractHero(indexHtml);
-
-    expect(v1Hero).not.toContain('hero-collage-icon');
-    expect(v1Hero).toContain('Add options to your plan instantly');
-    expect(v1Hero).toContain('placeholder="Search suppliers, packages..."');
-    expect(v1Hero).not.toContain('hv2-quick-tag-icon');
+  test('the default template and variants offer the same native trade categories', () => {
+    const options = html =>
+      [...extractHero(html).matchAll(/<option value="([^"]+)"/g)].map(m => m[1]);
+    expect(options(indexHtml)).toHaveLength(13);
+    expect(options(homeV2Html)).toEqual(options(indexHtml));
+    expect(options(homeV3Html)).toEqual(options(indexHtml));
+    expect(extractHero(indexHtml)).not.toContain('hv2-quick-tag-icon');
   });
 
   test('the shared stylesheets the design overrides are still unedited', () => {

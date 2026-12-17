@@ -939,6 +939,7 @@
 /* ── Cards ─────────────────────────────────────────────────────────────── */
 
 .efc-card {
+  overflow-wrap: anywhere;
   background: var(--efc-surface);
   border: var(--efc-border);
   border-radius: var(--efc-radius);

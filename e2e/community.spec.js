@@ -1,5 +1,5 @@
 /**
- * Event-Flow.co.uk Community — browser suite.
+ * NowTrades Community — browser suite.
  *
  * Covers logged-out browsing, navigation integration, responsive behaviour,
  * keyboard access, the legacy /forum redirects and console health. These
@@ -31,7 +31,7 @@ test.describe('Community — logged-out browsing', () => {
   }) => {
     await page.goto('/community');
     await expect(page).toHaveTitle(/Event-Flow\.co\.uk Community/);
-    await expect(page.locator('h1').first()).toContainText('Event-Flow.co.uk Community');
+    await expect(page.locator('h1').first()).toContainText('NowTrades Community');
     await expect(page.getByRole('searchbox', { name: /search the community/i })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Start a discussion' }).first()).toBeVisible();
   });

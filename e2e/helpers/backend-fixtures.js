@@ -22,11 +22,11 @@ async function requireOk(response, action) {
 export async function seedBackendFixtures(
   request,
   runId,
-  { supplierPhotoSource, supplierPublisher, supplierPublisherOverride } = {}
+  { supplierPhotoSource, supplierPublisher, supplierPublisherOverride, supplierTrade } = {}
 ) {
   const response = await request.post('/__e2e/seed', {
     headers: E2E_HEADERS,
-    data: { runId, supplierPhotoSource, supplierPublisher, supplierPublisherOverride },
+    data: { runId, supplierPhotoSource, supplierPublisher, supplierPublisherOverride, supplierTrade },
   });
   await requireOk(response, 'Backend E2E fixture seed');
   return response.json();

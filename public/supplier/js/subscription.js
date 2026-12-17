@@ -115,7 +115,7 @@ async function initSubscriptionPage() {
 
     if (user.role !== 'supplier') {
       showError(
-        'This page is only available to suppliers. Please register as a supplier to access subscription plans.'
+        'This page is only available to trade businesses. Please register as a tradesperson to access subscription plans.'
       );
       return;
     }

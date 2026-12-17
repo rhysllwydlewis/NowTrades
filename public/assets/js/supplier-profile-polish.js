@@ -1,8 +1,8 @@
-import './supplier-profile-theme-owner.js?v=2';
-export * from './supplier-profile-polish-base.js?v=3';
+import './supplier-profile-theme-owner.js?v=2815f7f77cf3';
+export * from './supplier-profile-polish-base.js?v=b48e09e11fd8';
 
 const PROFILE_THEME_STYLESHEET_ID = 'supplier-profile-theme-styles';
-const PROFILE_THEME_STYLESHEET_HREF = '/assets/css/supplier-profile-theme.css?v=20.1.0';
+const PROFILE_THEME_STYLESHEET_HREF = '/assets/css/supplier-profile-theme.css?v=aea9b279387a';
 
 // Preset, category and mode definitions and the effective-theme resolver are
 // shared with the server and the other editors (shared/supplier-theme-core.js,
@@ -105,7 +105,7 @@ function updateHeroThemeState(supplier, theme) {
 function formatResponseMessage(value) {
   const hours = Number(value);
   if (!Number.isFinite(hours) || hours <= 0) {
-    return 'Send a message and the supplier will reply through Event-Flow.co.uk.';
+    return 'Send a message to the business through NowTrades.';
   }
   if (hours < 1) {
     return 'Typically responds in under an hour.';
