@@ -141,7 +141,15 @@ for (const width of [320, 390, 768]) {
       await expect(launcher).toHaveAttribute('aria-expanded', 'true');
       const drawer = page.locator('.ef-mobile-nav');
       await expect(drawer).toBeVisible();
-      const drawerPaths = await paths(drawer.locator('a[href]:visible'));
+      const visibleDrawerLinks = drawer.locator('a[href]:visible');
+      const firstLink = visibleDrawerLinks.first();
+      const lastFocusableLink = visibleDrawerLinks.last();
+      await expect(firstLink).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(lastFocusableLink).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(firstLink).toBeFocused();
+      const drawerPaths = await paths(visibleDrawerLinks);
       expect(drawerPaths.filter(href => menu.includes(href))).toEqual(menu);
       const lastLink = drawer.locator('a[href="/faq"]');
       await lastLink.scrollIntoViewIfNeeded();
