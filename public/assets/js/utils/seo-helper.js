@@ -31,7 +31,7 @@ class SEOHelper {
       keywords: 'event planning, wedding planning, suppliers, venues, catering',
       author: 'NowTrades',
       type: 'website',
-      image: '/assets/nowtrades/hero-primary.webp',
+      image: '/assets/images/eventflow-og-image.png?v=6',
       twitterCard: 'summary_large_image',
     };
   }

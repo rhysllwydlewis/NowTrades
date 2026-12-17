@@ -29,7 +29,7 @@ for(const name of ['index.html','home-v2.html','home-v3.html']) {
  const html=text(name);
  assert.match(html,/rel="manifest" href="\/site\.webmanifest"/,name);
  assert.match(html,/rel="apple-touch-icon"/,name);
- assert.match(html,/property="og:image" content="https:\/\/nowtrades\.com\/assets\/nowtrades\/hero-primary\.webp"/,name);
+ assert.match(html,/property="og:image" content="https:\/\/nowtrades\.com\/assets\/images\/eventflow-og-image\.png\?v=6"/,name);
  assert.doesNotMatch(html,/https:\/\/event-flow\.co\.uk/,name);
 }
 const hero=read('assets/nowtrades/hero-primary.webp');assert.equal(hero.toString('ascii',0,4),'RIFF');assert.equal(hero.toString('ascii',8,12),'WEBP');

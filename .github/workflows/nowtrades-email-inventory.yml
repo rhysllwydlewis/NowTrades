@@ -1,0 +1,30 @@
+name: NowTrades email and inventory generation
+on:
+  push:
+    branches: ['nowtrades/production-artwork-integration']
+    paths: ['scripts/nowtrades-inventory-status.cjs','scripts/generate-email-templates.mjs','utils/emailComponents.js','.github/workflows/nowtrades-email-inventory.yml']
+permissions:
+  contents: write
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+      - name: Regenerate templates from shared email shell
+        run: node scripts/generate-email-templates.mjs && node scripts/generate-email-templates.mjs --check
+      - name: Inventory current assets and templates
+        run: node scripts/nowtrades-inventory-status.cjs
+      - name: Commit generated files only
+        run: |
+          git add email-templates/ docs/nowtrades-asset-classification/implementation-status.csv docs/nowtrades-asset-classification/template-implementation-status.csv
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Regenerate NowTrades email templates and inventory status registers'
+          git push origin HEAD:refs/heads/nowtrades/production-artwork-integration
