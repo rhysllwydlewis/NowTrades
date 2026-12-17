@@ -7,6 +7,35 @@
 (function () {
   let allListings = [];
   let savedListings = [];
+  let savedFailed = false;
+  let listingsFailed = false;
+
+  async function csrfToken() {
+    if (window.__CSRF_TOKEN__) {
+      return window.__CSRF_TOKEN__;
+    }
+    const response = await fetch('/api/v1/csrf-token', { credentials: 'include' });
+    const data = response.ok && (await response.json());
+    const token = data.csrfToken || data.token;
+    if (!token) {
+      throw new Error('Could not verify your session. Refresh the page and try again.');
+    }
+    return token;
+  }
+
+  function handleAction(event) {
+    const button = event.target.closest('button[data-listing-action]');
+    if (!button) {
+      return;
+    }
+    const { listingAction, listingId } = button.dataset;
+    const actions = { markAsSold, editListing, deleteListing, unsaveListing };
+    if (listingAction === 'retry') {
+      window.location.reload();
+    } else if (listingId && Object.hasOwn(actions, listingAction)) {
+      actions[listingAction](listingId);
+    }
+  }
   let currentStatus = 'all';
   let currentUser = null;
 
@@ -18,6 +47,7 @@
   }
 
   async function init() {
+    document.addEventListener('click', handleAction);
     await checkAuth();
     initAddListingButton();
     initTabSwitching();
@@ -117,7 +147,7 @@
         <p class="small" style="margin-top: 8px;">
           There was a problem connecting to the server. Please check your internet connection and try again.
         </p>
-        <button onclick="window.location.reload()" class="cta secondary" style="margin-top: 12px;">
+        <button data-listing-action="retry" class="cta secondary" style="margin-top: 12px;">
           Reload Page
         </button>
       `;
@@ -225,23 +255,13 @@
       }
 
       const data = await res.json();
+      listingsFailed = false;
       allListings = data.listings || [];
       renderListings();
     } catch (error) {
       console.error('Error loading listings:', error);
-      container.innerHTML = `
-        <div class="card">
-          <p class="error" style="text-align: center; padding: 2rem;">
-            <strong>Failed to load your listings</strong><br>
-            <span class="small" style="display: block; margin-top: 8px;">
-              ${error.message || 'An unexpected error occurred. Please try again.'}
-            </span>
-            <button onclick="window.location.reload()" class="cta secondary" style="margin-top: 16px;">
-              Reload Page
-            </button>
-          </p>
-        </div>
-      `;
+      listingsFailed = true;
+      renderListings();
     }
   }
 
@@ -269,6 +289,7 @@
       }
 
       const data = await res.json();
+      savedFailed = false;
       savedListings = data.savedItems || [];
 
       if (currentStatus === 'saved') {
@@ -276,16 +297,8 @@
       }
     } catch (error) {
       console.error('Error loading saved marketplace listings:', error);
-      if (currentStatus === 'saved') {
-        const container = document.getElementById('my-listings-container');
-        if (container) {
-          container.innerHTML = `
-            <div class="card" style="text-align: center; padding: 2rem;">
-              <p class="error">Unable to load saved items right now.</p>
-            </div>
-          `;
-        }
-      }
+      savedFailed = true;
+      renderListings();
     }
   }
 
@@ -299,6 +312,15 @@
     }
 
     const isSavedTab = currentStatus === 'saved';
+    if (isSavedTab ? savedFailed : listingsFailed) {
+      container.innerHTML = `
+        <div class="card" role="alert">
+          <p>Unable to load ${isSavedTab ? 'saved items' : 'your listings'} right now.</p>
+          <button type="button" data-listing-action="retry" class="cta secondary">Try again</button>
+        </div>
+      `;
+      return;
+    }
     let filtered = allListings;
 
     if (!isSavedTab && currentStatus !== 'all') {
@@ -329,9 +351,9 @@
           ${
             currentStatus === 'all'
               ? `
-            <button class="cta" onclick="window.location.href='/supplier/marketplace-new-listing'" style="margin-top: 1rem;">
+            <a class="cta" href="/supplier/marketplace-new-listing" style="margin-top: 1rem;">
               + List an Item
-            </button>
+            </a>
           `
               : ''
           }
@@ -386,12 +408,12 @@
           ${
             listing.status === 'active'
               ? `
-            <button class="cta secondary" onclick="window.MyListings.markAsSold('${listing.id}')">Mark as Sold</button>
+            <button class="cta secondary" data-listing-action="markAsSold" data-listing-id="${escapeHtml(listing.id)}">Mark as Sold</button>
           `
               : ''
           }
-          <button class="cta ghost" onclick="window.MyListings.editListing('${listing.id}')">Edit</button>
-          <button class="cta ghost" onclick="window.MyListings.deleteListing('${listing.id}')" style="color: #dc2626;">Delete</button>
+          <button class="cta ghost" data-listing-action="editListing" data-listing-id="${escapeHtml(listing.id)}">Edit</button>
+          <button class="cta ghost" data-listing-action="deleteListing" data-listing-id="${escapeHtml(listing.id)}" style="color: #dc2626;">Delete</button>
         </div>
       </div>
     `;
@@ -419,8 +441,8 @@
           </div>
         </div>
         <div class="listing-card-actions">
-          <a class="cta secondary" href="/marketplace">View in Marketplace</a>
-          <button class="cta ghost" onclick="window.MyListings.unsaveListing('${savedItem.id}')">Remove Saved</button>
+          <a class="cta secondary" href="/marketplace?listing=${encodeURIComponent(listing.id)}">View in Marketplace</a>
+          <button class="cta ghost" data-listing-action="unsaveListing" data-listing-id="${escapeHtml(savedItem.id)}">Remove Saved</button>
         </div>
       </div>
     `;
@@ -435,11 +457,11 @@
     }
 
     try {
-      const res = await fetch(`/api/v1/marketplace/listings/${id}`, {
+      const res = await fetch(`/api/v1/marketplace/listings/${encodeURIComponent(id)}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
+          'X-CSRF-Token': await csrfToken(),
         },
         credentials: 'include',
         body: JSON.stringify({ status: 'sold' }),
@@ -467,11 +489,11 @@
     }
 
     try {
-      const res = await fetch(`/api/v1/marketplace/listings/${id}`, {
+      const res = await fetch(`/api/v1/marketplace/listings/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         credentials: 'include',
         headers: {
-          'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
+          'X-CSRF-Token': await csrfToken(),
         },
       });
 
@@ -493,7 +515,7 @@
    */
   function editListing(id) {
     // For now, navigate to the new listing page with edit mode
-    window.location.href = `/supplier/marketplace-new-listing?edit=${id}`;
+    window.location.href = `/supplier/marketplace-new-listing?edit=${encodeURIComponent(id)}`;
   }
 
   /**
@@ -519,7 +541,7 @@
       const res = await fetch(`/api/v1/marketplace/saved/${encodeURIComponent(listingId)}`, {
         method: 'DELETE',
         headers: {
-          'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
+          'X-CSRF-Token': await csrfToken(),
         },
         credentials: 'include',
       });

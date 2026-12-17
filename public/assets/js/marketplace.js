@@ -1027,7 +1027,7 @@
         method: isCurrentlySaved ? 'DELETE' : 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
+          'X-CSRF-Token': await fetchCsrfToken(),
         },
         credentials: 'include',
         body: isCurrentlySaved ? undefined : JSON.stringify({ listingId: listing.id }),

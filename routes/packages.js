@@ -15,12 +15,19 @@ const { packageGalleryAppendUpdate } = require('../utils/packageGalleryUpdate');
 const { packagePhotoRecords } = require('../utils/removedRecordPhotos');
 const router = express.Router();
 
-/**
- * Canonical set of allowed event type values.
- * Add new types here — the client-side form and display code read this via
- * GET /api/v1/me/packages/event-types so there is only one source of truth.
- */
+// Keep eventTypes on the wire so existing records and API clients remain readable.
+const PROJECT_TYPE_LABELS = {
+  'repair': 'Repairs',
+  'maintenance': 'Maintenance',
+  'installation': 'Installation',
+  'renovation': 'Renovation',
+  'extension': 'Extensions',
+  'new-build': 'New builds',
+  'inspection': 'Inspections',
+  'other': 'Other',
+};
 const VALID_EVENT_TYPES = new Set([
+  ...Object.keys(PROJECT_TYPE_LABELS),
   'wedding',
   'birthday',
   'corporate',
@@ -28,20 +35,7 @@ const VALID_EVENT_TYPES = new Set([
   'christening',
   'graduation',
   'engagement',
-  'other',
 ]);
-
-/** Human-readable labels for each event type, used in API responses. */
-const EVENT_TYPE_LABELS = {
-  wedding: 'Wedding',
-  birthday: 'Birthday',
-  corporate: 'Corporate',
-  anniversary: 'Anniversary',
-  christening: 'Christening',
-  graduation: 'Graduation',
-  engagement: 'Engagement',
-  other: 'Other',
-};
 
 // Dependencies injected by server.js
 let dbUnified;
@@ -220,10 +214,7 @@ async function saveImageBase64(base64, namePrefix, owner) {
  * form to populate checkboxes dynamically. No auth required.
  */
 router.get('/me/packages/event-types', (req, res) => {
-  const types = [...VALID_EVENT_TYPES].map(value => ({
-    value,
-    label: EVENT_TYPE_LABELS[value] || value.charAt(0).toUpperCase() + value.slice(1),
-  }));
+  const types = Object.entries(PROJECT_TYPE_LABELS).map(([value, label]) => ({ value, label }));
   res.json({ eventTypes: types });
 });
 
@@ -287,14 +278,14 @@ router.post(
     }
 
     if (!eventTypes || !Array.isArray(eventTypes) || eventTypes.length === 0) {
-      return res.status(400).json({ error: 'At least one event type is required' });
+      return res.status(400).json({ error: 'Select at least one type of work' });
     }
 
     // Validate event types against the canonical allowed set
     const validEventTypes = eventTypes.filter(t => VALID_EVENT_TYPES.has(t));
     if (validEventTypes.length === 0) {
       return res.status(400).json({
-        error: `Invalid event type(s). Allowed values: ${[...VALID_EVENT_TYPES].join(', ')}`,
+        error: `Invalid type of work. Choose from: ${Object.values(PROJECT_TYPE_LABELS).join(', ')}`,
       });
     }
 

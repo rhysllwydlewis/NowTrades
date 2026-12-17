@@ -598,7 +598,10 @@
 
       try {
         // Get CSRF token
-        const csrfToken = window.__CSRF_TOKEN__ || '';
+        const csrfToken = window.__CSRF_TOKEN__ || (await refreshCsrfToken());
+        if (!csrfToken) {
+          throw new Error('Could not verify your session. Refresh the page and try again.');
+        }
 
         // Prepare listing data WITHOUT images
         const listingData = {

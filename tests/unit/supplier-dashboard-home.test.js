@@ -425,7 +425,7 @@ describe('supplier dashboard home: structure', () => {
       'pkg-title',
       'pkg-price',
       'pkg-category',
-      'pkg-event-wedding',
+      'pkg-event-repair',
       'pkg-desc',
       'pkg-image',
       'pkg-photo-drop',

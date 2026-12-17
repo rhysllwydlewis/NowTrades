@@ -629,9 +629,6 @@ function supplierCard(s, user) {
     : `<button class="cta" data-add-local="${escapeHtml(s.id)}" ${alreadyLocal ? 'disabled' : ''}>${alreadyLocal ? 'Added' : 'Add to my plan'}</button>`;
 
   const tags = [];
-  if (s.maxGuests && s.maxGuests > 0) {
-    tags.push(`<span class="badge">Up to ${escapeHtml(String(s.maxGuests))} guests</span>`);
-  }
   if (Array.isArray(s.amenities)) {
     s.amenities.slice(0, 3).forEach(a => {
       tags.push(
@@ -3840,7 +3837,7 @@ async function initDashSupplier() {
         return;
       }
       if (!payload.eventTypes || payload.eventTypes.length === 0) {
-        showPackageError('pkg-event-wedding', 'Please select at least one event type.');
+        showPackageError('pkg-event-repair', 'Select at least one type of work.');
         return;
       }
 
@@ -4312,26 +4309,11 @@ function editPackage(packageId) {
         document.getElementById('pkg-supplier-id-hidden').value = pkg.supplierId;
       }
 
-      // Set event type checkboxes
-      // Set event type checkboxes
-      if (pkg.eventTypes && Array.isArray(pkg.eventTypes)) {
-        const ALL_EVENT_TYPES = [
-          'wedding',
-          'birthday',
-          'corporate',
-          'anniversary',
-          'christening',
-          'graduation',
-          'engagement',
-          'other',
-        ];
-        ALL_EVENT_TYPES.forEach(type => {
-          const el = document.getElementById(`pkg-event-${type}`);
-          if (el) {
-            el.checked = pkg.eventTypes.includes(type);
-          }
-        });
-      }
+      // Reset every checkbox when switching packages, including legacy or unclassified records.
+      const workTypes = Array.isArray(pkg.eventTypes) ? pkg.eventTypes : [];
+      document.querySelectorAll('#package-form input[name="eventTypes"]').forEach(input => {
+        input.checked = workTypes.includes(input.value);
+      });
 
       // Populate existing gallery photos for editing
       const galleryExisting = document.getElementById('pkg-gallery-existing');

@@ -612,22 +612,19 @@
 
               <div class="sdh-form__grid">
                 <div class="sdh-field">
-                  <label class="sdh-label" for="sup-license">License / Insurance</label>
+                  <label class="sdh-label" for="sup-license">Licence / insurance</label>
                   <input id="sup-license" name="license" class="sdh-input" placeholder="e.g. PLI £5m" maxlength="120" />
                 </div>
-                <div class="sdh-field">
-                  <label class="sdh-label" for="sup-max">Max guests</label>
-                  <input id="sup-max" name="maxGuests" class="sdh-input" type="number" min="0" step="1" />
-                </div>
+                <input id="sup-max" type="hidden" disabled />
               </div>
 
               <div class="sdh-field">
-                <label class="sdh-label" for="sup-amenities">Amenities (comma-separated)</label>
-                <input id="sup-amenities" name="amenities" class="sdh-input" placeholder="Parking, Garden, PA system" />
+                <label class="sdh-label" for="sup-amenities">Additional services (comma-separated)</label>
+                <input id="sup-amenities" name="amenities" class="sdh-input" placeholder="Emergency call-outs, waste removal" />
               </div>
 
               <div class="sdh-field" id="venue-postcode-row" hidden>
-                <label class="sdh-label" for="sup-venue-postcode">Venue postcode <span class="sdh-required" aria-hidden="true">*</span></label>
+                <label class="sdh-label" for="sup-venue-postcode">Business postcode <span class="sdh-required" aria-hidden="true">*</span></label>
                 <input
                   id="sup-venue-postcode"
                   name="venuePostcode"
@@ -636,7 +633,7 @@
                   aria-describedby="venue-postcode-help venue-postcode-error"
                   aria-required="false"
                 />
-                <p class="sdh-help" id="venue-postcode-help">Required for Venues category. Enter a valid UK postcode.</p>
+                <p class="sdh-help" id="venue-postcode-help">Enter a valid UK postcode.</p>
                 <p class="sdh-error" id="venue-postcode-error" role="alert"></p>
               </div>
 
@@ -723,16 +720,16 @@
               <fieldset class="sdh-fieldset">
                 <legend class="sdh-legend">Suitable for <span class="sdh-required" aria-hidden="true">*</span></legend>
                 <div class="sdh-checks">
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-wedding" name="eventTypes" value="wedding" /><span>Wedding</span></label>
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-birthday" name="eventTypes" value="birthday" /><span>Birthday</span></label>
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-corporate" name="eventTypes" value="corporate" /><span>Corporate</span></label>
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-anniversary" name="eventTypes" value="anniversary" /><span>Anniversary</span></label>
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-christening" name="eventTypes" value="christening" /><span>Christening</span></label>
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-graduation" name="eventTypes" value="graduation" /><span>Graduation</span></label>
-                  <label class="sdh-check"><input type="checkbox" id="pkg-event-engagement" name="eventTypes" value="engagement" /><span>Engagement</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-repair" name="eventTypes" value="repair" /><span>Repairs</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-maintenance" name="eventTypes" value="maintenance" /><span>Maintenance</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-installation" name="eventTypes" value="installation" /><span>Installation</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-renovation" name="eventTypes" value="renovation" /><span>Renovation</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-extension" name="eventTypes" value="extension" /><span>Extensions</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-new-build" name="eventTypes" value="new-build" /><span>New builds</span></label>
+                  <label class="sdh-check"><input type="checkbox" id="pkg-event-inspection" name="eventTypes" value="inspection" /><span>Inspections</span></label>
                   <label class="sdh-check"><input type="checkbox" id="pkg-event-other" name="eventTypes" value="other" /><span>Other</span></label>
                 </div>
-                <p class="sdh-help">Select all event types this package is suitable for.</p>
+                <p class="sdh-help">Select the types of work this package covers.</p>
               </fieldset>
 
               <div class="sdh-field">
@@ -805,7 +802,7 @@
               </div>
               <div class="sdh-field">
                 <label class="sdh-label" for="sv-category">Category <span class="sdh-required" aria-hidden="true">*</span></label>
-                <input id="sv-category" name="category" type="text" class="sdh-input" required maxlength="80" placeholder="e.g. Photography, Venues, Catering" />
+                <input id="sv-category" name="category" type="text" class="sdh-input" required maxlength="80" placeholder="e.g. Plumbing, Electrical, Roofing" />
               </div>
               <div class="sdh-form__grid">
                 <div class="sdh-field">
@@ -1133,7 +1130,7 @@
     <footer class="footer" role="contentinfo">
       <div class="container ef-footer-content">
         <div>
-          <strong>NowTrades</strong><br /><span class="small">Event planning made simple.</span>
+          <strong>NowTrades</strong><br /><span class="small">Find tradespeople and manage your projects.</span>
         </div>
         <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
         <div class="small">

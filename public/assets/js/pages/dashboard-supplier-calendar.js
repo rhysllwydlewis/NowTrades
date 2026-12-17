@@ -351,7 +351,7 @@
             `<tr><td>${escapeHtml(ev.title)}</td><td>${escapeHtml(formatDate(ev.startDate))}</td><td><strong>${escapeHtml(ev.status || 'published')}</strong></td><td><a href="/events/${encodeURIComponent(ev.slug || ev.id)}">View</a></td></tr>`
         )
         .join('');
-      mount.innerHTML = `<div class="sup-my-public-events__head"><h3>My public events</h3><button type="button" class="sup-cal-publisher-only" id="sup-my-events-create">Create event</button></div>${own.length ? `<div class="sup-my-public-events__table"><table><thead><tr><th>Title</th><th>Date</th><th>Status</th><th>Public page</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="sup-my-public-events__empty">No public events yet. Create your first wedding fayre, open day, workshop or showcase.</p>'}`;
+      mount.innerHTML = `<div class="sup-my-public-events__head"><h3>My public events</h3><button type="button" class="sup-cal-publisher-only" id="sup-my-events-create">Create event</button></div>${own.length ? `<div class="sup-my-public-events__table"><table><thead><tr><th>Title</th><th>Date</th><th>Status</th><th>Public page</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="sup-my-public-events__empty">No public events yet. Create your first trade fair, open day, workshop or showcase.</p>'}`;
       document
         .getElementById('sup-my-events-create')
         ?.addEventListener('click', () => openEventModal());
@@ -826,7 +826,7 @@
           <input type="hidden" id="sup-cal-pub-event-id" name="id" value="">
           <div class="cal-entry-modal__field">
             <label for="sup-cal-pub-title" class="cal-entry-modal__label">Title <span aria-hidden="true">*</span></label>
-            <input type="text" id="sup-cal-pub-title" name="title" class="cal-entry-modal__input" maxlength="120" required aria-required="true" placeholder="e.g. Wedding Fayre – Spring 2026">
+            <input type="text" id="sup-cal-pub-title" name="title" class="cal-entry-modal__input" maxlength="120" required aria-required="true" placeholder="e.g. Kitchen fitting workshop">
           </div>
           <div class="cal-entry-modal__field">
             <label for="sup-cal-pub-start" class="cal-entry-modal__label">Start Date <span aria-hidden="true">*</span></label>
