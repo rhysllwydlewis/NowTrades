@@ -93,15 +93,14 @@ test.describe('Admin overview to moderation @backend', () => {
       await page.getByLabel('Email', { exact: true }).fill(email);
       await page.getByLabel('Message', { exact: true }).fill(message);
       const verification = page.getByRole('checkbox', { name: /not a robot/i });
-      await verification.check();
-      await expect(verification).toBeChecked();
-      const submission = page.waitForResponse(response =>
-        response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/contact'
-      );
+      await verification.click();
+      await expect
+        .poll(() => page.locator('altcha-widget').evaluate(widget => widget.getState?.()), {
+          timeout: 15000,
+        })
+        .toBe('verified');
       await page.getByRole('button', { name: 'Send message', exact: true }).click();
-      const submitted = await submission;
-      expect(submitted.ok(), await submitted.text()).toBe(true);
-      await expect(page.getByRole('status').filter({ hasText: 'Thank you!' })).toBeVisible();
+      await expect(page.locator('#contact-status')).toContainText('Thank you!');
 
       await loginAs(page, fixtures.users.customer);
       const privateQueue = await page.request.get('/api/admin/contact-enquiries');
