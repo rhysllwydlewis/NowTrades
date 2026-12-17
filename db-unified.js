@@ -933,6 +933,21 @@ async function insertOne(collectionName, document, options = {}) {
   }
 }
 
+// For trusted equality filters; PostgreSQL serializes match and insert under one lock.
+async function insertIfAbsent(collectionName, filter, document) {
+  await initializeDatabase();
+  if (dbType === 'mongodb') {
+    return mongodb.collection(collectionName).insertIfAbsent(filter, document);
+  }
+  const rows = store.read(collectionName);
+  const existing = rows.find(row => matchesFilter(row, filter));
+  if (existing) {
+    return { inserted: false, document: existing };
+  }
+  store.write(collectionName, [...rows, document]);
+  return { inserted: true, document };
+}
+
 /**
  * Delete the first document matching `id` (a string id or a filter object).
  *
@@ -1549,6 +1564,7 @@ module.exports = {
   incrementCounter,
   updateMany,
   insertOne,
+  insertIfAbsent,
   deleteOne,
   deleteMany,
   withTransaction,

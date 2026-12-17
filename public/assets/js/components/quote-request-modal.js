@@ -12,6 +12,7 @@ class QuoteRequestModal {
     this.suppliers = [];
     this.showingSuccess = false;
     this.submitting = false;
+    this.pendingSubmission = null;
     this.previouslyFocused = null;
     this.init();
   }
@@ -278,7 +279,9 @@ class QuoteRequestModal {
 
   async prepareCsrfToken() {
     const existing = this.getCsrfToken();
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
     const { response, data } = await QuoteRequestModal.fetchWithTimeout(
       '/api/v1/csrf-token',
       { credentials: 'same-origin', cache: 'no-store' },
@@ -324,12 +327,34 @@ class QuoteRequestModal {
     }
     for (const selector of ['.quote-modal-close-btn', '#quote-cancel-btn', '#quote-submit-btn']) {
       const button = this.container.querySelector(selector);
-      if (button) button.disabled = submitting;
+      if (button) {
+        button.disabled = submitting;
+      }
     }
     const text = this.container.querySelector('#quote-submit-text');
     const spinner = this.container.querySelector('#quote-submit-spinner');
-    if (text) text.style.display = submitting ? 'none' : 'inline';
-    if (spinner) spinner.style.display = submitting ? 'inline-block' : 'none';
+    if (text) {
+      text.style.display = submitting ? 'none' : 'inline';
+    }
+    if (spinner) {
+      spinner.style.display = submitting ? 'inline-block' : 'none';
+    }
+  }
+
+  async withIdempotencyKey(requestData) {
+    const auth = await window.AuthStateManager?.init();
+    if (!auth?.user?.id || typeof window.crypto?.randomUUID !== 'function') {
+      this.pendingSubmission = null;
+      return requestData;
+    }
+    const signature = JSON.stringify(requestData);
+    if (
+      this.pendingSubmission?.userId !== auth.user.id ||
+      this.pendingSubmission.signature !== signature
+    ) {
+      this.pendingSubmission = { userId: auth.user.id, signature, key: window.crypto.randomUUID() };
+    }
+    return { ...requestData, idempotencyKey: this.pendingSubmission.key };
   }
 
   async sendQuote(requestData) {
@@ -363,20 +388,28 @@ class QuoteRequestModal {
   handleSubmissionError(error) {
     console.error('Quote request error:', error);
     const timedOut = error.name === 'TimeoutError' || error.name === 'AbortError';
+    const timeoutMessage = this.pendingSubmission
+      ? 'The connection timed out. Try again without changing the form to check whether the request was received.'
+      : 'The connection timed out. Your request may have been received; check your enquiries before retrying.';
     const message = timedOut
-      ? 'The connection timed out. Your request may have been received; check your enquiries before retrying.'
+      ? timeoutMessage
       : error.message || 'Failed to submit quote request. Please try again.';
     this.showError(message);
   }
 
   async submitRequest() {
-    if (this.submitting || !this.isOpen || !this.suppliers.length) return;
+    if (this.submitting || !this.isOpen || !this.suppliers.length) {
+      return;
+    }
     const form = this.container.querySelector('#quote-request-form');
-    if (!form || !form.reportValidity()) return;
+    if (!form || !form.reportValidity()) {
+      return;
+    }
     this.setSubmitting(true);
     try {
-      const requestData = this.buildRequestData(form);
+      const requestData = await this.withIdempotencyKey(this.buildRequestData(form));
       const result = await this.sendQuote(requestData);
+      this.pendingSubmission = null;
       this.handleSubmissionSuccess(result, requestData);
     } catch (error) {
       this.handleSubmissionError(error);
@@ -440,8 +473,9 @@ class QuoteRequestModal {
    * Open modal
    */
   open(items = []) {
-    if (this.submitting || this.isOpen || !Array.isArray(items) || !items.some(item => item?.id))
+    if (this.submitting || this.isOpen || !Array.isArray(items) || !items.some(item => item?.id)) {
       return;
+    }
     this.container.querySelector('.quote-error')?.remove();
     // After a successful send the form was replaced by the success view;
     // restore it in place so a second request starts from a working form.
@@ -477,13 +511,16 @@ class QuoteRequestModal {
    * Close modal
    */
   close() {
-    if (this.submitting || !this.isOpen) return;
+    if (this.submitting || !this.isOpen) {
+      return;
+    }
     this.isOpen = false;
     this.setOpenState(false);
     this.container.classList.remove('open');
     document.body.style.overflow = this.previousBodyOverflow || '';
 
-    // Reset form
+    // Reset form and start a new intentional submission when reopened.
+    this.pendingSubmission = null;
     const form = this.container.querySelector('#quote-request-form');
     if (form) {
       form.reset();

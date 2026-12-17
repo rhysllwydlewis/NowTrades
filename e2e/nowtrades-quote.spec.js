@@ -51,6 +51,7 @@ test('request a quote from a featured trade and retain the form after a save fai
   await page.locator('#quote-submit-btn').click();
   await expect(page.locator('.quote-success')).toContainText('1 tradesperson');
   expect(requests).toHaveLength(2);
+  expect(requests.every(request => !('idempotencyKey' in request))).toBe(true);
   expect(requests[1].suppliers).toEqual([
     { supplierId: trade.id, supplierName: trade.name, category: trade.category },
   ]);

@@ -71,3 +71,5 @@ Fixed NowTrades canonical origins, generated titles and fallback descriptions fo
 ### Home feature transfers
 
 The homepage now uses WebP derivatives of five approved photos, with no source crops or modifications. Originally these requests totalled 3,198,356 bytes. Chromium selected 99,346 bytes for 390px at 1×, 306,730 bytes for 390px at 2×, 183,798 bytes for 1440px at 1×, and 439,572 bytes for 1440px at 2×. No original of these five was requested in the local static run. Other uses of the original artwork are unchanged.
+
+Second homepage pass: six remaining large category photos fell from 1,110,240 bytes to 32,636 at 1× and 85,066 at 2×. All original crops, current card overlays and non-home consumers are preserved. Plumbing already has density-aware imagery, so those references were left unchanged.

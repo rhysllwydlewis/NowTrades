@@ -134,3 +134,15 @@ test('create and list collections honour the current transaction', async () => {
   await session.endSession();
   assert.equal((await db.listCollections({ name: temporary }).toArray()).length, 0);
 });
+
+test('simultaneous quote retries insert only one owned intent', async () => {
+  const identity = { userId: 'synthetic-customer', retryScope: randomUUID() };
+  const attempts = await Promise.all(
+    Array.from({ length: 8 }, () =>
+      collection.insertIfAbsent(identity, { ...identity, quoteId: randomUUID() })
+    )
+  );
+  assert.equal(attempts.filter(attempt => attempt.inserted).length, 1);
+  assert.equal(new Set(attempts.map(attempt => attempt.document.quoteId)).size, 1);
+  assert.equal(await collection.countDocuments(identity), 1);
+});

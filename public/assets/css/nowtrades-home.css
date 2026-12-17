@@ -143,16 +143,22 @@ html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:no
       url('/assets/nowtrades/plumbing-1536.webp') 3x
     );
 }
-.nt-home .nt-category[data-photo="electrical"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/electrical.webp')}
+.nt-home .nt-category[data-photo="electrical"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/electrical-home-320.webp')}
+.nt-home .nt-category[data-photo="electrical"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),image-set(url('/assets/nowtrades/electrical-home-320.webp') 1x, url('/assets/nowtrades/electrical-home-640.webp') 2x)}
 .nt-home .nt-category[data-photo="roofing"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/roofing-home-320.webp')}
 .nt-home .nt-category[data-photo="roofing"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),image-set(url('/assets/nowtrades/roofing-home-320.webp') 1x, url('/assets/nowtrades/roofing-home-640.webp') 2x)}
-.nt-home .nt-category[data-photo="carpentry"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/carpentry.webp')}
-.nt-home .nt-category[data-photo="decorating"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/decorating.webp')}
-.nt-home .nt-category[data-photo="heating-gas"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/heating-gas.webp')}
+.nt-home .nt-category[data-photo="carpentry"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/carpentry-home-320.webp')}
+.nt-home .nt-category[data-photo="carpentry"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),image-set(url('/assets/nowtrades/carpentry-home-320.webp') 1x, url('/assets/nowtrades/carpentry-home-640.webp') 2x)}
+.nt-home .nt-category[data-photo="decorating"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/decorating-home-320.webp')}
+.nt-home .nt-category[data-photo="decorating"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),image-set(url('/assets/nowtrades/decorating-home-320.webp') 1x, url('/assets/nowtrades/decorating-home-640.webp') 2x)}
+.nt-home .nt-category[data-photo="heating-gas"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/heating-gas-home-320.webp')}
+.nt-home .nt-category[data-photo="heating-gas"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),image-set(url('/assets/nowtrades/heating-gas-home-320.webp') 1x, url('/assets/nowtrades/heating-gas-home-640.webp') 2x)}
 .nt-home .nt-category[data-photo="landscaping"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/landscaping-home-320.webp')}
 .nt-home .nt-category[data-photo="landscaping"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),image-set(url('/assets/nowtrades/landscaping-home-320.webp') 1x, url('/assets/nowtrades/landscaping-home-640.webp') 2x)}
-.nt-home .nt-category[data-photo="tiling"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/tiling.webp')}
-.nt-home .nt-category[data-photo="handyman"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/handyman.webp')}
+.nt-home .nt-category[data-photo="tiling"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/tiling-home-320.webp')}
+.nt-home .nt-category[data-photo="tiling"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),image-set(url('/assets/nowtrades/tiling-home-320.webp') 1x, url('/assets/nowtrades/tiling-home-640.webp') 2x)}
+.nt-home .nt-category[data-photo="handyman"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/handyman-home-320.webp')}
+.nt-home .nt-category[data-photo="handyman"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),image-set(url('/assets/nowtrades/handyman-home-320.webp') 1x, url('/assets/nowtrades/handyman-home-640.webp') 2x)}
 .nt-home .nt-how-photo{padding-left:100px;position:relative;overflow:hidden}
 .nt-home .nt-how-photo:before{content:"";position:absolute;left:0;top:0;bottom:0;width:82px;background-position:center;background-size:cover}
 .nt-home .nt-homeowner:before{background-image:url('/assets/nowtrades/homeowner-home-180.webp')}

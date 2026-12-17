@@ -554,6 +554,17 @@ class Collection {
       return { acknowledged: true, insertedId: doc._id };
     });
   }
+  async insertIfAbsent(filter, document) {
+    return mutate(this.collectionName, rows => {
+      const existing = rows.find(row => match(row, filter));
+      if (existing) {
+        return { inserted: false, document: existing };
+      }
+      const saved = clone(withId(document));
+      rows.push(saved);
+      return { inserted: true, document: saved };
+    });
+  }
   async insertMany(docs) {
     return mutate(this.collectionName, rows => {
       const insertedIds = {};

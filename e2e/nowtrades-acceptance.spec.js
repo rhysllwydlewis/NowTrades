@@ -215,10 +215,20 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
       await page.setViewportSize({ width: 375, height: 720 });
       page.setDefaultTimeout(8000);
       await loginAs(page, data.users.customer);
-      let requests = 0;
-      await page.route('**/api/v1/quote-requests', route => {
-        if (route.request().method() === 'POST' && ++requests === 1) {
+      const keys = [];
+      let committedStatus;
+      let committedId;
+      await page.route('**/api/v1/quote-requests', async route => {
+        if (route.request().method() !== 'POST') return route.continue();
+        keys.push(route.request().postDataJSON().idempotencyKey);
+        if (keys.length === 1) {
           return route.fulfill({ status: 503, json: { error: 'Temporary save failure' } });
+        }
+        if (keys.length === 2) {
+          const committed = await route.fetch();
+          committedStatus = committed.status();
+          committedId = (await committed.json()).data?.quoteRequestId;
+          return route.fulfill({ status: 503, json: { error: 'Connection interrupted. Try again.' } });
         }
         return route.continue();
       });
@@ -242,14 +252,20 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
       await expect(page.locator('.quote-error')).toContainText('Temporary save failure');
       await expect(page.locator('#quote-notes')).toHaveValue('Replace kitchen tap and isolator.');
       await page.locator('#quote-submit-btn').click();
+      await expect(page.locator('.quote-error')).toContainText('Connection interrupted. Try again.');
+      expect(committedStatus).toBe(200);
+      expect(committedId).toBeTruthy();
+      await expect(page.locator('#quote-notes')).toHaveValue('Replace kitchen tap and isolator.');
+      await page.locator('#quote-submit-btn').click();
       await expect(page.locator('.quote-success')).toContainText('1 tradesperson');
-      expect(requests).toBe(2);
+      expect(keys[0]).toMatch(/^[a-f0-9-]{36}$/);
+      expect(keys).toEqual([keys[0], keys[0], keys[0]]);
       const quotes = await page.request.get('/api/v1/quote-requests');
       expect(quotes.ok()).toBeTruthy();
       const owned = (await quotes.json()).data.requests;
       expect(owned).toHaveLength(1);
       expect(owned[0]).toMatchObject({
-        notes: 'Replace kitchen tap and isolator.',
+        id: committedId, notes: 'Replace kitchen tap and isolator.',
         suppliers: [{ supplierId: data.supplier.id, category: 'Plumbing' }],
       });
 
@@ -259,9 +275,12 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
         await loginAs(recipient, data.users.supplier);
         await expect.poll(async () => {
           const res = await recipient.request.get('/api/v1/notifications');
-          if (!res.ok()) return '';
-          return JSON.stringify(await res.json());
-        }).toContain('Synthetic Quote Buyer');
+          if (!res.ok()) return 0;
+          const { notifications } = await res.json();
+          return notifications.filter(notification =>
+            notification.title === 'New quote request from Synthetic Quote Buyer'
+          ).length;
+        }).toBe(1);
       } finally {
         await trade.close();
       }

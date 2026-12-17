@@ -18,6 +18,16 @@ for (const [width, density, selected] of [
     try {
       const page = await context.newPage();
       const stems = ['roofing', 'landscaping', 'homeowner', 'tradesperson', 'recruitment-van'];
+      const categories = [
+        'tiling',
+        'decorating',
+        'heating-gas',
+        'handyman',
+        'electrical',
+        'carpentry',
+      ];
+      const artwork = [...stems, ...categories];
+      const widths = [...selected, ...categories.map(() => (density === 1 ? 320 : 640))];
       const names = new Set();
       page.on('response', response => {
         if (response.ok()) {
@@ -26,9 +36,9 @@ for (const [width, density, selected] of [
       });
       await page.goto('/', { waitUntil: 'load' });
       await expect
-        .poll(() => stems.every((stem, i) => names.has(`${stem}-home-${selected[i]}.webp`)))
+        .poll(() => artwork.every((stem, i) => names.has(`${stem}-home-${widths[i]}.webp`)))
         .toBe(true);
-      for (const stem of stems) {
+      for (const stem of artwork) {
         expect(names.has(`${stem}.webp`)).toBe(false);
       }
     } finally {

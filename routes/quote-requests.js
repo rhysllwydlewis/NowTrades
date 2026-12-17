@@ -27,11 +27,37 @@ const MAX_SUPPLIERS_NOTIFIED = 10;
  */
 router.post('/', writeLimiter, csrfProtection, async (req, res) => {
   try {
-    const { name, email, phone, eventType, eventDate, location, budget, notes, suppliers } =
-      req.body;
+    const {
+      name,
+      email,
+      phone,
+      eventType,
+      eventDate,
+      location,
+      budget,
+      notes,
+      suppliers,
+      idempotencyKey,
+    } = req.body;
 
     // Get user if authenticated
     const user = await getUserFromCookie(req);
+
+    if (
+      idempotencyKey !== undefined &&
+      (!user?.id ||
+        typeof idempotencyKey !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          idempotencyKey
+        ))
+    ) {
+      return res
+        .status(400)
+        .json({
+          success: false,
+          error: 'Quote retry key requires a signed-in account and valid UUID',
+        });
+    }
 
     // Validate required fields
     if (typeof email !== 'string' || email.length > 254 || !validator.isEmail(email)) {
@@ -163,10 +189,56 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       updatedAt: new Date().toISOString(),
     };
 
-    const savedQuote = await dbUnified.insertOne('quoteRequests', quoteRequest);
-    if (!savedQuote) {
-      logger.error('[QUOTE] insertOne failed', { quoteId: quoteRequest.id });
-      return res.status(500).json({ error: 'Failed to submit quote request. Please try again.' });
+    const response = quote =>
+      res.json({
+        success: true,
+        message: 'Quote request submitted successfully',
+        data: { quoteRequestId: quote.id, suppliersCount: quote.suppliers.length },
+      });
+    if (idempotencyKey !== undefined) {
+      const scope = crypto
+        .createHash('sha256')
+        .update(JSON.stringify([user.id, idempotencyKey.toLowerCase()]))
+        .digest('hex');
+      const fingerprint = crypto
+        .createHash('sha256')
+        .update(
+          JSON.stringify([
+            quoteRequest.name,
+            quoteRequest.email,
+            quoteRequest.phone,
+            quoteRequest.eventType,
+            quoteRequest.eventDate,
+            quoteRequest.location,
+            quoteRequest.budget,
+            quoteRequest.notes,
+            [...distinctIds].sort(),
+          ])
+        )
+        .digest('hex');
+      const saved = await dbUnified.insertIfAbsent(
+        'quoteRequests',
+        { userId: user.id, retryScope: scope },
+        { ...quoteRequest, retryScope: scope, retryFingerprint: fingerprint }
+      );
+      if (!saved.inserted) {
+        if (saved.document.retryFingerprint !== fingerprint) {
+          return res
+            .status(409)
+            .json({
+              success: false,
+              error: 'This retry key is already used for a different quote',
+            });
+        }
+        return response(saved.document);
+      }
+    } else {
+      const saved = await dbUnified.insertOne('quoteRequests', quoteRequest);
+      if (!saved) {
+        return res
+          .status(500)
+          .json({ success: false, error: 'Failed to submit quote request. Please try again.' });
+      }
     }
 
     // Tell each supplier asked (bell and one email). Never blocks or fails the submission. A
@@ -187,14 +259,7 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       );
     });
 
-    res.json({
-      success: true,
-      message: 'Quote request submitted successfully',
-      data: {
-        quoteRequestId: quoteRequest.id,
-        suppliersCount: quoteRequest.suppliers.length,
-      },
-    });
+    return response(quoteRequest);
   } catch (error) {
     logger.error('Create quote request error:', error);
     res.status(500).json({
@@ -222,6 +287,7 @@ router.get('/', async (req, res) => {
     const quoteRequests = (await dbUnified.read('quoteRequests')) || [];
     const userRequests = quoteRequests
       .filter(qr => qr.userId === user.id)
+      .map(publicQuote)
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     res.json({
@@ -273,7 +339,7 @@ router.get('/:id', async (req, res) => {
 
     res.json({
       success: true,
-      data: { request },
+      data: { request: publicQuote(request) },
     });
   } catch (error) {
     logger.error('Get quote request error:', error);
@@ -283,5 +349,12 @@ router.get('/:id', async (req, res) => {
     });
   }
 });
+
+function publicQuote(quote) {
+  const result = { ...quote };
+  delete result.retryScope;
+  delete result.retryFingerprint;
+  return result;
+}
 
 module.exports = router;
