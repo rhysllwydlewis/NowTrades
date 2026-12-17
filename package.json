@@ -186,6 +186,12 @@
     "engine.io": "6.6.13",
     "qs": "^6.17.0",
     "socket.io-adapter": "2.5.9",
-    "ws": "8.23.2"
+    "ws": "8.23.2",
+    "bullmq": {
+      "semver": "7.8.6"
+    },
+    "swagger-jsdoc": {
+      "glob": "15.0.5"
+    }
   }
 }

@@ -5,7 +5,7 @@
 
 .nt-info-hero{max-width:1280px}.nt-info-hero h1{max-width:900px}.nt-info-cards{margin-top:24px}.nt-info-cards p{color:var(--nt-muted);line-height:1.6}.nt-info-cards a{font-weight:750}.nt-faq{max-width:840px;margin-top:28px}.nt-faq details{border:1px solid #dde4e7;border-radius:12px;margin:12px 0;padding:18px 20px;background:#fff}.nt-faq summary{font-weight:750;cursor:pointer}.nt-faq p{color:var(--nt-muted);line-height:1.6;margin:12px 0}.nt-faq a{font-weight:750}.nt-info-hero .nt-join-actions{margin-top:24px}
 
-.nt-avatar{overflow:hidden}.nt-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.nt-avatar{overflow:hidden}.nt-avatar img,.nt-avatar-initials{grid-area:1/1}.nt-avatar img{width:100%;height:100%;object-fit:cover;display:block}
 
 /* Responsive completion: constrain intrinsic grid sizes and keep every control accessible. */
 .nt-home .nt-hero-grid>*,
@@ -197,7 +197,7 @@ html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:no
 
 /* The homepage manager controls these optional shortcuts independently. */
 .nt-home:not(.ef-home-guidance) .nt-trust,
-.nt-home:not(.ef-home-quicklinks) .nt-quick-search {
+.nt-home:not(.ef-home-quicklinks) .nt-quick-search:not(.nt-location-links) {
   display: none;
 }
 

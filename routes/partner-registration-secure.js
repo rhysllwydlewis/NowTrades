@@ -170,8 +170,11 @@ router.post(
       user.verificationToken = verificationToken;
       user.verificationTokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
+      let verificationEmailRequested = false;
       try {
         const sendResult = await postmark.sendVerificationEmail(user, verificationToken);
+        verificationEmailRequested =
+          sendResult?.provider === 'postmark' && sendResult?.emailLogStatus === 'sent';
         Object.assign(user, userProvenance.metadataFromSendResult(sendResult));
       } catch (emailError) {
         logger.error('[PARTNER-REGISTER] Verification email failed', { error: emailError.message });
@@ -249,7 +252,7 @@ router.post(
       return res.status(201).json({
         ok: true,
         requiresVerification: true,
-        message: 'Check your email to verify your address before signing in.',
+        verificationEmailRequested,
         user: { id: user.id, name: user.name, email: user.email, role: user.role },
         partner: { refCode: partner.refCode },
       });

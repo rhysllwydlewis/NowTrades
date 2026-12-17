@@ -75,4 +75,16 @@ describe('dashboard website length check (app.js)', () => {
   test('malformed input is not flagged as too long', () => {
     expect(check('not a url')).toMatchObject({ ok: false, message: 'INVALID' });
   });
+
+  test('normalises a bare host and strips the default HTTPS port', () => {
+    expect(check('WWW.example.co.uk:443/services')).toEqual({
+      ok: true,
+      value: 'https://www.example.co.uk/services',
+    });
+  });
+
+  test('rejects pasted email addresses and URLs containing login details', () => {
+    expect(check('hello@example.test').ok).toBe(false);
+    expect(check('https://hello@example.test').ok).toBe(false);
+  });
 });

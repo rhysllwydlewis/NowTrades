@@ -48,6 +48,9 @@ function buildApp({ users, updates }) {
       return [];
     }),
     insertOne: jest.fn(async (_collection, doc) => {
+      if (users.some(user => user.email === doc.email)) {
+        throw Object.assign(new Error('Duplicate email'), { code: 11000 });
+      }
       users.push(doc);
       return doc;
     }),
@@ -105,6 +108,45 @@ describe('auth account lifecycle security regressions', () => {
     jest.dontMock('../../middleware/csrf');
     jest.dontMock('../../utils/postmark');
     jest.dontMock('../../db-unified');
+  });
+
+  const signup = {
+    firstName: 'Example',
+    lastName: 'Customer',
+    email: 'signup@example.test',
+    location: 'Cardiff',
+    password: 'FixturePassword42',
+    role: 'customer',
+  };
+
+  it('reserves a normalised signup once and delivers one verification email', async () => {
+    const users = [];
+    const app = buildApp({ users, updates: [] });
+    const mail = require('../../utils/postmark');
+    mail.sendVerificationEmail.mockResolvedValueOnce({ provider: 'postmark', emailLogStatus: 'sent' });
+    const results = await Promise.all([
+      request(app).post('/api/auth/register').send(signup),
+      request(app).post('/api/auth/register').send({ ...signup, email: signup.email.toUpperCase() }),
+    ]);
+    expect(results.map(result => result.status).sort()).toEqual([201, 409]);
+    expect(results.find(result => result.status === 201).body.verificationEmailRequested).toBe(true);
+    expect(users).toHaveLength(1);
+    expect(mail.sendVerificationEmail).toHaveBeenCalledTimes(1);
+    expect(mail.sendVerificationEmail.mock.calls[0][1]).toBe(users[0].verificationToken);
+  });
+
+  it('keeps the email verification resend path available if the initial delivery fails', async () => {
+    const users = [];
+    const app = buildApp({ users, updates: [] });
+    const mail = require('../../utils/postmark');
+    mail.sendVerificationEmail.mockRejectedValueOnce(new Error('Fixture transport unavailable'));
+    const result = await request(app).post('/api/auth/register').send(signup).expect(201);
+    expect(result.body.requiresVerification).toBe(true);
+    expect(result.body.verificationEmailRequested).toBe(false);
+    expect(result.headers['set-cookie']).toBeUndefined();
+    expect(users).toHaveLength(1);
+    await request(app).post('/api/auth/resend-verification').send({ email: signup.email }).expect(200);
+    expect(mail.sendVerificationEmail).toHaveBeenCalledTimes(2);
   });
 
   it('persists a new password, consumes the recovery link and confirms once', async () => {

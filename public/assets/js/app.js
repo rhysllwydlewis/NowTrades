@@ -3021,7 +3021,7 @@ async function initDashSupplier() {
       inputEl.value = '';
       return { ok: true, value: '' };
     }
-    if (/\s/.test(raw)) {
+    if (/[\s\\]/.test(raw)) {
       return { ok: false, value: raw, message: SUPPLIER_WEBSITE_INVALID_MESSAGE };
     }
     const hasHttpScheme = /^https?:\/\//i.test(raw);
@@ -3032,7 +3032,7 @@ async function initDashSupplier() {
     } catch {
       return { ok: false, value: raw, message: SUPPLIER_WEBSITE_INVALID_MESSAGE };
     }
-    if (!/^https?:$/i.test(parsed.protocol)) {
+    if (!/^https?:$/i.test(parsed.protocol) || parsed.username || parsed.password) {
       return { ok: false, value: raw, message: SUPPLIER_WEBSITE_INVALID_MESSAGE };
     }
     // For no-scheme input, require a plausible host shape (domain, localhost, or IPv4).
@@ -3050,8 +3050,8 @@ async function initDashSupplier() {
     if (parsed.href.length > SUPPLIER_WEBSITE_MAX_LENGTH) {
       return { ok: false, value: raw, message: SUPPLIER_WEBSITE_TOO_LONG_MESSAGE };
     }
-    inputEl.value = normalized;
-    return { ok: true, value: normalized };
+    inputEl.value = parsed.href;
+    return { ok: true, value: parsed.href };
   }
 
   const supForm = document.getElementById('supplier-form');
@@ -5894,13 +5894,18 @@ document.addEventListener('DOMContentLoaded', () => {
           } else {
             // Helper: display the verification-pending success state and wire up resend.
             // Unverified accounts do not receive an auth cookie, so do not upload avatars or redirect yet.
-            const showVerificationPending = emailAddr => {
+            const showVerificationPending = (emailAddr, emailRequested) => {
               if (!regStatus) {
                 return;
               }
               regStatus.classList.add('reg-status-visible');
+              const emailHint = emailRequested
+                ? 'A verification email was requested. Check your inbox before signing in.'
+                : 'We could not request a verification email. Use Resend email below to verify your account.';
               regStatus.innerHTML =
-                '<span style="display:block;color:#0B8073;font-weight:500;">\u2713 Account created! Check your email to verify your account, then you can sign in.</span>' +
+                '<span style="display:block;color:#0B8073;font-weight:500;">Account created. ' +
+                emailHint +
+                '</span>' +
                 '<button type="button" id="resend-verify-btn" class="auth-resend-btn cta">Resend email</button>';
               const resendBtn = document.getElementById('resend-verify-btn');
               if (resendBtn) {
@@ -5931,7 +5936,7 @@ document.addEventListener('DOMContentLoaded', () => {
             };
 
             if (data.requiresVerification) {
-              showVerificationPending(email);
+              showVerificationPending(email, data.verificationEmailRequested === true);
               return;
             }
 
@@ -5978,10 +5983,10 @@ document.addEventListener('DOMContentLoaded', () => {
                   `Ignoring untrusted redirect param: ${redirect} for role: ${user.role}`
                 );
                 // Don't redirect - fall through to show verification message
-                showVerificationPending(email);
+                showVerificationPending(email, data.verificationEmailRequested === true);
               }
             } else {
-              showVerificationPending(email);
+              showVerificationPending(email, data.verificationEmailRequested === true);
             }
           }
         } catch (err) {

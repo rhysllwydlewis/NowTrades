@@ -380,16 +380,20 @@ async function runNpmAudit() {
   section('5 · npm audit (production dependencies)');
 
   return new Promise(resolve => {
-    const proc = spawn('npm', ['audit', '--production', '--json'], {
+    const proc = spawn('npm', ['audit', '--omit=dev', '--json'], {
       cwd: process.cwd(),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
     let out = '';
     proc.stdout.on('data', d => (out += d.toString()));
-    proc.stderr.on('data', d => (out += d.toString()));
+    // Registry/npm warnings are not part of the machine-readable JSON stream.
+    proc.stderr.resume();
 
-    proc.on('error', () => resolve(1));
+    proc.on('error', () => {
+      fail('npm audit', 'could not start npm');
+      resolve(1);
+    });
     proc.on('close', status => {
       try {
         const report = JSON.parse(out);

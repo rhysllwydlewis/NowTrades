@@ -141,7 +141,12 @@ function applyContent(html, content) {
  */
 function send(res, html, options = {}) {
   res.set('Content-Type', 'text/html; charset=utf-8');
-  res.set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=300');
+  res.set(
+    'Cache-Control',
+    process.env.NOWTRADES_PRIVATE_DEMO === 'true'
+      ? 'no-store'
+      : 'public, max-age=60, s-maxage=300, stale-while-revalidate=300'
+  );
   res.set(
     'X-Robots-Tag',
     options.indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow'
@@ -354,9 +359,9 @@ router.get('/categories', publicReadLimiter, async (req, res, next) => {
     // The hub itself is only worth indexing once it has at least one link to
     // a category page that is itself indexable — otherwise it would be a
     // real page pointing entirely at noindexed destinations.
-    const indexable = entries.some(entry =>
-      categoryDirectoryPages.isIndexable(entry.rankedSuppliers)
-    );
+    const indexable =
+      process.env.NOWTRADES_PRIVATE_DEMO !== 'true' &&
+      entries.some(entry => categoryDirectoryPages.isIndexable(entry.rankedSuppliers));
 
     const origin = BASE_URL;
     const html = applyContent(
@@ -408,6 +413,8 @@ router.get('/categories/:categorySlug', publicReadLimiter, async (req, res, next
       baseUrl: BASE_URL,
     });
 
+    const indexable = process.env.NOWTRADES_PRIVATE_DEMO !== 'true' && model.indexable;
+
     const namedFaqStructuredData =
       categoryDirectoryPages.buildCategoryNamedFaqStructuredData(category);
 
@@ -429,7 +436,7 @@ router.get('/categories/:categorySlug', publicReadLimiter, async (req, res, next
     const html = applyContent(
       applyMeta(shell, {
         ...model.metadata,
-        indexable: model.indexable,
+        indexable,
         pageType: 'category_directory',
         categorySlug: category.slug,
         structuredData,
@@ -437,7 +444,7 @@ router.get('/categories/:categorySlug', publicReadLimiter, async (req, res, next
       renderCategoryDirectoryPage(model)
     );
 
-    return send(res, html, { indexable: model.indexable });
+    return send(res, html, { indexable });
   } catch (error) {
     logger.error('Could not render a category directory page:', error);
     return next(error);

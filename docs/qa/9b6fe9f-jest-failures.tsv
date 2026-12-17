@@ -1,0 +1,50 @@
+Shard	Suite	Failed assertion
+1	tests/unit/budget-page.test.js	budget page assets the page-specific files carry a ?v= cache-buster
+3	tests/unit/supplier-profile-packages-v2-renderer.test.js	supplier profile packages v2 renderer contract wires the new module into supplier.html with a dedicated mount point
+4	tests/unit/supplier-profile-polish.test.js	supplier profile packages and reviews loads the profile polish layer from the existing package module entry point
+4	tests/unit/supplier-profile-polish.test.js	supplier profile packages and reviews the module chain that carries polish changes shares one cache-bust: bumping the leaf modules is worthless unless every importer between them and the entry <script> tag is bumped too
+4	tests/integration/category-directory-pages.test.js	GET /categories/:categorySlug is indexable with a self-referencing canonical once there is real inventory
+5	tests/unit/supplier-dashboard-fixes.test.js	Supplier profile form – website field browser validation disabled website input includes helper text for https:// auto-normalization
+5	tests/unit/admin-settings.test.js	Admin Settings — Availability and Booking Feature Flags renders core features checked and locked with a fresh client cache key
+5	tests/unit/homepage-flow.test.js	homepage flow layer wiring is loaded by the production homepage with a cache-busting version
+5	tests/unit/homepage-flow.test.js	homepage flow layer wiring loads after the layers it corrects, so it wins the cascade
+5	tests/unit/homepage-flow.test.js	homepage flow layer wiring the homepage body carries the scope class from first paint, not only after the script runs
+5	tests/unit/homepage-flow.test.js	quick links under the hero search Homepage 3 applies the quick-link switch to its dedicated markup
+5	tests/unit/homepage-flow.test.js	homepage flow readability quick links keep their width and are dropped, not squeezed, when the row is tight
+5	tests/unit/homepage-flow.test.js	homepage guidance every section seam has a pointer that leads to a real section
+5	tests/unit/homepage-flow.test.js	homepage guidance pointers carry a readable name and keep their words out of the accessibility tree
+5	tests/unit/homepage-flow.test.js	homepage search landmark is labelled so it can be told apart from other landmarks
+5	tests/unit/community-shell-generator.test.js	the committed community shells match their template reports no drift
+5	tests/unit/community-shell-generator.test.js	the committed community shells match their template does not write anything in --check mode
+5	tests/unit/community-shell-generator.test.js	the notification bell every community page renders actually opens something admin-community.html mounts the shared admin navbar and its own notification bell
+6	tests/unit/supplier-dashboard-home.test.js	supplier dashboard home: structure every page that loads app.js is on the same, current version
+6	tests/unit/admin-false-saved.test.js	F7 Community admin the generator bumps the scripts it changed and the generated admin page carries them
+6	tests/unit/admin-false-saved.test.js	cache versions public/admin-user-detail.html loads admin-user-detail-init.js?v=18.5.10 or later
+6	tests/unit/admin-false-saved.test.js	cache versions public/admin-supplier-detail.html loads admin-supplier-detail-init.js?v=18.5.10 or later
+6	tests/unit/admin-false-saved.test.js	cache versions public/admin-settings.html loads admin-settings-init.js?v=18.5.10 or later
+6	tests/unit/admin-false-saved.test.js	cache versions public/admin-users.html loads admin-users-init.js?v=18.5.10 or later
+7	tests/unit/navbar-auth-hint.test.js	pages that load the public navbar every page uses the same version of navbar.js, navbar.css and auth-hint.js
+8	tests/integration/mongodb-admin-integration.test.js	MongoDB Integration — Graceful Fallback to Local Storage db-unified.js falls back to store.write() when MongoDB write fails
+8	tests/unit/community-home-design.test.js	the community homepage shell serves the assets it changed under a fresh cache-busting version
+8	tests/unit/homepage-lower-photo-renditions.test.js	wiring index.html loads a cache-busted copy of the changed script
+9	tests/unit/wedding-widget-contract.test.js	Wedding Website app is a single module the dashboard page loads the app script and stylesheet with a version
+9	tests/unit/template-renderer-public-sanitizer.test.js	anonymous public template sanitiser removes homepage zero/stat and fabricated trust copy from anonymous render
+9	tests/integration/ai-plan-route.test.js	Retired AI Plan Route replaces the retired planner controls with a JadeAssist handoff
+10	tests/unit/supplier-profile-trust-assets.test.js	supplier public trust asset wiring loads the public trust correction from an explicitly versioned stable script id
+12	tests/integration/home-wedding-showcase-render-path.test.js	homepage wedding showcase render path GET / serves the section after template rendering and anonymous sanitising
+13	tests/unit/signup-popup-ui.test.js	Sign-up popup — homepage wiring is loaded on the homepage after components.js so Modal is defined
+13	tests/unit/supplier-workspace-polish.test.js	supplier workspace visual and interaction consistency does not recursively reopen the nested file input when its click bubbles
+13	tests/unit/location-navigation-discovery.test.js	public location discovery pairs location discovery with category browsing near the top of the homepage
+14	tests/integration/auth-security-regressions.test.js	auth.html – security regressions Google sign-in visibility loads the Google auth init script from auth.html
+14	tests/unit/supplier-venue-category-validation.test.js	supplier PATCH: venue transitions, category/name validation, website URL, amenities venue category transitions non-Venue to Venues without a postcode returns 400
+14	tests/unit/supplier-venue-category-validation.test.js	supplier PATCH: venue transitions, category/name validation, website URL, amenities venue category transitions non-Venue to Venues with an invalid postcode returns 400
+14	tests/unit/supplier-venue-category-validation.test.js	supplier PATCH: venue transitions, category/name validation, website URL, amenities venue category transitions non-Venue to Venues with a valid postcode stores normalised postcode and coordinates
+14	tests/unit/supplier-venue-category-validation.test.js	supplier PATCH: venue transitions, category/name validation, website URL, amenities venue category transitions Venues to another category removes postcode and coordinates
+14	tests/unit/supplier-venue-category-validation.test.js	supplier PATCH: venue transitions, category/name validation, website URL, amenities required name and category validation a supported category is accepted
+15	tests/unit/home-init-marketplace-thumbnails.test.js	fetchMarketplacePreview leaves an external image and the default image untouched
+16	tests/unit/admin-dashboard-fixes.test.js	admin notification bell icons every admin page loads the navbar under the new version
+16	tests/unit/homepage-approved-lower.test.js	approved homepage lower-section implementation is wired directly into the production homepage with cache-busted assets
+16	tests/unit/homepage-approved-lower.test.js	approved homepage lower-section implementation implements every approved section from categories through the footer
+16	tests/unit/home-wedding-showcase.test.js	index.html trade showcase visible project discovery has the same section and heading hierarchy on all variants
+16	tests/unit/home-wedding-showcase.test.js	home-v2.html trade showcase visible project discovery has the same section and heading hierarchy on all variants
+16	tests/unit/home-wedding-showcase.test.js	home-v3.html trade showcase visible project discovery has the same section and heading hierarchy on all variants

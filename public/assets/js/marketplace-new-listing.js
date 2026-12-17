@@ -9,6 +9,7 @@
     window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 
   let selectedImages = [];
+  let initialImageUrls = [];
   let isEditMode = false;
   let editingListingId = null;
   let currentUser = null;
@@ -136,6 +137,7 @@
             return imageUrl ? { url: imageUrl, existing: true } : null;
           })
           .filter(Boolean);
+        initialImageUrls = selectedImages.map(image => image.url);
         renderImagePreviews();
       }
 
@@ -172,9 +174,14 @@
     });
 
     zone.addEventListener('keydown', event => {
+      if (event.target !== zone) {
+        return;
+      }
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        input.click();
+        if (!event.repeat) {
+          input.click();
+        }
       }
     });
 
@@ -216,6 +223,9 @@
    */
   function handleFileSelect(e) {
     const files = Array.from(e.target.files);
+    // Keep the File objects, not the native selection. Selecting the same file
+    // after removing its preview must fire a new change event.
+    e.target.value = '';
     handleFiles(files);
   }
 
@@ -626,6 +636,12 @@
           condition: document.getElementById('listing-condition').value,
           images: selectedImages.filter(img => !img.new).map(img => img.url),
         };
+
+        if (isEditMode) {
+          // Send only user-requested deletions. Other tabs may have since uploaded new photos.
+          const retainedImages = new Set(listingData.images);
+          listingData.removeImageUrls = initialImageUrls.filter(url => !retainedImages.has(url));
+        }
 
         // Validate required fields
         if (

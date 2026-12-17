@@ -14,6 +14,7 @@
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
+const { createHash } = require('node:crypto');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '../..');
@@ -106,10 +107,12 @@ describe('the notification bell every community page renders actually opens some
 
   it('admin-community.html mounts the shared admin navbar and its own notification bell', () => {
     expect(adminPage.html).toContain('id="adminNavbarMount"');
-    // Any version: the number moves whenever the navbar script changes.
-    expect(adminPage.html).toMatch(
-      /<script src="\/assets\/js\/admin-navbar\.js\?v=\d+\.\d+\.\d+" defer><\/script>/
-    );
+    const asset = '/assets/js/admin-navbar.js';
+    const version = createHash('sha256')
+      .update(fs.readFileSync(path.join(PUBLIC, asset)))
+      .digest('hex')
+      .slice(0, 12);
+    expect(adminPage.html).toContain(`<script src="${asset}?v=${version}" defer></script>`);
     // The public bell/dropdown must not also be present — that would be a
     // second, dead notification button alongside the real one.
     expect(adminPage.html).not.toContain('id="ef-notification-btn"');

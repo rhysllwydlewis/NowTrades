@@ -15,7 +15,7 @@ async function main() {
   const { desktop, mobile } = await readCanonicalNavLinks();
   const blocks = await buildBlocks();
   const changes = [];
-  for (const dir of [publicDir, articlesDir]) {
+  for (const dir of [publicDir, join(publicDir, 'supplier'), articlesDir]) {
     for (const name of await readdir(dir)) {
       if (!name.endsWith('.html') || name.startsWith('admin')) {
         continue;

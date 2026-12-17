@@ -16,7 +16,7 @@ describe('supplier PATCH: venue transitions, category/name validation, website U
       id: 'sup_1',
       ownerUserId: 'usr_supplier',
       name: 'Example Supplier',
-      category: 'Photography',
+      category: 'Roofing',
       approved: true,
     };
     updateOne = jest.fn(async (_collection, _filter, update) => {
@@ -83,37 +83,19 @@ describe('supplier PATCH: venue transitions, category/name validation, website U
     return instance;
   }
 
-  describe('venue category transitions', () => {
-    test('non-Venue to Venues without a postcode returns 400', async () => {
-      const res = await request(app()).patch('/sup_1').send({ category: 'Venues' });
-
+  describe('retired categories and compatibility for stored Venue records', () => {
+    test.each([
+      { category: 'Venues' },
+      { category: 'Venues', venuePostcode: 'nope' },
+      { category: 'Venues', venuePostcode: 'sw1a 1aa' },
+      { category: 'Catering' },
+    ])('rejects retired category changes without persisting or geocoding: %j', async patch => {
+      const res = await request(app()).patch('/sup_1').send(patch);
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/venue postcode is required/i);
+      expect(res.body.error).toMatch(/invalid category/i);
       expect(updateOne).not.toHaveBeenCalled();
-    });
-
-    test('non-Venue to Venues with an invalid postcode returns 400', async () => {
-      isValidUKPostcode.mockReturnValue(false);
-      const res = await request(app())
-        .patch('/sup_1')
-        .send({ category: 'Venues', venuePostcode: 'nope' });
-
-      expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/invalid uk postcode/i);
-      expect(updateOne).not.toHaveBeenCalled();
-    });
-
-    test('non-Venue to Venues with a valid postcode stores normalised postcode and coordinates', async () => {
-      const res = await request(app())
-        .patch('/sup_1')
-        .send({ category: 'Venues', venuePostcode: 'sw1a 1aa' });
-
-      expect(res.status).toBe(200);
-      expect(geocodePostcode).toHaveBeenCalledWith('SW1A 1AA');
-      expect(res.body.supplier.category).toBe('Venues');
-      expect(res.body.supplier.venuePostcode).toBe('SW1A 1AA');
-      expect(res.body.supplier.latitude).toBe(51.5);
-      expect(res.body.supplier.longitude).toBe(-0.12);
+      expect(geocodePostcode).not.toHaveBeenCalled();
+      expect(supplier.category).toBe('Roofing');
     });
 
     test('Venues to Venues without a new postcode preserves the existing venue data', async () => {
@@ -142,16 +124,20 @@ describe('supplier PATCH: venue transitions, category/name validation, website U
       expect(res.body.supplier.venuePostcode).toBe('EC1A 1BB');
     });
 
-    test('Venues to another category removes postcode and coordinates', async () => {
+    // An unrelated edit preserves legacy venue data; this explicitly changes one
+    // existing supplier to an active trade. It is not a bulk migration.
+    test('explicit reclassification of a stored Venue to Plumbing clears only venue-specific location fields', async () => {
       supplier.category = 'Venues';
       supplier.venuePostcode = 'SW1A 1AA';
       supplier.latitude = 51.5;
       supplier.longitude = -0.12;
+      supplier.description = 'Existing profile content';
 
-      const res = await request(app()).patch('/sup_1').send({ category: 'Catering' });
+      const res = await request(app()).patch('/sup_1').send({ category: 'Plumbing' });
 
       expect(res.status).toBe(200);
-      expect(res.body.supplier.category).toBe('Catering');
+      expect(res.body.supplier.category).toBe('Plumbing');
+      expect(supplier.description).toBe('Existing profile content');
       expect(res.body.supplier.venuePostcode).toBeUndefined();
       expect(res.body.supplier.latitude).toBeUndefined();
       expect(res.body.supplier.longitude).toBeUndefined();
@@ -195,10 +181,10 @@ describe('supplier PATCH: venue transitions, category/name validation, website U
     });
 
     test('a supported category is accepted', async () => {
-      const res = await request(app()).patch('/sup_1').send({ category: 'Florist' });
+      const res = await request(app()).patch('/sup_1').send({ category: 'Electrical' });
 
       expect(res.status).toBe(200);
-      expect(res.body.supplier.category).toBe('Florist');
+      expect(res.body.supplier.category).toBe('Electrical');
     });
   });
 

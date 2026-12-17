@@ -15,13 +15,10 @@ describe('approved homepage lower-section implementation', () => {
   const footer = fs.readFileSync(footerPath, 'utf8');
   const stylesheet = fs.readFileSync(stylesheetPath, 'utf8');
 
-  test('is wired directly into the production homepage with cache-busted assets', () => {
-    // The version is deliberately not pinned: these files are edited, and a
-    // returning visitor must be served the new bytes. What matters is that each
-    // asset is wired in and carries a cache-busting version at all.
-    expect(index).toMatch(/\/assets\/css\/homepage-approved-lower\.css\?v=\d+/);
-    expect(index).toMatch(/\/assets\/js\/pages\/homepage-approved-lower\.js\?v=\d+/);
-    expect(index).toMatch(/\/assets\/js\/components\/eventflow-footer\.js\?v=\d+/);
+  test('loads the trade homepage renderer and layout with versions', () => {
+    expect(index).toMatch(/nowtrades-home[.]css[?]v=[a-f0-9]{12}/);
+    expect(index).toMatch(/nowtrades-home[.]js[?]v=[a-f0-9]{12}/);
+    expect(index).not.toMatch(/homepage-approved-lower.js/);
   });
 
   test('targets the production homepage rather than the home-v2 preview', () => {
@@ -31,20 +28,28 @@ describe('approved homepage lower-section implementation', () => {
     expect(enhancement).not.toContain('.hv2-overview');
   });
 
-  test('implements every approved section from categories through the footer', () => {
-    [
-      'ef-approved-category-grid',
-      'ef-approved-benefits',
-      'ef-approved-step-grid',
-      'ef-approved-marketplace-card',
-      'ef-approved-guide-grid',
-      'removeHowItWorks',
-      'ef-approved-supplier-panel',
-    ].forEach(marker => expect(enhancement).toContain(marker));
-
-    expect(footer).toContain('ef-approved-home-footer');
-    expect(footer).toContain('Everything you need to plan amazing events.');
-    expect(footer).toContain('Account links');
+  test('renders trade categories, information, recruitment and footer routes', () => {
+    for (const id of ['trade-categories', 'launch-section', 'featured-trades', 'about']) {
+      expect(index).toContain(`id="${id}"`);
+    }
+    expect(index.match(/data-trade-category=/g)).toHaveLength(9);
+    expect(index).toContain('href="/start"');
+    expect(index).toContain('href="/for-suppliers"');
+    const liveFooter = index.match(/<footer class="nt-footer">[\s\S]+?<\/footer>/)[0];
+    for (const url of [
+      '/suppliers',
+      '/categories',
+      '/locations',
+      '/faq',
+      '/pricing',
+      '/contact',
+      '/guides',
+      '/marketplace',
+      '/privacy',
+    ]) {
+      expect(liveFooter).toContain(`href="${url}"`);
+    }
+    expect(liveFooter).not.toMatch(/plan amazing events/i);
   });
 
   test('uses live marketplace data and the published guide data source', () => {

@@ -118,12 +118,12 @@
     const modal = new Modal({
       title: 'Join to get the full experience',
       content:
-        '<p>Save favourites, message suppliers directly and track your event planning — all in one free account.</p>',
+        '<p>Save tradespeople, send enquiries and organise your projects.</p>',
       confirmText: 'Log in / create account',
       cancelText: 'Not now',
       showCancel: true,
       onConfirm: () => {
-        window.location.href = '/auth';
+        window.location.href = '/auth?tab=create';
       },
     });
 
@@ -164,7 +164,7 @@
         <div class="signup-banner-badge" aria-hidden="true">${BADGE_ICON}</div>
         <div class="signup-banner-text">
           <strong id="${TITLE_ID}">Join to get the full experience</strong>
-          <span>Save favourites, message suppliers directly and track your planning.</span>
+          <span>Save tradespeople, send enquiries and organise your projects.</span>
         </div>
         <div class="signup-banner-actions">
           <button type="button" class="cta signup-banner-cta">Log in / create account</button>
@@ -178,7 +178,7 @@
     }
 
     banner.querySelector('.signup-banner-cta').addEventListener('click', () => {
-      window.location.href = '/auth';
+      window.location.href = '/auth?tab=create';
     });
     banner.querySelector('.signup-banner-close').addEventListener('click', dismiss);
 

@@ -198,7 +198,7 @@ function applyAdminVerificationUpgrade(user, updates) {
  *                 example: customer
  *               location:
  *                 type: string
- *                 example: New York, NY
+ *                 example: Cardiff
  *     responses:
  *       201:
  *         description: User registered successfully
@@ -397,46 +397,23 @@ router.post(
     user.verificationToken = verificationToken;
     user.verificationTokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-    // Send verification email via Postmark BEFORE saving user
-    // This ensures we only create accounts when email can be sent
     if (privateDemo) {
       delete user.verificationToken;
       delete user.verificationTokenExpiresAt;
-      logger.info('Fictional private demo account: real verification email suppressed');
-    } else {
-      try {
-        logger.info('Attempting to send verification email');
-        const sendResult = await postmark.sendVerificationEmail(user, verificationToken);
-        Object.assign(user, userProvenance.metadataFromSendResult(sendResult));
-        logger.info('Verification email sent successfully', {
-          emailLogId: user.lastVerificationEmailLogId,
-        });
-      } catch (emailError) {
-        logger.error('Failed to send verification email:', emailError.message);
-
-        // If email sending fails, don't create the user account
-        // This prevents orphaned unverified accounts
-        return res.status(500).json({
-          error: 'Failed to send verification email. Please try again later.',
-          details: process.env.NODE_ENV === 'development' ? emailError.message : undefined,
-        });
-      }
     }
 
-    // Only save user after email is successfully sent
-    const inserted = await dbUnified.insertOne('users', user);
-    if (!inserted) {
-      // insertOne returns null on error (e.g. a duplicate-key race between the
-      // duplicate check above and this write). The verification email has already
-      // been sent at this point — ops should investigate if this is seen frequently.
-      // The user is told to retry; a fresh attempt will re-send a new verification
-      // email and will succeed once the DB contention clears.
-      logger.error('[REGISTER] insertOne returned null — account not saved (email already sent)', {
-        email: normalizedEmail,
-      });
-      return res.status(500).json({
-        error: 'Failed to create account. Please try again.',
-      });
+    // Let the unique email index reserve this address before generating any mail.
+    try {
+      const inserted = await dbUnified.insertOne('users', user, { throwOnError: true });
+      if (!inserted) {
+        throw new Error('Account insert did not complete');
+      }
+    } catch (error) {
+      if (error.code === 11000 || error.code === '23505') {
+        return res.status(409).json({ error: 'Email already registered' });
+      }
+      logger.error('[REGISTER] Could not persist account', { error: error.message });
+      return res.status(500).json({ error: 'Failed to create account. Please try again.' });
     }
 
     if (user.role === 'supplier' && req.partnerRegistrationRisk) {
@@ -485,6 +462,27 @@ router.post(
       }
     }
 
+    let verificationEmailRequested = false;
+    // Only send after reservation and profile setup. If delivery fails, the
+    // unverified account can retry via the existing verification-pending UI.
+    if (!privateDemo) {
+      try {
+        const sendResult = await postmark.sendVerificationEmail(user, verificationToken);
+        verificationEmailRequested =
+          sendResult?.provider === 'postmark' && sendResult?.emailLogStatus === 'sent';
+        await dbUnified.updateOne(
+          'users',
+          { id: user.id, verificationToken },
+          { $set: userProvenance.metadataFromSendResult(sendResult) }
+        );
+      } catch (error) {
+        logger.warn('[REGISTER] Verification delivery unavailable; resend remains available', {
+          userId: user.id,
+          error: error.message,
+        });
+      }
+    }
+
     // Record partner referral if a valid ref code was provided (non-blocking)
     if (refCode && user.role === 'supplier') {
       try {
@@ -527,6 +525,7 @@ router.post(
     res.status(201).json({
       ok: true,
       requiresVerification: user.verified !== true,
+      verificationEmailRequested,
       user: { id: user.id, name: user.name, email: user.email, role: user.role },
     });
   }
@@ -540,7 +539,7 @@ router.post(
  * /api/v1/auth/login:
  *   post:
  *     summary: Login user
- *     description: Authenticate user with email and password, returns JWT token
+ *     description: Sign in with email and password and establish a browser session
  *     tags:
  *       - Authentication
  *     requestBody:
@@ -2051,7 +2050,7 @@ router.post('/resend-verification', resendEmailLimiter, csrfProtection, async (r
     return res.json({
       ok: true,
       message:
-        'If this email is registered and unverified, a new verification email has been sent.',
+        'If this email is registered and unverified, a new verification email was requested.',
     });
   }
 
@@ -2067,7 +2066,7 @@ router.post('/resend-verification', resendEmailLimiter, csrfProtection, async (r
     return res.json({
       ok: true,
       message:
-        'If this email is registered and unverified, a new verification email has been sent.',
+        'If this email is registered and unverified, a new verification email was requested.',
     });
   }
 
@@ -2092,7 +2091,7 @@ router.post('/resend-verification', resendEmailLimiter, csrfProtection, async (r
     return res.json({
       ok: true,
       message:
-        'If this email is registered and unverified, a new verification email has been sent.',
+        'If this email is registered and unverified, a new verification email was requested.',
     });
   }
 

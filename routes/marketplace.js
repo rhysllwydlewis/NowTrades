@@ -746,7 +746,8 @@ router.put(
         return res.status(403).json({ error: 'Not authorized' });
       }
 
-      const { title, description, price, category, condition, location, status } = req.body || {};
+      const { title, description, price, category, condition, location, status, removeImageUrls } =
+        req.body || {};
 
       for (const [field, value, max] of [
         ['title', title, 100],
@@ -794,6 +795,23 @@ router.put(
           return res.status(400).json({ error: 'Invalid condition' });
         }
         listing.condition = condition;
+      }
+      if (removeImageUrls !== undefined) {
+        if (
+          !Array.isArray(removeImageUrls) ||
+          removeImageUrls.length > 5 ||
+          removeImageUrls.some(url => typeof url !== 'string' || !url || url.length > 2048)
+        ) {
+          return res.status(400).json({ error: 'Invalid list of photos to remove' });
+        }
+        // Only detach explicitly selected references on this listing. Uploads still use the
+        // photo endpoint; other listings, newly attached images and stored files are untouched.
+        if (removeImageUrls.length) {
+          const toRemove = new Set(removeImageUrls);
+          listing.images = (Array.isArray(previous.images) ? previous.images : []).filter(
+            image => !toRemove.has(typeof image === 'string' ? image : image?.url)
+          );
+        }
       }
       // Re-deriving only when the location text actually changes matches the
       // rule the live supplier write path already follows: an edit to an
@@ -848,6 +866,7 @@ router.put(
             citySlugSource: listing.citySlugSource,
             citySlugConfidence: listing.citySlugConfidence,
             status: listing.status,
+            ...(removeImageUrls?.length ? { images: listing.images } : {}),
             updatedAt: listing.updatedAt,
           },
         },

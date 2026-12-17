@@ -15,6 +15,8 @@
  * Usage: node scripts/generate-community-pages.mjs
  */
 
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -93,7 +95,28 @@ const ASSET_VERSIONS = {
  * @param {string} assetPath Absolute asset path.
  * @returns {string} The version to use in the cache-busting query.
  */
+const CONTENT_VERSIONED = new Set([
+  '/assets/css/community.css',
+  '/assets/css/eventflow-brand.css',
+  '/assets/css/navbar.css',
+  '/assets/js/admin-navbar.js',
+  '/assets/js/burger-menu.js',
+  '/assets/js/community/composer.js',
+  '/assets/js/community/core.js',
+  '/assets/js/community/discussions.js',
+  '/assets/js/community/home.js',
+  '/assets/js/community/member.js',
+  '/assets/js/community/thread.js',
+]);
+const contentVersions = new Map();
 function version(assetPath) {
+  if (CONTENT_VERSIONED.has(assetPath)) {
+    if (!contentVersions.has(assetPath)) {
+      const bytes = readFileSync(new URL(`../public${assetPath}`, import.meta.url));
+      contentVersions.set(assetPath, createHash('sha256').update(bytes).digest('hex').slice(0, 12));
+    }
+    return contentVersions.get(assetPath);
+  }
   return ASSET_VERSIONS[assetPath] || ASSET_VERSION;
 }
 
@@ -148,7 +171,7 @@ ${page.adminGuard ? '    <script src="/assets/js/dashboard-guard.js?v=18.4.3"></
     <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=${version('/assets/css/mobile-optimizations.css')}" />
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
     <link rel="stylesheet" href="/assets/css/navbar.css?v=${version('/assets/css/navbar.css')}" />
-    <link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
+    <link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=${version('/assets/css/eventflow-brand.css')}" data-eventflow-brand="true" />
     <link rel="stylesheet" href="/assets/css/community.css?v=${version('/assets/css/community.css')}" />
 ${
   page.adminGuard
@@ -256,7 +279,7 @@ ${
   page.adminGuard
     ? ''
     : `    <nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
-      <a href="/start" class="ef-bottom-link" aria-label="Plan your event">
+      <a href="/start" class="ef-bottom-link" aria-label="Plan your project">
         <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 20h9"/>
           <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
@@ -314,14 +337,14 @@ ${
     page.adminGuard
       ? `    <script src="/assets/js/admin-shared.js?v=18.7.0"></script>
     <script src="/assets/js/components.js?v=18.7.0" defer></script>
-    <script src="/assets/js/admin-navbar.js?v=18.7.1" defer></script>
+    <script src="/assets/js/admin-navbar.js?v=${version('/assets/js/admin-navbar.js')}" defer></script>
 `
       : `    <script src="/assets/js/utils/auth-state.js?v=1.0.4" defer></script>
-    <script src="/assets/js/burger-menu.js?v=1.1.0" defer></script>
+    <script src="/assets/js/burger-menu.js?v=${version('/assets/js/burger-menu.js')}" defer></script>
     <script src="/assets/js/navbar.js?v=1.3.2" defer></script>
     <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
 `
-  }    <script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
+  }    <script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
 ${
   page.adminGuard
     ? ''
@@ -569,7 +592,7 @@ const guidelines = `        <article class="efc-card efc-section">
             <li>Be useful. Answer the question that was actually asked.</li>
             <li>Be kind. Disagree with the advice, not the person.</li>
             <li>Be honest about who you are, especially if you have a commercial interest.</li>
-            <li>Keep it relevant to planning, running or recovering from an event.</li>
+            <li>Keep it relevant to planning, carrying out or completing a home improvement project.</li>
           </ul>
 
           <h2>What is not allowed</h2>
@@ -578,16 +601,16 @@ const guidelines = `        <article class="efc-card efc-section">
             <li>Harassment, hate, threats and content that targets a person.</li>
             <li>Sexual or exploitative content, illegal goods, instructions for serious wrongdoing
               and anything else unlawful.</li>
-            <li>Other people's personal information, including photographs of guests who have not agreed.</li>
-            <li>Impersonating Event-Flow.co.uk staff, a supplier or another member.</li>
+            <li>Other people's personal information, including photographs of people who have not agreed.</li>
+            <li>Impersonating NowTrades staff, a tradesperson or another member.</li>
             <li>Copyright-infringing content, malware, scams, manipulated engagement or malicious
               false reports.</li>
           </ul>
 
           <h2>Public posts and your rights</h2>
-          <p>Published profiles, discussions and replies are public and may appear in Event-Flow.co.uk
+          <p>Published profiles, discussions and replies are public and may appear in NowTrades
             search and external search engines. Do not post confidential information, private
-            messages, exact addresses, guest details or somebody else's personal data without their
+            messages, exact addresses, customer details or somebody else's personal data without their
             permission.</p>
           <p>You keep ownership of content you create. By posting it, you give Event-Flow.co.uk the limited
             licence described in our <a href="/terms">Terms</a> so we can host, display, search,
@@ -596,10 +619,10 @@ const guidelines = `        <article class="efc-card efc-section">
             and limited copies may be retained for safety, appeals, legal compliance or backups as
             explained in our <a href="/privacy">Privacy notice</a>.</p>
 
-          <h2>Supplier code of conduct</h2>
-          <p>Approved Event-Flow.co.uk suppliers are welcome and their badge is based only on facts we can
-            verify: that the account is an approved supplier, and whether its email and phone are
-            verified. A supplier badge is <strong>not</strong> a statement about insurance,
+          <h2>Trade business code of conduct</h2>
+          <p>Approved NowTrades businesses are welcome and their badge is based only on facts we can
+            verify: that the account is an approved trade business, and whether its email and phone are
+            verified. A trade business badge is <strong>not</strong> a statement about insurance,
             qualifications, vetting or identity checks.</p>
           <ul>
             <li>If you recommend your own business, say so. We label it automatically where we can.</li>

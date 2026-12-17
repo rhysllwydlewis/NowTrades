@@ -135,7 +135,7 @@ describe('fetchMarketplacePreview', () => {
     expect(container.innerHTML).toContain(
       'src="https://images.pexels.com/photos/9/pexels-photo-9.jpeg"'
     );
-    expect(container.innerHTML).toContain('src="/assets/images/collage-venue.jpg"');
+    expect(container.innerHTML).toContain('src="/assets/images/marketplace-placeholder.svg"');
     expect(container.innerHTML).not.toContain('?w=640"');
   });
 

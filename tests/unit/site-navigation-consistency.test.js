@@ -235,3 +235,23 @@ describe('the header notification bell opens something on every page that render
     }
   );
 });
+
+describe('supplier account page mobile navigation', () => {
+  test.each(['marketplace-new-listing', 'profile-customization', 'subscription'])(
+    '%s labels the actual NowTrades actions',
+    name => {
+      const html = fs.readFileSync(path.join(PUBLIC, 'supplier', `${name}.html`), 'utf8');
+      const bottomNav = html.match(/<nav[^>]*class="ef-bottom-nav"[^>]*>[\s\S]*?<\/nav>/)?.[0];
+      expect(bottomNav).toMatch(/aria-label="Plan your project"[^>]+href="\/start"/);
+      expect(bottomNav).toMatch(/aria-label="Find trades"[^>]+href="\/suppliers"/);
+      expect(bottomNav).toMatch(/aria-label="Go to dashboard"[^>]+href="\/dashboard\/supplier"/);
+      const mobile = navLinks(html, MOBILE_NAV, 'ef-mobile-link');
+      expect(mobile).toEqual(
+        expect.arrayContaining([
+          { href: '/start', label: 'Plan a Project' },
+          { href: '/suppliers', label: 'Find Trades' },
+        ])
+      );
+    }
+  );
+});

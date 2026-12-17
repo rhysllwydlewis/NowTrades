@@ -115,10 +115,14 @@ describe('Wedding Website app is a single module', () => {
     expect(leftovers).toEqual([]);
   });
 
-  test('the dashboard page loads the app script and stylesheet with a version', () => {
+  test('the active dashboard exposes project tools and never boots the archived widget', () => {
     const html = read('public/dashboard-customer.html');
-    expect(html).toMatch(/customer-wedding-website\.js\?v=[\d.]+/);
-    expect(html).toMatch(/customer-wedding-website\.css\?v=[\d.]+/);
+    expect(html).toContain('id="nt-project-tools"');
+    expect(html).toContain('href="/budget">Manage budget</a>');
+    expect(html).toContain('href="/suppliers">Find trades</a>');
+    expect(html).toContain('href="/#request-quotes">Request quotes</a>');
+    expect(html).not.toMatch(/customer-wedding-website\.(js|css)|ww-card-open-app-btn/);
+    expect(widget).toContain('async function autoSeat(');
   });
 
   test('the app never falls back to window.prompt for copying', () => {

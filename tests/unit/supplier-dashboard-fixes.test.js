@@ -176,7 +176,8 @@ describe('Supplier profile form – website field browser validation disabled', 
     expect(dashboardHtml).toContain(
       'If no protocol is provided, https:// will be added when you save'
     );
-    expect(dashboardHtml).toContain('www.event-flow.co.uk');
+    expect(dashboardHtml).toContain('www.example.co.uk');
+    expect(dashboardHtml).toMatch(/id="sup-website"[^>]*inputmode="url"/);
   });
 });
 

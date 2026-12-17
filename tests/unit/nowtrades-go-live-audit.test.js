@@ -30,6 +30,7 @@ beforeEach(() => {
   fs.writeFileSync(
     path.join(fixtureDirectory, 'npm'),
     `#!/usr/bin/env node
+    console.error('npm warn config example warning on stderr');
     console.log(process.env.FIXTURE_AUDIT);
     process.exit(Number(process.env.FIXTURE_AUDIT_STATUS || '0'));
     `,

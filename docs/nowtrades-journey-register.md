@@ -65,3 +65,19 @@ Confirmed on the baseline that a free listing published correctly, but edit inco
 ### Saved item after it sells
 
 Reproduced with separate seller and buyer accounts. A listing saved from the public catalogue correctly opened its own detail modal, but after sale the saved card still offered a link to the now unavailable public detail. The saved card now shows Sold (or Unavailable for other inactive states), drops the unusable link, and keeps Remove Saved. Chromium at 375px verified save, correct detail, sale, new status, removal and persisted removal. Two targeted real-backend Chromium cases and two static marketplace cases passed.
+
+### Marketplace photo removal
+
+Reproduced successful mobile upload and guest image display, followed by a misleading editor success: removing a photo from the preview and saving left its public listing attachment unchanged. The editor now sends explicit removals; the existing owner-scoped API removes only exact matching references, preserves other photos added after the editor loaded, and does not physically delete files on edit. Mobile Chromium against disposable PostgreSQL verified image upload, decoded guest display, removal, preservation of a second uploaded photo and seller reload. Six focused Jest suites passed (47 tests). Provider storage and direct URL revocation after detachment are not covered.
+
+### Retired AI planner handoff
+
+The authenticated compatibility endpoint remains HTTP 410 and non-cacheable. It no longer sends people to EventFlow for an unsupported workflow: the response identifies the NowTrades planner and guides, and the signed-in project plan now links to both. Five route checks passed, and Chromium at 375px followed both live destinations after synthetic customer login. This does not reinstate the legacy AI planner or claim any chat provider integration.
+
+### Trade profile website
+
+A pasted email address in the website field was treated as a URL with a username and saved. The editor and server now reject user info/email-like values and malformed text; a bare domain still saves as its normalised HTTPS URL and the field uses a URL keyboard on mobile. Actual Chromium at 375px exercised focused invalid feedback, direct API rejection, saving a bare address, canonical HTTPS on public guest profile and seller reload, and removal of the public link after clearing. Both field/dashboard suites passed (79 checks). The synthetic website itself was not contacted.
+
+### Marketplace photo picker
+
+The historical test stopped before it reached the bubbling check because its copy of the editor omitted the real page’s load-retry button. It now executes the production HTML and keeps the exact pointer/keyboard click counts, with a repeated-key check added. Actual Chromium reproduced a separate defect: one click opened the picker correctly, but the native input retained the chosen path, so removing its preview did not prepare the input to detect selection of the same file again. The editor clears the native selection after copying the File objects, and ignores repeated key activation. At 375px, pointer, Enter and Space each opened exactly one chooser; one synthetic PNG was selected again after removing it each time and ultimately published against disposable PostgreSQL. Eleven targeted Jest assertions passed.

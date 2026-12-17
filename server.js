@@ -1356,7 +1356,7 @@ if (apiDocsEnabled) {
     swaggerUi.serve,
     swaggerUi.setup(swaggerSpec, {
       customCss: '.swagger-ui .topbar { display: none }',
-      customSiteTitle: 'Event-Flow.co.uk API Documentation',
+      customSiteTitle: 'NowTrades API Documentation',
       swaggerOptions: {
         // Disable "Try it out" in production even when docs are explicitly enabled
         supportedSubmitMethods: isProduction ? [] : ['get', 'post', 'put', 'patch', 'delete'],

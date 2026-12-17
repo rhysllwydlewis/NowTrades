@@ -401,9 +401,15 @@
         if (data.requiresVerification) {
           showStatus(
             status,
-            data.message || 'Account created. Check your email before logging in.',
+            data.verificationEmailRequested === true
+              ? 'Account created. A verification email was requested.'
+              : 'Account created. Request a verification email before signing in.',
             'success'
           );
+          const recovery = document.createElement('a');
+          recovery.href = '/verify';
+          recovery.textContent = 'Request a new verification email';
+          status.append(' ', recovery);
           form.reset();
           partnerCaptchaPayload = null;
           return;

@@ -92,11 +92,37 @@ describe('GET /categories/:categorySlug', () => {
     const response = await request(buildApp()).get('/categories/building');
     expect(response.status).toBe(200);
     expect(response.headers['x-robots-tag']).toBe('index, follow, max-image-preview:large');
-    expect(response.text).toContain('href="https://nowtrades.com/categories/building"');
-    expect(response.text).toContain('<h1>Building suppliers across the UK</h1>');
+    expect(response.text).toContain(
+      '<link rel="canonical" href="https://nowtrades.com/categories/building" />'
+    );
+    expect(response.text).toContain('<h1>Building tradespeople across the UK</h1>');
     expect(response.text).toMatch(/<meta name="description" content="[^"]+" \/>/);
     expect(response.text).toContain('"@type":"CollectionPage"');
   });
+
+  it.each(['/categories', '/categories/building'])(
+    'keeps %s noindex when an isolated preview has adequate inventory',
+    async url => {
+      const previous = process.env.NOWTRADES_PRIVATE_DEMO;
+      try {
+        process.env.NOWTRADES_PRIVATE_DEMO = 'true';
+        mockDb.seed(
+          'suppliers',
+          ['1', '2', '3'].map(id => supplier(id, 'Building'))
+        );
+        const response = await request(buildApp()).get(url).expect(200);
+        expect(response.headers['x-robots-tag']).toBe('noindex, follow');
+        expect(response.headers['cache-control']).toBe('no-store');
+        expect(response.text).toContain('<meta name="robots" content="noindex,follow" />');
+      } finally {
+        if (previous === undefined) {
+          delete process.env.NOWTRADES_PRIVATE_DEMO;
+        } else {
+          process.env.NOWTRADES_PRIVATE_DEMO = previous;
+        }
+      }
+    }
+  );
 
   it('never surfaces an unapproved or test-fixture supplier', async () => {
     mockDb.seed('suppliers', [
@@ -126,10 +152,10 @@ describe('GET /categories/:categorySlug', () => {
         'suppliers',
         ['1', '2', '3'].map(id => supplier(id, category))
       );
-      const response = await request(buildApp()).get('/categories/' + slug);
+      const response = await request(buildApp()).get(`/categories/${  slug}`);
       expect(response.status).toBe(200);
-      expect(response.text).toContain('<summary>' + question + '</summary>');
-      expect(response.text).toContain('"name":"' + question + '"');
+      expect(response.text).toContain(`<summary>${  question  }</summary>`);
+      expect(response.text).toContain(`"name":"${  question  }"`);
       expect(response.text).not.toMatch(/wedding|event-flow\.co\.uk/i);
     }
   );

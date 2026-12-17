@@ -46,3 +46,72 @@ for (const [width, density, selected] of [
     }
   });
 }
+
+for (const width of [390, 1440]) {
+  test(`trade homepage choices and featured-photo fallbacks at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route('**/api/v2/search/suppliers?limit=20&sortBy=rating', route =>
+      route.fulfill({
+        json: {
+          data: {
+            results: [
+              {
+                id: 'fixture-photo',
+                name: 'Fixture Plumbing',
+                category: 'Plumbing',
+                approved: true,
+                publicProfilePath: '/supplier/fixture-photo--0123456789abcdef',
+                profilePhotoUrl: '/api/photos/fixture-photo',
+              },
+            ],
+          },
+        },
+      })
+    );
+    await page.route('**/api/photos/fixture-photo?w=160', route =>
+      route.fulfill({ status: 404, body: 'Photo unavailable' })
+    );
+    const loaded = page.waitForResponse(response =>
+      response.url().includes('/api/photos/fixture-photo?w=160')
+    );
+    await page.goto('/');
+    const reject = page.locator('#cookie-consent-reject');
+    if (await reject.isVisible()) {
+      await reject.click();
+    }
+    await page.locator('#featured-trades').scrollIntoViewIfNeeded();
+    expect((await loaded).status()).toBe(404);
+    const avatar = page.getByRole('link', { name: 'View Fixture Plumbing profile' });
+    await expect(avatar).toHaveText('FP');
+    await expect(avatar.locator('img')).toHaveCount(0);
+    await page.getByRole('link', { name: 'How trade listings work' }).click();
+    await expect(page).toHaveURL(/\/for-suppliers$/);
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Project Guides', exact: true }).click();
+    await expect(page).toHaveURL(/\/guides$/);
+    await page.goto('/');
+    await page.locator('.nt-quick-search').getByRole('link', { name: 'Plumbers' }).click();
+    await expect(page).toHaveURL(/\/suppliers\?category=Plumbing$/);
+  });
+}
+
+test('the configured sign-up banner can be dismissed and opens account creation', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/public/signup-popup', route =>
+    route.fulfill({ json: { mode: 'banner', delaySeconds: 0 } })
+  );
+  await page.goto('/');
+  const consent = page.locator('#cookie-consent-reject');
+  await consent.click();
+  const banner = page.locator('.signup-banner');
+  await expect(banner).toBeVisible();
+  await banner.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(banner).toHaveCount(0);
+  await page.reload();
+  await expect(banner).toHaveCount(0);
+  await page.evaluate(() => localStorage.removeItem('ef_signup_popup_dismissed'));
+  await page.reload();
+  await banner.getByRole('button', { name: 'Log in / create account' }).click();
+  await expect(page).toHaveURL(/\/auth\?tab=create$/);
+});

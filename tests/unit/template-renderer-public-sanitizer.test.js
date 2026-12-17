@@ -22,7 +22,11 @@ describe('anonymous public template sanitiser', () => {
     expect(cleaned).not.toMatch(
       /What Our Customers Say|Sarah\s*&(?:amp;)?\s*Tom|James Wilson|Emma Davies/i
     );
-    expect(cleaned).toContain('Suppliers opening in stages');
+    expect(cleaned).toContain('Trade businesses opening in stages');
+    expect(cleaned).toContain(
+      'New trade business profiles are being added as NowTrades opens across the UK'
+    );
+    expect(cleaned).not.toContain('Verified Suppliers');
   });
 
   test('keeps the planner preload readable before hydration', () => {

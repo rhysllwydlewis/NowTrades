@@ -27,7 +27,7 @@ const MONGO_CONNECT_TIMEOUT_MS = process.env.NODE_ENV === 'test' ? 3000 : 10000;
 let dbType = null;
 let mongodb = null;
 // Reads that failed against MongoDB and were served from local storage instead.
-let readFallbackCount = 0;
+const readFallbackCount = 0;
 
 // Singleton promise to prevent concurrent initializations from each racing
 // to connect to MongoDB in parallel (causes N×10s timeouts in test environments).
@@ -514,9 +514,9 @@ async function createSupplierEventIndexes() {
 /**
  * Read a whole collection (or the single document of a singleton collection such as `settings`).
  *
- * A failed read is logged and answered from the local store (or empty) unless `options.throwOnError`
- * is set, which rethrows instead. A caller whose safe default differs from "empty" (for example a
- * setting that switches a safeguard on) passes it, so a database outage is not read as "off".
+ * A configured database read failure is logged and rethrown, never answered with stale local data.
+ * Only the genuinely offline JSON store may return an empty result on failure unless the caller
+ * passes `options.throwOnError`.
  *
  * @param {string} collectionName - Collection
  * @param {{throwOnError?: boolean}} [options] - Pass throwOnError to rethrow failures
@@ -543,16 +543,8 @@ async function read(collectionName, options = {}) {
     }
   } catch (error) {
     logger.error(`Error reading from ${collectionName}:`, error.message);
-    if (options.throwOnError) {
+    if (options.throwOnError || dbType !== 'local' || requiresDatabase()) {
       throw error;
-    }
-    if (requiresDatabase()) {
-      throw error;
-    }
-    if (dbType !== 'local') {
-      logger.info(`Falling back to local storage for ${collectionName}`);
-      readFallbackCount++;
-      return store.read(collectionName);
     }
     return SINGLETON_COLLECTIONS.has(collectionName) ? {} : [];
   }
@@ -568,12 +560,12 @@ async function write(collectionName, data) {
           if (!data || typeof data !== 'object' || Array.isArray(data)) {
             throw new Error('Invalid singleton');
           }
-          return collection.replaceAll([{ id: 'system', ...data }]);
+          return await collection.replaceAll([{ id: 'system', ...data }]);
         }
         if (!Array.isArray(data)) {
           throw new Error('Invalid collection replacement');
         }
-        return collection.replaceAll(data);
+        return await collection.replaceAll(data);
       }
       if (SINGLETON_COLLECTIONS.has(collectionName)) {
         if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -594,24 +586,8 @@ async function write(collectionName, data) {
     }
   } catch (error) {
     logger.error(`Error writing to ${collectionName}:`, error.message);
-    if (requiresDatabase()) {
+    if (dbType !== 'local' || requiresDatabase()) {
       throw error;
-    }
-    if (dbType !== 'local') {
-      logger.warn(
-        `⚠️  MongoDB write failed for ${collectionName}, falling back to local storage. ` +
-          `Data is saved locally but may not be replicated. Error: ${error.message}`
-      );
-      try {
-        store.write(collectionName, data);
-        return true;
-      } catch (fallbackError) {
-        logger.error(
-          `Critical: Both MongoDB and local storage failed for ${collectionName}. ` +
-            `MongoDB error: ${error.message}, Local storage error: ${fallbackError.message}`
-        );
-        return false;
-      }
     }
     return false;
   }

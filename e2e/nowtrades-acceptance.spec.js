@@ -89,6 +89,23 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
   let fixtures;
   test.beforeAll(async({request})=>{fixtures=await seedBackendFixtures(request,runId);});
   test.afterAll(async({request})=>{await cleanupBackendFixtures(request,runId);});
+  test('retired planner points a signed-in mobile customer to live planning help', async ({ page, context, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.customer);
+    const retired = await postWithCsrf(page, '/api/v1/ai/plan', {});
+    expect(retired.status()).toBe(410);
+    expect(await retired.json()).toMatchObject({
+      code: 'AI_PLANNER_RETIRED', plannerUrl: '/start', guidesUrl: '/guides',
+    });
+    await page.goto('/plan');
+    const guidance = page.getByRole('region', { name: 'Help planning your project' });
+    await guidance.getByRole('link', { name: 'Browse project guides' }).click();
+    await expect(page.getByRole('heading', { name: 'Home Improvement Guides' })).toBeVisible();
+    await page.goBack();
+    await guidance.getByRole('link', { name: 'Start a project' }).click();
+    await expect(page.getByRole('heading', { name: 'Plan your next home project' })).toBeVisible();
+  });
   test('authenticated project form creates real persisted project',async({page,context,baseURL})=>{
     await consent(context,baseURL);
     await loginAs(page,fixtures.users.customer);
@@ -167,6 +184,64 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
       await expect(page.getByText('Confirm kitchen measurements', { exact: true })).toBeVisible();
     } finally {
       await fresh.close();
+    }
+  });
+  test('mobile trade website rejects an email, saves a bare domain as HTTPS and clears it publicly', async ({ page, context, browser, baseURL }) => {
+    const profileRun = createRunId('nt-profile-site');
+    const profile = await seedBackendFixtures(page.request, profileRun, { supplierTrade: true });
+    const guestContext = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
+    try {
+      await consent(context, baseURL);
+      await consent(guestContext, baseURL);
+      const blockExternal = route => route.abort();
+      await context.route(url => url.origin !== new URL(baseURL).origin, blockExternal);
+      await guestContext.route(url => url.origin !== new URL(baseURL).origin, blockExternal);
+      page.setDefaultTimeout(8000);
+      page.setDefaultNavigationTimeout(10000);
+      await page.setViewportSize({ width: 375, height: 720 });
+      await loginAs(page, profile.users.supplier);
+      await page.goto('/dashboard/supplier', { waitUntil: 'domcontentloaded' });
+      await page.locator('#toggle-profile-form').click();
+      const editor = page.locator('#sdh-profile-dialog');
+      const website = page.locator('#sup-website');
+      await expect(editor).toBeVisible();
+      await website.fill('hello@example.test');
+      await page.locator('#sup-create').click();
+      await expect(website).toHaveAttribute('aria-invalid', 'true');
+      await expect(website).toBeFocused();
+      await expect(page.locator('#sup-website-error')).toContainText('Please enter a valid website');
+      const rejected = await page.request.patch('/api/v1/me/suppliers/' + profile.supplier.id, {
+        data: { website: 'hello@example.test' },
+      });
+      expect(rejected.status()).toBe(400);
+
+      const submitWebsite = async value => {
+        await website.fill(value);
+        const saved = page.waitForResponse(response =>
+          response.request().method() === 'PATCH' && response.url().includes('/me/suppliers/')
+        );
+        await page.locator('#sup-create').click();
+        const result = await saved;
+        expect(result.ok(), await result.text()).toBeTruthy();
+        await expect(editor).not.toBeVisible();
+      };
+      await submitWebsite('WWW.example.test:443/services');
+      const visitor = await guestContext.newPage();
+      await visitor.goto(profile.supplier.path, { waitUntil: 'domcontentloaded', timeout: 10000 });
+      const publishedLink = visitor.getByRole('link', { name: 'Visit example.test in a new tab' });
+      await expect(publishedLink).toHaveAttribute('href', 'https://www.example.test/services');
+      await expect(publishedLink).toHaveAttribute('rel', /noopener.*noreferrer/);
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator('#toggle-profile-form').click();
+      await expect(website).toHaveValue('https://www.example.test/services');
+      await submitWebsite('');
+      await visitor.reload({ waitUntil: 'domcontentloaded', timeout: 10000 });
+      await expect(visitor.locator('#supplier-hero')).toContainText(profile.supplier.name);
+      await expect(publishedLink).toHaveCount(0);
+    } finally {
+      await guestContext.close();
+      await cleanupBackendFixtures(page.request, profileRun);
     }
   });
   test('trade private calendar entry is saved from the mobile dashboard', async ({ page, context, baseURL }) => {
@@ -437,6 +512,109 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
         await seller.request.delete('/api/v1/marketplace/listings/' + id);
       }
       await sellerContext.close();
+    }
+  });
+  test('mobile marketplace photo is published and can be removed after reopening the editor', async ({ page, context, browser, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.supplier);
+    await page.goto('/supplier/marketplace-new-listing');
+    await page.locator('#listing-title').fill('Bench vice with photo');
+    await page.locator('#listing-description').fill('A small vice used for sorting materials.');
+    await page.locator('#listing-price').fill('12.50');
+    await page.locator('#listing-category').selectOption('tools');
+    await page.locator('#listing-condition').selectOption('good');
+    const photo = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 240;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ead9bf';
+      ctx.fillRect(0, 0, 320, 240);
+      ctx.fillStyle = '#1d4861';
+      ctx.fillRect(48, 48, 224, 144);
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+    const input = page.locator('#listing-images');
+    const zone = page.locator('#image-upload-zone');
+    await input.evaluate(element => {
+      element.dataset.testClicks = '0';
+      element.addEventListener('click', () => {
+        element.dataset.testClicks = String(Number(element.dataset.testClicks) + 1);
+      });
+    });
+    const file = { name: 'synthetic-vice.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') };
+    let openCount = 0;
+    page.on('filechooser', () => { openCount += 1; });
+    const choose = async (activate, count) => {
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), activate()]);
+      await chooser.setFiles(file);
+      const preview = page.getByRole('img', { name: 'Listing photo 1', exact: true });
+      await expect(preview).toBeVisible();
+      await expect.poll(() => preview.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+      await expect(input).toHaveAttribute('data-test-clicks', String(count));
+      expect(openCount).toBe(count);
+      await expect(input).toHaveValue('');
+    };
+    const removePreview = async () => {
+      await page.getByRole('button', { name: 'Remove listing photo 1' }).click();
+      await expect(page.locator('#listing-images-status')).toHaveText('No photos selected.');
+    };
+    await choose(() => zone.click(), 1);
+    await removePreview();
+    await choose(() => zone.press('Enter'), 2);
+    await removePreview();
+    await choose(() => zone.press('Space'), 3);
+    const creation = page.waitForResponse(response =>
+      response.url().endsWith('/api/marketplace/listings') && response.request().method() === 'POST'
+    );
+    await page.getByRole('button', { name: 'Publish Listing' }).click();
+    const created = await creation;
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const { listing } = await created.json();
+    try {
+      await expect(page).toHaveURL(/\/my-marketplace-listings$/);
+      const persisted = await page.request.get('/api/v1/marketplace/listings/' + listing.id);
+      const { images } = (await persisted.json()).listing;
+      expect(images).toHaveLength(1);
+      const imageResponse = await page.request.get(images[0]);
+      expect(imageResponse.ok()).toBeTruthy();
+      expect(imageResponse.headers()['content-type']).toContain('image/');
+      const guest = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
+      try {
+        await consent(guest, baseURL);
+        const buyer = await guest.newPage();
+        await buyer.goto('/marketplace?listing=' + encodeURIComponent(listing.id));
+        await expect(buyer.locator('#listing-detail-title')).toHaveText('Bench vice with photo');
+        const displayed = buyer.locator(`.listing-detail-main-image img[src="${images[0]}"]`);
+        await expect(displayed).toBeVisible();
+        await expect.poll(() => displayed.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+      } finally {
+        await guest.close();
+      }
+      await page.goto('/supplier/marketplace-new-listing?edit=' + encodeURIComponent(listing.id));
+      await expect(page.locator('.image-preview-item img')).toBeVisible();
+      await expect(page.locator('.image-preview-item img')).toHaveAttribute('src', images[0]);
+      // Another photo is attached after this editor has loaded its selection.
+      const concurrentUpload = await page.request.post(
+        '/api/v1/photos/upload/batch?type=marketplace&id=' + encodeURIComponent(listing.id),
+        { multipart: { photos: { name: 'another-view.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') } } }
+      );
+      expect(concurrentUpload.ok(), await concurrentUpload.text()).toBeTruthy();
+      const concurrentUrls = (await concurrentUpload.json()).urls;
+      expect(concurrentUrls).toHaveLength(1);
+      expect(concurrentUrls[0]).not.toBe(images[0]);
+      await page.getByRole('button', { name: 'Remove listing photo 1' }).click();
+      await expect(page.locator('.image-preview-item img')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Update Listing' }).click();
+      await expect(page).toHaveURL(/\/my-marketplace-listings$/);
+      const changed = await page.request.get('/api/v1/marketplace/listings/' + listing.id);
+      expect((await changed.json()).listing.images).toEqual(concurrentUrls);
+      await page.goto('/supplier/marketplace-new-listing?edit=' + encodeURIComponent(listing.id));
+      await expect(page.getByRole('heading', { name: 'Edit Listing' })).toBeVisible();
+      await expect(page.locator('.image-preview-item img')).toHaveAttribute('src', concurrentUrls[0]);
+    } finally {
+      await page.request.delete('/api/v1/marketplace/listings/' + listing.id);
     }
   });
   test('trade listing create, read, edit, delete through real API',async({page})=>{
