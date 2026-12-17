@@ -32,7 +32,8 @@ const run = options =>
 
 describe('enquiries: page structure', () => {
   test('a card and a drawer dialog exist, with filters, a list, a detail pane and a live region', () => {
-    expect(html).toMatch(/<section id="sdh-enquiries"[^>]*data-needs-profile/);
+    expect(html).toMatch(/<section id="sdh-enquiries"[^>]*tabindex="-1"/);
+    expect(html).toMatch(/<div id="sdh-enquiries-body"[^>]*data-needs-profile/);
     expect(html).toMatch(
       /<dialog id="sdh-enquiries-dialog"[^>]*aria-labelledby="sdh-enquiries-title"/
     );
@@ -45,7 +46,7 @@ describe('enquiries: page structure', () => {
       'sdh-enquiries-back',
       'sdh-enquiries-live',
     ].forEach(id => expect(html).toContain(`id="${id}"`));
-    expect(html).toMatch(/supplier-dashboard-enquiries\.js\?v=\d/);
+    expect(html).toMatch(/supplier-dashboard-enquiries\.js\?v=[0-9a-f]{12}"/);
   });
 
   test('the drawer is a side panel on desktop and a bottom sheet on a phone, one pane at a time there', () => {
@@ -196,6 +197,48 @@ describe('enquiries: states', () => {
     const log = run({ script: { patchFails: true } });
     expect(log.toasts).toEqual(['toast:error:Could not update']);
     expect(log.statusAfter).toContain('Status: New');
+  });
+});
+
+describe('enquiry reply recovery', () => {
+  const window = {};
+  vm.runInNewContext(enquiriesSource, {
+    window,
+    document: { readyState: 'loading', addEventListener() {} },
+  });
+  const { replyProblem, replyHold } = window.SupplierDashboardEnquiries;
+
+  test.each([
+    [0, '', false, 'transport'],
+    [503, '', false, 'transport'],
+    [409, 'REPLY_IN_PROGRESS', false, 'pending'],
+    [409, 'DELIVERY_UNKNOWN', true, 'unknown'],
+    [409, 'IDEMPOTENCY_CONFLICT', true, 'conflict'],
+    [502, 'SEND_FAILED', true, 'failed'],
+    [403, 'EMAIL_NOT_VERIFIED', false, 'failed'],
+    [403, 'EMAIL_NOT_VERIFIED', true, 'transport'],
+  ])('classifies HTTP %s %s after uncertain=%s as %s', (status, code, previous, phase) => {
+    const result = replyProblem({ status, data: { code } }, previous);
+    expect(result).toMatchObject({ phase, notice: expect.any(String) });
+  });
+
+  test('a persisted uncertain reply blocks a fresh email, but not same-key recovery', () => {
+    const pending = { unconfirmedReply: { status: 'sending' } };
+    const unknown = { unconfirmedReply: { status: 'delivery_unknown' } };
+    expect(replyHold(pending)).toContain('still being processed');
+    expect(replyHold(unknown)).toContain('delivery could not be confirmed');
+    expect(replyHold(unknown, { phase: 'unknown' })).toBe('');
+    expect(replyHold(unknown, { phase: 'failed' })).toContain('could not be confirmed');
+    expect(replyHold({ unconfirmedReply: null })).toBe('');
+  });
+
+  test('uses the original message and token while the sending outcome is unresolved', () => {
+    expect(enquiriesSource).toContain("previous?.phase === 'sending'");
+    expect(enquiriesSource).toContain('unresolved ? previous.message : area.value.trim()');
+    expect(enquiriesSource).toContain('previous?.message === message ? previous.key');
+    expect(enquiriesSource).toContain('{ message, idempotencyKey: key }');
+    expect(enquiriesSource).toContain('sdh-enquiry-reply-help sdh-enquiry-reply-status');
+    expect(enquiriesSource).toContain("form.setAttribute('aria-busy'");
   });
 });
 

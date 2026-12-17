@@ -12,7 +12,7 @@
  * For all suppliers:
  *   - Read-only view of all public calendar events
  *   - Can save/unsave public events to personal calendar
- *   - Can create/delete personal calendar entries (meeting/event/appointment)
+ *   - Can create/edit/delete personal calendar entries (meeting/event/appointment)
  *   - CTA link shows "View Public Calendar"
  */
 'use strict';
@@ -99,7 +99,9 @@
   }
 
   function formatDate(value) {
-    if (!value) {return 'Date not set';}
+    if (!value) {
+      return 'Date not set';
+    }
     const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value);
     return Number.isNaN(date.getTime())
       ? 'Date not set'
@@ -350,9 +352,10 @@
       );
       const data = await res.json();
       const ownerUserId = currentSupplier?.ownerUserId;
-      const own = ownerUserId === undefined || ownerUserId === null
-        ? []
-        : (data.events || []).filter(ev => ev.createdByUserId === ownerUserId);
+      const own =
+        ownerUserId === undefined || ownerUserId === null
+          ? []
+          : (data.events || []).filter(ev => ev.createdByUserId === ownerUserId);
       const rows = own
         .slice(0, 8)
         .map(
@@ -363,7 +366,9 @@
       mount.innerHTML = `<div class="sup-my-public-events__head"><h3>My public events</h3><button type="button" class="sup-cal-publisher-only" id="sup-my-events-create">Create event</button></div>${own.length ? `<div class="sup-my-public-events__table"><table><thead><tr><th>Title</th><th>Date</th><th>Status</th><th>Public page</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="sup-my-public-events__empty">No public events yet. Create your first trade fair, open day, workshop or showcase.</p>'}`;
       document
         .getElementById('sup-my-events-create')
-        ?.addEventListener('click', () => openPublicEventModal(null, new Date().toISOString().slice(0, 10)));
+        ?.addEventListener('click', () =>
+          openPublicEventModal(null, new Date().toISOString().slice(0, 10))
+        );
     } catch {
       mount.innerHTML =
         '<h3>My public events</h3><p class="sup-my-public-events__empty">Unable to load your public events.</p>';
@@ -462,30 +467,36 @@
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   }
 
-  function openEntryModal(modal, dateStr) {
-    modal.querySelector('#sup-cal-entry-title').value = '';
-    modal.querySelector('#sup-cal-entry-type').value = '';
-    modal.querySelector('#sup-cal-entry-date').value = dateStr || localIsoDate(new Date());
-    modal.querySelector('#sup-cal-entry-time').value = '';
-    modal.querySelector('#sup-cal-entry-notes').value = '';
+  function openEntryModal(modal, dateStr, entry = null, opener) {
+    modal.querySelector('#sup-cal-entry-title').value = entry?.title || '';
+    modal.querySelector('#sup-cal-entry-type').value = entry?.type || '';
+    modal.dataset.entryId = entry?.id || '';
+    modal.querySelector('#sup-cal-entry-modal-title').textContent = entry
+      ? 'Edit private entry'
+      : 'Add Calendar Entry';
+    modal.querySelector('#sup-cal-entry-date').value =
+      entry?.date || dateStr?.slice(0, 10) || localIsoDate(new Date());
+    modal.querySelector('#sup-cal-entry-time').value = entry?.time || '';
+    modal.querySelector('#sup-cal-entry-notes').value = entry?.description || '';
     const errorEl = modal.querySelector('#sup-cal-entry-error');
     errorEl.hidden = true;
     const submitBtn = modal.querySelector('#sup-cal-entry-submit');
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Save Entry';
+    submitBtn.textContent = entry ? 'Save changes' : 'Save Entry';
 
-    holdFocus(modal);
+    holdFocus(modal, opener);
     modal.style.display = 'flex';
     requestAnimationFrame(() => modal.classList.add('cal-entry-modal-overlay--visible'));
     modal.querySelector('#sup-cal-entry-title').focus();
   }
 
-  function closeEntryModal(modal) {
+  function closeEntryModal(modal, saved = false) {
+    if (!saved && modal.querySelector('#sup-cal-entry-submit').disabled) {
+      return;
+    }
     returnFocus(modal, 'sup-cal-add-entry-btn');
     modal.classList.remove('cal-entry-modal-overlay--visible');
-    setTimeout(() => {
-      modal.style.display = 'none';
-    }, 200);
+    modal.style.display = 'none';
   }
 
   async function submitEntryForm(e, modal) {
@@ -498,6 +509,11 @@
     const description = form.querySelector('#sup-cal-entry-notes').value.trim();
     const errorEl = modal.querySelector('#sup-cal-entry-error');
     const submitBtn = modal.querySelector('#sup-cal-entry-submit');
+
+    if (submitBtn.disabled) {
+      return;
+    }
+    const entryId = modal.dataset.entryId;
 
     if (!title) {
       showFieldError(errorEl, 'Please enter a title.');
@@ -519,18 +535,14 @@
     submitBtn.textContent = 'Saving…';
     errorEl.hidden = true;
 
-    const token = await ensureCsrfToken();
-    const body = { title, type, date };
-    if (time) {
-      body.time = time;
-    }
-    if (description) {
-      body.description = description;
-    }
-
+    const body = { title, type, date, time, description };
     try {
-      const res = await fetch('/api/me/calendar-entries', {
-        method: 'POST',
+      const token = await ensureCsrfToken();
+      const url = entryId
+        ? `/api/me/calendar-entries/${encodeURIComponent(entryId)}`
+        : '/api/me/calendar-entries';
+      const res = await fetch(url, {
+        method: entryId ? 'PUT' : 'POST',
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
@@ -547,50 +559,69 @@
       const data = await res.json();
       const entry = data.entry || data;
 
+      closeEntryModal(modal, true);
       if (calendarInstance) {
-        calendarInstance.addEvent({
-          id: entry.id,
-          title: displayTitle(entry.title),
-          start: entry.time ? `${entry.date}T${entry.time}` : entry.date,
-          allDay: !entry.time,
-          backgroundColor: getEntryColor(entry.type),
-          classNames: ['sdh-ev--private'],
-          borderColor: getEntryColor(entry.type),
-          extendedProps: {
-            entryType: entry.type,
-            description: entry.description,
-            personalEntry: true,
-          },
-        });
+        if (entryId) {
+          calendarInstance.getEventById(entryId)?.remove();
+        }
+        calendarInstance.addEvent(privateCalendarEvent(entry));
+        if (document.activeElement === document.body) {
+          document.getElementById('sup-cal-add-entry-btn')?.focus();
+        }
+      } else {
+        refreshCalendarFallback(entry.id);
       }
-
-      if (!calendarInstance) {
-        refreshCalendarFallback();
-      }
-      closeEntryModal(modal);
-      showToast('Entry added to your calendar.', 'success');
+      showToast(entryId ? 'Private entry updated.' : 'Entry added to your calendar.', 'success');
     } catch (err) {
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Save Entry';
+      submitBtn.textContent = entryId ? 'Save changes' : 'Save Entry';
+      submitBtn.focus();
       showFieldError(errorEl, err.message || 'Failed to save. Please try again.');
     }
   }
 
+  function privateCalendarEvent(entry) {
+    const color = getEntryColor(entry.type);
+    return {
+      id: entry.id,
+      title: displayTitle(entry.title),
+      start: entry.time ? `${entry.date}T${entry.time}` : entry.date,
+      allDay: !entry.time,
+      backgroundColor: color,
+      classNames: ['sdh-ev--private'],
+      borderColor: color,
+      extendedProps: {
+        entryType: entry.type,
+        description: entry.description,
+        personalEntry: true,
+        privateEntry: entry,
+      },
+    };
+  }
+
+  function showPrivateEntryOptions(anchorEl, entry) {
+    showDeletePopover(anchorEl, entry.id, entry.title, calendarInstance, entry);
+  }
+
   // ── Delete popover for personal entries ────────────────────────────────────
 
-  function showDeletePopover(anchorEl, entryId, entryTitle, calInst) {
+  function showDeletePopover(anchorEl, entryId, entryTitle, calInst, entry) {
     document.querySelectorAll('.cal-delete-popover').forEach(p => p.remove());
 
     const popover = document.createElement('div');
     popover.className = 'cal-delete-popover';
     popover.setAttribute('role', 'dialog');
     popover.setAttribute('aria-modal', 'true');
-    popover.setAttribute('aria-label', `Delete "${entryTitle}"?`);
+    popover.setAttribute(
+      'aria-label',
+      entry ? `Private entry: ${entryTitle}` : `Delete "${entryTitle}"?`
+    );
     popover.innerHTML = `
-      <p class="cal-delete-popover__msg">Delete this entry?</p>
+      <p class="cal-delete-popover__msg">${entry ? 'Manage private entry' : 'Delete this entry?'}</p>
       <p class="cal-delete-popover__meta">${escapeHtml(entryTitle)}</p>
       <div class="cal-delete-popover__actions">
-        <button type="button" class="cal-delete-popover__btn cal-delete-popover__btn--cancel">Cancel</button>
+        <button type="button" class="cal-delete-popover__btn cal-delete-popover__btn--cancel">${entry ? 'Close' : 'Cancel'}</button>
+        ${entry ? '<button type="button" class="cal-delete-popover__btn cal-delete-popover__btn--edit">Edit</button>' : ''}
         <button type="button" class="cal-delete-popover__btn cal-delete-popover__btn--confirm">Delete</button>
       </div>
     `;
@@ -619,10 +650,18 @@
     popover
       .querySelector('.cal-delete-popover__btn--cancel')
       .addEventListener('click', () => close());
+    popover.querySelector('.cal-delete-popover__btn--edit')?.addEventListener('click', () => {
+      close();
+      openEntryModal(ensureEntryModal(), null, entry, anchorEl);
+    });
     popover
       .querySelector('.cal-delete-popover__btn--confirm')
       .addEventListener('click', async () => {
         close();
+        if (entry) {
+          showDeletePopover(anchorEl, entryId, entryTitle, calInst);
+          return;
+        }
         await deletePersonalEntry(entryId, calInst);
         // The entry that held focus is gone; keep keyboard users in the calendar card.
         if (!document.activeElement || document.activeElement === document.body) {
@@ -1122,73 +1161,103 @@
 
   // ── Calendar Initialization ────────────────────────────────────────────────
 
-  // FullCalendar loads from a CDN (see the <script defer> tag two lines above
-  // this file's own in dashboard-supplier.html). `defer` scripts run in
-  // document order, so in the normal case FullCalendar is already defined by
-  // the time this runs — but a slow or blocked CDN request can still leave it
-  // undefined for real users. Give it a few short retries before showing the
-  // fallback, so a merely-slow load doesn't read as a permanent failure.
-  function waitForFullCalendar(attemptsLeft = 8, delayMs = 250) {
+  const calendarLibraryUrl = 'https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js';
+
+  // The private entries and dashboard do not wait for the optional visual calendar.
+  function loadFullCalendar() {
+    if (window.FullCalendar?.Calendar) {
+      return Promise.resolve(true);
+    }
     return new Promise(resolve => {
-      if (typeof FullCalendar !== 'undefined') {
-        resolve(true);
-        return;
-      }
-      if (attemptsLeft <= 0) {
-        resolve(false);
-        return;
-      }
-      setTimeout(() => {
-        resolve(waitForFullCalendar(attemptsLeft - 1, delayMs));
-      }, delayMs);
+      const script = document.createElement('script');
+      const finish = loaded => {
+        clearTimeout(timer);
+        script.onload = null;
+        script.onerror = null;
+        script.remove();
+        resolve(loaded && Boolean(window.FullCalendar?.Calendar));
+      };
+      const timer = setTimeout(() => finish(false), 5000);
+      script.async = true;
+      script.src = calendarLibraryUrl;
+      script.onload = () => finish(true);
+      script.onerror = () => finish(false);
+      document.head.append(script);
     });
   }
 
-  async function refreshCalendarFallback() {
+  let fallbackRequest = 0;
+  async function refreshCalendarFallback(refocusId) {
     const list = document.getElementById('sup-cal-fallback-entries');
     const statusEl = document.getElementById('sup-cal-fallback-status');
     if (!list || !statusEl) {
       return;
     }
+    const request = ++fallbackRequest;
     statusEl.textContent = 'Loading private entries…';
     try {
       const response = await fetch('/api/me/calendar-entries', { credentials: 'include' });
-      if (!response.ok) {throw new Error('Could not load entries');}
+      if (!response.ok) {
+        throw new Error('Could not load entries');
+      }
       const { entries } = await response.json();
-      const sorted = entries.slice().sort((a, b) =>
-        `${a.date}T${a.time || ''}`.localeCompare(`${b.date}T${b.time || ''}`)
-      );
+      if (request !== fallbackRequest) {
+        return;
+      }
+      const sorted = entries
+        .slice()
+        .sort((a, b) => `${a.date}T${a.time || ''}`.localeCompare(`${b.date}T${b.time || ''}`));
+      const hadListFocus = list.contains(document.activeElement);
       list.replaceChildren();
       for (const entry of sorted) {
         const item = document.createElement('li');
         const title = document.createElement('strong');
         title.textContent = displayTitle(entry.title);
         const details = document.createElement('p');
-        details.textContent = [formatDate(entry.date), entry.time, entry.description].filter(Boolean).join(' · ');
+        details.textContent = [formatDate(entry.date), entry.time, entry.description]
+          .filter(Boolean)
+          .join(' · ');
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'sdh-btn sdh-btn--secondary sdh-btn--sm';
+        edit.textContent = 'Edit entry';
+        edit.setAttribute('aria-label', `Edit entry: ${entry.title}`);
+        edit.addEventListener('click', () => openEntryModal(ensureEntryModal(), null, entry, edit));
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'sdh-btn sdh-btn--secondary sdh-btn--sm';
         remove.textContent = 'Delete entry';
         remove.setAttribute('aria-label', `Delete entry: ${entry.title}`);
-        remove.addEventListener('click', () => showDeletePopover(remove, entry.id, entry.title, null));
-        item.append(title, details, remove);
+        remove.addEventListener('click', () =>
+          showDeletePopover(remove, entry.id, entry.title, null)
+        );
+        item.append(title, details, edit, remove);
         list.append(item);
+        if (hadListFocus && entry.id === refocusId) {
+          edit.focus();
+        }
       }
       statusEl.textContent = sorted.length ? '' : 'No private entries yet.';
     } catch {
-      statusEl.textContent = 'Could not load private entries. Refresh entries to try again.';
+      if (request === fallbackRequest) {
+        statusEl.textContent = 'Could not load private entries. Refresh entries to try again.';
+      }
     }
   }
 
   function renderCalendarUnavailable(container) {
     container.innerHTML =
       '<div class="cal-fallback-empty">' +
-      '<p class="cal-fallback-empty__text">The calendar view is temporarily unavailable. You can still manage private entries below.</p>' +
+      '<p class="cal-fallback-empty__text">You can always manage your private entries below, even if the full calendar is unavailable.</p>' +
       '<ul id="sup-cal-fallback-entries" aria-label="Private calendar entries"></ul>' +
       '<p id="sup-cal-fallback-status" role="status"></p>' +
       '<button type="button" class="cal-fallback-empty__retry ef-cta">Refresh entries</button>' +
+      ' <button type="button" id="sup-cal-retry-view" class="cal-fallback-empty__retry ef-cta">Load full calendar</button>' +
+      '<p id="sup-cal-view-status" role="status"></p>' +
       '</div>';
-    container.querySelector('.cal-fallback-empty__retry').addEventListener('click', refreshCalendarFallback);
+    container
+      .querySelector('.cal-fallback-empty__retry')
+      .addEventListener('click', () => refreshCalendarFallback());
     refreshCalendarFallback();
   }
 
@@ -1198,15 +1267,15 @@
       return;
     }
 
-    await loadSupplierProfile();
-    updateCalendarHeader();
-    bindPublisherDialog();
-    renderMyPublicEvents();
-
     const entryModal = ensureEntryModal();
-    if (isPublisher) {
-      ensurePublicEventModal();
-    }
+    const profileReady = loadSupplierProfile().then(() => {
+      updateCalendarHeader();
+      bindPublisherDialog();
+      renderMyPublicEvents();
+      if (isPublisher) {
+        ensurePublicEventModal();
+      }
+    });
 
     // Wire the "Add Entry" button (personal entries — all suppliers)
     const addEntryBtn = document.getElementById('sup-cal-add-entry-btn');
@@ -1214,8 +1283,7 @@
       addEntryBtn._calWired = true;
       addEntryBtn.disabled = false;
       addEntryBtn.addEventListener('click', () => {
-        const today = new Date().toISOString().slice(0, 10);
-        openEntryModal(entryModal, today);
+        openEntryModal(entryModal, localIsoDate(new Date()));
       });
     }
 
@@ -1228,14 +1296,87 @@
       });
     }
 
-    if (typeof FullCalendar === 'undefined') {
-      const becameAvailable = await waitForFullCalendar();
-      if (!becameAvailable) {
-        renderCalendarUnavailable(container);
+    renderCalendarUnavailable(container);
+    let retry = document.getElementById('sup-cal-retry-view');
+    let status = document.getElementById('sup-cal-view-status');
+    let busy = false;
+    async function activateView(requested = false) {
+      if (busy || calendarInstance) {
         return;
       }
+      busy = true;
+      const restoreRetryFocus = document.activeElement === retry;
+      retry.disabled = true;
+      status.textContent = 'Loading full calendar…';
+      try {
+        if (!(await loadFullCalendar())) {
+          status.textContent =
+            'Could not load the full calendar. You can still manage private entries.';
+          return;
+        }
+        await profileReady;
+        // No unexpected view replacement during keyboard/list use or while an entry is being edited.
+        const focusBeforeRender = document.activeElement;
+        const inFallback = container.contains(focusBeforeRender);
+        if ((!requested && inFallback) || entryModal.style.display === 'flex') {
+          status.textContent = 'The full calendar is ready when you are.';
+          return;
+        }
+        await renderRichCalendar(
+          container,
+          entryModal,
+          () =>
+            entryModal.style.display !== 'flex' &&
+            (!container.contains(document.activeElement) || requested)
+        );
+        if (!calendarInstance) {
+          status.textContent = 'The full calendar is ready when you are.';
+        } else if (
+          requested &&
+          (restoreRetryFocus || inFallback) &&
+          document.activeElement === document.body
+        ) {
+          document.getElementById('sup-cal-add-entry-btn')?.focus();
+        }
+      } catch {
+        if (!retry.isConnected) {
+          calendarInstance = null;
+          container.classList.remove('fc-loaded');
+          renderCalendarUnavailable(container);
+          retry = document.getElementById('sup-cal-retry-view');
+          status = document.getElementById('sup-cal-view-status');
+          retry.addEventListener('click', () => activateView(true));
+          status.textContent = 'Could not display the full calendar. Try loading it again.';
+        } else {
+          status.textContent = 'Could not display the full calendar. Try loading it again.';
+        }
+      } finally {
+        busy = false;
+        retry.disabled = false;
+        if (restoreRetryFocus && retry.isConnected && document.activeElement === document.body) {
+          retry.focus();
+        }
+      }
     }
+    retry.addEventListener('click', () => activateView(true));
+    activateView();
+  }
 
+  let openCalendarOptionsAnchor;
+  function openCalendarEventOptions(anchor, event) {
+    // FullCalendar may also dispatch a click for a keyboard action before our key handler.
+    if (openCalendarOptionsAnchor === anchor && document.querySelector('.cal-delete-popover')) {
+      return;
+    }
+    openCalendarOptionsAnchor = anchor;
+    if (event.extendedProps.personalEntry) {
+      showPrivateEntryOptions(anchor, event.extendedProps.privateEntry);
+    } else if (event.extendedProps.publicEvent) {
+      showPublicEventPopover(anchor, event);
+    }
+  }
+
+  async function renderRichCalendar(container, entryModal, canRender) {
     let allEvents = [];
 
     // 1. Load saved event IDs first (for correct colour coding)
@@ -1291,29 +1432,20 @@
       const entryRes = await fetch('/api/me/calendar-entries', { credentials: 'include' });
       if (entryRes.ok) {
         const entryData = await entryRes.json();
-        const entries = (entryData.entries || []).map(entry => ({
-          id: entry.id,
-          title: displayTitle(entry.title),
-          start: entry.time ? `${entry.date}T${entry.time}` : entry.date,
-          allDay: !entry.time,
-          backgroundColor: getEntryColor(entry.type),
-          classNames: ['sdh-ev--private'],
-          borderColor: getEntryColor(entry.type),
-          extendedProps: {
-            entryType: entry.type,
-            description: entry.description,
-            personalEntry: true,
-          },
-        }));
+        const entries = (entryData.entries || []).map(privateCalendarEvent);
         allEvents = allEvents.concat(entries);
       }
     } catch {
       /* ignore — personal entries are optional */
     }
 
+    if (!canRender()) {
+      return;
+    }
+    container.replaceChildren();
     container.classList.add('fc-loaded');
 
-    calendarInstance = new FullCalendar.Calendar(container, {
+    calendarInstance = new window.FullCalendar.Calendar(container, {
       // A month grid is too narrow to read on a phone: start on the week list there.
       initialView: window.matchMedia?.('(max-width: 639px)').matches ? 'listWeek' : 'dayGridMonth',
       headerToolbar: {
@@ -1338,13 +1470,27 @@
       },
       eventClick(info) {
         info.jsEvent.preventDefault();
-        if (info.event.extendedProps.personalEntry) {
-          showDeletePopover(info.el, info.event.id, info.event.title, calendarInstance);
-        } else if (info.event.extendedProps.publicEvent) {
-          showPublicEventPopover(info.el, info.event);
-        }
+        openCalendarEventOptions(info.el, info.event);
       },
       eventDidMount(info) {
+        const { personalEntry, publicEvent } = info.event.extendedProps;
+        if (personalEntry || publicEvent) {
+          const label = personalEntry ? 'Manage private entry' : 'Public event options';
+          info.el.tabIndex = 0;
+          info.el.setAttribute('role', 'button');
+          info.el.setAttribute('aria-haspopup', 'dialog');
+          info.el.setAttribute('aria-label', `${label}: ${info.event.title}`);
+          info.el.addEventListener('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              // FullCalendar also delegates keyboard activation. Do not dispatch both handlers.
+              event.stopPropagation();
+              if (!event.repeat) {
+                openCalendarEventOptions(info.el, info.event);
+              }
+            }
+          });
+        }
         const desc = info.event.extendedProps.description;
         const loc = info.event.extendedProps.location;
         const entryType = info.event.extendedProps.entryType;
@@ -1356,7 +1502,7 @@
             ? `<span class="calendar-tooltip__type">${escapeHtml(entryType)}</span><br>`
             : '';
           const clickHint = info.event.extendedProps.personalEntry
-            ? '<br><small class="calendar-tooltip__hint">Click to delete</small>'
+            ? '<br><small class="calendar-tooltip__hint">Edit or delete</small>'
             : info.event.extendedProps.publicEvent
               ? '<br><small class="calendar-tooltip__hint">Click for options</small>'
               : '';

@@ -434,7 +434,7 @@ router.patch('/enquiries/:id', authRequired, csrfProtection, writeLimiter, async
 
 /**
  * POST /api/supplier/enquiries/:id/reply
- * Reply to a customer's enquiry by email. Body: { message }. The email goes from EventFlow to the
+ * Reply to a customer's enquiry by email. Body: { message, idempotencyKey? }. The email goes from NowTrades to the
  * address the customer left, with the supplier's verified account address as Reply-To.
  */
 const REPLY_STATUS = Object.freeze({
@@ -448,6 +448,10 @@ const REPLY_STATUS = Object.freeze({
   HOURLY_LIMIT: 429,
   DAILY_LIMIT: 429,
   SEND_FAILED: 502,
+  INVALID_IDEMPOTENCY_KEY: 400,
+  IDEMPOTENCY_CONFLICT: 409,
+  REPLY_IN_PROGRESS: 409,
+  DELIVERY_UNKNOWN: 409,
 });
 
 router.post(
@@ -467,6 +471,7 @@ router.post(
         owner,
         id: req.params.id,
         message: req.body?.message,
+        idempotencyKey: req.body?.idempotencyKey,
       });
       if (!result.ok) {
         res

@@ -17,7 +17,7 @@
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
     <link rel="stylesheet" href="/assets/css/navbar.css?v=37350f302476" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=36b12a58c8c8" data-eventflow-brand="true" />
     <link rel="stylesheet" href="/assets/css/skeleton.css?v=2.1.1" />
-    <link rel="stylesheet" href="/assets/css/supplier-dashboard-home.css?v=636e095eac28" />
+    <link rel="stylesheet" href="/assets/css/supplier-dashboard-home.css?v=fbe35dbc0596" />
     <script src="/assets/js/dashboard-guard.js?v=916ef03bc7e9"></script>
     <link rel="stylesheet" href="/messenger/css/messenger-widget-v4.css?v=e83f751f2d14" />
     <link rel="icon" href="/favicon.ico" sizes="any">
@@ -178,13 +178,14 @@
           <div class="sdh-hero__copy">
             <h1 id="welcome-heading" class="sdh-hero__title">Welcome back</h1>
             <p id="sdh-lede" class="sdh-hero__lede" aria-live="polite">
-              Your profile, packages and messages in one place.
+              Your trade profile, packages and incoming enquiries in one place.
             </p>
             <p class="sdh-hero__guide"><button type="button" id="sdh-guide-open" class="sdh-link" hidden>Setup guide</button></p>
           </div>
           <div class="sdh-hero__actions">
             <a id="sdh-next-action" class="sdh-btn sdh-btn--primary" href="#profile-card" hidden>Complete your profile</a>
             <a id="sdh-secondary-action" class="sdh-btn sdh-btn--secondary" href="/suppliers" hidden>View public profile</a>
+            <a class="sdh-btn sdh-btn--secondary" href="/my-marketplace-listings">My listings</a>
           </div>
         </header>
 
@@ -277,7 +278,7 @@
             </section>
 
             <!-- Enquiries: quote requests and contact-form messages (supplier-dashboard-enquiries.js) -->
-            <section id="sdh-enquiries" class="sdh-card sdh-card--enquiries" aria-labelledby="enquiries-heading" data-needs-profile>
+            <section id="sdh-enquiries" class="sdh-card sdh-card--enquiries" aria-labelledby="enquiries-heading" tabindex="-1">
               <div class="sdh-card__head">
                 <div class="sdh-card__titles">
                   <h2 id="enquiries-heading" class="sdh-card__title">Enquiries</h2>
@@ -288,8 +289,10 @@
                 </div>
               </div>
               <div class="sdh-card__body">
-                <div id="sdh-enquiries-body">
-                  <div class="sdh-skel sdh-skel--row"></div>
+                <p class="sdh-note sdh-enquiries__no-profile">Set up and verify your trade profile to receive quote requests.</p>
+                <div id="sdh-enquiries-body" data-needs-profile>
+                  <span class="sdh-sr">Loading your enquiries…</span>
+                  <div class="sdh-skel sdh-skel--row" aria-hidden="true"></div>
                 </div>
               </div>
             </section>
@@ -985,7 +988,7 @@
     <script src="/assets/js/pages/supplier-dashboard-overlays.js?v=1.0.0" defer></script>
     <script src="/assets/js/pages/supplier-dashboard-banner.js?v=1.0.0" defer></script>
     <script src="/assets/js/pages/supplier-dashboard-onboarding.js?v=7b72f4218f64" defer></script>
-    <script src="/assets/js/pages/supplier-dashboard-enquiries.js?v=1aeb1c93d9cb" defer></script>
+    <script src="/assets/js/pages/supplier-dashboard-enquiries.js?v=0ee7f6e6d20e" defer></script>
     <script src="/assets/js/pages/supplier-dashboard-fold.js?v=1.0.1" defer></script>
     <script src="/assets/js/app.js?v=30d336b58cbc" defer></script>
     <script src="/assets/js/unread-badge-manager.js?v=18.3.1" defer></script>
@@ -994,15 +997,14 @@
     <script src="/assets/js/pages/supplier-reviews-init.js?v=1.0.2" defer></script>
     <script type="module" src="/assets/js/supplier-tickets.js?v=18.3.3"></script>
     <script type="module" src="/assets/js/supplier-gallery.js?v=18.3.3"></script>
-    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js" defer></script>
     <script src="/assets/js/utils/overlay-focus.js?v=1.0.0" defer></script>
-    <script src="/assets/js/pages/dashboard-supplier-calendar.js?v=56a3e79b2702" defer></script>
+    <script src="/assets/js/pages/dashboard-supplier-calendar.js?v=85c3b0a93dd1" defer></script>
     <script src="/assets/js/dashboard-supplier-export.js?v=18.3.2" defer></script>
     <script src="/assets/js/pages/dashboard-supplier-verification.js?v=1.0.0" defer></script>
     <script src="/assets/js/keyboard-shortcuts.js?v=1.0.1" defer></script>
     <!-- BOTTOM NAVBAR - GOLD STANDARD REBUILD (Mobile Only) -->
     <nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
-      <a href="/#request-quotes" class="ef-bottom-link" aria-label="Request quotes">
+      <a href="#sdh-enquiries" class="ef-bottom-link" aria-label="Quotes and enquiries">
         <svg
           class="ef-bottom-icon"
           viewBox="0 0 24 24"
