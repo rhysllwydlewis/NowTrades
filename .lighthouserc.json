@@ -9,7 +9,7 @@
         "http://localhost:3000/pricing",
         "http://localhost:3000/suppliers",
         "http://localhost:3000/guides",
-        "http://localhost:3000/articles/wedding-venue-selection-guide"
+        "http://localhost:3000/articles/choosing-a-tradesperson"
       ],
       "numberOfRuns": 3,
       "settings": {
