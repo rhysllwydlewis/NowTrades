@@ -286,7 +286,7 @@
         // Fallback to browser notification
         if ('Notification' in window && Notification.permission === 'granted') {
           // skipcq: JS-R1002 - the constructor itself shows the notification
-          new Notification(notification.title || 'Event-Flow.co.uk', {
+          new Notification(notification.title || 'NowTrades', {
             body: notification.message,
             icon: '/favicon.svg',
           });

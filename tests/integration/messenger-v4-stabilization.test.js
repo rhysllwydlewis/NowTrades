@@ -205,8 +205,8 @@ describe('Unread count consistency', () => {
     expect(unreadBadgeSrc).toContain("pathname.includes('messenger')");
   });
 
-  it('UnreadBadgeManager.updatePageTitle uses canonical page title "Messenger | Event-Flow.co.uk"', () => {
-    expect(unreadBadgeSrc).toContain('Messenger | Event-Flow.co.uk');
+  it('UnreadBadgeManager.updatePageTitle uses canonical page title "Messenger | NowTrades"', () => {
+    expect(unreadBadgeSrc).toContain('Messenger | NowTrades');
   });
 });
 

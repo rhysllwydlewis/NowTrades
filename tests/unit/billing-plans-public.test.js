@@ -40,6 +40,17 @@ describe('public billing plan presentation', () => {
     expect(JSON.stringify(plans)).not.toContain('price_plus_year');
   });
 
+  it('uses NowTrades in the public plan descriptions and feature tooltips', () => {
+    const { listPublicPlans } = require('../../config/billingPlans');
+    const plans = listPublicPlans();
+    const copy = plans
+      .flatMap(({ presentation }) => [presentation.description, ...presentation.highlights])
+      .join(' ');
+    expect(copy).toContain('NowTrades homepage');
+    expect(copy).toContain('ranking boost NowTrades gives');
+    expect(copy).not.toMatch(/event[ -]?flow/i);
+  });
+
   it('keeps annual totals and displayed monthly equivalents arithmetically aligned', () => {
     const { PLAN_PRESENTATION } = require('../../config/billingPlans');
 
