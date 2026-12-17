@@ -49,32 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       document.getElementById('breadcrumb-package').textContent = pkg.title;
 
-      // Gallery — prefer resolvedGallery (pre-normalised by API, each item has a
-      // guaranteed `url` field and placeholder entries removed) over the raw gallery.
-      // When resolvedGallery is absent (older API or cached response) fall back to
-      // the raw gallery with our own filtering.
-      const rawGallery = pkg.resolvedGallery || pkg.gallery || [];
-      const PLACEHOLDER_PATH = '/assets/images/placeholders/';
-      const validGalleryImages = rawGallery.filter(img => {
-        if (!img) {
-          return false;
-        }
-        const url =
-          typeof img === 'string'
-            ? img
-            : img.url || img.src || img.path || img.image || img.originalUrl || img.thumbnail || '';
-        return url && !url.includes(PLACEHOLDER_PATH);
-      });
-      // Use filtered gallery; if empty, fall back to pkg.image (already normalised by API).
-      const galleryImages =
-        validGalleryImages.length > 0
-          ? validGalleryImages
-          : pkg.image && !pkg.image.includes(PLACEHOLDER_PATH)
-            ? [{ url: pkg.image }]
-            : [];
-      if (galleryImages.length > 0 && typeof PackageGallery !== 'undefined') {
-        new PackageGallery('package-gallery-container', galleryImages);
-      }
+      renderPackageGallery(pkg);
 
       // Title + badges
       document.getElementById('package-title').textContent = pkg.title;
@@ -90,26 +65,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderTradeCategories('package-categories', categories, false);
       }
 
-      // Price + location
-      const rawPrice = pkg.price_display || pkg.price;
-      const formatted = rawPrice
-        ? /^\d+(\.\d+)?$/.test(String(rawPrice))
-          ? `£${rawPrice}`
-          : rawPrice
-        : null;
-      const priceEl = document.getElementById('package-price');
-      if (priceEl) {
-        if (formatted) {
-          priceEl.textContent = formatted;
-          priceEl.classList.remove('price-not-set');
-        } else {
-          priceEl.textContent = 'Price not set';
-          priceEl.classList.add('price-not-set');
-        }
-      }
-      if (pkg.location) {
-        document.getElementById('package-location').textContent = `📍 ${pkg.location}`;
-      }
+      renderPackagePriceAndLocation(pkg);
 
       // Description
       document.getElementById('package-description').textContent =
@@ -530,5 +486,59 @@ function renderTradeCategories(id, categories, breadcrumb) {
     }
     link.textContent = [!breadcrumb && category.icon, category.name].filter(Boolean).join(' ');
     target.append(link);
+  }
+}
+
+/** Render gallery images, excluding old placeholder photos. */
+function renderPackageGallery(pkg) {
+  // Gallery — prefer resolvedGallery (pre-normalised by API, each item has a
+  // guaranteed `url` field and placeholder entries removed) over the raw gallery.
+  // When resolvedGallery is absent (older API or cached response) fall back to
+  // the raw gallery with our own filtering.
+  const rawGallery = pkg.resolvedGallery || pkg.gallery || [];
+  const PLACEHOLDER_PATH = '/assets/images/placeholders/';
+  const validGalleryImages = rawGallery.filter(img => {
+    if (!img) {
+      return false;
+    }
+    const url =
+      typeof img === 'string'
+        ? img
+        : img.url || img.src || img.path || img.image || img.originalUrl || img.thumbnail || '';
+    return url && !url.includes(PLACEHOLDER_PATH);
+  });
+  // Use filtered gallery; if empty, fall back to pkg.image (already normalised by API).
+  const galleryImages =
+    validGalleryImages.length > 0
+      ? validGalleryImages
+      : pkg.image && !pkg.image.includes(PLACEHOLDER_PATH)
+        ? [{ url: pkg.image }]
+        : [];
+  if (galleryImages.length > 0 && typeof PackageGallery !== 'undefined') {
+    new PackageGallery('package-gallery-container', galleryImages);
+  }
+}
+
+/** Render the advertised price and public location. */
+function renderPackagePriceAndLocation(pkg) {
+  // Price + location
+  const rawPrice = pkg.price_display || pkg.price;
+  const formatted = rawPrice
+    ? /^\d+(\.\d+)?$/.test(String(rawPrice))
+      ? `£${rawPrice}`
+      : rawPrice
+    : null;
+  const priceEl = document.getElementById('package-price');
+  if (priceEl) {
+    if (formatted) {
+      priceEl.textContent = formatted;
+      priceEl.classList.remove('price-not-set');
+    } else {
+      priceEl.textContent = 'Price not set';
+      priceEl.classList.add('price-not-set');
+    }
+  }
+  if (pkg.location) {
+    document.getElementById('package-location').textContent = `📍 ${pkg.location}`;
   }
 }

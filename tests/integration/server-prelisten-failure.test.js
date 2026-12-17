@@ -133,3 +133,57 @@ test('a signal cancels optional WebSocket and scheduler startup after the databa
   expect(logs).not.toContain('Unexpected WebSocket initialisation');
   expect(logs).not.toContain('Database seeding complete');
 }, 9000);
+
+test.each([false, true])(
+  'signals drain job and badge work once, preserving an uncaught failure (failure: %s)',
+  throwDuringDrain => {
+    const child = spawnSync(
+      process.execPath,
+      ['--require', './tests/fixtures/server-signal-scheduler-drain.cjs', 'server.js'],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: 9000,
+        env: {
+          PATH: process.env.PATH,
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://synthetic@reserved.example.invalid/fixture',
+          JWT_SECRET: 'isolated-db-launch-fixture-secret-not-production',
+          BASE_URL: 'https://nowtrades.example.invalid',
+          EMAIL_ENABLED: 'false',
+          WEBSOCKET_MODE: 'off',
+          PORT: '0',
+          BADGE_EVAL_INTERVAL_HOURS: '97',
+          FIXTURE_THROW_DURING_DRAIN: String(throwDuringDrain),
+        },
+      }
+    );
+    const logs = child.stdout + child.stderr;
+    expect(child.error).toBeUndefined();
+    expect(child.status).toBe(throwDuringDrain ? 1 : 0);
+    if (throwDuringDrain) expect(logs).toContain('Uncaught exception during server operation');
+    for (const mark of [
+      'Badge evaluation entered',
+      'Tracked badge timer cleared',
+      'Action prompt drain started',
+      'Real scheduled job entered',
+      'Real scheduled job completed',
+      'Global scheduled job drain started',
+      'Global scheduled job drain completed',
+      'Database cleanup started',
+      'Cache cleanup started',
+    ]) {
+      expect(logs.split(mark)).toHaveLength(2);
+    }
+    expect(logs).toContain('SIGTERM signal received');
+    expect(logs).toContain('SIGINT signal received');
+    expect(logs.indexOf('Action prompt drain started')).toBeLessThan(
+      logs.indexOf('Global scheduled job drain started')
+    );
+    for (const mark of ['Database cleanup started', 'Cache cleanup started']) {
+      expect(logs.indexOf('Global scheduled job drain completed')).toBeLessThan(logs.indexOf(mark));
+      expect(logs.indexOf('Scheduled badge evaluation complete')).toBeLessThan(logs.indexOf(mark));
+    }
+  },
+  11000
+);

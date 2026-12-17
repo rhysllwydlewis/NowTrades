@@ -130,7 +130,7 @@ class GlobalSearch {
       }
 
       if (!suggestions?.length) {
-        suggestions = this.tradeSuggestions(query);
+        suggestions = GlobalSearch.tradeSuggestions(query);
       }
 
       this.autocompleteCache.set(query, suggestions);
@@ -147,7 +147,7 @@ class GlobalSearch {
     }
   }
 
-  tradeSuggestions(query) {
+  static tradeSuggestions(query) {
     const categories = [
       'Plumbing',
       'Electrical',
@@ -602,7 +602,7 @@ class GlobalSearch {
     ];
     return [
       ...links.filter(item => item.title.toLowerCase().includes(query.toLowerCase())),
-      ...this.tradeSuggestions(query).map(item => ({ title: item.text, url: item.url })),
+      ...GlobalSearch.tradeSuggestions(query).map(item => ({ title: item.text, url: item.url })),
     ];
   }
 

@@ -93,12 +93,11 @@ describe('Database Unified - Status Caching', () => {
     it('should only initialize once on multiple calls', async () => {
       // Call initialize multiple times
       const result1 = await dbUnified.initializeDatabase();
-      const result2 = await dbUnified.initializeDatabase();
+      await expect(dbUnified.initializeDatabase()).resolves.toBe('local');
       const result3 = await dbUnified.initializeDatabase();
 
       // All should return the same type
       expect(result1).toBe('local');
-      expect(result2).toBe('local');
       expect(result3).toBe('local');
 
       // Status should show completed state

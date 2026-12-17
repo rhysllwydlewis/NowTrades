@@ -240,9 +240,9 @@ function renderDiscussionList(cards) {
 
 // These files only work after the keyed route inserts record metadata.
 router.get(
-  ['/community-category', '/community-discussion', '/community-member'].flatMap(path => [
-    path,
-    `${path}.html`,
+  ['/community-category', '/community-discussion', '/community-member'].flatMap(routePath => [
+    routePath,
+    `${routePath}.html`,
   ]),
   (_req, res) => res.redirect(301, '/community')
 );
@@ -321,8 +321,7 @@ router.get(['/community', '/community.html'], publicReadLimiter, async (req, res
           '@type': 'CollectionPage',
           name: 'NowTrades Community',
           url: `${BASE_URL}/community`,
-          description:
-            'Project questions, answers and advice from the NowTrades community.',
+          description: 'Project questions, answers and advice from the NowTrades community.',
         },
       }),
       content

@@ -11,8 +11,8 @@ if (process.env.NOWTRADES_LOCAL_ACCEPTANCE !== 'true') {
 }
 const adapter = require('./index.js'); // additionally validates database name, host and CI flags
 const name = `adapter_test_${randomUUID()}`;
-let db;
-let collection;
+let db = null;
+let collection = null;
 test.before(async () => {
   db = await adapter.connect();
   collection = db.collection(name);
@@ -219,4 +219,32 @@ test('restores a scoped synthetic export into a fresh PostgreSQL database', asyn
       await source.end();
     }
   }
+});
+
+test('mutation helpers retain promise contracts and roll back grouped work on failure', async () => {
+  const fixture = { _id: new ObjectId(), tags: ['first', 'obsolete'] };
+  const inserted = collection.insertOne(fixture);
+  assert.ok(inserted instanceof Promise);
+  await inserted;
+  const updated = await collection.findOneAndUpdate(
+    { _id: fixture._id },
+    { $pull: { tags: 'obsolete' }, $addToSet: { tags: { $each: ['second', 'first'] } } },
+    { includeResultMetadata: true, returnDocument: 'after' }
+  );
+  assert.equal(updated.lastErrorObject.updatedExisting, true);
+  assert.deepEqual(updated.value.tags, ['first', 'second']);
+  await assert.rejects(
+    collection.bulkWrite([
+      { updateOne: { filter: { _id: fixture._id }, update: { $push: { tags: 'rollback' } } } },
+      { unsupportedOperation: {} },
+    ]),
+    /Unsupported bulk operation/
+  );
+  assert.deepEqual((await collection.findOne({ _id: fixture._id })).tags, ['first', 'second']);
+  await assert.rejects(collection.createIndex(null), { name: 'TypeError' });
+  await assert.rejects(db.dropCollection(''), /Invalid collection name/);
+  await assert.rejects(db.admin().command(), /Unsupported administrative command/);
+  const cursorClosed = collection.find({}).close();
+  assert.ok(cursorClosed instanceof Promise);
+  await cursorClosed;
 });

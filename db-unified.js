@@ -49,7 +49,7 @@ const SLOW_QUERY_THRESHOLD = 1000;
 const SINGLETON_COLLECTIONS = new Set(['settings', 'content']);
 
 function withTimeout(promise, timeoutMs, operationName) {
-  let timer;
+  let timer = null;
   return Promise.race([
     promise,
     new Promise((_, reject) => {
@@ -60,12 +60,12 @@ function withTimeout(promise, timeoutMs, operationName) {
   ]).finally(() => clearTimeout(timer));
 }
 
-async function initializeDatabase() {
+function initializeDatabase() {
   if (dbType) {
     if (initializationState !== 'completed') {
       initializationState = 'completed';
     }
-    return dbType;
+    return Promise.resolve(dbType);
   }
 
   // Serialize concurrent callers: all latecomers await the same promise.
@@ -1321,9 +1321,13 @@ function applyGroupAccumulator(expr, items) {
         ? items.length
         : values.reduce((sum, v) => sum + (typeof v === 'number' ? v : 0), 0);
     case '$max':
-      return values.reduce((max, v) => (max === undefined || v > max ? v : max), undefined);
+      return values.length
+        ? values.reduce((max, v) => (max === undefined || v > max ? v : max))
+        : undefined;
     case '$min':
-      return values.reduce((min, v) => (min === undefined || v < min ? v : min), undefined);
+      return values.length
+        ? values.reduce((min, v) => (min === undefined || v < min ? v : min))
+        : undefined;
     default:
       logger.warn(`Unsupported $group accumulator: ${op}`);
       return null;

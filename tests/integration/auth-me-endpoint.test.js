@@ -40,7 +40,7 @@ describe('Auth Me Endpoint', () => {
 
       const authMeEndpoint = authContent.match(/router\.get\('\/me'[\s\S]*?^\}\);/m);
       expect(authMeEndpoint).toBeTruthy();
-      expect(authMeEndpoint[0]).toContain("if (u.role === 'supplier')");
+      expect(authMeEndpoint[0]).toContain("if (user.role === 'supplier')");
       expect(authMeEndpoint[0]).toContain('supplierApproved');
     });
 

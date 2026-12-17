@@ -1244,9 +1244,9 @@ communityPatternPages.forEach(page => {
 
 // These files only work after the keyed route inserts record metadata.
 app.get(
-  ['/community-category', '/community-discussion', '/community-member'].flatMap(path => [
-    path,
-    `${path}.html`,
+  ['/community-category', '/community-discussion', '/community-member'].flatMap(routePath => [
+    routePath,
+    `${routePath}.html`,
   ]),
   (_req, res) => res.redirect(301, '/community')
 );

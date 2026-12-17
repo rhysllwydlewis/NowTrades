@@ -1,7 +1,5 @@
 // Development-only QA: permit only the tooling this check imports.
 /* eslint node/no-unpublished-require: ["error", {"allowModules": ["playwright"]}] */
-// Read-only globals in Playwright browser callbacks.
-/* global document:readonly, requestAnimationFrame:readonly, innerWidth:readonly */
 /** Anonymous local Chromium acceptance register. Start scripts/serve-static.js on PORT first. */
 'use strict';
 const fs = require('node:fs');
@@ -67,9 +65,9 @@ async function scan(browser, route) {
   });
   try {
     await page.setViewportSize({ width: 320, height: 700 });
-    const r = await page.goto(origin + route, { waitUntil: 'load', timeout: 20000 });
-    record.status = r.status();
-    record.fixtureFallback = r.headers()['x-nowtrades-fixture-fallback'] === 'index';
+    const response = await page.goto(origin + route, { waitUntil: 'load', timeout: 20000 });
+    record.status = response.status();
+    record.fixtureFallback = response.headers()['x-nowtrades-fixture-fallback'] === 'index';
     if (record.fixtureFallback) {
       // Exercise the actual file when available. Do not count it as route success.
       const file = `${route}.html`;
@@ -82,7 +80,7 @@ async function scan(browser, route) {
       }
       record.templateOnly = file;
     }
-    if (!r.ok()) {
+    if (!response.ok()) {
       return;
     }
     if (route === '/conversation') {
@@ -94,7 +92,7 @@ async function scan(browser, route) {
     if (route === '/checkout' && new URL(page.url()).pathname === route) {
       await page.waitForURL(url => url.pathname !== route, { timeout: 5000 });
     }
-    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => globalThis.document.fonts.ready);
     record.landed = new URL(page.url()).pathname;
     record.title = await page.title();
     if (!record.title || record.landed !== (record.templateOnly || route)) {
@@ -105,14 +103,17 @@ async function scan(browser, route) {
       const height = width === 1024 ? 768 : width < 500 ? 700 : 960;
       await page.setViewportSize({ width, height });
       await page.evaluate(
-        () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+        () =>
+          new Promise(done =>
+            globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(() => done()))
+          )
       );
       const data = await page.evaluate(() => {
         const shown = e =>
           e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
           e.getClientRects().length > 0;
-        const controls = Array.from(
-          document.querySelectorAll(
+        const visibleControls = Array.from(
+          globalThis.document.querySelectorAll(
             'a,button,input:not([type=hidden]),select,textarea,summary,[onclick],[role=button],[role=tab],[role=link],[tabindex="0"]'
           ),
           (e, i) => {
@@ -138,16 +139,16 @@ async function scan(browser, route) {
               id: e.id,
               label,
               href: e.getAttribute('href'),
-              disabled: !!e.disabled,
-              offscreen: rect.right > innerWidth + 1 || rect.left < -1,
+              disabled: Boolean(e.disabled),
+              offscreen: rect.right > globalThis.innerWidth + 1 || rect.left < -1,
             };
           }
         ).filter(Boolean);
         return {
-          overflow: document.documentElement.scrollWidth - innerWidth,
-          controls,
+          overflow: globalThis.document.documentElement.scrollWidth - globalThis.innerWidth,
+          controls: visibleControls,
           legacy:
-            document.body.innerText.match(
+            globalThis.document.body.innerText.match(
               /.{0,24}(?:event[ -]?flow|weddings?|brides?|grooms?).{0,30}/gi
             ) || [],
         };

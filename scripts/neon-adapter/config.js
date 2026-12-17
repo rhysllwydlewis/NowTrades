@@ -4,7 +4,7 @@ function configuration(value = process.env.DATABASE_URL) {
   if (!value) {
     throw Error('DATABASE_URL is required');
   }
-  let url;
+  let url = null;
   try {
     url = new URL(value);
   } catch {

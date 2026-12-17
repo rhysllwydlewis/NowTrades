@@ -14,13 +14,12 @@ class QuoteRequestModal {
     this.submitting = false;
     this.pendingSubmission = null;
     this.previouslyFocused = null;
-    this.init();
   }
 
   /**
    * Get CSRF token from cookie
    */
-  getCsrfToken() {
+  static getCsrfToken() {
     const cookies = document.cookie.split(';');
     for (const cookie of cookies) {
       const [name, value] = cookie.trim().split('=');
@@ -228,7 +227,7 @@ class QuoteRequestModal {
   /**
    * Escape text for safe interpolation into HTML
    */
-  escapeHtml(value) {
+  static escapeHtml(value) {
     const div = document.createElement('div');
     div.textContent = value === null || value === undefined ? '' : String(value);
     return div.innerHTML;
@@ -252,8 +251,8 @@ class QuoteRequestModal {
           .map(
             s => `
           <li class="quote-supplier-item">
-            <strong>${this.escapeHtml(s.name)}</strong>
-            ${s.category ? `<span class="quote-supplier-category">${this.escapeHtml(s.category)}</span>` : ''}
+            <strong>${QuoteRequestModal.escapeHtml(s.name)}</strong>
+            ${s.category ? `<span class="quote-supplier-category">${QuoteRequestModal.escapeHtml(s.category)}</span>` : ''}
           </li>
         `
           )
@@ -278,7 +277,7 @@ class QuoteRequestModal {
   }
 
   async prepareCsrfToken() {
-    const existing = this.getCsrfToken();
+    const existing = QuoteRequestModal.getCsrfToken();
     if (existing) {
       return existing;
     }
@@ -287,7 +286,7 @@ class QuoteRequestModal {
       { credentials: 'same-origin', cache: 'no-store' },
       15000
     );
-    const token = this.getCsrfToken() || data.csrfToken || data.token;
+    const token = QuoteRequestModal.getCsrfToken() || data.csrfToken || data.token;
     if (!response.ok || !token) {
       throw new Error('Unable to prepare a secure request. Please try again.');
     }
@@ -534,12 +533,15 @@ class QuoteRequestModal {
 }
 
 // Initialize on DOM ready
+function initQuoteRequestModal() {
+  const modal = new QuoteRequestModal();
+  modal.init();
+}
+
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    new QuoteRequestModal();
-  });
+  document.addEventListener('DOMContentLoaded', initQuoteRequestModal, { once: true });
 } else {
-  new QuoteRequestModal();
+  initQuoteRequestModal();
 }
 
 export default QuoteRequestModal;

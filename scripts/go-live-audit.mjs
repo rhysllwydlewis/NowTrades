@@ -317,16 +317,16 @@ async function checkHealthEndpoints(base) {
   for (const { path, expectedStatus } of checks) {
     const url = `${base}${path}`;
     try {
-      const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(6000) });
+      const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(6000) });
       const ok = Array.isArray(expectedStatus)
-        ? expectedStatus.includes(r.status)
-        : r.status === expectedStatus;
-      if (ok && path === '/api/ready' && r.status === 503) {
+        ? expectedStatus.includes(response.status)
+        : response.status === expectedStatus;
+      if (ok && path === '/api/ready' && response.status === 503) {
         warn(path, 'fixture database is not ready; this is not a database acceptance result');
       } else if (ok) {
-        pass(`${path} → ${r.status}`);
+        pass(`${path} → ${response.status}`);
       } else {
-        fail(`${path}`, `expected ${expectedStatus}, got ${r.status}`);
+        fail(`${path}`, `expected ${expectedStatus}, got ${response.status}`);
         failures++;
       }
     } catch (e) {
@@ -376,7 +376,7 @@ async function checkHttpsRedirect(domain) {
 
 // ─── 6. npm audit ─────────────────────────────────────────────────────────
 
-async function runNpmAudit() {
+function runNpmAudit() {
   section('5 · npm audit (production dependencies)');
 
   return new Promise(resolve => {
@@ -442,9 +442,8 @@ async function main() {
   if (REQUIRE_REMOTE && !AUDIT_TARGET) {
     throw new Error('Set AUDIT_TARGET to the explicit HTTPS origin to check');
   }
-  let remote;
-  if (AUDIT_TARGET) {
-    remote = new URL(AUDIT_TARGET);
+  const remote = AUDIT_TARGET ? new URL(AUDIT_TARGET) : null;
+  if (remote) {
     if (
       remote.protocol !== 'https:' ||
       remote.port ||

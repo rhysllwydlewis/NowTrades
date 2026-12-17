@@ -1,0 +1,79 @@
+// Drive the actual HTTP server and node-schedule lifecycle with no real data,
+// senders, or external credentials. Explicitly trigger the first badge tick.
+const db = require('../../db');
+const data = require('../../db-unified');
+const schedule = require('node-schedule');
+const badges = require('../../utils/badgeManagement');
+const actionPrompts = require('../../services/actionPromptScheduler');
+const note = text => process.stdout.write(text + '\n');
+const syntheticUnavailable = async () => {
+  throw new Error('No real database in lifecycle test');
+};
+db.getDb = syntheticUnavailable;
+db.connect = syntheticUnavailable;
+data.initializeDatabase = async () => 'mongodb';
+data.getStatus = async () => ({ backend: 'mongodb', engine: 'postgresql', connected: true });
+require('../../seed').seed = async () => {};
+require('../../utils/profileViewRetention').startProfileViewExpiryBackfill = () => {};
+
+let finishBadge;
+let finishJob;
+let badgeTimer;
+const interval = global.setInterval;
+const clear = global.clearInterval;
+global.setInterval = (fn, ms, ...args) => {
+  const timer = interval(fn, ms, ...args);
+  if (ms === 97 * 60 * 60 * 1000 && !badgeTimer) {
+    badgeTimer = timer;
+    queueMicrotask(() => fn(...args));
+  }
+  return timer;
+};
+global.clearInterval = timer => {
+  if (timer === badgeTimer && badgeTimer) note('Tracked badge timer cleared');
+  return clear(timer);
+};
+
+badges.initializeDefaultBadges = async () => {};
+badges.evaluateAllSupplierBadges = () =>
+  new Promise(resolve => {
+    finishBadge = resolve;
+    note('Badge evaluation entered');
+    schedule.scheduleJob('synthetic-drain-job', new Date(Date.now() + 30), async () => {
+      note('Real scheduled job entered');
+      await new Promise(done => {
+        finishJob = done;
+        process.kill(process.pid, 'SIGTERM');
+        process.kill(process.pid, 'SIGINT');
+      });
+      note('Real scheduled job completed');
+    });
+  });
+
+const drainJobs = schedule.gracefulShutdown;
+schedule.gracefulShutdown = async () => {
+  note('Global scheduled job drain started');
+  const result = drainJobs();
+  if (process.env.FIXTURE_THROW_DURING_DRAIN === 'true') {
+    setImmediate(() => {
+      throw Error('Synthetic uncaught error during drain');
+    });
+  }
+  setImmediate(() => {
+    note('Badge evaluation released');
+    finishBadge();
+    finishJob();
+  });
+  await result;
+  note('Global scheduled job drain completed');
+};
+
+const stopActionPrompts = actionPrompts.stopActionPromptScheduling;
+actionPrompts.stopActionPromptScheduling = async () => {
+  note('Action prompt drain started');
+  await stopActionPrompts();
+};
+
+db.close = async () => note('Database cleanup started');
+const cache = require('../../cache');
+cache.close = async () => note('Cache cleanup started');

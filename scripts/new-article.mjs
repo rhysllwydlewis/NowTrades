@@ -322,7 +322,7 @@ Print
 <!--CHROME_BOTTOM_NAV-->
 <!--CHROME_HEADER_SCRIPTS-->
 <script src="/assets/js/cookie-consent.js?v=4888b6c08935"></script>
-<script src="/assets/js/app.js?v=3d31bb47a5aa"></script>
+<script src="/assets/js/app.js?v=30d336b58cbc"></script>
 <script defer="" src="/assets/js/article-progress.js"></script>
 <script defer="" src="/assets/js/pages/guide-premium.js?v=1.1.0"></script>
 </body>

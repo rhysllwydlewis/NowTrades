@@ -2,8 +2,8 @@
 // Routes and offline tests can load without opening a pool. A configured database
 // can never silently switch to local storage on configuration or connection errors.
 const configuration = require('./scripts/neon-adapter/config');
-let adapter;
-let failure;
+let adapter = null;
+let failure = null;
 
 async function connect() {
   try {

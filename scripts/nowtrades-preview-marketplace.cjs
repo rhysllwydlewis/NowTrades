@@ -4,10 +4,10 @@ const { checkWithCleanup } = require('./nowtrades-preview-readiness.cjs');
 
 // This helper exercises the marketplace API. The caller supplies
 // preview-scoped credentials and a read to verify persistence.
-async function checkMarketplaceListing(request, h, findListing) {
-  const x = await request('/api/v1/marketplace/listings', {
+async function checkMarketplaceListing(request, requestHeaders, findListing) {
+  const created = await request('/api/v1/marketplace/listings', {
     method: 'POST',
-    headers: h,
+    headers: requestHeaders,
     body: JSON.stringify({
       title: 'Private preview automated listing',
       description: 'Fictional listing for a temporary verification check.',
@@ -17,27 +17,29 @@ async function checkMarketplaceListing(request, h, findListing) {
       images: [],
     }),
   });
-  const id = x.body?.listing?.id;
-  if (!x.res.ok || !id) throw Error('create HTTP ' + x.res.status);
+  const id = created.body?.listing?.id;
+  if (!created.res.ok || !id) throw Error(`create HTTP ${created.res.status}`);
   await checkWithCleanup(
     async () => {
-      const y = await request('/api/v1/marketplace/listings/' + id, { headers: h });
-      if (!y.res.ok) throw Error('read HTTP ' + y.res.status);
-      const z = await request('/api/v1/marketplace/listings/' + id, {
+      const response = await request(`/api/v1/marketplace/listings/${id}`, {
+        headers: requestHeaders,
+      });
+      if (!response.res.ok) throw Error(`read HTTP ${response.res.status}`);
+      const updated = await request(`/api/v1/marketplace/listings/${id}`, {
         method: 'PUT',
-        headers: h,
+        headers: requestHeaders,
         body: JSON.stringify({ price: 15 }),
       });
-      if (!z.res.ok) throw Error('update HTTP ' + z.res.status);
+      if (!updated.res.ok) throw Error(`update HTTP ${updated.res.status}`);
       const persisted = await findListing(id);
       if (persisted?.price !== 15) throw Error('listing price update not persisted');
     },
     async () => {
-      const y = await request('/api/v1/marketplace/listings/' + id, {
+      const response = await request(`/api/v1/marketplace/listings/${id}`, {
         method: 'DELETE',
-        headers: h,
+        headers: requestHeaders,
       });
-      if (!y.res.ok) throw Error('delete HTTP ' + y.res.status);
+      if (!response.res.ok) throw Error(`delete HTTP ${response.res.status}`);
     }
   );
 }

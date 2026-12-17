@@ -56,17 +56,17 @@ function setNested(o, k, v) {
   if (keys.some(x => ['__proto__', 'constructor', 'prototype'].includes(x))) {
     throw Error('Unsafe field');
   }
-  let p = o;
-  for (const k of keys.slice(0, -1)) {
-    if (!p[k] || typeof p[k] !== 'object') {
-      p[k] = {};
+  let parent = o;
+  for (const segment of keys.slice(0, -1)) {
+    if (!parent[segment] || typeof parent[segment] !== 'object') {
+      parent[segment] = {};
     }
-    p = p[k];
+    parent = parent[segment];
   }
-  p[keys.at(-1)] = v;
+  parent[keys.at(-1)] = v;
 }
 function initial(filter) {
-  const d = {};
+  const document = {};
   for (const [k, v] of Object.entries(filter || {})) {
     if (k.startsWith('$') || v instanceof RegExp) {
       continue;
@@ -80,13 +80,13 @@ function initial(filter) {
       Object.keys(v).some(x => x.startsWith('$'))
     ) {
       if ('$eq' in v) {
-        setNested(d, k, v.$eq);
+        setNested(document, k, v.$eq);
       }
       continue;
     }
-    setNested(d, k, v);
+    setNested(document, k, v);
   }
-  return d;
+  return document;
 }
 function withId(d) {
   if (d._id === undefined) {
@@ -95,9 +95,7 @@ function withId(d) {
   return d;
 }
 function dup() {
-  const e = new Error('Duplicate key');
-  e.code = 11000;
-  return e;
+  return Object.assign(new Error('Duplicate key'), { code: 11000 });
 }
 function validate(rows, idxs) {
   const all = [{ key: { _id: 1 }, unique: true }, ...idxs.filter(x => x.unique)];
@@ -125,20 +123,74 @@ function unsetNested(o, k) {
   if (keys.some(x => ['__proto__', 'constructor', 'prototype'].includes(x))) {
     throw Error('Unsafe field');
   }
-  let p = o;
+  let parent = o;
   for (const key of keys.slice(0, -1)) {
-    if (!p || typeof p !== 'object' || !Object.hasOwn(p, key)) {
+    if (!parent || typeof parent !== 'object' || !Object.hasOwn(parent, key)) {
       return;
     }
-    p = p[key];
+    parent = parent[key];
   }
-  if (p && typeof p === 'object') {
-    if (Array.isArray(p) && /^\d+$/.test(keys.at(-1))) {
-      p[Number(keys.at(-1))] = null;
+  if (parent && typeof parent === 'object') {
+    if (Array.isArray(parent) && /^\d+$/.test(keys.at(-1))) {
+      parent[Number(keys.at(-1))] = null;
     } else {
-      delete p[keys.at(-1)];
+      delete parent[keys.at(-1)];
     }
   }
+}
+function modifyArray(old, op, value) {
+  if (old !== undefined && !Array.isArray(old)) {
+    throw Error('Array update requires an array');
+  }
+  let arr = [...(old || [])];
+  if (op === '$push' || op === '$addToSet') {
+    const additions = value && Array.isArray(value.$each) ? value.$each : [value];
+    if (op === '$addToSet') {
+      for (const x of additions) {
+        if (!arr.some(y => same(x, y))) {
+          arr.push(x);
+        }
+      }
+    } else {
+      const position = Number.isInteger(value?.$position) ? value.$position : arr.length;
+      arr.splice(position, 0, ...additions);
+      if (value?.$sort !== undefined) {
+        arr.sort(
+          typeof value.$sort === 'number'
+            ? (a, b) => (a === b ? 0 : a < b ? -1 : 1) * value.$sort
+            : (a, b) => compare(a, b, value.$sort)
+        );
+      }
+      if (Number.isInteger(value?.$slice)) {
+        arr = value.$slice >= 0 ? arr.slice(0, value.$slice) : arr.slice(value.$slice);
+      }
+    }
+  } else if (op === '$pull') {
+    arr = arr.filter(x => {
+      if (
+        value &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        !(value instanceof Date) &&
+        !(value instanceof ObjectId)
+      ) {
+        return !match(
+          Object.keys(value).some(k => k.startsWith('$')) ? { v: x } : x,
+          Object.keys(value).some(k => k.startsWith('$')) ? { v: value } : value
+        );
+      }
+      return !same(x, value);
+    });
+  } else if (op === '$pullAll') {
+    arr = arr.filter(x => !value.some(y => same(x, y)));
+  } else if (op === '$pop') {
+    if (value === -1) {
+      arr.shift();
+    } else {
+      arr.pop();
+    }
+  }
+  return arr;
 }
 function modify(d, change, insert = false, opts = {}) {
   if (Array.isArray(change)) {
@@ -193,58 +245,7 @@ function modify(d, change, insert = false, opts = {}) {
           unsetNested(d, key);
         }
       } else if (['$push', '$addToSet', '$pull', '$pullAll', '$pop'].includes(op)) {
-        if (old !== undefined && !Array.isArray(old)) {
-          throw Error('Array update requires an array');
-        }
-        let arr = [...(old || [])];
-        if (op === '$push' || op === '$addToSet') {
-          const additions = value && Array.isArray(value.$each) ? value.$each : [value];
-          if (op === '$addToSet') {
-            for (const x of additions) {
-              if (!arr.some(y => same(x, y))) {
-                arr.push(x);
-              }
-            }
-          } else {
-            const position = Number.isInteger(value?.$position) ? value.$position : arr.length;
-            arr.splice(position, 0, ...additions);
-            if (value?.$sort !== undefined) {
-              arr.sort(
-                typeof value.$sort === 'number'
-                  ? (a, b) => (a === b ? 0 : a < b ? -1 : 1) * value.$sort
-                  : (a, b) => compare(a, b, value.$sort)
-              );
-            }
-            if (Number.isInteger(value?.$slice)) {
-              arr = value.$slice >= 0 ? arr.slice(0, value.$slice) : arr.slice(value.$slice);
-            }
-          }
-        } else if (op === '$pull') {
-          arr = arr.filter(x => {
-            if (
-              value &&
-              typeof value === 'object' &&
-              !Array.isArray(value) &&
-              !(value instanceof Date) &&
-              !(value instanceof ObjectId)
-            ) {
-              return !match(
-                Object.keys(value).some(k => k.startsWith('$')) ? { v: x } : x,
-                Object.keys(value).some(k => k.startsWith('$')) ? { v: value } : value
-              );
-            }
-            return !same(x, value);
-          });
-        } else if (op === '$pullAll') {
-          arr = arr.filter(x => !value.some(y => same(x, y)));
-        } else if (op === '$pop') {
-          if (value === -1) {
-            arr.shift();
-          } else {
-            arr.pop();
-          }
-        }
-        setNested(d, key, arr);
+        setNested(d, key, modifyArray(old, op, value));
       } else {
         throw Error(`Unsupported update operator: ${op}`);
       }
@@ -264,7 +265,7 @@ async function transaction(fn) {
     await client.query('COMMIT');
     return result;
   } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
+    await client.query('ROLLBACK').catch(() => null);
     throw e;
   } finally {
     client.release();
@@ -323,10 +324,10 @@ async function sweepExpired() {
   }
 }
 let connected = false;
-let promise;
-let closing;
-let sweepTimer;
-let sweeping;
+let promise = null;
+let closing = null;
+let sweepTimer = null;
+let sweeping = null;
 function scheduleSweep() {
   sweepTimer = setTimeout(async () => {
     try {
@@ -344,28 +345,28 @@ function scheduleSweep() {
   sweepTimer.unref();
 }
 async function load(name, client = txContext.getStore() || pool) {
-  const r = await client.query(
+  const result = await client.query(
     'SELECT documents,indexes FROM nowtrades_collections WHERE name=$1',
     [name]
   );
-  if (!r.rows.length) {
+  if (!result.rows.length) {
     return { documents: [], indexes: [] };
   }
-  const indexes = decode(r.rows[0].indexes);
-  return { documents: retain(decode(r.rows[0].documents), indexes), indexes };
+  const indexes = decode(result.rows[0].indexes);
+  return { documents: retain(decode(result.rows[0].documents), indexes), indexes };
 }
-async function mutate(name, fn) {
+function mutate(name, fn) {
   return transaction(async client => {
     await client.query(
       'INSERT INTO nowtrades_collections(name) VALUES($1) ON CONFLICT DO NOTHING',
       [name]
     );
-    const r = await client.query(
+    const locked = await client.query(
       'SELECT documents,indexes FROM nowtrades_collections WHERE name=$1 FOR UPDATE',
       [name]
     );
-    const indexes = decode(r.rows[0].indexes),
-      docs = retain(decode(r.rows[0].documents), indexes);
+    const indexes = decode(locked.rows[0].indexes),
+      docs = retain(decode(locked.rows[0].documents), indexes);
     const result = await fn(docs, indexes);
     validate(docs, indexes);
     await client.query(
@@ -441,20 +442,20 @@ class Cursor {
     return this;
   }
   async toArray() {
-    let a = await this.run();
+    let documents = await this.run();
     if (this.s) {
-      a.sort((x, y) => compare(x, y, this.s));
+      documents.sort((x, y) => compare(x, y, this.s));
     }
     if (this.n) {
-      a = a.slice(this.n);
+      documents = documents.slice(this.n);
     }
     if (this.l) {
-      a = a.slice(0, Math.abs(this.l));
+      documents = documents.slice(0, Math.abs(this.l));
     }
     if (this.p) {
-      a = a.map(x => project(x, this.p));
+      documents = documents.map(x => project(x, this.p));
     }
-    return a;
+    return documents;
   }
   async next() {
     this.cached ||= await this.toArray();
@@ -469,8 +470,9 @@ class Cursor {
       await f(d);
     }
   }
-  async close() {
+  close() {
     this.cached = [];
+    return Promise.resolve();
   }
   async *[Symbol.asyncIterator]() {
     for (const d of await this.toArray()) {
@@ -497,13 +499,13 @@ class Collection {
   async countDocuments(filter = {}) {
     return (await this.find(filter).toArray()).length;
   }
-  async estimatedDocumentCount() {
+  estimatedDocumentCount() {
     return this.countDocuments();
   }
   async distinct(k, filter = {}) {
     const out = [];
-    for (const x of await this.find(filter).toArray()) {
-      const v = nested(x, k);
+    for (const document of await this.find(filter).toArray()) {
+      const v = nested(document, k);
       for (const i of Array.isArray(v) ? v : [v]) {
         if (i !== undefined && !out.some(a => same(a, i))) {
           out.push(i);
@@ -551,20 +553,20 @@ class Collection {
       }).run(documents.map(plain));
     }, opts);
   }
-  async replaceAll(docs) {
+  replaceAll(docs) {
     return mutate(this.collectionName, rows => {
       rows.splice(0, rows.length, ...docs.map(d => clone(withId(d))));
       return true;
     });
   }
-  async insertOne(doc) {
+  insertOne(doc) {
     return mutate(this.collectionName, rows => {
       withId(doc);
       rows.push(clone(doc));
       return { acknowledged: true, insertedId: doc._id };
     });
   }
-  async insertIfAbsent(filter, document) {
+  insertIfAbsent(filter, document) {
     return mutate(this.collectionName, rows => {
       const existing = rows.find(row => match(row, filter));
       if (existing) {
@@ -575,7 +577,7 @@ class Collection {
       return { inserted: true, document: saved };
     });
   }
-  async insertMany(docs) {
+  insertMany(docs) {
     return mutate(this.collectionName, rows => {
       const insertedIds = {};
       docs.forEach((d, i) => {
@@ -586,7 +588,7 @@ class Collection {
       return { acknowledged: true, insertedCount: docs.length, insertedIds };
     });
   }
-  async _update(filter, change, opts = {}, many = false, returnDoc = false) {
+  _update(filter, change, opts = {}, many = false, returnDoc = false) {
     return mutate(this.collectionName, rows => {
       let indices = rows.map((d, i) => (match(d, filter) ? i : -1)).filter(i => i >= 0);
       if (opts.sort) {
@@ -612,8 +614,8 @@ class Collection {
         }
       }
       if (!indices.length && opts.upsert) {
-        const d = withId(initial(filter));
-        const next = modify(d, change, true, opts);
+        const upsertBase = withId(initial(filter));
+        const next = modify(upsertBase, change, true, opts);
         rows.push(next);
         upsertedId = next._id;
         after = clone(next);
@@ -627,7 +629,7 @@ class Collection {
           ? {
               value,
               ok: 1,
-              lastErrorObject: { updatedExisting: !!indices.length, upserted: upsertedId },
+              lastErrorObject: { updatedExisting: indices.length > 0, upserted: upsertedId },
             }
           : value;
       }
@@ -655,7 +657,7 @@ class Collection {
   findOneAndReplace(f, c, o) {
     return this._update(f, c, o, false, true);
   }
-  async _delete(f, many) {
+  _delete(f, many) {
     return mutate(this.collectionName, rows => {
       let count = 0;
       for (let i = rows.length - 1; i >= 0; i--) {
@@ -673,21 +675,21 @@ class Collection {
   deleteMany(f = {}) {
     return this._delete(f, true);
   }
-  async findOneAndDelete(f, o = {}) {
+  findOneAndDelete(f, o = {}) {
     return mutate(this.collectionName, rows => {
       const i = rows.findIndex(d => match(d, f));
       const value = i < 0 ? null : project(rows.splice(i, 1)[0], o.projection);
       return o.includeResultMetadata ? { value, ok: 1 } : value;
     });
   }
-  async createIndex(key, opts = {}) {
-    const name =
-      opts.name ||
-      Object.entries(key)
-        .map(([k, v]) => `${k}_${v}`)
-        .join('_');
+  createIndex(key, opts = {}) {
     // Nonunique indexes are metadata only in this deliberately tiny preview.
     return mutate(this.collectionName, (_docs, ix) => {
+      const name =
+        opts.name ||
+        Object.entries(key)
+          .map(([k, v]) => `${k}_${v}`)
+          .join('_');
       const item = { key, ...opts, name };
       const i = ix.findIndex(x => x.name === name);
       if (i < 0) {
@@ -715,7 +717,7 @@ class Collection {
   indexes() {
     return this.listIndexes().toArray();
   }
-  async dropIndex(n) {
+  dropIndex(n) {
     return mutate(this.collectionName, (_d, idx) => {
       const i = idx.findIndex(x => x.name === n);
       if (i < 0) {
@@ -725,9 +727,9 @@ class Collection {
       return { ok: 1 };
     });
   }
-  async bulkWrite(ops) {
+  bulkWrite(ops) {
     return transaction(async () => {
-      const r = {
+      const summary = {
         acknowledged: true,
         insertedCount: 0,
         matchedCount: 0,
@@ -739,27 +741,27 @@ class Collection {
       };
       for (let i = 0; i < ops.length; i++) {
         const [kind, op] = Object.entries(ops[i])[0];
-        let x;
+        let result = null;
         if (kind === 'insertOne') {
-          x = await this.insertOne(op.document);
-          r.insertedCount++;
-          r.insertedIds[i] = x.insertedId;
+          result = await this.insertOne(op.document);
+          summary.insertedCount++;
+          summary.insertedIds[i] = result.insertedId;
         } else if (['updateOne', 'updateMany', 'replaceOne'].includes(kind)) {
-          x = await this[kind](op.filter, op.update || op.replacement, op);
-          r.matchedCount += x.matchedCount;
-          r.modifiedCount += x.modifiedCount;
-          r.upsertedCount += x.upsertedCount;
-          if (x.upsertedId) {
-            r.upsertedIds[i] = x.upsertedId;
+          result = await this[kind](op.filter, op.update || op.replacement, op);
+          summary.matchedCount += result.matchedCount;
+          summary.modifiedCount += result.modifiedCount;
+          summary.upsertedCount += result.upsertedCount;
+          if (result.upsertedId) {
+            summary.upsertedIds[i] = result.upsertedId;
           }
         } else if (['deleteOne', 'deleteMany'].includes(kind)) {
-          x = await this[kind](op.filter);
-          r.deletedCount += x.deletedCount;
+          result = await this[kind](op.filter);
+          summary.deletedCount += result.deletedCount;
         } else {
           throw Error(`Unsupported bulk operation: ${kind}`);
         }
       }
-      return r;
+      return summary;
     });
   }
   async drop() {
@@ -784,9 +786,8 @@ const db = {
         await (txContext.getStore() || pool).query('SELECT 1');
         return { ok: 1 };
       },
-      command: async () => {
-        throw Error('Unsupported administrative command in PostgreSQL preview');
-      },
+      command: () =>
+        Promise.reject(Error('Unsupported administrative command in PostgreSQL preview')),
     };
   },
   async command(c) {
@@ -801,10 +802,10 @@ const db = {
   },
   listCollections(filter = {}) {
     return new Cursor(async () => {
-      const r = await (txContext.getStore() || pool).query(
+      const result = await (txContext.getStore() || pool).query(
         'SELECT name FROM nowtrades_collections ORDER BY name'
       );
-      return r.rows.filter(d => match(d, filter)).map(d => ({ ...d, type: 'collection' }));
+      return result.rows.filter(d => match(d, filter)).map(d => ({ ...d, type: 'collection' }));
     });
   },
   async createCollection(name) {
@@ -814,12 +815,15 @@ const db = {
     );
     return this.collection(name);
   },
-  async dropCollection(name) {
-    return this.collection(name).drop();
+  dropCollection(name) {
+    return Promise.resolve().then(() => this.collection(name).drop());
   },
   client: {
     startSession() {
-      return { withTransaction: fn => transaction(() => fn()), endSession: async () => {} };
+      return {
+        withTransaction: fn => transaction(() => fn()),
+        endSession: () => Promise.resolve(),
+      };
     },
   },
 };
@@ -847,10 +851,10 @@ async function connect() {
 function close() {
   if (!closing) {
     closing = (async () => {
-      await promise?.catch(() => {});
+      await promise?.catch(() => null);
       connected = false;
       clearTimeout(sweepTimer);
-      await sweeping?.catch(() => {});
+      await sweeping?.catch(() => null);
       await pool.end();
       // The pg pool cannot be reopened once ended.
       pool = createPool();

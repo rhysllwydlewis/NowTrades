@@ -32,7 +32,7 @@ async function checkWithCleanup(check, cleanup) {
 
 // Begin closing the listener before draining connections, so nothing new
 // can join while the preview is failing startup.
-async function closeFailedPreview(gateway, closeDatabase) {
+function closeFailedPreview(gateway, closeDatabase) {
   return checkWithCleanup(
     () =>
       new Promise((resolve, reject) => {
@@ -43,4 +43,20 @@ async function closeFailedPreview(gateway, closeDatabase) {
   );
 }
 
-module.exports = { previewReadiness, checkWithCleanup, closeFailedPreview };
+// Run all fixture checks so one failure does not hide another, but do not
+// advertise readiness if any required check failed (including nested checks).
+async function runPreviewChecks(register, logger = console) {
+  const errors = [];
+  await register(async (label, check) => {
+    try {
+      await check();
+      logger.log(`Extended check PASS: ${label}`);
+    } catch (error) {
+      errors.push(new Error(label, { cause: error }));
+      logger.error(`Extended check FAIL: ${label} — ${error.message}`);
+    }
+  });
+  if (errors.length > 0) throw new AggregateError(errors, 'Required preview checks failed');
+}
+
+module.exports = { previewReadiness, checkWithCleanup, closeFailedPreview, runPreviewChecks };

@@ -1,7 +1,5 @@
 // Development-only QA: permit only the tooling this check imports.
 /* eslint node/no-unpublished-require: ["error", {"allowModules": ["@axe-core/playwright", "playwright"]}] */
-// Read-only globals in Playwright browser callbacks.
-/* global document:readonly, requestAnimationFrame:readonly */
 /** Isolated local static fixture smoke; no account, no live requests. */
 'use strict';
 const fs = require('node:fs');
@@ -53,13 +51,15 @@ async function run() {
               await page.keyboard.press('Escape');
               await page.locator('#ef-mobile-toggle[aria-expanded="false"]').waitFor();
               // Check immediately AND after the menu's delayed initial-focus callback.
-              const returned = await toggle.evaluate(el => document.activeElement === el);
+              const returned = await toggle.evaluate(
+                el => globalThis.document.activeElement === el
+              );
               row.focusReturned =
                 (await toggle.evaluate(async el => {
                   await new Promise(resolve =>
-                    requestAnimationFrame(() => setTimeout(resolve, 150))
+                    globalThis.requestAnimationFrame(() => setTimeout(resolve, 150))
                   );
-                  return document.activeElement === el;
+                  return globalThis.document.activeElement === el;
                 })) && returned;
               await toggle.click();
             }

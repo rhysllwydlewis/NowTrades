@@ -39,6 +39,11 @@ let _running = false;
 
 // Track the currently active scheduled job and its cron expression
 let _activeJob = null;
+let schedulingStopped = false;
+let cronPollTimer;
+let activeCronPoll;
+let catchUpImmediate;
+let activeCatchUp;
 let _activeCronExpr = null;
 
 // ── RAG colour palette ──────────────────────────────────────────────────────
@@ -569,6 +574,9 @@ function resolveActiveCronExpr(dbSettings) {
  * @param {string} newCronExpr
  */
 function _rescheduleJob(newCronExpr) {
+  if (schedulingStopped) {
+    return;
+  }
   if (_activeJob) {
     _activeJob.cancel();
     _activeJob = null;
@@ -639,6 +647,12 @@ async function runCatchUpIfMissed() {
  * @returns {{ scheduled: boolean, cronExpr: string|null, nextRun: Date|null }}
  */
 function scheduleActionPrompts() {
+  if (schedulingStopped) {
+    return { scheduled: false, cronExpr: null, nextRun: null };
+  }
+  if (cronPollTimer && _activeJob) {
+    return { scheduled: true, cronExpr: _activeCronExpr, nextRun: _activeJob.nextInvocation() };
+  }
   const enabledEnv = process.env.ACTION_PROMPTS_ENABLED;
   const isProduction = process.env.NODE_ENV === 'production';
   const enabled =
@@ -656,29 +670,25 @@ function scheduleActionPrompts() {
     return { scheduled: false, cronExpr, nextRun: null };
   }
 
-  setImmediate(() => schedulerLock.withLock(JOB_KEYS.ACTION_PROMPTS, runCatchUpIfMissed));
+  clearImmediate(catchUpImmediate);
+  clearInterval(cronPollTimer);
+  catchUpImmediate = setImmediate(() => {
+    catchUpImmediate = null;
+    if (!schedulingStopped) {
+      activeCatchUp = schedulerLock
+        .withLock(JOB_KEYS.ACTION_PROMPTS, runCatchUpIfMissed)
+        .finally(() => {
+          activeCatchUp = null;
+        });
+    }
+  });
 
-  // Periodic poll to detect DB cron changes
-  setInterval(async () => {
-    try {
-      const enabledNow =
-        process.env.ACTION_PROMPTS_ENABLED !== undefined
-          ? process.env.ACTION_PROMPTS_ENABLED !== 'false' &&
-            process.env.ACTION_PROMPTS_ENABLED !== '0'
-          : process.env.NODE_ENV === 'production';
-      if (!enabledNow) {
-        return;
-      }
-      const settings = await dbUnified.read('settings');
-      const newCron = resolveActiveCronExpr(settings);
-      if (newCron !== _activeCronExpr) {
-        logger.info(
-          `[ActionPrompts] Cron changed (${_activeCronExpr} → ${newCron}) — rescheduling`
-        );
-        _rescheduleJob(newCron);
-      }
-    } catch (err) {
-      logger.debug('[ActionPrompts] Cron poll error (non-fatal):', err.message);
+  // Start at most one poll at a time; shutdown can await that read before DB close.
+  cronPollTimer = setInterval(() => {
+    if (!schedulingStopped && !activeCronPoll) {
+      activeCronPoll = pollCronSettings().finally(() => {
+        activeCronPoll = null;
+      });
     }
   }, CRON_POLL_INTERVAL_MS);
 
@@ -686,15 +696,50 @@ function scheduleActionPrompts() {
   return { scheduled: true, cronExpr, nextRun };
 }
 
+async function pollCronSettings() {
+  try {
+    const enabledNow =
+      process.env.ACTION_PROMPTS_ENABLED !== undefined
+        ? process.env.ACTION_PROMPTS_ENABLED !== 'false' &&
+          process.env.ACTION_PROMPTS_ENABLED !== '0'
+        : process.env.NODE_ENV === 'production';
+    if (!enabledNow) {
+      return;
+    }
+    const settings = await dbUnified.read('settings');
+    const newCron = resolveActiveCronExpr(settings);
+    if (!schedulingStopped && newCron !== _activeCronExpr) {
+      logger.info(`[ActionPrompts] Cron changed (${_activeCronExpr} → ${newCron}) — rescheduling`);
+      _rescheduleJob(newCron);
+    }
+  } catch (err) {
+    logger.debug('[ActionPrompts] Cron poll error (non-fatal):', err.message);
+  }
+}
+
+// Called before the process-wide node-schedule.gracefulShutdown(). Leave the
+// cron job registered so that drain can wait for an already running invocation.
+async function stopActionPromptScheduling() {
+  schedulingStopped = true;
+  clearInterval(cronPollTimer);
+  clearImmediate(catchUpImmediate);
+  cronPollTimer = null;
+  catchUpImmediate = null;
+  await Promise.allSettled([activeCronPoll, activeCatchUp]);
+}
+
 /**
  * Trigger an immediate reschedule after an admin cron update.
  * Called by the admin settings PUT endpoint so changes take effect faster than the poll.
  */
 async function notifyCronChanged() {
+  if (schedulingStopped) {
+    return;
+  }
   try {
     const settings = await dbUnified.read('settings');
     const newCron = resolveActiveCronExpr(settings);
-    if (newCron !== _activeCronExpr) {
+    if (!schedulingStopped && newCron !== _activeCronExpr) {
       logger.info(`[ActionPrompts] Admin triggered reschedule: ${_activeCronExpr} → ${newCron}`);
       _rescheduleJob(newCron);
     }
@@ -707,6 +752,7 @@ module.exports = {
   runActionPrompts,
   runCatchUpIfMissed,
   scheduleActionPrompts,
+  stopActionPromptScheduling,
   notifyCronChanged,
   generateActionPromptUnsubscribeToken,
   resolveUnsubscribeSecret,

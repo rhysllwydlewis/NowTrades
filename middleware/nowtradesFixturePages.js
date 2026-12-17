@@ -12,7 +12,7 @@ module.exports = function registerFixtureBoundary(app, env = process.env) {
     'test-notifications',
   ];
   app.get(
-    fixtures.flatMap(name => ['/' + name, '/' + name + '.html']),
+    fixtures.flatMap(name => [`/${name}`, `/${name}.html`]),
     (_req, res) => {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       res.setHeader('Cache-Control', 'no-store');

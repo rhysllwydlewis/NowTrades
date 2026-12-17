@@ -35,7 +35,7 @@ async function run() {
       eventType: 'Workshop',
       status: 'published',
     };
-    await context.route('**/*', async route => {
+    await context.route('**/*', route => {
       const req = route.request();
       const url = new URL(req.url());
       if (url.origin !== origin) {

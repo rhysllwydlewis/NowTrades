@@ -71,3 +71,36 @@ describe('failed preview shutdown', () => {
     expect(closeDatabase).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('required extended preview checks', () => {
+  const { runPreviewChecks } = require('../../scripts/nowtrades-preview-readiness.cjs');
+
+  test('reports each fixture check and rejects the group even when later checks succeed', async () => {
+    const first = Error('fixture read failed');
+    const later = jest.fn();
+    const logs = { log: jest.fn(), error: jest.fn() };
+    const run = runPreviewChecks(async check => {
+      await check('read-back', async () => {
+        throw first;
+      });
+      await check('separate listing check', later);
+    }, logs);
+    await expect(run).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: 'read-back', cause: first })],
+    });
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(logs.log).toHaveBeenCalledWith('Extended check PASS: separate listing check');
+    expect(logs.error).toHaveBeenCalledWith('Extended check FAIL: read-back — fixture read failed');
+  });
+
+  test('allows readiness when all selected checks pass', async () => {
+    await expect(
+      runPreviewChecks(
+        async check => {
+          await check('one', jest.fn());
+        },
+        { log: jest.fn(), error: jest.fn() }
+      )
+    ).resolves.toBeUndefined();
+  });
+});

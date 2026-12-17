@@ -415,26 +415,43 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function normaliseGuide(g) {
+  function guideDiscoveryFields(guide) {
+    const tags = Array.isArray(guide.tags) ? guide.tags : [];
+    const link = guide.href || guide.link || '';
+    const category = guide.category || '';
     return {
-      id: g.id,
-      title: g.title || '',
-      excerpt: g.excerpt || g.description || '',
-      image: g.image || '',
-      category: g.category || '',
-      tags: Array.isArray(g.tags) ? g.tags : [],
-      link: g.href || g.link || '',
-      slug: (g.href || g.link || '').replace('/articles/', ''),
-      summary: g.summary || g.excerpt || g.description || '',
-      difficulty: g.difficulty || 'Beginner',
-      primaryTag: g.primaryTag || (Array.isArray(g.tags) && g.tags[0]) || g.category || '',
-      readTime: g.readingMins || g.readTime || 0,
-      publishedDate: g.publishedDate || '',
-      lastUpdated: g.lastUpdated || g.publishedDate || '',
-      featured: g.featured || false,
-      featuredOrder: g.featuredOrder || 999,
-      affiliate: g.affiliate || false,
-      tool: g.tool || null,
+      category,
+      tags,
+      link,
+      slug: link.replace('/articles/', ''),
+      primaryTag: guide.primaryTag || tags[0] || category,
+    };
+  }
+
+  function guidePublicationFields(guide) {
+    const publishedDate = guide.publishedDate || '';
+    return {
+      readTime: guide.readingMins || guide.readTime || 0,
+      publishedDate,
+      lastUpdated: guide.lastUpdated || publishedDate,
+      featured: guide.featured || false,
+      featuredOrder: guide.featuredOrder || 999,
+    };
+  }
+
+  function normaliseGuide(guide) {
+    const excerpt = guide.excerpt || guide.description || '';
+    return {
+      id: guide.id,
+      title: guide.title || '',
+      excerpt,
+      image: guide.image || '',
+      summary: guide.summary || excerpt,
+      difficulty: guide.difficulty || 'Beginner',
+      affiliate: guide.affiliate || false,
+      tool: guide.tool || null,
+      ...guideDiscoveryFields(guide),
+      ...guidePublicationFields(guide),
     };
   }
 

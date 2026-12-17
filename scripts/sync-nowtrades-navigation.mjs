@@ -59,9 +59,9 @@ async function main() {
             if (nav.includes('href="/#launch-section"')) {
               return nav;
             }
-            return nav.replace(/<a\s([^>]+)>([^<]*)<\/a>/g, (original, attrs) => {
+            return nav.replace(/<a\s([^>]+)>([^<]*)<\/a>/g, (matchedLink, attrs) => {
               if (/\bid="/.test(attrs)) {
-                return original;
+                return matchedLink;
               }
               const href = attrs.match(/href="([^"]+)"/)?.[1];
               const link = links.find(

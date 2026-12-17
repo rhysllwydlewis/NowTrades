@@ -1032,7 +1032,7 @@ async function initPlan() {
             </tbody>
           </table>
         `
-            : `<p class="plan-list-empty">Add your first budget line below — for example “Materials”, “Labour” or “Waste removal”.</p>`
+            : '<p class="plan-list-empty">Add your first budget line below — for example “Materials”, “Labour” or “Waste removal”.</p>'
         }
       </div>
       <div class="form-row plan-inline-fields">
@@ -5931,10 +5931,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? 'A verification email was requested. Check your inbox before signing in.'
                 : 'We could not request a verification email. Use Resend email below to verify your account.';
               regStatus.innerHTML =
-                '<span style="display:block;color:#0B8073;font-weight:500;">Account created. ' +
-                emailHint +
-                '</span>' +
-                '<button type="button" id="resend-verify-btn" class="auth-resend-btn cta">Resend email</button>';
+                `<span style="display:block;color:#0B8073;font-weight:500;">Account created. ${emailHint}</span><button type="button" id="resend-verify-btn" class="auth-resend-btn cta">Resend email</button>`;
               const resendBtn = document.getElementById('resend-verify-btn');
               if (resendBtn) {
                 resendBtn.addEventListener('click', async () => {

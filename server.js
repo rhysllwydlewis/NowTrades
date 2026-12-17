@@ -1602,12 +1602,35 @@ function startReviewRequestMaintenanceScheduler() {
 let shutdownPromise;
 let databaseStartupPending = false;
 let startupWatchdog;
+let badgeEvaluationTimer;
+const runningBadgeEvaluations = new Set();
 
 function requestServerShutdown(code, startupTimeout) {
   process.exitCode = Math.max(Number(process.exitCode) || 0, code);
   if (shutdownPromise) return shutdownPromise;
   shutdownPromise = drainServer({ fatal: code !== 0, startupTimeout });
   return shutdownPromise;
+}
+
+async function drainScheduledWork() {
+  clearInterval(badgeEvaluationTimer);
+  badgeEvaluationTimer = undefined;
+
+  const actionPrompts = require('./services/actionPromptScheduler');
+  // Stop the action-prompt rescheduler synchronously before node-schedule
+  // takes its snapshot. Both groups may still need the database to finish.
+  const actionPromptDrain = actionPrompts.stopActionPromptScheduling();
+  const scheduledJobDrain = require('node-schedule').gracefulShutdown();
+  const results = await Promise.allSettled([
+    actionPromptDrain,
+    scheduledJobDrain,
+    ...runningBadgeEvaluations,
+  ]);
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      logger.error('Failed to drain scheduled server work', { type: result.reason?.name });
+    }
+  }
 }
 
 async function drainServer({ fatal, startupTimeout }) {
@@ -1630,10 +1653,10 @@ async function drainServer({ fatal, startupTimeout }) {
     wsServerV2 ? wsServerV2.shutdown() : wsServer?.io?.close()
   );
   try {
-    const results = await Promise.allSettled([httpClosed, socketsClosed]);
+    const results = await Promise.allSettled([httpClosed, socketsClosed, drainScheduledWork()]);
     for (const result of results) {
       if (result.status === 'rejected') {
-        logger.error('Failed to close a server listener', { type: result.reason?.name });
+        logger.error('Failed to drain server work', { type: result.reason?.name });
       }
     }
   } finally {
@@ -1722,6 +1745,25 @@ function startServer() {
         '   ALLOW_DEGRADED_STARTUP enabled; continuing with degraded startup (dev/test only).'
       );
     }
+
+    // Fail before any listener or background startup for malformed privilege configuration.
+    logger.info('');
+    logger.info('🔐 Validating admin authentication configuration...');
+    const domainAdmin = require('./middleware/domain-admin');
+
+    // Validate ADMIN_DOMAINS format
+    const domainsValidation = domainAdmin.validateAdminDomainsFormat();
+    if (!domainsValidation.valid) {
+      logger.error('');
+      logger.error('❌ CRITICAL: Invalid ADMIN_DOMAINS configuration');
+      logger.error(`   ${domainsValidation.error}`);
+      logger.error('');
+      logger.error('Fix the ADMIN_DOMAINS environment variable and restart.');
+      throw new Error('Invalid ADMIN_DOMAINS configuration');
+    }
+
+    // Log admin configuration
+    domainAdmin.logAdminAuthConfig();
 
     // 2. Pre-flight database validation (before initialization)
     logger.info('');
@@ -2058,14 +2100,17 @@ function startServer() {
           // 4a-3. Schedule periodic badge evaluation
           const BADGE_EVAL_INTERVAL =
             (parseInt(process.env.BADGE_EVAL_INTERVAL_HOURS, 10) || 24) * 60 * 60 * 1000;
-          setInterval(async () => {
-            try {
-              const bm = require('./utils/badgeManagement');
-              const results = await bm.evaluateAllSupplierBadges();
-              logger.info('Scheduled badge evaluation complete:', results);
-            } catch (evalErr) {
-              logger.error('Scheduled badge evaluation failed:', evalErr);
-            }
+          badgeEvaluationTimer = setInterval(() => {
+            if (shutdownPromise) return;
+            const run = Promise.resolve()
+              .then(() => badgeManagement.evaluateAllSupplierBadges())
+              .then(results => logger.info('Scheduled badge evaluation complete:', results))
+              .catch(error => logger.error('Scheduled badge evaluation failed:', error));
+            runningBadgeEvaluations.add(run);
+            void run.then(
+              () => runningBadgeEvaluations.delete(run),
+              () => runningBadgeEvaluations.delete(run)
+            );
           }, BADGE_EVAL_INTERVAL);
           logger.info(
             `   ✅ Badge evaluation scheduled every ${process.env.BADGE_EVAL_INTERVAL_HOURS || 24}h`
@@ -2075,25 +2120,6 @@ function startServer() {
         }
 
         if (shutdownPromise) return;
-        // 4b. Validate admin authentication configuration
-        logger.info('');
-        logger.info('🔐 Validating admin authentication configuration...');
-        const domainAdmin = require('./middleware/domain-admin');
-
-        // Validate ADMIN_DOMAINS format
-        const domainsValidation = domainAdmin.validateAdminDomainsFormat();
-        if (!domainsValidation.valid) {
-          logger.error('');
-          logger.error('❌ CRITICAL: Invalid ADMIN_DOMAINS configuration');
-          logger.error(`   ${domainsValidation.error}`);
-          logger.error('');
-          logger.error('Fix the ADMIN_DOMAINS environment variable and restart.');
-          process.exit(1);
-        }
-
-        // Log admin configuration
-        domainAdmin.logAdminAuthConfig();
-
         // Check owner password in production
         if (process.env.NODE_ENV === 'production') {
           const ownerPassword = process.env.OWNER_PASSWORD;
@@ -2287,9 +2313,6 @@ function startServer() {
       logger.info('🎉 Background initialization complete!');
     })();
   } catch (error) {
-    // Clear startup timeout
-    clearTimeout(startupTimeout);
-
     logger.error('');
     logger.error('='.repeat(60));
     logger.error('❌ STARTUP FAILED');
@@ -2299,7 +2322,7 @@ function startServer() {
     logger.error('Please fix the configuration issues and try again.');
     logger.error('See the documentation for setup instructions.');
     logger.error('='.repeat(60));
-    process.exit(1);
+    void requestServerShutdown(1, startupTimeout);
   }
 }
 
@@ -2322,22 +2345,21 @@ process.on('unhandledRejection', (reason, promise) => {
 });
 
 process.on('uncaughtException', error => {
-  logger.error('Uncaught Exception:', error);
+  logger.error('Uncaught exception during server operation', { type: error?.name || typeof error });
   sentry.captureException(error);
-  // Give Sentry time to send the error before exiting
-  setTimeout(() => {
-    process.exit(1);
-  }, 1000);
+  void requestServerShutdown(1, databaseStartupPending ? startupWatchdog : undefined);
 });
 
 // Use the same promise as startup rollback. If a signal interrupts an
 // unverified database boot, it is not a successful server start.
-for (const signal of ['SIGTERM', 'SIGINT']) {
-  process.on(signal, () => {
-    logger.info(`${signal} signal received: closing HTTP server`);
-    void requestServerShutdown(
-      databaseStartupPending ? 1 : 0,
-      databaseStartupPending ? startupWatchdog : undefined
-    );
-  });
+function handleServerSignal(signal) {
+  logger.info(`${signal} signal received: closing HTTP server`);
+  const interruptedStartup = databaseStartupPending;
+  void requestServerShutdown(
+    Number(interruptedStartup),
+    interruptedStartup ? startupWatchdog : undefined
+  );
 }
+
+process.on('SIGTERM', handleServerSignal.bind(null, 'SIGTERM'));
+process.on('SIGINT', handleServerSignal.bind(null, 'SIGINT'));

@@ -1,6 +1,7 @@
 /* NowTrades homepage: all network operations are relative to the current origin. */
+'use strict';
+
 (() => {
-  'use strict';
   const featured = document.getElementById('nt-featured');
   const known = new Set(
     (window.EventFlowCategoryLink?.CATEGORY_DEFINITIONS || []).map(c => c.name)

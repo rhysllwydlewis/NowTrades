@@ -70,6 +70,17 @@
       return;
     }
 
+    renderSupplierStatus();
+    renderSupplierMetadata();
+    renderProfileHealth();
+    renderVerificationControls();
+    renderBusinessInfo();
+    renderContactInfo();
+    renderSubscription();
+    renderCalendarOverride();
+  }
+
+  function renderSupplierStatus() {
     document.getElementById('supplierName').textContent = supplierData.name || 'Unknown Supplier';
 
     let statusHtml = '';
@@ -92,7 +103,9 @@
     }
 
     document.getElementById('supplierStatus').innerHTML = statusHtml;
+  }
 
+  function renderSupplierMetadata() {
     const metaHtml = `
       <div class="supplier-meta-item">
         <strong>ID:</strong> ${AdminShared.escapeHtml(String(supplierData.id || supplierData._id || ''))}
@@ -120,8 +133,9 @@
       </div>
     `;
     document.getElementById('supplierMeta').innerHTML = metaHtml;
-    renderProfileHealth();
+  }
 
+  function renderVerificationControls() {
     // Update button visibility based on current verification state
     const stateForButtons =
       supplierData.verificationStatus || (supplierData.verified ? 'approved' : 'unverified');
@@ -171,7 +185,9 @@
     if (suspendBtn) {
       suspendBtn.disabled = stateForButtons !== 'approved' && stateForButtons !== 'verified';
     }
+  }
 
+  function renderBusinessInfo() {
     // Business info
     const businessHtml = `
       <div class="info-field">
@@ -200,7 +216,9 @@
       </div>
     `;
     document.getElementById('businessInfo').innerHTML = businessHtml;
+  }
 
+  function renderContactInfo() {
     // Contact info
     const contactHtml = `
       <div class="info-field">
@@ -217,7 +235,9 @@
       </div>
     `;
     document.getElementById('contactInfo').innerHTML = contactHtml;
+  }
 
+  function renderSubscription() {
     // Pro plan info — support both new subscription schema and legacy fields
     const sub = supplierData.subscription;
     const hasActiveSub =
@@ -270,7 +290,9 @@
       </div>
     `;
     document.getElementById('proPlanInfo').innerHTML = proPlanHtml;
+  }
 
+  function renderCalendarOverride() {
     // ── Public Calendar Override ───────────────────────────────────────────
     const override = supplierData.publicCalendarPublisherOverride;
     // No NowTrades category has default publishing rights (models/Supplier.js).

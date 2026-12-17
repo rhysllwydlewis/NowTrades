@@ -694,7 +694,7 @@ function initSuppliersPage() {
       filterRatingEl.value = currentFilters.minRating;
     }
     if (filterVerifiedEl) {
-      filterVerifiedEl.checked = !!currentFilters.verifiedOnly;
+      filterVerifiedEl.checked = Boolean(currentFilters.verifiedOnly);
     }
     if (filterSortEl && currentFilters.sort) {
       filterSortEl.value = currentFilters.sort;
@@ -715,11 +715,9 @@ function initSuppliersPage() {
   function syncQuickButtonActiveState(activeCategory) {
     document.querySelectorAll('[data-quick-category]').forEach(btn => {
       const btnCategory = btn.getAttribute('data-quick-category');
-      btn.classList.toggle('active', !!activeCategory && btnCategory === activeCategory);
-      btn.setAttribute(
-        'aria-pressed',
-        !!activeCategory && btnCategory === activeCategory ? 'true' : 'false'
-      );
+      const active = Boolean(activeCategory) && btnCategory === activeCategory;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
   }
 
@@ -932,7 +930,7 @@ function initSuppliersPage() {
       // Render results or empty state
       if (results.length === 0 && !append) {
         // Phase 3: when the API provides fallback suggestions, show them
-        if (fallback && fallback.suggestions && fallback.suggestions.length > 0) {
+        if (fallback?.suggestions?.length > 0) {
           resultsContainer.innerHTML = createFallbackState(currentFilters, fallback);
         } else {
           resultsContainer.innerHTML = createEmptyState(currentFilters);
@@ -1200,7 +1198,7 @@ function initSuppliersPage() {
     'error',
     e => {
       const img = e.target;
-      if (img && img.matches && img.matches('.sp-pkg-mini-img') && !img.dataset.pf) {
+      if (img?.matches?.('.sp-pkg-mini-img') && !img.dataset.pf) {
         img.dataset.pf = '1';
         img.src = '/assets/images/package-placeholder.webp';
         img.alt = '';
@@ -1328,7 +1326,7 @@ function initSuppliersPage() {
     filterQueryEl.setAttribute('aria-controls', 'search-suggestions');
     filterQueryEl.setAttribute('aria-expanded', 'false');
 
-    let suggestTimer;
+    let suggestTimer = null;
     let lastSuggestionQuery = '';
 
     function hideSuggestions() {
@@ -1376,8 +1374,8 @@ function initSuppliersPage() {
 
     filterQueryEl.addEventListener('input', e => {
       clearTimeout(suggestTimer);
-      const q = e.target.value.trim();
-      suggestTimer = setTimeout(() => fetchSuggestions(q), 200);
+      const query = e.target.value.trim();
+      suggestTimer = setTimeout(() => fetchSuggestions(query), 200);
     });
 
     listEl.addEventListener('click', e => {
@@ -1414,9 +1412,10 @@ function initSuppliersPage() {
         }
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        if (focused && focused.previousElementSibling) {
-          focused.previousElementSibling.focus();
-          filterQueryEl.setAttribute('aria-activedescendant', focused.previousElementSibling.id);
+        const previous = focused?.previousElementSibling;
+        if (previous) {
+          previous.focus();
+          filterQueryEl.setAttribute('aria-activedescendant', previous.id);
         } else {
           filterQueryEl.focus();
           filterQueryEl.removeAttribute('aria-activedescendant');
@@ -1453,7 +1452,7 @@ function initSuppliersPage() {
 
   // Handle filter changes
   if (filterQueryEl) {
-    let debounceTimer;
+    let debounceTimer = null;
     filterQueryEl.addEventListener('input', e => {
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
@@ -1533,7 +1532,7 @@ function initSuppliersPage() {
   }
 
   if (filterPostcodeEl) {
-    let postcodeDebounce;
+    let postcodeDebounce = null;
     filterPostcodeEl.addEventListener('input', e => {
       clearTimeout(postcodeDebounce);
       postcodeDebounce = setTimeout(() => {
