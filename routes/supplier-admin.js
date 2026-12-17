@@ -334,9 +334,7 @@ router.post(
         verificationStatus: VERIFICATION_STATES.APPROVED,
         verifiedAt: now,
         verifiedBy: req.user.id,
-        verificationNotes: sanitiseText(
-          (req.body && req.body.notes) || supplier.verificationNotes || ''
-        ),
+        verificationNotes: sanitiseText(req.body?.notes || supplier.verificationNotes || ''),
         updatedAt: now,
       };
 

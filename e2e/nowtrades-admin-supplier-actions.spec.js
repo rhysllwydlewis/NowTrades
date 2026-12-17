@@ -63,3 +63,56 @@ test.describe('Admin supplier row actions @backend', () => {
     });
   }
 });
+
+test.describe('Admin awaiting verification repaints after a saved decision @backend', () => {
+  test.skip(process.env.E2E_MODE !== 'full', 'Requires isolated admin fixtures');
+  for (const interrupt of [false, true]) {
+    test(interrupt ? 'keeps the last good filtered rows on a refresh outage' : 'removes an approved trade from Awaiting without a reload', async ({ page, context, baseURL }) => {
+      const runId = createRunId('supplier-awaiting-refresh');
+      try {
+        const { users, pendingSupplier, supplier } = await seedBackendFixtures(page.request, runId, { supplierTrade: true });
+        await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await loginAs(page, users.admin);
+        await page.goto('/admin-suppliers?verification=awaiting');
+        const filter = page.getByRole('combobox', { name: 'Filter by verification status' });
+        const pending = page.getByRole('row').filter({ hasText: pendingSupplier.name });
+        const previouslyApproved = page.getByRole('row').filter({ hasText: supplier.name });
+        await expect(filter).toHaveValue('awaiting');
+        await expect(pending).toBeVisible();
+        await expect(previouslyApproved).toHaveCount(0);
+        if (interrupt) {
+          await page.route('**/api/admin/suppliers', route => route.fulfill({
+            status: 503, json: { error: 'Synthetic supplier refresh outage' },
+          }));
+        }
+        await pending.getByRole('button', { name: /Approve/ }).click();
+        const response = page.waitForResponse(res =>
+          res.request().method() === 'POST' && res.url().endsWith(`/suppliers/${pendingSupplier.id}/approve`)
+        );
+        await page.getByRole('dialog', { name: 'Approve Supplier' }).getByRole('button', { name: 'Approve', exact: true }).click();
+        expect((await response).ok()).toBeTruthy();
+        if (interrupt) {
+          await expect(page.getByText('The change was saved, but the supplier list could not be refreshed.', { exact: false })).toBeVisible();
+          await expect(pending).toBeVisible();
+          await expect(page.getByText('Supplier approved', { exact: true })).toHaveCount(0);
+          await page.unroute('**/api/admin/suppliers');
+        } else {
+          await expect(pending).toHaveCount(0);
+        }
+        await expect(filter).toHaveValue('awaiting');
+        await expect(previouslyApproved).toHaveCount(0);
+        const saved = await page.request.get('/api/admin/suppliers');
+        expect(saved.ok()).toBeTruthy();
+        const { items, suppliers } = await saved.json();
+        expect((items ?? suppliers).find(item => item.id === pendingSupplier.id)).toMatchObject({ verified: true });
+        await page.reload();
+        await expect(filter).toHaveValue('awaiting');
+        await expect(page.getByRole('table', { name: 'Suppliers list' })).not.toContainText('Loading trade businesses');
+        await expect(pending).toHaveCount(0);
+      } finally {
+        await cleanupBackendFixtures(page.request, runId);
+      }
+    });
+  }
+});

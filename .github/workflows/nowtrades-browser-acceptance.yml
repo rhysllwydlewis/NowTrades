@@ -110,7 +110,7 @@ jobs:
       - run: npm ci --prefer-offline --no-audit
       - run: node --test scripts/neon-adapter/acceptance.test.cjs
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-theme.spec.js e2e/nowtrades-auth-admin.spec.js e2e/nowtrades-admin-journey.spec.js e2e/nowtrades-admin-overview.spec.js e2e/nowtrades-customer-journey.spec.js e2e/nowtrades-quote-project-draft.spec.js e2e/nowtrades-dashboard-budget-link.spec.js e2e/nowtrades-trade-journey.spec.js e2e/nowtrades-dashboard-keyboard.spec.js e2e/nowtrades-live-details.spec.js e2e/nowtrades-messenger-navigation.spec.js e2e/nowtrades-password-recovery.spec.js e2e/nowtrades-signup-verification.spec.js --project=chromium --grep @backend
+      - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-theme.spec.js e2e/nowtrades-auth-admin.spec.js e2e/nowtrades-admin-journey.spec.js e2e/nowtrades-admin-overview.spec.js e2e/nowtrades-admin-supplier-actions.spec.js e2e/nowtrades-customer-journey.spec.js e2e/nowtrades-quote-project-draft.spec.js e2e/nowtrades-dashboard-budget-link.spec.js e2e/nowtrades-trade-journey.spec.js e2e/nowtrades-dashboard-keyboard.spec.js e2e/nowtrades-live-details.spec.js e2e/nowtrades-messenger-navigation.spec.js e2e/nowtrades-password-recovery.spec.js e2e/nowtrades-signup-verification.spec.js --project=chromium --grep @backend
       - uses: actions/upload-artifact@v4
         if: always()
         with:
