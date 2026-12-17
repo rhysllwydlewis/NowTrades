@@ -25,6 +25,20 @@ const consentScript = read('public/assets/js/cookie-consent.js');
 const adsScript = read('public/assets/js/google-ads-tag.js');
 const legalStyles = read('public/assets/css/legal-pages.css');
 
+describe('minimum service age', () => {
+  it('states the same 18+ eligibility in the Terms and Privacy Notice', () => {
+    expect(terms).toContain('NowTrades services are restricted to users aged 18 years or older.');
+    expect(terms).toContain('<a href="/privacy">Privacy Notice</a>');
+
+    const ageSection = privacy.split("Age Eligibility and Children's Privacy")[1]?.split('13. Changes')[0];
+    expect(ageSection).toContain('NowTrades is for people aged 18 or over');
+    expect(ageSection).toContain('<a href="/terms">Terms of Service</a>');
+    expect(ageSection).toContain('someone under 18');
+    expect(ageSection).toContain('<a href="/contact#contact-form">the contact form</a>');
+    expect(ageSection).not.toMatch(/under (?:the age of )?16|parental consent/i);
+  });
+});
+
 describe('advertising disclosure', () => {
   it('does not claim the site is free of advertising cookies', () => {
     // True until the Google Ads tag landed; false from that day on.
