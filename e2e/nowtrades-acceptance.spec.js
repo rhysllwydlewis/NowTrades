@@ -4,7 +4,7 @@ const backend = process.env.E2E_MODE === 'full';
 const consent = async (context, baseURL) => {
   await context.addCookies([{ name:'eventflow_cookie_consent', value:'rejected', url:baseURL }]);
 };
-const paths = ['/', '/start', '/marketplace', '/public-calendar', '/faq', '/auth', '/suppliers', '/for-suppliers'];
+const paths = ['/', '/start', '/marketplace', '/public-calendar', '/faq', '/auth', '/suppliers', '/for-suppliers', '/guides'];
 test.describe('NowTrades responsive public pages', () => {
   test.skip(backend, 'Static browser checks run in their own job');
   for (const width of [320,390,768,1440]) {
@@ -41,6 +41,29 @@ test.describe('NowTrades responsive public pages', () => {
     await expect(page.locator('#marketplace-filter-category option[value=tools]')).toBeAttached();
     await page.goto('/public-calendar');
     await expect(page.locator('#pc-filter-event-type option').filter({hasText:'Trade Show'})).toBeAttached();
+  });
+  test('guide search, article links and archived content boundary', async ({page,context,baseURL})=>{
+    await consent(context,baseURL);
+    await page.goto('/guides');
+    await expect(page.locator('#guides-grid .guide-card')).toHaveCount(8);
+    const links = await page.locator('#guides-grid .guide-card__cta').evaluateAll(els=>els.map(el=>el.getAttribute('href')));
+    expect(new Set(links).size).toBe(8);
+    await page.locator('#guides-search-input').fill('kitchen');
+    await expect(page.locator('#guides-grid .guide-card')).toHaveCount(1);
+    await page.locator('#guides-grid .guide-card__cta').click();
+    await expect(page).toHaveURL(/\/articles\/plan-a-kitchen-renovation$/);
+    await expect(page.locator('h1')).toHaveText('Plan a kitchen renovation');
+    for (const link of links) {
+      const response=await page.goto(link);
+      expect(response?.ok(),link).toBeTruthy();
+      await expect(page.locator('main article h1')).toBeVisible();
+      const hero=page.locator('.nt-guide-hero');
+      await expect(hero).toBeVisible();
+      await expect.poll(()=>hero.evaluate(img=>img.complete && img.naturalWidth>0)).toBeTruthy();
+    }
+    const archived=await page.request.get('/articles/wedding-venue-selection-guide');
+    expect(archived.status()).toBe(410);
+    expect(archived.headers()['x-robots-tag']).toContain('noindex');
   });
   test('project form preserves signed-out draft and makes no write',async ({page,context,baseURL})=>{
     await consent(context,baseURL);

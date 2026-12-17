@@ -4,6 +4,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let articles = [];
 
   const categoryEmoji = {
+    Hiring: '🛠️',
+    Renovation: '🏠',
     Venues: '🏛️',
     Catering: '🍽️',
     Photography: '📸',
@@ -578,8 +580,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.querySelectorAll('.guides-tool-card, .guides-tools__cta-btn').forEach(el => {
       el.addEventListener('click', async e => {
-        e.preventDefault();
         const href = el.getAttribute('href') || '/';
+        // Search, marketplace and the project brief are public; only saved-account tools need sign-in.
+        if (!['/budget', '/timeline'].includes(href)) return;
+        e.preventDefault();
         if (window.AuthStateManager) {
           try {
             await window.AuthStateManager.init();
@@ -596,13 +600,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   })();
 
-  // Guide card images are hotlinked from Pexels; if one fails (rate limit,
-  // network, removed photo) swap to a local placeholder instead of showing
+  // Guide card images use local trade artwork; if one fails (network,
+  // missing image) swap to a local placeholder instead of showing
   // a broken-image glyph. Two layers: a capture-phase error listener for
   // late failures, plus periodic sweeps that catch images which rendered
   // (or re-rendered) into a broken state regardless of event ordering.
   const GUIDE_IMG_SELECTOR = '.guide-card__image, .hero-side-card__image';
-  const GUIDE_IMG_FALLBACK = '/assets/images/placeholders/package-event.svg';
+  const GUIDE_IMG_FALLBACK = '/assets/nowtrades/fallback.svg';
 
   function applyGuideImageFallback(img) {
     if (!img || img.dataset.fallbackApplied === 'done') {

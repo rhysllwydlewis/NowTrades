@@ -1069,6 +1069,7 @@ const {
   redirectRenamedArticle,
 } = require('../middleware/renamedArticleSlugs');
 // Renamed guides: the old addresses redirect permanently (mirrors server.js).
+app.get(RENAMED_ARTICLE_PATH, require('../middleware/nowtradesArchivedArticles').archiveLegacyArticle);
 app.get(RENAMED_ARTICLE_PATH, redirectRenamedArticle);
 
 // Article pages — serve clean URLs and redirect .html to canonical

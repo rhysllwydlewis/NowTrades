@@ -714,6 +714,7 @@ const {
 } = require('./middleware/renamedArticleSlugs');
 // Guides that were renamed when the brand name left their web addresses. The old
 // addresses are indexed and linked from elsewhere, so they redirect permanently.
+app.get(RENAMED_ARTICLE_PATH, require('./middleware/nowtradesArchivedArticles').archiveLegacyArticle);
 app.get(RENAMED_ARTICLE_PATH, redirectRenamedArticle);
 
 // Article pages — serve clean URLs and redirect .html to canonical
