@@ -27,9 +27,14 @@ for name in selected:
     rows.append({'name':name,'source':r['source'],'original':r['original'],'size':r['master'],'source_sha256':r['sha256']})
 def render(svg,path,width,height=None):
     cairosvg.svg2png(url=str(svg),write_to=str(path),output_width=width,output_height=height)
-render(nt/'logo.svg',email/'eventflow-wordmark.png',988,207)
-render(nt/'logo-dark.svg',email/'eventflow-wordmark-white.png',988,207)
-render(nt/'mark.svg',email/'eventflow-mark-white.png',176,176)
+for master, name, width, height in [
+    ('logo.svg', 'wordmark', 988, 207),
+    ('logo-dark.svg', 'wordmark-white', 988, 207),
+    ('mark.svg', 'mark-white', 176, 176),
+]:
+    branded = email/f'nowtrades-{name}.png'
+    render(nt/master, branded, width, height)
+    shutil.copyfile(branded, email/f'eventflow-{name}.png')
 render(nt/'mark.svg',root/'mstile-150x150.png',150,150)
 fallback=nt/'fallback.svg'
 shutil.copyfile(fallback,img/'package-placeholder.svg')

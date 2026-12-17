@@ -427,7 +427,7 @@ function icsDate(iso) {
 
 function absoluteEventUrl(req, event) {
   const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
-  const host = req.get('host') || 'event-flow.co.uk';
+  const host = req.get('host') || 'nowtrades.com';
   return `${proto}://${host}/events/${encodeURIComponent(normalizeEvent(event).slug)}`;
 }
 
@@ -582,10 +582,11 @@ router.get('/events/:id/ics', apiLimiter, userExtractionMiddleware, async (req, 
     const lines = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//Event-Flow.co.uk//Public Calendar//EN',
+      'PRODID:-//NowTrades//Trade Calendar//EN',
       'CALSCALE:GREGORIAN',
       'METHOD:PUBLISH',
       'BEGIN:VEVENT',
+      // Keep delivered UIDs stable so existing calendar subscriptions update instead of duplicating.
       `UID:${escapeIcs(event.id)}@event-flow.co.uk`,
       `DTSTAMP:${icsDate(new Date().toISOString())}`,
       `DTSTART:${icsDate(event.startDate)}`,
@@ -597,7 +598,7 @@ router.get('/events/:id/ics', apiLimiter, userExtractionMiddleware, async (req, 
     ];
     if (event.organiserName || event.contactEmail) {
       lines.push(
-        `ORGANIZER${event.contactEmail ? `;CN=${escapeIcs(event.organiserName || 'Event-Flow.co.uk supplier')}:mailto:${escapeIcs(event.contactEmail)}` : `:${escapeIcs(event.organiserName)}`}`
+        `ORGANIZER${event.contactEmail ? `;CN=${escapeIcs(event.organiserName || 'NowTrades trade business')}:mailto:${escapeIcs(event.contactEmail)}` : `:${escapeIcs(event.organiserName)}`}`
       );
     }
     lines.push('END:VEVENT', 'END:VCALENDAR');
@@ -1144,7 +1145,7 @@ router.post(
         senderId: req.user.id,
         senderType: req.user.role === 'supplier' ? 'supplier' : 'customer',
         senderName:
-          req.user.name || req.user.firstName || req.user.email || 'Event-Flow.co.uk user',
+          req.user.name || req.user.firstName || req.user.email || 'NowTrades user',
         senderEmail: req.user.email || '',
         subject: ticketSubject,
         message: ticketMessage,

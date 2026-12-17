@@ -7,9 +7,11 @@ body.supplier-workspace-page {
   --sw-muted: #697181;
   --sw-border: #e3e5ea;
   --sw-border-strong: #c7cbd4;
-  --sw-accent: #0b8073;
-  --sw-accent-dark: #086b60;
-  --sw-accent-soft: rgba(11, 128, 115, 0.08);
+  --sw-accent: var(--nt-brand-focus, #b56a08);
+  --sw-action: var(--nt-brand-amber, #ffb020);
+  --sw-action-hover: var(--nt-brand-hover, #e99c25);
+  --sw-accent-dark: var(--nt-brand-link, #934900);
+  --sw-accent-soft: var(--nt-brand-cream, #fff6e6);
   background: var(--sw-canvas);
   color: var(--sw-ink);
 }
@@ -36,7 +38,7 @@ body.supplier-workspace-page .supplier-breadcrumb-link:hover {
 
 body.supplier-workspace-page .supplier-page-eyebrow {
   margin: 0 0 0.4rem;
-  color: var(--sw-accent);
+  color: var(--sw-accent-dark);
   font-size: 0.75rem;
   font-weight: 750;
   letter-spacing: 0.08em;
@@ -84,7 +86,7 @@ body.supplier-profile-editor :is(.pc-step, .pc-selector-card):hover {
 }
 
 body.supplier-profile-editor .pc-step:focus-within {
-  border-color: var(--sw-accent);
+  border-color: var(--sw-accent-dark);
   box-shadow: none;
   transform: none;
 }
@@ -96,8 +98,8 @@ body.supplier-workspace-page :is(input, textarea, select) {
 }
 
 body.supplier-workspace-page :is(input, textarea, select):focus {
-  border-color: var(--sw-accent);
-  outline: 3px solid rgba(11, 128, 115, 0.12);
+  border-color: var(--sw-accent-dark);
+  outline: 2px solid var(--sw-accent);
   outline-offset: 0;
   box-shadow: none;
   transform: none;
@@ -120,7 +122,7 @@ body.supplier-profile-editor .pc-banner-zone {
 body.supplier-marketplace-editor .image-upload-zone:hover,
 body.supplier-marketplace-editor .image-upload-zone.dragover,
 body.supplier-profile-editor .pc-banner-zone:hover {
-  border-color: var(--sw-accent);
+  border-color: var(--sw-accent-dark);
   background: var(--sw-accent-soft);
   box-shadow: none;
   transform: none;
@@ -171,21 +173,24 @@ body.supplier-marketplace-editor .image-preview-remove:hover {
 
 body.supplier-workspace-page .form-card .form-actions .cta:not(.secondary),
 body.supplier-workspace-page #sup-save-btn {
-  border: 1px solid var(--sw-accent);
-  background: var(--sw-accent);
+  border: 1px solid var(--sw-action);
+  background: var(--sw-action);
+  color: var(--nt-brand-ink, #10283a);
   box-shadow: none;
 }
 
 body.supplier-workspace-page .form-card .form-actions .cta:not(.secondary):hover,
 body.supplier-workspace-page #sup-save-btn:hover {
-  border-color: var(--sw-accent-dark);
-  background: var(--sw-accent-dark);
+  border-color: var(--sw-action-hover);
+  background: var(--sw-action-hover);
+  color: var(--nt-brand-ink, #10283a);
   box-shadow: none;
   transform: none;
 }
 
 body.supplier-profile-editor .pc-step-num {
-  background: var(--sw-accent);
+  background: var(--sw-action);
+  color: var(--nt-brand-ink, #10283a);
   box-shadow: none;
 }
 

@@ -48,7 +48,8 @@ let app = null;
 let ready = false;
 const gateway = http.createServer((req, res) => {
   enforcePreviewResponse(res);
-  if (req.url === '/api/ready') {
+  const [pathname] = req.url.split('?', 1);
+  if (pathname === '/api/ready') {
     res.writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(previewReadiness(ready, process.env.RENDER_GIT_COMMIT)));
     return;
@@ -60,7 +61,7 @@ const gateway = http.createServer((req, res) => {
   }
   // Preserve the isolated fictional-data policy; the app's own auth still applies.
   req.privateDemoAuthorized = true;
-  if (req.url.split('?')[0] === '/assets/js/config/canonical-base.js') {
+  if (pathname === '/assets/js/config/canonical-base.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
     res.end('window.EF_CANONICAL_BASE = window.location.origin;');
     return;

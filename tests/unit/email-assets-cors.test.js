@@ -24,8 +24,13 @@ function buildApp() {
 describe('email asset Cross-Origin-Resource-Policy', () => {
   const app = buildApp();
 
-  it('allows the email logos to be embedded cross-origin', async () => {
-    const res = await request(app).get('/assets/email/eventflow-wordmark.png');
+  it.each([
+    'nowtrades-wordmark.png',
+    'nowtrades-wordmark-white.png',
+    'nowtrades-mark-white.png',
+    'eventflow-wordmark.png',
+  ])('serves %s as an embeddable PNG across origins', async file => {
+    const res = await request(app).get(`/assets/email/${file}?v=3`);
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('image/png');
     expect(res.headers['cross-origin-resource-policy']).toBe('cross-origin');

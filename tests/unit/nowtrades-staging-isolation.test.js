@@ -104,30 +104,33 @@ test('preview strips external provider configuration before entering its isolate
   });
 });
 
-test('public readiness returns only status metadata and no credentials or identity', () => {
-  const revision = 'a'.repeat(40);
-  const preview = boot({ DATABASE_URL: databaseUrl, RENDER_GIT_COMMIT: revision });
-  const app = jest.fn();
-  preview.start();
-  for (const ready of [false, true]) {
-    preview.mount(app, ready);
-    const { res, sent } = preview.request('/api/ready');
-    expect(sent).toHaveBeenCalledTimes(1);
-    expect(sent.mock.calls[0][0]).toBe(ready ? 200 : 503);
-    expect(res.getHeader('Content-Type')).toBe('application/json');
-    expect(res.getHeader('Cache-Control')).toBe('no-store');
-    expect(res.getHeader('X-Robots-Tag')).toBe('noindex, nofollow, noarchive');
-    expect(res.getHeader('Referrer-Policy')).toBe('no-referrer');
-    expect(JSON.parse(res.end.mock.calls[0][0])).toEqual({
-      status: ready ? 'ok' : 'initializing',
-      mode: 'public-isolated-demo',
-      database: 'postgresql',
-      externalDatabase: true,
-      revision,
-    });
+test.each(['/api/ready', '/api/ready?check=1'])(
+  'public readiness at %s returns only status metadata and no credentials or identity',
+  url => {
+    const revision = 'a'.repeat(40);
+    const preview = boot({ DATABASE_URL: databaseUrl, RENDER_GIT_COMMIT: revision });
+    const app = jest.fn();
+    preview.start();
+    for (const ready of [false, true]) {
+      preview.mount(app, ready);
+      const { res, sent } = preview.request(url);
+      expect(sent).toHaveBeenCalledTimes(1);
+      expect(sent.mock.calls[0][0]).toBe(ready ? 200 : 503);
+      expect(res.getHeader('Content-Type')).toBe('application/json');
+      expect(res.getHeader('Cache-Control')).toBe('no-store');
+      expect(res.getHeader('X-Robots-Tag')).toBe('noindex, nofollow, noarchive');
+      expect(res.getHeader('Referrer-Policy')).toBe('no-referrer');
+      expect(JSON.parse(res.end.mock.calls[0][0])).toEqual({
+        status: ready ? 'ok' : 'initializing',
+        mode: 'public-isolated-demo',
+        database: 'postgresql',
+        externalDatabase: true,
+        revision,
+      });
+    }
+    expect(app).not.toHaveBeenCalled();
   }
-  expect(app).not.toHaveBeenCalled();
-});
+);
 
 test.each([
   '/internal/jobs',

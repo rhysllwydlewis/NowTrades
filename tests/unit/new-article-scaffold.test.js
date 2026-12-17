@@ -69,6 +69,15 @@ describe('scripts/new-article.mjs', () => {
     expect(html).not.toMatch(/CHROME_(HEADER|FOOTER|BOTTOM_NAV)/);
   });
 
+  it('uses the NowTrades brand, canonical domain and project planning journey', () => {
+    expect(html).toContain('/articles/' + SLUG + '" rel="canonical"');
+    expect(html).toContain('href="https://nowtrades.com/articles/' + SLUG + '"');
+    expect(html).toContain('content="NowTrades" property="og:site_name"');
+    expect(html).toContain('NowTrades Team');
+    expect(html).toContain('href="/start">Plan a project');
+    expect(html).not.toMatch(/Event-Flow\.co\.uk|Plan an event/);
+  });
+
   it('opts into the template and its assets', () => {
     expect(html).toContain('<body class="gp-page">');
     expect(html).toContain('<article class="gp gp--numbered" data-gp-article>');

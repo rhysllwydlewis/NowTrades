@@ -195,7 +195,7 @@
         border-radius: 999px;
         background: rgba(255,255,255,.78);
         box-shadow: 0 8px 22px rgba(15,23,42,.06), inset 0 1px 0 rgba(255,255,255,.9);
-        color: #0b8073;
+        color: var(--nt-brand-link, #934900);
         font-weight: 700;
         text-decoration: none;
       }
@@ -369,7 +369,7 @@
       .pc-save-bar.pc-save-bar--visible { transform: translate(-50%, 0) !important; }
       .pc-save-bar button:disabled,
       #sup-save-btn:disabled { opacity: .65; cursor: wait; }
-      .pc-save-bar.pc-save-bar--saving .pc-save-bar__dot { background: #0b8073; }
+      .pc-save-bar.pc-save-bar--saving .pc-save-bar__dot { background: var(--nt-brand-amber, #ffb020); }
       @media (max-width: 1024px) {
         .pc-sidebar { position: static; }
       }
@@ -494,7 +494,7 @@
   function automaticThemeNote() {
     const { family } = sharedTheme.resolveCategoryTheme(editingCategory);
     return family === 'default'
-      ? 'Event-Flow.co.uk teal is used, because your category has no colour of its own.'
+      ? 'The NowTrades default accent is used because your category has no colour of its own.'
       : `Your ${editingCategory} category colour is applied to your profile automatically.`;
   }
 
@@ -941,8 +941,8 @@
       if (suppliers.length === 0) {
         container.innerHTML = `
           <p class="small" style="color:#667085;margin:0;">
-            You do not have any supplier profiles yet.
-            <a href="/dashboard/supplier" style="color:#0b8073;font-weight:600;">Create one on your dashboard</a>.
+            You do not have a trade profile yet.
+            <a href="/dashboard/supplier" style="color:var(--nt-brand-link, #934900);font-weight:600;">Create one on your dashboard</a>.
           </p>
         `;
         return;

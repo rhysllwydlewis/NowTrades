@@ -274,15 +274,15 @@ function shell({ title, strip = STRIP, heroSpec, body, footerNotes = [], footerE
 
           <!-- ── Brand strip ─────────────────────────────────── -->
           <tr>
-            <td height="6" bgcolor="${C.brandLight}" style="height:6px;line-height:6px;font-size:0;background-color:${C.brandLight};background:${strip};">&nbsp;</td>
+            <td height="6" bgcolor="${C.brandLight}" style="height:6px;line-height:6px;font-size:0;background-color:${C.brandLight};background-image:${strip};">&nbsp;</td>
           </tr>
 
           <!-- ── Logo + hero ─────────────────────────────────── -->
           <tr>
-            <td class="email-header hero pad" align="center" style="background-color:${C.cream};background:linear-gradient(180deg,${C.cream} 0%,#FFFFFF 100%);padding:34px 40px 8px;">
+            <td class="email-header hero pad" align="center" style="background-color:${C.cream};background-image:linear-gradient(180deg,${C.cream} 0%,#FFFFFF 100%);padding:34px 40px 8px;">
               <a href="{{baseUrl}}" style="text-decoration:none;">
-                <img class="logo-light" src="${asset('eventflow-wordmark.png')}" width="247" height="52" alt="NowTrades" style="display:block;margin:0 auto;width:247px;height:auto;font-size:24px;font-weight:800;line-height:30px;color:${C.brandDark};">
-                <img class="logo-dark" src="${asset('eventflow-wordmark-white.png')}" width="247" height="52" alt="NowTrades" style="display:none;margin:0 auto;width:247px;height:auto;font-size:24px;font-weight:800;line-height:30px;color:#ffffff;">
+                <img class="logo-light" src="${asset('nowtrades-wordmark.png')}" width="247" height="52" alt="NowTrades" style="display:block;margin:0 auto;width:247px;height:auto;font-size:24px;font-weight:800;line-height:30px;color:${C.brandDark};">
+                <img class="logo-dark" src="${asset('nowtrades-wordmark-white.png')}" width="247" height="52" alt="NowTrades" style="display:none;margin:0 auto;width:247px;height:auto;font-size:24px;font-weight:800;line-height:30px;color:#ffffff;">
               </a>
               ${hero(heroSpec)}
             </td>
@@ -298,7 +298,7 @@ function shell({ title, strip = STRIP, heroSpec, body, footerNotes = [], footerE
           <!-- ── Footer ──────────────────────────────────────── -->
           <tr>
             <td class="email-footer pad" align="center" style="background-color:${C.brandDark};padding:34px 40px 30px;">
-              <img src="${asset('eventflow-mark-white.png')}" width="44" height="44" alt="" style="display:block;margin:0 auto 14px;width:44px;height:auto;">
+              <img src="${asset('nowtrades-mark-white.png')}" width="44" height="44" alt="" style="display:block;margin:0 auto 14px;width:44px;height:auto;">
               <p style="margin:0 0 4px;font-size:14px;font-weight:600;color:#ffffff;letter-spacing:0.1px;">Find local tradespeople. Plan your project.</p>
               <p style="margin:0 0 20px;font-size:12px;color:#C2D0DD;">NowTrades &middot; Operated by VEXI</p>
               ${footerNotes.map(footerNote).join('\n              ')}
@@ -503,7 +503,7 @@ const TEMPLATES = {
         sub: 'You now have everything you need to start referring businesses to NowTrades and earn rewards for each one who joins.',
       },
       body: [
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;"><tr><td class="refbox" align="center" style="background-color:${C.cream};background:linear-gradient(135deg,${C.cream},#FFE7C2);border:1px solid #EBCB9B;border-radius:14px;padding:22px 28px;text-align:center;">${label('Your referral code')}<p class="refcode" style="margin:0 0 16px;font-size:28px;font-weight:800;color:${C.brandDark};letter-spacing:3px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">{{refCode}}</p>${label('Your unique referral link')}<p style="margin:0;font-size:13px;font-weight:600;word-break:break-all;"><a class="lnk" href="{{refLink}}" style="color:${C.brandDark};text-decoration:none;">{{refLink}}</a></p></td></tr></table>`,
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;"><tr><td class="refbox" align="center" style="background-color:${C.cream};background-image:linear-gradient(135deg,${C.cream},#FFE7C2);border:1px solid #EBCB9B;border-radius:14px;padding:22px 28px;text-align:center;">${label('Your referral code')}<p class="refcode" style="margin:0 0 16px;font-size:28px;font-weight:800;color:${C.brandDark};letter-spacing:3px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">{{refCode}}</p>${label('Your unique referral link')}<p style="margin:0;font-size:13px;font-weight:600;word-break:break-all;"><a class="lnk" href="{{refLink}}" style="color:${C.brandDark};text-decoration:none;">{{refLink}}</a></p></td></tr></table>`,
         buttonBlock('{{dashboardLink}}', 'Open Partner Dashboard', { mb: 32 }),
         `<h2 class="h1" style="margin:0 0 4px;font-size:18px;font-weight:800;letter-spacing:-0.2px;color:${C.ink};">How the programme works</h2>`,
         steps([

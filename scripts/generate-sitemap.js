@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Static Sitemap Generator for EventFlow.
+ * Static sitemap generator for NowTrades.
  * Mirrors sitemap.js for static deployments and includes the guide index plus
  * every guide article from public/assets/data/guides.json with per-guide lastmod.
  *
@@ -22,7 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const BASE_URL = process.env.BASE_URL || 'https://event-flow.co.uk';
+const BASE_URL = process.env.BASE_URL || 'https://nowtrades.com';
 const OUTPUT_FILE = path.join(__dirname, '../public/sitemap.xml');
 const GUIDES_FILE = path.join(__dirname, '../public/assets/data/guides.json');
 

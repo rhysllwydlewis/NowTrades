@@ -60,13 +60,13 @@ describe('email logo assets', () => {
 
   it('are referenced by the templates', () => {
     expect([...referenced].sort()).toEqual([
-      'eventflow-mark-white.png',
-      'eventflow-wordmark-white.png',
-      'eventflow-wordmark.png',
+      'nowtrades-mark-white.png',
+      'nowtrades-wordmark-white.png',
+      'nowtrades-wordmark.png',
     ]);
   });
 
-  it.each(['eventflow-mark-white.png', 'eventflow-wordmark-white.png', 'eventflow-wordmark.png'])(
+  it.each(['nowtrades-mark-white.png', 'nowtrades-wordmark-white.png', 'nowtrades-wordmark.png'])(
     '%s exists and is a PNG',
     file => {
       const buffer = fs.readFileSync(path.join(LOGO_DIR, file));
@@ -75,6 +75,15 @@ describe('email logo assets', () => {
       expect(buffer.length).toBeLessThan(40 * 1024);
     }
   );
+
+  it('retains byte-identical legacy image aliases for earlier messages', () => {
+    referenced.forEach(file => {
+      const legacy = file.replace('nowtrades-', 'eventflow-');
+      expect(fs.readFileSync(path.join(LOGO_DIR, file))).toEqual(
+        fs.readFileSync(path.join(LOGO_DIR, legacy))
+      );
+    });
+  });
 
   it('every image a template references is on disk', () => {
     referenced.forEach(file => {
