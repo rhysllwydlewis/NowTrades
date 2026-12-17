@@ -1,0 +1,340 @@
+/* Homepage motion is opt-in. Unobserved content always keeps its normal layout and visibility. */
+@media (prefers-reduced-motion: no-preference) {
+  .nt-home
+    [data-nt-reveal].nt-motion-in:not([data-nt-reveal='services']):not(
+      [data-nt-reveal='postcode']
+    ):not([data-nt-reveal='journey']):not([data-nt-reveal='trade-cta']):not(:focus-within) {
+    animation: nt-reveal-enter 340ms cubic-bezier(0.2, 0.65, 0.35, 1) var(--nt-reveal-delay, 0ms)
+      backwards;
+  }
+
+  .nt-home [data-nt-reveal-order='1'] {
+    --nt-reveal-delay: 30ms;
+  }
+
+  .nt-home [data-nt-reveal-order='2'] {
+    --nt-reveal-delay: 60ms;
+  }
+
+  .nt-home [data-nt-reveal-order='3'] {
+    --nt-reveal-delay: 90ms;
+  }
+
+  @keyframes nt-reveal-enter {
+    from {
+      opacity: 0.65;
+      translate: 0 10px;
+    }
+
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+}
+
+/* Homepage entrance: animate only the brand accent and the supporting sentence.
+   Keep the heading, hero image and all search controls fully visible from paint. */
+@media (prefers-reduced-motion: no-preference) {
+  .nt-home .nt-hero-grid > div:first-child > .nt-eyebrow::before {
+    transform-origin: left center;
+    animation: nt-hero-accent-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .nt-home .nt-hero-grid > div:first-child > .nt-lead {
+    animation: nt-hero-lead-in 450ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+  }
+}
+
+@keyframes nt-hero-accent-in {
+  from {
+    transform: scaleX(0.28);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes nt-hero-lead-in {
+  from {
+    transform: translateY(7px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Service cards keep their normal hover transform; only the entrance uses translate. */
+@media (prefers-reduced-motion: no-preference) {
+  .nt-home .nt-categories.nt-motion-in > .nt-category:not(:focus-within) {
+    animation: nt-service-rise 340ms cubic-bezier(0.2, 0.7, 0.3, 1) var(--nt-service-delay, 0ms)
+      backwards;
+  }
+
+  .nt-categories > .nt-category:nth-child(2),
+  .nt-categories > .nt-category:nth-child(7) {
+    --nt-service-delay: 35ms;
+  }
+
+  .nt-categories > .nt-category:nth-child(3),
+  .nt-categories > .nt-category:nth-child(8) {
+    --nt-service-delay: 70ms;
+  }
+
+  .nt-categories > .nt-category:nth-child(4),
+  .nt-categories > .nt-category:nth-child(5),
+  .nt-categories > .nt-category:nth-child(9) {
+    --nt-service-delay: 105ms;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (max-width: 760px) {
+  .nt-categories > .nt-category:nth-child(n) {
+    --nt-service-delay: 0ms;
+  }
+  .nt-categories > .nt-category:nth-child(2n) {
+    --nt-service-delay: 42ms;
+  }
+}
+
+@keyframes nt-service-rise {
+  from {
+    opacity: 0.75;
+    translate: 0 9px;
+  }
+  to {
+    opacity: 1;
+    translate: none;
+  }
+}
+
+/* An illustrative map, not a statement about service coverage. */
+.nt-home .nt-location-art {
+  display: block;
+  grid-area: art;
+  width: 100%;
+  max-width: 456px;
+  height: auto;
+  align-self: center;
+  justify-self: start;
+  overflow: hidden;
+  border-radius: 20px;
+}
+
+.nt-home .nt-location-ring {
+  stroke-dasharray: 1;
+}
+
+@media (min-width: 761px) {
+  .nt-home #trade-locations {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 37%);
+    grid-template-areas: 'heading art' 'links art';
+    align-content: center;
+    align-items: end;
+    column-gap: clamp(1rem, 4vw, 3rem);
+  }
+
+  .nt-home #trade-locations .nt-section-head {
+    grid-area: heading;
+  }
+  .nt-home #trade-locations .nt-location-links {
+    grid-area: links;
+    align-self: start;
+  }
+  .nt-home #trade-locations .nt-location-art {
+    justify-self: end;
+  }
+}
+
+@media (max-width: 760px) {
+  .nt-home .nt-location-art {
+    margin-top: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nt-location-art.nt-motion-in .nt-location-ring {
+    animation: nt-postcode-ring 650ms cubic-bezier(0.2, 0.65, 0.25, 1) both;
+  }
+
+  .nt-location-art.nt-motion-in .nt-location-pin {
+    animation: nt-postcode-pin 330ms cubic-bezier(0.2, 0.65, 0.25, 1) 210ms both;
+  }
+
+  .nt-location-art.nt-motion-in .nt-location-pin--second {
+    animation-delay: 330ms;
+  }
+  .nt-location-art.nt-motion-in .nt-location-pin--third {
+    animation-delay: 440ms;
+  }
+}
+
+@keyframes nt-postcode-ring {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes nt-postcode-pin {
+  from {
+    transform: translateY(-9px);
+    opacity: 0.22;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* A short example with no fake results, controls or trust badges. */
+.nt-home .nt-journey {
+  grid-column: 1/-1;
+  margin: 0;
+  padding: clamp(16px, 4vw, 32px);
+  min-width: 0;
+  border-radius: 16px;
+  color: #fff;
+  background: var(--nt-navy);
+}
+
+.nt-home .nt-journey__heading {
+  margin-bottom: 16px;
+}
+.nt-home .nt-journey__heading > span {
+  display: block;
+  color: #ffcb78;
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.085em;
+  text-transform: uppercase;
+}
+
+.nt-home .nt-journey__heading > strong {
+  display: block;
+  margin-top: 3px;
+  color: #fff;
+  font-size: clamp(1.15rem, 2.5vw, 1.5rem);
+  line-height: 1.25;
+}
+
+.nt-home .nt-journey__steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 26px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nt-home .nt-journey__card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--nt-navy);
+}
+
+.nt-home .nt-journey__card:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 8px;
+  left: calc(100% + 4px);
+  top: calc(50% - 4px);
+  background: #ffcb78;
+  clip-path: polygon(0 40%, 72% 40%, 72% 0, 100% 50%, 72% 100%, 72% 60%, 0 60%);
+}
+
+.nt-home .nt-journey__card--profile {
+  background: #fff6e6;
+}
+
+.nt-home .nt-journey__number {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  min-height: 32px;
+  border-radius: 8px;
+  background: #ffdfab;
+  color: #5b3600;
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.nt-home .nt-journey__card > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nt-home .nt-journey__card strong,
+.nt-home .nt-journey__card small,
+.nt-home .nt-journey__detail {
+  display: block;
+  line-height: 1.4;
+}
+
+.nt-home .nt-journey__card strong {
+  font-size: 0.98rem;
+}
+
+.nt-home .nt-journey__card small,
+.nt-home .nt-journey__detail {
+  font-size: 0.8rem;
+  color: var(--nt-muted);
+}
+
+@media (max-width: 760px) {
+  .nt-home .nt-journey__steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .nt-home .nt-journey__card:not(:last-child)::after {
+    left: 22px;
+    top: calc(100% + 4px);
+    width: 8px;
+    height: 8px;
+    transform: rotate(90deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nt-home .nt-journey__heading.nt-motion-in + .nt-journey__steps .nt-journey__card {
+    animation: nt-journey-arrive 440ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .nt-home .nt-journey__heading.nt-motion-in + .nt-journey__steps .nt-journey__card:nth-child(2) {
+    animation-delay: 120ms;
+  }
+
+  .nt-home .nt-journey__heading.nt-motion-in + .nt-journey__steps .nt-journey__card:nth-child(3) {
+    animation-delay: 240ms;
+  }
+}
+
+@keyframes nt-journey-arrive {
+  from {
+    opacity: 0.62;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* End with a quiet accent on the trade CTA, not movement on its controls. */
+@media (prefers-reduced-motion: no-preference) {
+  .nt-home .nt-join .nt-eyebrow.nt-motion-in::before {
+    transform-origin: left center;
+    animation: nt-hero-accent-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
