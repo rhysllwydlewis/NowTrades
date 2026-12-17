@@ -11,25 +11,11 @@ usable by keyboard-only users and screen-reader users.
 
 ## 1. Navigation
 
-### Skip-to-Content Link
+### Main landmark
 
-Every admin page **must** open its `<body>` with a skip-to-content link so
-keyboard users can bypass the navigation bar and reach the main content
-immediately:
-
-```html
-<body class="has-admin-navbar admin">
-  <a href="#main-content" class="skip-to-content">Skip to main content</a>
-
-  <nav ...>…</nav>
-
-  <main id="main-content">…</main>
-</body>
-```
-
-The `.skip-to-content` class is defined in `admin.css`. The link is visually
-hidden until it receives keyboard focus (`:focus` reveals it in the top-left
-corner as a teal button).
+Use a single `<main id="main-content">` landmark after the admin navigation.
+Its stable ID supports existing focus-management code and deep links. Do not add
+a separate skip-to-content control on NowTrades pages.
 
 ### Top Navbar (`<nav>`)
 
@@ -338,7 +324,7 @@ if (!prefersReducedMotion) {
 
 Before merging a new or updated admin page, verify:
 
-- [ ] `<body>` opens with `<a href="#main-content" class="skip-to-content">Skip to main content</a>`
+- [ ] The main landmark remains discoverable without a separate skip-to-content link.
 - [ ] Page has `<main id="main-content">` to match the skip link target
 - [ ] `<nav>` has `aria-label="Admin navigation"`
 - [ ] Hamburger button has `aria-label`, `aria-expanded`, `aria-controls`

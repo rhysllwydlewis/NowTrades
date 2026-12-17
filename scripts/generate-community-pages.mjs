@@ -181,7 +181,6 @@ ${
     <meta name="msapplication-config" content="/browserconfig.xml" />
   </head>
   <body class="efc${page.adminGuard ? ' admin-body admin' : ''}">
-    <a class="efc-skip" href="#main-content">Skip to main content</a>
 ${
   page.adminGuard
     ? `    <div id="adminNavbarMount"></div>

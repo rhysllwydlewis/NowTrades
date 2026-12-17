@@ -165,28 +165,10 @@ test.describe('Community — responsive behaviour', () => {
 });
 
 test.describe('Community — keyboard and accessibility', () => {
-  test('the skip link is the first focusable element and reaches main content', async ({
-    page,
-  }) => {
+  test('uses a main landmark without a skip-to-content link', async ({ page }) => {
     await page.goto('/community');
-
-    // It must be the first thing in tab order, not merely present somewhere.
-    const firstFocusable = await page.evaluate(() => {
-      const candidates = document.querySelectorAll(
-        'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      );
-      return candidates.length ? candidates[0].className : null;
-    });
-    expect(firstFocusable).toContain('efc-skip');
-
-    const skip = page.locator('.efc-skip');
-    await skip.focus();
-    // The link is off-screen until focused, which is what makes it usable.
-    await expect(skip).toBeFocused();
-    await expect(skip).toBeVisible();
-
-    await page.keyboard.press('Enter');
-    expect(new URL(page.url()).hash).toBe('#main-content');
+    await expect(page.getByRole('main')).toHaveCount(1);
+    await expect(page.getByRole('link', { name: /^skip to (main )?content$/i })).toHaveCount(0);
   });
 
   test('the page declares a single h1', async ({ page }) => {
