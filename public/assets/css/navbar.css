@@ -1452,6 +1452,18 @@ body {
   }
 }
 
+/* Keep the seven desktop destinations and Log in inside the viewport when
+   the full navigation first appears. Retain the original vertical hit area. */
+@media (min-width: 1024px) and (max-width: 1099px) {
+  .ef-header .ef-nav-desktop .ef-nav-link {
+    padding-inline: 8px;
+  }
+
+  .ef-header .ef-nav-desktop {
+    gap: 4px;
+  }
+}
+
 /* Tablet tuning - keep controls readable without crowding nav links */
 @media (min-width: 768px) and (max-width: 1023px) {
   .ef-container {
