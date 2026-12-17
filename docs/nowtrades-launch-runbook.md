@@ -29,7 +29,13 @@ On a Unix-like development/test runner with matching PostgreSQL server and clien
 bash scripts/rehearse-postgres-recovery.sh
 ```
 
-The script takes no credentials or arguments. It starts a private local Unix-socket cluster with no TCP listening, seeds a two-collection synthetic fixture using the exact adapter table schema, takes a custom-format logical dump, restores into a new empty fixture database and compares documents, index metadata and timestamps. It checks the same rows after a server restart. The script checks no hosted settings, touches no existing database and removes its own fixture on exit. Never substitute a real connection here.
+The script takes no credentials or arguments. It starts a new PostgreSQL cluster bound to 127.0.0.1 only on a temporary high port, uses generated SCRAM credentials and explicitly clears inherited database connection settings. It accepts only a matching major version across server and client tools. It seeds a two-collection synthetic fixture using the exact adapter table schema, takes a custom-format logical dump, restores into a new empty fixture database and compares documents, index metadata and timestamps. It checks the same rows after a server restart. The script checks no hosted settings, touches no existing database and removes its own fixture on exit. Never substitute a real connection here.
+
+Verified locally with PostgreSQL server and clients 17.12 on 17 December 2026. The synthetic fixture restored into a separate empty database; both collection rows, JSONB payloads, index metadata and stored timestamps matched before and after a restart. A supplied remote database argument exited with status 2 before startup; invalid inherited `DATABASE_URL`, `PGHOST` and `PGPASSFILE` settings did not affect the run. This is not a hosted recovery or RTO measurement.
+
+## Read-only post-cutover verifier
+
+After launch authorisation and DNS cutover, run `node scripts/nowtrades-production-smoke.mjs HTTPS_ORIGIN EXACT_COMMIT_SHA`. Only the explicitly configured first-party `https://nowtrades.com` or `https://www.nowtrades.com` origin and a full lowercase Git SHA are accepted. The command only makes anonymous GET requests, does not follow redirects or print response bodies, and fails on stale deployment identity, demo/degraded readiness, parked/noindex content, wrong canonical redirects, missing branded CSS, or unguarded guest routes. It requires a valid HTTPS connection and checks that HTTP and alternate HTTPS hosts permanently redirect with path and query preserved. This command does not configure monitoring or test authenticated writes. Check its contract locally with `node --test scripts/nowtrades-production-smoke.check.mjs`.
 
 ## Authorised cutover sequence
 
