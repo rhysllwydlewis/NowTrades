@@ -1,37 +1,11 @@
 /**
- * Payment Cancel Page — EventFlow
- * Handles analytics logging, session tracking, and UX on payment cancellation.
+ * Payment Cancel Page — NowTrades
+ * Restore the selected plan without passing a checkout session or referrer to analytics.
  */
 'use strict';
 (function () {
   const urlParams = new URLSearchParams(window.location.search);
-  const sessionId = urlParams.get('session_id');
   const planParam = urlParams.get('plan') || '';
-
-  // ── Analytics: log the cancellation ──────────────────────────────────────
-  function logCancellation() {
-    try {
-      const payload = {
-        event: 'payment_cancelled',
-        sessionId: sessionId || null,
-        plan: planParam || null,
-        timestamp: new Date().toISOString(),
-        referrer: document.referrer || null,
-      };
-
-      // Fire-and-forget — don't block UX on analytics failure
-      fetch('/api/v1/analytics/events', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        keepalive: true,
-      }).catch(() => {
-        /* ignore analytics errors */
-      });
-    } catch (_) {
-      // Never let analytics crash the page
-    }
-  }
 
   // ── Wire up the retry button with the correct plan ────────────────────────
   function wireRetryButton() {
@@ -60,7 +34,6 @@
   }
 
   // ── Initialise ───────────────────────────────────────────────────────────
-  logCancellation();
   wireRetryButton();
   updateActionButtons();
 })();

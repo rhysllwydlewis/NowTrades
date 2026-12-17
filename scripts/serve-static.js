@@ -94,6 +94,13 @@ const staticLimiter = rateLimit({
 });
 app.use(staticLimiter);
 
+// Serve the same client as the production Socket.IO server rather than the
+// HTML catch-all. This fixture does not simulate a working realtime transport.
+app.get('/socket.io/socket.io.min.js', (req, res) => {
+  const base = path.dirname(require.resolve('socket.io/package.json'));
+  res.sendFile(path.join(base, 'client-dist', 'socket.io.min.js'));
+});
+
 // Compress responses the way production does (Brotli or gzip, via the same middleware). Without
 // it this server sent every page and script uncompressed, so anything measured through it,
 // Lighthouse above all, saw more than twice the bytes a visitor to the real site receives.
@@ -761,7 +768,7 @@ const mockPublicCalendarEvents = [
     venueName: 'Example Gardens',
     townCity: 'Cotswolds',
     county: 'Gloucestershire',
-    category: 'Trade Show',
+    category: 'Carpentry',
     eventType: 'Trade Show',
     priceType: 'free',
     bookingRequired: true,
@@ -780,7 +787,7 @@ const mockPublicCalendarEvents = [
     startDate: daysFromNow(32, 18, 30),
     endDate: daysFromNow(32, 20),
     location: 'Online event',
-    category: 'Workshop',
+    category: 'Plumbing',
     eventType: 'Workshop',
     priceType: 'paid',
     ticketPrice: 15,
@@ -820,6 +827,10 @@ function filterMockPublicCalendarEvents(query) {
   const includePast = String(query.includePast || '').toLowerCase() === 'true';
   if (!includePast) {
     events = events.filter(event => new Date(event.endDate || event.startDate) >= new Date());
+  }
+  if (query.category) {
+    const category = String(query.category).trim().toLowerCase();
+    events = events.filter(event => String(event.category || '').toLowerCase() === category);
   }
   if (query.eventType) {
     const eventType = String(query.eventType).toLowerCase();
