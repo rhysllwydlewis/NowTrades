@@ -751,27 +751,27 @@
       return normalized || '/';
     };
 
-    const currentPath = normalizePath(window.location.pathname);
+    const page = new URL(window.location.href);
+    const currentPath = normalizePath(page.pathname);
 
-    const pathMatches = (linkPath, linkElement) => {
-      if (linkPath === currentPath) {
-        return true;
+    // Keep key nav sections highlighted on nested routes, but never treat the
+    // whole site as a child of Home.
+    const pathMatches = linkPath =>
+      linkPath === currentPath || (linkPath !== '/' && currentPath.startsWith(`${linkPath}/`));
+
+    const actionDestination = link => {
+      const href = link.getAttribute('href')?.trim();
+      if (!href || href === '#') {
+        return null;
       }
-
-      // Keep key nav sections highlighted on nested routes (e.g. blog post under /guides/*)
-      if (linkElement && linkPath !== '/' && currentPath.startsWith(`${linkPath}/`)) {
-        return true;
+      try {
+        const destination = new URL(href, page);
+        const isLocalPage =
+          /^https?:$/.test(destination.protocol) && destination.origin === page.origin;
+        return isLocalPage ? destination : null;
+      } catch {
+        return null;
       }
-
-      return false;
-    };
-
-    const shouldEvaluateLink = link => {
-      const href = (link.getAttribute('href') || '').trim();
-      if (!href || href === '#' || href.toLowerCase().startsWith('javascript:')) {
-        return false;
-      }
-      return true;
     };
 
     const applyCurrentPage = selector => {
@@ -779,12 +779,8 @@
       links.forEach(link => {
         link.removeAttribute('aria-current');
 
-        if (!shouldEvaluateLink(link)) {
-          return;
-        }
-
-        const linkPath = normalizePath(new URL(link.href).pathname);
-        if (pathMatches(linkPath, link)) {
+        const destination = actionDestination(link);
+        if (destination && pathMatches(normalizePath(destination.pathname))) {
           link.setAttribute('aria-current', 'page');
         }
       });
