@@ -12,7 +12,7 @@ const {
 } = require('./nowtrades-preview-readiness.cjs');
 const { checkMarketplaceListing } = require('./nowtrades-preview-marketplace.cjs');
 const { enforcePreviewResponse } = require('./nowtrades-preview-response.cjs');
-const { findDemoAccount } = require('../utils/preview-demo-accounts.cjs');
+const { demoAccountEmails, findDemoAccount } = require('../utils/preview-demo-accounts.cjs');
 if (!process.env.DATABASE_URL) throw Error('DATABASE_URL is required');
 if (process.env.MONGODB_URI || process.env.MONGODB_LOCAL_URI)
   throw new Error('Database connection is forbidden in this preview');
@@ -45,6 +45,21 @@ const testPasswords = Object.fromEntries(
     `${crypto.randomBytes(32).toString('hex')}!aA1`,
   ])
 );
+const previewRoles = {};
+const configuredSecrets = {
+  admin: process.env.DEMO_FIXTURE_ADMIN_PASSWORD,
+  customer: process.env.DEMO_CUSTOMER_PASSWORD,
+  supplier: process.env.DEMO_TRADE_PASSWORD,
+};
+const selectedSecrets = new Set([process.env.DEMO_OWNER_PASSWORD]);
+for (const [role, secret] of Object.entries(configuredSecrets)) {
+  if (!secret) continue;
+  if (secret.length < 20 || Buffer.byteLength(secret) > 72 || selectedSecrets.has(secret)) {
+    throw new Error('Demo role passwords must be distinct and 20–72 bytes long');
+  }
+  selectedSecrets.add(secret);
+  testPasswords[role] = secret;
+}
 let app = null;
 let ready = false;
 const gateway = http.createServer((req, res) => {
@@ -62,6 +77,7 @@ const gateway = http.createServer((req, res) => {
   }
   // Preserve the isolated fictional-data policy; the app's own auth still applies.
   req.privateDemoAuthorized = true;
+  req.nowTradesDemoLoginRoles = previewRoles;
   if (pathname === '/assets/js/config/canonical-base.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
     res.end('window.EF_CANONICAL_BASE = window.location.origin;');
@@ -142,6 +158,13 @@ function extendedChecks(sessions) {
       const cookie = await login(process.env.OWNER_EMAIL, process.env.OWNER_PASSWORD);
       const result = await request('/admin', { headers: { cookie } });
       if (!result.res.ok) throw Error(`HTTP ${result.res.status}`);
+      if (previewRoles.admin) {
+        const fixtureCookie = await login(previewRoles.admin, testPasswords.admin);
+        const fixtureAdmin = await request('/admin', { headers: { cookie: fixtureCookie } });
+        if (!fixtureAdmin.res.ok) {
+          throw Error(`Configured fixture admin dashboard HTTP ${fixtureAdmin.res.status}`);
+        }
+      }
     });
     await check('trade search API excludes fictional suppliers', async () => {
       const result = await request('/api/v2/search/suppliers?limit=10');
@@ -325,8 +348,15 @@ async function selfCheck() {
   if (!home.ok || !(await home.text()).includes('Find local tradespeople'))
     throw new Error('Original homepage check failed');
   const auth = await fetch(`${base}/auth`, { headers });
-  if (!auth.ok || !(await auth.text()).includes('password'))
-    throw new Error('Original auth page check failed');
+  const authPage = await auth.text();
+  if (!auth.ok || !authPage.includes('demo-login-title')) {
+    throw new Error('Preview login chooser was not rendered');
+  }
+  for (const [role, secret] of Object.entries(configuredSecrets)) {
+    if (secret && (!authPage.includes(previewRoles[role]) || authPage.includes(secret))) {
+      throw new Error(`Configured ${role} preview login choice was not rendered safely`);
+    }
+  }
   const sessions = {};
   for (const role of ['customer', 'supplier']) {
     const account = await findDemoAccount(require('../db-unified'), role);
@@ -436,7 +466,10 @@ async function secureDemoAccounts(db) {
   // accepting public traffic; do not expose a shared privileged/demo login.
   for (const [role, secret] of Object.entries(testPasswords)) {
     const seeded = await findDemoAccount(db, role);
-    if (!seeded) throw Error(`Missing seeded ${role} account`);
+    if (!seeded || seeded.role !== role || !demoAccountEmails(role).includes(seeded.email)) {
+      throw Error(`Missing expected synthetic ${role} account`);
+    }
+    if (configuredSecrets[role]) previewRoles[role] = seeded.email;
     await db.updateOne(
       'users',
       seeded.id,
