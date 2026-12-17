@@ -8,4 +8,11 @@ db.connect = () =>
       100
     )
   );
-db.close = async () => process.stdout.write('Synthetic database cleanup completed\n');
+db.close = async () => {
+  if (process.env.FIXTURE_SIGNAL_DURING_ROLLBACK) {
+    process.stdout.write('Synthetic database cleanup started\n');
+    process.kill(process.pid, process.env.FIXTURE_SIGNAL_DURING_ROLLBACK);
+    await new Promise(resolve => setTimeout(resolve, 120));
+  }
+  process.stdout.write('Synthetic database cleanup completed\n');
+};

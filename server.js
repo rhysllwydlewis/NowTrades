@@ -1597,25 +1597,43 @@ function startReviewRequestMaintenanceScheduler() {
   }
 }
 
-// Abort data-dependent startup without leaving a listening but unusable server.
-async function stopFailedDatabaseStartup(startupTimeout) {
-  process.exitCode = 1;
-  // Keep the startup deadline armed for a hung teardown, but allow a clean exit
-  // as soon as all live handles close.
-  startupTimeout.unref();
+// All shutdown requests share one drain. A signal cannot downgrade a fatal
+// rollback to success or interrupt dependency cleanup already in progress.
+let shutdownPromise;
+let databaseStartupPending = false;
+let startupWatchdog;
+
+function requestServerShutdown(code, startupTimeout) {
+  process.exitCode = Math.max(Number(process.exitCode) || 0, code);
+  if (shutdownPromise) return shutdownPromise;
+  shutdownPromise = drainServer({ fatal: code !== 0, startupTimeout });
+  return shutdownPromise;
+}
+
+async function drainServer({ fatal, startupTimeout }) {
+  // A fatal startup already has an armed 30s watchdog. An ordinary signal
+  // gets the same maximum drain window, without keeping a clean process alive.
+  const shutdownTimeout = startupTimeout || setTimeout(() => {
+    logger.error('Server shutdown exceeded 30 seconds');
+    process.exit(Number(process.exitCode) || 1);
+  }, 30000);
+  shutdownTimeout.unref();
   const httpClosed = new Promise((resolve, reject) => {
     server.close(error => {
       if (error && error.code !== 'ERR_SERVER_NOT_RUNNING') reject(error);
       else resolve();
     });
-    server.closeAllConnections();
+    if (fatal) server.closeAllConnections();
+    else server.closeIdleConnections();
   });
-  const socketsClosed = Promise.resolve().then(() => wsServer?.io?.close());
+  const socketsClosed = Promise.resolve().then(() =>
+    wsServerV2 ? wsServerV2.shutdown() : wsServer?.io?.close()
+  );
   try {
     const results = await Promise.allSettled([httpClosed, socketsClosed]);
     for (const result of results) {
       if (result.status === 'rejected') {
-        logger.error('Failed to close a startup listener', { type: result.reason?.name });
+        logger.error('Failed to close a server listener', { type: result.reason?.name });
       }
     }
   } finally {
@@ -1627,9 +1645,15 @@ async function stopFailedDatabaseStartup(startupTimeout) {
     ]);
     for (const result of results) {
       if (result.status === 'rejected') {
-        logger.error('Failed to close a startup dependency', { type: result.reason?.name });
+        logger.error('Failed to close a server dependency', { type: result.reason?.name });
       }
     }
+  }
+  if (!startupTimeout) {
+    // Normal shutdown may still have legacy scheduled timers. Exit only once
+    // after the shared drain, with any fatal code that arrived during cleanup.
+    clearTimeout(shutdownTimeout);
+    process.exit(Number(process.exitCode) || 0);
   }
 }
 
@@ -1655,6 +1679,7 @@ function startServer() {
     logger.error('='.repeat(60));
     process.exit(1);
   }, 30000); // 30 seconds
+  startupWatchdog = startupTimeout;
 
   try {
     logger.info('='.repeat(60));
@@ -1794,6 +1819,7 @@ function startServer() {
         Boolean(process.env.DATABASE_URL) ||
         process.env.NOWTRADES_PRIVATE_DEMO === 'true' ||
         process.env.NOWTRADES_LOCAL_ACCEPTANCE === 'true';
+      databaseStartupPending = true;
       try {
         logger.info('   Connecting to database...');
         await dbUnified.initializeDatabase();
@@ -1810,13 +1836,16 @@ function startServer() {
           logger.error('Required PostgreSQL startup failed; closing the server', {
             type: error.code || error.name,
           });
-          await stopFailedDatabaseStartup(startupTimeout);
+          await requestServerShutdown(1, startupTimeout);
           return;
         }
         logger.warn('Optional development database unavailable; continuing without it', {
           type: error.code || error.name,
         });
+      } finally {
+        databaseStartupPending = false;
       }
+      if (shutdownPromise) return;
       clearTimeout(startupTimeout);
 
       try {
@@ -2284,29 +2313,13 @@ process.on('uncaughtException', error => {
   }, 1000);
 });
 
-// Graceful shutdown
-process.on('SIGTERM', async () => {
-  logger.info('SIGTERM signal received: closing HTTP server');
-
-  // Shutdown WebSocket servers gracefully
-  if (wsServerV2) {
-    await wsServerV2.shutdown();
-  }
-
-  await sentry.flush(2000);
-  await cache.close();
-  process.exit(0);
-});
-
-process.on('SIGINT', async () => {
-  logger.info('SIGINT signal received: closing HTTP server');
-
-  // Shutdown WebSocket servers gracefully
-  if (wsServerV2) {
-    await wsServerV2.shutdown();
-  }
-
-  await sentry.flush(2000);
-  await cache.close();
-  process.exit(0);
-});
+// Use the same promise as startup rollback. If a signal interrupts an
+// unverified database boot, it is not a successful server start.
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.on(signal, () => {
+    logger.info(`${signal} signal received: closing HTTP server`);
+    void requestServerShutdown(databaseStartupPending ? 1 : 0,
+      databaseStartupPending ? startupWatchdog : undefined
+    );
+  });
+}

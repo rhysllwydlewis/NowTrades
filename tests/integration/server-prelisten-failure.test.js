@@ -59,9 +59,14 @@ test.each([
   9000
 );
 
-test.each(['production', 'development'])(
-  'the %s server shuts down when a configured PostgreSQL connection fails after listen',
-  NODE_ENV => {
+test.each([
+  ['production', ''],
+  ['development', ''],
+  ['production', 'SIGTERM'],
+  ['production', 'SIGINT'],
+])(
+  'the %s server preserves failed configured PostgreSQL startup during rollback (signal: %s)',
+  (NODE_ENV, signal) => {
     const child = spawnSync(
       process.execPath,
       ['--require', './tests/fixtures/server-startup-db-failure.cjs', 'server.js'],
@@ -72,6 +77,7 @@ test.each(['production', 'development'])(
         env: {
           PATH: process.env.PATH,
           NODE_ENV,
+          FIXTURE_SIGNAL_DURING_ROLLBACK: signal,
           DATABASE_URL: 'postgresql://synthetic@reserved.example.invalid/fixture',
           JWT_SECRET: 'isolated-db-launch-fixture-secret-not-production',
           BASE_URL: 'https://nowtrades.example.invalid',
@@ -86,7 +92,13 @@ test.each(['production', 'development'])(
     expect(child.status).toBe(1);
     expect(logs).toContain('Server is now accepting requests');
     expect(logs).toContain('Required PostgreSQL startup failed; closing the server');
-    expect(logs).toContain('Synthetic database cleanup completed');
+    expect(logs.match(/Synthetic database cleanup completed/g)).toHaveLength(1);
+    if (signal) {
+      expect(logs).toContain(`${signal} signal received: closing HTTP server`);
+      expect(logs.indexOf('Synthetic database cleanup started')).toBeLessThan(
+        logs.indexOf(`${signal} signal received`)
+      );
+    }
     expect(logs).not.toContain('Background initialization complete');
   },
   17000
