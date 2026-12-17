@@ -19,11 +19,11 @@ const { stripHtml } = require('../utils/helpers');
 const { stripPublicSupplierPrivateFields } = require('../utils/supplierPublicProfile');
 
 // These will be injected by server.js during route mounting
-let dbUnified;
-let authRequired;
-let csrfProtection;
-let roleRequired;
-let uid;
+let dbUnified = null;
+let authRequired = null;
+let csrfProtection = null;
+let roleRequired = null;
+let uid = null;
 
 // Field limits — mirror routes/plans.js for consistency
 const MAX_NOTES_LENGTH = 2000;
@@ -92,7 +92,8 @@ function applyWriteLimiter(req, res, next) {
  */
 function planOwnerOnly(req, res, next) {
   if (!req.userId) {
-    return res.status(403).json({ error: 'Not logged in' });
+    res.status(403).json({ error: 'Not logged in' });
+    return;
   }
   next();
 }
@@ -110,7 +111,8 @@ function deprecationWarning(req, res, next) {
 router.get('/plan', deprecationWarning, applyWriteLimiter, applyAuthRequired, async (req, res) => {
   try {
     if (req.user.role !== 'customer') {
-      return res.status(403).json({ error: 'Customers only' });
+      res.status(403).json({ error: 'Customers only' });
+      return;
     }
     const plans = await dbUnified.find('plans', { userId: req.user.id });
     const suppliers = (await dbUnified.read('suppliers')).filter(s => s.approved);
@@ -127,7 +129,7 @@ router.get('/plan', deprecationWarning, applyWriteLimiter, applyAuthRequired, as
     res.json({ items });
   } catch (error) {
     logger.error('Error reading plan:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -140,15 +142,18 @@ router.post(
   async (req, res) => {
     try {
       if (req.user.role !== 'customer') {
-        return res.status(403).json({ error: 'Customers only' });
+        res.status(403).json({ error: 'Customers only' });
+        return;
       }
       const { supplierId } = req.body || {};
       if (typeof supplierId !== 'string' || !supplierId.trim()) {
-        return res.status(400).json({ error: 'Missing supplierId' });
+        res.status(400).json({ error: 'Missing supplierId' });
+        return;
       }
-      const s = await dbUnified.findOne('suppliers', { id: supplierId, approved: true });
-      if (!s) {
-        return res.status(404).json({ error: 'Supplier not found' });
+      const approvedSupplier = await dbUnified.findOne('suppliers', { id: supplierId, approved: true });
+      if (!approvedSupplier) {
+        res.status(404).json({ error: 'Supplier not found' });
+        return;
       }
       const existingPlan = await dbUnified.findOne('plans', { userId: req.user.id, supplierId });
       if (!existingPlan) {
@@ -165,7 +170,7 @@ router.post(
       res.json({ ok: true });
     } catch (error) {
       logger.error('Error saving plan:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      res.status(500).json({ error: 'Internal server error' });
     }
   }
 );
@@ -179,7 +184,8 @@ router.delete(
   async (req, res) => {
     try {
       if (req.user.role !== 'customer') {
-        return res.status(403).json({ error: 'Customers only' });
+        res.status(403).json({ error: 'Customers only' });
+        return;
       }
       await dbUnified.deleteOne(
         'plans',
@@ -192,7 +198,7 @@ router.delete(
       res.json({ ok: true });
     } catch (error) {
       logger.error('Error deleting plan:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      res.status(500).json({ error: 'Internal server error' });
     }
   }
 );
@@ -202,22 +208,24 @@ router.delete(
 router.get('/notes', applyAuthRequired, async (req, res) => {
   try {
     if (req.user.role !== 'customer') {
-      return res.status(403).json({ error: 'Customers only' });
+      res.status(403).json({ error: 'Customers only' });
+      return;
     }
-    const n = await dbUnified.findOne('notes', { userId: req.user.id });
-    res.json({ text: (n && n.text) || '' });
+    const savedNote = await dbUnified.findOne('notes', { userId: req.user.id });
+    res.json({ text: savedNote?.text || '' });
   } catch (error) {
     logger.error('Error reading notes:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
 router.post('/notes', applyAuthRequired, applyCsrfProtection, async (req, res) => {
   try {
     if (req.user.role !== 'customer') {
-      return res.status(403).json({ error: 'Customers only' });
+      res.status(403).json({ error: 'Customers only' });
+      return;
     }
-    const noteText = stripHtml(String((req.body && req.body.text) || '').trim()).slice(
+    const noteText = stripHtml(String(req.body?.text || '').trim()).slice(
       0,
       MAX_NOTES_LENGTH
     );
@@ -234,7 +242,7 @@ router.post('/notes', applyAuthRequired, applyCsrfProtection, async (req, res) =
     res.json({ ok: true });
   } catch (error) {
     logger.error('Error saving notes:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -261,7 +269,8 @@ router.post('/plans/guest', applyWriteLimiter, applyCsrfProtection, async (req, 
     const { eventType, eventName, location, date, guests, budget, packages } = req.body || {};
 
     if (!eventType) {
-      return res.status(400).json({ error: 'Event type is required' });
+      res.status(400).json({ error: 'Event type is required' });
+      return;
     }
 
     // Generate a secure token for guest plan claiming
@@ -304,7 +313,8 @@ router.post('/plans/guest', applyWriteLimiter, applyCsrfProtection, async (req, 
     const newLegacyPlanInserted = await dbUnified.insertOne('plans', newPlan);
     if (!newLegacyPlanInserted) {
       logger.error('[PLANS-LEGACY] newPlan insertOne failed', { planId: newPlan.id });
-      return res.status(500).json({ error: 'Failed to create plan. Please try again.' });
+      res.status(500).json({ error: 'Failed to create plan. Please try again.' });
+      return;
     }
 
     res.json({
