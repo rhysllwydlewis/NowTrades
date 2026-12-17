@@ -75,19 +75,19 @@
   --ef-text-subtle: #9ca3af;
   
   /* Brand colors */
-  --ef-primary: #0B8073;
-  --ef-primary-hover: #097267;
+  --ef-primary: #10283A;
+  --ef-primary-hover: #203F52;
   /* Accessible step for brand-coloured text sitting on a tinted brand surface,
      where --ef-primary itself measures ~4.1:1 and misses WCAG AA. */
-  --ef-primary-dark: #096B60;
-  --ef-primary-light: #F2FBF9;
-  --ef-accent: #13B6A2;
-  --ef-accent-light: #E8FAF7;
+  --ef-primary-dark: #0B1F30;
+  --ef-primary-light: #FFF6E6;
+  --ef-accent: #B85D00;
+  --ef-accent-light: #FFF6E6;
   
   /* Border colors */
   --ef-border: #E7EAF0;
   --ef-border-muted: #e5e7eb;
-  --ef-border-focus: rgba(11, 128, 115, 0.5);
+  --ef-border-focus: rgba(184, 93, 0, 0.5);
   
   /* Status colors */
   --ef-success: #10b981;
