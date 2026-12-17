@@ -102,6 +102,9 @@ const CONTENT_VERSIONED = new Set([
   '/assets/css/components.css',
   '/assets/css/eventflow-brand.css',
   '/assets/css/navbar.css',
+  '/assets/css/admin-enhanced.css',
+  '/assets/css/admin-navbar.css',
+  '/assets/js/admin-shared.js',
   '/assets/js/admin-navbar.js',
   '/assets/js/burger-menu.js',
   '/assets/js/community/composer.js',
@@ -179,8 +182,8 @@ ${page.adminGuard ? '    <script src="/assets/js/dashboard-guard.js?v=916ef03bc7
 ${
   page.adminGuard
     ? `    <link rel="stylesheet" href="/assets/css/admin.css?v=2cc59e526653" />
-    <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=86f61ce2a1f3" />
-    <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=f62a6e1dd35a" />
+    <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=${version('/assets/css/admin-enhanced.css')}" />
+    <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=${version('/assets/css/admin-navbar.css')}" />
     <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c" />
 `
     : '    <link rel="stylesheet" href="/assets/css/eventflow-footer.css?v=b158a3cdbd01" />\n'
@@ -338,7 +341,7 @@ ${
 `
 }${
     page.adminGuard
-      ? `    <script src="/assets/js/admin-shared.js?v=18.7.0"></script>
+      ? `    <script src="/assets/js/admin-shared.js?v=${version('/assets/js/admin-shared.js')}"></script>
     <script src="/assets/js/components.js?v=18.7.0" defer></script>
     <script src="/assets/js/admin-navbar.js?v=${version('/assets/js/admin-navbar.js')}" defer></script>
 `
