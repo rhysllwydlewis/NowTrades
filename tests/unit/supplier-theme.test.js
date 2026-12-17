@@ -1,6 +1,7 @@
 'use strict';
 
 const {
+  DEFAULT_THEME_COLOR,
   buildSupplierThemeMutation,
   normaliseStoredSupplierTheme,
   resolveSupplierTheme,
@@ -101,6 +102,29 @@ describe('supplier theme state', () => {
       unset: { themeColor: 1 },
     });
   });
+
+  test.each(['#0B8073', DEFAULT_THEME_COLOR])(
+    'preserves saved theme intent while accepting %s as explicit custom',
+    color => {
+      expect(buildSupplierThemeMutation({ themeColor: color })).toEqual({
+        set: { themeMode: 'automatic' },
+        unset: { heroPreset: 1, themeColor: 1 },
+      });
+      expect(buildSupplierThemeMutation({ themeColor: color }, { heroPreset: 'midnight' })).toEqual(
+        {
+          set: { themeMode: 'preset' },
+          unset: { themeColor: 1 },
+        }
+      );
+      const custom = { set: { themeMode: 'custom', themeColor: color }, unset: { heroPreset: 1 } };
+      expect(buildSupplierThemeMutation({ themeMode: 'custom', themeColor: color })).toEqual(
+        custom
+      );
+      expect(buildSupplierThemeMutation({ themeColor: color }, { themeColor: '#EC4899' })).toEqual(
+        custom
+      );
+    }
+  );
 
   test('covers canonical supplier categories with visual families', () => {
     expect(resolveSupplierTheme({ category: 'Music/DJ' })).toMatchObject({

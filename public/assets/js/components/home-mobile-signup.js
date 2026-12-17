@@ -17,7 +17,7 @@
   const NUDGE_DELAY_MS = 650;
   const NUDGE_FALLBACK_MS = 4300;
   const STYLESHEET_ID = 'ef-home-mobile-signup-css';
-  const STYLESHEET_URL = '/assets/css/home-mobile-signup.css?v=1.3.0';
+  const STYLESHEET_URL = '/assets/css/home-mobile-signup.css?v=f10ce0966b37';
   const SHARED_HEADER_ACTIVE_CLASS = 'ef-home-mobile-signup-active';
 
   const sharedHeader = document.querySelector('.ef-header');

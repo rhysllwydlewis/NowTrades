@@ -578,7 +578,7 @@ class SupplierComparison {
       }
 
       .comparison-supplier-header {
-        background: var(--ink, #0B8073);
+        background: var(--ink, var(--nt-brand-ink, #10283a));
         color: white;
         flex-direction: column;
         padding: 24px 16px;
@@ -604,7 +604,7 @@ class SupplierComparison {
         height: 80px;
         border-radius: 50%;
         background: white;
-        color: var(--ink, #0B8073);
+        color: var(--ink, var(--nt-brand-ink, #10283a));
         display: flex;
         align-items: center;
         justify-content: center;
@@ -661,14 +661,14 @@ class SupplierComparison {
       .comparison-price {
         font-size: 1.25rem;
         font-weight: 600;
-        color: var(--ink, #0B8073);
+        color: var(--ink, var(--nt-brand-ink, #10283a));
       }
 
       .category-badge {
         display: inline-block;
         padding: 4px 12px;
         background: rgba(11, 128, 115, 0.1);
-        color: var(--ink, #0B8073);
+        color: var(--ink, var(--nt-brand-ink, #10283a));
         border-radius: 12px;
         font-size: 0.875rem;
         font-weight: 500;
@@ -723,7 +723,7 @@ class SupplierComparison {
       }
 
       .supplier-result-item:hover {
-        border-color: var(--ink, #0B8073);
+        border-color: var(--ink, var(--nt-brand-ink, #10283a));
         background: #F8FAFC;
       }
 
@@ -738,7 +738,7 @@ class SupplierComparison {
         width: 50px;
         height: 50px;
         border-radius: 50%;
-        background: var(--ink, #0B8073);
+        background: var(--ink, var(--nt-brand-ink, #10283a));
         color: white;
         display: flex;
         align-items: center;

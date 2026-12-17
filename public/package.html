@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes">
   <meta name="theme-color" content="#10283A">
   <title>Package Details — NowTrades</title>
-  <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2">
+  <link rel="stylesheet" href="/assets/css/styles.css?v=04f19d0f630c">
   <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0">
   <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0">
-  <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5">
+  <link rel="stylesheet" href="/assets/css/components.css?v=af99bd22603e">
   <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2">
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
-  <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
+  <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15">
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-    <link rel="stylesheet" href="/assets/css/navbar.css?v=163dcaeee595" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=12aed861565e" data-eventflow-brand="true" />
+    <link rel="stylesheet" href="/assets/css/navbar.css?v=37350f302476" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=36b12a58c8c8" data-eventflow-brand="true" />
   <meta name="description" content="View full package details on NowTrades, including pricing, inclusions, photos and location, so you can compare packages and contact a trade business.">
 
   <meta property="og:url" content="https://nowtrades.com/package" />
@@ -43,7 +43,7 @@
     /* Exclude .sp-btn anchor elements so their brand colours are not overridden */
     #package-content .card a:not(.sp-btn) { color: inherit; }
     /* Keep the teal accent on the price element */
-    #package-price { color: var(--accent, #13B6A2) !important; }
+    #package-price { color: var(--accent, var(--nt-brand-ink-raised, #203f52)) !important; }
     /* Muted style when price is not set */
     #package-price.price-not-set { color: var(--ef-text-muted, #667085) !important; font-weight: 400; font-style: italic; }
 
@@ -100,7 +100,7 @@
 
     /* Header card */
     #package-header-card {
-      border-top: 3px solid var(--accent, #13B6A2);
+      border-top: 3px solid var(--accent, var(--nt-brand-ink-raised, #203f52));
       margin-top: 0;
       padding: 20px;
     }
@@ -134,7 +134,7 @@
 
     /* Description card */
     #package-desc-card {
-      border-left: 4px solid var(--accent, #13B6A2);
+      border-left: 4px solid var(--accent, var(--nt-brand-ink-raised, #203f52));
       margin-top: 0;
       padding: 20px;
     }
@@ -155,8 +155,8 @@
     /* Tags */
     #package-tags .pkg-tag {
       background: var(--color-bg-secondary, #f0fdf9);
-      color: #0b8073;
-      border: 1px solid #a7f3e4;
+      color: var(--nt-brand-ink, #10283a);
+      border: 1px solid var(--nt-brand-border, #dce4ea);
       padding: 4px 12px;
       border-radius: 20px;
       font-size: 0.75rem;
@@ -166,14 +166,14 @@
     }
     #package-tags .pkg-tag:hover {
       background: #d1faf2;
-      border-color: #0b8073;
+      border-color: var(--nt-brand-ink, #10283a);
       transform: translateY(-2px);
     }
 
     /* Category pill links — same palette as .pkg-tag and .pkg-event-type-pill */
     .pkg-category-pill {
       background: var(--color-bg-secondary, #f0fdf9);
-      border: 1px solid #a7f3e4;
+      border: 1px solid var(--nt-brand-border, #dce4ea);
       padding: 5px 12px;
       border-radius: 16px;
       font-size: 0.8125rem;
@@ -183,11 +183,11 @@
       transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.15s;
     }
     /* Use explicit specificity to override the card link color reset above */
-    #package-content .card a.pkg-category-pill { color: #0b8073; }
+    #package-content .card a.pkg-category-pill { color: var(--nt-brand-ink, #10283a); }
     #package-content .card a.pkg-category-pill:hover {
-      background: var(--accent, #13B6A2);
+      background: var(--accent, var(--nt-brand-ink-raised, #203f52));
       color: #fff;
-      border-color: var(--accent, #13B6A2);
+      border-color: var(--accent, var(--nt-brand-ink-raised, #203f52));
       transform: translateY(-2px);
     }
     /* Only add spacing below the categories row when it has content */
@@ -211,8 +211,8 @@
       align-items: center;
       gap: 6px;
       background: var(--color-bg-secondary, #f0fdf9);
-      border: 1px solid #a7f3e4;
-      color: #0b8073;
+      border: 1px solid var(--nt-brand-border, #dce4ea);
+      color: var(--nt-brand-ink, #10283a);
       padding: 6px 14px;
       border-radius: 20px;
       font-size: 0.8125rem;
@@ -223,7 +223,7 @@
     .pkg-sup-widget {
       padding: 0;
       overflow: hidden;
-      border-top: 3px solid var(--accent, #13B6A2);
+      border-top: 3px solid var(--accent, var(--nt-brand-ink-raised, #203f52));
       box-shadow: 0 4px 20px rgba(0,0,0,0.09);
       margin-top: 0;
     }
@@ -360,30 +360,30 @@
     /* View Profile */
     .sp-btn--secondary {
       background: #F6FAF9;
-      color: #0b8073;
+      color: var(--nt-brand-ink, #10283a);
       border-color: #CFEDEA;
     }
     .sp-btn--secondary:hover {
-      background: #EDF7F5;
-      border-color: rgba(11,128,115,0.45);
+      background: var(--nt-brand-tint, #eaf0f2);
+      border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.45);
       transform: translateY(-1px);
-      box-shadow: 0 4px 12px rgba(11,128,115,0.12);
+      box-shadow: 0 4px 12px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12);
     }
 
-    /* Message — teal gradient */
+    /* Message — primary amber action */
     .sp-btn--primary {
-      background: linear-gradient(180deg, #16c3ad 0%, #0ea896 100%);
-      color: #fff;
+      background: var(--nt-brand-amber, #ffb020);
+      color: var(--nt-brand-ink, #10283a);
       border-color: transparent;
-      box-shadow: 0 2px 10px rgba(14,168,150,0.28);
+      box-shadow: 0 2px 10px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.28);
     }
     .sp-btn--primary:hover {
-      background: linear-gradient(180deg, #13b6a2 0%, #0d9b8a 100%);
-      box-shadow: 0 4px 16px rgba(14,168,150,0.38);
+      background: var(--nt-brand-hover, #e99c25);
+      box-shadow: 0 4px 16px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.38);
       transform: translateY(-2px);
     }
     .sp-btn--primary:focus {
-      outline: 2px solid var(--accent, #13B6A2);
+      outline: 2px solid var(--accent, var(--nt-brand-ink-raised, #203f52));
       outline-offset: 2px;
     }
 
@@ -438,34 +438,34 @@
     /* Save Package: brand secondary style (white/teal, mirrors sp-btn--secondary) */
     .pkg-btn--save {
       background: #F6FAF9;
-      color: #0b8073;
+      color: var(--nt-brand-ink, #10283a);
       border-color: #CFEDEA;
     }
     .pkg-btn--save:hover {
-      background: #EDF7F5;
-      border-color: rgba(11, 128, 115, 0.45);
+      background: var(--nt-brand-tint, #eaf0f2);
+      border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.45);
       transform: translateY(-1px);
-      box-shadow: 0 4px 12px rgba(11, 128, 115, 0.12);
+      box-shadow: 0 4px 12px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12);
     }
     .pkg-btn--save-active {
-      background: #EDF7F5;
-      color: #0b8073;
-      border-color: #a7f3e4;
+      background: var(--nt-brand-tint, #eaf0f2);
+      color: var(--nt-brand-ink, #10283a);
+      border-color: var(--nt-brand-border, #dce4ea);
     }
 
-    /* Add to Plan: solid teal gradient (matches sp-btn--primary / brand CTA) */
+    /* Add to Plan: primary amber action */
     .pkg-btn--plan {
-      background: linear-gradient(180deg, #16c3ad 0%, #0ea896 100%);
-      color: #fff;
+      background: var(--nt-brand-amber, #ffb020);
+      color: var(--nt-brand-ink, #10283a);
       border-color: transparent;
-      box-shadow: 0 2px 8px rgba(14,168,150,0.25);
+      box-shadow: 0 2px 8px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.25);
     }
     .pkg-btn--plan:hover {
-      background: linear-gradient(180deg, #13b6a2 0%, #0d9b8a 100%);
-      box-shadow: 0 4px 14px rgba(14,168,150,0.35);
+      background: var(--nt-brand-hover, #e99c25);
+      box-shadow: 0 4px 14px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.35);
       transform: translateY(-1px);
     }
-    .pkg-btn--plan:focus { outline: 2px solid var(--accent,#13B6A2); outline-offset: 2px; }
+    .pkg-btn--plan:focus { outline: 2px solid var(--accent,var(--nt-brand-ink-raised, #203f52)); outline-offset: 2px; }
 
     /* On very narrow screens, stack buttons */
     @media (max-width: 360px) {
@@ -512,7 +512,7 @@
     .pkg-skeleton--line-short { width: 45%; }
     .pkg-skeleton-card { padding: 20px; }
   </style>
-  <link rel="stylesheet" href="/assets/css/eventflow-footer.css">
+  <link rel="stylesheet" href="/assets/css/eventflow-footer.css?v=b158a3cdbd01">
 </head>
 <body>
 <!-- TOP NAVBAR - GOLD STANDARD REBUILD -->
@@ -619,7 +619,7 @@
 
     <script src="/assets/js/utils/auth-state.js?v=7db0ea13518c" defer></script>
     <script src="/assets/js/burger-menu.js?v=2905a278e76d" defer></script>
-    <script src="/assets/js/navbar.js?v=1.3.2" defer></script>
+    <script src="/assets/js/navbar.js?v=4b03a00d4339" defer></script>
 <script src="/assets/js/components.js?v=18.7.0" defer></script>
 <script src="/assets/js/animations.js" defer></script>
 <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
@@ -670,12 +670,12 @@
                   <h1 id="package-title" style="margin:0 0 10px;">Package Title</h1>
                   <div id="package-categories" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
                   <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;">
-                    <div id="package-price" style="color:var(--accent,#13B6A2);"></div>
+                    <div id="package-price" style="color:var(--accent,var(--nt-brand-ink-raised, #203f52));"></div>
                     <div id="package-location" style="font-size: 0.875rem;color:var(--color-text-secondary,#6c757d);"></div>
                   </div>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                  <div id="package-featured-badge" style="display:none;background-color:var(--accent,#13B6A2);color:#fff;padding:6px 14px;border-radius:20px;font-weight:600;font-size: 0.8125rem;" aria-label="Featured package">
+                  <div id="package-featured-badge" style="display:none;background-color:var(--accent,var(--nt-brand-ink-raised, #203f52));color:#fff;padding:6px 14px;border-radius:20px;font-weight:600;font-size: 0.8125rem;" aria-label="Featured package">
                     <span aria-hidden="true">⭐</span> Featured
                   </div>
                   <div id="package-test-badge" style="display:none;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;padding:6px 14px;border-radius:20px;font-weight:600;font-size: 0.8125rem;">
@@ -820,25 +820,25 @@
     </nav>
 <script src="/assets/js/components/eventflow-footer.js?v=6" defer></script>
 
-<script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
+<script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
 <script src="/assets/js/app.js?v=30d336b58cbc"></script>
 <script src="/assets/js/utils/tier-icon.js"></script>
 <script src="/assets/js/components/auth-gate.js"></script>
 <script src="/assets/js/utils/pexels-client.js"></script>
 <script type="module" src="/assets/js/utils/shortlist-manager.js"></script>
 <script src="/assets/js/utils/package-image-resolver.js"></script>
-<script src="/assets/js/components/package-gallery.js?v=27698d753243"></script>
+<script src="/assets/js/components/package-gallery.js?v=373a3de5527f"></script>
 <!-- Shared canonical link helpers must load before package-init.js -->
 <script src="/assets/js/utils/category-link.js"></script>
 <script src="/assets/js/utils/supplier-link.js"></script>
-<script src="/assets/js/pages/package-init.js?v=8b50656bcbfa"></script>
+<script src="/assets/js/pages/package-init.js?v=a79a2bb72335"></script>
 <script src="/assets/js/components/footer-nav.js" defer></script>
 <script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
 <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
 <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
 
 <!-- QuickCompose v4 -->
-<script src="/messenger/js/QuickComposeV4.js?v=2db903456956" defer></script>
+<script src="/messenger/js/QuickComposeV4.js?v=b02496229b57" defer></script>
 
 <!-- JadeAssist Chat Widget -->
 <script src="/assets/js/vendor/jade-widget.js?v=c2c9f40a5dc2" defer></script>

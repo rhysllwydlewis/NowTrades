@@ -8,10 +8,10 @@
   background: rgba(255, 255, 255, 0.72);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(11, 128, 115, 0.12);
+  border: 1px solid rgba(16, 40, 58, 0.12);
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 4px 24px rgba(11, 128, 115, 0.08);
+  box-shadow: 0 4px 24px rgba(16, 40, 58, 0.08);
   font-family: inherit;
 }
 
@@ -21,14 +21,14 @@
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px;
-  border-bottom: 1px solid rgba(11, 128, 115, 0.08);
+  border-bottom: 1px solid rgba(16, 40, 58, 0.08);
   background: rgba(255, 255, 255, 0.5);
 }
 
 .mwv4__title {
   font-weight: 700;
   font-size: 0.875rem;
-  color: #0b8073;
+  color: var(--nt-brand-ink, #10283a);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -36,7 +36,7 @@
 
 .mwv4__view-all {
   font-size: 0.75rem;
-  color: #0b8073;
+  color: var(--nt-brand-ink, #10283a);
   text-decoration: none;
   font-weight: 600;
   white-space: nowrap;
@@ -57,7 +57,7 @@
   height: 20px;
   padding: 0 5px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #0b8073, #0d9488);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a), #234b60);
   color: #fff;
   font-size: 0.6875rem;
   font-weight: 700;
@@ -65,9 +65,9 @@
 }
 
 @keyframes mwv4-pulse {
-  0%   { box-shadow: 0 0 0 0 rgba(11, 128, 115, 0.5); }
-  70%  { box-shadow: 0 0 0 8px rgba(11, 128, 115, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(11, 128, 115, 0); }
+  0%   { box-shadow: 0 0 0 0 rgba(16, 40, 58, 0.5); }
+  70%  { box-shadow: 0 0 0 8px rgba(16, 40, 58, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 40, 58, 0); }
 }
 
 .mwv4__badge--pulse {
@@ -83,7 +83,7 @@
 
 /* ── Item ──────────────────────────────────────────────────────── */
 .mwv4__item {
-  border-bottom: 1px solid rgba(11, 128, 115, 0.06);
+  border-bottom: 1px solid rgba(16, 40, 58, 0.06);
   transition: background 0.15s;
 }
 
@@ -92,7 +92,7 @@
 }
 
 .mwv4__item--unread {
-  background: rgba(11, 128, 115, 0.04);
+  background: rgba(16, 40, 58, 0.04);
 }
 
 .mwv4__item-btn {
@@ -110,8 +110,8 @@
 
 .mwv4__item-btn:hover,
 .mwv4__item-btn:focus-visible {
-  background: rgba(11, 128, 115, 0.06);
-  outline: 2px solid rgba(11, 128, 115, 0.3);
+  background: rgba(16, 40, 58, 0.06);
+  outline: 2px solid rgba(16, 40, 58, 0.3);
   outline-offset: -2px;
 }
 
@@ -200,7 +200,7 @@
   height: 18px;
   padding: 0 4px;
   border-radius: 9px;
-  background: #0b8073;
+  background: var(--nt-brand-ink, #10283a);
   color: #fff;
   font-size: 0.6875rem;
   font-weight: 700;
@@ -210,7 +210,7 @@
 .mwv4__reply-panel {
   padding: 8px 16px 12px;
   background: rgba(240, 253, 244, 0.6);
-  border-top: 1px solid rgba(11, 128, 115, 0.08);
+  border-top: 1px solid rgba(16, 40, 58, 0.08);
 }
 
 .mwv4__reply-textarea {
@@ -218,7 +218,7 @@
   min-height: 38px;
   max-height: 120px;
   padding: 8px 12px;
-  border: 1px solid rgba(11, 128, 115, 0.25);
+  border: 1px solid rgba(16, 40, 58, 0.25);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.9);
   font-size: 0.8125rem;
@@ -231,8 +231,8 @@
 
 .mwv4__reply-textarea:focus {
   outline: none;
-  border-color: #0b8073;
-  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.15);
+  border-color: var(--nt-brand-focus, #b56a08);
+  box-shadow: 0 0 0 3px rgba(16, 40, 58, 0.15);
 }
 
 .mwv4__reply-actions {
@@ -244,8 +244,8 @@
 
 .mwv4__reply-send {
   padding: 6px 14px;
-  background: linear-gradient(135deg, #0b8073, #0d9488);
-  color: #fff;
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
   border: none;
   border-radius: 6px;
   font-size: 0.8125rem;
@@ -310,14 +310,14 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: rgba(11, 128, 115, 0.08);
+  background: rgba(16, 40, 58, 0.08);
   animation: mwv4-shimmer 1.4s infinite linear;
 }
 
 .mwv4__skeleton-line {
   height: 10px;
   border-radius: 5px;
-  background: rgba(11, 128, 115, 0.08);
+  background: rgba(16, 40, 58, 0.08);
   animation: mwv4-shimmer 1.4s infinite linear;
   margin-bottom: 6px;
 }
@@ -384,28 +384,28 @@
   }
 
   .mwv4__item--unread {
-    border-left: 3px solid #0b8073;
+    border-left: 3px solid var(--nt-brand-ink, #10283a);
   }
 }
 
 /* ── Issue 18: focus-visible for reply controls ───────────────── */
 .mwv4__reply-textarea:focus-visible {
-  outline: 2px solid #0b8073;
+  outline: 2px solid var(--nt-brand-focus, #b56a08);
   outline-offset: 1px;
-  border-color: #0b8073;
-  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.15);
+  border-color: var(--nt-brand-focus, #b56a08);
+  box-shadow: 0 0 0 3px rgba(16, 40, 58, 0.15);
 }
 
 .mwv4__reply-send:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px rgba(11, 128, 115, 0.4);
+  box-shadow: 0 0 0 4px rgba(16, 40, 58, 0.4);
 }
 
 .mwv4__reply-cancel:focus-visible {
-  outline: 2px solid #0b8073;
+  outline: 2px solid var(--nt-brand-focus, #b56a08);
   outline-offset: 2px;
-  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.15);
+  box-shadow: 0 0 0 3px rgba(16, 40, 58, 0.15);
 }
 
 /* ── Issue 14: Responsive breakpoints ────────────────────────── */

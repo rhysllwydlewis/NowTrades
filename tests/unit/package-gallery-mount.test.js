@@ -32,6 +32,16 @@ test('mounting the package gallery keeps navigation and keyboard thumbnails acti
     first.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
     assert.equal(counter.textContent, '1 / 2');
     assert.match(document.querySelector('.package-gallery-image.active').src, /landscaping\.webp$/);
+    assert.equal(document.querySelectorAll('#package-gallery-styles').length, 1);
+    // Reusing the surface must keep one style node and safely replace invalid sources.
+    window.PackageGallery.mount('package-gallery-container', [
+      { url: 'not a valid URL' },
+      { url: 'https://source.unsplash.com/example' },
+    ]);
+    assert.equal(document.querySelectorAll('#package-gallery-styles').length, 1);
+    for (const image of document.querySelectorAll('.package-gallery-image')) {
+      assert.match(image.src, /placeholders\/package-event\.svg$/);
+    }
   `,
     ],
     { cwd: root, stdio: 'pipe' }

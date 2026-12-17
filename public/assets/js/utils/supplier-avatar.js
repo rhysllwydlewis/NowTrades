@@ -12,12 +12,12 @@
 // stops of every entry must clear WCAG AA's 4.5:1 contrast ratio for normal
 // text against white — verified for each entry below (all >= 5:1).
 const SUPPLIER_AVATAR_PALETTE = [
-  ['#0F766E', '#115E59'], // teal
-  ['#6D28D9', '#5B21B6'], // violet
-  ['#B45309', '#92400E'], // amber
-  ['#047857', '#065F46'], // emerald
-  ['#1D4ED8', '#1E40AF'], // blue
-  ['#BE185D', '#9D174D'], // pink
+  ['#203F52', '#10283A'], // NowTrades navy
+  ['#395368', '#23384B'], // blue slate
+  ['#934900', '#743A00'], // deep amber
+  ['#526779', '#334A5E'], // muted steel
+  ['#2B4662', '#172F4A'], // ink blue
+  ['#784A31', '#583521'], // warm timber
 ];
 
 const SUPPLIER_AVATAR_FALLBACK_INITIAL = '?';

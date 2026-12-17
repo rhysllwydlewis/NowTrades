@@ -486,7 +486,7 @@
 }
 
 .toast-info .toast-icon {
-  background: var(--ink, #0b8073);
+  background: var(--ink, var(--nt-brand-ink, #10283a));
   color: #fff;
 }
 
@@ -578,7 +578,7 @@
 }
 
 .dropdown-item:hover {
-  background: rgba(11, 128, 115, 0.08);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08);
   text-decoration: none;
 }
 
@@ -671,7 +671,7 @@
 
 .progress-bar {
   height: 100%;
-  background: linear-gradient(90deg, var(--ink, #0b8073), var(--accent, #13b6a2));
+  background: linear-gradient(90deg, var(--ink, var(--nt-brand-ink, #10283a)), var(--accent, var(--nt-brand-ink-raised, #203f52)));
   border-radius: 999px;
   transition: width 0.3s ease-out;
 }
@@ -701,8 +701,8 @@
 }
 
 .tab.active {
-  color: var(--ink, #0b8073);
-  border-bottom-color: var(--ink, #0b8073);
+  color: var(--ink, var(--nt-brand-ink, #10283a));
+  border-bottom-color: var(--ink, var(--nt-brand-ink, #10283a));
 }
 
 .tab-content {
@@ -739,7 +739,7 @@
 }
 
 .accordion-header:hover {
-  background: rgba(11, 128, 115, 0.04);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.04);
 }
 
 .accordion-icon {
@@ -782,7 +782,7 @@
 }
 
 .breadcrumb-item:hover {
-  color: var(--ink, #0b8073);
+  color: var(--ink, var(--nt-brand-ink, #10283a));
   text-decoration: none;
 }
 
@@ -823,7 +823,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--ink, #0b8073), var(--accent, #13b6a2));
+  background: linear-gradient(135deg, var(--ink, var(--nt-brand-ink, #10283a)), var(--accent, var(--nt-brand-ink-raised, #203f52)));
   color: #fff;
   font-weight: 600;
   font-size: 1rem;
@@ -844,9 +844,9 @@
 }
 
 .chip.active {
-  background: var(--ink, #0b8073);
+  background: var(--ink, var(--nt-brand-ink, #10283a));
   color: #fff;
-  border-color: var(--ink, #0b8073);
+  border-color: var(--ink, var(--nt-brand-ink, #10283a));
 }
 
 .chip-remove {
@@ -890,15 +890,15 @@
 }
 
 .pagination-item:hover {
-  background: rgba(11, 128, 115, 0.08);
-  border-color: var(--ink, #0b8073);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08);
+  border-color: var(--ink, var(--nt-brand-ink, #10283a));
   text-decoration: none;
 }
 
 .pagination-item.active {
-  background: var(--ink, #0b8073);
+  background: var(--ink, var(--nt-brand-ink, #10283a));
   color: #fff;
-  border-color: var(--ink, #0b8073);
+  border-color: var(--ink, var(--nt-brand-ink, #10283a));
 }
 
 .pagination-item:disabled {
@@ -988,7 +988,7 @@
   right: 1.5rem;
   width: 44px;
   height: 44px;
-  background: linear-gradient(135deg, #0b8073, #13b6a2);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a), var(--nt-brand-ink-raised, #203f52));
   color: #fff;
   border: none;
   border-radius: 12px;
@@ -998,7 +998,7 @@
   justify-content: center;
   font-size: 1.25rem;
   font-weight: 700;
-  box-shadow: 0 4px 16px rgba(11, 128, 115, 0.3);
+  box-shadow: 0 4px 16px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.3);
   opacity: 0;
   visibility: hidden;
   transform: translateY(20px) scale(0.9);
@@ -1014,7 +1014,7 @@
 
 .back-to-top:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(11, 128, 115, 0.4);
+  box-shadow: 0 8px 24px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.4);
 }
 
 .back-to-top:active {
@@ -1207,17 +1207,17 @@
   padding: 6px 12px;
   font-size: 13px;
   font-weight: 500;
-  color: #0b8073;
-  background: rgba(11, 128, 115, 0.1);
-  border: 1px solid rgba(11, 128, 115, 0.2);
+  color: var(--nt-brand-ink, #10283a);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.1);
+  border: 1px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.2);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .notification-mark-all:hover {
-  background: rgba(11, 128, 115, 0.2);
-  border-color: rgba(11, 128, 115, 0.3);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.2);
+  border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.3);
 }
 
 .notification-list {
@@ -1252,7 +1252,7 @@
 }
 
 .notification-item--unread {
-  background: rgba(11, 128, 115, 0.05);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.05);
 }
 
 .notification-item--unread::before {
@@ -1262,7 +1262,7 @@
   top: 0;
   bottom: 0;
   width: 3px;
-  background: #0b8073;
+  background: var(--nt-brand-ink, #10283a);
 }
 
 .notification-item-icon {
@@ -1273,7 +1273,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(11, 128, 115, 0.1);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.1);
   border-radius: 8px;
 }
 
@@ -1326,9 +1326,9 @@
 }
 
 .notification-item-mark-read:hover {
-  background: rgba(11, 128, 115, 0.1);
-  color: #0b8073;
-  border-color: rgba(11, 128, 115, 0.3);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.1);
+  color: var(--nt-brand-ink, #10283a);
+  border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.3);
 }
 
 .notification-item-dismiss:hover {
@@ -1348,13 +1348,13 @@
 .notification-view-all {
   font-size: 13px;
   font-weight: 500;
-  color: #0b8073;
+  color: var(--nt-brand-ink, #10283a);
   text-decoration: none;
   transition: color 0.15s;
 }
 
 .notification-view-all:hover {
-  color: #13b6a2;
+  color: var(--nt-brand-ink-raised, #203f52);
   text-decoration: underline;
 }
 
@@ -1676,14 +1676,14 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 .cookie-consent-links a {
   /* --accent on white is 2.54:1. These are the consent notice's policy links,
      so they have to be legible: the darker brand step gives 6.4:1. */
-  color: var(--ef-primary-dark, #096b60);
+  color: var(--ef-primary-dark, var(--nt-brand-ink-deep, #0b1f30));
   font-weight: 600;
   text-decoration: underline;
   transition: color 0.2s ease-out;
 }
 
 .cookie-consent-links a:hover {
-  color: var(--ink, #0b8073);
+  color: var(--ink, var(--nt-brand-ink, #10283a));
   text-decoration: none;
 }
 
@@ -1709,25 +1709,20 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 }
 
 .cookie-consent-accept {
-  /* White on --accent is 2.54:1. Darkening the label rather than the fill
-     reaches 7.35:1 — better than darkening the fill did — and keeps the brand
-     teal, so the button still reads as the primary action. */
-  background: var(--accent, #13b6a2);
-  color: var(--ef-text, #0b1220);
-  border-color: var(--accent, #13b6a2);
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
+  border-color: var(--nt-brand-amber, #ffb020);
 }
 
 .cookie-consent-accept:hover {
-  /* The hover fill has to stay light enough for the dark label: --ink would
-     drop it to 3.88:1. */
-  background: #0fa08e;
-  border-color: #0fa08e;
+  background: var(--nt-brand-hover, #e99c25);
+  border-color: var(--nt-brand-hover, #e99c25);
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(19, 182, 162, 0.3);
+  box-shadow: 0 4px 12px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.18);
 }
 
 .cookie-consent-accept:focus {
-  outline: 2px solid var(--accent, #13b6a2);
+  outline: 2px solid var(--nt-brand-focus, #b56a08);
   outline-offset: 2px;
 }
 
@@ -1813,9 +1808,9 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 }
 
 .ticket-item:hover {
-  background: rgba(11, 128, 115, 0.04);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.04);
   transform: translateY(-2px);
-  box-shadow: 0 4px 14px rgba(11, 128, 115, 0.1);
+  box-shadow: 0 4px 14px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.1);
 }
 
 .badge-info {
@@ -1887,7 +1882,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
   margin-top: 8px;
   font-size: 14px;
   font-weight: 600;
-  color: #0b8073;
+  color: var(--nt-brand-ink, #10283a);
 }
 
 /* Mobile responsive for fallback */
@@ -1938,8 +1933,8 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 .quick-plan-form select:focus,
 .quick-plan-form input:focus {
   outline: none;
-  border-color: #0b8073;
-  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.1);
+  border-color: var(--nt-brand-ink, #10283a);
+  box-shadow: 0 0 0 3px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.1);
 }
 
 .quick-plan-form button[type='submit'] {
@@ -1994,12 +1989,12 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 /* Hero Search Component */
 .hero-search input:focus {
   outline: none;
-  border-color: var(--ink, #0b8073);
-  box-shadow: 0 4px 20px rgba(11, 128, 115, 0.2);
+  border-color: var(--ink, var(--nt-brand-ink, #10283a));
+  box-shadow: 0 4px 20px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.2);
 }
 
 .hero-search button:hover {
-  background: var(--accent, #13b6a2);
+  background: var(--accent, var(--nt-brand-ink-raised, #203f52));
 }
 
 /* Trust Badges */
@@ -2172,7 +2167,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: var(--ink, #0b8073);
+  background: var(--ink, var(--nt-brand-ink, #10283a));
   color: white;
   display: flex;
   align-items: center;
@@ -2197,10 +2192,10 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
   width: 44px !important;
   height: 44px !important;
   border-radius: 12px !important;
-  background: linear-gradient(135deg, #0b8073, #13b6a2);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a), var(--nt-brand-ink-raised, #203f52));
   color: white;
   border: none;
-  box-shadow: 0 4px 16px rgba(11, 128, 115, 0.3);
+  box-shadow: 0 4px 16px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.3);
   cursor: pointer;
   display: flex !important;
   align-items: center;
@@ -2230,7 +2225,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 
 .shortlist-float-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(11, 128, 115, 0.4);
+  box-shadow: 0 8px 24px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.4);
 }
 
 /* Filled/red state once at least one item is saved. The teal box-shadow
@@ -2421,7 +2416,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 .shortlist-item-price {
   font-size: 14px;
   font-weight: 500;
-  color: var(--ink, #0b8073);
+  color: var(--ink, var(--nt-brand-ink, #10283a));
   margin: 0;
 }
 
@@ -2661,7 +2656,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 .form-group select:focus,
 .form-group textarea:focus {
   outline: none;
-  border-color: var(--ink, #0b8073);
+  border-color: var(--ink, var(--nt-brand-ink, #10283a));
 }
 
 .quote-modal-actions {
@@ -2881,7 +2876,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 }
 
 .supplier-card-link:hover {
-  color: var(--ink, #0b8073);
+  color: var(--ink, var(--nt-brand-ink, #10283a));
 }
 
 .supplier-card-meta {
@@ -2924,7 +2919,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 .supplier-card-price {
   font-size: 16px;
   font-weight: 600;
-  color: var(--ink, #0b8073);
+  color: var(--ink, var(--nt-brand-ink, #10283a));
   margin: 8px 0;
 }
 
@@ -2950,7 +2945,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 }
 
 .btn-primary {
-  background: var(--ink, #0b8073);
+  background: var(--ink, var(--nt-brand-ink, #10283a));
   color: white;
 }
 
@@ -2960,8 +2955,8 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 
 .btn-secondary {
   background: white;
-  color: var(--ink, #0b8073);
-  border: 1px solid var(--ink, #0b8073);
+  color: var(--ink, var(--nt-brand-ink, #10283a));
+  border: 1px solid var(--ink, var(--nt-brand-ink, #10283a));
 }
 
 .btn-secondary:hover {
@@ -3060,7 +3055,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 }
 
 .listing-card-link:hover {
-  color: var(--ink, #0b8073);
+  color: var(--ink, var(--nt-brand-ink, #10283a));
 }
 
 .listing-card-meta {
@@ -3080,7 +3075,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 .listing-card-price {
   font-size: 18px;
   font-weight: 700;
-  color: var(--ink, #0b8073);
+  color: var(--ink, var(--nt-brand-ink, #10283a));
   margin: 8px 0;
 }
 
@@ -3194,7 +3189,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 }
 
 .ef-section--gradient {
-  background: var(--ef-gradient-primary, linear-gradient(135deg, #0b8073 0%, #13b6a2 100%));
+  background: var(--ef-gradient-primary, linear-gradient(135deg, var(--nt-brand-ink, #10283a) 0%, var(--nt-brand-ink-raised, #203f52) 100%));
   color: #fff;
 }
 
@@ -3270,7 +3265,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 .ef-card--hover:hover {
   transform: translateY(-4px);
   box-shadow: var(--ef-shadow-lg, 0 10px 30px rgba(15, 23, 42, 0.1));
-  border-color: rgba(11, 128, 115, 0.2);
+  border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.2);
 }
 
 .ef-card--sm {
@@ -3297,14 +3292,14 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: linear-gradient(135deg, #0b8073 0%, #13b6a2 100%);
-  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.3);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a) 0%, var(--nt-brand-ink-raised, #203f52) 100%);
+  box-shadow: 0 4px 12px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.3);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .ef-card--hover:hover .ef-card__icon-wrapper {
   transform: scale(1.05) translateY(-2px);
-  box-shadow: 0 8px 20px rgba(11, 128, 115, 0.4);
+  box-shadow: 0 8px 20px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.4);
 }
 
 .ef-card__icon-wrapper .ef-card__icon {
@@ -3316,7 +3311,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 .ef-card__title {
   font-size: var(--ef-text-lg, 18px);
   font-weight: var(--ef-font-semibold, 600);
-  color: var(--ef-primary, #0b8073);
+  color: var(--ef-primary, var(--nt-brand-ink, #10283a));
   margin: 0 0 var(--ef-space-2, 8px) 0;
 }
 
@@ -3339,12 +3334,12 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
   font-weight: var(--ef-font-semibold, 600);
   border-radius: var(--ef-radius-full, 9999px);
   background: var(--ef-primary-light, #f2fbf9);
-  color: var(--ef-primary, #0b8073);
+  color: var(--ef-primary, var(--nt-brand-ink, #10283a));
   white-space: nowrap;
 }
 
 .ef-badge--primary {
-  background: var(--ef-primary, #0b8073);
+  background: var(--ef-primary, var(--nt-brand-ink, #10283a));
   color: #fff;
 }
 
@@ -3392,14 +3387,14 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 
 .ef-chip:focus-visible {
   outline: none;
-  box-shadow: var(--ef-focus-ring, 0 0 0 2px #fff, 0 0 0 4px #0b8073);
+  box-shadow: var(--ef-focus-ring, 0 0 0 2px #fff, 0 0 0 4px var(--nt-brand-ink, #10283a));
 }
 
 .ef-chip--active,
 .ef-chip[aria-pressed='true'] {
   background: var(--ef-primary-light, #f2fbf9);
-  color: var(--ef-primary, #0b8073);
-  border-color: var(--ef-primary, #0b8073);
+  color: var(--ef-primary, var(--nt-brand-ink, #10283a));
+  border-color: var(--ef-primary, var(--nt-brand-ink, #10283a));
 }
 
 /* ----------------------------------------
@@ -3425,16 +3420,17 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 
 .ef-btn:focus-visible {
   outline: none;
-  box-shadow: var(--ef-focus-ring, 0 0 0 2px #fff, 0 0 0 4px #0b8073);
+  box-shadow: var(--ef-focus-ring, 0 0 0 2px #fff, 0 0 0 4px var(--nt-brand-ink, #10283a));
 }
 
 .ef-btn--primary {
-  background: linear-gradient(180deg, #16c3ad, #0ea896);
-  color: #fff;
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
   box-shadow: var(--ef-shadow-md, 0 4px 12px rgba(0, 0, 0, 0.08));
 }
 
 .ef-btn--primary:hover {
+  background: var(--nt-brand-hover, #e99c25);
   transform: translateY(-2px);
   box-shadow: var(--ef-shadow-lg, 0 10px 30px rgba(15, 23, 42, 0.1));
   text-decoration: none;
@@ -3442,7 +3438,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 
 .ef-btn--secondary {
   background: var(--ef-primary-light, #f6faf9);
-  color: var(--ef-primary, #0b8073);
+  color: var(--ef-primary, var(--nt-brand-ink, #10283a));
   border: 1px solid #cfedea;
 }
 
@@ -3493,8 +3489,8 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 
 .ef-input:focus {
   outline: none;
-  border-color: var(--ef-primary, #0b8073);
-  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.15);
+  border-color: var(--ef-primary, var(--nt-brand-ink, #10283a));
+  box-shadow: 0 0 0 3px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.15);
 }
 
 .ef-input::placeholder {
@@ -3642,7 +3638,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--ef-primary, #0b8073);
+  background: var(--ef-primary, var(--nt-brand-ink, #10283a));
   color: #fff;
   border-radius: 50%;
   font-weight: var(--ef-font-semibold, 600);
@@ -3695,7 +3691,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 
 .ef-newsletter-form__btn {
   background: #fff;
-  color: var(--ef-primary, #0b8073);
+  color: var(--ef-primary, var(--nt-brand-ink, #10283a));
   border: none;
   padding: var(--ef-space-4, 16px) var(--ef-space-6, 32px);
   border-radius: var(--ef-radius-md, 10px);
@@ -3959,8 +3955,8 @@ body > .ef-loading-overlay {
 }
 
 .ef-spinner-icon {
-  border: 3px solid rgba(11, 128, 115, 0.1);
-  border-top-color: #0b8073;
+  border: 3px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.1);
+  border-top-color: var(--nt-brand-ink, #10283a);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -4014,8 +4010,8 @@ body > .ef-loading-overlay {
 @media (prefers-reduced-motion: reduce) {
   .ef-spinner-icon {
     animation: none;
-    border-top-color: #0b8073;
-    border-right-color: #0b8073;
+    border-top-color: var(--nt-brand-ink, #10283a);
+    border-right-color: var(--nt-brand-ink, #10283a);
   }
 
   .ef-loading-overlay {
@@ -4134,7 +4130,7 @@ body > .ef-loading-overlay {
 }
 
 .cookie-prefs-close:focus {
-  outline: 2px solid var(--accent, #13b6a2);
+  outline: 2px solid var(--accent, var(--nt-brand-ink-raised, #203f52));
   outline-offset: 2px;
 }
 
@@ -4183,7 +4179,7 @@ body > .ef-loading-overlay {
 
 .cookie-prefs-always-on {
   font-size: 0.75rem;
-  color: var(--accent, #13b6a2);
+  color: var(--accent, var(--nt-brand-ink-raised, #203f52));
   font-weight: 600;
   white-space: nowrap;
   margin-top: 2px;
@@ -4230,7 +4226,7 @@ body > .ef-loading-overlay {
 }
 
 .cookie-prefs-toggle input:checked + .cookie-prefs-toggle-slider {
-  background: var(--accent, #13b6a2);
+  background: var(--accent, var(--nt-brand-ink-raised, #203f52));
 }
 
 .cookie-prefs-toggle input:checked + .cookie-prefs-toggle-slider::before {
@@ -4238,7 +4234,7 @@ body > .ef-loading-overlay {
 }
 
 .cookie-prefs-toggle input:focus-visible + .cookie-prefs-toggle-slider {
-  outline: 2px solid var(--accent, #13b6a2);
+  outline: 2px solid var(--accent, var(--nt-brand-ink-raised, #203f52));
   outline-offset: 2px;
 }
 

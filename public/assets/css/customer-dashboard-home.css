@@ -6,7 +6,7 @@
  * scripts append to <body> (calendar dialog, plan editor, toasts) are covered
  * by the same scope.
  *
- * Design: calm warm-neutral surfaces, one teal accent, hairline borders and
+ * Design: calm warm-neutral surfaces, the NowTrades amber accent, hairline borders and
  * generous space. Hierarchy comes from type size, weight and spacing, not from
  * tinted cards or gradients. Type sizes stay on the site scale
  * (10 11 12 13 14 16 18 20 24 28 32).
@@ -28,20 +28,20 @@
  * ------------------------------------------------------------------ */
 
 .cdh-page {
-  --cdh-bg: #f7f6f3;
-  --cdh-surface: #fff;
-  --cdh-ink: #17202f;
+  --cdh-bg: var(--nt-brand-cream, #fff6e6);
+  --cdh-surface: var(--nt-brand-surface, #ffffff);
+  --cdh-ink: var(--nt-brand-ink, #10283a);
   --cdh-ink-2: #3d4955;
-  --cdh-muted: #566176;
-  --cdh-line: #e8e5de;
+  --cdh-muted: var(--nt-brand-muted, #526779);
+  --cdh-line: var(--nt-brand-border, #dce4ea);
   --cdh-line-soft: #f0eee9;
   --cdh-line-strong: #d6d2c8;
-  --cdh-accent: #0b8073;
-  --cdh-accent-hover: #086b60;
-  --cdh-accent-deep: #064f46;
-  --cdh-accent-soft: #e7f3f0;
-  --cdh-accent-line: #c4e1da;
-  --cdh-ring: rgba(11, 128, 115, 0.32);
+  --cdh-accent: var(--nt-brand-amber, #ffb020);
+  --cdh-accent-hover: var(--nt-brand-hover, #e99c25);
+  --cdh-accent-deep: var(--nt-brand-link, #934900);
+  --cdh-accent-soft: var(--nt-brand-cream, #fff6e6);
+  --cdh-accent-line: var(--nt-brand-border, #dce4ea);
+  --cdh-ring: var(--nt-brand-focus, #b56a08);
   --cdh-warn: #8a5300;
   --cdh-warn-soft: #fdf4df;
   --cdh-warn-line: #f3dca6;
@@ -101,7 +101,7 @@
 }
 
 .cdh-page :where(a, button, input, select, textarea, summary):focus-visible {
-  outline: 2px solid var(--cdh-accent);
+  outline: 2px solid var(--cdh-ring);
   outline-offset: 2px;
 }
 
@@ -206,13 +206,13 @@
 
 .cdh-page .cdh-notice__cta {
   background: var(--cdh-accent);
-  color: #fff;
+  color: var(--cdh-ink);
   text-decoration: none;
 }
 
 .cdh-page .cdh-notice__cta:hover {
   background: var(--cdh-accent-hover);
-  color: #fff;
+  color: var(--cdh-ink);
 }
 
 .cdh-page .cdh-notice__dismiss {
@@ -362,13 +362,13 @@
 
 .cdh-page .cdh-btn--primary {
   background: var(--cdh-accent);
-  color: #fff;
-  box-shadow: 0 1px 2px rgba(11, 128, 115, 0.3);
+  color: var(--cdh-ink);
+  box-shadow: 0 1px 2px rgba(16, 40, 58, 0.18);
 }
 
 .cdh-page .cdh-btn--primary:hover {
   background: var(--cdh-accent-hover);
-  color: #fff;
+  color: var(--cdh-ink);
 }
 
 .cdh-page .cdh-btn--secondary {
@@ -438,7 +438,7 @@
 }
 
 .cdh-page .cdh-link:hover {
-  color: var(--cdh-accent);
+  color: var(--nt-brand-active, #743a00);
   text-decoration-color: currentcolor;
 }
 
@@ -482,7 +482,7 @@
   padding: 0 7px;
   border-radius: 6px;
   background: var(--cdh-accent);
-  color: #fff;
+  color: var(--cdh-ink);
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
@@ -748,7 +748,7 @@
 }
 
 .cdh-page .cdh-input:focus-visible {
-  border-color: var(--cdh-accent);
+  border-color: var(--cdh-ring);
   outline: 2px solid var(--cdh-ring);
   outline-offset: 0;
 }
@@ -901,8 +901,8 @@
 }
 
 .cdh-page .cdh-step--done .cdh-step__mark {
-  border-color: var(--cdh-accent);
-  background: var(--cdh-accent);
+  border-color: var(--cdh-ok);
+  background: var(--cdh-ok);
 }
 
 .cdh-page .cdh-done {
@@ -1314,7 +1314,7 @@
 }
 
 .cdh-page .modal-overlay .form-row :where(input, textarea, select):focus-visible {
-  border-color: var(--cdh-accent);
+  border-color: var(--cdh-ring);
   outline: 2px solid var(--cdh-ring);
   outline-offset: 0;
   box-shadow: none;
@@ -1339,7 +1339,7 @@
 .cdh-page .modal-overlay .btn-primary {
   border: 1px solid var(--cdh-accent);
   background: var(--cdh-accent);
-  color: #fff;
+  color: var(--cdh-ink);
 }
 
 .cdh-page .modal-overlay .btn-primary:hover {
@@ -1427,7 +1427,7 @@
 }
 
 .cdh-page .customer-messenger-widget .mwv4__item-btn:focus-visible {
-  outline: 2px solid var(--cdh-accent);
+  outline: 2px solid var(--cdh-ring);
   outline-offset: 2px;
 }
 
@@ -1517,7 +1517,7 @@
 }
 
 .cdh-page .cal-legend-dot--event {
-  background: #0b8073;
+  background: var(--nt-brand-ink, #10283a);
 }
 
 .cdh-page .cal-legend-dot--meeting {
@@ -1543,9 +1543,9 @@
   --fc-button-border-color: var(--cdh-line-strong);
   --fc-button-text-color: var(--cdh-ink);
   --fc-button-hover-bg-color: var(--cdh-accent-soft);
-  --fc-button-hover-border-color: var(--cdh-accent);
+  --fc-button-hover-border-color: var(--cdh-ring);
   --fc-button-active-bg-color: var(--cdh-accent-soft);
-  --fc-button-active-border-color: var(--cdh-accent);
+  --fc-button-active-border-color: var(--cdh-ring);
   --fc-event-border-color: transparent;
 
   font-size: 13px;
@@ -1622,7 +1622,7 @@
 }
 
 .cdh-page .customer-calendar-viewport .fc-button:focus-visible {
-  outline: 2px solid var(--cdh-accent);
+  outline: 2px solid var(--cdh-ring);
   outline-offset: 2px;
   box-shadow: none;
 }
@@ -1873,7 +1873,7 @@
   height: 24px;
   border-radius: 50%;
   background: var(--cdh-accent);
-  color: #fff;
+  color: var(--cdh-ink);
   font-weight: 700;
 }
 
@@ -2066,7 +2066,7 @@
 .cdh-page .cal-delete-popover__btn--edit {
   border-color: var(--cdh-accent);
   background: var(--cdh-accent);
-  color: #fff;
+  color: var(--cdh-ink);
 }
 
 .cdh-page .cal-delete-popover__btn--delete,
@@ -2304,7 +2304,7 @@
 
 .cdh-page .cal-entry-modal__input:focus-visible,
 .cdh-page .cal-entry-modal__textarea:focus-visible {
-  border-color: var(--cdh-accent);
+  border-color: var(--cdh-ring);
   outline: 2px solid var(--cdh-ring);
   outline-offset: 0;
 }
@@ -2344,7 +2344,7 @@
 .cdh-page .cal-entry-modal__btn--save {
   border-color: var(--cdh-accent);
   background: var(--cdh-accent);
-  color: #fff;
+  color: var(--cdh-ink);
 }
 
 .cdh-page .cal-entry-modal__btn--save:hover {

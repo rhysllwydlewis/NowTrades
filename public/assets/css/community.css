@@ -9,26 +9,14 @@
   --efc-border: 1px solid rgba(15, 23, 42, 0.09);
   --efc-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05);
   --efc-muted: #5b6478;
-  /* Use EventFlow's own brand tokens so the community never looks bolted on. */
-  --efc-accent: var(--ef-primary, #0b8073);
-  --efc-accent-soft: rgba(11, 128, 115, 0.09);
-  /* The brand teal clears 4.5:1 on white but not on --efc-accent-soft, which is
-     what selected tabs and pills sit on. Text on a tinted surface uses this
-     darker step so those states meet WCAG AA rather than landing at ~4.1:1. */
-  --efc-accent-strong: var(--ef-primary-dark, #096b60);
+  /* Use NowTrades roles with contrast-safe links, selected surfaces and focus rings. */
+  --efc-accent: var(--nt-brand-link, #934900);
+  --efc-accent-soft: var(--nt-brand-cream, #fff6e6);
+  --efc-accent-strong: var(--nt-brand-active, #743a00);
+  --efc-focus: var(--nt-brand-focus, #b56a08);
   --efc-surface: var(--ef-surface, #ffffff);
   --efc-page: var(--ef-bg-muted, #f8fafb);
-  /* Community's own pale brand tint, deliberately NOT --ef-primary-light.
-     That global is declared four different ways across the site's stylesheets
-     — a pale #F2FBF9 in tokens.css, a saturated #13B6A2 in navbar.css and in
-     home-v2-navbar-parity.css, #0C9688 in design-tokens.css — and navbar.css
-     loads after tokens.css on every community page, so the pale value never
-     won here. The list and category hero was written for the pale tint (its
-     own literal fallback said so) but painted a saturated teal slab instead,
-     which dropped its body copy to 2.84:1 — under the 4.5:1 AA minimum.
-     Scoping the tint locally means this cannot be changed out from under the
-     component by a stylesheet that knows nothing about it. */
-  --efc-tint: #f2fbf9;
+  --efc-tint: var(--nt-brand-tint, #eaf0f2);
   --efc-gap: 1.25rem;
   /* Liquid-glass surface tokens: translucent panes over the page's brand-tinted
      background rather than flat white cards. Kept as tokens, not a class
@@ -151,8 +139,8 @@
   overflow: hidden;
   padding: 3rem 0 2rem;
   background:
-    radial-gradient(120% 90% at 50% 0%, #f0faf8 0%, rgba(240, 250, 248, 0) 60%),
-    linear-gradient(180deg, #f7fcfb 0%, var(--efc-page) 100%);
+    radial-gradient(120% 90% at 50% 0%, var(--nt-brand-cream, #fff6e6) 0%, transparent 60%),
+    linear-gradient(180deg, #fffaf3 0%, var(--efc-page) 100%);
   border-bottom: var(--efc-border);
 }
 
@@ -176,7 +164,7 @@
 .efc-blob {
   position: absolute;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, rgba(19, 182, 162, 0.16), rgba(19, 182, 162, 0));
+  background: radial-gradient(circle at 35% 30%, rgba(181, 106, 8, 0.16), rgba(181, 106, 8, 0));
 }
 
 .efc-blob--a {
@@ -210,7 +198,7 @@
      to be, which dropped them below the hero and left two stray dashes
      floating above the category strip. */
   height: 620px;
-  stroke: rgba(11, 128, 115, 0.28);
+  stroke: rgba(181, 106, 8, 0.28);
   stroke-width: 1.5;
   stroke-dasharray: 5 7;
   fill: none;
@@ -298,7 +286,7 @@
   border-radius: 50%;
   background: var(--efc-accent);
   color: #fff;
-  box-shadow: 0 8px 20px rgba(11, 128, 115, 0.28);
+  box-shadow: 0 8px 20px rgba(181, 106, 8, 0.28);
 }
 
 .efc-stage__badge svg {
@@ -363,8 +351,8 @@
   justify-content: center;
   width: 56px;
   border: 0;
-  background: var(--efc-accent);
-  color: #fff;
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
   cursor: pointer;
 }
 
@@ -374,20 +362,27 @@
 }
 
 .efc-stage__search button:hover {
-  background: var(--efc-accent-strong);
+  background: var(--nt-brand-hover, #e99c25);
 }
 
 /* The input has no border of its own, so the usual outline would be clipped by
    the wrapper's overflow. Ringing the whole control instead keeps the focus
    state visible and matches where a click lands. */
 .efc-stage__search:focus-within {
-  outline: 3px solid var(--efc-accent);
+  outline: 3px solid var(--efc-focus);
   outline-offset: 2px;
 }
 
-.efc-stage__search input[type='search']:focus-visible,
-.efc-stage__search button:focus-visible {
+.efc-stage__search input[type='search']:focus-visible {
   outline: none;
+}
+
+.efc-stage__search button:focus-visible {
+  /* Distinguish the button inside the group ring. A white edge gives the
+     ochre outline contrast against the gold fill. */
+  outline: 2px solid var(--efc-focus);
+  outline-offset: -5px;
+  box-shadow: inset 0 0 0 6px #fff;
 }
 
 /* ── Hero calls to action ──────────────────────────────────────────────── */
@@ -414,16 +409,15 @@
 }
 
 .efc-cta--solid {
-  /* White on --efc-accent measures 4.83:1. */
-  background: var(--efc-accent);
-  border-color: var(--efc-accent);
-  color: #fff;
+  background: var(--nt-brand-amber, #ffb020);
+  border-color: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
 }
 
 .efc-cta--solid:hover {
-  background: var(--efc-accent-strong);
-  border-color: var(--efc-accent-strong);
-  color: #fff;
+  background: var(--nt-brand-hover, #e99c25);
+  border-color: var(--nt-brand-hover, #e99c25);
+  color: var(--nt-brand-ink, #10283a);
 }
 
 .efc-cta--ghost {
@@ -431,8 +425,7 @@
      already-translucent hero card, and stacking two glass layers here
      softened the border past the point of reading as a button. */
   background: #fff;
-  border-color: rgba(11, 128, 115, 0.35);
-  /* --efc-accent-strong rather than --efc-accent: 6.40:1 against white. */
+  border-color: rgba(181, 106, 8, 0.35);
   color: var(--efc-accent-strong);
 }
 
@@ -442,7 +435,7 @@
 }
 
 .efc-cta:focus-visible {
-  outline: 3px solid var(--efc-accent);
+  outline: 3px solid var(--efc-focus);
   outline-offset: 2px;
 }
 
@@ -513,12 +506,12 @@
 }
 
 .efc-preview__link:focus-visible {
-  outline: 3px solid var(--efc-accent);
+  outline: 3px solid var(--efc-focus);
   outline-offset: 2px;
 }
 
 .efc-preview:hover {
-  border-color: rgba(11, 128, 115, 0.3);
+  border-color: rgba(181, 106, 8, 0.3);
 }
 
 .efc-preview__thumb {
@@ -665,7 +658,7 @@
   background: var(--efc-accent);
   color: #fff;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(11, 128, 115, 0.35);
+  box-shadow: 0 2px 8px rgba(181, 106, 8, 0.35);
   transition:
     background-color 0.15s ease,
     transform 0.15s ease;
@@ -682,7 +675,7 @@
 }
 
 .efc-catstrip__nav:focus-visible {
-  outline: 3px solid var(--efc-accent-strong);
+  outline: 3px solid var(--efc-focus);
   outline-offset: 2px;
 }
 
@@ -769,7 +762,7 @@
 }
 
 .efc-cattile:focus-visible {
-  outline: 3px solid var(--efc-accent);
+  outline: 3px solid var(--efc-focus);
   outline-offset: -2px;
 }
 
@@ -932,7 +925,7 @@
 .efc-field input:focus-visible,
 .efc-field select:focus-visible,
 .efc-field textarea:focus-visible {
-  outline: 3px solid var(--efc-accent);
+  outline: 3px solid var(--efc-focus);
   outline-offset: 1px;
 }
 
@@ -1420,7 +1413,7 @@
    see which one it was without counting down the page. */
 .efc-post--linked,
 .efc-post:target {
-  outline: 3px solid var(--efc-accent);
+  outline: 3px solid var(--efc-focus);
   outline-offset: 2px;
 }
 

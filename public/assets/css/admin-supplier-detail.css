@@ -96,7 +96,7 @@
 
 .supplier-header .btn-primary {
   background: white;
-  color: #0a7569;
+  color: var(--nt-brand-link, #934900);
 }
 
 .supplier-header .btn-primary:hover {
@@ -252,7 +252,7 @@
   top: 0.5rem;
   bottom: 0.5rem;
   width: 2px;
-  background: linear-gradient(to bottom, #0B8073, #e8e5de);
+  background: linear-gradient(to bottom, var(--nt-brand-ink, #10283a), #e8e5de);
   border-radius: 999px;
 }
 
@@ -278,9 +278,9 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #0B8073;
+  background: var(--nt-brand-ink, #10283a);
   border: 2px solid white;
-  box-shadow: 0 0 0 2px #0B8073;
+  box-shadow: 0 0 0 2px var(--nt-brand-ink, #10283a);
 }
 
 .timeline-entry.entry-approved::before { background: #10b981; box-shadow: 0 0 0 2px #10b981; }
@@ -342,14 +342,14 @@
 }
 
 .tab-btn:hover {
-  color: #0a7569;
+  color: var(--nt-brand-link, #934900);
   background: rgba(11, 128, 115, 0.05);
 }
 
 .tab-btn.active {
-  color: #0a7569;
-  border-bottom-color: #0B8073;
-  background: rgba(11, 128, 115, 0.08);
+  color: var(--nt-brand-link, #934900);
+  border-bottom-color: var(--nt-brand-link, #934900);
+  background: rgba(147, 73, 0, 0.08);
 }
 
 /* Tab Content */
@@ -382,7 +382,7 @@
   margin: 0 0 1.25rem;
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0a7569;
+  color: var(--nt-brand-link, #934900);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -392,7 +392,7 @@
   content: '';
   width: 4px;
   height: 1.5rem;
-  background: linear-gradient(180deg, #0B8073, #13B6A2);
+  background: var(--nt-brand-amber, #ffb020);
   border-radius: 999px;
 }
 
@@ -425,14 +425,14 @@
 }
 
 .info-field a {
-  color: #0a7569;
+  color: var(--nt-brand-link, #934900);
   text-decoration: none;
   font-weight: 600;
 }
 
 .info-field a:hover {
   text-decoration: underline;
-  color: #0a7569;
+  color: var(--nt-brand-link, #934900);
 }
 
 /* Stats Grid */
@@ -532,7 +532,7 @@
 
 .stat-info-btn:hover,
 .stat-info-btn[aria-expanded='true'] {
-  background: #0b8073;
+  background: var(--nt-brand-ink, #10283a);
   color: #fff;
 }
 
@@ -616,7 +616,7 @@
 
 .package-item:hover {
   background: #f0eee9;
-  border-color: #0B8073;
+  border-color: var(--nt-brand-link, #934900);
   transform: translateX(4px);
 }
 

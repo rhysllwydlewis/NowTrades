@@ -130,7 +130,7 @@ export const NOTIFICATION_DROPDOWN_MARKUP = `<!-- Notification dropdown: pre-ren
 export const HEADER_SCRIPTS = [
   '/assets/js/utils/auth-state.js?v=7db0ea13518c',
   '/assets/js/burger-menu.js?v=2905a278e76d',
-  '/assets/js/navbar.js?v=1.3.2',
+  '/assets/js/navbar.js?v=4b03a00d4339',
   '/assets/js/notifications.js?v=2.0.4',
 ];
 

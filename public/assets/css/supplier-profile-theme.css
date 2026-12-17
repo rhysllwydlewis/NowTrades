@@ -4,15 +4,15 @@
  * owns profile identity, calls to action and restrained decoration.
  */
 :root {
-  --sp-profile-accent: #0b8073;
-  --sp-profile-accent-strong: #075e56;
-  --sp-profile-accent-hover: #064d47;
-  --sp-profile-accent-light: #51c5b8;
-  --sp-profile-accent-soft: #f0fdf8;
-  --sp-profile-accent-subtle: #dff7f2;
-  --sp-profile-accent-border: #a9ded5;
-  --sp-profile-accent-border-strong: #72bfb3;
-  --sp-profile-accent-shadow: rgba(11, 128, 115, 0.24);
+  --sp-profile-accent: var(--nt-brand-ink, #10283a);
+  --sp-profile-accent-strong: var(--nt-brand-ink, #10283a);
+  --sp-profile-accent-hover: var(--nt-brand-ink-deep, #0b1f30);
+  --sp-profile-accent-light: var(--nt-brand-ink-raised, #203f52);
+  --sp-profile-accent-soft: var(--nt-brand-cream, #fff6e6);
+  --sp-profile-accent-subtle: var(--nt-brand-tint, #eaf0f2);
+  --sp-profile-accent-border: var(--nt-brand-border, #dce4ea);
+  --sp-profile-accent-border-strong: var(--nt-brand-muted, #526779);
+  --sp-profile-accent-shadow: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.24);
   --sp-profile-on-strong: #ffffff;
   --sp-profile-identity-gap: 1.25rem;
   --sp-avatar-size: 112px;
@@ -820,4 +820,14 @@ body.sp-profile-page.ef-pwa-banner-visible .sp-page {
   .hero-identity .hero-badges {
     margin-top: 0.55rem !important;
   }
+}
+
+/* On standard profiles the enquiry is the primary action; the surrounding panel stays navy. */
+#btn-enquiry.btn-primary {
+  background: var(--nt-brand-amber, #ffb020) !important;
+  color: var(--nt-brand-ink, #10283a) !important;
+}
+
+#btn-enquiry.btn-primary:hover {
+  background: var(--nt-brand-hover, #e99c25) !important;
 }

@@ -267,7 +267,7 @@
     const link = document.createElement('a');
     link.href = '/auth';
     link.style.cssText =
-      'display: inline-block; padding: 12px 24px; background: #0b8073; color: white; text-decoration: none; border-radius: 6px;';
+      'display: inline-block; padding: 12px 24px; background: var(--nt-brand-amber, #ffb020); color: var(--nt-brand-ink, #10283a); text-decoration: none; border-radius: 6px;';
     link.textContent = 'Return to Login';
     container.appendChild(link);
 

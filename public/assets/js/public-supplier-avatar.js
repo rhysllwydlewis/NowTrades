@@ -198,7 +198,7 @@ function ensureAvatarLightboxStyles() {
   style.textContent = `
     .hero-avatar.is-lightbox-trigger { cursor: zoom-in; }
     .hero-avatar.is-lightbox-trigger:focus-visible {
-      outline: 3px solid var(--sp-profile-accent, #0b8073);
+      outline: 3px solid var(--sp-profile-accent, var(--nt-brand-ink, #10283a));
       outline-offset: 4px;
     }
     .sp-avatar-lightbox {

@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
   ])
     .then(([data, authData]) => {
       const { package: pkg, supplier, categories } = data;
-      const currentUser = authData && authData.user ? authData.user : null;
+      const currentUser = authData?.user || null;
 
       document.getElementById('package-loading').style.display = 'none';
       document.getElementById('package-content').style.display = 'block';
@@ -205,13 +205,13 @@ function renderSupplierTier(supplier) {
     const tierMap = {
       pro_plus: { label: 'Professional Plus', bg: '#7c3aed', icon: '💎' },
       pro: { label: 'Professional', bg: '#d97706', icon: '⭐' },
-      featured: { label: 'Featured', bg: '#0b8073', icon: '✨' },
+      featured: { label: 'Featured', bg: '#10283a', icon: '✨' },
     };
-    const t = tierMap[tier] || { label: tier, bg: '#6b7280', icon: '' };
+    const badge = tierMap[tier] || { label: tier, bg: '#6b7280', icon: '' };
     tierEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;
-                      background:${t.bg};color:#fff;padding:2px 10px;
+                      background:${badge.bg};color:#fff;padding:2px 10px;
                       border-radius:20px;font-size:0.75rem;font-weight:700;">
-           ${t.icon} ${t.label}
+           ${badge.icon} ${badge.label}
          </span>`;
   }
 }
@@ -410,7 +410,7 @@ function wirePackageActions(pkg, supplier, currentUser) {
 
   // Reflect current shortlist state for this package
   const sm = window.shortlistManager;
-  if (sm && sm.isAuthenticated && pkg.id && sm.hasItem('package', pkg.id)) {
+  if (sm?.isAuthenticated && pkg.id && sm.hasItem('package', pkg.id)) {
     savePkgBtn.classList.add('pkg-btn--save-active');
     savePkgBtn.textContent = '❤️ Saved';
     savePkgBtn.setAttribute('aria-label', 'Remove this package from saved');
@@ -436,7 +436,7 @@ function wirePackageActions(pkg, supplier, currentUser) {
         type: 'package',
         id: pkg.id,
         name: pkg.title,
-        category: (supplier && supplier.category) || '',
+        category: supplier?.category || '',
         location: pkg.location || '',
         priceHint: rawPrice ? String(rawPrice) : '',
       });
@@ -458,7 +458,7 @@ function wirePackageActions(pkg, supplier, currentUser) {
     if (pkg.id) {
       query.set('packageId', pkg.id);
     }
-    if (supplier && supplier.id) {
+    if (supplier?.id) {
       query.set('supplierId', supplier.id);
     }
     window.location.href = `/start?${query.toString()}`;

@@ -12,7 +12,7 @@
 .sp-editable:hover > .sp-card,
 .sp-editable:hover > .sp-stats,
 .sp-editable:hover > .sp-highlights {
-  outline: 2px solid rgba(11, 128, 115, 0.35);
+  outline: 2px solid rgba(16, 40, 58, 0.35);
   outline-offset: 0px;
   border-radius: var(--sp-card-radius, 16px);
 }
@@ -56,9 +56,9 @@
 }
 
 .sp-edit-btn:hover {
-  background: #0B8073;
-  border-color: #0B8073;
-  box-shadow: 0 4px 16px rgba(11, 128, 115, 0.35);
+  background: var(--nt-brand-ink, #10283a);
+  border-color: var(--nt-brand-ink, #10283a);
+  box-shadow: 0 4px 16px rgba(16, 40, 58, 0.35);
 }
 
 .sp-edit-btn:hover svg {
@@ -115,14 +115,14 @@
   align-items: center;
   gap: 10px;
   padding: 9px 20px;
-  background: linear-gradient(90deg, #0B8073 0%, #13B6A2 100%);
+  background: linear-gradient(90deg, var(--nt-brand-ink, #10283a) 0%, var(--nt-brand-ink, #10283a) 100%);
   color: #fff;
   font-size: 0.8125rem;
   font-weight: 700;
   position: sticky;
   top: 0;
   z-index: 50;
-  box-shadow: 0 2px 12px rgba(11, 128, 115, 0.25);
+  box-shadow: 0 2px 12px rgba(16, 40, 58, 0.25);
 }
 
 .sp-owner-bar svg {
@@ -198,7 +198,7 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #0B8073, #13B6A2);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a), var(--nt-brand-ink, #10283a));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -306,8 +306,8 @@
 
 .sp-field__input:focus,
 .sp-field__textarea:focus {
-  border-color: #0B8073;
-  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.12);
+  border-color: var(--nt-brand-focus, #b56a08);
+  box-shadow: 0 0 0 3px rgba(16, 40, 58, 0.12);
   background: #ffffff;
 }
 
@@ -333,13 +333,14 @@
 }
 
 .sp-btn--primary {
-  background: linear-gradient(135deg, #0B8073, #13B6A2);
-  color: #ffffff;
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
   border-color: transparent;
 }
 
 .sp-btn--primary:hover {
-  box-shadow: 0 4px 14px rgba(11, 128, 115, 0.38);
+  background: var(--nt-brand-hover, #e99c25);
+  box-shadow: 0 4px 14px rgba(16, 40, 58, 0.38);
   transform: translateY(-1px);
 }
 
@@ -500,8 +501,8 @@
 }
 
 .sp-color-hex-input:focus {
-  border-color: #0B8073;
-  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.12);
+  border-color: var(--nt-brand-focus, #b56a08);
+  box-shadow: 0 0 0 3px rgba(16, 40, 58, 0.12);
 }
 
 /* Banner upload row */
@@ -588,17 +589,17 @@
   align-items: center;
   gap: 10px;
   padding: 28px 20px;
-  border: 2px dashed rgba(11, 128, 115, 0.3);
+  border: 2px dashed rgba(16, 40, 58, 0.3);
   border-radius: 14px;
-  background: rgba(11, 128, 115, 0.03);
+  background: rgba(16, 40, 58, 0.03);
   text-align: center;
   cursor: pointer;
   transition: border-color 0.18s ease, background 0.18s ease;
 }
 
 .sp-owner-empty-prompt:hover {
-  border-color: rgba(11, 128, 115, 0.65);
-  background: rgba(11, 128, 115, 0.06);
+  border-color: rgba(16, 40, 58, 0.65);
+  background: rgba(16, 40, 58, 0.06);
 }
 
 .sp-owner-empty-prompt__icon {
@@ -621,7 +622,7 @@
 .sp-owner-empty-prompt__cta {
   padding: 8px 20px;
   border-radius: 10px;
-  background: #0B8073;
+  background: var(--nt-brand-ink, #10283a);
   color: #fff;
   font-size: 0.8125rem;
   font-weight: 700;

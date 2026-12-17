@@ -49,9 +49,9 @@
 
   function getAvatarColor(name) {
     if (!name) {
-      return '#0B8073';
+      return '#10283A';
     }
-    const colors = ['#0B8073', '#0D9488', '#10B981', '#059669', '#14B8A6', '#0891B2'];
+    const colors = ['#10283A', '#234B60', '#526779', '#934900', '#743A00', '#374151'];
     return colors[name.charCodeAt(0) % colors.length];
   }
 

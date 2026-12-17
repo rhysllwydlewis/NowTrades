@@ -19,9 +19,9 @@
 
 :root {
   /* ─── Brand colours ─────────────────────────────────────────────────── */
-  --admin-brand:          #0B8073;
-  --admin-brand-light:    #13B6A2;
-  --admin-brand-tint:     rgba(11, 128, 115, 0.10);
+  --admin-brand:          var(--nt-brand-link, #934900);
+  --admin-brand-light:    var(--nt-brand-amber, #ffb020);
+  --admin-brand-tint:     var(--nt-brand-cream, #fff6e6);
 
   /* ─── Semantic / status colours ─────────────────────────────────────── */
   --admin-success:        #10b981;
@@ -41,9 +41,9 @@
   --admin-info-text:      #1e40af;
 
   /* ─── Neutral / text colours ─────────────────────────────────────────── */
-  --admin-text-primary:   #17202f;
+  --admin-text-primary:   var(--nt-brand-ink, #10283a);
   --admin-text-secondary: #3d4955;
-  --admin-text-muted:     #566176;
+  --admin-text-muted:     var(--nt-brand-muted, #526779);
   --admin-text-faint:     #9ca3af;
 
   /* ─── Surface & border colours ──────────────────────────────────────── */
@@ -82,7 +82,7 @@
 
   /* ─── Focus ring ─────────────────────────────────────────────────────── */
   --admin-focus-ring:        0 0 0 3px rgba(11, 128, 115, 0.30);
-  --admin-focus-outline:     2px solid #0B8073;
+  --admin-focus-outline:     2px solid var(--nt-brand-link, #934900);
 
   /* ─── Navbar ─────────────────────────────────────────────────────────── */
   --admin-navbar-height:     70px;

@@ -146,7 +146,7 @@ function document_(opts) {
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes" name="viewport"/>
-<meta content="#0B8073" name="theme-color"/>
+<meta content="#10283A" name="theme-color"/>
 <title>${safeTitle}${brandSuffix}</title>
 <meta content="${safeDescription}" name="description"/>
 <link href="https://fonts.googleapis.com" rel="preconnect"/>
@@ -163,15 +163,15 @@ function document_(opts) {
 <meta content="${today}" property="article:published_time"/>
 <meta content="${today}" property="article:modified_time"/>
 <meta content="${SITE}/about" property="article:author"/>
-<link href="/assets/css/styles.css?v=18.5.2" rel="stylesheet"/>
+<link href="/assets/css/styles.css?v=04f19d0f630c" rel="stylesheet"/>
 <link href="/assets/css/eventflow-17.0.0.css?v=18.3.0" rel="stylesheet"/>
 <link href="/assets/css/utilities.css?v=18.3.0" rel="stylesheet"/>
-<link href="/assets/css/components.css?v=18.4.5" rel="stylesheet"/>
+<link href="/assets/css/components.css?v=af99bd22603e" rel="stylesheet"/>
 <link href="/assets/css/animations.css?v=18.3.2" rel="stylesheet"/>
 <link href="/assets/css/mobile-optimizations.css?v=18.4.6" rel="stylesheet"/>
 <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-<link href="/assets/css/navbar.css?v=18.6.0" rel="stylesheet"/>
-<link data-eventflow-brand="true" href="/assets/css/eventflow-brand.css?v=1.0.2" rel="stylesheet"/>
+<link href="/assets/css/navbar.css?v=37350f302476" rel="stylesheet"/>
+<link data-eventflow-brand="true" href="/assets/css/eventflow-brand.css?v=36b12a58c8c8" rel="stylesheet"/>
 <link href="/favicon.svg" rel="icon"/>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&amp;display=swap" rel="stylesheet"/>
 <link href="/assets/css/guide-premium.css?v=1.0.0" rel="stylesheet"/>

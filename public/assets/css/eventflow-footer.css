@@ -187,7 +187,7 @@ main > .ef-footer-gradient-bridge:last-child,
   padding: 0 1.4rem;
   /* White on --ef-accent is 2.51:1. --ef-primary is the same brand family and
      the colour used by primary buttons elsewhere, and reaches 4.8:1. */
-  background: var(--ef-primary, #0b8073);
+  background: var(--ef-primary, var(--nt-brand-ink, #10283a));
   color: #fff;
   font: inherit;
   font-size: 1rem;

@@ -27,17 +27,17 @@
 body.adh-page {
   --adh-bg: #f7f6f3;
   --adh-surface: #fff;
-  --adh-ink: #17202f;
+  --adh-ink: var(--nt-brand-ink, #10283a);
   --adh-ink-2: #3d4955;
-  --adh-muted: #566176;
+  --adh-muted: var(--nt-brand-muted, #526779);
   --adh-line: #e8e5de;
   --adh-line-soft: #f0eee9;
   --adh-line-strong: #d6d2c8;
-  --adh-accent: #0b8073;
-  --adh-accent-hover: #086b60;
-  --adh-accent-soft: #e7f3f0;
-  --adh-accent-line: #c4e1da;
-  --adh-ring: rgba(11, 128, 115, 0.32);
+  --adh-accent: var(--nt-brand-link, #934900);
+  --adh-accent-hover: var(--nt-brand-link, #934900);
+  --adh-accent-soft: var(--nt-brand-cream, #fff6e6);
+  --adh-accent-line: #d9ba8a;
+  --adh-ring: rgba(181, 106, 8, 0.45);
   --adh-warn: #8a5300;
   --adh-warn-soft: #fdf4df;
   --adh-warn-line: #f3dca6;
@@ -176,14 +176,14 @@ body.adh-page.has-admin-navbar.admin {
 }
 
 .adh-page .adh-btn--primary {
-  background: var(--adh-accent);
-  border-color: var(--adh-accent);
-  color: #fff;
+  background: var(--nt-brand-amber, #ffb020);
+  border-color: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
 }
 
 .adh-page .adh-btn--primary:hover {
-  background: var(--adh-accent-hover);
-  border-color: var(--adh-accent-hover);
+  background: #e99c25;
+  border-color: #e99c25;
 }
 
 .adh-page .adh-btn--sm {

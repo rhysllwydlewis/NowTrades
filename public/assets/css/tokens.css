@@ -75,14 +75,12 @@
   --ef-text-subtle: #9ca3af;
   
   /* Brand colors */
-  --ef-primary: #10283A;
-  --ef-primary-hover: #203F52;
-  /* Accessible step for brand-coloured text sitting on a tinted brand surface,
-     where --ef-primary itself measures ~4.1:1 and misses WCAG AA. */
-  --ef-primary-dark: #0B1F30;
-  --ef-primary-light: #FFF6E6;
-  --ef-accent: #B85D00;
-  --ef-accent-light: #FFF6E6;
+  --ef-primary: var(--nt-brand-ink, #10283a);
+  --ef-primary-hover: var(--nt-brand-ink-raised, #203f52);
+  --ef-primary-dark: var(--nt-brand-ink-deep, #0b1f30);
+  --ef-primary-light: var(--nt-brand-cream, #fff6e6);
+  --ef-accent: var(--nt-brand-link, #934900);
+  --ef-accent-light: var(--nt-brand-cream, #fff6e6);
   
   /* Border colors */
   --ef-border: #E7EAF0;
@@ -116,7 +114,7 @@
      GRADIENTS
      ======================================== */
   --ef-gradient-primary: linear-gradient(135deg, var(--ef-primary) 0%, var(--ef-accent) 100%);
-  --ef-gradient-subtle: linear-gradient(135deg, #f7fafc 0%, #e7f3f1 100%);
+  --ef-gradient-subtle: linear-gradient(135deg, #f7fafc 0%, var(--nt-brand-tint, #eaf0f2) 100%);
   --ef-gradient-hero: linear-gradient(to bottom, #f8fafc 0%, #f8fafc 50%, #f1f5f9 100%);
   
   /* ========================================

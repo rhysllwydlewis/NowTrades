@@ -108,7 +108,7 @@
 
 .partner-resource-actions .partner-resource-primary {
   border-color: transparent;
-  background: linear-gradient(135deg, #0b8073, #10b981);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a), var(--nt-brand-ink-raised, #203f52));
   color: #fff;
   box-shadow: 0 10px 26px rgba(16, 185, 129, 0.26);
 }

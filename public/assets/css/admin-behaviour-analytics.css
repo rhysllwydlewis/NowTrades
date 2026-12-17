@@ -465,7 +465,7 @@
   width: 100%;
   min-height: 4px;
   border-radius: 7px 7px 3px 3px;
-  background: linear-gradient(180deg, #2dd4bf, #0b8073);
+  background: var(--nt-brand-link, #934900);
   box-shadow: 0 4px 10px rgba(11, 128, 115, 0.18);
   transition: height 220ms ease;
 }
@@ -630,7 +630,7 @@
   height: 100%;
   min-width: 2px;
   border-radius: inherit;
-  background: linear-gradient(90deg, #0b8073, #2dd4bf);
+  background: var(--nt-brand-link, #934900);
 }
 
 .behaviour-funnel__meta {
@@ -688,7 +688,7 @@
   height: 100%;
   min-width: 2px;
   border-radius: inherit;
-  background: linear-gradient(90deg, #14b8a6, #0b8073);
+  background: var(--nt-brand-link, #934900);
 }
 
 .behaviour-recommendations {

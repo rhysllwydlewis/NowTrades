@@ -20,7 +20,7 @@ body.has-admin-navbar.admin .admin-toolbar { gap: 10px; }
 body.has-admin-navbar.admin .table-wrapper { max-width: 100%; overflow-x: auto; }
 body.has-admin-navbar.admin .table-wrapper :is(th,td) { vertical-align: middle; }
 body.has-admin-navbar.admin :is(input,select,textarea):focus-visible,
-body.has-admin-navbar.admin :is(button,a):focus-visible { outline: 2px solid #0b8073; outline-offset: 2px; }
+body.has-admin-navbar.admin :is(button,a):focus-visible { outline: 2px solid var(--nt-brand-focus, #b56a08); outline-offset: 2px; }
 body.has-admin-navbar.admin :is(button,input,select,textarea):disabled { cursor: not-allowed; }
 body.has-admin-navbar.admin .btn-icon:hover { transform: none; box-shadow: none; }
 @media (max-width: 700px) {

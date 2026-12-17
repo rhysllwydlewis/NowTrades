@@ -84,11 +84,11 @@
   left: 0;
   right: 0;
   height: 4px;
-  background: linear-gradient(90deg, #0B8073 0%, #13B6A2 100%);
+  background: var(--nt-brand-amber, #ffb020);
 }
 
 .stat-card.stat-primary::before {
-  background: linear-gradient(90deg, #0B8073 0%, #13B6A2 100%);
+  background: var(--nt-brand-amber, #ffb020);
 }
 
 .stat-card.stat-success::before {
@@ -164,8 +164,8 @@
 }
 
 .stat-card-icon.stat-icon-purple {
-  background: linear-gradient(135deg, #0B8073 0%, #13B6A2 100%);
-  color: white;
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
 }
 
 .stat-card-icon.stat-icon-green {
@@ -212,11 +212,11 @@
 
 /* Action Card */
 .action-card {
-  background: linear-gradient(135deg, #0B8073 0%, #13B6A2 100%);
-  color: white;
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
   border-radius: 16px;
   padding: 28px;
-  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.28);
+  box-shadow: 0 4px 12px rgba(147, 73, 0, 0.28);
   transition: all 0.3s ease;
   text-decoration: none;
   display: block;
@@ -224,7 +224,7 @@
 
 .action-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 8px 24px rgba(11, 128, 115, 0.36);
+  box-shadow: 0 8px 24px rgba(147, 73, 0, 0.30);
 }
 
 .action-card-icon {
@@ -237,14 +237,14 @@
   font-size: 20px;
   font-weight: 700;
   margin-bottom: 8px;
-  color: white;
+  color: inherit;
 }
 
 .action-card-desc {
   font-size: 14px;
   opacity: 0.9;
   line-height: 1.5;
-  color: white;
+  color: inherit;
 }
 
 /* List Card */
@@ -384,12 +384,12 @@
 
 /* Dashboard Header */
 .dashboard-header {
-  background: linear-gradient(135deg, #0B8073 0%, #13B6A2 100%);
+  background: var(--nt-brand-ink, #10283a);
   border-radius: 20px;
   padding: 32px;
   margin-bottom: 32px;
   color: white;
-  box-shadow: 0 8px 24px rgba(11, 128, 115, 0.28);
+  box-shadow: 0 8px 24px rgba(147, 73, 0, 0.28);
 }
 
 .dashboard-title {

@@ -114,10 +114,10 @@
   /* ========================================
      COLORS - SEMANTIC
      ======================================== */
-  --ef-primary: #0B8073;
-  --ef-primary-dark: #0A675D;
-  --ef-primary-light: #0C9688;
-  --ef-primary-pale: rgba(11, 128, 115, 0.06);
+  --ef-primary: var(--nt-brand-ink, #10283a);
+  --ef-primary-dark: var(--nt-brand-ink-raised, #203f52);
+  --ef-primary-light: var(--nt-brand-link, #934900);
+  --ef-primary-pale: var(--nt-brand-cream, #fff6e6);
 
   --ef-text: #0B1220;
   --ef-text-muted: #667085;
@@ -190,7 +190,7 @@
   /* Ghost buttons */
   --ef-btn-ghost-bg: transparent;
   --ef-btn-ghost-border: 1px solid rgba(11, 128, 115, 0.2);
-  --ef-btn-ghost-hover-bg: rgba(11, 128, 115, 0.06);
+  --ef-btn-ghost-hover-bg: var(--nt-brand-cream, #fff6e6);
 }
 
 /* Quick Actions */

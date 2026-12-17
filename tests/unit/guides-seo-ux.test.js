@@ -1,5 +1,6 @@
 'use strict';
 
+const { createHash } = require('node:crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -120,7 +121,8 @@ describe('guides SEO and UX assets', () => {
     expect(css).toContain('article .card .article-cta-card h2');
     expect(css).toContain('article .card .article-cta-card a');
     expect(css).not.toContain('PR1023 follow-up');
-    expect(guidesHtml).toContain('/assets/css/guides.css?v=19.8.0');
+    const stamp = createHash('sha256').update(css).digest('hex').slice(0, 12);
+    expect(guidesHtml).toContain(`/assets/css/guides.css?v=${stamp}`);
   });
 
   test('sample article includes schema, feedback, prefilled report link and copy button', () => {

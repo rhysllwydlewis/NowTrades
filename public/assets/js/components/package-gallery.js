@@ -25,11 +25,11 @@ class PackageGallery {
       return;
     }
     const gallery = new PackageGallery(container, images);
-    gallery.injectStyles();
+    PackageGallery.injectStyles();
     gallery.render();
   }
 
-  injectStyles() {
+  static injectStyles() {
     if (document.getElementById('package-gallery-styles')) {
       return;
     }
@@ -182,7 +182,7 @@ class PackageGallery {
       }
 
       .package-gallery-thumbnail.active {
-        border-color: var(--accent, #13B6A2);
+        border-color: var(--nt-brand-focus, #b56a08);
       }
 
       .package-gallery-empty {
@@ -279,7 +279,7 @@ class PackageGallery {
    * Validate and sanitize image URL
    * Replace blocked sources (unsplash, etc.) with placeholder
    */
-  sanitizeImageUrl(url) {
+  static sanitizeImageUrl(url) {
     if (!url || typeof url !== 'string') {
       return PLACEHOLDER_IMAGE;
     }
@@ -298,7 +298,7 @@ class PackageGallery {
         console.warn(`Image from blocked domain ${urlObj.hostname}, using placeholder`);
         return PLACEHOLDER_IMAGE;
       }
-    } catch (e) {
+    } catch {
       // Unrecognized URL format — use placeholder
       console.warn(`Invalid image URL: ${url}, using placeholder`);
       return PLACEHOLDER_IMAGE;
@@ -339,7 +339,7 @@ class PackageGallery {
         typeof img === 'string'
           ? img
           : img.url || img.src || img.path || img.image || img.originalUrl || img.thumbnail || '';
-      const sanitizedUrl = this.sanitizeImageUrl(originalUrl);
+      const sanitizedUrl = PackageGallery.sanitizeImageUrl(originalUrl);
       image.src = sanitizedUrl;
       image.alt =
         typeof img === 'object' && img.alt
@@ -418,7 +418,7 @@ class PackageGallery {
           typeof img === 'string'
             ? img
             : img.url || img.src || img.path || img.image || img.originalUrl || img.thumbnail || '';
-        const sanitizedUrl = this.sanitizeImageUrl(originalUrl);
+        const sanitizedUrl = PackageGallery.sanitizeImageUrl(originalUrl);
         thumb.src = sanitizedUrl;
         thumb.alt = `Thumbnail ${index + 1} of ${this.images.length}`;
         thumb.setAttribute('role', 'button');

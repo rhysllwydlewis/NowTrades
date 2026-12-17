@@ -178,5 +178,28 @@
 }
 
 /* Shared visual compatibility layer: legacy selectors retained for working routes. */
-:root{--nt-navy:#10283A;--nt-amber:#FFB020;--nt-amber-text:#934900;--nt-cream:#FFF6E6;--nt-muted:#526779;--nt-border:#DCE4EA}
+/* Public brand roles. Reserve success, warning and other semantic colours for status. */
+:root {
+  --nt-brand-ink: #10283A;
+  --nt-brand-ink-deep: #0B1F30;
+  --nt-brand-ink-raised: #203F52;
+  --nt-brand-amber: #FFB020;
+  --nt-brand-hover: #E99C25;
+  --nt-brand-cream: #FFF6E6;
+  --nt-brand-muted: #526779;
+  --nt-brand-link: #934900;
+  --nt-brand-active: #743A00;
+  --nt-brand-focus: #B56A08;
+  --nt-brand-surface: #FFFFFF;
+  --nt-brand-border: #DCE4EA;
+  --nt-brand-tint: #EAF0F2;
+  --nt-brand-ink-rgb: 16, 40, 58;
+  --nt-brand-amber-rgb: 255, 176, 32;
+  --nt-navy: var(--nt-brand-ink);
+  --nt-amber: var(--nt-brand-amber);
+  --nt-amber-text: var(--nt-brand-link);
+  --nt-cream: var(--nt-brand-cream);
+  --nt-muted: var(--nt-brand-muted);
+  --nt-border: var(--nt-brand-border);
+}
 .ef-header .ef-btn-primary{background:var(--nt-amber)!important;color:var(--nt-navy)!important;border-color:transparent!important}.ef-header .ef-nav-link[aria-current="page"],.ef-bottom-nav .ef-bottom-link[aria-current="page"]{color:var(--nt-amber-text)!important}.ef-footer-premium{background:var(--nt-navy)!important}.ef-footer-premium .ef-brand-logo-name{background-image:url('/assets/nowtrades/logo-dark.svg')!important}.ef-header .nt-brand-image{max-width:200px;height:auto}.ef-header .ef-brand-text{background-image:url('/assets/nowtrades/logo.svg')!important}

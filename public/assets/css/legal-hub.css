@@ -39,11 +39,11 @@
   --lh-line-soft: #f0eee9;
   --lh-line-strong: #d6d2c8;
   --lh-faint: #6b7587;
-  --lh-accent: #0b8073;
+  --lh-accent: var(--nt-brand-ink, #10283a);
   --lh-accent-hover: #086b60;
   --lh-accent-soft: #e7f3f0;
   --lh-accent-line: #c4e1da;
-  --lh-ring: rgba(11, 128, 115, 0.32);
+  --lh-ring: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.32);
   --lh-warn: #8a5300;
   --lh-warn-soft: #fdf4df;
   --lh-warn-line: #f3dca6;
@@ -728,7 +728,7 @@
 .lh-page .legal-section .lh-btn:hover {
   border-color: var(--lh-accent-hover);
   background: var(--lh-accent-hover);
-  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.25);
+  box-shadow: 0 4px 12px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.25);
   color: #fff;
 }
 
