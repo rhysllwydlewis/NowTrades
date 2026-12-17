@@ -98,7 +98,7 @@ async function exportVectors(mark, geometry, backdrop, surface) {
   ]);
 }
 
-async function pngIcon(svg, size) {
+function pngIcon(svg, size) {
   return sharp(Buffer.from(svg), { density: 384 })
     .resize(size, size)
     .png({ palette: true, colours: 16, dither: 0, effort: 10 })
