@@ -142,3 +142,46 @@ test('admin shortcuts still open help, respect form focus, and navigate away fro
   await page.keyboard.press('u');
   await expect(page).toHaveURL(`${origin}/admin-users`);
 });
+
+
+test('cancel and reopen in the same turn exposes only the new confirmation', async ({ page }) => {
+  const transition = await page.evaluate(() => {
+    const opener = document.getElementById('approve');
+    opener.focus();
+    opener.click();
+    const closing = document.querySelector('.admin-modal-overlay');
+    const cancel = closing.querySelector('.admin-modal-cancel');
+    cancel.click();
+    const focusedAfterClose = document.activeElement === opener;
+    opener.click();
+    const open = Array.from(document.querySelectorAll('.admin-modal-overlay')).find(
+      modal => modal !== closing
+    );
+    return {
+      oldStillAnimating: closing.isConnected,
+      oldAriaHidden: closing.getAttribute('aria-hidden'),
+      oldAriaModal: closing.getAttribute('aria-modal'),
+      oldInert: closing.inert,
+      oldPointerEvents: closing.style.pointerEvents,
+      focusedAfterClose,
+      newPromptFocused: open.contains(document.activeElement),
+      distinctLabels: closing.getAttribute('aria-labelledby') !== open.getAttribute('aria-labelledby'),
+    };
+  });
+
+  expect(transition).toEqual({
+    oldStillAnimating: true,
+    oldAriaHidden: 'true',
+    oldAriaModal: null,
+    oldInert: true,
+    oldPointerEvents: 'none',
+    focusedAfterClose: true,
+    newPromptFocused: true,
+    distinctLabels: true,
+  });
+  const confirm = page.getByRole('dialog', { name: 'Confirm fixture approval' });
+  await expect(confirm).toHaveCount(1);
+  await confirm.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(await page.evaluate(() => window.modalResults)).toEqual([false, true]);
+});

@@ -254,11 +254,13 @@ test.describe('Admin UX - Input Modal Functionality', () => {
     await editButton.click();
 
     // Wait for modal to appear using expect
-    const modal = page.locator('.admin-modal-overlay, .modal-overlay').first();
+    const modal = page
+      .locator('.admin-modal-overlay:not([aria-hidden="true"]), .modal-overlay')
+      .first();
     await expect(modal).toBeVisible({ timeout: 3000 });
 
     // Should have input field
-    const inputField = modal.locator('input#admin-input-field, input#edit-user-name').first();
+    const inputField = modal.getByRole('textbox').first();
     await expect(inputField).toBeVisible();
 
     // Type new value
@@ -274,10 +276,10 @@ test.describe('Admin UX - Input Modal Functionality', () => {
 
     // If using fallback sequential modals, handle email modal
     // Use waitForSelector with timeout instead of fixed wait
-    const emailModal = page.locator('.admin-modal-overlay').first();
+    const emailModal = page.locator('.admin-modal-overlay:not([aria-hidden="true"])').first();
     const isEmailModalVisible = await emailModal.isVisible().catch(() => false);
     if (isEmailModalVisible) {
-      const emailInput = emailModal.locator('input#admin-input-field').first();
+      const emailInput = emailModal.getByRole('textbox', { name: 'Email', exact: false });
       await emailInput.fill('updated@example.com');
       const emailConfirm = emailModal.locator('.admin-modal-confirm').first();
       await emailConfirm.click();
@@ -316,7 +318,7 @@ test.describe('Admin UX - Input Modal Functionality', () => {
         return { error: 'Modal not found' };
       }
 
-      const inputField = modal.querySelector('#admin-input-field');
+      const inputField = modal.querySelector('input[type="text"]');
       const confirmBtn = modal.querySelector('.admin-modal-confirm');
 
       if (!inputField || !confirmBtn) {

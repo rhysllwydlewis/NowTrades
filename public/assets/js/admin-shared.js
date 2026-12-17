@@ -433,6 +433,7 @@ const AdminShared = (function () {
   // Share modal lifecycle across confirm and input prompts. The last active prompt
   // owns keyboard handling; an older fade-out never changes focus or scroll later.
   const modalStack = [];
+  let modalSequence = 0;
   let bodyScrollBeforeModal = null;
 
   function activateAdminModal(overlay, dialog, initialFocus, onCancel, onTextEnter) {
@@ -480,8 +481,6 @@ const AdminShared = (function () {
       document.removeEventListener('keydown', handleKey);
       overlay.inert = true;
       overlay.style.pointerEvents = 'none';
-      overlay.style.animation = 'fadeOut 0.2s ease';
-      setTimeout(() => overlay.remove(), 200);
 
       const remainingModal = modalStack.at(-1);
       if (!remainingModal && bodyScrollBeforeModal) {
@@ -496,6 +495,12 @@ const AdminShared = (function () {
           opener.focus();
         }
       }
+      // The fade is visual only. Remove the old dialog from the accessibility
+      // tree in this same turn so an immediate reopen exposes only one prompt.
+      overlay.setAttribute('aria-hidden', 'true');
+      overlay.removeAttribute('aria-modal');
+      overlay.style.animation = 'fadeOut 0.2s ease';
+      setTimeout(() => overlay.remove(), 200);
       return true;
     };
   }
@@ -543,7 +548,8 @@ const AdminShared = (function () {
       overlay.className = 'admin-modal-overlay';
       overlay.setAttribute('role', 'dialog');
       overlay.setAttribute('aria-modal', 'true');
-      overlay.setAttribute('aria-labelledby', 'modal-title');
+      const titleId = `admin-confirm-title-${++modalSequence}`;
+      overlay.setAttribute('aria-labelledby', titleId);
       overlay.style.cssText = `
         position: fixed;
         top: 0;
@@ -583,7 +589,7 @@ const AdminShared = (function () {
         <div style="display: flex; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem;">
           <div style="font-size: 2rem; flex-shrink: 0;">${config.icon}</div>
           <div style="flex: 1;">
-            <h3 id="modal-title" style="margin: 0 0 0.5rem 0; font-size: 1.25rem; font-weight: 600; color: #17202f;">
+            <h3 id="${titleId}" style="margin: 0 0 0.5rem 0; font-size: 1.25rem; font-weight: 600; color: #17202f;">
               ${escapeHtml(title)}
             </h3>
             <p style="margin: 0; color: #566176; line-height: 1.5;">
@@ -688,7 +694,11 @@ const AdminShared = (function () {
       overlay.className = 'admin-modal-overlay';
       overlay.setAttribute('role', 'dialog');
       overlay.setAttribute('aria-modal', 'true');
-      overlay.setAttribute('aria-labelledby', 'modal-input-title');
+      const inputModalId = `admin-input-modal-${++modalSequence}`;
+      const titleId = `${inputModalId}-title`;
+      const fieldId = `${inputModalId}-field`;
+      const errorId = `${inputModalId}-error`;
+      overlay.setAttribute('aria-labelledby', titleId);
       overlay.style.cssText = `
         position: fixed;
         top: 0;
@@ -721,12 +731,12 @@ const AdminShared = (function () {
         ? `<p style="margin: 0 0 1rem 0; color: #566176; line-height: 1.5;">${escapeHtml(message)}</p>`
         : '';
       const labelHtml = label
-        ? `<label for="admin-input-field" style="display: block; margin-bottom: 0.5rem; font-weight: 600; color: #3d4955;">${escapeHtml(label)}</label>`
+        ? `<label for="${fieldId}" style="display: block; margin-bottom: 0.5rem; font-weight: 600; color: #3d4955;">${escapeHtml(label)}</label>`
         : '';
 
       const inputElement =
         type === 'textarea'
-          ? `<textarea id="admin-input-field" rows="4" placeholder="${escapeHtml(placeholder)}" style="
+          ? `<textarea id="${fieldId}" rows="4" placeholder="${escapeHtml(placeholder)}" style="
               width: 100%;
               padding: 0.5rem;
               border: 1px solid #d6d2c8;
@@ -735,7 +745,7 @@ const AdminShared = (function () {
               font-family: inherit;
               resize: vertical;
             ">${escapeHtml(initialValue)}</textarea>`
-          : `<input type="text" id="admin-input-field" value="${escapeHtml(initialValue)}" placeholder="${escapeHtml(placeholder)}" style="
+          : `<input type="text" id="${fieldId}" value="${escapeHtml(initialValue)}" placeholder="${escapeHtml(placeholder)}" style="
               width: 100%;
               padding: 0.5rem;
               border: 1px solid #d6d2c8;
@@ -745,7 +755,7 @@ const AdminShared = (function () {
 
       dialog.innerHTML = `
         <div style="margin-bottom: 1.5rem;">
-          <h3 id="modal-input-title" style="margin: 0 0 0.5rem 0; font-size: 1.25rem; font-weight: 600; color: #17202f;">
+          <h3 id="${titleId}" style="margin: 0 0 0.5rem 0; font-size: 1.25rem; font-weight: 600; color: #17202f;">
             ${escapeHtml(title)}
           </h3>
           ${messageHtml}
@@ -753,7 +763,7 @@ const AdminShared = (function () {
         <div style="margin-bottom: 1rem;">
           ${labelHtml}
           ${inputElement}
-          <div id="input-error" style="margin-top: 0.5rem; color: #dc2626; font-size: 0.875rem; display: none;"></div>
+          <div id="${errorId}" style="margin-top: 0.5rem; color: #dc2626; font-size: 0.875rem; display: none;"></div>
         </div>
         <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
           <button class="admin-modal-cancel" style="
@@ -792,8 +802,8 @@ const AdminShared = (function () {
       ensureModalStyles();
 
       // Get elements
-      const inputField = dialog.querySelector('#admin-input-field');
-      const errorDiv = dialog.querySelector('#input-error');
+      const inputField = dialog.querySelector(`#${fieldId}`);
+      const errorDiv = dialog.querySelector(`#${errorId}`);
       const confirmBtn = dialog.querySelector('.admin-modal-confirm');
       const cancelBtn = dialog.querySelector('.admin-modal-cancel');
 

@@ -40,6 +40,8 @@ test.describe('Admin overview to moderation @backend', () => {
       await card.getByRole('button', { name: /dismiss report/i }).click();
       const confirm = page.getByRole('dialog', { name: 'Dismiss Report' });
       await confirm.getByRole('button', { name: 'Cancel' }).click();
+      await expect(confirm).toHaveCount(0);
+      await expect(card.getByRole('button', { name: /dismiss report/i })).toBeFocused();
       await expect(card).toBeVisible();
       expect(await approvedIds()).toEqual([fixtures.reviews.approvedId]);
 
@@ -48,7 +50,8 @@ test.describe('Admin overview to moderation @backend', () => {
         response.request().method() === 'POST' &&
         new URL(response.url()).pathname === `/api/v2/admin/reviews/${encodeURIComponent(id)}/approve`
       );
-      await confirm.getByRole('button', { name: 'Confirm' }).click();
+      await expect(confirm).toHaveCount(1);
+      await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
       const saved = await approval;
       expect(saved.ok(), await saved.text()).toBe(true);
       await expect(card).toHaveCount(0);
