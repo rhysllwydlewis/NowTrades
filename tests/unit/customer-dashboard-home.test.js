@@ -538,7 +538,7 @@ describe('the account-type notice', () => {
   test('says it in one short sentence, with the rest of the message only where there is room', () => {
     expect(noticeHtml).toMatch(/Want to list a business\?/);
     expect(noticeHtml).toMatch(
-      /<span class="cdh-notice__more"> Switch to a supplier account\.<\/span>/
+      /<span class="cdh-notice__more"> Switch to a trade account\.<\/span>/
     );
     expect(noticeHtml).not.toMatch(/You’re signed up as a/);
     const text = noticeHtml.match(/<p class="cdh-notice__text">([\s\S]*?)<\/p>/)[1];
@@ -548,7 +548,7 @@ describe('the account-type notice', () => {
       .replace('</span>', '')
       .replace(/\s+/g, ' ')
       .trim();
-    expect(spoken).toBe('Want to list a business? Switch to a supplier account.');
+    expect(spoken).toBe('Want to list a business? Switch to a trade account.');
     expect(spoken).not.toContain('<');
     expect(spoken.length).toBeLessThan(60);
   });
@@ -570,10 +570,10 @@ describe('the account-type notice', () => {
   });
 
   test('on the narrowest phones the label shortens to "Switch" but keeps its full accessible name', () => {
-    expect(noticeHtml).toMatch(/aria-label="Switch to Supplier"/);
+    expect(noticeHtml).toMatch(/aria-label="Switch to a trade account"/);
     // One inline label holds both parts, so the space between them survives inside the flex link.
     expect(noticeHtml).toContain(
-      '<span class="cdh-notice__cta-label">Switch<span class="cdh-notice__cta-more"> to Supplier</span></span>'
+      '<span class="cdh-notice__cta-label">Switch<span class="cdh-notice__cta-more"> to a trade account</span></span>'
     );
     expect(css).toMatch(
       /@container cdh-notice \(max-width: 259px\) \{\s*\.cdh-page \.cdh-notice__cta-more \{\s*display: none;/

@@ -108,13 +108,13 @@ router.post('/subscribe', newsletterLimiter, async (req, res) => {
       process.env.NEWSLETTER_CONFIRM_BASE_URL ||
       process.env.BASE_URL ||
       process.env.APP_BASE_URL ||
-      'https://event-flow.co.uk';
+      'https://nowtrades.com';
     const confirmLink = `${baseUrl}/newsletter/confirm?token=${confirmToken}`;
 
     try {
       await postmark.sendMail({
         to: normalizedEmail,
-        subject: 'Confirm your Event-Flow.co.uk newsletter subscription',
+        subject: 'Confirm your NowTrades newsletter subscription',
         template: 'newsletter-confirm',
         templateData: {
           confirmLink,
@@ -199,10 +199,10 @@ router.get('/confirm', tokenLinkLimiter, async (req, res) => {
     // Send optional welcome email
     try {
       const baseUrl =
-        process.env.APP_BASE_URL || process.env.BASE_URL || 'https://event-flow.co.uk';
+        process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
       await postmark.sendMail({
         to: subscriber.email,
-        subject: 'Welcome to Event-Flow.co.uk!',
+        subject: 'Welcome to the NowTrades newsletter',
         template: 'newsletter-welcome',
         templateData: {
           email: subscriber.email,

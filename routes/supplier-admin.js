@@ -104,52 +104,54 @@ async function sendVerificationEmail(supplier, action, notes) {
     return;
   }
 
-  const BASE_URL = process.env.BASE_URL || process.env.APP_BASE_URL || 'https://event-flow.co.uk';
-  const supplierName = supplier.name || 'Supplier';
-  const dashboardUrl = `${BASE_URL}/dashboard/supplier`;
-  const supportEmail = 'support@event-flow.co.uk';
+  const baseUrl = (
+    process.env.BASE_URL || process.env.APP_BASE_URL || 'https://nowtrades.com'
+  ).replace(/\/+$/, '');
+  const supplierName = supplier.name || 'there';
+  const dashboardUrl = `${baseUrl}${action === 'suspended' ? '/support' : '/dashboard/supplier'}`;
+  const supportEmail = process.env.SUPPORT_EMAIL || 'support@nowtrades.com';
 
   // Per-status configuration for the supplier-verification-status.html template
   const statusConfig = {
     approved: {
-      subject: 'Your Event-Flow.co.uk supplier profile has been approved',
+      subject: 'Your NowTrades trade business profile has been approved',
       statusTitle: 'Your profile has been approved',
       statusMessage:
-        'Great news — your supplier profile has been reviewed and approved. ' +
-        'You can now appear in search results, receive enquiries, and accept bookings on Event-Flow.co.uk.',
+        'Your trade business profile has been reviewed and approved. ' +
+        'It can now appear in NowTrades search results and receive enquiries.',
       headerGradient: 'linear-gradient(135deg,#065F46 0%,#059669 100%)',
       ctaGradient: 'linear-gradient(135deg,#065F46,#047857)',
-      ctaText: 'Go to Your Dashboard',
+      ctaText: 'Go to your dashboard',
     },
     rejected: {
-      subject: 'Your Event-Flow.co.uk supplier application — update required',
+      subject: 'Update needed for your NowTrades trade business application',
       statusTitle: 'Your application could not be approved at this time',
       statusMessage:
-        'Thank you for applying to join Event-Flow.co.uk. Unfortunately, after review, we’re unable to approve your profile in its current form. ' +
+        'Thank you for applying to join NowTrades. We’re unable to approve your trade business profile in its current form. ' +
         'You may update your profile and resubmit for review at any time.',
       headerGradient: 'linear-gradient(135deg,#7C3AED 0%,#8B5CF6 100%)',
       ctaGradient: 'linear-gradient(135deg,#6D28D9,#7C3AED)',
-      ctaText: 'Update Your Profile',
+      ctaText: 'Update your profile',
     },
     needs_changes: {
-      subject: 'Action required: your Event-Flow.co.uk supplier profile needs changes',
+      subject: 'Action required: your NowTrades trade business profile needs changes',
       statusTitle: 'A few changes are needed before approval',
       statusMessage:
-        'We have reviewed your supplier profile and need some updates before we can approve it. ' +
+        'We have reviewed your trade business profile and need some updates before we can approve it. ' +
         'Please log in, make the changes noted below, and resubmit for review.',
       headerGradient: 'linear-gradient(135deg,#B45309 0%,#D97706 100%)',
       ctaGradient: 'linear-gradient(135deg,#B45309,#C2570C)',
-      ctaText: 'Update Your Profile',
+      ctaText: 'Update your profile',
     },
     suspended: {
-      subject: 'Your Event-Flow.co.uk supplier account has been suspended',
-      statusTitle: 'Your supplier account has been suspended',
+      subject: 'Your NowTrades trade business profile has been suspended',
+      statusTitle: 'Your trade business profile has been suspended',
       statusMessage:
-        'Your Event-Flow.co.uk supplier account has been temporarily suspended and is not currently visible to customers. ' +
+        'Your NowTrades trade business profile has been temporarily suspended and is not currently visible to customers. ' +
         'If you believe this is in error, please contact our support team.',
       headerGradient: 'linear-gradient(135deg,#DC2626 0%,#EF4444 100%)',
       ctaGradient: 'linear-gradient(135deg,#B91C1C,#DC2626)',
-      ctaText: 'Contact Support',
+      ctaText: 'Contact support',
     },
   };
 

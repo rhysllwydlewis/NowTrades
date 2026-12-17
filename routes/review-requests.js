@@ -23,7 +23,7 @@ const reviewRequestOperations = require('../utils/reviewRequestOperations');
 const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
 
 const REVIEW_REQUEST_TTL_DAYS = 14;
-// A review request is an email from EventFlow to an address the supplier typed, so a supplier can
+// A review request is an email from NowTrades to an address the supplier typed, so a supplier can
 // only send so many a day (the per-IP write limiter does not stop one account sending to many).
 const MAX_REVIEW_REQUESTS_PER_DAY = 30;
 const REVIEW_REQUEST_COOLDOWN_DAYS = 30;
@@ -268,7 +268,7 @@ function buildRequestDocument({
 function buildReviewEmail({ requestDocument, customerName, reviewLink, fromAddress }) {
   return {
     to: requestDocument.customerEmail,
-    subject: `${requestDocument.supplierName} invited you to leave a review on Event-Flow.co.uk`,
+    subject: `${requestDocument.supplierName} invited you to leave a review on NowTrades`,
     template: 'review-request',
     templateData: {
       name: customerName || 'there',
@@ -276,7 +276,7 @@ function buildReviewEmail({ requestDocument, customerName, reviewLink, fromAddre
       reviewLink,
       expiresInDays: String(REVIEW_REQUEST_TTL_DAYS),
     },
-    text: `${requestDocument.supplierName} invited you to leave a review on Event-Flow.co.uk. Open this secure link within ${REVIEW_REQUEST_TTL_DAYS} days: ${reviewLink}`,
+    text: `${requestDocument.supplierName} invited you to leave a review on NowTrades. Open this secure link within ${REVIEW_REQUEST_TTL_DAYS} days: ${reviewLink}`,
     from: fromAddress,
     tags: ['review-request', 'transactional'],
     messageStream: 'outbound',

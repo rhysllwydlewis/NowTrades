@@ -16,15 +16,17 @@ const COLORS = {
   brandDark: '#10283A',
   brandMid: '#23445C',
   brandLight: '#FFB020',
-  ink: '#0B1F2A',
-  body: '#4A5B67',
-  muted: '#5B6B77',
-  line: '#E6EEF0',
+  cream: '#FFF6E6',
+  ink: '#10283A',
+  body: '#43586A',
+  muted: '#526779',
+  line: '#DCE4EA',
+  link: '#934900',
 };
 
 /** Solid brand colour, used as the `bgcolor` fallback for clients that drop gradients. */
-const BUTTON_FALLBACK_BG = COLORS.brandDark;
-const BUTTON_BACKGROUND = `linear-gradient(135deg,${COLORS.brandDark} 0%,${COLORS.brandMid} 100%)`;
+const BUTTON_FALLBACK_BG = COLORS.brandLight;
+const BUTTON_BACKGROUND = BUTTON_FALLBACK_BG;
 
 /**
  * Escape a value for use in HTML text or a quoted attribute.
@@ -50,11 +52,10 @@ function escapeHtml(value) {
  * @param {Object} options
  * @param {string} options.href - Already-safe attribute value (may be a `{{token}}`).
  * @param {string} options.label - Already-safe HTML.
- * @param {string} [options.background] - CSS `background` value for the button.
  * @returns {string} Button markup, centred in its container.
  */
-function renderEmailButton({ href, label, background = BUTTON_BACKGROUND }) {
-  return `<table class="btn" role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;"><tr><td align="center" bgcolor="${BUTTON_FALLBACK_BG}" style="border-radius:12px;background-color:${BUTTON_FALLBACK_BG};background:${background};padding:16px 40px;"><a class="cta-button" href="${href}" style="display:block;font-size:16px;font-weight:700;letter-spacing:0.2px;line-height:1.25;color:#ffffff;text-decoration:none;">${label}</a></td></tr></table>`;
+function renderEmailButton({ href, label }) {
+  return `<table class="btn" role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;"><tr><td align="center" bgcolor="${BUTTON_FALLBACK_BG}" style="border-radius:12px;background-color:${BUTTON_FALLBACK_BG};background:${BUTTON_BACKGROUND};padding:16px 40px;"><a class="cta-button" href="${href}" style="display:block;font-size:16px;font-weight:700;letter-spacing:0.2px;line-height:1.25;color:${COLORS.ink};text-decoration:none;">${label}</a></td></tr></table>`;
 }
 
 /**
@@ -86,7 +87,7 @@ function buildEmailButton(url, text) {
  * @returns {string} Table row markup.
  */
 function renderDetailRow(label, value) {
-  const cell = 'padding:9px 0;font-size:14px;border-bottom:1px solid #E6EEF0;';
+  const cell = `padding:9px 0;font-size:14px;border-bottom:1px solid ${COLORS.line};`;
   return `<tr><td class="rule muted" style="${cell}color:${COLORS.muted};">${label}</td><td class="rule h1" align="right" style="${cell}color:${COLORS.ink};font-weight:600;text-align:right;">${value}</td></tr>`;
 }
 

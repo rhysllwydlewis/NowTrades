@@ -59,7 +59,7 @@
       </div>
       <div class="ap-toggle-control">
         <span class="ap-toggle-state ap-toggle-state--off" id="verificationToggleStateLabel" aria-live="polite">OFF</span>
-        <label class="toggle-switch" for="autoApproveVerificationToggle" aria-label="Toggle auto-approve new suppliers">
+        <label class="toggle-switch" for="autoApproveVerificationToggle" aria-label="Toggle auto-approve for new trade businesses">
           <input type="checkbox" id="autoApproveVerificationToggle" aria-describedby="autoApproveVerificationDesc">
           <span class="toggle-slider" role="presentation"></span>
         </label>
@@ -89,9 +89,9 @@
 
   <!-- Filters -->
   <div class="filter-panel">
-    <div class="filter-row" role="search" aria-label="Filter suppliers">
+    <div class="filter-row" role="search" aria-label="Filter trade businesses">
       <label for="searchInput" class="sr-only">Search trade businesses</label>
-      <input type="text" id="searchInput" placeholder="Search suppliers..." aria-label="Search suppliers" class="filter-search-input">
+      <input type="text" id="searchInput" placeholder="Search trade businesses..." aria-label="Search trade businesses" class="filter-search-input">
       <label for="approvalFilter" class="sr-only">Filter by approval status</label>
       <select id="approvalFilter" class="filter-select" aria-label="Filter by approval status">
         <option value="all">All Approval Status</option>
@@ -138,7 +138,7 @@
   </div>
 
   <!-- Bulk Actions -->
-  <div id="bulkActionsBar" class="supplier-bulk-actions" style="display: none;" role="toolbar" aria-label="Bulk actions for selected suppliers">
+  <div id="bulkActionsBar" class="supplier-bulk-actions" style="display: none;" role="toolbar" aria-label="Bulk actions for selected trade businesses">
     <span id="selectedCount" aria-live="polite">0 trade businesses selected</span>
     <div class="bulk-btn-group">
       <button id="bulkApproveBtn" class="ef-cta btn-sm btn-bulk-approve">✓ Approve</button>
@@ -151,10 +151,10 @@
   <!-- Suppliers Table -->
   <div class="data-section">
     <div class="table-wrapper table-wrapper--sticky-actions">
-      <table class="table" id="suppliersTable" aria-label="Suppliers list">
+      <table class="table" id="suppliersTable" aria-label="Trade businesses list">
         <thead>
           <tr>
-            <th scope="col"><input type="checkbox" id="selectAll" aria-label="Select all suppliers" class="table-checkbox"></th>
+            <th scope="col"><input type="checkbox" id="selectAll" aria-label="Select all trade businesses" class="table-checkbox"></th>
             <th scope="col">Name</th>
             <th scope="col">Email</th>
             <th scope="col">Approved</th>
@@ -175,7 +175,7 @@
   </div>
 
   <!-- Pagination -->
-  <nav class="admin-pagination" role="navigation" aria-label="Suppliers pagination">
+  <nav class="admin-pagination" role="navigation" aria-label="Trade businesses pagination">
     <div id="paginationInfo" aria-live="polite">Showing 0 of 0 trade businesses</div>
     <div class="pagination-btn-group">
       <button id="prevPageBtn" class="ef-cta btn-sm" disabled aria-label="Previous page">← Previous</button>
@@ -187,7 +187,7 @@
   <details class="dev-tools card card-mt">
     <summary>Developer tools</summary>
     <p class="small">Adds or updates demo trade businesses from the bundled demo file. Only use this on a test site.</p>
-    <button id="importDemoSuppliersBtn" type="button" class="ef-cta btn-sm" aria-label="Import demo suppliers">Import demo trade businesses</button>
+    <button id="importDemoSuppliersBtn" type="button" class="ef-cta btn-sm" aria-label="Import demo trade businesses">Import demo trade businesses</button>
   </details>
 
 </div>

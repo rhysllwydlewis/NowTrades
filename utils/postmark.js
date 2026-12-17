@@ -69,7 +69,11 @@ let POSTMARK_ENABLED = false;
 
 // Configuration - POSTMARK_API_KEY and POSTMARK_FROM are required
 const POSTMARK_API_KEY = process.env.POSTMARK_API_KEY;
-const APP_BASE_URL = process.env.APP_BASE_URL || process.env.BASE_URL || 'http://localhost:3000';
+const APP_BASE_URL = (
+  process.env.APP_BASE_URL ||
+  process.env.BASE_URL ||
+  (process.env.NODE_ENV === 'production' ? 'https://nowtrades.com' : 'http://localhost:3000')
+).replace(/\/+$/, '');
 const UNSUBSCRIBE_SECRET = process.env.UNSUBSCRIBE_SECRET || process.env.JWT_SECRET;
 
 // Named sender addresses per email category.
@@ -449,7 +453,7 @@ async function sendMail(options) {
     // token-verified action the link itself performs.
     unsubscribeUrl,
     // Where the recipient's reply goes, when it should not be the From address (a supplier's reply
-    // to a customer is sent from EventFlow, but the customer's answer should reach the supplier).
+    // to a customer is sent from NowTrades, but the customer's answer should reach the supplier).
     replyTo,
   } = options;
 

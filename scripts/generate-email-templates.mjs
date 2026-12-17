@@ -1,7 +1,7 @@
 /**
  * Generates every file in `email-templates/`.
  *
- * All 24 emails share the same brand strip, header, hero, footer, dark-mode
+ * All 26 emails share the same brand strip, header, hero, footer, dark-mode
  * styles and button, so they are built from one shell rather than copied by hand
  * and left to drift. That copying is how the footers ended up with three
  * different copyright lines, two different link sets and two different header
@@ -16,7 +16,7 @@
  *   node scripts/generate-email-templates.mjs --check  fail if committed files differ
  */
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,13 +41,13 @@ const asset = file => `${ASSET_BASE}/${file}?v=${EMAIL_ASSET_VERSION}`;
 // class rules in CSS below for clients that honour prefers-color-scheme.
 
 const PANEL = {
-  teal: {
-    bg: '#EAF8F7',
-    bd: '#C4E9E5',
-    fg: '#00545F',
-    dbg: '#0F3A40',
-    dbd: '#1D5058',
-    dfg: '#9FE9E1',
+  brand: {
+    bg: C.cream,
+    bd: '#EBCB9B',
+    fg: '#743A00',
+    dbg: '#302618',
+    dbd: '#705126',
+    dfg: '#FFCF76',
   },
   amber: {
     bg: '#FFF8E6',
@@ -66,21 +66,21 @@ const PANEL = {
     dfg: '#FFB4AA',
   },
   grey: {
-    bg: '#F6F9FA',
-    bd: '#E1EAEC',
+    bg: '#F5F8FA',
+    bd: '#DCE4EA',
     fg: '#334155',
-    dbg: '#12303A',
-    dbd: '#1D3C46',
-    dfg: '#B9CBD1',
+    dbg: '#1B394F',
+    dbd: '#355269',
+    dfg: '#CEDCE7',
   },
 };
 
 const PILL = {
-  brand: { bg: '#D5F3F0', fg: '#00545F', dbg: '#123F43', dfg: '#8FE3DA' },
+  brand: { bg: C.cream, fg: C.link, dbg: '#302618', dfg: '#FFCF76' },
   success: { bg: '#D1FAE5', fg: '#065F46', dbg: '#0F3B2C', dfg: '#8DF0C4' },
   warn: { bg: '#FDEFC7', fg: '#7A4F00', dbg: '#3A2E10', dfg: '#F3D58A' },
   danger: { bg: '#FDE2DE', fg: '#A4261B', dbg: '#431B18', dfg: '#FFB4AA' },
-  neutral: { bg: '#E8EEF1', fg: '#334155', dbg: '#1B3640', dfg: '#B9CBD1' },
+  neutral: { bg: '#E8EEF1', fg: '#334155', dbg: '#1B3640', dfg: '#CEDCE7' },
 };
 
 const STRIP = `linear-gradient(90deg,${C.brandDark} 0%,${C.brandLight} 100%)`;
@@ -106,7 +106,7 @@ const CSS = `
     .msg p { margin: 0 0 14px; }
     .msg ul, .msg ol { margin: 0 0 14px; padding-left: 22px; }
     .msg li { margin-bottom: 6px; }
-    .msg a { color: ${C.brandDark}; font-weight: 600; }
+    .msg a { color: ${C.link}; font-weight: 600; }
     .msg h2, .msg h3 { margin: 18px 0 8px; color: ${C.ink}; line-height: 1.3; }
 
     @media only screen and (max-width: 600px) {
@@ -118,18 +118,18 @@ const CSS = `
     }
 
     @media (prefers-color-scheme: dark) {
-      .page { background-color: #071A20 !important; }
-      .card { background-color: #0E252D !important; border-color: #1B3A44 !important; }
-      .hero { background: #0E252D !important; }
-      .h1 { color: #F2F8F9 !important; }
-      .txt { color: #B9CBD1 !important; }
-      .muted { color: #8CA4AC !important; }
-      .rule { border-color: #1B3A44 !important; }
-      .soft { background-color: #12303A !important; border-color: #1D3C46 !important; }
-      .refbox { background: #0F3A40 !important; border-color: #1D5058 !important; }
-      .refcode { color: #8FE3DA !important; }
-      .lnk, .msg a { color: #5FE0D4 !important; }
-      .msg h2, .msg h3 { color: #F2F8F9 !important; }
+      .page { background-color: #091C2B !important; }
+      .card { background-color: #142E42 !important; border-color: #2E495D !important; }
+      .hero { background: #142E42 !important; }
+      .h1 { color: #F3F7FB !important; }
+      .txt { color: #CEDCE7 !important; }
+      .muted { color: #ACBFCE !important; }
+      .rule { border-color: #2E495D !important; }
+      .soft { background-color: #1B394F !important; border-color: #355269 !important; }
+      .refbox { background: #302618 !important; border-color: #705126 !important; }
+      .refcode { color: #FFCF76 !important; }
+      .lnk, .msg a { color: #FFCF76 !important; }
+      .msg h2, .msg h3 { color: #F3F7FB !important; }
       .logo-light { display: none !important; }
       .logo-dark { display: block !important; max-height: none !important; }
 ${toneCss(PANEL, 'pn', 'dbg', 'dfg', 'dbd')}
@@ -147,7 +147,7 @@ const para = (html, { mb = 16, size = 15, tone = 'txt', extra = '' } = {}) => {
 
 /** An inline brand-coloured link. */
 const link = (href, label) =>
-  `<a class="lnk" href="${href}" style="color:${C.brandDark};text-decoration:none;font-weight:600;">${label}</a>`;
+  `<a class="lnk" href="${href}" style="color:${C.link};text-decoration:underline;font-weight:600;">${label}</a>`;
 
 /** Bold text in the heading ink colour. */
 const strong = html => `<strong class="h1" style="color:${C.ink};">${html}</strong>`;
@@ -159,13 +159,13 @@ const pill = (text, tone = 'brand') => {
 };
 
 /** The shared call-to-action button (see utils/emailComponents.js). */
-const button = (href, label, background) => renderEmailButton({ href, label, background });
+const button = (href, label) => renderEmailButton({ href, label });
 
 /** A centred button in its own full-width block with a bottom margin. */
-const buttonBlock = (href, label, { mb = 24, background } = {}) =>
-  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${mb}px;"><tr><td align="center">${button(href, label, background)}</td></tr></table>`;
+const buttonBlock = (href, label, { mb = 24 } = {}) =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${mb}px;"><tr><td align="center">${button(href, label)}</td></tr></table>`;
 
-/** A tinted notice box. `tone` is `teal`, `amber`, `red` or `grey`. */
+/** A tinted notice box. `tone` is `brand`, `amber`, `red` or `grey`. */
 const panel = (tone, html, { mb = 24 } = {}) => {
   const swatch = PANEL[tone];
   return `<table class="pn-${tone}" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${mb}px;background-color:${swatch.bg};border:1px solid ${swatch.bd};border-radius:12px;"><tr><td class="pnt-${tone}" style="padding:16px 20px;font-size:14px;line-height:1.6;color:${swatch.fg};">${html}</td></tr></table>`;
@@ -177,7 +177,7 @@ const label = text =>
 
 /** Key/value details card. `rows` is pre-rendered `<tr>` markup (may include a `{{token}}`). */
 const detailsCard = (title, rows, { mb = 24 } = {}) =>
-  `<table class="soft" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${mb}px;background-color:#F6F9FA;border:1px solid #E1EAEC;border-radius:12px;"><tr><td style="padding:18px 22px 10px;">${label(title)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table></td></tr></table>`;
+  `<table class="soft" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${mb}px;background-color:#F5F8FA;border:1px solid #DCE4EA;border-radius:12px;"><tr><td style="padding:18px 22px 10px;">${label(title)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table></td></tr></table>`;
 
 /** Render `[label, value]` pairs as detail rows; a `['raw', html]` pair is passed through. */
 const rows = pairs => pairs.map(([k, v]) => (k === 'raw' ? v : renderDetailRow(k, v))).join('');
@@ -202,7 +202,7 @@ const checklist = (items, { mb = 28 } = {}) =>
 
 /** Labelled block quoting a reply or message. */
 const quote = (title, html, { mb = 24 } = {}) =>
-  `<table class="soft" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${mb}px;background-color:#F6F9FA;border:1px solid #E1EAEC;border-radius:12px;"><tr><td style="padding:18px 22px;">${title ? label(title) : ''}<div class="txt" style="font-size:15px;line-height:1.7;color:${C.body};">${html}</div></td></tr></table>`;
+  `<table class="soft" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${mb}px;background-color:#F5F8FA;border:1px solid #DCE4EA;border-radius:12px;"><tr><td style="padding:18px 22px;">${title ? label(title) : ''}<div class="txt" style="font-size:15px;line-height:1.7;color:${C.body};">${html}</div></td></tr></table>`;
 
 /** A label and a bold value, separated from what follows by a hairline. */
 const subjectBlock = (title, valueHtml) =>
@@ -210,7 +210,7 @@ const subjectBlock = (title, valueHtml) =>
 
 /** "Button not working?" text plus the raw link in a copyable box. */
 const fallbackLink = token =>
-  `${para('Button not working? Copy and paste this link into your browser:', { mb: 8, size: 13, tone: 'muted' })}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="soft lnk" style="background-color:#F6F9FA;border:1px solid #E1EAEC;border-radius:10px;padding:12px 16px;font-size:12px;line-height:1.5;color:${C.brandDark};word-break:break-all;">${token}</td></tr></table>`;
+  `${para('Button not working? Copy and paste this link into your browser:', { mb: 8, size: 13, tone: 'muted' })}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="soft lnk" style="background-color:#F5F8FA;border:1px solid #DCE4EA;border-radius:10px;padding:12px 16px;font-size:12px;line-height:1.5;color:${C.brandDark};word-break:break-all;">${token}</td></tr></table>`;
 
 /** A centred muted help line at the end of a body. */
 const supportLine = html =>
@@ -235,10 +235,10 @@ const hero = ({ pill: pillSpec, h1, sub }) =>
 
 /** A small note paragraph inside the dark footer. */
 const footerNote = html =>
-  `<p style="margin:0 0 18px;font-size:12px;line-height:1.7;color:#8FB6BB;">${html}</p>`;
+  `<p style="margin:0 0 18px;font-size:12px;line-height:1.7;color:#DAE4EC;">${html}</p>`;
 
 /** A link styled for the dark footer. */
-const footerLink = (href, text, color = '#8FE3DA') =>
+const footerLink = (href, text, color = '#FFCF76') =>
   `<a href="${href}" style="color:${color};text-decoration:none;">${text}</a>`;
 
 /**
@@ -254,7 +254,7 @@ const footerLink = (href, text, color = '#8FE3DA') =>
  */
 function shell({ title, strip = STRIP, heroSpec, body, footerNotes = [], footerExtra = '' }) {
   const links = FOOTER_LINKS.map(([text, route]) => footerLink(`{{baseUrl}}${route}`, text)).join(
-    '\n            <span style="color:#3E6A71;">&nbsp;&nbsp;|&nbsp;&nbsp;</span>\n            '
+    '\n            <span style="color:#8FA6B8;">&nbsp;&nbsp;|&nbsp;&nbsp;</span>\n            '
   );
   return `<!DOCTYPE html>
 <html lang="en">
@@ -266,20 +266,20 @@ function shell({ title, strip = STRIP, heroSpec, body, footerNotes = [], footerE
   <title>${title}</title>
   <style>${CSS}  </style>
 </head>
-<body style="margin:0;padding:0;background-color:#EEF4F5;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table class="page" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EEF4F5;">
+<body style="margin:0;padding:0;background-color:#EAF0F2;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table class="page" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EAF0F2;">
     <tr>
       <td class="page-pad" align="center" style="padding:28px 12px 36px;">
-        <table class="email-container card" role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #DCE8EA;border-radius:20px;overflow:hidden;box-shadow:0 12px 40px rgba(0,80,95,0.10);">
+        <table class="email-container card" role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #DCE4EA;border-radius:20px;overflow:hidden;box-shadow:0 12px 40px rgba(16,40,58,0.10);">
 
           <!-- ── Brand strip ─────────────────────────────────── -->
           <tr>
-            <td height="6" style="height:6px;line-height:6px;font-size:0;background-color:#00A3A8;background:${strip};">&nbsp;</td>
+            <td height="6" bgcolor="${C.brandLight}" style="height:6px;line-height:6px;font-size:0;background-color:${C.brandLight};background:${strip};">&nbsp;</td>
           </tr>
 
           <!-- ── Logo + hero ─────────────────────────────────── -->
           <tr>
-            <td class="email-header hero pad" align="center" style="background-color:#F3FBFA;background:linear-gradient(180deg,#E6F7F6 0%,#FFFFFF 100%);padding:34px 40px 8px;">
+            <td class="email-header hero pad" align="center" style="background-color:${C.cream};background:linear-gradient(180deg,${C.cream} 0%,#FFFFFF 100%);padding:34px 40px 8px;">
               <a href="{{baseUrl}}" style="text-decoration:none;">
                 <img class="logo-light" src="${asset('eventflow-wordmark.png')}" width="247" height="52" alt="NowTrades" style="display:block;margin:0 auto;width:247px;height:auto;font-size:24px;font-weight:800;line-height:30px;color:${C.brandDark};">
                 <img class="logo-dark" src="${asset('eventflow-wordmark-white.png')}" width="247" height="52" alt="NowTrades" style="display:none;margin:0 auto;width:247px;height:auto;font-size:24px;font-weight:800;line-height:30px;color:#ffffff;">
@@ -297,15 +297,15 @@ function shell({ title, strip = STRIP, heroSpec, body, footerNotes = [], footerE
 
           <!-- ── Footer ──────────────────────────────────────── -->
           <tr>
-            <td class="email-footer pad" align="center" style="background-color:#062B33;padding:34px 40px 30px;">
+            <td class="email-footer pad" align="center" style="background-color:${C.brandDark};padding:34px 40px 30px;">
               <img src="${asset('eventflow-mark-white.png')}" width="44" height="44" alt="" style="display:block;margin:0 auto 14px;width:44px;height:auto;">
-              <p style="margin:0 0 4px;font-size:14px;font-weight:600;color:#ffffff;letter-spacing:0.1px;">Plan brilliantly. Book confidently.</p>
-              <p style="margin:0 0 20px;font-size:12px;color:#7FA3A8;">NowTrades &middot; Operated by VEXI</p>
+              <p style="margin:0 0 4px;font-size:14px;font-weight:600;color:#ffffff;letter-spacing:0.1px;">Find local tradespeople. Plan your project.</p>
+              <p style="margin:0 0 20px;font-size:12px;color:#C2D0DD;">NowTrades &middot; Operated by VEXI</p>
               ${footerNotes.map(footerNote).join('\n              ')}
               <p style="margin:0 0 18px;font-size:13px;line-height:1.9;">
             ${links}
               </p>
-              <p style="margin:0;font-size:12px;line-height:1.7;color:#7BA0A6;">&copy; 2025&ndash;{{year}} NowTrades. All rights reserved.<br>${footerLink('{{baseUrl}}', 'nowtrades.com', '#7BA0A6').replace('text-decoration:none', 'text-decoration:underline')}</p>${footerExtra}
+              <p style="margin:0;font-size:12px;line-height:1.7;color:#C2D0DD;">&copy; 2025&ndash;{{year}} NowTrades. All rights reserved.<br>${footerLink('{{baseUrl}}', 'nowtrades.com', '#C2D0DD').replace('text-decoration:none', 'text-decoration:underline')}</p>${footerExtra}
             </td>
           </tr>
 
@@ -349,8 +349,8 @@ const TEMPLATES = {
       body: [
         buttonBlock('{{verificationLink}}', 'Verify email address', { mb: 28 }),
         panel(
-          'teal',
-          '<strong>Security note.</strong> This link expires in 24 hours. If you didn’t create an NowTrades account, you can safely ignore this email.',
+          'brand',
+          '<strong>Security note.</strong> This link expires in 24 hours. If you didn’t create a NowTrades account, you can safely ignore this email.',
           { mb: 26 }
         ),
         fallbackLink('{{verificationLink}}'),
@@ -452,7 +452,7 @@ const TEMPLATES = {
           ],
         ]),
         buttonBlock('{{baseUrl}}/dashboard/customer', 'Start planning your project', { mb: 18 }),
-        `<p style="margin:0 0 28px;text-align:center;font-size:14px;font-weight:600;">${link('{{baseUrl}}/suppliers', 'Browse tradespeople &rarr;')}<span style="color:#B7C6CB;">&nbsp;&nbsp;&nbsp;</span>${link('{{baseUrl}}/plan', 'Open checklist &rarr;')}</p>`,
+        `<p style="margin:0 0 28px;text-align:center;font-size:14px;font-weight:600;">${link('{{baseUrl}}/suppliers', 'Browse tradespeople &rarr;')}<span style="color:#B4C6D6;">&nbsp;&nbsp;&nbsp;</span>${link('{{baseUrl}}/plan', 'Open checklist &rarr;')}</p>`,
         TIP(
           '<strong>Pro tip.</strong> Include the location, scope and preferred start date when requesting a quote.'
         ),
@@ -486,7 +486,7 @@ const TEMPLATES = {
         buttonBlock('{{baseUrl}}/dashboard/supplier', 'Go to your dashboard', { mb: 28 }),
         TIP(
           '<strong>Pro tip.</strong> Describe your services and add photos of completed projects so customers can see your work.',
-          'teal'
+          'brand'
         ),
         supportLine(
           `Need support? Visit our ${link('{{baseUrl}}/faq', 'help centre')} or email ${link('{{baseUrl}}/contact', 'contact support')}`
@@ -503,7 +503,7 @@ const TEMPLATES = {
         sub: 'You now have everything you need to start referring businesses to NowTrades and earn rewards for each one who joins.',
       },
       body: [
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;"><tr><td class="refbox" align="center" style="background-color:#EAF8F7;background:linear-gradient(135deg,#EAF8F7,#DDF3F1);border:1px solid #BFE7E1;border-radius:14px;padding:22px 28px;text-align:center;">${label('Your referral code')}<p class="refcode" style="margin:0 0 16px;font-size:28px;font-weight:800;color:${C.brandDark};letter-spacing:3px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">{{refCode}}</p>${label('Your unique referral link')}<p style="margin:0;font-size:13px;font-weight:600;word-break:break-all;"><a class="lnk" href="{{refLink}}" style="color:${C.brandDark};text-decoration:none;">{{refLink}}</a></p></td></tr></table>`,
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;"><tr><td class="refbox" align="center" style="background-color:${C.cream};background:linear-gradient(135deg,${C.cream},#FFE7C2);border:1px solid #EBCB9B;border-radius:14px;padding:22px 28px;text-align:center;">${label('Your referral code')}<p class="refcode" style="margin:0 0 16px;font-size:28px;font-weight:800;color:${C.brandDark};letter-spacing:3px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">{{refCode}}</p>${label('Your unique referral link')}<p style="margin:0;font-size:13px;font-weight:600;word-break:break-all;"><a class="lnk" href="{{refLink}}" style="color:${C.brandDark};text-decoration:none;">{{refLink}}</a></p></td></tr></table>`,
         buttonBlock('{{dashboardLink}}', 'Open Partner Dashboard', { mb: 32 }),
         `<h2 class="h1" style="margin:0 0 4px;font-size:18px;font-weight:800;letter-spacing:-0.2px;color:${C.ink};">How the programme works</h2>`,
         steps([
@@ -543,7 +543,7 @@ const TEMPLATES = {
         ]),
         buttonBlock('{{confirmLink}}', 'Confirm subscription', { mb: 28 }),
         panel(
-          'teal',
+          'brand',
           '<strong>Note.</strong> This confirmation link expires in 24 hours. If you didn’t subscribe to our newsletter, you can safely ignore this email.',
           { mb: 0 }
         ),
@@ -586,7 +586,7 @@ const TEMPLATES = {
         ),
       ].join('\n              '),
       footerExtra: `
-              <p style="margin:18px 0 0;font-size:12px;"><a href="{{unsubscribeLink}}" style="color:#8FB6BB;text-decoration:underline;">Unsubscribe from marketing emails</a></p>`,
+              <p style="margin:18px 0 0;font-size:12px;"><a href="{{unsubscribeLink}}" style="color:#DAE4EC;text-decoration:underline;">Unsubscribe from marketing emails</a></p>`,
     }),
 
   notification: () =>
@@ -615,6 +615,45 @@ const TEMPLATES = {
       ].join('\n              '),
       footerNotes: [
         `Manage your notification preferences in ${footerLink('{{baseUrl}}/settings', 'account settings')}.`,
+      ],
+    }),
+
+  'new-enquiry': () =>
+    shell({
+      title: 'New enquiry on NowTrades',
+      heroSpec: { pill: ['New enquiry', 'brand'], h1: 'You have a new enquiry' },
+      body: [
+        para(
+          `${strong('{{senderName}}')} sent you {{enquiryLabel}} through your NowTrades profile:`,
+          { mb: 18 }
+        ),
+        quote('', '{{previewHtml}}', { mb: 28 }),
+        buttonBlock('{{enquiryUrl}}', 'View enquiry', { mb: 0 }),
+      ].join('\n              '),
+      footerNotes: [
+        'You are receiving this because a customer contacted your business on NowTrades. Reply to them directly using the contact details in the enquiry.',
+      ],
+    }),
+
+  'supplier-enquiry-reply': () =>
+    shell({
+      title: 'A tradesperson replied to your enquiry — NowTrades',
+      heroSpec: { pill: ['Trade business reply', 'brand'], h1: '{{supplierName}} replied' },
+      body: [
+        para(
+          `Hi {{customerName}}, ${strong('{{supplierName}}')} has replied to your enquiry on NowTrades:`,
+          { mb: 18 }
+        ),
+        quote('', '{{replyMessageHtml}}', { mb: 28 }),
+        para('Reply to this email to answer {{supplierName}} directly.', {
+          mb: 0,
+          size: 14,
+          tone: 'muted',
+          extra: 'text-align:center;',
+        }),
+      ].join('\n              '),
+      footerNotes: [
+        'You are receiving this because this email address was used to contact {{supplierName}} through NowTrades. If that was not you, you can ignore this email. Replying to it goes to {{supplierName}}.',
       ],
     }),
 
@@ -672,8 +711,8 @@ const TEMPLATES = {
       body: [
         buttonBlock('{{reviewLink}}', 'Leave a review', { mb: 28 }),
         panel(
-          'teal',
-          'This secure link expires in {{expiresInDays}} days and is intended for the email address that received it. You may be asked to sign in or create an NowTrades account before submitting your review.',
+          'brand',
+          'This secure link expires in {{expiresInDays}} days and is intended for the email address that received it. You may be asked to sign in or create a NowTrades account before submitting your review.',
           { mb: 20 }
         ),
         para(
@@ -714,7 +753,7 @@ const TEMPLATES = {
         para('Hi {{name}},', { mb: 8 }),
         para('{{statusMessage}}', { mb: 24 }),
         '<!-- Optional notes from admin -->\n              {{notesSection}}',
-        buttonBlock('{{dashboardUrl}}', '{{ctaText}}', { mb: 28, background: '{{ctaGradient}}' }),
+        buttonBlock('{{dashboardUrl}}', '{{ctaText}}', { mb: 28 }),
         supportLine(
           `Questions? Contact our team at ${link('mailto:{{supportEmail}}', '{{supportEmail}}')}`
         ),
@@ -900,7 +939,7 @@ const TEMPLATES = {
       },
       body: [
         panel(
-          'teal',
+          'brand',
           '<strong>After your trial ends, your paid subscription will begin automatically.</strong> No action is needed if you’d like to continue.'
         ),
         detailsCard(
@@ -924,7 +963,10 @@ const names = Object.keys(TEMPLATES).sort();
 
 /** Names of committed templates that differ from what the generator would write. */
 async function drift() {
-  const stale = [];
+  const declared = new Set(names.map(name => `${name}.html`));
+  const stale = (await readdir(outDir))
+    .filter(file => file.endsWith('.html') && !declared.has(file))
+    .map(file => `email-templates/${file} (not declared in generator)`);
   for (const name of names) {
     const file = path.join(outDir, `${name}.html`);
     const current = await readFile(file, 'utf8').catch(() => null);

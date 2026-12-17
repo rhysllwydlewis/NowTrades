@@ -306,7 +306,7 @@
     const isSupplier = user.role === 'supplier';
     const badge = byId('account-type-badge');
     if (badge) {
-      badge.textContent = isSupplier ? 'Currently: Supplier' : 'Currently: Customer';
+      badge.textContent = isSupplier ? 'Currently: Trade' : 'Currently: Customer';
     }
     setHidden('account-type-become-supplier', isSupplier);
     setHidden('account-type-become-customer', !isSupplier);

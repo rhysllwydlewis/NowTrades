@@ -224,7 +224,7 @@ router.post(
       postmark
         .sendMail({
           to: user.email,
-          subject: 'Welcome to the Event-Flow.co.uk Partner Programme',
+          subject: 'Welcome to the NowTrades Partner Programme',
           template: 'partner-welcome',
           templateData: {
             name: user.firstName,

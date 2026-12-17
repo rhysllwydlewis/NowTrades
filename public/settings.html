@@ -275,7 +275,7 @@
   <div class="settings-card__head">
     <div>
       <h2 class="settings-card__title" id="account-type-title">Account type</h2>
-      <p class="settings-card__sub">Browse and book as a customer, or list your business as a supplier.</p>
+      <p class="settings-card__sub">Find and contact tradespeople as a customer, or list your business with a trade account.</p>
     </div>
     <span id="account-type-badge" class="settings-pill settings-pill--accent">Currently: Customer</span>
   </div>
@@ -285,7 +285,7 @@
   <div id="account-type-become-supplier" hidden>
     <div class="settings-segment" role="group" aria-label="Switch account type">
       <button type="button" class="settings-segment__btn is-active" id="account-type-pill-customer" aria-pressed="true">Stay a customer</button>
-      <button type="button" class="settings-segment__btn" id="account-type-pill-supplier" aria-pressed="false">Become a supplier</button>
+      <button type="button" class="settings-segment__btn" id="account-type-pill-supplier" aria-pressed="false">Open a trade account</button>
     </div>
 
     <div id="account-type-supplier-fields" class="settings-account-type-fields" hidden>
@@ -303,9 +303,9 @@
           <input type="text" id="at-location" maxlength="200" placeholder="London, UK" autocomplete="address-level2">
         </div>
       </div>
-      <p class="settings-note">You'll be moved to your new Supplier Dashboard to finish setting up your listing and submit it for review. Your customer account stays exactly as it is otherwise.</p>
+      <p class="settings-note">You'll be moved to your new trade dashboard to finish setting up your listing and submit it for review. Your customer account stays exactly as it is otherwise.</p>
       <div class="settings-actions">
-        <button class="settings-btn settings-btn--primary" type="button" id="account-type-supplier-submit">Switch to a supplier account</button>
+        <button class="settings-btn settings-btn--primary" type="button" id="account-type-supplier-submit">Switch to a trade account</button>
         <span id="account-type-supplier-status" class="settings-status" role="status" aria-live="polite"></span>
       </div>
     </div>
@@ -316,7 +316,7 @@
     <div class="settings-row settings-row--split">
       <div class="settings-row__text">
         <p class="settings-row__title">Switch to a customer account</p>
-        <p class="settings-row__desc">Your supplier listing will be paused (not deleted) while you're a customer. You can switch back later to reactivate it.</p>
+        <p class="settings-row__desc">Your trade listing will be paused (not deleted) while you're a customer. You can switch back later to reactivate it.</p>
       </div>
       <button type="button" id="account-type-customer-trigger" class="settings-btn settings-btn--secondary settings-btn-sm">Switch to a customer account</button>
     </div>
@@ -380,9 +380,9 @@
 
   <!-- Supplier reminder emails (supplier accounts only) -->
   <div id="supplier-reminder-prefs" class="settings-group" hidden>
-    <h3 class="settings-group__title">Supplier reminder emails</h3>
+    <h3 class="settings-group__title">Trade account reminders</h3>
     <p class="settings-group__text">
-      Occasionally we'll email you reminders about outstanding items on your supplier account.
+      Occasionally we'll email you reminders about outstanding items on your trade account.
       You can control which reminders you receive below.
     </p>
 
@@ -412,7 +412,7 @@
       <div class="settings-row">
         <label class="settings-row__text" for="ap-incomplete-profile">
           <span class="settings-row__title">Remind me to complete my profile</span>
-          <span class="settings-row__desc">Email me if my supplier profile is missing required information</span>
+          <span class="settings-row__desc">Email me if my trade profile is missing required information</span>
         </label>
         <label class="settings-switch">
           <input id="ap-incomplete-profile" type="checkbox" role="switch" checked>
@@ -423,7 +423,7 @@
       <div class="settings-row">
         <label class="settings-row__text" for="ap-missing-photos">
           <span class="settings-row__title">Remind me to upload photos</span>
-          <span class="settings-row__desc">Email me if I haven't added any photos to my supplier listing</span>
+          <span class="settings-row__desc">Email me if I haven't added any photos to my trade listing</span>
         </label>
         <label class="settings-switch">
           <input id="ap-missing-photos" type="checkbox" role="switch" checked>
@@ -485,8 +485,8 @@
 
       <div class="settings-row" id="browse-nudge-row" hidden>
         <label class="settings-row__text" for="browse-nudge-enabled">
-          <span class="settings-row__title">Saved-supplier reminders</span>
-          <span class="settings-row__desc">Occasional emails about suppliers you saved but haven't contacted yet</span>
+          <span class="settings-row__title">Saved tradespeople reminders</span>
+          <span class="settings-row__desc">Occasional emails about tradespeople you saved but haven't contacted yet</span>
         </label>
         <label class="settings-switch">
           <input id="browse-nudge-enabled" type="checkbox" role="switch" checked>
@@ -599,16 +599,16 @@
   <div class="settings-dialog__body">
     <p class="settings-dialog__text">Switching to a customer account will:</p>
     <ul class="settings-dialog__list">
-      <li>Pause your supplier listing, so it stops appearing in search and the marketplace</li>
+      <li>Pause your trade listing, so it stops appearing in search and the marketplace</li>
       <li>Cancel any active Pro subscription</li>
-      <li>Keep your business data. Switching back to supplier later reactivates it, pending a quick re-review</li>
+      <li>Keep your business data. Switching back to a trade account later reactivates it, pending a quick re-review</li>
     </ul>
     <div class="settings-field">
       <label for="account-type-convert-confirm">Type <strong>CONVERT</strong> to confirm</label>
       <input type="text" id="account-type-convert-confirm" autocomplete="off" placeholder="CONVERT">
     </div>
     <div class="settings-dialog__actions">
-      <button type="button" class="settings-btn settings-btn--secondary" id="downgrade-cancel">Keep supplier account</button>
+      <button type="button" class="settings-btn settings-btn--secondary" id="downgrade-cancel">Keep my trade account</button>
       <button type="button" class="settings-btn settings-btn--danger" id="downgrade-confirm" disabled>Switch to customer</button>
     </div>
   </div>
@@ -631,7 +631,7 @@
           <p>Deleting your account will:</p>
           <ul class="settings-dialog__list">
             <li>Remove your personal data from NowTrades</li>
-            <li>Delete any supplier profiles you've created</li>
+            <li>Delete any trade profiles you've created</li>
             <li>Cancel all active subscriptions</li>
             <li>Permanently remove your messages and reviews</li>
           </ul>
