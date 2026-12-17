@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  cleanupBackendFixtures, createRunId, inspectBackendFixtures, loginAs, seedBackendFixtures,
+  cleanupBackendFixtures, createRunId, E2E_HEADERS, inspectBackendFixtures, loginAs, seedBackendFixtures,
 } from './helpers/backend-fixtures.js';
 
 test.describe('Admin overview to moderation @backend', () => {
@@ -40,6 +40,8 @@ test.describe('Admin overview to moderation @backend', () => {
       await card.getByRole('button', { name: /dismiss report/i }).click();
       const confirm = page.getByRole('dialog', { name: 'Dismiss Report' });
       await confirm.getByRole('button', { name: 'Cancel' }).click();
+      await expect(confirm).toHaveCount(0);
+      await expect(card.getByRole('button', { name: /dismiss report/i })).toBeFocused();
       await expect(card).toBeVisible();
       expect(await approvedIds()).toEqual([fixtures.reviews.approvedId]);
 
@@ -48,7 +50,8 @@ test.describe('Admin overview to moderation @backend', () => {
         response.request().method() === 'POST' &&
         new URL(response.url()).pathname === `/api/v2/admin/reviews/${encodeURIComponent(id)}/approve`
       );
-      await confirm.getByRole('button', { name: 'Confirm' }).click();
+      await expect(confirm).toHaveCount(1);
+      await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
       const saved = await approval;
       expect(saved.ok(), await saved.text()).toBe(true);
       await expect(card).toHaveCount(0);
@@ -68,6 +71,77 @@ test.describe('Admin overview to moderation @backend', () => {
       await expect(card).toHaveCount(0);
       await page.getByRole('button', { name: /back to dashboard/i }).click();
       await expect(page).toHaveURL(new URL('/admin', baseURL).href);
+    } finally {
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
+  test('a privacy enquiry reaches the admin queue and a reply is captured without mail delivery', async ({
+    page, context, request, baseURL,
+  }) => {
+    const runId = createRunId('privacy-enquiry');
+    try {
+      const fixtures = await seedBackendFixtures(request, runId);
+      const email = fixtures.users.customer.email;
+      const subject = `Data Access Request ${runId}`;
+      const message = `Synthetic privacy request ${runId}.`;
+      const replyText = 'Thanks for contacting NowTrades.\nThis is a synthetic reply.';
+      await prepareBrowser(page, context, baseURL);
+      await page.goto('/data-rights');
+      await page.locator('a[href^="/contact?subject=Data%20Access%20Request"]').click();
+      const subjectField = page.getByLabel('Subject');
+      await expect(subjectField).toHaveValue('Data Access Request');
+      await subjectField.fill(subject);
+      await page.getByLabel('Your name', { exact: true }).fill('Synthetic Contact');
+      await page.getByLabel('Email', { exact: true }).fill(email);
+      await page.getByLabel('Message', { exact: true }).fill(message);
+      const verification = page.getByRole('checkbox', { name: /not a robot/i });
+      await verification.click();
+      await expect
+        .poll(() => page.locator('altcha-widget').evaluate(widget => widget.getState?.()), {
+          timeout: 15000,
+        })
+        .toBe('verified');
+      await page.getByRole('button', { name: 'Send message', exact: true }).click();
+      await expect(page.locator('#contact-status')).toContainText('Thank you!');
+
+      await loginAs(page, fixtures.users.customer);
+      const privateQueue = await page.request.get('/api/admin/contact-enquiries');
+      expect(privateQueue.status()).toBe(403);
+
+      await loginAs(page, fixtures.users.admin);
+      await page.goto('/admin-tickets?tab=contacts');
+      const row = page.locator('#contactsContainer tbody tr').filter({ hasText: subject });
+      await expect(row).toContainText(email);
+      await row.getByRole('button', { name: 'Manage' }).click();
+      const dialog = page.getByRole('dialog', { name: subject });
+      await expect(dialog).toContainText(message);
+      await dialog.locator('#contactReplyMessage').fill(replyText);
+      const since = Date.now();
+      const submissionReply = page.waitForResponse(response =>
+        response.request().method() === 'POST' &&
+        /^\/api\/admin\/contact-enquiries\/[^/]+\/reply$/.test(new URL(response.url()).pathname)
+      );
+      await dialog.getByRole('button', { name: 'Send Reply' }).click();
+      const sent = await submissionReply;
+      expect(sent.ok(), await sent.text()).toBe(true);
+      expect(await sent.json()).toMatchObject({ reply: { message: replyText }, emailStatus: 'not_sent' });
+      await expect(page.getByText('Reply saved, but no email was sent.', { exact: true })).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+
+      const captured = await request.get(`/__e2e/mail?to=${encodeURIComponent(email)}&since=${since}`, {
+        headers: E2E_HEADERS,
+      });
+      expect(captured.ok(), await captured.text()).toBe(true);
+      const mail = await captured.json();
+      expect(mail.subject).toBe(`Re: ${subject}`);
+      expect(mail.text).toContain(replyText);
+      expect(mail.html).toContain('Thanks for contacting NowTrades.<br>This is a synthetic reply.');
+      expect(mail.html).toContain('Contact us again');
+
+      await page.reload();
+      await row.getByRole('button', { name: 'Manage' }).click();
+      await expect(dialog).toContainText('This is a synthetic reply.');
     } finally {
       await cleanupBackendFixtures(request, runId);
     }

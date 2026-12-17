@@ -116,7 +116,7 @@ async function getNotificationService(req) {
   try {
     const db = await mongoDb.getDb();
     const wsServer =
-      req && req.app ? req.app.get('wsServerV2') || req.app.get('wsServer') || null : null;
+      req?.app?.get('wsServerV2') || req?.app?.get('wsServer') || null;
     return new NotificationService(db, wsServer);
   } catch (err) {
     logger.warn('Could not create NotificationService for admin routes:', err.message);
@@ -445,15 +445,15 @@ function formatActionDescription(log) {
     user_unsuspended: 'Unsuspended user',
     user_verified: 'Verified user',
     user_banned: 'Banned user',
-    supplier_approved: `Approved supplier`,
+    supplier_approved: 'Approved supplier',
     supplier_rejected: 'Rejected supplier',
-    package_approved: `Approved package`,
+    package_approved: 'Approved package',
     package_rejected: 'Rejected package',
-    photo_approved: `Approved photo`,
+    photo_approved: 'Approved photo',
     photo_rejected: 'Rejected photo',
-    marketplace_listing_approved: `Approved marketplace listing`,
+    marketplace_listing_approved: 'Approved marketplace listing',
     marketplace_listing_rejected: 'Rejected marketplace listing',
-    BULK_PACKAGES_APPROVED: `Bulk approved packages`,
+    BULK_PACKAGES_APPROVED: 'Bulk approved packages',
     BULK_PACKAGES_FEATURED: 'Bulk featured packages',
     BULK_USERS_VERIFIED: 'Bulk verified users',
     BULK_USERS_SUSPENDED: 'Bulk suspended users',
@@ -4797,6 +4797,111 @@ router.put(
   }
 );
 
+async function saveContactReply(enquiry, reply, claimKey) {
+  // Claim a given browser submission in the same atomic update as its reply.
+  // A lost response must not cause a replay to append or send again.
+  const filter = { id: enquiry.id };
+  const { createdAt: now } = reply;
+  const changes = { updatedAt: now, lastReplyAt: now };
+  if (claimKey) {
+    const claimPath = `replyRequests.${claimKey}`;
+    filter[claimPath] = { $exists: false };
+    changes[claimPath] = true;
+  }
+
+  const saved = await dbUnified.updateOne('contact_enquiries', filter, {
+    $push: { responses: reply },
+    $set: changes,
+  });
+
+  if (!saved) {
+    return false;
+  }
+
+  enquiry.responses = [...(enquiry.responses || []), reply];
+  enquiry.updatedAt = now;
+  enquiry.lastReplyAt = now;
+  if (enquiry.status === 'new') {
+    const advanced = await dbUnified.updateOne(
+      'contact_enquiries',
+      { id: enquiry.id, status: 'new' },
+      { $set: { status: 'in_progress' } }
+    );
+    if (advanced) {
+      enquiry.status = 'in_progress';
+    }
+  }
+
+  return true;
+}
+
+// Saving and provider acceptance are separate; a disabled preview is not delivery.
+async function sendContactReplyEmail(enquiry, message) {
+  if (!enquiry.senderEmail) {
+    return 'not_sent';
+  }
+
+  const baseUrl =
+    process.env.BASE_URL || process.env.APP_BASE_URL || 'https://nowtrades.com';
+  // Enquiries saved before the contact form stopped escaping on the way in hold "Can&#x27;t";
+  // turn those back so the customer's subject line reads normally. The email template
+  // escapes these values itself.
+  const senderName = validator.unescape(String(enquiry.senderName || '')) || 'there';
+  const subjectText = validator.unescape(String(enquiry.subject || '')) || 'your enquiry';
+
+  // XSS-escape user content before embedding in HTML
+  const escapeHtml = str =>
+    String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+
+  const safeMessage = escapeHtml(message).replace(/\n/g, '<br>');
+
+  try {
+    // Uses the branded contact-enquiry-reply template instead of bare
+    // inline HTML (see docs/EMAIL_TEMPLATES.md for the template list).
+    const result = await postmark.sendMail({
+      to: enquiry.senderEmail,
+      from: POSTMARK_FROM_SUPPORT_ADDR,
+      subject: `Re: ${subjectText}`,
+      template: 'contact-enquiry-reply',
+      templateData: {
+        name: senderName,
+        enquirySubject: subjectText,
+        replyMessageHtml: safeMessage,
+        supportEmail: POSTMARK_FROM_SUPPORT_ADDR,
+      },
+      text: [
+        `Hi ${senderName},`,
+        '',
+        `Thank you for contacting NowTrades. We have a reply to your enquiry: "${subjectText}"`,
+        '',
+        message,
+        '',
+        'If you have any further questions, please visit our contact page:',
+        `${baseUrl}/contact`,
+        '',
+        '— The NowTrades Team',
+      ].join('\n'),
+      messageStream: 'outbound',
+      trackOpens: false,
+      trackLinks: 'None',
+      retryOnFailure: false,
+    });
+    const emailStatus = result?.provider === 'postmark' && result.PostmarkMessageID
+      ? 'accepted'
+      : 'not_sent';
+    logger.info('[CONTACT] Reply email outcome', { enquiryId: enquiry.id, emailStatus });
+    return emailStatus;
+  } catch {
+    logger.error('[CONTACT] Reply email provider error', { enquiryId: enquiry.id });
+    return 'failed';
+  }
+}
+
 /**
  * POST /api/admin/contact-enquiries/:id/reply
  * Reply to a contact form enquiry — sends email to the original sender via Postmark
@@ -4808,9 +4913,12 @@ router.post(
   csrfProtection,
   async (req, res) => {
     try {
-      const enquiries = await dbUnified.read('contact_enquiries');
-      const index = enquiries.findIndex(e => e.id === req.params.id);
-      if (index < 0) {
+      const enquiry = await dbUnified.findOne(
+        'contact_enquiries',
+        { id: req.params.id },
+        { throwOnError: true }
+      );
+      if (!enquiry) {
         return res.status(404).json({ error: 'Enquiry not found' });
       }
 
@@ -4819,11 +4927,20 @@ router.post(
         return res.status(400).json({ error: 'Message is required' });
       }
 
-      const enquiry = enquiries[index];
-      const now = new Date().toISOString();
+      const requestId = req.body.requestId;
+      if (
+        requestId !== undefined &&
+        (typeof requestId !== 'string' || !validator.isUUID(requestId, 4))
+      ) {
+        return res.status(400).json({ error: 'Invalid reply request ID' });
+      }
 
+      const now = new Date().toISOString();
+      const claimKey = requestId
+        ? crypto.createHash('sha256').update(JSON.stringify([req.user.id, requestId])).digest('hex')
+        : null;
       const reply = {
-        id: uid('reply'),
+        id: claimKey ? `reply-${claimKey}` : uid('reply'),
         userId: req.user.id,
         userName: req.user.name || req.user.email,
         userRole: 'admin',
@@ -4831,85 +4948,27 @@ router.post(
         createdAt: now,
       };
 
-      if (!Array.isArray(enquiry.responses)) {
-        enquiry.responses = [];
-      }
-      enquiry.responses.push(reply);
-      enquiry.updatedAt = now;
-      enquiry.lastReplyAt = now;
-      if (enquiry.status === 'new') {
-        enquiry.status = 'in_progress';
-      }
-
-      await dbUnified.updateOne(
-        'contact_enquiries',
-        { id: enquiry.id },
-        {
-          $set: {
-            responses: enquiry.responses,
-            updatedAt: enquiry.updatedAt,
-            lastReplyAt: enquiry.lastReplyAt,
-            status: enquiry.status,
-          },
-        }
-      );
-
-      // Email the original sender via Postmark (best-effort, non-blocking)
-      if (enquiry.senderEmail) {
-        const baseUrl =
-          process.env.BASE_URL || process.env.APP_BASE_URL || 'https://nowtrades.com';
-        // Enquiries saved before the contact form stopped escaping on the way in hold "Can&#x27;t";
-        // turn those back so the customer's subject line reads normally. The email template
-        // escapes these values itself.
-        const senderName = validator.unescape(String(enquiry.senderName || '')) || 'there';
-        const subjectText = validator.unescape(String(enquiry.subject || '')) || 'your enquiry';
-
-        // XSS-escape user content before embedding in HTML
-        const escapeHtml = str =>
-          String(str)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
-
-        const safeMessage = escapeHtml(message).replace(/\n/g, '<br>');
-
-        try {
-          // Uses the branded contact-enquiry-reply template instead of bare
-          // inline HTML (see docs/EMAIL_TEMPLATES.md for the template list).
-          await postmark.sendMail({
-            to: enquiry.senderEmail,
-            from: POSTMARK_FROM_SUPPORT_ADDR,
-            subject: `Re: ${subjectText}`,
-            template: 'contact-enquiry-reply',
-            templateData: {
-              name: senderName,
-              enquirySubject: subjectText,
-              replyMessageHtml: safeMessage,
-              supportEmail: POSTMARK_FROM_SUPPORT_ADDR,
-            },
-            text: [
-              `Hi ${senderName},`,
-              '',
-              `Thank you for contacting NowTrades. We have a reply to your enquiry: "${subjectText}"`,
-              '',
-              message,
-              '',
-              'If you have any further questions, please visit our contact page:',
-              `${baseUrl}/contact`,
-              '',
-              '— The NowTrades Team',
-            ].join('\n'),
-            messageStream: 'outbound',
-          });
-          logger.info(
-            `📧 Contact enquiry reply sent to ${enquiry.senderEmail} for enquiry ${enquiry.id}`
-          );
-        } catch (emailError) {
-          logger.error(`Failed to send contact enquiry reply email for ${enquiry.id}:`, emailError);
+      const saved = await saveContactReply(enquiry, reply, claimKey);
+      if (!saved && claimKey) {
+        const latest = await dbUnified.findOne(
+          'contact_enquiries',
+          { id: enquiry.id },
+          { throwOnError: true }
+        );
+        const recorded = latest?.responses?.find(item => item.id === reply.id);
+        if (recorded) {
+          if (recorded.message !== message) {
+            return res.status(409).json({ error: 'Reply request ID was used for a different message.' });
+          }
+          return res.json({ enquiry: latest, reply: recorded, emailStatus: 'already_recorded' });
         }
       }
+      if (!saved) {
+        logger.error('[CONTACT] Failed to record reply', { enquiryId: enquiry.id });
+        return res.status(500).json({ error: 'Failed to save reply. No email was sent.' });
+      }
+
+      const emailStatus = await sendContactReplyEmail(enquiry, message);
 
       // Audit log
       auditLog({
@@ -4918,10 +4977,10 @@ router.post(
         action: 'CONTACT_ENQUIRY_REPLIED',
         targetType: 'contact_enquiry',
         targetId: enquiry.id,
-        details: { subject: enquiry.subject, notified: Boolean(enquiry.senderEmail) },
+        details: { notified: emailStatus === 'accepted', emailStatus },
       });
 
-      return res.json({ enquiry, reply });
+      return res.json({ enquiry, reply, emailStatus });
     } catch (error) {
       logger.error('Error replying to contact enquiry:', error);
       return res.status(500).json({ error: 'Failed to reply to contact enquiry' });
