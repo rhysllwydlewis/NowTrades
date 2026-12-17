@@ -141,6 +141,8 @@ async function normal(browser, width, height, keyboard) {
       true,
       'hero artwork must not overlap the real search'
     );
+    const banner = page.locator('#cookie-consent-reject');
+    if (await banner.isVisible()) await banner.click();
     const before = await page.locator(target).count();
     const required = page
       .locator(target)
@@ -163,7 +165,7 @@ async function normal(browser, width, height, keyboard) {
           .getAnimations()
           .some(
             animation =>
-              /^nt-(?:hero|service|postcode|journey|reveal)/.test(animation.animationName || '') &&
+              /^nt-(?:hero|service|postcode|demo|reveal)/.test(animation.animationName || '') &&
               ['running', 'pending'].includes(animation.playState)
           )
     );
@@ -322,41 +324,31 @@ async function regularScroll(browser, width, height) {
     true
   );
   try {
-    await page.evaluate(() => {
-      window.ntVisibleStarts = {};
-      document.addEventListener('animationstart', event => {
-        const kind = event.animationName;
-        if (
-          !['nt-service-rise', 'nt-journey-arrive'].includes(kind) ||
-          window.ntVisibleStarts[kind]
-        )
-          return;
-        window.ntVisibleStarts[kind] = {
-          scroll: window.scrollY,
-          top: event.target.getBoundingClientRect().top,
-          height: window.innerHeight,
-        };
-      });
-    });
-    for (let step = 0; step < 18; step += 1) {
-      if (await page.evaluate(() => Object.keys(window.ntVisibleStarts).length === 2)) break;
-      await page.evaluate(() => window.scrollBy({ top: 230, behavior: 'instant' }));
+    const banner = page.locator('#cookie-consent-reject');
+    if (await banner.isVisible()) await banner.click();
+    let seen;
+    for (let step = 0; step < 23; step += 1) {
+      await page.evaluate(() => window.scrollBy({ top: 160, behavior: 'instant' }));
       await page.evaluate(
         () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       );
+      seen = await page.evaluate(() => {
+        const services = document.querySelector('[data-nt-reveal=services]');
+        const journey = document.querySelector('[data-nt-journey-demo]');
+        const rect = journey.getBoundingClientRect();
+        return {
+          services: window.ntQaSeen.get(services) || 0,
+          journey: window.ntQaSeen.get(journey) || 0,
+          depth: innerHeight - rect.top,
+        };
+      });
+      if (seen.services && seen.journey) break;
     }
-    const shown = await page.evaluate(() => window.ntVisibleStarts);
-    assert.ok(
-      shown['nt-service-rise']?.scroll > 0,
-      `services should animate after the first scroll at ${width}×${height}`
-    );
-    const journey = shown['nt-journey-arrive'];
-    assert.ok(
-      journey && journey.top <= journey.height - 100,
-      'journey cards should be well inside the viewport at animation start'
-    );
+    assert.equal(seen.services, 1, 'services should animate on an ordinary scroll');
+    assert.equal(seen.journey, 1, 'the product demo should play once on an ordinary scroll');
+    assert.ok(seen.depth >= 100, 'the product demo should be inside the viewport at playback');
     console.log(
-      `PASS stepped scroll ${width}×${height}: services animate, and journey plays inside the viewing area`
+      `PASS stepped scroll ${width}×${height}: services animate and demo waits until in view`
     );
   } finally {
     await context.close();
