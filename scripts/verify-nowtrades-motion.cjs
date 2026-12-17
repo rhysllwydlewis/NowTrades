@@ -101,7 +101,9 @@ async function normal(browser, width, height, keyboard) {
       await page.waitForFunction(el => window.ntQaSeen.has(el), await item.elementHandle());
       await noOverflow(page);
     }
-    await page.waitForFunction(token => !document.querySelector('.' + token), reveal);
+    await page.waitForFunction(() => !document.getAnimations().some(animation =>
+      /^nt-(?:hero|service|postcode|journey|reveal)/.test(animation.animationName || '') &&
+      ['running', 'pending'].includes(animation.playState)));
     await restingVisible(page, target);
     const first = await observed();
     assert.ok(first.every(n => n === 1), 'each marked section plays once');
@@ -152,8 +154,8 @@ async function fallbacks(browser) {
 (async () => {
   const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   try {
-    await normal(browser, 1440, 900, true);
-    await normal(browser, 390, 844, false);
+    await normal(browser, 1440, 650, true);
+    await normal(browser, 390, 700, false);
     await fallbacks(browser);
   } finally {
     await browser.close();
