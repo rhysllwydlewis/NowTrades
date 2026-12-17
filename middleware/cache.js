@@ -193,6 +193,11 @@ function apiCacheControlMiddleware() {
   };
 }
 
+// The website and browser use stable names for the same brand. Revalidate
+// those assets instead of leaving an old logo next to a refreshed favicon.
+const NOWTRADES_BRAND_ASSET =
+  /^\/(?:favicon(?:-\d+x\d+)?\.(?:ico|svg|png)|apple-touch-icon\.png|safari-pinned-tab\.svg|bimi\.svg|(?:icon-(?:192|512|maskable-512)|mstile-150x150)\.png|site\.webmanifest|assets\/(?:nowtrades\/(?:mark|logo(?:-dark)?)|brand\/eventflow-(?:mark|wordmark)|images\/nowtrades-icon)\.svg)$/;
+
 /**
  * Static Asset Caching Middleware
  * Sets appropriate Cache-Control headers based on file type and naming patterns
@@ -210,6 +215,11 @@ function staticCachingMiddleware() {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
+      return next();
+    }
+
+    if (NOWTRADES_BRAND_ASSET.test(req.path)) {
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       return next();
     }
 

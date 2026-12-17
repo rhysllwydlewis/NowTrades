@@ -63,7 +63,7 @@ describe('public supplier SEO service', () => {
   });
 
   test('falls back to the NowTrades share image when a supplier has no usable image', () => {
-    const fallback = 'https://nowtrades.com/assets/images/eventflow-og-image.png?v=6';
+    const fallback = 'https://nowtrades.com/assets/images/eventflow-og-image.png?v=7';
     const withoutImage = { ...supplier, bannerUrl: undefined };
 
     expect(buildSupplierSeoModel(withoutImage).image).toBe(fallback);
