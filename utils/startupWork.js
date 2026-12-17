@@ -16,7 +16,7 @@ function enqueueStartupWork(name, run) {
     pending.delete(immediate);
     const task = Promise.resolve().then(run);
     running.add(task);
-    void task.then(
+    return task.then(
       () => running.delete(task),
       error => {
         running.delete(task);

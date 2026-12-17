@@ -8,7 +8,7 @@ const { createRequire } = require('node:module');
 createRequire(__filename)('mingo/init/system');
 const { BSON, ObjectId } = require('mongodb');
 const fs = require('node:fs');
-const path = require('node:path');
+const nodePath = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { AsyncLocalStorage } = require('node:async_hooks');
 
@@ -867,7 +867,7 @@ async function connect() {
   }
   if (!promise) {
     promise = (async () => {
-      await pool.query(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+      await pool.query(fs.readFileSync(nodePath.join(__dirname, 'schema.sql'), 'utf8'));
       await db.admin().ping();
       connected = true;
       scheduleSweep();

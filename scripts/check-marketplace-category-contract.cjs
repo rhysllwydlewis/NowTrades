@@ -37,7 +37,7 @@ function loadMarketplaceHandlers(source) {
 function createListingFixture() {
   const records = new Map();
   const writes = [];
-  const unchanged = () => {};
+  const unchanged = () => undefined;
   const deps = {
     authRequired: unchanged,
     requireVerifiedUser: unchanged,

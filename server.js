@@ -1802,10 +1802,7 @@ async function initialiseDatabaseSupport() {
     logger.warn('   ⚠️  Could not initialise the community:', communityError.message);
   }
 
-  if (shutdownPromise) {
-    return false;
-  }
-  return true;
+  return !shutdownPromise;
 }
 
 async function migrateLegacyThreads(threadsCollection) {
@@ -1995,10 +1992,7 @@ async function initialiseSeedAndBadgeWork() {
     logger.warn('   ⚠️  Badge initialization failed:', badgeInitError.message);
   }
 
-  if (shutdownPromise) {
-    return false;
-  }
-  return true;
+  return !shutdownPromise;
 }
 
 function startCoreServiceSchedulers() {
