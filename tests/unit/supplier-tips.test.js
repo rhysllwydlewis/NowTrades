@@ -466,9 +466,12 @@ describe('account status comes first', () => {
 describe('calendar and category advice', () => {
   const USED_CALENDAR = { customer_calendar_entries: [PAST_ENTRY] };
 
-  it('a Wedding Fayre is told about the public calendar once it has used it, and never about packages', async () => {
+  it('an explicitly authorised legacy Wedding Fayre is told about the public calendar once it has used it, and never about packages', async () => {
     const res = await tipsFor({
-      supplier: completeSupplier({ category: 'Wedding Fayre' }),
+      supplier: completeSupplier({
+        category: 'Wedding Fayre',
+        publicCalendarPublisherOverride: true,
+      }),
       extra: { ...USED_CALENDAR, packages: [] },
     });
 
@@ -485,7 +488,7 @@ describe('calendar and category advice', () => {
     expect(ids(res)).not.toContain('publish-event');
   });
 
-  it('only publisher categories are told about the public calendar', async () => {
+  it('only authorised publishers are told about the public calendar', async () => {
     const extra = { customer_calendar_entries: [PAST_ENTRY] };
     const photographer = await tipsFor({ supplier: completeSupplier(), extra });
     const granted = await tipsFor({
@@ -507,7 +510,7 @@ describe('calendar and category advice', () => {
 
   it('does not tell a planner with an event coming up to add one', async () => {
     const res = await tipsFor({
-      supplier: completeSupplier({ category: 'Event Planner' }),
+      supplier: completeSupplier({ category: 'Building', publicCalendarPublisherOverride: true }),
       extra: {
         customer_calendar_entries: [PAST_ENTRY],
         public_calendar_events: [
