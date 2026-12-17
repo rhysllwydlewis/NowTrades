@@ -20,7 +20,7 @@ describe('homepage V3 concept', () => {
       fs.readFileSync(path.join(__dirname, '../../public/home-v3.html'), 'utf8')
     );
     expect(html).not.toMatch(/<video|type="video|videos\.pexels\.com/);
-    expect(html).toContain('width="1774"');
+    expect(html).toMatch(/<img src="\/assets\/nowtrades\/hero-primary\.webp\?v=[a-f0-9]{12}" width="\d+" height="\d+"/);
     expect(html).toContain('decoding="async"');
   });
 });
