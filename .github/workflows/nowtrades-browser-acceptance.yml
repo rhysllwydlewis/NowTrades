@@ -66,7 +66,7 @@ jobs:
           node-version-file: '.node-version'
           cache: npm
       - run: npm ci --prefer-offline --no-audit
-      - run: npm install --prefix scripts/neon-adapter --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: node --test scripts/neon-adapter/acceptance.test.cjs
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test e2e/nowtrades-acceptance.spec.js --project=chromium --grep @backend
       - uses: actions/upload-artifact@v4

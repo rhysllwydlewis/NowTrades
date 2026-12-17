@@ -4,12 +4,8 @@
 // Do not use this launcher for production or actual customer data.
 const http = require('node:http');
 const crypto = require('node:crypto');
-const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 const { previewReadiness } = require('./nowtrades-preview-readiness.cjs');
 if (!process.env.DATABASE_URL) throw Error('DATABASE_URL is required');
-// Exact top-level versions; separate from the original application lockfile.
-execFileSync('npm',['install','--prefix',path.join(__dirname,'neon-adapter'),'--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit',timeout:90000});
 if (process.env.MONGODB_URI || process.env.MONGODB_LOCAL_URI) throw new Error('Database connection is forbidden in this preview');
 process.env.NODE_ENV = 'development';
 process.env.NOWTRADES_PRIVATE_DEMO = 'true';
