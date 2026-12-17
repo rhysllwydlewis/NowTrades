@@ -4808,9 +4808,12 @@ router.post(
   csrfProtection,
   async (req, res) => {
     try {
-      const enquiries = await dbUnified.read('contact_enquiries');
-      const index = enquiries.findIndex(e => e.id === req.params.id);
-      if (index < 0) {
+      const enquiry = await dbUnified.findOne(
+        'contact_enquiries',
+        { id: req.params.id },
+        { throwOnError: true }
+      );
+      if (!enquiry) {
         return res.status(404).json({ error: 'Enquiry not found' });
       }
 
@@ -4819,11 +4822,20 @@ router.post(
         return res.status(400).json({ error: 'Message is required' });
       }
 
-      const enquiry = enquiries[index];
-      const now = new Date().toISOString();
+      const requestId = req.body.requestId;
+      if (
+        requestId !== undefined &&
+        (typeof requestId !== 'string' || !validator.isUUID(requestId, 4))
+      ) {
+        return res.status(400).json({ error: 'Invalid reply request ID' });
+      }
 
+      const now = new Date().toISOString();
+      const claimKey = requestId
+        ? crypto.createHash('sha256').update(JSON.stringify([req.user.id, requestId])).digest('hex')
+        : null;
       const reply = {
-        id: uid('reply'),
+        id: claimKey ? `reply-${claimKey}` : uid('reply'),
         userId: req.user.id,
         userName: req.user.name || req.user.email,
         userRole: 'admin',
@@ -4831,32 +4843,49 @@ router.post(
         createdAt: now,
       };
 
-      if (!Array.isArray(enquiry.responses)) {
-        enquiry.responses = [];
-      }
-      enquiry.responses.push(reply);
-      enquiry.updatedAt = now;
-      enquiry.lastReplyAt = now;
+      // Claim a given browser submission in the same atomic update as its reply.
+      // A lost response must not cause a replay to append or send again.
+      const filter = { id: enquiry.id };
+      const changes = { updatedAt: now, lastReplyAt: now };
       if (enquiry.status === 'new') {
-        enquiry.status = 'in_progress';
+        filter.status = 'new';
+        changes.status = 'in_progress';
+      }
+      if (claimKey) {
+        const claimPath = `replyRequests.${claimKey}`;
+        filter[claimPath] = { $exists: false };
+        changes[claimPath] = true;
       }
 
-      const saved = await dbUnified.updateOne(
-        'contact_enquiries',
-        { id: enquiry.id },
-        {
-          $set: {
-            responses: enquiry.responses,
-            updatedAt: enquiry.updatedAt,
-            lastReplyAt: enquiry.lastReplyAt,
-            status: enquiry.status,
-          },
-        }
-      );
+      const saved = await dbUnified.updateOne('contact_enquiries', filter, {
+        $push: { responses: reply },
+        $set: changes,
+      });
 
+      if (!saved && claimKey) {
+        const latest = await dbUnified.findOne(
+          'contact_enquiries',
+          { id: enquiry.id },
+          { throwOnError: true }
+        );
+        const recorded = latest?.responses?.find(item => item.id === reply.id);
+        if (recorded) {
+          if (recorded.message !== message) {
+            return res.status(409).json({ error: 'Reply request ID was used for a different message.' });
+          }
+          return res.json({ enquiry: latest, reply: recorded, emailStatus: 'already_recorded' });
+        }
+      }
       if (!saved) {
         logger.error('[CONTACT] Failed to record reply', { enquiryId: enquiry.id });
         return res.status(500).json({ error: 'Failed to save reply. No email was sent.' });
+      }
+
+      enquiry.responses = [...(enquiry.responses || []), reply];
+      enquiry.updatedAt = now;
+      enquiry.lastReplyAt = now;
+      if (changes.status) {
+        enquiry.status = changes.status;
       }
 
       // Saving the reply and provider acceptance are separate. A local outbox or a

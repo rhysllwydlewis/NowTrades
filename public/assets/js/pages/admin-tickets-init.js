@@ -836,11 +836,15 @@
       }
     });
 
+    let pendingReply;
     overlay.querySelector('#sendContactReplyBtn').addEventListener('click', async () => {
       const message = overlay.querySelector('#contactReplyMessage').value.trim();
       if (!message) {
         Toast?.warning?.('Please write a reply');
         return;
+      }
+      if (!pendingReply || pendingReply.message !== message) {
+        pendingReply = { message, requestId: globalThis.crypto?.randomUUID?.() };
       }
       const btn = overlay.querySelector('#sendContactReplyBtn');
       btn.disabled = true;
@@ -849,10 +853,12 @@
         const result = await AdminShared.api(
           `/api/admin/contact-enquiries/${enquiry.id}/reply`,
           'POST',
-          { message }
+          pendingReply
         );
         if (result?.emailStatus === 'accepted') {
           Toast?.success?.('Reply saved; accepted by the email provider.');
+        } else if (result?.emailStatus === 'already_recorded') {
+          Toast?.warning?.('Reply was already saved. Check the email log before sending again.');
         } else if (result?.emailStatus === 'failed') {
           Toast?.warning?.('Reply saved, but email could not be confirmed. Check the email log.');
         } else {

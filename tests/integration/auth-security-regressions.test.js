@@ -202,12 +202,16 @@ describe('contact.html – ALTCHA widget is present', () => {
     expect(content).not.toContain('var csrfMeta = document.querySelector');
   });
 
-  it('contains altcha-loaded event handling for widget initialisation', () => {
-    expect(content).toContain('altcha-loaded');
+  it('responds to the widget definition and reads the verified state', () => {
+    expect(content).toContain("customElements.whenDefined('altcha-widget').then(showWidget)");
+    expect(content).toContain("altchaWidget.addEventListener('statechange'");
+    expect(content).toContain("detail?.state === 'verified' ? detail.payload : null");
   });
 
-  it('contains a timeout fallback for when the widget fails to load', () => {
-    expect(content).toContain('Verification unavailable');
+  it('sets a bounded load timeout and offers retry when the widget is unavailable', () => {
+    expect(content).toContain('setTimeout');
+    expect(content).toContain('Verification is unavailable.');
+    expect(content).toContain('Retry verification');
   });
 });
 
