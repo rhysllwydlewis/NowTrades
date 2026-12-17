@@ -1611,20 +1611,20 @@
 
 // Share functions
 window.shareOnFacebook = function (listingId) {
-  const url = `${window.location.origin}/marketplace?listing=${listingId}`;
+  const url = `${window.location.origin}/marketplace?listing=${encodeURIComponent(listingId)}`;
   const shareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
   window.open(shareUrl, '_blank', 'width=600,height=400');
 };
 
 window.shareOnTwitter = function (title, listingId) {
-  const url = `${window.location.origin}/marketplace?listing=${listingId}`;
-  const text = `Check out this item on Event-Flow.co.uk Marketplace: ${title}`;
+  const url = `${window.location.origin}/marketplace?listing=${encodeURIComponent(listingId)}`;
+  const text = `Check out this item on NowTrades Marketplace: ${title}`;
   const shareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
   window.open(shareUrl, '_blank', 'width=600,height=400');
 };
 
 window.copyListingLink = function (listingId) {
-  const url = `${window.location.origin}/marketplace?listing=${listingId}`;
+  const url = `${window.location.origin}/marketplace?listing=${encodeURIComponent(listingId)}`;
 
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard

@@ -1,0 +1,72 @@
+/* Project planner only. Keep row actions in view even when the sidebar is narrow. */
+#main-content .plan-list-block {
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: #243c4d;
+}
+#main-content .plan-list-block th,
+#main-content .plan-list-block td {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 0.65rem;
+  border-bottom: 1px solid #dbe6eb;
+}
+#main-content .plan-list-block button {
+  min-height: 44px;
+  color: #07665d;
+}
+#main-content .plan-list-block [type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  accent-color: #07665d;
+}
+@media (max-width: 800px) {
+  #main-content .plan-list-block table,
+  #main-content .plan-list-block tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  #main-content .plan-list-block thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #main-content .plan-list-block tbody tr {
+    display: block;
+    border: 1px solid #dbe6eb;
+    background: #f5fafb;
+    border-radius: 12px;
+    margin-block: 0.5rem;
+    padding: 0.5rem;
+  }
+  #main-content .plan-list-block tbody td {
+    display: block;
+    padding: 0.4rem;
+    border: 0;
+  }
+  #main-content .plan-list-block tbody td:empty {
+    display: none;
+  }
+  #main-content .plan-list-block td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #43576a;
+  }
+  #main-content .plan-list-block button {
+    width: 100%;
+  }
+}
+@media print {
+  .ef-header, .ef-bottom-nav, footer, .plan-inline-fields, .form-actions,
+  #main-content .plan-list-block button {
+    display: none;
+  }
+}

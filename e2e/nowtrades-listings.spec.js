@@ -35,7 +35,6 @@ test('saved items link to a specific listing and can be removed under strict scr
     return ok({});
   });
   await page.route('**/my-marketplace-listings', async route => {
-
     await route.fulfill({
       path: path.resolve('public/my-marketplace-listings.html'),
       headers: { 'content-security-policy': "script-src 'self'" },
