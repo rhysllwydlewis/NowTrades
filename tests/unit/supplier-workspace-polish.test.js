@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('node:crypto');
 const { execFileSync } = require('child_process');
 
 const read = file => fs.readFileSync(path.join(process.cwd(), file), 'utf8');
@@ -15,8 +16,10 @@ const appJs = read('public/assets/js/app.js');
 
 describe('supplier workspace visual and interaction consistency', () => {
   it('shares a scoped visual layer across supplier editing pages', () => {
-    expect(listingHtml).toContain('css/supplier-workspace.css?v=1.0.0');
-    expect(profileHtml).toContain('css/supplier-workspace.css?v=1.0.0');
+    const version = createHash('sha256').update(workspaceCss).digest('hex').slice(0, 12);
+    const reference = `css/supplier-workspace.css?v=${version}`;
+    expect(listingHtml).toContain(reference);
+    expect(profileHtml).toContain(reference);
     expect(listingHtml).toContain('supplier-workspace-page supplier-marketplace-editor');
     expect(profileHtml).toContain('supplier-workspace-page supplier-profile-editor');
     expect(workspaceCss).toContain('body.supplier-workspace-page');
