@@ -420,7 +420,7 @@
   outline-offset: 2px;
 }
 
-.ef-nav-link[aria-current='page'] {
+.ef-nav-link:is([aria-current='page'], [aria-current='location']) {
   /* --ef-primary on this tinted background measures 4.08:1, just under the 4.5:1
      WCAG AA threshold for 14px text. The darker step clears it at 5.4:1. */
   color: var(--ef-primary-dark, var(--nt-brand-ink-deep, #0b1f30));
@@ -428,7 +428,7 @@
   font-weight: 600;
 }
 
-.ef-nav-link[aria-current='page']::after {
+.ef-nav-link:is([aria-current='page'], [aria-current='location'])::after {
   width: 80%;
 }
 
@@ -1021,13 +1021,13 @@ body.ef-account-menu-enabled #ef-auth-link {
   outline-offset: 2px;
 }
 
-.ef-mobile-link[aria-current='page'] {
+.ef-mobile-link:is([aria-current='page'], [aria-current='location']) {
   background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12);
   color: var(--ef-primary);
   font-weight: 600;
 }
 
-.ef-mobile-link[aria-current='page']::after {
+.ef-mobile-link:is([aria-current='page'], [aria-current='location'])::after {
   content: '✓';
   margin-left: auto;
   font-size: 1.25rem;
@@ -1153,6 +1153,7 @@ body.ef-menu-open {
   border: none;
   background: transparent;
   min-width: 44px;
+  min-height: 44px;
   -webkit-tap-highlight-color: transparent;
   flex: 1 1 auto;
   max-width: 80px;
@@ -1170,12 +1171,12 @@ body.ef-menu-open {
   outline-offset: 2px;
 }
 
-.ef-bottom-link[aria-current='page'] {
+.ef-bottom-link:is([aria-current='page'], [aria-current='location']) {
   color: var(--ef-primary);
   font-weight: 600;
 }
 
-.ef-bottom-link[aria-current='page']::before {
+.ef-bottom-link:is([aria-current='page'], [aria-current='location'])::before {
   content: '';
   position: absolute;
   top: 2px;
@@ -1255,9 +1256,8 @@ html.ef-hint-in .ef-bottom-nav .ef-bottom-label {
   font-size: 11px;
 }
 
-/* The Dashboard (and, where a page has it, Settings) tab that a signed-in person gets. */
-html.ef-hint-in #ef-bottom-dashboard,
-html.ef-hint-in #ef-bottom-settings {
+/* The dashboard tab mirrors the remembered auth layout while the session is checked. */
+html.ef-hint-in #ef-bottom-dashboard {
   display: flex !important;
 }
 
@@ -1613,7 +1613,7 @@ body {
 
   .ef-bottom-link {
     padding: 6px 1px;
-    min-width: 36px; /* Reduced from 44px for 320px screens */
+    min-width: 44px;
     max-width: 60px;
     gap: 2px;
     flex: 1 1 auto;
@@ -1633,7 +1633,7 @@ body {
   }
 
   #ef-bottom-menu {
-    min-width: 36px;
+    min-width: 44px;
     max-width: 56px;
     padding: 6px 2px;
     flex: 0 1 auto;
@@ -1643,7 +1643,7 @@ body {
   .ef-bottom-nav.logged-in .ef-bottom-link,
   html.ef-hint-in .ef-bottom-nav .ef-bottom-link {
     padding: 6px 1px;
-    min-width: 36px;
+    min-width: 44px;
   }
 }
 
@@ -1990,3 +1990,32 @@ body {
   pointer-events: none;
 }
 
+
+/* Shared desktop disclosure keeps secondary routes available without squeezing
+   the primary links or account controls at the desktop breakpoint. */
+.ef-nav-more {
+  position: relative;
+}
+
+.ef-nav-more > summary {
+  cursor: pointer;
+}
+
+.ef-nav-more-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 2;
+  min-width: 12rem;
+  max-height: min(24rem, calc(100vh - 5rem));
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--ef-border, #d6dce0);
+  border-radius: var(--ef-radius, 8px);
+  background: var(--ef-white, #fff);
+  box-shadow: 0 10px 28px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.16);
+}
+
+.ef-nav-more-panel > .ef-nav-link {
+  display: block;
+}

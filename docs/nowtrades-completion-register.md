@@ -190,3 +190,10 @@ The next staging-only item is the **admin dashboard and admin tools**, based on 
 ### Pre-launch verification and release gates (17 December 2026)
 
 The [pre-launch evidence record](qa/nowtrades-prelaunch-evidence.md) records the policy, integrations, cross-browser and launch work. The [launch and rollback runbook](nowtrades-launch-runbook.md) separately records production stop conditions, synthetic recovery evidence, and the read-only production smoke procedure. Staging approval does not approve production deployment.
+
+### Shared header, mobile navigation and footer (17 December 2026)
+
+- Reproduced on the prior staged revision: homepage marketing chrome showed four desktop links while standard inner pages showed seven, homepage section links both appeared selected on a bare home visit, and the drawer, compact rail and footer options differed by template.
+- All standard visitor headers now render the same ordered set of 13 site destinations. Desktop keeps five direct links and puts the rest in the same native More disclosure; the drawer exposes the full list and the same guest and account actions. Bare home does not mark section links current. Real section links use location semantics, and normal navigation marks just the matching page or section in each menu. Controls support keyboard focus, Escape, and return to the opener.
+- The compact mobile rail uses consistent signed-out links and stable shortcuts for each signed-in role, with full navigation available in the drawer. The shared footer renders the same options in server-visible HTML; existing newsletter signup is separate from the footer. A branded 404 preserves the 404 status and shares visitor chrome. Redirects, embedded/app-only pages and the distinct admin workspace are not given public controls by this change.
+- Shared source and generator drift checks cover the intentional template families and role boundaries. Browser coverage distinguishes fixture checks from synthetic sign-ins against a disposable database. No production promotion, customer data, paid checkout or external email is included.

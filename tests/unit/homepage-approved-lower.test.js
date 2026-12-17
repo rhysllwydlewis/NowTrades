@@ -35,7 +35,7 @@ describe('approved homepage lower-section implementation', () => {
     expect(index.match(/data-trade-category=/g)).toHaveLength(9);
     expect(index).toContain('href="/start"');
     expect(index).toContain('href="/for-suppliers"');
-    const liveFooter = index.match(/<footer class="nt-footer">[\s\S]+?<\/footer>/)[0];
+    const liveFooter = index.match(/<footer\b[^>]*data-nowtrades-footer[^>]*>[\s\S]+?<\/footer>/)[0];
     for (const url of [
       '/suppliers',
       '/categories',

@@ -28,7 +28,7 @@ test('@backend mobile messenger opens the live NowTrades project entry page', as
     expect(response.status()).toBe(200);
     await expect(page).toHaveURL(/\/messenger\/$/);
     await page.locator('#ef-mobile-toggle').click({ timeout: 4500 });
-    await page.getByRole('link', { name: 'Plan Project', exact: true }).click({ timeout: 4500 });
+    await page.getByRole('link', { name: 'Plan', exact: true }).click({ timeout: 4500 });
     await expect(page).toHaveURL(/\/start$/);
     await expect(page.locator('main')).toBeVisible();
     await expect(page).toHaveTitle(/Plan.*Project.*NowTrades/i);

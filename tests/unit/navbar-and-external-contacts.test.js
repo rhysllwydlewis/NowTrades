@@ -111,13 +111,14 @@ describe('Admin navbar — icon visibility CSS', () => {
   });
 
   test('CSS provides hover colour for icon buttons', () => {
-    expect(navbarCss).toContain('.navbar-icon-btn:hover');
-    expect(navbarCss).toContain('color: #0B8073');
+    const hover = navbarCss.match(/\.navbar-icon-btn:hover\s*\{([^}]+)\}/)?.[1];
+    expect(hover).toContain('color: var(--nt-brand-link, #934900)');
   });
 
   test('CSS provides focus-visible outline for keyboard users', () => {
-    expect(navbarCss).toContain('.navbar-icon-btn:focus-visible');
-    expect(navbarCss).toContain('outline: 2px solid #0B8073');
+    const focus = navbarCss.match(/\.navbar-icon-btn:focus-visible\s*\{([^}]+)\}/)?.[1];
+    expect(focus).toContain('outline: 2px solid var(--nt-brand-focus, #b56a08)');
+    expect(focus).toContain('outline-offset: 2px');
   });
 });
 

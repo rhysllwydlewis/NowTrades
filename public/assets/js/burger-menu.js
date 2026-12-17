@@ -24,10 +24,34 @@
     initBurgerMenu();
   }
 
+  function initDesktopDisclosure() {
+    const disclosure = document.querySelector('.ef-nav-more');
+    const toggle = disclosure?.querySelector('summary');
+    if (!toggle) {
+      return;
+    }
+
+    document.addEventListener('click', event => {
+      if (disclosure.open && (!disclosure.contains(event.target) || event.target.closest('a'))) {
+        disclosure.open = false;
+      }
+    });
+    disclosure.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && disclosure.open) {
+        event.preventDefault();
+        event.stopPropagation();
+        toggle.focus();
+        disclosure.open = false;
+      }
+    });
+  }
+
   function initBurgerMenu() {
     if (DEBUG) {
       console.log('🍔 Initializing burger menu...');
     }
+
+    initDesktopDisclosure();
 
     // Get DOM elements
     const mobileToggle = document.getElementById('ef-mobile-toggle');
@@ -75,8 +99,12 @@
 
     // Get all focusable elements within the menu
     function getFocusableElements() {
-      return mobileMenu.querySelectorAll(
-        'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      return Array.from(
+        mobileMenu.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter(element =>
+        element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible'
       );
     }
 
@@ -129,8 +157,9 @@
       }
 
       if (isOpen) {
-        // Store the element that had focus before opening
-        lastFocusedElement = document.activeElement;
+        // Keep the actual opener, even if another page widget briefly moved
+        // focus while the pointer was activating the toggle.
+        lastFocusedElement = event?.currentTarget || mobileToggle;
 
         // Open menu
         mobileMenu.classList.add('open');
@@ -173,6 +202,9 @@
         // Add focus trap listener
         document.addEventListener('keydown', handleFocusTrap);
       } else {
+        // Restore focus before hiding the currently focused drawer link.
+        const opener = lastFocusedElement?.getClientRects().length ? lastFocusedElement : mobileToggle;
+        opener.focus();
         // Close menu
         mobileMenu.classList.remove('open');
         mobileToggle.setAttribute('aria-expanded', 'false');

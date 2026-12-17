@@ -149,11 +149,11 @@
       authLink: document.getElementById('ef-auth-link'),
       dashboardLink: document.getElementById('ef-dashboard-link'),
       mobileAuth: document.getElementById('ef-mobile-auth'),
+      mobileSignup: document.getElementById('ef-mobile-signup'),
       mobileDashboard: document.getElementById('ef-mobile-dashboard'),
       mobileSettings: document.getElementById('ef-mobile-settings'),
       mobileLogout: document.getElementById('ef-mobile-logout'),
       bottomDashboard: document.getElementById('ef-bottom-dashboard'),
-      bottomSettings: document.getElementById('ef-bottom-settings'),
 
       // Notifications
       notificationBtn: document.getElementById('ef-notification-btn'),
@@ -411,6 +411,127 @@
     }
   }
 
+  const bottomShortcuts = {
+    quotes: ['/#request-quotes', 'Quotes', 'Request quotes', 'M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.4-3.6A8.5 8.5 0 1 1 21 11.5ZM8 11h8M8 15h5'],
+    trades: ['/suppliers', 'Trades', 'Find trades', 'M21 21l-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z'],
+    categories: ['/categories', 'Categories', 'Browse categories', 'M3 5h5v5H3zM3 14h5v5H3zM12 7.5h9M12 16.5h9'],
+    plan: ['/start', 'Plan', 'Plan your project', 'M8 4H5v17h14V4h-3M8 3h8v4H8zM8 12h8M8 16h5'],
+    guides: ['/guides', 'Guides', 'View guides', 'M4 19a2 2 0 0 1 2-2h14M6 3h14v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'],
+    dashboard: ['/dashboard', 'Dashboard', 'Go to dashboard', 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
+  };
+
+  function drawBottomTab(link, key, href, accessibleLabel) {
+    const [, visibleLabel, label, path] = bottomShortcuts[key];
+    link.href = href;
+    link.setAttribute('aria-label', accessibleLabel || label);
+    if (link.dataset.bottomTab === key) {
+      return;
+    }
+    link.dataset.bottomTab = key;
+
+    const svgNamespace = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNamespace, 'svg');
+    for (const [name, value] of Object.entries({
+      'aria-hidden': 'true',
+      class: 'ef-bottom-icon',
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'stroke-width': '2',
+    })) {
+      svg.setAttribute(name, value);
+    }
+    const line = document.createElementNS(svgNamespace, 'path');
+    line.setAttribute('d', path);
+    svg.append(line);
+    const caption = document.createElement('span');
+    caption.className = 'ef-bottom-label';
+    caption.textContent = visibleLabel;
+    link.prepend(svg, caption);
+    for (const old of Array.from(link.children).slice(2)) {
+      if (old.id !== 'ef-bottom-dashboard-badge') {
+        old.remove();
+      }
+    }
+  }
+
+  function syncBottomNavigation(role, dashboardUrl = '/dashboard') {
+    const bar = document.querySelector('.ef-bottom-nav');
+    const menu = bar?.querySelector('#ef-bottom-menu');
+    if (!menu) {
+      return;
+    }
+    // This rail is for fast actions. Settings and the full set of destinations
+    // remain in the existing drawer; do not replace its button or listeners.
+    bar.querySelector('#ef-bottom-settings')?.remove();
+    const tabs = Array.from(bar.querySelectorAll('a.ef-bottom-link:not([id])'));
+    const keys = role === 'customer' ? ['plan', 'trades', 'guides'] : ['quotes', 'trades', 'categories'];
+    keys.forEach((key, index) => {
+      const link = tabs[index] || document.createElement('a');
+      link.classList.add('ef-bottom-link');
+      if (!link.isConnected) {
+        bar.insertBefore(link, menu);
+      }
+      const isTradeQuotes = key === 'quotes' && role === 'supplier';
+      drawBottomTab(
+        link,
+        key,
+        isTradeQuotes ? '/dashboard/supplier#sdh-enquiries' : bottomShortcuts[key][0],
+        isTradeQuotes ? 'Quotes and enquiries' : undefined
+      );
+    });
+    tabs.slice(keys.length).forEach(link => link.remove());
+
+    let dashboard = bar.querySelector('#ef-bottom-dashboard');
+    if (!dashboard) {
+      dashboard = document.createElement('a');
+      dashboard.id = 'ef-bottom-dashboard';
+      dashboard.className = 'ef-bottom-link';
+      const badge = document.createElement('span');
+      badge.id = 'ef-bottom-dashboard-badge';
+      badge.className = 'ef-badge';
+      badge.style.display = 'none';
+      dashboard.append(badge);
+    }
+    if (dashboard.nextElementSibling !== menu) {
+      bar.insertBefore(dashboard, menu);
+    }
+    drawBottomTab(dashboard, 'dashboard', dashboardUrl);
+    dashboard.style.display = role ? 'flex' : 'none';
+    bar.classList.toggle('logged-in', Boolean(role));
+    updateBottomCurrent();
+  }
+
+  function updateBottomCurrent() {
+    const normalize = path =>
+      path.replace(/\/index\.html?$/i, '/').replace(/\.html?$/i, '').replace(/\/+$/, '') || '/';
+    const currentPath = normalize(window.location.pathname)
+      .replace(/^\/dashboard-(customer|supplier)$/, '/dashboard/$1');
+    const candidates = Array.from(document.querySelectorAll('.ef-bottom-nav a[data-bottom-tab]'));
+    candidates.forEach(tab => tab.removeAttribute('aria-current'));
+    const available = candidates.filter(tab => tab.style.display !== 'none');
+    const locationTab = available.find(tab => {
+      const url = new URL(tab.href);
+      return url.hash && url.hash === window.location.hash && normalize(url.pathname) === currentPath;
+    });
+    if (locationTab) {
+      locationTab.setAttribute('aria-current', 'location');
+      return;
+    }
+    const pageTab = available.find(tab => {
+      const url = new URL(tab.href);
+      if (url.hash) {
+        return false;
+      }
+      const path = normalize(url.pathname);
+      return path === currentPath || currentPath.startsWith(`${path}/`) ||
+        (tab.dataset.bottomTab === 'guides' && currentPath.startsWith('/articles/'));
+    });
+    pageTab?.setAttribute('aria-current', 'page');
+  }
+
   /**
    * Draws the header for `user`. A user in `hintedUsers` is the remembered account type, drawn while
    * the server is still being asked; the server's answer (or null) replaces it.
@@ -425,9 +546,9 @@
     // width at which the desktop nav still fits differs by auth state. Expose
     // that state to CSS rather than letting the header overflow.
     document.body.classList.toggle('ef-signed-in', Boolean(user));
-
-    // Get bottom nav element
-    const bottomNav = document.querySelector('.ef-bottom-nav');
+    if (elements.mobileSignup) {
+      elements.mobileSignup.style.display = user ? 'none' : '';
+    }
 
     if (user) {
       // User is logged in
@@ -438,10 +559,7 @@
             ? '/dashboard/supplier'
             : '/dashboard/customer';
 
-      // Add logged-in class to bottom nav for compact styling
-      if (bottomNav) {
-        bottomNav.classList.add('logged-in');
-      }
+      syncBottomNavigation(user.role || 'customer', dashboardUrl);
 
       // Update desktop auth link to logout
       if (elements.authLink) {
@@ -495,17 +613,6 @@
         });
       }
 
-      // Show bottom dashboard with badge
-      if (elements.bottomDashboard) {
-        elements.bottomDashboard.href = dashboardUrl;
-        elements.bottomDashboard.style.display = 'flex';
-      }
-
-      // Show bottom settings link when logged in
-      if (elements.bottomSettings) {
-        elements.bottomSettings.style.display = 'flex';
-      }
-
       // Re-run active-page highlighting now that dashboard href is resolved
       setCurrentPage();
 
@@ -518,10 +625,7 @@
     } else {
       // User is logged out
 
-      // Remove logged-in class from bottom nav
-      if (bottomNav) {
-        bottomNav.classList.remove('logged-in');
-      }
+      syncBottomNavigation(null);
 
       // Update desktop auth link
       if (elements.authLink) {
@@ -557,16 +661,6 @@
         elements.mobileLogout.style.display = 'none';
       }
 
-      // Hide bottom dashboard
-      if (elements.bottomDashboard) {
-        elements.bottomDashboard.style.display = 'none';
-      }
-
-      // Hide bottom settings link when logged out
-      if (elements.bottomSettings) {
-        elements.bottomSettings.style.display = 'none';
-      }
-
       // Hide notification bell
       // Re-query DOM to ensure fresh reference
       const btn = document.getElementById('ef-notification-btn');
@@ -575,12 +669,76 @@
       }
     }
 
+    updateHeaderCurrentPage();
     rememberActionsWidth(user);
   }
 
   // ==========================================
   // CURRENT PAGE INDICATOR
   // ==========================================
+
+  function headerPagePath(pathname) {
+    return (
+      pathname
+        .replace(/\/+$/, '')
+        .replace(/\/index\.html?$/i, '')
+        .replace(/\.html?$/i, '') || '/'
+    );
+  }
+
+  function matchesHeaderPage(destination, page) {
+    return (
+      destination.origin === page.origin &&
+      headerPagePath(destination.pathname) === headerPagePath(page.pathname) &&
+      Array.from(destination.searchParams).every(([name, value]) =>
+        page.searchParams.getAll(name).includes(value)
+      )
+    );
+  }
+
+  function headerCurrentRank(link, page, currentSection) {
+    const href = (link.getAttribute('href') || '').trim();
+    if (!href || link.hidden || link.style.display === 'none') {
+      return 0;
+    }
+
+    try {
+      const destination = new URL(href, page);
+      if (!matchesHeaderPage(destination, page)) {
+        return 0;
+      }
+      // Section jumps represent a location within this page, and only when the
+      // current fragment actually points to an existing element.
+      if (href.includes('#')) {
+        return currentSection && destination.hash === currentSection ? 3 : 0;
+      }
+      // A selected account tab is more specific than the generic sign-in URL.
+      return destination.search ? 2 : 1;
+    } catch {
+      return 0;
+    }
+  }
+
+  function setHeaderCurrentGroup(selector, page, section) {
+    let current = null;
+    let bestRank = 0;
+    for (const link of document.querySelectorAll(selector)) {
+      link.removeAttribute('aria-current');
+      const rank = headerCurrentRank(link, page, section);
+      if (rank > bestRank) {
+        current = link;
+        bestRank = rank;
+      }
+    }
+    current?.setAttribute('aria-current', bestRank === 3 ? 'location' : 'page');
+  }
+
+  function updateHeaderCurrentPage() {
+    const page = new URL(window.location.href);
+    const section = page.hash && document.getElementById(page.hash.slice(1)) ? page.hash : '';
+    setHeaderCurrentGroup('.ef-nav-desktop a.ef-nav-link', page, section);
+    setHeaderCurrentGroup('.ef-mobile-nav a.ef-mobile-link', page, section);
+  }
 
   function setCurrentPage() {
     const normalizePath = path => {
@@ -632,10 +790,8 @@
       });
     };
 
-    // Desktop, mobile, and bottom nav
-    applyCurrentPage('.ef-nav-link');
-    applyCurrentPage('.ef-mobile-link');
-    applyCurrentPage('.ef-bottom-link');
+    updateHeaderCurrentPage();
+    applyCurrentPage('.ef-header-actions .ef-nav-link');
     applyCurrentPage('.ef-account-item');
 
     // Notification icon button uses button semantics, so set current state manually
@@ -739,28 +895,9 @@
   // ==========================================
 
 
-  // Rebrand only shared navigation; preserve account, notification and drawer IDs.
-  function applyNowTradesNavigation() {
-    const labels = {
-      '/start': ['Plan Project', '/start'],
-      '/suppliers': ['Find Trades','/suppliers'],
-      '/for-suppliers': ['Join as a Trade','/for-suppliers'],
-      '/public-calendar': ['Trade Events','/public-calendar']
-    };
-    for (const link of document.querySelectorAll('a.ef-nav-link,a.ef-mobile-link,a.ef-bottom-link')) {
-      const original=link.getAttribute('href');
-      if (!labels[original]) continue;
-      const [label, href] = labels[original];
-      const span=link.querySelector('.ef-bottom-label');
-      if (span) span.textContent=label==='Plan Project'?'Plan':label==='Find Trades'?'Trades':label;
-      else if (!link.querySelector('svg')) link.textContent=label;
-      link.href=href;
-      if (link.hasAttribute('aria-label')) link.setAttribute('aria-label',span?span.textContent:label);
-    }
-    document.querySelectorAll('.ef-brand').forEach(link=>{
-      link.setAttribute('aria-label','NowTrades home');
-      const label=link.querySelector('.ef-brand-text');
-      if(label)label.textContent='NowTrades';
+  function labelHomeLinks() {
+    document.querySelectorAll('.ef-brand').forEach(link => {
+      link.setAttribute('aria-label', 'NowTrades home');
     });
   }
 
@@ -772,7 +909,8 @@
 
     try {
       // Initialize DOM references
-      applyNowTradesNavigation();
+      labelHomeLinks();
+      syncBottomNavigation(null);
       initElements();
       initAccountMenu();
 
@@ -782,7 +920,11 @@
       initScrollBehavior();
       initKeyboardNav();
       initNotificationSync();
+      window.addEventListener('hashchange', updateBottomCurrent);
+      window.addEventListener('popstate', updateBottomCurrent);
       setCurrentPage();
+      window.addEventListener('pageshow', updateHeaderCurrentPage);
+      window.addEventListener('hashchange', updateHeaderCurrentPage);
 
       // Draw the signed-in header straight away when this browser was signed in on the last page,
       // rather than showing "Log in" until the server answers. It is replaced by the real answer

@@ -21,7 +21,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { readCanonicalMobileNav, readCanonicalNavLinks } from './lib/article-chrome.mjs';
+import { renderDesktopNav, renderMobileNav } from './lib/site-navigation.mjs';
+import { BOTTOM_NAV_MARKUP } from './lib/bottom-navigation.mjs';
+import { applySiteFooterAssets, SITE_FOOTER } from './lib/nowtrades-footer.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(here, '..', 'public');
@@ -107,6 +109,7 @@ const CONTENT_VERSIONED = new Set([
   '/assets/js/admin-shared.js',
   '/assets/js/admin-navbar.js',
   '/assets/js/burger-menu.js',
+  '/assets/js/navbar.js',
   '/assets/js/community/composer.js',
   '/assets/js/community/core.js',
   '/assets/js/community/discussions.js',
@@ -127,39 +130,19 @@ function version(assetPath) {
 }
 
 /**
- * The main navigation is read from public/guides.html via the shared chrome
- * module rather than declared here. It used to be a second hard-coded copy, and
- * it had already drifted: it was missing /pricing, so all eleven generated
- * community pages shipped a six-link desktop navigation while the rest of the
- * site showed seven. One source means a link added to guides.html reaches the
- * articles and these pages together.
- *
- * The desktop navigation is rebuilt from the link list because these pages mark
- * Community as the current section. The mobile block is taken whole: it also
- * carries the divider and the log-in / dashboard / log-out controls, which had
- * drifted in their own right.
- */
-let NAV_LINKS = [];
-let MOBILE_NAV = '';
-
-/**
  * Build the shared page shell.
  * @param {Object} page Page definition.
  * @returns {string} Complete HTML document.
  */
 function shell(page) {
-  const desktopNav = NAV_LINKS.map(
-    link =>
-      `            <a href="${link.href}" class="ef-nav-link${
-        link.href === '/community' ? ' ef-nav-link--active' : ''
-      }">${link.label}</a>`
-  ).join('\n');
+  const desktopNav = renderDesktopNav('          ', '/community');
+  const mobileNav = renderMobileNav('        ', '/community');
 
   const scripts = (page.scripts || [])
     .map(src => `    <script src="${src}?v=${version(src)}" defer></script>`)
     .join('\n');
 
-  return `<!doctype html>
+  const html = `<!doctype html>
 <html lang="en-GB">
   <head>
     <meta charset="UTF-8" />
@@ -211,9 +194,7 @@ ${
             <div class="ef-logo" aria-hidden="true"><div class="ef-logo-inner"></div></div>
             <span class="ef-brand-text">NowTrades</span>
           </a>
-          <nav class="ef-nav-desktop" aria-label="Main navigation">
-${desktopNav}
-          </nav>
+          ${desktopNav}
           <div class="ef-header-actions">
             <button id="ef-notification-btn" class="ef-icon-btn" type="button" aria-label="View notifications" style="display:none;">
               <svg class="ef-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -233,7 +214,7 @@ ${desktopNav}
         </div>
       </div>
       <div id="ef-mobile-menu" class="ef-mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile navigation">
-${MOBILE_NAV}
+        ${mobileNav}
       </div>
     </header>
 
@@ -262,84 +243,22 @@ ${page.body}
       </div>
     </main>
 
-    <footer class="footer" role="contentinfo">
+${page.adminGuard ? `    <footer class="footer" role="contentinfo">
       <div class="container ef-footer-content">
-        <div><strong>NowTrades</strong><br /><span class="small">${page.adminGuard ? 'Admin Panel' : 'Find local tradespeople and plan your project.'}</span></div>
+        <div><strong>NowTrades</strong><br /><span class="small">Admin Panel</span></div>
         <div class="small">
-${
-  page.adminGuard
-    ? `          <a href="/admin">Dashboard</a> · <a href="/community">Community</a> ·
+          <a href="/admin">Dashboard</a> · <a href="/community">Community</a> ·
           <a href="/legal">Legal Hub</a> ·
-          <button type="button" data-cookie-prefs>Cookie preferences</button>`
-    : `          <a href="/community">Community</a> · <a href="/community/guidelines">Community guidelines</a> ·
-          <a href="/guides">Guides</a> · <a href="/marketplace">Marketplace</a> ·
-          <a href="/public-calendar">Trade Calendar</a> · <a href="/suppliers">Find Trades</a> ·
-          <a href="/legal">Legal Hub</a> ·
-          <button type="button" data-cookie-prefs>Cookie preferences</button>`
-}
+          <button type="button" data-cookie-prefs>Cookie preferences</button>
         </div>
       </div>
-    </footer>
+    </footer>` : SITE_FOOTER}
 
-${
-  page.adminGuard
-    ? ''
-    : `    <nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
-      <a href="/start" class="ef-bottom-link" aria-label="Plan your project">
-        <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 20h9"/>
-          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-        </svg>
-        <span class="ef-bottom-label">Plan</span>
-      </a>
-
-      <a href="/suppliers" class="ef-bottom-link" aria-label="Browse tradespeople">
-        <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="8"/>
-          <path d="m21 21-4.35-4.35"/>
-        </svg>
-        <span class="ef-bottom-label">Find Trades</span>
-      </a>
-
-      <a href="/guides" class="ef-bottom-link" aria-label="View guides">
-        <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-        </svg>
-        <span class="ef-bottom-label">Guides</span>
-      </a>
-
-      <!-- Dashboard with notification badge (shown when logged in) -->
-      <a href="#" id="ef-bottom-dashboard" class="ef-bottom-link" style="display: none;" aria-label="Go to dashboard">
-        <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="3" width="7" height="7" rx="1"/>
-          <rect x="14" y="3" width="7" height="7" rx="1"/>
-          <rect x="14" y="14" width="7" height="7" rx="1"/>
-          <rect x="3" y="14" width="7" height="7" rx="1"/>
-        </svg>
-        <span class="ef-bottom-label">Dashboard</span>
-        <span id="ef-bottom-dashboard-badge" class="ef-badge" style="display: none;"></span>
-      </a>
-
-      <button
-        id="ef-bottom-menu"
-        class="ef-cta ef-bottom-link"
-        type="button"
-        aria-label="Open menu"
-        aria-expanded="false"
-        aria-controls="ef-mobile-menu"
-      >
-        <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <line x1="3" y1="12" x2="21" y2="12"/>
-          <line x1="3" y1="6" x2="21" y2="6"/>
-          <line x1="3" y1="18" x2="21" y2="18"/>
-        </svg>
-      </button>
-    </nav>
+${page.adminGuard ? '' : `${BOTTOM_NAV_MARKUP}
 
     <script src="/assets/js/components/eventflow-footer.js?v=6" defer></script>
-`
-}${
+`}
+${
     page.adminGuard
       ? `    <script src="/assets/js/admin-shared.js?v=${version('/assets/js/admin-shared.js')}"></script>
     <script src="/assets/js/components.js?v=18.7.0" defer></script>
@@ -347,7 +266,7 @@ ${
 `
       : `    <script src="/assets/js/utils/auth-state.js?v=7db0ea13518c" defer></script>
     <script src="/assets/js/burger-menu.js?v=${version('/assets/js/burger-menu.js')}" defer></script>
-    <script src="/assets/js/navbar.js?v=4b03a00d4339" defer></script>
+    <script src="/assets/js/navbar.js?v=${version('/assets/js/navbar.js')}" defer></script>
     <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
 `
   }    <script src="/assets/js/cookie-consent.js?v=1fafd9359f49" defer></script>
@@ -362,6 +281,7 @@ ${scripts}
   </body>
 </html>
 `;
+  return page.adminGuard ? html : applySiteFooterAssets(html);
 }
 
 // Every hero on the community section is a floating card on the same
@@ -740,11 +660,6 @@ async function drift() {
  * @returns {Promise<void>} Resolves when finished.
  */
 async function main() {
-  // Load the canonical navigation before anything renders a shell — both the
-  // write path and the drift check depend on it.
-  ({ desktop: NAV_LINKS } = await readCanonicalNavLinks());
-  MOBILE_NAV = await readCanonicalMobileNav('        ');
-
   if (process.argv.includes('--check')) {
     const stale = await drift();
     if (stale.length) {

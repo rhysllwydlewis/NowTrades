@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="/assets/css/design-system.css?v=23048e8943e0">
   <link rel="stylesheet" href="/assets/css/liquid-glass.css?v=18.3.0">
   <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-  <link rel="stylesheet" href="/assets/css/navbar.css?v=37350f302476"><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=36b12a58c8c8" data-eventflow-brand="true" />
+  <link rel="stylesheet" href="/assets/css/navbar.css?v=309f35052ab4"><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=36b12a58c8c8" data-eventflow-brand="true" />
   <link rel="stylesheet" href="/assets/css/components.css?v=af99bd22603e">
   <link rel="stylesheet" href="/assets/css/messenger-v4.css?v=6549bcbec6bc">
   <link rel="stylesheet" href="/messenger/css/messenger-v4-animations.css?v=2b6a23a4a2b3">
@@ -46,12 +46,23 @@
         <!-- Desktop Navigation -->
         <nav class="ef-nav-desktop" aria-label="Main navigation">
           <a href="/start" class="ef-nav-link">Plan</a>
-          <a href="/suppliers" class="ef-nav-link">Suppliers</a>
-          <a href="/public-calendar" class="ef-nav-link">Events</a>
+          <a href="/suppliers" class="ef-nav-link">Find Trades</a>
           <a href="/marketplace" class="ef-nav-link">Marketplace</a>
           <a href="/community" class="ef-nav-link">Community</a>
           <a href="/guides" class="ef-nav-link">Guides</a>
-          <a href="/pricing" class="ef-nav-link">Pricing</a>
+          <details class="ef-nav-more">
+            <summary class="ef-nav-link">More</summary>
+            <div class="ef-nav-more-panel">
+              <a href="/public-calendar" class="ef-nav-link">Trade Calendar</a>
+              <a href="/pricing" class="ef-nav-link">Pricing</a>
+              <a href="/for-suppliers" class="ef-nav-link">For Tradespeople</a>
+              <a href="/#launch-section" class="ef-nav-link">How It Works</a>
+              <a href="/#request-quotes" class="ef-nav-link">Request Quotes</a>
+              <a href="/categories" class="ef-nav-link">Browse Categories</a>
+              <a href="/locations" class="ef-nav-link">Browse Locations</a>
+              <a href="/faq" class="ef-nav-link">Help &amp; FAQ</a>
+            </div>
+          </details>
         </nav>
 
         <!-- Actions -->
@@ -97,19 +108,24 @@
     <!-- Mobile Menu -->
     <div id="ef-mobile-menu" class="ef-mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile navigation">
       <nav class="ef-mobile-nav" aria-label="Primary navigation">
-        <a href="/start" class="ef-mobile-link">Plan Project</a>
+        <a href="/start" class="ef-mobile-link">Plan</a>
         <a href="/suppliers" class="ef-mobile-link">Find Trades</a>
-        <a href="/public-calendar" class="ef-mobile-link">Trade Events</a>
         <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
         <a href="/community" class="ef-mobile-link">Community</a>
-        <a href="/pricing" class="ef-mobile-link">Pricing</a>
         <a href="/guides" class="ef-mobile-link">Guides</a>
-        <a href="/for-suppliers" class="ef-mobile-link">For Suppliers</a>
+        <a href="/public-calendar" class="ef-mobile-link">Trade Calendar</a>
+        <a href="/pricing" class="ef-mobile-link">Pricing</a>
+        <a href="/for-suppliers" class="ef-mobile-link">For Tradespeople</a>
+        <a href="/#launch-section" class="ef-mobile-link">How It Works</a>
+        <a href="/#request-quotes" class="ef-mobile-link">Request Quotes</a>
+        <a href="/categories" class="ef-mobile-link">Browse Categories</a>
+        <a href="/locations" class="ef-mobile-link">Browse Locations</a>
         <a href="/faq" class="ef-mobile-link">Help &amp; FAQ</a>
         <div class="ef-mobile-divider"></div>
         <a href="/auth" id="ef-mobile-auth" class="ef-mobile-link ef-mobile-primary">Log in</a>
-        <a href="#" id="ef-mobile-dashboard" class="ef-mobile-link" style="display: none;">Dashboard</a>
-        <a href="/settings" rel="nofollow" id="ef-mobile-settings" class="ef-mobile-link" style="display: none;">⚙️ Settings</a>
+        <a href="/auth?tab=create" id="ef-mobile-signup" class="ef-mobile-link">Sign Up</a>
+        <a href="/dashboard" rel="nofollow" id="ef-mobile-dashboard" class="ef-mobile-link" style="display: none;">Dashboard</a>
+        <a href="/settings" rel="nofollow" id="ef-mobile-settings" class="ef-mobile-link" style="display: none;">Settings</a>
         <a href="#" id="ef-mobile-logout" class="ef-mobile-link" style="display: none;">Log out</a>
       </nav>
     </div>
@@ -200,8 +216,8 @@
        SCRIPTS — shared core first, then v4 components, then app
        ========================================================= -->
   <script src="/assets/js/utils/auth-state.js?v=7db0ea13518c" defer></script>
-  <script src="/assets/js/burger-menu.js?v=2905a278e76d" defer></script>
-  <script src="/assets/js/navbar.js?v=4b03a00d4339" defer></script>
+  <script src="/assets/js/burger-menu.js?v=9e0f709ef789" defer></script>
+  <script src="/assets/js/navbar.js?v=adc969489785" defer></script>
   <script src="/assets/js/utils/csrf-token.js?v=18.3.1" defer></script>
   <script src="/assets/js/utils/notification-state.js?v=18.3.1" defer></script>
   <script src="/assets/js/messaging-notifications-stabilisation.js?v=18.3.1" defer></script>
