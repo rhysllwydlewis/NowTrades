@@ -75,10 +75,12 @@ test('legal pages name NowTrades and VEXI and link to the local contact form', a
   await expect(page.locator('#contact-form').getByRole('button', { name: 'Send message' })).toBeVisible();
 });
 
-test('public age eligibility is consistent across the Privacy Notice and Terms', async ({
+test('public age eligibility is consistent across the Legal Hub, Privacy Notice and Terms', async ({
   page, context, baseURL,
 }) => {
   await onlyLocal(page, context, baseURL);
+  await checkShell(page, '/legal', /NowTrades/);
+  await expect(page.getByText('NowTrades is restricted to users aged 18 years or older.')).toBeVisible();
   await checkShell(page, '/privacy', /NowTrades/);
   const privacyEligibility = page.getByText(/NowTrades is for people aged 18 or over/);
   await expect(privacyEligibility).toBeVisible();

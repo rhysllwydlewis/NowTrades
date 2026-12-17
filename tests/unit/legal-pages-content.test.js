@@ -26,7 +26,8 @@ const adsScript = read('public/assets/js/google-ads-tag.js');
 const legalStyles = read('public/assets/css/legal-pages.css');
 
 describe('minimum service age', () => {
-  it('states the same 18+ eligibility in the Terms and Privacy Notice', () => {
+  it('states the same 18+ eligibility in the Legal Hub, Terms and Privacy Notice', () => {
+    expect(legal).toContain('NowTrades is restricted to users aged 18 years or older.');
     expect(terms).toContain('NowTrades services are restricted to users aged 18 years or older.');
     expect(terms).toContain('<a href="/privacy">Privacy Notice</a>');
 
@@ -39,6 +40,15 @@ describe('minimum service age', () => {
       'We will investigate promptly and take steps to delete the personal data as soon as possible if we have no valid basis to keep it.'
     );
     expect(ageSection).not.toMatch(/under (?:the age of )?16|parental consent/i);
+  });
+});
+
+describe('legal trades terminology', () => {
+  it('describes the age rule and directory listings in terms of trades', () => {
+    const rationale = legal.split('Why Age Restrictions Apply')[1]?.split('Registration Requirements')[0];
+    expect(rationale).toContain('arrange work and buy or sell goods');
+    expect(rationale).not.toMatch(/event planning|venues/i);
+    expect(terms).toContain('suitability for a particular project');
   });
 });
 
