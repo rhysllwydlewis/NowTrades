@@ -156,7 +156,10 @@ async function normal(browser, width, height, mobile) {
     const page = await context.newPage();
     const { form, originalValue, originalTrade } = await defaults(page);
     const consent = page.getByRole('button', { name: 'Reject non-essential cookies' });
-    if (await consent.isVisible()) await consent.click();
+    await consent
+      .waitFor({ state: 'visible', timeout: 3500 })
+      .then(() => consent.click())
+      .catch(() => {});
     await page.evaluate(monitor);
     await scroll(page, width, height);
     await page.waitForFunction(() => window.ntDemoFrames.some(row => row.play), null, {
