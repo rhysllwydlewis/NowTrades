@@ -315,6 +315,54 @@ async function featuredCards(browser, reducedMotion) {
   }
 }
 
+async function regularScroll(browser, width, height) {
+  const { context, page } = await open(
+    browser,
+    { viewport: { width, height }, reducedMotion: 'no-preference' },
+    true
+  );
+  try {
+    await page.evaluate(() => {
+      window.ntVisibleStarts = {};
+      document.addEventListener('animationstart', event => {
+        const kind = event.animationName;
+        if (
+          !['nt-service-rise', 'nt-journey-arrive'].includes(kind) ||
+          window.ntVisibleStarts[kind]
+        )
+          return;
+        window.ntVisibleStarts[kind] = {
+          scroll: window.scrollY,
+          top: event.target.getBoundingClientRect().top,
+          height: window.innerHeight,
+        };
+      });
+    });
+    for (let step = 0; step < 18; step += 1) {
+      if (await page.evaluate(() => Object.keys(window.ntVisibleStarts).length === 2)) break;
+      await page.evaluate(() => window.scrollBy({ top: 230, behavior: 'instant' }));
+      await page.evaluate(
+        () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      );
+    }
+    const shown = await page.evaluate(() => window.ntVisibleStarts);
+    assert.ok(
+      shown['nt-service-rise']?.scroll > 0,
+      `services should animate after the first scroll at ${width}×${height}`
+    );
+    const journey = shown['nt-journey-arrive'];
+    assert.ok(
+      journey && journey.top <= journey.height - 100,
+      'journey cards should be well inside the viewport at animation start'
+    );
+    console.log(
+      `PASS stepped scroll ${width}×${height}: services animate, and journey plays inside the viewing area`
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch(
     process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}
@@ -322,6 +370,9 @@ async function featuredCards(browser, reducedMotion) {
   try {
     await normal(browser, 1440, 900, true);
     await normal(browser, 390, 844, false);
+    await regularScroll(browser, 1363, 936);
+    await regularScroll(browser, 1440, 1100);
+    await regularScroll(browser, 390, 844);
     await fallbacks(browser);
     await featuredCards(browser, 'no-preference');
     await featuredCards(browser, 'reduce');
