@@ -118,3 +118,36 @@ html:has(body.nt-home){scroll-padding-top:80px;scroll-padding-bottom:90px}
 
 /* Auth hint and confirmed account use the same signed-in header layout. */
 html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:none!important}
+
+/* Production artwork: preserve semantic HTML and existing backend interactions. */
+.nt-home{--nt-navy:#10283A;--nt-amber:#FFB020;--nt-cream:#FFF6E6;--nt-muted:#526779}
+.nt-home .nt-brand-image{width:clamp(142px,16vw,200px);height:auto;display:block}
+.nt-home .nt-footer-brand img{width:200px;height:auto;max-width:100%}
+.nt-home .nt-hero{background:#f8f2e8 url('/assets/nowtrades/hero-primary.webp') center right/cover no-repeat}
+.nt-home .nt-hero-grid{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);min-height:430px}
+.nt-home .nt-hero-grid>div:first-child{position:relative;z-index:1}
+.nt-home .nt-hero-art{visibility:hidden}
+.nt-home .nt-categories{grid-template-columns:repeat(20,minmax(0,1fr));gap:12px}
+.nt-home .nt-category{grid-column:span 4;min-height:128px;display:flex;flex-direction:row;justify-content:flex-start;align-items:flex-end;gap:8px;background-size:cover;background-position:center;color:#fff!important;text-shadow:0 1px 4px #0008;border-radius:12px}
+.nt-home .nt-category:nth-child(n+6){grid-column:span 5}
+.nt-home .nt-category:after{display:none}
+.nt-home .nt-category-icon{display:flex;color:#fff}
+.nt-home .nt-category-icon img{width:25px;height:25px;filter:brightness(0) invert(1)}
+.nt-home .nt-category[data-photo="plumbing"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/plumbing.webp')}
+.nt-home .nt-category[data-photo="electrical"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/electrical.webp')}
+.nt-home .nt-category[data-photo="roofing"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/roofing.webp')}
+.nt-home .nt-category[data-photo="carpentry"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/carpentry.webp')}
+.nt-home .nt-category[data-photo="decorating"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/decorating.webp')}
+.nt-home .nt-category[data-photo="heating-gas"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/heating-gas.webp')}
+.nt-home .nt-category[data-photo="landscaping"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/landscaping.webp')}
+.nt-home .nt-category[data-photo="tiling"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/tiling.webp')}
+.nt-home .nt-category[data-photo="handyman"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/handyman.webp')}
+.nt-home .nt-how-photo{padding-left:100px;position:relative;overflow:hidden}
+.nt-home .nt-how-photo:before{content:"";position:absolute;left:0;top:0;bottom:0;width:82px;background-position:center;background-size:cover}
+.nt-home .nt-homeowner:before{background-image:url('/assets/nowtrades/homeowner.webp')}
+.nt-home .nt-tradeperson:before{background-image:url('/assets/nowtrades/tradesperson.webp')}
+.nt-home .nt-join{background:linear-gradient(90deg,#10283a 0%,#10283af5 44%,#10283a44 100%),url('/assets/nowtrades/recruitment-van.webp') right center/cover no-repeat}
+.nt-home .nt-join h2,.nt-home .nt-join>p{max-width:680px}
+.nt-home .nt-hero .nt-search{background:#fff}
+@media(max-width:1100px){.nt-home .nt-hero{background-image:linear-gradient(90deg,#fff7e9ee 0%,#fff7e9e6 53%,#fff7e945 100%),url('/assets/nowtrades/hero-primary.webp')}.nt-home .nt-hero-grid{grid-template-columns:minmax(0,1fr)}.nt-home .nt-hero-art{display:none}.nt-home .nt-hero-grid>div:first-child{max-width:760px}}
+@media(max-width:760px){.nt-home .nt-categories{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nt-home .nt-category,.nt-home .nt-category:nth-child(n+6){grid-column:span 1;min-height:112px;padding:10px}.nt-home .nt-category:last-child{grid-column:1/-1}.nt-home .nt-hero{background:#fff6e6}.nt-home .nt-hero-art{display:block;visibility:visible;height:220px;min-height:220px;border-radius:12px}.nt-home .nt-hero-art img{object-position:right center}.nt-home .nt-hero-grid{padding-top:30px;padding-bottom:22px;gap:18px}.nt-home .nt-how-photo{padding-left:96px}.nt-home .nt-join{background-image:linear-gradient(90deg,#10283af7,#10283ad9),url('/assets/nowtrades/recruitment-van.webp')}}
