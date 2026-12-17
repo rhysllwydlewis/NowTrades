@@ -339,15 +339,17 @@ router.delete(
     try {
       const userId = req.user.id;
       const { id } = req.params;
-      const plan = await dbUnified.findOne('plans', { id: id, userId: userId });
+      const plan = await dbUnified.findOne('plans', { id, userId });
 
       if (!plan) {
-        return res.status(404).json({ error: 'Plan not found' });
+        res.status(404).json({ error: 'Plan not found' });
+        return;
       }
 
       const removed = await dbUnified.deleteOne('plans', { id, userId }, { throwOnError: true });
       if (!removed) {
-        return res.status(404).json({ error: 'Project not found' });
+        res.status(404).json({ error: 'Project not found' });
+        return;
       }
 
       res.json({
@@ -373,10 +375,11 @@ router.get('/:planId/budget', authRequired, async (req, res) => {
     const userId = req.user.id;
     const { planId } = req.params;
 
-    const plan = await dbUnified.findOne('plans', { id: planId, userId: userId });
+    const plan = await dbUnified.findOne('plans', { id: planId, userId });
 
     if (!plan) {
-      return res.status(404).json({ error: 'Plan not found' });
+      res.status(404).json({ error: 'Plan not found' });
+      return;
     }
 
     const budgetItems = objectRows(plan.budgetItems);
@@ -406,10 +409,11 @@ router.get('/:id/export', authRequired, async (req, res) => {
   try {
     const userId = req.user.id;
     const { id } = req.params;
-    const plan = await dbUnified.findOne('plans', { id: id, userId: userId });
+    const plan = await dbUnified.findOne('plans', { id, userId });
 
     if (!plan) {
-      return res.status(404).json({ error: 'Plan not found' });
+      res.status(404).json({ error: 'Plan not found' });
+      return;
     }
 
     // Import PDFKit
@@ -583,25 +587,27 @@ router.post(
       const { budgetItems, baseVersion } = req.body;
 
       if (!Array.isArray(budgetItems)) {
-        return res.status(400).json({ error: 'budgetItems must be an array' });
+        res.status(400).json({ error: 'budgetItems must be an array' });
+        return;
       }
       if (budgetItems.some(item => !item || typeof item !== 'object' || Array.isArray(item))) {
-        return res.status(400).json({ error: 'Every budget item must be an object' });
+        res.status(400).json({ error: 'Every budget item must be an object' });
+        return;
       }
 
-      const plan = await dbUnified.findOne('plans', { id: planId, userId: userId });
+      const plan = await dbUnified.findOne('plans', { id: planId, userId });
 
       if (!plan) {
-        return res.status(404).json({ error: 'Plan not found' });
+        res.status(404).json({ error: 'Plan not found' });
+        return;
       }
 
       // A list that grew past the cap before it existed can still be edited or shrunk; it just
       // cannot get any longer.
       const savedCount = Array.isArray(plan.budgetItems) ? plan.budgetItems.length : 0;
       if (budgetItems.length > MAX_BUDGET_ITEMS && budgetItems.length > savedCount) {
-        return res
-          .status(400)
-          .json({ error: `A budget can have at most ${MAX_BUDGET_ITEMS} items` });
+        res.status(400).json({ error: `A budget can have at most ${MAX_BUDGET_ITEMS} items` });
+        return;
       }
 
       // The list is saved whole, so a second tab or device working from an older copy would wipe
@@ -611,14 +617,15 @@ router.post(
       const savedVersion = plan.budgetUpdatedAt || '';
       const sendConflict = current => {
         const latest = current || plan;
-        return res.status(409).json({
+        res.status(409).json({
           error: 'This budget was changed somewhere else. Reload to see the latest.',
           budgetItems: latest.budgetItems || [],
           budgetUpdatedAt: latest.budgetUpdatedAt || '',
         });
       };
       if (checkVersion && savedVersion !== String(baseVersion || '')) {
-        return sendConflict();
+        sendConflict();
+        return;
       }
 
       const now = new Date().toISOString();
@@ -656,7 +663,8 @@ router.post(
         // only report one when the saved list really has moved on.
         const current = await dbUnified.findOne('plans', { id: planId, userId });
         if (checkVersion && current && (current.budgetUpdatedAt || '') !== savedVersion) {
-          return sendConflict(current);
+          sendConflict(current);
+          return;
         }
         throw new Error('Budget was not saved');
       }

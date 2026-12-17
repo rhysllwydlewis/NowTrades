@@ -12,21 +12,23 @@
   function readDraft() {
     try {
       const draft = JSON.parse(sessionStorage.getItem(key) || 'null');
-      if (!draft || Date.now() - draft.savedAt > 86400000) {return;}
+      if (!draft || Date.now() - draft.savedAt > 86400000) {return false;}
       for (const [name, value] of Object.entries(draft.data || {})) {
         const field = form.elements.namedItem(name);
         if (field && typeof value === 'string') {field.value = value;}
       }
       status.textContent = 'Draft restored. Select Save project when ready.';
       return true;
-    } catch (_) { /* Storage may be unavailable. */ }
+    } catch {
+      return false; // Storage may be unavailable.
+    }
   }
   function saveDraft(data) {
     try { sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), data })); }
-    catch (_) { status.textContent = 'Your browser could not retain this draft. Please sign in first.'; return false; }
+    catch { status.textContent = 'Your browser could not retain this draft. Please sign in first.'; return false; }
     return true;
   }
-  async function readJson(response) { return response.json().catch(() => ({})); }
+  function readJson(response) { return response.json().catch(() => ({})); }
 
   function displayText(value) {
     const substitutions = {
@@ -119,7 +121,7 @@
       if (result.status === 401) { if (saveDraft(data)) {location.assign(`/auth?redirect=${  encodeURIComponent(returnPath)}`);} return; }
       const payload = await readJson(result);
       if (!result.ok || !payload.plan?.id) {throw new Error(payload.message || payload.error || 'Could not save your project.');}
-      try { sessionStorage.removeItem(key); } catch (_) { /* Saved on server. */ }
+      try { sessionStorage.removeItem(key); } catch { /* Saved on server. */ }
       status.textContent = 'Project saved.';
       location.assign('/dashboard/customer');
     } catch (error) { status.textContent = error.message || 'Could not save project. Please try again.'; }
