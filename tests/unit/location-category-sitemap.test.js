@@ -68,21 +68,21 @@ beforeEach(() => {
   store.clear();
   seed('users', [{ id: 'user-1' }]);
   seed('suppliers', [
-    supplier('v1', 'Venues'),
-    supplier('v2', 'Venues'),
-    supplier('v3', 'Venues'),
-    supplier('v4', 'Venues'),
+    supplier('v1', 'Building'),
+    supplier('v2', 'Building'),
+    supplier('v3', 'Building'),
+    supplier('v4', 'Building'),
   ]);
   seed('packages', []);
   seed('public_calendar_events', []);
   seed('location_pages', [pageRecord('cardiff')]);
-  seed('location_category_pages', [categoryPageRecord('cardiff', 'venues')]);
+  seed('location_category_pages', [categoryPageRecord('cardiff', 'building')]);
 });
 
 describe('sitemap category entries', () => {
   it('includes an indexable city × category page once its own gate passes', async () => {
-    const xml = await generateSitemap('https://event-flow.co.uk');
-    expect(xml).toContain('<loc>https://event-flow.co.uk/locations/cardiff/venues</loc>');
+    const xml = await generateSitemap('https://nowtrades.com');
+    expect(xml).toContain('<loc>https://nowtrades.com/locations/cardiff/building</loc>');
   });
 
   it('excludes a category page whose parent city page is not itself published', async () => {
@@ -90,36 +90,36 @@ describe('sitemap category entries', () => {
     // city page — indexing it while that page is still a draft would put a
     // dead link in front of both crawlers and visitors.
     seed('location_pages', [pageRecord('cardiff', { status: 'pilot' })]);
-    const xml = await generateSitemap('https://event-flow.co.uk');
-    expect(xml).not.toContain('/locations/cardiff/venues');
+    const xml = await generateSitemap('https://nowtrades.com');
+    expect(xml).not.toContain('/locations/cardiff/building');
   });
 
   it('excludes a category page whose editor has not requested indexing', async () => {
     seed('location_category_pages', [
-      categoryPageRecord('cardiff', 'venues', { indexingRequested: false }),
+      categoryPageRecord('cardiff', 'building', { indexingRequested: false }),
     ]);
-    const xml = await generateSitemap('https://event-flow.co.uk');
-    expect(xml).not.toContain('/locations/cardiff/venues');
+    const xml = await generateSitemap('https://nowtrades.com');
+    expect(xml).not.toContain('/locations/cardiff/building');
   });
 
   it('excludes a category page that fails its own quality gate', async () => {
-    seed('suppliers', [supplier('v1', 'Venues')]);
-    const xml = await generateSitemap('https://event-flow.co.uk');
-    expect(xml).not.toContain('/locations/cardiff/venues');
+    seed('suppliers', [supplier('v1', 'Building')]);
+    const xml = await generateSitemap('https://nowtrades.com');
+    expect(xml).not.toContain('/locations/cardiff/building');
   });
 
   it('never evaluates a category the city has no suppliers in', async () => {
     seed('location_category_pages', [
-      categoryPageRecord('cardiff', 'venues'),
-      categoryPageRecord('cardiff', 'catering'),
+      categoryPageRecord('cardiff', 'building'),
+      categoryPageRecord('cardiff', 'plumbing'),
     ]);
-    const xml = await generateSitemap('https://event-flow.co.uk');
-    expect(xml).toContain('/locations/cardiff/venues');
-    expect(xml).not.toContain('/locations/cardiff/catering');
+    const xml = await generateSitemap('https://nowtrades.com');
+    expect(xml).toContain('/locations/cardiff/building');
+    expect(xml).not.toContain('/locations/cardiff/plumbing');
   });
 
   it('uses the page content date, not the time of generation', async () => {
-    const xml = await generateSitemap('https://event-flow.co.uk');
+    const xml = await generateSitemap('https://nowtrades.com');
     expect(xml).toMatch(/<lastmod>2026-07-01/);
   });
 });

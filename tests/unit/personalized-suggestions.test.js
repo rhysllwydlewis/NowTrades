@@ -44,14 +44,14 @@ const supplier = (id, name, category, location, extra = {}) => ({
 });
 
 const suppliers = [
-  supplier('c1', 'Cardiff Caterers One', 'Catering', 'Cardiff & South Wales', { verified: true }),
-  supplier('c2', 'Cardiff Caterers Two', 'Catering', 'Cardiff & South Wales', { verified: true }),
-  supplier('c3', 'Cardiff Caterers Three', 'Catering', 'Cardiff & South Wales', { verified: true }),
-  supplier('p1', 'Snapshot Photography', 'Photography', 'Bristol & South West', {
+  supplier('c1', 'Cardiff Caterers One', 'Plumbing', 'Cardiff & South Wales', { verified: true }),
+  supplier('c2', 'Cardiff Caterers Two', 'Plumbing', 'Cardiff & South Wales', { verified: true }),
+  supplier('c3', 'Cardiff Caterers Three', 'Plumbing', 'Cardiff & South Wales', { verified: true }),
+  supplier('p1', 'Snapshot Roofing', 'Roofing', 'Bristol & South West', {
     profilePhotoUrl: 'https://img.example.test/snap.jpg',
   }),
-  supplier('v1', 'The Willow Barn Venue', 'Venues', 'Monmouthshire, South Wales'),
-  supplier('d1', 'Disco Dave', 'Entertainment', 'Leeds'),
+  supplier('v1', 'The Willow Barn Venue', 'Building', 'Monmouthshire, South Wales'),
+  supplier('d1', 'Disco Dave', 'Electrical', 'Leeds'),
 ];
 
 const feedFor = (context, options = { limit: 6 }) =>
@@ -70,34 +70,34 @@ beforeEach(() => {
 
 describe('the feed follows what the plan still needs', () => {
   test('suppliers in a category the plan has not covered rise above the rest', async () => {
-    const feed = await feedFor({ neededCategories: ['Photography'] });
+    const feed = await feedFor({ neededCategories: ['Roofing'] });
     expect(feed.results[0].id).toBe('p1');
-    expect(feed.results[0].rankingReason).toBe('Still to find: Photography');
+    expect(feed.results[0].rankingReason).toBe('Still to find: Roofing');
   });
 
   test('a category the plan still needs beats a stronger supplier in one it already has', async () => {
     dbUnified.read.mockImplementation(async collection =>
       collection === 'suppliers'
         ? [
-            supplier('venue-star', 'Star Venue', 'Venues', 'Cardiff', {
+            supplier('venue-star', 'Star Venue', 'Building', 'Cardiff', {
               averageRating: 5,
               reviewCount: 200,
               verified: true,
               featured: true,
             }),
-            supplier('venue-star-2', 'Second Star Venue', 'Venues', 'Cardiff', {
+            supplier('venue-star-2', 'Second Star Venue', 'Building', 'Cardiff', {
               averageRating: 5,
               reviewCount: 150,
               verified: true,
             }),
-            supplier('photo-new', 'Brand New Photography', 'Photography', 'Leeds'),
+            supplier('photo-new', 'Brand New Roofing', 'Roofing', 'Leeds'),
           ]
         : []
     );
-    const feed = await feedFor({ neededCategories: ['Photography'], location: 'Cardiff' });
+    const feed = await feedFor({ neededCategories: ['Roofing'], location: 'Cardiff' });
     expect(feed.results[0].id).toBe('photo-new');
-    expect(feed.results[0].rankingReason).toBe('Still to find: Photography');
-    // The strong venues are still there, after it, to fill the feed.
+    expect(feed.results[0].rankingReason).toBe('Still to find: Roofing');
+    // The strong building are still there, after it, to fill the feed.
     expect(feed.results.map(r => r.id)).toEqual(['photo-new', 'venue-star', 'venue-star-2']);
   });
 
@@ -105,15 +105,15 @@ describe('the feed follows what the plan still needs', () => {
     dbUnified.read.mockImplementation(async collection =>
       collection === 'suppliers'
         ? [
-            supplier('photo-ok', 'Okay Photography', 'Photography', 'Leeds', { averageRating: 3 }),
-            supplier('photo-great', 'Great Photography', 'Photography', 'Leeds', {
+            supplier('photo-ok', 'Okay Roofing', 'Roofing', 'Leeds', { averageRating: 3 }),
+            supplier('photo-great', 'Great Roofing', 'Roofing', 'Leeds', {
               averageRating: 5,
               reviewCount: 40,
             }),
           ]
         : []
     );
-    const feed = await feedFor({ neededCategories: ['Photography'] });
+    const feed = await feedFor({ neededCategories: ['Roofing'] });
     expect(feed.results.map(r => r.id)).toEqual(['photo-great', 'photo-ok']);
   });
 
@@ -124,18 +124,18 @@ describe('the feed follows what the plan still needs', () => {
   });
 
   test('category names are matched without regard to case', async () => {
-    const feed = await feedFor({ neededCategories: ['photography'] });
+    const feed = await feedFor({ neededCategories: ['roofing'] });
     expect(feed.results[0].id).toBe('p1');
   });
 
   test('a category the plan does not need gets no "still to find" reason', async () => {
-    const feed = await feedFor({ neededCategories: ['Photography'] });
-    const caterer = feed.results.find(r => r.category === 'Catering');
+    const feed = await feedFor({ neededCategories: ['Roofing'] });
+    const caterer = feed.results.find(r => r.category === 'Plumbing');
     expect(caterer.rankingReason).not.toMatch(/Still to find/);
   });
 
   test('the context says the feed is personalised from the plan', async () => {
-    const feed = await feedFor({ neededCategories: ['Photography'] });
+    const feed = await feedFor({ neededCategories: ['Roofing'] });
     expect(feed.context.isPersonalized).toBe(true);
     expect(feed.context.signalSource).toBe('context');
   });
@@ -149,10 +149,10 @@ describe('the feed follows what the plan still needs', () => {
 describe('the feed is not five of the same kind', () => {
   test('no more than two of one category before other categories', async () => {
     const feed = await feedFor({ location: 'Cardiff' }, { limit: 4 });
-    const catering = feed.results.filter(r => r.category === 'Catering');
-    expect(catering).toHaveLength(2);
+    const plumbing = feed.results.filter(r => r.category === 'Plumbing');
+    expect(plumbing).toHaveLength(2);
     expect(feed.results.map(r => r.category)).toEqual(
-      expect.arrayContaining(['Photography', 'Venues'])
+      expect.arrayContaining(['Roofing', 'Building'])
     );
   });
 
@@ -173,7 +173,7 @@ describe('location', () => {
 });
 
 describe('town matching', () => {
-  const town = (id, location) => supplier(id, `Hall ${id}`, 'Venues', location);
+  const town = (id, location) => supplier(id, `Hall ${id}`, 'Building', location);
 
   test('a town does not match a longer place name that merely contains it', async () => {
     dbUnified.read.mockImplementation(async c =>
@@ -199,20 +199,20 @@ describe('older listings', () => {
     dbUnified.read.mockImplementation(async c =>
       c === 'suppliers'
         ? [
-            supplier('x1', 'Plain Caterer', 'Catering', 'Leeds', { verified: true }),
-            supplier('x2', 'Old Decor Co', 'Decorations', 'Leeds'),
+            supplier('x1', 'Plain Caterer', 'Plumbing', 'Leeds', { verified: true }),
+            supplier('x2', 'Heating Co', 'heating-and-gas', 'Leeds'),
           ]
         : []
     );
-    const feed = await feedFor({ neededCategories: ['Decor'] }, { limit: 2 });
+    const feed = await feedFor({ neededCategories: ['Heating & Gas'] }, { limit: 2 });
     expect(feed.results[0].id).toBe('x2');
-    expect(feed.results[0].rankingReason).toBe('Still to find: Decorations');
+    expect(feed.results[0].rankingReason).toBe('Still to find: heating-and-gas');
   });
 
   test('a photo that lives on the owner account reaches the feed', async () => {
     dbUnified.read.mockImplementation(async c => {
       if (c === 'suppliers') {
-        return [supplier('o1', 'Owner Photo Co', 'Photography', 'Leeds', { ownerUserId: 'u1' })];
+        return [supplier('o1', 'Owner Photo Co', 'Roofing', 'Leeds', { ownerUserId: 'u1' })];
       }
       if (c === 'users') {
         return [{ id: 'u1', avatarUrl: 'https://img.example.test/owner.jpg' }];
@@ -238,7 +238,7 @@ describe('older listings', () => {
 
 describe('reasons', () => {
   test('never the catch-all "good match for your search" (nobody searched)', async () => {
-    const feed = await feedFor({ neededCategories: ['Photography'], location: 'Cardiff' });
+    const feed = await feedFor({ neededCategories: ['Roofing'], location: 'Cardiff' });
     feed.results.forEach(r => {
       expect(r.rankingReason).not.toBe(searchWeighting.DEFAULT_RANKING_REASON);
       expect(typeof r.rankingReason).toBe('string');
@@ -271,7 +271,7 @@ describe('GET /api/v2/search/personalized', () => {
   test('the profile link is for the same supplier, not another', async () => {
     const res = await get({ limit: 6 });
     const snapshot = res.body.data.results.find(r => r.id === 'p1');
-    expect(snapshot.publicProfilePath).toMatch(/^\/supplier\/snapshot-photography--/);
+    expect(snapshot.publicProfilePath).toMatch(/^\/supplier\/snapshot-roofing--/);
   });
 
   test('the photo fields come through for the avatar', async () => {
@@ -281,7 +281,7 @@ describe('GET /api/v2/search/personalized', () => {
   });
 
   test('`needed` steers the feed and ignores anything that is not a supplier category', async () => {
-    const res = await get({ limit: 6, needed: 'photography, <script>, Nonsense' });
+    const res = await get({ limit: 6, needed: 'roofing, <script>, Nonsense' });
     expect(res.body.data.results[0].id).toBe('p1');
     expect(res.body.data.context.signalSource).toBe('context');
   });
@@ -312,7 +312,7 @@ describe('GET /api/v2/search/personalized', () => {
   });
 
   test('a category repeated in `needed` counts once', async () => {
-    const res = await get({ limit: 6, needed: 'Photography,photography,PHOTOGRAPHY' });
+    const res = await get({ limit: 6, needed: 'Roofing,roofing,ROOFING' });
     expect(res.body.data.results.filter(r => r.id === 'p1')).toHaveLength(1);
     expect(res.body.data.results[0].id).toBe('p1');
   });
@@ -326,7 +326,7 @@ describe('GET /api/v2/search/personalized', () => {
         return [
           {
             userId: 'history-user',
-            filters: { category: 'Entertainment' },
+            filters: { category: 'Electrical' },
             queryText: 'disco',
             timestamp: new Date().toISOString(),
           },

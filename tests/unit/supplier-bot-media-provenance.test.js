@@ -10,10 +10,10 @@ function payload(overrides = {}) {
   return {
     candidateId: 'candidate_media_1',
     businessName: 'Example Venue',
-    category: 'Venues',
+    category: 'Building',
     location: 'South Wales',
     website: 'https://example-venue.test/',
-    description: 'Independent Event-Flow.co.uk summary.',
+    description: 'Independent NowTrades summary.',
     publicEmail: 'hello@example-venue.test',
     publicPhone: '02920 000000',
     services: ['Weddings'],

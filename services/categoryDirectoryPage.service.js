@@ -170,54 +170,47 @@ function composeCategoryDirectoryIntro(category, { rankedSuppliers = [], package
   });
 }
 
-/**
- * A short, named-subtopic FAQ for categories whose highest-volume missed
- * search query names a specific kind of supplier the category page doesn't
- * otherwise mention by name — e.g. "wedding cake" under Cake, "photo booth"
- * under Entertainment. Deliberately a fixed lookup rather than a generic
- * per-category FAQ generator: it exists for the handful of named sub-topics
- * worth calling out, not as boilerplate for every category.
- */
+// One source for the visible advice and the matching FAQPage structured data.
 const CATEGORY_NAMED_FAQS = Object.freeze({
-  cake: Object.freeze({
-    question: 'Does NowTrades list wedding cake suppliers?',
+  plumbing: Object.freeze({
+    question: 'What should I include in a plumbing enquiry?',
     answer:
-      'Yes — wedding cake makers are listed under the Cake category. Browse profiles, portfolios and pricing, then message a supplier directly to discuss your design and delivery.',
+      'Describe the fault, where it is and when it started. Include the make and model of any affected appliance and whether you need an urgent visit.',
   }),
-  entertainment: Object.freeze({
-    question: 'Does NowTrades list photo booth suppliers?',
+  electrical: Object.freeze({
+    question: 'How do I compare electrical quotes?',
     answer:
-      'Yes — photo booth operators are listed under Entertainment alongside bands and DJs. Filter by price and postcode to compare photo booth suppliers near your venue.',
+      'Check whether the quotes cover testing, certification, materials and making good any walls or ceilings disturbed by the work.',
   }),
-  transport: Object.freeze({
-    question: 'Does NowTrades list wedding car hire suppliers?',
+  roofing: Object.freeze({
+    question: 'What affects the cost of roofing work?',
     answer:
-      'Yes — wedding car hire, limousines and other event transport are listed under Transport. Compare vehicles and prices, then message a supplier directly to check availability for your date.',
+      'Roof height, access, scaffolding, materials and waste removal can all affect the price. Ask for these items to be shown separately.',
   }),
-  videography: Object.freeze({
-    question: 'Does NowTrades list wedding videographers?',
+  carpentry: Object.freeze({
+    question: 'What measurements does a carpenter need?',
     answer:
-      'Yes — wedding videographers are listed under Videography, separate from Photography. Browse show-reels and packages, then message a supplier directly to check availability for your date.',
+      'Give approximate dimensions and a photo of the space. Ask the carpenter to confirm the final measurements before ordering materials.',
   }),
-  florist: Object.freeze({
-    question: 'Does NowTrades list wedding florists?',
+  decorating: Object.freeze({
+    question: 'What should a decorating quote cover?',
     answer:
-      'Yes — wedding florists and flower suppliers are listed under Florist. Browse portfolios and pricing, then message a supplier directly about your colour scheme and flower choices.',
+      'Agree which surfaces are included, the preparation required, who supplies the paint and how many coats the price covers.',
   }),
-  'music-dj': Object.freeze({
-    question: 'Does NowTrades list wedding DJs and bands?',
+  landscaping: Object.freeze({
+    question: 'What should I ask a landscaper about access?',
     answer:
-      'Yes — wedding DJs and live bands are both listed under Music/DJ. Compare set styles and pricing, then message a supplier directly to check availability for your date.',
+      'Describe the route into the garden, any steps and the width of gates. Check whether the quote includes moving materials and removing spoil.',
   }),
-  catering: Object.freeze({
-    question: 'Does NowTrades list hog roasts, ice cream vans and other novelty catering?',
+  tiling: Object.freeze({
+    question: 'What should I include in a tiling enquiry?',
     answer:
-      'Yes — hog roasts, ice cream vans, candy floss machines and other novelty catering are listed under Catering alongside traditional caterers. Filter by price and postcode to compare suppliers near your venue.',
+      'Describe the surface, approximate area and chosen tile size. Ask whether preparation, trims, grout and sealing are included.',
   }),
-  stationery: Object.freeze({
-    question: 'Does NowTrades list wedding invitation suppliers?',
+  plastering: Object.freeze({
+    question: 'How do I compare plastering estimates?',
     answer:
-      'Yes — wedding invitation and stationery designers are listed under Stationery. Browse portfolios and pricing, then message a supplier directly about your save-the-dates and invitations.',
+      'Ask whether the estimate covers preparation, repairs, corners and clearing away debris, as well as the finish you want.',
   }),
 });
 
@@ -318,9 +311,8 @@ function buildCategoryDirectoryStructuredData(input) {
 }
 
 /**
- * Every canonical category with at least one eligible supplier nationwide,
- * ranked by supplier count — the source list for the `/categories` hub and
- * for sitemap membership.
+ * All trade categories, including empty ones for discovery. The page model
+ * separately decides which populated categories may be indexed.
  * @param {Object[]} suppliers Raw supplier records.
  * @param {Set<string>} validOwnerIds Valid owner user ids.
  * @returns {{category: {name: string, slug: string}, rankedSuppliers: Object[]}[]} Populated categories.

@@ -31,8 +31,8 @@ const oldDate = new Date(Date.now() - OLD_SUPPLIER_DAYS * 24 * 60 * 60 * 1000).t
 const mockSuppliers = [
   {
     id: 'sup-photo-london',
-    name: 'London Wedding Photography',
-    category: 'Photography',
+    name: 'London Residential Roofing',
+    category: 'Roofing',
     location: 'London',
     price_display: '$$',
     averageRating: 4.8,
@@ -41,14 +41,14 @@ const mockSuppliers = [
     featured: true,
     verified: true,
     isPro: true,
-    tags: ['wedding', 'photography', 'portrait'],
+    tags: ['residential', 'roofing', 'portrait'],
     amenities: ['WiFi'],
     createdAt: baseDate,
   },
   {
-    id: 'sup-catering-london',
-    name: 'London Catering Co',
-    category: 'Catering',
+    id: 'sup-plumbing-london',
+    name: 'London Plumbing Co',
+    category: 'Plumbing',
     location: 'London',
     price_display: '$$$',
     averageRating: 4.5,
@@ -56,14 +56,14 @@ const mockSuppliers = [
     approved: true,
     featured: false,
     verified: true,
-    tags: ['catering', 'wedding', 'events'],
+    tags: ['plumbing', 'residential', 'events'],
     amenities: ['Delivery'],
     createdAt: baseDate,
   },
   {
     id: 'sup-venue-manchester',
     name: 'Manchester Grand Venue',
-    category: 'Venues',
+    category: 'Building',
     location: 'Manchester',
     price_display: '$$$$',
     averageRating: 4.2,
@@ -77,8 +77,8 @@ const mockSuppliers = [
   },
   {
     id: 'sup-photo-manchester',
-    name: 'Manchester Photography',
-    category: 'Photography',
+    name: 'Manchester Roofing',
+    category: 'Roofing',
     location: 'Manchester',
     price_display: '$$',
     averageRating: 4.0,
@@ -86,14 +86,14 @@ const mockSuppliers = [
     approved: true,
     featured: false,
     verified: false,
-    tags: ['photography', 'portrait', 'events'],
+    tags: ['roofing', 'portrait', 'events'],
     amenities: [],
     createdAt: oldDate,
   },
   {
     id: 'sup-music-london',
     name: 'London Music Events',
-    category: 'Entertainment',
+    category: 'Electrical',
     location: 'London',
     price_display: '$$',
     averageRating: 4.6,
@@ -101,17 +101,17 @@ const mockSuppliers = [
     approved: true,
     featured: false,
     verified: true,
-    tags: ['music', 'wedding', 'events'],
+    tags: ['music', 'residential', 'events'],
     amenities: ['Sound System'],
     createdAt: baseDate,
   },
   {
     id: 'sup-unapproved',
     name: 'Unapproved Supplier',
-    category: 'Photography',
+    category: 'Roofing',
     location: 'London',
     approved: false,
-    tags: ['photography'],
+    tags: ['roofing'],
   },
 ];
 
@@ -199,10 +199,10 @@ describe('getRankingReason', () => {
     expect(reason).toMatch(/Highly rated/);
   });
 
-  it('should return "New on Event-Flow.co.uk" for recently created suppliers', () => {
+  it('should return "New on NowTrades" for recently created suppliers', () => {
     const item = { createdAt: new Date().toISOString(), averageRating: 3.0, reviewCount: 0 };
     const reason = getRankingReason(item, '');
-    expect(reason).toBe('New on Event-Flow.co.uk');
+    expect(reason).toBe('New on NowTrades');
   });
 
   it('should return "Verified supplier" for verified items', () => {
@@ -216,47 +216,47 @@ describe('getRankingReason', () => {
   });
 
   it('should return name-match reason when query matches supplier name', () => {
-    const item = { name: 'London Wedding Photography', reviewCount: 2, createdAt: oldDate };
-    const reason = getRankingReason(item, 'wedding');
+    const item = { name: 'London Residential Roofing', reviewCount: 2, createdAt: oldDate };
+    const reason = getRankingReason(item, 'residential');
     expect(reason).toBe('Name matches your search');
   });
 
   it('should return tag-match reason when query matches a tag', () => {
     const item = {
       name: 'Some Supplier',
-      tags: ['photography', 'portrait'],
+      tags: ['roofing', 'portrait'],
       reviewCount: 2,
       createdAt: oldDate,
     };
-    const reason = getRankingReason(item, 'photography');
+    const reason = getRankingReason(item, 'roofing');
     expect(reason).toBe('Tagged keyword match');
   });
 
   it('should return category match reason when query matches category', () => {
     const item = {
       name: 'Some Supplier',
-      category: 'Catering',
+      category: 'Plumbing',
       reviewCount: 0,
       createdAt: oldDate,
     };
-    expect(getRankingReason(item, 'catering')).toBe('Category matches your search');
+    expect(getRankingReason(item, 'plumbing')).toBe('Category matches your search');
   });
 
   it('should return personalized category reason in personalized context', () => {
-    const item = { category: 'Photography', name: 'Test', createdAt: oldDate };
+    const item = { category: 'Roofing', name: 'Test', createdAt: oldDate };
     const reason = getRankingReason(item, '', {
       isPersonalized: true,
-      preferredCategory: 'Photography',
+      preferredCategory: 'Roofing',
     });
-    expect(reason).toContain('Photography');
+    expect(reason).toContain('Roofing');
     expect(reason).toContain('interest');
   });
 
   it('should return personalized location reason in personalized context', () => {
-    const item = { location: 'London', category: 'Venues', createdAt: oldDate };
+    const item = { location: 'London', category: 'Building', createdAt: oldDate };
     const reason = getRankingReason(item, '', {
       isPersonalized: true,
-      preferredCategory: 'Catering', // different category — should hit location check
+      preferredCategory: 'Plumbing', // different category — should hit location check
       preferredLocation: 'London',
     });
     expect(reason).toContain('London');
@@ -285,7 +285,7 @@ describe('Phase 3: rankingReason in searchSuppliers', () => {
   });
 
   it('should include a rankingReason when searching with a query', async () => {
-    const result = await searchService.searchSuppliers({ q: 'photography' });
+    const result = await searchService.searchSuppliers({ q: 'roofing' });
     result.results.forEach(r => {
       expect(r).toHaveProperty('rankingReason');
     });
@@ -347,7 +347,7 @@ describe('Phase 3: zero-results fallback in searchSuppliers', () => {
   });
 
   it('should NOT include a fallback when results are found', async () => {
-    const result = await searchService.searchSuppliers({ q: 'photography' });
+    const result = await searchService.searchSuppliers({ q: 'roofing' });
     expect(result.pagination.total).toBeGreaterThan(0);
     // fallback should be absent entirely when results exist
     expect(result.fallback).toBeUndefined();
@@ -418,16 +418,16 @@ describe('Phase 3: getPersonalizedFeed', () => {
   it('should boost suppliers matching the provided eventType', async () => {
     const feed = await searchService.getPersonalizedFeed(
       null,
-      { eventType: 'Photography' },
+      { eventType: 'Roofing' },
       { limit: 10 }
     );
-    // Photography suppliers should appear near the top
+    // Roofing suppliers should appear near the top
     const firstFewIds = feed.results.slice(0, 3).map(r => r.id);
-    const photographyIds = mockSuppliers
-      .filter(s => s.approved && s.category === 'Photography')
+    const roofingIds = mockSuppliers
+      .filter(s => s.approved && s.category === 'Roofing')
       .map(s => s.id);
-    const hasPhotographyNearTop = firstFewIds.some(id => photographyIds.includes(id));
-    expect(hasPhotographyNearTop).toBe(true);
+    const hasRoofingNearTop = firstFewIds.some(id => roofingIds.includes(id));
+    expect(hasRoofingNearTop).toBe(true);
   });
 
   it('should boost suppliers matching the provided location', async () => {
@@ -448,9 +448,9 @@ describe('Phase 3: getPersonalizedFeed', () => {
   });
 
   it('context.isPersonalized should be true when eventType is provided', async () => {
-    const feed = await searchService.getPersonalizedFeed(null, { eventType: 'Photography' });
+    const feed = await searchService.getPersonalizedFeed(null, { eventType: 'Roofing' });
     expect(feed.context.isPersonalized).toBe(true);
-    expect(feed.context.preferredCategory).toBe('Photography');
+    expect(feed.context.preferredCategory).toBe('Roofing');
   });
 
   it('context.isPersonalized should be false when no signals are provided', async () => {
@@ -464,21 +464,21 @@ describe('Phase 3: getPersonalizedFeed', () => {
       {
         userId,
         queryText: 'london photographer',
-        filters: { category: 'Photography', location: 'London' },
+        filters: { category: 'Roofing', location: 'London' },
         timestamp: new Date().toISOString(),
       },
       {
         userId,
-        queryText: 'wedding photography',
-        filters: { category: 'Photography' },
+        queryText: 'residential roofing',
+        filters: { category: 'Roofing' },
         timestamp: new Date().toISOString(),
       },
     ];
     mockDb(mockSuppliers, history);
 
     const feed = await searchService.getPersonalizedFeed(userId, {});
-    // History signals Photography — context should reflect that
-    expect(feed.context.preferredCategory).toBe('Photography');
+    // History signals Roofing — context should reflect that
+    expect(feed.context.preferredCategory).toBe('Roofing');
     expect(feed.context.isPersonalized).toBe(true);
     expect(feed.context.signalSource).toBe('history');
   });
@@ -488,20 +488,20 @@ describe('Phase 3: getPersonalizedFeed', () => {
     const history = [
       {
         userId,
-        queryText: 'catering',
-        filters: { category: 'Catering' },
+        queryText: 'plumbing',
+        filters: { category: 'Plumbing' },
         timestamp: new Date().toISOString(),
       },
     ];
     mockDb(mockSuppliers, history);
 
-    const feed = await searchService.getPersonalizedFeed(userId, { eventType: 'Venues' });
+    const feed = await searchService.getPersonalizedFeed(userId, { eventType: 'Building' });
     // Explicit eventType overrides history-inferred category
-    expect(feed.context.preferredCategory).toBe('Venues');
+    expect(feed.context.preferredCategory).toBe('Building');
   });
 
   it('should return results with rankingReason fields', async () => {
-    const feed = await searchService.getPersonalizedFeed(null, { eventType: 'Photography' });
+    const feed = await searchService.getPersonalizedFeed(null, { eventType: 'Roofing' });
     feed.results.forEach(r => {
       expect(r).toHaveProperty('rankingReason');
       expect(typeof r.rankingReason).toBe('string');
@@ -513,8 +513,8 @@ describe('Phase 3: getPersonalizedFeed', () => {
     const history = [
       {
         userId: 'other-user',
-        queryText: 'catering services',
-        filters: { category: 'Catering', location: 'London' },
+        queryText: 'plumbing services',
+        filters: { category: 'Plumbing', location: 'London' },
         timestamp: new Date().toISOString(),
       },
     ];
@@ -531,7 +531,7 @@ describe('Phase 3: getPersonalizedFeed', () => {
 
   it('should return empty results gracefully when no suppliers exist', async () => {
     mockDb([], []);
-    const feed = await searchService.getPersonalizedFeed(null, { eventType: 'Photography' });
+    const feed = await searchService.getPersonalizedFeed(null, { eventType: 'Roofing' });
     expect(Array.isArray(feed.results)).toBe(true);
     expect(feed.results.length).toBe(0);
   });
@@ -575,24 +575,24 @@ describe('Phase 3: getPeopleAlsoViewed', () => {
   });
 
   it('should surface suppliers with overlapping tags near the top', async () => {
-    // 'sup-photo-london' has tags: ['wedding', 'photography', 'portrait']
-    // 'sup-photo-manchester' shares 'photography' and 'portrait'
-    // 'sup-catering-london' shares 'wedding'
+    // 'sup-photo-london' has tags: ['residential', 'roofing', 'portrait']
+    // 'sup-photo-manchester' shares 'roofing' and 'portrait'
+    // 'sup-plumbing-london' shares 'residential'
     const results = await searchService.getPeopleAlsoViewed('sup-photo-london', 6);
     const ids = results.map(r => r.id);
 
-    // Both photography and wedding-tagged suppliers should appear
-    const photographyManchester = ids.includes('sup-photo-manchester');
-    const cateringLondon = ids.includes('sup-catering-london');
-    expect(photographyManchester || cateringLondon).toBe(true);
+    // Both roofing and residential-tagged suppliers should appear
+    const roofingManchester = ids.includes('sup-photo-manchester');
+    const plumbingLondon = ids.includes('sup-plumbing-london');
+    expect(roofingManchester || plumbingLondon).toBe(true);
   });
 
   it('should include suppliers from different categories (unlike getSimilarSuppliers)', async () => {
-    // 'sup-photo-london' is Photography; we expect non-Photography suppliers to appear
+    // 'sup-photo-london' is Roofing; we expect non-Roofing suppliers to appear
     const results = await searchService.getPeopleAlsoViewed('sup-photo-london', 6);
     const categories = results.map(r => r.category);
-    const hasNonPhotography = categories.some(c => c !== 'Photography');
-    expect(hasNonPhotography).toBe(true);
+    const hasNonRoofing = categories.some(c => c !== 'Roofing');
+    expect(hasNonRoofing).toBe(true);
   });
 
   it('should attach a rankingReason to each result', async () => {

@@ -55,18 +55,18 @@ describe('EventFlowSupplierLink.supplierProfileHref', () => {
 describe('EventFlowCategoryLink', () => {
   describe('canonicalCategoryValue', () => {
     it('prefers the canonical display name over the slug', () => {
-      expect(canonicalCategoryValue({ slug: 'venues', name: 'Venues' })).toBe('Venues');
+      expect(canonicalCategoryValue({ slug: 'building', name: 'Building' })).toBe('Building');
     });
 
     it('resolves a recognised slug to the canonical display name', () => {
-      expect(canonicalCategoryValue({ slug: 'venues' })).toBe('Venues');
+      expect(canonicalCategoryValue({ slug: 'building' })).toBe('Building');
     });
 
     it.each([
-      ['venues', 'Venues'],
-      ['CATERING', 'Catering'],
-      ['entertainment', 'Entertainment'],
-      ['photography', 'Photography'],
+      ['building', 'Building'],
+      ['PLUMBING', 'Plumbing'],
+      ['electrical', 'Electrical'],
+      ['roofing', 'Roofing'],
     ])('canonicalises %s to %s across the URL/API contract', (input, expected) => {
       expect(canonicalCategoryValue(input)).toBe(expected);
     });
@@ -83,12 +83,14 @@ describe('EventFlowCategoryLink', () => {
 
   describe('categoryHref', () => {
     it('builds a /suppliers?category= link from the canonical name', () => {
-      expect(categoryHref({ slug: 'venues', name: 'Venues' })).toBe('/suppliers?category=Venues');
+      expect(categoryHref({ slug: 'building', name: 'Building' })).toBe(
+        '/suppliers?category=Building'
+      );
     });
 
     it('URL-encodes category names with special characters', () => {
-      expect(categoryHref({ slug: 'hair-makeup', name: 'Hair & Makeup' })).toBe(
-        '/suppliers?category=Hair%20%26%20Makeup'
+      expect(categoryHref({ slug: 'heating-gas', name: 'Heating & Gas' })).toBe(
+        '/suppliers?category=Heating%20%26%20Gas'
       );
     });
 
