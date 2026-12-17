@@ -5540,6 +5540,7 @@ router.put(
   async (req, res) => {
     try {
       const patch = req.body;
+      const { enabled, source, mediaTypes } = patch;
       const validationError =
         collagePlaybackValidationError(patch) || collageUploadsValidationError(patch);
       if (validationError) {

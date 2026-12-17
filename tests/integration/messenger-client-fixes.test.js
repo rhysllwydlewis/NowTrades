@@ -859,11 +859,16 @@ describe('Messenger client-side fixes', () => {
         path.join(MESSENGER_DIR, 'css', 'messenger-v4-polish.css'),
         'utf8'
       );
-      // The generic icon-button override sets `box-shadow: none;` — the send
-      // button must reinstate a depth shadow so it doesn't look flat.
-      expect(polishCss).toMatch(
-        /\.messenger-v4__send-button\.ef-cta\s*\{[\s\S]{0,400}box-shadow:\s*[^;]*rgba\(11,\s*128,\s*115/
-      );
+      // The generic icon-button override strips shadows. The active send
+      // control restores two depths in NowTrades navy, plus its inset sheen.
+      const sendButtonRule = polishCss.match(/\.messenger-v4__send-button\.ef-cta\s*\{([^}]+)\}/);
+      expect(sendButtonRule).not.toBeNull();
+      const shadows = sendButtonRule[1].match(/box-shadow:\s*([^;]+);/);
+      expect(shadows).not.toBeNull();
+      expect(shadows[1]).toMatch(/(?:^|,\s*)0 6px 20px rgba\(16,\s*40,\s*58,\s*0\.45\)/);
+      expect(shadows[1]).toMatch(/(?:^|,\s*)0 2px 6px rgba\(16,\s*40,\s*58,\s*0\.25\)/);
+      expect(shadows[1]).toMatch(/inset 0 1px 0 rgba\(255,\s*255,\s*255,\s*0\.3\)/);
+      expect(shadows[1]).toMatch(/inset 0 -1px 0 rgba\(0,\s*0,\s*0,\s*0\.1\)/);
       expect(polishCss).toMatch(
         /\.messenger-v4__send-button\.ef-cta:not\(:disabled\):active\s*\{[\s\S]{0,200}transform:\s*scale\(0\.9\d\)/
       );
