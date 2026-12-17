@@ -35,6 +35,9 @@ describe('minimum service age', () => {
     expect(ageSection).toContain('<a href="/terms">Terms of Service</a>');
     expect(ageSection).toContain('someone under 18');
     expect(ageSection).toContain('<a href="/contact#contact-form">the contact form</a>');
+    expect(ageSection?.replace(/\s+/g, ' ')).toContain(
+      'We will investigate promptly and take steps to delete the personal data as soon as possible if we have no valid basis to keep it.'
+    );
     expect(ageSection).not.toMatch(/under (?:the age of )?16|parental consent/i);
   });
 });

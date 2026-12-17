@@ -86,6 +86,13 @@ test('public age eligibility is consistent across the Privacy Notice and Terms',
   await privacyEligibility.getByRole('link', { name: 'Terms of Service' }).click();
   await expect(page).toHaveURL(url => url.pathname === '/terms');
   await expect(page.getByText('NowTrades services are restricted to users aged 18 years or older.')).toBeVisible();
+  await page.getByText(/NowTrades sets this minimum age/).getByRole('link', { name: 'Privacy Notice' }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/privacy');
+  const report = page.getByText(/collected personal data from someone under 18/);
+  await expect(report).toContainText(/investigate promptly/);
+  await report.getByRole('link', { name: 'the contact form' }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/contact' && url.hash === '#contact-form');
+  await expect(page.locator('#contact-form').getByRole('button', { name: 'Send message' })).toBeVisible();
 });
 
 test.describe('Rendered public hubs and signed-in brand shells @backend', () => {
