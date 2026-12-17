@@ -43,7 +43,7 @@ describe('aria-hidden containers do not trap keyboard focus', () => {
   it.each(['index', 'home-v2', 'home-v3'])(
     '%s keeps artwork decorative and trade links clickable',
     page => {
-      const html = read('public/' + page + '.html');
+      const html = read(`public/${page}.html`);
       const art = html.match(/<div class="nt-hero-art"[^>]*>[\s\S]*?<\/div>/)[0];
       expect(art).toContain('aria-hidden="true"');
       expect(art).not.toMatch(

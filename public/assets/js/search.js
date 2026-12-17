@@ -1,5 +1,5 @@
 /**
- * EventFlow Global Search
+ * NowTrades global search
  * Keyboard-accessible search modal with autocomplete and history
  */
 
@@ -33,6 +33,9 @@ class GlobalSearch {
     );
 
     searchInputs.forEach(input => {
+      if (input === this.input) {
+        return;
+      }
       this.attachAutocomplete(input);
     });
   }
@@ -99,10 +102,7 @@ class GlobalSearch {
     }
 
     try {
-      const endpoints = [
-        `/api/search/suggestions?q=${encodeURIComponent(query)}`,
-        `/api/v2/search/autocomplete?q=${encodeURIComponent(query)}`,
-      ];
+      const endpoints = [`/api/v2/search/suggestions?q=${encodeURIComponent(query)}`];
 
       let suggestions = null;
 
@@ -117,7 +117,11 @@ class GlobalSearch {
 
           if (response.ok) {
             const data = await response.json();
-            suggestions = data.suggestions || data.items || data.results || [];
+            suggestions = (data.data?.suggestions || [])
+              .map(item => ({
+                text: typeof item === 'string' ? item : item.text || item.query,
+              }))
+              .filter(item => item.text);
             break;
           }
         } catch (e) {
@@ -125,8 +129,8 @@ class GlobalSearch {
         }
       }
 
-      if (!suggestions) {
-        suggestions = this.generateMockSuggestions(query);
+      if (!suggestions?.length) {
+        suggestions = this.tradeSuggestions(query);
       }
 
       this.autocompleteCache.set(query, suggestions);
@@ -143,24 +147,26 @@ class GlobalSearch {
     }
   }
 
-  /**
-   * Generate mock suggestions for fallback
-   */
-  generateMockSuggestions(query) {
-    const lowerQuery = query.toLowerCase();
-    const mockData = [
-      { text: 'Wedding venues', type: 'category', url: '/suppliers.html?category=venues' },
-      {
-        text: 'Photography services',
-        type: 'category',
-        url: '/suppliers.html?category=photography',
-      },
-      { text: 'Catering services', type: 'category', url: '/suppliers.html?category=catering' },
-      { text: 'Entertainment', type: 'category', url: '/suppliers.html?category=entertainment' },
-      { text: 'Flowers & décor', type: 'category', url: '/suppliers.html?category=flowers' },
+  tradeSuggestions(query) {
+    const categories = [
+      'Plumbing',
+      'Electrical',
+      'Building',
+      'Roofing',
+      'Carpentry',
+      'Decorating',
+      'Heating & Gas',
+      'Landscaping',
+      'Tiling',
+      'Handyman',
     ];
-
-    return mockData.filter(item => item.text.toLowerCase().includes(lowerQuery));
+    return categories
+      .filter(category => category.toLowerCase().includes(query.toLowerCase()))
+      .map(text => ({
+        text,
+        type: 'category',
+        url: `/suppliers?category=${encodeURIComponent(text)}`,
+      }));
   }
 
   /**
@@ -201,7 +207,7 @@ class GlobalSearch {
         if (url) {
           window.location.href = url;
         } else {
-          input.form?.submit();
+          input.dispatchEvent(new Event('input', { bubbles: true }));
         }
       });
     });
@@ -382,7 +388,7 @@ class GlobalSearch {
           type="search" 
           id="global-search-input"
           class="focus-ring"
-          placeholder="Search suppliers, packages, help articles..."
+          placeholder="Search tradespeople and project tools" aria-label="Search tradespeople and project tools"
           style="width: 100%; font-size: 1.125rem; border: none; background: transparent; padding: 0.5rem 0;"
           autocomplete="off"
         >
@@ -397,19 +403,19 @@ class GlobalSearch {
         <div id="search-suggestions">
           <div class="small mb-2" style="color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em;">Quick Links</div>
           <a href="/suppliers" class="search-result-item">
-            <span>Browse All Suppliers</span>
+            <span>Find tradespeople</span>
             <span style="color: var(--muted);">→</span>
           </a>
           <a href="/start" class="search-result-item">
-            <span>Start Planning</span>
+            <span>Start a project</span>
             <span style="color: var(--muted);">→</span>
           </a>
           <a href="/budget" class="search-result-item">
             <span>Budget Tracker</span>
             <span style="color: var(--muted);">→</span>
           </a>
-          <a href="/guests" class="search-result-item">
-            <span>Guest List Manager</span>
+          <a href="/plan#project-contacts" class="search-result-item">
+            <span>Project contacts</span>
             <span style="color: var(--muted);">→</span>
           </a>
           <a href="/faq" class="search-result-item">
@@ -522,6 +528,8 @@ class GlobalSearch {
   }
 
   handleSearch(query) {
+    clearTimeout(this.directoryTimer);
+    this.directoryRequest?.abort();
     const trimmed = query.trim();
 
     if (!trimmed) {
@@ -536,67 +544,66 @@ class GlobalSearch {
     document.getElementById('search-suggestions').style.display = 'none';
     document.getElementById('search-recent').style.display = 'none';
 
-    // Simulate search results (in production, this would call an API)
-    const results = this.performSearch(trimmed);
-    this.renderResults(results, trimmed);
+    const links = this.performSearch(trimmed);
+    this.renderResults(links, trimmed);
+    if (trimmed.length < 2) {
+      return;
+    }
+    this.directoryTimer = setTimeout(async () => {
+      const controller = new AbortController();
+      this.directoryRequest = controller;
+      try {
+        const response = await fetch(
+          `/api/v2/search/suppliers?q=${encodeURIComponent(trimmed)}&limit=6`,
+          {
+            signal: controller.signal,
+          }
+        );
+        if (!response.ok) {
+          throw new Error('Directory unavailable');
+        }
+        const data = await response.json();
+        const profiles = data.data.results
+          .filter(
+            item =>
+              item.name && /^\/supplier\/[a-z0-9-]+--[a-f0-9]{16}$/.test(item.publicProfilePath)
+          )
+          .map(item => ({ type: 'supplier', title: item.name, url: item.publicProfilePath }));
+        if (this.isOpen && !controller.signal.aborted && this.input.value.trim() === trimmed) {
+          this.renderResults([...links, ...profiles], trimmed);
+        }
+      } catch {
+        if (this.isOpen && !controller.signal.aborted && this.input.value.trim() === trimmed) {
+          this.renderResults(
+            [
+              ...links,
+              {
+                type: 'page',
+                title: 'Search unavailable. Browse tradespeople instead.',
+                url: '/suppliers',
+              },
+            ],
+            trimmed
+          );
+        }
+      }
+    }, 250);
   }
 
   performSearch(query) {
-    const lowerQuery = query.toLowerCase();
-
-    // Mock search data - in production, this would search the actual database
-    const mockData = [
-      {
-        type: 'supplier',
-        title: 'Garden Venue & Events',
-        category: 'Venues',
-        url: '/supplier.html?id=1',
-      },
-      {
-        type: 'supplier',
-        title: 'Elite Catering Services',
-        category: 'Catering',
-        url: '/supplier.html?id=2',
-      },
-      {
-        type: 'supplier',
-        title: 'Professional Photography',
-        category: 'Photography',
-        url: '/supplier.html?id=3',
-      },
-      {
-        type: 'page',
-        title: 'Budget Tracker',
-        description: 'Manage your event budget',
-        url: '/budget',
-      },
-      {
-        type: 'page',
-        title: 'Guest List Manager',
-        description: 'Track RSVPs and guests',
-        url: '/guests',
-      },
-      {
-        type: 'help',
-        title: 'How to find suppliers?',
-        description: 'Browse and filter suppliers',
-        url: '/faq.html#suppliers',
-      },
-      {
-        type: 'help',
-        title: 'How to create an account?',
-        description: 'Sign up process',
-        url: '/faq.html#account',
-      },
+    const links = [
+      { title: 'Project contacts', url: '/plan#project-contacts' },
+      { title: 'Project budget', url: '/budget' },
+      { title: 'Project schedule and timeline', url: '/timeline' },
+      { title: 'Find tradespeople', url: '/suppliers' },
+      { title: 'Trade marketplace', url: '/marketplace' },
+      { title: 'Help and frequently asked questions', url: '/faq' },
+      { title: 'Messages', url: '/messenger/' },
     ];
-
-    // Simple fuzzy search
-    return mockData.filter(item => {
-      const titleMatch = item.title.toLowerCase().includes(lowerQuery);
-      const categoryMatch = item.category && item.category.toLowerCase().includes(lowerQuery);
-      const descMatch = item.description && item.description.toLowerCase().includes(lowerQuery);
-      return titleMatch || categoryMatch || descMatch;
-    });
+    return [
+      ...links.filter(item => item.title.toLowerCase().includes(query.toLowerCase())),
+      ...this.tradeSuggestions(query).map(item => ({ title: item.text, url: item.url })),
+    ];
   }
 
   renderResults(results, query) {
@@ -659,30 +666,31 @@ class GlobalSearch {
 
     container.style.display = 'block';
 
-    const html = this.searchHistory
-      .map(
-        query => `
-      <div class="search-result-item" onclick="document.getElementById('global-search-input').value = '${this.escapeHtml(query)}'; document.getElementById('global-search-input').dispatchEvent(new Event('input'));">
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
-          <span style="color: var(--muted);">🕐</span>
-          <span>${this.escapeHtml(query)}</span>
-        </div>
-      </div>
-    `
-      )
-      .join('');
-
-    listContainer.innerHTML = html;
+    listContainer.replaceChildren();
+    this.searchHistory.forEach(query => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'search-result-item';
+      button.textContent = query;
+      button.addEventListener('click', () => {
+        this.input.value = query;
+        this.input.focus();
+        this.handleSearch(query);
+      });
+      listContainer.append(button);
+    });
   }
 
   handleKeyNavigation(e) {
-    const results = document.querySelectorAll('.search-result-item');
+    const results = [...this.modal.querySelectorAll('.search-result-item')].filter(
+      item => item.getClientRects().length
+    );
     if (results.length === 0) {
       return;
     }
 
-    const current = document.querySelector('.search-result-item.active');
-    let index = current ? parseInt(current.dataset.index) || 0 : -1;
+    const current = results.find(item => item.classList.contains('active'));
+    let index = results.indexOf(current);
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();

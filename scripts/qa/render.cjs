@@ -1,17 +1,23 @@
+// Development-only QA: permit only the tooling this check imports.
+/* eslint node/no-unpublished-require: ["error", {"allowModules": ["playwright"]}] */
+// Read-only globals in Playwright browser callbacks.
+/* global document:readonly, requestAnimationFrame:readonly, innerWidth:readonly */
 /** Anonymous local Chromium acceptance register. Start scripts/serve-static.js on PORT first. */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const origin = new URL('http://127.0.0.1:' + (process.env.PORT || 4173)).origin;
+const origin = new URL(`http://127.0.0.1:${process.env.PORT || 4173}`).origin;
 const dest = process.env.QA_DIR || 'test-results/nt-render';
 fs.mkdirSync(dest, { recursive: true });
 const widths = [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920];
 const paths = process.argv.slice(2);
 if (!paths.length) {
   for (const fn of fs.readdirSync('public', { recursive: true }).sort()) {
-    if (!fn.endsWith('.html') || /^(partials|components)\//.test(fn)) continue;
-    paths.push('/' + fn.replace(/\.html$/, '').replace(/(^|\/)index$/, '$1'));
+    if (!fn.endsWith('.html') || /^(partials|components)\//.test(fn)) {
+      continue;
+    }
+    paths.push(`/${fn.replace(/\.html$/, '').replace(/(^|\/)index$/, '$1')}`);
   }
   paths.unshift(
     '/home-v2-preview',
@@ -55,7 +61,9 @@ async function scan(browser, route) {
   const record = { route, errors: [], network: [], layouts: [] };
   page.on('pageerror', e => record.errors.push(e.message));
   page.on('response', r => {
-    if (r.status() >= 400) record.network.push([new URL(r.url()).pathname, r.status()]);
+    if (r.status() >= 400) {
+      record.network.push([new URL(r.url()).pathname, r.status()]);
+    }
   });
   try {
     await page.setViewportSize({ width: 320, height: 700 });
@@ -64,20 +72,34 @@ async function scan(browser, route) {
     record.fixtureFallback = r.headers()['x-nowtrades-fixture-fallback'] === 'index';
     if (record.fixtureFallback) {
       // Exercise the actual file when available. Do not count it as route success.
-      const file = route + '.html';
-      if (!/^\/[a-z0-9/-]+\.html$/i.test(file) || !fs.existsSync('public' + file)) return;
+      const file = `${route}.html`;
+      if (!/^\/[a-z0-9/-]+\.html$/i.test(file) || !fs.existsSync(`public${file}`)) {
+        return;
+      }
       const raw = await page.goto(origin + file, { waitUntil: 'load', timeout: 20000 });
-      if (!raw.ok() || raw.headers()['x-nowtrades-fixture-fallback']) return;
+      if (!raw.ok() || raw.headers()['x-nowtrades-fixture-fallback']) {
+        return;
+      }
       record.templateOnly = file;
     }
-    if (!r.ok()) return;
+    if (!r.ok()) {
+      return;
+    }
+    if (route === '/conversation') {
+      // The historic file is a meta refresh, not an interactive destination.
+      await page.waitForURL(url => ['/messenger/', '/messenger', '/auth'].includes(url.pathname), {
+        timeout: 5000,
+      });
+    }
     if (route === '/checkout' && new URL(page.url()).pathname === route) {
       await page.waitForURL(url => url.pathname !== route, { timeout: 5000 });
     }
     await page.evaluate(() => document.fonts.ready);
     record.landed = new URL(page.url()).pathname;
     record.title = await page.title();
-    if (!record.title || record.landed !== (record.templateOnly || route)) return;
+    if (!record.title || record.landed !== (record.templateOnly || route)) {
+      return;
+    }
     const controls = new Map();
     for (const width of widths) {
       const height = width === 1024 ? 768 : width < 500 ? 700 : 960;
@@ -94,7 +116,9 @@ async function scan(browser, route) {
             'a,button,input:not([type=hidden]),select,textarea,summary,[onclick],[role=button],[role=tab],[role=link],[tabindex="0"]'
           ),
           (e, i) => {
-            if (!shown(e)) return null;
+            if (!shown(e)) {
+              return null;
+            }
             const label = (
               e.getAttribute('aria-label') ||
               e.labels?.[0]?.innerText ||
@@ -137,8 +161,9 @@ async function scan(browser, route) {
       });
       for (const c of data.controls) {
         const id = JSON.stringify(c);
-        if (!controls.has(id))
+        if (!controls.has(id)) {
           controls.set(id, { ...c, widths: [], verification: 'observed only' });
+        }
         controls.get(id).widths.push(width);
       }
       if (
@@ -146,19 +171,20 @@ async function scan(browser, route) {
         process.env.QA_SCREENSHOTS === 'all' ||
         data.overflow > 0 ||
         data.controls.some(c => c.id === 'ef-auth-link' && c.offscreen)
-      )
+      ) {
         await page.screenshot({
-          path: path.join(dest, key + '-' + width + '.jpg'),
+          path: path.join(dest, `${key}-${width}.jpg`),
           quality: 82,
           timeout: 5000,
         });
+      }
     }
     record.controls = [...controls.values()];
   } catch (e) {
     record.errors.push(String(e));
   } finally {
     await context.close();
-    fs.appendFileSync(path.join(dest, 'results.ndjson'), JSON.stringify(record) + '\n');
+    fs.appendFileSync(path.join(dest, 'results.ndjson'), `${JSON.stringify(record)}\n`);
     console.log(
       route,
       record.status,
@@ -176,7 +202,9 @@ async function scan(browser, route) {
     const queue = [...new Set([...paths.filter(x => primary.has(x)), ...paths])];
     await Promise.all(
       Array.from({ length: 1 }, async () => {
-        while (queue.length) await scan(browser, queue.shift());
+        while (queue.length) {
+          await scan(browser, queue.shift());
+        }
       })
     );
   } finally {
@@ -196,6 +224,7 @@ async function scan(browser, route) {
         x.layouts.some(l => l.overflow || l.legacy.length) ||
         (primary.has(x.route) && x.layouts.length !== widths.length)
     )
-  )
+  ) {
     process.exitCode = 1;
+  }
 })();

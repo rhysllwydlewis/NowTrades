@@ -49,8 +49,10 @@ async function seed(options = {}) {
     autoMigrateFromLocal = true, // New option to auto-migrate from local storage
   } = options;
 
+  const isProduction = process.env.NODE_ENV === 'production';
+
   // AUTO-MIGRATION: If MongoDB is being used and local data exists, migrate it first
-  if (autoMigrateFromLocal) {
+  if (autoMigrateFromLocal && !isProduction) {
     try {
       // Wait for database to be initialized
       await dbUnified.initializeDatabase();
@@ -215,116 +217,130 @@ async function seed(options = {}) {
   // Categories - 2x3 grid (6 visible cards)
   const existingCategories = await dbUnified.read('categories');
   if (!Array.isArray(existingCategories) || existingCategories.length === 0) {
-    const categories = [
-      {
-        id: 'cat_venues',
-        name: 'Venues',
-        slug: 'venues',
-        description:
-          'Find the perfect space for your event, from grand ballrooms to intimate gardens',
-        heroImage: '/assets/images/collage-venue.jpg',
-        icon: '⛪',
-        order: 1,
-        visible: true,
-      },
-      {
-        id: 'cat_catering',
-        name: 'Catering',
-        slug: 'catering',
-        description: 'Delicious food and drink options to suit every taste and budget',
-        heroImage: '/assets/images/collage-catering.jpg',
-        icon: '🍽️',
-        order: 2,
-        visible: true,
-      },
-      {
-        id: 'cat_entertainment',
-        name: 'Entertainment',
-        slug: 'entertainment',
-        description: 'Live music, DJs, performers and entertainment to make your event memorable',
-        heroImage: '/assets/images/collage-entertainment.jpg',
-        icon: '🎵',
-        order: 3,
-        visible: true,
-      },
-      {
-        id: 'cat_photography',
-        name: 'Photography',
-        slug: 'photography',
-        description: 'Professional photographers to capture every special moment',
-        heroImage: '/assets/images/collage-photography.jpg',
-        icon: '📸',
-        order: 4,
-        visible: true,
-      },
-      {
-        id: 'cat_videography',
-        name: 'Videography',
-        slug: 'videography',
-        description: 'Capture your special moments with professional video production',
-        heroImage: '',
-        icon: '🎥',
-        order: 5,
-        visible: true,
-      },
-      {
-        id: 'cat_decor',
-        name: 'Decorations',
-        slug: 'decorations',
-        description: 'Transform your venue with beautiful decorations and styling',
-        heroImage: '',
-        icon: '🎨',
-        order: 6,
-        visible: true,
-      },
-      // Additional categories (hidden by default, can be enabled via admin)
-      {
-        id: 'cat_floristry',
-        name: 'Floristry',
-        slug: 'floristry',
-        description: 'Stunning floral arrangements and bouquets for your event',
-        heroImage: '',
-        icon: '💐',
-        order: 7,
-        visible: false,
-      },
-      {
-        id: 'cat_music_djs',
-        name: 'Music & DJs',
-        slug: 'music-djs',
-        description: 'Professional DJs and music services to keep the party going',
-        heroImage: '',
-        icon: '🎧',
-        order: 8,
-        visible: false,
-      },
-      {
-        id: 'cat_lighting',
-        name: 'Lighting',
-        slug: 'lighting',
-        description: 'Create the perfect ambiance with professional lighting solutions',
-        heroImage: '',
-        icon: '💡',
-        order: 9,
-        visible: false,
-      },
-      {
-        id: 'cat_transport',
-        name: 'Transport',
-        slug: 'transport',
-        description: 'Luxury cars, coaches, and transportation services for your guests',
-        heroImage: '',
-        icon: '🚗',
-        order: 10,
-        visible: false,
-      },
-    ];
+    const categories = isProduction
+      ? require('./public/assets/js/utils/category-link.js').CATEGORY_DEFINITIONS.map(
+          ({ name, slug }, order) => ({
+            id: `cat_nt_${slug}`,
+            name,
+            slug,
+            description: `Find local ${name.toLowerCase()} services.`,
+            heroImage: '',
+            icon: '',
+            order,
+            visible: true,
+          })
+        )
+      : [
+          {
+            id: 'cat_venues',
+            name: 'Venues',
+            slug: 'venues',
+            description:
+              'Find the perfect space for your event, from grand ballrooms to intimate gardens',
+            heroImage: '/assets/images/collage-venue.jpg',
+            icon: '⛪',
+            order: 1,
+            visible: true,
+          },
+          {
+            id: 'cat_catering',
+            name: 'Catering',
+            slug: 'catering',
+            description: 'Delicious food and drink options to suit every taste and budget',
+            heroImage: '/assets/images/collage-catering.jpg',
+            icon: '🍽️',
+            order: 2,
+            visible: true,
+          },
+          {
+            id: 'cat_entertainment',
+            name: 'Entertainment',
+            slug: 'entertainment',
+            description:
+              'Live music, DJs, performers and entertainment to make your event memorable',
+            heroImage: '/assets/images/collage-entertainment.jpg',
+            icon: '🎵',
+            order: 3,
+            visible: true,
+          },
+          {
+            id: 'cat_photography',
+            name: 'Photography',
+            slug: 'photography',
+            description: 'Professional photographers to capture every special moment',
+            heroImage: '/assets/images/collage-photography.jpg',
+            icon: '📸',
+            order: 4,
+            visible: true,
+          },
+          {
+            id: 'cat_videography',
+            name: 'Videography',
+            slug: 'videography',
+            description: 'Capture your special moments with professional video production',
+            heroImage: '',
+            icon: '🎥',
+            order: 5,
+            visible: true,
+          },
+          {
+            id: 'cat_decor',
+            name: 'Decorations',
+            slug: 'decorations',
+            description: 'Transform your venue with beautiful decorations and styling',
+            heroImage: '',
+            icon: '🎨',
+            order: 6,
+            visible: true,
+          },
+          // Additional categories (hidden by default, can be enabled via admin)
+          {
+            id: 'cat_floristry',
+            name: 'Floristry',
+            slug: 'floristry',
+            description: 'Stunning floral arrangements and bouquets for your event',
+            heroImage: '',
+            icon: '💐',
+            order: 7,
+            visible: false,
+          },
+          {
+            id: 'cat_music_djs',
+            name: 'Music & DJs',
+            slug: 'music-djs',
+            description: 'Professional DJs and music services to keep the party going',
+            heroImage: '',
+            icon: '🎧',
+            order: 8,
+            visible: false,
+          },
+          {
+            id: 'cat_lighting',
+            name: 'Lighting',
+            slug: 'lighting',
+            description: 'Create the perfect ambiance with professional lighting solutions',
+            heroImage: '',
+            icon: '💡',
+            order: 9,
+            visible: false,
+          },
+          {
+            id: 'cat_transport',
+            name: 'Transport',
+            slug: 'transport',
+            description: 'Luxury cars, coaches, and transportation services for your guests',
+            heroImage: '',
+            icon: '🚗',
+            order: 10,
+            visible: false,
+          },
+        ];
     await dbUnified.write('categories', categories);
     logger.info('Created categories for 2x3 grid (6 visible, 4 hidden)');
   }
 
   // Suppliers
-  if (seedSuppliers) {
+  if (seedSuppliers && !isProduction) {
     const existingSuppliers = await dbUnified.read('suppliers');
     if (skipIfExists && existingSuppliers.length > 0) {
       logger.info(
@@ -453,7 +469,7 @@ async function seed(options = {}) {
   }
 
   // Packages
-  if (seedPackages) {
+  if (seedPackages && !isProduction) {
     const existingPackages = await dbUnified.read('packages');
     if (skipIfExists && existingPackages.length > 0) {
       logger.info('Packages already exist, skipping package seed');

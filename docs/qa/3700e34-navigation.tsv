@@ -1,0 +1,29 @@
+source	width	label	expected	actual	verified	keyboard focus returned
+/community	390	Log in	/auth	/auth	path matched	True
+/community	390	Plan Project	/start	/start	path matched	not checked
+/community	390	Marketplace	/marketplace	/marketplace	path matched	not checked
+/community	390	Guides	/guides	/guides	path matched	not checked
+/community	390	Find Trades	/suppliers	/suppliers	path matched	not checked
+/community	390	Pricing	/pricing	/pricing	path matched	not checked
+/community	390	Trade Events	/public-calendar	/public-calendar	path matched	not checked
+/community	768	Log in	/auth	/auth	path matched	True
+/community	768	Plan Project	/start	/start	path matched	not checked
+/community	768	Marketplace	/marketplace	/marketplace	path matched	not checked
+/community	768	Guides	/guides	/guides	path matched	not checked
+/community	768	Find Trades	/suppliers	/suppliers	path matched	not checked
+/community	768	Pricing	/pricing	/pricing	path matched	not checked
+/community	768	Trade Events	/public-calendar	/public-calendar	path matched	not checked
+/community	1024	Log in	/auth	/auth	path matched	not checked
+/community	1024	Plan Project	/start	/start	path matched	not checked
+/community	1024	Marketplace	/marketplace	/marketplace	path matched	not checked
+/community	1024	Guides	/guides	/guides	path matched	not checked
+/community	1024	Find Trades	/suppliers	/suppliers	path matched	not checked
+/community	1024	Pricing	/pricing	/pricing	path matched	not checked
+/community	1024	Trade Events	/public-calendar	/public-calendar	path matched	not checked
+/community	1440	Log in	/auth	/auth	path matched	not checked
+/community	1440	Plan Project	/start	/start	path matched	not checked
+/community	1440	Marketplace	/marketplace	/marketplace	path matched	not checked
+/community	1440	Guides	/guides	/guides	path matched	not checked
+/community	1440	Find Trades	/suppliers	/suppliers	path matched	not checked
+/community	1440	Pricing	/pricing	/pricing	path matched	not checked
+/community	1440	Trade Events	/public-calendar	/public-calendar	path matched	not checked

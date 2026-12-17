@@ -140,8 +140,24 @@ describe('VALID_CATEGORIES single source of truth', () => {
     expect(catalogRouteSrc).toMatch(/VALID_CATEGORIES/);
   });
 
-  it('VALID_CATEGORIES contains at least 20 entries', () => {
-    expect(VALID_CATEGORIES.length).toBeGreaterThanOrEqual(20);
+  it('matches every trade in the public directory, with no retired category', () => {
+    const { CATEGORY_DEFINITIONS } = require('../../public/assets/js/utils/category-link');
+    expect(VALID_CATEGORIES).toEqual(CATEGORY_DEFINITIONS.map(item => item.name));
+    expect(VALID_CATEGORIES).toEqual([
+      'Plumbing',
+      'Electrical',
+      'Roofing',
+      'Carpentry',
+      'Decorating',
+      'Building',
+      'Heating & Gas',
+      'Landscaping',
+      'Tiling',
+      'Handyman',
+      'Plastering',
+      'Windows & Doors',
+      'Other',
+    ]);
   });
 
   it('VALID_CATEGORIES has no duplicates', () => {
@@ -149,7 +165,7 @@ describe('VALID_CATEGORIES single source of truth', () => {
     expect(unique.size).toBe(VALID_CATEGORIES.length);
   });
 
-  it('VALID_CATEGORIES includes all required expanded types', () => {
+  it('VALID_CATEGORIES excludes all retired event-planning types', () => {
     const required = [
       'Entertainment',
       'Music/DJ',
@@ -167,7 +183,7 @@ describe('VALID_CATEGORIES single source of truth', () => {
       'Wedding Fayre',
     ];
     for (const cat of required) {
-      expect(VALID_CATEGORIES).toContain(cat);
+      expect(VALID_CATEGORIES).not.toContain(cat);
     }
   });
 });
@@ -192,18 +208,29 @@ describe('routes/index.js — admin-debug-status always mounted', () => {
 // ---------------------------------------------------------------------------
 // 6. Supplier category HTML dropdowns — match VALID_CATEGORIES
 // ---------------------------------------------------------------------------
-describe('dashboard-supplier.html category dropdown', () => {
-  it('contains all VALID_CATEGORIES as <option> elements', () => {
-    for (const cat of VALID_CATEGORIES) {
-      // Match both plain and HTML-entity-escaped versions
-      const escaped = cat.replace(/&/g, '&amp;');
-      const present =
-        dashboardSupplierHtml.includes(`<option>${cat}</option>`) ||
-        dashboardSupplierHtml.includes(`<option>${escaped}</option>`);
-      expect(present).toBe(true);
+describe.each([
+  ['dashboard-supplier', dashboardSupplierHtml, 'sup-category'],
+  ['admin-suppliers', adminSuppliersHtml, 'categoryFilter'],
+  ['public-calendar filter', publicCalendarHtml, 'pc-filter-category'],
+  ['public-calendar form', publicCalendarHtml, 'pc-form-category'],
+])('%s trade selector', (_page, html, id) => {
+  it('has the exact registry labels and submitted values, with no other trade options', () => {
+    const select = html.split(`id="${id}"`)[1].split('</select>')[0];
+    const options = [...select.matchAll(/<option([^>]*)>([^<]*)<\/option>/g)]
+      .map(([, attrs, label]) => {
+        const value = attrs.match(/value="([^"]*)"/)?.[1] ?? label;
+        return [label.replace(/&amp;/g, '&'), value.replace(/&amp;/g, '&')];
+      })
+      .filter(([, value]) => value !== '');
+    const expected = VALID_CATEGORIES.map(name => [name, name]);
+    if (id === 'categoryFilter') {
+      expected.unshift(['All Categories', 'all']);
     }
+    expect(options).toEqual(expected);
   });
+});
 
+describe('dashboard-supplier.html category dropdown', () => {
   it('does not contain stale slugged options (e.g. "flowers", "hair-makeup")', () => {
     expect(dashboardSupplierHtml).not.toContain('<option>flowers</option>');
     expect(dashboardSupplierHtml).not.toContain('<option>hair-makeup</option>');
@@ -211,53 +238,6 @@ describe('dashboard-supplier.html category dropdown', () => {
   });
 });
 
-describe('admin-suppliers.html category filter', () => {
-  it('contains all VALID_CATEGORIES as <option> elements', () => {
-    for (const cat of VALID_CATEGORIES) {
-      const escaped = cat.replace(/&/g, '&amp;');
-      const present =
-        adminSuppliersHtml.includes(`<option>${cat}</option>`) ||
-        adminSuppliersHtml.includes(`<option>${escaped}</option>`);
-      expect(present).toBe(true);
-    }
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 7. public-calendar.html — filter + modal category selects match VALID_CATEGORIES
-// ---------------------------------------------------------------------------
-describe('public-calendar.html filter category select', () => {
-  it('contains all VALID_CATEGORIES as <option> elements', () => {
-    for (const cat of VALID_CATEGORIES) {
-      const escaped = cat.replace(/&/g, '&amp;');
-      const present =
-        publicCalendarHtml.includes(`<option>${cat}</option>`) ||
-        publicCalendarHtml.includes(`<option>${escaped}</option>`);
-      expect(present).toBe(true);
-    }
-  });
-});
-
-describe('public-calendar.html form modal category select', () => {
-  it('contains all VALID_CATEGORIES as <option> elements in the event form', () => {
-    // The modal form (#pc-form-category) must also reflect all categories.
-    // Extract the form block to assert on it independently.
-    const formStart = publicCalendarHtml.indexOf('id="pc-event-form"');
-    const formEnd = publicCalendarHtml.indexOf('</form>', formStart);
-    const formBlock =
-      formStart !== -1 ? publicCalendarHtml.substring(formStart, formEnd) : publicCalendarHtml;
-
-    for (const cat of VALID_CATEGORIES) {
-      const escaped = cat.replace(/&/g, '&amp;');
-      const present =
-        formBlock.includes(`<option>${cat}</option>`) ||
-        formBlock.includes(`<option>${escaped}</option>`);
-      expect(present).toBe(true);
-    }
-  });
-});
-
-// ---------------------------------------------------------------------------
 // 8. public-calendar-init.js — no native confirm() calls
 // ---------------------------------------------------------------------------
 describe('public-calendar-init.js — no native dialog calls', () => {

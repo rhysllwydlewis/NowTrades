@@ -1,9 +1,13 @@
+// Development-only QA: permit only the tooling this check imports.
+/* eslint node/no-unpublished-require: ["error", {"allowModules": ["@axe-core/playwright", "playwright"]}] */
+// Read-only globals in Playwright browser callbacks.
+/* global document:readonly, requestAnimationFrame:readonly */
 /** Isolated local static fixture smoke; no account, no live requests. */
 'use strict';
 const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { AxeBuilder } = require('@axe-core/playwright');
-const origin = 'http://127.0.0.1:' + Number(process.env.PORT || 4173);
+const origin = `http://127.0.0.1:${Number(process.env.PORT || 4173)}`;
 const dest = process.env.QA_DIR || 'test-results/nt-navigation';
 fs.mkdirSync(dest, { recursive: true });
 const report = [];
@@ -25,7 +29,7 @@ async function run() {
       const page = await context.newPage();
       page.setDefaultTimeout(4000);
       const open = async () => {
-        await page.goto(origin + '/community', { waitUntil: 'load', timeout: 20000 });
+        await page.goto(`${origin}/community`, { waitUntil: 'load', timeout: 20000 });
       };
       const toggle = page.locator('#ef-mobile-toggle');
       for (const target of [
@@ -37,7 +41,7 @@ async function run() {
         'pricing',
         'public-calendar',
       ]) {
-        const row = { width, source: '/community', expected: '/' + target };
+        const row = { width, source: '/community', expected: `/${target}` };
         report.push(row);
         try {
           await open();
@@ -48,12 +52,20 @@ async function run() {
             if (target === 'auth') {
               await page.keyboard.press('Escape');
               await page.locator('#ef-mobile-toggle[aria-expanded="false"]').waitFor();
-              row.focusReturned = await toggle.evaluate(el => document.activeElement === el);
+              // Check immediately AND after the menu's delayed initial-focus callback.
+              const returned = await toggle.evaluate(el => document.activeElement === el);
+              row.focusReturned =
+                (await toggle.evaluate(async el => {
+                  await new Promise(resolve =>
+                    requestAnimationFrame(() => setTimeout(resolve, 150))
+                  );
+                  return document.activeElement === el;
+                })) && returned;
               await toggle.click();
             }
           }
           const parent = width < 1024 ? '#ef-mobile-menu' : '.ef-header';
-          const link = page.locator(parent + ' a[href="/' + target + '"]:visible').first();
+          const link = page.locator(`${parent} a[href="/${target}"]:visible`).first();
           row.label = await link.innerText();
           await link.click();
           await page.waitForURL(u => u.pathname === row.expected, {
@@ -79,10 +91,11 @@ async function run() {
       await context.close();
     }
   } finally {
-    fs.writeFileSync(dest + '/navigation.json', JSON.stringify(report, null, 2));
+    fs.writeFileSync(`${dest}/navigation.json`, JSON.stringify(report, null, 2));
     await browser.close();
   }
-  if (report.some(x => x.error || x.focusReturned === false || x.violations?.length))
+  if (report.some(x => x.error || x.focusReturned === false || x.violations?.length)) {
     process.exitCode = 1;
+  }
 }
 run();

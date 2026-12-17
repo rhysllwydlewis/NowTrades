@@ -11,4 +11,23 @@ function previewReadiness(ready, revision) {
   };
 }
 
-module.exports = { previewReadiness };
+// Keep both operation and fixture cleanup failures visible in startup evidence.
+async function checkWithCleanup(check, cleanup) {
+  const errors = [];
+  try {
+    await check();
+  } catch (error) {
+    errors.push(error);
+  }
+  try {
+    await cleanup();
+  } catch (error) {
+    errors.push(error);
+  }
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) {
+    throw new AggregateError(errors, errors.map(error => error.message).join('; cleanup: '));
+  }
+}
+
+module.exports = { previewReadiness, checkWithCleanup };

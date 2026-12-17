@@ -919,7 +919,13 @@ app.get('/events/:slug', (req, res, next) => {
 // Note: /supplier, /category, and /package are all handled by explicit route handlers
 // above (including redirects and conditional package-detail serving).  Do not add
 // them back here.
+// The bare detail shell has no slug. Match the canonical server redirect.
+app.get(['/event-detail', '/event-detail.html'], (_req, res) => res.redirect(301, '/public-calendar'));
+
 const canonicalPages = [
+  'data-rights',
+  'reset-password',
+  'forgot-password',
   'start',
   'guides',
   'pricing',

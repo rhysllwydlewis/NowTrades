@@ -220,6 +220,19 @@ describe('the routes tell the supplier', () => {
     jest.resetModules();
     jest.doMock('../../db-unified', () => ({
       insertOne: (...args) => mockInsertOne(...args),
+      findOne: jest.fn(async (collection, { id }) =>
+        collection === 'users'
+          ? { id, suspended: id === 'owner-paused' }
+          : collection === 'suppliers'
+            ? {
+                id,
+                approved: true,
+                ownerUserId: `owner-${id}`,
+                name: `Registered ${id}`,
+                category: 'Plumbing',
+              }
+            : null
+      ),
       read: jest.fn(async () => []),
       find: jest.fn(async () => []),
     }));
@@ -248,8 +261,9 @@ describe('the routes tell the supplier', () => {
       .send({
         name: 'Alice Smith',
         email: 'alice@example.com',
-        eventType: 'Wedding',
-        notes: 'Photos for 120 guests',
+        eventType: 'Plumbing',
+        location: 'Cardiff',
+        notes: 'Replace a tap',
         suppliers: [
           { supplierId: 'sup-1', supplierName: 'One' },
           { supplierId: 'sup-2', supplierName: 'Two' },
@@ -261,8 +275,24 @@ describe('the routes tell the supplier', () => {
     expect(mockNotify.mock.calls[0][0]).toMatchObject({
       kind: 'quote',
       senderName: 'Alice Smith',
-      message: 'Wedding: Photos for 120 guests',
+      message: 'Plumbing: Replace a tap',
     });
+  });
+
+  it('does not persist or send an enquiry when a selected owner is suspended', async () => {
+    const response = await request(appWith('../../routes/quote-requests', '/api/quote-requests'))
+      .post('/api/quote-requests')
+      .send({
+        name: 'Alice Smith',
+        email: 'alice@example.com',
+        eventType: 'Plumbing',
+        location: 'Cardiff',
+        notes: 'Replace a tap',
+        suppliers: [{ supplierId: 'paused' }],
+      });
+    expect(response.status).toBe(400);
+    expect(mockInsertOne).not.toHaveBeenCalled();
+    expect(mockNotify).not.toHaveBeenCalled();
   });
 
   it('a quote request that is refused tells nobody', async () => {
@@ -278,16 +308,32 @@ describe('the routes tell the supplier', () => {
     expect(mockNotify).not.toHaveBeenCalled();
   });
 
-  it('only the first ten suppliers named are told', async () => {
-    const suppliers = Array.from({ length: 25 }, (_v, i) => ({
-      supplierId: `s${i}`,
-      supplierName: `S${i}`,
-    }));
-    await request(appWith('../../routes/quote-requests', '/api/quote-requests'))
-      .post('/api/quote-requests')
-      .send({ name: 'Alice Smith', email: 'alice@example.com', eventType: 'Wedding', suppliers });
-    expect(mockNotify).toHaveBeenCalledTimes(10);
-  });
+  it.each([0, 1, 10, 11, 25])(
+    'a request to %i businesses is accepted only within the one-to-ten limit',
+    async count => {
+      const suppliers = Array.from({ length: count }, (_, i) => ({
+        supplierId: `s${i}`,
+        supplierName: 'Browser value',
+      }));
+      const response = await request(appWith('../../routes/quote-requests', '/api/quote-requests'))
+        .post('/api/quote-requests')
+        .send({
+          name: 'Alice Smith',
+          email: 'alice@example.com',
+          eventType: 'Plumbing',
+          location: 'Cardiff',
+          notes: 'Replace a tap',
+          suppliers,
+        });
+      const valid = count >= 1 && count <= 10;
+      expect(response.status).toBe(valid ? 200 : 400);
+      expect(mockInsertOne).toHaveBeenCalledTimes(valid ? 1 : 0);
+      expect(mockNotify).toHaveBeenCalledTimes(valid ? count : 0);
+      if (valid) {
+        expect(mockInsertOne.mock.calls[0][1].suppliers[0].supplierName).toBe('Registered s0');
+      }
+    }
+  );
 });
 
 describe('the contact form tells the supplier', () => {

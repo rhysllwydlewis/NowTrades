@@ -1,3 +1,5 @@
+// Development-only QA: permit only the tooling this check imports.
+/* eslint node/no-unpublished-require: ["error", {"allowModules": ["eslint"]}] */
 /** Static coverage denominator. Run from repo root. No application modules or database loaded. */
 'use strict';
 const fs = require('node:fs');
@@ -22,8 +24,9 @@ for (const file of files) {
   if (
     /^public\//.test(file) &&
     /\.(js|css|mjs|png|jpe?g|webp|ico|avif|svg|gif|webm|woff2?|mp4|ttf)$/i.test(file)
-  )
+  ) {
     dependencies.push([file, fs.statSync(file).size, 'tracked; activity unverified']);
+  }
   if (/^(email-templates|public)\/.*\.html$/.test(file)) {
     const dom = new JSDOM(fs.readFileSync(file, 'utf8'));
     const doc = dom.window.document;
@@ -77,11 +80,14 @@ for (const file of files) {
                 'use',
                 'route',
               ].includes(method)
-            )
+            ) {
               return;
+            }
             const src = ctx.getSourceCode();
             const obj = src.getText(node.callee.object);
-            if (!/^(app|router|[\w$]+Router)(\.|$)/.test(obj)) return;
+            if (!/^(app|router|[\w$]+Router)(\.|$)/.test(obj)) {
+              return;
+            }
             const arg = node.arguments[0];
             routes.push([
               file,
@@ -100,23 +106,24 @@ for (const file of files) {
       rules: { 'list-routes': 'error' },
     });
     const fatal = errors.find(x => x.fatal);
-    if (fatal) throw Error(file + ': ' + fatal.message);
+    if (fatal) {
+      throw Error(`${file}: ${fatal.message}`);
+    }
   }
 }
 for (const [name, rows] of Object.entries({ pages, controls, routes, dependencies })) {
-  const tsv =
-    rows
-      .map(row =>
-        row
-          .map(cell =>
-            String(cell)
-              .replace(/\s+/g, ' ')
-              .trim()
-              .replace(/^([=+@-])/, "'$1")
-          )
-          .join('\t')
-      )
-      .join('\n') + '\n';
-  fs.writeFileSync(path.join(dest, name + '.tsv'), tsv);
+  const tsv = `${rows
+    .map(row =>
+      row
+        .map(cell =>
+          String(cell)
+            .replace(/\s+/g, ' ')
+            .trim()
+            .replace(/^([=+@-])/, "'$1")
+        )
+        .join('\t')
+    )
+    .join('\n')}\n`;
+  fs.writeFileSync(path.join(dest, `${name}.tsv`), tsv);
   console.log(name, rows.length - 1);
 }

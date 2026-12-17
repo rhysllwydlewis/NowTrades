@@ -163,6 +163,7 @@
 
   // ─── Panel DOM ──────────────────────────────────────────────────────────────
 
+  const pendingSends = new WeakMap();
   let _panel = null;
   let _backdrop = null;
   let _isOpen = false;
@@ -588,7 +589,7 @@
     const submitBtn = document.getElementById('qcv4-submit-btn');
 
     const messageText = ta ? ta.value.trim() : '';
-    if (!messageText) {
+    if (!messageText || submitBtn.disabled) {
       return;
     }
 
@@ -678,6 +679,14 @@
         throw new Error('No conversation ID returned');
       }
 
+      // Match the server's conversation-scoped retry key after a lost response.
+      const previous = pendingSends.get(submitBtn);
+      const clientMessageId =
+        previous?.text === messageText && previous.conversationId === conversationId
+          ? previous.id
+          : crypto.randomUUID();
+      pendingSends.set(submitBtn, { id: clientMessageId, text: messageText, conversationId });
+
       // Step 2: Send initial message
       const msgRes = await fetch(
         `/api/v4/messenger/conversations/${encodeURIComponent(conversationId)}/messages`,
@@ -688,7 +697,7 @@
             'Content-Type': 'application/json',
             'X-CSRF-Token': getCsrfToken(),
           },
-          body: JSON.stringify({ content: messageText }),
+          body: JSON.stringify({ content: messageText, clientMessageId }),
         }
       );
 

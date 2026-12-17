@@ -38,7 +38,7 @@ function addPilotBanner(html, supplierId) {
       }
     </style>
     <aside id="supplier-bot-unclaimed-banner" role="status">
-      <span class="sbub-full">Unclaimed profile · This business has not claimed or verified this Event-Flow.co.uk profile yet.</span>
+      <span class="sbub-full">Unclaimed profile · This business has not claimed or verified this NowTrades profile yet.</span>
       <span class="sbub-short">Unclaimed profile — not yet verified.</span>
       <a href="${claimHref}" rel="nofollow">Is this your business? Claim it</a>
     </aside>`;
@@ -50,7 +50,7 @@ function addPilotBanner(html, supplierId) {
 function createPublicSupplierSeoRouter(options = {}) {
   const dbUnified = options.dbUnified;
   const logger = options.logger || require('../utils/logger');
-  const baseUrl = options.baseUrl || process.env.BASE_URL || 'https://event-flow.co.uk';
+  const baseUrl = options.baseUrl || process.env.BASE_URL || 'https://nowtrades.com';
   const configuredCacheTtl = Number(options.supplierCacheTtlMs);
   const supplierCacheTtlMs = Number.isFinite(configuredCacheTtl)
     ? Math.max(0, configuredCacheTtl)

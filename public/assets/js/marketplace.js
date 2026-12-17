@@ -813,6 +813,8 @@
     return csrfData.csrfToken;
   }
 
+  const pendingSends = new WeakMap();
+
   async function submitMarketplaceMessage({ listing, listingTitle, message, statusEl, sendBtn }) {
     try {
       sendBtn.disabled = true;
@@ -855,6 +857,10 @@
         sendBtn.dataset.conversationId = conversationId;
       }
 
+      // A timeout can happen after storage. Reuse the same ID for an unchanged retry.
+      const previous = pendingSends.get(sendBtn);
+      const clientMessageId = previous?.message === message ? previous.id : crypto.randomUUID();
+      pendingSends.set(sendBtn, { message, id: clientMessageId });
       const response = await fetch(
         `/api/v4/messenger/conversations/${encodeURIComponent(conversationId)}/messages`,
         {
@@ -864,7 +870,7 @@
             'X-CSRF-Token': csrfToken,
           },
           credentials: 'include',
-          body: JSON.stringify({ content: message.trim() }),
+          body: JSON.stringify({ content: message.trim(), clientMessageId }),
         }
       );
       const result = await response.json().catch(() => ({}));

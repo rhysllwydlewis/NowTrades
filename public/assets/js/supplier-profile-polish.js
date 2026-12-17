@@ -1,5 +1,5 @@
 import './supplier-profile-theme-owner.js?v=2';
-export * from './supplier-profile-polish-base.js?v=3';
+export * from './supplier-profile-polish-base.js?v=4';
 
 const PROFILE_THEME_STYLESHEET_ID = 'supplier-profile-theme-styles';
 const PROFILE_THEME_STYLESHEET_HREF = '/assets/css/supplier-profile-theme.css?v=20.1.0';
@@ -105,7 +105,7 @@ function updateHeroThemeState(supplier, theme) {
 function formatResponseMessage(value) {
   const hours = Number(value);
   if (!Number.isFinite(hours) || hours <= 0) {
-    return 'Send a message and the supplier will reply through Event-Flow.co.uk.';
+    return 'Send a message to the business through NowTrades.';
   }
   if (hours < 1) {
     return 'Typically responds in under an hour.';

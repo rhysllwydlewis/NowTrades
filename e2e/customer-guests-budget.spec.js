@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
 
 /**
- * Customer guest list (/guests) and budget (/budget) pages, run against the static server with
+ * Retired list import compatibility fixture and current budget page, run against the static server with
  * every API call answered here, so no database is needed. These cover the behaviour the source
  * checks in tests/unit/guests-manager.test.js and budget-page.test.js cannot: a real page, real
  * dialogs, and the exact requests the pages send.
@@ -185,7 +185,7 @@ test.describe('Customer budget page', () => {
   });
 });
 
-test.describe('Customer guest list', () => {
+test.describe('Retired list compatibility fixture', () => {
   const existing = [
     {
       id: 'g1',
@@ -201,6 +201,10 @@ test.describe('Customer guest list', () => {
    * can answer a bulk import differently from the default (every guest added, none skipped).
    */
   async function mockGuests(page, bulk, respond) {
+    // Retain the old CSV behaviour tests off the customer-facing route.
+    await page.route('**/guests.html?*', route =>
+      route.fulfill({ path: 'tests/fixtures/retired-guests.html' })
+    );
     await page.route('**/api/**', route => {
       const request = route.request();
       const { pathname } = new URL(request.url());
@@ -354,4 +358,57 @@ test.describe('Customer guest list', () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('#gm-plan-select')).toHaveValue('p2');
   });
+});
+
+test('old list links lead to project contacts with read-only exports for existing records', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.route('**/api/**', route =>
+    json(route, {
+      plans: [
+        { id: 'old', name: 'Previous list', guestList: [{ id: 'test' }] },
+        { id: 'new', name: 'New project', guestList: [] },
+      ],
+    })
+  );
+  await open(page, context, baseURL, '/guests.html');
+  await expect(page.getByRole('link', { name: 'Open project contacts' })).toHaveAttribute(
+    'href',
+    '/plan#project-contacts'
+  );
+  await expect(page.locator('#previous-lists a')).toHaveCount(1);
+  await expect(page.locator('#previous-lists a')).toHaveAttribute(
+    'href',
+    '/api/v1/me/plans/old/guests/export.csv'
+  );
+  await expect(page.locator('#gm-root')).toHaveCount(0);
+});
+
+test('customer search uses the directory and does not offer retired list pages', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const profile = '/supplier/test-plumber--0123456789abcdef';
+  await page.route('**/api/**', route => {
+    if (new URL(route.request().url()).pathname.endsWith('/search/suppliers')) {
+      return json(route, {
+        data: { results: [{ name: 'Test Plumber', publicProfilePath: profile }] },
+      });
+    }
+    return json(route, { plans: [] });
+  });
+  await open(page, context, baseURL, '/guests.html');
+  await page.keyboard.press('Control+k');
+  const search = page.locator('#global-search-input');
+  await expect(search).toBeVisible();
+  await expect(page.locator('#search-suggestions a[href="/guests"]')).toHaveCount(0);
+  await search.fill('plumber');
+  await expect(page.locator('#search-results a')).toHaveAttribute('href', profile);
+  await search.press('ArrowDown');
+  await expect(page.locator('#search-results a.active')).toHaveText(/Test Plumber/);
+  await search.press('Escape');
+  await expect(search).not.toBeVisible();
 });

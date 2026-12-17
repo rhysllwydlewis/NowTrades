@@ -261,11 +261,11 @@ function enhanceReviewsState() {
   const message = emptyState.querySelector('.empty-message');
   const action = emptyState.querySelector('.btn-write-review, .reviews-empty__signin-cta');
   if (title) {
-    title.textContent = 'No Event-Flow.co.uk reviews yet';
+    title.textContent = 'No NowTrades reviews yet';
   }
   if (message) {
     message.textContent =
-      'Be the first to share your experience with this supplier on Event-Flow.co.uk.';
+      'Be the first to share your experience with this business on NowTrades.';
   }
   if (action?.classList.contains('btn-write-review')) {
     action.textContent = 'Write a review';

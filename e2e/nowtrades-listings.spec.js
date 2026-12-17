@@ -76,6 +76,7 @@ test('saved listing opens its seller; fallback composer retries failed sends wit
   };
   let creates = 0;
   const sends = [];
+  const keys = [];
   const conversationId = '1234567890abcdef12345678';
   await page.route('**/messenger/js/QuickComposeV4.js*', route => route.abort());
   await page.route('**/api/**', async route => {
@@ -100,6 +101,7 @@ test('saved listing opens its seller; fallback composer retries failed sends wit
     }
     if (endpoint.endsWith(`/${conversationId}/messages`)) {
       sends.push(request.postDataJSON().content);
+      keys.push(request.postDataJSON().clientMessageId);
       if (sends.length === 1) {
         return route.fulfill({ status: 503, json: { error: 'Please retry' } });
       }
@@ -123,5 +125,7 @@ test('saved listing opens its seller; fallback composer retries failed sends wit
   await send.click();
   await expect(page).toHaveURL(new RegExp(`/messenger/\\?conversation=${conversationId}$`));
   expect(creates).toBe(1);
+  expect(keys[0]).toMatch(/^[a-z0-9-]{36}$/);
+  expect(keys[1]).toBe(keys[0]);
   expect(sends).toEqual(['Is this available?', 'Is this available?']);
 });

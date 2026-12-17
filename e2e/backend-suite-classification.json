@@ -12,6 +12,7 @@
     "customer-supplier-live-messages.spec.js",
     "email-verification-link.spec.js",
     "nowtrades-acceptance.spec.js",
+    "nowtrades-auth-admin.spec.js",
     "packages.spec.js",
     "pexels-collection-media.spec.js",
     "pexels-test-endpoint.spec.js",

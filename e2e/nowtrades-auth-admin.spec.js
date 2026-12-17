@@ -39,7 +39,16 @@ test.describe('NowTrades account sessions @backend', () => {
           expect(response.ok()).toBe(true);
           await expect(page).toHaveURL(new URL('/admin', baseURL).href);
           await expect(page.locator('#adhGreeting')).toBeVisible();
-          await expect(page.locator('#totalUsersCount')).toHaveText(/[1-9]/);
+          const summary = await (await page.request.get('/api/admin/users/summary')).json();
+          const metrics = await (await page.request.get('/api/admin/metrics')).json();
+          await expect(page.locator('#status')).toHaveText(
+            `${summary.total} users · ${summary.suppliers.total} trade accounts`
+          );
+          await expect(page.locator('#totalUsersCount')).toHaveText(String(summary.total));
+          await expect(page.locator('#totalSuppliersCount')).toHaveText(
+            String(metrics.counts.suppliersTotal || 0)
+          );
+          await expect(page.locator('#eventsCalendarBtn')).toHaveText('Trade Calendar');
           if (process.env.NOWTRADES_LOCAL_ACCEPTANCE === 'true') {
             await expect(page.locator('#dbStatusBadge')).toContainText('PostgreSQL');
           }

@@ -288,7 +288,7 @@ describe('GET /locations/:citySlug/:categorySlug', () => {
     const response = await request(buildApp()).get('/locations/cardiff/building');
     expect(response.status).toBe(200);
     expect(response.text).toContain('still building');
-    expect(response.text).toContain('See every supplier in Cardiff');
+    expect(response.text).toContain('See all tradespeople in Cardiff');
   });
 
   it('links to a sibling category page only once that page is published too', async () => {

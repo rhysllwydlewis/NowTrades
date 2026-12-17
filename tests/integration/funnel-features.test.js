@@ -150,7 +150,8 @@ describe('Quote Requests API Integration Tests', () => {
         'utf8'
       );
 
-      expect(routeContent).toContain('At least one supplier is required');
+      expect(routeContent).toContain('suppliers.length === 0');
+      expect(routeContent).toContain('Choose between one and ten tradespeople');
     });
 
     it('should define GET / endpoint for user requests', () => {

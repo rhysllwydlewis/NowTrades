@@ -1524,7 +1524,7 @@ async function deviceDataScenarios() {
       }
       return answer(200, { guests: [] });
     };
-    const window = await realPage('public/guests.html', 'http://localhost/guests', {
+    const window = await realPage('tests/fixtures/retired-guests.html', 'http://localhost/guests', {
       fetchImpl,
       preload: win => {
         win.localStorage.setItem('eventflow_device_data_owner', 'u1');

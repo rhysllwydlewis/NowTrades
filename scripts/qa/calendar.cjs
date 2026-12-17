@@ -1,7 +1,9 @@
+// Development-only QA: permit only the tooling this check imports.
+/* eslint node/no-unpublished-require: ["error", {"allowModules": ["@playwright/test"]}] */
 /** Browser UI contract against local synthetic data, not an authorisation or persistence test. */
 'use strict';
 const { chromium, expect } = require('@playwright/test');
-const origin = 'http://127.0.0.1:' + Number(process.env.PORT || 4173);
+const origin = `http://127.0.0.1:${Number(process.env.PORT || 4173)}`;
 async function run() {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   try {
@@ -36,29 +38,40 @@ async function run() {
     await context.route('**/*', async route => {
       const req = route.request();
       const url = new URL(req.url());
-      if (url.origin !== origin) return route.abort();
-      if (url.pathname === '/public-calendar')
+      if (url.origin !== origin) {
+        return route.abort();
+      }
+      if (url.pathname === '/public-calendar') {
         return route.fulfill({ contentType: 'text/html', body: content });
-      if (url.pathname.startsWith('/api/v1/analytics/')) analytics.push(url.pathname);
-      if (url.pathname === '/api/v1/auth/me') return route.fulfill({ json: { user } });
+      }
+      if (url.pathname.startsWith('/api/v1/analytics/')) {
+        analytics.push(url.pathname);
+      }
+      if (url.pathname === '/api/v1/auth/me') {
+        return route.fulfill({ json: { user } });
+      }
       if (url.pathname === '/api/v1/public-calendar/events/demo-1') {
-        if (req.method() === 'PUT') writes.push(req.postDataJSON());
+        if (req.method() === 'PUT') {
+          writes.push(req.postDataJSON());
+        }
         return route.fulfill({ json: { event } });
       }
       if (url.pathname === '/api/v1/public-calendar/events') {
-        if (req.method() === 'POST') writes.push(req.postDataJSON());
+        if (req.method() === 'POST') {
+          writes.push(req.postDataJSON());
+        }
         return route.fulfill({ json: { event, events: [event], total: 1 } });
       }
       return route.continue();
     });
-    const js = await page.request.get(origin + '/socket.io/socket.io.min.js');
+    const js = await page.request.get(`${origin}/socket.io/socket.io.min.js`);
     expect(js.status()).toBe(200);
     expect(js.headers()['content-type']).toContain('javascript');
     const subset = await page.request.get(
-      origin + '/api/v1/public-calendar/events?eventType=Workshop&category=Plumbing'
+      `${origin}/api/v1/public-calendar/events?eventType=Workshop&category=Plumbing`
     );
     expect((await subset.json()).events.map(e => e.title)).toEqual(['Budget Planning Workshop']);
-    await page.goto(origin + '/public-calendar');
+    await page.goto(`${origin}/public-calendar`);
     await page.locator('[data-action=edit][data-id="demo-1"]').click();
     await expect(page.locator('#pc-form-type')).toHaveValue('Workshop');
     await expect(page.locator('#pc-form-category')).toHaveValue('Plumbing');
@@ -76,7 +89,7 @@ async function run() {
     await expect
       .poll(() => writes[1])
       .toMatchObject({ category: 'Electrical', eventType: 'Training Course' });
-    await page.goto(origin + '/payment-cancel?session_id=test-only&plan=pro');
+    await page.goto(`${origin}/payment-cancel?session_id=test-only&plan=pro`);
     await expect(page.locator('.action-buttons a[href*="checkout"]')).toHaveAttribute(
       'href',
       '/checkout?plan=pro'

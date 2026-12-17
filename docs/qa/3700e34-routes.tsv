@@ -1,0 +1,184 @@
+candidate	final HTTP	actual path	scope	width observations	overflow widths	legacy match	observed controls	page errors
+/	200	/	direct	9		False	69	0
+/about	200	/about	direct	9		False	36	0
+/admin	200	/auth	redirect/other	0		False	0	0
+/admin-analytics	200	/auth	redirect/other	0		False	0	0
+/admin-audit	200	/auth	redirect/other	0		False	0	0
+/admin-community	200	/auth	redirect/other	0		False	0	0
+/admin-content	200	/auth	redirect/other	0		False	0	0
+/admin-debug	200	/auth	redirect/other	0		False	0	0
+/admin-emails	200	/auth	redirect/other	0		False	0	0
+/admin-exports	200	/auth	redirect/other	0		False	0	0
+/admin-homepage	200	/auth	redirect/other	0		False	0	0
+/admin-locations	200	/auth	redirect/other	0		False	0	0
+/admin-marketplace	200	/auth	redirect/other	0		False	0	0
+/admin-media	200	/auth	redirect/other	0		False	0	0
+/admin-messenger	200	/auth	redirect/other	0		False	0	0
+/admin-messenger-view	200	/auth	redirect/other	0		False	0	0
+/admin-moderation	200	/auth	redirect/other	0		False	0	0
+/admin-packages	200	/auth	redirect/other	0		False	0	0
+/admin-partners	200	/auth	redirect/other	0		False	0	0
+/admin-public-calendar	200	/auth	redirect/other	0		False	0	0
+/admin-search	200	/auth	redirect/other	0		False	0	0
+/admin-seo	200	/auth	redirect/other	0		False	0	0
+/admin-settings	200	/auth	redirect/other	0		False	0	0
+/admin-supplier-detail	200	/auth	redirect/other	0		False	0	0
+/admin-suppliers	200	/auth	redirect/other	0		False	0	0
+/admin-tickets	200	/auth	redirect/other	0		False	0	0
+/admin-user-detail	200	/auth	redirect/other	0		False	0	0
+/admin-users	200	/auth	redirect/other	0		False	0	0
+/articles/accessibility-at-events-guide	410		retired	0		False	0	0
+/articles/best-honeymoon-destinations	410		retired	0		False	0	0
+/articles/birthday-party-planning-guide	410		retired	0		False	0	0
+/articles/bridal-beauty-wellness-guide	410		retired	0		False	0	0
+/articles/budget-planner-guide	410		retired	0		False	0	0
+/articles/buy-used-tools-and-materials	200	/articles/buy-used-tools-and-materials	direct	9		False	34	0
+/articles/choosing-a-tradesperson	200	/articles/choosing-a-tradesperson	direct	9		False	34	0
+/articles/choosing-a-wedding-photographer-guide	410		retired	0		False	0	0
+/articles/choosing-event-caterer-guide	410		retired	0		False	0	0
+/articles/civil-partnerships-uk-guide	410		retired	0		False	0	0
+/articles/compare-trade-quotes	200	/articles/compare-trade-quotes	direct	9		False	34	0
+/articles/corporate-event-planning-guide	410		retired	0		False	0	0
+/articles/destination-wedding-planning-guide	410		retired	0		False	0	0
+/articles/entertainment-guide	410		retired	0		False	0	0
+/articles/event-budget-management-guide	410		retired	0		False	0	0
+/articles/event-contracts-deposits-guide	410		retired	0		False	0	0
+/articles/event-decoration-styling-guide	410		retired	0		False	0	0
+/articles/event-insurance-guide	410		retired	0		False	0	0
+/articles/event-licences-uk-guide	410		retired	0		False	0	0
+/articles/event-photography-complete-guide	410		retired	0		False	0	0
+/articles/event-photography-shot-list-guide	410		retired	0		False	0	0
+/articles/event-planning-checklist-guide	410		retired	0		False	0	0
+/articles/event-travel-costs-guide	410		retired	0		False	0	0
+/articles/garden-project-planning	200	/articles/garden-project-planning	direct	9		False	34	0
+/articles/getting-married-at-gretna-green	410		retired	0		False	0	0
+/articles/groom-suit-style-guide	410		retired	0		False	0	0
+/articles/guest-list-management-guide	410		retired	0		False	0	0
+/articles/hen-do-stag-do-planning-guide	410		retired	0		False	0	0
+/articles/hiring-suppliers-guide	410		retired	0		False	0	0
+/articles/home-project-budget	200	/articles/home-project-budget	direct	9		False	34	0
+/articles/how-to-write-wedding-speech	410		retired	0		False	0	0
+/articles/marketplace-guide	410		retired	0		False	0	0
+/articles/outdoor-events-uk-guide	410		retired	0		False	0	0
+/articles/perfect-wedding-day-timeline-guide	410		retired	0		False	0	0
+/articles/plan-a-kitchen-renovation	200	/articles/plan-a-kitchen-renovation	direct	9		False	34	0
+/articles/planning-home-renovation	200	/articles/planning-home-renovation	direct	9		False	34	0
+/articles/prenups-uk-guide	410		retired	0		False	0	0
+/articles/prepare-home-for-trades	200	/articles/prepare-home-for-trades	direct	9		False	34	0
+/articles/rsvp-management-guide	410		retired	0		False	0	0
+/articles/seasonal-event-planning-guide	410		retired	0		False	0	0
+/articles/seating-plan-guide	410		retired	0		False	0	0
+/articles/second-hand-wedding-items-guide	410		retired	0		False	0	0
+/articles/sell-wedding-clothes-online-guide	410		retired	0		False	0	0
+/articles/supplier-packages-pricing-guide	410		retired	0		False	0	0
+/articles/supplier-profile-optimisation-guide	410		retired	0		False	0	0
+/articles/sustainable-event-planning-guide	410		retired	0		False	0	0
+/articles/uk-wedding-cost-guide-2026	410		retired	0		False	0	0
+/articles/wedding-anniversary-gifts-by-year	410		retired	0		False	0	0
+/articles/wedding-attire-guide	410		retired	0		False	0	0
+/articles/wedding-cake-guide	410		retired	0		False	0	0
+/articles/wedding-catering-trends-2024	410		retired	0		False	0	0
+/articles/wedding-diy-projects-guide	410		retired	0		False	0	0
+/articles/wedding-dress-buying-guide	410		retired	0		False	0	0
+/articles/wedding-fayres-public-events-calendar-guide	410		retired	0		False	0	0
+/articles/wedding-flowers-bouquets-guide	410		retired	0		False	0	0
+/articles/wedding-gift-favour-ideas	410		retired	0		False	0	0
+/articles/wedding-invitation-wording-ideas-guide	410		retired	0		False	0	0
+/articles/wedding-music-songs-guide	410		retired	0		False	0	0
+/articles/wedding-planner-vs-diy-guide	410		retired	0		False	0	0
+/articles/wedding-rings-jewellery-guide	410		retired	0		False	0	0
+/articles/wedding-stationery-invitations-guide	410		retired	0		False	0	0
+/articles/wedding-venue-selection-guide	410		retired	0		False	0	0
+/articles/wedding-venues-near-me-uk-guide	410		retired	0		False	0	0
+/articles/wedding-website-guide	410		retired	0		False	0	0
+/auth	200	/auth	direct	9		False	38	0
+/budget	200	/auth	redirect/other	0		False	0	0
+/category	200	/suppliers	redirect/other	0		False	0	0
+/category-directory	200	/category-directory.html	fallback	0		False	0	0
+/checkout	200	/auth	redirect/other	0		False	0	0
+/community	200	/community	direct	9		False	38	0
+/community-category	200	/community-category.html	fallback	0		False	0	0
+/community-discussion	200	/community-discussion.html	fallback	0		False	0	0
+/community-discussions	200	/community-discussions.html	fallback	0		False	0	0
+/community-following	200	/community-following.html	fallback	0		False	0	0
+/community-guidelines	200	/community-guidelines.html	fallback	0		False	0	0
+/community-help	200	/community-help.html	fallback	0		False	0	0
+/community-member	200	/community-member.html	fallback	0		False	0	0
+/community-new	200	/community-new.html	fallback	0		False	0	0
+/community-saved	200	/community-saved.html	fallback	0		False	0	0
+/community-search	200	/community-search.html	fallback	0		False	0	0
+/community/category/renovations	200	/community/category/renovations	direct	9		False	34	0
+/community/discussion/demo-1	200	/community/discussion/demo-1	direct	9		False	33	0
+/community/discussions	200	/community/discussions	direct	9		False	37	0
+/community/following	200	/community/following	direct	9		False	33	0
+/community/guidelines	200	/community/guidelines	direct	9	320,375,390	True	39	0
+/community/help	200	/community/help	direct	9	320	False	33	0
+/community/member/fixture	200	/community/member/fixture	direct	9		False	33	0
+/community/new	200	/community/new	direct	9		False	33	0
+/community/saved	200	/community/saved	direct	9		False	33	0
+/community/search	200	/community/search	direct	9		False	36	0
+/compare	200	/compare.html	template only	9		False	33	0
+/contact	200	/contact	direct	9		False	39	0
+/conversation	200		fallback	0		False	0	1
+/credits	200	/credits	direct	9		False	43	0
+/dashboard	200	/auth	redirect/other	0		False	0	0
+/dashboard-customer	200	/auth	fallback	0		False	0	0
+/dashboard-supplier	200	/auth	fallback	0		False	0	0
+/data-rights	200	/data-rights.html	template only	9		True	89	0
+/demo-loading-spinner	200	/demo-loading-spinner.html	template only	9		False	7	0
+/event-detail	200	/event-detail.html	template only	9		False	15	0
+/events/spring-trade-show-static	200	/events/spring-trade-show-static	direct	9		False	18	0
+/faq	200	/faq	direct	9		False	36	0
+/for-suppliers	200	/for-suppliers	direct	9		False	37	0
+/forgot-password	200	/forgot-password.html	template only	9		False	32	0
+/gallery	200	/auth	redirect/other	0		False	0	0
+/google-auth-diagnostics	200	/google-auth-diagnostics.html	template only	9		False	1	0
+/guests	200	/auth	redirect/other	0		False	0	0
+/guides	200	/guides	direct	9		False	72	0
+/home-v2	200	/home-v2	direct	9		False	69	0
+/home-v2-preview	200	/home-v2-preview	direct	9		False	69	0
+/home-v3	200	/home-v3	direct	9		False	69	0
+/home-v3-preview	200	/home-v3-preview	direct	9		False	69	0
+/legal	200	/legal	direct	9		True	139	0
+/location	200	/location.html	fallback	0		False	0	0
+/locations	200	/locations.html	fallback	0		False	0	0
+/maintenance	200	/maintenance.html	template only	9		False	1	0
+/marketplace	200	/marketplace	direct	9		False	63	0
+/messages	200	/auth	redirect/other	0		False	0	0
+/messaging-demo	200	/messaging-demo.html	template only	9	320	False	12	0
+/messenger/	200	/auth	redirect/other	0		False	0	0
+/mobile-preview	200	/mobile-preview.html	template only	9		True	23	0
+/my-marketplace-listings	200	/auth	redirect/other	0		False	0	0
+/newsletter/confirmed	200	/newsletter/confirmed.html	template only	9		True	1	0
+/newsletter/expired	200	/newsletter/expired.html	template only	9		False	1	0
+/newsletter/unsubscribe	200	/newsletter/unsubscribe.html	template only	9		True	2	0
+/notifications	200	/auth	redirect/other	0		False	0	0
+/offline	200	/offline.html	template only	9		False	1	0
+/package	200	/suppliers	redirect/other	0		False	0	0
+/package/fitted-wardrobe	200	/package/fitted-wardrobe	direct	9		False	44	0
+/partner/	200	/partner/	direct	9		False	9	0
+/partner/dashboard	200	/partner/dashboard.html	fallback	0		False	0	0
+/partner/media-pack	200	/partner/media-pack.html	template only	9		False	18	0
+/partner/terms	200	/partner/terms.html	template only	9		True	15	0
+/payment-cancel	200	/payment-cancel	direct	9		False	36	0
+/payment-success	200	/payment-success	direct	9		False	33	0
+/plan	200	/auth	redirect/other	0		False	0	0
+/pricing	200	/pricing	direct	9		False	40	0
+/privacy	200	/privacy	direct	9		True	111	0
+/public-calendar	200	/public-calendar	direct	9		False	58	0
+/reset-password	200	/reset-password.html	template only	9		False	29	0
+/settings	200	/auth	redirect/other	0		False	0	0
+/start	200	/start	direct	9		False	39	0
+/supplier	200	/suppliers	redirect/other	0		False	0	0
+/supplier-card-showcase	200	/supplier-card-showcase.html	template only	9	320,375,390	True	34	0
+/supplier/marketplace-new-listing	200	/auth	fallback	0		False	0	0
+/supplier/profile-customization	200	/auth	fallback	0		False	0	0
+/supplier/subscription	200	/supplier/subscription.html	template only	9		True	29	0
+/suppliers	200	/suppliers	direct	9		False	97	0
+/support	200	/support.html	template only	9		False	39	0
+/terms	200	/terms	direct	9		True	104	0
+/test-notifications	200	/test-notifications.html	template only	9		True	10	0
+/timeline	200	/auth	redirect/other	0		False	0	0
+/unsubscribed-action-prompts	200	/unsubscribed-action-prompts.html	template only	9		True	34	0
+/verify	200	/verify.html	template only	9		False	33	0
+/wedding	200	/wedding.html	template only	9		True	1	0

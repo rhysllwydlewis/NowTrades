@@ -646,7 +646,7 @@
     setCounter('totalUsersCount', summary?.total || counts.usersTotal || 0);
     renderAccountHealth();
     setCounter('totalPackagesCount', counts.packagesTotal || 0);
-    setCounter('totalSuppliersCount', summary?.byRole?.supplier || counts.suppliersTotal || 0);
+    setCounter('totalSuppliersCount', counts.suppliersTotal || 0);
 
     // Management cards
     [

@@ -266,8 +266,8 @@
       authToken: '',
       assistantName: 'Jade',
       greetingText:
-        "Hi! 👋 I'm Jade, your event planning assistant. Can I help you plan your special day?",
-      greetingTooltipText: '👋 Hi! Need help planning your event?',
+        "Hi, I'm Jade. This local NowTrades guide can help you plan a project.",
+      greetingTooltipText: 'Need help planning your project?',
       avatarUrl: M,
       notificationBadgeUrl: $,
       closeButtonUrl: C,
@@ -495,177 +495,31 @@
       }
     }
     async mockResponse(e) {
-      await new Promise(n => setTimeout(n, 700 + Math.random() * 400));
-      const a = 'demo-' + Date.now(),
-        s = e.toLowerCase();
-      this.updateDemoState(s);
-      const { content: o, quickReplies: t } = this.buildDemoResponse(s),
-        i = k() ? 'Jade is not connected to the live planning service on this page. ' : '';
+      // Local, deterministic guidance. No personal details or live inventory
+      // are required, and no enquiry is submitted on the user's behalf.
+      const input = String(e).toLowerCase();
+      let content = 'Open Find Trades to search by trade and postcode. Use Plan a Project to save the work you need, or choose a topic below.';
+      if (/quote|estimate|price/.test(input)) {
+        content = 'Send each business the same scope, measurements and timescale. Compare labour, materials, VAT, waste removal, exclusions and payment stages before choosing a quote.';
+      } else if (/budget|cost/.test(input)) {
+        content = 'List each part of the job, then record labour, materials and any extra fees separately. Keep an allowance for changes and update your project as quotes arrive.';
+      } else if (/trade|hire|find|search/.test(input)) {
+        content = 'Choose Find Trades, select a trade and add your postcode. Compare recent work, ask for references and check relevant insurance and qualifications directly. Message a business from its profile.';
+      } else if (/project|brief|plan/.test(input)) {
+        content = 'Use Plan a Project. Describe the work, approximate size and access constraints, and note your preferred dates. Keep private addresses out of public descriptions.';
+      }
       return {
-        conversationId: a,
-        conversation: {
-          eventType: this.demoState.eventType,
-          guestCount: this.demoState.guestCount ? Number(this.demoState.guestCount) : void 0,
-          budget:
-            (this.demoState.budget && Number(this.demoState.budget.replace(/[^0-9]/g, ''))) ||
-            void 0,
-          location: this.demoState.location,
-          planningStage: this.demoState.eventType ? 'brief-building' : 'discovery',
-          contextCompleteness: Object.values(this.demoState).filter(Boolean).length * 20,
-        },
+        conversationId: 'local-' + Date.now(),
+        conversation: { planningStage: 'discovery', contextCompleteness: 0 },
         message: {
           id: 'msg-' + Date.now(),
           role: 'assistant',
-          content: `${i}${o}`,
+          content,
           timestamp: Date.now(),
-          quickReplies: t,
+          quickReplies: ['Find trades', 'Compare quotes', 'Plan a project', 'Set a budget'],
           assistantMeta: I('degraded', 0.45),
         },
       };
-    }
-    updateDemoState(e) {
-      (e.includes('wedding') || e.includes('civil partnership')
-        ? (this.demoState.eventType = 'wedding')
-        : e.includes('birthday')
-          ? (this.demoState.eventType = 'birthday')
-          : e.includes('corporate') ||
-              e.includes('away day') ||
-              e.includes('away-day') ||
-              e.includes('work event')
-            ? (this.demoState.eventType = 'corporate')
-            : e.includes('conference') || e.includes('seminar')
-              ? (this.demoState.eventType = 'conference')
-              : e.includes('anniversary')
-                ? (this.demoState.eventType = 'anniversary')
-                : (e.includes('party') || e.includes('celebration')) &&
-                  (this.demoState.eventType = 'party'),
-        /under\s*[£$]?5k\b/i.test(e) || /under\s*£?5,000\b/.test(e)
-          ? (this.demoState.budget = 'under £5,000')
-          : /\b[£$]?50k\b|\b50,000\b/.test(e)
-            ? (this.demoState.budget = '£50,000+')
-            : /\b[£$]?20k\b|\b20,000\b/.test(e)
-              ? (this.demoState.budget = '£20,000–£50,000')
-              : /\b[£$]?10k\b|\b10,000\b/.test(e)
-                ? (this.demoState.budget = '£10,000–£20,000')
-                : /\b[£$]?5k\b|\b5,000\b/.test(e) && (this.demoState.budget = '£5,000–£10,000'));
-      const a = /\b(\d{1,3}(?:,\d{3})*|\d+)\s*(guests?|people|attendees?|pax)\b/.exec(e);
-      (a
-        ? (this.demoState.guestCount = a[1].replace(/,/g, ''))
-        : e.includes('under 30') || e.includes('intimate')
-          ? (this.demoState.guestCount = '20–30')
-          : (e.includes('150+') || e.includes('large')) && (this.demoState.guestCount = '150+'),
-        e.includes('london')
-          ? (this.demoState.location = 'London')
-          : e.includes('scotland') || e.includes('edinburgh') || e.includes('glasgow')
-            ? (this.demoState.location = 'Scotland')
-            : e.includes('south wales')
-              ? (this.demoState.location = 'South Wales')
-              : e.includes('north wales')
-                ? (this.demoState.location = 'North Wales')
-                : e.includes('wales') || e.includes('cardiff')
-                  ? (this.demoState.location = 'Wales')
-                  : e.includes('north west') || e.includes('manchester') || e.includes('liverpool')
-                    ? (this.demoState.location = 'North West')
-                    : e.includes('yorkshire') || e.includes('leeds') || e.includes('sheffield')
-                      ? (this.demoState.location = 'Yorkshire')
-                      : e.includes('south east') ||
-                          e.includes('surrey') ||
-                          e.includes('kent') ||
-                          e.includes('sussex')
-                        ? (this.demoState.location = 'South East')
-                        : e.includes('midlands') || e.includes('birmingham')
-                          ? (this.demoState.location = 'Midlands')
-                          : (e.includes('south west') ||
-                              e.includes('bristol') ||
-                              e.includes('cornwall') ||
-                              e.includes('devon')) &&
-                            (this.demoState.location = 'South West'),
-        e.includes('this year')
-          ? (this.demoState.eventDate = 'this year')
-          : e.includes('next year') && (this.demoState.eventDate = 'next year'));
-    }
-    buildDemoResponse(e) {
-      const a = this.demoState;
-      return ((e.includes('yes') && e.includes('please')) ||
-        e === 'help' ||
-        e === 'start' ||
-        e === 'hi' ||
-        e === 'hello' ||
-        e === 'hey') &&
-        !a.eventType
-        ? {
-            content:
-              "I'm in degraded demo mode, but I can still help you capture the brief manually. What type of event are you organising? 🎉",
-            quickReplies: ['Wedding', 'Birthday Party', 'Corporate Event', 'Anniversary', 'Other'],
-          }
-        : e.includes('no') && e.includes('thanks')
-          ? {
-              content:
-                "No problem — I'm here whenever you're ready. Feel free to come back any time! 😊",
-            }
-          : this.buildDetailedDemoResponse(e, a);
-    }
-    buildDetailedDemoResponse(e, a) {
-      const s = a.eventType || 'event',
-        o = a.location || 'your area';
-      return e.includes('venue') ||
-        e.includes('supplier') ||
-        e.includes('search') ||
-        e.includes('recommend')
-        ? {
-            content: `I'm in degraded demo mode. In live mode I can search Event-Flow.co.uk suppliers and website sections. For now, here is the supplier approach I would use for a ${s} in ${o}:
-
-- Shortlist 3 options so you can compare like-for-like.
-- Ask for full written quotes, not headline prices.
-- Check insurance, cancellation terms, setup times and what is included.
-- For venues, confirm capacity, access, curfew and wet-weather options.
-
-In live mode, I would return actual supplier or website results from Event-Flow.co.uk where available.`,
-            quickReplies: [
-              'Budget breakdown',
-              'Venue checklist',
-              'Planning timeline',
-              'Supplier questions',
-            ],
-          }
-        : e.includes('budget') || e.includes('cost') || e.includes('price')
-          ? {
-              content: `I'm in degraded demo mode. For a ${s} in ${o}, start with this practical budget split:
-
-- Venue: 25–35%
-- Food and drink: 30–40%
-- Photography, entertainment or main experience: 10–20%
-- Styling, stationery and extras: 10–15%
-- Contingency: keep 10% back
-
-If you give me your guest count and rough budget, I can make the numbers more specific.`,
-              quickReplies: ['Venue checklist', 'Planning timeline', 'Supplier questions'],
-            }
-          : e.includes('timeline') ||
-              e.includes('schedule') ||
-              e.includes('when') ||
-              e.includes('plan')
-            ? {
-                content: `I'm in degraded demo mode. A sensible ${s} planning order is:
-
-- Confirm budget, guest count and location.
-- Shortlist and secure the venue/date.
-- Book key suppliers that affect availability.
-- Confirm guest communication, timings and layout.
-- In the final month, lock final numbers, balances and the day schedule.`,
-                quickReplies: ['Find suppliers', 'Budget breakdown', 'Venue checklist'],
-              }
-            : {
-                content:
-                  "I'm in degraded demo mode. To give you useful advice, what type of event are you planning?",
-                quickReplies: [
-                  'Wedding',
-                  'Birthday Party',
-                  'Corporate Event',
-                  'Anniversary',
-                  'Other',
-                ],
-              };
     }
   }
   function D(r, e, a, s, o, t, i, n, u, p) {
@@ -719,7 +573,7 @@ If you give me your guest count and rough budget, I can make the numbers more sp
       justify-content: center;
       position: relative;
       transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      animation: float 3s ease-in-out infinite;
+      animation: none;
       /* Larger tap target using pseudo-element */
       overflow: visible;
     }
@@ -967,7 +821,7 @@ If you give me your guest count and rough budget, I can make the numbers more sp
       border-radius: 50%;
       background: #10b981;
       display: inline-block;
-      animation: statusPulse 2s ease-in-out infinite;
+      animation: none;
     }
 
     @keyframes statusPulse {
@@ -1874,7 +1728,7 @@ If you give me your guest count and rough budget, I can make the numbers more sp
           </div>
           <div>
             <div class="jade-chat-title">${this.escapeHtml(this.config.assistantName)}</div>
-            <div class="jade-chat-status"><span class="jade-status-dot"></span>Online</div>
+            <div class="jade-chat-status"><span class="jade-status-dot"></span>Local guide</div>
           </div>
         </div>
         <div class="jade-chat-controls">
@@ -2033,9 +1887,9 @@ If you give me your guest count and rough budget, I can make the numbers more sp
     searchSourceLabel(e) {
       switch (e) {
         case 'local-db':
-          return 'Event-Flow.co.uk profile';
+          return 'NowTrades profile';
         case 'eventflow-catalog':
-          return 'Event-Flow.co.uk catalog';
+          return 'NowTrades directory';
         case 'google-places':
           return 'Google Places';
         case 'serpapi-maps':
@@ -2045,7 +1899,7 @@ If you give me your guest count and rough budget, I can make the numbers more sp
         case 'online-search':
           return 'Online fallback';
         default:
-          return 'Event-Flow.co.uk';
+          return 'NowTrades';
       }
     }
     renderMarkdown(e) {

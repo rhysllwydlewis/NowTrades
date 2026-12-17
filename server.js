@@ -462,6 +462,7 @@ app.use('/api', apiCacheControlMiddleware());
 // This MUST come before express.static() so it intercepts HTML file requests
 app.use(noindexMiddleware());
 require('./middleware/nowtradesRetiredSite')(app);
+require('./middleware/nowtradesFixturePages')(app);
 
 // Email logos are embedded in outgoing mail and loaded cross-origin; see middleware/emailAssets.js.
 // Must come before express.static() so the header is set on the response it serves.
@@ -1995,9 +1996,9 @@ function startServer() {
         await seed({
           skipIfExists: isProduction,
           seedUsers: true,
-          seedSuppliers: true, // Seed demo suppliers in production if empty (after auto-migration)
-          seedPackages: true, // Seed demo packages in production if empty (after auto-migration)
-          autoMigrateFromLocal: true, // Auto-migrate from local storage if detected
+          seedSuppliers: !isProduction,
+          seedPackages: !isProduction,
+          autoMigrateFromLocal: false, // Deployment never imports filesystem data automatically.
         });
         logger.info('   ✅ Database seeding complete');
 
