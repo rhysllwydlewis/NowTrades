@@ -142,7 +142,10 @@ async function normal(browser, width, height, keyboard) {
       'hero artwork must not overlap the real search'
     );
     const banner = page.locator('#cookie-consent-reject');
-    if (await banner.isVisible()) await banner.click();
+    await banner
+      .waitFor({ state: 'visible', timeout: 3500 })
+      .then(() => banner.click())
+      .catch(() => {});
     const before = await page.locator(target).count();
     const required = page
       .locator(target)
@@ -325,7 +328,10 @@ async function regularScroll(browser, width, height) {
   );
   try {
     const banner = page.locator('#cookie-consent-reject');
-    if (await banner.isVisible()) await banner.click();
+    await banner
+      .waitFor({ state: 'visible', timeout: 3500 })
+      .then(() => banner.click())
+      .catch(() => {});
     let seen;
     for (let step = 0; step < 23; step += 1) {
       await page.evaluate(() => window.scrollBy({ top: 160, behavior: 'instant' }));
