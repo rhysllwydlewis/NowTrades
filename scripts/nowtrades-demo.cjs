@@ -115,7 +115,7 @@ async function extendedChecks(sessions){
   });
   await check('original customer plan create/read/delete',async()=>{
     const h=await csrf(sessions.customer);
-    const x=await request('/api/v1/me/plans',{method:'POST',headers:h,body:JSON.stringify({name:'Private preview automated test',eventType:'Wedding',location:'Cardiff'})});
+    const x=await request('/api/v1/me/plans',{method:'POST',headers:h,body:JSON.stringify({name:'Private preview automated test',eventType:'General renovation',location:'Cardiff'})});
     const id=x.body?.plan?.id||x.body?.id;
     if(!x.res.ok||!id)throw Error('create HTTP '+x.res.status+' response keys '+Object.keys(x.body||{}).join(','));
     try{const y=await request('/api/v1/me/plans/'+id,{headers:h});if(!y.res.ok)throw Error('read HTTP '+y.res.status);}

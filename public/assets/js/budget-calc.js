@@ -25,16 +25,7 @@
   const MAX_AMOUNT = 1000000000;
 
   /** Starting categories, in the order they are listed. */
-  const DEFAULT_CATEGORIES = [
-    'Venue',
-    'Catering',
-    'Photography',
-    'Entertainment',
-    'Decor',
-    'Transport',
-    'Attire',
-    'Other',
-  ];
+  const DEFAULT_CATEGORIES = ['Labour', 'Materials', 'Plumbing', 'Electrical', 'Roofing', 'Carpentry', 'Decorating', 'Heating & Gas', 'Landscaping', 'Tiling', 'Handyman', 'Other'];
 
   /** Rounds to whole pence the way a person would: 1.005 becomes 1.01, not 1. */
   function roundPence(amount) {

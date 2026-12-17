@@ -4,23 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes">
   <meta name="theme-color" content="#0B8073">
-  <title>Create Your Free Event Plan | Event-Flow.co.uk</title>
-  <meta name="description" content="Build your free UK event plan with Event-Flow.co.uk: step-by-step tools for weddings, parties and corporate events — budget, guests and suppliers in one place.">
-  <link rel="canonical" href="https://event-flow.co.uk/start">
+  <title>Plan Your Home Project | NowTrades</title>
+  <meta name="description" content="Plan a home improvement project, set a budget and find local tradespeople with NowTrades.">
+  <link rel="canonical" href="https://nowtrades.com/start">
   
   <!-- Open Graph -->
-  <meta property="og:title" content="Create Your Free Event Plan | Event-Flow.co.uk">
-  <meta property="og:description" content="Build your free UK event plan with Event-Flow.co.uk: step-by-step tools for weddings, parties and corporate events — budget, guests and suppliers in one place.">
-  <meta property="og:url" content="https://event-flow.co.uk/start">
+  <meta property="og:title" content="Plan Your Home Project | NowTrades">
+  <meta property="og:description" content="Plan a home improvement project, set a budget and find local tradespeople with NowTrades.">
+  <meta property="og:url" content="https://nowtrades.com/start">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Event-Flow.co.uk">
+  <meta property="og:site_name" content="NowTrades">
   
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:url" content="https://event-flow.co.uk/start" />
-  <meta name="twitter:title" content="Create Your Free Event Plan | Event-Flow.co.uk" />
-  <meta name="twitter:description" content="Build your free UK event plan with Event-Flow.co.uk: step-by-step tools for weddings, parties and corporate events — budget, guests and suppliers in one place." />
-  <meta name="twitter:image" content="https://event-flow.co.uk/assets/images/eventflow-og-image.png?v=5" />
+  <meta name="twitter:url" content="https://nowtrades.com/start" />
+  <meta name="twitter:title" content="Plan Your Home Project | NowTrades" />
+  <meta name="twitter:description" content="Plan a home improvement project, set a budget and find local tradespeople with NowTrades." />
+  <meta name="twitter:image" content="https://nowtrades.com/assets/nowtrades/hero-primary.webp" />
   
   <!-- DNS Prefetch & Preconnect for external resources -->
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
@@ -57,6 +57,7 @@
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1">
     <link rel="stylesheet" href="/assets/css/public-mobile-compact.css" />
   <link rel="stylesheet" href="/assets/css/eventflow-footer.css">
+<link rel="stylesheet" href="/assets/css/nowtrades-project.css">
 </head>
 <body>
 <!-- TOP NAVBAR - GOLD STANDARD REBUILD -->
@@ -64,11 +65,11 @@
   <div class="ef-container">
     <div class="ef-header-content">
       <!-- Brand Logo - Enhanced Animated -->
-      <a href="/" class="ef-brand" aria-label="Event-Flow.co.uk - Return to homepage">
+      <a href="/" class="ef-brand" aria-label="NowTrades - Return to homepage">
         <div class="ef-logo" aria-hidden="true">
           <div class="ef-logo-inner"></div>
         </div>
-        <span class="ef-brand-text">Event-Flow.co.uk</span>
+        <span class="ef-brand-text">NowTrades</span>
       </a>
 
       <!-- Desktop Navigation -->
@@ -173,59 +174,36 @@
 <script src="/assets/js/search.js" defer></script>
 <script src="/assets/js/websocket-client.js?v=2.0.2" defer></script>
 
-<h1 class="sr-only">Create Your Free Event Plan — Event-Flow.co.uk</h1>
 <main id="main-content" class="section">
-  <!-- Static crawlable intro for SEO (hidden on mobile via .seo-intro-section) -->
-  <div class="container seo-intro-section" style="padding-bottom: 0;">
-    <p class="small" style="max-width: 680px; color: var(--muted, #667085); line-height: 1.6; margin-bottom: 0.75rem;">
-      Answer a few questions about your <strong>wedding</strong>, <strong>birthday party</strong>, <strong>corporate event</strong> or any other occasion — and we'll shape a clear checklist, suggest supplier categories and outline your next steps. Once your plan is ready, <a href="/suppliers">browse UK event suppliers</a> and <a href="/marketplace">explore the marketplace</a>.
-    </p>
-  </div>
-  <div class="container wizard-layout">
-    <!-- Main wizard area -->
-    <div class="wizard-main">
-      <!-- Template Selector (initially shown) -->
-      <div id="template-selector-container" class="card" style="margin-bottom: 1rem; display: none;"></div>
-      
-      <h2 class="sr-only">Event planning wizard</h2>
-      <!-- ARIA live region for screen reader step announcements -->
-      <div id="wizard-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-      <div id="wizard-container">
-        <!-- Pre-hydration fallback — replaced by JS when the wizard initialises.
-             Gives the page meaningful content before JS loads. -->
-        <div class="wizard-card wizard-preload-card" id="wizard-preload" aria-hidden="true">
-          <h2 class="wizard-preload__title">Plan your event in minutes</h2>
-          <p class="wizard-preload__sub">Tell us what you're planning and we'll help you shape a clear checklist, supplier priorities and next steps.</p>
-          <ol class="wizard-preload__steps" aria-label="What the planner covers">
-            <li>Event type and date</li>
-            <li>Location, guests and budget</li>
-            <li>Priorities and style</li>
-            <li>Supplier categories to consider</li>
-            <li>Review your plan</li>
-          </ol>
-          <div class="wizard-preload__loading" role="status" aria-label="Loading planner">
-            <span class="wizard-preload__spinner" aria-hidden="true"></span>
-            <span>Loading planner…</span>
-          </div>
-        </div>
-      </div>
-      <!-- Mobile plan summary (collapsible, visible on small screens only) -->
-      <div id="mobile-plan-summary" class="wizard-mobile-summary"></div>
+  <div class="container nt-project-layout">
+    <div class="nt-project-intro">
+      <p class="nt-project-eyebrow">Your home, your plan</p>
+      <h1>Plan your next home project</h1>
+      <p>Set your budget, keep track of your project and find the right local tradespeople.</p>
+      <img src="/assets/nowtrades/job-planning.webp" width="640" height="400" alt="Planning a home improvement project">
+      <a href="/suppliers">Browse local tradespeople</a>
     </div>
-
-    <!-- Plan summary sidebar (desktop) -->
-    <aside id="plan-summary" class="wizard-sidebar card">
-      <h3>Your Plan</h3>
-      <p class="small">Your selections will appear here as you progress.</p>
-    </aside>
+    <form id="nt-project-form" class="card nt-project-form">
+      <h2>Project details</h2>
+      <label for="nt-name">Project name</label><input id="nt-name" name="name" required maxlength="200" placeholder="e.g. Kitchen renovation">
+      <label for="nt-type">Project type</label><select id="nt-type" name="eventType" required><option value="">Choose a project type</option><option>General renovation</option><option>Plumbing</option><option>Electrical</option><option>Roofing</option><option>Carpentry</option><option>Decorating</option><option>Heating &amp; Gas</option><option>Landscaping</option><option>Tiling</option><option>Handyman</option><option>Other</option></select>
+      <label for="nt-location">Town or postcode</label><input id="nt-location" name="location" maxlength="200" placeholder="e.g. Cardiff">
+      <label for="nt-date">Target completion date (optional)</label><input id="nt-date" name="eventDate" type="date">
+      <label for="nt-budget">Estimated budget (£, optional)</label><input id="nt-budget" name="budget" type="number" min="0" max="1000000000" step="0.01" inputmode="decimal">
+      <label for="nt-notes">Project notes (optional)</label><textarea id="nt-notes" name="notes" maxlength="2000" rows="4" placeholder="Describe the work you need"></textarea>
+      <button type="submit" class="cta" id="nt-save-project">Save project</button>
+      <p id="nt-project-status" role="status" aria-live="polite"></p>
+      <noscript>Enable JavaScript to save your project.</noscript>
+    </form>
   </div>
 </main>
+<script src="/assets/js/pages/nowtrades-project.js" defer></script>
 
-<script src="/assets/js/utils/pexels-client.js" defer></script>
-<script src="/assets/js/utils/wizard-state.js" defer></script>
-<script src="/assets/js/templates.js" defer></script>
-<script src="/assets/js/pages/start-wizard.js?v=ef2" defer></script>
-<script src="/assets/js/pages/start-init.js"></script>
+
+
+
+
+
 
 <!-- BOTTOM NAVBAR - GOLD STANDARD REBUILD (Mobile Only) -->
 <nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
@@ -284,7 +262,7 @@
 
 <footer class="footer" role="contentinfo">
   <div class="container ef-footer-content">
-    <div><strong>Event-Flow.co.uk</strong><br><span class="small">Event planning made simple.</span></div>
+    <div><strong>NowTrades</strong><br><span class="small">Find local tradespeople and plan your project.</span></div>
     <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
     <div class="small"><a href="/guides">Guides</a> ·
       <a href="/marketplace">Marketplace</a> ·

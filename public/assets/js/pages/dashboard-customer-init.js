@@ -132,7 +132,7 @@ function drawCustomerPlans(plans) {
     container.innerHTML = plans
       .map(plan => {
         const packageCount = (plan.packages || []).length;
-        const displayName = plan.name || plan.eventName || plan.eventType || 'Untitled Event';
+        const displayName = plan.name || plan.eventName || plan.eventType || 'Untitled Project';
         const eventDate = plan.eventDate || plan.date;
         const meta = [
           plan.eventType && plan.eventType !== displayName
@@ -296,7 +296,7 @@ function showEditPlanModal(plan, onSaved, focusId) {
   const opener = document.activeElement;
 
   // A few old plans keep the guest list itself in `guests`; a number must never overwrite that.
-  const guestCountEditable = !Array.isArray(plan.guests);
+  const guestCountEditable = false; // NowTrades projects do not collect guest counts.
   const expectedGuests = Number.parseInt(plan.guestCount || plan.guests, 10) || '';
 
   const dialog = document.createElement('dialog');
@@ -312,10 +312,10 @@ function showEditPlanModal(plan, onSaved, focusId) {
       <div class="cdh-dialog__body">
         <div class="cdh-field">
           <label class="cdh-label" for="cdh-pf-name">Plan name</label>
-          <input class="cdh-input" type="text" id="cdh-pf-name" value="${escapeHtml(plan.name || plan.eventType || '')}" maxlength="200" placeholder="e.g. Our wedding" autocomplete="off" required>
+          <input class="cdh-input" type="text" id="cdh-pf-name" value="${escapeHtml(plan.name || plan.eventType || '')}" maxlength="200" placeholder="e.g. Kitchen renovation" autocomplete="off" required>
         </div>
         <div class="cdh-field">
-          <label class="cdh-label" for="cdh-pf-date">Event date</label>
+          <label class="cdh-label" for="cdh-pf-date">Target completion date</label>
           <input class="cdh-input" type="date" id="cdh-pf-date" value="${escapeHtml((plan.eventDate || plan.date || '').split('T')[0])}">
         </div>
         <div class="cdh-field">
@@ -470,7 +470,7 @@ function confirmDeletePlan(plan, onDeleted) {
   dialog.innerHTML = `
     <div class="cdh-dialog__body">
       <h2 class="cdh-dialog__title" id="cdh-plan-delete-title">Delete ${displayName}?</h2>
-      <p class="cdh-dialog__text" id="cdh-plan-delete-text">This removes the plan and everything saved on it, including its budget and guest list. It cannot be undone.</p>
+      <p class="cdh-dialog__text" id="cdh-plan-delete-text">This removes the plan and everything saved on it, including its budget and saved project details. It cannot be undone.</p>
       <p class="cdh-form-status" id="cdh-del-status" role="status" aria-live="polite"></p>
     </div>
     <div class="cdh-dialog__foot">
@@ -914,7 +914,7 @@ function initCalendar() {
         console.error('Calendar init failed:', err);
         if (calendarEl) {
           calendarEl.innerHTML =
-            '<p class="cdh-note customer-calendar-empty">Calendar could not be loaded. <a href="/start">Create an event</a> to see it here.</p>';
+            '<p class="cdh-note customer-calendar-empty">Calendar could not be loaded. <a href="/start">Create a project</a> to see it here.</p>';
         }
       }
     } else if (calendarEl) {

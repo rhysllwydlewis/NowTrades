@@ -84,25 +84,18 @@ router.get('/milestones', authRequired, async (req, res) => {
     const milestones = [
       {
         id: 'create-plan',
-        label: 'Create your event plan',
+        label: 'Create your project',
         done: hasPlan,
         href: '/start',
         priority: 1,
       },
-      { id: 'set-date', label: 'Set your event date', done: hasDate, href: '/start', priority: 2 },
+      { id: 'set-date', label: 'Set a target completion date', done: hasDate, href: '/start', priority: 2 },
       {
         id: 'set-budget',
         label: 'Set your budget',
         done: hasBudget,
         href: '#budget-settings-form',
         priority: 3,
-      },
-      {
-        id: 'set-guests',
-        label: 'Add guest count',
-        done: hasGuestCount,
-        href: '/start',
-        priority: 4,
       },
       {
         id: 'set-location',
@@ -113,16 +106,16 @@ router.get('/milestones', authRequired, async (req, res) => {
       },
       {
         id: 'save-supplier',
-        label: 'Save your first supplier',
+        label: 'Save your first trade business',
         done: hasSavedSuppliers,
         href: '/suppliers',
         priority: 6,
       },
       {
         id: 'book-venue',
-        label: 'Shortlist or enquire about a venue',
-        done: hasVenue,
-        href: '/suppliers?category=Venues',
+        label: 'Request your first quote',
+        done: quoteRequests.length > 0,
+        href: '/#request-quotes',
         priority: 7,
       },
     ];

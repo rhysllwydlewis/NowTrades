@@ -123,7 +123,7 @@
 
   /** The plan's display name, falling back to its event type and then a generic phrase. */
   function planName(plan) {
-    return plan.name || plan.eventName || plan.eventType || 'your event';
+    return plan.name || plan.eventName || plan.eventType || 'your project';
   }
 
   /** The plan's event date as a local Date, or null when it has none. */
@@ -440,7 +440,7 @@
     if (!plan) {
       grid.className = 'cdh-summary__grid cdh-summary__grid--empty';
       grid.innerHTML =
-        '<p class="cdh-note">Create a plan and your countdown, budget and guest replies will appear here.</p>';
+        '<p class="cdh-note">Create a project to see your target date, budget and progress.</p>';
       return;
     }
     grid.className = 'cdh-summary__grid';
@@ -448,7 +448,7 @@
       countdownTile(plan),
       budgetTile(money.total, money, plan),
       progressTile(steps),
-      guestsTile(plan, rsvp, rsvpFailed),
+      tile('Find trades', '<p class="cdh-tile__value cdh-tile__value--empty">Get quotes</p><p class="cdh-tile__sub"><a class="cdh-link" href="/suppliers">Browse local tradespeople</a></p>'),
     ].join('');
   }
 
@@ -459,7 +459,7 @@
   /** The one-line greeting under the page heading for the focus plan. */
   function ledeFor(plan, atLimit) {
     if (!plan) {
-      return 'Start with a plan and Event-Flow.co.uk will keep your budget, guests and suppliers together.';
+      return 'Start with a project and NowTrades will keep your budget and next steps together.';
     }
     const name = planName(plan);
     const date = planDate(plan);
@@ -506,7 +506,7 @@
         primary.dataset.editField = next.editField;
       }
     } else {
-      primary.textContent = 'Browse suppliers';
+      primary.textContent = 'Browse trades';
       primary.setAttribute('href', '/suppliers');
     }
     if (secondary) {
@@ -709,15 +709,7 @@
    * The budget page's categories, and the supplier categories each one stands for. A plan with a
    * budget line in a category has started on it; one without has not.
    */
-  const BUDGET_TO_SUPPLIER_CATEGORIES = {
-    venue: ['Venues'],
-    catering: ['Catering'],
-    photography: ['Photography', 'Videography'],
-    entertainment: ['Entertainment', 'Music/DJ'],
-    decor: ['Decor', 'Florist'],
-    transport: ['Transport'],
-    attire: ['Bridalwear'],
-  };
+  const BUDGET_TO_SUPPLIER_CATEGORIES = { plumbing: ['Plumbing'], electrical: ['Electrical'], roofing: ['Roofing'], carpentry: ['Carpentry'], decorating: ['Decorating'], heating: ['Heating & Gas'], landscaping: ['Landscaping'], tiling: ['Tiling'], handyman: ['Handyman'] };
 
   /**
    * Supplier categories the plan has not covered yet, which is what the suggestions lean towards:
@@ -828,9 +820,7 @@
       plan
         ? calculateSpent(plan)
         : Promise.resolve({ spent: 0, fromItems: 0, fromPackages: 0, unpriced: 0, unavailable: 0 }),
-      plan?.id
-        ? getJson(`/api/me/plans/${encodeURIComponent(plan.id)}/rsvp-summary`)
-        : Promise.resolve(null),
+      Promise.resolve(null),
     ]);
 
     if (thisRender !== latestRender) {

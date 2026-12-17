@@ -742,7 +742,7 @@
   // Rebrand only shared navigation; preserve account, notification and drawer IDs.
   function applyNowTradesNavigation() {
     const labels = {
-      '/start': ['Request Quotes', '/#request-quotes'],
+      '/start': ['Plan Project', '/start'],
       '/suppliers': ['Find Trades','/suppliers'],
       '/for-suppliers': ['Join as a Trade','/for-suppliers'],
       '/public-calendar': ['Trade Events','/public-calendar']
@@ -752,7 +752,7 @@
       if (!labels[original]) continue;
       const [label, href] = labels[original];
       const span=link.querySelector('.ef-bottom-label');
-      if (span) span.textContent=label==='Request Quotes'?'Quotes':label==='Find Trades'?'Trades':label;
+      if (span) span.textContent=label==='Plan Project'?'Plan':label==='Find Trades'?'Trades':label;
       else if (!link.querySelector('svg')) link.textContent=label;
       link.href=href;
       if (link.hasAttribute('aria-label')) link.setAttribute('aria-label',span?span.textContent:label);
