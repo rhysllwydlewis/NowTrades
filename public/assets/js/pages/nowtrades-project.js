@@ -34,12 +34,12 @@
     try {
       const me = await fetch('/api/v1/auth/me', { credentials: 'include' });
       if (me.status === 401) {
-        if (saveDraft(data)) location.assign('/auth?returnTo=' + encodeURIComponent('/start'));
+        if (saveDraft(data)) location.assign('/auth?redirect=' + encodeURIComponent('/start'));
         return;
       }
       if (!me.ok) throw new Error('Could not confirm your account. Please try again.');
       const user = (await readJson(me)).user;
-      if (!user) { if (saveDraft(data)) location.assign('/auth?returnTo=' + encodeURIComponent('/start')); return; }
+      if (!user) { if (saveDraft(data)) location.assign('/auth?redirect=' + encodeURIComponent('/start')); return; }
       if (user.role !== 'customer') throw new Error('Sign in with a customer account to save a home project.');
       const tokenResponse = await fetch('/api/v1/csrf-token', { credentials: 'include' });
       const token = (await readJson(tokenResponse)).csrfToken;
@@ -47,7 +47,7 @@
       const result = await fetch('/api/v1/me/plans', { method: 'POST', credentials: 'include',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
         body: JSON.stringify(data) });
-      if (result.status === 401) { if (saveDraft(data)) location.assign('/auth?returnTo=' + encodeURIComponent('/start')); return; }
+      if (result.status === 401) { if (saveDraft(data)) location.assign('/auth?redirect=' + encodeURIComponent('/start')); return; }
       const payload = await readJson(result);
       if (!result.ok || !payload.plan?.id) throw new Error(payload.message || payload.error || 'Could not save your project.');
       try { sessionStorage.removeItem(key); } catch (_) { /* Saved on server. */ }

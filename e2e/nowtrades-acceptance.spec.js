@@ -53,6 +53,7 @@ test.describe('NowTrades responsive public pages', () => {
     await page.locator('#nt-location').fill('Cardiff');
     await page.locator('#nt-save-project').click();
     await expect(page).toHaveURL(/\/auth\?/);
+    expect(new URL(page.url()).searchParams.get('redirect')).toBe('/start');
     expect(writes).toBe(0);
     await page.goto('/start');
     await expect(page.locator('#nt-name')).toHaveValue('Kitchen refresh');
