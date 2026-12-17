@@ -1,12 +1,14 @@
 'use strict';
 // Standalone regression check: node scripts/check-nowtrades-artwork.cjs
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { inflateSync } = require('node:zlib');
 const root = path.join(__dirname, '..', 'public');
 const read = name => fs.readFileSync(path.join(root, name.replace(/^\//, '')));
 const text = name => read(name).toString('utf8');
+const hash = buffer => createHash('sha256').update(buffer).digest('hex').slice(0, 12);
 const pngSignature = '89504e470d0a1a0a';
 const sizes = {
   'favicon-16x16.png': 16,
@@ -68,12 +70,16 @@ for (const [name, size] of Object.entries(sizes)) {
   validateIcon(name, size);
 }
 for (const icon of manifest.icons) {
-  const size = sizes[icon.src.slice(1)];
+  const [asset, query] = icon.src.slice(1).split('?');
+  const size = sizes[asset];
+  assert.equal(query, `v=${hash(read(asset))}`, icon.src);
   assert.ok(size, icon.src);
   assert.equal(icon.sizes, `${size}x${size}`);
 }
 assert.ok(
-  manifest.icons.some(icon => icon.src === '/icon-maskable-512.png' && icon.purpose === 'maskable')
+  manifest.icons.some(
+    icon => icon.src.startsWith('/icon-maskable-512.png?v=') && icon.purpose === 'maskable'
+  )
 );
 
 const ico = read('favicon.ico');
@@ -87,6 +93,11 @@ for (const [i, size] of [16, 32, 48].entries()) {
   assert.equal(ico[entry + 1], size);
   assert.deepEqual(ico.subarray(offset, offset + length), read(`favicon-${size}x${size}.png`));
 }
+
+const tabSvg = `assets/nowtrades/tab-${hash(read('favicon.svg'))}.svg`;
+const tabIco = `assets/nowtrades/tab-${hash(ico)}.ico`;
+assert.deepEqual(read(tabSvg), read('favicon.svg'));
+assert.deepEqual(read(tabIco), ico);
 
 const master = text('assets/nowtrades/mark.svg');
 const mark = master.match(/<g id="nowtrades-symbol">([\s\S]+?)<\/g>/)?.[1];
@@ -108,8 +119,13 @@ assert.ok(text('safari-pinned-tab.svg').includes(mark.replace('#10283A', '#00000
 
 for (const name of ['index.html', 'home-v2.html', 'home-v3.html']) {
   const html = text(name);
-  assert.match(html, /rel="manifest" href="\/site\.webmanifest"/, name);
+  assert.ok(
+    html.includes(`rel="manifest" href="/site.webmanifest?v=${hash(read('site.webmanifest'))}"`),
+    name
+  );
   assert.match(html, /rel="apple-touch-icon"/, name);
+  assert.ok(html.includes(`href="/${tabSvg}"`), name);
+  assert.ok(html.includes(`href="/${tabIco}"`), name);
   assert.match(
     html,
     /property="og:image" content="https:\/\/nowtrades\.com\/assets\/images\/eventflow-og-image\.png\?v=7"/,
@@ -125,12 +141,8 @@ for (const name of [
   'newsletter/unsubscribe.html',
 ]) {
   const html = text(name);
-  assert.equal([...html.matchAll(/rel="icon" href="\/favicon\.ico"/g)].length, 1, name);
-  assert.equal(
-    [...html.matchAll(/rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"/g)].length,
-    1,
-    name
-  );
+  assert.equal(html.split(`href="/${tabIco}"`).length - 1, 1, name);
+  assert.equal(html.split(`href="/${tabSvg}"`).length - 1, 1, name);
 }
 const social = read('assets/images/eventflow-og-image.png');
 inspectPng(social, 'social preview');

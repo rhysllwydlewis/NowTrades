@@ -172,8 +172,8 @@ function document_(opts) {
 <link href="/assets/css/mobile-optimizations.css?v=18.4.6" rel="stylesheet"/>
 <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
 <link href="/assets/css/navbar.css?v=37350f302476" rel="stylesheet"/>
-<link data-eventflow-brand="true" href="/assets/css/eventflow-brand.css?v=36b12a58c8c8" rel="stylesheet"/>
-<link href="/favicon.svg" rel="icon"/>
+<link data-eventflow-brand="true" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" rel="stylesheet"/>
+<link href="/assets/nowtrades/tab-9acd1b59e0b0.svg" rel="icon"/>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&amp;display=swap" rel="stylesheet"/>
 <link href="/assets/css/guide-premium.css?v=1.0.0" rel="stylesheet"/>
 <link href="/assets/css/guide-premium-hardening.css?v=1.1.0" rel="stylesheet"/>

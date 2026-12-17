@@ -7,6 +7,7 @@ the repository's pinned version of Sharp:
 ```sh
 node scripts/generate-nowtrades-marks.mjs
 node scripts/generate-email-logos.mjs
+node scripts/version-nowtrades-identity.mjs
 node scripts/check-nowtrades-artwork.cjs
 ```
 
@@ -21,16 +22,17 @@ For an emblem change, refresh the existing social preview card with
 `node scripts/generate-nowtrades-marks.mjs --refresh-social` and rotate its
 metadata URL revision. When replacing the icon pack
 increment `CACHE_VERSION` in `public/sw.js` so installed clients discard cached
-icons. If changing the rendered asset URL, refresh references and the cache
-versions of styles or scripts that contain them.
+icons. The identity versioning script refreshes existing browser, HTML and
+CSS references and derives fresh explicit tab icon filenames. The stable
+legacy favicon paths remain available for browsers that request them directly.
 
 Typical HTML head links:
 
 ```html
-<link rel="icon" href="/favicon.ico" sizes="any" />
-<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-<link rel="manifest" href="/site.webmanifest" />
+<link rel="icon" href="/assets/nowtrades/tab-<hash>.ico" sizes="any" />
+<link rel="icon" type="image/svg+xml" href="/assets/nowtrades/tab-<hash>.svg" />
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=<hash>" />
+<link rel="manifest" href="/site.webmanifest?v=<hash>" />
 ```
 
 `public/site.webmanifest` lists the PNG install icons. The maskable version

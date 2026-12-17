@@ -22,9 +22,15 @@ describe('public HTML head and PWA icon markup', () => {
     const head = html.match(/<head\b[^>]*>[\s\S]*?<\/head>/i)?.[0] || '';
     const outsideHead = html.replace(head, '');
     expect(outsideHead).not.toMatch(/rel=["'](?:icon|apple-touch-icon|manifest)["']/i);
-    expect(head).toMatch(/rel=["']icon["'][^>]+href=["']\/favicon\.ico["']/i);
-    expect(head).toMatch(/rel=["']apple-touch-icon["'][^>]+href=["']\/apple-touch-icon\.png["']/i);
-    expect(head).toMatch(/rel=["']manifest["'][^>]+href=["']\/site\.webmanifest["']/i);
+    expect(head).toMatch(
+      /rel=["']icon["'][^>]+href=["']\/assets\/nowtrades\/tab-[a-f0-9]{12}\.ico["']/i
+    );
+    expect(head).toMatch(
+      /rel=["']apple-touch-icon["'][^>]+href=["']\/apple-touch-icon\.png\?v=[a-f0-9]{12}["']/i
+    );
+    expect(head).toMatch(
+      /rel=["']manifest["'][^>]+href=["']\/site\.webmanifest\?v=[a-f0-9]{12}["']/i
+    );
     expect(head).not.toMatch(/<link[^>]*<script/i);
   });
 });

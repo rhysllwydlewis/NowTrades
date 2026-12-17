@@ -226,7 +226,7 @@ describe('brand lockup', () => {
     });
 
     it('requests the SVG with a version so cached copies of the old logo are dropped', () => {
-      expect(brandStyles).toMatch(/eventflow-wordmark\.svg\?v=\d+/);
+      expect(brandStyles).toMatch(/eventflow-wordmark\.svg\?v=[a-f0-9]{12}/);
     });
 
     it('sizes both email logo variants to the artwork', () => {

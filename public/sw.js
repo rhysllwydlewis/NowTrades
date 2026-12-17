@@ -6,7 +6,7 @@
 const isDevelopment =
   self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
 // Rotate cached pages and images when replacing the NowTrades emblem.
-const CACHE_VERSION = 'nowtrades-v18.9.1';
+const CACHE_VERSION = 'nowtrades-v18.9.2';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
@@ -18,17 +18,17 @@ const STATIC_ASSETS = [
   '/assets/js/utils/api.js',
   '/assets/js/utils/storage.js',
   '/assets/js/components/ErrorBoundary.js',
-  '/site.webmanifest',
-  '/favicon.svg',
-  '/favicon.ico',
-  '/favicon-16x16.png',
-  '/favicon-32x32.png',
-  '/favicon-48x48.png',
-  '/favicon-96x96.png',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/icon-maskable-512.png',
-  '/apple-touch-icon.png',
+  '/site.webmanifest?v=ac2c41178c47',
+  '/assets/nowtrades/tab-9acd1b59e0b0.svg',
+  '/assets/nowtrades/tab-8d1881db107c.ico',
+  '/favicon-16x16.png?v=769674dda203',
+  '/favicon-32x32.png?v=06934dcd5516',
+  '/favicon-48x48.png?v=dd0b15a11943',
+  '/favicon-96x96.png?v=f4b251094640',
+  '/icon-192.png?v=b9d41e29dd69',
+  '/icon-512.png?v=e318d8dcfe79',
+  '/icon-maskable-512.png?v=ca550af1c16c',
+  '/apple-touch-icon.png?v=28bd3504e4f0',
 ];
 
 // Maximum cache size for dynamic content
@@ -383,8 +383,8 @@ self.addEventListener('push', event => {
   const title = data.title || 'NowTrades Notification';
   const options = {
     body: data.body || 'You have a new notification',
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: '/icon-192.png?v=b9d41e29dd69',
+    badge: '/icon-192.png?v=b9d41e29dd69',
     vibrate: [200, 100, 200],
     tag: data.tag || 'default',
     data: data.url ? { url: data.url } : {},

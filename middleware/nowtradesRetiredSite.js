@@ -13,11 +13,11 @@ module.exports = function retirePublicSite(app) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Page retired | NowTrades</title>
-<link rel="icon" href="/favicon.svg">
+<link rel="icon" href="/assets/nowtrades/tab-9acd1b59e0b0.svg">
 </head>
 <body>
 <main>
-  <a href="/"><img src="/assets/nowtrades/logo.svg" width="190" height="40" alt="NowTrades home"></a>
+  <a href="/"><img src="/assets/nowtrades/logo.svg?v=78e8cbada688" width="190" height="40" alt="NowTrades home"></a>
   <h1>This page is no longer available</h1>
   <p>NowTrades helps you plan home improvements and find local tradespeople.</p>
   <a href="/suppliers">Find local tradespeople</a>
