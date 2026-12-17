@@ -172,18 +172,22 @@ async function startDatabase(context) {
   }
 }
 
-async function request(context, method, endpoint, { body, cookie } = {}) {
-  assert.ok(endpoint.startsWith('/') && !endpoint.startsWith('//'), 'Only synthetic local paths');
-  return fetch(context.origin + endpoint, {
-    method,
-    redirect: 'error',
-    signal: AbortSignal.timeout(2000),
-    headers: {
-      ...E2E_HEADERS,
-      'content-type': 'application/json',
-      ...(cookie ? { cookie } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+function request(context, method, endpoint, options = {}) {
+  // Keep local path validation and request construction within the rejection contract.
+  return Promise.resolve().then(() => {
+    const { body, cookie } = options;
+    assert.ok(endpoint.startsWith('/') && !endpoint.startsWith('//'), 'Only synthetic local paths');
+    return fetch(context.origin + endpoint, {
+      method,
+      redirect: 'error',
+      signal: AbortSignal.timeout(2000),
+      headers: {
+        ...E2E_HEADERS,
+        'content-type': 'application/json',
+        ...(cookie ? { cookie } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
   });
 }
 
