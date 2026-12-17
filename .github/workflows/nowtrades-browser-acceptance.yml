@@ -59,7 +59,8 @@ jobs:
             tests/unit/nowtrades-fixture-pages.test.js \
             tests/unit/email-template-generator.test.js \
             tests/unit/email-templates.test.js \
-            tests/unit/email-assets-cors.test.js
+            tests/unit/email-assets-cors.test.js \
+            tests/unit/legal-pages-content.test.js
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-brand-surface.spec.js e2e/nowtrades-theme.spec.js e2e/nowtrades-listings.spec.js e2e/nowtrades-plan.spec.js e2e/nowtrades-timeline.spec.js e2e/nowtrades-trade-private-calendar.spec.js e2e/nowtrades-cookie-focus.spec.js e2e/nowtrades-contact-verification.spec.js e2e/nowtrades-admin-modal-focus.spec.js e2e/nowtrades-quote.spec.js e2e/nowtrades-dynamic-shells.spec.js e2e/nowtrades-home-art.spec.js e2e/wedding-website-smoke.spec.js --project=chromium --grep-invert @backend
       - name: Generate source inventory (not runtime coverage)

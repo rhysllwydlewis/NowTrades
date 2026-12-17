@@ -75,6 +75,28 @@ test('legal pages name NowTrades and VEXI and link to the local contact form', a
   await expect(page.locator('#contact-form').getByRole('button', { name: 'Send message' })).toBeVisible();
 });
 
+test('public age eligibility is consistent across the Legal Hub, Privacy Notice and Terms', async ({
+  page, context, baseURL,
+}) => {
+  await onlyLocal(page, context, baseURL);
+  await checkShell(page, '/legal', /NowTrades/);
+  await expect(page.getByText('NowTrades is restricted to users aged 18 years or older.')).toBeVisible();
+  await checkShell(page, '/privacy', /NowTrades/);
+  const privacyEligibility = page.getByText(/NowTrades is for people aged 18 or over/);
+  await expect(privacyEligibility).toBeVisible();
+  await expect(page.getByText(/collected personal data from someone under 18/)).toBeVisible();
+  await privacyEligibility.getByRole('link', { name: 'Terms of Service' }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/terms');
+  await expect(page.getByText('NowTrades services are restricted to users aged 18 years or older.')).toBeVisible();
+  await page.getByText(/NowTrades sets this minimum age/).getByRole('link', { name: 'Privacy Notice' }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/privacy');
+  const report = page.getByText(/collected personal data from someone under 18/);
+  await expect(report).toContainText(/investigate promptly/);
+  await report.getByRole('link', { name: 'the contact form' }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/contact' && url.hash === '#contact-form');
+  await expect(page.locator('#contact-form').getByRole('button', { name: 'Send message' })).toBeVisible();
+});
+
 test.describe('Rendered public hubs and signed-in brand shells @backend', () => {
   test.skip(process.env.E2E_MODE !== 'full', 'Requires real isolated account fixtures');
 
