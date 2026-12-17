@@ -54,8 +54,20 @@ for (const [path, title, width] of publicPages) {
   });
 }
 
-test.describe('Authenticated visible brand on role-specific shells @backend', () => {
+test.describe('Rendered public hubs and signed-in brand shells @backend', () => {
   test.skip(process.env.E2E_MODE !== 'full', 'Requires real isolated account fixtures');
+
+  for (const [path, title] of [
+    ['/categories', 'Find trades by category | NowTrades'],
+    ['/locations', 'Tradespeople by UK City | NowTrades'],
+  ]) {
+    test(`the actual server renders the ${path} public hub`, async ({ page, context, baseURL }) => {
+      await onlyLocal(page, context, baseURL);
+      await checkShell(page, path, title);
+      const href = await page.locator('link[rel="canonical"]').getAttribute('href');
+      expect(new URL(href, baseURL).pathname).toBe(path);
+    });
+  }
 
   for (const [role, path, title, heading] of [
     ['customer', '/dashboard/customer', /NowTrades/i, '#welcome-heading'],
