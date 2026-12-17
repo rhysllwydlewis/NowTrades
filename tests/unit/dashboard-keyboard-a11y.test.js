@@ -341,16 +341,20 @@ describe('forms and names', () => {
 });
 
 describe('keyboard users', () => {
-  test('every page has a skip link as its first element, to a focusable <main>', () => {
+  test('cookie consent hands its own focus to the main landmark, not a new link', () => {
+    const js = read('public/assets/js/utils/keyboard-a11y.js');
+    expect(js).toContain("window.addEventListener('cookieConsentChanged'");
+    expect(js).toContain("document.activeElement?.closest('.cookie-consent-banner')");
+    expect(js).toContain(`document.querySelector('main#main-content[tabindex="-1"]')?.focus(`);
+  });
+
+  test('signed-in pages retain a focusable main landmark without a skip link', () => {
     for (const page of ['dashboard-customer', 'dashboard-supplier', 'budget', 'plan', 'timeline']) {
       const html = read(`public/${page}.html`);
-      expect(html).toMatch(
-        /<body[^>]*>\s*<a class="ef-skip-link" href="#main-content">Skip to main content<\/a>/
-      );
+      expect(html).not.toMatch(/Skip to main content/i);
       expect(html).toMatch(/<main id="main-content"[^>]*tabindex="-1"/);
     }
     const css = read('public/assets/css/signed-in-mobile-fixes.css');
-    expect(css).toMatch(/\.ef-skip-link:focus/);
     expect(css).toMatch(/scroll-padding-top: 88px/);
     expect(css).toMatch(/scroll-padding-bottom: 96px/);
   });

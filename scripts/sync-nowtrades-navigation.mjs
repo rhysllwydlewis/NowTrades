@@ -78,7 +78,6 @@ async function renderNotFound() {
   ${HEADER_SCRIPTS_MARKUP}
 </head>
 <body>
-  <a href="#main-content" class="skip-link">Skip to main content</a>
   ${header}
   ${NOTIFICATION_DROPDOWN_MARKUP}
   <main id="main-content" class="container">

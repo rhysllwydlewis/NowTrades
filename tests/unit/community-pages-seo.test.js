@@ -166,9 +166,9 @@ describe('community page shells', () => {
     expect(html).toContain('<!--COMMUNITY_CONTENT-->');
   });
 
-  it.each(shells)('%s includes a skip link and a main landmark', file => {
+  it.each(shells)('%s retains its main landmark without a skip link', file => {
     const html = fs.readFileSync(path.join(publicDir, file), 'utf8');
-    expect(html).toContain('class="efc-skip"');
+    expect(html).not.toContain('class="efc-skip"');
     expect(html).toContain('id="main-content"');
     expect(html).toContain('role="contentinfo"');
     if (file === 'admin-community.html') {

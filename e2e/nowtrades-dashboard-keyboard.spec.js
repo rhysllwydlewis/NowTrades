@@ -6,7 +6,7 @@ import {
   loginAs,
 } from './helpers/backend-fixtures.js';
 
-test('@backend signed-in pages skip past navigation using the keyboard', async ({
+test('@backend signed-in pages retain keyboard navigation without skip links', async ({
   page,
   context,
   request,
@@ -34,12 +34,10 @@ test('@backend signed-in pages skip past navigation using the keyboard', async (
         const response = await page.goto(route, { waitUntil: 'load' });
         expect(response.status()).toBe(200);
         await expect(page).toHaveURL(new RegExp(`${route}$`));
+        await expect(page.locator('main#main-content'), route).toHaveCount(1);
+        await expect(page.getByRole('link', { name: /^skip to (main )?content$/i })).toHaveCount(0);
         await page.keyboard.press('Tab');
-        const skip = page.getByRole('link', { name: 'Skip to main content' });
-        await expect(skip, route).toBeFocused();
-        await expect(skip).toBeInViewport();
-        await page.keyboard.press('Enter');
-        await expect(page.locator('main#main-content'), route).toBeFocused();
+        await expect(page.locator('a:focus, button:focus, input:focus').first()).toBeVisible();
       }
     }
   } finally {
@@ -47,7 +45,7 @@ test('@backend signed-in pages skip past navigation using the keyboard', async (
   }
 });
 
-test('@backend first-visit cookie dialog can be rejected by keyboard before skipping dashboard navigation', async ({
+test('@backend first-visit cookie dialog can be rejected before resuming keyboard navigation', async ({
   page,
   request,
   baseURL,
@@ -83,9 +81,10 @@ test('@backend first-visit cookie dialog can be rejected by keyboard before skip
     ).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(banner).toBeHidden();
-    await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
-    await page.keyboard.press('Enter');
+    await expect(page.getByRole('link', { name: /^skip to (main )?content$/i })).toHaveCount(0);
     await expect(page.locator('main#main-content')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('a:focus, button:focus, input:focus').first()).toBeVisible();
   } finally {
     await cleanupBackendFixtures(request, runId);
   }

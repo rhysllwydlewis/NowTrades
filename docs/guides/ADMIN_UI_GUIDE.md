@@ -186,6 +186,5 @@ When adding a new admin page:
 
 2. Copy the standard navbar block from any existing admin page.
 3. Add `aria-current="page"` to the current page's nav link.
-4. Open `<body>` with `<a href="#main-content" class="skip-to-content">Skip to main content</a>`.
-5. Ensure the page's main content area has `id="main-content"`.
-6. Follow the accessibility checklist in `ADMIN_ACCESSIBILITY.md`.
+4. Use a single `<main id="main-content">` landmark without a separate skip link.
+5. Follow the accessibility checklist in `ADMIN_ACCESSIBILITY.md`.
