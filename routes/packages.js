@@ -17,14 +17,14 @@ const router = express.Router();
 
 // Keep eventTypes on the wire so existing records and API clients remain readable.
 const PROJECT_TYPE_LABELS = {
-  'repair': 'Repairs',
-  'maintenance': 'Maintenance',
-  'installation': 'Installation',
-  'renovation': 'Renovation',
-  'extension': 'Extensions',
+  repair: 'Repairs',
+  maintenance: 'Maintenance',
+  installation: 'Installation',
+  renovation: 'Renovation',
+  extension: 'Extensions',
   'new-build': 'New builds',
-  'inspection': 'Inspections',
-  'other': 'Other',
+  inspection: 'Inspections',
+  other: 'Other',
 };
 const VALID_EVENT_TYPES = new Set([
   ...Object.keys(PROJECT_TYPE_LABELS),
@@ -657,12 +657,15 @@ router.put(
       pkgUpdates.updatedAt = new Date().toISOString();
 
       // throwOnError: a failed write is a 500 the supplier sees, not an "ok" that saved nothing.
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'packages',
-        { id: pkg.id },
+        { id: pkg.id, supplierId: pkg.supplierId },
         { $set: pkgUpdates },
         { throwOnError: true }
       );
+      if (!saved) {
+        return res.status(409).json({ error: 'Package changed. Refresh and try again.' });
+      }
       suppliersRouter.invalidatePackageCaches();
 
       res.json({
@@ -704,6 +707,9 @@ router.delete(
         },
         { throwOnError: true }
       );
+      if (!deleted) {
+        return res.status(404).json({ error: 'Package not found' });
+      }
       suppliersRouter.invalidatePackageCaches();
       // The package's stored photos go with it (except any something else uses, or another user's);
       // after the delete above, so the package does not count as a use of its own images. Only when
@@ -745,12 +751,24 @@ router.put(
       }
       const { pkg } = result;
       const updatedAt = Date.now();
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'packages',
-        { id: pkg.id },
+        { id: pkg.id, supplierId: pkg.supplierId },
         { $set: { paused: true, updatedAt } },
         { throwOnError: true }
       );
+      if (!saved) {
+        // A repeated pause/resume can be a no-op. Confirm the requested state.
+        const current = await dbUnified.findOne(
+          'packages',
+          { id: pkg.id, supplierId: pkg.supplierId, paused: true },
+          { throwOnError: true }
+        );
+        if (!current) {
+          return res.status(409).json({ error: 'Package changed. Refresh and try again.' });
+        }
+        return res.json({ ok: true, package: current });
+      }
       suppliersRouter.invalidatePackageCaches();
       res.json({ ok: true, package: { ...pkg, paused: true, updatedAt } });
     } catch (error) {
@@ -802,12 +820,24 @@ router.put(
       }
 
       const updatedAt = Date.now();
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'packages',
-        { id: pkg.id },
+        { id: pkg.id, supplierId: pkg.supplierId },
         { $set: { paused: false, updatedAt } },
         { throwOnError: true }
       );
+      if (!saved) {
+        // A repeated pause/resume can be a no-op. Confirm the requested state.
+        const current = await dbUnified.findOne(
+          'packages',
+          { id: pkg.id, supplierId: pkg.supplierId, paused: false },
+          { throwOnError: true }
+        );
+        if (!current) {
+          return res.status(409).json({ error: 'Package changed. Refresh and try again.' });
+        }
+        return res.json({ ok: true, package: current });
+      }
       suppliersRouter.invalidatePackageCaches();
       res.json({ ok: true, package: { ...pkg, paused: false, updatedAt } });
     } catch (error) {
@@ -923,7 +953,7 @@ router.post(
       try {
         const written = await dbUnified.updateOne(
           'packages',
-          { id: req.params.id },
+          { id: req.params.id, supplierId: pkg.supplierId },
           packageGalleryAppendUpdate(pkg, [{ url, approved: true, uploadedAt: Date.now() }]),
           { throwOnError: true }
         );
@@ -998,12 +1028,15 @@ router.delete(
           : PLACEHOLDER_PACKAGE_IMAGE || '';
       }
       // throwOnError: a failed write is a 500 the supplier sees, not an "ok" that saved nothing.
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'packages',
-        { id: req.params.id },
+        { id: pkg.id, supplierId: pkg.supplierId },
         { $set: updateFields },
         { throwOnError: true }
       );
+      if (!saved) {
+        return res.status(409).json({ error: 'Package changed. Refresh and try again.' });
+      }
       suppliersRouter.invalidatePackageCaches();
       // Delete the stored images behind the removed photo (an upload stores four), except any that
       // something else still uses. After the write above, so the removed photo does not count as
@@ -1092,12 +1125,15 @@ router.put(
       }
 
       // throwOnError: a failed write is a 500 the supplier sees, not an "ok" that saved nothing.
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'packages',
-        { id: req.params.id },
+        { id: pkg.id, supplierId: pkg.supplierId },
         { $set: updateFields },
         { throwOnError: true }
       );
+      if (!saved) {
+        return res.status(409).json({ error: 'Package changed. Refresh and try again.' });
+      }
       suppliersRouter.invalidatePackageCaches();
 
       res.json({
