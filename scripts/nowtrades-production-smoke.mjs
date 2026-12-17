@@ -64,8 +64,8 @@ export async function smoke(origin, sha, request = fetch) {
   const sheet = await content(stylesheet.href, 'text/css');
   must((await sheet.text()).trim().length > 0, 'Branded stylesheet is empty');
 
-  const expectRedirect = async origin => {
-    const probe = new URL('/pricing?nowtrades_smoke=1', origin);
+  const expectRedirect = async redirectOrigin => {
+    const probe = new URL('/pricing?nowtrades_smoke=1', redirectOrigin);
     const response = await get(probe);
     const location = response.headers.get('location');
     await response.body?.cancel();

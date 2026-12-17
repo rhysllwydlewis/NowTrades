@@ -91,96 +91,96 @@ function browser(...responses) {
   };
 }
 test('200 JSON gets returned; default GET includes cookies and a 10s abort signal', async () => {
-  const h = browser(json(200, { ok: true }));
-  assert.deepEqual(await h.api('/api/admin/metrics'), { ok: true });
-  assert.equal(h.calls[0].opts.method, 'GET');
-  assert.equal(h.calls[0].opts.credentials, 'include');
-  assert.ok(h.calls[0].opts.signal instanceof AbortSignal);
-  assert.equal(h.calls[0].opts.headers['Content-Type'], 'application/json');
-  assert.equal(h.calls[0].opts.headers['X-CSRF-Token'], undefined);
-  assert.deepEqual(h.timeoutArms, [10000]);
-  assert.deepEqual(h.cleared, [10000]);
+  const harness = browser(json(200, { ok: true }));
+  assert.deepEqual(await harness.api('/api/admin/metrics'), { ok: true });
+  assert.equal(harness.calls[0].opts.method, 'GET');
+  assert.equal(harness.calls[0].opts.credentials, 'include');
+  assert.ok(harness.calls[0].opts.signal instanceof AbortSignal);
+  assert.equal(harness.calls[0].opts.headers['Content-Type'], 'application/json');
+  assert.equal(typeof harness.calls[0].opts.headers['X-CSRF-Token'], 'undefined');
+  assert.deepEqual(harness.timeoutArms, [10000]);
+  assert.deepEqual(harness.cleared, [10000]);
 });
 test('200 plain text and text containing JSON are both decoded', async () => {
-  const h = browser(text(200, 'ready'), text(200, '{"shape":"from-text"}'));
-  assert.deepEqual(plain(await h.api('/api/admin/plain')), { message: 'ready' });
-  assert.deepEqual(plain(await h.api('/api/admin/text-json')), { shape: 'from-text' });
+  const harness = browser(text(200, 'ready'), text(200, '{"shape":"from-text"}'));
+  assert.deepEqual(plain(await harness.api('/api/admin/plain')), { message: 'ready' });
+  assert.deepEqual(plain(await harness.api('/api/admin/text-json')), { shape: 'from-text' });
 });
 test('POST body serializes, forwards custom headers, and adds operator CSRF token', async () => {
-  const h = browser(json(200, {}), json(200, {}));
-  await h.api('/api/admin/update', {
+  const harness = browser(json(200, {}), json(200, {}));
+  await harness.api('/api/admin/update', {
     method: 'post',
     body: { example: 'fixture' },
     timeout: 31,
     headers: { 'X-Test': 'fixture-header' },
   });
-  await h.api('/api/admin/raw', { method: 'PATCH', body: '{"raw":true}' });
-  assert.equal(h.calls[0].opts.body, '{"example":"fixture"}');
-  assert.equal(h.calls[0].opts.headers['X-Test'], 'fixture-header');
-  assert.equal(h.calls[0].opts.headers['X-CSRF-Token'], 'fixture-token');
-  assert.equal(h.calls[1].opts.body, '{"raw":true}');
-  assert.deepEqual(h.timeoutArms, [31, 10000]);
-  assert.deepEqual(h.cleared, [31, 10000]);
+  await harness.api('/api/admin/raw', { method: 'PATCH', body: '{"raw":true}' });
+  assert.equal(harness.calls[0].opts.body, '{"example":"fixture"}');
+  assert.equal(harness.calls[0].opts.headers['X-Test'], 'fixture-header');
+  assert.equal(harness.calls[0].opts.headers['X-CSRF-Token'], 'fixture-token');
+  assert.equal(harness.calls[1].opts.body, '{"raw":true}');
+  assert.deepEqual(harness.timeoutArms, [31, 10000]);
+  assert.deepEqual(harness.cleared, [31, 10000]);
 });
 test('401 immediately redirects to local sign-in and never retries', async () => {
-  const h = browser(json(401, {}));
-  await assert.rejects(h.api('/api/admin/metrics', { retries: 3 }), /Authentication required/);
-  assert.equal(h.window.location.href, '/auth?redirect=%2Fadmin-tickets');
-  assert.equal(h.calls.length, 1);
-  assert.deepEqual(h.pauses, []);
+  const harness = browser(json(401, {}));
+  await assert.rejects(harness.api('/api/admin/metrics', { retries: 3 }), /Authentication required/);
+  assert.equal(harness.window.location.href, '/auth?redirect=%2Fadmin-tickets');
+  assert.equal(harness.calls.length, 1);
+  assert.deepEqual(harness.pauses, []);
 });
 test('403 raises permission toast and never retries or redirects', async () => {
-  const h = browser(json(403, {}));
+  const harness = browser(json(403, {}));
   await assert.rejects(
-    h.api('/api/admin/metrics', { retries: 3 }),
+    harness.api('/api/admin/metrics', { retries: 3 }),
     /Forbidden: Insufficient permissions/
   );
-  assert.equal(h.window.location.href, undefined);
-  assert.deepEqual(h.toasts, ['You do not have permission to perform this action']);
-  assert.equal(h.calls.length, 1);
+  assert.equal(typeof harness.window.location.href, 'undefined');
+  assert.deepEqual(harness.toasts, ['You do not have permission to perform this action']);
+  assert.equal(harness.calls.length, 1);
 });
 test('424 passes parsed dependency data through without retry', async () => {
-  const h = browser(json(424, { error: 'Fixture unavailable', service: 'fixture' }));
-  assert.deepEqual(await h.api('/api/admin/dependency', { retries: 2 }), {
+  const harness = browser(json(424, { error: 'Fixture unavailable', service: 'fixture' }));
+  assert.deepEqual(await harness.api('/api/admin/dependency', { retries: 2 }), {
     error: 'Fixture unavailable',
     service: 'fixture',
   });
-  assert.equal(h.calls.length, 1);
+  assert.equal(harness.calls.length, 1);
 });
 test('404 preserves status and data while avoiding retries', async () => {
-  const h = browser(json(404, { error: 'Fixture not found' }));
-  await assert.rejects(h.api('/api/admin/missing', { retries: 3 }), {
+  const harness = browser(json(404, { error: 'Fixture not found' }));
+  await assert.rejects(harness.api('/api/admin/missing', { retries: 3 }), {
     message: 'Fixture not found',
     status: 404,
     data: { error: 'Fixture not found' },
   });
-  assert.equal(h.calls.length, 1);
-  assert.deepEqual(h.pauses, []);
+  assert.equal(harness.calls.length, 1);
+  assert.deepEqual(harness.pauses, []);
 });
 test('429 and 408 retry with bounded waits and eventually return data', async () => {
-  const h = browser(
+  const harness = browser(
     json(429, { error: 'Slow down' }),
     json(408, { error: 'Interrupted' }),
     json(200, { ok: true })
   );
-  assert.deepEqual(await h.api('/api/admin/metrics', { retries: 2 }), { ok: true });
-  assert.equal(h.calls.length, 3);
-  assert.deepEqual(h.pauses, [1000, 2000]);
+  assert.deepEqual(await harness.api('/api/admin/metrics', { retries: 2 }), { ok: true });
+  assert.equal(harness.calls.length, 3);
+  assert.deepEqual(harness.pauses, [1000, 2000]);
 });
 test('5xx retries have an exponential delay capped at five seconds and preserve final error', async () => {
-  const h = browser(
+  const harness = browser(
     ...Array.from({ length: 6 }, (_, idx) => json(503, { message: `Fixture retry ${idx}` }))
   );
-  await assert.rejects(h.api('/api/admin/example', { retries: 5 }), {
+  await assert.rejects(harness.api('/api/admin/example', { retries: 5 }), {
     message: 'Fixture retry 5',
     status: 503,
     data: { message: 'Fixture retry 5' },
   });
-  assert.equal(h.calls.length, 6);
-  assert.deepEqual(h.pauses, [1000, 2000, 4000, 5000, 5000]);
+  assert.equal(harness.calls.length, 6);
+  assert.deepEqual(harness.pauses, [1000, 2000, 4000, 5000, 5000]);
 });
 test('fetch aborts on the configured timeout and maps to an actionable error', async () => {
-  const h = browser(
+  const harness = browser(
     ({ signal }) =>
       new Promise((_resolve, reject) => {
         signal.addEventListener('abort', () => {
@@ -190,12 +190,12 @@ test('fetch aborts on the configured timeout and maps to an actionable error', a
         });
       })
   );
-  await assert.rejects(h.api('/api/admin/slow', { timeout: 37 }), /Request timed out after 37ms/);
-  assert.equal(h.calls[0].opts.signal.aborted, true);
-  assert.deepEqual(h.cleared, [37]);
+  await assert.rejects(harness.api('/api/admin/slow', { timeout: 37 }), /Request timed out after 37ms/);
+  assert.equal(harness.calls[0].opts.signal.aborted, true);
+  assert.deepEqual(harness.cleared, [37]);
 });
 test('network TypeError is normalized and retried', async () => {
-  const h = browser(new TypeError('fixture offline'), json(200, { ok: true }));
-  assert.deepEqual(await h.api('/api/admin/reconnected', { retries: 1 }), { ok: true });
-  assert.deepEqual(h.pauses, [1000]);
+  const harness = browser(new TypeError('fixture offline'), json(200, { ok: true }));
+  assert.deepEqual(await harness.api('/api/admin/reconnected', { retries: 1 }), { ok: true });
+  assert.deepEqual(harness.pauses, [1000]);
 });
