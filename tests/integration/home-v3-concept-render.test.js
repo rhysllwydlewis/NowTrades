@@ -28,7 +28,7 @@ describe('V3 concept routing', () => {
       expect(res.headers['x-robots-tag']).toBe('noindex, nofollow');
       expect(res.text).toContain('<meta name="robots" content="noindex,nofollow" />');
       expect(res.headers['cache-control']).toContain('no-store');
-      expect(res.text).toContain('Find local tradespeople, <em>fast.</em>');
+      expect(res.text).toContain('Find Local Trades, <em>Now.</em>');
       for (const id of [
         'nt-search',
         'trade-categories',
@@ -63,7 +63,7 @@ describe('V3 concept routing', () => {
   test('selecting V3 through the existing manager serves it at root without preview robots', async () => {
     getActiveHomepageVersion.mockResolvedValue('v3');
     const res = await request(app).get('/').expect(200);
-    expect(res.text).toContain('Find local tradespeople, <em>fast.</em>');
+    expect(res.text).toContain('Find Local Trades, <em>Now.</em>');
     expect(res.text).not.toContain('pwa-install.js');
     expect(res.headers['x-robots-tag']).toBeUndefined();
     expect(res.text).not.toMatch(/name="robots"[^>]*noindex/);

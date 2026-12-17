@@ -8,7 +8,7 @@ describe('homepage V3 concept', () => {
       fs.readFileSync(path.join(__dirname, '../../public/home-v3.html'), 'utf8')
     );
     expect(html).toContain('class="nt-hero-art"');
-    expect(html).toContain('Find local tradespeople, <em>fast.</em>');
+    expect(html).toContain('Find Local Trades, <em>Now.</em>');
     expect(html).toMatch(/nowtrades-home\.js\?v=/);
     expect(html).not.toContain('/assets/js/pages/home-v3-video.js');
     expect(html).not.toContain('/assets/js/pages/home-v2.js');

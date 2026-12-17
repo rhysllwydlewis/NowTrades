@@ -61,7 +61,7 @@ describe('homepage version template routing', () => {
       'utf8'
     );
     const rendered = buildHomepageV3Preview(source);
-    expect(rendered).toContain('Find local tradespeople, <em>fast.</em>');
+    expect(rendered).toContain('Find Local Trades, <em>Now.</em>');
     expect(rendered).toMatch(/nowtrades-home\.css\?v=/);
     expect(rendered).toMatch(/nowtrades-home\.js\?v=/);
     expect(rendered).not.toContain('data-hv3-pexels-video');

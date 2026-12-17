@@ -8,7 +8,7 @@ describe('NowTrades public homepage after retirement of the wedding showcase', (
     const res = await request(app).get('/').expect(200);
 
     expect(res.headers['x-eventflow-public-sanitizer']).toBe('anonymous-v2');
-    expect(res.text).toMatch(/<h1>Find local tradespeople, <em>fast\.<\/em><\/h1>/);
+    expect(res.text).toContain('<h1>Find Local Trades, <em>Now.</em></h1>');
     expect(res.text).toMatch(/<form[^>]+action="\/suppliers"[^>]+method="get"[^>]+role="search"/);
     expect(res.text).toMatch(/<select[^>]+name="category"/);
     expect(res.text).toMatch(/<input[^>]+name="location"/);
