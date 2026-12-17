@@ -63,8 +63,37 @@
     watcher.observe(node);
   }
 
-  if (!pending.size) {
-    return;
+  // The grid is populated asynchronously: loading, empty and retry content
+  // must stay static. Watch only until the renderer publishes approved cards.
+  const featured = document.getElementById('nt-featured');
+  let featuredMountObserver;
+  const observeFeatured = () => {
+    const cards = featured?.querySelectorAll(':scope > .nt-profile');
+    if (!cards?.length || reducedMotion.matches) {
+      return false;
+    }
+
+    featuredMountObserver?.disconnect();
+    for (const card of cards) {
+      const rect = card.getBoundingClientRect();
+      if (
+        rect.width <= 0 ||
+        rect.height <= 0 ||
+        rect.bottom <= 0 ||
+        card.contains(document.activeElement)
+      ) {
+        continue;
+      }
+      card.dataset.ntReveal = 'featured';
+      pending.set(card, observer);
+      observer.observe(card);
+    }
+    return true;
+  };
+
+  if (featured && !observeFeatured() && typeof window.MutationObserver === 'function') {
+    featuredMountObserver = new window.MutationObserver(observeFeatured);
+    featuredMountObserver.observe(featured, { childList: true });
   }
 
   // Cancel pending or active motion as soon as someone enters a reveal region with focus.
@@ -89,6 +118,7 @@
       return;
     }
 
+    featuredMountObserver?.disconnect();
     observer.disconnect();
     servicesObserver.disconnect();
     pending.clear();
