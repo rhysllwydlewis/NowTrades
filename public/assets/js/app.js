@@ -6474,7 +6474,7 @@ function efInitVenueMap() {
   } catch {
     /* Ignore storage errors */
   }
-  const DEFAULT_QUERY = 'wedding venues in the UK';
+  const DEFAULT_QUERY = 'tradespeople in the UK';
 
   // Fetch Google Maps API key from server
   let mapsApiKey = '';
@@ -6509,9 +6509,15 @@ function efInitVenueMap() {
   }
 
   function showDefaultMap() {
-    mapFrame.src = buildMapUrl(DEFAULT_QUERY);
+    if (mapFrame.hasAttribute('data-src')) {
+      mapFrame.dataset.src = buildMapUrl(DEFAULT_QUERY);
+    } else if (!mapFrame.getAttribute('src') || mapFrame.getAttribute('src') === 'about:blank') {
+      mapFrame.src = buildMapUrl(DEFAULT_QUERY);
+    } else {
+      return;
+    }
     mapFrame.style.display = 'block';
-    setStatus('Showing venues across the UK. Share your location to refine your results.');
+    setStatus('Google Maps results are separate from NowTrades listings. Search by postcode or share your location.');
   }
 
   function updateForQuery(q, labelOverride) {
@@ -6519,7 +6525,7 @@ function efInitVenueMap() {
     if (!cleaned) {
       return;
     }
-    const query = `wedding venues near ${cleaned}`;
+    const query = `tradespeople near ${cleaned}`;
     mapFrame.src = buildMapUrl(query);
     mapFrame.style.display = 'block';
 
@@ -6527,6 +6533,9 @@ function efInitVenueMap() {
     setStatus(`Showing results near "${label}".`);
   }
 
+  if (useBtn && !navigator.geolocation) {
+    useBtn.hidden = true;
+  }
   if (useBtn && navigator.geolocation) {
     useBtn.addEventListener('click', () => {
       setStatus('Requesting your location…');
@@ -6555,6 +6564,11 @@ function efInitVenueMap() {
       const val = input.value.trim();
       if (!val) {
         setStatus('Type a postcode first.');
+        return;
+      }
+      if (!/^(?:GIR 0AA|[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2})$/i.test(val)) {
+        setStatus('Enter a UK postcode, for example SW1A 1AA.');
+        input.focus();
         return;
       }
       updateForQuery(val);

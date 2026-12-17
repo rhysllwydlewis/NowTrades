@@ -151,7 +151,7 @@
 
     if (supplier.profilePhotoUrl) {
       const img = document.createElement('img');
-      img.alt = supplier.name || 'Event-Flow.co.uk supplier';
+      img.alt = supplier.name || 'NowTrades business';
       // Stays lazy: an eager photo that hangs holds up the page's load event.
       img.loading = 'lazy';
       img.decoding = 'async';
@@ -162,7 +162,7 @@
         img.remove();
         avatar.textContent = getInitials(supplier.name);
         avatar.setAttribute('role', 'img');
-        avatar.setAttribute('aria-label', supplier.name || 'Event-Flow.co.uk supplier');
+        avatar.setAttribute('aria-label', supplier.name || 'NowTrades business');
       };
 
       // A photo on a supplier's own site can hang without ever erroring, which
@@ -210,7 +210,7 @@
     } else {
       avatar.textContent = getInitials(supplier.name);
       avatar.setAttribute('role', 'img');
-      avatar.setAttribute('aria-label', supplier.name || 'Event-Flow.co.uk supplier');
+      avatar.setAttribute('aria-label', supplier.name || 'NowTrades business');
     }
 
     item.appendChild(avatar);
@@ -280,7 +280,7 @@
         more.hidden = !(Number(payload.total) > pages[0].length);
       }
       if (note) {
-        note.textContent = 'Real suppliers already listed on Event-Flow.co.uk';
+        note.textContent = 'Real suppliers already listed on NowTrades';
       }
 
       container.hidden = false;
@@ -351,7 +351,7 @@
       if (i === 0) {
         dot.setAttribute('aria-current', 'true');
       }
-      dot.setAttribute('aria-label', `Show supplier set ${i + 1} of ${pages.length}`);
+      dot.setAttribute('aria-label', `Show trade profile group ${i + 1} of ${pages.length}`);
       dot.addEventListener('click', () => {
         stop();
         show(i);
@@ -825,7 +825,7 @@
       notice.replaceChildren(buildCustomerNotice());
     }
     document.querySelectorAll('.pricing-cta').forEach(button => {
-      makeInert(button, 'Supplier plan');
+      makeInert(button, 'Trade plan');
     });
   }
 
@@ -844,12 +844,12 @@
 
     const title = document.createElement('p');
     title.className = 'pricing-customer-notice-title';
-    title.textContent = 'Event-Flow.co.uk is free for customers';
+    title.textContent = 'NowTrades is free for customers';
 
     const body = document.createElement('p');
     body.className = 'pricing-customer-notice-body';
     body.textContent =
-      'These subscriptions are only for suppliers. You can continue planning events, finding suppliers and sending enquiries at no cost.';
+      'These plans are for trade businesses. You can plan projects, find tradespeople and send enquiries without a subscription.';
 
     const text = document.createElement('div');
     text.append(title, body);

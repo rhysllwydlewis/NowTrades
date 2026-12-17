@@ -131,7 +131,7 @@ function createSupplierCard(supplier, position) {
       ? ` (${escapeHtml(String(supplier.foundingYear))})`
       : '';
     badges.push(
-      `<span class="sp-badge sp-badge--founding badge-founding" title="Founding Supplier - Original member since 2024">⭐ Founding Supplier${yearLabel}</span>`
+      `<span class="sp-badge sp-badge--founding badge-founding" title="Founding member">⭐ Founding member${yearLabel}</span>`
     );
   }
   // Bot-sourced listings are published unclaimed (ownershipStatus === 'unclaimed')
@@ -150,7 +150,7 @@ function createSupplierCard(supplier, position) {
   // from actual evidence.
   if (supplier.approved) {
     badges.push(
-      '<span class="sp-badge sp-badge--approved badge-approved" aria-label="Approved listing" title="This listing has been approved by Event-Flow.co.uk. It does not confirm the supplier&#39;s identity, insurance or licensing.">Approved listing</span>'
+      '<span class="sp-badge sp-badge--approved badge-approved" aria-label="Approved listing" title="This listing has been approved by NowTrades. It does not confirm the business&#39;s identity, insurance or licensing.">Approved listing</span>'
     );
   }
   if (tier === 'pro_plus') {
@@ -477,7 +477,7 @@ function createEmptyState(filters) {
       <ul class="sp-empty-tips-list">
         <li>Removing the location filter to search further afield</li>
         <li>Using a broader category (e.g. "Plumbing" instead of a specific style)</li>
-        <li>Searching by supplier name or service keyword</li>
+        <li>Searching by business name or service keyword</li>
       </ul>
     </div>`
     : '';
@@ -485,11 +485,11 @@ function createEmptyState(filters) {
   return `
     <div class="sp-empty-state" role="status">
       <span class="sp-empty-icon" aria-hidden="true">🔍</span>
-      <h2 class="sp-empty-title">${hasFilters ? 'No suppliers match your search' : 'No suppliers found'}</h2>
+      <h2 class="sp-empty-title">${hasFilters ? 'No tradespeople match your search' : 'No tradespeople found'}</h2>
       <p class="sp-empty-text">${
         hasFilters
-          ? 'No suppliers match your current filters.'
-          : 'No suppliers are available at the moment — check back soon.'
+          ? 'No tradespeople match your current filters.'
+          : 'No tradespeople are available at the moment — check back soon.'
       }</p>
       ${tips}
       <div class="sp-empty-actions">
@@ -529,7 +529,7 @@ function createFallbackState(filters, fallback) {
       <div class="sp-fallback-header" role="status">
         <span class="sp-empty-icon" aria-hidden="true">🔍</span>
         <h2 class="sp-empty-title">No exact matches</h2>
-        <p class="sp-empty-text">${escapeHtml(message || 'No suppliers matched your search. Here are some alternatives.')}</p>
+        <p class="sp-empty-text">${escapeHtml(message || 'No tradespeople matched your search. Here are some alternatives.')}</p>
         ${relaxedNote}
         <div class="sp-empty-actions">
           ${hasFilters ? '<button class="ef-cta sp-btn sp-btn--secondary" id="clear-filters-btn">Clear filters</button>' : ''}
@@ -991,8 +991,8 @@ function initSuppliersPage() {
 
     const loadMoreHTML = `
       <div class="sp-load-more-wrap">
-        <button id="load-more-btn" class="ef-cta sp-load-more-btn" aria-label="Load more suppliers (page ${pagination.page} of ${pagination.totalPages})">
-          Load more suppliers
+        <button id="load-more-btn" class="ef-cta sp-load-more-btn" aria-label="Load more tradespeople (page ${pagination.page} of ${pagination.totalPages})">
+          Load more tradespeople
           <span style="font-size:12px;color:#9ca3af;">${pagination.page} / ${pagination.totalPages}</span>
         </button>
       </div>
@@ -1049,7 +1049,7 @@ function initSuppliersPage() {
         // Gate behind authentication (Option A)
         if (!shortlistManager.isAuthenticated) {
           const returnTo = window.location.pathname + window.location.search;
-          showToast('Please log in to save suppliers to your shortlist.');
+          showToast('Please log in to save tradespeople to your shortlist.');
           setTimeout(() => {
             window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=save`;
           }, 800);
@@ -1103,7 +1103,7 @@ function initSuppliersPage() {
           e.preventDefault();
           e.stopImmediatePropagation();
           const returnTo = window.location.pathname + window.location.search;
-          showToast('Please log in to message suppliers.');
+          showToast('Please log in to message tradespeople.');
           setTimeout(() => {
             window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=message`;
           }, 800);
