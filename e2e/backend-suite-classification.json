@@ -15,6 +15,7 @@
     "nowtrades-auth-admin.spec.js",
     "nowtrades-dashboard-keyboard.spec.js",
     "nowtrades-live-details.spec.js",
+    "nowtrades-messenger-navigation.spec.js",
     "nowtrades-password-recovery.spec.js",
     "nowtrades-signup-verification.spec.js",
     "packages.spec.js",

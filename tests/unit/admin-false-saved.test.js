@@ -8,6 +8,7 @@
  */
 
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 
 const mockStore = {};
@@ -377,7 +378,11 @@ describe('F7 Community admin', () => {
     // admin.js was bumped again for the paged Audit and Appeals tabs (18.6.2)
     expect(generator).toMatch(/'\/assets\/js\/community\/admin\.js': '18\.6\.2'/);
     const page = source('public/admin-community.html');
-    expect(page).toMatch(/community\/core\.js\?v=18\.6\.2/);
+    const coreHash = crypto.createHash('sha256')
+      .update(fs.readFileSync(path.join(__dirname, '../../public/assets/js/community/core.js')))
+      .digest('hex')
+      .slice(0, 12);
+    expect(page).toContain(`community/core.js?v=${coreHash}"`);
     expect(page).toMatch(/community\/admin\.js\?v=18\.6\.2/);
   });
 });
@@ -580,16 +585,24 @@ describe('cache versions', () => {
     ['public/admin-moderation.html', 'admin-reviews-init.js?v=18.5.10'],
     ['public/admin-suppliers.html', 'admin-suppliers-init.js?v=18.5.13'],
     ['public/admin-users.html', 'admin-users-init.js?v=18.5.10'],
-  ])('%s loads %s or later', (file, reference) => {
+  ])('%s loads fresh %s', (file, reference) => {
     const [script, minimum] = reference.split('?v=');
-    const versionAfter = (text, script) => {
-      const at = text.indexOf(`${script}?v=`);
-      return at < 0 ? null : (text.slice(at + script.length + 3).match(/^[\d.]+/) || [null])[0];
-    };
-    const loaded = versionAfter(source(file), script);
-    expect(loaded).not.toBeNull();
-    const asNumber = text =>
-      text.split('.').reduce((total, part) => total * 1000 + Number(part), 0);
-    expect(asNumber(loaded)).toBeGreaterThanOrEqual(asNumber(minimum));
+    const html = source(file);
+    const escaped = script.replace(/\./g, '\\.');
+    const loaded = html.match(new RegExp(`${escaped}\\?v=([^"'&\\s]+)`))?.[1];
+    expect(loaded).toBeDefined();
+    if (/^[a-f0-9]{12}$/.test(loaded)) {
+      const actualHash = crypto
+        .createHash('sha256')
+        .update(fs.readFileSync(path.join(__dirname, '../../public/assets/js/pages', script)))
+        .digest('hex')
+        .slice(0, 12);
+      expect(loaded).toBe(actualHash);
+    } else {
+      expect(loaded).toMatch(/^\d+\.\d+\.\d+$/);
+      const asNumber = text =>
+        text.split('.').reduce((total, part) => total * 1000 + Number(part), 0);
+      expect(asNumber(loaded)).toBeGreaterThanOrEqual(asNumber(minimum));
+    }
   });
 });

@@ -348,9 +348,14 @@ describe('homepage served through the template middleware', () => {
   test('the stylesheet hides only the selected shortcut group, leaving search guidance intact', () => {
     const css = read('public/assets/css/nowtrades-home.css');
     expect(css).toMatch(
-      /\.nt-home:not\(\.ef-home-guidance\) \.nt-trust,\s*\.nt-home:not\(\.ef-home-quicklinks\) \.nt-quick-search\s*\{\s*display: none;/
+      /\.nt-home:not\(\.ef-home-guidance\) \.nt-trust,\s*\.nt-home:not\(\.ef-home-quicklinks\) \.nt-quick-search:not\(\.nt-location-links\)\s*\{\s*display: none;/
     );
     expect(css).not.toMatch(/\.nt-home:not\(\.ef-home-guidance\)[^{}]*\.nt-search-note/);
+    for (const file of ['index.html', 'home-v2.html', 'home-v3.html']) {
+      const html = read(`public/${file}`);
+      expect(html).toMatch(/id="trade-locations"[\s\S]*?class="nt-quick-search nt-location-links"/);
+      expect(html).toContain('id="nt-search-note"');
+    }
   });
 
   test('a setting that cannot be read leaves guidance on, and the answer is never cached', async () => {

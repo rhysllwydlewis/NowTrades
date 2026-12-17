@@ -115,3 +115,34 @@ test('the configured sign-up banner can be dismissed and opens account creation'
   await banner.getByRole('button', { name: 'Log in / create account' }).click();
   await expect(page).toHaveURL(/\/auth\?tab=create$/);
 });
+
+test('optional home controls leave area links and essential search guidance visible', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const heroes = page.locator('.nt-hero');
+  const quick = heroes.locator('.nt-quick-search');
+  const trust = heroes.locator('.nt-trust');
+  const note = heroes.locator('#nt-search-note');
+  const area = page.locator('#trade-locations').getByRole('link', { name: 'Cardiff', exact: true });
+  await expect(quick).toBeVisible();
+  await expect(trust).toBeVisible();
+
+  // Simulate the body classes emitted by the server for each independent setting.
+  await page.evaluate(() => document.body.classList.remove('ef-home-quicklinks'));
+  await expect(quick).toBeHidden();
+  await expect(trust).toBeVisible();
+  await expect(area).toBeVisible();
+  await expect(note).toBeVisible();
+  await expect(area).toHaveAttribute('href', '/suppliers?location=Cardiff');
+
+  await page.evaluate(() => {
+    document.body.classList.add('ef-home-quicklinks');
+    document.body.classList.remove('ef-home-guidance');
+  });
+  await expect(quick).toBeVisible();
+  await expect(trust).toBeHidden();
+  await expect(area).toBeVisible();
+  await expect(note).toBeVisible();
+});
