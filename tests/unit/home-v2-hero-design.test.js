@@ -5,6 +5,7 @@
  */
 
 const fs = require('fs');
+const { createHash } = require('node:crypto');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -223,17 +224,27 @@ describe('homepage V2 hero design layer', () => {
   });
 
   test('the mobile hero selects native responsive photos and preserves the full-width desktop artwork', () => {
+    const sha = data => createHash('sha256').update(data).digest('hex').slice(0, 12);
+    const heroRevision = sha(fs.readFileSync(path.join(ROOT, 'public/assets/nowtrades/hero-primary.webp')));
+    const cssRevision = sha(homeCss);
+    expect(homeCss.match(/hero-primary\.webp\?v=[a-f0-9]{12}/g)).toEqual([
+      `hero-primary.webp?v=${heroRevision}`,
+      `hero-primary.webp?v=${heroRevision}`,
+    ]);
     for (const html of variants) {
       const hero = extractHero(html);
+      expect(html).toContain(`/assets/css/nowtrades-home.css?v=${cssRevision}`);
+      expect(hero).toContain(`src="/assets/nowtrades/hero-primary.webp?v=${heroRevision}"`);
       expect(hero).toContain('media="(max-width: 760px)"');
       expect(hero).toContain('sizes="(max-width: 440px) 440px, 100vw"');
-      expect(hero).toContain('width="1774" height="887"');
+      expect(hero).toContain('width="1859" height="846"');
       expect(hero).toContain('fetchpriority="high"');
       const candidates = [
-        ...hero.matchAll(/(\/assets\/nowtrades\/hero-primary[^ ]*?\.webp) (\d+)w/g),
+        ...hero.matchAll(/(\/assets\/nowtrades\/hero-primary(?:-\d+)?\.webp)\?v=([a-f0-9]{12}) (\d+)w/g),
       ];
-      expect(candidates.map(match => Number(match[2]))).toEqual([640, 960, 1774]);
-      for (const [, src, width] of candidates) {
+      expect(candidates.map(match => Number(match[3]))).toEqual([640, 960, 1859]);
+      for (const [, src, revision, width] of candidates) {
+        expect(revision).toBe(heroRevision);
         const image = fs.readFileSync(path.join(ROOT, 'public', src));
         expect(image.toString('ascii', 8, 16)).toBe('WEBPVP8 ');
         expect(image.readUInt16LE(26) & 0x3fff).toBe(Number(width));

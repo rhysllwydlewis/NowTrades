@@ -123,7 +123,7 @@ html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:no
 .nt-home{--nt-navy:#10283A;--nt-amber:#FFB020;--nt-cream:#FFF6E6;--nt-muted:#526779}
 .nt-home .nt-brand-image{width:clamp(142px,16vw,200px);height:auto;display:block}
 .nt-home .nt-footer-brand img{width:200px;height:auto;max-width:100%}
-.nt-home .nt-hero{background:#f8f2e8 url('/assets/nowtrades/hero-primary.webp') center right/cover no-repeat}
+.nt-home .nt-hero{background:#f8f2e8 url('/assets/nowtrades/hero-primary.webp?v=76596c36f7d3') center right/cover no-repeat}
 .nt-home .nt-hero-grid{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);min-height:430px}
 .nt-home .nt-hero-grid>div:first-child{position:relative;z-index:1}
 .nt-home .nt-hero-art{visibility:hidden}
@@ -168,7 +168,7 @@ html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:no
 .nt-home .nt-join{background:linear-gradient(90deg,#10283a 0%,#10283af5 44%,#10283a44 100%),url('/assets/nowtrades/recruitment-van-home-1280.webp') right center/cover no-repeat}
 .nt-home .nt-join h2,.nt-home .nt-join>p{max-width:680px}
 .nt-home .nt-hero .nt-search{background:#fff}
-@media(max-width:1100px){.nt-home .nt-hero{background-image:linear-gradient(90deg,#fff7e9ee 0%,#fff7e9e6 53%,#fff7e945 100%),url('/assets/nowtrades/hero-primary.webp')}.nt-home .nt-hero-grid{grid-template-columns:minmax(0,1fr)}.nt-home .nt-hero-art{display:none}.nt-home .nt-hero-grid>div:first-child{max-width:760px}}
+@media(max-width:1100px){.nt-home .nt-hero{background-image:linear-gradient(90deg,#fff7e9ee 0%,#fff7e9e6 53%,#fff7e945 100%),url('/assets/nowtrades/hero-primary.webp?v=76596c36f7d3')}.nt-home .nt-hero-grid{grid-template-columns:minmax(0,1fr)}.nt-home .nt-hero-art{display:none}.nt-home .nt-hero-grid>div:first-child{max-width:760px}}
 @media(max-width:760px){.nt-home .nt-categories{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nt-home .nt-category,.nt-home .nt-category:nth-child(n+6){grid-column:span 1;min-height:112px;padding:10px}.nt-home .nt-category:last-child{grid-column:1/-1}.nt-home .nt-hero{background:#fff6e6}.nt-home .nt-hero-art{display:block;visibility:visible;height:220px;min-height:220px;border-radius:12px}.nt-home .nt-hero-art img{object-position:right center}.nt-home .nt-hero-grid{padding-top:30px;padding-bottom:22px;gap:18px}.nt-home .nt-how-photo{padding-left:96px}.nt-home .nt-join{background-image:linear-gradient(90deg,#10283af7,#10283ad9),url('/assets/nowtrades/recruitment-van-home-1280.webp')}}
 
 /* Keep the approved photo and crop. On wider screens only, soften the
