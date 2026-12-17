@@ -13,16 +13,20 @@ const { isDeepStrictEqual } = require('node:util');
 const { AsyncLocalStorage } = require('node:async_hooks');
 
 const { url, localAcceptance } = require('./config')();
-const pool = new Pool({
-  connectionString: url.toString(),
-  max: 4,
-  enableChannelBinding: !localAcceptance,
-  connectionTimeoutMillis: 12000,
-  idleTimeoutMillis: 10000,
-});
-pool.on('error', err =>
-  console.warn('Preview PostgreSQL idle connection error:', err.code || err.name)
-);
+function createPool() {
+  const nextPool = new Pool({
+    connectionString: url.toString(),
+    max: 4,
+    enableChannelBinding: !localAcceptance,
+    connectionTimeoutMillis: 12000,
+    idleTimeoutMillis: 10000,
+  });
+  nextPool.on('error', err =>
+    console.warn('Preview PostgreSQL idle connection error:', err.code || err.name)
+  );
+  return nextPool;
+}
+let pool = createPool();
 const txContext = new AsyncLocalStorage();
 const encode = v => BSON.EJSON.stringify(v, { relaxed: true });
 const decode = v => BSON.EJSON.parse(JSON.stringify(v), { relaxed: true });
@@ -319,14 +323,17 @@ async function sweepExpired() {
   }
 }
 let sweepTimer;
+let sweeping;
 function scheduleSweep() {
   sweepTimer = setTimeout(async () => {
     try {
-      await sweepExpired();
+      sweeping = sweepExpired();
+      await sweeping;
     } catch (error) {
       console.warn('PostgreSQL expiry sweep failed:', error.code || error.name);
     } finally {
-      if (connected) {
+      sweeping = null;
+      if (connected && !closing) {
         scheduleSweep();
       }
     }
@@ -815,7 +822,11 @@ const db = {
 };
 let connected = false;
 let promise;
+let closing;
 async function connect() {
+  if (closing) {
+    await closing;
+  }
   if (connected) {
     return db;
   }
@@ -833,16 +844,29 @@ async function connect() {
   }
   return promise;
 }
+function close() {
+  if (!closing) {
+    closing = (async () => {
+      await promise?.catch(() => {});
+      connected = false;
+      clearTimeout(sweepTimer);
+      await sweeping?.catch(() => {});
+      await pool.end();
+      // The pg pool cannot be reopened once ended.
+      pool = createPool();
+      promise = null;
+    })().finally(() => {
+      closing = null;
+    });
+  }
+  return closing;
+}
 module.exports = {
   sweepExpired,
   connect,
   getDb: connect,
   getCollection: async n => (await connect()).collection(n),
-  close: async () => {
-    connected = false;
-    clearTimeout(sweepTimer);
-    await pool.end();
-  },
+  close,
   isConnected: () => connected,
   getConnectionState: () => (connected ? 'connected' : 'disconnected'),
   getConnectionError: () => null,

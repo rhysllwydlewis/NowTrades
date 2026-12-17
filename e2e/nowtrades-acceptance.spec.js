@@ -336,6 +336,109 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
       await trade.close();
     }
   });
+  test('mobile marketplace seller creates, edits, marks sold and deletes a free listing', async ({ page, context, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.supplier);
+    await page.goto('/supplier/marketplace-new-listing');
+    await page.locator('#listing-title').fill('Free oak offcuts');
+    await page.locator('#listing-description').fill('Several short lengths of oak for collection.');
+    await page.locator('#listing-price').fill('0');
+    await page.locator('#listing-category').selectOption('materials');
+    await page.locator('#listing-condition').selectOption('good');
+    const create = page.waitForResponse(response =>
+      response.url().endsWith('/api/marketplace/listings') && response.request().method() === 'POST'
+    );
+    await page.getByRole('button', { name: 'Publish Listing' }).click();
+    const created = await create;
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const { listing } = await created.json();
+    const listingURL = '/api/v1/marketplace/my-listings/' + listing.id;
+    try {
+      await expect(page).toHaveURL(/\/my-marketplace-listings$/);
+      const action = name => page.locator(`button[data-listing-action="${name}"][data-listing-id="${listing.id}"]`);
+      let failLoad = true;
+      await page.route('**' + listingURL, route => {
+        if (failLoad && route.request().method() === 'GET') {
+          failLoad = false;
+          return route.fulfill({ status: 503, json: {} });
+        }
+        return route.continue();
+      });
+      await action('editListing').click();
+      await expect(page.locator('#listing-load-status')).toContainText('Unable to load this listing');
+      await expect(page.getByRole('button', { name: 'Publish Listing' })).toBeDisabled();
+      await page.getByRole('button', { name: 'Retry loading listing' }).click();
+      await expect(page.getByRole('heading', { name: 'Edit Listing' })).toBeVisible();
+      await expect(page.locator('#listing-price')).toHaveValue('0');
+      await page.locator('#listing-description').fill('Oak offcuts, including two long boards.');
+      await page.getByRole('button', { name: 'Update Listing' }).click();
+      await expect(page).toHaveURL(/\/my-marketplace-listings$/);
+      const edited = await page.request.get(listingURL);
+      expect(edited.ok()).toBeTruthy();
+      expect((await edited.json()).listing).toMatchObject({
+        price: 0, description: 'Oak offcuts, including two long boards.',
+      });
+      page.once('dialog', dialog => dialog.accept());
+      await action('markAsSold').click();
+      await expect(action('markAsSold')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Sold', exact: true }).click();
+      await expect(action('editListing')).toBeVisible();
+      const sold = await page.request.get(listingURL);
+      expect((await sold.json()).listing.status).toBe('sold');
+      page.once('dialog', dialog => dialog.accept());
+      await action('deleteListing').click();
+      await expect(action('deleteListing')).toHaveCount(0);
+      expect((await page.request.get(listingURL)).status()).toBe(404);
+    } finally {
+      await page.request.delete('/api/v1/marketplace/listings/' + listing.id);
+    }
+  });
+  test('mobile buyer opens a saved listing and can remove it after it sells', async ({ page, context, browser, baseURL }) => {
+    await consent(context, baseURL);
+    await page.setViewportSize({ width: 375, height: 720 });
+    await loginAs(page, fixtures.users.customer);
+    const sellerContext = await browser.newContext({ baseURL, extraHTTPHeaders: E2E_HEADERS });
+    const seller = await sellerContext.newPage();
+    let id;
+    try {
+      await loginAs(seller, fixtures.users.supplier);
+      const created = await postWithCsrf(seller, '/api/v1/marketplace/listings', {
+        title: 'Workbench for collection', description: 'Solid bench with a hardwood top.',
+        price: 35, category: 'tools', condition: 'good',
+      });
+      expect(created.ok(), await created.text()).toBeTruthy();
+      id = (await created.json()).listing.id;
+      await page.goto('/marketplace');
+      const card = page.locator(`.marketplace-item-card[data-listing-id="${id}"]`);
+      await card.getByRole('button', { name: 'Save item', exact: true }).click();
+      await expect(card.getByRole('button', { name: 'Unsave item' })).toHaveAttribute('aria-pressed', 'true');
+      await page.goto('/my-marketplace-listings');
+      await page.getByRole('button', { name: 'Saved Items' }).click();
+      const savedCard = page.locator('.listing-card').filter({ hasText: 'Workbench for collection' });
+      await savedCard.getByRole('link', { name: 'View in Marketplace' }).click();
+      await expect(page.locator('#listing-detail-title')).toHaveText('Workbench for collection');
+
+      const sold = await seller.request.put('/api/v1/marketplace/listings/' + id, {
+        data: { status: 'sold' },
+      });
+      expect(sold.ok(), await sold.text()).toBeTruthy();
+      await page.goto('/my-marketplace-listings');
+      await page.getByRole('button', { name: 'Saved Items' }).click();
+      await expect(savedCard.getByText('Sold', { exact: true })).toBeVisible();
+      await expect(savedCard.getByRole('link', { name: 'View in Marketplace' })).toHaveCount(0);
+      await savedCard.getByRole('button', { name: 'Remove Saved' }).click();
+      await expect(savedCard).toHaveCount(0);
+      const result = await page.request.get('/api/v1/marketplace/saved');
+      expect((await result.json()).savedItems).not.toContainEqual(expect.objectContaining({ id }));
+    } finally {
+      if (id) {
+        await page.request.delete('/api/v1/marketplace/saved/' + id);
+        await seller.request.delete('/api/v1/marketplace/listings/' + id);
+      }
+      await sellerContext.close();
+    }
+  });
   test('trade listing create, read, edit, delete through real API',async({page})=>{
     await loginAs(page,fixtures.users.supplier);
     const headers={...E2E_HEADERS,'x-csrf-token':'backend-e2e-csrf-token'};

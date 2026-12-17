@@ -4,7 +4,7 @@ import path from 'node:path';
 test('saved items link to a specific listing and can be removed under strict script policy', async ({
   page,
 }) => {
-  const listing = { id: 'trade_1', title: 'Drill', price: 25, status: 'active', images: [] };
+  const listing = { id: 'trade_1', title: 'Drill', price: 25, status: 'active', approved: true, images: [] };
   let saved = true;
   let error = true;
   const writes = [];

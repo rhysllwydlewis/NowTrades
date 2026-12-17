@@ -146,7 +146,22 @@
     });
   }
 
+  function enableSkipLink() {
+    const skip = document.querySelector('a.ef-skip-link[href="#main-content"]');
+    const main = document.getElementById('main-content');
+    if (!skip || !main) {
+      return;
+    }
+    skip.addEventListener('click', event => {
+      // Some smooth-scroll handlers cancel native fragment focus.
+      event.preventDefault();
+      main.focus({ preventScroll: true });
+      main.scrollIntoView({ block: 'start' });
+    });
+  }
+
   function init() {
+    enableSkipLink();
     watchBadges();
     watchBellDropdown();
     watchRetryButtons();

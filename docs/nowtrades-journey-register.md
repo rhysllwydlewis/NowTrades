@@ -57,3 +57,11 @@ A separate review found Event-Flow copy in the authenticated trade onboarding, r
 ### Authenticated quote replay
 
 The quote modal reuses a random UUID for unchanged retries by the same authenticated user in the open form. A changed form or a new intentional submission gets its own key; guest submissions remain keyless. The mobile browser regression now simulates both a rejection before writing and a lost response after a real write. It asserts the same key on all three attempts, one stored request ID and one supplier bell notification. Authentication and PostgreSQL use isolated fixtures; featured-card selection remains stubbed. This does not verify guest deduplication, retries after reloading or closing the form, or external mail delivery.
+
+### Mobile listing lifecycle
+
+Confirmed on the baseline that a free listing published correctly, but edit incorrectly populated a required blank price. The editor now preserves £0, does not enable writes before initialisation or after a failed edit load, and offers an in-place reload. The 375px Chromium journey published a free listing, exercised a temporary editor read failure and retry, updated its description without losing the price, verified the sold filter and database state, and deleted it. Disposable PostgreSQL backend browser suite: 10/10. Photo upload was not exercised by this case.
+
+### Saved item after it sells
+
+Reproduced with separate seller and buyer accounts. A listing saved from the public catalogue correctly opened its own detail modal, but after sale the saved card still offered a link to the now unavailable public detail. The saved card now shows Sold (or Unavailable for other inactive states), drops the unusable link, and keeps Remove Saved. Chromium at 375px verified save, correct detail, sale, new status, removal and persisted removal. Two targeted real-backend Chromium cases and two static marketplace cases passed.

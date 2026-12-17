@@ -17,6 +17,12 @@ The preview document adapter stores each whole collection in one JSONB row. Ming
 5. Run real role journeys on the target revision and PostgreSQL deployment: customer, tradesperson and admin; prohibited ownership operations remain unavailable. Verify saved changes after restart and exercise simultaneous edits, rollback, large representative fixtures, bad input, private object access and retention. Record query plans and latency at representative sizes, not just one small fixture. Test integrations separately with sandbox credentials and synthetic inboxes; leave live messaging, payments and OAuth disabled until approved.
 6. Plan a separately approved release window. Rehearse cutover and rollback on staging; choose and record either a read-only window or a validated change journal, preventing lost or split writes. Require restore success, reconciled source/destination totals, verified release SHA, passing integrated checks, authorized rollback owner and signed-off migration results before live cutover. Never run a production migration, connection change or database restore based on this runbook alone.
 
+## What the isolated restore trial demonstrates
+
+The PostgreSQL acceptance suite exports only a named synthetic collection to JSON and loads it into a newly created loopback database. It checks presence, row metadata, stored index definitions, BSON dates and matching customer/project/quote identifiers after restore, and removes the temporary database. The disposable PostgreSQL test role needs CREATE DATABASE; do not grant that privilege to the production application role for this test.
+
+This is a logical round trip for the current adapter format, not a complete server backup or recovery drill. It does not prove point-in-time restore, privileges, infrastructure configuration, object-storage recovery, large data performance, multi-collection snapshot consistency, or a production recovery time objective.
+
 ## Remaining gates
 
 - No production schema, versioned migration or rehearsal with representative data is established by the current preview. Snapshot, backup, restore and media reconciliation results are unverified.

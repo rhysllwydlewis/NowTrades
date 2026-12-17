@@ -21,23 +21,36 @@
   }
 
   async function init() {
-    // Check if user is authenticated
+    const status = document.getElementById('listing-load-status');
+    const retry = document.getElementById('listing-load-retry');
+    const form = document.getElementById('new-listing-form');
+    const submit = form.querySelector('button[type="submit"]');
+    retry.addEventListener('click', () => window.location.reload());
+
     const authOk = await checkAuth();
     if (!authOk) {
-      return; // User will be redirected
+      status.textContent = 'Unable to verify your account.';
+      retry.hidden = false;
+      return;
     }
 
-    // Check if we're in edit mode
     const urlParams = new URLSearchParams(window.location.search);
     editingListingId = urlParams.get('edit');
     if (editingListingId) {
       isEditMode = true;
-      await loadListingForEdit(editingListingId);
+      if (!(await loadListingForEdit(editingListingId))) {
+        status.textContent = 'Unable to load this listing. You can retry or return to your listings.';
+        retry.hidden = false;
+        return;
+      }
     }
 
     initImageUpload();
     initCharacterCount();
     initFormSubmission();
+    status.textContent = '';
+    status.hidden = true;
+    submit.disabled = false;
   }
 
   /**
@@ -96,7 +109,7 @@
    */
   async function loadListingForEdit(listingId) {
     try {
-      const res = await fetch(`/api/v1/marketplace/my-listings/${listingId}`, {
+      const res = await fetch(`/api/v1/marketplace/my-listings/${encodeURIComponent(listingId)}`, {
         credentials: 'include',
       });
 
@@ -110,7 +123,7 @@
       // Populate form fields
       document.getElementById('listing-title').value = listing.title || '';
       document.getElementById('listing-description').value = listing.description || '';
-      document.getElementById('listing-price').value = listing.price || '';
+      document.getElementById('listing-price').value = listing.price ?? '';
       document.getElementById('listing-location').value = listing.location || '';
       document.getElementById('listing-category').value = listing.category || '';
       document.getElementById('listing-condition').value = listing.condition || '';
@@ -128,13 +141,11 @@
 
       // Update page title
       document.querySelector('.form-header h1').textContent = 'Edit Listing';
-      document.querySelector('button[type="submit"]').textContent = 'Update Listing';
+      document.querySelector('#new-listing-form button[type="submit"]').textContent = 'Update Listing';
+      return true;
     } catch (error) {
       console.error('Error loading listing:', error);
-      showToast('Failed to load listing for editing', 'error');
-      setTimeout(() => {
-        window.location.href = '/my-marketplace-listings';
-      }, 2000);
+      return false;
     }
   }
 
@@ -357,7 +368,7 @@
     const textarea = document.getElementById('listing-description');
     const counter = document.getElementById('char-count');
 
-    textarea.addEventListener('input', () => {
+    const updateCount = () => {
       const length = textarea.value.length;
       counter.textContent = length;
 
@@ -366,7 +377,9 @@
       } else {
         counter.style.color = '#6b7280';
       }
-    });
+    };
+    textarea.addEventListener('input', updateCount);
+    updateCount();
   }
 
   /**
@@ -618,9 +631,7 @@
         if (
           !listingData.title ||
           !listingData.description ||
-          listingData.price === undefined ||
-          listingData.price === null ||
-          listingData.price === '' ||
+          !Number.isFinite(listingData.price) ||
           !listingData.category ||
           !listingData.condition
         ) {
@@ -633,7 +644,7 @@
 
         // Submit to API
         const url = isEditMode
-          ? `/api/marketplace/listings/${editingListingId}`
+          ? `/api/marketplace/listings/${encodeURIComponent(editingListingId)}`
           : '/api/marketplace/listings';
 
         const method = isEditMode ? 'PUT' : 'POST';

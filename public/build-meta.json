@@ -1,9 +1,7 @@
 {
-  "app": "Event-Flow.co.uk",
+  "app": "NowTrades",
   "version": "18.1.0",
-  "marker": "pr-1230-production-render-path-fix",
+  "marker": "nowtrades-trades-platform",
   "source": "static-public-build-marker",
-  "purpose": "Confirms the emergency production render-path fix for PR #1230 has reached production.",
-  "createdFor": "production-render-path-fix-pr-1230",
-  "createdAt": "2026-06-15"
+  "purpose": "Identifies the public NowTrades assets and package version. It does not confirm a deployment or live revision."
 }

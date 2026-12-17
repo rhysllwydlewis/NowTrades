@@ -32,7 +32,8 @@ describe('Static File Serving', () => {
       expect(content).toContain('<!DOCTYPE html>');
       expect(content).toContain('<html');
       expect(content).toContain('Verify your account');
-      expect(content).toContain('Event-Flow.co.uk');
+      expect(content).toMatch(/<title>Verify your account — NowTrades<\/title>/);
+      expect(content).not.toContain('Event-Flow.co.uk');
     });
   });
 

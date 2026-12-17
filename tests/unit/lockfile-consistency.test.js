@@ -9,7 +9,8 @@ const ROOT = path.join(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'scripts/check-lockfile-consistency.mjs');
 
 function runGuard(packageJsonPath, packageLockPath) {
-  return spawnSync(process.execPath, [SCRIPT], {
+  // These fixtures run no network I/O; do not load the host's experimental proxy agent.
+  return spawnSync(process.execPath, ['--no-use-env-proxy', SCRIPT], {
     cwd: ROOT,
     encoding: 'utf8',
     env: {

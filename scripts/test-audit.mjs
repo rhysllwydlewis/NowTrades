@@ -141,7 +141,7 @@ const allChecks = [
     id: 'go-live-audit',
     area: 'Go-live audit (local)',
     command:
-      'JWT_SECRET=audit-script-test-jwt-secret-do-not-use-in-production-padding-abcde MONGODB_URI=mongodb://127.0.0.1:27017/eventflow_audit BASE_URL=http://localhost:3600 ALLOW_DEGRADED_STARTUP=true npm run audit:golive',
+      'JWT_SECRET=audit-script-test-jwt-secret-do-not-use-in-production-padding-abcde BASE_URL=http://localhost:3600 npm run audit:golive',
     log: 'go-live-audit.log',
     modes: ['full'],
   },

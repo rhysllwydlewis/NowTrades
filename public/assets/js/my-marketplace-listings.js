@@ -423,6 +423,9 @@
     const listing = savedItem.listing || {};
     const defaultImage = '/assets/images/marketplace-placeholder.svg';
     const image = listing.images && listing.images[0] ? listing.images[0] : defaultImage;
+    const available = Boolean(listing.id && listing.approved && listing.status === 'active');
+    const availability = available ? 'Saved Item' : listing.status === 'sold' ? 'Sold' : 'Unavailable';
+    const statusClass = available ? 'active' : listing.status === 'sold' ? 'sold' : 'removed';
     const savedAt = savedItem.savedAt
       ? new Date(savedItem.savedAt).toLocaleDateString('en-GB')
       : 'Recently';
@@ -431,7 +434,7 @@
       <div class="listing-card">
         <img src="${escapeHtml(image)}" alt="${escapeHtml(listing.title || 'Saved listing')}" class="listing-card-image" data-fallback-src="${escapeHtml(defaultImage)}">
         <div class="listing-card-info">
-          <span class="status-badge status-${listing.status || 'active'}">Saved Item</span>
+          <span class="status-badge status-${statusClass}">${availability}</span>
           <h3>${escapeHtml(listing.title || 'Listing unavailable')}</h3>
           <p class="small">${escapeHtml((listing.description || 'This listing may have been removed.').slice(0, 150))}</p>
           <div class="listing-card-meta">
@@ -441,7 +444,9 @@
           </div>
         </div>
         <div class="listing-card-actions">
-          <a class="cta secondary" href="/marketplace?listing=${encodeURIComponent(listing.id)}">View in Marketplace</a>
+          ${available
+            ? `<a class="cta secondary" href="/marketplace?listing=${encodeURIComponent(listing.id)}">View in Marketplace</a>`
+            : ''}
           <button class="cta ghost" data-listing-action="unsaveListing" data-listing-id="${escapeHtml(savedItem.id)}">Remove Saved</button>
         </div>
       </div>

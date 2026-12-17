@@ -1768,10 +1768,10 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
     // Hash new password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Update user
-    await dbUnified.updateOne(
+    // Confirm the exact active token in the same write that consumes it.
+    const updated = await dbUnified.updateOne(
       'users',
-      { id: user.id },
+      { id: user.id, resetToken: token, resetTokenExpiresAt: user.resetTokenExpiresAt },
       {
         $set: {
           passwordHash: hashedPassword,
@@ -1779,8 +1779,12 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
           passwordChangedAt: new Date().toISOString(),
         },
         $unset: { resetToken: '', resetTokenExpiresAt: '' },
-      }
+      },
+      { throwOnError: true }
     );
+    if (!updated) {
+      return res.status(400).json({ error: 'Invalid or expired password reset link' });
+    }
 
     logger.info('[PASSWORD RESET VERIFY] Password updated successfully');
 

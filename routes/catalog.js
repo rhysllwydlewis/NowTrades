@@ -190,7 +190,7 @@ router.get('/categories', (_req, res) => {
  *
  * Query params:
  *   q         {string}  Free-text search across name/description/location.
- *   category  {string}  Filter to a specific category (e.g. "Photography").
+ *   category  {string}  Filter by trade category name or slug (e.g. "Heating & Gas" or "heating-gas").
  *   location  {string}  Filter by location substring (case-insensitive).
  *   limit     {number}  Page size, 1–100, default 20.
  *   offset    {number}  Number of records to skip, default 0.

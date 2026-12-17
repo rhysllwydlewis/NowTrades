@@ -146,3 +146,77 @@ test('simultaneous quote retries insert only one owned intent', async () => {
   assert.equal(new Set(attempts.map(attempt => attempt.document.quoteId)).size, 1);
   assert.equal(await collection.countDocuments(identity), 1);
 });
+
+test('can close twice and reconnect to persisted quote records in the same process', async () => {
+  const fixture = { userId: 'reconnect-customer', retryScope: randomUUID() };
+  const original = await collection.insertIfAbsent(fixture, { ...fixture, quoteId: randomUUID() });
+  await Promise.all([adapter.close(), adapter.close()]);
+  assert.equal(adapter.isConnected(), false);
+  const current = await adapter.getCollection(name);
+  assert.equal(adapter.isConnected(), true);
+  assert.equal((await current.findOne(fixture)).quoteId, original.document.quoteId);
+});
+
+test('restores a scoped synthetic export into a fresh PostgreSQL database', async () => {
+  const { Client } = require('pg');
+  const { readFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  const { BSON } = require('mongodb');
+  const restoreName = `nowtrades_restore_${randomUUID().replaceAll('-', '')}`;
+  const customerId = new ObjectId();
+  const projectId = new ObjectId();
+  const quoteId = new ObjectId();
+  const dueAt = new Date('2035-04-20T09:00:00.000Z');
+  await collection.createIndex({ _kind: 1, ownerId: 1 }, { name: 'restore_owner_lookup' });
+  await collection.insertMany([
+    { _id: customerId, _kind: 'customer' },
+    { _id: projectId, _kind: 'project', ownerId: customerId, dueAt },
+    { _id: quoteId, _kind: 'quote', ownerId: customerId, projectId },
+  ]);
+  const source = new Client({ connectionString: process.env.DATABASE_URL });
+  const targetUrl = new URL(process.env.DATABASE_URL);
+  targetUrl.pathname = `/${restoreName}`;
+  const target = new Client({ connectionString: targetUrl.toString() });
+  let created = false;
+  await source.connect();
+  try {
+    // Export only the known fixture collection using one consistent statement.
+    // Never export unrelated rows from the CI database.
+    const query =
+      'SELECT name, documents, indexes, updated_at::text AS updated_at FROM nowtrades_collections WHERE name=$1';
+    const snapshot = JSON.parse(JSON.stringify((await source.query(query, [name])).rows));
+    assert.equal(snapshot.length, 1);
+    // Identifier is generated in-process from a fixed prefix and hexadecimal UUID.
+    await source.query(`CREATE DATABASE ${restoreName}`);
+    created = true;
+    await target.connect();
+    await target.query(readFileSync(join(__dirname, 'schema.sql'), 'utf8'));
+    assert.equal((await target.query(query, [name])).rowCount, 0);
+    const [row] = snapshot;
+    await target.query(
+      'INSERT INTO nowtrades_collections (name,documents,indexes,updated_at) VALUES ($1,$2::jsonb,$3::jsonb,$4::timestamptz)',
+      [row.name, JSON.stringify(row.documents), JSON.stringify(row.indexes), row.updated_at]
+    );
+    const recovered = (await target.query(query, [name])).rows;
+    assert.deepEqual(recovered, snapshot);
+    const records = BSON.EJSON.parse(JSON.stringify(recovered[0].documents));
+    const restoredCustomer = records.find(d => d._kind === 'customer');
+    const restoredProject = records.find(d => d._kind === 'project');
+    const restoredQuote = records.find(d => d._kind === 'quote');
+    assert.ok(restoredCustomer._id.equals(customerId));
+    assert.ok(restoredProject.ownerId.equals(restoredCustomer._id));
+    assert.ok(restoredQuote.ownerId.equals(restoredCustomer._id));
+    assert.ok(restoredQuote.projectId.equals(restoredProject._id));
+    assert.deepEqual(restoredProject.dueAt, dueAt);
+    assert.equal(recovered[0].indexes.find(i => i.name === 'restore_owner_lookup').key.ownerId, 1);
+  } finally {
+    try {
+      await target.end();
+      if (created) {
+        await source.query(`DROP DATABASE ${restoreName}`);
+      }
+    } finally {
+      await source.end();
+    }
+  }
+});

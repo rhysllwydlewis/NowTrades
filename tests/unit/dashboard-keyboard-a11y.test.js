@@ -166,8 +166,8 @@ describe('keyboard-a11y.js (header bell, bottom-bar link, Try again)', () => {
     expect(out.mouseRetryLeftAlone).toBe(true);
   });
 
-  test('the four signed-in pages load it', () => {
-    for (const page of ['dashboard-customer', 'dashboard-supplier', 'budget', 'guests']) {
+  test('active signed-in dashboard and project pages load it', () => {
+    for (const page of ['dashboard-customer', 'dashboard-supplier', 'budget', 'plan', 'timeline']) {
       expect(read(`public/${page}.html`)).toContain('/assets/js/utils/keyboard-a11y.js?v=');
     }
   });
@@ -342,7 +342,7 @@ describe('forms and names', () => {
 
 describe('keyboard users', () => {
   test('every page has a skip link as its first element, to a focusable <main>', () => {
-    for (const page of ['dashboard-customer', 'dashboard-supplier', 'budget', 'guests']) {
+    for (const page of ['dashboard-customer', 'dashboard-supplier', 'budget', 'plan', 'timeline']) {
       const html = read(`public/${page}.html`);
       expect(html).toMatch(
         /<body[^>]*>\s*<a class="ef-skip-link" href="#main-content">Skip to main content<\/a>/

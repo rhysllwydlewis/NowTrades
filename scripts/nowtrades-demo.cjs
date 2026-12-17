@@ -5,6 +5,7 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { previewReadiness, checkWithCleanup } = require('./nowtrades-preview-readiness.cjs');
+const { checkMarketplaceListing } = require('./nowtrades-preview-marketplace.cjs');
 if (!process.env.DATABASE_URL) throw Error('DATABASE_URL is required');
 if (process.env.MONGODB_URI || process.env.MONGODB_LOCAL_URI) throw new Error('Database connection is forbidden in this preview');
 process.env.NODE_ENV = 'development';
@@ -138,20 +139,9 @@ async function extendedChecks(sessions){
   });
   await check('marketplace listing create/read/update/delete',async()=>{
     const h=await csrf(sessions.customer);
-    const x=await request('/api/v1/marketplace/listings',{method:'POST',headers:h,body:JSON.stringify({title:'Private preview automated listing',description:'Fictional listing for a temporary verification check.',price:12,category:'tools',condition:'good',images:[]})});
-    const id=x.body?.listing?.id;
-    if(!x.res.ok||!id)throw Error('create HTTP '+x.res.status);
-    await checkWithCleanup(async () => {
-      const y=await request('/api/v1/marketplace/listings/'+id,{headers:h});
-      if(!y.res.ok)throw Error('read HTTP '+y.res.status);
-      const z=await request('/api/v1/marketplace/listings/'+id,{method:'PUT',headers:h,body:JSON.stringify({price:15})});
-      if(!z.res.ok)throw Error('update HTTP '+z.res.status);
-      const persisted=await require('../db-unified').findOne('marketplace_listings',{id});
-      if(persisted?.price!==15)throw Error('listing price update not persisted');
-    }, async () => {
-      const y=await request('/api/v1/marketplace/listings/'+id,{method:'DELETE',headers:h});
-      if(!y.res.ok)throw Error('delete HTTP '+y.res.status);
-    });
+    await checkMarketplaceListing(request, h, id =>
+      require('../db-unified').findOne('marketplace_listings', { id })
+    );
   });
   await check('original signup route creates a fictional customer account',async()=>{
     const h=await csrf('');

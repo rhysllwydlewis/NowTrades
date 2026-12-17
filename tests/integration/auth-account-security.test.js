@@ -53,14 +53,14 @@ function buildApp({ users, updates }) {
     }),
     updateOne: jest.fn(async (_collection, query, update) => {
       updates.push({ query, update });
-      const user = users.find(u => u.id === query.id);
+      const user = users.find(u => Object.entries(query).every(([key, value]) => u[key] === value));
       if (user) {
         Object.assign(user, update.$set || {});
         if (update.$unset) {
           Object.keys(update.$unset).forEach(key => delete user[key]);
         }
       }
-      return true;
+      return Boolean(user);
     }),
     findOne: jest.fn(async (_collection, query) => {
       // Handle function filters (legacy token lookups), {id}, {email}, and {$or}
@@ -105,6 +105,29 @@ describe('auth account lifecycle security regressions', () => {
     jest.dontMock('../../middleware/csrf');
     jest.dontMock('../../utils/postmark');
     jest.dontMock('../../db-unified');
+  });
+
+  it('persists a new password, consumes the recovery link and confirms once', async () => {
+    const bcrypt = require('bcryptjs');
+    const email = 'recovery@example.test';
+    const token = require('../../utils/token').generatePasswordResetToken(email);
+    const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const users = [{ id: 'usr_recovery', email, resetToken: token, resetTokenExpiresAt: expires }];
+    const updates = [];
+    const app = buildApp({ users, updates });
+    const mail = require('../../utils/postmark');
+
+    await request(app).post('/api/auth/validate-reset-token').send({ token }).expect(200);
+    await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token, password: 'FixturePassword42' })
+      .expect(200)
+      .expect(({ body }) => expect(body.ok).toBe(true));
+    expect(await bcrypt.compare('FixturePassword42', users[0].passwordHash)).toBe(true);
+    expect(users[0].resetToken).toBeUndefined();
+    expect(updates[0].query).toEqual({ id: users[0].id, resetToken: token, resetTokenExpiresAt: expires });
+    await request(app).post('/api/auth/validate-reset-token').send({ token }).expect(400);
+    expect(mail.sendPasswordResetConfirmation).toHaveBeenCalledTimes(1);
   });
 
   it('rejects password reset JWTs that are not the active stored reset token', async () => {
