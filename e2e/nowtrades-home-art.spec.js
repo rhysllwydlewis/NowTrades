@@ -146,3 +146,26 @@ test('optional home controls leave area links and essential search guidance visi
   await expect(area).toBeVisible();
   await expect(note).toBeVisible();
 });
+
+for (const width of [320, 390, 1440]) {
+  test(`service glyphs sit in the middle of their badges at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const badges = page.locator('.nt-categories .nt-category-icon');
+    await expect(badges).toHaveCount(9);
+    for (const offset of await badges.evaluateAll(elements =>
+      elements.map(badge => {
+        const icon = badge.querySelector('img, svg').getBoundingClientRect();
+        const frame = badge.getBoundingClientRect();
+        return {
+          x: Math.abs(icon.left + icon.width / 2 - frame.left - frame.width / 2),
+          y: Math.abs(icon.top + icon.height / 2 - frame.top - frame.height / 2),
+        };
+      })
+    )) {
+      expect(offset.x).toBeLessThan(1);
+      expect(offset.y).toBeLessThan(1);
+    }
+  });
+}

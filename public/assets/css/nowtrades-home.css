@@ -131,7 +131,7 @@ html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:no
 .nt-home .nt-category{grid-column:span 4;min-height:128px;display:flex;flex-direction:row;justify-content:flex-start;align-items:flex-end;gap:8px;background-size:cover;background-position:center;color:#fff!important;text-shadow:0 1px 4px #0008;border-radius:12px}
 .nt-home .nt-category:nth-child(n+6){grid-column:span 5}
 .nt-home .nt-category:after{display:none}
-.nt-home .nt-category-icon{display:flex;color:#fff}
+.nt-home .nt-category-icon{color:#fff}
 .nt-home .nt-category-icon img{width:25px;height:25px;filter:brightness(0) invert(1)}
 .nt-home .nt-category[data-photo="plumbing"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/plumbing.webp')}
 /* Keep the 960px fallback for browsers without image-set. */
