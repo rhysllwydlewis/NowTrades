@@ -42,7 +42,7 @@ async function open(browser, options, instrument) {
           window.ntQaLcp = 0;
           if (PerformanceObserver.supportedEntryTypes.includes('largest-contentful-paint')) {
             new PerformanceObserver(list => {
-              window.ntQaLcp = getEntries().at(-1)?.startTime || window.ntQaLcp;
+              window.ntQaLcp = list.getEntries().at(-1)?.startTime || window.ntQaLcp;
             }).observe({ type: 'largest-contentful-paint', buffered: true });
           }
           if (PerformanceObserver.supportedEntryTypes.includes('layout-shift')) {
