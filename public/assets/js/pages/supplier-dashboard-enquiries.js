@@ -66,6 +66,7 @@
     // Reply text typed but not sent, per enquiry, so changing a status or moving between enquiries
     // does not lose it.
     drafts: {},
+    replyAttempts: new Map(),
     detail: null,
     problem: '',
   };
@@ -534,7 +535,7 @@
     area.name = 'message';
     area.rows = 5;
     area.maxLength = MAX_REPLY;
-    area.setAttribute('aria-describedby', 'sdh-enquiry-reply-help');
+    area.setAttribute('aria-describedby', 'sdh-enquiry-reply-help sdh-enquiry-reply-status');
     area.value = view.drafts[item.id] || '';
     area.addEventListener('input', () => {
       view.drafts[item.id] = area.value;
@@ -547,53 +548,155 @@
     help.id = 'sdh-enquiry-reply-help';
     const send = el('button', 'sdh-btn sdh-btn--primary sdh-btn--sm', 'Send reply');
     send.type = 'submit';
-    form.append(label, area, help, send);
+    const status = el('p', 'sdh-note');
+    status.id = 'sdh-enquiry-reply-status';
+    const refresh = el('button', 'sdh-btn sdh-btn--secondary sdh-btn--sm', 'Refresh enquiry');
+    refresh.type = 'button';
+    refresh.dataset.refreshReplyStatus = '';
+    refresh.addEventListener('click', () => select(item.id));
+    form.append(label, area, help, status, send, refresh);
     pane.appendChild(form);
+    syncReplyForm(form, view.replyAttempts.get(item.id), item);
   }
 
-  /** Sends the reply typed in the form, then shows it in the detail and marks the row handled. */
+  /** After a reload, owner-only server state prevents a fresh send during an unresolved reply. */
+  function replyHold(item, attempt) {
+    if (attempt && attempt.phase !== 'failed' && attempt.phase !== 'conflict') {
+      return '';
+    }
+    const state = item?.unconfirmedReply?.status;
+    if (state === 'sending') {
+      return 'A reply is still being processed. Refresh the enquiry before sending another.';
+    }
+    if (state === 'delivery_unknown') {
+      return 'An earlier reply may have been sent, but delivery could not be confirmed. Refresh the enquiry or check independently before contacting the customer again.';
+    }
+    return '';
+  }
+
+  /** Keeps one email intent stable even when the drawer is redrawn or closed. */
+  function syncReplyForm(form, attempt, item) {
+    const area = form.elements.message;
+    const send = form.querySelector('button[type="submit"]');
+    const status = form.querySelector('#sdh-enquiry-reply-status');
+    const refresh = form.querySelector('[data-refresh-reply-status]');
+    const phase = attempt?.phase;
+    const held = replyHold(item, attempt);
+    area.readOnly = Boolean(held || (phase && phase !== 'failed'));
+    send.disabled = Boolean(held || phase === 'sending' || phase === 'conflict');
+    refresh.hidden = !held;
+    form.setAttribute('aria-busy', String(phase === 'sending'));
+    status.textContent = held || attempt?.notice || '';
+    if (phase === 'sending') {
+      send.textContent = attempt.notice;
+    } else if (phase === 'transport') {
+      send.textContent = 'Check or retry reply';
+    } else if (phase === 'pending' || phase === 'unknown') {
+      send.textContent = 'Check reply status';
+    } else if (phase === 'conflict') {
+      send.textContent = 'Reply needs review';
+    } else {
+      send.textContent = 'Send reply';
+    }
+  }
+
+  /** Distinguishes a refused send from a delivery outcome the browser cannot confirm. */
+  function replyProblem(result, wasUncertain) {
+    const code = result.data?.code;
+    if (code === 'REPLY_IN_PROGRESS') {
+      return { phase: 'pending', notice: 'This reply is still being processed. Check its status before sending another.' };
+    }
+    if (code === 'DELIVERY_UNKNOWN') {
+      return { phase: 'unknown', notice: 'Email delivery could not be confirmed. Check this reply’s status; do not send it again as a new reply.' };
+    }
+    if (code === 'IDEMPOTENCY_CONFLICT') {
+      return { phase: 'conflict', notice: 'This reply could not be matched with the original send. Check the enquiry before taking any further action.' };
+    }
+    const refused = result.status >= 400 && result.status < 500;
+    if (code === 'SEND_FAILED' || (refused && !wasUncertain)) {
+      return {
+        phase: 'failed',
+        notice: result.data?.error || 'The reply was not sent. You can edit it or try again.',
+      };
+    }
+    return {
+      phase: 'transport',
+      notice: 'We could not confirm whether the reply was received. You can safely check or retry this same reply.',
+    };
+  }
+
+  /** A failed transport provides no authoritative delivery result. */
+  async function postReply(api, id, message, key) {
+    try {
+      return await api.sendJson(
+        `/api/supplier/enquiries/${encodeURIComponent(id)}/reply`,
+        'POST',
+        { message, idempotencyKey: key }
+      );
+    } catch {
+      return { ok: false, status: 0, data: {} };
+    }
+  }
+
+  /** Sends the reply once per intent and rechecks the same operation after a connection loss. */
   async function sendReply(form) {
     const api = home();
     const id = view.selectedId;
     const area = form.elements.message;
-    const send = form.querySelector('button[type="submit"]');
-    const message = area.value.trim();
-    if (!api || !id) {
+    const previous = view.replyAttempts.get(id);
+    if (!api || !id || previous?.phase === 'sending' || previous?.phase === 'conflict' || replyHold(view.detail, previous)) {
       return;
     }
+    const unresolved = Boolean(previous && previous.phase !== 'failed');
+    const message = unresolved ? previous.message : area.value.trim();
     if (!message) {
       api.toast('Write a reply first.', 'error');
       area.focus();
       return;
     }
-    send.disabled = true;
-    area.disabled = true;
-    let result = null;
-    try {
-      result = await api.sendJson(
-        `/api/supplier/enquiries/${encodeURIComponent(id)}/reply`,
-        'POST',
-        {
-          message,
+    const key = previous?.message === message ? previous.key : window.crypto?.randomUUID?.();
+    if (!key) {
+      announce('Secure reply sending is unavailable in this browser. Your draft has been kept.');
+      api.toast('Secure reply sending is unavailable in this browser.', 'error');
+      return;
+    }
+    const attempt = {
+      message, key, phase: 'sending',
+      notice: unresolved ? 'Checking your reply…' : 'Sending reply…',
+    };
+    view.replyAttempts.set(id, attempt);
+    view.drafts[id] = area.value;
+    announce(attempt.notice);
+    syncReplyForm(form, attempt, view.detail);
+
+    const result = await postReply(api, id, message, key);
+    const active = view.selectedId === id;
+    if (!result.ok || !result.data?.enquiry) {
+      Object.assign(attempt, replyProblem(result, unresolved));
+      if (active) {
+        const shownForm = byId('sdh-enquiry-reply-form');
+        if (shownForm) {
+          syncReplyForm(shownForm, attempt, view.detail);
+          if (document.activeElement === document.body || shownForm.contains(document.activeElement)) {
+            const target = attempt.phase === 'failed'
+              ? shownForm.elements.message
+              : shownForm.querySelector('button:not(:disabled)') || shownForm.elements.message;
+            target.focus({ preventScroll: true });
+          }
         }
-      );
-    } catch {
-      result = { ok: false, status: 0, data: {} };
-    }
-    if (view.selectedId !== id) {
+        announce(attempt.notice);
+        api.toast(attempt.notice, attempt.phase === 'failed' ? 'error' : 'info');
+      }
       return;
     }
-    if (!result.ok || !result.data || !result.data.enquiry) {
-      send.disabled = false;
-      area.disabled = false;
-      api.toast(
-        result.data?.error || 'The reply could not be sent. Check your connection and try again.',
-        'error'
-      );
-      area.focus();
-      return;
-    }
+    view.replyAttempts.delete(id);
     delete view.drafts[id];
+    if (!active) {
+      loadCard();
+      loadList(1);
+      document.dispatchEvent(new CustomEvent('sdh:changed'));
+      return;
+    }
     view.detail = result.data.enquiry;
     const row = view.items.find(item => item.id === id);
     if (row) {
@@ -812,7 +915,7 @@
     renderCard();
   }
 
-  window.SupplierDashboardEnquiries = { countsText, problemFor, mailHref, telHref, listUrl };
+  window.SupplierDashboardEnquiries = { countsText, problemFor, mailHref, telHref, listUrl, replyProblem, replyHold };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

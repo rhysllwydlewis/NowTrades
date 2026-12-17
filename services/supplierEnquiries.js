@@ -36,13 +36,14 @@ const dbUnified = require('../db-unified');
 const postmark = require('../utils/postmark');
 const { calculateLeadScore } = require('../utils/leadScoring');
 const { getWindowBounds } = require('../utils/analyticsWindow');
+const { evaluateMailPolicy } = require('../utils/previewSafety');
 
 const STRICT = Object.freeze({ throwOnError: true });
 
 const STATES_COLLECTION = 'supplier_enquiry_states';
 const REPLIES_COLLECTION = 'supplier_enquiry_replies';
-// A reply counts towards the limits from the moment it is reserved until it fails. A reservation
-// still 'sending' after this long was lost (the server stopped mid-send) and stops counting.
+// A keyed reservation is never released merely because time passed. After this
+// window report uncertain delivery rather than suggest waiting for an active send.
 const RESERVATION_TTL_MS = 5 * 60 * 1000;
 const STATUSES = Object.freeze(['new', 'read', 'handled']);
 const SOURCES = Object.freeze({ quote_request: 'quote_request', contact_form: 'contact_form' });
@@ -79,7 +80,8 @@ const STATUS_WARNING =
 const REPLY_RECORD_WARNING =
   'Your reply was sent, but it could not be saved in this enquiry’s thread, so it may not show here. Please do not send it again.';
 const MAX_REPLY_LENGTH = 2000;
-// A reply is an email from EventFlow to an address the customer typed into a form, so it is capped
+const REPLY_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// A reply is an email from NowTrades to an address the customer typed into a form, so it is capped
 // per enquiry, per supplier and by the enquiry's age, to stop it being used to mail strangers.
 const MAX_REPLIES_PER_ENQUIRY = 3;
 const MAX_REPLIES_PER_HOUR = 10;
@@ -454,8 +456,13 @@ async function getEnquiry(supplierId, id) {
   const enquiry =
     source === SOURCES.quote_request ? normaliseQuoteRequest(doc) : normaliseContactEnquiry(doc);
   const states = await loadStates(supplierId);
-  const replies = await loadReplies(supplierId, id);
-  return { ...enquiry, status: states.get(id) || 'new', replies, quality: qualityOf(enquiry) };
+  const replyHistory = await loadReplyHistory(supplierId, id);
+  return {
+    ...enquiry,
+    status: states.get(id) || 'new',
+    ...replyHistory,
+    quality: qualityOf(enquiry),
+  };
 }
 
 /**
@@ -463,15 +470,36 @@ async function getEnquiry(supplierId, id) {
  *
  * @param {string} supplierId - Supplier id (from the session)
  * @param {string} enquiryId - Enquiry id
- * @returns {Promise<Array<{id: string, message: string, sentAt: string}>>} Replies
+ * @returns {Promise<Object>} Confirmed reply history plus an owner-only unconfirmed marker
  */
-async function loadReplies(supplierId, enquiryId) {
+async function loadReplyHistory(supplierId, enquiryId) {
   const rows = (await dbUnified.find(REPLIES_COLLECTION, { supplierId, enquiryId }, STRICT)) || [];
-  return rows
+  const replies = rows
     .filter(row => row.status === 'sent')
     .map(row => ({ id: row.id, message: row.message, sentAt: row.sentAt }))
     .sort((a, b) => String(a.sentAt).localeCompare(String(b.sentAt)))
     .slice(-REPLIES_SHOWN);
+
+  const unconfirmedReply = unconfirmedReplyState(rows, Date.now());
+  return { replies, unconfirmedReply };
+}
+
+function replyStillSending(row, nowMs) {
+  return row.status === 'sending' && nowMs - Date.parse(row.sentAt) < RESERVATION_TTL_MS;
+}
+
+function unconfirmedReplyState(rows, nowMs) {
+  const outstanding = rows.filter(
+    row => row.status === 'delivery_unknown' || (row.status === 'sending' && row.attempt)
+  );
+  if (!outstanding.length) {
+    return null;
+  }
+  return {
+    status: outstanding.every(row => replyStillSending(row, nowMs))
+      ? 'sending'
+      : 'delivery_unknown',
+  };
 }
 
 /**
@@ -556,7 +584,8 @@ async function replyLimitRefusal(supplierId, enquiryId, nowMs) {
     (rows || []).filter(
       row =>
         row.status === 'sent' ||
-        (row.status === 'sending' && nowMs - Date.parse(row.sentAt || '') < RESERVATION_TTL_MS)
+        row.status === 'delivery_unknown' ||
+        (row.status === 'sending' && (row.attempt || replyStillSending(row, nowMs)))
     ).length;
   const forEnquiry = counted(
     await dbUnified.find(REPLIES_COLLECTION, { supplierId, enquiryId }, STRICT)
@@ -609,16 +638,14 @@ async function finishSentReply({ supplierId, id, replyId, text, nowMs, enquiry }
   let recorded = false;
   for (let attempt = 0; attempt < 2 && !recorded; attempt += 1) {
     try {
-      await dbUnified.updateOne(
+      recorded = await dbUnified.updateOne(
         REPLIES_COLLECTION,
-        { id: replyId },
+        { id: replyId, supplierId, enquiryId: id, status: 'sending' },
         { $set: { status: 'sent' } },
-        { throwOnError: true }
+        STRICT
       );
-      recorded = true;
     } catch {
-      // Tried once more; if it still fails the reservation stays 'sending' (it counts towards the
-      // limits until it expires) and the supplier is told.
+      // Try recording again, without issuing another provider call.
     }
   }
   if (!recorded) {
@@ -648,26 +675,211 @@ async function finishSentReply({ supplierId, id, replyId, text, nowMs, enquiry }
   return result;
 }
 
+function deliveryUnknown() {
+  return replyFailure(
+    'DELIVERY_UNKNOWN',
+    'We cannot confirm whether your email was sent. Do not send this reply again; check the enquiry or your email first.'
+  );
+}
+
+function definitelyNotSent() {
+  return replyFailure('SEND_FAILED', 'The reply was not sent. Please try again.');
+}
+
+function unresolvedReplyFailure(marker) {
+  return marker.status === 'sending'
+    ? replyFailure('REPLY_IN_PROGRESS', 'A reply is still being sent. Check again shortly.')
+    : deliveryUnknown();
+}
+
+function retryResult(row, text, enquiry, nowMs) {
+  if (row.message !== text) {
+    return replyFailure(
+      'IDEMPOTENCY_CONFLICT',
+      'This reply was already started with different text.'
+    );
+  }
+  if (row.status === 'sent') {
+    const reply = { id: row.id, message: row.message, sentAt: row.sentAt };
+    const replies = enquiry.replies.some(item => item.id === row.id)
+      ? enquiry.replies
+      : [...enquiry.replies, reply].slice(-REPLIES_SHOWN);
+    return { ok: true, enquiry: { ...enquiry, replies } };
+  }
+  if (row.status === 'failed') {
+    return null;
+  }
+  if (row.status === 'sending' && nowMs - Date.parse(row.sentAt) < RESERVATION_TTL_MS) {
+    return replyFailure(
+      'REPLY_IN_PROGRESS',
+      'This reply is still being sent. Check again shortly.'
+    );
+  }
+  return deliveryUnknown();
+}
+
+function replyReservation({ supplierId, enquiryId, key, text, nowMs }) {
+  // The raw key is not stored. It identifies an attempt only within this supplier and enquiry.
+  const stableId = key
+    ? crypto
+        .createHash('sha256')
+        .update(JSON.stringify([supplierId, enquiryId, key]))
+        .digest('hex')
+    : crypto.randomUUID();
+  return {
+    id: `rep_${stableId}`,
+    supplierId,
+    enquiryId,
+    message: text,
+    status: 'sending',
+    sentAt: new Date(nowMs).toISOString(),
+    attempt: crypto.randomUUID(),
+    keyed: Boolean(key),
+  };
+}
+
+function reservationFilter(row) {
+  return { id: row.id, supplierId: row.supplierId, enquiryId: row.enquiryId };
+}
+
+function unresolvedReservationFilter(row) {
+  return {
+    supplierId: row.supplierId,
+    enquiryId: row.enquiryId,
+    $or: [
+      { id: row.id },
+      { status: 'sending', attempt: { $exists: true } },
+      { status: 'delivery_unknown' },
+    ],
+  };
+}
+
+async function acquireReplyReservation(row, enquiry, nowMs) {
+  const filter = reservationFilter(row);
+  // PostgreSQL checks this predicate and inserts under a single collection lock.
+  // A competing key (including a legacy keyless request) sees an unresolved
+  // attempt instead of starting another email for the same enquiry.
+  const claim = await dbUnified
+    .insertIfAbsent(REPLIES_COLLECTION, unresolvedReservationFilter(row), row)
+    .catch(() => null);
+  if (!claim) {
+    return definitelyNotSent();
+  }
+  if (claim.inserted) {
+    return null;
+  }
+  const previous = claim.document;
+  if (previous.id !== row.id) {
+    return unresolvedReplyFailure(unconfirmedReplyState([previous], nowMs));
+  }
+  const existingResult = retryResult(previous, row.message, enquiry, nowMs);
+  if (existingResult) {
+    return existingResult;
+  }
+
+  // Only a definitively failed operation may be reclaimed, once per attempt.
+  const acquired = await dbUnified.updateOne(
+    REPLIES_COLLECTION,
+    { ...filter, status: 'failed', attempt: previous.attempt },
+    { $set: { status: 'sending', sentAt: row.sentAt, attempt: row.attempt } },
+    STRICT
+  );
+  if (acquired) {
+    return null;
+  }
+  const latest = await dbUnified.findOne(REPLIES_COLLECTION, filter, STRICT);
+  return (latest && retryResult(latest, row.message, enquiry, nowMs)) || definitelyNotSent();
+}
+
+async function recordUnsentReply(row, status) {
+  const filter = { ...reservationFilter(row), status: 'sending', attempt: row.attempt };
+  // A definitive failure does not consume a legacy attempt. A keyed failure keeps
+  // the original text bound to its key so an edited draft cannot silently reuse it.
+  if (
+    !row.keyed &&
+    status === 'failed' &&
+    (await dbUnified.deleteOne(REPLIES_COLLECTION, filter))
+  ) {
+    return;
+  }
+  await dbUnified.updateOne(REPLIES_COLLECTION, filter, { $set: { status } }, STRICT);
+}
+
+function replyEmailOptions({ supplier, owner, enquiry, text }) {
+  const supplierName = String(supplier.name || 'Your tradesperson')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return {
+    to: enquiry.email,
+    replyTo: owner.email,
+    subject: `${supplierName} replied to your enquiry`,
+    template: 'supplier-enquiry-reply',
+    templateData: {
+      customerName: enquiry.customerName || 'there',
+      supplierName,
+      replyMessageHtml: replyToHtml(text),
+    },
+    text: `${supplierName} replied to your enquiry on NowTrades:\n\n${text}\n\nReply to this email to answer them directly.`,
+    from: postmark.FROM_NOREPLY,
+    tags: ['supplier-enquiry-reply', 'transactional'],
+    messageStream: 'outbound',
+    criticalDelivery: true,
+    retryOnFailure: false,
+  };
+}
+
+async function checkReservedReplyLimits(row, nowMs) {
+  let outcome = null;
+  try {
+    // Recheck after reserving so requests running in different processes or
+    // using a different (or no) key cannot pass an already-started attempt.
+    const rows = await dbUnified.find(
+      REPLIES_COLLECTION,
+      { supplierId: row.supplierId, enquiryId: row.enquiryId },
+      STRICT
+    );
+    const outstanding = unconfirmedReplyState(
+      (rows || []).filter(item => item.id !== row.id),
+      nowMs
+    );
+    outcome = outstanding
+      ? unresolvedReplyFailure(outstanding)
+      : await replyLimitRefusal(row.supplierId, row.enquiryId, nowMs);
+  } catch {
+    outcome = definitelyNotSent();
+  }
+  if (outcome) {
+    await recordUnsentReply(row, 'failed').catch(() => null);
+  }
+  return outcome;
+}
+
+async function sendReservedReply(send, email, row) {
+  let delivery = null;
+  try {
+    delivery = await send(email);
+  } catch {
+    // A timeout or disconnect can come after provider acceptance.
+  }
+  if (delivery?.status === 'disabled' || delivery?.provider === 'outbox') {
+    await recordUnsentReply(row, 'failed').catch(() => null);
+    return definitelyNotSent();
+  }
+  if (delivery?.MessageID) {
+    return null;
+  }
+  // A failed status write leaves the existing sending reservation in place,
+  // and the same key still cannot issue another provider request.
+  await recordUnsentReply(row, 'delivery_unknown').catch(() => null);
+  return deliveryUnknown();
+}
+
 /**
- * Send a supplier's reply to a customer's enquiry.
- *
- * The email is sent from EventFlow with the supplier's account address as Reply-To, so the
- * customer's answer reaches the supplier without the supplier's address being shown on the
- * page. Only a verified account address is used, only to the address the customer submitted
- * with that enquiry, and only for an enquiry addressed to this supplier. A reply is stored
- * only after the email was accepted, and marks the enquiry handled.
- *
- * @param {Object} params - Inputs
- * @param {Object} params.supplier - The supplier record (from the session)
- * @param {Object} params.owner - The signed-in owner's user record (id, email, verified)
- * @param {string} params.id - Enquiry id
- * @param {*} params.message - Reply text
- * @param {Object} [deps] - Test seams: sendMail, now
- * @returns {Promise<{ok: true, enquiry: Object}|{ok: false, code: string, message: string}>}
- *   code is one of NOT_FOUND, EMPTY, TOO_LONG, NO_EMAIL, EMAIL_NOT_VERIFIED, ENQUIRY_LIMIT,
- *   ENQUIRY_TOO_OLD, HOURLY_LIMIT, DAILY_LIMIT, SEND_FAILED
+ * Send a reply to the address of an owned enquiry. The verified owner's email is Reply-To.
+ * A client key makes a single logical reply replayable; a lost provider acknowledgement
+ * never authorizes a second provider attempt for that reply.
  */
-async function replyToEnquiry({ supplier, owner, id, message }, deps = {}) {
+async function replyToEnquiry({ supplier, owner, id, message, idempotencyKey }, deps = {}) {
   const text = cleanReply(message);
   if (!text) {
     return replyFailure('EMPTY', 'Write a reply first.');
@@ -675,76 +887,59 @@ async function replyToEnquiry({ supplier, owner, id, message }, deps = {}) {
   if (text.length > MAX_REPLY_LENGTH) {
     return replyFailure('TOO_LONG', `Replies can be up to ${MAX_REPLY_LENGTH} characters.`);
   }
-  const enquiry = await getEnquiry(supplier.id, id);
+  if (
+    idempotencyKey !== undefined &&
+    (typeof idempotencyKey !== 'string' || !REPLY_KEY.test(idempotencyKey))
+  ) {
+    return replyFailure('INVALID_IDEMPOTENCY_KEY', 'The reply reference is invalid.');
+  }
+  const supplierId = supplier.id;
+  const enquiry = await getEnquiry(supplierId, id);
   if (!enquiry) {
     return replyFailure('NOT_FOUND', 'Enquiry not found.');
   }
   const nowMs = (deps.now ? deps.now() : new Date()).getTime();
+  const key = idempotencyKey?.toLowerCase();
+  const row = replyReservation({ supplierId, enquiryId: id, key, text, nowMs });
+
+  if (key) {
+    const existing = await dbUnified.findOne(REPLIES_COLLECTION, reservationFilter(row), STRICT);
+    const replay = existing && retryResult(existing, text, enquiry, nowMs);
+    if (replay) {
+      return replay;
+    }
+  }
+
+  if (enquiry.unconfirmedReply) {
+    return unresolvedReplyFailure(enquiry.unconfirmedReply);
+  }
+
   const refused = replyRefusal(owner, enquiry, nowMs);
   if (refused) {
     return refused;
   }
-
-  const replyId = `rep_${crypto.randomUUID()}`;
-  const reservation = await dbUnified.insertOne(REPLIES_COLLECTION, {
-    id: replyId,
-    supplierId: supplier.id,
-    enquiryId: id,
-    message: text,
-    status: 'sending',
-    sentAt: new Date(nowMs).toISOString(),
-  });
-  if (!reservation) {
-    return replyFailure('SEND_FAILED', 'The reply could not be saved. Please try again.');
+  if (
+    !deps.sendMail &&
+    (!postmark.isPostmarkEnabled() || evaluateMailPolicy(enquiry.email).suppress)
+  ) {
+    return definitelyNotSent();
   }
-  const release = async () => {
-    const removed = await dbUnified.deleteOne(REPLIES_COLLECTION, { id: replyId });
-    if (!removed) {
-      // Could not remove it: mark it so it no longer counts or shows.
-      await dbUnified.updateOne(
-        REPLIES_COLLECTION,
-        { id: replyId },
-        { $set: { status: 'failed' } }
-      );
-    }
-  };
 
-  const limited = await replyLimitRefusal(supplier.id, id, nowMs);
+  const email = replyEmailOptions({ supplier, owner, enquiry, text });
+  const notReserved = await acquireReplyReservation(row, enquiry, nowMs);
+  if (notReserved) {
+    return notReserved;
+  }
+  const limited = await checkReservedReplyLimits(row, nowMs);
   if (limited) {
-    await release();
     return limited;
   }
 
-  const supplierName = String(supplier.name || 'Your supplier')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const send = deps.sendMail || postmark.sendMail;
-  try {
-    await send({
-      to: enquiry.email,
-      replyTo: owner.email,
-      subject: `${supplierName} replied to your enquiry`,
-      template: 'supplier-enquiry-reply',
-      // loadEmailTemplate escapes these itself; only the reply, built below, is already HTML.
-      templateData: {
-        customerName: enquiry.customerName || 'there',
-        supplierName,
-        replyMessageHtml: replyToHtml(text),
-      },
-      text: `${supplierName} replied to your enquiry on Event-Flow.co.uk:\n\n${text}\n\nReply to this email to answer them directly.`,
-      from: postmark.FROM_NOREPLY,
-      tags: ['supplier-enquiry-reply', 'transactional'],
-      messageStream: 'outbound',
-      // With no mail provider configured in production the message would only be written to a
-      // local folder: report that as a failure rather than tell the supplier it was sent.
-      criticalDelivery: true,
-    });
-  } catch {
-    await release();
-    return replyFailure('SEND_FAILED', 'The reply could not be sent. Please try again.');
+  const failed = await sendReservedReply(deps.sendMail || postmark.sendMail, email, row);
+  if (failed) {
+    return failed;
   }
-
-  return finishSentReply({ supplierId: supplier.id, id, replyId, text, nowMs, enquiry });
+  return finishSentReply({ supplierId, id, replyId: row.id, text, nowMs, enquiry });
 }
 
 /**

@@ -321,7 +321,7 @@ Print
 <!--CHROME_FOOTER-->
 <!--CHROME_BOTTOM_NAV-->
 <!--CHROME_HEADER_SCRIPTS-->
-<script src="/assets/js/cookie-consent.js?v=4888b6c08935"></script>
+<script src="/assets/js/cookie-consent.js?v=1fafd9359f49"></script>
 <script src="/assets/js/app.js?v=30d336b58cbc"></script>
 <script defer="" src="/assets/js/article-progress.js"></script>
 <script defer="" src="/assets/js/pages/guide-premium.js?v=1.1.0"></script>

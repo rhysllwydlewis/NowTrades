@@ -14,7 +14,31 @@ jest.mock('../../utils/logger', () => ({
   debug: jest.fn(),
 }));
 
-jest.mock('../../db-unified', () => require('../helpers/fake-db-unified'));
+jest.mock('../../db-unified', () => {
+  const store = require('../helpers/fake-db-unified');
+  return {
+    ...store,
+    insertIfAbsent: jest.fn(async (name, filter, document) => {
+      const collection = store.__store()[name];
+      const matching = (row, query) =>
+        Object.entries(query).every(([key, value]) => {
+          if (key === '$or') {
+            return value.some(condition => matching(row, condition));
+          }
+          if (value && typeof value === 'object' && '$exists' in value) {
+            return Object.hasOwn(row, key) === value.$exists;
+          }
+          return row[key] === value;
+        });
+      const previous = collection.find(row => matching(row, filter));
+      if (previous) {
+        return { inserted: false, document: { ...previous } };
+      }
+      collection.push({ ...document });
+      return { inserted: true, document };
+    }),
+  };
+});
 
 jest.mock('../../middleware/auth', () => ({
   authRequired: (req, res, next) => {
@@ -29,20 +53,22 @@ jest.mock('../../middleware/rateLimits', () => ({
 }));
 
 const mockSendMail = jest.fn();
+const mockMailEnabled = jest.fn();
 jest.mock('../../utils/postmark', () => ({
   sendMail: (...args) => mockSendMail(...args),
+  isPostmarkEnabled: () => mockMailEnabled(),
   FROM_NOREPLY: 'Event-Flow.co.uk <noreply@example.com>',
 }));
 
 const express = require('express');
 const request = require('supertest');
-const fakeDb = require('../helpers/fake-db-unified');
+const fakeDb = require('../../db-unified');
 const { clearEngagementCache } = require('../../services/supplierEngagementMetrics');
 
 const OWNER = { id: 'user-1', role: 'supplier' };
 const OTHER_OWNER = { id: 'user-2', role: 'supplier' };
 
-function reply(id, message, user = OWNER) {
+function reply(id, message, user = OWNER, idempotencyKey) {
   const router = require('../../routes/supplier');
   const app = express();
   app.use(express.json());
@@ -50,7 +76,7 @@ function reply(id, message, user = OWNER) {
   return request(app)
     .post(`/api/supplier/enquiries/${id}/reply`)
     .set('x-test-user', JSON.stringify(user))
-    .send({ message });
+    .send({ message, idempotencyKey });
 }
 
 function seed(overrides = {}) {
@@ -100,6 +126,7 @@ beforeEach(() => {
   clearEngagementCache();
   mockSendMail.mockReset();
   mockSendMail.mockResolvedValue({ MessageID: 'm1' });
+  mockMailEnabled.mockReturnValue(true);
 });
 
 describe('POST /enquiries/:id/reply', () => {
@@ -142,7 +169,7 @@ describe('POST /enquiries/:id/reply', () => {
   });
 
   it('does not send when the reply cannot be saved first', async () => {
-    fakeDb.insertOne.mockResolvedValueOnce(null);
+    fakeDb.insertIfAbsent.mockRejectedValueOnce(new Error('test storage unavailable'));
     const res = await reply('qr_1', 'Hello');
     expect(res.status).toBe(502);
     expect(res.body.code).toBe('SEND_FAILED');
@@ -218,10 +245,188 @@ describe('POST /enquiries/:id/reply', () => {
     expect(res.body.warning).toBeUndefined();
   });
 
-  it('gives the place back when the email fails, so the failed attempt does not count', async () => {
-    mockSendMail.mockRejectedValueOnce(new Error('Postmark down'));
-    expect((await reply('qr_1', 'Hello')).body.code).toBe('SEND_FAILED');
+  const key = 'ec3d8cb7-fa1b-411d-93c2-820e98470335';
+
+  it('replays a successful keyed reply with no second provider send and refuses changed text', async () => {
+    const first = await reply('qr_1', 'Hello', OWNER, key);
+    expect(first.status).toBe(200);
+    const replay = await reply('qr_1', ' Hello ', OWNER, key.toUpperCase());
+    expect(replay.body.enquiry.replies).toEqual(first.body.enquiry.replies);
+    expect(replay.body.enquiry.unconfirmedReply).toBeNull();
+    const changed = await reply('qr_1', 'Changed text', OWNER, key);
+    expect(changed.status).toBe(409);
+    expect(changed.body.code).toBe('IDEMPOTENCY_CONFLICT');
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+    const mail = mockSendMail.mock.calls[0][0];
+    expect(mail).toMatchObject({ retryOnFailure: false, criticalDelivery: true });
+    expect(mail.text).toContain('on NowTrades:');
+    expect(mail.text).not.toContain('Event-Flow');
+  });
+
+  it('returns in-progress for a concurrent request and calls the provider once', async () => {
+    let resolveSend;
+    let enteredSend;
+    const entered = new Promise(resolve => {
+      enteredSend = resolve;
+    });
+    mockSendMail.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveSend = resolve;
+          enteredSend();
+        })
+    );
+    const first = reply('qr_1', 'Hello', OWNER, key).then(result => result);
+    await entered;
+    try {
+      const second = await reply('qr_1', 'Hello', OWNER, key);
+      expect(second.status).toBe(409);
+      expect(second.body.code).toBe('REPLY_IN_PROGRESS');
+    } finally {
+      resolveSend({ MessageID: 'm1' });
+      expect((await first).status).toBe(200);
+    }
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['41a70d14-2951-4414-b41a-7b229ab49ae5', undefined])(
+    'atomically admits one provider call when a different key (%p) arrives alongside the first',
+    async competingKey => {
+      const realInsert = fakeDb.insertIfAbsent.getMockImplementation();
+      let releaseBoth;
+      const contenders = new Promise(resolve => {
+        releaseBoth = resolve;
+      });
+      let arrivals = 0;
+      const enter = async (...args) => {
+        arrivals += 1;
+        if (arrivals === 2) {
+          releaseBoth();
+        }
+        await contenders;
+        return realInsert(...args);
+      };
+      fakeDb.insertIfAbsent.mockImplementationOnce(enter).mockImplementationOnce(enter);
+
+      let completeProvider;
+      mockSendMail.mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            completeProvider = resolve;
+          })
+      );
+      const first = reply('qr_1', 'First draft', OWNER, key).then(result => result);
+      const second = reply('qr_1', 'Different draft', OWNER, competingKey).then(result => result);
+      const early = await Promise.race([first, second]);
+      try {
+        expect(early.body.code).toBe('REPLY_IN_PROGRESS');
+        expect(mockSendMail).toHaveBeenCalledTimes(1);
+      } finally {
+        completeProvider?.({ MessageID: 'm1' });
+      }
+      const results = await Promise.all([first, second]);
+      expect(results.map(result => result.status).sort()).toEqual([200, 409]);
+      expect(
+        (
+          await reply(
+            'qr_1',
+            'Later independent reply',
+            OWNER,
+            'a851283c-c223-4b9a-825b-be21cd5e0b59'
+          )
+        ).status
+      ).toBe(200);
+      expect(mockSendMail).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it('retains uncertain delivery and returns an owner-only marker without text or identifiers', async () => {
+    mockSendMail.mockRejectedValueOnce(new Error('provider acknowledgement lost'));
+    const first = await reply('qr_1', 'Hello', OWNER, key);
+    expect(first.body.code).toBe('DELIVERY_UNKNOWN');
+    const retry = await reply('qr_1', 'Hello', OWNER, key);
+    expect(retry.status).toBe(409);
+    expect(retry.body.code).toBe('DELIVERY_UNKNOWN');
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+
+    const app = express().use('/api/supplier', require('../../routes/supplier'));
+    const get = user =>
+      request(app).get('/api/supplier/enquiries/qr_1').set('x-test-user', JSON.stringify(user));
+    const detail = await get(OWNER);
+    expect(detail.body.enquiry.replies).toEqual([]);
+    expect(detail.body.enquiry.unconfirmedReply).toEqual({ status: 'delivery_unknown' });
+    expect(JSON.stringify(detail.body.enquiry.unconfirmedReply)).not.toContain(key);
+    expect((await get(OTHER_OWNER)).status).toBe(404);
+  });
+
+  it('retries confirmed pre-send suppression with the same key but never records it as sent', async () => {
+    mockSendMail.mockResolvedValueOnce({ status: 'disabled', provider: 'outbox' });
+    expect((await reply('qr_1', 'Hello', OWNER, key)).body.code).toBe('SEND_FAILED');
+    expect(fakeDb.__store().supplier_enquiry_replies[0].status).toBe('failed');
+    expect((await reply('qr_1', 'Other text', OWNER, key)).body.code).toBe('IDEMPOTENCY_CONFLICT');
+    expect((await reply('qr_1', 'Hello', OWNER, key)).status).toBe(200);
+    expect(mockSendMail).toHaveBeenCalledTimes(2);
+    expect(fakeDb.__store().supplier_enquiry_replies).toHaveLength(1);
+  });
+
+  it('does not invoke the provider when mail is not configured', async () => {
+    mockMailEnabled.mockReturnValueOnce(false);
+    expect((await reply('qr_1', 'Hello', OWNER, key)).body.code).toBe('SEND_FAILED');
+    expect(mockSendMail).not.toHaveBeenCalled();
     expect(fakeDb.__store().supplier_enquiry_replies).toHaveLength(0);
+  });
+
+  it('does not let an expired keyed reservation authorize another provider call', async () => {
+    mockSendMail.mockRejectedValueOnce(new Error('disconnect'));
+    await reply('qr_1', 'Hello', OWNER, key);
+    const row = fakeDb.__store().supplier_enquiry_replies[0];
+    row.status = 'sending';
+    row.sentAt = '2000-01-01T00:00:00.000Z';
+    expect((await reply('qr_1', 'Hello', OWNER, key)).body.code).toBe('DELIVERY_UNKNOWN');
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('cannot bypass an existing unknown operation with a new or missing key', async () => {
+    mockSendMail.mockRejectedValueOnce(new Error('provider response lost'));
+    expect((await reply('qr_1', 'Hello', OWNER, key)).body.code).toBe('DELIVERY_UNKNOWN');
+    const nextKey = '41a70d14-2951-4414-b41a-7b229ab49ae5';
+    expect((await reply('qr_1', 'Another draft', OWNER, nextKey)).body.code).toBe(
+      'DELIVERY_UNKNOWN'
+    );
+    expect((await reply('qr_1', 'Hello')).body.code).toBe('DELIVERY_UNKNOWN');
+    expect((await reply('qr_1', 'Hello', OWNER, '')).body.code).toBe('INVALID_IDEMPOTENCY_KEY');
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('also retains owner-scoped uncertainty from an older client without a key', async () => {
+    mockSendMail.mockRejectedValueOnce(new Error('provider response lost'));
+    expect((await reply('qr_1', 'Hello')).body.code).toBe('DELIVERY_UNKNOWN');
+    expect((await reply('qr_1', 'Hello', OWNER, key)).body.code).toBe('DELIVERY_UNKNOWN');
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects malformed retry keys before sending or saving', async () => {
+    expect((await reply('qr_1', 'Hello', OWNER, 'not-a-key')).body.code).toBe(
+      'INVALID_IDEMPOTENCY_KEY'
+    );
+    expect(mockSendMail).not.toHaveBeenCalled();
+    expect(fakeDb.__store().supplier_enquiry_replies).toHaveLength(0);
+  });
+
+  it('treats a provider response without acknowledgement as unconfirmed', async () => {
+    mockSendMail.mockResolvedValueOnce({});
+    expect((await reply('qr_1', 'Hello', OWNER, key)).body.code).toBe('DELIVERY_UNKNOWN');
+    expect((await reply('qr_1', 'Hello', OWNER, key)).body.code).toBe('DELIVERY_UNKNOWN');
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not fake success when recording the sent state returns a lost match', async () => {
+    fakeDb.updateOne.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+    const result = await reply('qr_1', 'Hello', OWNER, key);
+    expect(result.status).toBe(200);
+    expect(result.body.warning).toMatch(/could not be saved in this enquiry.s thread/i);
+    expect((await reply('qr_1', 'Hello', OWNER, key)).body.code).toBe('REPLY_IN_PROGRESS');
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
   });
 
   it('never sends more than three replies to one enquiry when requests overlap', async () => {
@@ -292,8 +497,8 @@ describe('POST /enquiries/:id/reply', () => {
     expect(mockSendMail).not.toHaveBeenCalled();
   });
 
-  it('stores nothing and says so when the email cannot be sent', async () => {
-    mockSendMail.mockRejectedValueOnce(new Error('postmark down'));
+  it('does not retain a keyless placeholder after a definitive non-delivery', async () => {
+    mockSendMail.mockResolvedValueOnce({ status: 'disabled', provider: 'outbox' });
     const res = await reply('qr_1', 'Hello');
     expect(res.status).toBe(502);
     expect(res.body.code).toBe('SEND_FAILED');

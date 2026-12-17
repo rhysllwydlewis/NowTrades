@@ -1917,7 +1917,16 @@
   display: none;
 }
 
-/* A supplier with no profile sees the profile, plan and support cards only. */
+/* The enquiry shortcut still lands on an honest onboarding state before a profile exists. */
+.sdh-page .sdh-enquiries__no-profile {
+  display: none;
+}
+
+.sdh-page.sdh-no-profile .sdh-enquiries__no-profile {
+  display: block;
+}
+
+/* Hide supplier-profile data, not role-appropriate guidance and shortcuts. */
 .sdh-page.sdh-no-profile [data-needs-profile] {
   display: none !important;
 }

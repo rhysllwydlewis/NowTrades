@@ -32,6 +32,22 @@ describe('supplier dashboard page actions', () => {
     expect(homeJs).toContain("prefersReducedMotion() ? 'auto' : 'smooth'");
   });
 
+  it('routes the mobile Quotes shortcut to the focusable incoming enquiries card', () => {
+    const nav = dashboardHtml.match(/<nav class="ef-bottom-nav"[\s\S]*?<\/nav>/)[0];
+    expect(nav).toMatch(/href="#sdh-enquiries"[^>]*aria-label="Quotes and enquiries"/);
+    expect(nav).not.toContain('/#request-quotes');
+    const card = dashboardHtml.match(/<section id="sdh-enquiries"[^>]*>/)[0];
+    expect(card).toContain('tabindex="-1"');
+    expect(card).not.toContain('data-needs-profile');
+    expect(dashboardHtml).toContain('Set up and verify your trade profile to receive quote requests.');
+  });
+
+  it('links tradespeople to their marketplace listing manager, not a public directory', () => {
+    expect(dashboardHtml).toContain('href="/my-marketplace-listings">My listings</a>');
+    expect(read('public/my-marketplace-listings.html')).toContain('my-marketplace-listings.js');
+    expect(read('public/assets/js/my-marketplace-listings.js')).toContain('/api/v1/marketplace/my-listings');
+  });
+
   it('declares non-submit types on all static dashboard buttons', () => {
     const buttons = dashboardHtml.match(/<button\b[^>]*>/g) || [];
     expect(buttons.length).toBeGreaterThan(0);
