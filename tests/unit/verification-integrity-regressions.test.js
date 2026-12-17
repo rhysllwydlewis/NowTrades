@@ -68,6 +68,19 @@ describe('verification integrity regressions', () => {
     );
   });
 
+  test('recognises current and historical verification subjects when delivery tags are absent', async () => {
+    const service = loadServiceWith({
+      logs: [
+        { id: 'current', subject: 'Confirm your NowTrades account' },
+        { id: 'history', subject: 'Confirm your EventFlow account' },
+        { id: 'legacy-domain', subject: 'Confirm your Event-Flow.co.uk account' },
+        { id: 'newsletter', subject: 'Confirm your NowTrades newsletter subscription' },
+      ],
+    });
+    const logs = await service.readVerificationLogs();
+    expect(logs.map(log => log.id)).toEqual(['current', 'history', 'legacy-domain']);
+  });
+
   test('summary counts only verification logs inside lookback window', async () => {
     const oldDate = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
     const service = loadServiceWith({

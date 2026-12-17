@@ -7,7 +7,7 @@
 
 jest.mock('../../middleware/auth', () => ({
   authRequired: (req, _res, next) => {
-    req.user = { id: 'u1' };
+    req.user = { id: 'u1', email: 'authenticator@example.test' };
     next();
   },
 }));
@@ -53,6 +53,21 @@ beforeEach(() => {
     twoFactorEnabled: false,
     twoFactorBackupCodes: ['hash:ABCD1234'],
   };
+});
+
+test('new authenticator setup uses the NowTrades issuer and account label', async () => {
+  const generateSecret = jest.spyOn(speakeasy, 'generateSecret');
+  try {
+    const res = await request(app).post('/api/me/2fa/setup').send({});
+    expect(res.status).toBe(200);
+    expect(generateSecret).toHaveBeenCalledWith({
+      name: 'NowTrades (authenticator@example.test)',
+      issuer: 'NowTrades',
+    });
+    expect(res.body.qrCode).toMatch(/^data:image\/png;base64,/);
+  } finally {
+    generateSecret.mockRestore();
+  }
 });
 
 describe('POST /api/me/2fa/verify', () => {

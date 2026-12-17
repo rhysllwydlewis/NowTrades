@@ -526,22 +526,12 @@ function buildSupplierStats(users, suppliers, supplierByOwner, packageCountBySup
   };
 }
 
-function isVerificationEmailLog(log) {
-  const subject = String(log.subject || '').toLowerCase();
-  return (
-    log.template === 'verification' ||
-    (Array.isArray(log.tags) && log.tags.includes('verification')) ||
-    subject.includes('verify your email') ||
-    subject.includes('confirm your eventflow account')
-  );
-}
-
 function verificationLogTimestamp(log) {
   return Date.parse(log.sentAt || log.createdAt || log.attemptedAt || 0);
 }
 
 function updateVerificationEmailHealth(health, emailLogs) {
-  const verificationLogs = emailLogs.filter(isVerificationEmailLog);
+  const verificationLogs = emailLogs.filter(verificationProvenance.isVerificationLog);
   health.verificationEmailFailures = verificationLogs.filter(log => log.status === 'failed').length;
   health.verificationOutboxFallbacks = verificationLogs.filter(
     log => log.provider === 'outbox'

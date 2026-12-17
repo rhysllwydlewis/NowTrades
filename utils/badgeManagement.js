@@ -14,7 +14,7 @@ const logger = require('./logger');
  * Trust credentials (PLI / DBS / licence) are deliberately non-automatic.
  * They can only be confirmed through the dedicated audited admin trust endpoint.
  * Suppliers and generic badge mutation paths must never be able to self-assert
- * these EventFlow trust claims.
+ * these trust claims.
  */
 const BADGE_DEFINITIONS = {
   FAST_RESPONDER: {
@@ -52,7 +52,7 @@ const BADGE_DEFINITIONS = {
     name: 'Expert',
     slug: 'expert',
     type: 'custom',
-    description: 'Has successfully completed over 50 events',
+    description: 'Awarded for experience recorded on the platform',
     icon: '🎓',
     color: '#8B5CF6',
     autoAssign: true,
@@ -77,7 +77,7 @@ const BADGE_DEFINITIONS = {
     name: 'Public Liability Insurance Verified',
     slug: 'public-liability-verified',
     type: 'verified',
-    description: 'Public liability insurance evidence has been reviewed by Event-Flow.co.uk',
+    description: 'Public liability insurance evidence reviewed',
     icon: '🛡️',
     color: '#0B8073',
     autoAssign: false,
@@ -88,7 +88,7 @@ const BADGE_DEFINITIONS = {
     name: 'DBS Check Confirmed',
     slug: 'dbs-checked',
     type: 'verified',
-    description: 'DBS evidence has been confirmed by Event-Flow.co.uk',
+    description: 'DBS evidence confirmed',
     icon: '✓',
     color: '#0B8073',
     autoAssign: false,
@@ -99,7 +99,7 @@ const BADGE_DEFINITIONS = {
     name: 'Licence Verified',
     slug: 'licence-verified',
     type: 'verified',
-    description: 'Relevant licence evidence has been reviewed by Event-Flow.co.uk',
+    description: 'Relevant licence evidence reviewed',
     icon: '✓',
     color: '#0B8073',
     autoAssign: false,

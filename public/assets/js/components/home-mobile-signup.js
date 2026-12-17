@@ -52,8 +52,8 @@
   // Accessible names for each visible label. A name must contain its visible text
   // (WCAG 2.5.3 Label in Name), so these extend the label rather than replace it.
   const ARIA_LABELS = {
-    'Sign up': 'Sign up for a free Event-Flow.co.uk account',
-    'Create account': 'Create account and join Event-Flow.co.uk for free',
+    'Sign up': 'Sign up for a free NowTrades account',
+    'Create account': 'Create account and join NowTrades for free',
   };
 
   function createLink({ id, className, label, source }) {

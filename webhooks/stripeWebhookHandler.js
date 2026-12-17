@@ -311,7 +311,7 @@ async function handleInvoicePaymentFailed(invoice) {
 
       await postmark.sendMail({
         to: user.email,
-        subject: 'Action Required: Your Event-Flow.co.uk Payment Failed',
+        subject: 'Action required: your NowTrades payment failed',
         template: 'subscription-payment-failed',
         templateData: {
           name: user.name || 'there',
@@ -448,7 +448,7 @@ async function handleSubscriptionCreated(stripeSubscription) {
 
       await postmark.sendMail({
         to: user.email,
-        subject: `Welcome to Event-Flow.co.uk ${formatPlanName(plan)}! Your subscription is active`,
+        subject: `Your NowTrades ${formatPlanName(plan)} subscription is active`,
         template: 'subscription-activated',
         templateData: {
           name: user.name || 'there',
@@ -634,7 +634,7 @@ async function handleSubscriptionTrialWillEnd(stripeSubscription) {
 
     await postmark.sendMail({
       to: user.email,
-      subject: `Your Event-Flow.co.uk trial ends in ${formatDayCount(daysRemaining)}`,
+      subject: `Your NowTrades trial ends in ${formatDayCount(daysRemaining)}`,
       template: 'subscription-trial-ending',
       templateData: {
         name: user.name || 'there',
@@ -756,7 +756,7 @@ async function handleSubscriptionDeleted(stripeSubscription) {
 
         await postmark.sendMail({
           to: user.email,
-          subject: `Your Event-Flow.co.uk ${formatPlanName(subscription.plan)} subscription has been cancelled`,
+          subject: `Your NowTrades ${formatPlanName(subscription.plan)} subscription has been cancelled`,
           template: 'subscription-cancelled',
           templateData: {
             name: user.name || 'there',
@@ -844,7 +844,7 @@ async function handleInvoiceUpcoming(invoice) {
   try {
     await postmark.sendMail({
       to: user.email,
-      subject: `Your Event-Flow.co.uk subscription renews in ${formatDayCount(daysUntilRenewal)}`,
+      subject: `Your NowTrades subscription renews in ${formatDayCount(daysUntilRenewal)}`,
       template: 'subscription-renewal-reminder',
       templateData: {
         name: user.name || 'there',

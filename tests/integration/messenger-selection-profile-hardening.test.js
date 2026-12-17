@@ -2,15 +2,19 @@
 
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('node:crypto');
 
 describe('Messenger selection and supplier profile hardening', () => {
   const read = rel => fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
 
   it('loads selection hardening after MessengerAppV4 and before bootstrap', () => {
     const html = read('public/messenger/index.html');
-    expect(html).toContain('/messenger/js/MessengerAppV4.js?v=1.0.2');
+    const messengerApp = read('public/messenger/js/MessengerAppV4.js');
+    const version = createHash('sha256').update(messengerApp).digest('hex').slice(0, 12);
+    const appReference = `/messenger/js/MessengerAppV4.js?v=${version}`;
+    expect(html).toContain(appReference);
     expect(html).toContain('/messenger/js/MessengerSelectionProfileHardening.js?v=1.0.0');
-    expect(html.indexOf('MessengerAppV4.js?v=1.0.2')).toBeLessThan(
+    expect(html.indexOf(appReference)).toBeLessThan(
       html.indexOf('MessengerSelectionProfileHardening.js?v=1.0.0')
     );
     expect(html.indexOf('MessengerSelectionProfileHardening.js?v=1.0.0')).toBeLessThan(

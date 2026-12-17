@@ -48,7 +48,7 @@ class ContactPickerV4 {
             <div>
               <p class="messenger-v4__new-message-kicker">Direct message</p>
               <h2 class="messenger-v4__new-message-title" id="v4ContactPickerTitle">New message</h2>
-              <p class="messenger-v4__new-message-subtitle" id="v4ContactPickerDescription">Search suppliers to start a new message. Recent conversations show people you have already spoken to.</p>
+              <p class="messenger-v4__new-message-subtitle" id="v4ContactPickerDescription">Search for tradespeople to start a new message. Recent conversations show people you have already spoken to.</p>
             </div>
             <button class="ef-cta messenger-v4__new-message-close" id="v4ContactPickerClose" type="button" aria-label="Close new message picker">✕</button>
           </div>
@@ -59,8 +59,8 @@ class ContactPickerV4 {
             <span class="messenger-v4__new-message-search-icon" aria-hidden="true">🔍</span>
             <input type="search"
                    id="v4ContactSearch"
-                   placeholder="Search suppliers by business name..."
-                   aria-label="Search suppliers"
+                   placeholder="Search tradespeople by business name…"
+                   aria-label="Search tradespeople"
                    autocomplete="off" />
           </label>
 
@@ -155,7 +155,7 @@ class ContactPickerV4 {
       const contacts = this._filterSelectableContacts(data.contacts || data || []);
       this.resultsEl.innerHTML = contacts.length
         ? contacts.map(c => this._buildContactHTML(c)).join('')
-        : `<div class="messenger-v4__new-message-empty" role="status">No suppliers found for "${this.escape(query)}".</div>`;
+        : `<div class="messenger-v4__new-message-empty" role="status">No tradespeople found for "${this.escape(query)}".</div>`;
       this._attachResultListeners();
     } catch (err) {
       console.error('[ContactPickerV4] Search failed:', err);

@@ -225,7 +225,7 @@
     section.removeAttribute('aria-hidden');
     const subtitle = section.querySelector('.ef-section__subtitle');
     if (subtitle) {
-      subtitle.textContent = 'Verified feedback from approved Event-Flow.co.uk reviews';
+      subtitle.textContent = 'Customer reviews on NowTrades';
     }
 
     container.innerHTML = displayed
@@ -240,7 +240,7 @@
               <p class="ef-testimonial-quote">&quot;${escapeHtml(truncated)}&quot;</p>
               <div class="ef-testimonial-author">
                 <strong>${escapeHtml(review.customerName || 'Anonymous customer')}</strong>
-                <span class="ef-testimonial-event">${escapeHtml(review.supplierName || 'Event-Flow.co.uk review')}</span>
+                <span class="ef-testimonial-event">${escapeHtml(review.supplierName || 'NowTrades review')}</span>
               </div>
             </div>
           </div>
@@ -281,7 +281,7 @@
     if (claim) {
       // Must not swap one unsupported claim for another — EventFlow does not
       // verify supplier identity, insurance or capability (see /terms).
-      claim.textContent = 'Join Event-Flow.co.uk as we grow our approved supplier network';
+      claim.textContent = 'Join NowTrades to show customers the trade services you offer';
     }
   }
 

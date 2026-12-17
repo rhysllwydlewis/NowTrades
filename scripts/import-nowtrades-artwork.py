@@ -17,19 +17,31 @@ for name in selected:
     r=manifest[name]
     src=art/'photography'/f'{name}.webp'
     original=art/'source'/f'{name}.jpg'
-    assert hashlib.sha256(original.read_bytes()).hexdigest()==r['sha256'], name
+    original_sha256 = hashlib.sha256(original.read_bytes()).hexdigest()
+    if original_sha256 != r['sha256']:
+        raise ValueError(f'{original}: SHA-256 does not match the artwork manifest')
+    expected_size = tuple(map(int, r['target'].split('x')))
     with Image.open(src) as im:
-        w,h=im.size
-        assert (w,h)==tuple(map(int,r['target'].split('x'))), name
-        assert im.format=='WEBP', name
+        if im.size != expected_size:
+            raise ValueError(f'{src}: expected dimensions {expected_size}, got {im.size}')
+        if im.format != 'WEBP':
+            raise ValueError(f'{src}: expected WEBP format, got {im.format}')
         im.verify()
     shutil.copyfile(src,nt/f'{name}.webp')
     rows.append({'name':name,'source':r['source'],'original':r['original'],'size':r['master'],'source_sha256':r['sha256']})
-def render(svg,path,width,height=None):
-    cairosvg.svg2png(url=str(svg),write_to=str(path),output_width=width,output_height=height)
-render(nt/'logo.svg',email/'eventflow-wordmark.png',988,207)
-render(nt/'logo-dark.svg',email/'eventflow-wordmark-white.png',988,207)
-render(nt/'mark.svg',email/'eventflow-mark-white.png',176,176)
+def render(source_svg, output_path, output_width, output_height=None):
+    cairosvg.svg2png(
+        url=str(source_svg), write_to=str(output_path),
+        output_width=output_width, output_height=output_height,
+    )
+for master, name, width, height in [
+    ('logo.svg', 'wordmark', 988, 207),
+    ('logo-dark.svg', 'wordmark-white', 988, 207),
+    ('mark.svg', 'mark-white', 176, 176),
+]:
+    branded = email/f'nowtrades-{name}.png'
+    render(nt/master, branded, width, height)
+    shutil.copyfile(branded, email/f'eventflow-{name}.png')
 render(nt/'mark.svg',root/'mstile-150x150.png',150,150)
 fallback=nt/'fallback.svg'
 shutil.copyfile(fallback,img/'package-placeholder.svg')

@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en-GB">
   <head>
+    <meta name="ef-page" content="profile_customization">
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Profile Customization — NowTrades</title>
@@ -66,8 +67,8 @@
 
       .pc-step:focus-within {
         box-shadow:
-          0 6px 28px rgba(11, 128, 115, 0.1),
-          0 0 0 2px rgba(11, 128, 115, 0.12),
+          0 6px 28px rgba(181, 106, 8, 0.1),
+          0 0 0 2px rgba(181, 106, 8, 0.12),
           inset 0 1px 0 rgba(255, 255, 255, 0.9);
       }
 
@@ -78,7 +79,7 @@
         gap: 0.875rem;
         margin-bottom: 1.25rem;
         padding-bottom: 0.875rem;
-        border-bottom: 1.5px solid rgba(11, 128, 115, 0.1);
+        border-bottom: 1.5px solid rgba(181, 106, 8, 0.1);
       }
 
       .pc-step-num {
@@ -88,12 +89,12 @@
         width: 28px;
         height: 28px;
         border-radius: 50%;
-        background: linear-gradient(135deg, #0b8073, #13b6a2);
+        background: var(--nt-brand-ink, #10283a);
         color: #fff;
         font-size: 0.75rem;
         font-weight: 700;
         flex-shrink: 0;
-        box-shadow: 0 2px 8px rgba(11, 128, 115, 0.3);
+        box-shadow: 0 2px 8px rgba(181, 106, 8, 0.3);
       }
 
       .pc-step-title {
@@ -118,9 +119,9 @@
 
       /* ── Banner drop zone improvement ── */
       .pc-banner-zone {
-        border: 2px dashed rgba(11, 128, 115, 0.3);
+        border: 2px dashed rgba(181, 106, 8, 0.3);
         border-radius: 14px;
-        background: linear-gradient(135deg, rgba(11, 128, 115, 0.03) 0%, rgba(19, 182, 162, 0.02) 100%);
+        background: linear-gradient(135deg, rgba(181, 106, 8, 0.03) 0%, rgba(19, 182, 162, 0.02) 100%);
         text-align: center;
         padding: 2.5rem 2rem;
         cursor: pointer;
@@ -133,21 +134,21 @@
         content: '';
         position: absolute;
         inset: 0;
-        background: radial-gradient(circle at 50% 30%, rgba(11, 128, 115, 0.04) 0%, transparent 70%);
+        background: radial-gradient(circle at 50% 30%, rgba(181, 106, 8, 0.04) 0%, transparent 70%);
         pointer-events: none;
       }
 
       .pc-banner-zone:hover,
       .pc-banner-zone.dragover {
-        border-color: #0b8073;
-        background: linear-gradient(135deg, rgba(11, 128, 115, 0.06) 0%, rgba(19, 182, 162, 0.04) 100%);
+        border-color: var(--nt-brand-focus, #b56a08);
+        background: linear-gradient(135deg, rgba(181, 106, 8, 0.06) 0%, rgba(19, 182, 162, 0.04) 100%);
       }
 
       .pc-banner-zone__icon {
         width: 48px;
         height: 48px;
         margin: 0 auto 1rem;
-        background: linear-gradient(135deg, rgba(11, 128, 115, 0.12) 0%, rgba(19, 182, 162, 0.08) 100%);
+        background: linear-gradient(135deg, rgba(181, 106, 8, 0.12) 0%, rgba(19, 182, 162, 0.08) 100%);
         border-radius: 14px;
         display: flex;
         align-items: center;
@@ -188,8 +189,8 @@
         width: 20px;
         height: 20px;
         border-radius: 50%;
-        background: rgba(11, 128, 115, 0.1);
-        color: #0b8073;
+        background: rgba(181, 106, 8, 0.1);
+        color: var(--nt-brand-link, #934900);
         font-size: 0.68rem;
         font-weight: 700;
         display: flex;
@@ -200,8 +201,8 @@
       }
 
       .pc-highlight-row:focus-within .pc-highlight-num {
-        background: #0b8073;
-        color: #fff;
+        background: var(--nt-brand-amber, #ffb020);
+        color: var(--nt-brand-ink, #10283a);
       }
 
       /* ── Social links with icons ── */
@@ -223,8 +224,8 @@
       }
 
       .pc-social-item:focus-within {
-        border-color: #0b8073;
-        box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.1);
+        border-color: var(--nt-brand-focus, #b56a08);
+        box-shadow: 0 0 0 3px rgba(181, 106, 8, 0.1);
         background: #fff;
       }
 
@@ -290,7 +291,7 @@
 
       .pc-preview-banner {
         height: 90px;
-        background: linear-gradient(135deg, #0b8073, #13b6a2);
+        background: var(--nt-brand-ink, #10283a);
         position: relative;
         transition: background 0.3s ease;
         overflow: hidden;
@@ -377,7 +378,7 @@
 
       .pc-preview-highlight::before {
         content: '✓';
-        color: #0b8073;
+        color: #047857;
         font-weight: 700;
         font-size: 0.68rem;
         flex-shrink: 0;
@@ -392,8 +393,8 @@
 
       .pc-preview-tag {
         font-size: 0.68rem;
-        background: rgba(11, 128, 115, 0.1);
-        color: #0b8073;
+        background: rgba(181, 106, 8, 0.1);
+        color: var(--nt-brand-link, #934900);
         border-radius: 4px;
         padding: 2px 7px;
         font-weight: 500;
@@ -415,7 +416,7 @@
         width: 22px;
         height: 22px;
         border-radius: 50%;
-        background: rgba(11, 128, 115, 0.1);
+        background: rgba(181, 106, 8, 0.1);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -459,19 +460,19 @@
       .pc-completion-pct {
         font-size: 0.82rem;
         font-weight: 700;
-        color: #0b8073;
+        color: var(--nt-brand-link, #934900);
       }
 
       .pc-progress-track {
         height: 6px;
-        background: rgba(11, 128, 115, 0.1);
+        background: rgba(181, 106, 8, 0.1);
         border-radius: 99px;
         overflow: hidden;
       }
 
       .pc-progress-fill {
         height: 100%;
-        background: linear-gradient(90deg, #0b8073, #13b6a2);
+        background: var(--nt-brand-amber, #ffb020);
         border-radius: 99px;
         transition: width 0.4s ease;
         width: 0%;
@@ -495,7 +496,7 @@
       }
 
       .pc-tip.pc-tip--done {
-        color: #0b8073;
+        color: #047857;
       }
 
       .pc-tip::before {
@@ -520,14 +521,14 @@
         background: rgba(255, 255, 255, 0.92);
         backdrop-filter: blur(20px) saturate(200%);
         -webkit-backdrop-filter: blur(20px) saturate(200%);
-        border-top: 1.5px solid rgba(11, 128, 115, 0.14);
+        border-top: 1.5px solid rgba(181, 106, 8, 0.14);
         padding: 0.875rem 1.5rem;
         padding-bottom: calc(0.875rem + env(safe-area-inset-bottom, 0px));
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 1rem;
-        box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.06), 0 -1px 0 rgba(11, 128, 115, 0.08);
+        box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.06), 0 -1px 0 rgba(181, 106, 8, 0.08);
         transform: translateY(100%);
         transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       }
@@ -645,7 +646,7 @@
         width: 100%;
         padding: 0.625rem 0.875rem;
         background: rgba(255, 255, 255, 0.9);
-        border: 1.5px solid rgba(11, 128, 115, 0.2);
+        border: 1.5px solid rgba(181, 106, 8, 0.2);
         border-radius: 10px;
         font-size: 0.9rem;
         color: #374151;
@@ -657,8 +658,8 @@
 
       .pc-selector-card select:focus {
         outline: none;
-        border-color: #0b8073;
-        box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.1);
+        border-color: var(--nt-brand-focus, #b56a08);
+        box-shadow: 0 0 0 3px rgba(181, 106, 8, 0.1);
       }
 
       /* ── Header card layout ── */
@@ -731,15 +732,15 @@
         cursor: pointer;
       }
       .pc-theme-mode:has(input:checked) {
-        border-color: #0b8073;
-        background: rgba(11, 128, 115, 0.06);
+        border-color: var(--nt-brand-focus, #b56a08);
+        background: rgba(181, 106, 8, 0.06);
       }
       .pc-theme-mode:has(input:focus-visible) {
-        outline: 2px solid #0b8073;
+        outline: 2px solid var(--nt-brand-focus, #b56a08);
         outline-offset: 2px;
       }
       .pc-theme-mode input {
-        accent-color: #0b8073;
+        accent-color: var(--nt-brand-link, #934900);
         margin: 0;
       }
       .pc-theme-mode input:focus-visible {
@@ -779,12 +780,12 @@
         font: inherit;
       }
       .pc-theme-preset:focus-visible {
-        outline: 2px solid #0b8073;
+        outline: 2px solid var(--nt-brand-focus, #b56a08);
         outline-offset: 2px;
       }
       .pc-theme-preset.active {
-        border-color: #0b8073;
-        box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.25);
+        border-color: var(--nt-brand-focus, #b56a08);
+        box-shadow: 0 0 0 3px rgba(181, 106, 8, 0.25);
       }
       .pc-theme-preset-swatch {
         display: block;
@@ -817,7 +818,7 @@
       .color-preset.active {
         border-color: #fff;
         box-shadow:
-          0 0 0 3px rgba(11, 128, 115, 0.4),
+          0 0 0 3px rgba(181, 106, 8, 0.4),
           0 2px 8px rgba(0, 0, 0, 0.18);
         transform: scale(1.15);
       }
@@ -827,7 +828,7 @@
 
       /* ── Completion widget ── */
       .pc-completion-label { font-size: 0.82rem; font-weight: 600; color: #374151; }
-      .pc-completion-pct   { font-size: 0.82rem; font-weight: 700; color: #0b8073; }
+      .pc-completion-pct   { font-size: 0.82rem; font-weight: 700; color: var(--nt-brand-link, #934900); }
 
       /* ── Mobile save bar padding ── */
       @media (max-width: 640px) {
@@ -843,7 +844,7 @@
       #pc-live-preview { min-height: 160px; }
     </style>
     <!-- Loaded after the legacy inline component rules to settle the workspace cascade. -->
-    <link rel="stylesheet" href="css/supplier-workspace.css?v=1.0.0" />
+    <link rel="stylesheet" href="css/supplier-workspace.css?v=8c010d8b81f6" />
   </head>
   <body class="supplier-workspace-page supplier-profile-editor">
 <!-- TOP NAVBAR -->
@@ -1323,8 +1324,8 @@
     <script src="/assets/js/utils/modal-a11y.js?v=18.8.1"></script>
     <script src="/assets/js/components/pexels-selector.js?v=18.8.1"></script>
     <script src="/assets/js/shared/supplier-theme-core.js?v=f28c8f2cbf52"></script>
-    <script src="js/profile-customization.js?v=18.11.0"></script>
-    <script>window.__EF_PAGE__ = 'profile_customization';</script>
+    <script src="js/profile-customization.js?v=cbd93f659c1e"></script>
+    <script src="/assets/js/config/page-init.js?v=048fff0fc7d3"></script>
 
     <script src="/assets/js/cookie-consent.js?v=1fafd9359f49" defer></script>
   <!-- BOTTOM NAVBAR - GOLD STANDARD REBUILD (Mobile Only) -->

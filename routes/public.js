@@ -649,16 +649,27 @@ router.get('/recommendations', async (req, res) => {
 
 /**
  * GET /api/public/auth-photos
- * Returns event-themed photos for the auth page left-panel slideshow.
- * No authentication required — uses Pexels API if configured, or falls back
- * to curated hardcoded photos from pexels-fallback.js.
+ * Returns trade-themed photos for clients that use the optional auth slideshow.
+ * No authentication required — uses Pexels if configured or returns the approved,
+ * already-shipped NowTrades imagery from the public site.
  * Response is cached for 5 minutes to minimise API calls.
  */
 const AUTH_PHOTO_QUERIES = [
-  'wedding celebration venue',
-  'corporate event conference',
-  'birthday party celebration',
-  'event planning elegant flowers',
+  'carpenter workshop woodworking',
+  'plumber home repair',
+  'electrician trade work',
+  'landscaper garden work',
+];
+
+const AUTH_FALLBACK_ARTWORK = [
+  ['plumbing-640.webp', 'Plumbing work'],
+  ['electrical-home-640.webp', 'Electrical work'],
+  ['carpentry-home-640.webp', 'Carpentry work'],
+  ['heating-gas-home-640.webp', 'Heating installation work'],
+  ['tiling-home-640.webp', 'Tiling work'],
+  ['roofing-home-640.webp', 'Roofing work'],
+  ['decorating-home-640.webp', 'Painting and decorating'],
+  ['landscaping-home-640.webp', 'Garden landscaping'],
 ];
 
 const AUTH_PHOTO_PEXELS_DOMAIN = 'images.pexels.com';
@@ -687,35 +698,15 @@ function pickSafeAuthUrl(...candidates) {
   return null;
 }
 
-// Build a high-resolution, portrait-cropped Pexels CDN URL from the base
-// (query-string-free) photo URL. Pexels serves on-the-fly resizing via query
-// params, so we request a size/crop that matches this panel's tall aspect
-// ratio instead of relying on the pre-set landscape `large` variant.
-function toPortraitCropUrl(baseUrl) {
-  if (!baseUrl) {
-    return null;
-  }
-  const [path] = baseUrl.split('?');
-  return `${path}?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=1600&dpr=2`;
-}
-
-function buildAuthFallbackResponse(fallbacks) {
+function buildAuthFallbackResponse() {
   return {
     source: 'fallback',
-    photos: fallbacks
-      .map(p => {
-        const url = pickSafeAuthUrl(toPortraitCropUrl(p.url), p.src && p.src.large, p.url);
-        if (!url) {
-          return null;
-        }
-        return {
-          url,
-          photographer: String(p.photographer || 'Pexels').slice(0, 80),
-          photographerUrl: 'https://www.pexels.com',
-          alt: String(p.alt || 'Event photo').slice(0, 120),
-        };
-      })
-      .filter(Boolean),
+    photos: AUTH_FALLBACK_ARTWORK.map(([file, alt]) => ({
+      url: `https://nowtrades.com/assets/nowtrades/${file}`,
+      photographer: 'NowTrades artwork',
+      photographerUrl: 'https://nowtrades.com',
+      alt,
+    })),
   };
 }
 
@@ -724,12 +715,11 @@ router.get('/auth-photos', apiLimiter, async (req, res) => {
     res.set('Cache-Control', 'public, max-age=300');
 
     const { getPexelsService } = require('../utils/pexels-service');
-    const { getRandomFallbackPhotos } = require('../config/pexels-fallback');
 
     const pexels = getPexelsService();
 
     if (!pexels.isConfigured()) {
-      return res.json(buildAuthFallbackResponse(getRandomFallbackPhotos(8)));
+      return res.json(buildAuthFallbackResponse());
     }
 
     const query = AUTH_PHOTO_QUERIES[Math.floor(Math.random() * AUTH_PHOTO_QUERIES.length)];
@@ -756,22 +746,21 @@ router.get('/auth-photos', apiLimiter, async (req, res) => {
           url,
           photographer: String(p.photographer || 'Pexels').slice(0, 80),
           photographerUrl,
-          alt: String(p.alt || 'Event photo').slice(0, 120),
+          alt: String(p.alt || 'Trade work').slice(0, 120),
         };
       })
       .filter(Boolean);
 
     if (photos.length === 0) {
-      return res.json(buildAuthFallbackResponse(getRandomFallbackPhotos(6)));
+      return res.json(buildAuthFallbackResponse());
     }
 
     res.json({ source: 'pexels', photos });
   } catch (error) {
     logger.error('Auth photos error:', error);
     try {
-      const { getRandomFallbackPhotos } = require('../config/pexels-fallback');
-      res.set('Cache-Control', 'public, max-age=60');
-      res.json(buildAuthFallbackResponse(getRandomFallbackPhotos(8)));
+        res.set('Cache-Control', 'public, max-age=60');
+      res.json(buildAuthFallbackResponse());
     } catch (_) {
       res.status(500).json({ photos: [] });
     }

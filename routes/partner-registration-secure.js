@@ -190,7 +190,7 @@ router.post(
           .json({ error: 'Failed to create partner account. Please try again.' });
       }
 
-      let riskEvent;
+      let riskEvent = null;
       try {
         riskEvent = await registrationRisk.completeRegistrationRisk(req, user.id);
       } catch (riskError) {
@@ -205,7 +205,7 @@ router.post(
         });
       }
 
-      let partner;
+      let partner = null;
       try {
         partner = await partnerService.createPartner(user.id);
       } catch (partnerError) {
@@ -224,7 +224,7 @@ router.post(
       postmark
         .sendMail({
           to: user.email,
-          subject: 'Welcome to the Event-Flow.co.uk Partner Programme',
+          subject: 'Welcome to the NowTrades Partner Programme',
           template: 'partner-welcome',
           templateData: {
             name: user.firstName,
@@ -246,7 +246,9 @@ router.post(
         actionText: 'View Partner',
         priority: 'normal',
         metadata: { partnerId: partner.id, userId: user.id, refCode: partner.refCode },
-      }).catch(() => {});
+      }).catch(() => {
+        logger.warn('Partner registration admin notification failed');
+      });
 
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
       return res.status(201).json({

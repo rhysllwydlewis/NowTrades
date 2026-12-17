@@ -1,5 +1,6 @@
 'use strict';
 
+const { createHash } = require('node:crypto');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +24,10 @@ describe('admin debug mobile improvements', () => {
     expect(loader).toContain('data-admin-debug-mobile-improvements');
     expect(loader).toContain("const version = '18.7.0';");
     const html = read('public/admin-debug.html');
-    expect(html).toContain('/assets/js/pages/admin-debug-background-jobs.js?v=18.7.0');
+    const css = read('public/assets/css/admin-debug-mobile-improvements.css');
+    const versionOf = source => createHash('sha256').update(source).digest('hex').slice(0, 12);
+    expect(loader).toContain(`/assets/css/admin-debug-mobile-improvements.css?v=${versionOf(css)}`);
+    expect(html).toContain(`/assets/js/pages/admin-debug-background-jobs.js?v=${versionOf(loader)}`);
   });
 
   test('adds scrollable tabs, mutually exclusive summary figures and grouped results', () => {

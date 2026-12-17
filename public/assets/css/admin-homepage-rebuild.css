@@ -124,7 +124,7 @@
 }
 
 .homepage-version-card.is-live {
-  border-color: #0b8073;
+  border-color: var(--nt-brand-amber, #ffb020);
   background: var(--nt-brand-cream, #fff6e6);
 }
 

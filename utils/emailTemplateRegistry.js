@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { buildEmailButton } = require('./emailComponents');
+const { COLORS, buildEmailButton } = require('./emailComponents');
 
 const APP_BASE_URL = process.env.APP_BASE_URL || process.env.BASE_URL || 'http://localhost:3000';
 const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'support@nowtrades.com';
@@ -21,8 +21,7 @@ const CATEGORY_LABELS = {
 
 const PREHEADERS = {
   verification: 'Confirm your email address to finish setting up your NowTrades account.',
-  'password-reset':
-    'Use this secure link to reset your NowTrades password. It expires in 1 hour.',
+  'password-reset': 'Use this secure link to reset your NowTrades password. It expires in 1 hour.',
   'password-reset-confirmation': 'Your NowTrades password was changed successfully.',
   welcome: 'Your NowTrades account is ready.',
   'welcome-customer': 'Your project dashboard is ready.',
@@ -159,7 +158,6 @@ const META = {
       'dashboardUrl',
       'supportEmail',
       'headerGradient',
-      'ctaGradient',
       'ctaText',
     ],
   },
@@ -285,7 +283,7 @@ function buildSampleData(name) {
         '<ul><li>Add two more portfolio images.</li><li>Confirm your service area.</li></ul>',
       loginUrl: `${APP_BASE_URL}/dashboard/supplier`,
       managePrefsUrl: `${APP_BASE_URL}/settings`,
-      unsubscribeSection: ` &middot; <a href="${APP_BASE_URL}/api/auth/unsubscribe?preview=1" style="color:#006D7F;text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`,
+      unsubscribeSection: ` &middot; <a href="${APP_BASE_URL}/api/auth/unsubscribe?preview=1" style="color:${COLORS.link};text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`,
     },
     'newsletter-confirm': {
       confirmLink: `${APP_BASE_URL}/api/newsletter/confirm?token=preview-token`,
@@ -294,8 +292,8 @@ function buildSampleData(name) {
       unsubscribeLink: `${APP_BASE_URL}/newsletter/unsubscribe?email=preview%40example.com`,
     },
     'partner-welcome': {
-      refCode: 'EVENTFLOW25',
-      refLink: `${APP_BASE_URL}/partner?ref=EVENTFLOW25`,
+      refCode: 'NOWTRADES25',
+      refLink: `${APP_BASE_URL}/partner?ref=NOWTRADES25`,
       dashboardLink: `${APP_BASE_URL}/partner/dashboard`,
     },
     'supplier-verification-status': {
@@ -305,7 +303,6 @@ function buildSampleData(name) {
         '<div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:10px;padding:12px 14px;margin-bottom:24px;"><strong>Reviewer note:</strong> Portfolio and insurance details look complete.</div>',
       dashboardUrl: `${APP_BASE_URL}/dashboard/supplier`,
       headerGradient: 'linear-gradient(135deg,#059669,#10B981)',
-      ctaGradient: 'linear-gradient(135deg,#059669,#10B981)',
       ctaText: 'Open Trade Dashboard',
     },
     // NOTE: `amount` is always a bare number string (e.g. "29.00") in every
@@ -383,7 +380,7 @@ function buildSampleData(name) {
     },
     'supplier-enquiry-reply': {
       customerName: 'Jordan Lee',
-      supplierName: 'Bloom & Co Florists',
+      supplierName: 'Oak & Beam Joinery',
       replyMessageHtml:
         '<p>Thanks for getting in touch. We are free on 12 June and would love to quote.</p><p>Could you tell us the postcode and how many units need fitting?</p>',
     },
@@ -391,11 +388,11 @@ function buildSampleData(name) {
       name: 'Jordan Lee',
       enquirySubject: 'Question about listing a trade business',
       replyMessageHtml:
-        '<p>Thanks for reaching out — venues can list for free during our launch period.</p><p>Let us know if you have any other questions!</p>',
+        '<p>Thanks for getting in touch. You can manage your trade business listing from your dashboard.</p><p>Let us know if you have any other questions!</p>',
       supportEmail: SUPPORT_EMAIL,
     },
     'review-request': {
-      supplierName: 'Bloom & Co Florists',
+      supplierName: 'Oak & Beam Joinery',
       reviewLink: `${APP_BASE_URL}/review-request/preview-token`,
       expiresInDays: '14',
     },

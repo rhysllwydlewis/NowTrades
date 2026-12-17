@@ -12,6 +12,7 @@ const {
 } = require('./nowtrades-preview-readiness.cjs');
 const { checkMarketplaceListing } = require('./nowtrades-preview-marketplace.cjs');
 const { enforcePreviewResponse } = require('./nowtrades-preview-response.cjs');
+const { findDemoAccount } = require('../utils/preview-demo-accounts.cjs');
 if (!process.env.DATABASE_URL) throw Error('DATABASE_URL is required');
 if (process.env.MONGODB_URI || process.env.MONGODB_LOCAL_URI)
   throw new Error('Database connection is forbidden in this preview');
@@ -48,7 +49,8 @@ let app = null;
 let ready = false;
 const gateway = http.createServer((req, res) => {
   enforcePreviewResponse(res);
-  if (req.url === '/api/ready') {
+  const [pathname] = req.url.split('?', 1);
+  if (pathname === '/api/ready') {
     res.writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(previewReadiness(ready, process.env.RENDER_GIT_COMMIT)));
     return;
@@ -60,7 +62,7 @@ const gateway = http.createServer((req, res) => {
   }
   // Preserve the isolated fictional-data policy; the app's own auth still applies.
   req.privateDemoAuthorized = true;
-  if (req.url.split('?')[0] === '/assets/js/config/canonical-base.js') {
+  if (pathname === '/assets/js/config/canonical-base.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
     res.end('window.EF_CANONICAL_BASE = window.location.origin;');
     return;
@@ -257,9 +259,7 @@ function extendedChecks(sessions) {
         console.log('Extended check PASS: new fictional account login/session/dashboard');
         await check('messenger create/send/recipient-read', async () => {
           const messageHeaders = await csrf(signedIn);
-          const supplier = await require('../db-unified').findOne('users', {
-            email: 'supplier@eventflow.local',
-          });
+          const supplier = await findDemoAccount(require('../db-unified'), 'supplier');
           const conv = await request('/api/v4/messenger/conversations', {
             method: 'POST',
             headers: messageHeaders,
@@ -329,10 +329,12 @@ async function selfCheck() {
     throw new Error('Original auth page check failed');
   const sessions = {};
   for (const role of ['customer', 'supplier']) {
+    const account = await findDemoAccount(require('../db-unified'), role);
+    if (!account) throw Error(`Missing seeded ${role} account`);
     const login = await fetch(`${base}/api/v1/auth/login`, {
       method: 'POST',
       headers: { ...headers, 'content-type': 'application/json' },
-      body: JSON.stringify({ email: `${role}@eventflow.local`, password: testPasswords[role] }),
+      body: JSON.stringify({ email: account.email, password: testPasswords[role] }),
     });
     const data = await login.json();
     if (!login.ok || data.user?.role !== role)
@@ -433,7 +435,7 @@ async function secureDemoAccounts(db) {
   // Default seed credentials are public in the repository. Replace them before
   // accepting public traffic; do not expose a shared privileged/demo login.
   for (const [role, secret] of Object.entries(testPasswords)) {
-    const seeded = await db.findOne('users', { email: `${role}@eventflow.local` });
+    const seeded = await findDemoAccount(db, role);
     if (!seeded) throw Error(`Missing seeded ${role} account`);
     await db.updateOne(
       'users',
@@ -449,7 +451,7 @@ async function secureDemoAccounts(db) {
 /** Mark only known synthetic seed records as preview-only inventory. */
 async function markDemoInventory(db) {
   // Existing seed fixtures remain explicitly fictional.
-  const supplierUser = await db.findOne('users', { email: 'supplier@eventflow.local' });
+  const supplierUser = await findDemoAccount(db, 'supplier');
   const supplierIds = ['sup_xmkgxc6kd04f', 'sup_suj0sb6kd04f', 'sup_5n2run6kd04f'];
   for (const [i, id] of supplierIds.entries()) {
     const fixture = await db.findOne('suppliers', { id });

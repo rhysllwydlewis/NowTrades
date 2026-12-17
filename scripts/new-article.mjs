@@ -15,10 +15,10 @@
  *
  * Usage:
  *   node scripts/new-article.mjs \
- *     --slug wedding-transport-guide \
- *     --title "Wedding Transport: A Complete Guide" \
- *     --description "How to plan wedding transport for the couple and guests." \
- *     --kicker "Weddings" \
+ *     --slug planning-a-kitchen-refit \
+ *     --title "How to plan a kitchen refit" \
+ *     --description "Plan costs, trade quotes and the order of work for your kitchen refit." \
+ *     --kicker "Project planning" \
  *     [--no-numbers]
  *
  * Then add the article to public/assets/data/guides.json so it appears on the
@@ -37,7 +37,8 @@ import {
   HEADER_SCRIPTS_MARKUP,
 } from './lib/article-chrome.mjs';
 
-const SITE = 'https://event-flow.co.uk';
+const SITE = 'https://nowtrades.com';
+const BRAND = 'NowTrades';
 
 /**
  * Parse `--flag value` and `--flag` pairs from argv.
@@ -85,7 +86,7 @@ function escapeHtml(value) {
  * into a hand-written JSON string, as this used to, breaks in two ways a
  * title can easily hit: a `"` survives HTML-escaping as the literal text
  * `&quot;` rather than becoming a real character, and a `\` (e.g. in "10\"
- * chairs") is not a valid JSON escape on its own, so the whole block fails to
+ * shelves") is not a valid JSON escape on its own, so the whole block fails to
  * parse and the rich snippet silently disappears.
  *
  * `JSON.stringify` fixes the syntax; the character-by-character pass after it
@@ -126,8 +127,8 @@ function document_(opts) {
   const { slug, title, description, kicker, numbered, today } = opts;
   const url = `${SITE}/articles/${slug}`;
   const safeTitle = escapeHtml(title);
-  // Keep <title> within 60 characters: use the short brand when the long one would overflow.
-  const brandSuffix = `${safeTitle} | Event-Flow.co.uk`.length > 60 ? ' | EF' : ' | Event-Flow.co.uk';
+  // Keep the full title for readers. Omit the optional suffix if it alone would make the title too long.
+  const brandSuffix = `${title} | ${BRAND}`.length > 60 ? '' : ` | ${BRAND}`;
   const safeDescription = escapeHtml(description);
   const sections = [
     { id: 'first-section', nav: 'First section', heading: 'The first thing to say' },
@@ -156,7 +157,7 @@ function document_(opts) {
 <meta content="${safeTitle}${brandSuffix}" property="og:title"/>
 <meta content="${safeDescription}" property="og:description"/>
 <meta content="${url}" property="og:url"/>
-<meta content="Event-Flow.co.uk" property="og:site_name"/>
+<meta content="${BRAND}" property="og:site_name"/>
 <meta content="summary_large_image" name="twitter:card"/>
 <meta content="${safeTitle}" name="twitter:title"/>
 <meta content="${safeDescription}" name="twitter:description"/>
@@ -186,13 +187,13 @@ ${serializeJsonLd({
   description,
   datePublished: today,
   dateModified: today,
-  author: { '@type': 'Organization', name: 'Event-Flow.co.uk Team', url: `${SITE}/about` },
+  author: { '@type': 'Organization', name: `${BRAND} Team`, url: `${SITE}/about` },
   publisher: {
     '@type': 'Organization',
-    name: 'Event-Flow.co.uk',
+    name: BRAND,
     url: SITE,
     description:
-      'UK event planning platform connecting customers with approved event suppliers for weddings, parties and corporate events',
+      'UK trade directory and project planning platform for home improvement and property maintenance',
     logo: { '@type': 'ImageObject', url: `${SITE}/icon-512.png`, width: 512, height: 512 },
   },
   mainEntityOfPage: { '@type': 'WebPage', '@id': url },
@@ -224,7 +225,7 @@ ${serializeJsonLd({
 <h1 class="gp-title">${safeTitle}</h1>
 <p class="gp-lead">${safeDescription}</p>
 <div class="gp-meta article-header__meta">
-<span class="gp-meta__item"><strong>Event-Flow.co.uk Team</strong></span>
+<span class="gp-meta__item"><strong>${BRAND} Team</strong></span>
 <span class="gp-meta__item">Published: ${today}</span>
 </div>
 </div>
@@ -299,7 +300,7 @@ modifier on the article root, so sections can be added, moved or removed freely.
 <div class="gp-cta gp-reveal">
 <h2>A heading for the next step</h2>
 <p>One sentence on why the reader should take it.</p>
-<a class="gp-cta__btn" href="/start">Plan an event <span aria-hidden="true">&rarr;</span></a>
+<a class="gp-cta__btn" href="/start">Plan a project <span aria-hidden="true">&rarr;</span></a>
 </div>
 
 <div class="gp-backlinks">
@@ -311,7 +312,7 @@ All guides
 <svg aria-hidden="true" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect height="8" width="12" x="6" y="14"></rect></svg>
 Print
 </button>
-<a href="/start">Plan an event &rarr;</a>
+<a href="/start">Plan a project &rarr;</a>
 </div>
 
 </div>

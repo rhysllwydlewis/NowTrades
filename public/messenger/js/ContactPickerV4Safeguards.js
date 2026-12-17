@@ -424,7 +424,7 @@
         }
         if (!isSupplier(contact)) {
           this._showError(
-            'Customers can only be opened here from an existing conversation. Search suppliers to start a new message.'
+            'Customers can only be opened here from an existing conversation. Search for tradespeople to start a new message.'
           );
           return;
         }
@@ -470,12 +470,12 @@
         const contacts = this._filterSelectableContacts(await fetchSupplierContacts(query));
         this.resultsEl.innerHTML = contacts.length
           ? contacts.map(contact => this._buildContactHTML(contact)).join('')
-          : `<div class="messenger-v4__new-message-empty" role="status">No suppliers found for "${this.escape(query)}".</div>`;
+          : `<div class="messenger-v4__new-message-empty" role="status">No tradespeople found for "${this.escape(query)}".</div>`;
         this._attachResultListeners();
       } catch (err) {
         console.error('[ContactPickerV4] Supplier search failed:', err);
         this._showError(
-          'We could not search suppliers right now. Please check your connection and try again.'
+          'We could not search for tradespeople right now. Please check your connection and try again.'
         );
         this.resultsEl.innerHTML =
           '<div class="messenger-v4__new-message-empty" role="status">Supplier search is temporarily unavailable.</div>';

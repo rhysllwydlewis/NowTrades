@@ -27,6 +27,7 @@ const {
   updateCadenceState,
 } = require('./actionPromptService');
 const postmark = require('../utils/postmark');
+const { COLORS } = require('../utils/emailComponents');
 const logger = require('../utils/logger');
 const dbUnified = require('../db-unified');
 
@@ -366,7 +367,7 @@ async function sendActionPromptEmail(user, report, baseUrl, dryRun) {
     loginUrl,
     managePrefsUrl,
     unsubscribeSection: unsubscribeUrl
-      ? `&nbsp;&middot;&nbsp;<a href="${unsubscribeUrl}" style="color:#006D7F;text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`
+      ? `&nbsp;&middot;&nbsp;<a href="${unsubscribeUrl}" style="color:${COLORS.link};text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`
       : '',
   };
 

@@ -294,10 +294,10 @@
     section.className = 'ef-approved-benefits-section';
     section.innerHTML = `
       <div class="container">
-        <div class="ef-approved-benefits" aria-label="Event-Flow.co.uk benefits">
+        <div class="ef-approved-benefits" aria-label="NowTrades features">
           <article>
             <span aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M8 3v4M16 3v4M4 10h16"></path></svg></span>
-            <div><h3>Suppliers opening in stages</h3><p>New suppliers are joining as Event-Flow.co.uk expands across the UK.</p></div>
+            <div><h3>Find trades by area</h3><p>Browse tradespeople by location and service category.</p></div>
           </article>
           <article>
             <span aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M8 10V8a4 4 0 0 1 8 0v2"></path></svg></span>
@@ -322,24 +322,24 @@
       <div class="container">
         <div class="ef-approved-heading">
           <span class="ef-approved-kicker">Early access</span>
-          <h2>Event-Flow.co.uk is opening across the UK</h2>
-          <p>Start planning now. Browse available suppliers, keep your ideas in one place, and manage enquiries all in one secure platform.</p>
+          <h2>Plan your next project with NowTrades</h2>
+          <p>Start planning now. Browse tradespeople, keep your ideas in one place, and manage enquiries all in one secure platform.</p>
         </div>
         <div class="ef-approved-step-grid">
           <article>
             <span class="ef-approved-step-number">1</span>
             <span class="ef-approved-step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4h8M9 2h6v4H9z"></path><rect x="5" y="4" width="14" height="18" rx="2"></rect><path d="m8 12 2 2 4-4M8 18h8"></path></svg></span>
-            <div><h3>Build your plan</h3><p>Answer a few questions, choose your priorities and get a clear plan that matches your event.</p></div>
+            <div><h3>Build your plan</h3><p>Answer a few questions, choose your priorities and get a clear plan that matches your project.</p></div>
           </article>
           <article>
             <span class="ef-approved-step-number">2</span>
             <span class="ef-approved-step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"></circle><circle cx="17" cy="10" r="2.5"></circle><path d="M3 21v-2a6 6 0 0 1 12 0v2M14 21v-1a5 5 0 0 1 7-4.6"></path></svg></span>
-            <div><h3>Find the right suppliers</h3><p>Browse by category and location, save favourites and compare your options.</p></div>
+            <div><h3>Find the right tradespeople</h3><p>Browse by category and location, save favourites and compare your options.</p></div>
           </article>
           <article>
             <span class="ef-approved-step-number">3</span>
             <span class="ef-approved-step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="m7 12 3 3 7-7"></path></svg></span>
-            <div><h3>Keep everything in one place</h3><p>Track your budget, message suppliers and stay on top of your planning checklist.</p></div>
+            <div><h3>Keep everything in one place</h3><p>Track your budget, message tradespeople and stay on top of your planning checklist.</p></div>
           </article>
         </div>
         <div class="ef-approved-step-cta">
@@ -619,18 +619,18 @@
       <div class="container">
         <div class="ef-approved-supplier-panel">
           <div class="ef-approved-supplier-copy">
-            <span class="ef-approved-kicker">For Suppliers</span>
-            <h2>Are you an event supplier?</h2>
-            <p>Join Event-Flow.co.uk and connect with customers planning their next event. Get discovered by people actively looking for services like yours, with no commission on bookings.</p>
+            <span class="ef-approved-kicker">For Tradespeople</span>
+            <h2>Do you run a trade business?</h2>
+            <p>Join NowTrades to show customers what your business offers and receive project enquiries.</p>
             <div class="ef-approved-supplier-benefits">
               <article><span aria-hidden="true">✓</span><div><h3>No Commission</h3><p>Keep 100% of your booking fees.</p></div></article>
-              <article><span aria-hidden="true">✓</span><div><h3>Verified Leads</h3><p>Connect with serious customers.</p></div></article>
+              <article><span aria-hidden="true">✓</span><div><h3>Customer enquiries</h3><p>Hear from customers about their projects.</p></div></article>
               <article><span aria-hidden="true">✓</span><div><h3>Easy Setup</h3><p>Go live in minutes.</p></div></article>
             </div>
-            <div class="ef-approved-supplier-actions"><a href="/pricing">Join as a Supplier</a><a href="/for-suppliers">Learn more</a></div>
+            <div class="ef-approved-supplier-actions"><a href="/pricing">Join as a tradesperson</a><a href="/for-suppliers">Learn more</a></div>
           </div>
           <img src="/assets/images/hero-video-poster-960.webp" alt="Event supplier preparing floral arrangements" loading="lazy">
-          <div class="ef-approved-supplier-stats" aria-label="Event-Flow.co.uk supplier features">
+          <div class="ef-approved-supplier-stats" aria-label="NowTrades features for trade businesses">
             <article><strong>Growing network</strong><span>Across the UK</span></article>
             <article><strong>100%</strong><span>Your booking fees</span></article>
             <article><strong>Direct</strong><span>Customer enquiries</span></article>
@@ -653,7 +653,7 @@
     if (header) {
       header.className = 'ef-approved-heading';
       header.innerHTML =
-        '<span class="ef-approved-kicker">Browse suppliers by category</span><h2>Explore trusted suppliers</h2><p>Explore UK event suppliers across weddings, corporate events, parties and more.</p>';
+        '<span class="ef-approved-kicker">Browse trades by category</span><h2>Find tradespeople</h2><p>Browse tradespeople in the UK by the work you need.</p>';
     }
 
     const categoryContainer = document.getElementById('category-grid-home');

@@ -53,8 +53,8 @@ router.post('/setup', csrfProtection, writeLimiter, authRequired, async (req, re
 
     // Generate 2FA secret
     const secret = speakeasy.generateSecret({
-      name: `Event-Flow.co.uk (${req.user.email})`,
-      issuer: 'Event-Flow.co.uk',
+      name: `NowTrades (${req.user.email})`,
+      issuer: 'NowTrades',
     });
 
     // Generate QR code

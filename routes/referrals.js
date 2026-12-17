@@ -68,7 +68,7 @@ router.get('/', authRequired, async (req, res) => {
     res.json({
       success: true,
       referralCode,
-      referralLink: `${process.env.BASE_URL || 'https://event-flow.co.uk'}?ref=${referralCode}`,
+      referralLink: `${process.env.BASE_URL || 'https://nowtrades.com'}?ref=${referralCode}`,
       count: userReferrals.length,
       activeCount: activeReferrals.length,
       referrals: userReferrals.map(r => ({

@@ -627,11 +627,14 @@ describe('Email preview registry, preheaders and plain text', () => {
   test('emails carry the real NowTrades logos with readable alt text and no BIMI dependency', () => {
     const html = loadEmailTemplate('verification', registry.buildSampleData('verification'));
     expect(html).toMatch(
-      /<img[^>]+src="[^"]*\/assets\/email\/eventflow-wordmark\.png\?v=\d+"[^>]*alt="NowTrades"/
+      /<img[^>]+src="[^"]*\/assets\/email\/nowtrades-wordmark\.png\?v=\d+"[^>]*alt="NowTrades"/
+    );
+    expect(html).toMatch(
+      /<img[^>]+src="[^"]*\/assets\/email\/nowtrades-wordmark-white\.png\?v=\d+"[^>]*alt="NowTrades"/
     );
     // The footer mark sits beside the text "EventFlow", so it is decorative.
     expect(html).toMatch(
-      /<img[^>]+src="[^"]*\/assets\/email\/eventflow-mark-white\.png\?v=\d+"[^>]*alt=""/
+      /<img[^>]+src="[^"]*\/assets\/email\/nowtrades-mark-white\.png\?v=\d+"[^>]*alt=""/
     );
     expect(html).not.toContain('>EF</td>');
     expect(html).not.toContain('/bimi.svg');

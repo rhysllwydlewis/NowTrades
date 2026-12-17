@@ -1265,11 +1265,11 @@
     const content = document.createElement('div');
     content.innerHTML =
       '<div style="display: grid; gap: 1rem;">' +
-      '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Name</label>' +
+      '<div><label for="edit-sup-name" style="display:block;margin-bottom:4px;font-weight:600;">Name</label>' +
       `<input type="text" id="edit-user-name" value="${escapeHtml(
         user.name || ''
       )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-      '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Email</label>' +
+      '<div><label for="edit-sup-email" style="display:block;margin-bottom:4px;font-weight:600;">Email</label>' +
       `<input type="email" id="edit-user-email" value="${escapeHtml(
         user.email || ''
       )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
@@ -1670,19 +1670,19 @@
           `<input type="text" id="edit-sup-name" value="${escapeHtml(
             supplier.name || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Category</label>' +
+          '<div><label for="edit-sup-category" style="display:block;margin-bottom:4px;font-weight:600;">Category</label>' +
           `<input type="text" id="edit-sup-category" value="${escapeHtml(
             supplier.category || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Location</label>' +
+          '<div><label for="edit-sup-location" style="display:block;margin-bottom:4px;font-weight:600;">Location</label>' +
           `<input type="text" id="edit-sup-location" value="${escapeHtml(
             supplier.location || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Price Display</label>' +
+          '<div><label for="edit-sup-price" style="display:block;margin-bottom:4px;font-weight:600;">Price display</label>' +
           `<input type="text" id="edit-sup-price" value="${escapeHtml(
             supplier.price_display || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Website</label>' +
+          '<div><label for="edit-sup-website" style="display:block;margin-bottom:4px;font-weight:600;">Website</label>' +
           `<input type="url" id="edit-sup-website" value="${escapeHtml(
             supplier.website || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
@@ -1690,15 +1690,11 @@
           `<input type="email" id="edit-sup-email" value="${escapeHtml(
             supplier.email || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Max Guests</label>' +
-          `<input type="number" id="edit-sup-maxGuests" value="${escapeHtml(
-            supplier.maxGuests || ''
-          )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Short Description</label>' +
+          '<div><label for="edit-sup-desc-short" style="display:block;margin-bottom:4px;font-weight:600;">Short description</label>' +
           `<textarea id="edit-sup-desc-short" rows="2" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;">${escapeHtml(
             supplier.description_short || ''
           )}</textarea></div>` +
-          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Long Description</label>' +
+          '<div><label for="edit-sup-desc-long" style="display:block;margin-bottom:4px;font-weight:600;">Long description</label>' +
           `<textarea id="edit-sup-desc-long" rows="4" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;">${escapeHtml(
             supplier.description_long || ''
           )}</textarea></div>` +
@@ -1707,7 +1703,7 @@
         // Create modal
         if (typeof Modal !== 'undefined') {
           const modal = new Modal({
-            title: `Edit Supplier: ${escapeHtml(supplier.name)}`,
+            title: `Edit trade business: ${escapeHtml(supplier.name)}`,
             content,
             confirmText: 'Save Changes',
             cancelText: 'Cancel',
@@ -1719,10 +1715,6 @@
                 price_display: document.getElementById('edit-sup-price').value,
                 website: document.getElementById('edit-sup-website').value,
                 email: document.getElementById('edit-sup-email').value,
-                maxGuests: Math.max(
-                  0,
-                  parseInt(document.getElementById('edit-sup-maxGuests').value, 10) || 0
-                ),
                 description_short: document.getElementById('edit-sup-desc-short').value,
                 description_long: document.getElementById('edit-sup-desc-long').value,
               };

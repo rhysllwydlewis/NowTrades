@@ -1,8 +1,8 @@
-Canonical: https://event-flow.co.uk/.well-known/security.txt
-Contact: mailto:security@event-flow.co.uk
+Canonical: https://nowtrades.com/.well-known/security.txt
+Contact: https://nowtrades.com/contact?subject=Security%20Issue#contact-form
 Expires: 2027-12-31T23:59:59.000Z
 Preferred-Languages: en
-Policy: https://event-flow.co.uk/security-policy
+Policy: https://nowtrades.com/legal#security
 
-# Please report security vulnerabilities to security@event-flow.co.uk
+# Please report security vulnerabilities using the contact form above with the subject "Security Issue"
 # We appreciate responsible disclosure and will respond promptly to reports

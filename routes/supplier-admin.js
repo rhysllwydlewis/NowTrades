@@ -104,52 +104,54 @@ async function sendVerificationEmail(supplier, action, notes) {
     return;
   }
 
-  const BASE_URL = process.env.BASE_URL || process.env.APP_BASE_URL || 'https://event-flow.co.uk';
-  const supplierName = supplier.name || 'Supplier';
-  const dashboardUrl = `${BASE_URL}/dashboard/supplier`;
-  const supportEmail = 'support@event-flow.co.uk';
+  const baseUrl = (
+    process.env.BASE_URL || process.env.APP_BASE_URL || 'https://nowtrades.com'
+  ).replace(/\/+$/, '');
+  const supplierName = supplier.name || 'there';
+  const dashboardUrl = `${baseUrl}${action === 'suspended' ? '/support' : '/dashboard/supplier'}`;
+  const supportEmail = process.env.SUPPORT_EMAIL || 'support@nowtrades.com';
 
   // Per-status configuration for the supplier-verification-status.html template
   const statusConfig = {
     approved: {
-      subject: 'Your Event-Flow.co.uk supplier profile has been approved',
+      subject: 'Your NowTrades trade business profile has been approved',
       statusTitle: 'Your profile has been approved',
       statusMessage:
-        'Great news — your supplier profile has been reviewed and approved. ' +
-        'You can now appear in search results, receive enquiries, and accept bookings on Event-Flow.co.uk.',
+        'Your trade business profile has been reviewed and approved. ' +
+        'It can now appear in NowTrades search results and receive enquiries.',
       headerGradient: 'linear-gradient(135deg,#065F46 0%,#059669 100%)',
       ctaGradient: 'linear-gradient(135deg,#065F46,#047857)',
-      ctaText: 'Go to Your Dashboard',
+      ctaText: 'Go to your dashboard',
     },
     rejected: {
-      subject: 'Your Event-Flow.co.uk supplier application — update required',
+      subject: 'Update needed for your NowTrades trade business application',
       statusTitle: 'Your application could not be approved at this time',
       statusMessage:
-        'Thank you for applying to join Event-Flow.co.uk. Unfortunately, after review, we’re unable to approve your profile in its current form. ' +
+        'Thank you for applying to join NowTrades. We’re unable to approve your trade business profile in its current form. ' +
         'You may update your profile and resubmit for review at any time.',
       headerGradient: 'linear-gradient(135deg,#7C3AED 0%,#8B5CF6 100%)',
       ctaGradient: 'linear-gradient(135deg,#6D28D9,#7C3AED)',
-      ctaText: 'Update Your Profile',
+      ctaText: 'Update your profile',
     },
     needs_changes: {
-      subject: 'Action required: your Event-Flow.co.uk supplier profile needs changes',
+      subject: 'Action required: your NowTrades trade business profile needs changes',
       statusTitle: 'A few changes are needed before approval',
       statusMessage:
-        'We have reviewed your supplier profile and need some updates before we can approve it. ' +
+        'We have reviewed your trade business profile and need some updates before we can approve it. ' +
         'Please log in, make the changes noted below, and resubmit for review.',
       headerGradient: 'linear-gradient(135deg,#B45309 0%,#D97706 100%)',
       ctaGradient: 'linear-gradient(135deg,#B45309,#C2570C)',
-      ctaText: 'Update Your Profile',
+      ctaText: 'Update your profile',
     },
     suspended: {
-      subject: 'Your Event-Flow.co.uk supplier account has been suspended',
-      statusTitle: 'Your supplier account has been suspended',
+      subject: 'Your NowTrades trade business profile has been suspended',
+      statusTitle: 'Your trade business profile has been suspended',
       statusMessage:
-        'Your Event-Flow.co.uk supplier account has been temporarily suspended and is not currently visible to customers. ' +
+        'Your NowTrades trade business profile has been temporarily suspended and is not currently visible to customers. ' +
         'If you believe this is in error, please contact our support team.',
       headerGradient: 'linear-gradient(135deg,#DC2626 0%,#EF4444 100%)',
       ctaGradient: 'linear-gradient(135deg,#B91C1C,#DC2626)',
-      ctaText: 'Contact Support',
+      ctaText: 'Contact support',
     },
   };
 
@@ -360,10 +362,10 @@ router.post(
         .invalidate()
         .catch(e => logger.warn('[catalogCache] invalidate error:', e.message));
 
-      res.json({ ok: true, supplier: { ...supplier, ...updates } });
+      return res.json({ ok: true, supplier: { ...supplier, ...updates } });
     } catch (error) {
       logger.error('Error approving supplier:', error);
-      res.status(500).json({ error: 'Failed to approve supplier' });
+      return res.status(500).json({ error: 'Failed to approve supplier' });
     }
   }
 );
@@ -440,10 +442,10 @@ router.post(
         .invalidate()
         .catch(e => logger.warn('[catalogCache] invalidate error:', e.message));
 
-      res.json({ ok: true, supplier: { ...supplier, ...updates } });
+      return res.json({ ok: true, supplier: { ...supplier, ...updates } });
     } catch (error) {
       logger.error('Error rejecting supplier:', error);
-      res.status(500).json({ error: 'Failed to reject supplier' });
+      return res.status(500).json({ error: 'Failed to reject supplier' });
     }
   }
 );
@@ -471,7 +473,7 @@ router.post(
       }
 
       const currentState = normaliseState(supplier.verificationStatus, supplier.verified);
-      const reason = sanitiseText((req.body && req.body.reason) || '');
+      const reason = sanitiseText(req.body?.reason || '');
       if (!reason) {
         return res.status(400).json({ error: 'A reason for requesting changes is required' });
       }
@@ -516,10 +518,10 @@ router.post(
         .invalidate()
         .catch(e => logger.warn('[catalogCache] invalidate error:', e.message));
 
-      res.json({ ok: true, supplier: { ...supplier, ...updates } });
+      return res.json({ ok: true, supplier: { ...supplier, ...updates } });
     } catch (error) {
       logger.error('Error requesting changes from supplier:', error);
-      res.status(500).json({ error: 'Failed to request changes' });
+      return res.status(500).json({ error: 'Failed to request changes' });
     }
   }
 );
@@ -547,7 +549,7 @@ router.post(
       }
 
       const currentState = normaliseState(supplier.verificationStatus, supplier.verified);
-      const reason = sanitiseText((req.body && req.body.reason) || '');
+      const reason = sanitiseText(req.body?.reason || '');
       if (!reason) {
         return res.status(400).json({ error: 'A suspension reason is required' });
       }
@@ -593,10 +595,10 @@ router.post(
         .invalidate()
         .catch(e => logger.warn('[catalogCache] invalidate error:', e.message));
 
-      res.json({ ok: true, supplier: { ...supplier, ...updates } });
+      return res.json({ ok: true, supplier: { ...supplier, ...updates } });
     } catch (error) {
       logger.error('Error suspending supplier:', error);
-      res.status(500).json({ error: 'Failed to suspend supplier' });
+      return res.status(500).json({ error: 'Failed to suspend supplier' });
     }
   }
 );
@@ -614,8 +616,8 @@ router.get(
     try {
       const supplierId = req.params.id;
       const suppliers = await dbUnified.read('suppliers');
-      const s = suppliers.find(sup => sup.id === supplierId);
-      if (!s) {
+      const supplier = suppliers.find(sup => sup.id === supplierId);
+      if (!supplier) {
         return res.status(404).json({ error: 'Supplier not found' });
       }
 
@@ -626,36 +628,41 @@ router.get(
         auditEntries = allAudit
           .filter(
             entry =>
-              (entry.targetId === supplierId ||
-                (entry.resource && entry.resource.id === supplierId)) &&
-              (entry.targetType === 'supplier' ||
-                (entry.resource && entry.resource.type === 'supplier'))
+              (entry.targetId === supplierId || entry.resource?.id === supplierId) &&
+              (entry.targetType === 'supplier' || entry.resource?.type === 'supplier')
           )
           .sort(
             (a, b) => new Date(b.timestamp || b.createdAt) - new Date(a.timestamp || a.createdAt)
           );
-      } catch (_err) {
+      } catch {
         // Audit log collection may not exist yet – return empty list
       }
 
-      res.json({
+      return res.json({
         supplierId,
-        supplierName: s.name,
-        currentState: normaliseState(s.verificationStatus, s.verified),
+        supplierName: supplier.name,
+        currentState: normaliseState(supplier.verificationStatus, supplier.verified),
         audit: auditEntries.map(entry => ({
           id: entry._id || entry.id,
           action: entry.action,
-          actor: entry.adminEmail || (entry.actor && entry.actor.email) || 'system',
+          actor: entry.adminEmail || entry.actor?.email || 'system',
           details: entry.details || {},
           timestamp: entry.timestamp || entry.createdAt,
         })),
       });
     } catch (error) {
       logger.error('Error fetching supplier audit:', error);
-      res.status(500).json({ error: 'Failed to fetch audit trail' });
+      return res.status(500).json({ error: 'Failed to fetch audit trail' });
     }
   }
 );
+
+const PRO_GRANT_DURATIONS = new Map([
+  ['1d', 1],
+  ['7d', 7],
+  ['1m', 30],
+  ['1y', 365],
+]);
 
 /**
  * POST /api/admin/suppliers/:id/pro
@@ -673,58 +680,43 @@ router.post(
     try {
       const { mode, duration, tier } = req.body || {};
       const all = await dbUnified.read('suppliers');
-      const s = all.find(sup => sup.id === req.params.id);
-      if (!s) {
+      const supplier = all.find(sup => sup.id === req.params.id);
+      if (!supplier) {
         return res.status(404).json({ error: 'Not found' });
       }
 
-      const now = Date.now();
-      let proUpdates;
-
-      if (mode === 'cancel') {
-        proUpdates = buildSupplierProRevokeUpdate({ revokedBy: req.user.id });
-      } else if (mode === 'duration') {
-        let ms = 0;
-        switch (duration) {
-          case '1d':
-            ms = 1 * 24 * 60 * 60 * 1000;
-            break;
-          case '7d':
-            ms = 7 * 24 * 60 * 60 * 1000;
-            break;
-          case '1m':
-            ms = 30 * 24 * 60 * 60 * 1000;
-            break;
-          case '1y':
-            ms = 365 * 24 * 60 * 60 * 1000;
-            break;
-          default:
-            return res.status(400).json({ error: 'Invalid duration' });
-        }
-        proUpdates = buildSupplierProGrantUpdate({
-          tier: tier === 'pro_plus' ? 'pro_plus' : 'pro',
-          expiresAt: new Date(now + ms).toISOString(),
-          grantedBy: req.user.id,
-        });
-      } else {
+      if (mode !== 'cancel' && mode !== 'duration') {
         return res.status(400).json({ error: 'Invalid mode' });
       }
 
+      const durationDays = PRO_GRANT_DURATIONS.get(duration);
+      if (mode === 'duration' && durationDays === undefined) {
+        return res.status(400).json({ error: 'Invalid duration' });
+      }
+      const proUpdates =
+        mode === 'cancel'
+          ? buildSupplierProRevokeUpdate({ revokedBy: req.user.id })
+          : buildSupplierProGrantUpdate({
+              tier: tier === 'pro_plus' ? 'pro_plus' : 'pro',
+              expiresAt: new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString(),
+              grantedBy: req.user.id,
+            });
+
       // Optionally mirror Pro flag to the owning user, if present.
       try {
-        if (s.ownerUserId) {
+        if (supplier.ownerUserId) {
           await dbUnified.updateOne(
             'users',
-            { id: s.ownerUserId },
-            { $set: { isPro: !!proUpdates.isPro } }
+            { id: supplier.ownerUserId },
+            { $set: { isPro: Boolean(proUpdates.isPro) } }
           );
         }
-      } catch (_e) {
+      } catch {
         // ignore errors from user store
       }
 
       await dbUnified.updateOne('suppliers', { id: req.params.id }, { $set: proUpdates });
-      const updatedSupplier = { ...s, ...proUpdates };
+      const updatedSupplier = { ...supplier, ...proUpdates };
 
       // Bust catalog cache — Pro status affects sort order in listings
       catalogCache
@@ -732,7 +724,7 @@ router.post(
         .catch(e => logger.warn('[catalogCache] invalidate error:', e.message));
 
       const active = await supplierIsProActive(updatedSupplier);
-      res.json({
+      return res.json({
         ok: true,
         supplier: {
           ...updatedSupplier,
@@ -745,7 +737,7 @@ router.post(
         error: error.message,
         id: req.params.id,
       });
-      res.status(500).json({ error: 'Failed to update supplier Pro status' });
+      return res.status(500).json({ error: 'Failed to update supplier Pro status' });
     }
   }
 );
@@ -811,10 +803,10 @@ router.put(
         .invalidate()
         .catch(e => logger.warn('[catalogCache] invalidate error:', e.message));
 
-      res.json({ ok: true, supplier: { ...supplier, ...supplierUpdates } });
+      return res.json({ ok: true, supplier: { ...supplier, ...supplierUpdates } });
     } catch (error) {
       logger.error('Error updating supplier:', { error: error.message, id: req.params.id });
-      res.status(500).json({ error: error.message || 'Failed to update supplier' });
+      return res.status(500).json({ error: error.message || 'Failed to update supplier' });
     }
   }
 );
@@ -858,10 +850,10 @@ router.put(
         details: { field: 'completedEvents', value: count },
       });
 
-      res.json({ success: true, completedEvents: count });
+      return res.json({ success: true, completedEvents: count });
     } catch (error) {
       logger.error('Error updating completedEvents:', error);
-      res.status(500).json({ error: 'Failed to update' });
+      return res.status(500).json({ error: 'Failed to update' });
     }
   }
 );
@@ -892,10 +884,10 @@ router.post(
         await dbUnified.updateOne('suppliers', { id: supplierId }, { $set: { badges } });
       }
 
-      res.json({ success: true, supplier: { ...supplier, badges } });
+      return res.json({ success: true, supplier: { ...supplier, badges } });
     } catch (error) {
       logger.error('Error awarding badge:', error);
-      res.status(500).json({ error: 'Failed to award badge' });
+      return res.status(500).json({ error: 'Failed to award badge' });
     }
   }
 );
@@ -923,10 +915,10 @@ router.delete(
       const badges = (supplier.badges || []).filter(b => b !== badgeId);
       await dbUnified.updateOne('suppliers', { id: supplierId }, { $set: { badges } });
 
-      res.json({ success: true, supplier: { ...supplier, badges } });
+      return res.json({ success: true, supplier: { ...supplier, badges } });
     } catch (error) {
       logger.error('Error removing badge:', error);
-      res.status(500).json({ error: 'Failed to remove badge' });
+      return res.status(500).json({ error: 'Failed to remove badge' });
     }
   }
 );
@@ -1062,8 +1054,8 @@ router.put(
   async (req, res) => {
     try {
       const all = await dbUnified.read('suppliers');
-      const s = all.find(sup => sup.id === req.params.id);
-      if (!s) {
+      const supplier = all.find(sup => sup.id === req.params.id);
+      if (!supplier) {
         return res.status(404).json({ error: 'Supplier not found' });
       }
 
@@ -1086,18 +1078,18 @@ router.put(
         adminEmail: req.user.email,
         action: 'SUPPLIER_CALENDAR_OVERRIDE_UPDATED',
         targetType: 'supplier',
-        targetId: s.id,
-        details: { name: s.name, override },
+        targetId: supplier.id,
+        details: { name: supplier.name, override },
       });
 
-      res.json({
+      return res.json({
         ok: true,
-        supplierId: s.id,
+        supplierId: supplier.id,
         publicCalendarPublisherOverride: override,
       });
     } catch (error) {
       logger.error('Error updating calendar override:', error);
-      res.status(500).json({ error: 'Failed to update calendar override' });
+      return res.status(500).json({ error: 'Failed to update calendar override' });
     }
   }
 );
@@ -1207,6 +1199,60 @@ router.get(
   }
 );
 
+function describeListingFields(supplier, checks, exclusionReasons, inclusions) {
+  // 3. status / published (supplier.service.js requires status==='published')
+  checks.status = supplier.status || 'draft';
+  if (checks.status !== 'published') {
+    exclusionReasons.push(
+      `status="${checks.status}" — supplier.service.js public search requires status==="published" (searchService.js does not apply this filter)`
+    );
+  } else {
+    inclusions.push('status=published ✓');
+  }
+
+  // 4. ownerUserId present
+  checks.hasOwnerUserId = Boolean(supplier.ownerUserId);
+  if (!checks.hasOwnerUserId) {
+    exclusionReasons.push(
+      'ownerUserId is missing — orphaned profile cannot be linked to a user account'
+    );
+  } else {
+    inclusions.push('ownerUserId present ✓');
+  }
+
+  // 5. Required listing fields
+  const hasName = Boolean(supplier.name || supplier.businessName);
+  checks.hasName = hasName;
+  if (!hasName) {
+    exclusionReasons.push(
+      'Neither name nor businessName is set — supplier will appear untitled in search results'
+    );
+  } else {
+    inclusions.push(`name="${supplier.name || supplier.businessName}" ✓`);
+  }
+
+  checks.hasCategory = Boolean(supplier.category);
+  if (!checks.hasCategory) {
+    exclusionReasons.push(
+      'category is missing — search filters will not return this supplier for category queries'
+    );
+  }
+
+  checks.hasLocation = Boolean(supplier.location);
+  if (!checks.hasLocation) {
+    exclusionReasons.push(
+      'location is missing — distance/location-based search will not surface this supplier'
+    );
+  }
+}
+
+function getVisibilityVerdict(checks) {
+  if (!checks.visibleInSearchService) {
+    return 'EXCLUDED';
+  }
+  return checks.visibleInSupplierService ? 'VISIBLE' : 'PARTIALLY_VISIBLE';
+}
+
 /**
  * GET /api/admin/suppliers/:id/visibility-diagnostics
  * Admin-only diagnostic endpoint: returns a structured JSON explanation of
@@ -1262,50 +1308,7 @@ router.get(
         );
       }
 
-      // 3. status / published (supplier.service.js requires status==='published')
-      checks.status = supplier.status || 'draft';
-      if (checks.status !== 'published') {
-        exclusionReasons.push(
-          `status="${checks.status}" — supplier.service.js public search requires status==="published" (searchService.js does not apply this filter)`
-        );
-      } else {
-        inclusions.push('status=published ✓');
-      }
-
-      // 4. ownerUserId present
-      checks.hasOwnerUserId = Boolean(supplier.ownerUserId);
-      if (!checks.hasOwnerUserId) {
-        exclusionReasons.push(
-          'ownerUserId is missing — orphaned profile cannot be linked to a user account'
-        );
-      } else {
-        inclusions.push('ownerUserId present ✓');
-      }
-
-      // 5. Required listing fields
-      const hasName = Boolean(supplier.name || supplier.businessName);
-      checks.hasName = hasName;
-      if (!hasName) {
-        exclusionReasons.push(
-          'Neither name nor businessName is set — supplier will appear untitled in search results'
-        );
-      } else {
-        inclusions.push(`name="${supplier.name || supplier.businessName}" ✓`);
-      }
-
-      checks.hasCategory = Boolean(supplier.category);
-      if (!checks.hasCategory) {
-        exclusionReasons.push(
-          'category is missing — search filters will not return this supplier for category queries'
-        );
-      }
-
-      checks.hasLocation = Boolean(supplier.location);
-      if (!checks.hasLocation) {
-        exclusionReasons.push(
-          'location is missing — distance/location-based search will not surface this supplier'
-        );
-      }
+      describeListingFields(supplier, checks, exclusionReasons, inclusions);
 
       // 6. Duplicate ownerUserId check
       const duplicates = supplier.ownerUserId
@@ -1329,16 +1332,9 @@ router.get(
       //   PARTIALLY_VISIBLE — approved but status≠published; visible in searchService.js but
       //                       not in supplier.service.js public search
       //   EXCLUDED          — not approved (invisible to both services)
-      let verdict;
-      if (checks.visibleInSearchService && checks.visibleInSupplierService) {
-        verdict = 'VISIBLE';
-      } else if (checks.visibleInSearchService && !checks.visibleInSupplierService) {
-        verdict = 'PARTIALLY_VISIBLE';
-      } else {
-        verdict = 'EXCLUDED';
-      }
+      const verdict = getVisibilityVerdict(checks);
 
-      res.json({
+      return res.json({
         ok: true,
         supplierId,
         supplierName: supplier.name || supplier.businessName || null,
@@ -1367,7 +1363,7 @@ router.get(
       });
     } catch (error) {
       logger.error('Error generating supplier visibility diagnostics:', error);
-      res.status(500).json({ error: 'Failed to generate visibility diagnostics' });
+      return res.status(500).json({ error: 'Failed to generate visibility diagnostics' });
     }
   }
 );
@@ -1377,6 +1373,65 @@ router.get(
 // Lazy-load so we don't create a circular dep at module initialisation time
 function getActionPromptService() {
   return require('../services/actionPromptService');
+}
+
+function formatActionPromptDiagnostics({
+  supplier,
+  supplierId,
+  globalEnabled,
+  globalToggles,
+  user,
+  userVerified,
+  userPrefsEnabled,
+  userPerTypePrefs,
+  outstandingActions,
+  completedActions,
+  ragStatus,
+  completionPercent,
+  missingProfileFields,
+  cadenceState,
+  cadenceEval,
+  lastRun,
+  warnings,
+}) {
+  // Debug summary text (for "Copy debug summary" button)
+  return [
+    `=== Action Prompt Diagnostics: ${supplier.name || supplierId} ===`,
+    `Generated: ${new Date().toISOString()}`,
+    '',
+    `Global enabled: ${globalEnabled}`,
+    `Global prompt-type toggles: missingPackages=${globalToggles.missingPackages}, incompleteProfile=${globalToggles.incompleteProfile}, missingPhotos=${globalToggles.missingPhotos}, uncategorized=${globalToggles.uncategorized}, packagesMissingPhotos=${globalToggles.packagesMissingPhotos}`,
+    '',
+    `Supplier: ${supplier.name || 'N/A'} (${supplierId})`,
+    `Owner user: ${user ? `${user.email} (${user.id})` : 'NO USER LINKED'}`,
+    `User verified: ${userVerified}`,
+    `User prefs enabled: ${userPrefsEnabled}`,
+    `User per-type prefs: missingPackages=${userPerTypePrefs.missingPackages}, incompleteProfile=${userPerTypePrefs.incompleteProfile}, missingPhotos=${userPerTypePrefs.missingPhotos}, uncategorized=${userPerTypePrefs.uncategorized}, packagesMissingPhotos=${userPerTypePrefs.packagesMissingPhotos}`,
+    '',
+    `Outstanding actions (${outstandingActions.length}): ${outstandingActions.map(a => a.key).join(', ') || 'none'}`,
+    `Completed actions (${completedActions.length}): ${completedActions.map(a => a.key).join(', ') || 'none'}`,
+    `RAG status: ${ragStatus} (${completionPercent}% complete)`,
+    missingProfileFields.length > 0
+      ? `Missing profile fields: ${missingProfileFields.join(', ')}`
+      : 'Profile fields: all present',
+    '',
+    `Cadence state: ${cadenceState ? `stage=${cadenceState.cadence}, dailySends=${cadenceState.sendCountDaily ?? 0}, weeklySends=${cadenceState.sendCountWeekly ?? 0}, monthlySends=${cadenceState.sendCountMonthly ?? 0}` : 'none (not yet initialised)'}`,
+    cadenceState?.lastSentAt
+      ? `Last sent at: ${cadenceState.lastSentAt}`
+      : 'Last sent at: never',
+    cadenceState?.nextSendAt ? `Next send at: ${cadenceState.nextSendAt}` : '',
+    cadenceState?.firstOutstandingAt
+      ? `First outstanding at: ${cadenceState.firstOutstandingAt}`
+      : '',
+    cadenceEval ? `Would send now: ${cadenceEval.shouldSend}` : '',
+    '',
+    lastRun
+      ? `Last global run: ${lastRun.finishedAt} — scanned=${lastRun.scanned}, sent=${lastRun.sent}, errors=${lastRun.errors}`
+      : 'Last global run: no run recorded yet',
+    warnings.length > 0 ? `\nWarnings:\n  - ${warnings.join('\n  - ')}` : '',
+  ]
+    .filter(l => l !== undefined)
+    .join('\n');
 }
 
 /**
@@ -1488,46 +1543,27 @@ router.get(
       // Last run info (global)
       const lastRun = actionPromptSettings.lastRun || null;
 
-      // Debug summary text (for "Copy debug summary" button)
-      const debugLines = [
-        `=== Action Prompt Diagnostics: ${supplier.name || supplierId} ===`,
-        `Generated: ${new Date().toISOString()}`,
-        '',
-        `Global enabled: ${globalEnabled}`,
-        `Global prompt-type toggles: missingPackages=${globalToggles.missingPackages}, incompleteProfile=${globalToggles.incompleteProfile}, missingPhotos=${globalToggles.missingPhotos}, uncategorized=${globalToggles.uncategorized}, packagesMissingPhotos=${globalToggles.packagesMissingPhotos}`,
-        '',
-        `Supplier: ${supplier.name || 'N/A'} (${supplierId})`,
-        `Owner user: ${user ? `${user.email} (${user.id})` : 'NO USER LINKED'}`,
-        `User verified: ${userVerified}`,
-        `User prefs enabled: ${userPrefsEnabled}`,
-        `User per-type prefs: missingPackages=${userPerTypePrefs.missingPackages}, incompleteProfile=${userPerTypePrefs.incompleteProfile}, missingPhotos=${userPerTypePrefs.missingPhotos}, uncategorized=${userPerTypePrefs.uncategorized}, packagesMissingPhotos=${userPerTypePrefs.packagesMissingPhotos}`,
-        '',
-        `Outstanding actions (${outstandingActions.length}): ${outstandingActions.map(a => a.key).join(', ') || 'none'}`,
-        `Completed actions (${completedActions.length}): ${completedActions.map(a => a.key).join(', ') || 'none'}`,
-        `RAG status: ${ragStatus} (${completionPercent}% complete)`,
-        missingProfileFields.length > 0
-          ? `Missing profile fields: ${missingProfileFields.join(', ')}`
-          : 'Profile fields: all present',
-        '',
-        `Cadence state: ${cadenceState ? `stage=${cadenceState.cadence}, dailySends=${cadenceState.sendCountDaily ?? 0}, weeklySends=${cadenceState.sendCountWeekly ?? 0}, monthlySends=${cadenceState.sendCountMonthly ?? 0}` : 'none (not yet initialised)'}`,
-        cadenceState?.lastSentAt
-          ? `Last sent at: ${cadenceState.lastSentAt}`
-          : 'Last sent at: never',
-        cadenceState?.nextSendAt ? `Next send at: ${cadenceState.nextSendAt}` : '',
-        cadenceState?.firstOutstandingAt
-          ? `First outstanding at: ${cadenceState.firstOutstandingAt}`
-          : '',
-        cadenceEval ? `Would send now: ${cadenceEval.shouldSend}` : '',
-        '',
-        lastRun
-          ? `Last global run: ${lastRun.finishedAt} — scanned=${lastRun.scanned}, sent=${lastRun.sent}, errors=${lastRun.errors}`
-          : 'Last global run: no run recorded yet',
-        warnings.length > 0 ? `\nWarnings:\n  - ${warnings.join('\n  - ')}` : '',
-      ]
-        .filter(l => l !== undefined)
-        .join('\n');
+      const debugSummary = formatActionPromptDiagnostics({
+        supplier,
+        supplierId,
+        globalEnabled,
+        globalToggles,
+        user,
+        userVerified,
+        userPrefsEnabled,
+        userPerTypePrefs,
+        outstandingActions,
+        completedActions,
+        ragStatus,
+        completionPercent,
+        missingProfileFields,
+        cadenceState,
+        cadenceEval,
+        lastRun,
+        warnings,
+      });
 
-      res.json({
+      return res.json({
         ok: true,
         supplierId,
         supplierName: supplier.name || null,
@@ -1558,11 +1594,11 @@ router.get(
         },
         lastRun,
         warnings,
-        debugSummary: debugLines,
+        debugSummary,
       });
     } catch (error) {
       logger.error('Error generating action-prompt diagnostics:', error);
-      res.status(500).json({ error: 'Failed to generate action-prompt diagnostics' });
+      return res.status(500).json({ error: 'Failed to generate action-prompt diagnostics' });
     }
   }
 );
@@ -1605,10 +1641,10 @@ router.post(
         details: { supplierId },
       });
 
-      res.json({ ok: true, message: 'Cadence state reset. Will reinitialise on next run.' });
+      return res.json({ ok: true, message: 'Cadence state reset. Will reinitialise on next run.' });
     } catch (error) {
       logger.error('Error resetting action-prompt cadence:', error);
-      res.status(500).json({ error: 'Failed to reset cadence' });
+      return res.status(500).json({ error: 'Failed to reset cadence' });
     }
   }
 );
@@ -1664,7 +1700,7 @@ router.post(
         details: { supplierId, enabled },
       });
 
-      res.json({
+      return res.json({
         ok: true,
         message: enabled
           ? 'Action-prompt reminders enabled for this supplier.'
@@ -1673,7 +1709,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error updating action-prompt enabled state:', error);
-      res.status(500).json({ error: 'Failed to update action-prompt setting' });
+      return res.status(500).json({ error: 'Failed to update action-prompt setting' });
     }
   }
 );

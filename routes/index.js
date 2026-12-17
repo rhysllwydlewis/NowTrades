@@ -105,7 +105,7 @@ const mountRoutes = (app, deps) => {
     const publicSupplierSeoRouter = createPublicSupplierSeoRouter({
       dbUnified: deps.dbUnified,
       logger: deps.logger || logger,
-      baseUrl: process.env.BASE_URL || 'https://event-flow.co.uk',
+      baseUrl: process.env.BASE_URL || 'https://nowtrades.com',
     });
     // Exposed so other routes can invalidate its supplier cache immediately
     // on a write (e.g. routes/profile.js syncing a business-name change)

@@ -6,7 +6,7 @@
 .ec-summary-grid .uc-summary-card:hover { transform: none; background: #f4faf7; }
 .ec-summary-grid .uc-summary-card__value { color: #0b7369; }
 .ec-contact-row { cursor: pointer; }
-.ec-contact-row:focus-visible { outline: 2px solid #0b8073; outline-offset: -2px; }
+.ec-contact-row:focus-visible { outline: 2px solid var(--nt-brand-focus, #b56a08); outline-offset: -2px; }
 .uc-table .uc-name-cell, .uc-table .uc-actions-cell { display: table-cell; }
 .uc-table .uc-name-cell span { display: block; }
 .admin-modal[hidden] { display: none !important; }

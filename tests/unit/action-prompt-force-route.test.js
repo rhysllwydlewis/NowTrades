@@ -42,11 +42,32 @@ const mockRunActionPrompts = jest.fn(async () => ({
 jest.mock('../../services/actionPromptScheduler', () => ({
   runActionPrompts: (...args) => mockRunActionPrompts(...args),
   notifyCronChanged: jest.fn(async () => {}),
+  buildRagHtml: () => '<p>Add a trade portfolio.</p>',
+  getEmailSubject: () => 'Your latest NowTrades profile reminders',
+  generateActionPromptUnsubscribeToken: () => 'synthetic-token',
+}));
+
+const mockSendMail = jest.fn(async () => ({}));
+jest.mock('../../utils/postmark', () => ({
+  ...jest.requireActual('../../utils/postmark'),
+  sendMail: (...args) => mockSendMail(...args),
+}));
+
+jest.mock('../../services/actionPromptService', () => ({
+  computeFullReport: () => ({ outstanding: [{ key: 'portfolio' }] }),
+  evaluateCadence: () => ({ shouldSend: true }),
 }));
 
 let mockStoredSettings = {};
 jest.mock('../../db-unified', () => ({
-  read: jest.fn(async collection => (collection === 'settings' ? mockStoredSettings : {})),
+  read: jest.fn(async collection =>
+    ({
+      settings: mockStoredSettings,
+      users: [{ id: 'supplier-test', email: 'supplier@example.test', name: 'Alex' }],
+      suppliers: [{ ownerUserId: 'supplier-test' }],
+      packages: [],
+    })[collection] || {}
+  ),
   writeAndVerify: jest.fn(async (collection, data) => {
     if (collection === 'settings') {
       mockStoredSettings = data;
@@ -190,4 +211,28 @@ describe('GET /api/admin/settings/email-automation — lastForceRunAt', () => {
     expect(res.status).toBe(200);
     expect(res.body.lastForceRunAt).toBe(ts);
   });
+});
+
+
+it('keeps the branded unsubscribe link in both admin-generated action prompt previews', async () => {
+  const app = buildApp();
+  const preview = await request(app)
+    .post('/api/admin/email-automation/action-prompts/preview')
+    .send({ supplierUserId: 'supplier-test' })
+    .expect(200);
+  expect(mockSendMail).not.toHaveBeenCalled();
+  expect(preview.body.html).toMatch(
+    /href="[^"]+\/email\/action-prompts\/unsubscribe\?token=synthetic-token" style="color:#934900;/
+  );
+
+  const delivery = await request(app)
+    .post('/api/admin/email-automation/action-prompts/send-preview-to-admin')
+    .send({ supplierUserId: 'supplier-test', confirm: true })
+    .expect(200);
+  expect(delivery.body.sentTo).toBe('admin@example.com');
+  const [{ template, templateData }] = mockSendMail.mock.calls[0];
+  const { loadEmailTemplate } = jest.requireActual('../../utils/postmark');
+  const { renderPlainTextTemplate } = require('../../utils/emailTemplateRegistry');
+  expect(loadEmailTemplate(template, templateData)).toBe(preview.body.html);
+  expect(renderPlainTextTemplate(template, templateData)).toMatch(/^NowTrades\n/);
 });

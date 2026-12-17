@@ -4,6 +4,7 @@ const { logSafe } = require('./utils/logSafe');
 const dbUnified = require('./db-unified');
 const { uid } = require('./store');
 const { priceFields } = require('./utils/packagePrice');
+const { demoAccountEmails } = require('./utils/preview-demo-accounts.cjs');
 const { getPexelsService } = require('./utils/pexels-service');
 
 /**
@@ -163,8 +164,9 @@ async function seedAccounts(skipIfExists) {
   // Never create demo accounts with known passwords in production.
   if (!skipIfExists && process.env.NODE_ENV !== 'production') {
     // Never create a privileged demo account without an explicit credential.
-    const demoAdminEmail = 'admin@eventflow.local';
-    if (ownerPassword && !existingUsers.some(u => u.email === demoAdminEmail)) {
+    const adminEmails = demoAccountEmails('admin');
+    const [demoAdminEmail] = adminEmails;
+    if (ownerPassword && !existingUsers.some(u => adminEmails.includes(u.email))) {
       const admin = {
         id: uid('usr'),
         name: 'Admin',
@@ -182,8 +184,9 @@ async function seedAccounts(skipIfExists) {
     }
 
     // Check and create demo supplier if it doesn't exist
-    const demoSupplierEmail = 'supplier@eventflow.local';
-    if (!existingUsers.find(u => u.email === demoSupplierEmail)) {
+    const supplierEmails = demoAccountEmails('supplier');
+    const [demoSupplierEmail] = supplierEmails;
+    if (!existingUsers.some(u => supplierEmails.includes(u.email))) {
       const supplier = {
         id: uid('usr'),
         name: 'Supplier Demo',
@@ -201,8 +204,9 @@ async function seedAccounts(skipIfExists) {
     }
 
     // Check and create demo customer if it doesn't exist
-    const demoCustomerEmail = 'customer@eventflow.local';
-    if (!existingUsers.find(u => u.email === demoCustomerEmail)) {
+    const customerEmails = demoAccountEmails('customer');
+    const [demoCustomerEmail] = customerEmails;
+    if (!existingUsers.some(u => customerEmails.includes(u.email))) {
       const customer = {
         id: uid('usr'),
         name: 'Customer Demo',

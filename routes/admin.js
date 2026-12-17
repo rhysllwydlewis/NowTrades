@@ -38,6 +38,7 @@ const photoUpload = require('../photo-upload');
 const { deleteUnusedStoredCopies } = require('../utils/photoStoredCopies');
 const { supplierPhotoRecords } = require('../utils/removedRecordPhotos');
 const postmark = require('../utils/postmark');
+const { COLORS } = require('../utils/emailComponents');
 const { FROM_SUPPORT: POSTMARK_FROM_SUPPORT_ADDR } = postmark;
 const { VERIFICATION_STATES } = require('../utils/supplierVerificationStateMachine');
 const { sanitiseText } = require('../utils/sanitise');
@@ -379,10 +380,10 @@ router.get('/dashboard/stats', authRequired, roleRequired('admin'), async (req, 
     dashboardStatsCache = stats;
     dashboardStatsCacheTime = now;
 
-    res.json(stats);
+    return res.json(stats);
   } catch (error) {
     logger.error('Error fetching dashboard stats:', error);
-    res.status(500).json({ error: 'Failed to fetch dashboard statistics' });
+    return res.status(500).json({ error: 'Failed to fetch dashboard statistics' });
   }
 });
 
@@ -440,22 +441,22 @@ function formatActionDescription(log) {
   const targetType = log.targetType || '';
 
   const actionMap = {
-    user_suspended: `Suspended user`,
-    user_unsuspended: `Unsuspended user`,
-    user_verified: `Verified user`,
-    user_banned: `Banned user`,
+    user_suspended: 'Suspended user',
+    user_unsuspended: 'Unsuspended user',
+    user_verified: 'Verified user',
+    user_banned: 'Banned user',
     supplier_approved: `Approved supplier`,
-    supplier_rejected: `Rejected supplier`,
+    supplier_rejected: 'Rejected supplier',
     package_approved: `Approved package`,
-    package_rejected: `Rejected package`,
+    package_rejected: 'Rejected package',
     photo_approved: `Approved photo`,
-    photo_rejected: `Rejected photo`,
+    photo_rejected: 'Rejected photo',
     marketplace_listing_approved: `Approved marketplace listing`,
-    marketplace_listing_rejected: `Rejected marketplace listing`,
+    marketplace_listing_rejected: 'Rejected marketplace listing',
     BULK_PACKAGES_APPROVED: `Bulk approved packages`,
-    BULK_PACKAGES_FEATURED: `Bulk featured packages`,
-    BULK_USERS_VERIFIED: `Bulk verified users`,
-    BULK_USERS_SUSPENDED: `Bulk suspended users`,
+    BULK_PACKAGES_FEATURED: 'Bulk featured packages',
+    BULK_USERS_VERIFIED: 'Bulk verified users',
+    BULK_USERS_SUSPENDED: 'Bulk suspended users',
   };
 
   return actionMap[action] || `Performed ${action} on ${targetType}`;
@@ -539,9 +540,9 @@ router.get('/metrics/timeseries', authRequired, roleRequired('admin'), async (_r
     // Build date labels for the last 14 days
     const dateLabels = [];
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      dateLabels.push(d.toISOString().slice(0, 10));
+      const labelDate = new Date(today);
+      labelDate.setDate(labelDate.getDate() - i);
+      dateLabels.push(labelDate.toISOString().slice(0, 10));
     }
 
     // Load users and plans to count by createdAt date
@@ -903,24 +904,21 @@ router.post(
           ok: true,
           message: 'No duplicates found for this user',
           removed: 0,
-          dryRun: !!dryRun,
+          dryRun: Boolean(dryRun),
         });
       }
 
       // Determine which profile to keep:
       // If keepId is specified and valid, use it; otherwise keep the most recently updated.
-      let keepProfile;
-      if (keepId) {
-        keepProfile = group.find(s => s.id === keepId);
-        if (!keepProfile) {
-          return res.status(400).json({ error: 'keepId does not belong to this ownerUserId' });
-        }
-      } else {
-        keepProfile = group.reduce((best, s) => {
-          const bestTs = new Date(best.updatedAt || best.createdAt || 0).getTime();
-          const sTs = new Date(s.updatedAt || s.createdAt || 0).getTime();
-          return sTs > bestTs ? s : best;
-        });
+      const keepProfile = keepId
+        ? group.find(s => s.id === keepId)
+        : group.reduce((best, supplier) => {
+            const bestTs = new Date(best.updatedAt || best.createdAt || 0).getTime();
+            const supplierTs = new Date(supplier.updatedAt || supplier.createdAt || 0).getTime();
+            return supplierTs > bestTs ? supplier : best;
+          });
+      if (!keepProfile) {
+        return res.status(400).json({ error: 'keepId does not belong to this ownerUserId' });
       }
 
       const toDelete = group.filter(s => s.id !== keepProfile.id);
@@ -935,7 +933,7 @@ router.post(
       const reassignmentPlan = {}; // collectionName -> [{ id, fromSupplierId }]
 
       for (const collectionName of collectionsToReassign) {
-        let items;
+        let items = [];
         try {
           items = (await dbUnified.read(collectionName)) || [];
         } catch (_err) {
@@ -943,7 +941,6 @@ router.post(
             `cleanup-duplicates: could not read collection "${collectionName}" — skipping reassignment for this collection`,
             { collectionName, err: _err.message }
           );
-          items = [];
         }
         const affected = items.filter(
           item => item.supplierId && removedIds.includes(item.supplierId)
@@ -1014,7 +1011,7 @@ router.post(
         logger.warn('Failed to write audit log for duplicate cleanup:', auditErr.message);
       }
 
-      res.json({
+      return res.json({
         ok: true,
         dryRun: false,
         message: `Cleaned up ${toDelete.length} duplicate profile(s) for user ${ownerUserId}`,
@@ -1025,7 +1022,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error cleaning up duplicate suppliers:', error);
-      res.status(500).json({ error: 'Failed to clean up duplicates' });
+      return res.status(500).json({ error: 'Failed to clean up duplicates' });
     }
   }
 );
@@ -1084,10 +1081,10 @@ router.get('/suppliers/:id', authRequired, roleRequired('admin'), async (req, re
       proExpiresAt: supplier.proExpiresAt || null,
     };
 
-    res.json({ supplier: addPublicProfilePath(enrichedSupplier) });
+    return res.json({ supplier: addPublicProfilePath(enrichedSupplier) });
   } catch (error) {
     logger.error('Error reading supplier:', error);
-    res.status(500).json({ error: 'Failed to load supplier' });
+    return res.status(500).json({ error: 'Failed to load supplier' });
   }
 });
 
@@ -1125,10 +1122,10 @@ router.delete('/suppliers/:id', authRequired, roleRequired('admin'), csrfProtect
           ownerUserId: removedSupplier.ownerUserId,
         });
       }
-      res.json({ success: true });
+      return res.json({ success: true });
     } catch (error) {
       logger.error('Error deleting supplier:', error);
-      res.status(500).json({ error: 'Failed to delete supplier' });
+      return res.status(500).json({ error: 'Failed to delete supplier' });
     }
   }
 );
@@ -1146,7 +1143,7 @@ router.post('/suppliers/:id/approve', authRequired, roleRequired('admin'), csrfP
       if (i < 0) {
         return res.status(404).json({ error: 'Not found' });
       }
-      const approved = req.body && req.body.approved !== undefined ? !!(req.body.approved) : true;
+      const approved = req.body && req.body.approved !== undefined ? Boolean(req.body.approved) : true;
       const approval = approvalDecision(all[i]);
       if (approved && !approval.allowed) {
         return res.status(409).json({ error: 'Fixture approval blocked', code: approval.reason });
@@ -1170,10 +1167,10 @@ router.post('/suppliers/:id/approve', authRequired, roleRequired('admin'), csrfP
         details: { name: all[i].name, notes },
         ipAddress: req.ip,
       });
-      res.json({ ok: true, supplier: { ...all[i], ...updates } });
+      return res.json({ ok: true, supplier: { ...all[i], ...updates } });
     } catch (error) {
       logger.error('Error approving supplier:', error);
-      res.status(500).json({ error: 'Failed to approve supplier' });
+      return res.status(500).json({ error: 'Failed to approve supplier' });
     }
   }
 );
@@ -1212,10 +1209,10 @@ router.post(
         details: { reason: reason || '' },
         ipAddress: req.ip,
       });
-      res.json({ ok: true, supplier: { ...all[i], ...rejectedFields } });
+      return res.json({ ok: true, supplier: { ...all[i], ...rejectedFields } });
     } catch (error) {
       logger.error('Error rejecting supplier:', error);
-      res.status(500).json({ error: 'Failed to reject supplier' });
+      return res.status(500).json({ error: 'Failed to reject supplier' });
     }
   }
 );
@@ -1241,9 +1238,9 @@ router.post(
         return res.status(404).json({ error: 'Not found' });
       }
 
-      const s = all[i];
+      const supplier = all[i];
       const now = Date.now();
-      let updates;
+      let updates = null;
 
       if (mode === 'cancel') {
         updates = buildSupplierProRevokeUpdate({ revokedBy: req.user.id });
@@ -1274,32 +1271,32 @@ router.post(
         return res.status(400).json({ error: 'Invalid mode' });
       }
 
-      Object.assign(s, updates);
+      Object.assign(supplier, updates);
 
       // Optionally mirror Pro flag to the owning user, if present.
       try {
-        if (s.ownerUserId) {
-          await dbUnified.updateOne('users', { id: s.ownerUserId }, { $set: { isPro: !!s.isPro } });
+        if (supplier.ownerUserId) {
+          await dbUnified.updateOne('users', { id: supplier.ownerUserId }, { $set: { isPro: Boolean(supplier.isPro) } });
         }
       } catch {
         // ignore errors from user store
       }
 
-      all[i] = s;
+      all[i] = supplier;
       await dbUnified.updateOne('suppliers', { id: req.params.id }, { $set: updates });
 
-      const active = supplierIsProActiveFn ? await supplierIsProActiveFn(s) : s.isPro;
-      res.json({
+      const active = supplierIsProActiveFn ? await supplierIsProActiveFn(supplier) : supplier.isPro;
+      return res.json({
         ok: true,
         supplier: {
-          ...s,
+          ...supplier,
           isPro: active,
-          proExpiresAt: s.proExpiresAt || null,
+          proExpiresAt: supplier.proExpiresAt || null,
         },
       });
     } catch (error) {
       logger.error('Error updating supplier Pro status:', error);
-      res.status(500).json({ error: 'Failed to update supplier Pro status' });
+      return res.status(500).json({ error: 'Failed to update supplier Pro status' });
     }
   }
 );
@@ -1325,7 +1322,7 @@ router.post(
         });
       }
 
-      let demoSuppliers;
+      let demoSuppliers = [];
       try {
         const fileContent = fs.readFileSync(demoSuppliersPath, 'utf8');
         demoSuppliers = JSON.parse(fileContent);
@@ -1404,7 +1401,7 @@ router.post(
         },
       });
 
-      res.json({
+      return res.json({
         ok: true,
         inserted: insertedCount,
         updated: updatedCount,
@@ -1413,7 +1410,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error importing demo suppliers:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: `Failed to import demo suppliers: ${error.message}`,
       });
     }
@@ -1545,10 +1542,10 @@ router.post('/packages', authRequired, roleRequired('admin'), csrfProtection, as
       details: { packageTitle: newPackage.title },
     });
 
-    res.status(201).json({ success: true, package: newPackage });
+    return res.status(201).json({ success: true, package: newPackage });
   } catch (error) {
     logger.error('Error creating package:', error);
-    res.status(500).json({ error: 'Failed to create package' });
+    return res.status(500).json({ error: 'Failed to create package' });
   }
 });
 
@@ -1566,13 +1563,13 @@ router.post(
     if (!pkg) {
       return res.status(404).json({ error: 'Not found' });
     }
-    const approved = !!(req.body && req.body.approved);
+    const approved = Boolean(req.body?.approved);
     const approval = approvalDecision(pkg);
     if (approved && !approval.allowed) {
       return res.status(409).json({ error: 'Fixture approval blocked', code: approval.reason });
     }
     await dbUnified.updateOne('packages', { id: req.params.id }, { $set: { approved } });
-    res.json({ ok: true, package: { ...pkg, approved } });
+    return res.json({ ok: true, package: { ...pkg, approved } });
   }
 );
 
@@ -1590,9 +1587,9 @@ router.post(
     if (!pkg) {
       return res.status(404).json({ error: 'Not found' });
     }
-    const featured = !!(req.body && req.body.featured);
+    const featured = Boolean(req.body?.featured);
     await dbUnified.updateOne('packages', { id: req.params.id }, { $set: { featured } });
-    res.json({ ok: true, package: { ...pkg, featured } });
+    return res.json({ ok: true, package: { ...pkg, featured } });
   }
 );
 
@@ -1643,7 +1640,7 @@ router.post(
               'packages',
               { id },
               {
-                $set: { approved: !!approved, updatedAt: now, approvedBy: req.user.id },
+                $set: { approved: Boolean(approved), updatedAt: now, approvedBy: req.user.id },
               }
             )
           )
@@ -1662,14 +1659,14 @@ router.post(
         userAgent: req.get('user-agent'),
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: `Successfully ${approved ? 'approved' : 'rejected'} ${updatedCount} package(s)`,
         updatedCount,
       });
     } catch (error) {
       logger.error('Error bulk approving packages:', error);
-      res.status(500).json({ error: 'Failed to bulk approve packages' });
+      return res.status(500).json({ error: 'Failed to bulk approve packages' });
     }
   }
 );
@@ -1704,7 +1701,7 @@ router.post(
               'packages',
               { id },
               {
-                $set: { featured: !!featured, updatedAt: now, featuredBy: req.user.id },
+                $set: { featured: Boolean(featured), updatedAt: now, featuredBy: req.user.id },
               }
             )
           )
@@ -1723,14 +1720,14 @@ router.post(
         userAgent: req.get('user-agent'),
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: `Successfully ${featured ? 'featured' : 'unfeatured'} ${updatedCount} package(s)`,
         updatedCount,
       });
     } catch (error) {
       logger.error('Error bulk featuring packages:', error);
-      res.status(500).json({ error: 'Failed to bulk feature packages' });
+      return res.status(500).json({ error: 'Failed to bulk feature packages' });
     }
   }
 );
@@ -1781,14 +1778,14 @@ router.post(
         userAgent: req.get('user-agent'),
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: `Successfully deleted ${deletedCount} package(s)`,
         deletedCount,
       });
     } catch (error) {
       logger.error('Error bulk deleting packages:', error);
-      res.status(500).json({ error: 'Failed to bulk delete packages' });
+      return res.status(500).json({ error: 'Failed to bulk delete packages' });
     }
   }
 );
@@ -1828,10 +1825,10 @@ router.post('/suppliers/bulk-approve', authRequired, roleRequired('admin'), csrf
         userId: req.user.id,
         meta: { count },
       });
-      res.json({ success: true, count });
+      return res.json({ success: true, count });
     } catch (error) {
       logger.error('Bulk approve suppliers error:', error);
-      res.status(500).json({ error: 'Failed to bulk approve suppliers' });
+      return res.status(500).json({ error: 'Failed to bulk approve suppliers' });
     }
   }
 );
@@ -1859,8 +1856,8 @@ router.post('/suppliers/bulk-reject', authRequired, roleRequired('admin'), csrfP
       const count = toUpdate.length;
       await Promise.all(
         toUpdate.map(id => {
-          const s = all.find(sup => sup.id === id);
-          const newRejectionCount = ((s && s.verificationRejectionCount) || 0) + 1;
+          const supplier = all.find(item => item.id === id);
+          const newRejectionCount = (supplier?.verificationRejectionCount || 0) + 1;
           return dbUnified.updateOne('suppliers', { id }, {
             $set: {
               approved: false,
@@ -1880,10 +1877,10 @@ router.post('/suppliers/bulk-reject', authRequired, roleRequired('admin'), csrfP
         userId: req.user.id,
         meta: { count, notes: rejectionNotes },
       });
-      res.json({ success: true, count });
+      return res.json({ success: true, count });
     } catch (error) {
       logger.error('Bulk reject suppliers error:', error);
-      res.status(500).json({ error: 'Failed to bulk reject suppliers' });
+      return res.status(500).json({ error: 'Failed to bulk reject suppliers' });
     }
   }
 );
@@ -1907,10 +1904,10 @@ router.post('/suppliers/bulk-delete', authRequired, roleRequired('admin'), csrfP
         userId: req.user.id,
         meta: { count: toDelete.length },
       });
-      res.json({ success: true, deleted: toDelete.length });
+      return res.json({ success: true, deleted: toDelete.length });
     } catch (error) {
       logger.error('Bulk delete suppliers error:', error);
-      res.status(500).json({ error: 'Failed to bulk delete suppliers' });
+      return res.status(500).json({ error: 'Failed to bulk delete suppliers' });
     }
   }
 );
@@ -1955,10 +1952,10 @@ router.post(
         userId: req.user.id,
         meta: { count },
       });
-      res.json({ success: true, count, BULK_USERS_VERIFIED: AUDIT_ACTIONS.BULK_USERS_VERIFIED });
+      return res.json({ success: true, count, BULK_USERS_VERIFIED: AUDIT_ACTIONS.BULK_USERS_VERIFIED });
     } catch (error) {
       logger.error('Bulk verify users error:', error);
-      res.status(500).json({ error: 'Failed to bulk verify users' });
+      return res.status(500).json({ error: 'Failed to bulk verify users' });
     }
   }
 );
@@ -2015,10 +2012,10 @@ router.post(
         userId: req.user.id,
         meta: { count },
       });
-      res.json({ success: true, count, BULK_USERS_SUSPENDED: AUDIT_ACTIONS.BULK_USERS_SUSPENDED });
+      return res.json({ success: true, count, BULK_USERS_SUSPENDED: AUDIT_ACTIONS.BULK_USERS_SUSPENDED });
     } catch (error) {
       logger.error('Bulk suspend users error:', error);
-      res.status(500).json({ error: 'Failed to bulk suspend users' });
+      return res.status(500).json({ error: 'Failed to bulk suspend users' });
     }
   }
 );
@@ -2114,7 +2111,7 @@ router.get('/photos/pending', authRequired, roleRequired('admin'), async (req, r
           supplierName: supplier ? supplier.name : 'Unknown',
         };
       });
-    res.json({
+    return res.json({
       success: true,
       count: pendingPhotos.length,
       photos: pendingPhotos,
@@ -2122,7 +2119,7 @@ router.get('/photos/pending', authRequired, roleRequired('admin'), async (req, r
     });
   } catch (error) {
     logger.error('Error fetching pending photos:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to fetch pending photos',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
     });
@@ -2203,10 +2200,10 @@ router.post(
         details: { photoUrl: photo.url, supplierId: photo.supplierId },
       });
 
-      res.json({ success: true, message: 'Photo approved successfully', photo });
+      return res.json({ success: true, message: 'Photo approved successfully', photo });
     } catch (error) {
       logger.error('Error approving photo:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to approve photo',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -2264,10 +2261,10 @@ router.post(
         details: { rejectionReason, supplierId: photo.supplierId },
       });
 
-      res.json({ success: true, message: 'Photo rejected successfully', photo });
+      return res.json({ success: true, message: 'Photo rejected successfully', photo });
     } catch (error) {
       logger.error('Error rejecting photo:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to reject photo',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -2363,7 +2360,7 @@ router.post(
         }
       }
 
-      res.json({
+      return res.json({
         success: true,
         results: {
           total: photoIds.length,
@@ -2374,7 +2371,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error in batch photo action:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to process batch photo action',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -2784,10 +2781,10 @@ if (!fs.existsSync(heroImageUploadDir)) {
 
 const heroImageUpload = multer({
   storage: multer.diskStorage({
-    destination: function (req, file, cb) {
+    destination(req, file, cb) {
       cb(null, heroImageUploadDir);
     },
-    filename: function (req, file, cb) {
+    filename(req, file, cb) {
       const uniqueSuffix = `${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
       const ext = path.extname(file.originalname);
       cb(null, `hero-${uniqueSuffix}${ext}`);
@@ -2796,7 +2793,7 @@ const heroImageUpload = multer({
   limits: {
     fileSize: 10 * 1024 * 1024, // 10MB limit
   },
-  fileFilter: function (req, file, cb) {
+  fileFilter(req, file, cb) {
     // Allow only images
     const allowedTypes = /^image\/(jpeg|jpg|png|gif|webp)$/;
     if (!allowedTypes.test(file.mimetype)) {
@@ -2860,14 +2857,14 @@ router.post(
         details: { imageUrl },
       });
 
-      res.json({
+      return res.json({
         success: true,
         imageUrl,
         filename: req.file.filename,
       });
     } catch (error) {
       logger.error('Hero image upload error:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to upload hero image',
         message: error.message,
       });
@@ -2932,7 +2929,7 @@ router.post(
       details: { message, type },
     });
 
-    res.json({ success: true, announcement });
+    return res.json({ success: true, announcement });
   }
 );
 
@@ -2950,10 +2947,10 @@ router.get('/content/announcements/:id', authRequired, roleRequired('admin'), as
       return res.status(404).json({ error: 'Announcement not found' });
     }
 
-    res.json(announcement);
+    return res.json(announcement);
   } catch (error) {
     logger.error('Error reading announcement:', error);
-    res.status(500).json({ error: 'Failed to load announcement' });
+    return res.status(500).json({ error: 'Failed to load announcement' });
   }
 });
 
@@ -2999,7 +2996,7 @@ router.put(
       details: { message, type, active },
     });
 
-    res.json({ success: true, announcement: content.announcements[announcementIndex] });
+    return res.json({ success: true, announcement: content.announcements[announcementIndex] });
   }
 );
 
@@ -3035,7 +3032,7 @@ router.delete(
       details: { message: deleted.message },
     });
 
-    res.json({ success: true, message: 'Announcement deleted' });
+    return res.json({ success: true, message: 'Announcement deleted' });
   }
 );
 
@@ -3097,13 +3094,8 @@ router.post(
 
       // Fetch users by target audience
       const allUsers = (await dbUnified.read('users')) || [];
-      let targetedUsers;
-      if (target === 'all') {
-        targetedUsers = allUsers;
-      } else {
-        const roleMap = { customers: 'customer', suppliers: 'supplier', admins: 'admin' };
-        targetedUsers = allUsers.filter(u => u.role === roleMap[target]);
-      }
+      const roleMap = { customers: 'customer', suppliers: 'supplier', admins: 'admin' };
+      const targetedUsers = target === 'all' ? allUsers : allUsers.filter(u => u.role === roleMap[target]);
 
       // Send notifications
       const notificationService = await getNotificationService(req);
@@ -3137,10 +3129,10 @@ router.post(
         details: { target, notifiedCount },
       });
 
-      res.json({ success: true, announcement, notifiedCount });
+      return res.json({ success: true, announcement, notifiedCount });
     } catch (error) {
       logger.error('Error in quick notify announcement:', error);
-      res.status(500).json({ error: 'Failed to create and notify announcement' });
+      return res.status(500).json({ error: 'Failed to create and notify announcement' });
     }
   }
 );
@@ -3180,13 +3172,8 @@ router.post(
 
       // Fetch users by target audience
       const allUsers = (await dbUnified.read('users')) || [];
-      let targetedUsers;
-      if (target === 'all') {
-        targetedUsers = allUsers;
-      } else {
-        const roleMap = { customers: 'customer', suppliers: 'supplier', admins: 'admin' };
-        targetedUsers = allUsers.filter(u => u.role === roleMap[target]);
-      }
+      const roleMap = { customers: 'customer', suppliers: 'supplier', admins: 'admin' };
+      const targetedUsers = target === 'all' ? allUsers : allUsers.filter(u => u.role === roleMap[target]);
 
       // Send notifications
       const notificationService = await getNotificationService(req);
@@ -3220,10 +3207,10 @@ router.post(
         details: { target, notifiedCount },
       });
 
-      res.json({ success: true, notifiedCount });
+      return res.json({ success: true, notifiedCount });
     } catch (error) {
       logger.error('Error notifying announcement:', error);
-      res.status(500).json({ error: 'Failed to send announcement notifications' });
+      return res.status(500).json({ error: 'Failed to send announcement notifications' });
     }
   }
 );
@@ -3285,7 +3272,7 @@ router.post(
       details: { question, category },
     });
 
-    res.json({ success: true, faq });
+    return res.json({ success: true, faq });
   }
 );
 
@@ -3303,10 +3290,10 @@ router.get('/content/faqs/:id', authRequired, roleRequired('admin'), async (req,
       return res.status(404).json({ error: 'FAQ not found' });
     }
 
-    res.json(faq);
+    return res.json(faq);
   } catch (error) {
     logger.error('Error reading FAQ:', error);
-    res.status(500).json({ error: 'Failed to load FAQ' });
+    return res.status(500).json({ error: 'Failed to load FAQ' });
   }
 });
 
@@ -3352,7 +3339,7 @@ router.put(
       details: { question, category },
     });
 
-    res.json({ success: true, faq: content.faqs[faqIndex] });
+    return res.json({ success: true, faq: content.faqs[faqIndex] });
   }
 );
 
@@ -3388,7 +3375,7 @@ router.delete(
       details: { question: deleted.question },
     });
 
-    res.json({ success: true, message: 'FAQ deleted' });
+    return res.json({ success: true, message: 'FAQ deleted' });
   }
 );
 
@@ -3749,7 +3736,7 @@ router.put(
       }
 
       // Return verified data from database
-      res.json({ success: true, features: result.data.features, bulkAutoApproved });
+      return res.json({ success: true, features: result.data.features, bulkAutoApproved });
     } catch (error) {
       const totalTime = Date.now() - startTime;
       logger.error(
@@ -3767,7 +3754,7 @@ router.put(
         });
       }
 
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to update settings',
         details: process.env.NODE_ENV === 'development' ? error.message : undefined,
         duration: totalTime,
@@ -3849,7 +3836,7 @@ router.put(
         const schedule = require('node-schedule');
         let probeJob = null;
         try {
-          probeJob = schedule.scheduleJob(cron, () => {});
+          probeJob = schedule.scheduleJob(cron, () => undefined);
         } catch {
           probeJob = null;
         }
@@ -3914,13 +3901,14 @@ router.put(
         details: newActionPrompts,
       });
 
-      res.json({ success: true, actionPrompts: newActionPrompts });
+      const response = res.json({ success: true, actionPrompts: newActionPrompts });
 
       // Trigger immediate reschedule if cron changed (fire-and-forget)
-      notifyCronChanged().catch(() => {});
+      notifyCronChanged().catch(() => undefined);
+      return response;
     } catch (error) {
       logger.error('Error updating email-automation settings:', error);
-      res.status(500).json({ error: 'Failed to update settings' });
+      return res.status(500).json({ error: 'Failed to update settings' });
     }
   }
 );
@@ -4008,10 +3996,10 @@ router.post(
         details: { dryRun, force, limit, summary },
       });
 
-      res.json({ success: true, summary });
+      return res.json({ success: true, summary });
     } catch (error) {
       logger.error('Error running action-prompt emails:', error);
-      res.status(500).json({ error: 'Failed to run action-prompt emails' });
+      return res.status(500).json({ error: 'Failed to run action-prompt emails' });
     }
   }
 );
@@ -4081,7 +4069,7 @@ router.post(
         loginUrl: `${baseUrl}/dashboard/supplier`,
         managePrefsUrl: `${baseUrl}/settings`,
         unsubscribeSection: unsubscribeUrl
-          ? `&nbsp;&middot;&nbsp;<a href="${unsubscribeUrl}" style="color:#006D7F;text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`
+          ? `&nbsp;&middot;&nbsp;<a href="${unsubscribeUrl}" style="color:${COLORS.link};text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`
           : '',
       };
 
@@ -4089,7 +4077,7 @@ router.post(
 
       const cadenceEval = evaluateCadence(state, new Date());
 
-      res.json({
+      return res.json({
         ok: true,
         to: user.email,
         subject,
@@ -4106,7 +4094,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error generating action-prompt email preview:', error);
-      res.status(500).json({ error: 'Failed to generate email preview' });
+      return res.status(500).json({ error: 'Failed to generate email preview' });
     }
   }
 );
@@ -4184,7 +4172,7 @@ router.post(
         loginUrl: `${baseUrl}/dashboard/supplier`,
         managePrefsUrl: `${baseUrl}/settings`,
         unsubscribeSection: unsubscribeUrl
-          ? `&nbsp;&middot;&nbsp;<a href="${unsubscribeUrl}" style="color:#006D7F;text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`
+          ? `&nbsp;&middot;&nbsp;<a href="${unsubscribeUrl}" style="color:${COLORS.link};text-decoration:none;font-weight:600;">Unsubscribe from reminders</a>`
           : '',
       };
 
@@ -4207,7 +4195,7 @@ router.post(
         details: { supplierUserId, sentTo: adminEmail },
       });
 
-      res.json({
+      return res.json({
         ok: true,
         message: `Preview email sent to ${adminEmail}`,
         sentTo: adminEmail,
@@ -4215,7 +4203,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error sending action-prompt preview email:', error);
-      res.status(500).json({ error: 'Failed to send preview email' });
+      return res.status(500).json({ error: 'Failed to send preview email' });
     }
   }
 );
@@ -4260,7 +4248,7 @@ router.put('/settings/maintenance', authRequired, roleRequired('admin'), csrfPro
         enabled: enabled === true,
         message: message || "We're performing scheduled maintenance. We'll be back soon!",
         duration: duration ? Number(duration) : null, // Store duration in minutes
-        expiresAt: expiresAt,
+        expiresAt,
         updatedAt: new Date().toISOString(),
         updatedBy: req.user.email,
       };
@@ -4367,10 +4355,10 @@ router.put('/settings/signup-popup', authRequired, roleRequired('admin'), csrfPr
       });
 
       // Return verified data from database
-      res.json({ success: true, signupPopup: result.data.signupPopup });
+      return res.json({ success: true, signupPopup: result.data.signupPopup });
     } catch (error) {
       logger.error('Error updating signup popup settings:', error);
-      res.status(500).json({ error: 'Failed to update settings' });
+      return res.status(500).json({ error: 'Failed to update settings' });
     }
   }
 );
@@ -4506,10 +4494,10 @@ router.get('/tickets/:id', authRequired, roleRequired('admin'), async (req, res)
       return res.status(404).json({ error: 'Ticket not found' });
     }
 
-    res.json({ ticket });
+    return res.json({ ticket });
   } catch (error) {
     logger.error('Error loading admin ticket:', error);
-    res.status(500).json({ error: 'Failed to load ticket' });
+    return res.status(500).json({ error: 'Failed to load ticket' });
   }
 });
 
@@ -4572,10 +4560,10 @@ router.put(
         }
       );
 
-      res.json({ ticket });
+      return res.json({ ticket });
     } catch (error) {
       logger.error('Error updating admin ticket:', error);
-      res.status(500).json({ error: 'Failed to update ticket' });
+      return res.status(500).json({ error: 'Failed to update ticket' });
     }
   }
 );
@@ -4693,10 +4681,10 @@ router.post(
               '',
               `You have received a reply to your support ticket: "${subjectText}"`,
               '',
-              `Reply from support team:`,
+              'Reply from support team:',
               message,
               '',
-              `To view and respond to your ticket, please visit:`,
+              'To view and respond to your ticket, please visit:',
               ticketUrl,
               '',
               '— The NowTrades Support Team',
@@ -4722,13 +4710,13 @@ router.post(
         action: 'TICKET_REPLIED',
         targetType: 'ticket',
         targetId: ticket.id,
-        details: { subject: ticket.subject, replyBy: 'admin', notified: !!ticket.senderEmail },
+        details: { subject: ticket.subject, replyBy: 'admin', notified: Boolean(ticket.senderEmail) },
       });
 
-      res.json({ ticket, reply });
+      return res.json({ ticket, reply });
     } catch (error) {
       logger.error('Error replying to admin ticket:', error);
-      res.status(500).json({ error: 'Failed to reply to ticket' });
+      return res.status(500).json({ error: 'Failed to reply to ticket' });
     }
   }
 );
@@ -4801,10 +4789,10 @@ router.put(
         }
       );
 
-      res.json({ enquiry });
+      return res.json({ enquiry });
     } catch (error) {
       logger.error('Error updating contact enquiry:', error);
-      res.status(500).json({ error: 'Failed to update contact enquiry' });
+      return res.status(500).json({ error: 'Failed to update contact enquiry' });
     }
   }
 );
@@ -4930,13 +4918,13 @@ router.post(
         action: 'CONTACT_ENQUIRY_REPLIED',
         targetType: 'contact_enquiry',
         targetId: enquiry.id,
-        details: { subject: enquiry.subject, notified: !!enquiry.senderEmail },
+        details: { subject: enquiry.subject, notified: Boolean(enquiry.senderEmail) },
       });
 
-      res.json({ enquiry, reply });
+      return res.json({ enquiry, reply });
     } catch (error) {
       logger.error('Error replying to contact enquiry:', error);
-      res.status(500).json({ error: 'Failed to reply to contact enquiry' });
+      return res.status(500).json({ error: 'Failed to reply to contact enquiry' });
     }
   }
 );
@@ -5041,7 +5029,7 @@ router.post(
         },
       });
 
-      res.json({
+      return res.json({
         ok: true,
         refund: {
           id: refund.id,
@@ -5053,7 +5041,7 @@ router.post(
     } catch (error) {
       logger.error('Error processing refund:', error);
       const statusCode = error.type === 'StripeInvalidRequestError' ? 400 : 500;
-      res.status(statusCode).json({ error: 'Failed to process refund', message: error.message });
+      return res.status(statusCode).json({ error: 'Failed to process refund', message: error.message });
     }
   }
 );
@@ -5141,10 +5129,10 @@ router.get('/stripe-analytics', authRequired, roleRequired('admin'), async (_req
       },
     };
 
-    res.json(analytics);
+    return res.json(analytics);
   } catch (error) {
     logger.error('Error fetching Stripe analytics:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to fetch Stripe analytics',
       available: false,
       message: error.message,
@@ -5266,7 +5254,7 @@ router.post(
         return res.status(404).json({ error: 'Listing not found' });
       }
 
-      listing.approved = !!approved;
+      listing.approved = Boolean(approved);
       // A rejected listing leaves the pending queue (the admin page has a Removed filter for it)
       listing.status = approved ? 'active' : 'removed';
       listing.updatedAt = new Date().toISOString();
@@ -5295,10 +5283,10 @@ router.post(
         userAgent: req.get('user-agent'),
       });
 
-      res.json({ ok: true, listing });
+      return res.json({ ok: true, listing });
     } catch (error) {
       logger.error('Error approving marketplace listing:', error);
-      res.status(500).json({ error: 'Failed to approve listing' });
+      return res.status(500).json({ error: 'Failed to approve listing' });
     }
   }
 );
@@ -5342,10 +5330,10 @@ router.delete(
         userAgent: req.get('user-agent'),
       });
 
-      res.json({ ok: true, deletedImageCount });
+      return res.json({ ok: true, deletedImageCount });
     } catch (error) {
       logger.error('Error deleting marketplace listing:', error);
-      res.status(500).json({ error: 'Failed to delete listing' });
+      return res.status(500).json({ error: 'Failed to delete listing' });
     }
   }
 );
@@ -5367,10 +5355,10 @@ if (!fs.existsSync(collageUploadDir)) {
 
 const collageUpload = multer({
   storage: multer.diskStorage({
-    destination: function (req, file, cb) {
+    destination: (req, file, cb) => {
       cb(null, collageUploadDir);
     },
-    filename: function (req, file, cb) {
+    filename: (req, file, cb) => {
       const uniqueSuffix = `${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
       const ext = path.extname(file.originalname);
       cb(null, `collage-${uniqueSuffix}${ext}`);
@@ -5379,7 +5367,7 @@ const collageUpload = multer({
   limits: {
     fileSize: 10 * 1024 * 1024, // 10MB limit for videos
   },
-  fileFilter: function (req, file, cb) {
+  fileFilter: (req, file, cb) => {
     // Allow images and videos
     const allowedTypes = /^(image|video)\//;
     if (!allowedTypes.test(file.mimetype)) {
@@ -5460,6 +5448,86 @@ router.get('/homepage/collage-widget', authRequired, roleRequired('admin'), asyn
   }
 });
 
+function collagePlaybackValidationError(widget) {
+  const { enabled, source, intervalSeconds, transition, preloading, videoQuality } = widget;
+  if (enabled !== undefined && typeof enabled !== 'boolean') {
+    return 'enabled must be a boolean';
+  }
+
+  if (source && !['pexels', 'uploads'].includes(source)) {
+    return 'source must be "pexels" or "uploads"';
+  }
+
+  if (intervalSeconds !== undefined) {
+    const interval = Number(intervalSeconds);
+    if (isNaN(interval) || interval < 1 || interval > 60) {
+      return 'intervalSeconds must be between 1 and 60';
+    }
+  }
+
+  if (
+    transition?.effect &&
+    !['fade', 'slide', 'zoom', 'crossfade'].includes(transition.effect)
+  ) {
+    return 'Invalid transition effect';
+  }
+
+  if (preloading?.count !== undefined) {
+    const count = Number(preloading.count);
+    if (isNaN(count) || count < 0 || count > 5) {
+      return 'Preloading count must be between 0 and 5';
+    }
+  }
+
+  if (videoQuality?.preference && !['hd', 'sd', 'auto'].includes(videoQuality.preference)) {
+    return 'Invalid video quality preference';
+  }
+  return null;
+}
+
+function collageUploadsValidationError(widget) {
+  const { enabled, source, uploadGallery } = widget;
+  // Validate uploadGallery structure if provided
+  if (uploadGallery !== undefined) {
+    if (!Array.isArray(uploadGallery)) {
+      return 'uploadGallery must be an array';
+    }
+    // Validate all items are non-empty strings
+    const invalidItems = uploadGallery.filter(item => typeof item !== 'string' || !item.trim());
+    if (invalidItems.length > 0) {
+      return 'All uploadGallery items must be non-empty strings';
+    }
+  }
+
+  // Mutual exclusivity check - only validate if source is uploads AND enabled is true
+  if (enabled && source === 'uploads' && (!uploadGallery || uploadGallery.length === 0)) {
+    return 'Upload gallery cannot be empty when source is "uploads" and widget is enabled';
+  }
+  return null;
+}
+
+function applyCollageWidgetFields(current, patch) {
+  for (const key of ['enabled', 'intervalSeconds', 'fallbackToPexels']) {
+    if (patch[key] !== undefined) {
+      current[key] = patch[key];
+    }
+  }
+  for (const key of ['source', 'mediaTypes', 'pexelsQueries', 'pexelsVideoQueries', 'uploadGallery']) {
+    if (patch[key]) {
+      current[key] = patch[key];
+    }
+  }
+  const nested = [
+    'heroVideo', 'videoQuality', 'transition', 'preloading', 'mobileOptimizations',
+    'contentFiltering', 'playbackControls',
+  ];
+  for (const key of nested) {
+    if (patch[key] !== undefined) {
+      current[key] = { ...current[key], ...patch[key] };
+    }
+  }
+}
+
 /**
  * PUT /api/admin/homepage/collage-widget
  * Update collage widget configuration
@@ -5471,77 +5539,12 @@ router.put(
   csrfProtection,
   async (req, res) => {
     try {
-      const {
-        enabled,
-        source,
-        mediaTypes,
-        intervalSeconds,
-        pexelsQueries,
-        pexelsVideoQueries,
-        uploadGallery,
-        fallbackToPexels,
-        heroVideo,
-        videoQuality,
-        transition,
-        preloading,
-        mobileOptimizations,
-        contentFiltering,
-        playbackControls,
-      } = req.body;
-
-      // Validation
-      if (enabled !== undefined && typeof enabled !== 'boolean') {
-        return res.status(400).json({ error: 'enabled must be a boolean' });
-      }
-
-      if (source && !['pexels', 'uploads'].includes(source)) {
-        return res.status(400).json({ error: 'source must be "pexels" or "uploads"' });
-      }
-
-      if (intervalSeconds !== undefined) {
-        const interval = Number(intervalSeconds);
-        if (isNaN(interval) || interval < 1 || interval > 60) {
-          return res.status(400).json({ error: 'intervalSeconds must be between 1 and 60' });
-        }
-      }
-
-      if (
-        transition?.effect &&
-        !['fade', 'slide', 'zoom', 'crossfade'].includes(transition.effect)
-      ) {
-        return res.status(400).json({ error: 'Invalid transition effect' });
-      }
-
-      if (preloading?.count !== undefined) {
-        const count = Number(preloading.count);
-        if (isNaN(count) || count < 0 || count > 5) {
-          return res.status(400).json({ error: 'Preloading count must be between 0 and 5' });
-        }
-      }
-
-      if (videoQuality?.preference && !['hd', 'sd', 'auto'].includes(videoQuality.preference)) {
-        return res.status(400).json({ error: 'Invalid video quality preference' });
-      }
-
-      // Validate uploadGallery structure if provided
-      if (uploadGallery !== undefined) {
-        if (!Array.isArray(uploadGallery)) {
-          return res.status(400).json({ error: 'uploadGallery must be an array' });
-        }
-        // Validate all items are non-empty strings
-        const invalidItems = uploadGallery.filter(item => typeof item !== 'string' || !item.trim());
-        if (invalidItems.length > 0) {
-          return res
-            .status(400)
-            .json({ error: 'All uploadGallery items must be non-empty strings' });
-        }
-      }
-
-      // Mutual exclusivity check - only validate if source is uploads AND enabled is true
-      if (enabled && source === 'uploads' && (!uploadGallery || uploadGallery.length === 0)) {
-        return res.status(400).json({
-          error: 'Upload gallery cannot be empty when source is "uploads" and widget is enabled',
-        });
+      const patch = req.body;
+      const { enabled, source, mediaTypes } = patch;
+      const validationError =
+        collagePlaybackValidationError(patch) || collageUploadsValidationError(patch);
+      if (validationError) {
+        return res.status(400).json({ error: validationError });
       }
 
       const settings = (await dbUnified.read('settings')) || {};
@@ -5549,64 +5552,7 @@ router.put(
         settings.collageWidget = {};
       }
 
-      // Update only provided fields
-      if (enabled !== undefined) {
-        settings.collageWidget.enabled = enabled;
-      }
-      if (source) {
-        settings.collageWidget.source = source;
-      }
-      if (mediaTypes) {
-        settings.collageWidget.mediaTypes = mediaTypes;
-      }
-      if (intervalSeconds !== undefined) {
-        settings.collageWidget.intervalSeconds = intervalSeconds;
-      }
-      if (pexelsQueries) {
-        settings.collageWidget.pexelsQueries = pexelsQueries;
-      }
-      if (pexelsVideoQueries) {
-        settings.collageWidget.pexelsVideoQueries = pexelsVideoQueries;
-      }
-      if (uploadGallery) {
-        settings.collageWidget.uploadGallery = uploadGallery;
-      }
-      if (fallbackToPexels !== undefined) {
-        settings.collageWidget.fallbackToPexels = fallbackToPexels;
-      }
-      if (heroVideo !== undefined) {
-        settings.collageWidget.heroVideo = { ...settings.collageWidget.heroVideo, ...heroVideo };
-      }
-      if (videoQuality !== undefined) {
-        settings.collageWidget.videoQuality = {
-          ...settings.collageWidget.videoQuality,
-          ...videoQuality,
-        };
-      }
-      if (transition !== undefined) {
-        settings.collageWidget.transition = { ...settings.collageWidget.transition, ...transition };
-      }
-      if (preloading !== undefined) {
-        settings.collageWidget.preloading = { ...settings.collageWidget.preloading, ...preloading };
-      }
-      if (mobileOptimizations !== undefined) {
-        settings.collageWidget.mobileOptimizations = {
-          ...settings.collageWidget.mobileOptimizations,
-          ...mobileOptimizations,
-        };
-      }
-      if (contentFiltering !== undefined) {
-        settings.collageWidget.contentFiltering = {
-          ...settings.collageWidget.contentFiltering,
-          ...contentFiltering,
-        };
-      }
-      if (playbackControls !== undefined) {
-        settings.collageWidget.playbackControls = {
-          ...settings.collageWidget.playbackControls,
-          ...playbackControls,
-        };
-      }
+      applyCollageWidgetFields(settings.collageWidget, patch);
 
       settings.collageWidget.updatedAt = new Date().toISOString();
       settings.collageWidget.updatedBy = req.user.email;
@@ -5624,13 +5570,13 @@ router.put(
       });
 
       // Return verified data from database, not in-memory object
-      res.json({
+      return res.json({
         success: true,
         collageWidget: result.data.collageWidget,
       });
     } catch (error) {
       logger.error('Error updating collage widget config:', error);
-      res.status(500).json({ error: 'Failed to update collage widget configuration' });
+      return res.status(500).json({ error: 'Failed to update collage widget configuration' });
     }
   }
 );
@@ -5667,10 +5613,10 @@ router.get('/homepage/collage-media', authRequired, roleRequired('admin'), (req,
       })
       .sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
 
-    res.json({ media });
+    return res.json({ media });
   } catch (error) {
     logger.error('Error listing collage media:', error);
-    res.status(500).json({ error: 'Failed to list collage media' });
+    return res.status(500).json({ error: 'Failed to list collage media' });
   }
 });
 
@@ -5712,13 +5658,13 @@ router.post(
         details: { count: uploadedMedia.length, files: uploadedMedia.map(m => m.filename) },
       });
 
-      res.json({
+      return res.json({
         success: true,
         media: uploadedMedia,
       });
     } catch (error) {
       logger.error('Error uploading collage media:', error);
-      res.status(500).json({ error: 'Failed to upload collage media' });
+      return res.status(500).json({ error: 'Failed to upload collage media' });
     }
   }
 );
@@ -5752,7 +5698,7 @@ router.delete(
 
       // Update settings to remove from uploadGallery if present
       const settings = (await dbUnified.read('settings')) || {};
-      if (settings.collageWidget && settings.collageWidget.uploadGallery) {
+      if (settings.collageWidget?.uploadGallery) {
         const fileUrl = `/uploads/homepage-collage/${filename}`;
         // Filter by comparing URLs without query parameters to handle cache busting
         settings.collageWidget.uploadGallery = settings.collageWidget.uploadGallery.filter(url => {
@@ -5773,13 +5719,13 @@ router.delete(
         details: { filename },
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: 'Media file deleted successfully',
       });
     } catch (error) {
       logger.error('Error deleting collage media:', error);
-      res.status(500).json({ error: 'Failed to delete collage media' });
+      return res.status(500).json({ error: 'Failed to delete collage media' });
     }
   }
 );
@@ -5813,6 +5759,196 @@ router.get('/maintenance/message', async (req, res) => {
     });
   }
 });
+
+function resolveCollageProviderQueries(settings, collageWidget) {
+  // Use new collageWidget.pexelsQueries, fallback to legacy pexelsCollageSettings for backward compatibility
+  const pexelsQueries = collageWidget.pexelsQueries ||
+    settings.pexelsCollageSettings?.queries || {
+      venues: 'UK house renovation builders',
+      catering: 'kitchen installation carpentry',
+      entertainment: 'electrician installing light fixture',
+      photography: 'finished home renovation interior',
+    };
+
+  // Get video queries if videos are enabled
+  const pexelsVideoQueries = collageWidget.pexelsVideoQueries || {
+    venues: 'house construction site',
+    catering: 'kitchen fitting carpentry',
+    entertainment: 'electrician wiring installation',
+    photography: 'finished home refurbishment',
+  };
+
+  // Support legacy pexelsCollageSettings for collection IDs if configured
+  const pexelsCollageSettings = settings.pexelsCollageSettings || {};
+  return { pexelsQueries, pexelsVideoQueries, pexelsCollageSettings };
+}
+
+async function fetchCollageCollection(pexels, collectionId, selection) {
+  const { category, shouldFetchPhotos, shouldFetchVideos } = selection;
+  logger.info(`📚 Fetching media from collection ${collectionId} for ${category}`);
+  const results = await pexels.getCollectionMedia(collectionId, 8, 1, 'all');
+  let media = results.media;
+  if (!shouldFetchPhotos) {
+    media = media.filter(item => item.type !== 'Photo');
+  }
+  if (!shouldFetchVideos) {
+    media = media.filter(item => item.type !== 'Video');
+  }
+  if (media.length === 0) {
+    logger.warn(`⚠️  No media found in collection ${collectionId}, falling back to search`);
+    return null;
+  }
+  return {
+    success: true,
+    category,
+    collectionId,
+    photos: media.filter(item => item.type === 'Photo'),
+    videos: media.filter(item => item.type === 'Video'),
+    usingFallback: false,
+    source: 'collection',
+  };
+}
+
+async function searchCollageProvider(pexels, queries, selection) {
+  const { pexelsQueries, pexelsVideoQueries } = queries;
+  const { category, shouldFetchPhotos, shouldFetchVideos } = selection;
+  // Use query-based searching (default behavior or fallback from empty collection)
+  const fetchPromises = [];
+
+  if (shouldFetchPhotos) {
+    const photoQuery = pexelsQueries[category] || category;
+    logger.info(`🔍 Searching photos with query: "${photoQuery}" for ${category}`);
+    fetchPromises.push(
+      pexels.searchPhotos(photoQuery, 4, 1).then(results => ({
+        type: 'photos',
+        items: results.photos,
+      }))
+    );
+  }
+
+  if (shouldFetchVideos) {
+    const videoQuery = pexelsVideoQueries[category] || category;
+    logger.info(`🎥 Searching videos with query: "${videoQuery}" for ${category}`);
+    fetchPromises.push(
+      pexels.searchVideos(videoQuery, 4, 1).then(results => ({
+        type: 'videos',
+        items: results.videos
+          .map(video => {
+            // Smallest rendition that is still big enough for a collage tile.
+            // Taking the first `hd` file shipped 5-9 MB of video per tile.
+            const videoFile = pickVideoFile(video.videoFiles || [], {
+              minWidth: COLLAGE_TILE_MIN_WIDTH,
+            });
+
+            // Add validation before using
+            if (!videoFile || !videoFile.link) {
+              if (isCollageDebugEnabled()) {
+                logger.warn(
+                  `[Pexels Collage] No valid video file found for video ${video.id}`
+                );
+              }
+              return null; // Filter out invalid videos
+            }
+
+            return {
+              type: 'video',
+              id: video.id,
+              url: video.url,
+              src: {
+                large: videoFile.link,
+                original: videoFile.link,
+              },
+              thumbnail: video.image,
+              videographer: video.user?.name || 'Pexels',
+              videographer_url: video.user?.url || 'https://www.pexels.com',
+              duration: video.duration,
+              width: video.width,
+              height: video.height,
+            };
+          })
+          .filter(v => v !== null), // Filter out null values
+      }))
+    );
+  }
+
+  const results = await Promise.all(fetchPromises);
+
+  // Separate photos and videos
+  const photosResult = results.find(r => r.type === 'photos');
+  const videosResult = results.find(r => r.type === 'videos');
+
+  return {
+    success: true,
+    category,
+    photos: photosResult?.items || [],
+    videos: videosResult?.items || [],
+    usingFallback: false,
+    source: 'search',
+  };
+}
+
+function curatedCollageResponse(selection) {
+  const { category, shouldFetchPhotos, shouldFetchVideos } = selection;
+  // If API not configured or failed, use fallback URLs from config
+  const {
+    getRandomFallbackPhotos,
+    getRandomFallbackVideos,
+  } = require('../config/pexels-fallback');
+
+  let fallbackPhotos = [];
+  let fallbackVideos = [];
+
+  if (shouldFetchPhotos) {
+    const rawPhotos = getRandomFallbackPhotos(4);
+    // Convert fallback photo format to match Pexels API format
+    fallbackPhotos = rawPhotos.map(photo => ({
+      id: photo.id,
+      url: photo.url,
+      photographer: photo.photographer,
+      photographer_url: photo.photographer_url || 'https://www.pexels.com',
+      src: {
+        original: photo.src.original,
+        large: photo.src.large,
+        medium: photo.src.medium,
+        small: photo.src.small,
+      },
+      alt: photo.alt,
+    }));
+  }
+
+  if (shouldFetchVideos) {
+    const rawVideos = getRandomFallbackVideos(4);
+    // Convert fallback video format to match expected format
+    fallbackVideos = rawVideos.map(video => {
+      const videoFile = video.videoFiles?.[0];
+      return {
+        type: 'video',
+        id: video.id,
+        url: video.url,
+        src: {
+          large: videoFile?.link || '',
+          original: videoFile?.link || '',
+        },
+        thumbnail: video.image,
+        videographer: 'Pexels',
+        videographer_url: 'https://www.pexels.com',
+        duration: video.duration,
+        width: videoFile?.width || 1920,
+        height: videoFile?.height || 1080,
+      };
+    });
+  }
+
+  return {
+    success: true,
+    category,
+    photos: fallbackPhotos,
+    videos: fallbackVideos,
+    usingFallback: true,
+    source: 'fallback',
+    message: 'Using curated fallback media from Pexels collection',
+  };
+}
 
 /**
  * GET /api/public/pexels-collage
@@ -5876,25 +6012,7 @@ router.get('/public/pexels-collage', async (req, res) => {
       });
     }
 
-    // Use new collageWidget.pexelsQueries, fallback to legacy pexelsCollageSettings for backward compatibility
-    const pexelsQueries = collageWidget.pexelsQueries ||
-      settings.pexelsCollageSettings?.queries || {
-        venues: 'UK house renovation builders',
-        catering: 'kitchen installation carpentry',
-        entertainment: 'electrician installing light fixture',
-        photography: 'finished home renovation interior',
-      };
-
-    // Get video queries if videos are enabled
-    const pexelsVideoQueries = collageWidget.pexelsVideoQueries || {
-      venues: 'house construction site',
-      catering: 'kitchen fitting carpentry',
-      entertainment: 'electrician wiring installation',
-      photography: 'finished home refurbishment',
-    };
-
-    // Support legacy pexelsCollageSettings for collection IDs if configured
-    const pexelsCollageSettings = settings.pexelsCollageSettings || {};
+    const queries = resolveCollageProviderQueries(settings, collageWidget);
 
     // Import Pexels service
     const { getPexelsService } = require('../utils/pexels-service');
@@ -5904,116 +6022,19 @@ router.get('/public/pexels-collage', async (req, res) => {
     const shouldFetchPhotos = photos === 'true';
     const shouldFetchVideos = videos === 'true';
 
-    // Try to use Pexels API first
+    const selection = { category, shouldFetchPhotos, shouldFetchVideos };
     if (pexels.isConfigured()) {
       try {
-        // Check if collection ID is configured for this category or globally
+        const { pexelsCollageSettings } = queries;
         const collectionId =
           pexelsCollageSettings.collectionIds?.[category] || pexelsCollageSettings.collectionId;
-
         if (collectionId) {
-          // Use collection-based fetching
-          logger.info(`📚 Fetching media from collection ${collectionId} for ${category}`);
-          const results = await pexels.getCollectionMedia(collectionId, 8, 1, 'all');
-
-          // Filter based on media type settings
-          let media = results.media;
-          if (!shouldFetchPhotos) {
-            media = media.filter(item => item.type !== 'Photo');
-          }
-          if (!shouldFetchVideos) {
-            media = media.filter(item => item.type !== 'Video');
-          }
-
-          if (media.length === 0) {
-            logger.warn(`⚠️  No media found in collection ${collectionId}, falling back to search`);
-            // Fall through to search-based approach
-          } else {
-            return res.json({
-              success: true,
-              category,
-              collectionId,
-              photos: media.filter(item => item.type === 'Photo'),
-              videos: media.filter(item => item.type === 'Video'),
-              usingFallback: false,
-              source: 'collection',
-            });
+          const media = await fetchCollageCollection(pexels, collectionId, selection);
+          if (media) {
+            return res.json(media);
           }
         }
-
-        // Use query-based searching (default behavior or fallback from empty collection)
-        const fetchPromises = [];
-
-        if (shouldFetchPhotos) {
-          const photoQuery = pexelsQueries[category] || category;
-          logger.info(`🔍 Searching photos with query: "${photoQuery}" for ${category}`);
-          fetchPromises.push(
-            pexels.searchPhotos(photoQuery, 4, 1).then(results => ({
-              type: 'photos',
-              items: results.photos,
-            }))
-          );
-        }
-
-        if (shouldFetchVideos) {
-          const videoQuery = pexelsVideoQueries[category] || category;
-          logger.info(`🎥 Searching videos with query: "${videoQuery}" for ${category}`);
-          fetchPromises.push(
-            pexels.searchVideos(videoQuery, 4, 1).then(results => ({
-              type: 'videos',
-              items: results.videos
-                .map(video => {
-                  // Smallest rendition that is still big enough for a collage tile.
-                  // Taking the first `hd` file shipped 5-9 MB of video per tile.
-                  const videoFile = pickVideoFile(video.videoFiles || [], {
-                    minWidth: COLLAGE_TILE_MIN_WIDTH,
-                  });
-
-                  // Add validation before using
-                  if (!videoFile || !videoFile.link) {
-                    if (isCollageDebugEnabled()) {
-                      logger.warn(
-                        `[Pexels Collage] No valid video file found for video ${video.id}`
-                      );
-                    }
-                    return null; // Filter out invalid videos
-                  }
-
-                  return {
-                    type: 'video',
-                    id: video.id,
-                    url: video.url,
-                    src: {
-                      large: videoFile.link,
-                      original: videoFile.link,
-                    },
-                    thumbnail: video.image,
-                    videographer: video.user?.name || 'Pexels',
-                    videographer_url: video.user?.url || 'https://www.pexels.com',
-                    duration: video.duration,
-                    width: video.width,
-                    height: video.height,
-                  };
-                })
-                .filter(v => v !== null), // Filter out null values
-            }))
-          );
-        }
-
-        const results = await Promise.all(fetchPromises);
-
-        // Separate photos and videos
-        const photosResult = results.find(r => r.type === 'photos');
-        const videosResult = results.find(r => r.type === 'videos');
-
-        return res.json({
-          success: true,
-          category,
-          photos: photosResult?.items || [],
-          videos: videosResult?.items || [],
-          usingFallback: false,
-          source: 'search',
-        });
+        return res.json(await searchCollageProvider(pexels, queries, selection));
       } catch (apiError) {
         logger.warn(
           `⚠️  Pexels API failed for ${logSafe(category)} (${logSafe(apiError.type || 'unknown')}): ${logSafe(apiError.message)}`
@@ -6025,65 +6046,7 @@ router.get('/public/pexels-collage', async (req, res) => {
       logger.info('ℹ️  Pexels API not configured, using fallback URLs');
     }
 
-    // If API not configured or failed, use fallback URLs from config
-    const {
-      getRandomFallbackPhotos,
-      getRandomFallbackVideos,
-    } = require('../config/pexels-fallback');
-
-    let fallbackPhotos = [];
-    let fallbackVideos = [];
-
-    if (shouldFetchPhotos) {
-      const rawPhotos = getRandomFallbackPhotos(4);
-      // Convert fallback photo format to match Pexels API format
-      fallbackPhotos = rawPhotos.map(photo => ({
-        id: photo.id,
-        url: photo.url,
-        photographer: photo.photographer,
-        photographer_url: photo.photographer_url || 'https://www.pexels.com',
-        src: {
-          original: photo.src.original,
-          large: photo.src.large,
-          medium: photo.src.medium,
-          small: photo.src.small,
-        },
-        alt: photo.alt,
-      }));
-    }
-
-    if (shouldFetchVideos) {
-      const rawVideos = getRandomFallbackVideos(4);
-      // Convert fallback video format to match expected format
-      fallbackVideos = rawVideos.map(video => {
-        const videoFile = video.videoFiles?.[0];
-        return {
-          type: 'video',
-          id: video.id,
-          url: video.url,
-          src: {
-            large: videoFile?.link || '',
-            original: videoFile?.link || '',
-          },
-          thumbnail: video.image,
-          videographer: 'Pexels',
-          videographer_url: 'https://www.pexels.com',
-          duration: video.duration,
-          width: videoFile?.width || 1920,
-          height: videoFile?.height || 1080,
-        };
-      });
-    }
-
-    res.json({
-      success: true,
-      category,
-      photos: fallbackPhotos,
-      videos: fallbackVideos,
-      usingFallback: true,
-      source: 'fallback',
-      message: 'Using curated fallback media from Pexels collection',
-    });
+    return res.json(curatedCollageResponse(selection));
   } catch (error) {
     logger.error('❌ Error fetching Pexels collage images:', error);
     logger.error('🔖 Error type:', error.type || 'unknown');
@@ -6091,7 +6054,7 @@ router.get('/public/pexels-collage', async (req, res) => {
     // Return appropriate status code based on error type
     const statusCode = error.statusCode || 500;
 
-    res.status(statusCode).json({
+    return res.status(statusCode).json({
       error: 'Failed to fetch Pexels images',
       message: error.userFriendlyMessage || error.message,
       errorType: error.type || 'unknown',
@@ -6246,7 +6209,7 @@ router.get('/public/pexels-video', async (req, res) => {
       };
     });
 
-    res.json({
+    return res.json({
       success: true,
       videos,
       query,
@@ -6261,7 +6224,7 @@ router.get('/public/pexels-video', async (req, res) => {
     // Return appropriate status code based on error type
     const statusCode = error.statusCode || 500;
 
-    res.status(statusCode).json({
+    return res.status(statusCode).json({
       error: 'Failed to fetch Pexels videos',
       message: error.userFriendlyMessage || error.message,
       errorType: error.type || 'unknown',
@@ -6359,16 +6322,16 @@ router.get('/audit/export', authRequired, roleRequired('admin'), async (req, res
 
       res.setHeader('Content-Type', 'text/csv');
       res.setHeader('Content-Disposition', `attachment; filename="audit-logs-${Date.now()}.csv"`);
-      res.send(csvContent);
+      return res.send(csvContent);
     } else {
       // JSON format
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('Content-Disposition', `attachment; filename="audit-logs-${Date.now()}.json"`);
-      res.json({ logs, count: logs.length, exportedAt: new Date().toISOString() });
+      return res.json({ logs, count: logs.length, exportedAt: new Date().toISOString() });
     }
   } catch (error) {
     logger.error('Error exporting audit logs:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to export audit logs',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
     });
@@ -6496,10 +6459,10 @@ router.get('/backup/list', authRequired, roleRequired('admin'), writeLimiter, (r
       })
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-    res.json({ backups: files });
+    return res.json({ backups: files });
   } catch (error) {
     logger.error('Error listing backups:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to list backups',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
     });
@@ -6567,7 +6530,7 @@ router.post(
         details: { filename, collectionsRestored: restoredCount },
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: 'Backup restored successfully',
         collectionsRestored: restoredCount,
@@ -6575,7 +6538,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error restoring backup:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to restore backup',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -6637,14 +6600,14 @@ router.post(
         details: { originalId: originalPkg.id, newId: duplicatePkg.id, title: duplicatePkg.title },
       });
 
-      res.status(201).json({
+      return res.status(201).json({
         success: true,
         message: 'Package duplicated successfully',
         package: duplicatePkg,
       });
     } catch (error) {
       logger.error('Error duplicating package:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to duplicate package',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -6686,7 +6649,7 @@ router.get('/pexels/test', authRequired, roleRequired('admin'), async (req, res)
 
     const data = await response.json();
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Pexels API is working correctly',
       apiKey: `${apiKey.substring(0, 10)}...`,
@@ -6701,7 +6664,7 @@ router.get('/pexels/test', authRequired, roleRequired('admin'), async (req, res)
     });
   } catch (error) {
     logger.error('Error testing Pexels API:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: 'Failed to test Pexels API',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
@@ -6768,7 +6731,7 @@ router.get('/content-dates', authRequired, roleRequired('admin'), async (req, re
     const status = dateService.getStatus();
     const { getPublicPolicyMetadata } = require('../config/policyMetadata');
 
-    res.json({
+    return res.json({
       success: true,
       config: { ...config.dates, autoUpdateEnabled: reviewSettings.enabled },
       policies: getPublicPolicyMetadata(),
@@ -6778,7 +6741,7 @@ router.get('/content-dates', authRequired, roleRequired('admin'), async (req, re
     });
   } catch (error) {
     logger.error('Error getting content dates:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to get content dates',
       message: error.message,
     });
@@ -6821,7 +6784,7 @@ router.get('/content-dates/articles', authRequired, roleRequired('admin'), async
 
     const articles = await dateService.getArticleDates();
 
-    res.json({
+    return res.json({
       success: true,
       articles,
       count: articles.length,
@@ -6829,7 +6792,7 @@ router.get('/content-dates/articles', authRequired, roleRequired('admin'), async
     });
   } catch (error) {
     logger.error('Error getting article dates:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to get article dates',
       message: error.message,
     });
@@ -6868,12 +6831,9 @@ router.post(
       await require('../services/contentReviewTask.service').updateSettings({ enabled }, req.user);
 
       // Restart or stop scheduler based on enabled state
-      let scheduleResult;
-      if (enabled) {
-        scheduleResult = dateService.scheduleMonthlyUpdate();
-      } else {
-        scheduleResult = dateService.cancelScheduledUpdate();
-      }
+      const scheduleResult = enabled
+        ? dateService.scheduleMonthlyUpdate()
+        : dateService.cancelScheduledUpdate();
 
       // Create audit log
       auditLog({
@@ -6885,7 +6845,7 @@ router.post(
         details: { enabled },
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: `Policy review reminders ${enabled ? 'enabled' : 'disabled'} successfully`,
         enabled,
@@ -6893,7 +6853,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error updating schedule:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to update schedule',
         message: error.message,
       });
@@ -6939,16 +6899,16 @@ router.get(
         configWritable = false;
       }
 
-      res.json({
+      return res.json({
         success: true,
         health: {
-          serviceLoaded: !!dateService,
+          serviceLoaded: Boolean(dateService),
           autoUpdateEnabled: reviewSettings.enabled,
           lastAutoCheck: config.dates.lastAutoCheck,
           lastManualUpdate: config.dates.lastManualUpdate,
           gitAvailable: changeCheck.evidenceAvailable !== false,
           contentUpToDate: changeCheck.evidenceAvailable === false ? null : !changeCheck.changed,
-          configWritable: configWritable,
+          configWritable,
           currentDates: {
             legalLastUpdated: config.dates.legalLastUpdated,
             legalEffectiveDate: config.dates.legalEffectiveDate,
@@ -6958,7 +6918,7 @@ router.get(
       });
     } catch (error) {
       logger.error('Error checking health:', error);
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         error: error.message,
       });
@@ -7001,7 +6961,7 @@ router.post(
         details: result,
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: result.changed
           ? 'Review check completed; policy review is required and public dates were not changed'
@@ -7010,7 +6970,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error performing date check:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to perform date check',
         message: error.message,
       });
@@ -7145,10 +7105,10 @@ router.get('/search', authRequired, roleRequired('admin'), async (req, res) => {
       }));
     }
 
-    res.json({ query: q, results, totals, limit, offset });
+    return res.json({ query: q, results, totals, limit, offset });
   } catch (err) {
     logger.error('Admin search error:', err);
-    res.status(500).json({ error: 'Search failed' });
+    return res.status(500).json({ error: 'Search failed' });
   }
 });
 

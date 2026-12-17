@@ -993,15 +993,18 @@ describe('Public calendar lifecycle, richer fields, export and publishing reques
     );
   });
 
-  it('exports an .ics file for visible public events', async () => {
+  it('exports branded .ics metadata while retaining the existing event identity', async () => {
     setupReadMock({
-      events: [{ ...SAMPLE_EVENT, status: 'published', organiserName: 'Fayre Co' }],
+      events: [{ ...SAMPLE_EVENT, status: 'published', contactEmail: 'organiser@example.test' }],
     });
     const res = await request(app).get(`/api/public-calendar/events/${SAMPLE_EVENT.id}/ics`);
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/calendar');
     expect(res.text).toContain('BEGIN:VCALENDAR');
     expect(res.text).toContain('SUMMARY:Spring Trade Show');
+    expect(res.text).toContain('PRODID:-//NowTrades//Trade Calendar//EN');
+    expect(res.text).toContain('ORGANIZER;CN=NowTrades trade business:mailto:organiser@example.test');
+    expect(res.text).toContain(`UID:${SAMPLE_EVENT.id}@event-flow.co.uk`);
   });
 
   it('allows a non-publisher supplier to create a publishing access request', async () => {

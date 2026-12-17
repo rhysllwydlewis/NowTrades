@@ -105,7 +105,7 @@ async function sendOwnerEmail(enquiry, supplier, owner, deps) {
     return 'throttled';
   }
 
-  const baseUrl = String(process.env.BASE_URL || 'https://event-flow.co.uk').replace(/\/+$/, '');
+  const baseUrl = String(process.env.BASE_URL || 'https://nowtrades.com').replace(/\/+$/, '');
   const label = enquiry.kind === 'quote' ? 'a quote request' : 'an enquiry';
   await send({
     to: owner.email,
@@ -117,7 +117,7 @@ async function sendOwnerEmail(enquiry, supplier, owner, deps) {
       previewHtml: validator.escape(enquiry.preview) || '&nbsp;',
       enquiryUrl: `${baseUrl}${ENQUIRIES_PATH}`,
     },
-    text: `${enquiry.senderName} sent you ${label} through your Event-Flow.co.uk profile:\n\n"${enquiry.preview}"\n\nView the enquiry: ${baseUrl}${ENQUIRIES_PATH}\n\nReply to them directly using the contact details in the enquiry.`,
+    text: `${enquiry.senderName} sent you ${label} through your NowTrades profile:\n\n"${enquiry.preview}"\n\nView the enquiry: ${baseUrl}${ENQUIRIES_PATH}\n\nReply to them directly using the contact details in the enquiry.`,
     from: postmark.FROM_NOREPLY,
     tags: ['supplier-enquiry', 'transactional'],
     messageStream: 'outbound',

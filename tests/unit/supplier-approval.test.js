@@ -401,9 +401,21 @@ describe('supplier-admin.js — admin approve endpoint', () => {
     expect(approveSection.slice(0, 300)).toContain("'admin'");
   });
 
-  it('writes an audit log entry when approving', () => {
-    const approveSection = content.slice(content.indexOf("'/suppliers/:id/approve'"));
-    expect(approveSection.slice(0, 2400)).toContain('auditLog');
+  it('writes the approval audit through the verification transaction', () => {
+    const approveSection = content.slice(
+      content.indexOf("'/suppliers/:id/approve'"),
+      content.indexOf("'/suppliers/:id/reject'")
+    );
+    expect(approveSection).toContain('await saveVerificationDecision(supplier, updates, {');
+    expect(approveSection).toContain('action: AUDIT_ACTIONS.SUPPLIER_APPROVED');
+    const persistence = content.slice(
+      content.indexOf('function saveVerificationDecision('),
+      content.indexOf("'/suppliers/:id/approve'")
+    );
+    expect(persistence).toContain('return dbUnified.withTransaction(async () => {');
+    expect(persistence).toContain('await dbUnified.updateOne(');
+    expect(persistence).toContain('if (!(await auditLog(audit))) {');
+    expect(persistence).toContain("throw new Error('Trade verification audit could not be saved')");
   });
 });
 
@@ -549,8 +561,11 @@ describe('routes/auth.js — /api/auth/me includes supplierApproved', () => {
 
   it('fetches supplier profile to determine approval status', () => {
     const meSection = content.slice(content.indexOf("router.get('/me'"));
-    expect(meSection.slice(0, 2000)).toContain("u.role === 'supplier'");
-    expect(meSection.slice(0, 2000)).toContain('ownerUserId: u.id');
+    const handler = meSection.slice(0, 2000);
+    expect(handler).toContain("const user = await dbUnified.findOne('users', { id: session.id });");
+    expect(handler).toContain("if (user.role === 'supplier')");
+    expect(handler).toContain("await dbUnified.findOne('suppliers', { ownerUserId: user.id })");
+    expect(handler).toContain('supplierProfile.approved === true');
   });
 
   it('returns null supplierApproved for non-supplier users', () => {

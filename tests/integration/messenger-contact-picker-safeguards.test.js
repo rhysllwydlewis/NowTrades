@@ -2,19 +2,25 @@
 
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('node:crypto');
 
 describe('Messenger contact picker supplier safeguards', () => {
   const read = rel => fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
 
   it('loads the contact picker safeguard assets after the base picker', () => {
     const html = read('public/messenger/index.html');
-    expect(html).toContain('/messenger/css/new-message-widget-safeguards.css?v=1.0.0');
-    expect(html).toContain('/messenger/js/ContactPickerV4.js?v=1.0.2');
-    expect(html).toContain('/messenger/js/ContactPickerV4Safeguards.js?v=1.0.3');
-    expect(html.indexOf('ContactPickerV4.js?v=1.0.2')).toBeLessThan(
-      html.indexOf('ContactPickerV4Safeguards.js?v=1.0.3')
+    const stylesheetPath = '/messenger/css/new-message-widget-safeguards.css';
+    const cssVersion = createHash('sha256').update(read(`public${stylesheetPath}`)).digest('hex').slice(0, 12);
+    expect(html).toContain(`${stylesheetPath}?v=${cssVersion}`);
+    const versionOf = file => createHash('sha256').update(read(`public/messenger/js/${file}`)).digest('hex').slice(0, 12);
+    const picker = `/messenger/js/ContactPickerV4.js?v=${versionOf('ContactPickerV4.js')}`;
+    const safeguards = `/messenger/js/ContactPickerV4Safeguards.js?v=${versionOf('ContactPickerV4Safeguards.js')}`;
+    expect(html).toContain(picker);
+    expect(html).toContain(safeguards);
+    expect(html.indexOf(picker)).toBeLessThan(
+      html.indexOf(safeguards)
     );
-    expect(html.indexOf('ContactPickerV4Safeguards.js?v=1.0.3')).toBeLessThan(
+    expect(html.indexOf(safeguards)).toBeLessThan(
       html.indexOf('MessengerAppV4.js')
     );
   });

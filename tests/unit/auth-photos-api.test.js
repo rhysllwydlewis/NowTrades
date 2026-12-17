@@ -1,32 +1,16 @@
 /**
  * Unit tests for GET /api/public/auth-photos
- * Covers the no-auth endpoint that serves event photos for the auth page
- * left-panel Pexels slideshow.
+ * Covers the public compatibility endpoint for trade imagery and local fallback.
  */
 
+const fs = require('node:fs');
+const path = require('node:path');
 const request = require('supertest');
 const express = require('express');
 
 // ---------------------------------------------------------------------------
 // Minimal mock setup — no real Pexels API calls in unit tests
 // ---------------------------------------------------------------------------
-
-const mockFallbackPhoto = {
-  id: 'fb-1',
-  photographer: 'Alice',
-  alt: 'Wedding flowers',
-  src: {
-    large:
-      'https://images.pexels.com/photos/111/pexels-photo-111.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750',
-  },
-};
-
-const mockGetRandomFallbackPhotos = jest.fn(count =>
-  Array.from({ length: count }, (_, i) => ({
-    ...mockFallbackPhoto,
-    id: `fb-${i + 1}`,
-  }))
-);
 
 const mockPexelsService = {
   isConfigured: jest.fn(() => false),
@@ -35,10 +19,6 @@ const mockPexelsService = {
 
 jest.mock('../../utils/pexels-service', () => ({
   getPexelsService: jest.fn(() => mockPexelsService),
-}));
-
-jest.mock('../../config/pexels-fallback', () => ({
-  getRandomFallbackPhotos: mockGetRandomFallbackPhotos,
 }));
 
 jest.mock('../../utils/logger', () => ({
@@ -70,12 +50,7 @@ describe('GET /api/public/auth-photos', () => {
     jest.clearAllMocks();
     // Default: Pexels not configured — uses fallback
     mockPexelsService.isConfigured.mockReturnValue(false);
-    mockGetRandomFallbackPhotos.mockImplementation(count =>
-      Array.from({ length: count }, (_, i) => ({
-        ...mockFallbackPhoto,
-        id: `fb-${i + 1}`,
-      }))
-    );
+    mockPexelsService.searchPhotos.mockResolvedValue({ photos: [] });
     app = createApp();
   });
 
@@ -104,7 +79,12 @@ describe('GET /api/public/auth-photos', () => {
       expect(photo).toHaveProperty('photographerUrl');
       expect(photo).toHaveProperty('alt');
       expect(typeof photo.url).toBe('string');
-      expect(photo.url.startsWith('https://images.pexels.com/')).toBe(true);
+      const url = new URL(photo.url);
+      expect(url.origin).toBe('https://nowtrades.com');
+      expect(url.pathname).toMatch(/^\/assets\/nowtrades\/[^/]+\.webp$/);
+      expect(fs.existsSync(path.join(__dirname, '../../public', url.pathname))).toBe(true);
+      expect(photo.alt).not.toMatch(/wedding|party|reception/i);
+      expect(photo.photographer).toBe('NowTrades artwork');
     }
   });
 
@@ -121,34 +101,31 @@ describe('GET /api/public/auth-photos', () => {
     expect(res.status).not.toBe(403);
   });
 
-  it('filters out fallback photos with non-Pexels URLs', async () => {
-    // Override the fallback mock to include one photo with an invalid URL.
-    mockGetRandomFallbackPhotos.mockReturnValue([
-      {
-        id: 'good',
-        photographer: 'Alice',
-        alt: 'Good photo',
-        src: {
-          large:
-            'https://images.pexels.com/photos/111/pexels-photo-111.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750',
+  it('uses trade photo queries and filters unsupported provider image hosts', async () => {
+    mockPexelsService.isConfigured.mockReturnValue(true);
+    mockPexelsService.searchPhotos.mockResolvedValue({
+      photos: [
+        {
+          photographer: 'Fixture photographer',
+          alt: 'Carpentry work',
+          src: { portrait: 'https://images.pexels.com/photos/111/fixture.jpeg' },
         },
-      },
-      {
-        id: 'bad',
-        photographer: 'Evil',
-        alt: 'Bad photo',
-        // Not a Pexels domain — should be filtered out by isSafeAuthPexelsUrl.
-        src: { large: 'https://evil.com/photo.jpg' },
-        url: 'https://evil.com/photo.jpg',
-      },
-    ]);
-
+        {
+          alt: 'Unrelated host',
+          src: { portrait: 'https://photos.example.test/fixture.jpeg' },
+        },
+      ],
+    });
     const res = await request(app).get('/api/public/auth-photos');
-
     expect(res.status).toBe(200);
-    const urls = res.body.photos.map(p => p.url);
-    expect(urls.every(u => u.startsWith('https://images.pexels.com/'))).toBe(true);
-    // Only the good photo should survive
-    expect(urls).toHaveLength(1);
+    expect(res.body.source).toBe('pexels');
+    expect(res.body.photos).toHaveLength(1);
+    expect(res.body.photos[0].url).toBe('https://images.pexels.com/photos/111/fixture.jpeg');
+    expect(mockPexelsService.searchPhotos).toHaveBeenCalledWith(
+      expect.stringMatching(/carpenter|plumber|electrician|landscaper/),
+      8,
+      1,
+      { orientation: 'portrait', size: 'large' }
+    );
   });
 });

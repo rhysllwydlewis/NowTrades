@@ -99,7 +99,7 @@ class UnreadBadgeManager {
     const { pathname } = window.location;
     // Match /messenger/ (canonical) and /messages* (legacy redirect targets)
     if (pathname.includes('messenger') || pathname.includes('messages')) {
-      const baseTitle = 'Messenger | Event-Flow.co.uk';
+      const baseTitle = 'Messenger | NowTrades';
       document.title = count > 0 ? `(${count}) ${baseTitle}` : baseTitle;
     }
   }

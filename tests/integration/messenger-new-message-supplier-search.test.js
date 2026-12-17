@@ -20,9 +20,9 @@ describe('Messenger v4 new-message supplier search rules', () => {
   });
 
   it('generic picker copy explains supplier search and recent conversations', () => {
-    expect(contactPickerSrc).toContain('Search suppliers by business name...');
+    expect(contactPickerSrc).toContain('Search tradespeople by business name…');
     expect(contactPickerSrc).toContain(
-      'Search suppliers to start a new message. Recent conversations show people you have already spoken to.'
+      'Search for tradespeople to start a new message. Recent conversations show people you have already spoken to.'
     );
     expect(contactPickerSrc).toContain('People you have already spoken to will appear here.');
   });

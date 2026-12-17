@@ -58,9 +58,9 @@
 }
 
 .sc-overview-filter-btn[aria-pressed='true'] {
-  border-color: #0b8073;
-  background: #ecfdf5;
-  color: #065f46;
+  border-color: var(--nt-brand-focus, #b56a08);
+  background: var(--nt-brand-cream, #fff6e6);
+  color: var(--nt-brand-link, #934900);
   font-weight: 700;
 }
 

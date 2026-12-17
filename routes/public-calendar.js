@@ -427,7 +427,7 @@ function icsDate(iso) {
 
 function absoluteEventUrl(req, event) {
   const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
-  const host = req.get('host') || 'event-flow.co.uk';
+  const host = req.get('host') || 'nowtrades.com';
   return `${proto}://${host}/events/${encodeURIComponent(normalizeEvent(event).slug)}`;
 }
 
@@ -582,10 +582,11 @@ router.get('/events/:id/ics', apiLimiter, userExtractionMiddleware, async (req, 
     const lines = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//Event-Flow.co.uk//Public Calendar//EN',
+      'PRODID:-//NowTrades//Trade Calendar//EN',
       'CALSCALE:GREGORIAN',
       'METHOD:PUBLISH',
       'BEGIN:VEVENT',
+      // Keep delivered UIDs stable so existing calendar subscriptions update instead of duplicating.
       `UID:${escapeIcs(event.id)}@event-flow.co.uk`,
       `DTSTAMP:${icsDate(new Date().toISOString())}`,
       `DTSTART:${icsDate(event.startDate)}`,
@@ -597,7 +598,7 @@ router.get('/events/:id/ics', apiLimiter, userExtractionMiddleware, async (req, 
     ];
     if (event.organiserName || event.contactEmail) {
       lines.push(
-        `ORGANIZER${event.contactEmail ? `;CN=${escapeIcs(event.organiserName || 'Event-Flow.co.uk supplier')}:mailto:${escapeIcs(event.contactEmail)}` : `:${escapeIcs(event.organiserName)}`}`
+        `ORGANIZER${event.contactEmail ? `;CN=${escapeIcs(event.organiserName || 'NowTrades trade business')}:mailto:${escapeIcs(event.contactEmail)}` : `:${escapeIcs(event.organiserName)}`}`
       );
     }
     lines.push('END:VEVENT', 'END:VCALENDAR');
@@ -838,10 +839,10 @@ router.delete(
       logger.info(
         `Public calendar event deleted: ${logSafe(req.params.id)} by user ${logSafe(req.user.id)}; ${cascadeCount} save(s) cascaded`
       );
-      res.json({ ok: true, message: 'Event deleted' });
+      return res.json({ ok: true, message: 'Event deleted' });
     } catch (err) {
       logger.error('DELETE /public-calendar/events/:id error:', err);
-      res.status(500).json({ error: 'Failed to delete event' });
+      return res.status(500).json({ error: 'Failed to delete event' });
     }
   }
 );
@@ -877,10 +878,10 @@ router.post(
         logger.error('[PUBLIC-CAL] save insertOne failed');
         return res.status(500).json({ error: 'Failed to save event. Please try again.' });
       }
-      res.status(201).json({ ok: true, message: 'Saved to your planning calendar', save: newSave });
+      return res.status(201).json({ ok: true, message: 'Saved to your planning calendar', save: newSave });
     } catch (err) {
       logger.error('POST /public-calendar/events/:id/save error:', err);
-      res.status(500).json({ error: 'Failed to save event' });
+      return res.status(500).json({ error: 'Failed to save event' });
     }
   }
 );
@@ -898,15 +899,15 @@ router.delete(
       const eventId = event ? event.id : req.params.id;
       const deleted = await dbUnified.deleteOne('public_calendar_saves', {
         userId: req.user.id,
-        eventId: eventId,
+        eventId,
       });
       if (!deleted) {
         return res.status(404).json({ error: 'Save record not found' });
       }
-      res.json({ ok: true, message: 'Event removed from your calendar' });
+      return res.json({ ok: true, message: 'Event removed from your calendar' });
     } catch (err) {
       logger.error('DELETE /public-calendar/events/:id/save error:', err);
-      res.status(500).json({ error: 'Failed to remove saved event' });
+      return res.status(500).json({ error: 'Failed to remove saved event' });
     }
   }
 );
@@ -923,7 +924,7 @@ router.get('/publisher-request', apiLimiter, authRequired, async (req, res) => {
     const supplierRequests = requests
       .filter(r => r.supplierId === supplier.id)
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    res.json({
+    return res.json({
       ok: true,
       // Only what the publishing screen needs, not the whole supplier document.
       supplier: {
@@ -940,7 +941,7 @@ router.get('/publisher-request', apiLimiter, authRequired, async (req, res) => {
     });
   } catch (err) {
     logger.error('GET /public-calendar/publisher-request error:', err);
-    res.status(500).json({ error: 'Failed to fetch request status' });
+    return res.status(500).json({ error: 'Failed to fetch request status' });
   }
 });
 
@@ -1015,10 +1016,10 @@ router.post(
           request: duplicate,
         });
       }
-      res.status(201).json({ ok: true, request: requestDoc });
+      return res.status(201).json({ ok: true, request: requestDoc });
     } catch (err) {
       logger.error('POST /public-calendar/publisher-request error:', err);
-      res.status(500).json({ error: 'Failed to submit publishing request' });
+      return res.status(500).json({ error: 'Failed to submit publishing request' });
     }
   }
 );
@@ -1033,10 +1034,10 @@ router.get('/publisher-requests', apiLimiter, authRequired, async (req, res) => 
       requests = requests.filter(r => r.status === req.query.status);
     }
     requests.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    res.json({ ok: true, requests, total: requests.length });
+    return res.json({ ok: true, requests, total: requests.length });
   } catch (err) {
     logger.error('GET /public-calendar/publisher-requests error:', err);
-    res.status(500).json({ error: 'Failed to fetch publishing requests' });
+    return res.status(500).json({ error: 'Failed to fetch publishing requests' });
   }
 });
 
@@ -1095,10 +1096,10 @@ router.post(
       if (!updatedRequest) {
         return res.status(404).json({ error: 'Publishing request not found' });
       }
-      res.json({ ok: true, request: updatedRequest });
+      return res.json({ ok: true, request: updatedRequest });
     } catch (err) {
       logger.error('POST /public-calendar/publisher-requests/:id/:action error:', err);
-      res.status(500).json({ error: 'Failed to update publishing request' });
+      return res.status(500).json({ error: 'Failed to update publishing request' });
     }
   }
 );
@@ -1129,8 +1130,7 @@ router.post(
       const notes = sanitiseText(req.body.notes, MAX_MEDIUM_TEXT_LENGTH);
       const ticketSubject = `Public event report: ${event.title}`.slice(0, 180);
       const ticketMessage = [
-        `A user reported a public calendar event.`,
-        ``,
+        'A user reported a public calendar event.',
         `Event: ${event.title}`,
         `Event ID: ${event.id}`,
         `Reason: ${reason}`,
@@ -1144,7 +1144,7 @@ router.post(
         senderId: req.user.id,
         senderType: req.user.role === 'supplier' ? 'supplier' : 'customer',
         senderName:
-          req.user.name || req.user.firstName || req.user.email || 'Event-Flow.co.uk user',
+          req.user.name || req.user.firstName || req.user.email || 'NowTrades user',
         senderEmail: req.user.email || '',
         subject: ticketSubject,
         message: ticketMessage,
@@ -1167,7 +1167,7 @@ router.post(
         logger.error('[PUBLIC-CAL] ticket insertOne failed', { ticketId: ticket.id });
         return res.status(500).json({ error: 'Failed to submit ticket. Please try again.' });
       }
-      res.status(201).json({
+      return res.status(201).json({
         ok: true,
         ticketId: ticket.id,
         report: {
@@ -1183,7 +1183,7 @@ router.post(
       });
     } catch (err) {
       logger.error('POST /public-calendar/events/:id/report error:', err);
-      res.status(500).json({ error: 'Failed to report event' });
+      return res.status(500).json({ error: 'Failed to report event' });
     }
   }
 );
@@ -1205,10 +1205,10 @@ router.get('/reports', apiLimiter, authRequired, async (req, res) => {
         ? { ...report, eventTitle: event.title, eventSlug: event.slug, eventStatus: event.status }
         : report;
     });
-    res.json({ ok: true, reports: enrichedReports, total: enrichedReports.length });
+    return res.json({ ok: true, reports: enrichedReports, total: enrichedReports.length });
   } catch (err) {
     logger.error('GET /public-calendar/reports error:', err);
-    res.status(500).json({ error: 'Failed to fetch reports' });
+    return res.status(500).json({ error: 'Failed to fetch reports' });
   }
 });
 
@@ -1251,10 +1251,10 @@ router.put(
       if (!updated) {
         return res.status(404).json({ error: 'Report not found' });
       }
-      res.json({ ok: true, report: updated });
+      return res.json({ ok: true, report: updated });
     } catch (err) {
       logger.error('PUT /public-calendar/reports/:id error:', err);
-      res.status(500).json({ error: 'Failed to update report' });
+      return res.status(500).json({ error: 'Failed to update report' });
     }
   }
 );

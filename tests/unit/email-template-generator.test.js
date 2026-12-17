@@ -60,13 +60,13 @@ describe('email logo assets', () => {
 
   it('are referenced by the templates', () => {
     expect([...referenced].sort()).toEqual([
-      'eventflow-mark-white.png',
-      'eventflow-wordmark-white.png',
-      'eventflow-wordmark.png',
+      'nowtrades-mark-white.png',
+      'nowtrades-wordmark-white.png',
+      'nowtrades-wordmark.png',
     ]);
   });
 
-  it.each(['eventflow-mark-white.png', 'eventflow-wordmark-white.png', 'eventflow-wordmark.png'])(
+  it.each(['nowtrades-mark-white.png', 'nowtrades-wordmark-white.png', 'nowtrades-wordmark.png'])(
     '%s exists and is a PNG',
     file => {
       const buffer = fs.readFileSync(path.join(LOGO_DIR, file));
@@ -75,6 +75,15 @@ describe('email logo assets', () => {
       expect(buffer.length).toBeLessThan(40 * 1024);
     }
   );
+
+  it('retains byte-identical legacy image aliases for earlier messages', () => {
+    referenced.forEach(file => {
+      const legacy = file.replace('nowtrades-', 'eventflow-');
+      expect(fs.readFileSync(path.join(LOGO_DIR, file))).toEqual(
+        fs.readFileSync(path.join(LOGO_DIR, legacy))
+      );
+    });
+  });
 
   it('every image a template references is on disk', () => {
     referenced.forEach(file => {
@@ -102,7 +111,7 @@ describe('email markup helpers', () => {
 
   it('keeps button padding on the table cell so Outlook honours it', () => {
     const html = buildEmailButton('https://nowtrades.com', 'Go');
-    expect(html).toMatch(/<td[^>]*bgcolor="#10283A"[^>]*padding:16px 40px/);
+    expect(html).toMatch(/<td[^>]*bgcolor="#FFB020"[^>]*padding:16px 40px/);
   });
 
   it('renders detail rows that match the rows templates inject', () => {
@@ -134,6 +143,35 @@ describe('responsive and dark-mode styles', () => {
   });
 });
 
+describe('NowTrades email brand roles', () => {
+  const names = fs
+    .readdirSync(TEMPLATES_DIR)
+    .filter(name => name.endsWith('.html'))
+    .sort();
+
+  it('generates the enquiry templates as well as the rest of the email library', () => {
+    expect(names).toHaveLength(26);
+    expect(names).toEqual(
+      expect.arrayContaining(['new-enquiry.html', 'supplier-enquiry-reply.html'])
+    );
+  });
+
+  it.each(names)('gives %s readable branded fallback styles', name => {
+    const html = fs.readFileSync(path.join(TEMPLATES_DIR, name), 'utf8');
+    expect(html).toContain('bgcolor="#FFB020"');
+    expect(html).toContain(
+      'class="email-footer pad" align="center" style="background-color:#10283A'
+    );
+    expect(html).toContain('Find local tradespeople. Plan your project.');
+    expect(html).toContain('alt="NowTrades"');
+    expect(html).not.toMatch(/#00A3A8|#006D7F|#00E1D0|book confidently/i);
+    for (const button of html.matchAll(/<td [^>]*>(<a class="cta-button"[^>]+>)/g)) {
+      expect(button[0]).toContain('bgcolor="#FFB020"');
+      expect(button[1]).toContain('color:#10283A');
+    }
+  });
+});
+
 describe('send-time CTA markup uses the shared button', () => {
   jest.mock('../../utils/logger', () => ({
     info: jest.fn(),
@@ -153,7 +191,7 @@ describe('send-time CTA markup uses the shared button', () => {
     expect(message).toContain('class="cta-button"');
     expect(message).toContain('href="https://nowtrades.com/offer?a=1"');
     expect(message).toContain('Book &lt;now&gt;');
-    expect(message).toMatch(/<td[^>]*bgcolor="#10283A"[^>]*padding:16px 40px/);
+    expect(message).toMatch(/<td[^>]*bgcolor="#FFB020"[^>]*padding:16px 40px/);
     expect(message).not.toContain('Book <now>');
   });
 });

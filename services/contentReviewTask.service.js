@@ -118,7 +118,7 @@ async function sendDigest(created, settings) {
     return;
   }
   const admins = await dbUnified.find('users', { role: 'admin' });
-  const baseUrl = process.env.APP_BASE_URL || process.env.BASE_URL || 'https://event-flow.co.uk';
+  const baseUrl = process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
   await Promise.all(
     admins
       .filter(admin => admin.email)
@@ -126,7 +126,7 @@ async function sendDigest(created, settings) {
         postmark
           .sendMail({
             to: admin.email,
-            subject: 'Event-Flow.co.uk content and policy reviews are due',
+            subject: 'NowTrades content and policy reviews are due',
             text: `${created.map(task => `- ${task.title}`).join('\n')}\n\nReview: ${baseUrl}${actionUrl}`,
             tags: ['admin', 'content-review'],
           })

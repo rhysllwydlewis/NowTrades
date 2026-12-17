@@ -369,6 +369,7 @@ describe('GET /enquiries/:id', () => {
       budget: '2000',
       status: 'new',
       replies: [],
+      unconfirmedReply: null,
       quality: { rating: 'High', score: 79, reasons: [] },
     });
   });

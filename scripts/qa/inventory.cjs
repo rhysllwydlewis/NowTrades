@@ -12,7 +12,26 @@ fs.mkdirSync(dest, { recursive: true });
 const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
   .split('\0')
   .filter(Boolean);
-const pages = [['template', 'title', 'controls', 'scripts', 'styles', 'review']];
+const pages = [['template', 'title', 'controls', 'scripts', 'styles', 'review', 'surface family']];
+const families = new Map();
+const surfaceFamilies = [
+  ['email template', /^email-templates\//],
+  ['source fragment', /^public\/(?:components|partials)\//],
+  ['administrative shell', /^public\/admin(?:[-.]|\/)/],
+  ['article source (active or retained)', /^public\/articles\//],
+  ['community shell (static or generated)', /^public\/community(?:[-.]|\/)/],
+  ['auth and account recovery', /^public\/(?:auth|forgot-password|reset-password|verify)\.html$/],
+  ['signed-in customer or overview shell', /^public\/(?:dashboard(?:-customer)?|budget|timeline|plan|settings|notifications|my-marketplace-listings)\.html$/],
+  ['trade account shell', /^public\/(?:dashboard-supplier\.html$|supplier\/)/],
+  ['messaging entry or compatibility shell', /^public\/(?:messenger\/|messages\.html$|conversation\.html$)/],
+  ['data-driven public detail shell', /^public\/(?:location|category|category-directory|supplier|package|event-detail)\.html$/],
+  ['partner or newsletter shell', /^public\/(?:partner|newsletter)\//],
+  ['fallback, preview or compatibility candidate', /^public\/(?:maintenance|offline|demo-loading-spinner|google-auth-diagnostics|guests|home-v[23]|messaging-demo|mobile-preview|supplier-card-showcase|test-notifications|wedding)\.html$/],
+];
+
+function surfaceFamily(file) {
+  return surfaceFamilies.find(([, pattern]) => pattern.test(file))?.[0] || 'public shell candidate';
+}
 const controls = [
   ['template', 'ordinal', 'element', 'id', 'label', 'target or form', 'verification'],
 ];
@@ -33,6 +52,8 @@ for (const file of files) {
     const nodes = doc.querySelectorAll(
       'a,button,input:not([type=hidden]),select,textarea,summary,[onclick],[role=button],[role=tab],[role=link],[tabindex="0"]'
     );
+    const family = surfaceFamily(file);
+    families.set(family, (families.get(family) || 0) + 1);
     pages.push([
       file,
       doc.title,
@@ -40,6 +61,7 @@ for (const file of files) {
       doc.scripts.length,
       doc.querySelectorAll('link[rel=stylesheet]').length,
       'source only',
+      family,
     ]);
     nodes.forEach((e, i) =>
       controls.push([
@@ -111,7 +133,11 @@ for (const file of files) {
     }
   }
 }
-for (const [name, rows] of Object.entries({ pages, controls, routes, dependencies })) {
+const coverage = [
+  ['surface family', 'tracked HTML templates', 'evidence'],
+  ...Array.from(families, ([family, count]) => [family, count, 'source only']).sort(),
+];
+for (const [name, rows] of Object.entries({ pages, controls, routes, dependencies, coverage })) {
   const tsv = `${rows
     .map(row =>
       row
