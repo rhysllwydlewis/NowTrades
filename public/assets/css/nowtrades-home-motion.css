@@ -69,7 +69,7 @@
 /* Service cards keep their normal hover transform; only the entrance uses translate. */
 @media (prefers-reduced-motion: no-preference) {
   .nt-home .nt-categories.nt-motion-in > .nt-category:not(:focus-within) {
-    animation: nt-service-rise 340ms cubic-bezier(0.2, 0.7, 0.3, 1) var(--nt-service-delay, 0ms)
+    animation: nt-service-rise 430ms cubic-bezier(0.2, 0.7, 0.3, 1) var(--nt-service-delay, 0ms)
       backwards;
   }
 
@@ -101,8 +101,8 @@
 
 @keyframes nt-service-rise {
   from {
-    opacity: 0.75;
-    translate: 0 9px;
+    opacity: 0.65;
+    translate: 0 14px;
   }
   to {
     opacity: 1;
@@ -309,23 +309,23 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .nt-home .nt-journey__heading.nt-motion-in + .nt-journey__steps .nt-journey__card {
-    animation: nt-journey-arrive 440ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  .nt-home .nt-journey__steps.nt-motion-in > .nt-journey__card {
+    animation: nt-journey-arrive 590ms cubic-bezier(0.24, 0.65, 0.25, 1) both;
   }
 
-  .nt-home .nt-journey__heading.nt-motion-in + .nt-journey__steps .nt-journey__card:nth-child(2) {
-    animation-delay: 120ms;
+  .nt-home .nt-journey__steps.nt-motion-in > .nt-journey__card:nth-child(2) {
+    animation-delay: 170ms;
   }
 
-  .nt-home .nt-journey__heading.nt-motion-in + .nt-journey__steps .nt-journey__card:nth-child(3) {
-    animation-delay: 240ms;
+  .nt-home .nt-journey__steps.nt-motion-in > .nt-journey__card:nth-child(3) {
+    animation-delay: 340ms;
   }
 }
 
 @keyframes nt-journey-arrive {
   from {
-    opacity: 0.62;
-    transform: translateY(12px);
+    opacity: 0.45;
+    transform: translateY(18px);
   }
   to {
     opacity: 1;

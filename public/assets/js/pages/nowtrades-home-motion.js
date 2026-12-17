@@ -18,7 +18,20 @@
   const selector = '[data-nt-reveal]';
   const activeClass = 'nt-motion-in';
   const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-  const servicesMargin = Math.round(Math.min(165, Math.max(70, viewportHeight * 0.18)));
+  const services = home.querySelector('[data-nt-reveal="services"]');
+  const servicesMargin = Math.round(
+    Math.min(
+      viewportHeight * 0.8,
+      Math.max(
+        70,
+        viewportHeight * 0.18,
+        window.scrollY < 2 && services
+          ? viewportHeight - services.getBoundingClientRect().top + 90
+          : 0
+      )
+    )
+  );
+  const journeyMargin = Math.round(Math.min(210, viewportHeight * 0.24));
   const pending = new Map();
 
   const onIntersection = entries => {
@@ -33,7 +46,10 @@
       if (!reducedMotion.matches && !target.contains(document.activeElement)) {
         target.classList.add(activeClass);
         // Clear the marker after the longest descendant sequence, even if CSS is interrupted.
-        window.setTimeout(() => target.classList.remove(activeClass), 850);
+        window.setTimeout(
+          () => target.classList.remove(activeClass),
+          target.dataset.ntReveal === 'journey' ? 1150 : 850
+        );
       }
     }
   };
@@ -45,10 +61,17 @@
     rootMargin: `0px 0px -${servicesMargin}px 0px`,
   });
 
+  // Start the walkthrough when its cards, not just its heading, are on screen.
+  const journeyObserver = new IntersectionObserver(onIntersection, {
+    rootMargin: `0px 0px -${journeyMargin}px 0px`,
+  });
+
   for (const node of home.querySelectorAll(selector)) {
     const rect = node.getBoundingClientRect();
     const isServices = node.getAttribute('data-nt-reveal') === 'services';
-    const triggerEdge = viewportHeight - (isServices ? servicesMargin : 0);
+    const isJourney = node.getAttribute('data-nt-reveal') === 'journey';
+    const triggerEdge =
+      viewportHeight - (isServices ? servicesMargin : isJourney ? journeyMargin : 0);
     if (
       rect.top <= triggerEdge ||
       rect.width <= 0 ||
@@ -58,7 +81,7 @@
       continue;
     }
 
-    const watcher = isServices ? servicesObserver : observer;
+    const watcher = isServices ? servicesObserver : isJourney ? journeyObserver : observer;
     pending.set(node, watcher);
     watcher.observe(node);
   }
@@ -121,6 +144,7 @@
     featuredMountObserver?.disconnect();
     observer.disconnect();
     servicesObserver.disconnect();
+    journeyObserver.disconnect();
     pending.clear();
     for (const element of home.querySelectorAll(`${selector}.${activeClass}`)) {
       element.classList.remove(activeClass);
