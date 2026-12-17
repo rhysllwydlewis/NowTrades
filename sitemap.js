@@ -604,8 +604,8 @@ function generateLlmsTxt(baseUrl) {
 ## Key pages
 
 - [Find suppliers](${baseUrl}/suppliers): Search and filter UK event suppliers by category and location
-- [Marketplace](${baseUrl}/marketplace): Buy and sell pre-loved wedding and event items
-- [Planning guides](${baseUrl}/guides): Free guides covering budgeting, RSVPs, suppliers and more
+- [Marketplace](${baseUrl}/marketplace): Buy and sell tools, materials and trade goods
+- [Planning guides](${baseUrl}/guides): Home improvement guides covering quotes, budgets, renovation and tradespeople
 - [Location hub](${baseUrl}/locations): City-by-city directories of tradespeople across the UK
 - [Public calendar](${baseUrl}/public-calendar): Trade shows, training, open days and demonstrations
 - [For suppliers](${baseUrl}/for-suppliers): How trade businesses list and receive enquiries on NowTrades
