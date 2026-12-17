@@ -337,14 +337,14 @@
           )}
           ${sideCard('Recent replies', `<ul class="efc-side__list">${recentReplies}</ul>`, Boolean(recentReplies))}
           ${sideCard('Most helpful members', `<ul class="efc-side__list">${helpful}</ul>`, Boolean(helpful))}
-          ${sideCard('Browse by event type', `<ul class="efc-side__list efc-side__list--counts">${eventTypes}</ul>`, Boolean(eventTypes))}
+          ${sideCard('Browse by project type', `<ul class="efc-side__list efc-side__list--counts">${eventTypes}</ul>`, Boolean(eventTypes))}
           ${sideCard('Browse by UK region', `<ul class="efc-side__list efc-side__list--counts">${regions}</ul>`, Boolean(regions))}
           <section class="efc-side__card">
             <h2>Before you post</h2>
             <ul class="efc-side__list">
               <li><a href="/community/guidelines">Community guidelines</a></li>
               <li><a href="/community/help">Reporting and appeals</a></li>
-              <li><a href="/guides">Event-Flow.co.uk guides</a></li>
+              <li><a href="/guides">NowTrades guides</a></li>
             </ul>
           </section>
         </aside>

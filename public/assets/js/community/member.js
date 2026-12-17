@@ -51,7 +51,7 @@
           ${m.bio ? `<p>${EFC.esc(m.bio)}</p>` : ''}
           ${
             m.supplierProfileUrl
-              ? `<p><a class="efc-action" href="${EFC.esc(m.supplierProfileUrl)}">View supplier profile</a></p>`
+              ? `<p><a class="efc-action" href="${EFC.esc(m.supplierProfileUrl)}">View business profile</a></p>`
               : ''
           }
           <ul class="efc-side__list">

@@ -25,10 +25,10 @@ function isDebugEnabled() {
 class SEOHelper {
   constructor() {
     this.defaultMeta = {
-      title: 'Plan your event the simple way',
+      title: 'Plan your project with local tradespeople',
       description:
-        'Find suppliers, build your plan and keep everything in one place — beautifully simple on mobile and desktop.',
-      keywords: 'event planning, wedding planning, suppliers, venues, catering',
+        'Find local tradespeople, compare quotes and organise your home improvement project with NowTrades.',
+      keywords: 'UK tradespeople, home improvements, repairs, renovation',
       author: 'NowTrades',
       type: 'website',
       image: '/assets/images/eventflow-og-image.png?v=6',

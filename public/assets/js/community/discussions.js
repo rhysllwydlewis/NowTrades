@@ -76,7 +76,7 @@
     );
     // The taxonomy is remote, so the panel is built from whatever actually
     // arrived rather than assuming the shape of a payload it has not seen.
-    const eventTypes = [{ key: '', label: 'All event types' }].concat(meta.eventTypes || []);
+    const eventTypes = [{ key: '', label: 'All project types' }].concat(meta.eventTypes || []);
     const regions = [{ key: '', label: 'All of the UK' }].concat(meta.regions || []);
     const answers = [
       { key: 'all', label: 'Any' },
@@ -104,7 +104,7 @@
     <form class="efc-filters" id="efc-filters" aria-label="Filter discussions">
       <div class="efc-filters__grid">
         ${mode === 'category' ? '' : select('efc-filter-category', 'Category', categories, state.category || '')}
-        ${select('efc-filter-eventType', 'Event type', eventTypes, state.eventType || '')}
+        ${select('efc-filter-eventType', 'Project type', eventTypes, state.eventType || '')}
         ${select('efc-filter-region', 'UK region', regions, state.region || '')}
         ${select('efc-filter-answer', 'Answers', answers, state.answer || 'all')}
         ${select('efc-filter-freshness', 'Freshness', freshness, state.freshness || 'all')}
@@ -195,7 +195,7 @@
             }
             ${
               payload.category.marketplaceSafetyNotice
-                ? '<div class="efc-notice"><strong>Buying or selling?</strong> Use the <a href="/marketplace">Event-Flow.co.uk marketplace</a> so you keep its protections. Do not arrange private sales in a thread.</div>'
+                ? '<div class="efc-notice"><strong>Buying or selling?</strong> Use the <a href="/marketplace">NowTrades marketplace</a> so you keep its protections. Do not arrange private sales in a thread.</div>'
                 : ''
             }
             <p class="efc-meta">${payload.category.discussionCount} discussions · ${

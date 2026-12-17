@@ -196,7 +196,7 @@ describe('community filters', () => {
     {
       id: '1',
       categorySlug: 'venues',
-      eventType: 'wedding',
+      eventType: 'renovation',
       region: 'london',
       replyCount: 0,
       tags: ['marquee'],
@@ -207,7 +207,7 @@ describe('community filters', () => {
     {
       id: '2',
       categorySlug: 'venues',
-      eventType: 'corporate',
+      eventType: 'commercial',
       region: 'scotland',
       replyCount: 4,
       helpfulAnswerId: 'r1',
@@ -222,7 +222,7 @@ describe('community filters', () => {
 
   it('filters by category, event type and region', () => {
     expect(community.applyFilters(discussions, { category: 'venues' }, now)).toHaveLength(2);
-    expect(community.applyFilters(discussions, { eventType: 'wedding' }, now)).toHaveLength(1);
+    expect(community.applyFilters(discussions, { eventType: 'renovation' }, now)).toHaveLength(1);
     expect(community.applyFilters(discussions, { region: 'scotland' }, now)[0].id).toBe('2');
   });
 
@@ -258,12 +258,12 @@ describe('community filters', () => {
     it('pushes down the indexed scalar filters', () => {
       const filter = community.discussionQueryFor({
         category: 'venues',
-        eventType: 'wedding',
+        eventType: 'renovation',
         region: 'scotland',
         answer: 'supplier',
       });
       expect(filter.categorySlug).toBe('venues');
-      expect(filter.eventType).toBe('wedding');
+      expect(filter.eventType).toBe('renovation');
       expect(filter.region).toBe('scotland');
       expect(filter.hasSupplierReply).toBe(true);
     });
@@ -368,7 +368,7 @@ describe('community projections', () => {
         title: 'Test',
         excerpt: 'Excerpt',
         author: { handle: 'sam', displayName: 'Sam' },
-        eventType: 'corporate',
+        eventType: 'commercial',
         region: 'north-west',
         replyCount: 3,
         createdAt: '2026-07-01',
@@ -377,7 +377,7 @@ describe('community projections', () => {
       },
       { now: new Date('2026-08-01') }
     );
-    expect(card.eventTypeLabel).toBe('Corporate event');
+    expect(card.eventTypeLabel).toBe('Commercial work');
     expect(card.regionLabel).toBe('North West');
     expect(card.url).toBe('/community/discussion/abc123abc123/test');
   });

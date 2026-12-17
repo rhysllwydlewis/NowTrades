@@ -121,9 +121,9 @@ const member = {
   createdAt: '2025-01-01T00:00:00.000Z',
   communityHandle: 'sam',
   displayName: 'Sam',
-  communityBio: 'Planning a wedding in Kent.',
+  communityBio: 'Planning a renovation in Kent.',
   communityRegion: 'south-east',
-  communityEventType: 'wedding',
+  communityEventType: 'renovation',
 };
 
 const other = {
@@ -161,7 +161,7 @@ const discussion = {
   author: { handle: 'sam', displayName: 'Sam', accountType: 'customer' },
   categorySlug: 'venues',
   categoryName: 'Venues',
-  eventType: 'wedding',
+  eventType: 'renovation',
   region: 'south-east',
   tags: ['marquee'],
   state: 'published',
@@ -249,7 +249,7 @@ describe('community search', () => {
   it('returns facet counts', async () => {
     const res = await request(app).get('/api/v1/community/search?q=marquee');
     expect(res.body.facets.categories[0]).toEqual({ key: 'venues', count: 1 });
-    expect(res.body.facets.eventTypes[0].key).toBe('wedding');
+    expect(res.body.facets.eventTypes[0].key).toBe('renovation');
     expect(res.body.facets.regions[0].key).toBe('south-east');
   });
 
@@ -301,9 +301,9 @@ describe('member profiles', () => {
   it('returns the published profile with optional context labels', async () => {
     const res = await request(app).get('/api/v1/community/members/sam');
     expect(res.status).toBe(200);
-    expect(res.body.member.bio).toContain('Planning a wedding');
+    expect(res.body.member.bio).toContain('Planning a renovation');
     expect(res.body.member.regionLabel).toBe('South East');
-    expect(res.body.member.eventTypeLabel).toBe('Wedding');
+    expect(res.body.member.eventTypeLabel).toBe('Renovation');
     expect(res.body.stats.helpfulAnswers).toBe(3);
   });
 
@@ -396,7 +396,7 @@ describe('the member’s profile settings', () => {
         bio: 'Updated bio',
         displayName: 'Sam P',
         region: 'scotland',
-        eventType: 'corporate',
+        eventType: 'commercial',
         notificationPreferences: { inApp: false, email: 'daily' },
       });
     expect(res.status).toBe(200);

@@ -204,7 +204,7 @@ function discussionFixture(overrides = {}) {
     author: { handle: 'sam', displayName: 'Sam', accountType: 'customer' },
     categorySlug: 'venues',
     categoryName: 'Venues',
-    eventType: 'wedding',
+    eventType: 'renovation',
     region: 'south-east',
     tags: ['marquee'],
     attachments: [],
@@ -1144,7 +1144,7 @@ describe('community homepage modules', () => {
         slug: 'unanswered-question',
         title: 'An unanswered question about catering',
         replyCount: 0,
-        eventType: 'corporate',
+        eventType: 'commercial',
         region: 'scotland',
         featured: false,
         hasSupplierReply: false,
@@ -1200,7 +1200,7 @@ describe('community homepage modules', () => {
     seedRichContent();
     const res = await request(app).get('/api/v1/community/home');
     const keys = res.body.eventTypes.map(item => item.key);
-    expect(keys).toEqual(expect.arrayContaining(['wedding', 'corporate']));
+    expect(keys).toEqual(expect.arrayContaining(['renovation', 'commercial']));
     expect(res.body.regions.map(item => item.key)).toEqual(
       expect.arrayContaining(['south-east', 'scotland'])
     );
@@ -1506,16 +1506,16 @@ describe('structured discussion fields', () => {
       .set('Cookie', authCookie(users.member))
       .send({
         ...base,
-        eventType: 'charity',
+        eventType: 'repair',
         region: 'south-west',
         eventDate: '2027-03',
-        tags: ['catering', 'CATERING', 'vegan'],
+        tags: ['roofing', 'ROOFING', 'tiles'],
       });
     expect(res.status).toBe(201);
     const created = mockDb.all('community_discussions').find(item => item.id !== 'd-1');
-    expect(created.eventType).toBe('charity');
+    expect(created.eventType).toBe('repair');
     expect(created.eventDate).toBe('2027-03');
-    expect(created.tags).toEqual(['catering', 'vegan']);
+    expect(created.tags).toEqual(['roofing', 'tiles']);
   });
 
   it('rejects an exact event date, accepting month precision only', async () => {

@@ -178,6 +178,13 @@
    * emoji instead of leaving a hole in the strip.
    */
   const CATEGORY_ICON_PATHS = Object.freeze({
+    'building-and-renovation': '<path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/>',
+    'plumbing-and-heating': '<path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13Z"/>',
+    electrical: '<path d="M14 2 4 14h7l-1 8 10-12h-7Z"/>',
+    gardens: '<path d="M12 22v-9C5 13 3 9 3 4c6 0 9 3 9 9 0-7 4-10 9-10 0 6-2 10-9 10"/>',
+    'feedback-to-nowtrades': '<path d="M3 3h18v14H9l-6 5Z"/>',
+    'completed-projects': '<path d="m3 13 6 6L21 5"/>',
+    'general-project-chat': '<path d="M3 3h18v14H9l-6 5Z M8 10h8"/>',
     'planning-and-budgets':
       '<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 2v4M15 2v4M4 10h16M8 15h4"/>',
     venues: '<path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/>',
@@ -259,7 +266,7 @@
     }
     const badges = [];
     if (author.isOfficial) {
-      badges.push('<span class="efc-badge efc-badge--official">Event-Flow.co.uk team</span>');
+      badges.push('<span class="efc-badge efc-badge--official">NowTrades team</span>');
     }
     if (author.isModerator && !author.isOfficial) {
       badges.push('<span class="efc-badge efc-badge--moderator">Moderator</span>');

@@ -14,8 +14,8 @@ let _title = '';
 const _metaStore = {};
 
 global.window = {
-  location: { hostname: 'localhost', origin: 'https://event-flow.co.uk' },
-  EF_CANONICAL_BASE: 'https://event-flow.co.uk',
+  location: { hostname: 'localhost', origin: 'https://nowtrades.com' },
+  EF_CANONICAL_BASE: 'https://nowtrades.com',
 };
 
 global.document = {
@@ -64,32 +64,32 @@ function makeHelper() {
 describe('SEOHelper.setTitle — deduplication', () => {
   test('appends brand suffix to a plain unbranded title', () => {
     const h = makeHelper();
-    h.setTitle('Plan your event the simple way');
-    expect(document.title).toBe('Plan your event the simple way — Event-Flow.co.uk');
+    h.setTitle('Plan your project the simple way');
+    expect(document.title).toBe('Plan your project the simple way — NowTrades');
   });
 
-  test('does NOT duplicate brand when title already ends with "— Event-Flow.co.uk"', () => {
+  test('does NOT duplicate brand when title already ends with "— NowTrades"', () => {
     const h = makeHelper();
-    h.setTitle('Event-Flow.co.uk — Plan your event the simple way');
-    expect(document.title).toBe('Event-Flow.co.uk — Plan your event the simple way');
+    h.setTitle('NowTrades — Plan your project the simple way');
+    expect(document.title).toBe('NowTrades — Plan your project the simple way');
   });
 
-  test('does NOT duplicate brand when title ends with "| Event-Flow.co.uk"', () => {
+  test('does NOT duplicate brand when title ends with "| NowTrades"', () => {
     const h = makeHelper();
-    h.setTitle('Find UK Suppliers | Event-Flow.co.uk');
-    expect(document.title).toBe('Find UK Suppliers | Event-Flow.co.uk');
+    h.setTitle('Find UK Tradespeople | NowTrades');
+    expect(document.title).toBe('Find UK Tradespeople | NowTrades');
   });
 
   test('does NOT duplicate brand (case-insensitive check)', () => {
     const h = makeHelper();
-    h.setTitle('Something — eventflow');
-    expect(document.title).toBe('Something — eventflow');
+    h.setTitle('Something — nowtrades');
+    expect(document.title).toBe('Something — nowtrades');
   });
 
-  test('does NOT duplicate brand when title starts with "Event-Flow.co.uk —"', () => {
+  test('does NOT duplicate brand when title starts with "NowTrades —"', () => {
     const h = makeHelper();
-    h.setTitle('Event-Flow.co.uk — Plan your event');
-    expect(document.title).toBe('Event-Flow.co.uk — Plan your event');
+    h.setTitle('NowTrades — Plan your project');
+    expect(document.title).toBe('NowTrades — Plan your project');
   });
 
   test('skips suffix entirely when includeSiteName=false', () => {
@@ -107,6 +107,6 @@ describe('SEOHelper.setTitle — deduplication', () => {
   test('setAll appends brand for plain title when includeSiteName is omitted', () => {
     const h = makeHelper();
     h.setAll({ title: 'My Page' });
-    expect(document.title).toBe('My Page — Event-Flow.co.uk');
+    expect(document.title).toBe('My Page — NowTrades');
   });
 });

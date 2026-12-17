@@ -135,7 +135,7 @@ function shell(page) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes" />
-    <meta name="theme-color" content="#0B8073" />
+    <meta name="theme-color" content="#10283A" />
     <script src="/assets/js/config/canonical-base.js?v=${version('/assets/js/config/canonical-base.js')}"></script>
 ${page.adminGuard ? '    <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>\n' : ''}    <!--COMMUNITY_HEAD-->
     <link rel="preload" href="/assets/css/tokens.css?v=${version('/assets/css/tokens.css')}" as="style" />
@@ -164,7 +164,7 @@ ${
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073" />
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#10283A" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="msapplication-config" content="/browserconfig.xml" />
   </head>
@@ -178,9 +178,9 @@ ${
     <header class="ef-header" role="banner">
       <div class="ef-container">
         <div class="ef-header-content">
-          <a href="/" class="ef-brand" aria-label="Event-Flow.co.uk - Return to homepage">
+          <a href="/" class="ef-brand" aria-label="NowTrades home">
             <div class="ef-logo" aria-hidden="true"><div class="ef-logo-inner"></div></div>
-            <span class="ef-brand-text">Event-Flow.co.uk</span>
+            <span class="ef-brand-text">NowTrades</span>
           </a>
           <nav class="ef-nav-desktop" aria-label="Main navigation">
 ${desktopNav}
@@ -235,7 +235,7 @@ ${page.body}
 
     <footer class="footer" role="contentinfo">
       <div class="container ef-footer-content">
-        <div><strong>Event-Flow.co.uk</strong><br /><span class="small">${page.adminGuard ? 'Admin Panel' : 'Event planning made simple.'}</span></div>
+        <div><strong>NowTrades</strong><br /><span class="small">${page.adminGuard ? 'Admin Panel' : 'Find local tradespeople and plan your project.'}</span></div>
         <div class="small">
 ${
   page.adminGuard
@@ -244,7 +244,7 @@ ${
           <button type="button" data-cookie-prefs>Cookie preferences</button>`
     : `          <a href="/community">Community</a> · <a href="/community/guidelines">Community guidelines</a> ·
           <a href="/guides">Guides</a> · <a href="/marketplace">Marketplace</a> ·
-          <a href="/public-calendar">Events Calendar</a> · <a href="/suppliers">Suppliers</a> ·
+          <a href="/public-calendar">Trade Calendar</a> · <a href="/suppliers">Find Trades</a> ·
           <a href="/legal">Legal Hub</a> ·
           <button type="button" data-cookie-prefs>Cookie preferences</button>`
 }
@@ -264,12 +264,12 @@ ${
         <span class="ef-bottom-label">Plan</span>
       </a>
 
-      <a href="/suppliers" class="ef-bottom-link" aria-label="Browse suppliers">
+      <a href="/suppliers" class="ef-bottom-link" aria-label="Browse tradespeople">
         <svg class="ef-bottom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="8"/>
           <path d="m21 21-4.35-4.35"/>
         </svg>
-        <span class="ef-bottom-label">Suppliers</span>
+        <span class="ef-bottom-label">Find Trades</span>
       </a>
 
       <a href="/guides" class="ef-bottom-link" aria-label="View guides">
@@ -411,11 +411,11 @@ const homeHero = `    <section class="efc-stage">
               <path d="M20 8a4 4 0 0 1 1 2.6V14a4 4 0 0 1-2 3.4" />
             </svg>
           </span>
-          <h1>Event-Flow.co.uk Community</h1>
-          <p>Ask questions, share experiences and get practical advice from people planning events and trusted Event-Flow.co.uk suppliers.</p>
+          <h1>NowTrades Community</h1>
+          <p>Ask questions, share experiences and get practical advice from homeowners and tradespeople working on repairs, renovations and new builds.</p>
           <form class="efc-stage__search" role="search" action="/community/search" method="GET">
             <label class="efc-sr-only" for="efc-hero-search">Search the community</label>
-            <input id="efc-hero-search" type="search" name="q" placeholder="Search discussions, ideas or suppliers" />
+            <input id="efc-hero-search" type="search" name="q" placeholder="Search discussions and project ideas" />
             <button type="submit" class="efc-searchbtn" aria-label="Search discussions">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -445,7 +445,7 @@ const homeHero = `    <section class="efc-stage">
           <circle cx="10" cy="8" r="3.2" />
           <path d="M20 20v-1.5a3.5 3.5 0 0 0-2.6-3.4M15.6 5.2a3.2 3.2 0 0 1 0 5.6" />
         </svg>
-        <span>Join thousands of event planners and suppliers sharing ideas every day.</span>
+        <span>Share a project question or help someone plan their next job.</span>
         <a class="efc-joinbar__link" href="/community/guidelines">How it works</a>
       </p>
     </section>
@@ -477,10 +477,10 @@ const pages = [
     file: 'community-discussions.html',
     hero: stageHero({
       title: 'All discussions',
-      lead: 'Every discussion in the Event-Flow.co.uk Community. Filter by category, event type, UK region, freshness and whether a question has been answered.',
+      lead: 'Every discussion in the NowTrades Community. Filter by category, project type, UK region, freshness and whether a question has been answered.',
       searchForm: `          <form class="efc-stage__search" role="search" action="/community/search" method="GET">
             <label class="efc-sr-only" for="efc-search-input">Search the community</label>
-            <input id="efc-search-input" type="search" name="q" placeholder="Search discussions, ideas or suppliers" />
+            <input id="efc-search-input" type="search" name="q" placeholder="Search discussions and project ideas" />
             <button type="submit" class="efc-searchbtn" aria-label="Search discussions">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -561,7 +561,7 @@ ${listBody}
 const guidelines = `        <article class="efc-card efc-section">
           <h1>Community guidelines</h1>
           <p class="small">Updated {{POLICY_COMMUNITY_GUIDELINES_LAST_UPDATED}} · Version {{POLICY_COMMUNITY_GUIDELINES_VERSION}}</p>
-          <p>The Event-Flow.co.uk Community is for people planning events and the suppliers who work on
+          <p>The NowTrades Community is for people planning projects and the tradespeople who work on
             them. These guidelines apply to every discussion, reply and profile.</p>
 
           <h2>What we expect</h2>
@@ -649,7 +649,7 @@ const help = `        <article class="efc-card efc-section">
             hidden while a senior moderator reviews it.</p>
           <p>If you believe content is illegal, you can also use the
             <a href="/legal">report illegal content</a> route, which reaches us whether or not you
-            have an Event-Flow.co.uk account.</p>
+            have a NowTrades account.</p>
 
           <h2 id="spam">Reporting a spam account</h2>
           <p>If an account has posted the same promotion across several threads, report one post and
@@ -657,7 +657,7 @@ const help = `        <article class="efc-card efc-section">
             individually.</p>
 
           <h2 id="official">Official answers</h2>
-          <p>An <strong>Official Event-Flow.co.uk answer</strong> comes from our team and carries the date
+          <p>An <strong>Official NowTrades answer</strong> comes from our team and carries the date
             it was last verified. A <strong>Helpful answer</strong> is chosen by the person who asked
             the question. They are deliberately different things: one is authoritative about the
             platform, the other is what actually solved someone's problem.</p>
@@ -670,7 +670,7 @@ const help = `        <article class="efc-card efc-section">
 
           <h2 id="privacy">Your privacy</h2>
           <p>Your community profile shows only what you choose to publish: a public handle, an
-            optional biography, an optional broad UK region and an optional event type. Your email
+            optional biography, an optional broad UK region and an optional project type. Your email
             address, phone number, exact address, date of birth, private plans, calendar and
             messages are never shown in the community.</p>
           <p>You can download everything you have posted from your account, and you can mute members,
