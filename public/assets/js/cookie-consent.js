@@ -418,9 +418,7 @@
   function openPreferencesDialog(currentPrefs) {
     // Remove any existing dialog
     const existing = document.getElementById('cookie-prefs-dialog');
-    if (existing && existing.parentNode) {
-      existing.parentNode.removeChild(existing);
-    }
+    existing?.parentNode?.removeChild(existing);
 
     const prefs = currentPrefs || readConsentCookie() || defaultPrefs();
 
@@ -568,7 +566,7 @@
   }
 
   function openPreferences(e) {
-    const candidate = (e && e.currentTarget) || (e && e.target) || null;
+    const candidate = e?.currentTarget || e?.target || null;
     _triggerEl =
       candidate && candidate !== document.body && typeof candidate.focus === 'function'
         ? candidate

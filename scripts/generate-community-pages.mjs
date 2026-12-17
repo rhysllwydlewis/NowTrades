@@ -347,7 +347,7 @@ ${
     <script src="/assets/js/navbar.js?v=4b03a00d4339" defer></script>
     <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
 `
-  }    <script src="/assets/js/cookie-consent.js?v=132575e15b48" defer></script>
+  }    <script src="/assets/js/cookie-consent.js?v=1fafd9359f49" defer></script>
 ${
   page.adminGuard
     ? ''

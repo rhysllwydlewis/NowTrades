@@ -20,7 +20,7 @@ const { renderArticleDates } = require('../services/articleMetadata.service');
 const templateCache = new Map();
 const ANONYMOUS_SANITIZER_COMMENT = '<!-- eventflow-anonymous-sanitizer: active -->';
 const GLOBAL_ANALYTICS_SCRIPTS = [
-  '    <script src="/assets/js/cookie-consent.js?v=132575e15b48" defer></script>',
+  '    <script src="/assets/js/cookie-consent.js?v=1fafd9359f49" defer></script>',
   '    <script src="/assets/js/analytics-consent-upgrade.js?v=5" defer></script>',
   '    <script src="/assets/js/behaviour-analytics.js?v=3" defer></script>',
 ];
