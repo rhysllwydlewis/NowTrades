@@ -32,7 +32,20 @@ test.describe('NowTrades account sessions @backend', () => {
         await page.goto('/auth');
         await page.locator('#login-email').fill(user.email);
         await page.locator('#login-password').fill(user.password);
-        await page.locator('#login-form [type="submit"]').click();
+        // The dashboard displays global counts. Other workers can seed or clean
+        // fixtures between requests, so compare against the responses it actually rendered.
+        const countPaths = ['/api/admin/users/summary', '/api/admin/metrics'];
+        const countResponses = role === 'admin'
+          ? countPaths.map(path =>
+              page.waitForResponse(response =>
+                response.request().method() === 'GET' && new URL(response.url()).pathname === path
+              )
+            )
+          : [];
+        const [, ...dashboardCounts] = await Promise.all([
+          page.locator('#login-form [type="submit"]').click(),
+          ...countResponses,
+        ]);
         await expect.poll(me).toMatchObject({ id: user.id, role });
         for (const route of ['/supplier/subscription', '/supplier/profile-customization']) {
           const accountPage = await page.request.get(route, {
@@ -46,8 +59,13 @@ test.describe('NowTrades account sessions @backend', () => {
           expect(response.ok()).toBe(true);
           await expect(page).toHaveURL(new URL('/admin', baseURL).href);
           await expect(page.locator('#adhGreeting')).toBeVisible();
-          const summary = await (await page.request.get('/api/admin/users/summary')).json();
-          const metrics = await (await page.request.get('/api/admin/metrics')).json();
+          const [summaryResponse, metricsResponse] = dashboardCounts;
+          expect(summaryResponse.ok()).toBe(true);
+          expect(metricsResponse.ok()).toBe(true);
+          const [summary, metrics] = await Promise.all([
+            summaryResponse.json(),
+            metricsResponse.json(),
+          ]);
           await expect(page.locator('#status')).toHaveText(
             `${summary.total} users · ${summary.suppliers.total} trade accounts`
           );
