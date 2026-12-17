@@ -6,6 +6,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { previewReadiness } = require('./nowtrades-preview-readiness.cjs');
 if (!process.env.DATABASE_URL) throw Error('DATABASE_URL is required');
 // Exact top-level versions; separate from the original application lockfile.
 execFileSync('npm',['install','--prefix',path.join(__dirname,'neon-adapter'),'--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit',timeout:90000});
@@ -37,7 +38,7 @@ const gateway = http.createServer((req, res) => {
   res.setHeader('Referrer-Policy','no-referrer');
   if (req.url === '/api/ready') {
     res.writeHead(ready ? 200 : 503, {'Content-Type':'application/json'});
-    return res.end(JSON.stringify({status:ready?'ok':'initializing',mode:'public-isolated-demo',database:'postgresql',externalDatabase:true}));
+    return res.end(JSON.stringify(previewReadiness(ready, process.env.RENDER_GIT_COMMIT)));
   }
   if (!app) {
     res.writeHead(503, {'Content-Type':'text/plain'});
