@@ -261,7 +261,7 @@ async function verifyAuthenticatedAccount(req, res, next, htmlResponse) {
     };
     // Also expose userId for routes that rely on it
     req.userId = u.id;
-    next();
+    return next();
   } catch (error) {
     logger.error('Error verifying user in authRequired:', error);
     // If database is unavailable, return service unavailable instead of bypassing security

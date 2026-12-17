@@ -1088,59 +1088,50 @@ const AdminShared = (function () {
     }
   }
 
-  // Keyboard shortcuts handler
+  const modifierShortcuts = new Map([
+    ['k', openCommandPalette],
+    ['/', showShortcutsHelp],
+  ]);
+
+  const navigationShortcuts = new Map([
+    ['h', '/admin'],
+    ['u', '/admin-users'],
+    ['p', '/admin-packages'],
+    ['s', '/admin-settings'],
+  ]);
+
+  function runNavigationShortcut(key) {
+    if (key === 'r') {
+      window.location.reload();
+    } else {
+      window.location.href = navigationShortcuts.get(key);
+    }
+  }
+
+  function handleAdminShortcut(event) {
+    if (modalStack.length > 0) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      closeModals();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey) {
+      const action = modifierShortcuts.get(event.key);
+      if (action) {
+        event.preventDefault();
+        action();
+      }
+      return;
+    }
+    if ((event.key === 'r' || navigationShortcuts.has(event.key)) && !isInputFocused()) {
+      event.preventDefault();
+      runNavigationShortcut(event.key);
+    }
+  }
+
   function initKeyboardShortcuts() {
-    document.addEventListener('keydown', e => {
-      if (modalStack.length > 0) {
-        return;
-      }
-      // Ctrl/Cmd + K - Command palette
-      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-        e.preventDefault();
-        openCommandPalette();
-      }
-
-      // Ctrl/Cmd + / - Show shortcuts help
-      if ((e.ctrlKey || e.metaKey) && e.key === '/') {
-        e.preventDefault();
-        showShortcutsHelp();
-      }
-
-      // R - Refresh current page
-      if (e.key === 'r' && !e.ctrlKey && !e.metaKey && !isInputFocused()) {
-        e.preventDefault();
-        window.location.reload();
-      }
-
-      // H - Go to dashboard home
-      if (e.key === 'h' && !e.ctrlKey && !e.metaKey && !isInputFocused()) {
-        e.preventDefault();
-        window.location.href = '/admin';
-      }
-
-      // U - Go to users
-      if (e.key === 'u' && !e.ctrlKey && !e.metaKey && !isInputFocused()) {
-        e.preventDefault();
-        window.location.href = '/admin-users';
-      }
-
-      // P - Go to packages
-      if (e.key === 'p' && !e.ctrlKey && !e.metaKey && !isInputFocused()) {
-        e.preventDefault();
-        window.location.href = '/admin-packages';
-      }
-
-      // S - Go to settings
-      if (e.key === 's' && !e.ctrlKey && !e.metaKey && !isInputFocused()) {
-        e.preventDefault();
-        window.location.href = '/admin-settings';
-      }
-
-      // Escape - Close modals
-      if (e.key === 'Escape') {
-        closeModals();
-      }
-    });
+    document.addEventListener('keydown', handleAdminShortcut);
   }
 
   function isInputFocused() {

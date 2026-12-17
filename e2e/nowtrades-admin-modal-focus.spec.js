@@ -119,3 +119,26 @@ test('Escape closes only the top active prompt and restores its underlying focus
     true,
   ]);
 });
+
+test('admin shortcuts still open help, respect form focus, and navigate away from controls', async ({
+  page,
+}) => {
+  await page.keyboard.press('Control+/');
+  await expect(page.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeHidden();
+
+  const search = page.getByRole('textbox', { name: 'Search' });
+  await search.focus();
+  await page.keyboard.press('u');
+  await expect(search).toHaveValue('u');
+  await expect(page).toHaveURL(`${origin}/`);
+
+  await page.getByRole('button', { name: 'Approve fixture' }).click();
+  await expect(page.getByRole('dialog', { name: 'Confirm fixture approval' })).toBeVisible();
+  await page.keyboard.press('u');
+  await expect(page).toHaveURL(`${origin}/`);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('u');
+  await expect(page).toHaveURL(`${origin}/admin-users`);
+});

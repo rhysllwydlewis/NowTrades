@@ -25,13 +25,13 @@
   }
 
   function _adminToast(msg, type) {
-    if (window.AdminShared && window.AdminShared.showToast) {
+    if (window.AdminShared?.showToast) {
       window.AdminShared.showToast(msg, type || 'info');
     }
   }
 
   function _adminConfirm(msg) {
-    if (window.AdminShared && window.AdminShared.showConfirmModal) {
+    if (window.AdminShared?.showConfirmModal) {
       return window.AdminShared.showConfirmModal({
         title: 'Confirm',
         message: msg,
@@ -74,12 +74,12 @@
       .then(r => {
         // Check content type before parsing
         const contentType = r.headers.get('content-type');
-        const isJson = contentType && contentType.includes('application/json');
+        const isJson = contentType?.includes('application/json');
 
         if (isJson) {
           return r.json().then(data => {
             if (!r.ok) {
-              const err = data && data.error ? data.error : `Request failed with ${r.status}`;
+              const err = data?.error ? data.error : `Request failed with ${r.status}`;
               // Provide more specific error messages for common HTTP codes
               if (r.status === 404) {
                 throw new Error(`Resource not found (404): ${url}`);
@@ -106,7 +106,7 @@
             // Try to parse as JSON anyway for successful responses
             try {
               return JSON.parse(text);
-            } catch (e) {
+            } catch {
               return { message: text };
             }
           });
@@ -168,7 +168,7 @@
   }
 
   document.addEventListener('click', e => {
-    const btn = e.target && e.target.closest('[data-action="retryAccountHealth"]');
+    const btn = e.target?.closest?.('[data-action="retryAccountHealth"]');
     if (btn) {
       e.preventDefault();
       summaryWarningShown = false;
@@ -331,7 +331,7 @@
     const filterEl = document.getElementById('userDateFilter');
     let list = Array.isArray(allUsers) ? allUsers.slice() : [];
 
-    const term = ((searchEl && searchEl.value) || '').toLowerCase();
+    const term = (searchEl?.value || '').toLowerCase();
     if (term) {
       list = list.filter(u => {
         const name = (u.name || '').toLowerCase();
@@ -349,11 +349,11 @@
         if (!u.createdAt) {
           return false;
         }
-        const t = Date.parse(u.createdAt);
-        if (!t || isNaN(t)) {
+        const createdAt = Date.parse(u.createdAt);
+        if (!Number.isFinite(createdAt)) {
           return false;
         }
-        return t >= cutoff;
+        return createdAt >= cutoff;
       });
     }
 
@@ -798,7 +798,7 @@
     QUEUES.forEach(q => {
       queueCounts[q.key] = undefined;
     });
-    QUEUES.forEach(q => setQueueCount(q.key, undefined));
+    QUEUES.forEach(q => setQueueCount(q.key));
 
     return api('/api/v1/auth/me')
       .then(me => {
@@ -860,7 +860,7 @@
 
           // results[0] is now the /api/admin/users/summary response (stats only, no items)
           // allUsers is populated separately via the legacy user management section
-          summaryLoadFailed = !!usersResp.__summaryError;
+          summaryLoadFailed = Boolean(usersResp.__summaryError);
           summary =
             !summaryLoadFailed && usersResp.total !== null && usersResp.total !== undefined
               ? usersResp
@@ -872,7 +872,7 @@
             const recentData = await api(
               `/api/admin/users/list?limit=${RECENT_USERS_LIMIT}&page=1`
             );
-            allUsers = (recentData && recentData.items) || [];
+            allUsers = recentData?.items || [];
             recentUsersFailed = false;
           } catch {
             allUsers = [];
@@ -940,7 +940,7 @@
           content: '<p>Are you sure you want to approve this supplier?</p>',
           confirmText: 'Approve',
           cancelText: 'Cancel',
-          onConfirm: function () {
+          onConfirm() {
             api(`/api/admin/suppliers/${id}/approve`, 'POST', { approved: true })
               .then(() => {
                 if (typeof Toast !== 'undefined') {
@@ -979,7 +979,7 @@
   window.rejectSup = function (id) {
     return safeExecute(async () => {
       // Prompt for required rejection notes using AdminShared.showInputModal when available
-      if (window.AdminShared && window.AdminShared.showInputModal) {
+      if (window.AdminShared?.showInputModal) {
         const result = await window.AdminShared.showInputModal({
           title: 'Reject Supplier',
           message:
@@ -1020,7 +1020,7 @@
           content: notesInput,
           confirmText: 'Reject',
           cancelText: 'Cancel',
-          onConfirm: function () {
+          onConfirm() {
             const notes = (document.getElementById('rejectSupNotes') || {}).value || '';
             if (!notes.trim()) {
               _adminToast('Rejection notes are required.', 'error');
@@ -1111,7 +1111,7 @@
             '<p>Remove subscription for this supplier? They will lose Pro/Pro+ features immediately.</p>',
           confirmText: 'Remove',
           cancelText: 'Keep',
-          onConfirm: function () {
+          onConfirm() {
             api(`/api/admin/suppliers/${id}/subscription`, 'DELETE')
               .then(() => {
                 if (typeof Toast !== 'undefined') {
@@ -1156,7 +1156,7 @@
   window.approvePkg = function (id, approved) {
     return safeExecute(() => {
       const action = approved ? 'approve' : 'unapprove';
-      api(`/api/admin/packages/${id}/approve`, 'POST', { approved: approved })
+      api(`/api/admin/packages/${id}/approve`, 'POST', { approved })
         .then(() => {
           if (typeof Toast !== 'undefined') {
             Toast.success(`Package ${action}d successfully.`);
@@ -1179,7 +1179,7 @@
   window.featurePkg = function (id, featured) {
     return safeExecute(() => {
       const action = featured ? 'feature' : 'unfeature';
-      api(`/api/admin/packages/${id}/feature`, 'POST', { featured: featured })
+      api(`/api/admin/packages/${id}/feature`, 'POST', { featured })
         .then(() => {
           if (typeof Toast !== 'undefined') {
             Toast.success(`Package ${action}d successfully.`);
@@ -1207,7 +1207,7 @@
         content: '<p>Are you sure you want to delete this user? This action cannot be undone.</p>',
         confirmText: 'Delete',
         cancelText: 'Cancel',
-        onConfirm: function () {
+        onConfirm() {
           api(`/api/admin/users/${id}`, 'DELETE')
             .then(() => {
               if (typeof Toast !== 'undefined') {
@@ -1264,28 +1264,28 @@
     // Create modal content with form
     const content = document.createElement('div');
     content.innerHTML =
-      `<div style="display: grid; gap: 1rem;">` +
-      `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Name</label>` +
+      '<div style="display: grid; gap: 1rem;">' +
+      '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Name</label>' +
       `<input type="text" id="edit-user-name" value="${escapeHtml(
         user.name || ''
       )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-      `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Email</label>` +
+      '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Email</label>' +
       `<input type="email" id="edit-user-email" value="${escapeHtml(
         user.email || ''
       )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-      `</div>`;
+      '</div>';
 
     if (typeof Modal !== 'undefined') {
       const modal = new Modal({
         title: 'Edit User',
-        content: content,
+        content,
         confirmText: 'Save',
         cancelText: 'Cancel',
-        onConfirm: function () {
+        onConfirm() {
           const name = document.getElementById('edit-user-name').value;
           const email = document.getElementById('edit-user-email').value;
 
-          api(`/api/admin/users/${id}`, 'PUT', { name: name, email: email })
+          api(`/api/admin/users/${id}`, 'PUT', { name, email })
             .then(() => {
               if (typeof Toast !== 'undefined') {
                 Toast.success('User updated successfully.');
@@ -1307,7 +1307,7 @@
       modal.show();
     } else {
       // Fallback using AdminShared.showInputModal if available
-      if (window.AdminShared && window.AdminShared.showInputModal) {
+      if (window.AdminShared?.showInputModal) {
         window.AdminShared.showInputModal({
           title: 'Edit User Name',
           message: 'Enter new name for this user',
@@ -1316,7 +1316,7 @@
           required: true,
         }).then(nameResult => {
           if (!nameResult.confirmed) {
-            return;
+            return null;
           }
 
           return window.AdminShared.showInputModal({
@@ -1328,7 +1328,7 @@
             validateFn: window.AdminShared.validateEmail,
           }).then(emailResult => {
             if (!emailResult.confirmed) {
-              return;
+              return null;
             }
 
             return api(`/api/admin/users/${id}`, 'PUT', {
@@ -1336,7 +1336,7 @@
               email: emailResult.value,
             })
               .then(() => {
-                if (window.AdminShared && window.AdminShared.showToast) {
+                if (window.AdminShared?.showToast) {
                   window.AdminShared.showToast('User updated successfully.', 'success');
                 } else {
                   _adminToast('User updated successfully.', 'success');
@@ -1345,7 +1345,7 @@
               })
               .catch(err => {
                 console.error('editUser failed', err);
-                if (window.AdminShared && window.AdminShared.showToast) {
+                if (window.AdminShared?.showToast) {
                   window.AdminShared.showToast(`Failed to update user: ${err.message}`, 'error');
                 } else {
                   _adminToast(`Failed to update user: ${err.message}`, 'error');
@@ -1366,7 +1366,7 @@
         content: '<p>Grant admin privileges to this user?</p>',
         confirmText: 'Grant Admin',
         cancelText: 'Cancel',
-        onConfirm: function () {
+        onConfirm() {
           api(`/api/admin/users/${id}/grant-admin`, 'POST')
             .then(() => {
               if (typeof Toast !== 'undefined') {
@@ -1417,13 +1417,13 @@
     if (typeof Modal !== 'undefined') {
       const modal = new Modal({
         title: 'Revoke Admin Privileges',
-        content: content,
+        content,
         confirmText: 'Revoke Admin',
         cancelText: 'Cancel',
-        onConfirm: function () {
+        onConfirm() {
           const newRole = document.getElementById('revoke-admin-role').value;
 
-          api(`/api/admin/users/${id}/revoke-admin`, 'POST', { newRole: newRole })
+          api(`/api/admin/users/${id}/revoke-admin`, 'POST', { newRole })
             .then(() => {
               if (typeof Toast !== 'undefined') {
                 Toast.success('Admin privileges revoked successfully.');
@@ -1446,8 +1446,7 @@
     } else {
       // Fallback using AdminShared.showConfirmModal and showInputModal if available
       if (
-        window.AdminShared &&
-        window.AdminShared.showConfirmModal &&
+        window.AdminShared?.showConfirmModal &&
         window.AdminShared.showInputModal
       ) {
         window.AdminShared.showConfirmModal({
@@ -1458,7 +1457,7 @@
           type: 'warning',
         }).then(confirmed => {
           if (!confirmed) {
-            return;
+            return null;
           }
 
           return window.AdminShared.showInputModal({
@@ -1471,12 +1470,12 @@
             validateFn: value => window.AdminShared.validateRole(value, ['customer', 'supplier']),
           }).then(result => {
             if (!result.confirmed) {
-              return;
+              return null;
             }
 
             return api(`/api/admin/users/${id}/revoke-admin`, 'POST', { newRole: result.value })
               .then(() => {
-                if (window.AdminShared && window.AdminShared.showToast) {
+                if (window.AdminShared?.showToast) {
                   window.AdminShared.showToast('Admin privileges revoked successfully.', 'success');
                 } else {
                   _adminToast('Admin privileges revoked successfully.', 'success');
@@ -1485,7 +1484,7 @@
               })
               .catch(err => {
                 console.error('revokeAdmin failed', err);
-                if (window.AdminShared && window.AdminShared.showToast) {
+                if (window.AdminShared?.showToast) {
                   window.AdminShared.showToast(
                     `Failed to revoke admin privileges: ${err.message}`,
                     'error'
@@ -1512,7 +1511,7 @@
         content: "<p>Manually verify this user's email address?</p>",
         confirmText: 'Verify',
         cancelText: 'Cancel',
-        onConfirm: function () {
+        onConfirm() {
           api(`/api/admin/users/${id}/verify`, 'POST')
             .then(() => {
               if (typeof Toast !== 'undefined') {
@@ -1597,7 +1596,7 @@
             '<p>Are you sure you want to delete this supplier and all associated packages? This action cannot be undone.</p>',
           confirmText: 'Delete',
           cancelText: 'Cancel',
-          onConfirm: function () {
+          onConfirm() {
             api(`/api/admin/suppliers/${id}`, 'DELETE')
               .then(() => {
                 if (typeof Toast !== 'undefined') {
@@ -1644,12 +1643,12 @@
     const fetchSuppliers = allSuppliers.length
       ? Promise.resolve({ items: allSuppliers })
       : api('/api/admin/suppliers').then(resp => {
-          allSuppliers = (resp && resp.items) || [];
+          allSuppliers = resp?.items || [];
           return resp;
         });
     fetchSuppliers
       .then(resp => {
-        const suppliers = (resp && resp.items) || allSuppliers;
+        const suppliers = resp?.items || allSuppliers;
         const supplier = suppliers.find(s => {
           return s.id === id;
         });
@@ -1666,53 +1665,53 @@
         // Create modal content
         const content = document.createElement('div');
         content.innerHTML =
-          `<div style="display: grid; gap: 1rem;">` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Name</label>` +
+          '<div style="display: grid; gap: 1rem;">' +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Name</label>' +
           `<input type="text" id="edit-sup-name" value="${escapeHtml(
             supplier.name || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Category</label>` +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Category</label>' +
           `<input type="text" id="edit-sup-category" value="${escapeHtml(
             supplier.category || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Location</label>` +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Location</label>' +
           `<input type="text" id="edit-sup-location" value="${escapeHtml(
             supplier.location || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Price Display</label>` +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Price Display</label>' +
           `<input type="text" id="edit-sup-price" value="${escapeHtml(
             supplier.price_display || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Website</label>` +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Website</label>' +
           `<input type="url" id="edit-sup-website" value="${escapeHtml(
             supplier.website || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Email</label>` +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Email</label>' +
           `<input type="email" id="edit-sup-email" value="${escapeHtml(
             supplier.email || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Max Guests</label>` +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Max Guests</label>' +
           `<input type="number" id="edit-sup-maxGuests" value="${escapeHtml(
             supplier.maxGuests || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Short Description</label>` +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Short Description</label>' +
           `<textarea id="edit-sup-desc-short" rows="2" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;">${escapeHtml(
             supplier.description_short || ''
           )}</textarea></div>` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Long Description</label>` +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Long Description</label>' +
           `<textarea id="edit-sup-desc-long" rows="4" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;">${escapeHtml(
             supplier.description_long || ''
           )}</textarea></div>` +
-          `</div>`;
+          '</div>';
 
         // Create modal
         if (typeof Modal !== 'undefined') {
           const modal = new Modal({
             title: `Edit Supplier: ${escapeHtml(supplier.name)}`,
-            content: content,
+            content,
             confirmText: 'Save Changes',
             cancelText: 'Cancel',
-            onConfirm: function () {
+            onConfirm() {
               const updateData = {
                 name: document.getElementById('edit-sup-name').value,
                 category: document.getElementById('edit-sup-category').value,
@@ -1776,7 +1775,7 @@
             '<p>Are you sure you want to delete this package? This action cannot be undone.</p>',
           confirmText: 'Delete',
           cancelText: 'Cancel',
-          onConfirm: function () {
+          onConfirm() {
             api(`/api/admin/packages/${id}`, 'DELETE')
               .then(() => {
                 if (typeof Toast !== 'undefined') {
@@ -1823,12 +1822,12 @@
     const fetchPackages = allPackages.length
       ? Promise.resolve({ items: allPackages })
       : api('/api/admin/packages').then(resp => {
-          allPackages = (resp && resp.items) || [];
+          allPackages = resp?.items || [];
           return resp;
         });
     fetchPackages
       .then(resp => {
-        const packages = (resp && resp.items) || allPackages;
+        const packages = resp?.items || allPackages;
         const pkg = packages.find(p => {
           return p.id === id;
         });
@@ -1845,51 +1844,51 @@
         // Create modal content
         const content = document.createElement('div');
         content.innerHTML =
-          `<div style="display: grid; gap: 1rem;">` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Title *</label>` +
+          '<div style="display: grid; gap: 1rem;">' +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Title *</label>' +
           `<input type="text" id="edit-pkg-title" value="${escapeHtml(
             pkg.title || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Description</label>` +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Description</label>' +
           `<textarea id="edit-pkg-description" rows="3" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;">${escapeHtml(
             pkg.description || ''
           )}</textarea></div>` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Price Display</label>` +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Price Display</label>' +
           `<input type="text" id="edit-pkg-price" value="${escapeHtml(
             pkg.price_display || pkg.price || ''
           )}" placeholder="e.g., £1,500" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          `<div><label style="display:block;margin-bottom:4px;font-weight:600;">Image URL</label>` +
+          '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Image URL</label>' +
           `<input type="url" id="edit-pkg-image" value="${escapeHtml(
             pkg.image || ''
           )}" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>` +
-          `<div style="display:flex;gap:1rem;align-items:center;">` +
-          `<label style="display:flex;align-items:center;gap:8px;cursor:pointer;">` +
+          '<div style="display:flex;gap:1rem;align-items:center;">' +
+          '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;">' +
           `<input type="checkbox" id="edit-pkg-approved" ${
             pkg.approved ? 'checked' : ''
           } style="width:18px;height:18px;">` +
-          `<span style="font-weight:600;">Approved</span>` +
-          `</label>` +
-          `<label style="display:flex;align-items:center;gap:8px;cursor:pointer;">` +
+          '<span style="font-weight:600;">Approved</span>' +
+          '</label>' +
+          '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;">' +
           `<input type="checkbox" id="edit-pkg-featured" ${
             pkg.featured ? 'checked' : ''
           } style="width:18px;height:18px;">` +
-          `<span style="font-weight:600;">Featured</span>` +
-          `</label>` +
-          `</div>` +
-          `<div class="small" style="color:#52525b;margin-top:8px;padding:8px;background:#f7f6f3;border-radius:4px;">` +
-          `<strong>Gallery Management:</strong><br>` +
-          `Photo gallery can be managed by the supplier through their dashboard.` +
-          `</div>` +
-          `</div>`;
+          '<span style="font-weight:600;">Featured</span>' +
+          '</label>' +
+          '</div>' +
+          '<div class="small" style="color:#52525b;margin-top:8px;padding:8px;background:#f7f6f3;border-radius:4px;">' +
+          '<strong>Gallery Management:</strong><br>' +
+          'Photo gallery can be managed by the supplier through their dashboard.' +
+          '</div>' +
+          '</div>';
 
         // Create modal
         if (typeof Modal !== 'undefined') {
           const modal = new Modal({
             title: `Edit Package: ${escapeHtml(pkg.title)}`,
-            content: content,
+            content,
             confirmText: 'Save Changes',
             cancelText: 'Cancel',
-            onConfirm: function () {
+            onConfirm() {
               const updateData = {
                 title: document.getElementById('edit-pkg-title').value,
                 description: document.getElementById('edit-pkg-description').value,
@@ -1996,7 +1995,7 @@
       // Fetch CSRF token for state-changing requests
       api('/api/csrf-token', 'GET')
         .then(data => {
-          if (data && data.csrfToken) {
+          if (data?.csrfToken) {
             window.__CSRF_TOKEN__ = data.csrfToken;
           }
         })
@@ -2037,10 +2036,10 @@
     if (typeof Modal !== 'undefined') {
       const modal = new Modal({
         title: 'Create New User',
-        content: content,
+        content,
         confirmText: 'Create User',
         cancelText: 'Cancel',
-        onConfirm: function () {
+        onConfirm() {
           const name = document.getElementById('create-user-name').value;
           const email = document.getElementById('create-user-email').value;
           const password = document.getElementById('create-user-password').value;
@@ -2056,10 +2055,10 @@
           }
 
           api('/api/admin/users', 'POST', {
-            name: name,
-            email: email,
-            password: password,
-            role: role,
+            name,
+            email,
+            password,
+            role,
           })
             .then(() => {
               if (typeof Toast !== 'undefined') {
@@ -2087,7 +2086,7 @@
       modal.show();
     } else {
       // Fallback using AdminShared.showInputModal if available
-      if (window.AdminShared && window.AdminShared.showInputModal) {
+      if (window.AdminShared?.showInputModal) {
         window.AdminShared.showInputModal({
           title: 'Create New User - Step 1/3',
           message: 'Enter the name for the new user',
@@ -2095,7 +2094,7 @@
           required: true,
         }).then(nameResult => {
           if (!nameResult.confirmed) {
-            return;
+            return null;
           }
 
           return window.AdminShared.showInputModal({
@@ -2106,7 +2105,7 @@
             validateFn: window.AdminShared.validateEmail,
           }).then(emailResult => {
             if (!emailResult.confirmed) {
-              return;
+              return null;
             }
 
             return window.AdminShared.showInputModal({
@@ -2117,7 +2116,7 @@
               validateFn: window.AdminShared.validatePassword,
             }).then(passwordResult => {
               if (!passwordResult.confirmed) {
-                return;
+                return null;
               }
 
               return api('/api/admin/users', 'POST', {
@@ -2127,7 +2126,7 @@
                 role: 'customer',
               })
                 .then(() => {
-                  if (window.AdminShared && window.AdminShared.showToast) {
+                  if (window.AdminShared?.showToast) {
                     window.AdminShared.showToast('User created successfully.', 'success');
                   } else {
                     _adminToast('User created successfully.', 'success');
@@ -2136,7 +2135,7 @@
                 })
                 .catch(err => {
                   console.error('createUser failed', err);
-                  if (window.AdminShared && window.AdminShared.showToast) {
+                  if (window.AdminShared?.showToast) {
                     window.AdminShared.showToast(`Failed to create user: ${err.message}`, 'error');
                   } else {
                     _adminToast(`Failed to create user: ${err.message}`, 'error');
@@ -2155,7 +2154,7 @@
   };
 
   window.approveReview = function (id, approved) {
-    api(`/api/admin/reviews/${id}/approve`, 'POST', { approved: approved })
+    api(`/api/admin/reviews/${id}/approve`, 'POST', { approved })
       .then(() => {
         if (typeof Toast !== 'undefined') {
           Toast.success(`Review ${approved ? 'approved' : 'rejected'}`);
