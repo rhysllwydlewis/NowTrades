@@ -23,9 +23,11 @@ const logger = require('./logger');
  * @param {string} params.ipAddress - IP address of the request
  * @param {string} params.userAgent - User agent string
  * @param {Object} params.details - Additional details (optional)
+ * @param {Object} [options] - Persistence options
+ * @param {boolean} [options.throwOnError=false] - Require a stored audit entry
  * @returns {Promise<Object>} Created audit log entry
  */
-async function createAuditLog(params) {
+async function createAuditLog(params, options = {}) {
   const {
     actor,
     action,
@@ -64,7 +66,10 @@ async function createAuditLog(params) {
   };
 
   try {
-    await dbUnified.insertOne('audit_logs', logEntry);
+    const saved = await dbUnified.insertOne('audit_logs', logEntry, options);
+    if (options.throwOnError && !saved) {
+      throw new Error('Audit log was not persisted');
+    }
 
     logger.info('Audit log created', {
       action,

@@ -16,9 +16,12 @@
   // Initialize page
   async function init() {
     await loadAutoApproveVerificationFlag();
-    await loadSuppliers();
+    const verification = document.getElementById('verificationFilter');
+    if (verification && new URLSearchParams(window.location.search).get('verification') === 'awaiting') {
+      verification.value = 'awaiting';
+    }
+    await loadSuppliers({ initial: true });
     setupEventListeners();
-    renderTable();
   }
 
   // ── Auto-approve supplier verification toggle ─────────────────────────────
@@ -63,37 +66,42 @@
     }
   }
 
-  // Load suppliers data
-  async function loadSuppliers() {
+  // Replace the current rows only after a valid, successful read.
+  async function loadSuppliers({ initial = false } = {}) {
     try {
       const suppliersData = await AdminShared.api('/api/admin/suppliers');
-      // API may return data.items or data.suppliers - accept both for compatibility
-      allSuppliers = suppliersData.items || suppliersData.suppliers || [];
-
-      // Calculate health scores for all suppliers
-      allSuppliers = await Promise.all(
-        allSuppliers.map(async supplier => {
-          const healthData = await calculateSupplierHealth(supplier);
-          return {
-            ...supplier,
-            healthScore: healthData.score,
-            healthBreakdown: healthData.breakdown,
-          };
-        })
-      );
-
-      filteredSuppliers = [...allSuppliers];
-
+      const suppliers = suppliersData?.items ?? suppliersData?.suppliers;
+      if (!Array.isArray(suppliers)) {
+        throw new Error('Invalid supplier list');
+      }
+      const updated = suppliers.map(supplier => {
+        const healthData = calculateSupplierHealth(supplier);
+        return { ...supplier, healthScore: healthData.score, healthBreakdown: healthData.breakdown };
+      });
+      allSuppliers = updated;
       updateStats();
+      handleFilters();
+      return true;
     } catch (error) {
       console.error('Error loading suppliers:', error);
-      showToast(`Failed to load suppliers: ${error.message}`, 'error');
-      // Show error state in table
-      const tbody = document.getElementById('suppliersTableBody');
-      if (tbody) {
-        tbody.innerHTML =
-          '<tr><td colspan="9" style="text-align: center; padding: 40px; color: #dc2626;">⚠︎ Error loading suppliers. Please refresh the page.</td></tr>';
+      if (initial) {
+        showToast(`Failed to load suppliers: ${error.message}`, 'error');
+        const tbody = document.getElementById('suppliersTableBody');
+        if (tbody) {
+          tbody.innerHTML =
+            '<tr><td colspan="9" style="text-align: center; padding: 40px; color: #dc2626;">⚠︎ Error loading suppliers. Please refresh the page.</td></tr>';
+        }
       }
+      return false;
+    }
+  }
+
+  async function refreshAfterMutation(message, tone = 'success') {
+    if (await loadSuppliers()) {
+      showToast(message, tone);
+    } else {
+      const outcome = tone === 'warning' ? 'No tags were applied, and' : 'The change was saved, but';
+      showToast(`${outcome} the supplier list could not be refreshed. Reload this page before taking another action.`, 'warning');
     }
   }
 
@@ -360,6 +368,7 @@
 
     filteredSuppliers = allSuppliers.filter(supplier => {
       const matchesSearch =
+        !search ||
         supplier.name?.toLowerCase().includes(search) ||
         supplier.email?.toLowerCase().includes(search);
 
@@ -381,7 +390,13 @@
         (subscription === 'free' && supplierTier === 'free');
 
       const supplierVerification = getEffectiveVerificationStatus(supplier);
-      const matchesVerification = verification === 'all' || supplierVerification === verification;
+      // Match the dashboard queue, including legacy records without a status.
+      const awaiting = !supplier.verified && (
+        !supplier.verificationStatus ||
+        ['pending', 'unverified', 'pending_review'].includes(supplier.verificationStatus)
+      );
+      const matchesVerification =
+        verification === 'all' || (verification === 'awaiting' ? awaiting : supplierVerification === verification);
 
       return (
         matchesSearch &&
@@ -463,7 +478,7 @@
           <td><span style="font-size: 12px; color: #566176;">${escapeHtml(supplier.tags?.join(', ') || 'None')}</span></td>
           <td>
             <div style="display: flex; flex-direction: column; gap: 6px;">
-              <div style="display: flex; gap: 8px;">
+              <div class="admin-supplier-row-actions">
                 <button data-action="view" data-id="${escapeHtml(supplier.id)}" class="ef-cta btn-xs" title="View Profile" aria-label="View profile">${ICON_VIEW}</button>
                 <button data-action="edit" data-id="${escapeHtml(supplier.id)}" class="ef-cta btn-xs" title="Edit" aria-label="Edit supplier">${ICON_EDIT}</button>
                 ${
@@ -563,7 +578,7 @@
   // Update pagination
   function updatePagination() {
     const totalPages = Math.ceil(filteredSuppliers.length / itemsPerPage);
-    const start = (currentPage - 1) * itemsPerPage + 1;
+    const start = filteredSuppliers.length ? (currentPage - 1) * itemsPerPage + 1 : 0;
     const end = Math.min(currentPage * itemsPerPage, filteredSuppliers.length);
 
     document.getElementById('paginationInfo').textContent =
@@ -669,15 +684,9 @@
       const body = action === 'reject' ? { supplierIds, notes: bulkRejectNotes } : { supplierIds };
 
       const result = await AdminShared.api(endpoint, 'POST', body);
-      showToast(
-        result.message || `Successfully ${actionText}ed ${selectedSuppliers.size} supplier(s)`,
-        'success'
+      await refreshAfterMutation(
+        result.message || `Successfully ${actionText}ed ${supplierIds.length} supplier(s)`
       );
-
-      // Clear selection and reload
-      selectedSuppliers.clear();
-      await loadSuppliers();
-      renderTable();
     } catch (error) {
       console.error(`Error bulk ${actionText}:`, error);
       showToast(`Failed to ${actionText} suppliers: ${error.message}`, 'error');
@@ -707,19 +716,12 @@
 
       // Only approved suppliers are tagged, so say how many really were
       const tagged = Number(result.taggedCount) || 0;
-      if (tagged > 0) {
-        showToast(`Smart tags applied to ${tagged} supplier(s)`, 'success');
-      } else {
-        showToast(
-          'No tags were applied. Only approved suppliers with a category or description are tagged.',
-          'warning'
-        );
-      }
-
-      // Clear selection and reload
-      selectedSuppliers.clear();
-      await loadSuppliers();
-      renderTable();
+      await refreshAfterMutation(
+        tagged > 0
+          ? `Smart tags applied to ${tagged} supplier(s)`
+          : 'No tags were applied. Only approved suppliers with a category or description are tagged.',
+        tagged > 0 ? 'success' : 'warning'
+      );
     } catch (error) {
       console.error('Error applying smart tags:', error);
       showToast(`Failed to apply smart tags: ${error.message}`, 'error');
@@ -743,11 +745,7 @@
 
       const result = await AdminShared.api('/api/admin/suppliers/import-demo', 'POST', {});
 
-      showToast(result.message || `Successfully imported ${result.total} supplier(s)`, 'success');
-
-      // Reload suppliers to show the imported ones
-      await loadSuppliers();
-      renderTable();
+      await refreshAfterMutation(result.message || `Successfully imported ${result.total} supplier(s)`);
     } catch (error) {
       console.error('Error importing demo suppliers:', error);
       showToast(`Failed to import demo suppliers: ${error.message}`, 'error');
@@ -833,9 +831,7 @@
     if (confirmed) {
       try {
         await AdminShared.api(`/api/admin/suppliers/${id}/approve`, 'POST', { approved: true });
-        showToast('Supplier approved', 'success');
-        await loadSuppliers();
-        renderTable();
+        await refreshAfterMutation('Supplier approved');
       } catch (error) {
         console.error('Error approving supplier:', error);
         showToast(`Failed to approve supplier: ${error.message}`, 'error');
@@ -858,9 +854,7 @@
         await AdminShared.api(`/api/admin/suppliers/${id}/reject`, 'POST', {
           notes: result.value,
         });
-        showToast('Supplier rejected', 'success');
-        await loadSuppliers();
-        renderTable();
+        await refreshAfterMutation('Supplier rejected');
       } catch (error) {
         console.error('Error rejecting supplier:', error);
         showToast(`Failed to reject supplier: ${error.message}`, 'error');
@@ -878,9 +872,7 @@
     if (confirmed) {
       try {
         await AdminShared.api(`/api/admin/suppliers/${id}`, 'DELETE');
-        showToast('Supplier deleted', 'success');
-        await loadSuppliers();
-        renderTable();
+        await refreshAfterMutation('Supplier deleted');
       } catch (error) {
         console.error('Error deleting supplier:', error);
         showToast(`Failed to delete supplier: ${error.message}`, 'error');
@@ -908,9 +900,7 @@
     }
     try {
       await AdminShared.api(`/api/admin/suppliers/${id}/subscription`, 'POST', { tier, days });
-      showToast(`${tierName} subscription granted for ${days} day(s)`, 'success');
-      await loadSuppliers();
-      renderTable();
+      await refreshAfterMutation(`${tierName} subscription granted for ${days} day(s)`);
     } catch (error) {
       console.error('Error granting subscription:', error);
       showToast(`Failed to grant subscription: ${error.message}`, 'error');
@@ -928,9 +918,7 @@
     }
     try {
       await AdminShared.api(`/api/admin/suppliers/${id}/subscription`, 'DELETE');
-      showToast('Subscription removed', 'success');
-      await loadSuppliers();
-      renderTable();
+      await refreshAfterMutation('Subscription removed');
     } catch (error) {
       console.error('Error removing subscription:', error);
       showToast(`Failed to remove subscription: ${error.message}`, 'error');

@@ -1653,6 +1653,62 @@ function applyReviewDecision(review, fields) {
 // Review Moderation Endpoints
 // ========================================
 
+function reviewQueueState(review) {
+  if (review.moderation?.state) {
+    return review.moderation.state;
+  }
+  if (review.status) {
+    return review.status;
+  }
+  return review.approved === true ? 'approved' : review.approvedBy ? 'rejected' : 'pending';
+}
+
+const reviewedField = value => (value === undefined ? { $exists: false } : value);
+
+async function saveReviewDecision(review, decision, req, reason) {
+  const status = reviewQueueState(review);
+  if (status === decision && !review.flagged) {
+    return { saved: true, unchanged: true };
+  }
+
+  const fields = reviewDecisionFields(review, decision, req.user.id, reason);
+  const saved = await dbUnified.withTransaction(async () => {
+    const changed = await dbUnified.updateOne(
+      'reviews',
+      {
+        ...reviewFilter(review),
+        status: reviewedField(review.status),
+        approved: reviewedField(review.approved),
+        approvedBy: reviewedField(review.approvedBy),
+        flagged: reviewedField(review.flagged),
+        'moderation.state': reviewedField(review.moderation?.state),
+      },
+      { $set: fields },
+      { throwOnError: true }
+    );
+    if (!changed) {
+      return false;
+    }
+    await createAuditLog(
+      {
+        actor: { id: req.user.id, email: req.user.email, role: req.user.role },
+        action: decision === 'approved' ? 'REVIEW_APPROVED' : 'REVIEW_REJECTED',
+        resource: { type: 'review', id: review.id || review._id },
+        changes: { status: { before: status, after: decision } },
+        ...(decision === 'rejected' ? { details: { reason } } : {}),
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      },
+      { throwOnError: true }
+    );
+    return true;
+  });
+  if (saved) {
+    applyReviewDecision(review, fields);
+  }
+  return { saved, unchanged: false };
+}
+
 /**
  * GET /api/v2/admin/reviews/pending
  * Get pending reviews
@@ -1663,11 +1719,13 @@ router.get(
   requirePermission(PERMISSIONS.REVIEWS_READ),
   async (req, res) => {
     try {
-      const reviews = await dbUnified.read('reviews');
-      // A rejected review is finished, even if it was reported before it was removed
-      const pending = reviews.filter(
-        review => review.status !== 'rejected' && (review.status === 'pending' || review.flagged)
-      );
+      const reviews = await dbUnified.read('reviews', { throwOnError: true });
+      // Both legacy and v2 reviews can await moderation. A rejected review is
+      // finished even if it still carries a historical report flag.
+      const pending = reviews.filter(review => {
+        const state = reviewQueueState(review);
+        return state !== 'rejected' && (state === 'pending' || review.flagged);
+      });
 
       // Show people and businesses by name; the page used to print raw ids
       const nameOf = async (collection, id, pick) => {
@@ -1728,7 +1786,7 @@ router.post(
     try {
       const { id } = req.params;
 
-      const reviews = await dbUnified.read('reviews');
+      const reviews = await dbUnified.read('reviews', { throwOnError: true });
       const reviewIndex = reviews.findIndex(review => reviewKeyMatches(review, id));
 
       if (reviewIndex === -1) {
@@ -1741,36 +1799,21 @@ router.post(
       }
 
       const review = reviews[reviewIndex];
-      const oldStatus = review.status;
-      const fields = reviewDecisionFields(review, 'approved', req.user.id);
-      applyReviewDecision(review, fields);
-
-      reviews[reviewIndex] = review;
-      await dbUnified.updateOne('reviews', reviewFilter(review), { $set: fields });
-
-      // Create audit log
-      await createAuditLog({
-        actor: {
-          id: req.user.id,
-          email: req.user.email,
-          role: req.user.role,
-        },
-        action: 'REVIEW_APPROVED',
-        resource: {
-          type: 'review',
-          id: review.id || review._id,
-        },
-        changes: {
-          status: { before: oldStatus, after: 'approved' },
-        },
-        ipAddress: req.ip,
-        userAgent: req.get('user-agent'),
-      });
+      const result = await saveReviewDecision(review, 'approved', req);
+      if (!result.saved) {
+        return res.status(409).json({
+          success: false,
+          error: 'Review changed. Reload and try again.',
+          code: 'REVIEW_CHANGED',
+          timestamp: new Date().toISOString(),
+        });
+      }
 
       res.json({
         success: true,
         data: review,
         message: 'Review approved successfully',
+        ...(result.unchanged ? { unchanged: true } : {}),
         timestamp: new Date().toISOString(),
       });
     } catch (error) {
@@ -1799,7 +1842,7 @@ router.post(
       const { id } = req.params;
       const { reason } = req.body;
 
-      const reviews = await dbUnified.read('reviews');
+      const reviews = await dbUnified.read('reviews', { throwOnError: true });
       const reviewIndex = reviews.findIndex(review => reviewKeyMatches(review, id));
 
       if (reviewIndex === -1) {
@@ -1812,37 +1855,21 @@ router.post(
       }
 
       const review = reviews[reviewIndex];
-      const oldStatus = review.status;
-      const fields = reviewDecisionFields(review, 'rejected', req.user.id, reason);
-      applyReviewDecision(review, fields);
-
-      reviews[reviewIndex] = review;
-      await dbUnified.updateOne('reviews', reviewFilter(review), { $set: fields });
-
-      // Create audit log
-      await createAuditLog({
-        actor: {
-          id: req.user.id,
-          email: req.user.email,
-          role: req.user.role,
-        },
-        action: 'REVIEW_REJECTED',
-        resource: {
-          type: 'review',
-          id: review.id || review._id,
-        },
-        changes: {
-          status: { before: oldStatus, after: 'rejected' },
-        },
-        details: { reason },
-        ipAddress: req.ip,
-        userAgent: req.get('user-agent'),
-      });
+      const result = await saveReviewDecision(review, 'rejected', req, reason);
+      if (!result.saved) {
+        return res.status(409).json({
+          success: false,
+          error: 'Review changed. Reload and try again.',
+          code: 'REVIEW_CHANGED',
+          timestamp: new Date().toISOString(),
+        });
+      }
 
       res.json({
         success: true,
         data: review,
         message: 'Review rejected successfully',
+        ...(result.unchanged ? { unchanged: true } : {}),
         timestamp: new Date().toISOString(),
       });
     } catch (error) {

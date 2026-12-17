@@ -6,6 +6,7 @@
  * list that stopped at 20 rows, and a Reject that put the listing back in the pending queue.
  */
 
+const { createHash } = require('node:crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -207,17 +208,21 @@ describe('the shared keyboard-shortcuts help dialog is shown', () => {
       .filter(name => read(`public/${name}`).includes('/assets/js/admin-shared.js'));
     expect(pages.length).toBeGreaterThan(20);
 
-    const versionIn = text => (text.match(/\/assets\/js\/admin-shared\.js\?v=([\d.]+)/) || [])[1];
-    const versions = new Set(pages.map(name => versionIn(read(`public/${name}`))));
-    // One version everywhere (a page left on an older one keeps serving a week-old cached copy)
-    expect([...versions]).toHaveLength(1);
-    const [current] = [...versions];
-    expect(current).toBeDefined();
-    // ...at least the one that fixed the help dialog, and the generator agrees
-    const asNumber = version =>
-      version.split('.').reduce((total, part) => total * 1000 + Number(part), 0);
-    expect(asNumber(current)).toBeGreaterThanOrEqual(asNumber('18.5.9'));
-    expect(read('scripts/generate-community-pages.mjs')).toContain(`admin-shared.js?v=${current}`);
+    const asset = '/assets/js/admin-shared.js';
+    const version = createHash('sha256')
+      .update(fs.readFileSync(path.join(ROOT, 'public', asset)))
+      .digest('hex')
+      .slice(0, 12);
+    for (const name of pages) {
+      const references = [
+        ...read(`public/${name}`).matchAll(/\/assets\/js\/admin-shared\.js([^"']*)/g),
+      ];
+      expect(references.map(match => match[1])).toEqual([`?v=${version}`]);
+    }
+    const generator = read('scripts/generate-community-pages.mjs');
+    expect(generator).toContain("admin-shared.js?v=${version('/assets/js/admin-shared.js')}");
+    const versionedAssets = generator.match(/const CONTENT_VERSIONED = new Set\(\[([\s\S]*?)\]\);/);
+    expect(versionedAssets?.[1]).toContain(`'${asset}'`);
   });
 });
 

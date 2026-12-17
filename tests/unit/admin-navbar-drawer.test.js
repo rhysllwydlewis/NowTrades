@@ -67,3 +67,50 @@ describe('the closed drawer is out of the tab order', () => {
     expect(close).toContain('panel.inert = true;');
   });
 });
+
+test('quick nav finds sections by function and preserves focus when opened and immediately closed', () => {
+  const { execFileSync } = require('node:child_process');
+  execFileSync(process.execPath, ['-e', String.raw`
+    const assert = require('node:assert/strict');
+    const fs = require('node:fs');
+    const { JSDOM } = require('jsdom');
+    const script = fs.readFileSync('public/assets/js/admin-navbar.js', 'utf8');
+    async function check(pathname, target, current) {
+      const { window } = new JSDOM('<div id="adminNavbarMount"></div>', {
+        url: 'https://nowtrades.test' + pathname,
+        runScripts: 'outside-only',
+        pretendToBeVisual: true,
+      });
+      window.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
+      window.eval(script);
+      await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+      const { document } = window;
+      const drawer = document.querySelector('#adminQuickNav');
+      const button = document.querySelector('#adminQuickNavBtn');
+      const search = document.querySelector('#adminQnavSearch');
+      assert.deepEqual([...drawer.querySelectorAll('[aria-current]')].map(link => [
+        link.getAttribute('href'), link.getAttribute('aria-current'),
+      ]), [[target, current]]);
+      button.focus();
+      button.click();
+      assert.equal(button.getAttribute('aria-expanded'), 'true');
+      assert.equal(document.activeElement, search);
+      search.value = 'support tickets';
+      search.dispatchEvent(new window.Event('input'));
+      const links = [...drawer.querySelectorAll('.admin-qnav-tile:not([hidden])')];
+      assert.deepEqual(links.map(link => link.getAttribute('href')), ['/admin-tickets']);
+      search.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      assert.equal(document.activeElement, links[0]);
+      links[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      assert.equal(button.getAttribute('aria-expanded'), 'false');
+      assert.equal(document.activeElement, button);
+      assert.equal(search.value, '');
+      await new Promise(resolve => setImmediate(resolve));
+      window.close();
+    }
+    (async () => {
+      await check('/admin/community', '/admin-community', 'page');
+      await check('/admin-supplier-detail?id=synthetic', '/admin-suppliers', 'location');
+    })().catch(error => { console.error(error); process.exitCode = 1; });
+  `], { cwd: root, stdio: 'pipe' });
+});

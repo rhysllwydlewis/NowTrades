@@ -2090,6 +2090,17 @@ tbody tr.selected td {
   max-width: 400px;
 }
 
+/* Shared legacy styles also pin the top edge; the admin stack belongs at the bottom.
+   Keep its empty space and noninteractive messages from swallowing work underneath. */
+.has-admin-navbar .toast-container {
+  top: auto;
+  pointer-events: none;
+}
+
+.has-admin-navbar .toast-container .toast :is(button, a[href]) {
+  pointer-events: auto;
+}
+
 .toast {
   background: white;
   border-radius: 12px;

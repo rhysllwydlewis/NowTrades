@@ -266,6 +266,32 @@ router.get(
   }
 );
 
+const verificationSnapshot = (supplier, field) =>
+  supplier[field] === undefined ? { $exists: false } : supplier[field];
+
+function saveVerificationDecision(supplier, updates, audit) {
+  return dbUnified.withTransaction(async () => {
+    const saved = await dbUnified.updateOne(
+      'suppliers',
+      {
+        id: supplier.id,
+        verificationStatus: verificationSnapshot(supplier, 'verificationStatus'),
+        verified: verificationSnapshot(supplier, 'verified'),
+        updatedAt: verificationSnapshot(supplier, 'updatedAt'),
+      },
+      { $set: updates },
+      { throwOnError: true }
+    );
+    if (!saved) {
+      return false;
+    }
+    if (!(await auditLog(audit))) {
+      throw new Error('Trade verification audit could not be saved');
+    }
+    return true;
+  });
+}
+
 /**
  * POST /api/admin/suppliers/:id/approve
  * Approve a supplier (state machine enforced)
@@ -278,18 +304,24 @@ router.post(
   writeLimiter,
   async (req, res) => {
     try {
-      const all = await dbUnified.read('suppliers');
-      const s = all.find(sup => sup.id === req.params.id);
-      if (!s) {
+      const supplier = await dbUnified.findOne(
+        'suppliers',
+        { id: req.params.id },
+        { throwOnError: true }
+      );
+      if (!supplier) {
         return res.status(404).json({ error: 'Not found' });
       }
 
-      const approval = approvalDecision(s);
+      const approval = approvalDecision(supplier);
       if (!approval.allowed) {
         return res.status(409).json({ error: 'Fixture approval blocked', code: approval.reason });
       }
 
-      const currentState = normaliseState(s.verificationStatus, s.verified);
+      const currentState = normaliseState(supplier.verificationStatus, supplier.verified);
+      if (currentState === VERIFICATION_STATES.APPROVED) {
+        return res.json({ ok: true, supplier, unchanged: true });
+      }
       const check = canTransition(currentState, VERIFICATION_STATES.APPROVED, 'admin');
       if (!check.allowed) {
         return res.status(409).json({ error: check.reason });
@@ -302,23 +334,24 @@ router.post(
         verificationStatus: VERIFICATION_STATES.APPROVED,
         verifiedAt: now,
         verifiedBy: req.user.id,
-        verificationNotes: sanitiseText((req.body && req.body.notes) || s.verificationNotes || ''),
+        verificationNotes: sanitiseText(req.body?.notes || supplier.verificationNotes || ''),
         updatedAt: now,
       };
 
-      await dbUnified.updateOne('suppliers', { id: req.params.id }, { $set: updates });
-
-      auditLog({
+      const saved = await saveVerificationDecision(supplier, updates, {
         adminId: req.user.id,
         adminEmail: req.user.email,
         action: AUDIT_ACTIONS.SUPPLIER_APPROVED,
         targetType: 'supplier',
-        targetId: s.id,
-        details: { name: s.name, notes: updates.verificationNotes },
+        targetId: supplier.id,
+        details: { name: supplier.name, notes: updates.verificationNotes },
       });
+      if (!saved) {
+        return res.status(409).json({ error: 'Trade verification changed. Reload and try again.' });
+      }
 
       // Non-blocking email notification to supplier
-      sendVerificationEmail(s, 'approved', updates.verificationNotes).catch(emailErr => {
+      sendVerificationEmail(supplier, 'approved', updates.verificationNotes).catch(emailErr => {
         logger.warn('Verification email delivery failed', { error: emailErr.message });
       });
 
@@ -327,7 +360,7 @@ router.post(
         .invalidate()
         .catch(e => logger.warn('[catalogCache] invalidate error:', e.message));
 
-      res.json({ ok: true, supplier: { ...s, ...updates } });
+      res.json({ ok: true, supplier: { ...supplier, ...updates } });
     } catch (error) {
       logger.error('Error approving supplier:', error);
       res.status(500).json({ error: 'Failed to approve supplier' });
@@ -347,25 +380,31 @@ router.post(
   writeLimiter,
   async (req, res) => {
     try {
-      const all = await dbUnified.read('suppliers');
-      const s = all.find(sup => sup.id === req.params.id);
-      if (!s) {
+      const supplier = await dbUnified.findOne(
+        'suppliers',
+        { id: req.params.id },
+        { throwOnError: true }
+      );
+      if (!supplier) {
         return res.status(404).json({ error: 'Not found' });
       }
 
-      const currentState = normaliseState(s.verificationStatus, s.verified);
-      const check = canTransition(currentState, VERIFICATION_STATES.REJECTED, 'admin');
-      if (!check.allowed) {
-        return res.status(409).json({ error: check.reason });
-      }
-
+      const currentState = normaliseState(supplier.verificationStatus, supplier.verified);
       const rejectionNotes = sanitiseText((req.body && (req.body.notes || req.body.reason)) || '');
       if (!rejectionNotes) {
         return res.status(400).json({ error: 'A rejection reason is required' });
       }
 
+      if (currentState === VERIFICATION_STATES.REJECTED) {
+        return res.json({ ok: true, supplier, unchanged: true });
+      }
+      const check = canTransition(currentState, VERIFICATION_STATES.REJECTED, 'admin');
+      if (!check.allowed) {
+        return res.status(409).json({ error: check.reason });
+      }
+
       const now = new Date().toISOString();
-      const newRejectionCount = (s.verificationRejectionCount || 0) + 1;
+      const newRejectionCount = (supplier.verificationRejectionCount || 0) + 1;
       const updates = {
         approved: false,
         verified: false,
@@ -379,19 +418,20 @@ router.post(
         updatedAt: now,
       };
 
-      await dbUnified.updateOne('suppliers', { id: req.params.id }, { $set: updates });
-
-      auditLog({
+      const saved = await saveVerificationDecision(supplier, updates, {
         adminId: req.user.id,
         adminEmail: req.user.email,
         action: AUDIT_ACTIONS.SUPPLIER_REJECTED,
         targetType: 'supplier',
-        targetId: s.id,
-        details: { name: s.name, reason: rejectionNotes },
+        targetId: supplier.id,
+        details: { name: supplier.name, reason: rejectionNotes },
       });
+      if (!saved) {
+        return res.status(409).json({ error: 'Trade verification changed. Reload and try again.' });
+      }
 
       // Non-blocking email notification to supplier
-      sendVerificationEmail(s, 'rejected', rejectionNotes).catch(emailErr => {
+      sendVerificationEmail(supplier, 'rejected', rejectionNotes).catch(emailErr => {
         logger.warn('Verification email delivery failed', { error: emailErr.message });
       });
 
@@ -400,7 +440,7 @@ router.post(
         .invalidate()
         .catch(e => logger.warn('[catalogCache] invalidate error:', e.message));
 
-      res.json({ ok: true, supplier: { ...s, ...updates } });
+      res.json({ ok: true, supplier: { ...supplier, ...updates } });
     } catch (error) {
       logger.error('Error rejecting supplier:', error);
       res.status(500).json({ error: 'Failed to reject supplier' });
@@ -421,21 +461,27 @@ router.post(
   writeLimiter,
   async (req, res) => {
     try {
-      const all = await dbUnified.read('suppliers');
-      const s = all.find(sup => sup.id === req.params.id);
-      if (!s) {
+      const supplier = await dbUnified.findOne(
+        'suppliers',
+        { id: req.params.id },
+        { throwOnError: true }
+      );
+      if (!supplier) {
         return res.status(404).json({ error: 'Not found' });
       }
 
-      const currentState = normaliseState(s.verificationStatus, s.verified);
-      const check = canTransition(currentState, VERIFICATION_STATES.NEEDS_CHANGES, 'admin');
-      if (!check.allowed) {
-        return res.status(409).json({ error: check.reason });
-      }
-
+      const currentState = normaliseState(supplier.verificationStatus, supplier.verified);
       const reason = sanitiseText((req.body && req.body.reason) || '');
       if (!reason) {
         return res.status(400).json({ error: 'A reason for requesting changes is required' });
+      }
+
+      if (currentState === VERIFICATION_STATES.NEEDS_CHANGES) {
+        return res.json({ ok: true, supplier, unchanged: true });
+      }
+      const check = canTransition(currentState, VERIFICATION_STATES.NEEDS_CHANGES, 'admin');
+      if (!check.allowed) {
+        return res.status(409).json({ error: check.reason });
       }
 
       const now = new Date().toISOString();
@@ -448,19 +494,20 @@ router.post(
         updatedAt: now,
       };
 
-      await dbUnified.updateOne('suppliers', { id: req.params.id }, { $set: updates });
-
-      auditLog({
+      const saved = await saveVerificationDecision(supplier, updates, {
         adminId: req.user.id,
         adminEmail: req.user.email,
         action: AUDIT_ACTIONS.SUPPLIER_NEEDS_CHANGES,
         targetType: 'supplier',
-        targetId: s.id,
-        details: { name: s.name, reason },
+        targetId: supplier.id,
+        details: { name: supplier.name, reason },
       });
+      if (!saved) {
+        return res.status(409).json({ error: 'Trade verification changed. Reload and try again.' });
+      }
 
       // Non-blocking email notification to supplier
-      sendVerificationEmail(s, 'needs_changes', reason).catch(emailErr => {
+      sendVerificationEmail(supplier, 'needs_changes', reason).catch(emailErr => {
         logger.warn('Verification email delivery failed', { error: emailErr.message });
       });
 
@@ -469,7 +516,7 @@ router.post(
         .invalidate()
         .catch(e => logger.warn('[catalogCache] invalidate error:', e.message));
 
-      res.json({ ok: true, supplier: { ...s, ...updates } });
+      res.json({ ok: true, supplier: { ...supplier, ...updates } });
     } catch (error) {
       logger.error('Error requesting changes from supplier:', error);
       res.status(500).json({ error: 'Failed to request changes' });
@@ -490,21 +537,27 @@ router.post(
   writeLimiter,
   async (req, res) => {
     try {
-      const all = await dbUnified.read('suppliers');
-      const s = all.find(sup => sup.id === req.params.id);
-      if (!s) {
+      const supplier = await dbUnified.findOne(
+        'suppliers',
+        { id: req.params.id },
+        { throwOnError: true }
+      );
+      if (!supplier) {
         return res.status(404).json({ error: 'Not found' });
       }
 
-      const currentState = normaliseState(s.verificationStatus, s.verified);
-      const check = canTransition(currentState, VERIFICATION_STATES.SUSPENDED, 'admin');
-      if (!check.allowed) {
-        return res.status(409).json({ error: check.reason });
-      }
-
+      const currentState = normaliseState(supplier.verificationStatus, supplier.verified);
       const reason = sanitiseText((req.body && req.body.reason) || '');
       if (!reason) {
         return res.status(400).json({ error: 'A suspension reason is required' });
+      }
+
+      if (currentState === VERIFICATION_STATES.SUSPENDED) {
+        return res.json({ ok: true, supplier, unchanged: true });
+      }
+      const check = canTransition(currentState, VERIFICATION_STATES.SUSPENDED, 'admin');
+      if (!check.allowed) {
+        return res.status(409).json({ error: check.reason });
       }
 
       const now = new Date().toISOString();
@@ -518,19 +571,20 @@ router.post(
         updatedAt: now,
       };
 
-      await dbUnified.updateOne('suppliers', { id: req.params.id }, { $set: updates });
-
-      auditLog({
+      const saved = await saveVerificationDecision(supplier, updates, {
         adminId: req.user.id,
         adminEmail: req.user.email,
         action: AUDIT_ACTIONS.SUPPLIER_SUSPENDED,
         targetType: 'supplier',
-        targetId: s.id,
-        details: { name: s.name, reason },
+        targetId: supplier.id,
+        details: { name: supplier.name, reason },
       });
+      if (!saved) {
+        return res.status(409).json({ error: 'Trade verification changed. Reload and try again.' });
+      }
 
       // Non-blocking email notification to supplier
-      sendVerificationEmail(s, 'suspended', reason).catch(emailErr => {
+      sendVerificationEmail(supplier, 'suspended', reason).catch(emailErr => {
         logger.warn('Verification email delivery failed', { error: emailErr.message });
       });
 
@@ -539,7 +593,7 @@ router.post(
         .invalidate()
         .catch(e => logger.warn('[catalogCache] invalidate error:', e.message));
 
-      res.json({ ok: true, supplier: { ...s, ...updates } });
+      res.json({ ok: true, supplier: { ...supplier, ...updates } });
     } catch (error) {
       logger.error('Error suspending supplier:', error);
       res.status(500).json({ error: 'Failed to suspend supplier' });
