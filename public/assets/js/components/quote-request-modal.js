@@ -276,7 +276,7 @@ class QuoteRequestModal {
     }
   }
 
-  async prepareCsrfToken() {
+  static async prepareCsrfToken() {
     const existing = QuoteRequestModal.getCsrfToken();
     if (existing) {
       return existing;
@@ -356,8 +356,8 @@ class QuoteRequestModal {
     return { ...requestData, idempotencyKey: this.pendingSubmission.key };
   }
 
-  async sendQuote(requestData) {
-    const token = await this.prepareCsrfToken();
+  static async sendQuote(requestData) {
+    const token = await QuoteRequestModal.prepareCsrfToken();
     const { response, data } = await QuoteRequestModal.fetchWithTimeout(
       '/api/v1/quote-requests',
       {
@@ -407,7 +407,7 @@ class QuoteRequestModal {
     this.setSubmitting(true);
     try {
       const requestData = await this.withIdempotencyKey(this.buildRequestData(form));
-      const result = await this.sendQuote(requestData);
+      const result = await QuoteRequestModal.sendQuote(requestData);
       this.pendingSubmission = null;
       this.handleSubmissionSuccess(result, requestData);
     } catch (error) {

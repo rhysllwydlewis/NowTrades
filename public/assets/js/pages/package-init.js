@@ -1,4 +1,3 @@
-/* global PackageGallery */
 window.__EF_PAGE__ = 'package';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -514,8 +513,8 @@ function renderPackageGallery(pkg) {
       : pkg.image && !pkg.image.includes(PLACEHOLDER_PATH)
         ? [{ url: pkg.image }]
         : [];
-  if (galleryImages.length > 0 && typeof PackageGallery !== 'undefined') {
-    new PackageGallery('package-gallery-container', galleryImages);
+  if (galleryImages.length > 0 && typeof window.PackageGallery?.mount === 'function') {
+    window.PackageGallery.mount('package-gallery-container', galleryImages);
   }
 }
 

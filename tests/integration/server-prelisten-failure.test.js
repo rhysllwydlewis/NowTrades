@@ -134,9 +134,13 @@ test('a signal cancels optional WebSocket and scheduler startup after the databa
   expect(logs).not.toContain('Database seeding complete');
 }, 9000);
 
-test.each([false, true])(
-  'signals drain job and badge work once, preserving an uncaught failure (failure: %s)',
-  throwDuringDrain => {
+test.each([
+  [false, false],
+  [true, false],
+  [false, true],
+])(
+  'signals drain job and badge work once (failure: %s, legacy opt in: %s)',
+  (throwDuringDrain, migrateLegacy) => {
     const child = spawnSync(
       process.execPath,
       ['--require', './tests/fixtures/server-signal-scheduler-drain.cjs', 'server.js'],
@@ -155,12 +159,40 @@ test.each([false, true])(
           PORT: '0',
           BADGE_EVAL_INTERVAL_HOURS: '97',
           FIXTURE_THROW_DURING_DRAIN: String(throwDuringDrain),
+          FIXTURE_VERIFY_LEGACY_MIGRATION: String(migrateLegacy),
+          LEGACY_STARTUP_MIGRATION: String(migrateLegacy),
         },
       }
     );
     const logs = child.stdout + child.stderr;
     expect(child.error).toBeUndefined();
     expect(child.status).toBe(throwDuringDrain ? 1 : 0);
+    if (migrateLegacy) {
+      const writes = [...logs.matchAll(/Synthetic legacy insert (threads|messages) (.+)/g)];
+      expect(writes.map(([, table, doc]) => [table, JSON.parse(doc)])).toEqual([
+        [
+          'threads',
+          expect.objectContaining({
+            id: 'new-thread',
+            participants: ['customer', 'trader'],
+            status: 'open',
+          }),
+        ],
+        [
+          'messages',
+          expect.objectContaining({
+            id: 'new-message',
+            senderId: 'trader',
+            content: 'Synthetic message',
+            readBy: [],
+            status: 'sent',
+          }),
+        ],
+      ]);
+      expect(logs).toContain('Migrated 1 threads and 1 messages');
+    } else {
+      expect(logs).not.toContain('Running legacy');
+    }
     if (throwDuringDrain) expect(logs).toContain('Uncaught exception during server operation');
     for (const mark of [
       'Badge evaluation entered',

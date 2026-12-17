@@ -192,66 +192,97 @@ function modifyArray(old, op, value) {
   }
   return arr;
 }
-function modify(d, change, insert = false, opts = {}) {
+function applyNumericUpdate(document, path, op, value) {
+  const previous = nested(document, path);
+  if (typeof value !== 'number' || (previous !== undefined && typeof previous !== 'number')) {
+    throw Error('Numeric update requires numbers');
+  }
+  setNested(document, path, op === '$inc' ? (previous ?? 0) + value : (previous ?? 0) * value);
+}
+
+function applyBound(document, path, op, value) {
+  const previous = nested(document, path);
+  if (previous === undefined || (op === '$min' ? value < previous : value > previous)) {
+    setNested(document, path, value);
+  }
+}
+
+function renameField(document, path, destination) {
+  const previous = nested(document, path);
+  if (previous !== undefined) {
+    setNested(document, destination, previous);
+    unsetNested(document, path);
+  }
+}
+
+function applyFieldModifier(document, path, op, value) {
+  switch (op) {
+    case '$set':
+      return setNested(document, path, value);
+    case '$unset':
+      return unsetNested(document, path);
+    case '$inc':
+    case '$mul':
+      return applyNumericUpdate(document, path, op, value);
+    case '$min':
+    case '$max':
+      return applyBound(document, path, op, value);
+    case '$currentDate':
+      return setNested(document, path, new Date());
+    case '$rename':
+      return renameField(document, path, value);
+    case '$push':
+    case '$addToSet':
+    case '$pull':
+    case '$pullAll':
+    case '$pop':
+      return setNested(document, path, modifyArray(nested(document, path), op, value));
+    default:
+      throw Error(`Unsupported update operator: ${op}`);
+  }
+}
+
+function applyModifierFields(document, op, fields, arrayFilters) {
+  for (const [path, value] of Object.entries(fields || {})) {
+    if (path === '_id' || path.startsWith('_id.')) {
+      throw Error('Immutable _id');
+    }
+    if (!path.split('.').some(segment => segment.startsWith('$'))) {
+      applyFieldModifier(document, path, op, value);
+      continue;
+    }
+
+    // Positional updates are delegated to the query interpreter, unlike
+    // direct field modifiers. Never silently accept an unsupported result.
+    const changed = update(document, { [op]: { [path]: value } }, arrayFilters || []);
+    if (!Array.isArray(changed)) {
+      throw Error('Unsupported positional update');
+    }
+  }
+}
+
+function modify(document, change, insert = false, opts = {}) {
   if (Array.isArray(change)) {
-    const next = new Aggregator(plain(change), { scriptEnabled: false }).run([d])[0];
+    const next = new Aggregator(plain(change), { scriptEnabled: false }).run([document])[0];
     if (!next) {
       throw Error('Unsupported pipeline update');
     }
     return withId(next);
   }
-  if (!Object.keys(change).some(k => k.startsWith('$'))) {
-    return { ...change, _id: d._id };
+
+  if (!Object.keys(change).some(key => key.startsWith('$'))) {
+    return { ...change, _id: document._id };
   }
-  const ops = { ...change };
-  const onInsert = ops.$setOnInsert;
-  delete ops.$setOnInsert;
+
+  const { $setOnInsert: onInsert, ...ops } = change;
   if (insert && onInsert) {
     ops.$set = { ...onInsert, ...(ops.$set || {}) };
   }
+
   for (const [op, fields] of Object.entries(ops)) {
-    for (const [key, value] of Object.entries(fields || {})) {
-      if (key === '_id' || key.startsWith('_id.')) {
-        throw Error('Immutable _id');
-      }
-      if (key.split('.').some(x => x.startsWith('$'))) {
-        // Positional updates use the query interpreter; never silently accept a
-        // positional operator that has not been implemented by the preview.
-        const changed = update(d, { [op]: { [key]: value } }, opts.arrayFilters || []);
-        if (!Array.isArray(changed)) {
-          throw Error('Unsupported positional update');
-        }
-        continue;
-      }
-      const old = nested(d, key);
-      if (op === '$set') {
-        setNested(d, key, value);
-      } else if (op === '$unset') {
-        unsetNested(d, key);
-      } else if (op === '$inc' || op === '$mul') {
-        if (typeof value !== 'number' || (old !== undefined && typeof old !== 'number')) {
-          throw Error('Numeric update requires numbers');
-        }
-        setNested(d, key, op === '$inc' ? (old ?? 0) + value : (old ?? 0) * value);
-      } else if (op === '$min' || op === '$max') {
-        if (old === undefined || (op === '$min' ? value < old : value > old)) {
-          setNested(d, key, value);
-        }
-      } else if (op === '$currentDate') {
-        setNested(d, key, new Date());
-      } else if (op === '$rename') {
-        if (old !== undefined) {
-          setNested(d, value, old);
-          unsetNested(d, key);
-        }
-      } else if (['$push', '$addToSet', '$pull', '$pullAll', '$pop'].includes(op)) {
-        setNested(d, key, modifyArray(old, op, value));
-      } else {
-        throw Error(`Unsupported update operator: ${op}`);
-      }
-    }
+    applyModifierFields(document, op, fields, opts.arrayFilters);
   }
-  return d;
+  return document;
 }
 async function transaction(fn) {
   const active = txContext.getStore();
@@ -505,8 +536,8 @@ class Collection {
   async distinct(k, filter = {}) {
     const out = [];
     for (const document of await this.find(filter).toArray()) {
-      const v = nested(document, k);
-      for (const i of Array.isArray(v) ? v : [v]) {
+      const fieldValue = nested(document, k);
+      for (const i of Array.isArray(fieldValue) ? fieldValue : [fieldValue]) {
         if (i !== undefined && !out.some(a => same(a, i))) {
           out.push(i);
         }

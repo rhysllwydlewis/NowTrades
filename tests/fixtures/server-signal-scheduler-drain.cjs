@@ -16,6 +16,33 @@ data.getStatus = async () => ({ backend: 'mongodb', engine: 'postgresql', connec
 require('../../seed').seed = async () => {};
 require('../../utils/profileViewRetention').startProfileViewExpiryBackfill = () => {};
 
+// When explicitly requested, verify both migration stages against only synthetic records.
+if (process.env.FIXTURE_VERIFY_LEGACY_MIGRATION === 'true') {
+  const store = require('../../store');
+  const originalRead = store.read;
+  store.read = name => {
+    if (name === 'threads') {
+      return [
+        { id: 'existing-thread' },
+        { id: 'new-thread', customerId: 'customer', recipientId: 'trader' },
+      ];
+    }
+    if (name === 'messages') {
+      return [
+        { id: 'existing-message' },
+        { id: 'new-message', fromUserId: 'trader', text: 'Synthetic message' },
+      ];
+    }
+    return originalRead(name);
+  };
+  db.getDb = async () => ({
+    collection: name => ({
+      findOne: async ({ id }) => (id.startsWith('existing-') ? { id } : null),
+      insertOne: async doc => note('Synthetic legacy insert ' + name + ' ' + JSON.stringify(doc)),
+    }),
+  });
+}
+
 let finishBadge;
 let finishJob;
 let badgeTimer;

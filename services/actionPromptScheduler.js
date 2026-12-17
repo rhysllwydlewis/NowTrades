@@ -40,8 +40,8 @@ let _running = false;
 // Track the currently active scheduled job and its cron expression
 let _activeJob = null;
 let schedulingStopped = false;
-let cronPollTimer;
-let activeCronPoll;
+let cronPollTimer = null;
+let activeCronPoll = null;
 let catchUpImmediate;
 let activeCatchUp;
 let _activeCronExpr = null;

@@ -1680,6 +1680,545 @@ async function drainServer({ fatal, startupTimeout }) {
   }
 }
 
+async function connectStartupDatabase(startupTimeout) {
+  const requiredDatabase =
+    isProduction ||
+    Boolean(process.env.DATABASE_URL) ||
+    process.env.NOWTRADES_PRIVATE_DEMO === 'true' ||
+    process.env.NOWTRADES_LOCAL_ACCEPTANCE === 'true';
+  databaseStartupPending = true;
+  try {
+    logger.info('   Connecting to database...');
+    await dbUnified.initializeDatabase();
+    if (requiredDatabase) {
+      const dbStatus = await dbUnified.getStatus();
+      // 'mongodb' is the existing compatibility label, not the physical engine.
+      if (dbStatus.backend !== 'mongodb' || dbStatus.engine !== 'postgresql' || !dbStatus.connected) {
+        throw new Error('Required PostgreSQL connection is not ready');
+      }
+      logger.info('   ✅ PostgreSQL configured and connected');
+    }
+  } catch (error) {
+    if (requiredDatabase) {
+      logger.error('Required PostgreSQL startup failed; closing the server', {
+        type: error.code || error.name,
+      });
+      await requestServerShutdown(1, startupTimeout);
+      return false;
+    }
+    logger.warn('Optional development database unavailable; continuing without it', {
+      type: error.code || error.name,
+    });
+  } finally {
+    databaseStartupPending = false;
+  }
+  if (shutdownPromise) {
+    return false;
+  }
+  clearTimeout(startupTimeout);
+  return true;
+}
+
+async function initialiseDatabaseSupport() {
+  // Initialize WebSocket v2 once database-backed presence is available.
+  try {
+    const db = await mongoDb.getDb();
+    if (shutdownPromise) {
+      return false;
+    }
+    initializeWebSocketV2(db);
+  } catch {
+    logger.warn('   ⚠️  WebSocket v2 initialization deferred (database not available yet)');
+  }
+
+  if (shutdownPromise) {
+    return false;
+  }
+  // Create database indexes for query optimization
+  logger.info('');
+  logger.info('🔍 Creating database indexes...');
+  try {
+    await addDatabaseIndexes();
+    logger.info('   ✅ Database indexes created');
+  } catch (indexError) {
+    logger.warn('   ⚠️  Could not create all database indexes:', indexError.message);
+    logger.warn('   Server will continue running, but queries may be slower');
+  }
+
+  if (shutdownPromise) {
+    return false;
+  }
+  // Messenger v4 indexes (conversations_v4, chat_messages_v4).
+  // These collections are not part of the legacy `addDatabaseIndexes`
+  // sweep and would otherwise go un-indexed until a deployment happens
+  // to touch them manually — causing collection scans for every
+  // messenger query in a fresh environment.
+  try {
+    const db = await mongoDb.getDb();
+    if (shutdownPromise) {
+      return false;
+    }
+    const {
+      createConversationV4Indexes,
+      createChatMessagesV4Indexes,
+    } = require('./models/ConversationV4');
+    await createConversationV4Indexes(db);
+    if (shutdownPromise) {
+      return false;
+    }
+    await createChatMessagesV4Indexes(db);
+    logger.info('   ✅ Messenger v4 indexes created');
+  } catch (v4IndexError) {
+    logger.warn('   ⚠️  Could not create Messenger v4 indexes:', v4IndexError.message);
+    logger.warn('   Messenger queries may be slower until this is resolved');
+  }
+
+  if (shutdownPromise) {
+    return false;
+  }
+  // EventFlow Community indexes and the idempotent category seed. Seeding
+  // only ever adds missing categories — it never creates users, discussions
+  // or replies, so no synthetic content can reach production.
+  // UK location page indexes. Kept separate from the community bootstrap
+  // so a failure in one does not hide the other.
+  try {
+    await require('./services/locationIndexes.service').ensureIndexes();
+    logger.info('   ✅ Location page indexes created');
+  } catch (locationIndexError) {
+    logger.warn('   ⚠️  Could not create location indexes:', locationIndexError.message);
+  }
+
+  if (shutdownPromise) {
+    return false;
+  }
+  try {
+    await require('./services/communityIndexes.service').ensureIndexes();
+    if (shutdownPromise) {
+      return false;
+    }
+    const seedResult = await require('./services/community.service').seedCategories();
+    logger.info(
+      `   ✅ Community ready (${seedResult.created} categories seeded, ${seedResult.existing} already present)`
+    );
+  } catch (communityError) {
+    logger.warn('   ⚠️  Could not initialise the community:', communityError.message);
+  }
+
+  if (shutdownPromise) {
+    return false;
+  }
+  return true;
+}
+
+async function migrateLegacyThreads(threadsCollection) {
+  // Read all threads from local storage
+  const localThreads = store.read('threads') || [];
+  let migratedThreads = 0;
+
+  for (const thread of localThreads) {
+    if (!thread.id) {
+      continue;
+    }
+
+    // Check if thread already exists in MongoDB
+    const exists = await threadsCollection.findOne({ id: thread.id });
+    if (shutdownPromise) {
+      return null;
+    }
+    if (exists) {
+      continue;
+    }
+
+    // Synthesize participants array for v2 compatibility
+    const participants = [];
+    if (thread.customerId) {
+      participants.push(thread.customerId);
+    }
+    if (thread.recipientId && !participants.includes(thread.recipientId)) {
+      participants.push(thread.recipientId);
+    }
+    const cleanParticipants = participants.filter(Boolean);
+
+    // Insert thread with participants array
+    const threadDoc = {
+      ...thread,
+      participants: cleanParticipants,
+      status: thread.status || 'open',
+    };
+
+    await threadsCollection.insertOne(threadDoc);
+    migratedThreads++;
+  }
+  return migratedThreads;
+}
+
+async function migrateLegacyMessages(messagesCollection) {
+  // Read all messages from local storage
+  const localMessages = store.read('messages') || [];
+  let migratedMessages = 0;
+
+  for (const message of localMessages) {
+    if (!message.id) {
+      continue;
+    }
+
+    // Check if message already exists in MongoDB
+    const exists = await messagesCollection.findOne({ id: message.id });
+    if (shutdownPromise) {
+      return null;
+    }
+    if (exists) {
+      continue;
+    }
+
+    // Transform message with v2 field aliases
+    const messageDoc = {
+      ...message,
+      senderId: message.senderId || message.fromUserId,
+      content: message.content || message.text,
+      sentAt: message.sentAt || message.createdAt,
+      readBy: message.readBy || [],
+      status: message.status || 'sent',
+    };
+
+    await messagesCollection.insertOne(messageDoc);
+    migratedMessages++;
+  }
+  return migratedMessages;
+}
+
+async function migrateLegacyStartupMessages() {
+  if (shutdownPromise) {
+    return;
+  }
+  if (process.env.LEGACY_STARTUP_MIGRATION !== 'true') {
+    // Migration has been completed; skip unless explicitly re-enabled.
+    return;
+  }
+
+  logger.warn(
+    '⚠️  [DEPRECATED] Running legacy v1→MongoDB startup migration ' +
+      '(LEGACY_STARTUP_MIGRATION=true). ' +
+      'Disable by removing this env var once migration is complete.'
+  );
+
+  try {
+    logger.info('');
+    logger.info('🔄 Checking for v1 threads to migrate to MongoDB...');
+
+    const dbStatus = await dbUnified.getStatus();
+    if (dbStatus.backend !== 'mongodb') {
+      logger.info('   ⏭️  Skipping migration (not using MongoDB)');
+      return;
+    }
+
+    const db = await mongoDb.getDb();
+    if (shutdownPromise) {
+      return;
+    }
+    const threadsCollection = db.collection('threads');
+    const messagesCollection = db.collection('messages');
+    const migratedThreads = await migrateLegacyThreads(threadsCollection);
+    if (migratedThreads === null || shutdownPromise) {
+      return;
+    }
+    const migratedMessages = await migrateLegacyMessages(messagesCollection);
+    if (migratedMessages === null) {
+      return;
+    }
+
+    if (migratedThreads > 0 || migratedMessages > 0) {
+      logger.info(
+        `   ✅ Migrated ${migratedThreads} threads and ${migratedMessages} messages to MongoDB`
+      );
+    } else {
+      logger.info('   ✅ No v1 threads to migrate (all up to date)');
+    }
+  } catch (error) {
+    // Log error but don't block server startup
+    logger.error('   ⚠️  Auto-migration failed (non-fatal):', error.message);
+  }
+}
+
+async function initialiseSeedAndBadgeWork() {
+  if (shutdownPromise) {
+    return false;
+  }
+  // Profile-view events written before they had an expiry get one, in the background and in
+  // small batches (utils/profileViewRetention.js). Idempotent; repeats at most weekly.
+  // PROFILE_VIEW_RETENTION_BACKFILL=off disables it, =force ignores the completion record.
+  require('./utils/profileViewRetention').startProfileViewExpiryBackfill();
+
+  // 4a. Seed database with initial data
+  logger.info('');
+  logger.info('📊 Seeding database...');
+  await seed({
+    skipIfExists: isProduction,
+    seedUsers: true,
+    seedSuppliers: !isProduction,
+    seedPackages: !isProduction,
+    autoMigrateFromLocal: false, // Deployment never imports filesystem data automatically.
+  });
+  logger.info('   ✅ Database seeding complete');
+
+  if (shutdownPromise) {
+    return false;
+  }
+  // 4a-2. Initialize default badge definitions
+  try {
+    const badgeManagement = require('./utils/badgeManagement');
+    await badgeManagement.initializeDefaultBadges();
+    if (shutdownPromise) {
+      return false;
+    }
+    logger.info('   ✅ Badge definitions initialized');
+
+    // 4a-3. Schedule periodic badge evaluation
+    const BADGE_EVAL_INTERVAL =
+      (parseInt(process.env.BADGE_EVAL_INTERVAL_HOURS, 10) || 24) * 60 * 60 * 1000;
+    badgeEvaluationTimer = setInterval(() => {
+      if (shutdownPromise) {
+        return false;
+      }
+      const run = Promise.resolve()
+        .then(() => badgeManagement.evaluateAllSupplierBadges())
+        .then(results => logger.info('Scheduled badge evaluation complete:', results))
+        .catch(error => logger.error('Scheduled badge evaluation failed:', error));
+      runningBadgeEvaluations.add(run);
+      void run.then(
+        () => runningBadgeEvaluations.delete(run),
+        () => runningBadgeEvaluations.delete(run)
+      );
+    }, BADGE_EVAL_INTERVAL);
+    logger.info(
+      `   ✅ Badge evaluation scheduled every ${process.env.BADGE_EVAL_INTERVAL_HOURS || 24}h`
+    );
+  } catch (badgeInitError) {
+    logger.warn('   ⚠️  Badge initialization failed:', badgeInitError.message);
+  }
+
+  if (shutdownPromise) {
+    return false;
+  }
+  return true;
+}
+
+function startCoreServiceSchedulers() {
+  // Check owner password in production
+  if (process.env.NODE_ENV === 'production') {
+    const ownerPassword = process.env.OWNER_PASSWORD;
+    if (!ownerPassword || ownerPassword === 'Admin123!') {
+      logger.info(
+        '   ℹ️  OWNER_PASSWORD not set (only required when bootstrapping owner account).'
+      );
+    } else {
+      logger.info('   ✅ Owner password configured');
+    }
+  }
+
+  logger.info('   ✅ Admin authentication configuration valid');
+
+  // 4c. Initialize Date Management Service
+  logger.info('');
+  logger.info('📅 Initializing Date Management Service...');
+  try {
+    const DateManagementService = require('./services/dateManagementService');
+    const dateService = new DateManagementService(dbUnified, logger);
+
+    // Schedule monthly review reminders. These checks never change the
+    // dates shown on a policy.
+    const scheduleResult = dateService.scheduleMonthlyUpdate();
+
+    // Make available to routes via app.locals
+    app.locals.dateService = dateService;
+
+    logger.info('   ✅ Date Management Service initialized');
+    logger.info(`   ✅ Monthly checks scheduled: ${scheduleResult.scheduled ? 'Yes' : 'No'}`);
+    if (scheduleResult.nextRun) {
+      logger.info(`   ⏰ Next scheduled check: ${scheduleResult.nextRun.toISOString()}`);
+    }
+  } catch (dateServiceError) {
+    logger.warn(
+      '   ⚠️  Date Management Service failed to initialize:',
+      dateServiceError.message
+    );
+    logger.warn('   Date automation features will not be available');
+  }
+
+  startContentReviewScheduler();
+  startNotificationCleanupScheduler();
+
+  // 4d. Initialize System Check Scheduler
+  logger.info('');
+  logger.info('🩺 Initializing System Check Scheduler...');
+  try {
+    const { scheduleChecks } = require('./services/systemCheckService');
+    const scheduleResult = scheduleChecks();
+
+    if (scheduleResult.scheduled) {
+      logger.info('   ✅ System checks scheduled');
+      logger.info(`   ✅ Cron: ${scheduleResult.cronExpr}`);
+      if (scheduleResult.nextRun) {
+        logger.info(`   ⏰ Next run: ${scheduleResult.nextRun.toISOString()}`);
+      }
+    } else {
+      logger.info('   ℹ️  System checks scheduler disabled');
+      logger.info('   Set SYSTEM_CHECKS_ENABLED=true to enable');
+    }
+  } catch (scsErr) {
+    logger.warn('   ⚠️  System Check Scheduler failed to initialize:', scsErr.message);
+    logger.warn('   Daily system checks will not run automatically');
+  }
+
+  // 4e. Initialize Action Prompt Scheduler
+  logger.info('');
+  logger.info('📬 Initializing Action Prompt Scheduler...');
+  try {
+    const { scheduleActionPrompts } = require('./services/actionPromptScheduler');
+    const apResult = scheduleActionPrompts();
+
+    if (apResult.scheduled) {
+      logger.info('   ✅ Action prompt emails scheduled');
+      logger.info(`   ✅ Cron: ${apResult.cronExpr}`);
+      if (apResult.nextRun) {
+        logger.info(`   ⏰ Next run: ${apResult.nextRun.toISOString()}`);
+      }
+    } else {
+      logger.info('   ℹ️  Action prompt scheduler disabled');
+      logger.info('   Set ACTION_PROMPTS_ENABLED=true to enable');
+    }
+  } catch (apErr) {
+    logger.warn('   ⚠️  Action Prompt Scheduler failed to initialize:', apErr.message);
+    logger.warn('   Automated action-prompt emails will not run');
+  }
+}
+
+function startTradeServiceSchedulers() {
+  // 4f. Initialize Location Auto-Publish Scheduler
+  try {
+    require('./services/locationAutoPublish.service').logSchedulerStartup();
+  } catch (lapErr) {
+    logger.warn(
+      '   ⚠️  Location Auto-Publish Scheduler failed to initialize:',
+      lapErr.message
+    );
+  }
+
+  // 4g. Initialize Community Digest Scheduler
+  try {
+    require('./services/communityDigest.service').logSchedulerStartup();
+  } catch (cdErr) {
+    logger.warn('   ⚠️  Community Digest Scheduler failed to initialize:', cdErr.message);
+  }
+
+  // 4h. Initialize Email Verification Reminder Scheduler
+  try {
+    const result = require('./services/emailVerificationReminderScheduler').start();
+    logger.info(
+      `   ✅ Verification reminder emails scheduled: ${result.scheduled ? 'Yes' : 'No'}`
+    );
+  } catch (vrErr) {
+    logger.warn(
+      '   ⚠️  Verification Reminder Scheduler failed to initialize:',
+      vrErr.message
+    );
+  }
+
+  // 4i. Initialize Customer Browse-Supplier Nudge Scheduler
+  try {
+    const result = require('./services/customerBrowseNudgeScheduler').start();
+    logger.info(`   ✅ Browse-supplier nudges scheduled: ${result.scheduled ? 'Yes' : 'No'}`);
+  } catch (bnErr) {
+    logger.warn('   ⚠️  Browse-Nudge Scheduler failed to initialize:', bnErr.message);
+  }
+
+  // 4j. Initialize Newsletter Cadence Scheduler
+  try {
+    const result = require('./services/newsletterCadenceScheduler').start();
+    logger.info(
+      `   ✅ Newsletter cadence checks scheduled: ${result.scheduled ? 'Yes' : 'No'}`
+    );
+  } catch (ncErr) {
+    logger.warn('   ⚠️  Newsletter Cadence Scheduler failed to initialize:', ncErr.message);
+  }
+
+  // 4k. Initialize Review Request Maintenance Scheduler
+  startReviewRequestMaintenanceScheduler();
+}
+
+function logStartupIntegrationStatus() {
+  // 5. Check email service
+  logger.info('');
+  logger.info('📧 Checking email configuration...');
+  if (EMAIL_ENABLED) {
+    if (postmark.isPostmarkEnabled()) {
+      const postmarkStatus = postmark.getPostmarkStatus();
+      logger.info(`   ✅ Email: Postmark configured (${postmarkStatus.domain})`);
+      logger.info('   ✅ Postmark ready to send emails');
+    } else {
+      logger.warn('   ⚠️  Email enabled but Postmark not configured');
+      logger.warn('   Set POSTMARK_API_KEY and POSTMARK_FROM in your .env file');
+      logger.warn('   Emails will be saved to /outbox folder instead');
+    }
+  } else {
+    logger.info('   ℹ️  Email disabled (EMAIL_ENABLED=false)');
+    logger.info('   Emails will be saved to /outbox folder');
+  }
+
+  // 6. Check optional services
+  logger.info('');
+  logger.info('🔧 Checking optional services...');
+  logIntegrationStartupSummary();
+  if (STRIPE_ENABLED) {
+    logger.info('   ✅ Stripe: Configured');
+  } else {
+    logger.info('   ℹ️  Stripe: Not configured (optional)');
+  }
+
+  if (AI_ENABLED) {
+    logger.info('   ✅ OpenAI: Configured');
+  } else {
+    logger.info('   ℹ️  OpenAI: Not configured (optional)');
+  }
+
+  // Check Pexels API configuration
+  const { getPexelsService } = require('./utils/pexels-service');
+  const pexels = getPexelsService();
+  if (pexels.isConfigured()) {
+    logger.info('   ✅ Pexels API: Configured');
+    logger.info('   Use admin settings to test connection and enable dynamic collage');
+  } else {
+    logger.info('   ℹ️  Pexels API: Not configured (optional)');
+    logger.info('   Set PEXELS_API_KEY to enable stock photo integration');
+  }
+
+  logger.info('');
+  logger.info('🎉 Background initialization complete!');
+}
+
+async function initialiseInBackground(startupTimeout) {
+  if (!(await connectStartupDatabase(startupTimeout)) || shutdownPromise) {
+    return;
+  }
+  try {
+    if (!(await initialiseDatabaseSupport()) || shutdownPromise) {
+      return;
+    }
+    // Deprecated explicit opt-in migration; normal deployments never import local records.
+    setImmediate(migrateLegacyStartupMessages);
+    if (!(await initialiseSeedAndBadgeWork()) || shutdownPromise) {
+      return;
+    }
+    startCoreServiceSchedulers();
+    startTradeServiceSchedulers();
+  } catch (error) {
+    logger.error('Background service initialization failed', {
+      type: error.code || error.name,
+    });
+  }
+  logStartupIntegrationStatus();
+}
+
 /**
  * Initialize all services and start the server
  * This ensures proper startup and health checks before accepting requests
@@ -1854,464 +2393,8 @@ function startServer() {
 
     // 4. Initialize database connection in background (non-blocking)
     // This allows the server to respond to healthchecks while database initializes
-    // Note: In production, the app will exit if MongoDB is not properly configured
-    (async () => {
-      const requiredDatabase =
-        isProduction ||
-        Boolean(process.env.DATABASE_URL) ||
-        process.env.NOWTRADES_PRIVATE_DEMO === 'true' ||
-        process.env.NOWTRADES_LOCAL_ACCEPTANCE === 'true';
-      databaseStartupPending = true;
-      try {
-        logger.info('   Connecting to database...');
-        await dbUnified.initializeDatabase();
-        if (requiredDatabase) {
-          const dbStatus = await dbUnified.getStatus();
-          // 'mongodb' is the existing compatibility label, not the physical engine.
-          if (dbStatus.backend !== 'mongodb' || dbStatus.engine !== 'postgresql' || !dbStatus.connected) {
-            throw new Error('Required PostgreSQL connection is not ready');
-          }
-          logger.info('   ✅ PostgreSQL configured and connected');
-        }
-      } catch (error) {
-        if (requiredDatabase) {
-          logger.error('Required PostgreSQL startup failed; closing the server', {
-            type: error.code || error.name,
-          });
-          await requestServerShutdown(1, startupTimeout);
-          return;
-        }
-        logger.warn('Optional development database unavailable; continuing without it', {
-          type: error.code || error.name,
-        });
-      } finally {
-        databaseStartupPending = false;
-      }
-      if (shutdownPromise) return;
-      clearTimeout(startupTimeout);
-
-      try {
-        // Initialize WebSocket v2 with MongoDB
-        try {
-          const db = await mongoDb.getDb();
-          if (shutdownPromise) return;
-          initializeWebSocketV2(db);
-        } catch {
-          logger.warn('   ⚠️  WebSocket v2 initialization deferred (database not available yet)');
-        }
-
-        if (shutdownPromise) return;
-        // Create database indexes for query optimization
-        logger.info('');
-        logger.info('🔍 Creating database indexes...');
-        try {
-          await addDatabaseIndexes();
-          logger.info('   ✅ Database indexes created');
-        } catch (indexError) {
-          logger.warn('   ⚠️  Could not create all database indexes:', indexError.message);
-          logger.warn('   Server will continue running, but queries may be slower');
-        }
-
-        if (shutdownPromise) return;
-        // Messenger v4 indexes (conversations_v4, chat_messages_v4).
-        // These collections are not part of the legacy `addDatabaseIndexes`
-        // sweep and would otherwise go un-indexed until a deployment happens
-        // to touch them manually — causing collection scans for every
-        // messenger query in a fresh environment.
-        try {
-          const db = await mongoDb.getDb();
-          if (shutdownPromise) return;
-          const {
-            createConversationV4Indexes,
-            createChatMessagesV4Indexes,
-          } = require('./models/ConversationV4');
-          await createConversationV4Indexes(db);
-          if (shutdownPromise) return;
-          await createChatMessagesV4Indexes(db);
-          logger.info('   ✅ Messenger v4 indexes created');
-        } catch (v4IndexError) {
-          logger.warn('   ⚠️  Could not create Messenger v4 indexes:', v4IndexError.message);
-          logger.warn('   Messenger queries may be slower until this is resolved');
-        }
-
-        if (shutdownPromise) return;
-        // EventFlow Community indexes and the idempotent category seed. Seeding
-        // only ever adds missing categories — it never creates users, discussions
-        // or replies, so no synthetic content can reach production.
-        // UK location page indexes. Kept separate from the community bootstrap
-        // so a failure in one does not hide the other.
-        try {
-          await require('./services/locationIndexes.service').ensureIndexes();
-          logger.info('   ✅ Location page indexes created');
-        } catch (locationIndexError) {
-          logger.warn('   ⚠️  Could not create location indexes:', locationIndexError.message);
-        }
-
-        if (shutdownPromise) return;
-        try {
-          await require('./services/communityIndexes.service').ensureIndexes();
-          if (shutdownPromise) return;
-          const seedResult = await require('./services/community.service').seedCategories();
-          logger.info(
-            `   ✅ Community ready (${seedResult.created} categories seeded, ${seedResult.existing} already present)`
-          );
-        } catch (communityError) {
-          logger.warn('   ⚠️  Could not initialise the community:', communityError.message);
-        }
-
-        if (shutdownPromise) return;
-        // Auto-migrate v1 threads and messages to MongoDB (if needed)
-        // DEPRECATED: This migration is from the v1→MongoDB transition.
-        // It is disabled by default. Set LEGACY_STARTUP_MIGRATION=true to re-enable.
-        setImmediate(async () => {
-          if (shutdownPromise) return;
-          if (process.env.LEGACY_STARTUP_MIGRATION !== 'true') {
-            // Migration has been completed; skip unless explicitly re-enabled.
-            return;
-          }
-
-          logger.warn(
-            '⚠️  [DEPRECATED] Running legacy v1→MongoDB startup migration ' +
-              '(LEGACY_STARTUP_MIGRATION=true). ' +
-              'Disable by removing this env var once migration is complete.'
-          );
-
-          try {
-            logger.info('');
-            logger.info('🔄 Checking for v1 threads to migrate to MongoDB...');
-
-            const dbStatus = await dbUnified.getStatus();
-            if (dbStatus.backend !== 'mongodb') {
-              logger.info('   ⏭️  Skipping migration (not using MongoDB)');
-              return;
-            }
-
-            const db = await mongoDb.getDb();
-            if (shutdownPromise) return;
-            const threadsCollection = db.collection('threads');
-            const messagesCollection = db.collection('messages');
-
-            // Read all threads from local storage
-            const localThreads = store.read('threads') || [];
-            let migratedThreads = 0;
-
-            for (const thread of localThreads) {
-              if (!thread.id) {
-                continue;
-              }
-
-              // Check if thread already exists in MongoDB
-              const exists = await threadsCollection.findOne({ id: thread.id });
-              if (shutdownPromise) return;
-              if (exists) {
-                continue;
-              }
-
-              // Synthesize participants array for v2 compatibility
-              const participants = [];
-              if (thread.customerId) {
-                participants.push(thread.customerId);
-              }
-              if (thread.recipientId && !participants.includes(thread.recipientId)) {
-                participants.push(thread.recipientId);
-              }
-              const cleanParticipants = participants.filter(Boolean);
-
-              // Insert thread with participants array
-              const threadDoc = {
-                ...thread,
-                participants: cleanParticipants,
-                status: thread.status || 'open',
-              };
-
-              await threadsCollection.insertOne(threadDoc);
-              migratedThreads++;
-            }
-
-            // Read all messages from local storage
-            const localMessages = store.read('messages') || [];
-            let migratedMessages = 0;
-
-            for (const message of localMessages) {
-              if (!message.id) {
-                continue;
-              }
-
-              // Check if message already exists in MongoDB
-              const exists = await messagesCollection.findOne({ id: message.id });
-              if (shutdownPromise) return;
-              if (exists) {
-                continue;
-              }
-
-              // Transform message with v2 field aliases
-              const messageDoc = {
-                ...message,
-                senderId: message.senderId || message.fromUserId,
-                content: message.content || message.text,
-                sentAt: message.sentAt || message.createdAt,
-                readBy: message.readBy || [],
-                status: message.status || 'sent',
-              };
-
-              await messagesCollection.insertOne(messageDoc);
-              migratedMessages++;
-            }
-
-            if (migratedThreads > 0 || migratedMessages > 0) {
-              logger.info(
-                `   ✅ Migrated ${migratedThreads} threads and ${migratedMessages} messages to MongoDB`
-              );
-            } else {
-              logger.info('   ✅ No v1 threads to migrate (all up to date)');
-            }
-          } catch (error) {
-            // Log error but don't block server startup
-            logger.error('   ⚠️  Auto-migration failed (non-fatal):', error.message);
-          }
-        });
-
-        if (shutdownPromise) return;
-        // Profile-view events written before they had an expiry get one, in the background and in
-        // small batches (utils/profileViewRetention.js). Idempotent; repeats at most weekly.
-        // PROFILE_VIEW_RETENTION_BACKFILL=off disables it, =force ignores the completion record.
-        require('./utils/profileViewRetention').startProfileViewExpiryBackfill();
-
-        // 4a. Seed database with initial data
-        logger.info('');
-        logger.info('📊 Seeding database...');
-        await seed({
-          skipIfExists: isProduction,
-          seedUsers: true,
-          seedSuppliers: !isProduction,
-          seedPackages: !isProduction,
-          autoMigrateFromLocal: false, // Deployment never imports filesystem data automatically.
-        });
-        logger.info('   ✅ Database seeding complete');
-
-        if (shutdownPromise) return;
-        // 4a-2. Initialize default badge definitions
-        try {
-          const badgeManagement = require('./utils/badgeManagement');
-          await badgeManagement.initializeDefaultBadges();
-          if (shutdownPromise) return;
-          logger.info('   ✅ Badge definitions initialized');
-
-          // 4a-3. Schedule periodic badge evaluation
-          const BADGE_EVAL_INTERVAL =
-            (parseInt(process.env.BADGE_EVAL_INTERVAL_HOURS, 10) || 24) * 60 * 60 * 1000;
-          badgeEvaluationTimer = setInterval(() => {
-            if (shutdownPromise) return;
-            const run = Promise.resolve()
-              .then(() => badgeManagement.evaluateAllSupplierBadges())
-              .then(results => logger.info('Scheduled badge evaluation complete:', results))
-              .catch(error => logger.error('Scheduled badge evaluation failed:', error));
-            runningBadgeEvaluations.add(run);
-            void run.then(
-              () => runningBadgeEvaluations.delete(run),
-              () => runningBadgeEvaluations.delete(run)
-            );
-          }, BADGE_EVAL_INTERVAL);
-          logger.info(
-            `   ✅ Badge evaluation scheduled every ${process.env.BADGE_EVAL_INTERVAL_HOURS || 24}h`
-          );
-        } catch (badgeInitError) {
-          logger.warn('   ⚠️  Badge initialization failed:', badgeInitError.message);
-        }
-
-        if (shutdownPromise) return;
-        // Check owner password in production
-        if (process.env.NODE_ENV === 'production') {
-          const ownerPassword = process.env.OWNER_PASSWORD;
-          if (!ownerPassword || ownerPassword === 'Admin123!') {
-            logger.info(
-              '   ℹ️  OWNER_PASSWORD not set (only required when bootstrapping owner account).'
-            );
-          } else {
-            logger.info('   ✅ Owner password configured');
-          }
-        }
-
-        logger.info('   ✅ Admin authentication configuration valid');
-
-        // 4c. Initialize Date Management Service
-        logger.info('');
-        logger.info('📅 Initializing Date Management Service...');
-        try {
-          const DateManagementService = require('./services/dateManagementService');
-          const dateService = new DateManagementService(dbUnified, logger);
-
-          // Schedule monthly review reminders. These checks never change the
-          // dates shown on a policy.
-          const scheduleResult = dateService.scheduleMonthlyUpdate();
-
-          // Make available to routes via app.locals
-          app.locals.dateService = dateService;
-
-          logger.info('   ✅ Date Management Service initialized');
-          logger.info(`   ✅ Monthly checks scheduled: ${scheduleResult.scheduled ? 'Yes' : 'No'}`);
-          if (scheduleResult.nextRun) {
-            logger.info(`   ⏰ Next scheduled check: ${scheduleResult.nextRun.toISOString()}`);
-          }
-        } catch (dateServiceError) {
-          logger.warn(
-            '   ⚠️  Date Management Service failed to initialize:',
-            dateServiceError.message
-          );
-          logger.warn('   Date automation features will not be available');
-        }
-
-        startContentReviewScheduler();
-        startNotificationCleanupScheduler();
-
-        // 4d. Initialize System Check Scheduler
-        logger.info('');
-        logger.info('🩺 Initializing System Check Scheduler...');
-        try {
-          const { scheduleChecks } = require('./services/systemCheckService');
-          const scheduleResult = scheduleChecks();
-
-          if (scheduleResult.scheduled) {
-            logger.info('   ✅ System checks scheduled');
-            logger.info(`   ✅ Cron: ${scheduleResult.cronExpr}`);
-            if (scheduleResult.nextRun) {
-              logger.info(`   ⏰ Next run: ${scheduleResult.nextRun.toISOString()}`);
-            }
-          } else {
-            logger.info('   ℹ️  System checks scheduler disabled');
-            logger.info('   Set SYSTEM_CHECKS_ENABLED=true to enable');
-          }
-        } catch (scsErr) {
-          logger.warn('   ⚠️  System Check Scheduler failed to initialize:', scsErr.message);
-          logger.warn('   Daily system checks will not run automatically');
-        }
-
-        // 4e. Initialize Action Prompt Scheduler
-        logger.info('');
-        logger.info('📬 Initializing Action Prompt Scheduler...');
-        try {
-          const { scheduleActionPrompts } = require('./services/actionPromptScheduler');
-          const apResult = scheduleActionPrompts();
-
-          if (apResult.scheduled) {
-            logger.info('   ✅ Action prompt emails scheduled');
-            logger.info(`   ✅ Cron: ${apResult.cronExpr}`);
-            if (apResult.nextRun) {
-              logger.info(`   ⏰ Next run: ${apResult.nextRun.toISOString()}`);
-            }
-          } else {
-            logger.info('   ℹ️  Action prompt scheduler disabled');
-            logger.info('   Set ACTION_PROMPTS_ENABLED=true to enable');
-          }
-        } catch (apErr) {
-          logger.warn('   ⚠️  Action Prompt Scheduler failed to initialize:', apErr.message);
-          logger.warn('   Automated action-prompt emails will not run');
-        }
-
-        // 4f. Initialize Location Auto-Publish Scheduler
-        try {
-          require('./services/locationAutoPublish.service').logSchedulerStartup();
-        } catch (lapErr) {
-          logger.warn(
-            '   ⚠️  Location Auto-Publish Scheduler failed to initialize:',
-            lapErr.message
-          );
-        }
-
-        // 4g. Initialize Community Digest Scheduler
-        try {
-          require('./services/communityDigest.service').logSchedulerStartup();
-        } catch (cdErr) {
-          logger.warn('   ⚠️  Community Digest Scheduler failed to initialize:', cdErr.message);
-        }
-
-        // 4h. Initialize Email Verification Reminder Scheduler
-        try {
-          const result = require('./services/emailVerificationReminderScheduler').start();
-          logger.info(
-            `   ✅ Verification reminder emails scheduled: ${result.scheduled ? 'Yes' : 'No'}`
-          );
-        } catch (vrErr) {
-          logger.warn(
-            '   ⚠️  Verification Reminder Scheduler failed to initialize:',
-            vrErr.message
-          );
-        }
-
-        // 4i. Initialize Customer Browse-Supplier Nudge Scheduler
-        try {
-          const result = require('./services/customerBrowseNudgeScheduler').start();
-          logger.info(`   ✅ Browse-supplier nudges scheduled: ${result.scheduled ? 'Yes' : 'No'}`);
-        } catch (bnErr) {
-          logger.warn('   ⚠️  Browse-Nudge Scheduler failed to initialize:', bnErr.message);
-        }
-
-        // 4j. Initialize Newsletter Cadence Scheduler
-        try {
-          const result = require('./services/newsletterCadenceScheduler').start();
-          logger.info(
-            `   ✅ Newsletter cadence checks scheduled: ${result.scheduled ? 'Yes' : 'No'}`
-          );
-        } catch (ncErr) {
-          logger.warn('   ⚠️  Newsletter Cadence Scheduler failed to initialize:', ncErr.message);
-        }
-
-        // 4k. Initialize Review Request Maintenance Scheduler
-        startReviewRequestMaintenanceScheduler();
-      } catch (error) {
-        logger.error('Background service initialization failed', {
-          type: error.code || error.name,
-        });
-      }
-
-      // 5. Check email service
-      logger.info('');
-      logger.info('📧 Checking email configuration...');
-      if (EMAIL_ENABLED) {
-        if (postmark.isPostmarkEnabled()) {
-          const postmarkStatus = postmark.getPostmarkStatus();
-          logger.info(`   ✅ Email: Postmark configured (${postmarkStatus.domain})`);
-          logger.info('   ✅ Postmark ready to send emails');
-        } else {
-          logger.warn('   ⚠️  Email enabled but Postmark not configured');
-          logger.warn('   Set POSTMARK_API_KEY and POSTMARK_FROM in your .env file');
-          logger.warn('   Emails will be saved to /outbox folder instead');
-        }
-      } else {
-        logger.info('   ℹ️  Email disabled (EMAIL_ENABLED=false)');
-        logger.info('   Emails will be saved to /outbox folder');
-      }
-
-      // 6. Check optional services
-      logger.info('');
-      logger.info('🔧 Checking optional services...');
-      logIntegrationStartupSummary();
-      if (STRIPE_ENABLED) {
-        logger.info('   ✅ Stripe: Configured');
-      } else {
-        logger.info('   ℹ️  Stripe: Not configured (optional)');
-      }
-
-      if (AI_ENABLED) {
-        logger.info('   ✅ OpenAI: Configured');
-      } else {
-        logger.info('   ℹ️  OpenAI: Not configured (optional)');
-      }
-
-      // Check Pexels API configuration
-      const { getPexelsService } = require('./utils/pexels-service');
-      const pexels = getPexelsService();
-      if (pexels.isConfigured()) {
-        logger.info('   ✅ Pexels API: Configured');
-        logger.info('   Use admin settings to test connection and enable dynamic collage');
-      } else {
-        logger.info('   ℹ️  Pexels API: Not configured (optional)');
-        logger.info('   Set PEXELS_API_KEY to enable stock photo integration');
-      }
-
-      logger.info('');
-      logger.info('🎉 Background initialization complete!');
-    })();
+    // Required PostgreSQL startup failures trigger the bounded server rollback.
+    void initialiseInBackground(startupTimeout);
   } catch (error) {
     logger.error('');
     logger.error('='.repeat(60));

@@ -91,7 +91,7 @@ const gateway = http.createServer((req, res) => {
 });
 gateway.on('upgrade', (req, socket) => socket.destroy());
 gateway.listen(port, '0.0.0.0', () => console.log('Private demo gateway listening'));
-async function extendedChecks(sessions) {
+function extendedChecks(sessions) {
   const base = `http://127.0.0.1:${port}`;
   const headers = { origin: process.env.BASE_URL };
   async function request(url, opts = {}) {

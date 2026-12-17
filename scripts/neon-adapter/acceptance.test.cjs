@@ -248,3 +248,36 @@ test('mutation helpers retain promise contracts and roll back grouped work on fa
   assert.ok(cursorClosed instanceof Promise);
   await cursorClosed;
 });
+
+test('keeps new-document defaults separate from ordinary field modifiers', async () => {
+  const fixture = { modifierTest: randomUUID() };
+  await collection.updateOne(
+    fixture,
+    {
+      $setOnInsert: { classification: 'default', createdOnly: true },
+      $set: { classification: 'explicit', stats: { total: 4 }, labels: ['old', 'kept'] },
+    },
+    { upsert: true }
+  );
+  await collection.updateOne(fixture, {
+    $setOnInsert: { createdOnly: false },
+    $mul: { 'stats.total': 3 },
+    $min: { 'stats.floor': 5 },
+    $max: { 'stats.ceiling': 13 },
+    $pull: { labels: 'old' },
+    $rename: { classification: 'projectType' },
+    $currentDate: { modifiedAt: true },
+  });
+  const current = await collection.findOne(fixture);
+  assert.equal(current.createdOnly, true);
+  assert.equal(current.projectType, 'explicit');
+  assert.equal(Object.hasOwn(current, 'classification'), false);
+  assert.deepEqual(current.stats, { total: 12, floor: 5, ceiling: 13 });
+  assert.deepEqual(current.labels, ['kept']);
+  assert.ok(current.modifiedAt instanceof Date);
+  await assert.rejects(
+    collection.updateOne(fixture, { $set: { '_id.value': 'fixture' } }),
+    /Immutable _id/
+  );
+  assert.ok((await collection.findOne(fixture))._id.equals(current._id));
+});

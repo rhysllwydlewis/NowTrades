@@ -179,7 +179,7 @@ describe('package-init.js — gallery item filtering', () => {
 
   it('passes validGalleryImages (not rawGallery) to PackageGallery', () => {
     expect(packageInitContent).toContain(
-      "new PackageGallery('package-gallery-container', galleryImages)"
+      "PackageGallery.mount('package-gallery-container', galleryImages)"
     );
     // galleryImages must be derived from validGalleryImages (not rawGallery directly).
     // Find the galleryImages assignment and confirm it references validGalleryImages.
