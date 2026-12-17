@@ -627,7 +627,7 @@ async function sendMail(options) {
       const response = retryOnFailure
         ? await sendEmailWithRetry(emailData)
         : await postmarkClient.sendEmail(emailData);
-      logger.info(`✅ Email sent successfully via Postmark`);
+      logger.info('✅ Email sent successfully via Postmark');
       if (!privateContact) {
         logger.info(`   To: ${singleLine(emailData.To)}`);
         logger.info(`   Subject: ${singleLine(emailData.Subject)}`);
@@ -752,19 +752,18 @@ GET /__e2e/mail route.)
  * @returns {Promise<Object>} Send result
  * @throws {Error} If email sending fails
  */
-// eslint-disable-next-line require-await -- signature locked by tests/integration/postmark-email-integration.test.js source-match assertions
 async function sendVerificationEmail(user, verificationToken) {
   const verificationLink = `${APP_BASE_URL}/verify?token=${encodeURIComponent(verificationToken)}`;
 
   logger.info(`📧 Sending verification email to ${logSafe(user.email)}`);
 
-  return sendMail({
+  return await sendMail({
     to: user.email,
     subject: 'Confirm your NowTrades account',
     template: 'verification',
     templateData: {
       name: user.name || 'there',
-      verificationLink: verificationLink,
+      verificationLink,
     },
     from: FROM_NOREPLY,
     tags: ['verification', 'transactional'],
@@ -780,19 +779,18 @@ async function sendVerificationEmail(user, verificationToken) {
  * @returns {Promise<Object>} Send result
  * @throws {Error} If email sending fails
  */
-// eslint-disable-next-line require-await -- signature locked by tests/integration/postmark-email-integration.test.js source-match assertions
 async function sendPasswordResetEmail(user, resetToken) {
   const resetLink = `${APP_BASE_URL}/reset-password?token=${encodeURIComponent(resetToken)}`;
 
   logger.info(`📧 Sending password reset email to ${user.email}`);
 
-  return sendMail({
+  return await sendMail({
     to: user.email,
     subject: 'Reset your NowTrades password',
     template: 'password-reset',
     templateData: {
       name: user.name || 'there',
-      resetLink: resetLink,
+      resetLink,
     },
     from: FROM_NOREPLY,
     tags: ['password-reset', 'transactional'],
@@ -807,7 +805,6 @@ async function sendPasswordResetEmail(user, resetToken) {
  * @returns {Promise<Object>} Send result
  * @throws {Error} If email sending fails
  */
-// eslint-disable-next-line require-await -- signature locked by tests/integration/postmark-email-integration.test.js source-match assertions
 async function sendWelcomeEmail(user) {
   const from = FROM_HELLO;
   const welcomeTemplateConfig = { template: 'welcome' };
@@ -819,7 +816,7 @@ async function sendWelcomeEmail(user) {
   logger.info(`   Role: ${normalizedRole || 'missing (defaulting to customer)'}`);
   logger.info(`   Selected welcome template: ${roleTemplate}`);
 
-  return sendMail({
+  return await sendMail({
     to: user.email,
     subject: 'Welcome to NowTrades!',
     template: roleTemplate || template,
@@ -863,7 +860,6 @@ function sendPasswordResetConfirmation(user) {
  * @param {Object} [options] - Additional options (template, templateData)
  * @returns {Promise<Object|null>} Send result or null if user opted out
  */
-// eslint-disable-next-line require-await -- signature locked by tests/integration/postmark-email-integration.test.js source-match assertions
 async function sendMarketingEmail(user, subject, message, options = {}) {
   const {
     template: selectedTemplate = 'marketing',
@@ -895,15 +891,15 @@ async function sendMarketingEmail(user, subject, message, options = {}) {
     name: user.name || 'there',
     title: subject,
     message: fullMessage,
-    unsubscribeLink: unsubscribeLink,
+    unsubscribeLink,
   };
 
-  return sendMail({
+  return await sendMail({
     ...sendOptions,
     to: user.email,
-    subject: subject,
+    subject,
     template: selectedTemplate,
-    templateData: templateData,
+    templateData,
     from: sendOptions.from || FROM_INFO,
     tags: sendOptions.tags || ['marketing'],
     messageStream: selectedMessageStream,
@@ -919,7 +915,6 @@ async function sendMarketingEmail(user, subject, message, options = {}) {
  * @param {Object} [options] - Additional options (template, templateData)
  * @returns {Promise<Object|null>} Send result or null if user opted out
  */
-// eslint-disable-next-line require-await -- signature locked by tests/integration/postmark-email-integration.test.js source-match assertions
 async function sendNotificationEmail(user, subject, message, options = {}) {
   const {
     template: selectedTemplate = 'notification',
@@ -947,17 +942,17 @@ async function sendNotificationEmail(user, subject, message, options = {}) {
     ...extraTemplateData,
     name: user.name || 'there',
     title: subject,
-    message: message,
+    message,
     preferencesLink: `${APP_BASE_URL}/settings`,
     ctaSection,
   };
 
-  return sendMail({
+  return await sendMail({
     ...sendOptions,
     to: user.email,
-    subject: subject,
+    subject,
     template: selectedTemplate,
-    templateData: templateData,
+    templateData,
     from: sendOptions.from || FROM_SUPPORT,
     tags: sendOptions.tags || ['notification', 'transactional'],
     messageStream: sendOptions.messageStream || 'outbound',
@@ -981,7 +976,7 @@ function getPostmarkStatus() {
     enabled: POSTMARK_ENABLED,
     from: POSTMARK_FROM,
     appBaseUrl: APP_BASE_URL,
-    apiKeyConfigured: !!POSTMARK_API_KEY,
+    apiKeyConfigured: Boolean(POSTMARK_API_KEY),
   };
 }
 
