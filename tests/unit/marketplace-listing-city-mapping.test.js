@@ -8,6 +8,7 @@
 const request = require('supertest');
 const express = require('express');
 
+jest.mock('../../photo-upload', () => ({ deleteMarketplaceImages: jest.fn(async () => 1) }));
 const LISTINGS = new Map();
 
 const mockDbUnified = {
@@ -33,6 +34,7 @@ const mockDbUnified = {
     }
     return record;
   }),
+  deleteOne: jest.fn(),
   updateOne: jest.fn(async (collection, filter, update) => {
     if (collection !== 'marketplace_listings') {
       return true;
@@ -154,6 +156,46 @@ describe('PUT /listings/:id — city mapping stays in step with edits', () => {
     });
     return res.body.listing;
   }
+
+  it.each(['12abc', 'Infinity', -1, 1.555, '', null])(
+    'rejects an invalid price %p on create and edit',
+    async price => {
+      const app = createTestApp();
+      const created = await createListing(app, 'Cardiff');
+      const bad = await request(app)
+        .post('/api/v1/marketplace/listings')
+        .send({ ...created, price });
+      expect(bad.status).toBe(400);
+      const edit = await request(app)
+        .put(`/api/v1/marketplace/listings/${created.id}`)
+        .send({ price });
+      expect(edit.status).toBe(400);
+      expect(mockDbUnified.updateOne).not.toHaveBeenCalled();
+    }
+  );
+  it('guards the owner and revision on edits, and reports a stale write', async () => {
+    const app = createTestApp();
+    const created = await createListing(app, 'Cardiff');
+    mockDbUnified.updateOne.mockResolvedValueOnce(false);
+    const edit = await request(app)
+      .put(`/api/v1/marketplace/listings/${created.id}`)
+      .send({ price: 0 });
+    expect(edit.status).toBe(409);
+    expect(mockDbUnified.updateOne.mock.calls[0][1]).toEqual({
+      id: created.id,
+      userId: 'user-1',
+      updatedAt: created.updatedAt,
+    });
+    expect(LISTINGS.get(created.id).price).toBe(50);
+  });
+  it('preserves images when a listing cannot be deleted', async () => {
+    const app = createTestApp();
+    const created = await createListing(app, 'Cardiff');
+    mockDbUnified.deleteOne.mockRejectedValueOnce(new Error('offline'));
+    const res = await request(app).delete(`/api/v1/marketplace/listings/${created.id}`);
+    expect(res.status).toBe(500);
+    expect(require('../../photo-upload').deleteMarketplaceImages).not.toHaveBeenCalled();
+  });
 
   it('re-derives the citySlug when the location text changes', async () => {
     const app = createTestApp();

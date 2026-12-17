@@ -385,6 +385,31 @@ router.get('/my-listings/:id', applyAuthRequired, async (req, res) => {
   }
 });
 
+function listingPrice(input) {
+  let value = input;
+  if (typeof value === 'string' && /^\d+(?:\.\d{1,2})?$/.test(value.trim())) {
+    value = Number(value);
+  }
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    value > Number.MAX_SAFE_INTEGER / 100 ||
+    Number(value.toFixed(2)) !== value
+  ) {
+    return null;
+  }
+  return value;
+}
+
+function listingMutationFilter(listing) {
+  const filter = { id: listing.id, userId: listing.userId };
+  if (listing.updatedAt) {
+    filter.updatedAt = listing.updatedAt;
+  }
+  return filter;
+}
+
 // Create marketplace listing (auth required)
 router.post(
   '/listings',
@@ -398,8 +423,10 @@ router.post(
 
       // Validation with detailed messages - check for undefined, null, or empty string (allow 0)
       if (
-        !title ||
-        !description ||
+        typeof title !== 'string' ||
+        !title.trim() ||
+        typeof description !== 'string' ||
+        !description.trim() ||
         price === undefined ||
         price === null ||
         price === '' ||
@@ -436,11 +463,11 @@ router.post(
         });
       }
 
-      const priceNum = parseFloat(price);
-      if (isNaN(priceNum) || priceNum < 0) {
+      const priceNum = listingPrice(price);
+      if (priceNum === null) {
         return res.status(400).json({
           error: 'Invalid price',
-          message: 'Please enter a valid price (must be a positive number).',
+          message: 'Please enter a valid price (use pounds and up to two decimal places).',
         });
       }
 
@@ -681,7 +708,14 @@ router.delete(
         return res.status(404).json({ error: 'Saved listing not found' });
       }
 
-      await dbUnified.deleteOne('marketplace_saved_items', savedItem.id);
+      const removed = await dbUnified.deleteOne(
+        'marketplace_saved_items',
+        { id: savedItem.id, userId: req.user.id, listingId },
+        { throwOnError: true }
+      );
+      if (!removed) {
+        return res.status(404).json({ error: 'Saved listing not found' });
+      }
       res.json({ ok: true, message: 'Listing unsaved' });
     } catch (error) {
       logger.error('Error removing saved marketplace listing:', error);
@@ -701,7 +735,8 @@ router.put(
   async (req, res) => {
     try {
       const listings = await dbUnified.read('marketplace_listings');
-      const listing = listings.find(l => l.id === req.params.id);
+      const previous = listings.find(l => l.id === req.params.id);
+      const listing = previous && { ...previous };
 
       if (!listing) {
         return res.status(404).json({ error: 'Listing not found' });
@@ -713,27 +748,33 @@ router.put(
 
       const { title, description, price, category, condition, location, status } = req.body || {};
 
-      if (title) {
-        listing.title = String(title).slice(0, 100);
-      }
-      if (description) {
-        listing.description = String(description).slice(0, 1000);
-      }
-      if (price !== undefined) {
-        const priceNum = parseFloat(price);
-        if (!isNaN(priceNum) && priceNum >= 0) {
-          listing.price = priceNum;
+      for (const [field, value, max] of [
+        ['title', title, 100],
+        ['description', description, 1000],
+      ]) {
+        if (value !== undefined) {
+          if (typeof value !== 'string' || !value.trim() || value.length > max) {
+            return res.status(400).json({ error: `Invalid ${field}` });
+          }
+          listing[field] = value.trim();
         }
       }
-      if (category) {
+      if (price !== undefined) {
+        const priceNum = listingPrice(price);
+        if (priceNum === null) {
+          return res.status(400).json({ error: 'Invalid price' });
+        }
+        listing.price = priceNum;
+      }
+      if (category !== undefined) {
         const validCategories = [
-        'tools',
-        'materials',
-        'plumbing',
-        'electrical',
-        'garden',
-        'fixtures',
-        'workwear',
+          'tools',
+          'materials',
+          'plumbing',
+          'electrical',
+          'garden',
+          'fixtures',
+          'workwear',
           'attire',
           'decor',
           'av-equipment',
@@ -747,7 +788,7 @@ router.put(
         listing.category = category;
       }
 
-      if (condition) {
+      if (condition !== undefined) {
         const validConditions = ['new', 'like-new', 'good', 'fair'];
         if (!validConditions.includes(condition)) {
           return res.status(400).json({ error: 'Invalid condition' });
@@ -758,7 +799,10 @@ router.put(
       // rule the live supplier write path already follows: an edit to an
       // unrelated field costs no geocoder call and cannot disturb a mapping
       // that was already correct.
-      const newLocationText = location ? String(location).slice(0, 100) : null;
+      if (location !== undefined && typeof location !== 'string') {
+        return res.status(400).json({ error: 'Invalid location' });
+      }
+      const newLocationText = location === undefined ? null : location.trim().slice(0, 100);
       const locationChanged = newLocationText !== null && newLocationText !== listing.location;
       if (locationChanged) {
         listing.location = newLocationText;
@@ -779,15 +823,18 @@ router.put(
         listing.citySlugSource = cityMapping ? cityMapping.source : null;
         listing.citySlugConfidence = cityMapping ? cityMapping.confidence : null;
       }
-      if (status && ['active', 'sold', 'removed'].includes(status)) {
+      if (status !== undefined) {
+        if (!['active', 'sold', 'removed'].includes(status)) {
+          return res.status(400).json({ error: 'Invalid status' });
+        }
         listing.status = status;
       }
 
       listing.updatedAt = new Date().toISOString();
 
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'marketplace_listings',
-        { id: listing.id },
+        listingMutationFilter(previous),
         {
           $set: {
             title: listing.title,
@@ -803,8 +850,12 @@ router.put(
             status: listing.status,
             updatedAt: listing.updatedAt,
           },
-        }
+        },
+        { throwOnError: true }
       );
+      if (!saved) {
+        return res.status(409).json({ error: 'Listing changed. Refresh before saving again.' });
+      }
       res.json({ ok: true, listing });
     } catch (error) {
       logger.error('Error updating marketplace listing:', error);
@@ -834,6 +885,16 @@ router.delete(
         return res.status(403).json({ error: 'Not authorized' });
       }
 
+      // Do not remove images from a listing that changed or failed to delete.
+      const removed = await dbUnified.deleteOne(
+        'marketplace_listings',
+        listingMutationFilter(listing),
+        { throwOnError: true }
+      );
+      if (!removed) {
+        return res.status(409).json({ error: 'Listing changed. Refresh before deleting.' });
+      }
+
       // Delete associated marketplace images from database
       const deletedImageCount = await photoUpload.deleteMarketplaceImages(req.params.id);
 
@@ -842,8 +903,6 @@ router.delete(
         userId: req.user.id,
         deletedImageCount,
       });
-
-      await dbUnified.deleteOne('marketplace_listings', req.params.id);
 
       res.json({ ok: true, deletedImageCount });
     } catch (error) {

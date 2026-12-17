@@ -6,6 +6,7 @@
 'use strict';
 
 const express = require('express');
+const { randomBytes } = require('node:crypto');
 const logger = require('../utils/logger');
 const router = express.Router();
 // eslint-plugin-node 11.x (unmaintained, predates nested conditional exports
@@ -142,7 +143,7 @@ router.post(
         return res.status(403).json({ error: 'Customers only' });
       }
       const { supplierId } = req.body || {};
-      if (!supplierId) {
+      if (typeof supplierId !== 'string' || !supplierId.trim()) {
         return res.status(400).json({ error: 'Missing supplierId' });
       }
       const s = await dbUnified.findOne('suppliers', { id: supplierId, approved: true });
@@ -151,12 +152,15 @@ router.post(
       }
       const existingPlan = await dbUnified.findOne('plans', { userId: req.user.id, supplierId });
       if (!existingPlan) {
-        await dbUnified.insertOne('plans', {
+        const inserted = await dbUnified.insertOne('plans', {
           id: uid('pln'),
           userId: req.user.id,
           supplierId,
           createdAt: new Date().toISOString(),
         });
+        if (!inserted) {
+          throw new Error('Could not save project');
+        }
       }
       res.json({ ok: true });
     } catch (error) {
@@ -177,10 +181,14 @@ router.delete(
       if (req.user.role !== 'customer') {
         return res.status(403).json({ error: 'Customers only' });
       }
-      await dbUnified.deleteOne('plans', {
-        userId: req.user.id,
-        supplierId: req.params.supplierId,
-      });
+      await dbUnified.deleteOne(
+        'plans',
+        {
+          userId: req.user.id,
+          supplierId: req.params.supplierId,
+        },
+        { throwOnError: true }
+      );
       res.json({ ok: true });
     } catch (error) {
       logger.error('Error deleting plan:', error);
@@ -209,24 +217,19 @@ router.post('/notes', applyAuthRequired, applyCsrfProtection, async (req, res) =
     if (req.user.role !== 'customer') {
       return res.status(403).json({ error: 'Customers only' });
     }
-    const existingNote = await dbUnified.findOne('notes', { userId: req.user.id });
     const noteText = stripHtml(String((req.body && req.body.text) || '').trim()).slice(
       0,
       MAX_NOTES_LENGTH
     );
-    if (existingNote) {
-      await dbUnified.updateOne(
-        'notes',
-        { userId: req.user.id },
-        { $set: { text: noteText, updatedAt: new Date().toISOString() } }
-      );
-    } else {
-      await dbUnified.insertOne('notes', {
-        id: uid('nte'),
-        userId: req.user.id,
-        text: noteText,
-        createdAt: new Date().toISOString(),
-      });
+    const now = new Date().toISOString();
+    const saved = await dbUnified.upsertOne(
+      'notes',
+      { userId: req.user.id },
+      { text: noteText, updatedAt: now },
+      { id: uid('nte'), createdAt: now }
+    );
+    if (!saved) {
+      throw new Error('Could not save notes');
     }
     res.json({ ok: true });
   } catch (error) {
@@ -248,18 +251,41 @@ router.post(
     if (!plan) {
       return res.status(400).json({ error: 'Missing plan' });
     }
-    let p = await dbUnified.findOne('plans', { userId: req.userId });
-    if (!p) {
-      p = { id: uid('pln'), userId: req.userId, plan };
-      const planDupInserted = await dbUnified.insertOne('plans', p);
-      if (!planDupInserted) {
-        logger.error('[PLANS-LEGACY] dup insertOne failed');
+    try {
+      const owner = { userId: req.userId };
+      const p = await dbUnified.findOne('plans', owner, { throwOnError: true });
+      if (!p) {
+        const created = await dbUnified.insertOne(
+          'plans',
+          { id: uid('pln'), ...owner, plan },
+          { throwOnError: true }
+        );
+        if (!created) {
+          throw new Error('Failed project insert');
+        }
+        return res.json({ ok: true, plan: created });
       }
-    } else {
-      p.plan = plan;
-      await dbUnified.updateOne('plans', { userId: req.userId }, { $set: { plan } });
+      const filter = { id: p.id, ...owner };
+      const saved = await dbUnified.updateOne(
+        'plans',
+        filter,
+        { $set: { plan } },
+        { throwOnError: true }
+      );
+      if (saved) {
+        return res.json({ ok: true, plan: { ...p, plan } });
+      }
+      // A no-op update does not increment modifiedCount. Read back rather
+      // than claiming an unmatched update succeeded.
+      const current = await dbUnified.findOne('plans', filter, { throwOnError: true });
+      if (!current) {
+        return res.status(404).json({ error: 'Project not found' });
+      }
+      return res.json({ ok: true, plan: current });
+    } catch (error) {
+      logger.error('Error saving project:', error);
+      return res.status(500).json({ error: 'Could not save project' });
     }
-    res.json({ ok: true, plan: p });
   }
 );
 
@@ -299,7 +325,7 @@ router.post('/plans/guest', applyWriteLimiter, applyCsrfProtection, async (req, 
     }
 
     // Generate a secure token for guest plan claiming
-    const token = uid('gst'); // guest token
+    const token = `gst_${randomBytes(32).toString('hex')}`;
 
     // Sanitize inputs — mirrors POST /api/me/plans sanitization
     const sanitizedGuests = guests
@@ -368,18 +394,23 @@ router.post(
     try {
       const { token } = req.body || {};
 
-      if (!token) {
+      if (typeof token !== 'string' || !token.trim()) {
         return res.status(400).json({ error: 'Guest plan token is required' });
       }
 
-      const guestPlan = await dbUnified.findOne('plans', { guestToken: token, isGuestPlan: true });
+      const pending = { guestToken: token, isGuestPlan: true, userId: null };
+      const guestPlan = await dbUnified.findOne('plans', pending, { throwOnError: true });
 
       if (!guestPlan) {
         return res.status(404).json({ error: 'Guest plan not found or already claimed' });
       }
 
       // Check if user already has a plan (targeted findOne — no full scan)
-      const existingUserPlan = await dbUnified.findOne('plans', { userId: req.user.id });
+      const existingUserPlan = await dbUnified.findOne(
+        'plans',
+        { userId: req.user.id },
+        { throwOnError: true }
+      );
       if (existingUserPlan) {
         return res.status(400).json({
           error: 'You already have a plan. Guest plan cannot be claimed.',
@@ -390,16 +421,27 @@ router.post(
       // Attach plan to user
       const claimedAt = new Date().toISOString();
 
-      await dbUnified.updateOne(
+      const ownership = {
+        userId: req.user.id,
+        isGuestPlan: false,
+        claimedAt,
+        updatedAt: claimedAt,
+      };
+      const saved = await dbUnified.updateOne(
         'plans',
-        { id: guestPlan.id },
-        { $set: { userId: req.user.id, isGuestPlan: false, claimedAt } }
+        { id: guestPlan.id, ...pending },
+        { $set: ownership, $unset: { guestToken: '' } },
+        { throwOnError: true }
       );
-
+      if (!saved) {
+        return res.status(404).json({ error: 'Project not found or already claimed' });
+      }
+      const plan = { ...guestPlan, ...ownership };
+      delete plan.guestToken;
       res.json({
         ok: true,
-        plan: { ...guestPlan, userId: req.user.id, isGuestPlan: false, claimedAt },
-        message: 'Plan successfully claimed!',
+        plan,
+        message: 'Project successfully claimed!',
       });
     } catch (error) {
       logger.error('Error claiming guest plan:', error);

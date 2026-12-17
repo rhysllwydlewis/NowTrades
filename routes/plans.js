@@ -262,7 +262,10 @@ router.patch(
       }
 
       planUpdates.updatedAt = new Date().toISOString();
-      await dbUnified.updateOne('plans', { id, userId }, { $set: planUpdates });
+      const saved = await dbUnified.updateOne('plans', { id, userId }, { $set: planUpdates });
+      if (!saved) {
+        throw new Error('Project update was not persisted');
+      }
 
       res.json({
         success: true,
@@ -298,7 +301,10 @@ router.delete(
         return res.status(404).json({ error: 'Plan not found' });
       }
 
-      await dbUnified.deleteOne('plans', id);
+      const removed = await dbUnified.deleteOne('plans', { id, userId }, { throwOnError: true });
+      if (!removed) {
+        return res.status(404).json({ error: 'Project not found' });
+      }
 
       res.json({
         success: true,
@@ -597,7 +603,7 @@ router.post(
         : { budgetUpdatedAt: { $in: [null, '', undefined] } };
       const saved = await dbUnified.updateOne(
         'plans',
-        checkVersion ? { id: planId, userId, ...versionFilter } : { id: planId },
+        checkVersion ? { id: planId, userId, ...versionFilter } : { id: planId, userId },
         {
           $set: { budgetItems: sanitizedItems, budgetUpdatedAt: now, updatedAt: now },
         }
