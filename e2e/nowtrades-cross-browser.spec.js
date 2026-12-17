@@ -83,15 +83,20 @@ test.describe('NowTrades cross-browser public journeys', () => {
       return route.fulfill({ json: { events: filtered ? [] : [event], total: filtered ? 0 : 1 } });
     });
     await open(page, '/public-calendar');
+    const addEvent = page.locator('#pc-modal-overlay');
+    await expect(addEvent).toBeAttached();
+    await expect(addEvent).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'Add Event', exact: true })).toHaveCount(0);
+    const filters = page.getByRole('search', { name: 'Filter events', exact: true });
     const card = page.getByRole('heading', { name: event.title });
     await expect(card).toBeVisible();
-    await page.getByLabel('Event type', { exact: true }).selectOption('Trade Show');
-    await page.getByLabel('Trade', { exact: true }).selectOption('Plumbing');
-    await page.getByLabel('Location', { exact: true }).fill('Cardiff');
-    await page.getByLabel('From date', { exact: true }).fill('2031-05-01');
+    await filters.getByLabel('Event type', { exact: true }).selectOption('Trade Show');
+    await filters.getByLabel('Trade', { exact: true }).selectOption('Plumbing');
+    await filters.getByLabel('Location', { exact: true }).fill('Cardiff');
+    await filters.getByLabel('From date', { exact: true }).fill('2031-05-01');
     const [filtered] = await Promise.all([
       page.waitForRequest('**/api/v1/public-calendar/events?*'),
-      page.getByRole('button', { name: 'Search', exact: true }).click(),
+      filters.getByRole('button', { name: 'Search', exact: true }).click(),
     ]);
     expect(Object.fromEntries(new URL(filtered.url()).searchParams)).toMatchObject({
       eventType: 'Trade Show',
@@ -100,11 +105,11 @@ test.describe('NowTrades cross-browser public journeys', () => {
       startDate: '2031-05-01',
     });
     await expect(page.getByText('No events found')).toBeVisible();
-    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await filters.getByRole('button', { name: 'Clear', exact: true }).click();
     await expect(card).toBeVisible();
-    await expect(page.getByLabel('Event type', { exact: true })).toHaveValue('');
-    await expect(page.getByLabel('Trade', { exact: true })).toHaveValue('');
-    await expect(page.getByLabel('Location', { exact: true })).toHaveValue('');
-    await expect(page.getByLabel('From date', { exact: true })).toHaveValue('');
+    await expect(filters.getByLabel('Event type', { exact: true })).toHaveValue('');
+    await expect(filters.getByLabel('Trade', { exact: true })).toHaveValue('');
+    await expect(filters.getByLabel('Location', { exact: true })).toHaveValue('');
+    await expect(filters.getByLabel('From date', { exact: true })).toHaveValue('');
   });
 });

@@ -30,7 +30,7 @@ function renderLink([href, label], linkClass, currentHref) {
   return `<a href="${href}" class="${linkClass}"${current}>${label}</a>`;
 }
 
-export function renderDesktopNav(indent = '', currentHref) {
+export function renderDesktopNav(indent = '', currentHref = null) {
   const primary = PRIMARY_LINKS.map(link => `  ${renderLink(link, 'ef-nav-link', currentHref)}`);
   const more = MORE_LINKS.map(link => `      ${renderLink(link, 'ef-nav-link', currentHref)}`);
   return [
@@ -46,7 +46,7 @@ export function renderDesktopNav(indent = '', currentHref) {
   ].join(`\n${indent}`);
 }
 
-export function renderMobileNav(indent = '', currentHref) {
+export function renderMobileNav(indent = '', currentHref = null) {
   const publicLinks = [...PRIMARY_LINKS, ...MORE_LINKS].map(
     link => `  ${renderLink(link, 'ef-mobile-link', currentHref)}`
   );
