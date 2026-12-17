@@ -73,10 +73,10 @@ async function verify(browser, width, height) {
     await page.goto('/?logo=materials', { waitUntil: 'domcontentloaded' });
     await ready(page, '/logo-navbar-materials.svg?');
     const early = await photo(page, `${width}-start`);
-    await page.waitForTimeout(380);
+    await page.waitForTimeout(780);
     const mid = await photo(page, `${width}-materials`);
-    await page.waitForTimeout(1000);
-    const end = await photo(page, `${width}-navy`);
+    await page.waitForTimeout(780);
+    const end = await photo(page, `${width}-amber`);
     assert.deepEqual(
       await dimensions(page),
       before,
@@ -88,18 +88,21 @@ async function verify(browser, width, height) {
       assert.ok(diff(original, image, 0, 0.515) <= 3, 'the original mark or Now changed');
     }
     assert.ok(diff(early, mid, 0.545, 1) > 10, 'letters did not visibly build');
-    assert.ok(diff(mid, end, 0.545, 1) > 15, 'materials did not visibly resolve to navy');
+    assert.ok(diff(mid, end, 0.545, 1) > 15, 'materials did not visibly resolve to amber');
+    assert.ok(diff(original, end) <= 4, 'finished preview must match the original orange lockup');
 
     const stillPage = await reduced.newPage();
     await stillPage.goto('/?logo=materials', { waitUntil: 'domcontentloaded' });
-    await ready(stillPage, '/logo-navbar-navy.svg?');
+    await ready(stillPage, '/logo.svg?');
+    await stillPage.waitForTimeout(150);
+    assert.ok((await stillPage.locator(logo).getAttribute('src')).includes('/logo.svg?'));
     const still = await photo(stillPage, `${width}-reduced-motion`);
     assert.ok(
       diff(end, still) <= 4,
-      'reduced motion should paint the same final navy wordmark immediately'
+      'reduced motion should paint the same final amber wordmark immediately'
     );
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await ready(page, '/logo-navbar-navy.svg?');
+    await ready(page, '/logo.svg?');
 
     await page.goto('/locations?logo=materials', { waitUntil: 'domcontentloaded' });
     assert.equal(
@@ -116,7 +119,7 @@ async function verify(browser, width, height) {
     ]);
     await ready(page, '/logo.svg?');
     console.log(
-      `PASS ${width}px: materials build, mark stays fixed, final/reduced navy matches, header and link unchanged`
+      `PASS ${width}px: materials build, mark stays fixed, final/reduced amber matches, header and link unchanged`
     );
   } finally {
     await normal.close();

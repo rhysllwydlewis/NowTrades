@@ -15,7 +15,10 @@
   }
 
   const original = logo.getAttribute('src');
-  const still = '/assets/nowtrades/logo-navbar-navy.svg?v=cf130a42062e';
+  const still = original;
+  if (!still) {
+    return;
+  }
   const preferences = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   logo.addEventListener(
     'error',
@@ -29,7 +32,7 @@
   logo.src =
     !preferences || preferences.matches
       ? still
-      : '/assets/nowtrades/logo-navbar-materials.svg?v=5a4a1ccf1560';
+      : '/assets/nowtrades/logo-navbar-materials.svg?v=af26ec3a23d6';
   preferences?.addEventListener?.('change', event => {
     if (event.matches) {
       logo.src = still;
