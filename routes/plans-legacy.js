@@ -412,20 +412,20 @@ router.get('/plan/export/pdf', applyAuthRequired, planOwnerOnly, async (req, res
     const doc = new PDFDocument({ margin: 50 });
     doc.pipe(res);
 
-    doc.fontSize(22).text('Event-Flow.co.uk — Event Plan', { align: 'center' });
+    doc.fontSize(22).text('NowTrades — Project Plan', { align: 'center' });
     doc.moveDown();
     doc.fontSize(14).text(`Generated: ${new Date().toLocaleString()}`);
     doc.moveDown();
 
-    doc.fontSize(16).text('Event Summary', { underline: true });
+    doc.fontSize(16).text('Project Summary', { underline: true });
     doc.fontSize(12).text(JSON.stringify(p.plan.summary || {}, null, 2));
     doc.moveDown();
 
-    doc.fontSize(16).text('Timeline', { underline: true });
+    doc.fontSize(16).text('Project Schedule', { underline: true });
     doc.fontSize(12).text(JSON.stringify(p.plan.timeline || [], null, 2));
     doc.moveDown();
 
-    doc.fontSize(16).text('Suppliers', { underline: true });
+    doc.fontSize(16).text('Tradespeople', { underline: true });
     suppliers.forEach(s => {
       doc.fontSize(14).text(s.name);
       doc.fontSize(12).text(s.category);
