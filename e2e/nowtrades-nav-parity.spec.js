@@ -56,7 +56,7 @@ test('canonical desktop menu and footer stay in the same order across public tem
   page, context, baseURL,
 }) => {
   await arrange(page, context, baseURL, 1440);
-  let firstFooter;
+  let firstFooter = null;
   for (const path of pages) {
     await openPage(page, path);
     const desktop = page.getByRole('navigation', { name: 'Main navigation' });
@@ -142,7 +142,7 @@ for (const width of [320, 390, 768]) {
       const drawer = page.locator('.ef-mobile-nav');
       await expect(drawer).toBeVisible();
       const drawerPaths = await paths(drawer.locator('a[href]:visible'));
-      expect(drawerPaths.filter(path => menu.includes(path))).toEqual(menu);
+      expect(drawerPaths.filter(href => menu.includes(href))).toEqual(menu);
       const lastLink = drawer.locator('a[href="/faq"]');
       await lastLink.scrollIntoViewIfNeeded();
       await expect(lastLink).toBeInViewport();
