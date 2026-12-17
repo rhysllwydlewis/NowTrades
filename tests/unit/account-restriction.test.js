@@ -151,7 +151,14 @@ describe('every way of signing in checks the restriction', () => {
     expect(auth).toMatch(/const restriction = getAccountRestriction\(user\);/);
     expect(auth).toMatch(/const googleRestriction = getAccountRestriction\(user\);/);
     expect(auth).toMatch(/const twoFaRestriction = getAccountRestriction\(user\);/);
-    expect(auth).toMatch(/const meRestriction = getAccountRestriction\(u\);/);
+  });
+
+  it('the auth router /me checks the persisted account and returns no user when restricted', () => {
+    const auth = source('routes/auth.js');
+    const handler = auth.slice(auth.indexOf("router.get('/me'"), auth.indexOf("router.put('/preferences'"));
+    expect(handler).toMatch(
+      /const (\w+) = await dbUnified\.findOne\('users', \{ id: \w+\.id \}\);[\s\S]*?const (\w+) = getAccountRestriction\(\1\);\s*if \(\2\) \{\s*return res\.json\(\{ user: null, restricted: \2\.type \}\);/
+    );
   });
 
   it.each(['google', 'facebook', 'apple'])(
@@ -167,10 +174,12 @@ describe('every way of signing in checks the restriction', () => {
     }
   );
 
-  it('the canonical GET /api/auth/me in server.js signs a restricted account out', () => {
-    const server = source('server.js');
-    expect(server).toMatch(/const restriction = getAccountRestriction\(u\);/);
-    expect(server).toMatch(/json\(\{ user: null, restricted: restriction\.type \}\)/);
+  it('the canonical GET /api/auth/me in server-runtime.js signs a restricted account out', () => {
+    const server = source('server-runtime.js');
+    const handler = server.slice(server.indexOf('const getAuthMeHandler'), server.indexOf("app.get('/api/auth/me'"));
+    expect(handler).toMatch(
+      /const (\w+) = await dbUnified\.findOne\('users', \{ id: \w+\.id \}\);[\s\S]*?const (\w+) = getAccountRestriction\(\1\);\s*if \(\2\) \{\s*return res\.status\(200\)\.json\(\{ user: null, restricted: \2\.type \}\);/
+    );
   });
 
   it('the logged-in middleware checks it on every request', () => {

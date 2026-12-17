@@ -24,7 +24,7 @@ const PUBLIC = path.join(__dirname, '../../public');
 
 // Read the gated-page list from server.js itself so this test cannot drift
 // from the routes that actually redirect.
-const serverSource = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+const serverSource = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 const protectedBlock = serverSource.match(/const protectedHtmlPages = \[([\s\S]*?)\];/);
 const PROTECTED_PAGES = protectedBlock
   ? [...protectedBlock[1].matchAll(/'([^']+)'/g)].map(m => m[1])

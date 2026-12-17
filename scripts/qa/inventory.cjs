@@ -59,7 +59,7 @@ for (const file of files) {
     );
     dom.window.close();
   }
-  if (file === 'server.js' || /^routes\/.*\.js$/.test(file)) {
+  if (file === 'server-runtime.js' || /^routes\/.*\.js$/.test(file)) {
     const code = fs.readFileSync(file, 'utf8');
     const linter = new Linter();
     linter.defineRule('list-routes', {

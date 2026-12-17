@@ -42,7 +42,7 @@ describe('article review and SEO metadata', () => {
   });
 
   test('clean article routes reach the server-side date renderer', () => {
-    const server = fs.readFileSync(path.resolve(__dirname, '../../server.js'), 'utf8');
+    const server = fs.readFileSync(path.resolve(__dirname, '../../server-runtime.js'), 'utf8');
     const routeStart = server.indexOf("app.get('/articles/:slug'");
     const routeEnd = server.indexOf("app.get('/articles/:slug.html'", routeStart);
     const route = server.slice(routeStart, routeEnd);

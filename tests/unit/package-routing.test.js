@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 describe('public package routing', () => {
-  const serverSource = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+  const serverSource = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
   const packageInitSource = fs.readFileSync(
     path.join(__dirname, '../../public/assets/js/pages/package-init.js'),
     'utf8'

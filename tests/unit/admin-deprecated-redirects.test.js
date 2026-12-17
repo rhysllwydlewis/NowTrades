@@ -17,7 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const SERVER_JS = path.resolve(__dirname, '../../server.js');
+const SERVER_JS = path.resolve(__dirname, '../../server-runtime.js');
 const SERVE_STATIC_JS = path.resolve(__dirname, '../../scripts/serve-static.js');
 
 let serverSrc;

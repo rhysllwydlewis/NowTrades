@@ -36,7 +36,8 @@ describe('production startup contract', () => {
       'CMD ["sh", "-c", "node scripts/preflight.mjs && exec node scripts/start-production.js"]'
     );
     expect(dockerfile).toContain('curl -fsS http://localhost:${PORT:-3000}/api/ready');
-    expect(supervisor).toContain("['-r', './services/deploymentMetadataPreload.js', 'server.js']");
+    expect(supervisor).toContain("superviseWeb(path.resolve('server-runtime.js')");
+    expect(supervisor).toContain("execArgv: ['-r', './services/deploymentMetadataPreload.js']");
     expect(supervisor).toContain("['scripts/worker.js']");
     expect(supervisor).toContain("EVENTFLOW_PROCESS_TYPE: 'worker'");
     expect(preload).toContain("require('./backgroundJobTelemetryBridge')");

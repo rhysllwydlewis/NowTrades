@@ -6,6 +6,8 @@ on:
       - 'public/**'
       - 'routes/**'
       - 'server.js'
+      - 'server-runtime.js'
+      - 'utils/webProcessSupervisor.js'
       - '.lighthouserc*.json'
       - '.github/workflows/lighthouse-ci.yml'
       - 'scripts/serve-static.js'

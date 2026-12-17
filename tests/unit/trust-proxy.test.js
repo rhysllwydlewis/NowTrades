@@ -154,7 +154,7 @@ describe('server wiring', () => {
   test('server.js uses it in place of a bare hop count', () => {
     const fs = require('fs');
     const path = require('path');
-    const source = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+    const source = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
     expect(source).toContain("require('./utils/trustProxy')");
     expect(source).toContain("app.set('trust proxy', createTrustProxy())");
     expect(source).not.toMatch(/app\.set\('trust proxy', 1\)/);

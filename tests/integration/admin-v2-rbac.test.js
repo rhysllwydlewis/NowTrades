@@ -80,7 +80,7 @@ describe('Admin v2 API Integration Tests', () => {
 
   describe('Route Registration', () => {
     it('should register admin-v2 routes in server.js', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 
       expect(serverContent).toContain("require('./routes/admin-v2')");
       expect(serverContent).toContain("app.use('/api/v2/admin'");
@@ -836,7 +836,7 @@ describe('Admin v2 API Integration Tests', () => {
     });
 
     it('should mount admin-v2 on separate path', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 
       expect(serverContent).toContain("app.use('/api/v2/admin'");
     });

@@ -104,7 +104,7 @@ test.each([
   17000
 );
 
-test('a signal cancels optional WebSocket and scheduler startup after the database is verified', () => {
+test('a signal after database verification but before traffic admission cancels remaining startup', () => {
   const child = spawnSync(
     process.execPath,
     ['--require', './tests/fixtures/server-signal-before-websocket.cjs', 'server.js'],
@@ -126,7 +126,7 @@ test('a signal cancels optional WebSocket and scheduler startup after the databa
   );
   expect(child.error).toBeUndefined();
   const logs = child.stdout + child.stderr;
-  expect(child.status).toBe(0);
+  expect(child.status).toBe(1);
   expect(logs).toContain('Synthetic WebSocket acquisition pending');
   expect(logs).toContain('SIGTERM signal received: closing HTTP server');
   expect(logs).toContain('Synthetic post-verification shutdown completed');
@@ -167,7 +167,7 @@ test.each([
     const logs = child.stdout + child.stderr;
     expect(child.error).toBeUndefined();
     expect(child.status).toBe(throwDuringDrain ? 1 : 0);
-    expect(logs).toContain(`Event loop drained naturally: ${  throwDuringDrain ? 1 : 0}`);
+    expect(logs).toContain(`Event loop drained naturally: ${throwDuringDrain ? 1 : 0}`);
     if (migrateLegacy) {
       const writes = [...logs.matchAll(/Synthetic legacy insert (threads|messages) (.+)/g)];
       expect(writes.map(([, table, doc]) => [table, JSON.parse(doc)])).toEqual([
@@ -194,7 +194,9 @@ test.each([
     } else {
       expect(logs).not.toContain('Running legacy');
     }
-    if (throwDuringDrain) {expect(logs).toContain('Uncaught exception during server operation');}
+    if (throwDuringDrain) {
+      expect(logs).toContain('Uncaught exception during server operation');
+    }
     for (const mark of [
       'Badge evaluation entered',
       'Tracked badge timer cleared',

@@ -18,7 +18,7 @@ const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 const widget = read('public/assets/js/pages/customer-wedding-website.js');
 const themeMediaRoute = read('routes/wedding-theme-media.js');
-const server = read('server.js');
+const server = read('server-runtime.js');
 
 const numberFrom = (source, pattern, label) => {
   const match = source.match(pattern);

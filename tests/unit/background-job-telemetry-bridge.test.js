@@ -401,8 +401,14 @@ describe('background job telemetry bridge', () => {
     );
     const storeSource = fs.readFileSync(path.join(repositoryRoot, 'store.js'), 'utf8');
 
-    expect(packageJson.scripts.dev).toContain('-r ./services/backgroundJobTelemetryBridge.js');
-    expect(packageJson.scripts.start).toContain('-r ./services/backgroundJobTelemetryBridge.js');
+    const directSupervisor = fs.readFileSync(
+      path.join(repositoryRoot, 'scripts/start-web.js'),
+      'utf8'
+    );
+    expect(packageJson.scripts.dev).toBe('node scripts/start-web.js');
+    expect(packageJson.scripts.start).toBe('node scripts/start-web.js');
+    expect(directSupervisor).toContain("'-r'");
+    expect(directSupervisor).toContain("'services/backgroundJobTelemetryBridge.js'");
     expect(packageJson.scripts['audit:orphan-supplier-data']).toBe(
       'node scripts/audit-orphaned-supplier-data.js'
     );

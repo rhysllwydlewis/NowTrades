@@ -112,7 +112,7 @@ describe('community discoverability', () => {
 });
 
 describe('community route registration', () => {
-  const serverSource = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  const serverSource = fs.readFileSync(path.join(__dirname, '..', '..', 'server-runtime.js'), 'utf8');
   const routesSource = fs.readFileSync(
     path.join(__dirname, '..', '..', 'routes', 'index.js'),
     'utf8'

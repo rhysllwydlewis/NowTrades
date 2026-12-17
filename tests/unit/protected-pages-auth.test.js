@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const serverSrc = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+const serverSrc = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 const serveStaticSrc = fs.readFileSync(
   path.join(__dirname, '../../scripts/serve-static.js'),
   'utf8'

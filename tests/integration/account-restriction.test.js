@@ -227,7 +227,13 @@ describe('suspended and banned accounts', () => {
       const suspended = await request(app)
         .get('/api/auth/me')
         .set('Cookie', sessionCookie(users[1]));
+      expect(suspended.status).toBe(200);
       expect(suspended.body).toEqual({ user: null, restricted: 'suspended' });
+      const banned = await request(app)
+        .get('/api/auth/me')
+        .set('Cookie', sessionCookie(users[2]));
+      expect(banned.status).toBe(200);
+      expect(banned.body).toEqual({ user: null, restricted: 'banned' });
       const ordinary = await request(app)
         .get('/api/auth/me')
         .set('Cookie', sessionCookie(users[0]));

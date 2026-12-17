@@ -40,7 +40,7 @@ describe('email asset Cross-Origin-Resource-Policy', () => {
 
 describe('server.js mounts the email assets middleware before static files', () => {
   const fs = require('fs');
-  const src = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
 
   it('registers it ahead of express.static', () => {
     const mount = src.indexOf("app.use('/assets/email', emailAssetsCrossOrigin())");

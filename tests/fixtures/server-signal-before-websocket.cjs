@@ -13,7 +13,7 @@ db.close = async () => {
 };
 let paused = false;
 db.getDb = () => {
-  if (paused || !new Error().stack.split('\n')[2]?.includes('/server.js:')) {
+  if (paused || !new Error().stack.split('\n')[2]?.includes('/server-runtime.js:')) {
     return Promise.reject(Error('synthetic fixtures do not connect'));
   }
   paused = true;

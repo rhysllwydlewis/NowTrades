@@ -207,7 +207,7 @@ describe('External contacts ingestion route', () => {
   });
 
   test('mounted in server.js', () => {
-    const server = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+    const server = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
     expect(server).toContain('integrations-external-contacts');
   });
 });
@@ -263,7 +263,7 @@ describe('Admin external contacts CRUD route', () => {
   });
 
   test('mounted in server.js', () => {
-    const server = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+    const server = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
     expect(server).toContain('admin-external-contacts');
   });
 });

@@ -28,7 +28,7 @@ describe('Supplier Profile Save Fixes', () => {
       path.join(__dirname, '../../public/assets/js/supplier-gallery.js'),
       'utf8'
     );
-    serverJsContent = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');
+    serverJsContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
     supplierManagementContent = fs.readFileSync(
       path.join(__dirname, '../../routes/supplier-management.js'),
       'utf8'

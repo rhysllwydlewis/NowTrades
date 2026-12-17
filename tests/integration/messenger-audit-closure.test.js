@@ -226,7 +226,7 @@ describe('Messenger v4 post-PR950 audit fixes', () => {
     });
 
     it('server.js integration summary marks Redis as required in production', () => {
-      const src = read('server.js');
+      const src = read('server-runtime.js');
       expect(src).toContain(
         "required: process.env.NODE_ENV === 'production' ? 'required' : 'optional'"
       );
