@@ -1,13 +1,10 @@
 /**
- * EventFlow Marketplace - Interactive features
+ * NowTrades Marketplace - Interactive features
  * Handles map, filters, search, view toggling, and real listings
  */
 
 'use strict';
 (function () {
-  const isDevelopment =
-    window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-
   let allListings = [];
   let listingsById = new Map(); // O(1) lookup by listing id
   let currentUser = null;
@@ -20,7 +17,7 @@
 
   // Issue 2 Fix: Initialization guards to prevent multiple calls
   let isInitialized = false;
-  let isLoadingListings = false;
+  let latestListingsRequest = 0;
 
   // Wait for DOM to be ready
   if (document.readyState === 'loading') {
@@ -41,13 +38,13 @@
     pendingListingId = new URLSearchParams(window.location.search).get('listing');
     await checkAuth();
     await loadSavedListings();
-    await loadListings();
     initLocationModal();
     initFilters();
     initViewToggle();
     initLoadMore();
     initQuickActions();
     initMobileFilters();
+    await loadListings();
     loadSavedLocation();
   }
 
@@ -151,14 +148,8 @@
 
   // Load marketplace listings
   async function loadListings() {
-    // Issue 2 Fix: Prevent multiple simultaneous loading calls
-    if (isLoadingListings) {
-      if (isDevelopment) {
-        console.log('[Marketplace] Already loading, skipping...');
-      }
-      return;
-    }
-    isLoadingListings = true;
+    // Ignore late responses so the results always reflect the current controls.
+    const requestId = ++latestListingsRequest;
 
     try {
       // Issue 2 Fix: Show loading skeleton immediately
@@ -225,12 +216,19 @@
       }
 
       const data = await res.json();
+      if (requestId !== latestListingsRequest) {
+        return;
+      }
       allListings = data.listings || [];
       listingsById = new Map(allListings.map(l => [l.id, l]));
-      renderListings();
+      const isFiltered = [...params.keys()].some(key => key !== 'sort');
+      renderListings(isFiltered);
       updateResultCount();
       await maybeOpenListingFromUrl();
     } catch (error) {
+      if (requestId !== latestListingsRequest) {
+        return;
+      }
       console.error('Error loading listings:', error);
       const resultsContainer = document.getElementById('marketplace-results');
       if (resultsContainer) {
@@ -253,8 +251,6 @@
         `;
         resultsContainer.querySelector('[data-retry-listings]').addEventListener('click', loadListings);
       }
-    } finally {
-      isLoadingListings = false;
     }
   }
 
@@ -265,6 +261,14 @@
       return;
     }
 
+    const loadMore = document.getElementById('marketplace-load-more-btn');
+    if (loadMore) {
+      loadMore.style.display = 'none';
+    }
+    const resultCount = document.getElementById('marketplace-result-count');
+    if (resultCount) {
+      resultCount.textContent = '';
+    }
     const skeletonHTML = `
       <div class="marketplace-skeleton">
         ${Array(6)
@@ -288,8 +292,15 @@
     resultsContainer.innerHTML = skeletonHTML;
   }
 
+  function getNewListingHref() {
+    const listingPath = '/supplier/marketplace-new-listing';
+    return currentUser
+      ? listingPath
+      : `/auth?redirect=${encodeURIComponent(listingPath)}&intent=listing`;
+  }
+
   // Render listings — shows first PAGE_SIZE items; remainder are revealed by Load More
-  function renderListings() {
+  function renderListings(isFiltered) {
     displayedCount = 0;
     const resultsContainer = document.getElementById('marketplace-results');
     if (!resultsContainer) {
@@ -306,11 +317,11 @@
               <line x1="12" y1="16" x2="12.01" y2="16"></line>
             </svg>
           </div>
-          <h3 class="empty-state-title">No listings yet</h3>
+          <h3 class="empty-state-title">${isFiltered ? 'No matching listings' : 'No listings yet'}</h3>
           <p class="empty-state-message">
-            ${currentUser ? 'Be the first to list a pre-loved event item and help others save money!' : 'Check back soon for new listings or create an account to list your items.'}
+            ${isFiltered ? 'Try another search or adjust your filters.' : 'Check back soon for tools, materials and other trade supplies.'}
           </p>
-          ${currentUser ? '<a href="/supplier/marketplace-new-listing" class="btn btn-primary">List Your First Item</a>' : '<a href="/auth" class="btn btn-primary">Create Account</a>'}
+          ${isFiltered ? '' : `<a href="${getNewListingHref()}" class="btn btn-primary">List an item</a>`}
         </div>
       `;
       updateLoadMoreVisibility();
@@ -331,7 +342,11 @@
       if (!listing) {
         return;
       }
-      card.addEventListener('click', () => showListingDetail(listing));
+      const openButton = card.querySelector('.marketplace-item-open');
+      card.addEventListener('click', () => {
+        openButton.focus();
+        showListingDetail(listing);
+      });
       const saveBtn = card.querySelector('.marketplace-save-btn');
       if (saveBtn) {
         saveBtn.addEventListener('click', e => {
@@ -462,7 +477,7 @@
         </div>
         <div class="marketplace-item-details">
           <div class="marketplace-item-price">${formattedPrice}</div>
-          <h3 class="marketplace-item-title">${escapeHtml(title)}</h3>
+          <h3 class="marketplace-item-title"><button type="button" class="marketplace-item-open">${escapeHtml(title)}</button></h3>
           ${tags.length > 0 ? `<div class="marketplace-item-tags">${tags.join('')}</div>` : ''}
           <div class="marketplace-item-time">Listed ${timeAgo}</div>
         </div>
@@ -472,7 +487,7 @@
 
   function formatPrice(value) {
     const number = Number(value);
-    if (!Number.isFinite(number)) {
+    if (value === null || value === undefined || value === '' || !Number.isFinite(number)) {
       return 'Price on request';
     }
 
@@ -486,6 +501,7 @@
   function showListingDetail(listing) {
     const overlay = document.createElement('div');
     overlay.className = 'listing-detail-overlay';
+    overlay.inert = true;
 
     const listingImages = getListingImages(listing);
     const images = listingImages.length ? listingImages : ['/assets/images/marketplace-placeholder.svg'];
@@ -599,9 +615,6 @@
     `;
 
     document.body.appendChild(overlay);
-
-    // Trigger animation
-    setTimeout(() => overlay.classList.add('active'), 10);
 
     // Attach QuickComposeV4 to any compose triggers in the overlay
     if (window.QuickComposeV4 && typeof window.QuickComposeV4.attachAll === 'function') {
@@ -745,17 +758,15 @@
       true
     );
 
-    // The overlay only becomes visible (and focusable) once its `active` class is applied by
-    // the caller's timer, so move focus in after that.
-    setTimeout(() => {
+    // Keep controls inert until opening, and move focus at the same time.
+    requestAnimationFrame(() => {
       if (!overlay.isConnected || overlay._closing) {
         return;
       }
-      const target = overlay.querySelector(focusSelector);
-      if (target) {
-        target.focus();
-      }
-    }, 30);
+      overlay.classList.add('active');
+      overlay.inert = false;
+      overlay.querySelector(focusSelector)?.focus();
+    });
   }
 
   function closeModal(overlay) {
@@ -771,6 +782,7 @@
     // opener rather than ignoring focus that lands outside an aria-modal subtree.
     overlay.removeAttribute('role');
     overlay.removeAttribute('aria-modal');
+    overlay.inert = true;
     const returnFocus = overlay._returnFocus;
     if (returnFocus && typeof returnFocus.focus === 'function' && returnFocus.isConnected) {
       returnFocus.focus();
@@ -1116,6 +1128,7 @@
   function showLocationModal() {
     const overlay = document.createElement('div');
     overlay.className = 'location-modal-overlay';
+    overlay.inert = true;
 
     const savedLocation = JSON.parse(localStorage.getItem('marketplaceLocation') || '{}');
     // Escape user-controlled values before embedding in HTML
@@ -1157,7 +1170,6 @@
     `;
 
     document.body.appendChild(overlay);
-    setTimeout(() => overlay.classList.add('active'), 10);
 
     // Close handlers
     const closeBtn = overlay.querySelector('.location-modal-close');

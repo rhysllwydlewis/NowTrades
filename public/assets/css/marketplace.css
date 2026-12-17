@@ -351,7 +351,7 @@
 
 #marketplace-load-more-btn {
   display: none;
-  background: var(--teal, var(--nt-brand-ink, #10283a));
+  background: var(--nt-brand-ink, #10283a);
   color: #fff;
   border: none;
   border-radius: 24px !important; /* override global button rule (12px !important) */
@@ -473,6 +473,26 @@
   overflow: hidden;
   text-overflow: ellipsis;
   min-height: 38px;
+}
+
+.marketplace-item-open {
+  display: -webkit-box;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.marketplace-item-open:focus-visible {
+  outline: 2px solid var(--nt-brand-ink, #10283a);
+  outline-offset: -2px;
 }
 
 .marketplace-item-meta {
@@ -651,15 +671,13 @@
   z-index: 2000;
   padding: 20px;
   opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.3s ease,
-    visibility 0.3s ease;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
 }
 
 .location-modal-overlay.active {
   opacity: 1;
-  visibility: visible;
+  pointer-events: auto;
 }
 
 .location-modal {
@@ -772,15 +790,13 @@
   z-index: 2000;
   padding: 20px;
   opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.3s ease,
-    visibility 0.3s ease;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
 }
 
 .listing-detail-overlay.active {
   opacity: 1;
-  visibility: visible;
+  pointer-events: auto;
 }
 
 .listing-detail-container {
@@ -1522,9 +1538,9 @@
 }
 
 .marketplace-tag:first-child {
-  background: #ecfeff;
-  color: #0f766e;
-  border-color: #99f6e4;
+  background: var(--nt-brand-tint, #eaf0f2);
+  color: var(--nt-brand-ink, #10283a);
+  border-color: var(--ef-border, #dce6eb);
 }
 
 /* Responsive adjustments for tags */

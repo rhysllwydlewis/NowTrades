@@ -140,6 +140,7 @@
    * Check password strength in real-time
    */
   newPasswordEl.addEventListener('input', function () {
+    updatePasswordMatch();
     const password = this.value;
     if (!password) {
       passwordStrengthEl.textContent = '';
@@ -155,9 +156,9 @@
   /**
    * Check if passwords match
    */
-  confirmPasswordEl.addEventListener('input', function () {
+  function updatePasswordMatch() {
     const password = newPasswordEl.value;
-    const confirm = this.value;
+    const confirm = confirmPasswordEl.value;
 
     if (!confirm) {
       passwordMatchEl.style.display = 'none';
@@ -170,7 +171,9 @@
     } else {
       passwordMatchEl.style.display = 'none';
     }
-  });
+  }
+
+  confirmPasswordEl.addEventListener('input', updatePasswordMatch);
 
   /**
    * Handle form submission

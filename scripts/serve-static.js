@@ -1165,11 +1165,13 @@ const communityPages = [
     route: '/community/guidelines',
     file: 'community-guidelines.html',
     title: 'Community guidelines — NowTrades',
+    staticContent: true,
   },
   {
     route: '/community/help',
     file: 'community-help.html',
     title: 'Community help and appeals — NowTrades',
+    staticContent: true,
   },
 ];
 
@@ -1226,7 +1228,7 @@ function sendCommunityShell(res, page) {
     .send(
       html
         .replace('<!--COMMUNITY_HEAD-->', head)
-        .replace('<!--COMMUNITY_CONTENT-->', `<${level}>${title}</${level}>`)
+        .replace('<!--COMMUNITY_CONTENT-->', page.staticContent ? '' : `<${level}>${title}</${level}>`)
     );
 }
 

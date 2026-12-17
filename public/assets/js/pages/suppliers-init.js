@@ -257,7 +257,12 @@ function createSupplierCard(supplier, position) {
                 }
                 return PKG_PLACEHOLDER;
               })();
-        const hasRealImg = Boolean(resolvedImg && resolvedImg !== PKG_PLACEHOLDER);
+        const hasRealImg = Boolean(
+          resolvedImg &&
+            resolvedImg !== PKG_PLACEHOLDER &&
+            resolvedImg !== PKG_GENERIC_PLACEHOLDER &&
+            !window.isPlaceholderImage?.(resolvedImg)
+        );
         // Real photo: package title as alt. Generic placeholder: decorative
         // (title is visible beside it) — empty alt keeps it out of the a11y tree.
         const imgHtml = hasRealImg

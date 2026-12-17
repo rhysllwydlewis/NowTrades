@@ -19,7 +19,7 @@ const src = fs.readFileSync('public/assets/js/marketplace.js', 'utf8');
 const start = src.indexOf('  const DIALOG_FOCUSABLE');
 const end = src.indexOf('  function buildInitialMarketplaceMessage');
 const dom = new JSDOM('<!doctype html><body><button id="trigger">Open</button></body>', {
-  runScripts: 'outside-only',
+  runScripts: 'outside-only', pretendToBeVisual: true,
 });
 dom.window.eval(src.slice(start, end) + '\\nwindow.__H = { enhanceDialog, closeModal };');
 const doc = dom.window.document;

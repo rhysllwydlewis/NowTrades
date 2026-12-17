@@ -10,6 +10,8 @@ module.exports = function registerFixtureBoundary(app, env = process.env) {
     'supplier-card-showcase',
     'messaging-demo',
     'test-notifications',
+    'demo-loading-spinner',
+    'google-auth-diagnostics',
   ];
   app.get(
     fixtures.flatMap(name => [`/${name}`, `/${name}.html`]),

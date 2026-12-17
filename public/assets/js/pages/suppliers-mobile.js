@@ -32,7 +32,7 @@
 
   /** Focused polish layer, isolated from the shared/global stylesheet stack. */
   const POLISH_STYLESHEET_ID = 'suppliers-mobile-polish-styles';
-  const POLISH_STYLESHEET_HREF = '/assets/css/suppliers-mobile-polish.css?v=f95ba1e76131';
+  const POLISH_STYLESHEET_HREF = '/assets/css/suppliers-mobile-polish.css?v=825042f0001f';
 
   /** IDs of the inputs that live inside the advanced panel (used for badge count) */
   const ADVANCED_FILTER_IDS = [
@@ -97,11 +97,11 @@
 
   function formatPriceAsGBP(value) {
     const raw = String(value || '').trim();
-    if (!raw || raw.includes('£')) {
+    if (!raw) {
       return raw;
     }
 
-    const numericMatch = raw.replace(/,/g, '').match(/^\d+(?:\.\d{1,2})?$/);
+    const numericMatch = raw.replace(/^£\s*/, '').replace(/,/g, '').match(/^\d+(?:\.\d{1,2})?$/);
     if (!numericMatch) {
       return raw;
     }
@@ -196,9 +196,10 @@
       window.getComputedStyle(fallback).display !== 'none' &&
       window.getComputedStyle(fallback).visibility !== 'hidden';
 
+    const usesPlaceholder = image?.classList.contains('sp-pkg-mini-img--placeholder');
     thumb.classList.toggle(
       'sp-pkg-mini-thumb--fallback',
-      Boolean(fallbackVisible || !imageVisible)
+      Boolean(usesPlaceholder || fallbackVisible || !imageVisible)
     );
 
     requestAnimationFrame(() => syncCarouselMediaHeight(thumb.closest('.sp-pkg-carousel')));

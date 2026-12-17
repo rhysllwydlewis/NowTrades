@@ -35,7 +35,17 @@
     "address": { "@type": "PostalAddress", "addressCountry": "GB" }
   }
   </script>
-  <link rel="stylesheet" href="/assets/css/nowtrades-footer.css?v=a6d6c1d71e1c">
+  <link rel="stylesheet" href="/assets/css/nowtrades-footer.css?v=5514c3b323b3">
+  <style>
+    #nt-about-copy { max-width: 760px; }
+    #nt-about-copy h2 { margin-bottom: .5rem; }
+    #nt-about-copy a {
+      color: var(--nt-brand-link, #934900);
+      text-decoration: underline;
+      text-underline-offset: .16em;
+    }
+    #nt-about-copy a:hover { color: var(--nt-brand-active, #743a00); }
+  </style>
 </head><body>
 <!-- TOP NAVBAR - GOLD STANDARD REBUILD -->
 <header class="ef-header" role="banner">
@@ -160,7 +170,7 @@
     <script src="/assets/js/navbar.js?v=adc969489785" defer></script>
     <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
 <script src="/assets/js/websocket-client.js?v=bb3800a7b9f0" defer></script>
-<main id="main-content" class='section'><div class='container' style="max-width: 760px;">
+<main id="main-content" class='section'><div id="nt-about-copy" class="container">
 <h1>About NowTrades</h1>
 <p class="small">Find local tradespeople and plan your project.</p>
 

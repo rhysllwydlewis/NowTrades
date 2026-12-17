@@ -217,7 +217,7 @@
 }
 
 .hero-badges .badge-verified {
-  background: rgba(20, 184, 166, 0.92);
+  background: var(--nt-brand-ink, #10283a);
   color: #ffffff;
 }
 
@@ -1736,8 +1736,8 @@
 
 /* Verification section on profile */
 .verification-section {
-  background: #f8fffe;
-  border: 1px solid #ccfbf1;
+  background: var(--nt-brand-tint, #eaf0f2);
+  border: 1px solid var(--ef-border, #dce6eb);
   border-radius: 12px;
   padding: 1.25rem;
   margin-top: 1.25rem;

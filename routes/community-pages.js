@@ -247,10 +247,24 @@ router.get(
   (_req, res) => res.redirect(301, '/community')
 );
 
-router.get(['/forum', '/forum.html', '/forums', '/forums.html'], (req, res) => {
-  const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-  res.redirect(301, `/community${qs}`);
-});
+function redirectCommunityPage(destination) {
+  return (req, res) => {
+    const queryIndex = req.url.indexOf('?');
+    const query = queryIndex === -1 ? '' : req.url.slice(queryIndex);
+    res.redirect(301, `${destination}${query}`);
+  };
+}
+
+router.get(
+  ['/forum', '/forum.html', '/forums', '/forums.html'],
+  redirectCommunityPage('/community')
+);
+
+// These flat URLs otherwise expose the source shells without their page metadata.
+for (const page of ['discussions', 'new', 'search', 'saved', 'following', 'guidelines', 'help']) {
+  const alias = `/community-${page}`;
+  router.get([alias, `${alias}.html`], redirectCommunityPage(`/community/${page}`));
+}
 
 // ─── Home ────────────────────────────────────────────────────────────────────
 
@@ -488,6 +502,7 @@ const SIMPLE_PAGES = [
     description:
       'The rules for taking part in the NowTrades Community, including our supplier code of conduct and how moderation works.',
     canonical: '/community/guidelines',
+    staticContent: true,
   },
   {
     routes: ['/community/help'],
@@ -496,6 +511,7 @@ const SIMPLE_PAGES = [
     description:
       'How to report content, how moderation decisions are made, and how to appeal a decision in the NowTrades Community.',
     canonical: '/community/help',
+    staticContent: true,
   },
 ];
 
@@ -518,7 +534,7 @@ SIMPLE_PAGES.forEach(page => {
             canonical: `${BASE_URL}${page.canonical}`,
             noindex: page.noindex,
           }),
-          fallbackHeading(shell, page.title.split(' — ')[0])
+          page.staticContent ? '' : fallbackHeading(shell, page.title.split(' — ')[0])
         )
       );
     } catch (error) {
