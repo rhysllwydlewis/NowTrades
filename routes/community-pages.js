@@ -653,7 +653,7 @@ function discussionStructuredData(discussion, replies, canonical) {
     dateModified: discussion.lastActivityAt || discussion.createdAt,
     author: {
       '@type': 'Person',
-      name: (discussion.author && discussion.author.displayName) || 'NowTrades member',
+      name: discussion.author?.displayName || 'NowTrades member',
     },
     articleBody: community.buildExcerpt(discussion.bodyText, 500),
     interactionStatistic: [
@@ -773,7 +773,7 @@ router.get(
               reply.isOfficialAnswer ? ' — official NowTrades answer' : ''
             }${reply.isHelpfulAnswer ? ' — marked helpful' : ''}</h3>
             ${
-              reply.supplierDisclosure && reply.supplierDisclosure.selfRecommendation
+              reply.supplierDisclosure?.selfRecommendation
                 ? '<p class="ef-community-disclosure">This supplier is recommending their own business.</p>'
                 : ''
             }
