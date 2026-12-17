@@ -134,6 +134,15 @@ html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:no
 .nt-home .nt-category-icon{display:flex;color:#fff}
 .nt-home .nt-category-icon img{width:25px;height:25px;filter:brightness(0) invert(1)}
 .nt-home .nt-category[data-photo="plumbing"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/plumbing.webp')}
+/* Keep the 960px fallback for browsers without image-set. */
+.nt-home .nt-category[data-photo="plumbing"] {
+  background-image: linear-gradient(0deg, #081723e6 0%, #08172300 78%),
+    image-set(
+      url('/assets/nowtrades/plumbing-640.webp') 1x,
+      url('/assets/nowtrades/plumbing.webp') 2x,
+      url('/assets/nowtrades/plumbing-1536.webp') 3x
+    );
+}
 .nt-home .nt-category[data-photo="electrical"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/electrical.webp')}
 .nt-home .nt-category[data-photo="roofing"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/roofing.webp')}
 .nt-home .nt-category[data-photo="carpentry"]{background-image:linear-gradient(0deg,#081723e6 0%,#08172300 78%),url('/assets/nowtrades/carpentry.webp')}
