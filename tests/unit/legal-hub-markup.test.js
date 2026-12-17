@@ -1,5 +1,6 @@
 'use strict';
 
+const { createHash } = require('node:crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -59,8 +60,12 @@ describe('Legal Hub contents list', () => {
     expect(html).not.toMatch(/<h2[^>]*><span aria-hidden="true">/);
   });
 
-  it('loads the Legal Hub stylesheet and script with a version', () => {
-    expect(html).toMatch(/legal-hub\.css\?v=\d+\.\d+\.\d+/);
+  it('loads the exact fingerprinted Legal Hub stylesheet and a versioned script', () => {
+    const stylesheetVersion = createHash('sha256')
+      .update(read('public/assets/css/legal-hub.css'))
+      .digest('hex')
+      .slice(0, 12);
+    expect(html).toContain(`legal-hub.css?v=${stylesheetVersion}"`);
     expect(html).toMatch(/legal-hub\.js\?v=\d+\.\d+\.\d+/);
   });
 });

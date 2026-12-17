@@ -5,7 +5,7 @@
  * element), so nothing here can leak into the header, footer or other pages. Markup comes
  * from budget.html and assets/js/pages/budget-page.js.
  *
- * Design: calm neutral surfaces, one teal accent, hairline borders, generous space.
+ * Design: calm neutral surfaces, the NowTrades amber accent, hairline borders, generous space.
  * Hierarchy comes from type and spacing rather than colour. Red is used only for money that
  * is over budget, and always together with words. Type sizes stay on the site scale
  * (10 11 12 13 14 16 18 20 24 28 32).
@@ -16,18 +16,18 @@
  * ------------------------------------------------------------------ */
 
 .bp {
-  --bp-bg: #f7f6f3;
-  --bp-surface: #fff;
-  --bp-ink: #17202f;
-  --bp-muted: #566176;
-  --bp-line: #e8e5de;
+  --bp-bg: var(--nt-brand-cream, #fff6e6);
+  --bp-surface: var(--nt-brand-surface, #ffffff);
+  --bp-ink: var(--nt-brand-ink, #10283a);
+  --bp-muted: var(--nt-brand-muted, #526779);
+  --bp-line: var(--nt-brand-border, #dce4ea);
   --bp-line-soft: #f0eee9;
-  --bp-accent: #0b8073;
-  --bp-accent-hover: #086b60;
-  --bp-accent-deep: #064f46;
-  --bp-accent-soft: #e7f3f0;
-  --bp-accent-mid: #8fcfc5;
-  --bp-ring: rgba(11, 128, 115, 0.3);
+  --bp-accent: var(--nt-brand-amber, #ffb020);
+  --bp-accent-hover: var(--nt-brand-hover, #e99c25);
+  --bp-accent-deep: var(--nt-brand-link, #934900);
+  --bp-accent-soft: var(--nt-brand-cream, #fff6e6);
+  --bp-accent-mid: var(--nt-brand-tint, #eaf0f2);
+  --bp-ring: var(--nt-brand-focus, #b56a08);
   --bp-danger: #b42318;
   --bp-danger-soft: #fdecea;
   --bp-radius: 16px;
@@ -71,7 +71,7 @@
 }
 
 .bp :where(a, button, input, select, textarea, summary):focus-visible {
-  outline: 2px solid var(--bp-accent);
+  outline: 2px solid var(--bp-ring);
   outline-offset: 2px;
 }
 
@@ -182,7 +182,7 @@
 }
 
 .bp .bp-btn--primary {
-  color: #fff;
+  color: var(--bp-ink);
   background: var(--bp-accent);
 }
 
@@ -251,7 +251,7 @@
 }
 
 .bp .bp-link:hover {
-  color: var(--bp-accent);
+  color: var(--nt-brand-active, #743a00);
 }
 
 .bp .bp-icon-btn {
@@ -913,7 +913,7 @@
 }
 
 .bp .bp-field :where(input, select, textarea):focus-visible {
-  border-color: var(--bp-accent);
+  border-color: var(--bp-ring);
   outline: 2px solid var(--bp-ring);
   outline-offset: 0;
 }

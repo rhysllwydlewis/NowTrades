@@ -205,7 +205,7 @@ function renderSupplierTier(supplier) {
     const tierMap = {
       pro_plus: { label: 'Professional Plus', bg: '#7c3aed', icon: '💎' },
       pro: { label: 'Professional', bg: '#d97706', icon: '⭐' },
-      featured: { label: 'Featured', bg: '#0b8073', icon: '✨' },
+      featured: { label: 'Featured', bg: '#10283a', icon: '✨' },
     };
     const t = tierMap[tier] || { label: tier, bg: '#6b7280', icon: '' };
     tierEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;

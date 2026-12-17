@@ -108,7 +108,7 @@ function buildSupplierThemeMutation(body = {}, existing = {}) {
     const existingMode = normaliseThemeMode(existing.themeMode);
     const existingPreset = normaliseHeroPreset(existing.heroPreset);
     const isLegacyImplicitDefault =
-      requestedColor === DEFAULT_THEME_COLOR &&
+      (requestedColor === DEFAULT_THEME_COLOR || requestedColor === '#0B8073') &&
       !normaliseThemeColor(existing.themeColor) &&
       existingMode !== 'custom';
     if (isLegacyImplicitDefault) {

@@ -627,20 +627,20 @@ html.ef-hint-in .home-v2-page .hv2-bottom-dashboard {
 }
 
 .home-v2-page {
-  --hv2-forest: #0b8073;
-  --hv2-forest-deep: #075f56;
-  --hv2-green: #0b8073;
-  --hv2-green-2: #13b6a2;
+  --hv2-forest: var(--nt-brand-ink, #10283a);
+  --hv2-forest-deep: var(--nt-brand-ink-raised, #203f52);
+  --hv2-green: var(--nt-brand-ink, #10283a);
+  --hv2-green-2: var(--nt-brand-ink-raised, #203f52);
   --hv2-mint: #e7f3f1;
   --hv2-mint-2: #f0fbf9;
   --hv2-cream: #fffdf8;
   --hv2-ivory: #fffefb;
-  --hv2-line: rgba(11, 128, 115, 0.14);
-  --hv2-shadow: 0 24px 70px rgba(11, 128, 115, 0.14);
+  --hv2-line: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.14);
+  --hv2-shadow: 0 24px 70px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.14);
 }
 
 .home-v2-page .hv2-header {
-  border-bottom-color: rgba(11, 128, 115, 0.12);
+  border-bottom-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12);
   background: rgba(255, 255, 255, 0.95);
 }
 
@@ -648,7 +648,7 @@ html.ef-hint-in .home-v2-page .hv2-bottom-dashboard {
   min-height: clamp(640px, 74vh, 820px);
   padding: clamp(120px, 13vh, 158px) 0 clamp(76px, 10vh, 112px);
   background:
-    radial-gradient(circle at 76% 36%, rgba(19, 182, 162, 0.14), transparent 31rem),
+    radial-gradient(circle at 76% 36%, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.14), transparent 31rem),
     linear-gradient(90deg, #fffefb 0%, #f6fffc 52%, #e8f5f2 100%);
 }
 
@@ -683,9 +683,9 @@ html.ef-hint-in .home-v2-page .hv2-bottom-dashboard {
 }
 
 .home-v2-page .hv2-eyebrow {
-  border-color: rgba(11, 128, 115, 0.16);
-  background: rgba(11, 128, 115, 0.08);
-  color: #075f56;
+  border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.16);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08);
+  color: var(--nt-brand-ink-raised, #203f52);
   backdrop-filter: blur(10px);
 }
 
@@ -701,23 +701,23 @@ html.ef-hint-in .home-v2-page .hv2-bottom-dashboard {
 }
 
 .home-v2-page .hv2-search {
-  border-color: rgba(11, 128, 115, 0.14);
+  border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.14);
   background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 24px 70px rgba(11, 128, 115, 0.15);
+  box-shadow: 0 24px 70px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.15);
   backdrop-filter: blur(18px) saturate(160%);
 }
 
 .home-v2-page .hv2-button--solid,
 .home-v2-page .hv2-search__button {
-  border-color: rgba(11, 128, 115, 0.9);
-  background: linear-gradient(135deg, #0b8073 0%, #13b6a2 100%);
-  box-shadow: 0 14px 30px rgba(11, 128, 115, 0.25);
+  border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.9);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a) 0%, var(--nt-brand-ink-raised, #203f52) 100%);
+  box-shadow: 0 14px 30px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.25);
 }
 
 .home-v2-page .hv2-newsletter,
 .home-v2-page .hv2-footer-gradient-bridge,
 .home-v2-page .hv2-footer {
-  background: linear-gradient(135deg, #0b8073 0%, #075f56 56%, #06443e 100%);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a) 0%, var(--nt-brand-ink-raised, #203f52) 56%, var(--nt-brand-ink-deep, #0b1f30) 100%);
 }
 
 /* Keep the EventFlow wordmark shape from V2; only align it to the brighter teal palette. */
@@ -793,7 +793,7 @@ html.ef-hint-in .home-v2-page .hv2-bottom-dashboard {
   min-height: clamp(660px, 76vh, 840px);
   padding-top: clamp(118px, 12vh, 148px);
   background:
-    radial-gradient(circle at 72% 42%, rgba(19, 182, 162, 0.08), transparent 28rem),
+    radial-gradient(circle at 72% 42%, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08), transparent 28rem),
     linear-gradient(90deg, #fffefb 0%, #fbfffd 55%, #eef8f5 100%);
 }
 
@@ -867,10 +867,10 @@ html.ef-hint-in .home-v2-page .hv2-bottom-dashboard {
 
 .home-v2-page .hv2-trust-strip__grid--four article {
   min-width: 270px;
-  border: 1px solid rgba(11, 128, 115, 0.12);
+  border: 1px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 12px 30px rgba(11, 128, 115, 0.08);
+  box-shadow: 0 12px 30px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08);
   scroll-snap-align: start;
 }
 

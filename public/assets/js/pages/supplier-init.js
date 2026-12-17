@@ -368,7 +368,7 @@
       }
       const script = document.createElement('script');
       script.id = 'supplier-profile-public-polish-script';
-      script.src = '/assets/js/pages/supplier-profile-public-polish.js?v=25bcf3d252d1';
+      script.src = '/assets/js/pages/supplier-profile-public-polish.js?v=74936911be5d';
       script.defer = true;
       document.body.appendChild(script);
     };

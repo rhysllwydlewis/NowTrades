@@ -14,7 +14,7 @@
 
     const brandStyles = document.createElement('link');
     brandStyles.rel = 'stylesheet';
-    brandStyles.href = '/assets/css/eventflow-brand.css?v=1.0.2';
+    brandStyles.href = '/assets/css/eventflow-brand.css?v=36b12a58c8c8';
     brandStyles.dataset.eventflowBrand = 'true';
     document.head.appendChild(brandStyles);
   }

@@ -142,15 +142,15 @@
     const colors = {
       meeting: '#6366f1',
       appointment: '#f59e0b',
-      event: '#0b8073',
+      event: '#10283a',
     };
-    return colors[type] || '#0b8073';
+    return colors[type] || '#10283a';
   }
 
   function getPublicEventColor(ev) {
-    // Supplier's own event: teal
+    // Supplier's own event: navy
     if (currentSupplier && String(ev.supplierId) === String(currentSupplier.id)) {
-      return { bg: '#0b8073', border: '#096b60' };
+      return { bg: '#10283a', border: '#234b60' };
     }
     // Saved event: purple
     if (savedEventIds.has(String(ev.id))) {

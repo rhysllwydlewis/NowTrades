@@ -6,7 +6,7 @@
  * scripts append to <body> (calendar dialog, toasts) are covered by the same scope.
  *
  * Design: the same calm surface as the customer dashboard. Warm neutral page,
- * white cards with a hairline border, one teal accent, hierarchy from type size,
+ * white cards with a hairline border, the NowTrades amber accent, hierarchy from type size,
  * weight and spacing rather than tinted cards, coloured icon tiles or gradients.
  * Type sizes stay on the site scale (10 11 12 13 14 16 18 20 24 28 32).
  *
@@ -29,20 +29,20 @@
  * ------------------------------------------------------------------ */
 
 .sdh-page {
-  --sdh-bg: #f7f6f3;
-  --sdh-surface: #fff;
-  --sdh-ink: #17202f;
+  --sdh-bg: var(--nt-brand-cream, #fff6e6);
+  --sdh-surface: var(--nt-brand-surface, #ffffff);
+  --sdh-ink: var(--nt-brand-ink, #10283a);
   --sdh-ink-2: #3d4955;
-  --sdh-muted: #566176;
-  --sdh-line: #e8e5de;
+  --sdh-muted: var(--nt-brand-muted, #526779);
+  --sdh-line: var(--nt-brand-border, #dce4ea);
   --sdh-line-soft: #f0eee9;
   --sdh-line-strong: #d6d2c8;
-  --sdh-accent: #0b8073;
-  --sdh-accent-hover: #086b60;
-  --sdh-accent-deep: #064f46;
-  --sdh-accent-soft: #e7f3f0;
-  --sdh-accent-line: #c4e1da;
-  --sdh-ring: rgba(11, 128, 115, 0.32);
+  --sdh-accent: var(--nt-brand-amber, #ffb020);
+  --sdh-accent-hover: var(--nt-brand-hover, #e99c25);
+  --sdh-accent-deep: var(--nt-brand-link, #934900);
+  --sdh-accent-soft: var(--nt-brand-cream, #fff6e6);
+  --sdh-accent-line: var(--nt-brand-border, #dce4ea);
+  --sdh-ring: var(--nt-brand-focus, #b56a08);
   --sdh-warn: #8a5300;
   --sdh-warn-soft: #fdf4df;
   --sdh-warn-line: #f3dca6;
@@ -108,7 +108,7 @@
 }
 
 .sdh-page :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--sdh-accent);
+  outline: 2px solid var(--sdh-ring);
   outline-offset: 2px;
 }
 
@@ -311,13 +311,13 @@
 
 .sdh-page .sdh-btn--primary {
   background: var(--sdh-accent);
-  color: #fff;
-  box-shadow: 0 1px 2px rgba(11, 128, 115, 0.3);
+  color: var(--sdh-ink);
+  box-shadow: 0 1px 2px rgba(16, 40, 58, 0.18);
 }
 
 .sdh-page .sdh-btn--primary:hover {
   background: var(--sdh-accent-hover);
-  color: #fff;
+  color: var(--sdh-ink);
 }
 
 .sdh-page .sdh-btn--secondary {
@@ -387,7 +387,7 @@
 }
 
 .sdh-page .sdh-link:hover {
-  color: var(--sdh-accent);
+  color: var(--nt-brand-active, #743a00);
   text-decoration-color: currentcolor;
 }
 
@@ -431,7 +431,7 @@
   padding: 0 7px;
   border-radius: 6px;
   background: var(--sdh-accent);
-  color: #fff;
+  color: var(--sdh-ink);
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
@@ -945,7 +945,7 @@
 }
 
 .sdh-page .sdh-input:focus-visible {
-  border-color: var(--sdh-accent);
+  border-color: var(--sdh-ring);
   outline: 2px solid var(--sdh-ring);
   outline-offset: 0;
 }
@@ -1010,7 +1010,7 @@
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: var(--sdh-accent);
+  accent-color: var(--sdh-accent-deep);
 }
 
 .sdh-page .sdh-form__row-actions {
@@ -1221,7 +1221,7 @@
 
 .sdh-page .pkg-gallery-drag-over,
 .sdh-page .photo-gallery-drag-over {
-  border-color: var(--sdh-accent);
+  border-color: var(--sdh-ring);
   outline: 2px solid var(--sdh-ring);
 }
 
@@ -1281,7 +1281,7 @@
   padding: 0 6px;
   border-radius: 4px;
   background: var(--sdh-accent);
-  color: #fff;
+  color: var(--sdh-ink);
   font-size: 10px;
   font-weight: 700;
   line-height: 18px;
@@ -1451,8 +1451,8 @@
 }
 
 .sdh-page .sdh-step--done .sdh-step__mark {
-  border-color: var(--sdh-accent);
-  background: var(--sdh-accent);
+  border-color: var(--sdh-ok);
+  background: var(--sdh-ok);
 }
 
 .sdh-page .sdh-done {
@@ -1542,7 +1542,7 @@
   overflow: hidden;
   border-radius: 50%;
   background: var(--sdh-accent);
-  color: #fff;
+  color: var(--sdh-ink);
   font-size: 24px;
   font-weight: 700;
 }
@@ -1605,10 +1605,11 @@
 
 .sdh-page .sdh-avatar__camera:hover {
   background: var(--sdh-accent);
+  color: var(--sdh-ink);
 }
 
 .sdh-page .sdh-profile__avatar:focus-within .sdh-avatar__camera {
-  outline: 2px solid var(--sdh-accent);
+  outline: 2px solid var(--sdh-ring);
   outline-offset: 2px;
 }
 
@@ -1825,7 +1826,7 @@
 
 .sdh-page .sdh-seg__btn[aria-pressed='true'] {
   background: var(--sdh-accent);
-  color: #fff;
+  color: var(--sdh-ink);
 }
 
 .sdh-page .sdh-seg__btn:not([aria-pressed='true']):hover {
@@ -1860,7 +1861,7 @@
 }
 
 .sdh-page .sdh-chart__bar {
-  fill: var(--sdh-accent);
+  fill: var(--sdh-ring);
 }
 
 .sdh-page .sdh-chart__bar:hover {
@@ -2173,7 +2174,7 @@
 .sdh-page .sr-reply-submit {
   border-color: var(--sdh-accent);
   background: var(--sdh-accent);
-  color: #fff;
+  color: var(--sdh-ink);
 }
 
 .sdh-page .sr-reply-btn:hover,
@@ -2473,7 +2474,7 @@
 }
 
 .sdh-page .modal-overlay .form-row :where(input, textarea, select):focus-visible {
-  border-color: var(--sdh-accent);
+  border-color: var(--sdh-ring);
   outline: 2px solid var(--sdh-ring);
   outline-offset: 0;
   box-shadow: none;
@@ -2498,7 +2499,7 @@
 .sdh-page .modal-overlay .btn-primary {
   border: 1px solid var(--sdh-accent);
   background: var(--sdh-accent);
-  color: #fff;
+  color: var(--sdh-ink);
 }
 
 .sdh-page .modal-overlay .btn-primary:hover {
@@ -2586,7 +2587,7 @@
 }
 
 .sdh-page .sdh-messenger-widget .mwv4__item-btn:focus-visible {
-  outline: 2px solid var(--sdh-accent);
+  outline: 2px solid var(--sdh-ring);
   outline-offset: 2px;
 }
 
@@ -2659,9 +2660,9 @@
   --fc-button-border-color: var(--sdh-line-strong);
   --fc-button-text-color: var(--sdh-ink);
   --fc-button-hover-bg-color: var(--sdh-accent-soft);
-  --fc-button-hover-border-color: var(--sdh-accent);
+  --fc-button-hover-border-color: var(--sdh-ring);
   --fc-button-active-bg-color: var(--sdh-accent-soft);
-  --fc-button-active-border-color: var(--sdh-accent);
+  --fc-button-active-border-color: var(--sdh-ring);
   --fc-event-border-color: transparent;
 
   font-size: 13px;
@@ -2738,7 +2739,7 @@
 }
 
 .sdh-page .supplier-calendar-viewport .fc-button:focus-visible {
-  outline: 2px solid var(--sdh-accent);
+  outline: 2px solid var(--sdh-ring);
   outline-offset: 2px;
   box-shadow: none;
 }
@@ -2969,7 +2970,7 @@
   height: 24px;
   border-radius: 50%;
   background: var(--sdh-accent);
-  color: #fff;
+  color: var(--sdh-ink);
   font-weight: 700;
 }
 
@@ -3162,7 +3163,7 @@
 .sdh-page .cal-delete-popover__btn--edit {
   border-color: var(--sdh-accent);
   background: var(--sdh-accent);
-  color: #fff;
+  color: var(--sdh-ink);
 }
 
 .sdh-page .cal-delete-popover__btn--delete,
@@ -3903,7 +3904,7 @@
 
 .sdh-page .cal-entry-modal__input:focus-visible,
 .sdh-page .cal-entry-modal__textarea:focus-visible {
-  border-color: var(--sdh-accent);
+  border-color: var(--sdh-ring);
   outline: 2px solid var(--sdh-ring);
   outline-offset: 0;
 }
@@ -3943,7 +3944,7 @@
 .sdh-page .cal-entry-modal__btn--save {
   border-color: var(--sdh-accent);
   background: var(--sdh-accent);
-  color: #fff;
+  color: var(--sdh-ink);
 }
 
 .sdh-page .cal-entry-modal__btn--save:hover {

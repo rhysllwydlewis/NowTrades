@@ -20,9 +20,9 @@
 }
 
 .messenger-v4__new-message-close:focus-visible {
-  outline: 2px solid var(--messenger-primary, #0b8073);
+  outline: 2px solid var(--messenger-primary, #10283a);
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px rgba(11, 128, 115, 0.14);
+  box-shadow: 0 0 0 4px rgba(16, 40, 58, 0.14);
 }
 
 .messenger-v4__new-message-subtitle {
@@ -52,11 +52,11 @@
 
 .messenger-v4__new-message-contact .messenger-v4__contact-name {
   font-weight: 700;
-  color: #123633;
+  color: var(--nt-brand-ink, #10283a);
 }
 
 .messenger-v4__new-message-contact .messenger-v4__contact-email {
-  color: rgba(18, 54, 51, 0.68);
+  color: rgba(16, 40, 58, 0.68);
 }
 
 .messenger-v4__new-message-empty {

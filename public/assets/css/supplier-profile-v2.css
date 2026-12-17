@@ -74,7 +74,7 @@
   color: #ffffff;
   letter-spacing: -0.02em;
   /* Default gradient — overridden by JS with supplier accent colour */
-  background: linear-gradient(135deg, #0B8073 0%, #13B6A2 100%);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a) 0%, var(--nt-brand-ink-raised, #203f52) 100%);
   pointer-events: auto;
   cursor: default;
   /* Prevent layout shift — always occupies space */
@@ -139,18 +139,18 @@
 .meta-item svg {
   width: 11px;
   height: 11px;
-  color: #0b8073;
+  color: var(--nt-brand-ink, #10283a);
   flex-shrink: 0;
 }
 
 .meta-item:hover {
   background: #e8f5f3;
-  border-color: rgba(11, 128, 115, 0.3);
+  border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.3);
 }
 
 .meta-category {
-  background: rgba(11, 128, 115, 0.07);
-  border-color: rgba(11, 128, 115, 0.2);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.07);
+  border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.2);
   color: #0b5e56;
 }
 
@@ -173,7 +173,7 @@
    category-default path. */
 
 .supplier-hero[data-category-preset="water"] .hero-media {
-  background: linear-gradient(135deg, #10283a 0%, #166b87 100%);
+  background: linear-gradient(135deg, #10283a 0%, #285268 100%);
 }
 
 .supplier-hero[data-category-preset="craft"] .hero-media {
@@ -232,7 +232,7 @@
 
 /* Override the jarring purple gradient from reviews.css */
 .review-summary {
-  background: linear-gradient(135deg, #0b8073 0%, #0d9e8a 60%, #10b981 100%) !important;
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a) 0%, #0d9e8a 60%, #10b981 100%) !important;
   padding: 1.5rem !important;
 }
 
@@ -330,7 +330,7 @@
 .reviews-section {
   border-radius: var(--sp-card-radius) !important;
   box-shadow: none !important;
-  border: 1px solid rgba(11, 128, 115, 0.1) !important;
+  border: 1px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.1) !important;
 }
 
 /* The sp-card wrapper already provides shadow; strip the inner double shadow */
@@ -344,7 +344,7 @@
    unstyled (no border/shadow); add it here so the 2-col grid looks like distinct cards */
 .supplier-package-card-v2 {
   background: var(--sp-surface, #ffffff) !important;
-  border: 1px solid var(--sp-card-border, rgba(11,128,115,0.1)) !important;
+  border: 1px solid var(--sp-card-border, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.1)) !important;
   box-shadow: var(--sp-shadow-sm) !important;
 }
 
@@ -394,7 +394,7 @@
 .supplier-package-card-v2:hover,
 .sp-package-card:hover {
   transform: translateY(-3px) !important;
-  box-shadow: 0 8px 28px rgba(11,128,115,0.16), 0 2px 8px rgba(0,0,0,0.07) !important;
+  box-shadow: 0 8px 28px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.16), 0 2px 8px rgba(0,0,0,0.07) !important;
 }
 
 /* Image zoom on card hover */
@@ -421,7 +421,7 @@
 .sp-package-card__price {
   font-size: 1rem !important;
   font-weight: 700 !important;
-  color: #0b8073 !important;
+  color: var(--nt-brand-ink, #10283a) !important;
 }
 
 /* View button */
@@ -432,15 +432,15 @@
   padding: 0.3rem 0.875rem !important;
   border-radius: 8px !important;
   background: transparent !important;
-  border: 1.5px solid #0b8073 !important;
-  color: #0b8073 !important;
+  border: 1.5px solid var(--nt-brand-ink, #10283a) !important;
+  color: var(--nt-brand-ink, #10283a) !important;
   transition: background 0.15s ease, color 0.15s ease !important;
   white-space: nowrap;
 }
 
 .supplier-package-card-v2__button:hover,
 .sp-pkg-card .btn-view:hover {
-  background: #0b8073 !important;
+  background: var(--nt-brand-ink, #10283a) !important;
   color: #ffffff !important;
 }
 
@@ -476,12 +476,12 @@
 
 /* Contact CTA card — make it feel special */
 .sp-cta-card {
-  background: linear-gradient(160deg, #0b8073 0%, #0d9e8a 100%) !important;
+  background: linear-gradient(160deg, var(--nt-brand-ink, #10283a) 0%, #0d9e8a 100%) !important;
   border: none !important;
   border-radius: var(--sp-card-radius) !important;
   padding: 1.25rem 1.375rem !important;
   color: #ffffff !important;
-  box-shadow: 0 4px 20px rgba(11, 128, 115, 0.28) !important;
+  box-shadow: 0 4px 20px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.28) !important;
 }
 
 .sp-cta-card__name {
@@ -533,7 +533,7 @@
 /* Trust card */
 .sp-trust-card {
   border-radius: var(--sp-card-radius) !important;
-  border: 1px solid rgba(11, 128, 115, 0.12) !important;
+  border: 1px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12) !important;
   padding: 1rem 1.125rem !important;
   background: #fafffe !important;
 }
@@ -557,7 +557,7 @@
 }
 
 .sp-trust-icon {
-  color: #0b8073 !important;
+  color: var(--nt-brand-ink, #10283a) !important;
   font-weight: 800 !important;
   font-size: 0.875rem !important;
   flex-shrink: 0 !important;
@@ -566,7 +566,7 @@
 /* Key details card */
 .sp-details-card {
   border-radius: var(--sp-card-radius) !important;
-  border: 1px solid rgba(11, 128, 115, 0.12) !important;
+  border: 1px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12) !important;
   padding: 1rem 1.125rem !important;
   background: #ffffff !important;
 }
@@ -683,7 +683,7 @@
 }
 
 .sp-about__meta a {
-  color: #0b8073;
+  color: var(--nt-brand-ink, #10283a);
   text-decoration: none;
 }
 
@@ -699,13 +699,13 @@
   font-weight: 700;
   font-size: 0.875rem;
   padding: 0.6rem 1.25rem;
-  box-shadow: 0 2px 8px rgba(11, 128, 115, 0.25);
+  box-shadow: 0 2px 8px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.25);
   transition: box-shadow 0.18s ease, transform 0.15s ease;
 }
 
 #btn-enquiry.btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 4px 16px rgba(11, 128, 115, 0.35);
+  box-shadow: 0 4px 16px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.35);
 }
 
 /* Icon buttons (save, share) */
@@ -718,8 +718,8 @@
 }
 
 #btn-save:hover, #btn-share:hover {
-  border-color: #0b8073;
-  color: #0b8073;
+  border-color: var(--nt-brand-ink, #10283a);
+  color: var(--nt-brand-ink, #10283a);
   background: #f0fdf8;
   transform: translateY(-1px);
 }
@@ -743,7 +743,7 @@
   font-size: 0.875rem !important;
   font-weight: 700 !important;
   color: #111827 !important;
-  border-bottom: 2px solid rgba(11, 128, 115, 0.08) !important;
+  border-bottom: 2px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08) !important;
   padding-bottom: 0.75rem !important;
   margin-bottom: 1rem !important;
 }
@@ -833,13 +833,13 @@
 /* Focus rings */
 .hero-avatar:focus-visible,
 .sp-cta-btn--primary:focus-visible {
-  outline: 3px solid #0b8073;
+  outline: 3px solid var(--nt-brand-ink, #10283a);
   outline-offset: 2px;
 }
 
 /* Package card link focus — the card itself is not focusable, the link inside it is */
 .supplier-package-card-v2__link:focus-visible {
-  outline: 3px solid #0b8073;
+  outline: 3px solid var(--nt-brand-ink, #10283a);
   outline-offset: 2px;
   border-radius: var(--sp-card-radius);
 }

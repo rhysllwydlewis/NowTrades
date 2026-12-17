@@ -1,5 +1,5 @@
 const PROFILE_POLISH_STYLESHEET_ID = 'supplier-profile-polish-styles';
-const PROFILE_POLISH_STYLESHEET_HREF = '/assets/css/supplier-profile-polish.css?v=e77ada3bcd4b';
+const PROFILE_POLISH_STYLESHEET_HREF = '/assets/css/supplier-profile-polish.css?v=64673a3eb7a7';
 
 const SOCIAL_PLATFORMS = {
   facebook: {

@@ -79,7 +79,7 @@ h3 {
 .featured-fallback-card:hover {
   transform: translateY(-6px);
   box-shadow: var(--ef-shadow-hover);
-  border-color: rgba(11, 128, 115, 0.2);
+  border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.2);
 }
 
 /* Enhanced CTA button effects */
@@ -121,7 +121,7 @@ h3 {
 
 .cta.secondary:hover {
   background: linear-gradient(135deg, #EDF7F5 0%, #E0F5F1 100%);
-  border-color: var(--ink, #0B8073);
+  border-color: var(--ink, var(--nt-brand-ink, #10283a));
 }
 
 /* ========================================
@@ -144,7 +144,7 @@ h3 {
 .collage .frame:hover {
   transform: scale(1.03) translateY(-4px);
   box-shadow: 0 16px 40px rgba(15, 23, 42, 0.2);
-  border-color: var(--ink, #0B8073);
+  border-color: var(--ink, var(--nt-brand-ink, #10283a));
   z-index: 10;
 }
 
@@ -161,7 +161,7 @@ h3 {
 }
 
 .collage .frame:hover .tag {
-  background: rgba(11, 128, 115, 0.95);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.95);
   color: white;
   transform: scale(1.05);
 }
@@ -178,7 +178,7 @@ h3 {
 
 .trust-badge:hover {
   transform: translateY(-6px) scale(1.02);
-  box-shadow: 0 12px 32px rgba(11, 128, 115, 0.15);
+  box-shadow: 0 12px 32px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.15);
 }
 
 .trust-badge h3 {
@@ -186,7 +186,7 @@ h3 {
 }
 
 .trust-badge:hover h3 {
-  color: var(--accent, #13B6A2);
+  color: var(--accent, var(--nt-brand-ink-raised, #203f52));
 }
 
 /* Enhanced trust badge icon styling */
@@ -194,17 +194,17 @@ h3 {
 .trust-badge .ef-card__icon-wrapper {
   width: 72px;
   height: 72px;
-  background: linear-gradient(135deg, rgba(11, 128, 115, 0.08) 0%, rgba(19, 182, 162, 0.08) 100%);
-  box-shadow: 0 2px 8px rgba(11, 128, 115, 0.12);
+  background: linear-gradient(135deg, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08) 0%, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08) 100%);
+  box-shadow: 0 2px 8px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12);
 }
 
 .trust-badge:hover .ef-card__icon-wrapper {
-  background: linear-gradient(135deg, rgba(11, 128, 115, 0.15) 0%, rgba(19, 182, 162, 0.15) 100%);
-  box-shadow: 0 4px 16px rgba(11, 128, 115, 0.2);
+  background: linear-gradient(135deg, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.15) 0%, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.15) 100%);
+  box-shadow: 0 4px 16px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.2);
 }
 
 .trust-badge .ef-card__icon-wrapper .ef-card__icon {
-  color: var(--ink, #0B8073);
+  color: var(--ink, var(--nt-brand-ink, #10283a));
   font-size: 36px;
   filter: none;
 }
@@ -219,8 +219,8 @@ section[aria-label="Trust indicators"] .ef-card__icon {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: linear-gradient(135deg, rgba(11, 128, 115, 0.1) 0%, rgba(19, 182, 162, 0.1) 100%);
-  box-shadow: 0 2px 8px rgba(11, 128, 115, 0.15);
+  background: linear-gradient(135deg, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.1) 0%, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.1) 100%);
+  box-shadow: 0 2px 8px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.15);
   font-size: 36px;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -228,13 +228,13 @@ section[aria-label="Trust indicators"] .ef-card__icon {
 section[aria-label="Trust indicators"] .ef-card__icon .ef-icon {
   width: 32px;
   height: 32px;
-  color: var(--ef-primary, #0B8073);
+  color: var(--ef-primary, var(--nt-brand-ink, #10283a));
   stroke-width: 2.5;
 }
 
 section[aria-label="Trust indicators"] .ef-card:hover .ef-card__icon {
-  background: linear-gradient(135deg, rgba(11, 128, 115, 0.15) 0%, rgba(19, 182, 162, 0.15) 100%);
-  box-shadow: 0 4px 16px rgba(11, 128, 115, 0.25);
+  background: linear-gradient(135deg, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.15) 0%, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.15) 100%);
+  box-shadow: 0 4px 16px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.25);
   transform: scale(1.05);
 }
 
@@ -324,14 +324,14 @@ textarea {
 input:hover,
 select:hover,
 textarea:hover {
-  border-color: rgba(11, 128, 115, 0.3);
+  border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.3);
 }
 
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: var(--ink, #0B8073);
-  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.1);
+  border-color: var(--ink, var(--nt-brand-ink, #10283a));
+  box-shadow: 0 0 0 3px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.1);
   outline: none;
 }
 
@@ -345,7 +345,7 @@ a {
 }
 
 a:hover {
-  color: var(--accent, #13B6A2);
+  color: var(--accent, var(--nt-brand-ink-raised, #203f52));
 }
 
 /* Footer links with subtle underline effect */
@@ -361,7 +361,7 @@ a:hover {
   left: 0;
   width: 0;
   height: 2px;
-  background: var(--ink, #0B8073);
+  background: var(--ink, var(--nt-brand-ink, #10283a));
   transition: width 0.3s ease;
 }
 
@@ -482,7 +482,7 @@ a:hover {
 }
 
 .ef-testimonial-author strong {
-  color: #0B8073;
+  color: var(--nt-brand-ink, #10283a);
   font-size: 1rem;
 }
 
@@ -523,7 +523,7 @@ a:hover {
 
 .ef-testimonial-dot.active,
 .ef-testimonial-dot:hover {
-  background: #0B8073;
+  background: var(--nt-brand-ink, #10283a);
   transform: scale(1.2);
 }
 
@@ -550,17 +550,17 @@ a:hover {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--ef-primary, #0B8073) 0%, var(--ef-accent, #13B6A2) 100%);
+  background: linear-gradient(135deg, var(--ef-primary, var(--nt-brand-ink, #10283a)) 0%, var(--ef-accent, var(--nt-brand-ink-raised, #203f52)) 100%);
   color: white;
   font-size: 24px;
   font-weight: 700;
-  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.25);
+  box-shadow: 0 4px 12px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.25);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .ef-card:hover .ef-step-indicator {
   transform: scale(1.1) rotate(5deg);
-  box-shadow: 0 6px 16px rgba(11, 128, 115, 0.35);
+  box-shadow: 0 6px 16px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.35);
 }
 
 @media (max-width: 768px) {
@@ -697,7 +697,7 @@ a:hover {
   align-items: center;
   gap: 8px;
   margin-top: 16px;
-  color: var(--ef-primary, #0B8073);
+  color: var(--ef-primary, var(--nt-brand-ink, #10283a));
   text-decoration: none;
   font-weight: 600;
   font-size: 14px;
@@ -711,7 +711,7 @@ a:hover {
 }
 
 .ef-card__link:hover {
-  color: var(--ef-accent, #13B6A2);
+  color: var(--ef-accent, var(--nt-brand-ink-raised, #203f52));
 }
 
 .ef-card__link:hover .ef-icon {
@@ -739,11 +739,11 @@ a:hover {
 
 .ef-section--supplier-cta {
   background: linear-gradient(180deg, #ffffff 0%, #f0faf9 100%);
-  border-top: 1px solid rgba(11, 128, 115, 0.12);
+  border-top: 1px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12);
 }
 
 .ef-section--gradient.ef-section--newsletter {
-  background: linear-gradient(180deg, #0B8073 0%, #0EA592 100%);
+  background: linear-gradient(180deg, var(--nt-brand-ink, #10283a) 0%, #0EA592 100%);
 }
 
 /* Gradient bridge between newsletter and footer.
@@ -753,7 +753,7 @@ a:hover {
   position: relative;
   isolation: isolate;
   height: clamp(88px, 10vw, 124px);
-  background-color: #0b8073;
+  background-color: var(--nt-brand-ink, #10283a);
   background-image:
     radial-gradient(130% 64px at 50% 0%, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 72%),
     linear-gradient(
@@ -1040,7 +1040,7 @@ footer.ef-footer-modern {
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #0B8073 0%, #13B6A2 100%);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a) 0%, var(--nt-brand-ink-raised, #203f52) 100%);
   color: white;
   font-size: 28px;
   font-weight: 700;
@@ -1048,18 +1048,18 @@ footer.ef-footer-modern {
   align-items: center;
   justify-content: center;
   margin: 0 auto 20px auto;
-  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.25);
+  box-shadow: 0 4px 12px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.25);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .ef-step-indicator:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(11, 128, 115, 0.35);
+  box-shadow: 0 6px 16px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.35);
 }
 
 /* Trust badge icon hover */
 .ef-card--hover:hover .ef-card__icon {
-  color: #0B8073;
+  color: var(--nt-brand-ink, #10283a);
   transition: color 0.3s ease;
 }
 
@@ -1136,7 +1136,7 @@ footer.ef-footer-modern {
 }
 
 footer.ef-footer-modern {
-  background: radial-gradient(1200px 380px at 50% 0%, rgba(19,182,162,.38) 0%, rgba(19,182,162,0) 55%), linear-gradient(165deg,#095e5c 0%,#084f50 34%,#053d41 100%) !important;
+  background: radial-gradient(1200px 380px at 50% 0%, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), .38) 0%, rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0) 55%), linear-gradient(165deg,#095e5c 0%,#084f50 34%,#053d41 100%) !important;
   padding-top: 40px !important;
 }
 

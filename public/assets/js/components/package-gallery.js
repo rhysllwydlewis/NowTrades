@@ -182,7 +182,7 @@ class PackageGallery {
       }
 
       .package-gallery-thumbnail.active {
-        border-color: var(--accent, #13B6A2);
+        border-color: var(--nt-brand-focus, #b56a08);
       }
 
       .package-gallery-empty {

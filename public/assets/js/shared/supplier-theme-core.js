@@ -21,13 +21,14 @@
     root.EFSupplierTheme = api;
   }
 })(typeof self !== 'undefined' ? self : globalThis, () => {
-  const DEFAULT_THEME_COLOR = '#0B8073';
+  const DEFAULT_THEME_COLOR = '#10283A';
   const VALID_THEME_MODES = Object.freeze(['automatic', 'preset', 'custom']);
 
   /** Named hero presets, in the order editors show them. */
   const HERO_PRESETS = Object.freeze(
     [
-      ['ef-teal', 'EF', '#0B8073', 'linear-gradient(135deg,#0B8073 0%,#13B6A2 100%)'],
+      // Keep the stored preset ID for existing profiles; branding changes in place.
+      ['ef-teal', 'NowTrades', DEFAULT_THEME_COLOR, 'linear-gradient(135deg,#10283A 0%,#203F52 100%)'],
       ['midnight', 'Midnight', '#0F3460', 'linear-gradient(135deg,#1a1a2e 0%,#0f3460 100%)'],
       ['rose-gold', 'Rose Gold', '#B76E79', 'linear-gradient(135deg,#b76e79 0%,#f9c8c8 100%)'],
       ['forest', 'Forest', '#40916C', 'linear-gradient(135deg,#1b4332 0%,#40916c 100%)'],
@@ -103,7 +104,7 @@
     power: '#2852A0',
     structure: '#395368',
     craft: '#9C502C',
-    water: '#166B87',
+    water: '#285268',
     wedding: '#B76E79',
     photography: '#1A3A5C',
     catering: '#7F5539',
@@ -127,7 +128,7 @@
     power: 'linear-gradient(135deg, #18294e 0%, #2852a0 100%)',
     structure: 'linear-gradient(135deg, #10283a 0%, #395368 100%)',
     craft: 'linear-gradient(135deg, #492e22 0%, #9c502c 100%)',
-    water: 'linear-gradient(135deg, #10283a 0%, #166b87 100%)',
+    water: 'linear-gradient(135deg, #10283a 0%, #285268 100%)',
     wedding: 'linear-gradient(135deg, #b76e79 0%, #e8a0ab 50%, #f4c2ca 100%)',
     photography: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
     catering: 'linear-gradient(135deg, #7f5539 0%, #b08968 50%, #ddb892 100%)',

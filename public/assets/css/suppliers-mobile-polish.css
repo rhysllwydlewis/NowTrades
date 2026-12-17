@@ -5,7 +5,7 @@
 
 /* ── Hero and surface hierarchy ─────────────────────────────────────────── */
 .suppliers-page-wrap .suppliers-hero {
-  background: linear-gradient(110deg, #0b8073 0%, #13b6a2 100%) !important;
+  background: linear-gradient(110deg, var(--nt-brand-ink, #10283a) 0%, var(--nt-brand-ink-raised, #203f52) 100%) !important;
   border: 0 !important;
   border-radius: 12px !important;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1) !important;
@@ -44,11 +44,11 @@
   -webkit-appearance: none;
   appearance: none;
   background-color: #fff !important;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%230B8073' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2310283A' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") !important;
   background-repeat: no-repeat !important;
   background-position: right 10px center !important;
   background-size: 14px 14px !important;
-  border-color: #b9d9d4 !important;
+  border-color: var(--nt-brand-border, #dce4ea) !important;
   border-radius: 9px !important;
   padding-right: 34px !important;
   font-family: inherit;
@@ -56,12 +56,12 @@
 }
 
 .suppliers-page-wrap select.sp-filter-control:hover {
-  border-color: #78bbb1 !important;
+  border-color: var(--nt-brand-muted, #526779) !important;
 }
 
 .suppliers-page-wrap select.sp-filter-control:focus {
-  border-color: #0b8073 !important;
-  box-shadow: 0 0 0 3px rgba(11, 128, 115, 0.12) !important;
+  border-color: var(--nt-brand-ink, #10283a) !important;
+  box-shadow: 0 0 0 3px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12) !important;
 }
 
 .suppliers-page-wrap select.sp-filter-control::-ms-expand {
@@ -90,7 +90,7 @@
   appearance: none;
   border: 0;
   background: transparent;
-  color: #0b8073;
+  color: var(--nt-brand-ink, #10283a);
   font: inherit;
   font-size: 11px;
   font-weight: 700;
@@ -105,7 +105,7 @@
 }
 
 .suppliers-page-wrap .sp-description-toggle:focus-visible {
-  outline: 2px solid #0b8073;
+  outline: 2px solid var(--nt-brand-ink, #10283a);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -124,7 +124,7 @@
   height: 64px !important;
   min-height: 64px !important;
   background: linear-gradient(110deg, #d9f4f0 0%, #eaf8f5 55%, #dcefea 100%) !important;
-  border-bottom: 1px solid rgba(11, 128, 115, 0.08);
+  border-bottom: 1px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08);
 }
 
 .suppliers-page-wrap .sp-pkg-mini-thumb--fallback .sp-pkg-mini-img-fallback {
@@ -135,7 +135,7 @@
   justify-content: center;
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.72);
-  box-shadow: 0 2px 8px rgba(11, 128, 115, 0.09);
+  box-shadow: 0 2px 8px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.09);
   font-size: 16px !important;
 }
 

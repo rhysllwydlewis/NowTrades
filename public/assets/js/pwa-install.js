@@ -107,7 +107,7 @@
         display: flex;
         align-items: center;
         gap: 0.75rem;
-        background: #0B8073;
+        background: var(--nt-brand-ink, #10283a);
         color: #fff;
         padding: 0.75rem 1.25rem;
         border-radius: 0.75rem;
@@ -134,8 +134,8 @@
         font-weight: 600;
       }
       #ef-pwa-install-banner .ef-pwa-install-btn {
-        background: #fff;
-        color: #0B8073;
+        background: var(--nt-brand-amber, #ffb020);
+        color: var(--nt-brand-ink, #10283a);
         border: none;
         border-radius: 0.5rem;
         padding: 0.4rem 0.9rem;

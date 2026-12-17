@@ -28,9 +28,9 @@ body.pricing-redesign {
   --p-line-strong: #d2dadb;
   --p-paper: #f7f9f9;
   --p-surface: #ffffff;
-  --p-teal: #0b8073;
-  --p-teal-dark: #075f55;
-  --p-tint: #f4faf9;
+  --p-teal: var(--nt-brand-ink, #10283a);
+  --p-teal-dark: var(--nt-brand-ink-raised, #203f52);
+  --p-tint: var(--nt-brand-cream, #fff6e6);
 
   background: var(--p-paper);
   color: var(--p-ink);
@@ -349,7 +349,7 @@ body.pricing-redesign .pricing-billing-switch {
 }
 
 body.pricing-redesign .pricing-billing-switch:focus-visible {
-  outline: 3px solid rgba(11, 128, 115, 0.35);
+  outline: 3px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.35);
   outline-offset: 2px;
 }
 
@@ -511,7 +511,7 @@ body.pricing-redesign .pricing-early-access-label {
   flex: 0 0 auto;
   margin: 0 !important;
   padding: 0.25rem 0.5rem !important;
-  border: 1px solid rgba(11, 128, 115, 0.25) !important;
+  border: 1px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.25) !important;
   border-radius: 999px !important;
   background: transparent !important;
   color: var(--p-teal-dark) !important;
@@ -639,7 +639,7 @@ body.pricing-redesign .pricing-cta:hover {
 }
 
 body.pricing-redesign .pricing-cta:focus-visible {
-  outline: 3px solid rgba(11, 128, 115, 0.35);
+  outline: 3px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.35);
   outline-offset: 2px;
 }
 
@@ -665,7 +665,7 @@ body.pricing-redesign .pricing-cta[aria-disabled="true"] {
 }
 
 body.pricing-redesign .pricing-cta.is-current {
-  border-color: rgba(11, 128, 115, 0.3) !important;
+  border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.3) !important;
   background: var(--p-tint) !important;
   color: var(--p-teal-dark) !important;
 }
@@ -896,7 +896,7 @@ body.pricing-redesign .comparison-table-wrapper {
 }
 
 body.pricing-redesign .comparison-table-wrapper:focus-visible {
-  outline: 3px solid rgba(11, 128, 115, 0.35);
+  outline: 3px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.35);
   outline-offset: 2px;
 }
 
@@ -1048,7 +1048,7 @@ body.pricing-redesign .pricing-faq summary::-webkit-details-marker {
 }
 
 body.pricing-redesign .pricing-faq summary:focus-visible {
-  outline: 3px solid rgba(11, 128, 115, 0.35);
+  outline: 3px solid rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.35);
   outline-offset: -2px;
   border-radius: 6px;
 }

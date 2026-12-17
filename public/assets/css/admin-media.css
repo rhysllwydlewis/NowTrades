@@ -56,12 +56,12 @@
 }
 
 .pexels-btn-primary {
-  background: #0b8073;
-  color: white;
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
 }
 
 .pexels-btn-primary:hover {
-  background: #096b5f;
+  background: #e99c25;
 }
 
 .pexels-btn-secondary {
@@ -90,8 +90,8 @@
 
 .search-bar button {
   padding: 0.75rem 1.5rem;
-  background: #0b8073;
-  color: white;
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
   border: none;
   border-radius: 6px;
   cursor: pointer;
@@ -100,7 +100,7 @@
 }
 
 .search-bar button:hover {
-  background: #096b5f;
+  background: #e99c25;
 }
 
 .category-chips {
@@ -122,7 +122,7 @@
 
 .category-chip:hover {
   background: #e0e0e0;
-  border-color: #0b8073;
+  border-color: var(--nt-brand-link, #934900);
 }
 
 .pagination {
@@ -143,9 +143,9 @@
 }
 
 .pagination button:hover:not(:disabled) {
-  background: #0b8073;
-  color: white;
-  border-color: #0b8073;
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
+  border-color: var(--nt-brand-link, #934900);
 }
 
 .pagination button:disabled {

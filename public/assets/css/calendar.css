@@ -9,10 +9,10 @@
 
 /* ── CSS Custom Properties ──────────────────── */
 :root {
-  --cal-teal:        #0B8073;
-  --cal-teal-dark:   #096b5f;
-  --cal-teal-light:  #ccfbf1;
-  --cal-teal-mid:    #13B6A2;
+  --cal-brand:        var(--nt-brand-ink, #10283a);
+  --cal-brand-dark:   #234b60;
+  --cal-brand-light:  var(--nt-brand-cream, #fff6e6);
+  --cal-brand-mid:    #234b60;
   --cal-amber:       #f59e0b;
   --cal-amber-bg:    #fffbeb;
   --cal-amber-border:#fde68a;
@@ -26,14 +26,14 @@
   --cal-radius-lg:   18px;
   --cal-shadow-sm:   0 2px 8px rgba(15,23,42,0.06);
   --cal-shadow:      0 8px 24px rgba(15,23,42,0.10);
-  --cal-shadow-lg:   0 18px 50px rgba(11,128,115,0.18);
+  --cal-shadow-lg:   0 18px 50px rgba(16, 40, 58,0.18);
 }
 
 /* ─────────────────────────────────────────────
    PUBLIC CALENDAR — Hero
 ───────────────────────────────────────────── */
 .pc-hero {
-  background: linear-gradient(135deg, #0B8073 0%, #096b5f 40%, #063329 100%);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a) 0%, var(--nt-brand-ink, #10283a) 40%, #063329 100%);
   color: #fff;
   padding: 3.5rem 1rem 5rem;
   position: relative;
@@ -146,8 +146,8 @@
 .pc-filters__field input:focus,
 .pc-filters__field select:focus {
   outline: none;
-  border-color: var(--cal-teal);
-  box-shadow: 0 0 0 3px rgba(11,128,115,0.12);
+  border-color: var(--cal-brand);
+  box-shadow: 0 0 0 3px rgba(16, 40, 58,0.12);
 }
 
 .pc-filters__checkbox-row {
@@ -163,7 +163,7 @@
 .pc-filters__checkbox-row input[type="checkbox"] {
   width: auto;
   height: auto;
-  accent-color: var(--cal-teal);
+  accent-color: var(--cal-brand);
 }
 
 .pc-filters__actions {
@@ -191,18 +191,18 @@
 }
 
 .pc-btn-primary {
-  background: linear-gradient(135deg, var(--cal-teal) 0%, var(--cal-teal-mid) 100%);
+  background: linear-gradient(135deg, var(--cal-brand) 0%, var(--cal-brand-mid) 100%);
   color: #fff;
-  box-shadow: 0 2px 8px rgba(11,128,115,0.25);
+  box-shadow: 0 2px 8px rgba(16, 40, 58,0.25);
 }
 
 .pc-btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(11,128,115,0.35);
+  box-shadow: 0 6px 16px rgba(16, 40, 58,0.35);
 }
 
 .pc-btn-primary:focus-visible {
-  outline: 2px solid var(--cal-teal);
+  outline: 2px solid var(--cal-brand);
   outline-offset: 2px;
 }
 
@@ -218,22 +218,22 @@
 }
 
 .pc-btn-ghost:focus-visible {
-  outline: 2px solid var(--cal-teal);
+  outline: 2px solid var(--cal-brand);
   outline-offset: 2px;
 }
 
 .pc-btn-calendar {
   background: #f0fdf4;
-  color: var(--cal-teal);
-  border: 1.5px solid var(--cal-teal-light);
+  color: var(--cal-brand);
+  border: 1.5px solid var(--cal-brand-light);
 }
 
 .pc-btn-calendar:hover {
-  background: var(--cal-teal-light);
+  background: var(--cal-brand-light);
 }
 
 .pc-btn-calendar:focus-visible {
-  outline: 2px solid var(--cal-teal);
+  outline: 2px solid var(--cal-brand);
   outline-offset: 2px;
 }
 
@@ -250,7 +250,7 @@
   gap: 1rem;
   padding: 0.875rem 1.25rem;
   border-radius: var(--cal-radius);
-  border: 1.5px solid var(--cal-teal-light);
+  border: 1.5px solid var(--cal-brand-light);
   background: #f0fdf4;
   color: #134e4a;
   margin-bottom: 1.25rem;
@@ -298,19 +298,19 @@
 .pc-event-card:hover {
   transform: translateY(-4px);
   box-shadow: var(--cal-shadow);
-  border-color: rgba(11,128,115,0.2);
+  border-color: rgba(16, 40, 58,0.2);
 }
 
 .pc-event-card__image {
   width: 100%;
   height: 180px;
   object-fit: cover;
-  background: linear-gradient(135deg, var(--cal-teal-light), #f0fdfa);
+  background: linear-gradient(135deg, var(--cal-brand-light), var(--nt-brand-cream, #fff6e6));
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 3rem;
-  color: var(--cal-teal);
+  color: var(--cal-brand);
   flex-shrink: 0;
 }
 
@@ -344,9 +344,9 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  background: var(--cal-teal-light);
-  color: var(--cal-teal);
-  border: 1px solid rgba(11,128,115,0.15);
+  background: var(--cal-brand-light);
+  color: var(--cal-brand);
+  border: 1px solid rgba(16, 40, 58,0.15);
 }
 
 .pc-event-card__status-badge {
@@ -397,13 +397,13 @@
 
 .pc-event-card__meta-icon {
   flex-shrink: 0;
-  color: var(--cal-teal);
+  color: var(--cal-brand);
   margin-top: 0.05rem;
 }
 
 .pc-event-card__price {
   font-weight: 700;
-  color: var(--cal-teal);
+  color: var(--cal-brand);
   font-size: 0.875rem;
   margin-bottom: 0.75rem;
 }
@@ -447,18 +447,18 @@
 }
 
 .pc-event-card__action-btn--primary {
-  background: linear-gradient(135deg, var(--cal-teal), var(--cal-teal-mid));
+  background: linear-gradient(135deg, var(--cal-brand), var(--cal-brand-mid));
   color: #fff;
   border-color: transparent;
 }
 
 .pc-event-card__action-btn--primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(11,128,115,0.3);
+  box-shadow: 0 4px 12px rgba(16, 40, 58,0.3);
 }
 
 .pc-event-card__action-btn:focus-visible {
-  outline: 2px solid var(--cal-teal);
+  outline: 2px solid var(--cal-brand);
   outline-offset: 2px;
 }
 
@@ -485,7 +485,7 @@
   width: 40px;
   height: 40px;
   border: 3px solid #e2e8f0;
-  border-top-color: var(--cal-teal);
+  border-top-color: var(--cal-brand);
   border-radius: 50%;
   animation: pc-spin 0.8s linear infinite;
   margin: 0 auto 1rem;
@@ -494,7 +494,7 @@
 @keyframes pc-spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .pc-loading-spinner { animation: none; border-top-color: var(--cal-teal); opacity: 0.6; }
+  .pc-loading-spinner { animation: none; border-top-color: var(--cal-brand); opacity: 0.6; }
 }
 
 .pc-empty-state {
@@ -575,7 +575,7 @@
 
 .pc-toast--success { background: #10b981; }
 .pc-toast--error   { background: var(--cal-red); }
-.pc-toast--info    { background: var(--cal-teal); }
+.pc-toast--info    { background: var(--cal-brand); }
 .pc-toast--warning { background: var(--cal-amber); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -646,7 +646,7 @@
 }
 
 .pc-modal__close:hover { color: #0f172a; }
-.pc-modal__close:focus-visible { outline: 2px solid var(--cal-teal); outline-offset: 2px; }
+.pc-modal__close:focus-visible { outline: 2px solid var(--cal-brand); outline-offset: 2px; }
 
 .pc-modal__body {
   padding: 1.5rem;
@@ -701,8 +701,8 @@
 .pc-form-field select:focus,
 .pc-form-field textarea:focus {
   outline: none;
-  border-color: var(--cal-teal);
-  box-shadow: 0 0 0 3px rgba(11,128,115,0.12);
+  border-color: var(--cal-brand);
+  box-shadow: 0 0 0 3px rgba(16, 40, 58,0.12);
 }
 
 .pc-form-field textarea {
@@ -713,12 +713,12 @@
 .pc-form-section-heading {
   font-size: 0.8125rem;
   font-weight: 700;
-  color: var(--cal-teal);
+  color: var(--cal-brand);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   margin: 1.25rem 0 0.625rem;
   padding-bottom: 0.35rem;
-  border-bottom: 1px solid var(--cal-teal-light);
+  border-bottom: 1px solid var(--cal-brand-light);
 }
 
 /* ── Calendar view (FullCalendar wrapper) ───── */
@@ -733,7 +733,7 @@
 
 /* ── Admin calendar ────────────────────────── */
 .calendar-admin-hero {
-  background: linear-gradient(135deg, #0B8073, #13B6A2 58%, #0f9f91);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a), var(--nt-brand-ink, #10283a) 58%, var(--nt-brand-ink, #10283a));
   border-radius: 24px;
   color: #fff;
   padding: 2rem;
@@ -803,7 +803,7 @@
 .calendar-admin-stat__value {
   font-size: 1.75rem;
   font-weight: 800;
-  color: var(--cal-teal);
+  color: var(--cal-brand);
   line-height: 1;
   margin-bottom: 0.25rem;
 }
@@ -970,15 +970,16 @@
 .fc {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --fc-border-color: #e2e8f0;
-  --fc-button-bg-color: #0B8073;
-  --fc-button-border-color: #0B8073;
-  --fc-button-hover-bg-color: #096b5f;
-  --fc-button-hover-border-color: #096b5f;
-  --fc-button-active-bg-color: #075e54;
-  --fc-button-active-border-color: #075e54;
-  --fc-event-bg-color: #0B8073;
-  --fc-event-border-color: #0B8073;
-  --fc-today-bg-color: rgba(11, 128, 115, 0.07);
+  --fc-button-text-color: var(--nt-brand-ink, #10283a);
+  --fc-button-bg-color: var(--nt-brand-amber, #ffb020);
+  --fc-button-border-color: var(--nt-brand-amber, #ffb020);
+  --fc-button-hover-bg-color: var(--nt-brand-hover, #e99c25);
+  --fc-button-hover-border-color: var(--nt-brand-focus, #b56a08);
+  --fc-button-active-bg-color: var(--nt-brand-cream, #fff6e6);
+  --fc-button-active-border-color: var(--nt-brand-focus, #b56a08);
+  --fc-event-bg-color: var(--nt-brand-ink, #10283a);
+  --fc-event-border-color: var(--nt-brand-ink, #10283a);
+  --fc-today-bg-color: rgba(16, 40, 58, 0.07);
   --fc-page-bg-color: #fff;
   --fc-neutral-bg-color: #f8fafc;
   --fc-list-event-hover-bg-color: #f0fdf4;
@@ -1014,31 +1015,31 @@
 }
 
 .fc .fc-button:focus-visible {
-  outline: 2px solid #0B8073;
+  outline: 2px solid var(--nt-brand-focus, #b56a08);
   outline-offset: 2px;
 }
 
 .fc .fc-button-primary {
-  background: linear-gradient(135deg, #0B8073 0%, #13B6A2 100%);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a) 0%, var(--nt-brand-ink, #10283a) 100%);
   border: none;
   color: #fff;
-  box-shadow: 0 2px 6px rgba(11, 128, 115, 0.25);
+  box-shadow: 0 2px 6px rgba(16, 40, 58, 0.25);
 }
 
 .fc .fc-button-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #096b5f 0%, #0f9f8e 100%);
-  box-shadow: 0 4px 12px rgba(11, 128, 115, 0.35);
+  background: linear-gradient(135deg, var(--nt-brand-ink, #10283a) 0%, var(--nt-brand-ink, #10283a) 100%);
+  box-shadow: 0 4px 12px rgba(16, 40, 58, 0.35);
   transform: translateY(-1px);
 }
 
 .fc .fc-button-primary:active:not(:disabled) {
   transform: translateY(0);
-  box-shadow: 0 1px 4px rgba(11, 128, 115, 0.2);
+  box-shadow: 0 1px 4px rgba(16, 40, 58, 0.2);
 }
 
 .fc .fc-button-primary:not(:disabled).fc-button-active,
 .fc .fc-button-primary:not(:disabled):active {
-  background: #075e54;
+  background: var(--nt-brand-ink, #10283a);
 }
 
 .fc .fc-button-primary:disabled {
@@ -1098,7 +1099,7 @@
 }
 
 .fc .fc-col-header-cell-cushion:hover {
-  color: #0B8073;
+  color: var(--nt-brand-link, #934900);
 }
 
 /* ── Day cells (month view) ─────────────────── */
@@ -1108,7 +1109,7 @@
 }
 
 .fc .fc-daygrid-day:hover {
-  background: rgba(11, 128, 115, 0.04);
+  background: rgba(16, 40, 58, 0.04);
 }
 
 .fc .fc-daygrid-day-number {
@@ -1125,17 +1126,17 @@
 }
 
 .fc .fc-daygrid-day-number:hover {
-  color: #0B8073;
-  background: rgba(11, 128, 115, 0.08);
+  color: var(--nt-brand-link, #934900);
+  background: rgba(16, 40, 58, 0.08);
 }
 
 /* Today cell */
 .fc .fc-day-today {
-  background: rgba(11, 128, 115, 0.07) !important;
+  background: rgba(16, 40, 58, 0.07) !important;
 }
 
 .fc .fc-day-today .fc-daygrid-day-number {
-  background: #0B8073;
+  background: var(--nt-brand-ink, #10283a);
   color: #fff !important;
   border-radius: 50%;
   width: 26px;
@@ -1147,7 +1148,7 @@
 }
 
 .fc .fc-day-today .fc-daygrid-day-number:hover {
-  background: #096b5f;
+  background: var(--nt-brand-ink, #10283a);
   color: #fff;
 }
 
@@ -1201,8 +1202,8 @@
 .fc .fc-daygrid-more-link {
   font-size: 0.6875rem;
   font-weight: 600;
-  color: #0B8073;
-  background: rgba(11, 128, 115, 0.08);
+  color: var(--nt-brand-link, #934900);
+  background: rgba(16, 40, 58, 0.08);
   border-radius: 4px;
   padding: 0.1rem 0.35rem;
   margin: 1px 2px;
@@ -1210,8 +1211,8 @@
 }
 
 .fc .fc-daygrid-more-link:hover {
-  background: rgba(11, 128, 115, 0.16);
-  color: #075e54;
+  background: rgba(16, 40, 58, 0.16);
+  color: var(--nt-brand-link, #934900);
 }
 
 /* ── Week / time-grid view ──────────────────── */
@@ -1282,7 +1283,7 @@
 }
 
 .fc .fc-list-event-title a:hover {
-  color: #0B8073;
+  color: var(--nt-brand-link, #934900);
 }
 
 .fc .fc-list-event-dot {
@@ -1373,3 +1374,23 @@
   }
 }
 
+
+/* Shared public/admin calendar: filled actions and accessible month navigation. */
+.pc-btn-primary,
+.pc-event-card__action-btn--primary,
+.fc .fc-button-primary {
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
+}
+.pc-btn-primary:hover,
+.pc-event-card__action-btn--primary:hover,
+.fc .fc-button-primary:hover:not(:disabled) {
+  background: var(--nt-brand-hover, #e99c25);
+  color: var(--nt-brand-ink, #10283a);
+}
+.fc .fc-button-primary:not(:disabled).fc-button-active,
+.fc .fc-button-primary:not(:disabled):active {
+  background: var(--nt-brand-cream, #fff6e6);
+  color: var(--nt-brand-ink, #10283a);
+  box-shadow: inset 0 0 0 2px var(--nt-brand-focus, #b56a08);
+}

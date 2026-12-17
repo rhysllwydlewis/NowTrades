@@ -610,7 +610,7 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--ink, #0B8073);
+  outline: 2px solid var(--ink, var(--nt-brand-ink, #10283a));
   outline-offset: 2px;
 }
 
@@ -733,7 +733,7 @@ textarea:focus-visible {
 }
 
 .footer-links a:hover {
-  color: #0B8073;
+  color: var(--nt-brand-ink, #10283a);
 }
 
 .footer-bottom {
@@ -987,21 +987,21 @@ body.admin {
 }
 
 .footer-nav-link:hover {
-  background: rgba(11, 128, 115, 0.08);
-  color: var(--ink, #0b8073);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08);
+  color: var(--ink, var(--nt-brand-ink, #10283a));
   text-decoration: none;
   transform: translateY(-1px);
 }
 
 .footer-nav-link:active {
-  background: rgba(11, 128, 115, 0.12);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12);
   transform: translateY(0);
 }
 
 .footer-nav-link:focus-visible {
-  outline: 2px solid var(--ink, #0b8073);
+  outline: 2px solid var(--ink, var(--nt-brand-ink, #10283a));
   outline-offset: 3px;
-  background: rgba(11, 128, 115, 0.08);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08);
 }
 
 /* Active state indicator (optional enhancement for current page) */
@@ -1014,7 +1014,7 @@ body.admin {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--ink, #0b8073);
+  background: var(--ink, var(--nt-brand-ink, #10283a));
 }
 
 /* Footer nav notification bell */
@@ -1036,20 +1036,20 @@ body.admin {
 }
 
 .footer-nav-icon-button:hover {
-  background: rgba(11, 128, 115, 0.08);
-  color: var(--ink, #0b8073);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08);
+  color: var(--ink, var(--nt-brand-ink, #10283a));
   transform: translateY(-1px);
 }
 
 .footer-nav-icon-button:active {
-  background: rgba(11, 128, 115, 0.12);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12);
   transform: translateY(0);
 }
 
 .footer-nav-icon-button:focus-visible {
-  outline: 2px solid var(--ink, #0b8073);
+  outline: 2px solid var(--ink, var(--nt-brand-ink, #10283a));
   outline-offset: 3px;
-  background: rgba(11, 128, 115, 0.08);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08);
 }
 
 .footer-notification-badge {
@@ -1090,19 +1090,19 @@ body.admin {
 }
 
 .footer-nav-burger:hover {
-  background: rgba(11, 128, 115, 0.08);
-  border-color: rgba(11, 128, 115, 0.3);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08);
+  border-color: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.3);
 }
 
 .footer-nav-burger:active {
-  background: rgba(11, 128, 115, 0.12);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.12);
   transform: scale(0.98);
 }
 
 .footer-nav-burger:focus-visible {
-  outline: 2px solid var(--ink, #0b8073);
+  outline: 2px solid var(--ink, var(--nt-brand-ink, #10283a));
   outline-offset: 3px;
-  background: rgba(11, 128, 115, 0.08);
+  background: rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.08);
 }
 
 .footer-nav-burger-bar {

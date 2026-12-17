@@ -5,7 +5,8 @@
 
 const isDevelopment =
   self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
-const CACHE_VERSION = 'nowtrades-v18.8.5';
+// Rotate the offline CSS and page cache when deploying the NowTrades palette.
+const CACHE_VERSION = 'nowtrades-v18.9.0';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;

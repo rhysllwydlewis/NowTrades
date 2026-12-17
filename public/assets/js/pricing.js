@@ -428,7 +428,7 @@
     const stylesheet = document.createElement('link');
     stylesheet.id = 'pricing-redesign-styles';
     stylesheet.rel = 'stylesheet';
-    stylesheet.href = '/assets/css/pricing-redesign.css?v=3.0.0';
+    stylesheet.href = '/assets/css/pricing-redesign.css?v=25c673a4c239';
     document.head.appendChild(stylesheet);
   }
 

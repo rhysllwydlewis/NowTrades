@@ -19,8 +19,8 @@
 :root {
   --legal-ink: #0b1220;
   --legal-muted: #667085;
-  --legal-brand: #0b8073;
-  --legal-brand-soft: #13b6a2;
+  --legal-brand: var(--nt-brand-ink, #10283a);
+  --legal-brand-soft: var(--nt-brand-ink-raised, #203f52);
   --legal-border: #e7eaf0;
   --legal-surface: #f9fafb;
   --legal-surface-raised: #ffffff;

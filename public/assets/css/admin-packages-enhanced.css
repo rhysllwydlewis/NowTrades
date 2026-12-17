@@ -5,7 +5,7 @@
 
 /* Enhanced Dashboard Header */
 .dashboard-header {
-  background: linear-gradient(135deg, #0B8073 0%, #13B6A2 100%);
+  background: var(--nt-brand-ink, #10283a);
   border-radius: 16px;
   padding: 32px;
   margin-bottom: 32px;
@@ -49,8 +49,8 @@
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #0B8073 0%, #13B6A2 100%);
-  color: white;
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
   padding: 12px 24px;
   border-radius: 10px;
   font-weight: 600;
@@ -162,7 +162,7 @@
 .form-row select:focus,
 .form-row textarea:focus {
   outline: none;
-  border-color: #0B8073;
+  border-color: var(--nt-brand-focus, #b56a08);
   box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
 }
 
@@ -177,7 +177,7 @@
   height: 18px;
   margin-right: 8px;
   cursor: pointer;
-  accent-color: #0B8073;
+  accent-color: var(--nt-brand-link, #934900);
 }
 
 /* Enhanced Image Upload Section */
@@ -208,7 +208,7 @@
 }
 
 #imageUploadZone:hover {
-  border-color: #0B8073;
+  border-color: var(--nt-brand-link, #934900);
   background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
   transform: scale(1.01);
 }
@@ -272,8 +272,8 @@
 }
 
 #savePackageBtn {
-  background: linear-gradient(135deg, #0B8073 0%, #13B6A2 100%);
-  color: white;
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
   box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
   flex: 1;
 }
@@ -400,13 +400,13 @@
 
 .btn-edit {
   background: white;
-  color: #0a7569;
-  border-color: #0B8073;
+  color: var(--nt-brand-link, #934900);
+  border-color: var(--nt-brand-link, #934900);
 }
 
 .btn-edit:hover {
-  background: #0B8073;
-  color: white;
+  background: var(--nt-brand-amber, #ffb020);
+  color: var(--nt-brand-ink, #10283a);
 }
 
 .btn-approve {
@@ -457,7 +457,7 @@
 
 #searchInput:focus {
   outline: none;
-  border-color: #0B8073;
+  border-color: var(--nt-brand-focus, #b56a08);
   box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
 }
 
@@ -493,7 +493,7 @@
   height: 20px;
   border: 3px solid rgba(102, 126, 234, 0.3);
   border-radius: 50%;
-  border-top-color: #0B8073;
+  border-top-color: var(--nt-brand-link, #934900);
   animation: spin 1s linear infinite;
 }
 
@@ -563,9 +563,9 @@
  * Filter button state styles (moved from inline <style> in admin-packages.html)
  * ----------------------------------------------------------------------- */
 .filter-btn.active {
-  background: #0B8073 !important;
-  color: white !important;
-  border-color: #0B8073 !important;
+  background: var(--nt-brand-amber, #ffb020) !important;
+  color: var(--nt-brand-ink, #10283a) !important;
+  border-color: var(--nt-brand-link, #934900) !important;
 }
 
 .filter-btn:hover {
@@ -574,7 +574,7 @@
 }
 
 .filter-btn.active:hover {
-  background: #0a6d61 !important;
+  background: #e99c25 !important;
 }
 
 /* -----------------------------------------------------------------------

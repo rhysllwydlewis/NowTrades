@@ -11,19 +11,19 @@
       content="Browse trade shows, training courses, product demonstrations and open days on the NowTrades calendar."
     />
     <link rel="canonical" href="https://nowtrades.com/public-calendar" />
-    <link rel="preload" href="/assets/css/tokens.css?v=18.3.0" as="style" />
-    <link rel="preload" href="/assets/css/styles.css?v=18.5.2" as="style" />
-    <link rel="stylesheet" href="/assets/css/tokens.css?v=18.3.0" />
-    <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2" />
+    <link rel="preload" href="/assets/css/tokens.css?v=4ee8a720bfcf" as="style" />
+    <link rel="preload" href="/assets/css/styles.css?v=04f19d0f630c" as="style" />
+    <link rel="stylesheet" href="/assets/css/tokens.css?v=4ee8a720bfcf" />
+    <link rel="stylesheet" href="/assets/css/styles.css?v=04f19d0f630c" />
     <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0" />
     <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0" />
-    <link rel="stylesheet" href="/assets/css/components.css?v=18.4.5" />
+    <link rel="stylesheet" href="/assets/css/components.css?v=af99bd22603e" />
     <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2" />
     <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6" />
-    <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=18.4.1" />
-    <link rel="stylesheet" href="/assets/css/calendar.css?v=18.3.0" />
+    <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15" />
+    <link rel="stylesheet" href="/assets/css/calendar.css?v=072d7daaf916" />
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-    <link rel="stylesheet" href="/assets/css/navbar.css?v=163dcaeee595" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=12aed861565e" data-eventflow-brand="true" />
+    <link rel="stylesheet" href="/assets/css/navbar.css?v=37350f302476" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=36b12a58c8c8" data-eventflow-brand="true" />
     <link rel="stylesheet" href="/assets/css/liquid-glass.css?v=18.3.0" />
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -39,7 +39,7 @@
 
       /* Hero */
       .pc-hero {
-        background: linear-gradient(135deg, #0b8073 0%, #0d9488 60%, #14b8a6 100%);
+        background: linear-gradient(135deg, var(--nt-brand-ink, #10283a), #234b60);
         color: #fff;
         padding: 4rem 0 3rem;
         text-align: center;
@@ -103,7 +103,7 @@
         align-items: center;
         gap: 0.4rem;
         background: #fff;
-        color: #0b8073;
+        color: var(--nt-brand-ink, #10283a);
         font-weight: 700;
         padding: 0.65rem 1.5rem;
         border-radius: 999px;
@@ -163,9 +163,9 @@
       }
       .pc-filters__field input:focus,
       .pc-filters__field select:focus {
-        outline: none;
-        border-color: #0b8073;
-        box-shadow: 0 0 0 3px rgba(11,128,115,0.12);
+        outline: 2px solid var(--nt-brand-focus, #b56a08);
+        outline-offset: 1px;
+        border-color: var(--nt-brand-focus, #b56a08);
       }
       .pc-filters__actions {
         display: flex;
@@ -175,12 +175,13 @@
         min-width: max-content;
       }
       .pc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-width: max-content; white-space: nowrap; font-weight: 600; border-radius: 0.5rem; padding: 0.55rem 1.1rem; font-size: 0.875rem; line-height: 1.2; cursor: pointer; border: 1px solid transparent; transition: all 140ms; text-decoration: none; }
-      .pc-btn-primary { background: #0b8073; color: #fff; }
-      .pc-btn-primary:hover { background: #0a6b61; }
+      .pc-btn-primary { background: var(--nt-brand-amber, #ffb020); color: var(--nt-brand-ink, #10283a); }
+      .pc-btn-primary:hover { background: var(--nt-brand-hover, #e99c25); }
+      .pc-btn:focus-visible, .pc-hero__cta:focus-visible { outline: 2px solid var(--nt-brand-focus, #b56a08); outline-offset: 2px; }
       .pc-btn-ghost { background: transparent; color: #6b7280; border-color: #d1d5db; }
       .pc-btn-ghost:hover { background: #f9fafb; color: #374151; }
-      .pc-btn-outline-green { background: transparent; color: #0b8073; border-color: #0b8073; }
-      .pc-btn-outline-green:hover { background: #f0fdf9; }
+      .pc-btn-outline-green { background: transparent; color: var(--nt-brand-link, #934900); border-color: var(--nt-brand-focus, #b56a08); }
+      .pc-btn-outline-green:hover { background: var(--nt-brand-cream, #fff6e6); }
       .pc-btn-sm { padding: 0.3rem 0.75rem; font-size: 0.8125rem; }
       .pc-btn-danger { background: #fee2e2; color: #dc2626; border-color: #fca5a5; }
       .pc-btn-danger:hover { background: #fecaca; }
@@ -278,20 +279,20 @@
       }
 
       .pc-btn-calendar { background: #f8fafc; color: #0f172a; border-color: #dbeafe; box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08); }
-      .pc-btn-calendar:hover { background: #eefdfb; color: #0b8073; border-color: #99f6e4; }
+      .pc-btn-calendar:hover { background: var(--nt-brand-cream, #fff6e6); color: var(--nt-brand-link, #934900); border-color: var(--nt-brand-focus, #b56a08); }
       .pc-calendar-modal { max-width: min(980px, calc(100vw - 2rem)); }
       .pc-calendar-modal__top { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1rem; flex-wrap:wrap; }
       .pc-calendar-modal__month { margin:0; color:#0f172a; font-size: 1.125rem; font-weight:800; }
       .pc-calendar-modal__controls { display:flex; flex-wrap:wrap; gap:.5rem; }
-      .pc-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); border:1px solid rgba(11,128,115,.16); border-radius:1rem; overflow:hidden; background:#fff; }
-      .pc-calendar-weekday { padding:.55rem .4rem; background:#f0fdfa; color:#0f766e; font-size: 0.6875rem; font-weight:800; text-align:center; text-transform:uppercase; border-bottom:1px solid rgba(11,128,115,.12); }
-      .pc-calendar-day { min-height:96px; padding:.45rem; border-right:1px solid rgba(11,128,115,.1); border-bottom:1px solid rgba(11,128,115,.1); background:rgba(255,255,255,.86); overflow:hidden; }
+      .pc-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); border:1px solid var(--nt-brand-border, #dce4ea); border-radius:1rem; overflow:hidden; background:#fff; }
+      .pc-calendar-weekday { padding:.55rem .4rem; background:var(--nt-brand-cream, #fff6e6); color:var(--nt-brand-ink, #10283a); font-size: 0.6875rem; font-weight:800; text-align:center; text-transform:uppercase; border-bottom:1px solid var(--nt-brand-border, #dce4ea); }
+      .pc-calendar-day { min-height:96px; padding:.45rem; border-right:1px solid var(--nt-brand-border, #dce4ea); border-bottom:1px solid var(--nt-brand-border, #dce4ea); background:rgba(255,255,255,.86); overflow:hidden; }
       .pc-calendar-day:nth-child(7n) { border-right:0; }
       .pc-calendar-day--muted { background:#f8fafc; color:#94a3b8; }
       .pc-calendar-day__num { display:block; font-weight:800; font-size: 0.8125rem; margin-bottom:.35rem; }
-      .pc-calendar-event { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-bottom:.22rem; border-left:3px solid #0b8073; border-radius:.35rem; background:#ecfdf5; padding:.16rem .28rem; color:#0f766e; font-size: 0.6875rem; font-weight:700; text-decoration:none; }
-      .pc-calendar-event:hover, .pc-calendar-event:focus-visible { background:#ccfbf1; outline:2px solid rgba(13,148,136,.35); outline-offset:1px; }
-      .pc-calendar-empty { padding:2rem; border:1px dashed rgba(11,128,115,.25); border-radius:1rem; color:#64748b; text-align:center; background:#f8fafc; }
+      .pc-calendar-event { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-bottom:.22rem; border-left:3px solid var(--nt-brand-focus, #b56a08); border-radius:.35rem; background:var(--nt-brand-cream, #fff6e6); padding:.16rem .28rem; color:var(--nt-brand-link, #934900); font-size: 0.6875rem; font-weight:700; text-decoration:none; }
+      .pc-calendar-event:hover, .pc-calendar-event:focus-visible { background:var(--nt-brand-tint, #eaf0f2); outline:2px solid var(--nt-brand-focus, #b56a08); outline-offset:1px; }
+      .pc-calendar-empty { padding:2rem; border:1px dashed var(--nt-brand-border, #dce4ea); border-radius:1rem; color:#64748b; text-align:center; background:#f8fafc; }
 
       /* Empty state */
       .pc-empty {
@@ -397,7 +398,7 @@
         background: #fff;
         transition: border-color 150ms;
       }
-      .pc-form__control:focus { outline: none; border-color: #0b8073; box-shadow: 0 0 0 3px rgba(11,128,115,0.12); }
+      .pc-form__control:focus { outline: 2px solid var(--nt-brand-focus, #b56a08); outline-offset: 1px; border-color: var(--nt-brand-focus, #b56a08); }
       textarea.pc-form__control { resize: vertical; min-height: 80px; }
       .pc-form__error { color: #dc2626; font-size: 0.8125rem; padding: 0.6rem 0.8rem; background: #fee2e2; border-radius: 0.5rem; margin-bottom: 1rem; display: none; }
       .pc-form__footer { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1.25rem; }
@@ -458,7 +459,7 @@
       }
     </style>
       <link rel="stylesheet" href="/assets/css/public-mobile-compact.css" />
-  <link rel="stylesheet" href="/assets/css/eventflow-footer.css">
+  <link rel="stylesheet" href="/assets/css/eventflow-footer.css?v=b158a3cdbd01">
 </head>
   <body>
     <!-- TOP NAVBAR -->
@@ -839,7 +840,7 @@
 
     <script src="/assets/js/utils/auth-state.js?v=7db0ea13518c" defer></script>
     <script src="/assets/js/burger-menu.js?v=2905a278e76d" defer></script>
-    <script src="/assets/js/navbar.js?v=1.3.2" defer></script>
+    <script src="/assets/js/navbar.js?v=4b03a00d4339" defer></script>
     <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
     <script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
     <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">

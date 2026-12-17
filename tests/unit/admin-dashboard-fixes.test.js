@@ -87,31 +87,36 @@ function runDashboard(scenario) {
   );
 }
 
-// True when `html` loads `asset` with a ?v= that is `min` or newer (a later bump must not break this test)
-function loadsAssetAtLeast(html, asset, min) {
-  const escaped = asset.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const m = html.match(new RegExp(`${escaped}\\?v=([0-9.]+)`));
-  if (!m) {
-    return false;
-  }
-  const a = m[1].split('.').map(Number);
-  const b = String(min).split('.').map(Number);
-  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
-    if ((a[i] || 0) !== (b[i] || 0)) {
-      return (a[i] || 0) > (b[i] || 0);
-    }
-  }
-  return true;
-}
-
-function contentVersionedScript(relativePath) {
-  const asset = `/assets/js/${relativePath}`;
+function contentVersionedAsset(asset) {
   const hash = crypto
     .createHash('sha256')
     .update(fs.readFileSync(path.join(ROOT, 'public', asset)))
     .digest('hex')
     .slice(0, 12);
-  return `${asset}?v=${hash}"`;
+  return `${asset}?v=${hash}`;
+}
+
+function contentVersionedScript(relativePath) {
+  return `${contentVersionedAsset(`/assets/js/${relativePath}`)}"`;
+}
+
+function expectAdminStylesheetReferences(relativePath, minimumPages) {
+  const asset = `/assets/css/${relativePath}`;
+  const expected = contentVersionedAsset(asset);
+  const loaders = fs
+    .readdirSync(path.join(ROOT, 'public'))
+    .filter(name => /^admin.*\.html$/.test(name))
+    .map(name => {
+      const html = read(`public/${name}`);
+      const stylesheets = [...html.matchAll(/<link\b[^>]*\bhref=["']([^"']+)["'][^>]*>/g)]
+        .map(match => match[1])
+        .filter(href => href.split('?')[0] === asset);
+      return { name, stylesheets };
+    })
+    .filter(loader => loader.stylesheets.length);
+  expect(loaders.length).toBeGreaterThanOrEqual(minimumPages);
+  expect(loaders).toEqual(loaders.map(({ name }) => ({ name, stylesheets: [expected] })));
+  return expected;
 }
 
 describe('the redesigned page', () => {
@@ -120,7 +125,8 @@ describe('the redesigned page', () => {
 
   test('is scoped: the body class, one stylesheet, every selector under .adh-page', () => {
     expect(html).toMatch(/<body class="[^"]*\badh-page\b/);
-    expect(html).toContain('admin-dashboard-home.css?v=2');
+    expect(html).toContain(`${contentVersionedAsset('/assets/css/admin-dashboard-home.css')}"`);
+    expectAdminStylesheetReferences('admin-dashboard-home.css', 1);
     const selectors = css
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .split('}')
@@ -515,16 +521,8 @@ describe('Suppliers filter row', () => {
     expect(rule[1]).toMatch(/width:\s*auto/);
   });
 
-  test('every page loading admin-ui-improvements.css loads the new version', () => {
-    const pages = fs
-      .readdirSync(path.join(ROOT, 'public'))
-      .filter(name => /^admin.*\.html$/.test(name))
-      .map(name => read(`public/${name}`))
-      .filter(page => page.includes('admin-ui-improvements.css'));
-    expect(pages.length).toBeGreaterThan(20);
-    for (const page of pages) {
-      expect(loadsAssetAtLeast(page, 'admin-ui-improvements.css', '18.3.3')).toBe(true);
-    }
+  test('every page loading admin-ui-improvements.css loads its exact content hash', () => {
+    expectAdminStylesheetReferences('admin-ui-improvements.css', 21);
   });
 });
 
@@ -539,21 +537,9 @@ describe('click-through pass on /admin', () => {
     expect(open[1]).toMatch(/box-shadow:/);
   });
 
-  test('every page loading admin-navbar.css loads the new version', () => {
-    const pages = fs
-      .readdirSync(path.join(ROOT, 'public'))
-      .filter(name => /^admin.*\.html$/.test(name))
-      .map(name => read(`public/${name}`))
-      .filter(page => page.includes('admin-navbar.css'));
-    expect(pages.length).toBeGreaterThan(20);
-    // Every page asks for the same version of the stylesheet, and the community generator agrees.
-    const versions = new Set(
-      pages.map(page => (page.match(/admin-navbar\.css\?v=([\d.]+)/) || [])[1])
-    );
-    expect(versions.size).toBe(1);
-    const [version] = [...versions];
-    expect(version).toBeTruthy();
-    expect(read('scripts/generate-community-pages.mjs')).toContain(`admin-navbar.css?v=${version}`);
+  test('every admin page and the community generator load the exact navbar CSS', () => {
+    const stylesheet = expectAdminStylesheetReferences('admin-navbar.css', 21);
+    expect(read('scripts/generate-community-pages.mjs')).toContain(`${stylesheet}"`);
   });
 
   test('the dashboard keeps its warm background against the admin workspace grey', () => {

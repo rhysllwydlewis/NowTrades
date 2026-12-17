@@ -1,8 +1,8 @@
 import './supplier-profile-theme-owner.js?v=2815f7f77cf3';
-export * from './supplier-profile-polish-base.js?v=b48e09e11fd8';
+export * from './supplier-profile-polish-base.js?v=4a7a4e08f59e';
 
 const PROFILE_THEME_STYLESHEET_ID = 'supplier-profile-theme-styles';
-const PROFILE_THEME_STYLESHEET_HREF = '/assets/css/supplier-profile-theme.css?v=aea9b279387a';
+const PROFILE_THEME_STYLESHEET_HREF = '/assets/css/supplier-profile-theme.css?v=4b284156a91b';
 
 // Preset, category and mode definitions and the effective-theme resolver are
 // shared with the server and the other editors (shared/supplier-theme-core.js,
@@ -42,7 +42,7 @@ function ensureCurrentProfileStylesheets() {
   // The polish stylesheet itself is owned by supplier-profile-polish-base.js's
   // loadProfilePolishStylesheet(), which this module re-exports and which
   // always runs first (ES module evaluation order: the static
-  // `export * from './supplier-profile-polish-base.js'` above finishes
+  // `export * from './supplier-profile-polish-base.js?v=4a7a4e08f59e'` above finishes
   // executing before this file's own top-level code does). A second,
   // independently-versioned href here previously fought that one and reset
   // the browser back onto the old cached stylesheet URL on every theme

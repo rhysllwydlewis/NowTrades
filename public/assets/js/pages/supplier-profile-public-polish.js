@@ -59,7 +59,7 @@
       }
 
       .sp-cta-card__note[data-derived='true'] {
-        color: var(--sp-primary, #0b8073);
+        color: var(--sp-primary, var(--nt-brand-ink, #10283a));
         font-weight: 750;
       }
 
@@ -73,7 +73,7 @@
       }
 
       .sp-trust-item--credential .sp-trust-icon {
-        color: #0b8073;
+        color: var(--nt-brand-ink, #10283a);
       }
     `;
     document.head.appendChild(style);

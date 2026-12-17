@@ -97,6 +97,9 @@ const ASSET_VERSIONS = {
  */
 const CONTENT_VERSIONED = new Set([
   '/assets/css/community.css',
+  '/assets/css/tokens.css',
+  '/assets/css/styles.css',
+  '/assets/css/components.css',
   '/assets/css/eventflow-brand.css',
   '/assets/css/navbar.css',
   '/assets/js/admin-navbar.js',
@@ -160,7 +163,7 @@ function shell(page) {
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes" />
     <meta name="theme-color" content="#10283A" />
     <script src="/assets/js/config/canonical-base.js?v=${version('/assets/js/config/canonical-base.js')}"></script>
-${page.adminGuard ? '    <script src="/assets/js/dashboard-guard.js?v=18.4.3"></script>\n' : ''}    <!--COMMUNITY_HEAD-->
+${page.adminGuard ? '    <script src="/assets/js/dashboard-guard.js?v=916ef03bc7e9"></script>\n' : ''}    <!--COMMUNITY_HEAD-->
     <link rel="preload" href="/assets/css/tokens.css?v=${version('/assets/css/tokens.css')}" as="style" />
     <link rel="preload" href="/assets/css/styles.css?v=${version('/assets/css/styles.css')}" as="style" />
     <link rel="stylesheet" href="/assets/css/tokens.css?v=${version('/assets/css/tokens.css')}" />
@@ -175,12 +178,12 @@ ${page.adminGuard ? '    <script src="/assets/js/dashboard-guard.js?v=18.4.3"></
     <link rel="stylesheet" href="/assets/css/community.css?v=${version('/assets/css/community.css')}" />
 ${
   page.adminGuard
-    ? `    <link rel="stylesheet" href="/assets/css/admin.css?v=18.7.0" />
-    <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=18.7.0" />
-    <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=18.7.0" />
-    <link rel="stylesheet" href="/assets/css/admin-cards.css?v=18.7.0" />
+    ? `    <link rel="stylesheet" href="/assets/css/admin.css?v=2cc59e526653" />
+    <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=86f61ce2a1f3" />
+    <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=f62a6e1dd35a" />
+    <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c" />
 `
-    : '    <link rel="stylesheet" href="/assets/css/eventflow-footer.css" />\n'
+    : '    <link rel="stylesheet" href="/assets/css/eventflow-footer.css?v=b158a3cdbd01" />\n'
 }    <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png" />
@@ -341,7 +344,7 @@ ${
 `
       : `    <script src="/assets/js/utils/auth-state.js?v=7db0ea13518c" defer></script>
     <script src="/assets/js/burger-menu.js?v=${version('/assets/js/burger-menu.js')}" defer></script>
-    <script src="/assets/js/navbar.js?v=1.3.2" defer></script>
+    <script src="/assets/js/navbar.js?v=4b03a00d4339" defer></script>
     <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
 `
   }    <script src="/assets/js/cookie-consent.js?v=4888b6c08935" defer></script>
