@@ -31,7 +31,7 @@ class SEOHelper {
       keywords: 'UK tradespeople, home improvements, repairs, renovation',
       author: 'NowTrades',
       type: 'website',
-      image: '/assets/images/eventflow-og-image.png?v=6',
+      image: '/assets/images/eventflow-og-image.png?v=7',
       twitterCard: 'summary_large_image',
     };
   }

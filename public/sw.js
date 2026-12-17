@@ -5,8 +5,8 @@
 
 const isDevelopment =
   self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
-// Rotate the offline CSS and page cache when deploying the NowTrades palette.
-const CACHE_VERSION = 'nowtrades-v18.9.0';
+// Rotate cached pages and images when replacing the NowTrades emblem.
+const CACHE_VERSION = 'nowtrades-v18.9.1';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
@@ -403,8 +403,9 @@ self.addEventListener('notificationclick', event => {
 
   event.notification.close();
 
-  if (event.notification.data && event.notification.data.url) {
-    event.waitUntil(clients.openWindow(event.notification.data.url));
+  const url = event.notification.data?.url;
+  if (url) {
+    event.waitUntil(clients.openWindow(url));
   }
 });
 

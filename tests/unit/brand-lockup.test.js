@@ -229,12 +229,22 @@ describe('brand lockup', () => {
       expect(brandStyles).toMatch(/eventflow-wordmark\.svg\?v=\d+/);
     });
 
-    it('sizes the email logo to the artwork', () => {
+    it('sizes both email logo variants to the artwork', () => {
       const generator = readAsset('scripts/generate-email-templates.mjs');
-      const [, w, h] = generator.match(
-        /eventflow-wordmark\.png'\)\}" width="(\d+)" height="(\d+)"/
-      );
-      expect(Number(w) / Number(h)).toBeCloseTo(svgAspect(), 0);
+      const images = [
+        ...generator.matchAll(
+          /(nowtrades-wordmark(?:-white)?\.png)'\)\}" width="(\d+)" height="(\d+)"/g
+        ),
+      ];
+      expect(images.map(([, file]) => file)).toEqual([
+        'nowtrades-wordmark.png',
+        'nowtrades-wordmark-white.png',
+      ]);
+      for (const [, file, w, h] of images) {
+        const png = fs.readFileSync(path.resolve(__dirname, '../../public/assets/email', file));
+        expect(png.readUInt32BE(16) / png.readUInt32BE(20)).toBeCloseTo(Number(w) / Number(h), 1);
+        expect(Number(w) / Number(h)).toBeCloseTo(svgAspect(), 1);
+      }
     });
   });
 
