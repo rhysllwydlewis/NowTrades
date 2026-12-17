@@ -238,6 +238,15 @@ function renderDiscussionList(cards) {
 
 // ─── Redirects ───────────────────────────────────────────────────────────────
 
+// These files only work after the keyed route inserts record metadata.
+router.get(
+  ['/community-category', '/community-discussion', '/community-member'].flatMap(path => [
+    path,
+    `${path}.html`,
+  ]),
+  (_req, res) => res.redirect(301, '/community')
+);
+
 router.get(['/forum', '/forum.html', '/forums', '/forums.html'], (req, res) => {
   const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
   res.redirect(301, `/community${qs}`);

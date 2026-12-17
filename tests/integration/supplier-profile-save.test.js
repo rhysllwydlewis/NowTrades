@@ -53,7 +53,7 @@ describe('Supplier Profile Save Fixes', () => {
 
     it('should have venue postcode help text', () => {
       expect(dashboardSupplierHtml).toContain('id="venue-postcode-help"');
-      expect(dashboardSupplierHtml).toContain('Required for Venues category');
+      expect(dashboardSupplierHtml).toContain('Enter a valid UK postcode.');
     });
 
     it('should have client-side validation script', () => {

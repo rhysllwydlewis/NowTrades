@@ -42,9 +42,11 @@ jobs:
             tests/unit/customer-dashboard-resilience.test.js \
             tests/unit/site-navigation-consistency.test.js \
             tests/unit/article-shell-generator.test.js \
-            tests/unit/db-validation.test.js
+            tests/unit/db-validation.test.js \
+            tests/unit/structured-data-integrity.test.js \
+            tests/unit/nowtrades-fixture-pages.test.js
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-listings.spec.js e2e/nowtrades-plan.spec.js e2e/nowtrades-timeline.spec.js e2e/nowtrades-quote.spec.js e2e/wedding-website-smoke.spec.js --project=chromium --grep-invert @backend
+      - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-listings.spec.js e2e/nowtrades-plan.spec.js e2e/nowtrades-timeline.spec.js e2e/nowtrades-quote.spec.js e2e/nowtrades-dynamic-shells.spec.js e2e/wedding-website-smoke.spec.js --project=chromium --grep-invert @backend
       - name: Generate source inventory (not runtime coverage)
         run: QA_DIR=nowtrades-inventory node scripts/qa/inventory.cjs
       - uses: actions/upload-artifact@v4

@@ -62,7 +62,11 @@ describe('generateSitemap', () => {
   });
 
   test('guide catalogue contains unique public article entries', () => {
-    expect(guidesData.length).toBeGreaterThan(23);
+    const archive = require('../../docs/nowtrades-asset-archive/legacy-event-guides.json');
+    expect(guidesData.length).toBeGreaterThan(0);
+    for (const guide of archive) {
+      expect(xml).not.toContain(`<loc>${BASE_URL}${guide.href}</loc>`);
+    }
     expect(new Set(expectedArticleSlugs).size).toBe(expectedArticleSlugs.length);
   });
 

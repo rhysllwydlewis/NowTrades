@@ -184,3 +184,9 @@ html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:no
     color: #263e51;
   }
 }
+
+/* The homepage manager controls these optional shortcuts independently. */
+.nt-home:not(.ef-home-guidance) .nt-trust,
+.nt-home:not(.ef-home-quicklinks) .nt-quick-search {
+  display: none;
+}

@@ -380,6 +380,8 @@ const REDIRECT_ALLOWED_PATHS = {
     '/checkout.html',
     '/supplier/subscription',
     '/supplier/subscription.html',
+    '/supplier/profile-customization',
+    '/supplier/profile-customization.html',
     '/my-marketplace-listings',
     '/my-marketplace-listings.html',
     '/supplier/marketplace-new-listing',

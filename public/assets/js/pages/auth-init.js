@@ -132,13 +132,13 @@
   const ROLE_COPY = {
     customer: {
       name: 'Customer',
-      recap: 'plan an event, shortlist and message suppliers.',
+      recap: 'plan projects, shortlist and message tradespeople.',
       submit: 'Create your Customer account',
     },
     supplier: {
-      name: 'Supplier',
+      name: 'Trade business',
       recap: 'list your business and manage enquiries.',
-      submit: 'Create your Supplier account',
+      submit: 'Create your trade business account',
     },
   };
 

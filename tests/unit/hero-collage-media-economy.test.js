@@ -19,7 +19,6 @@ const vm = require('vm');
 const ROOT = path.resolve(__dirname, '../..');
 const MODULE_PATH = path.join(ROOT, 'public/assets/js/collage/hero-collage.js');
 const INDEX_PATH = path.join(ROOT, 'public/index.html');
-const IMAGES_DIR = path.join(ROOT, 'public/assets/images');
 
 const moduleSource = fs.readFileSync(MODULE_PATH, 'utf8');
 const indexHtml = fs.readFileSync(INDEX_PATH, 'utf8');
@@ -447,56 +446,45 @@ describe('cycleWidgetMedia photo to photo', () => {
   });
 });
 
-describe('homepage markup uses the right-sized images', () => {
-  const exists = name => fs.existsSync(path.join(IMAGES_DIR, name));
+describe('NowTrades homepage media economy', () => {
+  const sharp = require('sharp');
+  const media = path.join(ROOT, 'public/assets/nowtrades');
 
-  test('the hero video keeps its sized poster, now the same small WebP the lower section uses', () => {
-    // One URL for both uses means the browser downloads it once. The guardrail
-    // test pins that a sized poster ships from first paint.
-    const video = indexHtml.match(/<video id="hero-pexels-video"[\s\S]*?>/)[0];
-    expect(video).toContain('poster="/assets/images/hero-video-poster-960.webp"');
-    expect(video).not.toContain('hero-video-poster.jpg');
-    const lowerSection = fs.readFileSync(
-      path.join(ROOT, 'public/assets/js/pages/homepage-approved-lower.js'),
-      'utf8'
-    );
-    expect(lowerSection).toContain('/assets/images/hero-video-poster-960.webp');
-    expect(lowerSection).not.toContain('hero-video-poster.jpg');
+  test.each([
+    ['hero-primary-640.webp', 640, 70_000],
+    ['hero-primary-960.webp', 960, 120_000],
+    ['hero-primary.webp', 1774, 300_000],
+  ])('ships %s at its declared width and within budget', async (file, width, limit) => {
+    const image = path.join(media, file);
+    expect(fs.statSync(image).size).toBeLessThan(limit);
+    const metadata = await sharp(image).metadata();
+    expect(metadata.format).toBe('webp');
+    expect(metadata.width).toBe(width);
+    expect(Math.abs(metadata.width / metadata.height - 2)).toBeLessThan(0.01);
+    expect(indexHtml).toContain(`/assets/nowtrades/${file}`);
   });
 
-  test.each(['london', 'manchester', 'birmingham', 'cardiff', 'leeds', 'edinburgh'])(
-    'the %s city card uses the WebP rendition, which exists',
-    city => {
-      expect(indexHtml).toContain(`/assets/images/cities/${city}.webp`);
-      expect(indexHtml).not.toContain(`/assets/images/cities/${city}.jpg`);
-      expect(exists(`cities/${city}.webp`)).toBe(true);
-    }
-  );
+  test.each([
+    'plumbing',
+    'electrical',
+    'roofing',
+    'carpentry',
+    'decorating',
+    'heating-gas',
+    'landscaping',
+    'tiling',
+    'handyman',
+  ])('the %s category has its own sized local icon', name => {
+    const card = indexHtml.match(new RegExp(`<a data-photo="${name}"[^>]*>[\\s\\S]*?</a>`))[0];
+    expect(card).toContain(`src="/assets/nowtrades/icon-${name}.svg"`);
+    expect(card).toContain('width="25" height="25" alt=""');
+    expect(fs.statSync(path.join(media, `icon-${name}.svg`)).size).toBeLessThan(10_000);
+  });
 
-  test.each(['venue', 'catering', 'entertainment', 'photography'])(
-    'the %s collage tile uses the 640px WebP rendition, which exists',
-    name => {
-      expect(indexHtml).toContain(`<img src="/assets/images/collage-${name}-640.webp"`);
-      expect(indexHtml).not.toContain(`<img src="/assets/images/collage-${name}.jpg"`);
-      expect(exists(`collage-${name}-640.webp`)).toBe(true);
-    }
-  );
-
-  test('the changed scripts are loaded with a cache-busting version', () => {
-    // Not pinned to a number: these files are edited again (and rebumped), and a
-    // returning visitor must always be served the new bytes. `npm run
-    // check:asset-versions` checks that a change moves the number; this checks
-    // each one has one at all.
-    [
-      '/assets/js/collage/hero-collage.js',
-      '/assets/js/pages/homepage-approved-lower.js',
-      '/assets/js/pages/home-init.js',
-      '/assets/js/components/carousel.js',
-    ].forEach(script => {
-      const at = indexHtml.indexOf(`${script}?v=`);
-      expect(at).toBeGreaterThan(-1);
-      // ...followed by an actual version, not an empty `?v=`.
-      expect(indexHtml.slice(at + script.length + '?v='.length)).toMatch(/^[\w.]+/);
-    });
+  test('does not bring the retired video runtime back and versions current homepage scripts', () => {
+    expect(indexHtml).not.toMatch(/<video|type="video/);
+    expect(indexHtml).not.toMatch(/hero-collage\.js|home-init\.js|videos\.pexels\.com/);
+    expect(indexHtml).toMatch(/nowtrades-home\.js\?v=[\w.-]+/);
+    expect(indexHtml).toMatch(/quote-request-modal\.js\?v=[\w.-]+/);
   });
 });

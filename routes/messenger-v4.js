@@ -924,7 +924,17 @@ router.post(
         clientMessageId: input.clientMessageId,
       };
 
-      const message = await (await getMessengerService()).sendMessage(conversationId, messageData);
+      let replayed = false;
+      const message = await (
+        await getMessengerService()
+      ).sendMessage(conversationId, messageData, {
+        onReplay() {
+          replayed = true;
+        },
+      });
+      if (replayed) {
+        return res.status(201).json({ success: true, message });
+      }
 
       // Extract and strip the internal auto-unarchive metadata before sending to client
       const autoUnarchivedUserIds = Array.isArray(message._autoUnarchivedUserIds)

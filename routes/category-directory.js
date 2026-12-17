@@ -257,7 +257,7 @@ function renderCategoryDirectoryPage(model) {
         <input type="hidden" name="category" value="${escapeHtml(category.name)}" />
         <button type="submit"><span class="efl-search-label--long">Search suppliers</span><span class="efl-search-label--short">Search</span></button>
       </form>
-      <p class="efl-hero__trust"><span aria-hidden="true">&#10003;</span> Free to browse <span aria-hidden="true">&#183;</span> Message suppliers directly</p>
+      <p class="efl-hero__trust"><span aria-hidden="true">&#10003;</span> Free to browse <span aria-hidden="true">&#183;</span> Message tradespeople directly</p>
     </div>
   </section>`);
 

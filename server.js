@@ -842,6 +842,15 @@ customerOnlyHtmlPages.forEach(page => {
   });
 });
 
+// Account management is separate from the public pricing and policy pages.
+const tradeAccountPages = ['/supplier/subscription', '/supplier/profile-customization'];
+for (const page of tradeAccountPages) {
+  app.get([page, `${page}.html`], apiLimiter, (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    return unauthRedirect(req, res, next);
+  }, authRequired, roleRequired('supplier'));
+}
+
 // ---------- Protected SPA Routes ----------
 // Server-side auth guard for SPA directories that require authentication.
 // app.use() matches the root path AND all subpaths (e.g. /messenger/,

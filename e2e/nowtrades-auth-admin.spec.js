@@ -34,6 +34,13 @@ test.describe('NowTrades account sessions @backend', () => {
         await page.locator('#login-password').fill(user.password);
         await page.locator('#login-form [type="submit"]').click();
         await expect.poll(me).toMatchObject({ id: user.id, role });
+        for (const route of ['/supplier/subscription', '/supplier/profile-customization']) {
+          const accountPage = await page.request.get(route, {
+            headers: { Accept: 'text/html' },
+            maxRedirects: 0,
+          });
+          expect(accountPage.status()).toBe(role === 'supplier' ? 200 : 302);
+        }
         const response = await page.request.get('/admin', { maxRedirects: 0 });
         if (role === 'admin') {
           expect(response.ok()).toBe(true);

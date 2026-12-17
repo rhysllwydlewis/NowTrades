@@ -231,11 +231,11 @@ function injectGlobalAnalyticsScripts(content, requestPath) {
 }
 
 function buildHomepageV3Preview(content) {
-  return content.includes('class="nt-home"') ? content : addBodyClass(content, 'home-v3-page');
+  return /<body\b[^>]*\bclass="[^"]*\bnt-home\b[^"]*"/i.test(content) ? content : addBodyClass(content, 'home-v3-page');
 }
 
 function buildHomepageV2Preview(content) {
-  if (content.includes('class="nt-home"')) return content;
+  if (/<body\b[^>]*\bclass="[^"]*\bnt-home\b[^"]*"/i.test(content)) return content;
   let result = addBodyClass(content, 'home-v2-white-fade-page');
   result = injectHeadSnippet(
     result,
@@ -605,7 +605,7 @@ function templateMiddleware() {
         responseContent = buildHomepageV3Preview(responseContent);
       }
       responseContent = isHomepagePreview ? addPreviewRobotsMeta(responseContent) : responseContent;
-      if (requestPath === HOMEPAGE_INDEX_FILE || requestPath === HOMEPAGE_V3_FILE) {
+      if ([HOMEPAGE_INDEX_FILE, HOMEPAGE_V2_FILE, HOMEPAGE_V3_FILE].includes(requestPath)) {
         responseContent = applyHomepageToggles(responseContent, await readHomepageToggles());
       }
 

@@ -23,7 +23,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '../..');
 const ARTICLES_DIR = path.join(ROOT, 'public/articles');
 const MANIFEST = JSON.parse(
-  fs.readFileSync(path.join(ROOT, 'public/assets/data/guides.json'), 'utf8')
+  fs.readFileSync(path.join(ROOT, 'docs/nowtrades-asset-archive/legacy-event-guides.json'), 'utf8')
 );
 
 /**

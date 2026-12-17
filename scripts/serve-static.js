@@ -1235,6 +1235,15 @@ communityPatternPages.forEach(page => {
   });
 });
 
+// These files only work after the keyed route inserts record metadata.
+app.get(
+  ['/community-category', '/community-discussion', '/community-member'].flatMap(path => [
+    path,
+    `${path}.html`,
+  ]),
+  (_req, res) => res.redirect(301, '/community')
+);
+
 ['/forum', '/forums', '/forum.html', '/forums.html'].forEach(legacy => {
   app.get(legacy, staticLimiter, (req, res) => res.redirect(301, '/community'));
 });

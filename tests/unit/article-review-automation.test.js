@@ -11,7 +11,7 @@ const { loadGuideEntries } = require('../../sitemap');
 const { isRelevantPath } = require('../../services/productChangeReview.service');
 
 describe('article review and SEO metadata', () => {
-  test('has one metadata record for every article HTML file', () => {
+  test('has one metadata record for every live article and an explicit archive entry for all others', () => {
     const files = fs
       .readdirSync(path.resolve(__dirname, '../../public/articles'))
       .filter(file => file.endsWith('.html'))
@@ -20,7 +20,11 @@ describe('article review and SEO metadata', () => {
     const slugs = loadArticleMetadata({ fresh: true })
       .map(article => article.slug)
       .sort();
-    expect(slugs).toEqual(files);
+    const archived = require('../../docs/nowtrades-asset-archive/legacy-event-guides.json').map(
+      article => article.href.split('/').at(-1)
+    );
+    expect(slugs.filter(slug => archived.includes(slug))).toEqual([]);
+    expect([...slugs, ...archived].sort()).toEqual(files);
     expect(slugs.length).toBeGreaterThan(0);
   });
 

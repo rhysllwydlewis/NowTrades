@@ -9,10 +9,8 @@ const fs = require('fs');
 const path = require('path');
 
 const PUBLIC = path.resolve(__dirname, '../../public');
-const JS_DIR = path.resolve(__dirname, '../../public/assets/js');
 
 const read = f => fs.readFileSync(path.join(PUBLIC, f), 'utf8');
-const readJs = f => fs.readFileSync(path.join(JS_DIR, f), 'utf8');
 
 // ─── Item 1: Homepage credibility ─────────────────────────────────────────
 
@@ -40,9 +38,11 @@ describe('Homepage credibility — index.html', () => {
     expect(html).not.toContain('ef-testimonials-carousel');
   });
 
-  test('homepage has an honest launch-context section', () => {
+  test('homepage explains service scope without fabricated guarantees', () => {
     // Should now contain the controlled-launch section
-    expect(html).toMatch(/opening|early access|being added/i);
+    expect(html).toContain('How NowTrades works');
+    expect(html).toContain('Where available');
+    expect(html).not.toMatch(/guaranteed quotes|every trade is verified/i);
   });
 
   test('homepage category subtitle does not overclaim "full range of verified"', () => {
@@ -54,13 +54,13 @@ describe('Homepage credibility — index.html', () => {
     expect(metaDesc).not.toMatch(/Search verified suppliers/i);
   });
 
-  test('CTAs are still present: Start planning and Browse suppliers', () => {
-    expect(html).toContain('Start planning');
-    expect(html).toContain('Browse suppliers');
+  test('discovery and project CTAs point to real destinations', () => {
+    expect(html).toMatch(/href="\/start">Plan a project</);
+    expect(html).toMatch(/href="\/suppliers"[^>]*>Find Trades</);
   });
 
   test('Supplier CTA section still present', () => {
-    expect(html).toContain('Are you an event supplier?');
+    expect(html).toMatch(/href="\/auth\?tab=create&amp;role=supplier">Join as a Trade/);
   });
 });
 
@@ -69,42 +69,25 @@ describe('Homepage credibility — index.html', () => {
 describe('/start planner — start.html', () => {
   const html = read('start.html');
 
-  test('wizard-container exists', () => {
-    expect(html).toContain('id="wizard-container"');
-  });
-
-  test('pre-hydration fallback card is inside wizard-container', () => {
-    const containerBlock = html.slice(
-      html.indexOf('id="wizard-container"'),
-      html.indexOf('</div>', html.indexOf('id="wizard-container"') + 200) + 200
-    );
-    expect(containerBlock).toContain('wizard-preload');
-  });
-
-  test('pre-hydration card shows the 5 planning steps', () => {
-    expect(html).toContain('Event type and date');
-    expect(html).toContain('Location, guests and budget');
-    expect(html).toContain('Priorities and style');
-    expect(html).toContain('Supplier categories to consider');
-    expect(html).toContain('Review your plan');
-  });
-
-  test('pre-hydration copy is honest — no AI matching claims', () => {
-    const preloadSection = html.slice(
-      html.indexOf('wizard-preload'),
-      html.indexOf('</div>', html.indexOf('wizard-preload') + 500) + 50
-    );
-    expect(preloadSection).not.toMatch(/AI|instant match|guaranteed/i);
+  test('the project form is server-rendered and labelled before JavaScript loads', () => {
+    expect(html).toContain('<form id="nt-project-form"');
+    for (const field of ['name', 'type', 'location', 'date', 'budget', 'notes']) {
+      expect(html).toContain(`<label for="nt-${field}">`);
+      expect(html).toContain(`id="nt-${field}"`);
+    }
+    expect(html).toContain('Save project');
+    expect(html).toContain('Enable JavaScript to save your project.');
+    expect(html).not.toMatch(/AI matching|instant match|guaranteed/i);
   });
 
   test('start.html does not show "Version: loading" text', () => {
     expect(html).not.toMatch(/Version:\s*<span[^>]*>loading/i);
   });
 
-  test('start-wizard.js removes preload card on first render', () => {
-    const js = readJs('pages/start-wizard.js');
-    expect(js).toContain('wizard-preload');
-    expect(js).toContain('preload.remove()');
+  test('the planner uses the project entry point and announces submit results', () => {
+    expect(html).toMatch(/nowtrades-project\.js" defer/);
+    expect(html).toContain('id="nt-project-status" role="status" aria-live="polite"');
+    expect(html).not.toContain('start-wizard.js');
   });
 });
 

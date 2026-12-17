@@ -163,6 +163,21 @@ describe('messenger-v4 real-time events (route level)', () => {
       expect(payload.message.content).toBe('hello all');
     });
 
+    it('returns the saved message on retry without broadcasting twice', async () => {
+      const conversation = await seedConversation(db, [{ userId: 'u1' }, { userId: 'u2' }]);
+      const ws = createAppWsServer();
+      const body = { content: 'hello', clientMessageId: 'nowtrades-retry-fixture' };
+      const first = await sendAs('u1', ws, conversation, body);
+      const replay = await sendAs('u1', ws, conversation, body);
+      expect(first.status).toBe(201);
+      expect(replay.status).toBe(201);
+      expect(replay.body.message._id).toBe(first.body.message._id);
+      expect(ws.emitToConversation).toHaveBeenCalledTimes(1);
+      expect(
+        ws.emitToUser.mock.calls.filter(([, event]) => event === 'messenger:v4:new-message')
+      ).toHaveLength(1);
+    });
+
     it('skips a participant who deleted the conversation', async () => {
       const conversation = await seedConversation(db, [
         { userId: 'u1' },

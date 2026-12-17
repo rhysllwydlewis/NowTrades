@@ -111,8 +111,8 @@ function buildCategoryDirectoryMetadata(input) {
   const title = truncate(`${category.name} suppliers | NowTrades`, 70);
   const description = truncate(
     supplierCount
-      ? `Compare ${supplierCount} ${nameLower} ${supplierCount === 1 ? 'supplier' : 'suppliers'} across the UK on NowTrades. Browse profiles and message suppliers directly.`
-      : `Find ${nameLower} suppliers across the UK on NowTrades. Browse profiles and message suppliers directly.`,
+      ? `Compare ${supplierCount} ${nameLower} ${supplierCount === 1 ? 'supplier' : 'suppliers'} across the UK on NowTrades. Browse profiles and message tradespeople directly.`
+      : `Find ${nameLower} tradespeople across the UK on NowTrades. Browse profiles and message tradespeople directly.`,
     160
   );
 
@@ -120,7 +120,7 @@ function buildCategoryDirectoryMetadata(input) {
     title,
     description,
     canonicalUrl,
-    heading: `${category.name} suppliers across the UK`,
+    heading: `${category.name} tradespeople across the UK`,
     supplierCount,
   };
 }

@@ -60,7 +60,7 @@ describe('guides SEO and UX assets', () => {
 
   test('/guides exposes server-rendered meta and ItemList schema', () => {
     const html = readPublic('guides.html');
-    expect(html).toContain('<link rel="canonical" href="https://event-flow.co.uk/guides">');
+    expect(html).toContain('<link rel="canonical" href="https://nowtrades.com/guides">');
     expect(html).toContain('<meta property="og:type" content="website">');
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
     expect(html).toContain('"@type": "ItemList"');
@@ -78,7 +78,7 @@ describe('guides SEO and UX assets', () => {
     expect(css).toContain('article .article-cta-card');
     expect(css).toContain('white-space: nowrap');
     expect(init).toContain('INITIAL_GUIDE_LIMIT = 23');
-    expect(guides.length).toBeGreaterThan(23);
+    expect(guides.length).toBeGreaterThan(0);
     expect(init).toContain('View all ${list.length} guides');
     expect(init).toContain('function bindMediaQueryChange');
     expect(init).toContain('if (searchClear)');
@@ -128,7 +128,10 @@ describe('guides SEO and UX assets', () => {
     // reference article (see docs/ARTICLE_TEMPLATE.md) — now that every guide
     // has moved onto the gp-* template, it's the stable choice for a "sample
     // article" fixture rather than any one of the 34 equally-valid articles.
-    const guide = guides.find(item => item.href === '/articles/event-travel-costs-guide');
+    const guide = require('../../docs/nowtrades-asset-archive/legacy-event-guides.json').find(
+      item => item.href === '/articles/event-travel-costs-guide'
+    );
+    expect(guides).not.toContainEqual(guide);
     const html = readPublic('articles/event-travel-costs-guide.html');
     expect(html).toContain('"@type": "Article"');
     expect(html).toContain('"@type": "BreadcrumbList"');
@@ -165,6 +168,14 @@ describe('guides SEO and UX assets', () => {
     expect(desktop.ci.collect.url).toContain('http://localhost:3000/guides');
     expect(launcher).toContain('node scripts/serve-static.js &');
     expect(launcher).not.toContain('node server.js');
-    expect(launcher).toContain('/articles/wedding-venue-selection-guide');
+    expect(launcher).toContain('c.ci.collect.url.map');
+    for (const config of [desktop, mobile]) {
+      expect(config.ci.collect.url).toContain(
+        'http://localhost:3000/articles/choosing-a-tradesperson'
+      );
+      expect(config.ci.collect.url).not.toContain(
+        'http://localhost:3000/articles/wedding-venue-selection-guide'
+      );
+    }
   });
 });

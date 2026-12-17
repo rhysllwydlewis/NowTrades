@@ -111,14 +111,14 @@ beforeEach(() => {
   mockDb.reset();
   mockDb.seed('users', [{ id: 'user-1' }, admin, customer]);
   mockDb.seed('suppliers', [
-    supplier('s1', 'Venues'),
-    supplier('s2', 'Catering'),
-    supplier('s3', 'Photography'),
-    supplier('s4', 'Entertainment'),
-    supplier('s5', 'Florist'),
-    supplier('s6', 'Cake'),
-    supplier('s7', 'Transport'),
-    supplier('s8', 'Decor'),
+    supplier('s1', 'Plumbing'),
+    supplier('s2', 'Electrical'),
+    supplier('s3', 'Roofing'),
+    supplier('s4', 'Building'),
+    supplier('s5', 'Landscaping'),
+    supplier('s6', 'Carpentry'),
+    supplier('s7', 'Tiling'),
+    supplier('s8', 'Decorating'),
   ]);
   mockDb.seed('packages', []);
   mockDb.seed('public_calendar_events', []);
@@ -264,7 +264,7 @@ describe('GET /api/v1/admin/locations', () => {
   describe('unmapped suppliers', () => {
     it('lists suppliers the registry cannot place, by name', async () => {
       mockDb.seed('suppliers', [
-        supplier('s1', 'Venues'),
+        supplier('s1', 'Plumbing'),
         {
           id: 's-unmapped',
           name: 'Scarborough Sound & Light',
@@ -689,7 +689,7 @@ describe('GET /api/v1/admin/locations/:slug/preview', () => {
     expect(response.headers['content-type']).toMatch(/text\/html/);
     expect(response.headers['x-robots-tag']).toBe('noindex, nofollow');
     expect(response.headers['cache-control']).toBe('no-store');
-    expect(response.text).toContain('<h1>Event suppliers in Cardiff</h1>');
+    expect(response.text).toContain('<h1>Tradespeople in Cardiff</h1>');
     expect(response.text).toContain('Admin preview');
     expect(response.text).toContain('not reachable by the public');
   });
