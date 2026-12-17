@@ -15,7 +15,7 @@ jobs:
         with:
           node-version-file: '.node-version'
       - name: Check icon and page metadata
-        run: node scripts/check-nowtrades-artwork.cjs
+        run: node scripts/check-nowtrades-artwork.cjs && node scripts/version-nowtrades-identity.mjs --check
       - name: Check trade conversion contracts
         run: node scripts/check-nowtrades-conversion.cjs
       - name: Check changed JavaScript syntax

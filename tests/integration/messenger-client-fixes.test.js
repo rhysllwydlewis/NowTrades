@@ -41,8 +41,8 @@ describe('Messenger client-side fixes', () => {
 
   // ── Favicon fix ─────────────────────────────────────────────────────────────
 
-  it('index.html uses /favicon.svg (correct path)', () => {
-    expect(indexHtml).toContain('href="/favicon.svg"');
+  it('index.html uses a content-addressed SVG favicon', () => {
+    expect(indexHtml).toMatch(/href="\/assets\/nowtrades\/tab-[a-f0-9]{12}\.svg"/);
   });
 
   it('index.html does NOT reference the broken /assets/icons/favicon.svg path', () => {

@@ -7,8 +7,8 @@
  */
 
 :root {
-  --eventflow-brand-mark: url('/assets/brand/eventflow-mark.svg');
-  --eventflow-brand-wordmark: url('/assets/brand/eventflow-wordmark.svg?v=2');
+  --eventflow-brand-mark: url('/assets/brand/eventflow-mark.svg?v=9acd1b59e0b0');
+  --eventflow-brand-wordmark: url('/assets/brand/eventflow-wordmark.svg?v=78e8cbada688');
 }
 
 /* --------------------------------------------------------------------------
@@ -135,7 +135,7 @@
   display: block;
   width: 230px;
   height: 49px;
-  background: transparent url('/assets/nowtrades/logo-dark.svg') center / contain no-repeat;
+  background: transparent url('/assets/nowtrades/logo-dark.svg?v=3f56d3ef48c1') center / contain no-repeat;
   /* The dark-surface SVG already contains white text and an amber mark. */
   filter: none;
   color: transparent !important;
@@ -202,4 +202,4 @@
   --nt-muted: var(--nt-brand-muted);
   --nt-border: var(--nt-brand-border);
 }
-.ef-header .ef-btn-primary{background:var(--nt-amber)!important;color:var(--nt-navy)!important;border-color:transparent!important}.ef-header .ef-nav-link[aria-current="page"],.ef-bottom-nav .ef-bottom-link[aria-current="page"]{color:var(--nt-amber-text)!important}.ef-footer-premium{background:var(--nt-navy)!important}.ef-footer-premium .ef-brand-logo-name{background-image:url('/assets/nowtrades/logo-dark.svg')!important}.ef-header .nt-brand-image{max-width:200px;height:auto}.ef-header .ef-brand-text{background-image:url('/assets/nowtrades/logo.svg')!important}
+.ef-header .ef-btn-primary{background:var(--nt-amber)!important;color:var(--nt-navy)!important;border-color:transparent!important}.ef-header .ef-nav-link[aria-current="page"],.ef-bottom-nav .ef-bottom-link[aria-current="page"]{color:var(--nt-amber-text)!important}.ef-footer-premium{background:var(--nt-navy)!important}.ef-footer-premium .ef-brand-logo-name{background-image:url('/assets/nowtrades/logo-dark.svg?v=3f56d3ef48c1')!important}.ef-header .nt-brand-image{max-width:200px;height:auto}.ef-header .ef-brand-text{background-image:url('/assets/nowtrades/logo.svg?v=78e8cbada688')!important}

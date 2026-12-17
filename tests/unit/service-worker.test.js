@@ -160,7 +160,7 @@ describe('PWA Install Prompt', () => {
     expect(
       html.match(/<script src="\/assets\/js\/pwa-install\.js\?v=[a-z0-9.]+" defer><\/script>/g)
     ).toHaveLength(1);
-    expect(html).toContain('href="/site.webmanifest"');
+    expect(html).toMatch(/href="\/site\.webmanifest\?v=[a-f0-9]{12}"/);
     expect(pwaContent).toContain('Install NowTrades');
   });
 

@@ -70,7 +70,7 @@ async function renderNotFound() {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Page not found | NowTrades</title>
-  <link rel="icon" href="/favicon.svg">
+  <link rel="icon" href="/assets/nowtrades/tab-9acd1b59e0b0.svg">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/assets/css/styles.css">
   <link rel="stylesheet" href="/assets/css/components.css">
