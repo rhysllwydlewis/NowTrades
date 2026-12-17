@@ -46,6 +46,9 @@ function canReadSupplier(req, supplier) {
   if (!supplier) {
     return false;
   }
+  if (process.env.NOWTRADES_PRIVATE_DEMO === 'true' && supplier.demoOnly === true) {
+    return previewMode(req) && canPreview(req, supplier);
+  }
   if (isPublishedUnclaimedSupplierBotProfile(supplier)) {
     return true;
   }

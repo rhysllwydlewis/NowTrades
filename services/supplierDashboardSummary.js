@@ -464,6 +464,10 @@ function buildProfileBlock(supplier, completeness, verification, profiles) {
     topProfileName: supplier.name || null,
     name: supplier.name || null,
     publicProfilePath: addPublicProfilePath(supplier).publicProfilePath || null,
+    previewProfilePath:
+      process.env.NOWTRADES_PRIVATE_DEMO === 'true' && supplier.demoOnly === true && supplier.id
+        ? `/supplier?id=${encodeURIComponent(supplier.id)}&preview=true`
+        : null,
     healthScore: completeness.score,
     isApproved: verification.approved,
     completionFlags: {

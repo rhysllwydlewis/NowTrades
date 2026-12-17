@@ -33,7 +33,7 @@ describe('delete a package', () => {
       'DELETE /api/v1/me/packages/k1',
       'reloaded',
       'changed-event',
-      'toast:success:Package deleted.',
+      'toast:success:Service deleted.',
     ]);
     expect(log.focused).toBe(true);
   });
@@ -47,13 +47,13 @@ describe('delete a package', () => {
     const log = run({ action: 'deletePackage', status: 403, error: 'Package not found' });
     expect(log.events).toEqual([
       'DELETE /api/v1/me/packages/k1',
-      'toast:error:Could not delete the package: Package not found',
+      'toast:error:Could not delete the service: Package not found',
     ]);
   });
 
   test('a network failure says it failed and to try again', () => {
     const log = run({ action: 'deletePackage', throws: true });
-    expect(log.events).toContain('toast:error:Could not delete the package. Please try again.');
+    expect(log.events).toContain('toast:error:Could not delete the service. Please try again.');
     expect(log.events).not.toContain('reloaded');
   });
 });
@@ -65,7 +65,7 @@ describe('pause and resume a package', () => {
       'PUT /api/v1/me/packages/k1/pause',
       'reloaded',
       'changed-event',
-      'toast:success:Package paused.',
+      'toast:success:Service paused.',
     ]);
     expect(log.focused).toBe(true);
   });
@@ -73,7 +73,7 @@ describe('pause and resume a package', () => {
   test('resume sends PUT .../unpause', () => {
     const log = run({ action: 'togglePackagePause', pause: false });
     expect(log.events[0]).toBe('PUT /api/v1/me/packages/k1/unpause');
-    expect(log.events).toContain('toast:success:Package resumed.');
+    expect(log.events).toContain('toast:success:Service resumed.');
   });
 
   test("resume refused at the plan limit shows the server's own words", () => {
@@ -85,13 +85,13 @@ describe('pause and resume a package', () => {
     });
     expect(log.events).toEqual([
       'PUT /api/v1/me/packages/k1/unpause',
-      'toast:error:Could not unpause the package: You have reached the active package limit on your plan.',
+      'toast:error:Could not unpause the service: You have reached the active package limit on your plan.',
     ]);
   });
 
   test('a network failure is reported', () => {
     const log = run({ action: 'togglePackagePause', pause: true, throws: true });
-    expect(log.events).toContain('toast:error:Could not pause the package. Please try again.');
+    expect(log.events).toContain('toast:error:Could not pause the service. Please try again.');
   });
 });
 
@@ -111,7 +111,7 @@ describe('Edit, View, Photos', () => {
   test('Edit opens the package dialog filled from the package, View is a link to the public page (off, with the reason, until approved), Photos opens the gallery for that package', () => {
     expect(appJs).toContain('data-action="edit-package"');
     expect(appJs).toContain('/package?slug=${slug}');
-    expect(appJs).toContain('This package has no public page yet: it is awaiting approval');
+    expect(appJs).toContain('This service has no public page yet: it is awaiting approval');
     expect(appJs).toContain('/gallery?type=package&id=${encodeURIComponent(String(p.id');
     expect(appJs).toContain("window.SupplierDashboardOverlays?.open('package'");
   });
@@ -136,7 +136,7 @@ describe('packages for a supplier who cannot read them yet', () => {
   });
 
   test('the same two messages serve the early answer and a refusal from the server', () => {
-    expect(appJs.match(/Packages unlock after approval/g)).toHaveLength(1);
+    expect(appJs.match(/Services unlock after approval/g)).toHaveLength(1);
     expect(appJs.match(/Create your profile first/g)).toHaveLength(1);
     expect(loader).toContain('packageBlockedHtml(err.code)');
   });

@@ -40,6 +40,17 @@ describe('supplier-init profile fetch safety', () => {
     });
   });
 
+  test('forwards preview explicitly to the service cards endpoint', () => {
+    const result = runSupplierInitScenario({
+      url: '/api/supplier-profile/sup_1/package-cards?debugImages=1',
+      payload: { items: [] },
+    });
+
+    expect(result.requestedUrls[0]).toBe(
+      '/api/supplier-profile/sup_1/package-cards?debugImages=1&preview=true'
+    );
+  });
+
   test('sanitises same-origin absolute supplier API responses', () => {
     const result = runSupplierInitScenario({
       url: 'https://event-flow.co.uk/api/suppliers/sup_1',
