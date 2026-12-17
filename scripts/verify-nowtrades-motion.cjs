@@ -1,0 +1,148 @@
+#!/usr/bin/env node
+// npm ci && npx playwright install chromium
+// BASE_URL=https://nowtrades-demo.onrender.com node scripts/verify-nowtrades-motion.cjs
+// Optional: CHROMIUM_PATH=/usr/bin/chromium. No deploy or mutation of server data.
+const assert = require('node:assert/strict');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const baseURL = process.env.BASE_URL || 'http://127.0.0.1:4173';
+const target = '[data-nt-reveal]';
+const markers = ['#trade-categories', '#launch-section'];
+const heading = /^Find Local Trades, Now\.$/;
+const reveal = 'nt-reveal-in';
+
+async function open(browser, options, instrument) {
+  const context = await browser.newContext({ baseURL, ...options });
+  const page = await context.newPage();
+  try {
+    const errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+    if (instrument) {
+      await page.addInitScript(({ token }) => {
+        const seen = new Map();
+        const classes = new RegExp('(^|\\s)' + token + '(\\s|$)');
+        new MutationObserver(records => {
+          for (const { target: el, oldValue } of records) {
+            if (el.matches('[data-nt-reveal]') && classes.test(el.className) && !classes.test(oldValue || '')) {
+              seen.set(el, (seen.get(el) || 0) + 1);
+            }
+          }
+        }).observe(document, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
+        window.ntQaSeen = seen;
+        window.ntQaShifts = [];
+        if (PerformanceObserver.supportedEntryTypes.includes('layout-shift')) {
+          new PerformanceObserver(({ getEntries }) => {
+            window.ntQaShifts.push(...getEntries().filter(item => !item.hadRecentInput).map(item => item.value));
+          }).observe({ type: 'layout-shift', buffered: true });
+        }
+      }, { token: reveal });
+    }
+    const response = await page.goto('/', { waitUntil: 'domcontentloaded' });
+    assert.equal(response.status(), 200);
+    await page.getByRole('heading', { name: heading, level: 1 }).waitFor();
+    assert.equal(await page.locator('#nt-search').isVisible(), true);
+    const count = await page.locator(target).count();
+    assert.ok(count >= 3, 'expected multiple independent motion hooks');
+    return { context, page, errors };
+  } catch (err) {
+    await context.close();
+    throw err;
+  }
+}
+
+async function noOverflow(page) {
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 1), true, 'layout overflows horizontally');
+}
+
+async function restingVisible(page, selector) {
+  const result = await page.locator(selector).evaluateAll(els => els.every(el => {
+    for (let current = el; current && current !== document.body; current = current.parentElement) {
+      const style = getComputedStyle(current);
+      if (+style.opacity === 0 || style.visibility !== 'visible' || style.display === 'none') return false;
+    }
+    return true;
+  }));
+  assert.equal(result, true, `${selector} must not be hidden in the resting state`);
+}
+
+async function keyboardSearch(page) {
+  const trade = page.getByLabel('What trade do you need?');
+  await trade.selectOption('Plumbing');
+  await trade.focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'nt-location');
+  await page.keyboard.type('CF10 1EP');
+  await Promise.all([page.waitForURL(url =>
+    url.pathname === '/suppliers' && url.searchParams.get('category') === 'Plumbing' &&
+    url.searchParams.get('location') === 'CF10 1EP'), page.keyboard.press('Enter')]);
+}
+
+async function normal(browser, width, height, keyboard) {
+  const { context, page, errors } = await open(browser, { viewport: { width, height }, reducedMotion: 'no-preference' }, true);
+  try {
+    await noOverflow(page);
+    const before = await page.locator(target).count();
+    const required = page.locator(target).and(page.locator(markers.map(marker => `${marker}, ${marker} ${target}`).join(', ')));
+    assert.ok(await required.count() >= 2, 'services and how-it-works should both have motion hooks');
+    for (const item of await required.all()) {
+      await item.scrollIntoViewIfNeeded();
+      await item.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.waitForFunction(el => window.ntQaSeen.has(el), await item.elementHandle());
+      await noOverflow(page);
+    }
+    await page.waitForFunction(token => !document.querySelector('.' + token), reveal);
+    await restingVisible(page, target);
+    const first = await page.evaluate(() => [...window.ntQaSeen.values()].reduce((a, b) => a + b, 0));
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    for (const item of await required.all()) {
+      await item.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    }
+    assert.equal(await page.locator(target).count(), before);
+    assert.equal(await page.evaluate(() => [...window.ntQaSeen.values()].reduce((a, b) => a + b, 0)), first, 'reveals should not replay');
+    assert.deepEqual(errors, []);
+    console.log(`PASS motion ${width}x${height}: ${before} hooks; ${first} triggers; CLS ${await page.evaluate(() => window.ntQaShifts.reduce((a, b) => a + b, 0))}`);
+    if (keyboard) {
+      const tile = page.locator('#trade-categories a[data-trade-category="Plumbing"]');
+      await tile.focus();
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.tradeCategory), 'Plumbing');
+      await Promise.all([page.waitForURL(url => url.pathname === '/suppliers' && url.searchParams.get('category') === 'Plumbing'), page.keyboard.press('Enter')]);
+      await page.goto('/');
+      await keyboardSearch(page);
+      console.log('PASS keyboard search and category activation');
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+async function fallbacks(browser) {
+  for (const [name, options] of [
+    ['reduced motion', { reducedMotion: 'reduce' }],
+    ['JavaScript disabled', { javaScriptEnabled: false }],
+  ]) {
+    const { context, page } = await open(browser, { viewport: { width: 390, height: 844 }, ...options }, false);
+    try {
+      for (const id of markers) {
+        await page.locator(id).scrollIntoViewIfNeeded();
+        await restingVisible(page, `${id} ${target}, ${id}${target}`);
+        assert.equal(await page.locator('.' + reveal).count(), 0);
+        await noOverflow(page);
+      }
+      await keyboardSearch(page);
+      console.log(`PASS ${name} with real search still working`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+(async () => {
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  try {
+    await normal(browser, 1440, 900, true);
+    await normal(browser, 390, 844, false);
+    await fallbacks(browser);
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
