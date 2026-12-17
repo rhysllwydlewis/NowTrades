@@ -22,13 +22,19 @@ async function open(browser, options, instrument) {
         const classes = new RegExp('(^|\\s)' + token + '(\\s|$)');
         new MutationObserver(records => {
           for (const { target: el, oldValue } of records) {
-            if (el.matches('[data-nt-reveal]') && classes.test(el.className) && !classes.test(oldValue || '')) {
+            if (el.matches('[data-nt-reveal]') && classes.test(el.getAttribute('class') || '') && !classes.test(oldValue || '')) {
               seen.set(el, (seen.get(el) || 0) + 1);
             }
           }
         }).observe(document, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
         window.ntQaSeen = seen;
         window.ntQaShifts = [];
+        window.ntQaLcp = 0;
+        if (PerformanceObserver.supportedEntryTypes.includes('largest-contentful-paint')) {
+          new PerformanceObserver(({ getEntries }) => {
+            window.ntQaLcp = getEntries().at(-1)?.startTime || window.ntQaLcp;
+          }).observe({ type: 'largest-contentful-paint', buffered: true });
+        }
         if (PerformanceObserver.supportedEntryTypes.includes('layout-shift')) {
           new PerformanceObserver(({ getEntries }) => {
             window.ntQaShifts.push(...getEntries().filter(item => !item.hadRecentInput).map(item => item.value));
@@ -80,6 +86,11 @@ async function normal(browser, width, height, keyboard) {
   const { context, page, errors } = await open(browser, { viewport: { width, height }, reducedMotion: 'no-preference' }, true);
   try {
     await noOverflow(page);
+    assert.equal(await page.evaluate(() => {
+      const search = document.querySelector('#nt-search').getBoundingClientRect();
+      const art = document.querySelector('.nt-hero-art').getBoundingClientRect();
+      return search.right <= art.left || search.left >= art.right || search.bottom <= art.top || search.top >= art.bottom;
+    }), true, 'hero artwork must not overlap the real search');
     const before = await page.locator(target).count();
     const required = page.locator(target).and(page.locator(markers.map(marker => `${marker}, ${marker} ${target}`).join(', ')));
     assert.ok(await required.count() >= 3, 'services, postcode and how-it-works should each have motion hooks');
@@ -102,7 +113,7 @@ async function normal(browser, width, height, keyboard) {
     assert.equal(await page.locator(target).count(), before);
     assert.deepEqual(await observed(), first, 'reveals should not replay');
     assert.deepEqual(errors, []);
-    console.log(`PASS motion ${width}x${height}: ${before} hooks; ${first.length} exercised; CLS ${await page.evaluate(() => window.ntQaShifts.reduce((a, b) => a + b, 0))}`);
+    console.log(`PASS motion ${width}x${height}: ${before} hooks; ${first.length} exercised; CLS ${await page.evaluate(() => window.ntQaShifts.reduce((a, b) => a + b, 0))}; observed LCP ${await page.evaluate(() => window.ntQaLcp)}ms`);
     if (keyboard) {
       const tile = page.locator('#trade-categories a[data-trade-category="Plumbing"]');
       await tile.focus();
