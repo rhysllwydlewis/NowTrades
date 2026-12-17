@@ -50,7 +50,7 @@ describe('Messenger v4 new message liquid-glass picker', () => {
   it('supports search, loading, empty, error, recent contacts, keyboard selection, and double-click prevention', () => {
     expect(pickerSrc).toContain('setTimeout(() => this.search(q), 300)');
     expect(pickerSrc).toContain('messenger-v4__skeleton--long');
-    expect(pickerSrc).toContain('No suppliers found for');
+    expect(pickerSrc).toContain('No tradespeople found for');
     expect(pickerSrc).toContain('We could not search contacts right now');
     expect(pickerSrc).toContain('Recent conversations');
     expect(pickerSrc).toContain("e.key === 'Enter' || e.key === ' '");

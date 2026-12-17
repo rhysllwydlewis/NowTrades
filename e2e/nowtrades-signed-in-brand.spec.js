@@ -26,6 +26,15 @@ test.describe('Signed-in NowTrades brand surfaces @backend', () => {
         await expect(saved).toHaveClass(/active/);
         await expect(saved).toHaveCSS('color', 'rgb(147, 73, 0)');
         await page.screenshot({ path: testInfo.outputPath('marketplace-saved.png') });
+        await page.goto('/messenger/');
+        await expect(page).toHaveTitle('Messenger | NowTrades');
+        await page.getByRole('button', { name: 'New conversation', exact: true }).click();
+        const contact = page.getByRole('dialog', { name: 'New message' });
+        const tradeSearch = contact.getByLabel('Search tradespeople');
+        await expect(tradeSearch).toBeFocused();
+        await tradeSearch.fill('Unaffiliated Brand Fixture 9372');
+        await expect(contact.getByRole('status')).toContainText('No tradespeople found');
+        await page.screenshot({ path: testInfo.outputPath('messenger-trade-search.png') });
       } finally {
         await cleanupBackendFixtures(page.request, runId);
       }
@@ -69,4 +78,3 @@ test.describe('Signed-in NowTrades brand surfaces @backend', () => {
     });
   }
 });
-

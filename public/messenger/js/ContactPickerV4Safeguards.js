@@ -470,7 +470,7 @@
         const contacts = this._filterSelectableContacts(await fetchSupplierContacts(query));
         this.resultsEl.innerHTML = contacts.length
           ? contacts.map(contact => this._buildContactHTML(contact)).join('')
-          : `<div class="messenger-v4__new-message-empty" role="status">No suppliers found for "${this.escape(query)}".</div>`;
+          : `<div class="messenger-v4__new-message-empty" role="status">No tradespeople found for "${this.escape(query)}".</div>`;
         this._attachResultListeners();
       } catch (err) {
         console.error('[ContactPickerV4] Supplier search failed:', err);

@@ -148,7 +148,7 @@ function inferVerifiedBy(user, method) {
     return { type: 'owner', reason: 'Owner/system account does not require email verification' };
   }
   if (method === 'eventflow_email') {
-    return { type: 'user', reason: 'User completed Event-Flow.co.uk email verification' };
+    return { type: 'user', reason: 'User completed platform email verification' };
   }
   return null;
 }
@@ -162,7 +162,7 @@ function isVerificationLog(log) {
     log.template === 'verification' ||
     (Array.isArray(log.tags) && log.tags.includes('verification')) ||
     subject.includes('verify your email') ||
-    subject.includes('confirm your eventflow account')
+    /confirm your (?:nowtrades|event[ -]?flow(?:\.co\.uk)?) account/i.test(subject)
   );
 }
 
@@ -534,5 +534,6 @@ module.exports = {
   summariseUser,
   getVerificationIntegrity,
   findVerificationLogsForUser,
+  isVerificationLog,
   readVerificationLogs,
 };

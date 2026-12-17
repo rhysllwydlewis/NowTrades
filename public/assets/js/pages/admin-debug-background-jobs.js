@@ -233,7 +233,7 @@
 
 (function loadAdminDebugMobileImprovements() {
   const version = '18.7.0';
-  const stylesheetPath = `/assets/css/admin-debug-mobile-improvements.css?v=${version}`;
+  const stylesheetPath = '/assets/css/admin-debug-mobile-improvements.css?v=dd9edcff5dc8';
   const scriptPath = `/assets/js/pages/admin-debug-mobile-improvements.js?v=${version}`;
 
   if (!document.querySelector('link[data-admin-debug-mobile-improvements]')) {

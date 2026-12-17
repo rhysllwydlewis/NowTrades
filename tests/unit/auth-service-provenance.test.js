@@ -107,7 +107,7 @@ describe('auth service provenance', () => {
     await expect(bcrypt.compare('NewPassword123!', users[0].passwordHash)).resolves.toBe(true);
   });
 
-  test('verifyEmail stores Event-Flow.co.uk email verification provenance', async () => {
+  test('verifyEmail stores a NowTrades label without renaming existing verification methods', async () => {
     const tokenUtils = require('../../utils/token');
     const user = { id: 'usr_2', email: 'verify@example.com', role: 'customer', verified: false };
     const verificationToken = tokenUtils.generateVerificationToken(user, { expiresInHours: 24 });
@@ -120,7 +120,7 @@ describe('auth service provenance', () => {
     expect(users[0]).toMatchObject({
       verified: true,
       verificationMethod: 'eventflow_email',
-      verifiedBy: { type: 'user' },
+      verifiedBy: { type: 'user', reason: 'User completed NowTrades email verification' },
     });
     expect(users[0].verifiedAt).toBeTruthy();
   });
