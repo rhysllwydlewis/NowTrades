@@ -50,7 +50,7 @@ async function scroll(page, width, height) {
   await page.mouse.move(width * .88, height * .69);
   for (let i = 0; i < 100; i++) {
     const state = await page.evaluate(() => window.ntDemoFrames.at(-1));
-    if (state?.play || state?.app?.fraction >= .9) return;
+    if (state?.app?.fraction >= .88 || (state?.play && state?.app?.fraction >= .78)) return;
     await page.mouse.wheel(0, Math.round(height * .15));
     // Real-time, viewport-sized scroll steps, not a jump or artificially slow transition.
     await page.waitForTimeout(115);
@@ -120,7 +120,7 @@ async function normal(browser, width, height, mobile) {
     if (await button.isVisible()) {
       await button.scrollIntoViewIfNeeded();
       await page.locator(demo).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await button.focus({ preventScroll: true });
+      await button.evaluate(el => el.focus({ preventScroll: true }));
       const scrollBefore = await page.evaluate(() => scrollY);
       await page.evaluate(() => { window.ntDemoFrames.length = 0; });
       await button.press('Enter');
