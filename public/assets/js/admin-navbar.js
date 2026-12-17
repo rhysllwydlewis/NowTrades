@@ -298,7 +298,7 @@
       '  <div class="admin-navbar-content">',
       '    <!-- Brand -->',
       '    <div class="admin-navbar-brand">',
-      '      <a href="/admin" class="admin-navbar-logo">NowTrades</a>',
+      '      <a href="/admin" class="admin-navbar-logo" aria-label="NowTrades admin dashboard"><img src="/assets/nowtrades/logo.svg?v=78e8cbada688" width="152" height="32" alt="NowTrades"></a>',
       '      <span class="admin-navbar-title">Admin dashboard</span>',
       '    </div>',
       '    <!-- Quick Nav Burger Button -->',
