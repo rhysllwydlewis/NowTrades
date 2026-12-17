@@ -61,7 +61,10 @@
 
     const appendPreview = urlLike => {
       const path = supplierApiPath(urlLike);
-      if (!isPreview || !/^\/api\/suppliers\/[^/]+(?:\/packages)?$/.test(path)) {
+      const previewApi =
+        /^\/api\/suppliers\/[^/]+(?:\/packages)?$/.test(path) ||
+        /^\/api\/supplier-profile\/[^/]+\/package-cards$/.test(path);
+      if (!isPreview || !previewApi) {
         return urlLike;
       }
       try {

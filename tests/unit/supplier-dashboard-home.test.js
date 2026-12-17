@@ -317,7 +317,7 @@ describe('supplier dashboard home: structure', () => {
     expect(titles).toEqual([
       'Next steps',
       'Your profile',
-      'Your packages',
+      'Your services',
       'Enquiries',
       'Reviews',
       'Calendar',
@@ -685,6 +685,7 @@ describe('supplier dashboard home: pure logic', () => {
       readyState: 'loading',
     };
     vm.runInNewContext(homeJs, {
+      URL,
       window,
       document,
       console,
@@ -1118,7 +1119,7 @@ describe('supplier dashboard home: pure logic', () => {
       expect(home.ledeFor(home.normaliseSummary(example), {})).toBe('You have 4 unread messages.');
       const quiet = home.normaliseSummary({ ...example, messages: { unreadMessages: 0 } });
       // Only the banner is left, and that is polish, not something to headline.
-      expect(home.ledeFor(quiet, {})).toBe('Your profile, packages and messages in one place.');
+      expect(home.ledeFor(quiet, {})).toBe('Your profile, services and messages in one place.');
     });
   });
 });
