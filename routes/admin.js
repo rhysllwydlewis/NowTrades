@@ -4841,7 +4841,7 @@ router.post(
         enquiry.status = 'in_progress';
       }
 
-      await dbUnified.updateOne(
+      const saved = await dbUnified.updateOne(
         'contact_enquiries',
         { id: enquiry.id },
         {
@@ -4854,7 +4854,14 @@ router.post(
         }
       );
 
-      // Email the original sender via Postmark (best-effort, non-blocking)
+      if (!saved) {
+        logger.error('[CONTACT] Failed to record reply', { enquiryId: enquiry.id });
+        return res.status(500).json({ error: 'Failed to save reply. No email was sent.' });
+      }
+
+      // Saving the reply and provider acceptance are separate. A local outbox or a
+      // disabled preview is not delivery, and a provider error does not undo a saved reply.
+      let emailStatus = 'not_sent';
       if (enquiry.senderEmail) {
         const baseUrl =
           process.env.BASE_URL || process.env.APP_BASE_URL || 'https://nowtrades.com';
@@ -4878,7 +4885,7 @@ router.post(
         try {
           // Uses the branded contact-enquiry-reply template instead of bare
           // inline HTML (see docs/EMAIL_TEMPLATES.md for the template list).
-          await postmark.sendMail({
+          const result = await postmark.sendMail({
             to: enquiry.senderEmail,
             from: POSTMARK_FROM_SUPPORT_ADDR,
             subject: `Re: ${subjectText}`,
@@ -4903,11 +4910,13 @@ router.post(
             ].join('\n'),
             messageStream: 'outbound',
           });
-          logger.info(
-            `📧 Contact enquiry reply sent to ${enquiry.senderEmail} for enquiry ${enquiry.id}`
-          );
-        } catch (emailError) {
-          logger.error(`Failed to send contact enquiry reply email for ${enquiry.id}:`, emailError);
+          if (result?.provider === 'postmark' && result.PostmarkMessageID) {
+            emailStatus = 'accepted';
+          }
+          logger.info('[CONTACT] Reply email outcome', { enquiryId: enquiry.id, emailStatus });
+        } catch (_emailError) {
+          emailStatus = 'failed';
+          logger.error('[CONTACT] Reply email provider error', { enquiryId: enquiry.id });
         }
       }
 
@@ -4918,10 +4927,10 @@ router.post(
         action: 'CONTACT_ENQUIRY_REPLIED',
         targetType: 'contact_enquiry',
         targetId: enquiry.id,
-        details: { subject: enquiry.subject, notified: Boolean(enquiry.senderEmail) },
+        details: { notified: emailStatus === 'accepted', emailStatus },
       });
 
-      return res.json({ enquiry, reply });
+      return res.json({ enquiry, reply, emailStatus });
     } catch (error) {
       logger.error('Error replying to contact enquiry:', error);
       return res.status(500).json({ error: 'Failed to reply to contact enquiry' });

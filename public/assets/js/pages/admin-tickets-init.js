@@ -513,7 +513,7 @@
 })();
 
 // =============================================
-// Contact Form Enquiries Module (EventFlow's own /contact form — distinct
+// Contact Form Enquiries Module (NowTrades's own /contact form — distinct
 // from the External tab, which covers VEXI/Chlo integrations)
 // =============================================
 (function () {
@@ -846,10 +846,18 @@
       btn.disabled = true;
       btn.textContent = 'Sending…';
       try {
-        await AdminShared.api(`/api/admin/contact-enquiries/${enquiry.id}/reply`, 'POST', {
-          message,
-        });
-        Toast?.success?.('Reply sent via email');
+        const result = await AdminShared.api(
+          `/api/admin/contact-enquiries/${enquiry.id}/reply`,
+          'POST',
+          { message }
+        );
+        if (result?.emailStatus === 'accepted') {
+          Toast?.success?.('Reply saved; accepted by the email provider.');
+        } else if (result?.emailStatus === 'failed') {
+          Toast?.warning?.('Reply saved, but email could not be confirmed. Check the email log.');
+        } else {
+          Toast?.warning?.('Reply saved, but no email was sent.');
+        }
         close();
         await window.loadContactEnquiries();
       } catch (err) {
