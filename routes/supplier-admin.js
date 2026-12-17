@@ -636,7 +636,7 @@ router.get(
           .sort(
             (a, b) => new Date(b.timestamp || b.createdAt) - new Date(a.timestamp || a.createdAt)
           );
-      } catch (_err) {
+      } catch {
         // Audit log collection may not exist yet – return empty list
       }
 
@@ -721,7 +721,7 @@ router.post(
             { $set: { isPro: !!proUpdates.isPro } }
           );
         }
-      } catch (_e) {
+      } catch {
         // ignore errors from user store
       }
 

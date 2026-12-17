@@ -108,7 +108,7 @@ test.describe('Admin awaiting verification repaints after a saved decision @back
         expect((items ?? suppliers).find(item => item.id === pendingSupplier.id)).toMatchObject({ verified: true });
         await page.reload();
         await expect(filter).toHaveValue('awaiting');
-        await expect(page.getByRole('table', { name: 'Suppliers list' })).not.toContainText('Loading trade businesses');
+        await expect(page.getByRole('table', { name: 'Trade businesses list' })).not.toContainText('Loading trade businesses');
         await expect(pending).toHaveCount(0);
       } finally {
         await cleanupBackendFixtures(page.request, runId);
