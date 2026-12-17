@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Customer Dashboard — Event-Flow.co.uk</title>
+    <title>Customer Dashboard — NowTrades</title>
     <meta name="robots" content="noindex,nofollow" />
     <meta name="csrf-token" content="" />
     <link rel="stylesheet" href="/assets/css/styles.css?v=18.5.2" />
@@ -16,7 +16,7 @@
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
     <link rel="stylesheet" href="/assets/css/navbar.css?v=18.6.0" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=1.0.2" data-eventflow-brand="true" />
     <link rel="stylesheet" href="/assets/css/skeleton.css?v=2.1.1" />
-    <link rel="stylesheet" href="/assets/css/customer-wedding-website.css?v=2.0.3" />
+
     <link rel="stylesheet" href="/assets/css/customer-dashboard-home.css?v=1.0.2" />
     <!-- NOTE: the fullcalendar global bundle injects its own <style> tag at
          runtime — there is no separate CSS file in the package. The <link>
@@ -30,7 +30,7 @@
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B8073">
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#10283A">
     <link rel="manifest" href="/site.webmanifest">
     <meta name="msapplication-config" content="/browserconfig.xml">
     <link rel="stylesheet" href="/assets/css/signed-in-mobile-fixes.css?v=1.1.0" />
@@ -43,11 +43,11 @@
       <div class="ef-container">
         <div class="ef-header-content">
           <!-- Brand Logo - Enhanced Animated -->
-          <a href="/" class="ef-brand" aria-label="Event-Flow.co.uk - Return to homepage">
+          <a href="/" class="ef-brand" aria-label="NowTrades - Return to homepage">
             <div class="ef-logo" aria-hidden="true">
               <div class="ef-logo-inner"></div>
             </div>
-            <span class="ef-brand-text">Event-Flow.co.uk</span>
+            <span class="ef-brand-text">NowTrades</span>
           </a>
 
           <!-- Desktop Navigation -->
@@ -198,19 +198,19 @@
           <div class="cdh-hero__copy">
             <h1 id="welcome-heading" class="cdh-hero__title">Welcome back</h1>
             <p id="cdh-lede" class="cdh-hero__lede" aria-live="polite">
-              Your plans, budget, guests and suppliers in one place.
+              Your projects, budget, appointments and trades in one place.
             </p>
           </div>
           <div class="cdh-hero__actions">
             <a id="cdh-next-action" class="cdh-btn cdh-btn--primary" href="/start" hidden>Create your plan</a>
-            <a id="cdh-secondary-action" class="cdh-btn cdh-btn--secondary" href="/suppliers">Find suppliers</a>
+            <a id="cdh-secondary-action" class="cdh-btn cdh-btn--secondary" href="/suppliers">Find trades</a>
           </div>
         </header>
 
         <!-- The one summary row: countdown, budget, progress, guests.
              Filled in by customer-dashboard-home.js for the focus plan. -->
         <section class="cdh-summary" aria-labelledby="cdh-summary-title">
-          <h2 id="cdh-summary-title" class="cdh-sr">Summary of your next event</h2>
+          <h2 id="cdh-summary-title" class="cdh-sr">Summary of your next project</h2>
           <div id="cdh-summary-grid" class="cdh-summary__grid" aria-live="polite" aria-busy="true">
             <div class="cdh-tile cdh-tile--loading" aria-hidden="true"><span class="cdh-skel cdh-skel--sm"></span><span class="cdh-skel cdh-skel--lg"></span><span class="cdh-skel cdh-skel--md"></span></div>
             <div class="cdh-tile cdh-tile--loading" aria-hidden="true"><span class="cdh-skel cdh-skel--sm"></span><span class="cdh-skel cdh-skel--lg"></span><span class="cdh-skel cdh-skel--md"></span></div>
@@ -248,7 +248,7 @@
               <div class="cdh-card__head">
                 <div class="cdh-card__titles">
                   <h2 id="cdh-steps-title" class="cdh-card__title">Next steps</h2>
-                  <p id="cdh-steps-sub" class="cdh-card__sub">What to do to get your event organised.</p>
+                  <p id="cdh-steps-sub" class="cdh-card__sub">Next steps for your home improvement project.</p>
                 </div>
               </div>
               <div id="cdh-steps-body" class="cdh-card__body" aria-live="polite">
@@ -258,29 +258,7 @@
               </div>
             </section>
 
-            <!-- Wedding Website & RSVPs entry. The app itself is opened as a
-                 dialog by customer-wedding-website.js. -->
-            <section
-              id="wedding-website-dashboard-card"
-              class="cdh-card customer-wedding-card"
-              aria-labelledby="wedding-website-heading"
-            >
-              <div class="cdh-card__head">
-                <div class="cdh-card__titles">
-                  <h2 id="wedding-website-heading" class="cdh-card__title">Wedding Website &amp; RSVPs</h2>
-                  <p class="cdh-card__sub">
-                    Your guest website, RSVP form, guest list, seating plan and share tools in one place.
-                  </p>
-                </div>
-                <div class="cdh-card__actions">
-                  <span id="wedding-website-status-pill" class="customer-wedding-status-pill cdh-pill">Not started</span>
-                  <button type="button" class="cdh-btn cdh-btn--primary ww-card-open-app-btn" aria-label="Open app, Wedding Website and RSVPs">
-                    Open app
-                  </button>
-                </div>
-              </div>
-              <div id="wedding-website-dashboard-root" hidden></div>
-            </section>
+            <section class="cdh-card" aria-labelledby="nt-project-tools"><div class="cdh-card__head"><div class="cdh-card__titles"><h2 id="nt-project-tools" class="cdh-card__title">Project tools</h2><p class="cdh-card__sub">Manage project costs, discover local trades and request quotes.</p></div></div><div class="cdh-card__body"><a class="cdh-btn cdh-btn--secondary" href="/budget">Manage budget</a> <a class="cdh-btn cdh-btn--secondary" href="/suppliers">Find trades</a> <a class="cdh-btn cdh-btn--secondary" href="/#request-quotes">Request quotes</a></div></section>
 
             <!-- Calendar -->
             <section class="cdh-card cdh-card--calendar" aria-labelledby="cdh-calendar-title">
@@ -355,11 +333,11 @@
               </div>
             </section>
 
-            <!-- Saved suppliers -->
+            <!-- Saved trades -->
             <section class="cdh-card cdh-card--saved" aria-labelledby="cdh-saved-title">
               <div class="cdh-card__head">
                 <div class="cdh-card__titles">
-                  <h2 id="cdh-saved-title" class="cdh-card__title">Saved suppliers</h2>
+                  <h2 id="cdh-saved-title" class="cdh-card__title">Saved trades</h2>
                 </div>
                 <div class="cdh-card__actions">
                   <a href="/suppliers" class="cdh-link" aria-label="Browse suppliers">Browse</a>
@@ -407,7 +385,7 @@
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js" defer></script>
     <script src="/assets/js/utils/overlay-focus.js?v=1.0.0" defer></script>
     <script src="/assets/js/calendar-view.js?v=2.0.2" defer></script>
-    <script src="/assets/js/pages/customer-wedding-website.js?v=2.0.9" defer></script>
+
     <script src="/assets/js/utils/package-price.js?v=1.0.0" defer></script>
     <script src="/assets/js/pages/customer-dashboard-home.js?v=1.0.8" defer></script>
     <script src="/assets/js/pages/dashboard-customer-init.js?v=2.0.5" defer></script>
@@ -545,7 +523,7 @@
     <footer class="footer" role="contentinfo">
       <div class="container ef-footer-content">
         <div>
-          <strong>Event-Flow.co.uk</strong><br /><span class="small">Event planning made simple.</span>
+          <strong>NowTrades</strong><br /><span class="small">Find local tradespeople and plan your project.</span>
         </div>
         <div class="version" id="ef-version-wrap" hidden aria-hidden="true">v<span id="ef-version-label"></span></div>
         <div class="small">

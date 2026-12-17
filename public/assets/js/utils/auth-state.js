@@ -85,11 +85,16 @@
   }
 
   /** Forget the signed-in user on this device (storage may be blocked or unavailable). */
-  function clearAuthState() {
+  function clearAuthState({ preserveProjectDraft = false } = {}) {
     try {
       localStorage.removeItem(STORAGE_KEYS.USER);
       localStorage.removeItem(STORAGE_KEYS.ONBOARDING);
+      // Keep only the explicitly submitted, tab-scoped pre-login project draft.
+      // Explicit logout still clears all session data.
+      const draftKey = 'nowtrades-project-draft-v1';
+      const draft = preserveProjectDraft ? sessionStorage.getItem(draftKey) : null;
       sessionStorage.clear();
+      if (draft) sessionStorage.setItem(draftKey, draft);
     } catch {
       // Ignore storage errors in private browsing / restricted storage modes.
     }
@@ -135,7 +140,7 @@
           return { state: this.state, user };
         }
         if (response.status === 401 || response.status === 403) {
-          clearAuthState();
+          clearAuthState({ preserveProjectDraft: response.status === 401 });
           this._setState(AUTH_STATES.UNAUTHENTICATED, null);
           return { state: this.state, user: null };
         }

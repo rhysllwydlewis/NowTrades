@@ -1,0 +1,35 @@
+name: NowTrades asset closure
+on:
+  push:
+    branches: ['nowtrades/production-artwork-integration']
+    paths: ['scripts/close-nowtrades-assets.py','.github/workflows/nowtrades-asset-closure.yml']
+permissions:
+  contents: write
+jobs:
+  close-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+      - run: pip install Pillow
+      - run: python scripts/close-nowtrades-assets.py
+      - run: node scripts/generate-email-templates.mjs --check
+      - name: Commit reviewed archive and shared chrome after email generation
+        run: |
+          git add public/ docs/
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git diff --cached --quiet; then git commit -m 'Close remaining active brand assets and archive QA imagery'; fi
+          node scripts/nowtrades-inventory-status.cjs
+          git add docs/nowtrades-asset-classification/
+          if ! git diff --cached --quiet; then git commit -m 'Refresh complete asset and page template inventory'; fi
+          git push origin HEAD:refs/heads/nowtrades/production-artwork-integration
+      - run: node scripts/check-nowtrades-artwork.cjs && node scripts/check-nowtrades-conversion.cjs

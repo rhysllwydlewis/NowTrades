@@ -31,13 +31,15 @@ fi
 
 # Warm each audited route once so Lighthouse measures page performance rather
 # than the one-off cost of the static test server's first request.
-for route in \
-  / \
-  /marketplace \
-  /pricing \
-  /suppliers \
-  /guides \
-  /articles/wedding-venue-selection-guide; do
+# Derive the warmup routes from both Lighthouse configurations to avoid stale
+# page URLs after a route is replaced or intentionally retired.
+mapfile -t routes < <(node -e 'const configs = [require("./.lighthouserc.json"), require("./.lighthouserc.mobile.json")]; for (const route of new Set(configs.flatMap(c => c.ci.collect.url.map(u => { const p = new URL(u); return p.pathname + p.search; })))) console.log(route);')
+if [[ "${#routes[@]}" -eq 0 ]]; then
+  echo "No Lighthouse routes configured" >&2
+  exit 1
+fi
+for route in "${routes[@]}"; do
+  echo "Warming ${route}"
   curl --fail --silent --show-error --output /dev/null "${BASE_URL}${route}"
 done
 

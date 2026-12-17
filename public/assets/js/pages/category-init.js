@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const { category, packages } = data;
 
       // Update page title and metadata
-      document.title = `${category.name} — Event-Flow.co.uk`;
+      document.title = `${category.name} — NowTrades`;
       document.getElementById('category-title').textContent = category.name;
       document.getElementById('category-description').textContent = category.description || '';
       document.getElementById('breadcrumb-category').textContent = category.name;

@@ -415,7 +415,7 @@
   // Create listing card HTML
   function createListingCard(listing) {
     const timeAgo = getTimeAgo(listing.createdAt);
-    const defaultImage = '/assets/images/collage-venue.jpg';
+    const defaultImage = '/assets/images/marketplace-placeholder.svg';
     const images = getListingImages(listing);
     const image = images[0] || defaultImage;
     const title = listing.title || 'Untitled listing';
@@ -423,6 +423,13 @@
 
     // Category icon mapping
     const categoryIcons = {
+      'tools': '🔧',
+      'materials': '🧱',
+      'plumbing': '🚰',
+      'electrical': '💡',
+      'garden': '🌿',
+      'fixtures': '🚪',
+      'workwear': '🥾',
       attire: '👗',
       decor: '🎨',
       'av-equipment': '🔊',
@@ -480,7 +487,7 @@
     overlay.className = 'listing-detail-overlay';
 
     const listingImages = getListingImages(listing);
-    const images = listingImages.length ? listingImages : ['/assets/images/collage-venue.jpg'];
+    const images = listingImages.length ? listingImages : ['/assets/images/marketplace-placeholder.svg'];
 
     const thumbnailsHTML =
       images.length > 1
@@ -911,6 +918,13 @@
 
   function formatCategory(category) {
     const map = {
+      'tools': 'Tools & equipment',
+      'materials': 'Building materials',
+      'plumbing': 'Plumbing & heating',
+      'electrical': 'Electrical supplies',
+      'garden': 'Garden & landscaping',
+      'fixtures': 'Fixtures & fittings',
+      'workwear': 'Workwear & accessories',
       attire: 'Attire',
       decor: 'Décor',
       'av-equipment': 'AV Equipment',
@@ -1051,7 +1065,7 @@
             category: formatCategory(listing.category),
             location: listing.location || '',
             priceHint: formatPrice(listing.price),
-            imageUrl: getListingImages(listing)[0] || '/assets/images/collage-venue.jpg',
+            imageUrl: getListingImages(listing)[0] || '/assets/images/marketplace-placeholder.svg',
             href: `/marketplace?listing=${encodeURIComponent(listing.id)}`,
           });
         }

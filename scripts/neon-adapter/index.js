@@ -12,8 +12,10 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 
 const url = new URL(process.env.DATABASE_URL);
 if (url.protocol !== 'postgresql:' && url.protocol !== 'postgres:') throw new Error('PostgreSQL URL required');
-url.searchParams.set('sslmode', 'verify-full');
-const pool = new Pool({connectionString:url.toString(),max:4,enableChannelBinding:true,connectionTimeoutMillis:12000,idleTimeoutMillis:10000});
+const localAcceptance = process.env.NODE_ENV === 'test' && process.env.CI === 'true' && process.env.E2E_MODE === 'full' && process.env.NOWTRADES_LOCAL_ACCEPTANCE === 'true' && url.hostname === '127.0.0.1' && url.pathname === '/nowtrades_e2e';
+if (process.env.NOWTRADES_LOCAL_ACCEPTANCE === 'true' && !localAcceptance) throw Error('Local acceptance database must be the isolated CI PostgreSQL service');
+url.searchParams.set('sslmode', localAcceptance ? 'disable' : 'verify-full');
+const pool = new Pool({connectionString:url.toString(),max:4,enableChannelBinding:!localAcceptance,connectionTimeoutMillis:12000,idleTimeoutMillis:10000});
 pool.on('error',err=>console.warn('Preview PostgreSQL idle connection error:',err.code||err.name));
 const txContext = new AsyncLocalStorage();
 const encode = v => BSON.EJSON.stringify(v,{relaxed:true});

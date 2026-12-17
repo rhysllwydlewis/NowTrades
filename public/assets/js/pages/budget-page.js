@@ -191,7 +191,7 @@
         body: options.body ? JSON.stringify(options.body) : undefined,
       });
     } catch {
-      throw new Error('We could not reach Event-Flow.co.uk. Check your connection and try again.');
+      throw new Error('We could not reach NowTrades. Check your connection and try again.');
     } finally {
       clearTimeout(timer);
     }
@@ -533,7 +533,7 @@
     }
     if (!state.items.length && !state.total) {
       host.innerHTML =
-        '<div class="bp-state"><h2 class="bp-h2" id="bp-summary-title">Start your budget</h2><p>Set a total, then add what you expect to pay for, such as the venue, catering and photography. Add the real cost and what you have paid as things are confirmed, and your remaining budget updates as you go.</p><div class="bp-state__actions"><button type="button" class="bp-btn bp-btn--primary" data-action="add">Add your first item</button><button type="button" class="bp-btn bp-btn--secondary" data-action="set-budget">Set total budget</button></div></div>';
+        '<div class="bp-state"><h2 class="bp-h2" id="bp-summary-title">Start your budget</h2><p>Set a total, then add what you expect to pay for, such as labour, materials and specialist trades. Add the real cost and what you have paid as things are confirmed, and your remaining budget updates as you go.</p><div class="bp-state__actions"><button type="button" class="bp-btn bp-btn--primary" data-action="add">Add your first item</button><button type="button" class="bp-btn bp-btn--secondary" data-action="set-budget">Set total budget</button></div></div>';
       return;
     }
     const figures = Calc.summarise(state.items, state.total);
@@ -799,7 +799,7 @@
     byId('bp-f-category').innerHTML = categoryList()
       .map(name => `<option value="${esc(name)}">${esc(name)}</option>`)
       .join('');
-    byId('bp-f-category').value = item ? item.category : state.filterCategory || 'Venue';
+    byId('bp-f-category').value = item ? item.category : state.filterCategory || 'Labour';
     byId('bp-f-estimated').value = item?.estimated ? String(item.estimated) : '';
     byId('bp-f-actual').value = item?.actual ? String(item.actual) : '';
     byId('bp-f-paid').value = item?.paid ? String(item.paid) : '';

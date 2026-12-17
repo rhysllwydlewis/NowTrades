@@ -1,11 +1,11 @@
 /**
- * Service Worker for EventFlow PWA
+ * Service Worker for NowTrades PWA
  * Provides offline functionality and caching strategies
  */
 
 const isDevelopment =
   self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
-const CACHE_VERSION = 'eventflow-v18.8.4';
+const CACHE_VERSION = 'nowtrades-v18.8.5';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
@@ -379,7 +379,7 @@ self.addEventListener('push', event => {
   }
 
   const data = event.data ? event.data.json() : {};
-  const title = data.title || 'Event-Flow.co.uk Notification';
+  const title = data.title || 'NowTrades Notification';
   const options = {
     body: data.body || 'You have a new notification',
     icon: '/icon-192.png',

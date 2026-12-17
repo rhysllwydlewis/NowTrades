@@ -121,7 +121,7 @@ function drawCustomerPlans(plans) {
 
     if (plans.length === 0) {
       container.innerHTML =
-        '<div class="cdh-empty"><p class="cdh-empty__title">No plans yet</p><p class="cdh-empty__text">Start with the plan wizard and Event-Flow.co.uk will build your checklist.</p></div>';
+        '<div class="cdh-empty"><p class="cdh-empty__title">No plans yet</p><p class="cdh-empty__text">Create a home project to manage its budget and next steps.</p></div>';
       return;
     }
 
@@ -132,7 +132,7 @@ function drawCustomerPlans(plans) {
     container.innerHTML = plans
       .map(plan => {
         const packageCount = (plan.packages || []).length;
-        const displayName = plan.name || plan.eventName || plan.eventType || 'Untitled Event';
+        const displayName = plan.name || plan.eventName || plan.eventType || 'Untitled Project';
         const eventDate = plan.eventDate || plan.date;
         const meta = [
           plan.eventType && plan.eventType !== displayName
@@ -244,9 +244,6 @@ async function refreshDashboard() {
     window.CustomerDashboardHome
       ? window.CustomerDashboardHome.render(plans, { limit: planLimit })
       : Promise.resolve(),
-    window.initWeddingWebsiteDashboard
-      ? window.initWeddingWebsiteDashboard(plans || [])
-      : Promise.resolve(),
   ]);
 }
 
@@ -296,8 +293,6 @@ function showEditPlanModal(plan, onSaved, focusId) {
   const opener = document.activeElement;
 
   // A few old plans keep the guest list itself in `guests`; a number must never overwrite that.
-  const guestCountEditable = !Array.isArray(plan.guests);
-  const expectedGuests = Number.parseInt(plan.guestCount || plan.guests, 10) || '';
 
   const dialog = document.createElement('dialog');
   dialog.id = 'cdh-plan-edit-dialog';
@@ -312,24 +307,16 @@ function showEditPlanModal(plan, onSaved, focusId) {
       <div class="cdh-dialog__body">
         <div class="cdh-field">
           <label class="cdh-label" for="cdh-pf-name">Plan name</label>
-          <input class="cdh-input" type="text" id="cdh-pf-name" value="${escapeHtml(plan.name || plan.eventType || '')}" maxlength="200" placeholder="e.g. Our wedding" autocomplete="off" required>
+          <input class="cdh-input" type="text" id="cdh-pf-name" value="${escapeHtml(plan.name || plan.eventType || '')}" maxlength="200" placeholder="e.g. Kitchen renovation" autocomplete="off" required>
         </div>
         <div class="cdh-field">
-          <label class="cdh-label" for="cdh-pf-date">Event date</label>
+          <label class="cdh-label" for="cdh-pf-date">Target completion date</label>
           <input class="cdh-input" type="date" id="cdh-pf-date" value="${escapeHtml((plan.eventDate || plan.date || '').split('T')[0])}">
         </div>
         <div class="cdh-field">
           <label class="cdh-label" for="cdh-pf-location">Location</label>
           <input class="cdh-input" type="text" id="cdh-pf-location" value="${escapeHtml(plan.location || '')}" maxlength="200" placeholder="e.g. London" autocomplete="off">
         </div>
-        ${
-          guestCountEditable
-            ? `<div class="cdh-field">
-          <label class="cdh-label" for="cdh-pf-guests">Expected guests</label>
-          <input class="cdh-input" type="number" id="cdh-pf-guests" value="${escapeHtml(String(expectedGuests))}" min="0" max="10000" step="1" inputmode="numeric" placeholder="e.g. 80">
-        </div>`
-            : ''
-        }
         <div class="cdh-field">
           <label class="cdh-label" for="cdh-pf-notes">Notes</label>
           <textarea class="cdh-input cdh-input--area" id="cdh-pf-notes" rows="3" maxlength="2000" placeholder="Anything else worth keeping with this plan">${escapeHtml(plan.notes || '')}</textarea>
@@ -470,7 +457,7 @@ function confirmDeletePlan(plan, onDeleted) {
   dialog.innerHTML = `
     <div class="cdh-dialog__body">
       <h2 class="cdh-dialog__title" id="cdh-plan-delete-title">Delete ${displayName}?</h2>
-      <p class="cdh-dialog__text" id="cdh-plan-delete-text">This removes the plan and everything saved on it, including its budget and guest list. It cannot be undone.</p>
+      <p class="cdh-dialog__text" id="cdh-plan-delete-text">This removes the plan and everything saved on it, including its budget and saved project details. It cannot be undone.</p>
       <p class="cdh-form-status" id="cdh-del-status" role="status" aria-live="polite"></p>
     </div>
     <div class="cdh-dialog__foot">
@@ -725,7 +712,6 @@ async function initDashboard() {
     'loadCustomerPlans',
     'CustomerDashboardHome.render',
     'initCalendar',
-    'initWeddingWebsiteDashboard',
     'populateSavedSupplierStatus',
   ];
   const settledResults = await Promise.allSettled([
@@ -734,9 +720,6 @@ async function initDashboard() {
       ? window.CustomerDashboardHome.render(sharedPlans, { limit: planLimit })
       : Promise.resolve(),
     initCalendar(),
-    window.initWeddingWebsiteDashboard
-      ? window.initWeddingWebsiteDashboard(sharedPlans || [], user)
-      : Promise.resolve(),
     populateSavedSupplierStatus(),
   ]);
 
@@ -914,7 +897,7 @@ function initCalendar() {
         console.error('Calendar init failed:', err);
         if (calendarEl) {
           calendarEl.innerHTML =
-            '<p class="cdh-note customer-calendar-empty">Calendar could not be loaded. <a href="/start">Create an event</a> to see it here.</p>';
+            '<p class="cdh-note customer-calendar-empty">Calendar could not be loaded. <a href="/start">Create a project</a> to see it here.</p>';
         }
       }
     } else if (calendarEl) {

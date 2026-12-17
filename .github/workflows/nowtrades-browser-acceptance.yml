@@ -1,0 +1,78 @@
+name: NowTrades browser and backend acceptance
+on:
+  push:
+    branches: ['nowtrades/production-artwork-integration']
+  pull_request:
+    branches: ['nowtrades/demo-render']
+permissions:
+  contents: read
+concurrency:
+  group: nowtrades-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  HUSKY: '0'
+  CI: 'true'
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/nowtrades-acceptance.spec.js --project=chromium --grep-invert @backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nowtrades-browser-results
+          path: |
+            test-results/
+            playwright-report/
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nowtrades_ci
+          POSTGRES_PASSWORD: disposable_ci_password
+          POSTGRES_DB: nowtrades_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nowtrades_ci -d nowtrades_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_MODE: full
+      NODE_ENV: test
+      JWT_SECRET: nowtrades-isolated-e2e-secret-not-production
+      DATABASE_URL: postgresql://nowtrades_ci:disposable_ci_password@127.0.0.1:5432/nowtrades_e2e
+      NOWTRADES_LOCAL_ACCEPTANCE: 'true'
+      NOWTRADES_PRIVATE_DEMO: 'true'
+      MONGO_REPLICA_SET: 'true'
+      EMAIL_ENABLED: 'false'
+      PLAYWRIGHT_VIDEO: 'off'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit
+      - run: npm install --prefix scripts/neon-adapter --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/nowtrades-acceptance.spec.js --project=chromium --grep @backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nowtrades-backend-results
+          path: |
+            test-results/
+            playwright-report/

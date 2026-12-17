@@ -214,7 +214,7 @@ function injectGlobalAnalyticsScripts(content, requestPath) {
     );
   }
 
-  if (!isAdmin && !GOOGLE_ADS_TAG_BLOCKED_PATHS.has(pathName)) {
+  if (process.env.NOWTRADES_ENABLE_ADS === 'true' && !isAdmin && !GOOGLE_ADS_TAG_BLOCKED_PATHS.has(pathName)) {
     result = injectBodySnippet(result, GOOGLE_ADS_TAG_SCRIPT, '/assets/js/google-ads-tag.js');
   }
 
@@ -222,10 +222,11 @@ function injectGlobalAnalyticsScripts(content, requestPath) {
 }
 
 function buildHomepageV3Preview(content) {
-  return addBodyClass(content, 'home-v3-page');
+  return content.includes('class="nt-home"') ? content : addBodyClass(content, 'home-v3-page');
 }
 
 function buildHomepageV2Preview(content) {
+  if (content.includes('class="nt-home"')) return content;
   let result = addBodyClass(content, 'home-v2-white-fade-page');
   result = injectHeadSnippet(
     result,
@@ -312,7 +313,7 @@ function sanitiseHomepage(content) {
         `<h3 class="ef-card__title">Verified Suppliers<\\/h3>\\s*<p class="ef-card__text">${HOMEPAGE_DIRTY_COPY.supplierClaim}<\\/p>`,
         'i'
       ),
-      '<h3 class="ef-card__title">Suppliers opening in stages</h3><p class="ef-card__text">New supplier profiles are being added as Event-Flow.co.uk opens across the UK</p>'
+      '<h3 class="ef-card__title">Trade businesses opening in stages</h3><p class="ef-card__text">New trade business profiles are being added as NowTrades opens across the UK</p>'
     )
     .replace(new RegExp(HOMEPAGE_DIRTY_COPY.testimonialsHeading, 'gi'), '')
     .replace(/Real experiences from real event planners/gi, '')

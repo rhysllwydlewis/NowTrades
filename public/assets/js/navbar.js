@@ -738,6 +738,32 @@
   // INITIALIZATION
   // ==========================================
 
+
+  // Rebrand only shared navigation; preserve account, notification and drawer IDs.
+  function applyNowTradesNavigation() {
+    const labels = {
+      '/start': ['Plan Project', '/start'],
+      '/suppliers': ['Find Trades','/suppliers'],
+      '/for-suppliers': ['Join as a Trade','/for-suppliers'],
+      '/public-calendar': ['Trade Events','/public-calendar']
+    };
+    for (const link of document.querySelectorAll('a.ef-nav-link,a.ef-mobile-link,a.ef-bottom-link')) {
+      const original=link.getAttribute('href');
+      if (!labels[original]) continue;
+      const [label, href] = labels[original];
+      const span=link.querySelector('.ef-bottom-label');
+      if (span) span.textContent=label==='Plan Project'?'Plan':label==='Find Trades'?'Trades':label;
+      else if (!link.querySelector('svg')) link.textContent=label;
+      link.href=href;
+      if (link.hasAttribute('aria-label')) link.setAttribute('aria-label',span?span.textContent:label);
+    }
+    document.querySelectorAll('.ef-brand').forEach(link=>{
+      link.setAttribute('aria-label','NowTrades home');
+      const label=link.querySelector('.ef-brand-text');
+      if(label)label.textContent='NowTrades';
+    });
+  }
+
   async function init() {
     if (state.isInitialized) {
       return;
@@ -746,6 +772,7 @@
 
     try {
       // Initialize DOM references
+      applyNowTradesNavigation();
       initElements();
       initAccountMenu();
 

@@ -8,14 +8,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // Update SEO for marketplace page
   if (window.seoHelper) {
     window.seoHelper.setAll({
-      title: 'Event Marketplace — Buy & Sell Pre-Loved Event Items',
+      title: 'Trade Marketplace — Buy & Sell Tools and Materials',
       description:
-        'Buy and sell pre-loved event items. UK-focused marketplace with no platform fees. Physical items only — arrange payments directly.',
+        'Buy and sell used tools and surplus materials. UK-focused marketplace with no platform fees. Physical items only — arrange payments directly.',
       keywords: [
-        'event marketplace',
-        'wedding dress resale',
-        'event décor',
-        'AV equipment',
+        'trade marketplace',
+        'used tools',
+        'building materials',
+        'DIY supplies',
         'UK marketplace',
       ],
       canonical: '/marketplace',

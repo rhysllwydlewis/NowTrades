@@ -107,11 +107,7 @@ export function trackQuoteRequestStarted(supplierCount) {
  */
 export function trackQuoteRequestSubmitted(supplierCount, eventType) {
   if (typeof window.gtag === 'function') {
-    window.gtag('event', 'purchase', {
-      value: supplierCount,
-      currency: 'GBP',
-      items: [{ item_name: eventType }],
-    });
+    window.gtag('event', 'generate_lead', { supplier_count: supplierCount, job_type: eventType });
   }
   if (isDevelopment) {
     console.log('Quote request submitted:', { supplierCount, eventType });

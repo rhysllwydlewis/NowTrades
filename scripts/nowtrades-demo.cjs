@@ -102,9 +102,9 @@ async function extendedChecks(sessions){
     const x=await request('/admin',{headers:{cookie}});
     if(!x.res.ok)throw Error('HTTP '+x.res.status);
   });
-  await check('supplier search API returns fictional suppliers',async()=>{
+  await check('trade search API excludes fictional suppliers',async()=>{
     const x=await request('/api/v2/search/suppliers?limit=10');
-    if(!x.res.ok||!Array.isArray(x.body?.data?.results)||x.body.data.results.length<1)throw Error('HTTP '+x.res.status+' results '+(x.body?.data?.results?.length??'missing'));
+    if(!x.res.ok||!Array.isArray(x.body?.data?.results)||x.body.data.results.some(s=>s.isTest===true||s.demoOnly===true))throw Error('HTTP '+x.res.status+' results '+(x.body?.data?.results?.length??'missing'));
   });
   await check('package search API',async()=>{
     const x=await request('/api/v2/search/packages?limit=10');
@@ -115,7 +115,7 @@ async function extendedChecks(sessions){
   });
   await check('original customer plan create/read/delete',async()=>{
     const h=await csrf(sessions.customer);
-    const x=await request('/api/v1/me/plans',{method:'POST',headers:h,body:JSON.stringify({name:'Private preview automated test',eventType:'Wedding',location:'Cardiff'})});
+    const x=await request('/api/v1/me/plans',{method:'POST',headers:h,body:JSON.stringify({name:'Private preview automated test',eventType:'General renovation',location:'Cardiff'})});
     const id=x.body?.plan?.id||x.body?.id;
     if(!x.res.ok||!id)throw Error('create HTTP '+x.res.status+' response keys '+Object.keys(x.body||{}).join(','));
     try{const y=await request('/api/v1/me/plans/'+id,{headers:h});if(!y.res.ok)throw Error('read HTTP '+y.res.status);}
@@ -131,7 +131,7 @@ async function extendedChecks(sessions){
   });
   await check('marketplace listing create/read/update/delete',async()=>{
     const h=await csrf(sessions.customer);
-    const x=await request('/api/v1/marketplace/listings',{method:'POST',headers:h,body:JSON.stringify({title:'Private preview automated listing',description:'Fictional listing for a temporary verification check.',price:12,category:'decor',condition:'good',images:[]})});
+    const x=await request('/api/v1/marketplace/listings',{method:'POST',headers:h,body:JSON.stringify({title:'Private preview automated listing',description:'Fictional listing for a temporary verification check.',price:12,category:'tools',condition:'good',images:[]})});
     const id=x.body?.listing?.id;
     if(!x.res.ok||!id)throw Error('create HTTP '+x.res.status);
     try{
@@ -193,12 +193,12 @@ async function selfCheck() {
   const anon=await fetch(base+'/api/v1/auth/me');
   if(!anon.ok||(await anon.json()).user!==null)throw Error('Anonymous session must not be authenticated');
   const browserHome=await fetch(base+'/?utm_source=chatgpt.com');
-  if(!browserHome.ok||!(await browserHome.text()).includes('Everything you need'))throw Error('Anonymous homepage check failed');
+  if(!browserHome.ok||!(await browserHome.text()).includes('Find local tradespeople'))throw Error('Anonymous homepage check failed');
   const privateAdmin=await fetch(base+'/admin',{redirect:'manual'});
   if(privateAdmin.ok)throw Error('Anonymous admin route unexpectedly accessible');
   console.log('Verified password-free homepage and anonymous admin protection');
   const home = await fetch(base+'/',{headers});
-  if (!home.ok || !(await home.text()).includes('Everything you need')) throw new Error('Original homepage check failed');
+  if (!home.ok || !(await home.text()).includes('Find local tradespeople')) throw new Error('Original homepage check failed');
   const auth = await fetch(base+'/auth',{headers});
   if (!auth.ok || !(await auth.text()).includes('password')) throw new Error('Original auth page check failed');
   const sessions={};
@@ -236,6 +236,13 @@ async function selfCheck() {
     console.log('PostgreSQL persisted write/read-back check passed');
   } finally { await probe.deleteOne({id:probeId}); }
   await require('../seed').seed({skipIfExists:false,seedUsers:true,seedSuppliers:true,seedPackages:true,autoMigrateFromLocal:false});
+  const categoryRegistry=require('../public/assets/js/utils/category-link.js').CATEGORY_DEFINITIONS;
+  const currentCategories=await db.read('categories');
+  for(const [order,category] of categoryRegistry.entries()){
+    if(currentCategories.some(c=>c.slug===category.slug))continue;
+    const pictured=['plumbing','electrical','roofing','carpentry','decorating','heating-gas','landscaping','tiling','handyman'].includes(category.slug);
+    await db.insertOne('categories',{id:'cat_nt_'+category.slug,name:category.name,slug:category.slug,description:'Find local '+category.name.toLowerCase()+' services.',heroImage:pictured?'/assets/nowtrades/'+category.slug+'.webp':'',icon:'',order:100+order,visible:true});
+  }
   const ownerPassword=process.env.DEMO_OWNER_PASSWORD;
   if(!ownerPassword || ownerPassword.length<20) throw Error('Demo owner password not configured');
   const bcrypt=require('bcryptjs');

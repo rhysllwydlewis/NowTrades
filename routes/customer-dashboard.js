@@ -12,11 +12,6 @@ const logger = require('../utils/logger');
 
 const router = express.Router();
 
-/** True when a supplier's category names a venue ("Venues", "Wedding venue"). */
-const isVenueCategory = category => /venue/iu.test(String(category || ''));
-
-/** A saved or requested supplier's category, whichever name the record uses. */
-const categoryOf = item => item?.category || item?.itemType || '';
 
 /**
  * GET /api/v1/customer/milestones[?planId=<id>]
@@ -51,16 +46,6 @@ router.get('/milestones', authRequired, async (req, res) => {
     const planLevel = focusPlan ? [focusPlan] : plans;
     const hasDate = planLevel.some(p => p.eventDate || p.date);
     const hasLocation = planLevel.some(p => p.location);
-    // `guests` is a head count on newer plans and the guest list itself on older ones, which keep
-    // new guests in `guestList`; an empty list is still an array, so it is measured, not truthy.
-    const listLength = value => (Array.isArray(value) ? value.length : 0);
-    const hasGuestCount = planLevel.some(
-      p =>
-        Number(p.guestCount) > 0 ||
-        listLength(p.guests) > 0 ||
-        listLength(p.guestList) > 0 ||
-        (!Array.isArray(p.guests) && Number(p.guests) > 0)
-    );
     // The budget form saves a number. The plan wizard saves a range as text ("£3,000–£5,000"),
     // which is a starting point, not a total to plan against, so only a figure counts here: the
     // budget card on the dashboard shows "Not set" for the same plan.
@@ -72,37 +57,22 @@ router.get('/milestones', authRequired, async (req, res) => {
       item => (item.type || item.itemType || 'supplier') === 'supplier'
     );
     const hasSavedSuppliers = savedSuppliers.length > 0;
-    // A venue counts once it is shortlisted or has been sent a quote request.
-    const hasVenue =
-      savedSuppliers.some(item => isVenueCategory(categoryOf(item))) ||
-      quoteRequests.some(request =>
-        (Array.isArray(request.suppliers) ? request.suppliers : []).some(supplier =>
-          isVenueCategory(categoryOf(supplier))
-        )
-      );
 
     const milestones = [
       {
         id: 'create-plan',
-        label: 'Create your event plan',
+        label: 'Create your project',
         done: hasPlan,
         href: '/start',
         priority: 1,
       },
-      { id: 'set-date', label: 'Set your event date', done: hasDate, href: '/start', priority: 2 },
+      { id: 'set-date', label: 'Set a target completion date', done: hasDate, href: '/start', priority: 2 },
       {
         id: 'set-budget',
         label: 'Set your budget',
         done: hasBudget,
         href: '#budget-settings-form',
         priority: 3,
-      },
-      {
-        id: 'set-guests',
-        label: 'Add guest count',
-        done: hasGuestCount,
-        href: '/start',
-        priority: 4,
       },
       {
         id: 'set-location',
@@ -113,16 +83,16 @@ router.get('/milestones', authRequired, async (req, res) => {
       },
       {
         id: 'save-supplier',
-        label: 'Save your first supplier',
+        label: 'Save your first trade business',
         done: hasSavedSuppliers,
         href: '/suppliers',
         priority: 6,
       },
       {
-        id: 'book-venue',
-        label: 'Shortlist or enquire about a venue',
-        done: hasVenue,
-        href: '/suppliers?category=Venues',
+        id: 'request-quote',
+        label: 'Request your first quote',
+        done: quoteRequests.length > 0,
+        href: '/#request-quotes',
         priority: 7,
       },
     ];

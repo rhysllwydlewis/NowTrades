@@ -10,12 +10,12 @@
 'use strict';
 
 /** Bump when `public/assets/email/*.png` change; email clients cache by URL. */
-const EMAIL_ASSET_VERSION = '2';
+const EMAIL_ASSET_VERSION = '3';
 
 const COLORS = {
-  brandDark: '#006D7F',
-  brandMid: '#00808F',
-  brandLight: '#00E1D0',
+  brandDark: '#10283A',
+  brandMid: '#23445C',
+  brandLight: '#FFB020',
   ink: '#0B1F2A',
   body: '#4A5B67',
   muted: '#5B6B77',
