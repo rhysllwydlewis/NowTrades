@@ -4847,10 +4847,6 @@ router.post(
       // A lost response must not cause a replay to append or send again.
       const filter = { id: enquiry.id };
       const changes = { updatedAt: now, lastReplyAt: now };
-      if (enquiry.status === 'new') {
-        filter.status = 'new';
-        changes.status = 'in_progress';
-      }
       if (claimKey) {
         const claimPath = `replyRequests.${claimKey}`;
         filter[claimPath] = { $exists: false };
@@ -4884,8 +4880,15 @@ router.post(
       enquiry.responses = [...(enquiry.responses || []), reply];
       enquiry.updatedAt = now;
       enquiry.lastReplyAt = now;
-      if (changes.status) {
-        enquiry.status = changes.status;
+      if (enquiry.status === 'new') {
+        const advanced = await dbUnified.updateOne(
+          'contact_enquiries',
+          { id: enquiry.id, status: 'new' },
+          { $set: { status: 'in_progress' } }
+        );
+        if (advanced) {
+          enquiry.status = 'in_progress';
+        }
       }
 
       // Saving the reply and provider acceptance are separate. A local outbox or a
@@ -4938,6 +4941,9 @@ router.post(
               '— The NowTrades Team',
             ].join('\n'),
             messageStream: 'outbound',
+            trackOpens: false,
+            trackLinks: 'None',
+            retryOnFailure: false,
           });
           if (result?.provider === 'postmark' && result.PostmarkMessageID) {
             emailStatus = 'accepted';

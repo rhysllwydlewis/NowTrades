@@ -61,8 +61,13 @@ describe('NowTrades contact reply persistence and provider outcomes', () => {
         return false;
       }
       const { status, updatedAt, lastReplyAt } = update.$set;
-      stored.responses.push(update.$push.responses);
-      Object.assign(stored, { updatedAt, lastReplyAt, status: status || stored.status });
+      if (update.$push) {
+        stored.responses.push(update.$push.responses);
+        Object.assign(stored, { updatedAt, lastReplyAt });
+      }
+      if (status) {
+        stored.status = status;
+      }
       if (claimKey) {
         stored.replyRequests[claimKey] = update.$set[claimPath];
       }
@@ -85,6 +90,9 @@ describe('NowTrades contact reply persistence and provider outcomes', () => {
     expect(postmark.sendMail).toHaveBeenCalledWith(expect.objectContaining({
       to: 'contact@example.test',
       template: 'contact-enquiry-reply',
+      trackOpens: false,
+      trackLinks: 'None',
+      retryOnFailure: false,
     }));
     expect(auditLog).toHaveBeenCalledWith(expect.objectContaining({
       details: { emailStatus: status, notified: status === 'accepted' },
@@ -112,6 +120,20 @@ describe('NowTrades contact reply persistence and provider outcomes', () => {
     await submit().expect(200);
     expect(stored.responses).toHaveLength(1);
     expect(postmark.sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  test('distinct concurrent replies are both retained and neither overwrites the other', async () => {
+    postmark.sendMail.mockResolvedValue({ provider: 'postmark', PostmarkMessageID: 'fixture-message' });
+    const second = {
+      requestId: '0e4fc2ed-00d8-4393-af18-0f7c827ea667',
+      message: 'Separate synthetic reply',
+    };
+    await Promise.all([submit().expect(200), submit(second).expect(200)]);
+    expect(stored.responses.map(reply => reply.message).sort()).toEqual(
+      [message, second.message].sort()
+    );
+    expect(stored.status).toBe('in_progress');
+    expect(postmark.sendMail).toHaveBeenCalledTimes(2);
   });
 
   test('concurrent replays claim at most one reply and provider call', async () => {
