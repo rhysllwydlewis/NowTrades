@@ -7,7 +7,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const baseURL = process.env.BASE_URL || 'http://127.0.0.1:4173';
 const frameDir = process.env.NT_QA_FRAMES;
 const demo = '[data-nt-journey-demo]';
-const phase = name => `[data-nt-journey-phase="${name}"]`;
+const phase = name => `[data-nt-journey-phase="${name}"] .nt-journey__${name === 'profile' ? 'profile' : 'value'}`;
 const replay = '[data-nt-journey-replay]';
 const variants = ['/', '/home-v2', '/home-v3'];
 const phases = ['trade', 'postcode', 'profile'];
@@ -23,13 +23,17 @@ function monitor() {
       if (css.display === 'none' || css.visibility !== 'visible') { alpha = 0; break; }
       alpha *= Number(css.opacity);
     }
-    const y = Math.max(0, Math.min(innerHeight, r.bottom) - Math.max(0, r.top));
+    const clip = getComputedStyle(el).clipPath.match(/^inset\(0px ([\d.]+)%/);
+    if (clip) alpha *= Math.max(0, 1 - Number(clip[1]) / 100);
+    const header = document.querySelector('.ef-header');
+    const firstY = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+    const y = Math.max(0, Math.min(innerHeight, r.bottom) - Math.max(firstY, r.top));
     const x = Math.max(0, Math.min(innerWidth, r.right) - Math.max(0, r.left));
     return { alpha, fraction: r.width && r.height ? (x * y) / (r.width * r.height) : 0 };
   };
   const tick = () => {
     const app = document.querySelector('[data-nt-journey-demo]');
-    const samplePhases = Object.fromEntries(['trade', 'postcode', 'profile'].map(name => [name, sample(app?.querySelector(`[data-nt-journey-phase="${name}"]`))]));
+    const samplePhases = Object.fromEntries(['trade', 'postcode', 'profile'].map(name => [name, sample(app?.querySelector(`[data-nt-journey-phase="${name}"] .nt-journey__${name === 'profile' ? 'profile' : 'value'}`))]));
     const active = document.getAnimations().map(a => a.animationName || '').filter(Boolean);
     window.ntDemoFrames.push({
       t: performance.now(), y: scrollY, app: sample(app), p: samplePhases,
@@ -83,6 +87,8 @@ async function defaults(page) {
   await page.locator(demo).waitFor();
   const noOverflow = () => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1;
   assert.equal(await page.evaluate(noOverflow), true, 'page has horizontal clipping');
+  const reject = page.locator('#cookie-consent-reject');
+  if (await reject.isVisible()) await reject.click();
   const form = page.locator('#nt-search');
   const originalValue = await form.locator('#nt-location').inputValue();
   const originalTrade = await form.locator('#nt-category').inputValue();
