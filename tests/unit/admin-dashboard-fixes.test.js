@@ -229,8 +229,8 @@ describe('the dashboard script, run against a faked server', () => {
   test('greets by first name, says what is next and fills the counts', () => {
     const out = runDashboard('ok');
     expect(out.greeting).toMatch(/^Good (morning|afternoon|evening), Rhys$/);
-    expect(out.next).toBe('Next: 1 supplier to verify and 2 more queues.');
-    expect(out.primary).toEqual(['Verify suppliers', '/admin-suppliers']);
+    expect(out.next).toBe('Next: 1 trade business to verify and 2 more queues.');
+    expect(out.primary).toEqual(['Verify trade businesses', '/admin-suppliers']);
     expect([out.photos, out.reviews, out.reports, out.suppliers]).toEqual(['2', '0', '3', '1']);
   });
 

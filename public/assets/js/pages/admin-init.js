@@ -148,7 +148,7 @@
         <button type="button" class="adh-btn adh-btn--sm" data-action="retryAccountHealth">Retry</button>
       </div>
       <div class="adh-row">
-        <span class="adh-row__label"><a href="/admin-suppliers">Supplier Management</a></span>
+        <span class="adh-row__label"><a href="/admin-suppliers">Manage trade businesses</a></span>
         <span class="adh-row__value">↗</span>
       </div>
       <div class="adh-row">
@@ -445,7 +445,7 @@
         const supplierStats = summary.suppliers;
         supplierHealthEl.innerHTML = [
           {
-            label: 'Total supplier accounts',
+            label: 'Total trade accounts',
             value: supplierStats.total || 0,
             href: '/admin-users?role=supplier',
             warn: false,
@@ -463,7 +463,7 @@
             warn: false,
           },
           {
-            label: 'Supplier with no profile',
+            label: 'Trade business with no profile',
             value: supplierStats.suppliersWithoutProfile || 0,
             href: '/admin-users?issue=supplier_profile_missing',
             warn: (supplierStats.suppliersWithoutProfile || 0) > 0,
@@ -626,7 +626,7 @@
       '<div class="card">' +
       `<p><strong>Total Users:</strong> ${counts.usersTotal || 0}</p>` +
       `<p><strong>Users by role:</strong> ${roleParts}</p>` +
-      `<p><strong>Total Suppliers:</strong> ${counts.suppliersTotal || 0}</p>` +
+      `<p><strong>Total trade businesses:</strong> ${counts.suppliersTotal || 0}</p>` +
       `<p><strong>Total Packages:</strong> ${counts.packagesTotal || 0}</p>` +
       `<p><strong>Signups last 7 days:</strong> ${last7}</p>` +
       `<p><strong>Signups last 30 days:</strong> ${last30}</p>` +
@@ -678,8 +678,8 @@
       key: 'suppliers',
       id: 'pendingSupplierVerificationCount',
       href: '/admin-suppliers',
-      action: 'Verify suppliers',
-      noun: ['supplier to verify', 'suppliers to verify'],
+      action: 'Verify trade businesses',
+      noun: ['trade business to verify', 'trade businesses to verify'],
     },
     {
       key: 'photos',
@@ -891,7 +891,7 @@
             statusEl.textContent = metricsResp.__error
               ? 'Dashboard loaded with warnings.'
               : summary
-                ? `${summary.total || 0} users · ${summary.suppliers ? summary.suppliers.total : 0} suppliers`
+                ? `${summary.total || 0} users · ${summary.suppliers ? summary.suppliers.total : 0} trade accounts`
                 : summaryLoadFailed
                   ? 'Dashboard loaded with warnings.'
                   : 'Dashboard loaded.';

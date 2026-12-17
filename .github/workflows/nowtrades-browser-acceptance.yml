@@ -44,7 +44,9 @@ jobs:
             tests/unit/article-shell-generator.test.js \
             tests/unit/db-validation.test.js
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-listings.spec.js --project=chromium --grep-invert @backend
+      - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-listings.spec.js e2e/nowtrades-plan.spec.js e2e/nowtrades-timeline.spec.js e2e/wedding-website-smoke.spec.js --project=chromium --grep-invert @backend
+      - name: Generate source inventory (not runtime coverage)
+        run: QA_DIR=nowtrades-inventory node scripts/qa/inventory.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -52,6 +54,7 @@ jobs:
           path: |
             test-results/
             playwright-report/
+            nowtrades-inventory/
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 25

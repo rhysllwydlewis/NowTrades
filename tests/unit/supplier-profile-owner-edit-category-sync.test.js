@@ -49,7 +49,7 @@ describe('supplier profile owner-edit: category save', () => {
         id: 'sup_1',
         ownerUserId: 'usr_1',
         name: 'Old Name',
-        category: 'Photography',
+        category: 'Roofing',
         bannerUrl: '',
       };
 
@@ -81,7 +81,7 @@ describe('supplier profile owner-edit: category save', () => {
                 id: 'sup_1',
                 ownerUserId: 'usr_1',
                 name: 'New Name',
-                category: 'Venues',
+                category: 'Building',
                 bannerUrl: '',
                 updatedAt: '2027-01-01T00:00:00.000Z',
               },
@@ -122,10 +122,10 @@ describe('supplier profile owner-edit: category save', () => {
 
         const categorySelect = document.querySelector('#spCategory');
         if (categorySelect.tagName !== 'SELECT') throw new Error('category field is not a canonical <select> (still free text)');
-        if (![...categorySelect.options].some(o => o.value === 'Venues')) throw new Error('Venues option missing from category select');
+        if (![...categorySelect.options].some(o => o.value === 'Building')) throw new Error('Building option missing from category select');
 
         document.querySelector('#spBizName').value = 'New Name';
-        categorySelect.value = 'Venues';
+        categorySelect.value = 'Building';
 
         document.querySelector('.js-modal-save').click();
 
@@ -137,7 +137,7 @@ describe('supplier profile owner-edit: category save', () => {
           if (rerenderCalls.length === 0) throw new Error('no rerender happened yet');
         });
 
-        if (patchCalls[0].category !== 'Venues') throw new Error('wrong category sent in patch');
+        if (patchCalls[0].category !== 'Building') throw new Error('wrong category sent in patch');
 
         // Bug 1: must reflect the canonical response, not the outbound patch.
         if (window.__supplierData.updatedAt !== '2027-01-01T00:00:00.000Z') {

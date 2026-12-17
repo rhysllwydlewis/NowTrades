@@ -434,9 +434,9 @@
       line.textContent = 'Saved on this device';
     } else if (state.plan) {
       const when = formatDate(state.plan.eventDate);
-      line.textContent = [state.plan.name || 'Your event', when].filter(Boolean).join(' · ');
+      line.textContent = [state.plan.name || 'Your project', when].filter(Boolean).join(' · ');
     } else {
-      line.textContent = 'Your event';
+      line.textContent = 'Your project';
     }
     const switcher = byId('bp-plan-switch');
     const select = byId('bp-plan-select');
@@ -462,7 +462,7 @@
     const parts = [];
     if (state.status === 'ready' && state.mode === 'device') {
       parts.push(
-        '<div class="bp-notice"><p><strong>Saved on this device only.</strong> Create an event plan to keep your budget in your account and see it on your dashboard.</p><a class="bp-btn bp-btn--secondary" href="/start">Create an event plan</a></div>'
+        '<div class="bp-notice"><p><strong>Saved on this device only.</strong> Create a project to keep your budget in your account and see it on your dashboard.</p><a class="bp-btn bp-btn--secondary" href="/start">Create a project</a></div>'
       );
     }
     if (

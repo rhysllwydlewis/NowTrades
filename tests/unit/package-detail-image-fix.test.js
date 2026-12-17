@@ -289,7 +289,7 @@ describe('package.html — breadcrumb double-separator fix', () => {
 
   it('package.html OG/Twitter URL uses clean path without .html extension', () => {
     expect(packageHtmlContent).not.toContain('package.html"');
-    expect(packageHtmlContent).toContain('event-flow.co.uk/package"');
+    expect(packageHtmlContent).toContain('nowtrades.com/package"');
   });
 });
 

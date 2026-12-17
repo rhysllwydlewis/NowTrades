@@ -6,24 +6,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const categoryEmoji = {
     Hiring: '🛠️',
     Renovation: '🏠',
-    Venues: '🏛️',
-    Catering: '🍽️',
-    Photography: '📸',
-    Timelines: '📅',
-    Sustainability: '🌿',
-    Budget: '💰',
-    Corporate: '💼',
-    Parties: '🎉',
-    Wedding: '💍',
     Planning: '📋',
-    Tips: '💡',
-    Trends: '✨',
-    Entertainment: '🎵',
-    Tools: '🛠️',
-    Décor: '🎨',
-    Stationery: '✉️',
-    Marketplace: '🛍️',
-    Transport: '🚗',
+    Budget: '💷',
+    Marketplace: '🛠️',
   };
 
   function escHtml(str) {
@@ -396,7 +381,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="guide-card--more__inner">
           <span class="guide-card--more__eyebrow">More guides</span>
           <h3 class="guide-card--more__title">${remainingCount} more ${remainingCount === 1 ? 'guide' : 'guides'} ready for you</h3>
-          <p class="guide-card--more__text">Keep browsing the full Event-Flow.co.uk guide library without the fallback link list clutter.</p>
+          <p class="guide-card--more__text">Explore more NowTrades guides to hiring tradespeople, planning work and comparing quotes.</p>
           <button class="guide-card--more__button" type="button">View all ${list.length} guides</button>
         </div>`;
       const moreButton = moreCard.querySelector('button');
@@ -582,7 +567,9 @@ document.addEventListener('DOMContentLoaded', () => {
       el.addEventListener('click', async e => {
         const href = el.getAttribute('href') || '/';
         // Search, marketplace and the project brief are public; only saved-account tools need sign-in.
-        if (!['/budget', '/timeline'].includes(href)) return;
+        if (!['/budget', '/timeline'].includes(href)) {
+          return;
+        }
         e.preventDefault();
         if (window.AuthStateManager) {
           try {

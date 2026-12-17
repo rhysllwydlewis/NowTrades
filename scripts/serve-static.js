@@ -20,6 +20,7 @@ const PORT = process.env.PORT || 4173;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const {
   getFile,
+  replacePlaceholders,
   setHtmlNoStoreHeaders,
   appendVaryHeader,
   buildHomepageV2Preview,
@@ -344,7 +345,7 @@ app.get('/api/packages/:slug', (req, res) => {
       location: 'Herefordshire, UK',
       featured: true,
       tags: ['patio', 'garden', 'paving'],
-      eventTypes: ['Garden renovation', 'Landscaping'],
+      eventTypes: ['installation', 'renovation'],
       gallery: [
         {
           url: '/assets/nowtrades/landscaping.webp',
@@ -1185,7 +1186,7 @@ function escapeCommunityHtml(value) {
 }
 
 function sendCommunityShell(res, page) {
-  const html = fs.readFileSync(path.join(PUBLIC_DIR, page.file), 'utf8');
+  const html = replacePlaceholders(fs.readFileSync(path.join(PUBLIC_DIR, page.file), 'utf8'));
   // The route can come from the request path, so everything interpolated here
   // is escaped — this mirrors routes/community-pages.js, which does the same.
   const title = escapeCommunityHtml(page.title);

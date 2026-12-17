@@ -93,7 +93,7 @@
   }
 
   function updateSeo(event, image) {
-    document.title = `${event.title} | Event-Flow.co.uk`;
+    document.title = `${event.title} | NowTrades`;
     document.getElementById('event-title').textContent = event.title;
     if (document.querySelector('meta[name="ef-server-seo"][content="event"]')) {
       return;
@@ -102,7 +102,7 @@
     setProperty('og:title', event.title);
     setProperty(
       'og:description',
-      (event.description || 'View this public event on Event-Flow.co.uk.').slice(0, 180)
+      (event.description || 'View this public event on NowTrades.').slice(0, 180)
     );
     setMeta('twitter:card', image ? 'summary_large_image' : 'summary');
     if (image) {
@@ -132,7 +132,7 @@
       image: image ? [image] : undefined,
       organizer: {
         '@type': 'Organization',
-        name: event.organiserName || 'Event-Flow.co.uk supplier',
+        name: event.organiserName || 'NowTrades trade business',
       },
     };
     const script = document.createElement('script');
@@ -177,7 +177,7 @@
           </div>
           <aside class="event-side">
             <p><strong>Organiser</strong></p>
-            <p>${esc(event.organiserName || 'Event-Flow.co.uk supplier')}</p>
+            <p>${esc(event.organiserName || 'NowTrades trade business')}</p>
             ${event.contactEmail ? `<p>${esc(event.contactEmail)}</p>` : ''}
             ${event.contactPhone ? `<p>${esc(event.contactPhone)}</p>` : ''}
             ${event.ticketPrice ? `<p><strong>Ticket price:</strong> £${esc(event.ticketPrice)}</p>` : ''}
@@ -235,7 +235,7 @@
       overlay.innerHTML = `
         <form class="event-report-card" id="event-report-form">
           <h2>Report this event</h2>
-          <p style="margin:.25rem 0 0;color:#64748b;">Tell the Event-Flow.co.uk team what needs checking. This creates a support ticket for admin review.</p>
+          <p style="margin:.25rem 0 0;color:#64748b;">Tell the NowTrades team what needs checking. This creates a support ticket for admin review.</p>
           <div class="event-report-field">
             <label for="event-report-reason">Reason</label>
             <select id="event-report-reason" required>
@@ -313,7 +313,7 @@
       });
       renderEvent(data.event);
     } catch (_) {
-      document.title = 'Event not found | Event-Flow.co.uk';
+      document.title = 'Event not found | NowTrades';
       const heroTitle = document.getElementById('event-title');
       if (heroTitle) {
         heroTitle.textContent = 'Event not found';

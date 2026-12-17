@@ -74,10 +74,20 @@ describe('no internally-rendered directory link uses the legacy query form', () 
     expect(LEGACY_CATEGORY_HREF.test(src)).toBe(false);
   });
 
-  it('the homepage hero collage links directly at /suppliers?category=<Name>', () => {
-    for (const file of ['public/index.html', 'public/home-v2.html']) {
+  it('the homepage trade directory links directly at /suppliers?category=<Name>', () => {
+    for (const file of ['public/index.html', 'public/home-v2.html', 'public/home-v3.html']) {
       const src = readSource(file);
-      for (const category of ['Venues', 'Catering', 'Entertainment', 'Photography']) {
+      for (const category of [
+        'Plumbing',
+        'Electrical',
+        'Carpentry',
+        'Decorating',
+        'Roofing',
+        'Heating%20%26%20Gas',
+        'Landscaping',
+        'Tiling',
+        'Handyman',
+      ]) {
         expect(src).toContain(`href="/suppliers?category=${category}"`);
       }
     }

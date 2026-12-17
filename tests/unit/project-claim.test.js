@@ -30,6 +30,18 @@ describe('Project ownership and notes', () => {
     });
   });
   const claim = () => request(app).post('/api/me/plans/claim').send({ token: 'fixture' });
+  it('retires singleton project URLs without reading or overwriting any projects', async () => {
+    db.insertOne = jest.fn();
+    await request(app).get('/api/me/plan').expect(410);
+    await request(app)
+      .post('/api/me/plan/save')
+      .send({ plan: { title: 'Replacement' } })
+      .expect(410);
+    expect(db.findOne).not.toHaveBeenCalled();
+    expect(db.insertOne).not.toHaveBeenCalled();
+    expect(db.updateOne).not.toHaveBeenCalled();
+  });
+
   it('only updates an unowned project and consumes its single-use token', async () => {
     db.updateOne.mockResolvedValueOnce(true);
     const response = await claim();

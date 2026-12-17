@@ -762,7 +762,7 @@
       });
       document.getElementById('systemVersion').textContent = info.version || 'v17.0.0';
       document.getElementById('systemEnv').textContent = info.environment || 'Production';
-      document.getElementById('systemDB').textContent = info.database || 'MongoDB';
+      document.getElementById('systemDB').textContent = info.database || 'Unknown';
       document.getElementById('systemUptime').textContent = info.uptime || '-';
     } catch (err) {
       AdminShared.debugError('Failed to load system info:', err);
@@ -882,7 +882,9 @@
       }
 
       backendEl.textContent =
-        status.dbType === 'mongodb' ? 'MongoDB (Primary)' : 'Local Files (Fallback)';
+        status.engine === 'postgresql'
+          ? 'PostgreSQL (compatibility adapter)'
+          : status.dbType === 'mongodb' ? 'MongoDB (Primary)' : status.dbType === 'local' ? 'Local Files (Fallback)' : 'Unknown';
 
       const metrics = status.queryMetrics;
       if (metrics && metrics.totalQueries > 0) {

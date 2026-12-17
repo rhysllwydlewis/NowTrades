@@ -83,6 +83,10 @@ describe('package placeholder consistency', () => {
 
     expect(legacySvg).not.toContain('#0B8073');
     expect(legacySvg).not.toContain('#065F54');
-    expect(legacySvg).toContain('../package-placeholder.webp');
+    expect(legacySvg).toBe(
+      fs.readFileSync(path.join(ROOT, 'public/assets/nowtrades/fallback.svg'), 'utf8')
+    );
+    expect(legacySvg).toContain('<title>Trade business placeholder</title>');
+    expect(legacySvg).toContain('#FFB020');
   });
 });

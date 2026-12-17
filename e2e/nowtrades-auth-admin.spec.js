@@ -39,6 +39,10 @@ test.describe('NowTrades account sessions @backend', () => {
           expect(response.ok()).toBe(true);
           await expect(page).toHaveURL(new URL('/admin', baseURL).href);
           await expect(page.locator('#adhGreeting')).toBeVisible();
+          await expect(page.locator('#totalUsersCount')).toHaveText(/[1-9]/);
+          if (process.env.NOWTRADES_LOCAL_ACCEPTANCE === 'true') {
+            await expect(page.locator('#dbStatusBadge')).toContainText('PostgreSQL');
+          }
           await expect(page.locator('body')).not.toContainText('Event-Flow.co.uk');
           await test
             .info()

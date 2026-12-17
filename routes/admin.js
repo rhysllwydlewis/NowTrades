@@ -132,6 +132,7 @@ router.get('/db-status', authRequired, roleRequired('admin'), (_req, res) => {
   const metrics = dbUnified.getQueryMetrics();
   res.json({
     dbType: status.type,
+    engine: status.type === 'mongodb' ? mongoDb.getConnectionDetails?.()?.engine || status.type : status.type,
     initialized: status.state === 'completed',
     state: status.state,
     connected: status.connected,
@@ -4385,7 +4386,8 @@ router.get('/settings/system-info', authRequired, roleRequired('admin'), (req, r
   const uptimeStr = `${hours}h ${minutes}m`;
 
   const dbStatus = dbUnified.getDatabaseStatus();
-  const databaseLabel = dbStatus.type === 'mongodb' ? 'MongoDB' : 'Local File Store';
+  const engine = dbStatus.type === 'mongodb' ? mongoDb.getConnectionDetails?.()?.engine || dbStatus.type : dbStatus.type;
+  const databaseLabel = { postgresql: 'PostgreSQL', mongodb: 'MongoDB', local: 'Local File Store' }[engine] || 'Unknown';
 
   res.json({
     // eslint-disable-next-line global-require

@@ -83,10 +83,27 @@
     'hair & makeup': 'beauty',
     bridalwear: 'beauty',
     jewellery: 'beauty',
+    plumbing: 'water',
+    'heating & gas': 'water',
+    carpentry: 'craft',
+    tiling: 'craft',
+    decorating: 'craft',
+    building: 'structure',
+    plastering: 'structure',
+    roofing: 'structure',
+    handyman: 'structure',
+    electrical: 'power',
+    'windows & doors': 'power',
+    landscaping: 'garden',
     other: 'default',
   });
 
   const CATEGORY_ACCENTS = Object.freeze({
+    garden: '#25644D',
+    power: '#2852A0',
+    structure: '#395368',
+    craft: '#9C502C',
+    water: '#166B87',
     wedding: '#B76E79',
     photography: '#1A3A5C',
     catering: '#7F5539',
@@ -106,6 +123,11 @@
    * keeps the two in step so the editors' previews show what visitors will see.
    */
   const CATEGORY_HERO_GRADIENTS = Object.freeze({
+    garden: 'linear-gradient(135deg, #18392f 0%, #25644d 100%)',
+    power: 'linear-gradient(135deg, #18294e 0%, #2852a0 100%)',
+    structure: 'linear-gradient(135deg, #10283a 0%, #395368 100%)',
+    craft: 'linear-gradient(135deg, #492e22 0%, #9c502c 100%)',
+    water: 'linear-gradient(135deg, #10283a 0%, #166b87 100%)',
     wedding: 'linear-gradient(135deg, #b76e79 0%, #e8a0ab 50%, #f4c2ca 100%)',
     photography: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
     catering: 'linear-gradient(135deg, #7f5539 0%, #b08968 50%, #ddb892 100%)',

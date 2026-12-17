@@ -155,10 +155,13 @@
         <div class="page-header">
           <h1>Project Timeline</h1>
           <p class="lead">
-            Plan and organize your event schedule with our interactive timeline builder.
+            Schedule site visits, work and handover dates.
           </p>
         </div>
 
+        <label hidden>Project <select id="schedule-project"></select></label>
+        <p id="schedule-status" role="status">Loading schedule…</p>
+        <button id="schedule-retry" type="button" class="cta secondary" hidden>Retry save</button>
         <div id="timeline-builder"></div>
       </div>
     </main>
@@ -288,8 +291,8 @@
     <script src="/assets/js/utils/supplier-avatar.js?v=1.0.2"></script>
     <script src="/assets/js/app.js?v=20562a99061f"></script>
     <script src="/assets/js/utils/modal-a11y.js?v=18.8.1"></script>
-    <script src="/assets/js/components/timeline-builder.js"></script>
-    <script src="/assets/js/pages/timeline-init.js"></script>
+    <script src="/assets/js/components/timeline-builder.js?v=b9188778571f"></script>
+    <script src="/assets/js/pages/timeline-init.js?v=03e4fc233433"></script>
     <script src="/assets/js/components/footer-nav.js" defer></script>
     <script src="/assets/js/cookie-consent.js?v=3.0.2" defer></script>
     <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">

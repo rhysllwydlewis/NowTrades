@@ -781,10 +781,15 @@
         return response.json();
       })
       .then(data => {
-        const dbType = data.dbType || 'unknown';
+        const dbType = data.engine || data.dbType || 'unknown';
         const dot = '<span class="db-status-dot"></span>';
 
-        if (dbType === 'mongodb') {
+        if (dbType === 'postgresql') {
+          statusBadge.className = 'db-status-badge db-mongodb';
+          statusBadge.innerHTML = `${dot} PostgreSQL`;
+          statusBadge.title = 'PostgreSQL via compatibility adapter';
+          statusBadge.setAttribute('aria-label', 'Database engine: PostgreSQL via compatibility adapter');
+        } else if (dbType === 'mongodb') {
           statusBadge.className = 'db-status-badge db-mongodb';
           statusBadge.innerHTML = `${dot} MongoDB`;
           statusBadge.title = 'Connected to MongoDB';

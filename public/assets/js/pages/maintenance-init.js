@@ -25,8 +25,7 @@ fetch('/api/maintenance/message')
   .then(res => res.json())
   .then(data => {
     if (data.message) {
-      document.getElementById('custom-message').innerHTML =
-        `${data.message} <strong>Event-Flow.co.uk</strong> experience.`;
+      document.getElementById('custom-message').textContent = data.message;
     }
   })
   .catch(() => {

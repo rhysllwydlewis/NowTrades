@@ -238,76 +238,16 @@ router.post('/notes', applyAuthRequired, applyCsrfProtection, async (req, res) =
   }
 });
 
-// ---------- Plan Save & Get Routes ----------
+// No shipped client calls these singleton endpoints. NowTrades supports
+// multiple projects per owner; a singleton write cannot select one safely.
+function retiredSingletonProject(_req, res) {
+  return res.status(410).json({
+    error: 'This project endpoint has been retired. Use /api/me/plans and select a project by ID.',
+  });
+}
 
-router.post(
-  '/me/plan/save',
-  deprecationWarning,
-  applyAuthRequired,
-  planOwnerOnly,
-  applyCsrfProtection,
-  async (req, res) => {
-    const { plan } = req.body || {};
-    if (!plan) {
-      return res.status(400).json({ error: 'Missing plan' });
-    }
-    try {
-      const owner = { userId: req.userId };
-      const p = await dbUnified.findOne('plans', owner, { throwOnError: true });
-      if (!p) {
-        const created = await dbUnified.insertOne(
-          'plans',
-          { id: uid('pln'), ...owner, plan },
-          { throwOnError: true }
-        );
-        if (!created) {
-          throw new Error('Failed project insert');
-        }
-        return res.json({ ok: true, plan: created });
-      }
-      const filter = { id: p.id, ...owner };
-      const saved = await dbUnified.updateOne(
-        'plans',
-        filter,
-        { $set: { plan } },
-        { throwOnError: true }
-      );
-      if (saved) {
-        return res.json({ ok: true, plan: { ...p, plan } });
-      }
-      // A no-op update does not increment modifiedCount. Read back rather
-      // than claiming an unmatched update succeeded.
-      const current = await dbUnified.findOne('plans', filter, { throwOnError: true });
-      if (!current) {
-        return res.status(404).json({ error: 'Project not found' });
-      }
-      return res.json({ ok: true, plan: current });
-    } catch (error) {
-      logger.error('Error saving project:', error);
-      return res.status(500).json({ error: 'Could not save project' });
-    }
-  }
-);
-
-router.get(
-  '/me/plan',
-  deprecationWarning,
-  applyWriteLimiter,
-  applyAuthRequired,
-  planOwnerOnly,
-  async (req, res) => {
-    try {
-      const p = await dbUnified.findOne('plans', { userId: req.userId });
-      if (!p) {
-        return res.json({ ok: true, plan: null });
-      }
-      res.json({ ok: true, plan: p.plan });
-    } catch (error) {
-      logger.error('Error reading saved plan:', error);
-      return res.status(500).json({ error: 'Internal server error' });
-    }
-  }
-);
+router.post('/me/plan/save', deprecationWarning, retiredSingletonProject);
+router.get('/me/plan', deprecationWarning, retiredSingletonProject);
 
 // ---------- Guest Plan Creation ----------
 

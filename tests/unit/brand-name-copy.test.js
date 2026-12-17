@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * The visible name is Event-Flow.co.uk. These tests run the text builders that
+ * The visible name is NowTrades. These tests run the text builders that
  * put it in front of visitors and check the old spelling is gone.
  */
 
@@ -21,16 +21,16 @@ const OLD_NAME = /event\s?flow(?![-.])/i;
 
 describe('action prompt email copy', () => {
   test.each([
-    [{ ragStatus: 'amber' }, 0, /^A quick note on your Event-Flow\.co\.uk supplier profile$/],
-    [{ ragStatus: 'red' }, 2, /Action required on your Event-Flow\.co\.uk supplier profile$/],
-    [{ ragStatus: 'amber' }, 2, /Here.s how to get more from Event-Flow\.co\.uk$/],
+    [{ ragStatus: 'amber' }, 0, /^A quick note on your NowTrades trade profile$/],
+    [{ ragStatus: 'red' }, 2, /Action required on your NowTrades trade profile$/],
+    [{ ragStatus: 'amber' }, 2, /Here.s how to get more from NowTrades$/],
   ])('subject for %j after %i emails', (report, sendCount, expected) => {
     const subject = getEmailSubject(report, sendCount);
     expect(subject).toMatch(expected);
     expect(subject).not.toMatch(OLD_NAME);
   });
 
-  test('the email body names Event-Flow.co.uk and links to the site', () => {
+  test('the email body names NowTrades and links to the site', () => {
     const html = buildRagHtml(
       {
         outstanding: [{ label: 'Add a photo', hint: 'Show your work' }],
@@ -38,10 +38,10 @@ describe('action prompt email copy', () => {
         ragStatus: 'amber',
         completionPercent: 50,
       },
-      'https://event-flow.co.uk'
+      'https://nowtrades.com'
     );
-    expect(html).toContain('Event-Flow.co.uk');
-    expect(html).toContain('href="https://event-flow.co.uk"');
+    expect(html).toContain('NowTrades');
+    expect(html).toContain('href="https://nowtrades.com"');
     expect(html).not.toMatch(OLD_NAME);
   });
 });

@@ -143,6 +143,7 @@ async function scan(browser, route) {
       }
       if (
         primary.has(route) ||
+        process.env.QA_SCREENSHOTS === 'all' ||
         data.overflow > 0 ||
         data.controls.some(c => c.id === 'ef-auth-link' && c.offscreen)
       )
