@@ -318,6 +318,16 @@
   line-height: 1.5;
 }
 
+.cdh-page .cdh-tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cdh-page .cdh-card--quotes {
+  scroll-margin-top: calc(var(--ef-header-height, 72px) + 12px);
+}
+
 .cdh-page .cdh-hero__actions {
   display: flex;
   flex: none;

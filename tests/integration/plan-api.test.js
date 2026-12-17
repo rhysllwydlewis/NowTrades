@@ -299,14 +299,14 @@ describe('Plan API Endpoints', () => {
       expect(res.body.plan.budget).toBe('£10,000–£20,000');
     });
 
-    it('should discard invalid eventDate on PATCH', async () => {
-      const res = await request(app)
-        .patch(`/api/me/plans/${planId}`)
-        .set('Cookie', `token=${authToken}`)
-        .send({ eventDate: 'not-a-date' })
-        .expect(200);
-
-      expect(res.body.plan.eventDate).toBeNull();
+    it('should reject an invalid project date without clearing either date field', async () => {
+      const endpoint = `/api/me/plans/${planId}`;
+      const authenticatedPatch = body =>
+        request(app).patch(endpoint).set('Cookie', `token=${authToken}`).send(body);
+      await authenticatedPatch({ eventDate: '2027-08-07' }).expect(200);
+      await authenticatedPatch({ eventDate: 'not-a-date' }).expect(400);
+      const res = await request(app).get(endpoint).set('Cookie', `token=${authToken}`).expect(200);
+      expect(res.body.plan).toMatchObject({ eventDate: '2027-08-07', date: '2027-08-07' });
     });
 
     it('should require authentication', async () => {

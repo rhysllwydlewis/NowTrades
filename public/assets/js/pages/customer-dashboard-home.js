@@ -479,10 +479,18 @@
     '<svg class="cdh-step__go" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>';
 
   /** Draws the Next steps checklist (to do first, finished ones folded away), or its error state. */
-  function renderSteps(steps) {
+  function renderSteps(steps, { plansUnavailable = false } = {}) {
     const body = byId(ids.stepsBody);
     const sub = byId(ids.stepsSub);
     if (!body) {
+      return;
+    }
+    body.setAttribute('aria-busy', 'false');
+    if (plansUnavailable) {
+      if (sub) {
+        sub.textContent = 'Your project details are unavailable.';
+      }
+      body.innerHTML = '<p class="cdh-note">Reload your project summary to see your next steps.</p>';
       return;
     }
     if (!steps) {
@@ -560,6 +568,9 @@
       .map(milestone =>
         milestone.editField ? { ...milestone, href: '#cdh-plans-title' } : milestone
       );
+    if (milestones.length === 0) {
+      return null;
+    }
     const completed = milestones.filter(milestone => milestone.done).length;
     return { milestones, completed, total: milestones.length };
   }
@@ -592,6 +603,42 @@
     }
   }
 
+  let retryRegion = null;
+  let retryHeading = null;
+
+  function getRetryHeading(region) {
+    return byId(region === ids.summary ? 'cdh-summary-title' : 'cdh-steps-title');
+  }
+
+  function restoreRetryFocus() {
+    // Keep focus on the heading after recovery, or hand it to a newly rendered retry.
+    // If the user moved elsewhere during the request, never take their focus back.
+    if (retryHeading && document.activeElement === retryHeading) {
+      byId(retryRegion)?.querySelector('[data-retry-steps]')?.focus({ preventScroll: true });
+    }
+    retryRegion = null;
+    retryHeading = null;
+  }
+
+  function retryDashboard(button) {
+    if (retryRegion) {
+      return;
+    }
+    retryRegion = button.closest('#cdh-summary-grid') ? ids.summary : ids.stepsBody;
+    if (document.activeElement === button) {
+      // The browser drops focus as soon as its button is disabled or removed. Move it
+      // first to the stable region heading rather than trying to recover it from body later.
+      retryHeading = getRetryHeading(retryRegion);
+      retryHeading?.focus({ preventScroll: true });
+    }
+    document.querySelectorAll('[data-retry-steps]').forEach(retry => {
+      retry.disabled = true;
+      retry.textContent = 'Trying again…';
+    });
+    byId(retryRegion)?.setAttribute('aria-busy', 'true');
+    document.dispatchEvent(new CustomEvent('cdh:reload'));
+  }
+
   /** Wires the page-level clicks, Escape key and #budget-settings-form hash for the budget panel and plan links. */
   function bindPageEvents() {
     document.addEventListener('click', event => {
@@ -619,9 +666,7 @@
       }
       const retry = event.target.closest?.('[data-retry-steps]');
       if (retry && !retry.disabled) {
-        // One click, one reload: the button is replaced when the page redraws.
-        retry.disabled = true;
-        document.dispatchEvent(new CustomEvent('cdh:reload'));
+        retryDashboard(retry);
       }
     });
 
@@ -737,6 +782,10 @@
     if (primary) {
       primary.hidden = true;
     }
+    const secondary = byId(ids.secondary);
+    if (secondary) {
+      secondary.hidden = false;
+    }
     const grid = byId(ids.summary);
     if (grid) {
       grid.setAttribute('aria-busy', 'false');
@@ -744,7 +793,7 @@
       grid.innerHTML =
         '<div class="cdh-empty"><p class="cdh-empty__title">Your summary could not be loaded</p><p class="cdh-empty__text">Check your connection and try again.</p><button type="button" class="cdh-btn cdh-btn--secondary cdh-btn--sm" data-retry-steps>Try again</button></div>';
     }
-    renderSteps(null);
+    renderSteps(null, { plansUnavailable: true });
   }
 
   let suggestionsRequested = false;
@@ -752,15 +801,26 @@
   // draws on load, then again when a budget or plan is saved) must not draw over the newer result.
   let latestRender = 0;
 
+  /** The budget starts on the project this dashboard actually describes. */
+  function setBudgetDestination(plan) {
+    byId('cdh-manage-budget')?.setAttribute(
+      'href',
+      plan?.id ? `/budget?plan=${encodeURIComponent(plan.id)}` : '/budget'
+    );
+  }
+
   /** Draws the greeting, summary row and next steps for the given plans. */
   async function render(plans, options) {
     const thisRender = ++latestRender;
     if (!Array.isArray(plans)) {
       renderLoadError();
+      setBudgetDestination(null);
+      restoreRetryFocus();
       return;
     }
     const list = plans;
     const plan = pickFocusPlan(list);
+    setBudgetDestination(plan);
 
     const [stepsData, money] = await Promise.all([
       getJson(milestonesUrl(plan)),
@@ -779,6 +839,7 @@
     renderHero(plan, steps, Number(options?.limit) > 0 && list.length >= options.limit);
     renderSummary(plan, summary, steps);
     renderSteps(steps);
+    restoreRetryFocus();
 
     if (!suggestionsRequested) {
       suggestionsRequested = true;

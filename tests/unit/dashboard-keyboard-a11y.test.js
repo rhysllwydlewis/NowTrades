@@ -319,7 +319,7 @@ describe('forms and names', () => {
     const html = read('public/dashboard-customer.html');
     expect(html).toContain('aria-labelledby="nt-project-tools"');
     expect(html).toMatch(/<h2 id="nt-project-tools"[^>]*>Project tools<\/h2>/);
-    expect(html).toContain('href="/#request-quotes">Request quotes</a>');
+    expect(html).toContain('href="/suppliers">Request quotes</a>');
     expect(html).toContain('aria-label="Add entry to calendar"');
     const widget = read('public/messenger/js/MessengerWidgetV4.js');
     // The conversation button is named by what is on it (name, preview, time, unread), not by a

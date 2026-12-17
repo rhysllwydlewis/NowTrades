@@ -315,6 +315,7 @@ describe('customer dashboard home: structure', () => {
     expect(titles).toEqual([
       'Next steps',
       'Project tools',
+      'Your quote requests',
       'Calendar',
       'Your plans',
       'Messages',
@@ -365,7 +366,7 @@ describe('customer dashboard home: data handling', () => {
 
   test('a failed plans request does not offer to create a plan', () => {
     const body = homeJs.slice(homeJs.indexOf('function renderLoadError('));
-    expect(body.slice(0, body.indexOf('renderSteps(null)'))).toMatch(/primary\.hidden = true/);
+    expect(body.slice(0, body.indexOf('renderSteps(null,'))).toMatch(/primary\.hidden = true/);
     expect(homeJs).toMatch(/primary\.hidden = false/);
   });
 
@@ -381,9 +382,10 @@ describe('customer dashboard home: data handling', () => {
     expect(homeJs).toContain("tile('Find trades'");
     expect(homeJs).toContain('href="/suppliers"');
     const tools = main.split('id="nt-project-tools"')[1].split('</section>')[0];
-    for (const url of ['/budget', '/suppliers', '/#request-quotes']) {
-      expect(tools).toContain(`href="${url}"`);
-    }
+    expect(tools).toContain('href="/budget">Manage budget</a>');
+    expect(tools).toContain('href="/suppliers">Request quotes</a>');
+    expect(main).toMatch(/id="customer-quotes"[^>]*aria-labelledby="cdh-quotes-title"/);
+    expect(main).toContain('id="customer-quote-history" aria-live="polite"');
   });
 
   test('the summary budget opens the correct project', () => {

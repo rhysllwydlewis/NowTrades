@@ -34,6 +34,7 @@ jest.mock('../../db-unified', () => ({
     async (_c, query) => plans.find(p => p.id === query.id && p.userId === query.userId) || null
   ),
   deleteOne: jest.fn(),
+  insertOne: jest.fn(async (_collection, plan) => plans.push(plan)),
   updateOne: (...args) => mockUpdateOne(...args),
 }));
 jest.mock('../../store', () => ({ uid: () => 'plan_new' }));
@@ -64,6 +65,16 @@ describe('PATCH /api/me/plans/:id event date', () => {
     expect(res.status).toBe(500);
     expect(res.body.success).not.toBe(true);
   });
+
+  test.each(['', '   ', '<b></b>', null, {}])(
+    'rejects an invalid project name (%p) without saving',
+    async name => {
+      const res = await patch({ name });
+      expect(res.status).toBe(400);
+      expect(mockUpdateOne).not.toHaveBeenCalled();
+      expect(plans[0].name).toBe('Our wedding');
+    }
+  );
 
   test('delete requires the owner at write time and reports a lost match', async () => {
     const db = require('../../db-unified');
@@ -99,10 +110,31 @@ describe('PATCH /api/me/plans/:id event date', () => {
     expect(plans[0].date).toBeNull();
   });
 
-  test('a date that cannot be read is treated as no date, in both fields', async () => {
-    await patch({ eventDate: 'not a date' });
-    expect(plans[0].eventDate).toBeNull();
-    expect(plans[0].date).toBeNull();
+  test.each(['not a date', '2027-02-31', '2027-02-31T08:00:00Z', {}, false])(
+    'rejects malformed date %p without clearing either saved date field',
+    async eventDate => {
+      const res = await patch({ eventDate, location: 'Bristol' });
+      expect(res.status).toBe(400);
+      expect(mockUpdateOne).not.toHaveBeenCalled();
+      expect(plans[0].eventDate).toBe('2027-06-19');
+      expect(plans[0].date).toBe('2027-06-19');
+    }
+  );
+
+  test('creation rejects malformed dates for both fields and accepts the valid legacy alias', async () => {
+    const newPlan = body =>
+      request(app)
+        .post('/api/me/plans')
+        .send({ name: 'New project', ...body });
+    const db = require('../../db-unified');
+    await newPlan({ eventDate: '2027-02-31' }).expect(400);
+    await newPlan({ date: 'not a date' }).expect(400);
+    expect(db.insertOne).not.toHaveBeenCalled();
+    const res = await newPlan({ date: '2024-02-29T08:00:00Z' }).expect(200);
+    expect(res.body.plan).toMatchObject({
+      eventDate: '2024-02-29T08:00:00Z',
+      date: '2024-02-29T08:00:00Z',
+    });
   });
 
   test('a change that does not mention the date leaves both alone', async () => {
@@ -111,6 +143,32 @@ describe('PATCH /api/me/plans/:id event date', () => {
     expect(plans[0].date).toBe('2027-06-19');
     expect(plans[0].location).toBe('Bristol');
   });
+
+  test.each(['timeline', 'checklist'])(
+    'preserves existing %s unless explicitly given a replacement array',
+    async field => {
+      const original = [{ id: 'saved', title: 'Existing item' }];
+      plans[0][field] = original;
+      for (const malformed of [null, {}, 'not a list', false]) {
+        const res = await patch({ [field]: malformed, notes: 'Should not persist' });
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe(`${field} must be an array`);
+        expect(mockUpdateOne).not.toHaveBeenCalled();
+        expect(plans[0][field]).toEqual(original);
+        expect(plans[0].notes).toBeUndefined();
+      }
+
+      await patch({ notes: 'Keep the list' }).expect(200);
+      expect(plans[0][field]).toEqual(original);
+
+      const items = [{ id: 'new', title: 'Replacement' }];
+      await patch({ [field]: items }).expect(200);
+      expect(plans[0][field]).toEqual(items);
+
+      await patch({ [field]: [] }).expect(200);
+      expect(plans[0][field]).toEqual([]);
+    }
+  );
 
   test('the update is limited to the signed-in owner as well as the plan id', async () => {
     await patch({ location: 'Bristol' });

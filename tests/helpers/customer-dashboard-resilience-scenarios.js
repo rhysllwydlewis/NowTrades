@@ -559,6 +559,7 @@ const PAGE_MARKUP = `
   <p id="cdh-lede"></p><a id="cdh-next-action" href="/start" hidden></a>
   <a id="cdh-secondary-action" href="/suppliers"></a>
   <div id="cdh-summary-grid"></div>
+  <h2 id="cdh-steps-title" tabindex="-1">Next steps</h2>
   <div id="cdh-steps-body"></div><p id="cdh-steps-sub"></p>
   <div id="budget-settings-panel" hidden>
     <form id="budget-settings-form"><input id="custom-budget-input"><button type="submit">Save</button></form>
@@ -578,11 +579,12 @@ const waitFor = async (check, timeoutMs = 4000) => {
 
 /**
  * Starts the dashboard page script against a scripted server.
- * `server` can set: me (function returning a reply or throwing), plans (function), patches (array).
+ * `server` can set replies for me, plans and milestones, or override individual mutations.
  */
 async function openPage(server, { beforeScripts } = {}) {
   const calls = {
     plans: 0,
+    milestones: 0,
     patches: [],
     me: 0,
     navigations: 0,
@@ -605,7 +607,7 @@ async function openPage(server, { beforeScripts } = {}) {
     }
     if (/\/api\/me\/plans\/[^/]+$/.test(target) && method === 'PATCH') {
       calls.patches.push(JSON.parse(options.body));
-      return answer(200, { plan: {} });
+      return server.patch ? server.patch(target) : answer(200, { plan: {} });
     }
     if (target.endsWith('/api/me/plans/claim') && method === 'POST') {
       calls.claims += 1;
@@ -620,6 +622,10 @@ async function openPage(server, { beforeScripts } = {}) {
       return server.plans(calls.plans);
     }
     if (target.includes('/api/v1/customer/milestones')) {
+      calls.milestones += 1;
+      if (server.milestones) {
+        return server.milestones(calls.milestones);
+      }
       return answer(200, {
         milestones: [{ id: 'set-date', label: 'Set your event date', done: false, href: '/start' }],
       });
@@ -1229,6 +1235,34 @@ async function fixScenarios() {
   out.budgetPlansFailedDeclined = await budgetWhenPlansFail({ consent: false });
   out.budgetPlansFailedThenLoads = await budgetWhenPlansFail({ recovers: true });
 
+  const budgetWithoutReplay = await openPage(
+    { me: okMe, plans: plansReply([{ ...wedding, budget: null }]), patch: () => answer(503, {}) },
+    {
+      beforeScripts: w => {
+        w.CookieConsent = { getConsent: () => ({ essential: true, functional: true }) };
+        w.localStorage.setItem('eventflow_custom_budget', '2500');
+      },
+    }
+  );
+  await waitFor(() => budgetWithoutReplay.text('cdh-lede'));
+  await sleep(30);
+  const initialPatches = [...budgetWithoutReplay.calls.patches];
+  const initialStored = budgetWithoutReplay.window.localStorage.getItem('eventflow_custom_budget');
+  const budgetDoc = budgetWithoutReplay.window.document;
+  budgetDoc.getElementById('custom-budget-input').value = '4100';
+  budgetDoc.getElementById('budget-settings-form').dispatchEvent(
+    new budgetWithoutReplay.window.Event('submit', { cancelable: true, bubbles: true })
+  );
+  await waitFor(() => budgetWithoutReplay.text('budget-status'));
+  out.budgetWithoutReplay = {
+    initialPatches,
+    initialStored,
+    patches: budgetWithoutReplay.calls.patches,
+    amount: budgetDoc.getElementById('custom-budget-input').value,
+    stored: budgetWithoutReplay.window.localStorage.getItem('eventflow_custom_budget'),
+    status: budgetWithoutReplay.text('budget-status'),
+  };
+
   // The plans did load and there are none: only then is "no plan" the true reason.
   const noPlan = await openPage(
     { me: okMe, plans: plansReply([]) },
@@ -1314,20 +1348,33 @@ async function fixScenarios() {
   await sleep(50);
   out.retryOnce = { plans: page.calls.plans - before };
 
-  working = false;
+  // Fail the checklist endpoint, not the plans endpoint. The latter now has a
+  // single summary retry and no extra button in the Next steps region.
+  let milestonesWorking = false;
   page = await openPage({
     me: okMe,
-    plans: () =>
-      working ? answer(200, { plans: [wedding], limit: 3 }) : answer(500, { error: 'boom' }),
+    plans: plansReply([wedding]),
+    milestones: () =>
+      milestonesWorking
+        ? answer(200, {
+            milestones: [{ id: 'set-date', label: 'Set a project date', done: false, href: '/start' }],
+          })
+        : answer(503, { error: 'checklist unavailable' }),
   });
   await waitFor(() => page.window.document.querySelector('#cdh-steps-body [data-retry-steps]'));
-  await sleep(50);
-  before = page.calls.plans;
   const stepsRetry = page.window.document.querySelector('#cdh-steps-body [data-retry-steps]');
-  stepsRetry?.click();
-  stepsRetry?.click();
-  await sleep(300);
+  const beforeMilestones = page.calls.milestones;
+  before = page.calls.plans;
+  milestonesWorking = true;
+  stepsRetry.focus();
+  stepsRetry.click();
+  stepsRetry.click();
+  const disabledWhileRetrying = stepsRetry.disabled;
+  await waitFor(() => /Set a project date/u.test(page.text('cdh-steps-body')));
   out.retryOnce.steps = page.calls.plans - before;
+  out.retryOnce.checklistRequests = page.calls.milestones - beforeMilestones;
+  out.retryOnce.checklistDisabledWhileRetrying = disabledWhileRetrying;
+  out.retryOnce.checklistFocus = page.window.document.activeElement.id;
 
   // The sign-in banner's retry: one click starts one check, and focus stays on the retry button.
   page = await openPage({ me: () => answer(503, {}), plans: plansReply([wedding]) });

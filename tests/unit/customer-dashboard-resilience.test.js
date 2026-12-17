@@ -471,7 +471,13 @@ describe('retries and notices on the start-up script', () => {
   const { fixes } = results;
 
   test('clicking a retry button twice sends one request', () => {
-    expect(fixes.retryOnce).toEqual({ plans: 1, steps: 1 });
+    expect(fixes.retryOnce).toEqual({
+      plans: 1,
+      steps: 1,
+      checklistRequests: 1,
+      checklistDisabledWhileRetrying: true,
+      checklistFocus: 'cdh-steps-title',
+    });
   });
 
   test('the sign-in banner retry runs one check, keeps one banner and keeps focus', () => {
@@ -601,4 +607,14 @@ describe('device-only data is cleared for a different account before it is read'
     expect(deviceData.guests_secondAccount.stored).toBeNull();
     expect(deviceData.guests_sameAccount.subtitle).toContain('Beta');
   });
+});
+
+test('never replays an unscoped device budget and does not confirm a failed project write', () => {
+  const result = results.fixes.budgetWithoutReplay;
+  expect(result.initialPatches).toEqual([]);
+  expect(result.initialStored).toBe("2500");
+  expect(result.patches).toEqual([{ budget: 4100 }]);
+  expect(result.amount).toBe('4100');
+  expect(result.stored).toBe(result.initialStored);
+  expect(result.status).toMatch(/has not been confirmed/i);
 });

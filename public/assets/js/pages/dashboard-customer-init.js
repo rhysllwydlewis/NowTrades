@@ -1044,14 +1044,10 @@ function setupEventHandlers() {
       }
     }
 
-    // Keep a copy in this browser for fast access. It is only a copy: blocked or full storage must
-    // never stop the budget reaching the server, which is where it really lives.
-    const storedLocally = writeStored('eventflow_custom_budget', budget.toString());
-
-    // Also persist to server on the focus plan (the one the summary row describes).
-    // Always check response.ok — a CSRF/auth failure must not be silently swallowed.
-    let serverSyncFailed = false;
+    // A browser-only estimate must never act as a queued project write.
     const primaryPlan = focusPlan();
+    const storedLocally = !primaryPlan && writeStored('eventflow_custom_budget', budget.toString());
+    let serverSyncFailed = false;
     if (!primaryPlan && !storedLocally) {
       // The plans did load and there are none, so this is the one place "no plan" is true.
       showBudgetStatus(
@@ -1084,27 +1080,22 @@ function setupEventHandlers() {
       }
     }
 
-    // Show result — distinguish between full success and local-only save
-    if (serverSyncFailed && !storedLocally) {
-      // Neither the server nor this browser has the new figure, so do not show it as saved.
+    if (serverSyncFailed) {
       showBudgetStatus(
-        'We could not save your budget. Check your connection and try again.',
+        'Your project budget has not been confirmed. Check your connection and save again.',
         'error'
       );
       return;
     }
-    if (serverSyncFailed) {
-      showBudgetStatus(
-        `Budget saved locally (£${budget.toLocaleString()}) but couldn't sync to server. It will be retried on next visit.`,
-        'warn'
-      );
-      // Show the figure the person just entered, not the stale server value
-      if (primaryPlan) {
-        primaryPlan.budget = budget;
-      }
-    } else {
-      showBudgetStatus(`Budget set to £${budget.toLocaleString()}`, 'success');
+    if (primaryPlan) {
+      writeStored('eventflow_custom_budget', budget.toString());
     }
+    showBudgetStatus(
+      primaryPlan
+        ? `Budget set to £${budget.toLocaleString()}`
+        : `Budget saved on this device (£${budget.toLocaleString()}). It is not linked to a project.`,
+      'success'
+    );
 
     // Redraw the summary with the new budget
     try {
@@ -1144,39 +1135,6 @@ function setupEventHandlers() {
     }
   } catch (err) {
     console.error('Error loading saved budget:', err);
-  }
-
-  // Retry: if localStorage has a budget that didn't make it to the server (e.g. a
-  // previous PATCH failed), silently attempt to sync it now.  This fulfils the
-  // "will be retried on next visit" message shown when the initial save fails.
-  if (!budgetFromPlan && dashboardPlans.length > 0) {
-    const lsBudgetForRetry = readStored('eventflow_custom_budget');
-    const pendingBudget = lsBudgetForRetry ? parseFloat(lsBudgetForRetry) : NaN;
-    if (!isNaN(pendingBudget) && pendingBudget > 0) {
-      const primaryPlan = focusPlan();
-      // Fire-and-forget: don't block page load; failures are non-fatal
-      (async () => {
-        try {
-          const retryCsrf = await ensureCsrfToken();
-          const retryResp = await fetch(`/api/me/plans/${encodeURIComponent(primaryPlan.id)}`, {
-            method: 'PATCH',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRF-Token': retryCsrf,
-            },
-            credentials: 'include',
-            body: JSON.stringify({ budget: pendingBudget }),
-          });
-          if (retryResp.ok) {
-            dbg('✅ Budget synced to server on page load (retry after previous failed sync)');
-          } else {
-            console.warn('Budget server retry on load failed with status:', retryResp.status);
-          }
-        } catch (err) {
-          console.warn('Budget server retry on load failed:', err);
-        }
-      })();
-    }
   }
 }
 

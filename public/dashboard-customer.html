@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="/assets/css/navbar.css?v=37350f302476" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=36b12a58c8c8" data-eventflow-brand="true" />
     <link rel="stylesheet" href="/assets/css/skeleton.css?v=2.1.1" />
 
-    <link rel="stylesheet" href="/assets/css/customer-dashboard-home.css?v=48983a190166" />
+    <link rel="stylesheet" href="/assets/css/customer-dashboard-home.css?v=e76c4c04ef7d" />
     <!-- NOTE: the fullcalendar global bundle injects its own <style> tag at
          runtime — there is no separate CSS file in the package. The <link>
          that previously pointed to index.global.min.css returned a 404 on
@@ -207,11 +207,12 @@
           </div>
         </header>
 
-        <!-- The one summary row: countdown, budget, progress, guests.
+        <!-- The one summary row: countdown, budget, progress and finding trades.
              Filled in by customer-dashboard-home.js for the focus plan. -->
         <section class="cdh-summary" aria-labelledby="cdh-summary-title">
-          <h2 id="cdh-summary-title" class="cdh-sr">Summary of your next project</h2>
+          <h2 id="cdh-summary-title" class="cdh-sr" tabindex="-1">Summary of your next project</h2>
           <div id="cdh-summary-grid" class="cdh-summary__grid" aria-live="polite" aria-busy="true">
+            <span class="cdh-sr">Loading your project summary…</span>
             <div class="cdh-tile cdh-tile--loading" aria-hidden="true"><span class="cdh-skel cdh-skel--sm"></span><span class="cdh-skel cdh-skel--lg"></span><span class="cdh-skel cdh-skel--md"></span></div>
             <div class="cdh-tile cdh-tile--loading" aria-hidden="true"><span class="cdh-skel cdh-skel--sm"></span><span class="cdh-skel cdh-skel--lg"></span><span class="cdh-skel cdh-skel--md"></span></div>
             <div class="cdh-tile cdh-tile--loading" aria-hidden="true"><span class="cdh-skel cdh-skel--sm"></span><span class="cdh-skel cdh-skel--lg"></span><span class="cdh-skel cdh-skel--md"></span></div>
@@ -247,18 +248,43 @@
             <section id="cdh-next-steps" class="cdh-card cdh-card--steps" aria-labelledby="cdh-steps-title">
               <div class="cdh-card__head">
                 <div class="cdh-card__titles">
-                  <h2 id="cdh-steps-title" class="cdh-card__title">Next steps</h2>
+                  <h2 id="cdh-steps-title" class="cdh-card__title" tabindex="-1">Next steps</h2>
                   <p id="cdh-steps-sub" class="cdh-card__sub">Next steps for your home improvement project.</p>
                 </div>
               </div>
-              <div id="cdh-steps-body" class="cdh-card__body" aria-live="polite">
+              <div id="cdh-steps-body" class="cdh-card__body" aria-live="polite" aria-busy="true">
+                <span class="cdh-sr">Loading your next steps…</span>
                 <div class="cdh-skel cdh-skel--row"></div>
                 <div class="cdh-skel cdh-skel--row"></div>
                 <div class="cdh-skel cdh-skel--row"></div>
               </div>
             </section>
 
-            <section class="cdh-card" aria-labelledby="nt-project-tools"><div class="cdh-card__head"><div class="cdh-card__titles"><h2 id="nt-project-tools" class="cdh-card__title">Project tools</h2><p class="cdh-card__sub">Manage project costs, discover local trades and request quotes.</p></div></div><div class="cdh-card__body"><a class="cdh-btn cdh-btn--secondary" href="/budget">Manage budget</a> <a class="cdh-btn cdh-btn--secondary" href="/suppliers">Find trades</a> <a class="cdh-btn cdh-btn--secondary" href="/#request-quotes">Request quotes</a></div></section>
+            <section class="cdh-card" aria-labelledby="nt-project-tools">
+              <div class="cdh-card__head">
+                <div class="cdh-card__titles">
+                  <h2 id="nt-project-tools" class="cdh-card__title">Project tools</h2>
+                  <p class="cdh-card__sub">Manage costs and get quotes from local tradespeople.</p>
+                </div>
+              </div>
+              <div class="cdh-card__body cdh-tool-actions">
+                <a id="cdh-manage-budget" class="cdh-btn cdh-btn--secondary" href="/budget">Manage budget</a>
+                <a class="cdh-btn cdh-btn--secondary" href="/suppliers">Request quotes</a>
+              </div>
+            </section>
+
+            <section class="cdh-card cdh-card--quotes" id="customer-quotes" aria-labelledby="cdh-quotes-title">
+              <div class="cdh-card__head">
+                <div class="cdh-card__titles">
+                  <h2 id="cdh-quotes-title" class="cdh-card__title">Your quote requests</h2>
+                  <p class="cdh-card__sub">See which tradespeople you have asked for a quote.</p>
+                </div>
+              </div>
+              <div class="cdh-card__body" id="customer-quote-history" aria-live="polite">
+                <p class="cdh-note">Loading your quote requests…</p>
+              </div>
+              <noscript><p class="cdh-card__body cdh-note">Turn on JavaScript to see your quote requests.</p></noscript>
+            </section>
 
             <!-- Calendar -->
             <section class="cdh-card cdh-card--calendar" aria-labelledby="cdh-calendar-title">
@@ -387,8 +413,9 @@
     <script src="/assets/js/calendar-view.js?v=2.0.2" defer></script>
 
     <script src="/assets/js/utils/package-price.js?v=1.0.0" defer></script>
-    <script src="/assets/js/pages/customer-dashboard-home.js?v=1.0.9" defer></script>
-    <script src="/assets/js/pages/dashboard-customer-init.js?v=2.0.6" defer></script>
+    <script src="/assets/js/pages/customer-dashboard-home.js?v=1627e22c88ea" defer></script>
+    <script src="/assets/js/pages/customer-quote-history.js?v=8094639b1012" defer></script>
+    <script src="/assets/js/pages/dashboard-customer-init.js?v=8cabcf31cfaf" defer></script>
     <!-- BOTTOM NAVBAR - GOLD STANDARD REBUILD (Mobile Only) -->
     <nav class="ef-bottom-nav" role="navigation" aria-label="Mobile bottom navigation">
       <a href="/start" class="ef-bottom-link" aria-label="Plan your project">

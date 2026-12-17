@@ -19,11 +19,11 @@ const { stripHtml } = require('../utils/helpers');
 const { stripPublicSupplierPrivateFields } = require('../utils/supplierPublicProfile');
 
 // These will be injected by server.js during route mounting
-let dbUnified;
-let authRequired;
-let csrfProtection;
-let roleRequired;
-let uid;
+let dbUnified = null;
+let authRequired = null;
+let csrfProtection = null;
+let roleRequired = null;
+let uid = null;
 
 // Field limits — mirror routes/plans.js for consistency
 const MAX_NOTES_LENGTH = 2000;
@@ -92,7 +92,8 @@ function applyWriteLimiter(req, res, next) {
  */
 function planOwnerOnly(req, res, next) {
   if (!req.userId) {
-    return res.status(403).json({ error: 'Not logged in' });
+    res.status(403).json({ error: 'Not logged in' });
+    return;
   }
   next();
 }
@@ -110,7 +111,8 @@ function deprecationWarning(req, res, next) {
 router.get('/plan', deprecationWarning, applyWriteLimiter, applyAuthRequired, async (req, res) => {
   try {
     if (req.user.role !== 'customer') {
-      return res.status(403).json({ error: 'Customers only' });
+      res.status(403).json({ error: 'Customers only' });
+      return;
     }
     const plans = await dbUnified.find('plans', { userId: req.user.id });
     const suppliers = (await dbUnified.read('suppliers')).filter(s => s.approved);
@@ -127,7 +129,7 @@ router.get('/plan', deprecationWarning, applyWriteLimiter, applyAuthRequired, as
     res.json({ items });
   } catch (error) {
     logger.error('Error reading plan:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -140,15 +142,18 @@ router.post(
   async (req, res) => {
     try {
       if (req.user.role !== 'customer') {
-        return res.status(403).json({ error: 'Customers only' });
+        res.status(403).json({ error: 'Customers only' });
+        return;
       }
       const { supplierId } = req.body || {};
       if (typeof supplierId !== 'string' || !supplierId.trim()) {
-        return res.status(400).json({ error: 'Missing supplierId' });
+        res.status(400).json({ error: 'Missing supplierId' });
+        return;
       }
-      const s = await dbUnified.findOne('suppliers', { id: supplierId, approved: true });
-      if (!s) {
-        return res.status(404).json({ error: 'Supplier not found' });
+      const approvedSupplier = await dbUnified.findOne('suppliers', { id: supplierId, approved: true });
+      if (!approvedSupplier) {
+        res.status(404).json({ error: 'Supplier not found' });
+        return;
       }
       const existingPlan = await dbUnified.findOne('plans', { userId: req.user.id, supplierId });
       if (!existingPlan) {
@@ -165,7 +170,7 @@ router.post(
       res.json({ ok: true });
     } catch (error) {
       logger.error('Error saving plan:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      res.status(500).json({ error: 'Internal server error' });
     }
   }
 );
@@ -179,7 +184,8 @@ router.delete(
   async (req, res) => {
     try {
       if (req.user.role !== 'customer') {
-        return res.status(403).json({ error: 'Customers only' });
+        res.status(403).json({ error: 'Customers only' });
+        return;
       }
       await dbUnified.deleteOne(
         'plans',
@@ -192,7 +198,7 @@ router.delete(
       res.json({ ok: true });
     } catch (error) {
       logger.error('Error deleting plan:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      res.status(500).json({ error: 'Internal server error' });
     }
   }
 );
@@ -202,22 +208,24 @@ router.delete(
 router.get('/notes', applyAuthRequired, async (req, res) => {
   try {
     if (req.user.role !== 'customer') {
-      return res.status(403).json({ error: 'Customers only' });
+      res.status(403).json({ error: 'Customers only' });
+      return;
     }
-    const n = await dbUnified.findOne('notes', { userId: req.user.id });
-    res.json({ text: (n && n.text) || '' });
+    const savedNote = await dbUnified.findOne('notes', { userId: req.user.id });
+    res.json({ text: savedNote?.text || '' });
   } catch (error) {
     logger.error('Error reading notes:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
 router.post('/notes', applyAuthRequired, applyCsrfProtection, async (req, res) => {
   try {
     if (req.user.role !== 'customer') {
-      return res.status(403).json({ error: 'Customers only' });
+      res.status(403).json({ error: 'Customers only' });
+      return;
     }
-    const noteText = stripHtml(String((req.body && req.body.text) || '').trim()).slice(
+    const noteText = stripHtml(String(req.body?.text || '').trim()).slice(
       0,
       MAX_NOTES_LENGTH
     );
@@ -234,7 +242,7 @@ router.post('/notes', applyAuthRequired, applyCsrfProtection, async (req, res) =
     res.json({ ok: true });
   } catch (error) {
     logger.error('Error saving notes:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -261,7 +269,8 @@ router.post('/plans/guest', applyWriteLimiter, applyCsrfProtection, async (req, 
     const { eventType, eventName, location, date, guests, budget, packages } = req.body || {};
 
     if (!eventType) {
-      return res.status(400).json({ error: 'Event type is required' });
+      res.status(400).json({ error: 'Event type is required' });
+      return;
     }
 
     // Generate a secure token for guest plan claiming
@@ -304,7 +313,8 @@ router.post('/plans/guest', applyWriteLimiter, applyCsrfProtection, async (req, 
     const newLegacyPlanInserted = await dbUnified.insertOne('plans', newPlan);
     if (!newLegacyPlanInserted) {
       logger.error('[PLANS-LEGACY] newPlan insertOne failed', { planId: newPlan.id });
-      return res.status(500).json({ error: 'Failed to create plan. Please try again.' });
+      res.status(500).json({ error: 'Failed to create plan. Please try again.' });
+      return;
     }
 
     res.json({
@@ -335,14 +345,16 @@ router.post(
       const { token } = req.body || {};
 
       if (typeof token !== 'string' || !token.trim()) {
-        return res.status(400).json({ error: 'Guest plan token is required' });
+        res.status(400).json({ error: 'Guest plan token is required' });
+        return;
       }
 
       const pending = { guestToken: token, isGuestPlan: true, userId: null };
       const guestPlan = await dbUnified.findOne('plans', pending, { throwOnError: true });
 
       if (!guestPlan) {
-        return res.status(404).json({ error: 'Guest plan not found or already claimed' });
+        res.status(404).json({ error: 'Guest plan not found or already claimed' });
+        return;
       }
 
       // Check if user already has a plan (targeted findOne — no full scan)
@@ -352,10 +364,11 @@ router.post(
         { throwOnError: true }
       );
       if (existingUserPlan) {
-        return res.status(400).json({
+        res.status(400).json({
           error: 'You already have a plan. Guest plan cannot be claimed.',
           existingPlanId: existingUserPlan.id,
         });
+        return;
       }
 
       // Attach plan to user
@@ -374,7 +387,8 @@ router.post(
         { throwOnError: true }
       );
       if (!saved) {
-        return res.status(404).json({ error: 'Project not found or already claimed' });
+        res.status(404).json({ error: 'Project not found or already claimed' });
+        return;
       }
       const plan = { ...guestPlan, ...ownership };
       delete plan.guestToken;
@@ -394,15 +408,33 @@ router.post(
 
 router.get('/plan/export/pdf', applyAuthRequired, planOwnerOnly, async (req, res) => {
   try {
-    const p = await dbUnified.findOne('plans', { userId: req.userId });
-    if (!p) {
-      return res.status(400).json({ error: 'No plan saved' });
+    const savedPlan = await dbUnified.findOne('plans', { userId: req.userId });
+    if (!savedPlan) {
+      res.status(400).json({ error: 'No plan saved' });
+      return;
     }
 
-    // Load only the suppliers referenced in this user's plan (avoids full collection scan)
-    const supIds = (p.plan && p.plan.suppliers ? p.plan.suppliers : []).map(s => s.id);
-    const supplierDocs = supIds.length
-      ? await Promise.all(supIds.map(id => dbUnified.findOne('suppliers', { id })))
+    // New projects store their fields on the record, whereas the retired planner
+    // saved a nested document. Prepare either shape before starting the PDF stream.
+    const legacy = savedPlan.plan;
+    const summary = legacy
+      ? legacy.summary || {}
+      : {
+          name: savedPlan.name,
+          type: savedPlan.eventType,
+          date: savedPlan.eventDate || savedPlan.date,
+          location: savedPlan.location,
+          budget: savedPlan.budget,
+        };
+    const summaryText = JSON.stringify(summary, null, 2);
+    const scheduleText = JSON.stringify((legacy || savedPlan).timeline || [], null, 2);
+    const notesText = String((legacy || savedPlan).notes || 'None');
+
+    // Load only the suppliers referenced by the legacy planner; no new lookups
+    // are needed to export a flat project record.
+    const supplierIds = (legacy?.suppliers || []).map(supplier => supplier.id);
+    const supplierDocs = supplierIds.length
+      ? await Promise.all(supplierIds.map(id => dbUnified.findOne('suppliers', { id })))
       : [];
     const suppliers = supplierDocs.filter(Boolean);
 
@@ -412,28 +444,28 @@ router.get('/plan/export/pdf', applyAuthRequired, planOwnerOnly, async (req, res
     const doc = new PDFDocument({ margin: 50 });
     doc.pipe(res);
 
-    doc.fontSize(22).text('Event-Flow.co.uk — Event Plan', { align: 'center' });
+    doc.fontSize(22).text('NowTrades — Project Plan', { align: 'center' });
     doc.moveDown();
     doc.fontSize(14).text(`Generated: ${new Date().toLocaleString()}`);
     doc.moveDown();
 
-    doc.fontSize(16).text('Event Summary', { underline: true });
-    doc.fontSize(12).text(JSON.stringify(p.plan.summary || {}, null, 2));
+    doc.fontSize(16).text('Project Summary', { underline: true });
+    doc.fontSize(12).text(summaryText);
     doc.moveDown();
 
-    doc.fontSize(16).text('Timeline', { underline: true });
-    doc.fontSize(12).text(JSON.stringify(p.plan.timeline || [], null, 2));
+    doc.fontSize(16).text('Project Schedule', { underline: true });
+    doc.fontSize(12).text(scheduleText);
     doc.moveDown();
 
-    doc.fontSize(16).text('Suppliers', { underline: true });
-    suppliers.forEach(s => {
-      doc.fontSize(14).text(s.name);
-      doc.fontSize(12).text(s.category);
+    doc.fontSize(16).text('Tradespeople', { underline: true });
+    suppliers.forEach(supplier => {
+      doc.fontSize(14).text(supplier.name);
+      doc.fontSize(12).text(supplier.category);
       doc.moveDown();
     });
 
     doc.fontSize(16).text('Notes', { underline: true });
-    doc.fontSize(12).text(p.plan.notes || 'None');
+    doc.fontSize(12).text(notesText);
     doc.moveDown();
 
     doc.end();
@@ -441,7 +473,7 @@ router.get('/plan/export/pdf', applyAuthRequired, planOwnerOnly, async (req, res
     logger.error('Error generating PDF export:', error);
     // Only send error response if headers not already sent (PDF streaming may have started)
     if (!res.headersSent) {
-      return res.status(500).json({ error: 'Internal server error' });
+      res.status(500).json({ error: 'Internal server error' });
     }
   }
 });
