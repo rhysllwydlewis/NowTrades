@@ -366,6 +366,82 @@ test('desktop Escape fallback yields to an open modal', async () => {
   assert.equal(app.find('.ef-nav-more').open, true);
 });
 
+test('off-screen or transparent pre-rendered drawers cannot suppress desktop More Escape', async () => {
+  const app = setup({ host: 'nowtrades.com' });
+  await tick();
+  const more = app.find('.ef-nav-more');
+  const summary = more.querySelector('summary');
+  const pricing = more.querySelector('a[href="/pricing"]');
+  const drawer = app.document.createElement('div');
+  drawer.setAttribute('role', 'dialog');
+  drawer.setAttribute('aria-modal', 'true');
+  drawer.getBoundingClientRect = () => ({
+    left: app.window.innerWidth,
+    top: 0,
+    right: app.window.innerWidth + 400,
+    bottom: 600,
+    width: 400,
+    height: 600,
+  });
+  app.document.body.appendChild(drawer);
+  app.toggleDesktop();
+  await tick();
+  pricing.focus();
+  pricing.dispatchEvent(
+    new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  );
+  assert.equal(more.open, false);
+  assert.equal(app.document.activeElement, summary);
+
+  // The document fallback must ignore that same off-screen drawer.
+  app.toggleDesktop();
+  await tick();
+  app.document.body.tabIndex = -1;
+  app.document.body.focus();
+  app.document.body.dispatchEvent(
+    new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  );
+  assert.equal(more.open, false);
+  assert.equal(app.document.activeElement, summary);
+
+  // It must also ignore a viewport-sized dialog hidden by parent opacity.
+  const hiddenParent = app.document.createElement('div');
+  hiddenParent.style.opacity = '0';
+  hiddenParent.appendChild(drawer);
+  app.document.body.appendChild(hiddenParent);
+  drawer.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    right: 400,
+    bottom: 600,
+    width: 400,
+    height: 600,
+  });
+  app.toggleDesktop();
+  await tick();
+  app.document.body.focus();
+  app.document.body.dispatchEvent(
+    new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  );
+  assert.equal(more.open, false);
+  assert.equal(app.document.activeElement, summary);
+
+  hiddenParent.style.opacity = '1';
+  app.toggleDesktop();
+  await tick();
+  app.document.body.focus();
+  app.document.body.dispatchEvent(
+    new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  );
+  assert.equal(more.open, true, 'genuinely visible modal retains document Escape priority');
+  // When focus is actually in More, its scoped Escape remains authoritative.
+  pricing.focus();
+  pricing.dispatchEvent(
+    new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  );
+  assert.equal(more.open, false);
+});
+
 test('a BFCache restore does not show an old preview before fresh session authorisation', async () => {
   const app = setup();
   await tick();

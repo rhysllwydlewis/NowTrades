@@ -57,6 +57,36 @@
       return element.getClientRects().length && getComputedStyle(element).visibility === 'visible';
     }
 
+    function hasVisibleOpacity(element) {
+      for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+        if (getComputedStyle(ancestor).opacity === '0') {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function isActiveModal(element) {
+      if (!isVisible(element) || element.closest('[aria-hidden="true"], [inert]')) {
+        return false;
+      }
+      if (element.contains(document.activeElement)) {
+        return true;
+      }
+      const bounds = element.getBoundingClientRect();
+      // Some pre-rendered drawers advertise aria-modal but sit entirely off
+      // screen (or are transparent) until opened. They do not own Escape.
+      return (
+        bounds.width > 0 &&
+        bounds.height > 0 &&
+        bounds.right > 0 &&
+        bounds.bottom > 0 &&
+        bounds.left < window.innerWidth &&
+        bounds.top < window.innerHeight &&
+        hasVisibleOpacity(element)
+      );
+    }
+
     function dismissOnEscape(event) {
       if (
         event.key !== 'Escape' ||
@@ -66,11 +96,12 @@
       ) {
         return;
       }
-      // A visible modal (including the mobile drawer) owns Escape while open.
-      const modalIsOpen = Array.from(
-        document.querySelectorAll('dialog[open], [aria-modal="true"]:not([aria-hidden="true"])')
-      ).some(isVisible);
-      if (modalIsOpen) {
+      // Focus within More owns its own keyboard dismissal. Only the document
+      // fallback (after focus leaves More) yields to a genuinely active modal.
+      if (
+        !disclosure.contains(event.target) &&
+        Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]')).some(isActiveModal)
+      ) {
         return;
       }
       event.preventDefault();
