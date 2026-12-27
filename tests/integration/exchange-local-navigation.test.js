@@ -108,6 +108,20 @@ const denied = async req => {
   expect(response.body).toEqual({ eligible: false });
   expect(response.headers['cache-control']).toBe('private, no-store');
 };
+test('local availability exposes only a boolean when the explicit loopback preview is active', async () => {
+  await request(server)
+    .get(`${base}/availability`)
+    .expect(200, { available: true })
+    .expect('Cache-Control', 'private, no-store');
+  await request(server)
+    .get(`${base}/availability`)
+    .set('Host', 'not-loopback.example.invalid')
+    .expect(404, { available: false });
+  process.env.EXCHANGE_LOCAL_PREVIEW = 'false';
+  await request(server).get(`${base}/availability`).expect(404, { available: false });
+  expect(database.findOne).not.toHaveBeenCalled();
+  expect(store.read).not.toHaveBeenCalled();
+});
 test('navigation is a private same-origin hint for actual verified local preview actors only', async () => {
   await nav(signed('preview-member'))
     .expect(200, { eligible: true, target: '/exchange', requiresReauth: false })

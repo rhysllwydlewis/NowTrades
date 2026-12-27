@@ -94,4 +94,4 @@ function createMemoryStore() {
     },
   };
 }
-module.exports = { createStore, createMemoryStore };
+module.exports = { createStore, createMemoryStore, empty };

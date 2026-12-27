@@ -15,6 +15,7 @@ const SITE_OPTIONS = [
   ['/marketplace', 'Marketplace'],
   ['/community', 'Community'],
   ['/guides', 'Guides'],
+  ['/exchange-info', 'Exchange'],
   ['/public-calendar', 'Trade Calendar'],
   ['/pricing', 'Pricing'],
   ['/for-suppliers', 'For Tradespeople'],
@@ -187,6 +188,7 @@ describe('NowTrades source navigation contracts', () => {
   test('inventory includes root, generated articles and community, role shells and focused Messenger', () => {
     const representativePages = [
       'index.html',
+      'exchange-info.html',
       'articles/plan-a-kitchen-renovation.html',
       'community-discussion.html',
       'event-detail.html',

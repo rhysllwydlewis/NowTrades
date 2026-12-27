@@ -167,6 +167,21 @@ app.use((req, res, next) => {
   return next();
 });
 
+// Static-only deployments cannot enable authenticated Exchange operations.
+app.get('/api/exchange/v1/availability', (_req, res) =>
+  res.status(404).set('Cache-Control', 'no-store').json({ available: false })
+);
+app.use('/api/exchange/v1', (_req, res) =>
+  res.status(404).set('Cache-Control', 'no-store').json({ code: 'EXCHANGE_DISABLED' })
+);
+// Statically serving either private workspace would bypass the runtime gate.
+app.use(
+  require('../middleware/exchangePages').exchangePageBoundary({
+    NODE_ENV: 'production',
+    EXCHANGE_MODE: 'disabled',
+  })
+);
+
 // Stub /api/health endpoint for Playwright health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', mode: 'static' });
@@ -936,6 +951,7 @@ const canonicalPages = [
   'start',
   'guides',
   'pricing',
+  'exchange-info',
   'faq',
   'for-suppliers',
   'auth',

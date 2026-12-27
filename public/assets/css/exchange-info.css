@@ -1,0 +1,331 @@
+@font-face {
+  font-family: ExchangeInfoInter;
+  src: url('/assets/fonts/home-v3/inter-0.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: ExchangeInfoInter;
+  src: url('/assets/fonts/home-v3/inter-2.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: ExchangeInfoInter;
+  src: url('/assets/fonts/home-v3/inter-3.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+body.exchange-info-page {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+.xi-main {
+  --xi-ink: #142c3d;
+  --xi-muted: #536975;
+  --xi-amber: #b85d00;
+  --xi-pale: #fff5e5;
+  --xi-line: #dce4e8;
+  color: var(--xi-ink);
+  background: #f6f8f9;
+  font-family: ExchangeInfoInter, Inter, system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.55;
+  padding-bottom: clamp(2.25rem, 5vw, 4rem);
+}
+
+.xi-main *,
+.xi-main *::before,
+.xi-main *::after {
+  box-sizing: border-box;
+}
+
+.xi-wrapper {
+  width: min(75rem, calc(100% - 3rem));
+  margin-inline: auto;
+}
+
+.xi-hero {
+  padding-block: clamp(2.5rem, 6vw, 4.75rem) clamp(2rem, 5vw, 3.5rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: clamp(2rem, 6vw, 5rem);
+  align-items: center;
+}
+
+.xi-main .xi-kicker {
+  color: #934900;
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  margin: 0 0 0.875rem;
+}
+
+.xi-main h1,
+.xi-main h2,
+.xi-main h3 {
+  color: var(--xi-ink);
+  font-weight: 700;
+  line-height: 1.17;
+  margin: 0;
+}
+
+.xi-main h1 {
+  max-width: 14ch;
+  font-size: clamp(2.3rem, 4.2vw, 3.6rem);
+  letter-spacing: -0.045em;
+}
+
+.xi-main h1 span {
+  display: block;
+  color: var(--xi-amber);
+}
+
+.xi-main h2 {
+  font-size: clamp(1.2rem, 2vw, 1.55rem);
+  letter-spacing: -0.025em;
+}
+
+.xi-main h3 {
+  font-size: 1.075rem;
+}
+
+.xi-main p {
+  margin: 0;
+}
+
+.xi-main .xi-lead {
+  font-size: clamp(1.02rem, 1.75vw, 1.2rem);
+  color: var(--xi-muted);
+  margin-top: 1.15rem;
+  max-width: 34rem;
+}
+
+.xi-access {
+  margin-top: 1.75rem;
+  border-inline-start: 3px solid var(--xi-amber);
+  padding-inline-start: 1rem;
+}
+
+.xi-access h2 {
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+
+.xi-access .xi-status {
+  margin-top: 0.3rem;
+  color: var(--xi-muted);
+  font-size: 0.94rem;
+}
+
+.xi-access-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  margin-top: 0.85rem;
+}
+
+.xi-main .xi-entry {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  min-height: 44px;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  color: var(--xi-ink);
+  font-size: 0.94rem;
+  font-weight: 700;
+  text-decoration: none;
+  background: #ffb020;
+  border: 1px solid #b85d00;
+}
+
+.xi-main .xi-entry:hover {
+  background: #f5a11a;
+  color: var(--xi-ink);
+}
+
+.xi-main .xi-entry[hidden] {
+  display: none;
+}
+
+.xi-main .xi-access-actions .xi-contact,
+.xi-main .xi-inline-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #934900;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 600;
+  font-size: 0.94rem;
+}
+
+.xi-main a:focus-visible {
+  outline: 2px solid var(--xi-amber);
+  outline-offset: 3px;
+}
+
+.xi-card {
+  background: #fff;
+  border: 1px solid var(--xi-line);
+  border-radius: 10px;
+  padding: clamp(1.25rem, 2.8vw, 1.8rem);
+  box-shadow: 0 2px 7px rgba(20, 44, 61, 0.04);
+  min-width: 0;
+}
+
+.xi-main .xi-card-subtitle {
+  font-size: 0.93rem;
+  color: var(--xi-muted);
+  margin-top: 0.4rem;
+}
+
+.xi-roadmap {
+  list-style: none;
+  padding: 0;
+  margin: 1.35rem 0 0;
+}
+
+.xi-roadmap > li {
+  display: grid;
+  grid-template-columns: 2.7rem minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: center;
+  padding-block: 0.85rem;
+  border-bottom: 1px solid var(--xi-line);
+}
+
+.xi-roadmap > li:first-child {
+  padding-top: 0;
+}
+
+.xi-roadmap > li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.xi-icon {
+  width: 2.7rem;
+  height: 2.7rem;
+  border-radius: 7px;
+  background: var(--xi-pale);
+  display: grid;
+  place-items: center;
+  color: #934900;
+}
+
+.xi-icon svg {
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
+.xi-roadmap strong {
+  display: block;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.xi-main .xi-roadmap p {
+  color: var(--xi-muted);
+  font-size: 0.88rem;
+  margin-top: 0.25rem;
+}
+
+.xi-main .xi-section-title {
+  margin: 0 0 1.1rem;
+}
+
+.xi-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.xi-card-grid h3 {
+  margin-top: 0.9rem;
+}
+
+.xi-main .xi-card-grid p {
+  color: var(--xi-muted);
+  margin-top: 0.5rem;
+  font-size: 0.94rem;
+}
+
+.xi-fees {
+  margin-top: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.75rem;
+  align-items: center;
+}
+
+.xi-fee-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  margin: 0;
+}
+
+.xi-fee-list > div {
+  padding: 0.9rem 1rem;
+  background: #f6f8f9;
+  border-radius: 6px;
+  border: 1px solid var(--xi-line);
+}
+
+.xi-fee-list dt {
+  color: var(--xi-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.xi-fee-list dd {
+  margin: 0.15rem 0 0;
+  font-weight: 700;
+  font-size: clamp(1.5rem, 3vw, 2.15rem);
+  color: var(--xi-ink);
+  line-height: 1.2;
+}
+
+.xi-main .xi-fineprint {
+  margin-top: 0.9rem;
+  color: var(--xi-muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 800px) {
+  .xi-hero {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 1.5rem;
+  }
+
+  .xi-main h1 {
+    max-width: 16ch;
+  }
+}
+
+@media (max-width: 580px) {
+  .xi-wrapper {
+    width: calc(100% - 2rem);
+  }
+
+  .xi-card-grid,
+  .xi-fees {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .xi-fees {
+    gap: 1rem;
+  }
+}

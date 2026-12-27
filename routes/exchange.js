@@ -11,6 +11,15 @@ const {
   localPreviewSameOriginRequest,
   localPreviewIdentity,
 } = require('../middleware/exchangeLocalPreview');
+const {
+  hostedBoundaryRequired,
+  hostedPreviewReady,
+  hostedPreviewOrigin,
+  exchangeSandboxEnabled,
+  hostedPreviewRequestAllowed,
+  hostedPreviewUserAllowed,
+  hostedPreviewIdentity,
+} = require('../middleware/exchangeHostedPreview');
 const docs = require('../services/exchange/documents');
 const { createStore } = require('../services/exchange/store');
 // Load domain only for active sandboxes; core auth and static site remain isolated.
@@ -42,10 +51,7 @@ function configuredScopes(id) {
   }
 }
 function getMode() {
-  return process.env.EXCHANGE_MODE === 'sandbox' &&
-    ['development', 'test'].includes(process.env.NODE_ENV)
-    ? 'sandbox'
-    : 'disabled';
+  return exchangeSandboxEnabled() ? 'sandbox' : 'disabled';
 }
 function normalAuth(req, res, next) {
   const signed = getUserFromCookie(req);
@@ -82,6 +88,12 @@ function normalAuth(req, res, next) {
       if (restriction) {
         return res.status(403).json(restrictionBody(restriction));
       }
+      if (hostedBoundaryRequired() && !hostedPreviewUserAllowed(user)) {
+        return res.status(403).json({
+          code: 'SANDBOX_ACCESS_REQUIRED',
+          error: 'This account does not have access to the Exchange sandbox.',
+        });
+      }
       req.exchangeMfa = hasCurrentOtpAccount(signed, user);
       req.user.role = user.role;
       req.user.email = user.email;
@@ -100,11 +112,17 @@ function checkCsrf(req, res, next) {
   if (origin) {
     let match = false;
     try {
-      const parsedOrigin = new URL(origin);
-      match =
-        ['http:', 'https:'].includes(parsedOrigin.protocol) &&
-        parsedOrigin.host === req.get('host') &&
-        parsedOrigin.protocol === `${req.protocol}:`;
+      if (hostedBoundaryRequired()) {
+        // The HTTPS staging gateway terminates TLS before Express. Compare
+        // with the pinned canonical origin rather than trusting proxy headers.
+        match = origin === hostedPreviewOrigin()?.origin && hostedPreviewRequestAllowed(req);
+      } else {
+        const parsedOrigin = new URL(origin);
+        match =
+          ['http:', 'https:'].includes(parsedOrigin.protocol) &&
+          parsedOrigin.host === req.get('host') &&
+          parsedOrigin.protocol === `${req.protocol}:`;
+      }
     } catch {
       /* Not a valid origin. */
     }
@@ -146,8 +164,23 @@ function checkExpectedActor(req, res, next) {
 function createExchangeRouter(options = {}) {
   const router = express.Router(),
     mode = options.getMode || getMode,
-    store = options.store || createStore(),
     auth = options.authenticate || normalAuth;
+  const ordinaryStore = options.store || createStore();
+  let hostedStore;
+  const selectStore = () => {
+    if (!hostedBoundaryRequired()) {
+      return ordinaryStore;
+    }
+    if (!hostedPreviewReady()) {
+      throw Error('Hosted Exchange store unavailable');
+    }
+    hostedStore ||= require('../services/exchange/hosted-store').createHostedStore();
+    return hostedStore;
+  };
+  const store = {
+    read: () => selectStore().read(),
+    change: transform => selectStore().change(transform),
+  };
   const now = () => {
     const value = options.now?.() ?? Date.now();
     return new Date(value).toISOString();
@@ -191,7 +224,8 @@ function createExchangeRouter(options = {}) {
       account.verified !== true ||
       account.twoFactorEnabled !== true ||
       require('../utils/accountRestriction').getAccountRestriction(account) ||
-      typeof account.email !== 'string'
+      typeof account.email !== 'string' ||
+      (hostedBoundaryRequired() && hostedPreviewUserAllowed(account) !== '/exchange')
     ) {
       return;
     }
@@ -221,20 +255,31 @@ function createExchangeRouter(options = {}) {
     res.vary('Cookie');
     next();
   });
+  // The public signal contains no identity, configuration or workspace data.
+  router.get('/availability', (req, res) => {
+    const valid = hostedBoundaryRequired()
+      ? hostedPreviewRequestAllowed(req)
+      : localPreviewRequestAllowed(req) && localPreviewSameOriginRequest(req);
+    return res
+      .status(valid ? 200 : 404)
+      .json({ available: Boolean(valid && mode() === 'sandbox') });
+  });
   // This endpoint reveals no identity, organisation, scopes or workspace data.
-  // It is solely a loopback-local navigation hint, not an authentication or
+  // It is solely an explicitly isolated preview navigation hint, not an authentication or
   // authorisation bypass. Server-rendered pages and normal API routes still
   // independently require their ordinary current OTP session.
   router.get(
     '/navigation',
     run(async (req, res) => {
-      if (!localPreviewRequestAllowed(req) || !localPreviewSameOriginRequest(req)) {
+      const isHosted = hostedBoundaryRequired();
+      const valid = isHosted
+        ? hostedPreviewRequestAllowed(req)
+        : localPreviewRequestAllowed(req) && localPreviewSameOriginRequest(req);
+      if (!valid) {
         return res.status(404).json({ eligible: false });
       }
       try {
-        const identity = await localPreviewIdentity(req, process.env, id =>
-          require('../db-unified').findOne('users', { id })
-        );
+        const identity = await (isHosted ? hostedPreviewIdentity(req) : localPreviewIdentity(req));
         if (!identity || !['/exchange', '/exchange-admin'].includes(identity.target)) {
           return res.status(404).json({ eligible: false });
         }
@@ -250,6 +295,11 @@ function createExchangeRouter(options = {}) {
     })
   );
   router.use((req, res, next) => {
+    if (hostedBoundaryRequired()) {
+      return hostedPreviewRequestAllowed(req)
+        ? next()
+        : res.status(404).json({ code: 'NOT_FOUND', error: 'Exchange route not found.' });
+    }
     if (process.env.EXCHANGE_LOCAL_PREVIEW !== 'true') {
       return next();
     }

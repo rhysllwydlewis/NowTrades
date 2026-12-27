@@ -62,6 +62,13 @@ testLocal(
     expect((await dbUnified.getStatus()).engine).toBe('postgresql');
     const app = require('../../server');
     try {
+      // Exercise the actual application/template route, independently of the
+      // hosted browser fixture's isolated asset server. Public entry is safe
+      // and available without revealing the private synthetic workspace.
+      const publicExchange = await request(app).get('/exchange-info');
+      expect(publicExchange.status).toBe(200);
+      expect(publicExchange.text).toContain('A private marketplace for heat pump credits.');
+      expect(publicExchange.text).not.toContain('Synthetic buyer');
       const password = `${randomUUID()}!Q1`;
       for (const who of all) {
         let secret = speakeasy.generateSecret().base32;
