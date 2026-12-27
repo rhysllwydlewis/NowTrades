@@ -550,7 +550,9 @@ describe('supplier dashboard home: structure', () => {
     const app = html.indexOf('/assets/js/app.js');
     expect(home).toBeGreaterThan(-1);
     expect(app).toBeGreaterThan(home);
-    expect(html).toMatch(/supplier-dashboard-home\.js\?v=\d/);
+    expect(html).toContain(
+      `supplier-dashboard-home.js?v=${assetVersion('assets/js/pages/supplier-dashboard-home.js')}`
+    );
     expect(html).toMatch(/dashboard-supplier-verification\.js\?v=\d/);
     expect(html).toMatch(/dashboard-supplier-calendar\.js\?v=\d/);
     expect(html).toMatch(/supplier-reviews-init\.js\?v=\d/);
@@ -1032,13 +1034,19 @@ describe('supplier dashboard home: pure logic', () => {
     });
 
     test('keeps a local demo profile preview and rejects an external one', () => {
-      const profile = { topProfileId: 'demo-trade', publicProfilePath: '/supplier/example--0123456789abcdef' };
+      const profile = {
+        topProfileId: 'demo-trade',
+        publicProfilePath: '/supplier/example--0123456789abcdef',
+      };
       const previewProfilePath = '/supplier?id=demo-trade&preview=true';
-      expect(home.normaliseSummary({ profile: { ...profile, previewProfilePath } }).profile)
-        .toMatchObject({ publicProfilePath: profile.publicProfilePath, previewProfilePath });
-      expect(home.normaliseSummary({
-        profile: { ...profile, previewProfilePath: '//example.invalid/supplier?id=demo-trade' },
-      }).profile.previewProfilePath).toBe('');
+      expect(
+        home.normaliseSummary({ profile: { ...profile, previewProfilePath } }).profile
+      ).toMatchObject({ publicProfilePath: profile.publicProfilePath, previewProfilePath });
+      expect(
+        home.normaliseSummary({
+          profile: { ...profile, previewProfilePath: '//example.invalid/supplier?id=demo-trade' },
+        }).profile.previewProfilePath
+      ).toBe('');
     });
 
     test('plan usage counts what the server counts, and says "no limit" honestly', () => {

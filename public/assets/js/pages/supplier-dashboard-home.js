@@ -1053,6 +1053,7 @@
     state.ownSubscriptionPromise = null;
   }
 
+  /** Stable entitlement signature used to discard stale billing details. */
   function subscriptionIdentity(subscription) {
     return JSON.stringify([
       subscription?.plan,
@@ -1063,6 +1064,7 @@
     ]);
   }
 
+  /** Load and commit a summary only for the current request generation. */
   async function fetchSummary(skipWhenNoProfile, version, days, refreshBilling) {
     if (skipWhenNoProfile) {
       await state.suppliersKnown;
@@ -1243,7 +1245,9 @@
       Boolean(previewPath || publicPath) && model?.verification?.approved !== false && !noProfile;
     for (const id of [ids.secondary, ids.viewPublic]) {
       const link = byId(id);
-      if (link) {link.textContent = previewPath ? 'Preview public page' : 'View public page';}
+      if (link) {
+        link.textContent = previewPath ? 'Preview public page' : 'View public page';
+      }
       setPublicLink(link, showPublic, previewPath || publicPath);
     }
   }
@@ -2727,6 +2731,7 @@
 
   let profileDeepLinkObserver = null;
 
+  /** Stop waiting for the profile editor when its deep link changes. */
   function clearProfileDeepLink() {
     profileDeepLinkObserver?.disconnect();
     profileDeepLinkObserver = null;
@@ -2738,6 +2743,7 @@
     if (!toggle) {
       return;
     }
+    /** Open only when the editor is enabled and the requested hash is current. */
     const openWhenReady = () => {
       if (window.location.hash.slice(1) !== hash) {
         clearProfileDeepLink();
