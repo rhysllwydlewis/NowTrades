@@ -9,9 +9,9 @@ const express = require('express');
 const { authRequired } = require('../middleware/auth');
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
+const { ownedProjects } = require('../services/customerProjects');
 
 const router = express.Router();
-
 
 /**
  * GET /api/v1/customer/milestones[?planId=<id>]
@@ -34,9 +34,9 @@ router.get('/milestones', authRequired, async (req, res) => {
     // A failed read must not be turned into "nothing done yet": that would tell a customer with
     // plans to "Create your plan". Let it reach the 500 below, which the page shows with a retry.
     const [plans, shortlist, quoteRequests] = await Promise.all([
-      dbUnified.find('plans', { userId }),
-      dbUnified.findOne('shortlists', { userId }),
-      dbUnified.find('quoteRequests', { userId }),
+      ownedProjects(dbUnified, userId),
+      dbUnified.findOne('shortlists', { userId }, { throwOnError: true }),
+      dbUnified.find('quoteRequests', { userId }, { throwOnError: true }),
     ]);
 
     const hasPlan = plans.length > 0;
@@ -66,7 +66,13 @@ router.get('/milestones', authRequired, async (req, res) => {
         href: '/start',
         priority: 1,
       },
-      { id: 'set-date', label: 'Set a target completion date', done: hasDate, href: '/start', priority: 2 },
+      {
+        id: 'set-date',
+        label: 'Set a target completion date',
+        done: hasDate,
+        href: '/start',
+        priority: 2,
+      },
       {
         id: 'set-budget',
         label: 'Set your budget',

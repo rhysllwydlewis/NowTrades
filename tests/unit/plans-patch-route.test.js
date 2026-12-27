@@ -29,6 +29,9 @@ const mockUpdateOne = jest.fn(async (_collection, filter, update) => {
   return true;
 });
 jest.mock('../../db-unified', () => ({
+  initializeDatabase: jest.fn(async () => 'mongodb'),
+  insertIfAbsent: jest.fn(async () => ({ document: { _id: 'admission' } })),
+  withTransaction: jest.fn(async work => work()),
   find: jest.fn(async (_c, query) => plans.filter(p => p.userId === query.userId)),
   findOne: jest.fn(
     async (_c, query) => plans.find(p => p.id === query.id && p.userId === query.userId) || null
@@ -199,5 +202,48 @@ describe('GET /api/me/plans', () => {
     expect(res.status).toBe(200);
     expect(res.body.count).toBe(1);
     expect(res.body.limit).toBe(3);
+  });
+});
+
+describe('project creation admission and read truthfulness', () => {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/me/plans', router);
+  const db = require('../../db-unified');
+  const create = () =>
+    request(app).post('/api/me/plans').send({ name: 'New home project', eventType: 'Plumbing' });
+  beforeEach(() => {
+    plans.length = 0;
+    jest.clearAllMocks();
+  });
+  test('three simultaneous creates cannot exceed the owner project cap and legacy shortlist rows do not count', async () => {
+    plans.push(
+      { id: 'legacy', userId: 'u1', supplierId: 'trade-1' },
+      { id: 'p1', userId: 'u1', name: 'Kitchen' },
+      { id: 'p2', userId: 'u1', name: 'Roof' }
+    );
+    const responses = await Promise.all([create(), create(), create()]);
+    expect(responses.map(r => r.status).sort()).toEqual([200, 403, 403]);
+    expect(db.withTransaction).toHaveBeenCalledTimes(3);
+    expect(db.insertIfAbsent).toHaveBeenCalledWith(
+      'plan_creation_serialisation',
+      { _id: 'admission' },
+      { _id: 'admission' }
+    );
+    const list = await request(app).get('/api/me/plans').expect(200);
+    expect(list.body.count).toBe(3);
+    expect(list.body.plans.some(p => p.id === 'legacy')).toBe(false);
+    await request(app).get('/api/me/plans/legacy').expect(404);
+  });
+  test('fails closed if the count or lock cannot be obtained instead of creating another project', async () => {
+    db.find.mockRejectedValueOnce(new Error('DB unavailable'));
+    await create().expect(500);
+    expect(db.insertOne).not.toHaveBeenCalled();
+    db.insertIfAbsent.mockResolvedValueOnce({ document: null });
+    await create().expect(500);
+    expect(db.insertOne).not.toHaveBeenCalled();
+    db.find.mockRejectedValueOnce(new Error('DB unavailable'));
+    await request(app).get('/api/me/plans').expect(500);
+    expect(db.find).toHaveBeenLastCalledWith('plans', { userId: 'u1' }, { throwOnError: true });
   });
 });

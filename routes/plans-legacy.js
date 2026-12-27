@@ -17,6 +17,7 @@ const PDFDocument = require('pdfkit');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { stripHtml } = require('../utils/helpers');
 const { stripPublicSupplierPrivateFields } = require('../utils/supplierPublicProfile');
+const { ownedProjects, withProjectCreationLock } = require('../services/customerProjects');
 
 // These will be injected by server.js during route mounting
 let dbUnified = null;
@@ -150,7 +151,10 @@ router.post(
         res.status(400).json({ error: 'Missing supplierId' });
         return;
       }
-      const approvedSupplier = await dbUnified.findOne('suppliers', { id: supplierId, approved: true });
+      const approvedSupplier = await dbUnified.findOne('suppliers', {
+        id: supplierId,
+        approved: true,
+      });
       if (!approvedSupplier) {
         res.status(404).json({ error: 'Supplier not found' });
         return;
@@ -225,10 +229,7 @@ router.post('/notes', applyAuthRequired, applyCsrfProtection, async (req, res) =
       res.status(403).json({ error: 'Customers only' });
       return;
     }
-    const noteText = stripHtml(String(req.body?.text || '').trim()).slice(
-      0,
-      MAX_NOTES_LENGTH
-    );
+    const noteText = stripHtml(String(req.body?.text || '').trim()).slice(0, MAX_NOTES_LENGTH);
     const now = new Date().toISOString();
     const saved = await dbUnified.upsertOne(
       'notes',
@@ -349,54 +350,43 @@ router.post(
         return;
       }
 
-      const pending = { guestToken: token, isGuestPlan: true, userId: null };
-      const guestPlan = await dbUnified.findOne('plans', pending, { throwOnError: true });
-
-      if (!guestPlan) {
-        res.status(404).json({ error: 'Guest plan not found or already claimed' });
-        return;
-      }
-
-      // Check if user already has a plan (targeted findOne — no full scan)
-      const existingUserPlan = await dbUnified.findOne(
-        'plans',
-        { userId: req.user.id },
-        { throwOnError: true }
-      );
-      if (existingUserPlan) {
-        res.status(400).json({
-          error: 'You already have a plan. Guest plan cannot be claimed.',
-          existingPlanId: existingUserPlan.id,
-        });
-        return;
-      }
-
-      // Attach plan to user
-      const claimedAt = new Date().toISOString();
-
-      const ownership = {
-        userId: req.user.id,
-        isGuestPlan: false,
-        claimedAt,
-        updatedAt: claimedAt,
-      };
-      const saved = await dbUnified.updateOne(
-        'plans',
-        { id: guestPlan.id, ...pending },
-        { $set: ownership, $unset: { guestToken: '' } },
-        { throwOnError: true }
-      );
-      if (!saved) {
-        res.status(404).json({ error: 'Project not found or already claimed' });
-        return;
-      }
-      const plan = { ...guestPlan, ...ownership };
-      delete plan.guestToken;
-      res.json({
-        ok: true,
-        plan,
-        message: 'Project successfully claimed!',
+      const result = await withProjectCreationLock(dbUnified, async () => {
+        const pending = { guestToken: token, isGuestPlan: true, userId: null };
+        const guestPlan = await dbUnified.findOne('plans', pending, { throwOnError: true });
+        if (!guestPlan) {
+          return { status: 404, body: { error: 'Guest plan not found or already claimed' } };
+        }
+        const projects = await ownedProjects(dbUnified, req.user.id);
+        if (projects.length) {
+          return {
+            status: 400,
+            body: {
+              error: 'You already have a plan. Guest plan cannot be claimed.',
+              existingPlanId: projects[0].id,
+            },
+          };
+        }
+        const claimedAt = new Date().toISOString();
+        const ownership = {
+          userId: req.user.id,
+          isGuestPlan: false,
+          claimedAt,
+          updatedAt: claimedAt,
+        };
+        const saved = await dbUnified.updateOne(
+          'plans',
+          { id: guestPlan.id, ...pending },
+          { $set: ownership, $unset: { guestToken: '' } },
+          { throwOnError: true }
+        );
+        if (!saved) {
+          return { status: 404, body: { error: 'Project not found or already claimed' } };
+        }
+        const plan = { ...guestPlan, ...ownership };
+        delete plan.guestToken;
+        return { status: 200, body: { ok: true, plan, message: 'Project successfully claimed!' } };
       });
+      return res.status(result.status).json(result.body);
     } catch (error) {
       logger.error('Error claiming guest plan:', error);
       res.status(500).json({ error: 'Failed to claim guest plan' });

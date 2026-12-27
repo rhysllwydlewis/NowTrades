@@ -13,6 +13,11 @@ const { writeLimiter } = require('../middleware/rateLimits');
 const dbUnified = require('../db-unified');
 const { uid } = require('../store');
 const { stripHtml } = require('../utils/helpers');
+const {
+  ownedProjects,
+  ownedProject,
+  withProjectCreationLock,
+} = require('../services/customerProjects');
 
 const router = express.Router();
 
@@ -77,7 +82,7 @@ const budgetTotal = (items, field) =>
 router.get('/', authRequired, async (req, res) => {
   try {
     const userId = req.user.id;
-    const userPlans = await dbUnified.find('plans', { userId: userId });
+    const userPlans = await ownedProjects(dbUnified, userId);
 
     res.json({
       ok: true,
@@ -103,7 +108,7 @@ router.get('/:id', authRequired, async (req, res) => {
   try {
     const userId = req.user.id;
     const { id } = req.params;
-    const plan = await dbUnified.findOne('plans', { id: id, userId: userId });
+    const plan = await ownedProject(dbUnified, userId, id);
 
     if (!plan) {
       return res.status(404).json({ error: 'Plan not found' });
@@ -161,15 +166,6 @@ router.post(
         return res.status(400).json({ error: 'Plan name or event type is required' });
       }
 
-      // Plan creation limit per user (Bug 3.3 — free tier cap)
-      const userPlanCount = (await dbUnified.find('plans', { userId: userId })).length;
-      if (userPlanCount >= MAX_PLANS_PER_USER) {
-        return res.status(403).json({
-          error: 'Plan limit reached',
-          message: `You have reached the maximum of ${MAX_PLANS_PER_USER} plans. Please delete an existing plan to create a new one.`,
-        });
-      }
-
       // Input sanitization (Bug 3.2)
       const sanitizedGuests = guests
         ? Math.max(0, Math.min(MAX_GUESTS_PER_PLAN, parseInt(guests, 10) || 0))
@@ -194,7 +190,7 @@ router.post(
         userId,
         name: resolvedName,
         eventName: eventName ? stripHtml(String(eventName).trim()).slice(0, 200) : null,
-        eventType: eventType ? String(eventType).trim().slice(0, 100) : null,
+        eventType: resolvedType ? resolvedType.slice(0, 100) : null,
         eventDate: resolvedDate,
         date: resolvedDate, // legacy field support
         location: location ? stripHtml(String(location).trim()).slice(0, 200) : null,
@@ -208,10 +204,22 @@ router.post(
         updatedAt: now,
       };
 
-      const planInserted = await dbUnified.insertOne('plans', newPlan);
-      if (!planInserted) {
-        logger.error('[PLANS] insertOne failed', { planId: newPlan.id });
-        return res.status(500).json({ error: 'Failed to save plan. Please try again.' });
+      const saved = await withProjectCreationLock(dbUnified, async () => {
+        const projects = await ownedProjects(dbUnified, userId);
+        if (projects.length >= MAX_PLANS_PER_USER) {
+          return false;
+        }
+        const inserted = await dbUnified.insertOne('plans', newPlan, { throwOnError: true });
+        if (!inserted) {
+          throw Error('Project was not saved');
+        }
+        return true;
+      });
+      if (!saved) {
+        return res.status(403).json({
+          error: 'Plan limit reached',
+          message: `You have reached the maximum of ${MAX_PLANS_PER_USER} plans. Please delete an existing plan to create a new one.`,
+        });
       }
 
       // Return both modern and legacy success flags for compatibility.
@@ -245,7 +253,7 @@ router.patch(
     try {
       const userId = req.user.id;
       const { id } = req.params;
-      const plan = await dbUnified.findOne('plans', { id: id, userId: userId });
+      const plan = await ownedProject(dbUnified, userId, id);
 
       if (!plan) {
         return res.status(404).json({ error: 'Plan not found' });
@@ -339,7 +347,7 @@ router.delete(
     try {
       const userId = req.user.id;
       const { id } = req.params;
-      const plan = await dbUnified.findOne('plans', { id, userId });
+      const plan = await ownedProject(dbUnified, userId, id);
 
       if (!plan) {
         res.status(404).json({ error: 'Plan not found' });
@@ -375,7 +383,7 @@ router.get('/:planId/budget', authRequired, async (req, res) => {
     const userId = req.user.id;
     const { planId } = req.params;
 
-    const plan = await dbUnified.findOne('plans', { id: planId, userId });
+    const plan = await ownedProject(dbUnified, userId, planId);
 
     if (!plan) {
       res.status(404).json({ error: 'Plan not found' });
@@ -409,7 +417,7 @@ router.get('/:id/export', authRequired, async (req, res) => {
   try {
     const userId = req.user.id;
     const { id } = req.params;
-    const plan = await dbUnified.findOne('plans', { id, userId });
+    const plan = await ownedProject(dbUnified, userId, id);
 
     if (!plan) {
       res.status(404).json({ error: 'Plan not found' });
@@ -595,7 +603,7 @@ router.post(
         return;
       }
 
-      const plan = await dbUnified.findOne('plans', { id: planId, userId });
+      const plan = await ownedProject(dbUnified, userId, planId);
 
       if (!plan) {
         res.status(404).json({ error: 'Plan not found' });
@@ -661,7 +669,7 @@ router.post(
       if (!saved) {
         // updateOne also answers false when the database call failed, which is not a conflict:
         // only report one when the saved list really has moved on.
-        const current = await dbUnified.findOne('plans', { id: planId, userId });
+        const current = await ownedProject(dbUnified, userId, planId);
         if (checkVersion && current && (current.budgetUpdatedAt || '') !== savedVersion) {
           sendConflict(current);
           return;
