@@ -165,9 +165,11 @@
 
     _setState(state, user) {
       const previousState = this.state;
+      const previousUserId = String(this.user?.id || '');
       this.state = state;
       this.user = user;
-      if (previousState !== state) {
+      // An account change matters even when both sessions are authenticated.
+      if (previousState !== state || previousUserId !== String(user?.id || '')) {
         this._notifyListeners();
       }
     }

@@ -196,6 +196,181 @@
   // Legacy mobile menu code removed - now handled by standalone burger-menu.js component
 
   // ==========================================
+  // PRIVATE LOCAL EXCHANGE PREVIEW
+  // ==========================================
+
+  const exchangePreviewLinkIds = ['ef-mobile-exchange-preview', 'ef-desktop-exchange-preview'];
+  let exchangePreviewRequest = null;
+  let exchangePreviewLogout = false;
+  let exchangePreviewPaused = false;
+  let exchangePreviewSessionChecks = 0;
+
+  function isLocalPreviewHost() {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+  }
+
+  function openExchangePreviewSlots() {
+    if (document.hidden) {
+      return [];
+    }
+    const slots = [];
+    const drawer = elements.mobileMenu;
+    const mobileNav = drawer?.querySelector('.ef-mobile-nav');
+    if (drawer?.classList.contains('open') && mobileNav?.getClientRects().length) {
+      slots.push({ id: exchangePreviewLinkIds[0], panel: mobileNav, mobile: true });
+    }
+    const more = document.querySelector('.ef-nav-more');
+    const desktopPanel = more?.querySelector('.ef-nav-more-panel');
+    if (more?.open && desktopPanel?.getClientRects().length) {
+      slots.push({ id: exchangePreviewLinkIds[1], panel: desktopPanel, mobile: false });
+    }
+    return slots;
+  }
+
+  function clearExchangePreview() {
+    const request = exchangePreviewRequest;
+    exchangePreviewRequest = null;
+    request?.abort();
+    for (const id of exchangePreviewLinkIds) {
+      const link = document.getElementById(id);
+      if (
+        link &&
+        link === document.activeElement &&
+        link.previousElementSibling?.getClientRects().length
+      ) {
+        link.previousElementSibling.focus();
+      }
+      link?.remove();
+    }
+  }
+
+  function currentExchangePreviewUser() {
+    const auth = getAuthState();
+    const user = auth?.getUser?.();
+    if (
+      exchangePreviewLogout ||
+      exchangePreviewPaused ||
+      exchangePreviewSessionChecks ||
+      !auth?.isAuthenticated?.()
+    ) {
+      return null;
+    }
+    if (!user?.id || !state.user || hintedUsers.has(state.user)) {
+      return null;
+    }
+    return String(user.id) === String(state.user.id) ? String(user.id) : null;
+  }
+
+  function addExchangePreviewLink(slot, target) {
+    const link = document.createElement('a');
+    link.id = slot.id;
+    link.className = slot.mobile ? 'ef-mobile-link' : 'ef-nav-link';
+    link.setAttribute('href', target);
+    link.rel = 'nofollow';
+    link.textContent = target === '/exchange-admin' ? 'Exchange admin preview' : 'Exchange preview';
+    if (slot.mobile) {
+      slot.panel.insertBefore(link, slot.panel.querySelector('.ef-mobile-divider'));
+    } else {
+      slot.panel.appendChild(link);
+    }
+  }
+
+  async function refreshExchangePreview() {
+    if (!isLocalPreviewHost()) {
+      return;
+    }
+    clearExchangePreview();
+    const identity = currentExchangePreviewUser();
+    if (!identity || !openExchangePreviewSlots().length) {
+      return;
+    }
+    const request = new AbortController();
+    exchangePreviewRequest = request;
+    try {
+      // No public markup, remembered role or client flag grants access. Only an
+      // affirmative response from the loopback-only authenticated endpoint can.
+      const response = await fetch('/api/exchange/v1/navigation', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        redirect: 'error',
+        signal: request.signal,
+        headers: { Accept: 'application/json' },
+      });
+      const result = response.ok ? await response.json() : null;
+      if (exchangePreviewRequest !== request || currentExchangePreviewUser() !== identity) {
+        return;
+      }
+      if (result?.eligible !== true || !['/exchange', '/exchange-admin'].includes(result.target)) {
+        return;
+      }
+      // Re-read the actual disclosure state; a closed or hidden menu never gets
+      // a link from an old response, even if its request could not be aborted.
+      openExchangePreviewSlots().forEach(slot => addExchangePreviewLink(slot, result.target));
+      updateHeaderCurrentPage();
+    } catch {
+      // Unavailable, denied, malformed or cancelled: keep the ordinary menu.
+    } finally {
+      if (exchangePreviewRequest === request) {
+        exchangePreviewRequest = null;
+      }
+    }
+  }
+
+  async function recheckExchangePreviewSession() {
+    clearExchangePreview();
+    const auth = getAuthState();
+    if (!auth || exchangePreviewLogout || !openExchangePreviewSlots().length) {
+      return;
+    }
+    exchangePreviewSessionChecks += 1;
+    try {
+      await auth.refresh();
+    } catch {
+      return;
+    } finally {
+      exchangePreviewSessionChecks -= 1;
+    }
+    refreshExchangePreview();
+  }
+
+  function initExchangePreviewNavigation() {
+    if (!isLocalPreviewHost()) {
+      return;
+    }
+    window.addEventListener('ef-menu-visibility-changed', event => {
+      if (event.detail?.open) {
+        refreshExchangePreview();
+      } else {
+        clearExchangePreview();
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      exchangePreviewPaused = true;
+      clearExchangePreview();
+    });
+    window.addEventListener('pageshow', event => {
+      exchangePreviewPaused = false;
+      if (event.persisted) {
+        recheckExchangePreviewSession();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      exchangePreviewPaused = document.hidden;
+      if (document.hidden) {
+        clearExchangePreview();
+      } else {
+        recheckExchangePreviewSession();
+      }
+    });
+    window.addEventListener('resize', () => {
+      const visible = openExchangePreviewSlots().map(slot => slot.id);
+      if (exchangePreviewLinkIds.some(id => document.getElementById(id) && !visible.includes(id))) {
+        clearExchangePreview();
+      }
+    });
+  }
+
+  // ==========================================
   // DESKTOP ACCOUNT DISCLOSURE
   // ==========================================
 
@@ -339,6 +514,9 @@
   }
 
   async function logout() {
+    // Clear even before the logout request completes or the account changes.
+    exchangePreviewLogout = true;
+    clearExchangePreview();
     // Clear local storage
     try {
       localStorage.removeItem('user');
@@ -671,6 +849,7 @@
 
     updateHeaderCurrentPage();
     rememberActionsWidth(user);
+    refreshExchangePreview();
   }
 
   // ==========================================
@@ -711,6 +890,7 @@
       // current fragment actually points to an existing element.
       if (href.includes('#')) {
         return currentSection && destination.hash === currentSection ? 3 : 0;
+
       }
       // A selected account tab is more specific than the generic sign-in URL.
       return destination.search ? 2 : 1;
@@ -890,7 +1070,6 @@
   // INITIALIZATION
   // ==========================================
 
-
   function labelHomeLinks() {
     document.querySelectorAll('.ef-brand').forEach(link => {
       link.setAttribute('aria-label', 'NowTrades home');
@@ -909,6 +1088,7 @@
       syncBottomNavigation(null);
       initElements();
       initAccountMenu();
+      initExchangePreviewNavigation();
 
       // Initialize features
       // NOTE: Mobile menu is now handled by burger-menu.js
@@ -959,9 +1139,19 @@
 
       // Watch for auth changes in other tabs
       window.addEventListener('storage', async event => {
-        if (event.key === 'user') {
-          if (authState) {
+        const previewInvalidation =
+          isLocalPreviewHost() && ['user', 'eventflow_device_data_owner', null].includes(event.key);
+        if (previewInvalidation) {
+          clearExchangePreview();
+          exchangePreviewSessionChecks += 1;
+        }
+        try {
+          if ((event.key === 'user' || previewInvalidation) && authState) {
             await authState.refresh();
+          }
+        } finally {
+          if (previewInvalidation) {
+            exchangePreviewSessionChecks -= 1;
           }
         }
       });

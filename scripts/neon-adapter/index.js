@@ -12,12 +12,12 @@ const nodePath = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { AsyncLocalStorage } = require('node:async_hooks');
 
-const { url, localAcceptance } = require('./config')();
+const { url, localAcceptance, localPreview } = require('./config')();
 function createPool() {
   const nextPool = new Pool({
     connectionString: url.toString(),
     max: 4,
-    enableChannelBinding: !localAcceptance,
+    enableChannelBinding: !localAcceptance && !localPreview,
     connectionTimeoutMillis: 12000,
     idleTimeoutMillis: 10000,
   });

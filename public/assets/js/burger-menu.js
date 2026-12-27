@@ -31,9 +31,26 @@
       return;
     }
 
+    function announceVisibility(open) {
+      window.dispatchEvent(new CustomEvent('ef-menu-visibility-changed', { detail: { open } }));
+    }
+
+    function closeDisclosure() {
+      disclosure.open = false;
+      announceVisibility(false);
+    }
+
+    // The native toggle event is asynchronous. Invalidate any private links
+    // synchronously before a summary click closes the disclosure.
+    toggle.addEventListener('click', () => {
+      if (disclosure.open) {
+        announceVisibility(false);
+      }
+    });
+    disclosure.addEventListener('toggle', () => announceVisibility(disclosure.open));
     document.addEventListener('click', event => {
       if (disclosure.open && (!disclosure.contains(event.target) || event.target.closest('a'))) {
-        disclosure.open = false;
+        closeDisclosure();
       }
     });
     disclosure.addEventListener('keydown', event => {
@@ -41,7 +58,7 @@
         event.preventDefault();
         event.stopPropagation();
         toggle.focus();
-        disclosure.open = false;
+        closeDisclosure();
       }
     });
   }
@@ -238,6 +255,9 @@
           mobileToggle.focus();
         }
       }
+      window.dispatchEvent(
+        new CustomEvent('ef-menu-visibility-changed', { detail: { open: isOpen } })
+      );
     }
 
     // Attach click handlers
@@ -255,16 +275,14 @@
     }
 
     // Close menu when clicking on links
-    const menuLinks = mobileMenu.querySelectorAll('a');
-    menuLinks.forEach(link => {
-      link.addEventListener('click', () => {
-        if (isOpen && link.getAttribute('href') && link.getAttribute('href') !== '#') {
-          if (DEBUG) {
-            console.log('📍 Closing menu after link click');
-          }
-          toggleMenu();
+    mobileMenu.addEventListener('click', event => {
+      const link = event.target.closest('a');
+      if (isOpen && link?.getAttribute('href') && link.getAttribute('href') !== '#') {
+        if (DEBUG) {
+          console.log('📍 Closing menu after link click');
         }
-      });
+        toggleMenu();
+      }
     });
 
     // Close on Escape key and return focus

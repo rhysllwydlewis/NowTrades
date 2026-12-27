@@ -4,6 +4,11 @@ const path = require('node:path');
 const { authRequiredForHtml, getUserFromCookie } = require('./auth');
 const { hasRecentOtp, hasCurrentOtpAccount } = require('./exchangeSession');
 const { getAccountRestriction } = require('../utils/accountRestriction');
+const {
+  localPreviewEnabled,
+  localPreviewRequestAllowed,
+  localPreviewIdentity,
+} = require('./exchangeLocalPreview');
 
 const pages = new Map([
   ['/exchange', 'exchange.html'],
@@ -28,6 +33,28 @@ function allowlistedAdmin(id, env = process.env) {
     .map(v => v.trim())
     .includes(String(id));
 }
+async function serveLocalPreview(req, res, env, filename, serve) {
+  if (!localPreviewRequestAllowed(req, env)) {
+    return res.status(404).type('text').send('Page not found');
+  }
+  const target = filename === 'exchange-admin.html' ? '/exchange-admin' : '/exchange';
+  const signIn = `/auth?reason=unauthenticated&redirect=${encodeURIComponent(target)}`;
+  if (!getUserFromCookie(req)) {
+    return res.redirect(302, signIn);
+  }
+  try {
+    const identity = await localPreviewIdentity(req, env);
+    if (!identity || identity.target !== target) {
+      return res.status(404).type('text').send('Page not found');
+    }
+    if (!hasCurrentOtpAccount(identity.claims, identity.user)) {
+      return res.redirect(302, `${signIn}&reauth=exchange`);
+    }
+    return serve();
+  } catch {
+    return res.status(503).type('text').send('Secure session unavailable');
+  }
+}
 /**
  * Protect both canonical and legacy forms before template/static middleware.
  * The public sandbox shell contains no private records, but the private
@@ -51,6 +78,9 @@ function exchangePageBoundary(env = process.env) {
         lastModified: false,
         acceptRanges: false,
       });
+    if (localPreviewEnabled(env)) {
+      return serveLocalPreview(req, res, env, filename, serve);
+    }
     if (filename === 'exchange.html') {
       return serve();
     }

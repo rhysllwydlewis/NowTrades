@@ -8,6 +8,7 @@ describe('NowTrades PostgreSQL configuration', () => {
     process.env = { ...original, NODE_ENV: 'production' };
     delete process.env.DATABASE_URL;
     delete process.env.NOWTRADES_LOCAL_ACCEPTANCE;
+    delete process.env.EXCHANGE_LOCAL_PREVIEW;
   });
   afterEach(() => {
     process.env = original;
@@ -101,5 +102,52 @@ describe('NowTrades PostgreSQL configuration', () => {
     } else {
       expect(config().url.searchParams.get('sslmode')).toBe('disable');
     }
+  });
+  describe('isolated local Exchange preview', () => {
+    beforeEach(() => {
+      Object.assign(process.env, {
+        NODE_ENV: 'development',
+        EXCHANGE_MODE: 'sandbox',
+        EXCHANGE_LOCAL_PREVIEW: 'true',
+        DATABASE_URL:
+          'postgresql://nt_exchange_local:fictional-local-password-example@127.0.0.1:55434/nowtrades_exchange_local',
+      });
+    });
+    test('permits only the dedicated fresh loopback database without TLS', () => {
+      const result = require('../../scripts/neon-adapter/config')();
+      expect(result.localPreview).toBe(true);
+      expect(result.localAcceptance).toBe(false);
+      expect(result.url.searchParams.get('sslmode')).toBe('disable');
+    });
+    test.each([
+      { NODE_ENV: 'production' },
+      { EXCHANGE_MODE: 'disabled' },
+      {
+        DATABASE_URL:
+          'postgres://nt_exchange_local:fictional-local-password-example@external.invalid:55434/nowtrades_exchange_local',
+      },
+      {
+        DATABASE_URL:
+          'postgres://nt_exchange_local:fictional-local-password-example@127.0.0.1:5432/nowtrades_exchange_local',
+      },
+      {
+        DATABASE_URL:
+          'postgres://nt_exchange_local:fictional-local-password-example@127.0.0.1:55434/other',
+      },
+      {
+        DATABASE_URL:
+          'postgres://other:fictional-local-password-example@127.0.0.1:55434/nowtrades_exchange_local',
+      },
+      {
+        DATABASE_URL: 'postgres://nt_exchange_local:short@127.0.0.1:55434/nowtrades_exchange_local',
+      },
+      {
+        DATABASE_URL:
+          'postgres://nt_exchange_local:fictional-local-password-example@127.0.0.1:55434/nowtrades_exchange_local?sslmode=disable',
+      },
+    ])('rejects unsafe isolated runtime configuration: %j', override => {
+      Object.assign(process.env, override);
+      expect(() => require('../../scripts/neon-adapter/config')()).toThrow(/Local/);
+    });
   });
 });

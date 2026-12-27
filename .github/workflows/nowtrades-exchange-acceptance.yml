@@ -63,7 +63,10 @@ jobs:
             tests/unit/auth-signup-layout.test.js tests/unit/exchange-credential-form-native-submission.test.js \
             tests/integration/supplier-profile-save.test.js tests/unit/supplier-dashboard-home.test.js \
             tests/unit/supplier-dashboard-fixes.test.js tests/unit/supplier-dashboard-overlays.test.js \
-            tests/unit/shared-app-notice-actions.test.js
+            tests/unit/shared-app-notice-actions.test.js \
+            tests/exchange-domain/local-seed.test.js tests/unit/db-validation.test.js \
+            tests/integration/exchange-local-navigation.test.js tests/unit/exchange-local-preview-boundary.test.js \
+            tests/unit/exchange-preview-navigation.test.js tests/integration/exchange-local-login-limit.test.js
       - run: npx playwright install --with-deps chromium
       - name: Independent browser scenarios
         env:
@@ -72,6 +75,8 @@ jobs:
         run: npx playwright test e2e/exchange-acceptance.spec.js --project=chromium --workers=1 --retries=0
       - name: Staff interaction and viewport regression
         run: node tests/exchange-admin/browser-smoke.cjs
+      - name: Verify actual disposable local preview and gated navigation
+        run: bash scripts/test-exchange-local-preview.sh
       - name: Retain browser reports even on failure
         if: always()
         uses: actions/upload-artifact@v4

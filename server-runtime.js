@@ -58,7 +58,23 @@ const cookieParser = require('cookie-parser');
 
 const APP_VERSION = 'v18.1.0';
 
-require('dotenv').config();
+const localExchangePreview = process.env.EXCHANGE_LOCAL_PREVIEW === 'true';
+if (localExchangePreview) {
+  const localPort = Number(process.env.PORT);
+  if (
+    process.env.NODE_ENV !== 'development' ||
+    process.env.EXCHANGE_MODE !== 'sandbox' ||
+    !Number.isInteger(localPort) ||
+    localPort < 1024 ||
+    localPort > 65535 ||
+    process.env.BASE_URL !== `http://127.0.0.1:${localPort}`
+  ) {
+    throw Error('Local Exchange preview requires the dedicated loopback development launcher');
+  }
+  require('./scripts/neon-adapter/config')();
+} else {
+  require('dotenv').config();
+}
 
 // Configuration modules
 const logger = require('./utils/logger');
@@ -2295,12 +2311,13 @@ function startServer() {
     logger.info('');
     logger.info('🚀 Starting server...');
 
-    server.listen(PORT, '0.0.0.0', () => {
+    const bindHost = localExchangePreview ? '127.0.0.1' : '0.0.0.0';
+    server.listen(PORT, bindHost, () => {
       logger.info('');
       logger.info('='.repeat(60));
       logger.info('✅ HTTP listener started');
       logger.info('='.repeat(60));
-      logger.info(`   Server: http://0.0.0.0:${PORT}`);
+      logger.info(`   Server: http://${bindHost}:${PORT}`);
       logger.info(`   Local:  http://localhost:${PORT}`);
       if (!baseUrl.includes('localhost')) {
         logger.info(`   Public: ${baseUrl}`);

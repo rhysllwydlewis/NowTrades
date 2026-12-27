@@ -36,8 +36,23 @@ function configuration(value = process.env.DATABASE_URL) {
   if (process.env.NOWTRADES_LOCAL_ACCEPTANCE === 'true' && !localAcceptance) {
     throw Error('Local acceptance database must be the isolated CI PostgreSQL service');
   }
-  url.searchParams.set('sslmode', localAcceptance ? 'disable' : 'verify-full');
-  return { url, localAcceptance };
+  const localPreview =
+    process.env.EXCHANGE_LOCAL_PREVIEW === 'true' &&
+    process.env.NODE_ENV === 'development' &&
+    process.env.EXCHANGE_MODE === 'sandbox' &&
+    url.hostname === '127.0.0.1' &&
+    url.pathname === '/nowtrades_exchange_local' &&
+    url.username === 'nt_exchange_local' &&
+    decodeURIComponent(url.password).length >= 24 &&
+    Boolean(url.port) &&
+    Number(url.port) !== 5432 &&
+    !url.search &&
+    !url.hash;
+  if (process.env.EXCHANGE_LOCAL_PREVIEW === 'true' && !localPreview) {
+    throw Error('Local Exchange preview requires a dedicated loopback PostgreSQL database');
+  }
+  url.searchParams.set('sslmode', localAcceptance || localPreview ? 'disable' : 'verify-full');
+  return { url, localAcceptance, localPreview };
 }
 
 module.exports = configuration;

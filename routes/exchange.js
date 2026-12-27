@@ -6,6 +6,10 @@ const { randomBytes, timingSafeEqual } = require('crypto');
 const { authRequired, getUserFromCookie } = require('../middleware/auth');
 const { getToken } = require('../middleware/csrf');
 const { hasRecentOtp, hasCurrentOtpAccount } = require('../middleware/exchangeSession');
+const {
+  localPreviewRequestAllowed,
+  localPreviewIdentity,
+} = require('../middleware/exchangeLocalPreview');
 const docs = require('../services/exchange/documents');
 const { createStore } = require('../services/exchange/store');
 // Load domain only for active sandboxes; core auth and static site remain isolated.
@@ -215,6 +219,48 @@ function createExchangeRouter(options = {}) {
     });
     res.vary('Cookie');
     next();
+  });
+  // This endpoint reveals no identity, organisation, scopes or workspace data.
+  // It is solely a loopback-local navigation hint, not an authentication or
+  // authorisation bypass. Server-rendered pages and normal API routes still
+  // independently require their ordinary current OTP session.
+  router.get(
+    '/navigation',
+    run(async (req, res) => {
+      const origin = req.get('Origin');
+      const sameOrigin = !origin || origin === `${req.protocol}://${req.get('host')}`;
+      if (
+        !sameOrigin ||
+        req.get('Sec-Fetch-Site') === 'cross-site' ||
+        !localPreviewRequestAllowed(req)
+      ) {
+        return res.status(404).json({ eligible: false });
+      }
+      try {
+        const identity = await localPreviewIdentity(req, process.env, id =>
+          require('../db-unified').findOne('users', { id })
+        );
+        if (!identity || !['/exchange', '/exchange-admin'].includes(identity.target)) {
+          return res.status(404).json({ eligible: false });
+        }
+        return res.json({
+          eligible: true,
+          target: identity.target,
+          requiresReauth: !hasCurrentOtpAccount(identity.claims, identity.user),
+        });
+      } catch {
+        // Fail closed without disclosing database details.
+        return res.status(503).json({ eligible: false });
+      }
+    })
+  );
+  router.use((req, res, next) => {
+    if (process.env.EXCHANGE_LOCAL_PREVIEW !== 'true') {
+      return next();
+    }
+    return localPreviewRequestAllowed(req)
+      ? next()
+      : res.status(404).json({ code: 'NOT_FOUND', error: 'Exchange route not found.' });
   });
   router.get('/session', (req, res, next) => {
     if (mode() !== 'sandbox') {

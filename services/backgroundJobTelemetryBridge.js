@@ -1,6 +1,8 @@
 'use strict';
 
-require('dotenv').config();
+if (process.env.EXCHANGE_LOCAL_PREVIEW !== 'true') {
+  require('dotenv').config();
+}
 
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
