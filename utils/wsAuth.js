@@ -7,6 +7,7 @@
 
 const jwt = require('jsonwebtoken');
 const cookie = require('cookie');
+const { sessionUserId } = require('./sessionClaims');
 
 /**
  * Extract and verify the authenticated user ID from an HTTP cookie header.
@@ -36,7 +37,7 @@ function userIdFromCookie(cookieHeader) {
       return null;
     }
     const decoded = jwt.verify(token, JWT_SECRET);
-    return decoded.id || decoded.userId || decoded.sub || null;
+    return sessionUserId(decoded, true);
   } catch (_) {
     return null;
   }

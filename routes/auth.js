@@ -9,6 +9,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const validator = require('validator');
+const { randomUUID } = require('crypto');
 
 const logger = require('../utils/logger');
 const dbUnified = require('../db-unified');
@@ -679,6 +680,8 @@ router.post('/login', strictAuthLimiter, async (req, res) => {
     return res.status(400).json({ error: 'Invalid email' });
   }
 
+  const passwordAuthenticatedAt = Date.now();
+
   // Use a targeted findOne rather than loading every user into memory.
   // normalizedEmail is already lowercased (via normalizeEmail) and emails are
   // stored lowercase on registration, so the exact-match object filter is safe.
@@ -739,7 +742,13 @@ router.post('/login', strictAuthLimiter, async (req, res) => {
     logger.info('[LOGIN] 2FA required');
     // Generate temporary token for 2FA step
     const tempToken = jwt.sign(
-      { id: user.id, email: user.email, role: user.role, requires2FA: true },
+      {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        requires2FA: true,
+        challengeTimeMs: passwordAuthenticatedAt,
+      },
       JWT_SECRET,
       { expiresIn: '2m' } // Short-lived token for 2FA verification
     );
@@ -759,9 +768,19 @@ router.post('/login', strictAuthLimiter, async (req, res) => {
 
   // Align JWT expiry with remember-me: session-only (24h) vs persistent (7d)
   const tokenExpiry = remember ? '7d' : '24h';
-  const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-    expiresIn: tokenExpiry,
-  });
+  const token = jwt.sign(
+    {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      amr: ['pwd'],
+      auth_time: Math.floor(passwordAuthenticatedAt / 1000),
+      auth_time_ms: passwordAuthenticatedAt,
+      jti: randomUUID(),
+    },
+    JWT_SECRET,
+    { expiresIn: tokenExpiry }
+  );
 
   // Set cookie with remember option: if remember is true, persist for 7 days; otherwise session-only
   setAuthCookie(res, token, { remember: Boolean(remember) });
@@ -1036,7 +1055,13 @@ async function completeGoogleLogin(res, account, nowIso, remember) {
   if (user.twoFactorEnabled) {
     logger.info('[GOOGLE LOGIN] 2FA required');
     const tempToken = jwt.sign(
-      { id: user.id, email: user.email, role: user.role, requires2FA: true },
+      {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        requires2FA: true,
+        challengeTimeMs: Date.now(),
+      },
       JWT_SECRET,
       { expiresIn: '2m' }
     );
@@ -1173,32 +1198,59 @@ function decodeTwoFactorToken(tempToken) {
  * POST /api/auth/login-2fa
  * Complete login with 2FA token
  */
-router.post('/login-2fa', strictAuthLimiter, async (req, res) => {
+router.post('/login-2fa', strictAuthLimiter, csrfProtection, async (req, res) => {
   const { tempToken, token: tfaToken, backupCode, remember } = req.body || {};
 
   logger.info('[LOGIN-2FA] 2FA verification attempt');
 
-  if (!tempToken) {
+  if (typeof tempToken !== 'string' || !tempToken || tempToken.length > 2048) {
     return res.status(400).json({ error: 'Temporary token is required' });
   }
 
   if (!tfaToken && !backupCode) {
     return res.status(400).json({ error: '2FA token or backup code is required' });
   }
+  const otpInput = typeof tfaToken === 'string' && /^\d{6}$/.test(tfaToken);
+  const recoveryInput = typeof backupCode === 'string' && /^[0-9A-Fa-f]{8}$/.test(backupCode);
+  if (
+    (tfaToken !== undefined && !otpInput) ||
+    (backupCode !== undefined && !recoveryInput) ||
+    (otpInput && recoveryInput)
+  ) {
+    return res.status(400).json({ error: 'Enter one valid authenticator or recovery code.' });
+  }
 
   const decoded = decodeTwoFactorToken(tempToken);
   if (!decoded) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
-  if (!decoded.requires2FA) {
+  if (decoded.requires2FA !== true || typeof decoded.id !== 'string') {
     return res.status(400).json({ error: 'Invalid token' });
   }
 
+  const authenticatedAt = Date.now();
   // Get user — targeted lookup avoids full collection scan
   const user = await dbUnified.findOne('users', { id: decoded.id });
 
   if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
     return res.status(400).json({ error: '2FA is not enabled for this account' });
+  }
+  if (user.verified !== true) {
+    return res.status(403).json({ error: 'Please verify your email address before logging in.' });
+  }
+  // Credentials changed while this login challenge was outstanding: start over.
+  const challengedAt = decoded.challengeTimeMs ?? decoded.iat * 1000;
+  if (
+    !Number.isFinite(challengedAt) ||
+    challengedAt > authenticatedAt ||
+    ['passwordChangedAt', 'twoFactorChangedAt'].some(
+      key =>
+        user[key] !== null &&
+        user[key] !== undefined &&
+        (!Number.isFinite(Date.parse(user[key])) || Date.parse(user[key]) > challengedAt)
+    )
+  ) {
+    return res.status(401).json({ error: 'Invalid or expired token' });
   }
 
   // Import encryption utilities
@@ -1227,20 +1279,37 @@ router.post('/login-2fa', strictAuthLimiter, async (req, res) => {
   const otpVerified = verified;
 
   // Verify with backup code
-  if (!verified && backupCode && user.twoFactorBackupCodes) {
+  if (!verified && recoveryInput && Array.isArray(user.twoFactorBackupCodes)) {
     for (const hashedCode of user.twoFactorBackupCodes) {
       if (verifyHash(backupCode.toUpperCase(), hashedCode)) {
-        verified = true;
-        // Remove used backup code
-        const updatedCodes = user.twoFactorBackupCodes.filter(c => c !== hashedCode);
-        await dbUnified.updateOne(
-          'users',
-          { id: user.id },
-          {
-            $set: { twoFactorBackupCodes: updatedCodes },
-          }
-        );
-        logger.info('[LOGIN-2FA] Backup code used and removed');
+        // Compare-and-set the revision and original factor. Only one writer
+        // can consume a recovery code; concurrent writes cannot restore codes.
+        const revision = user.twoFactorBackupCodeRevision;
+        if (
+          revision !== undefined &&
+          (!Number.isSafeInteger(revision) || revision < 0 || revision === Number.MAX_SAFE_INTEGER)
+        ) {
+          break;
+        }
+        verified =
+          (await dbUnified.updateOne(
+            'users',
+            {
+              id: user.id,
+              twoFactorEnabled: true,
+              twoFactorSecret: user.twoFactorSecret,
+              twoFactorBackupCodeRevision: revision === undefined ? { $exists: false } : revision,
+            },
+            {
+              $set: {
+                twoFactorBackupCodes: user.twoFactorBackupCodes.filter(c => c !== hashedCode),
+                twoFactorBackupCodeRevision: (revision ?? 0) + 1,
+              },
+            }
+          )) === true;
+        if (verified === true) {
+          logger.info('[LOGIN-2FA] Backup code used and removed');
+        }
         break;
       }
     }
@@ -1271,7 +1340,8 @@ router.post('/login-2fa', strictAuthLimiter, async (req, res) => {
   const twoFaClaims = { id: user.id, email: user.email, role: user.role };
   if (otpVerified) {
     twoFaClaims.amr = ['otp'];
-    twoFaClaims.auth_time = Math.floor(Date.now() / 1000);
+    twoFaClaims.auth_time = Math.floor(authenticatedAt / 1000);
+    twoFaClaims.auth_time_ms = authenticatedAt;
   }
   const token = jwt.sign(twoFaClaims, JWT_SECRET, { expiresIn: twoFaTokenExpiry });
 

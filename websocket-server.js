@@ -27,6 +27,7 @@ const jwt = require('jsonwebtoken');
 const { getBaseUrl } = require('./utils/config');
 // eslint-disable-next-line node/no-unpublished-require, node/no-missing-require
 const { userIdFromCookie } = require('./utils/wsAuth');
+const { sessionUserId } = require('./utils/sessionClaims');
 
 // Shared symbol for preventing duplicate Socket.IO servers across v1 and v2
 // This prevents the "server.handleUpgrade() was called more than once" error
@@ -111,7 +112,7 @@ class WebSocketServer {
             const decoded = jwt.verify(data.token, JWT_SECRET);
             // Field fallback: `id` is the standard field for this app (routes/auth.js);
             // `userId` is a legacy alias; `sub` follows RFC 7519 for forward compatibility.
-            userId = decoded.id || decoded.userId || decoded.sub;
+            userId = sessionUserId(decoded, true);
             if (!userId) {
               socket.emit('auth:error', { error: 'Invalid token: missing user ID' });
               return;

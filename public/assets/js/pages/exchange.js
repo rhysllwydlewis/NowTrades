@@ -52,6 +52,38 @@
     loadProblem = '',
     message = '',
     loaded = false;
+  let sessionEpoch = 0,
+    navigationEpoch = 0;
+  const mutations = new Set();
+  const context = () => ({
+    session: sessionEpoch,
+    navigation: navigationEpoch,
+    hash: location.hash,
+    actor: C.s.actor?.id,
+    dialog: openDialog,
+  });
+  const sameSession = ctx => ctx.session === sessionEpoch && ctx.actor === C.s.actor?.id;
+  const sameView = ctx =>
+    sameSession(ctx) &&
+    ctx.navigation === navigationEpoch &&
+    ctx.hash === location.hash &&
+    ctx.dialog === openDialog;
+  function clearSession(code) {
+    sessionEpoch++;
+    mutations.clear();
+    pending.clear();
+    C.draft = {};
+    C.w = blank();
+    C.s = {
+      mode:
+        code === 'MFA_REQUIRED' ? 'sandbox' : code === 'EXCHANGE_DISABLED' ? 'disabled' : 'unknown',
+      authenticated: false,
+    };
+    loadProblem = code === 'EXCHANGE_DISABLED' ? '' : code;
+    closeModal();
+    dialog.replaceChildren();
+    paint();
+  }
   const say = t => {
     live.textContent = t;
   };
@@ -106,6 +138,12 @@
     'jobTitle',
     'evidenceRef',
   ];
+  const applicationDetailsComplete = a =>
+    draftKeys
+      .filter(key => key !== 'evidenceRef')
+      .every(key => typeof a?.[key] === 'string' && a[key].trim()) &&
+    ['participant', 'certificateHolder'].includes(a.eligibility) &&
+    a.authority === 'on';
   const copyDraft = a =>
     Object.fromEntries(
       draftKeys.filter(k => typeof a?.[k] === 'string').map(k => [k, a[k].trim()])
@@ -168,15 +206,20 @@
     }
     return body;
   }
-  async function reload() {
-    if (busy) {
+  async function reload(force = false) {
+    if (!force && (busy || mutations.size)) {
       return;
     }
     busy = true;
+    const generation = ++sessionEpoch;
     const former = C.s.actor?.id;
+    C.draft = {};
     loadProblem = '';
     try {
       const s = await json('/session');
+      if (generation !== sessionEpoch) {
+        return;
+      }
       C.s = s;
       if (former && former !== s.actor?.id) {
         C.draft = {};
@@ -184,18 +227,32 @@
       }
       C.w = blank();
       if (s.mode === 'sandbox' && s.authenticated && s.actor?.role === 'member') {
-        setWorkspace(await json('/workspace'));
+        const data = await json('/workspace');
+        if (generation !== sessionEpoch) {
+          return;
+        }
+        if (data.actor?.id !== s.actor.id) {
+          throw Object.assign(new Error('The sign-in changed. Refresh securely.'), {
+            code: 'SESSION_CHANGED',
+          });
+        }
+        setWorkspace(data);
       }
     } catch (e) {
+      if (generation !== sessionEpoch) {
+        return;
+      }
       loadProblem = e.code || 'OFFLINE';
       C.s = { mode: e.code === 'MFA_REQUIRED' ? 'sandbox' : 'unknown', authenticated: false };
       C.w = blank();
       C.draft = {};
       pending.clear();
     } finally {
-      busy = false;
-      loaded = true;
-      paint();
+      if (generation === sessionEpoch) {
+        busy = false;
+        loaded = true;
+        paint();
+      }
     }
   }
   function closeModal() {
@@ -401,9 +458,9 @@
         }
         return V.application(
           C,
-          k === 'application' || !C.draft.legalName
+          k === 'application' || !applicationDetailsComplete(C.draft)
             ? 1
-            : k === 'evidence' || !C.draft.evidenceRef
+            : k === 'evidence' || !C.draft.evidenceRef || C.draft.evidenceChecked !== 'on'
               ? 2
               : 3
         );
@@ -419,7 +476,11 @@
       case 'sell':
         return V.orderForm(C, k);
       case 'edit':
-        return o && o.status === 'OPEN' && !o.reservedHalfUnits
+        return o &&
+          o.status === 'OPEN' &&
+          !o.reservedHalfUnits &&
+          o.remainingHalfUnits === o.quantityHalfUnits &&
+          Date.parse(o.expiresAt) > Date.now()
           ? V.orderForm(C, o.side, o)
           : V.missing('Request');
       case 'requests':
@@ -521,24 +582,41 @@
   function uuid() {
     return crypto.randomUUID();
   }
-  async function command(type, payload) {
+  async function command(type, payload, ctx = context()) {
     if (!safeActivity()) {
       throw new Error('This Exchange workspace is not available.');
     }
     if (!C.s.csrfToken) {
       throw new Error('Reload Exchange to refresh your security token.');
     }
+    if (busy || mutations.size) {
+      throw new Error('Wait for the previous update to finish.');
+    }
+    if (!sameSession(ctx)) {
+      throw Object.assign(new Error('The sign-in changed.'), { code: 'SESSION_CHANGED' });
+    }
+    const operation = Symbol();
     const key = JSON.stringify([type, payload]),
       id = pending.get(key) || uuid();
     pending.set(key, id);
+    mutations.add(operation);
     try {
       const result = await json('/commands', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': C.s.csrfToken },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': C.s.csrfToken,
+          'X-Exchange-Actor': ctx.actor,
+        },
         body: JSON.stringify({ type, payload, requestId: id }),
       });
       if (!result.workspace) {
         throw new Error('The server did not confirm the change. Refresh the workspace.');
+      }
+      if (!sameSession(ctx) || result.workspace.actor?.id !== ctx.actor) {
+        throw Object.assign(new Error('The sign-in changed. Refresh securely.'), {
+          code: 'SESSION_CHANGED',
+        });
       }
       setWorkspace(result.workspace);
       pending.delete(key);
@@ -548,6 +626,8 @@
         pending.delete(key);
       }
       throw e;
+    } finally {
+      mutations.delete(operation);
     }
   }
   function updateEstimate(f) {
@@ -558,12 +638,51 @@
     try {
       dest.innerHTML = V.estimate(
         half(f.elements.quantity.value),
-        pence(f.elements.price.value),
+        f.elements.side?.value === 'buy' && !f.elements.price.value.trim()
+          ? null
+          : pence(f.elements.price.value),
         f.elements.side?.value
       );
     } catch {
       dest.innerHTML = V.estimate(0, 0, '');
     }
+  }
+  function ukExpiry(day) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      throw new Error('Choose a valid expiry date.');
+    }
+    const [year, month, date] = day.split('-').map(Number),
+      start = Date.UTC(year, month - 1, date);
+    if (new Date(start).toISOString().slice(0, 10) !== day) {
+      throw new Error('Choose a valid expiry date.');
+    }
+    const wall = Date.UTC(year, month - 1, date + 1),
+      formatter = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      });
+    let instant = wall;
+    for (let iteration = 0; iteration < 3; iteration++) {
+      const parts = Object.fromEntries(
+        formatter.formatToParts(new Date(instant)).map(({ type, value }) => [type, Number(value)])
+      );
+      const local = Date.UTC(
+        parts.year,
+        parts.month - 1,
+        parts.day,
+        parts.hour,
+        parts.minute,
+        parts.second
+      );
+      instant += wall - local;
+    }
+    return new Date(instant - 1).toISOString();
   }
   function half(v) {
     if (!/^(?:\d+(?:\.[05]0*)?|\.50*)$/.test(String(v))) {
@@ -594,7 +713,19 @@
     }
     say(msg);
   }
-  function complete(key, id, msg) {
+  function complete(key, id, msg, ctx = context()) {
+    if (!sameSession(ctx)) {
+      return;
+    }
+    if (!sameView(ctx)) {
+      say(msg);
+      const notice = document.createElement('p');
+      notice.className = 'notice';
+      notice.setAttribute('role', 'status');
+      notice.textContent = msg;
+      main.prepend(notice);
+      return;
+    }
     closeModal();
     message = msg;
     say(msg);
@@ -602,6 +733,11 @@
   }
   async function submit(f) {
     if (f.dataset.busy || f.dataset.uploading) {
+      return;
+    }
+    const ctx = context();
+    if (busy || mutations.size) {
+      feedback(f, 'Wait for the previous update to finish.');
       return;
     }
     const k = f.dataset.form,
@@ -612,10 +748,10 @@
       return;
     }
     f.dataset.busy = 'yes';
-    const b = f.querySelector('[type=submit]');
-    if (b) {
-      b.disabled = true;
-    }
+    const locked = [...f.elements].filter(el => !el.disabled);
+    locked.forEach(el => {
+      el.disabled = true;
+    });
     try {
       let dest = 'overview',
         nextId = '',
@@ -629,6 +765,15 @@
       }
       if (k === 'application-3') {
         const a = C.draft;
+        if (
+          !applicationDetailsComplete(a) ||
+          !a.evidenceRef?.trim() ||
+          a.evidenceChecked !== 'on'
+        ) {
+          throw new Error(
+            'Complete every required application field and evidence reference before submitting.'
+          );
+        }
         type = 'APPLY_ORG';
         for (const key of [
           'legalName',
@@ -654,13 +799,20 @@
           schemeYear: v.schemeYear,
           quantityHalfUnits: half(v.quantity),
           minLotHalfUnits: half(v.minimum),
-          unitPricePence: pence(v.price),
+          unitPricePence: v.side === 'buy' && !v.price.trim() ? null : pence(v.price),
         };
         if (payload.minLotHalfUnits > payload.quantityHalfUnits) {
           throw new Error('Minimum lot cannot exceed the credit quantity.');
         }
-        if (v.expiry) {
-          payload.expiresAt = new Date(`${v.expiry}T23:59:59Z`).toISOString();
+        const original = edit ? byId(C.w.orders, id)?.expiresAt : null;
+        if (v.expiry && (!original || v.expiry !== V.londonDate(original))) {
+          payload.expiresAt = ukExpiry(v.expiry);
+          if (
+            C.w.schemeRule?.closesAt &&
+            Date.parse(payload.expiresAt) >= Date.parse(C.w.schemeRule.closesAt)
+          ) {
+            throw new Error('Choose an expiry on or before the official transfer closing date.');
+          }
         }
         dest = 'requests';
         summary = edit
@@ -781,7 +933,10 @@
       } else {
         throw new Error('This action is not available.');
       }
-      const result = await command(type, payload);
+      const result = await command(type, payload, ctx);
+      if (!sameSession(ctx)) {
+        return;
+      }
       if (type === 'OPEN_CASE') {
         nextId = result.id;
       }
@@ -791,14 +946,14 @@
       if (type === 'INVITE_MEMBER') {
         summary += ` Reference: ${result.id}`;
       }
-      complete(dest, nextId, summary);
+      complete(dest, nextId, summary, ctx);
     } catch (e) {
-      reportFailure(e, f);
+      reportFailure(e, f, ctx);
     } finally {
       delete f.dataset.busy;
-      if (b) {
-        b.disabled = false;
-      }
+      locked.forEach(el => {
+        el.disabled = false;
+      });
     }
   }
   const errors = {
@@ -843,14 +998,40 @@
       'The request could not be confirmed. Its status is unknown. Refresh before retrying.',
     ],
   };
-  function reportFailure(e, f) {
+  function reportFailure(e, f, ctx = context()) {
+    if (!sameSession(ctx)) {
+      return;
+    }
+    if (
+      [
+        'MFA_REQUIRED',
+        'AUTH_REQUIRED',
+        'SANDBOX_ACCESS_REQUIRED',
+        'SEPARATION_REQUIRED',
+        'EXCHANGE_DISABLED',
+        'SESSION_CHANGED',
+      ].includes(e.code) ||
+      e.status === 401
+    ) {
+      clearSession(e.code || 'AUTH_REQUIRED');
+      if (e.code === 'SESSION_CHANGED') {
+        void reload(true);
+      }
+      return;
+    }
+    if (!sameView(ctx)) {
+      say(e.message || 'The action could not be completed.');
+      return;
+    }
     const hint = errors[e.code];
     if (hint) {
       showModal(
         hint[0],
         V.notice(hint[1]) +
           V.click('Refresh workspace', 'refresh', '', 'primary') +
-          (e.code === 'MFA_REQUIRED' ? V.link('Sign in again', '/auth?redirect=%2Fexchange') : '') +
+          (e.code === 'MFA_REQUIRED'
+            ? V.link('Sign in again', '/auth?redirect=%2Fexchange&reauth=exchange')
+            : '') +
           V.link('Contact support', '#support')
       );
       say(hint[0]);
@@ -866,7 +1047,7 @@
       );
     }
   }
-  async function exportPack(id) {
+  async function exportPack(id, ctx = context()) {
     const docs = C.w.documents.filter(
       d => (d.resourceId === id || d.dealId === id) && d.kind !== 'evidence'
     );
@@ -883,6 +1064,9 @@
         throw new Error('A document was not available. No incomplete pack was downloaded.');
       }
       blocks.push(await r.text());
+      if (!sameView(ctx)) {
+        return;
+      }
     }
     const url = URL.createObjectURL(
         new Blob(
@@ -907,6 +1091,16 @@
       return;
     }
     const submitButton = f.querySelector('[type=submit]');
+    const evidenceField = f.elements.evidenceRef || f.elements.reference;
+    const priorReference = evidenceField?.value;
+    const ctx = context();
+    if (busy || mutations.size) {
+      out.textContent = 'Wait for the previous update to finish.';
+      input.value = '';
+      return;
+    }
+    const operation = Symbol();
+    mutations.add(operation);
     let key = null;
     try {
       if (file.size > 65536 || file.size < 1) {
@@ -957,30 +1151,61 @@
       key = JSON.stringify(['upload', payload]);
       const requestId = pending.get(key) || uuid();
       pending.set(key, requestId);
+      if (!sameSession(ctx) || !sameView(ctx)) {
+        return;
+      }
       const r = await json('/documents', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': C.s.csrfToken },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': C.s.csrfToken,
+          'X-Exchange-Actor': ctx.actor,
+        },
         body: JSON.stringify({ ...payload, requestId }),
       });
       if (!r.result?.id) {
         throw new Error('The server did not return a document reference.');
       }
-      if (r.workspace) {
-        setWorkspace(r.workspace);
+      if (!sameSession(ctx) || r.workspace?.actor?.id !== ctx.actor) {
+        throw Object.assign(new Error('The sign-in changed.'), { code: 'SESSION_CHANGED' });
       }
+      setWorkspace(r.workspace);
       pending.delete(key);
-      const ref = f.elements.evidenceRef || f.elements.reference;
-      if (ref) {
-        ref.value = r.result.id;
+      if (!sameView(ctx)) {
+        return;
       }
-      out.textContent = 'Attached. The reference is filled in below.';
+      const ref = f.elements.evidenceRef || f.elements.reference;
+      if (ref && ref.value === priorReference) {
+        ref.value = r.result.id;
+        out.textContent = 'Attached. The reference is filled in below.';
+      } else {
+        out.textContent = `Attached. Reference: ${r.result.id} (your typed reference was preserved).`;
+      }
     } catch (e) {
       if (key && e.status >= 400 && e.status < 500 && e.status !== 429) {
         pending.delete(key);
       }
+      if (!sameSession(ctx)) {
+        return;
+      }
+      if (
+        [
+          'MFA_REQUIRED',
+          'AUTH_REQUIRED',
+          'SANDBOX_ACCESS_REQUIRED',
+          'SEPARATION_REQUIRED',
+          'EXCHANGE_DISABLED',
+          'SESSION_CHANGED',
+        ].includes(e.code) ||
+        e.status === 401
+      ) {
+        reportFailure(e, f, ctx);
+        return;
+      }
       out.textContent = e.message || 'Could not attach sample.';
       input.value = '';
     } finally {
+      mutations.delete(operation);
       delete f.dataset.uploading;
       input.disabled = false;
       if (submitButton) {
@@ -1078,11 +1303,20 @@
       if (!f || f.dataset.busy || f.dataset.uploading) {
         return;
       }
+      if (busy || mutations.size) {
+        feedback(f, 'Wait for the previous update to finish.');
+        return;
+      }
       node.disabled = true;
+      f.dataset.busy = 'yes';
+      const ctx = context();
       const current = Object.fromEntries(new FormData(f));
       C.draft = { ...C.draft, ...current };
       try {
-        await command('SAVE_APPLICATION_DRAFT', copyDraft(C.draft));
+        await command('SAVE_APPLICATION_DRAFT', copyDraft(C.draft), ctx);
+        if (!sameView(ctx)) {
+          return;
+        }
         say('Application draft saved.');
         let note = f.querySelector('.draft-status');
         if (!note) {
@@ -1101,13 +1335,18 @@
           node.after(discard);
         }
       } catch (e) {
-        reportFailure(e, f);
+        reportFailure(e, f, ctx);
       } finally {
+        delete f.dataset.busy;
         node.disabled = false;
       }
       return;
     }
     if (k === 'refresh') {
+      if (busy || mutations.size) {
+        say('Wait for the previous update to finish.');
+        return;
+      }
       closeModal();
       await reload();
       return;
@@ -1117,20 +1356,22 @@
         return;
       }
       node.disabled = true;
+      const ctx = context();
       try {
         if (k === 'save' || k === 'unsave') {
           const saved = !C.w.savedOfferIds.includes(id);
-          await command('SAVE_OFFER', { dealId: id, saved });
+          await command('SAVE_OFFER', { dealId: id, saved }, ctx);
           complete(
             k === 'unsave' ? 'saved' : 'deal',
             k === 'unsave' ? '' : id,
-            saved ? 'Offer saved.' : 'Offer removed from saved.'
+            saved ? 'Offer saved.' : 'Offer removed from saved.',
+            ctx
           );
         } else {
-          await exportPack(id);
+          await exportPack(id, ctx);
         }
       } catch (e) {
-        reportFailure(e);
+        reportFailure(e, undefined, ctx);
       } finally {
         node.disabled = false;
       }
@@ -1157,6 +1398,7 @@
     }
   });
   window.addEventListener('hashchange', () => {
+    navigationEpoch++;
     closeModal();
     paint();
   });
@@ -1168,6 +1410,7 @@
     if (
       checking ||
       busy ||
+      mutations.size ||
       document.hidden ||
       dialog.open ||
       !safeActivity() ||
@@ -1189,12 +1432,20 @@
     const current = route().join('/'),
       old = C.w,
       actorId = C.s.actor.id,
+      generation = sessionEpoch,
+      navigation = navigationEpoch,
       seq = ++epoch;
     checking = true;
     try {
       const next = await json('/workspace');
       if (
         seq !== epoch ||
+        generation !== sessionEpoch ||
+        navigation !== navigationEpoch ||
+        busy ||
+        mutations.size ||
+        main.querySelector('form') ||
+        document.activeElement?.closest('main a, main button') ||
         C.w !== old ||
         !safeActivity() ||
         dialog.open ||
@@ -1202,7 +1453,7 @@
       ) {
         return;
       }
-      if (next.actor?.id && next.actor.id !== actorId) {
+      if (next.actor?.id !== actorId) {
         await reload();
         return;
       }
@@ -1212,7 +1463,7 @@
         paint();
       }
     } catch (e) {
-      if (e.status === 401 || e.status === 403) {
+      if (generation === sessionEpoch && (e.status === 401 || e.status === 403)) {
         closeModal();
         await reload();
       }
@@ -1220,25 +1471,64 @@
       checking = false;
     }
   }
-  window.setInterval(() => void refreshWaiting(), 45000);
+  let checkingSession = false;
+  async function verifySessionAndRefresh() {
+    if (checkingSession || busy || mutations.size || document.hidden || !safeActivity()) {
+      return;
+    }
+    checkingSession = true;
+    const generation = sessionEpoch,
+      previousActor = C.s.actor;
+    try {
+      const current = await json('/session');
+      if (generation !== sessionEpoch || busy || mutations.size) {
+        return;
+      }
+      if (
+        !current.authenticated ||
+        current.mode !== 'sandbox' ||
+        JSON.stringify(current.actor) !== JSON.stringify(previousActor)
+      ) {
+        clearSession(current.mode === 'disabled' ? 'EXCHANGE_DISABLED' : 'SESSION_CHANGED');
+        await reload(true);
+        return;
+      }
+      C.s.csrfToken = current.csrfToken;
+      await refreshWaiting();
+    } catch (error) {
+      if (generation === sessionEpoch && !busy && !mutations.size) {
+        if (error.status === 401 || error.status === 403) {
+          clearSession(error.code || 'AUTH_REQUIRED');
+        } else {
+          say('Session could not be rechecked. Refresh before continuing.');
+        }
+      }
+    } finally {
+      checkingSession = false;
+    }
+  }
+  window.setInterval(() => void verifySessionAndRefresh(), 45000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
-      void refreshWaiting();
+      void verifySessionAndRefresh();
     }
   });
   window.addEventListener('pageshow', e => {
     if (e.persisted) {
-      void reload();
+      void reload(true);
     }
   });
   window.addEventListener('pagehide', () => {
+    sessionEpoch++;
+    navigationEpoch++;
+    mutations.clear();
+    busy = false;
     C.draft = {};
     pending.clear();
     C.w = blank();
     C.s = { mode: 'unknown', authenticated: false };
-    if (dialog.open) {
-      dialog.close();
-    }
+    closeModal();
+    dialog.replaceChildren();
     main.innerHTML = '<p role="status">Opening Exchange…</p>';
     rail.innerHTML = '';
     bar.innerHTML = '';

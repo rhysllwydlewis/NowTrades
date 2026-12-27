@@ -15,7 +15,8 @@ const express = load('express'),
   { chromium } = load('playwright'),
   assert = require('assert/strict');
 const { createExchangeRouter } = load('./routes/exchange'),
-  { createMemoryStore } = load('./services/exchange/store');
+  { createMemoryStore } = load('./services/exchange/store'),
+  { applyCommand } = load('./lib/exchange-domain');
 (async () => {
   const store = createMemoryStore(),
     app = express(),
@@ -40,8 +41,14 @@ const { createExchangeRouter } = load('./routes/exchange'),
         store,
         now: () => '2026-12-27T20:00:00.000Z',
         memberUserIds: ['applicant'],
-        adminUserIds: ['officer-1', 'officer-2', 'fin'],
-        adminScopes: { 'officer-1': scopes, 'officer-2': scopes, fin: ['finance'] },
+        adminUserIds: ['officer-1', 'officer-2', 'fin', 'verifier', 'supporter'],
+        adminScopes: {
+          'officer-1': scopes,
+          'officer-2': scopes,
+          fin: ['finance'],
+          verifier: ['verify'],
+          supporter: ['support'],
+        },
         authenticate: (req, res, next) => {
           const id = req.get('x-test-person');
           if (!id) {
@@ -88,11 +95,13 @@ const { createExchangeRouter } = load('./routes/exchange'),
     const a = await ctx('officer-1'),
       b = await ctx('officer-2'),
       m = await ctx('applicant'),
-      fin = await ctx('fin');
+      fin = await ctx('fin'),
+      verifier = await ctx('verifier'),
+      supporter = await ctx('supporter');
     const cmd = async (p, type, payload) => {
       const s = await (await p.request.get(`${base}/session`)).json();
       const r = await p.request.post(`${base}/commands`, {
-        headers: { 'X-CSRF-Token': s.csrfToken },
+        headers: { 'X-CSRF-Token': s.csrfToken, 'X-Exchange-Actor': s.actor.id },
         data: { type, payload, requestId: randomUUID() },
       });
       if (!r.ok()) {
@@ -104,6 +113,12 @@ const { createExchangeRouter } = load('./routes/exchange'),
       legalName: 'Fixture Heating Ltd',
       registryId: 'SIM-UK-001',
       eligibility: 'participant',
+      companyNumber: 'SIM-001',
+      country: 'United Kingdom',
+      representative: 'Fixture Representative',
+      jobTitle: 'Operations',
+      contactEmail: 'applicant@test.invalid',
+      evidenceRef: 'SIM-APPLICATION',
       privacyConsent: true,
     });
     await cmd(m, 'OPEN_CASE', {
@@ -185,6 +200,38 @@ const { createExchangeRouter } = load('./routes/exchange'),
     );
     assert.equal(member.organisationReview.notes, undefined);
     checks.push('restricted further evidence request');
+    await store.change(input => {
+      const old = { id: 'expired-owner', orgId: 'org-expired', role: 'member' },
+        oldTime = '2026-09-01T12:00:00Z';
+      let domain = applyCommand(
+        input.domain,
+        old,
+        {
+          type: 'APPLY_ORG',
+          legalName: 'Expired Fixture',
+          registryId: 'SIM-EXPIRED',
+          eligibility: 'participant',
+        },
+        { now: oldTime }
+      ).state;
+      domain = applyCommand(
+        domain,
+        { id: 'fixture-verifier', role: 'admin', scopes },
+        {
+          type: 'VERIFY_ORG',
+          orgId: old.orgId,
+          approved: true,
+          reference: 'SIM-OLD-REVIEW',
+        },
+        { now: oldTime }
+      ).state;
+      return { data: { ...input, domain }, result: { id: old.orgId } };
+    });
+    await go(a, 'verification/org-expired', 'Verification case org-expired');
+    await a.getByText('Verification has expired.', { exact: false }).waitFor();
+    await a.getByRole('button', { name: 'Submit for approval' }).waitFor();
+    assert.equal(await a.getByRole('button', { name: 'Record credit holding' }).count(), 0);
+    checks.push('expired verification exposes renewal rather than approved holding controls');
     await go(a, 'rules', 'Scheme rules');
     await a.getByRole('button', { name: 'New rule draft' }).click();
     await a.getByLabel('Rule version', { exact: true }).fill('QA-2027');
@@ -226,12 +273,346 @@ const { createExchangeRouter } = load('./routes/exchange'),
     await b.getByLabel('Resolution and independent authority').fill('Case resolved in fixture.');
     await save(b, 'Record resolution');
     checks.push('case assignment, referral record and resolution');
+    // Build valid, synthetic prerequisite states with the same domain engine;
+    // every operation under test below is submitted through the real browser/API.
+    const seedDeal = async stage => {
+      const stageTime = stage === 'expired' ? '2026-12-26T18:00:00Z' : '2026-12-27T20:00:00Z',
+        unique = randomUUID().slice(0, 8),
+        buyer = { id: `origin-b-${unique}`, orgId: `org-b-${unique}`, role: 'member' },
+        seller = { id: `origin-s-${unique}`, orgId: `org-s-${unique}`, role: 'member' },
+        actor = { id: 'fixture-reviewer', role: 'admin', scopes },
+        provider = { id: 'fixture-provider', role: 'provider' };
+      const { result } = await store.change(input => {
+        let domain = input.domain;
+        const invoke = (identity, type, fields) => {
+          const out = applyCommand(domain, identity, { type, ...fields }, { now: stageTime });
+          domain = out.state;
+          return out.result;
+        };
+        for (const [member, eligibility, registryId] of [
+          [buyer, 'participant', `BUY-${unique}`],
+          [seller, 'certificateHolder', `SELL-${unique}`],
+        ]) {
+          invoke(member, 'APPLY_ORG', { legalName: member.orgId, eligibility, registryId });
+          invoke(actor, 'VERIFY_ORG', {
+            orgId: member.orgId,
+            approved: true,
+            reference: 'SIM-VERIFIED',
+          });
+        }
+        const schemeYear = '2026/27';
+        invoke(actor, 'VERIFY_HOLDING', {
+          orgId: seller.orgId,
+          schemeYear,
+          quantityHalfUnits: 20,
+          reference: 'SIM-BALANCE',
+        });
+        const order = { schemeYear, quantityHalfUnits: 20, unitPricePence: 30000 };
+        const buyOrderId = invoke(buyer, 'CREATE_ORDER', { ...order, side: 'buy' }).id;
+        const sellOrderId = invoke(seller, 'CREATE_ORDER', { ...order, side: 'sell' }).id;
+        if (stage === 'unmatched') {
+          return { data: { ...input, domain }, result: { buyOrderId, sellOrderId } };
+        }
+        const dealId = invoke(actor, 'MATCH', {
+          buyOrderId,
+          sellOrderId,
+          quantityHalfUnits: 2,
+          unitPricePence: 30000,
+          escrowFeePence: 598,
+        }).id;
+        if (['offered', 'expired'].includes(stage)) {
+          return { data: { ...input, domain }, result: { dealId } };
+        }
+        const version = { dealId, termsVersion: 1 },
+          signers = [
+            { ...buyer, id: `sign-b-${unique}`, canSign: true },
+            { ...seller, id: `sign-s-${unique}`, canSign: true },
+          ];
+        for (const member of [buyer, seller]) {
+          invoke(member, 'ACCEPT_TERMS', version);
+        }
+        for (const member of [buyer, seller]) {
+          invoke(member, 'CONSENT_INTRO', version);
+        }
+        for (const signer of signers) {
+          invoke(signer, 'SIGN_CONTRACT', {
+            ...version,
+            contractHash: domain.deals[dealId].contract.documentHash,
+          });
+        }
+        if (stage === 'contract') {
+          return { data: { ...input, domain }, result: { dealId } };
+        }
+        for (const signer of signers) {
+          invoke(signer, 'ACCEPT_QUOTE', version);
+        }
+        invoke(actor, 'OPEN_ESCROW', version);
+        const event = (type, fields = {}) =>
+          invoke(provider, type, {
+            mode: 'sandbox',
+            idempotencyKey: randomUUID(),
+            dealId,
+            providerRef: domain.deals[dealId].escrow.reference,
+            ...fields,
+          });
+        event('PROVIDER_ACCEPTED');
+        event('PROVIDER_FUNDED', {
+          amountPence: 31348,
+          currency: 'GBP',
+          cleared: true,
+          protected: true,
+          payerRegistryId: `BUY-${unique}`,
+        });
+        if (stage === 'funded') {
+          return { data: { ...input, domain }, result: { dealId } };
+        }
+        invoke(actor, 'RECHECK_HOLDING', {
+          dealId,
+          quantityHalfUnits: 20,
+          reference: 'SIM-RECHECK',
+        });
+        const evidence = {
+          dealId,
+          registryReference: `TRANSFER-${unique}`,
+          quantityHalfUnits: 2,
+          schemeYear,
+          sellerRegistryId: `SELL-${unique}`,
+          buyerRegistryId: `BUY-${unique}`,
+        };
+        invoke(seller, 'SUBMIT_EVIDENCE', { ...evidence, evidenceRef: 'SIM-SELLER' });
+        invoke(buyer, 'SUBMIT_EVIDENCE', { ...evidence, evidenceRef: 'SIM-BUYER' });
+        invoke(actor, 'REVIEW_TRANSFER', { dealId, reference: 'SIM-INDEPENDENT-1' });
+        invoke({ ...actor, id: 'fixture-reviewer-2' }, 'REVIEW_TRANSFER', {
+          dealId,
+          reference: 'SIM-INDEPENDENT-2',
+        });
+        event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'BOTH_PARTIES' });
+        event('PROVIDER_SELLER_PAID', {
+          sellerPaidPence: 29250,
+          currency: 'GBP',
+          sellerRegistryId: `SELL-${unique}`,
+        });
+        event('PROVIDER_SETTLED', {
+          commissionReceivedPence: 1500,
+          escrowFeePence: 598,
+          currency: 'GBP',
+          remittanceRef: `SIM-REMIT-${unique}`,
+        });
+        return { data: { ...input, domain }, result: { dealId } };
+      });
+      return result;
+    };
+    const unmatched = await seedDeal('unmatched');
+    await go(a, 'deals', 'Deal review queue');
+    await a.getByRole('button', { name: 'Match requests', exact: true }).click();
+    assert.match(
+      await a
+        .locator('select[name="buy"] option')
+        .filter({ hasText: 'Max £300.00/credit' })
+        .first()
+        .innerText(),
+      /Min lot 0\.5 credits/
+    );
+    assert.match(
+      await a
+        .locator('select[name="sell"] option')
+        .filter({ hasText: 'Min £300.00/credit' })
+        .first()
+        .innerText(),
+      /Min lot 0\.5 credits/
+    );
+    await a.getByLabel('Buy request', { exact: true }).selectOption(unmatched.buyOrderId);
+    await a.getByLabel('Selling offer', { exact: true }).selectOption(unmatched.sellOrderId);
+    await a.getByLabel('Credit quantity', { exact: true }).fill('1');
+    await a.getByLabel('Price per full credit (£)', { exact: true }).fill('300');
+    await a.getByLabel('Quoted external escrow fee (£)', { exact: true }).fill('5.98');
+    await save(a, 'Create private match');
+    await a.getByRole('heading', { name: 'Official evidence review' }).waitFor();
+    await a.getByRole('button', { name: 'Cancel unbound deal', exact: true }).click();
+    await a.getByLabel('Reason', { exact: true }).fill('Synthetic cancellation');
+    await a.getByLabel('I confirm this administrative action.').check();
+    await save(a, 'Cancel unbound deal');
+    await a
+      .getByRole('button', { name: 'Cancel unbound deal', exact: true })
+      .waitFor({ state: 'detached' });
+    checks.push('admin creates and safely cancels an unbound deal');
+    const expired = await seedDeal('expired');
+    await go(a, `deals/${expired.dealId}`, 'Official evidence review');
+    await a.getByRole('button', { name: 'Expire reservation' }).click();
+    await a.getByLabel('I confirm this administrative action.').check();
+    await save(a, 'Expire reservation');
+    assert.equal((await store.read()).domain.deals[expired.dealId].status, 'EXPIRED');
+    checks.push('admin expires eligible reservation');
+    const funded = await seedDeal('funded');
+    await go(verifier, `deals/${funded.dealId}`, 'Official evidence review');
+    assert.equal(
+      await verifier.getByRole('button', { name: 'Request provider refund' }).count(),
+      0
+    );
+    await verifier.getByRole('button', { name: 'Recheck credit balance' }).click();
+    await verifier.getByLabel('Verified full-credit equivalent').fill('10');
+    await verifier.getByLabel('Official balance reference').fill('SIM-FRESH-BALANCE');
+    await save(verifier, 'Record holding');
+    assert.equal((await store.read()).domain.deals[funded.dealId].status, 'CREDITS_REVERIFIED');
+    checks.push('verify-only role can recheck funded deal without refund authority');
+    const refund = await seedDeal('funded');
+    await go(a, `deals/${refund.dealId}`, 'Official evidence review');
+    await a.getByRole('button', { name: 'Request provider refund' }).click();
+    await a.getByLabel('Reason', { exact: true }).fill('Synthetic pre-delivery refund');
+    await a.getByLabel('I confirm this administrative action.').check();
+    await save(a, 'Request provider refund');
+    assert.equal((await store.read()).domain.deals[refund.dealId].status, 'REFUND_PENDING');
+    await go(supporter, `disputes/${refund.dealId}`, 'Deal hold');
+    await supporter.getByRole('button', { name: 'Open linked case' }).click();
+    await supporter.getByLabel('Case notes').fill('Internal fixture note.');
+    await save(supporter, 'Open case');
+    await supporter.getByText('Internal operations case.', { exact: false }).waitFor();
+    assert.equal(
+      await supporter.getByRole('button', { name: 'Request evidence', exact: true }).count(),
+      0
+    );
+    checks.push('refund request does not move funds; support-only linked case is internal');
+    await store.change(input => {
+      const deal = input.domain.deals[refund.dealId];
+      const out = applyCommand(
+        input.domain,
+        { id: 'fixture-provider', role: 'provider' },
+        {
+          type: 'PROVIDER_REFUNDED',
+          mode: 'sandbox',
+          idempotencyKey: randomUUID(),
+          dealId: deal.id,
+          providerRef: deal.escrow.reference,
+          currency: 'GBP',
+          refundedPence: 30750,
+          providerChargePence: 598,
+          payerRegistryId: deal.identities.buyer.registryId,
+        },
+        { now: '2026-12-27T20:00:00Z' }
+      );
+      return { data: { ...input, domain: out.state }, result: out.result };
+    });
+    await go(a, 'reconciliation', 'Payment reconciliation');
+    const refundRow = a.getByRole('row').filter({
+      has: a.getByRole('link', {
+        name: `EX-${refund.dealId.slice(5, 13).toUpperCase()}`,
+        exact: true,
+      }),
+    });
+    await refundRow.getByText('£307.50', { exact: true }).waitFor();
+    await refundRow.getByText('£5.98', { exact: true }).waitFor();
+    await refundRow.getByText('Refunded', { exact: true }).waitFor();
+    checks.push('reconciliation shows independently confirmed refund and provider charge');
+    const contract = await seedDeal('contract');
+    for (const [page, reference] of [
+      [a, 'SIM-CLOSURE-A'],
+      [b, 'SIM-CLOSURE-B'],
+    ]) {
+      await go(page, `deals/${contract.dealId}`, 'Official evidence review');
+      await page.getByRole('button', { name: 'Review unpaid contract closure' }).click();
+      await page.getByLabel('Independent authority reference').fill(reference);
+      await page.getByLabel('Closure reason').fill('Both parties requested fixture closure.');
+      await page
+        .getByLabel('I verified that no proposal, payment or delivery has started.')
+        .check();
+      await save(page, 'Record closure review');
+    }
+    assert.equal((await store.read()).domain.deals[contract.dealId].status, 'CANCELLED');
+    checks.push('two independent staff close unpaid contract without funds');
+    const settlement = await seedDeal('settled');
+    await go(a, `deals/${settlement.dealId}`, 'Official evidence review');
+    await a.getByRole('button', { name: 'Archive settlement' }).click();
+    await a.getByLabel('I confirm this administrative action.').check();
+    await save(a, 'Archive settlement');
+    assert.equal((await store.read()).domain.deals[settlement.dealId].status, 'ARCHIVED');
+    checks.push('completed settlement archived without changing payments');
     await go(a, 'audit', 'Audit log');
     await a.getByRole('button', { name: 'Export audit' }).click();
     const download = a.waitForEvent('download');
     await save(a, 'Download CSV');
     assert.match((await download).suggestedFilename(), /audit.*csv/);
     checks.push('audit CSV with restricted export log');
+    await a.getByRole('button', { name: 'Operations notifications' }).click();
+    await a.getByRole('button', { name: 'Mark as read', exact: true }).first().click();
+    await save(a, 'Mark as read');
+    await a.getByRole('dialog').getByText('Read', { exact: true }).waitFor();
+    await a.getByRole('button', { name: 'Close dialog' }).click();
+    assert.ok(
+      (await store.read()).extras.gov.read.some(receipt => receipt.actorId === 'officer-1')
+    );
+    checks.push('personal admin notification read state persists');
+    await go(a, 'rules', 'Scheme rules');
+    await a.getByRole('button', { name: 'New rule draft' }).click();
+    await a.getByLabel('Rule version', { exact: true }).fill('DELAYED-RESPONSE');
+    await a.getByLabel('Scheme year', { exact: true }).fill('2027/28');
+    await a
+      .getByLabel('Official source URL')
+      .fill('https://www.gov.uk/government/collections/clean-heat-market-mechanism');
+    await a.getByLabel('Change summary').fill('Synthetic delayed fixture.');
+    let releaseResponse = () => {},
+      responseStored = () => {};
+    const stored = new Promise(resolve => {
+      responseStored = resolve;
+    });
+    const release = new Promise(resolve => {
+      releaseResponse = resolve;
+    });
+    const delayed = async route => {
+      const response = await route.fetch();
+      responseStored();
+      await release;
+      await route.fulfill({ response });
+    };
+    await a.route('**/api/exchange/v1/commands', delayed);
+    await a.getByRole('dialog').getByRole('button', { name: 'Save draft', exact: true }).click();
+    await stored;
+    await a.evaluate(() => {
+      globalThis.location.hash = 'access';
+    });
+    await a.getByRole('heading', { name: 'Administrative access', level: 1 }).waitFor();
+    await a.getByRole('button', { name: 'Request staff access' }).click();
+    releaseResponse();
+    await a.getByText('Saved.', { exact: true }).waitFor();
+    assert.match(a.url(), /#access$/);
+    await a.getByRole('dialog').getByRole('heading', { name: 'Request staff access' }).waitFor();
+    await a.getByRole('button', { name: 'Close dialog' }).click();
+    await a.unroute('**/api/exchange/v1/commands', delayed);
+    checks.push('delayed command cannot hijack a newer route or close a newer dialog');
+    await go(a, 'rules', 'Scheme rules');
+    await a.getByRole('button', { name: 'New rule draft' }).click();
+    await a.getByLabel('Rule version', { exact: true }).fill('STALE-ACTOR');
+    await a.getByLabel('Scheme year', { exact: true }).fill('2027/28');
+    await a
+      .getByLabel('Official source URL')
+      .fill('https://www.gov.uk/government/collections/clean-heat-market-mechanism');
+    await a.getByLabel('Change summary').fill('Must never be submitted under another account.');
+    const switchActor = route =>
+      route.continue({
+        headers: { ...route.request().headers(), 'x-test-person': 'officer-2' },
+      });
+    await a.route('**/api/exchange/v1/commands', switchActor);
+    const [stale] = await Promise.all([
+      a.waitForResponse(response => response.url().endsWith('/commands')),
+      a.getByRole('dialog').getByRole('button', { name: 'Save draft', exact: true }).click(),
+    ]);
+    assert.equal(stale.status(), 409);
+    assert.equal((await stale.json()).code, 'SESSION_CHANGED');
+    await a.getByRole('heading', { name: 'Sign in to Exchange administration' }).waitFor();
+    assert.equal(await a.getByRole('dialog').count(), 0);
+    assert.equal(await a.getByRole('link', { name: 'Scheme rules', exact: true }).count(), 0);
+    assert.ok(!(await store.read()).extras.gov.rules.some(rule => rule.version === 'STALE-ACTOR'));
+    await a.unroute('**/api/exchange/v1/commands', switchActor);
+    checks.push('switched-account mutation is rejected and sensitive staff view is cleared');
+    await go(a, 'verification', 'Verification queue');
+    await a.bringToFront();
+    await a.route('**/api/exchange/v1/session', switchActor);
+    await a.evaluate(() => {
+      globalThis.document.dispatchEvent(new globalThis.Event('visibilitychange'));
+    });
+    await a.getByRole('heading', { name: 'Sign in to Exchange administration' }).waitFor();
+    assert.equal(await a.getByText('Fixture Heating Ltd', { exact: true }).count(), 0);
+    await a.unroute('**/api/exchange/v1/session', switchActor);
+    checks.push('visible-tab session check clears stale verification records');
     await go(fin, 'commission', 'Marketplace commission');
     await go(fin, 'verification', 'View not available');
     await go(m, 'overview', 'Restricted access');
@@ -256,6 +637,14 @@ const { createExchangeRouter } = load('./routes/exchange'),
       });
     }
     checks.push('mobile menu');
+    await b.setViewportSize({ width: 320, height: 768 });
+    await go(b, 'commission', 'Marketplace commission');
+    assert.ok(
+      await b.evaluate(
+        () => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth
+      )
+    );
+    checks.push('320px financial view does not overflow');
     assert.deepEqual(errors, []);
     console.log(`PASS ${checks.length} checks, no page errors\n${checks.join('\n')}`);
   } finally {

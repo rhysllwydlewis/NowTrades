@@ -538,6 +538,20 @@ function safeRedirectTarget(redirectUrl, userRole, plan) {
   return `${page}${search ? `?${search}` : ''}${parsed.hash}`;
 }
 
+/**
+ * Step-up is deliberately limited to two exact same-site destinations.
+ * It changes the form shown, never the privilege of the session or the
+ * role-validated destination after sign-in.
+ */
+function exchangeSignInRequested(search, requireExplicitReauth = false) {
+  const params = new URLSearchParams(search);
+  const destination = params.get('redirect') || params.get('return');
+  if (!['/exchange', '/exchange-admin'].includes(destination)) {
+    return false;
+  }
+  return !requireExplicitReauth || params.get('reauth') === 'exchange';
+}
+
 // Shared banner used by explicit page actions that need inline network feedback.
 let efErrorBanner = null;
 
@@ -5131,6 +5145,13 @@ document.addEventListener('DOMContentLoaded', () => {
     (async () => {
       try {
         const existing = await me();
+        if (exchangeSignInRequested(window.location.search, true)) {
+          if (loginStatus) {
+            loginStatus.textContent =
+              'Sign in again with your authenticator to access the Exchange.';
+          }
+          return;
+        }
         if (existing && loginStatus) {
           const label = existing.name || existing.email || existing.role || 'your account';
           loginStatus.textContent = `You are already signed in as ${label}. Redirecting…`;
@@ -5582,6 +5603,293 @@ document.addEventListener('DOMContentLoaded', () => {
         location.href = postLoginDestination(user.role, window.location.search);
       };
 
+      // The challenge is not a login. Keep it only in this page's memory, do
+      // not put it in a URL, another cookie or browser storage.
+      const twoFactorForm = document.getElementById('login-twofactor-form');
+      const twoFactorCode = document.getElementById('login-twofactor-code');
+      const twoFactorHelp = document.getElementById('login-twofactor-help');
+      const twoFactorStatus = document.getElementById('login-twofactor-status');
+      const twoFactorButton = twoFactorForm?.querySelector('button[type="submit"]');
+      const restartTwoFactor = document.getElementById('login-twofactor-restart');
+      let twoFactorChallenge = null;
+      const exchangeSignIn = exchangeSignInRequested(window.location.search);
+      const beginTwoFactor = (data, remember) => {
+        if (
+          !twoFactorForm ||
+          !twoFactorCode ||
+          typeof data.tempToken !== 'string' ||
+          !data.tempToken
+        ) {
+          showLoginError(
+            'Could not start two-factor authentication. Please refresh and try again.'
+          );
+          return;
+        }
+        twoFactorChallenge = { tempToken: data.tempToken, remember };
+        loginPassword.value = '';
+        twoFactorCode.value = '';
+        twoFactorCode.inputMode = exchangeSignIn ? 'numeric' : 'text';
+        twoFactorCode.maxLength = exchangeSignIn ? 6 : 8;
+        twoFactorHelp.textContent = exchangeSignIn
+          ? 'Enter the six-digit code from your authenticator app. Exchange access requires a fresh authenticator code, not a recovery code.'
+          : 'Enter the six-digit authenticator code or an eight-character recovery code.';
+        twoFactorStatus.textContent = '';
+        loginForm.hidden = true;
+        loginForm.style.display = 'none';
+        twoFactorForm.hidden = false;
+        twoFactorForm.style.display = '';
+        twoFactorCode.focus();
+      };
+      restartTwoFactor?.addEventListener('click', () => {
+        twoFactorChallenge = null;
+        twoFactorCode.value = '';
+        twoFactorStatus.textContent = '';
+        twoFactorForm.hidden = true;
+        twoFactorForm.style.display = 'none';
+        loginForm.hidden = false;
+        loginForm.style.display = '';
+        loginPassword.focus();
+      });
+      twoFactorForm?.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!twoFactorChallenge || twoFactorButton?.disabled) {
+          return;
+        }
+        const code = twoFactorCode.value.trim();
+        const authenticatorCode = /^\d{6}$/.test(code);
+        if (!authenticatorCode && (exchangeSignIn || !/^[A-Fa-f0-9]{8}$/.test(code))) {
+          twoFactorStatus.textContent = exchangeSignIn
+            ? 'Enter a valid six-digit authenticator code.'
+            : 'Enter a valid authenticator or recovery code.';
+          twoFactorCode.focus();
+          return;
+        }
+        const challenge = twoFactorChallenge;
+        twoFactorStatus.textContent = '';
+        setAuthSubmitButtonState(twoFactorButton, 'Verifying…', true);
+        if (restartTwoFactor) {
+          restartTwoFactor.disabled = true;
+        }
+        try {
+          const securityResponse = await fetch('/api/v1/csrf-token', {
+            credentials: 'include',
+            cache: 'no-store',
+          });
+          const security = await securityResponse.json();
+          if (
+            !securityResponse.ok ||
+            typeof security.csrfToken !== 'string' ||
+            !security.csrfToken
+          ) {
+            throw new Error('Security token unavailable');
+          }
+          const response = await fetch('/api/v1/auth/login-2fa', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': security.csrfToken },
+            credentials: 'include',
+            body: JSON.stringify({
+              ...challenge,
+              ...(authenticatorCode ? { token: code } : { backupCode: code }),
+            }),
+          });
+          const data = await response.json().catch(() => ({}));
+          if (response.ok && data.ok === true && data.user?.id && data.user.role) {
+            twoFactorChallenge = null;
+            twoFactorCode.value = '';
+            completeLogin(data.user);
+            return;
+          }
+          twoFactorStatus.textContent =
+            data.error === 'Invalid or expired token'
+              ? 'This sign-in attempt has expired. Start again to request a new code.'
+              : data.error || 'Could not verify your code. Please try again.';
+          twoFactorCode.focus();
+          twoFactorCode.select();
+        } catch {
+          twoFactorStatus.textContent = 'Network error. Try again or start a new sign-in.';
+        } finally {
+          setAuthSubmitButtonState(twoFactorButton, 'Verify and sign in');
+          if (restartTwoFactor) {
+            restartTwoFactor.disabled = false;
+          }
+        }
+      });
+
+      const enrollment = document.getElementById('login-enrolment-form');
+      const enrollmentStart = document.getElementById('login-enrolment-start');
+      const enrollmentDetails = document.getElementById('login-enrolment-details');
+      const enrollmentQr = document.getElementById('login-enrolment-qr');
+      const enrollmentKey = document.getElementById('login-enrolment-manual-key');
+      const enrollmentRecovery = document.getElementById('login-enrolment-recovery-codes');
+      const enrollmentSaved = document.getElementById('login-enrolment-saved');
+      const enrollmentCode = document.getElementById('login-enrolment-code');
+      const enrollmentStatus = document.getElementById('login-enrolment-status');
+      const enrollmentConfirm = document.getElementById('login-enrolment-confirm');
+      const enrollmentCancel = document.getElementById('login-enrolment-cancel');
+      let enrollmentActive = false;
+      let enrollmentBusy = false;
+      const enrollmentPost = async (action, body) => {
+        const tokenResponse = await fetch('/api/v1/csrf-token', {
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        const security = await tokenResponse.json();
+        if (!tokenResponse.ok || typeof security.csrfToken !== 'string' || !security.csrfToken) {
+          throw new Error('Security token unavailable. Start again.');
+        }
+        const response = await fetch(`/api/v1/me/2fa/${action}`, {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': security.csrfToken },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.ok !== true) {
+          throw new Error(data.error || 'Authenticator setup failed. Please try again.');
+        }
+        return data;
+      };
+      const clearEnrollment = message => {
+        if (!enrollment) {
+          return;
+        }
+        enrollmentActive = false;
+        enrollmentQr.removeAttribute('src');
+        enrollmentKey.textContent = '';
+        enrollmentRecovery.textContent = '';
+        enrollmentCode.value = '';
+        enrollmentSaved.checked = false;
+        enrollmentDetails.hidden = true;
+        enrollmentStart.hidden = false;
+        enrollmentStatus.textContent = '';
+        enrollment.hidden = true;
+        enrollment.style.display = 'none';
+        loginForm.hidden = false;
+        loginForm.style.display = '';
+        loginPassword.value = '';
+        if (loginStatus) {
+          loginStatus.textContent = message || '';
+        }
+        loginPassword.focus();
+      };
+      const openEnrollment = async () => {
+        if (!enrollment) {
+          showLoginError('Authenticator setup is unavailable. Please refresh this page.');
+          return;
+        }
+        loginPassword.value = '';
+        try {
+          const response = await fetch('/api/v1/me/2fa/status', {
+            credentials: 'include',
+            cache: 'no-store',
+          });
+          const data = await response.json();
+          if (!response.ok || data.ok !== true) {
+            throw new Error('Unable to check your authenticator status. Sign in again.');
+          }
+          if (data.enabled !== false) {
+            showLoginError(
+              'This account already has an authenticator. Sign in again with its code.'
+            );
+            return;
+          }
+          enrollmentActive = true;
+          loginForm.hidden = true;
+          loginForm.style.display = 'none';
+          enrollment.hidden = false;
+          enrollment.style.display = '';
+          enrollmentStatus.textContent = '';
+          enrollmentStart.focus();
+        } catch {
+          showLoginError('Could not check your authenticator status. Sign in again to retry.');
+        }
+      };
+      enrollmentStart?.addEventListener('click', async () => {
+        if (!enrollmentActive || enrollmentBusy) {
+          return;
+        }
+        enrollmentBusy = true;
+        enrollmentStart.disabled = true;
+        enrollmentCancel.disabled = true;
+        enrollmentStatus.textContent = 'Preparing your authenticator…';
+        try {
+          const data = await enrollmentPost('setup', {});
+          if (
+            typeof data.qrCode !== 'string' ||
+            !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.qrCode) ||
+            typeof data.manualKey !== 'string' ||
+            !/^[A-Z2-7=]{8,128}$/.test(data.manualKey) ||
+            !Array.isArray(data.backupCodes) ||
+            data.backupCodes.length !== 10 ||
+            data.backupCodes.some(v => typeof v !== 'string' || !/^[A-Fa-f0-9]{8}$/.test(v))
+          ) {
+            throw new Error('Authenticator details were incomplete. Start again.');
+          }
+          if (!enrollmentActive) {
+            return;
+          }
+          enrollmentQr.src = data.qrCode;
+          enrollmentKey.textContent = data.manualKey;
+          enrollmentRecovery.textContent = data.backupCodes.join('\n');
+          enrollmentDetails.hidden = false;
+          enrollmentStart.hidden = true;
+          enrollmentStatus.textContent =
+            'Scan the QR code, save the recovery codes, then enter your authenticator code.';
+          enrollmentCode.focus();
+        } catch (error) {
+          enrollmentStatus.textContent = error.message || 'Could not start setup.';
+        } finally {
+          enrollmentBusy = false;
+          enrollmentStart.disabled = false;
+          enrollmentCancel.disabled = false;
+        }
+      });
+      enrollment?.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!enrollmentActive || enrollmentBusy || enrollmentDetails.hidden) {
+          return;
+        }
+        if (!enrollmentSaved.checked || !/^\d{6}$/.test(enrollmentCode.value.trim())) {
+          enrollmentStatus.textContent =
+            'Save the recovery codes and enter a valid six-digit authenticator code.';
+          return;
+        }
+        enrollmentBusy = true;
+        enrollmentCancel.disabled = true;
+        setAuthSubmitButtonState(enrollmentConfirm, 'Verifying…', true);
+        try {
+          await enrollmentPost('verify', { token: enrollmentCode.value.trim() });
+          clearEnrollment(
+            'Authenticator enabled. Sign in again with your password and a fresh code.'
+          );
+        } catch (error) {
+          enrollmentStatus.textContent = error.message || 'Could not enable the authenticator.';
+        } finally {
+          enrollmentBusy = false;
+          enrollmentCancel.disabled = false;
+          setAuthSubmitButtonState(enrollmentConfirm, 'Enable authenticator');
+        }
+      });
+      enrollmentCancel?.addEventListener('click', () => {
+        if (!enrollmentBusy) {
+          clearEnrollment('Sign in again to start a new setup.');
+        }
+      });
+      window.addEventListener('pagehide', () => {
+        if (enrollmentActive) {
+          clearEnrollment();
+        }
+        if (twoFactorChallenge && twoFactorForm) {
+          twoFactorCode.value = '';
+          twoFactorForm.hidden = true;
+          twoFactorForm.style.display = 'none';
+          loginForm.hidden = false;
+          loginForm.style.display = '';
+        }
+        twoFactorChallenge = null;
+      });
+
       loginForm.addEventListener('submit', async e => {
         e.preventDefault();
         if (loginStatus) {
@@ -5611,8 +5919,14 @@ document.addEventListener('DOMContentLoaded', () => {
         setAuthSubmitButtonState(loginBtn, 'Signing in…', true);
         try {
           const { response, data } = await requestLogin(email, password, remember);
-          if (response.ok) {
-            completeLogin(data.user || {});
+          if (response.ok && data.requires2FA === true) {
+            beginTwoFactor(data, remember);
+          } else if (response.ok && data.ok === true && data.user?.id && data.user.role) {
+            if (exchangeSignIn) {
+              await openEnrollment();
+            } else {
+              completeLogin(data.user);
+            }
           } else {
             showLoginRefusal(response, data);
           }

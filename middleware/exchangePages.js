@@ -2,6 +2,8 @@
 
 const path = require('node:path');
 const { authRequiredForHtml, getUserFromCookie } = require('./auth');
+const { hasRecentOtp, hasCurrentOtpAccount } = require('./exchangeSession');
+const { getAccountRestriction } = require('../utils/accountRestriction');
 
 const pages = new Map([
   ['/exchange', 'exchange.html'],
@@ -26,22 +28,6 @@ function allowlistedAdmin(id, env = process.env) {
     .map(v => v.trim())
     .includes(String(id));
 }
-function hasRecentOtp(claims, now = Date.now()) {
-  const age = Math.floor(now / 1000) - Number(claims?.auth_time);
-  return Boolean(
-    claims &&
-    !claims.requires2FA &&
-    !claims.purpose &&
-    typeof claims.id === 'string' &&
-    Array.isArray(claims.amr) &&
-    claims.amr.includes('otp') &&
-    Number.isInteger(claims.auth_time) &&
-    Number.isFinite(age) &&
-    age >= 0 &&
-    age <= 15 * 60
-  );
-}
-
 /**
  * Protect both canonical and legacy forms before template/static middleware.
  * The public sandbox shell contains no private records, but the private
@@ -75,14 +61,33 @@ function exchangePageBoundary(env = process.env) {
     if (claims && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
       return res.status(503).type('text').send('Secure session configuration required');
     }
-    if (!claims || claims.requires2FA || !hasRecentOtp(claims)) {
+    if (!claims) {
       return res.redirect(302, '/auth?reason=unauthenticated&redirect=%2Fexchange-admin');
     }
-    return authRequiredForHtml(req, res, () => {
-      if (req.user?.role !== 'admin' || !allowlistedAdmin(req.user.id, env)) {
-        return res.status(404).type('text').send('Page not found');
+    const reauthenticate = () =>
+      res.redirect(302, '/auth?reason=unauthenticated&redirect=%2Fexchange-admin&reauth=exchange');
+    if (!hasRecentOtp(claims)) {
+      return reauthenticate();
+    }
+    return authRequiredForHtml(req, res, async () => {
+      try {
+        // The shell uses the same verified/current account rule as its API.
+        const user = await require('../db-unified').findOne('users', { id: req.user.id });
+        if (
+          !user ||
+          user.role !== 'admin' ||
+          !allowlistedAdmin(user.id, env) ||
+          getAccountRestriction(user)
+        ) {
+          return res.status(404).type('text').send('Page not found');
+        }
+        if (!hasCurrentOtpAccount(claims, user)) {
+          return reauthenticate();
+        }
+        return serve();
+      } catch {
+        return res.status(503).type('text').send('Secure session unavailable');
       }
-      return serve();
     });
   };
 }

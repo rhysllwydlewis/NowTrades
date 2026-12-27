@@ -6,6 +6,7 @@
 'use strict';
 
 const bcrypt = require('bcryptjs');
+const { stripUserCredentials } = require('../utils/userCredentialProjection');
 const { NotFoundError, ValidationError, AuthorizationError } = require('../errors');
 const { passwordOk } = require('../middleware/validation');
 const logger = require('../utils/logger');
@@ -274,13 +275,7 @@ class UserService {
    * @private
    */
   _sanitizeUser(user) {
-    const sanitized = { ...user };
-    delete sanitized.passwordHash;
-    delete sanitized.resetToken;
-    delete sanitized.resetTokenExpiresAt;
-    delete sanitized.verificationToken;
-    delete sanitized.verificationTokenExpiresAt;
-    return sanitized;
+    return stripUserCredentials(user);
   }
 }
 

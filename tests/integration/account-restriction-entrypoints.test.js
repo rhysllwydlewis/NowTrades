@@ -42,6 +42,18 @@ function mountRouter(routerPath, users, services = {}) {
     read: jest.fn(async collection => (collection === 'users' ? users : [])),
     updateOne: jest.fn(async (_collection, query, update) => {
       const user = users.find(item => item.id === query.id);
+      if (user && Object.hasOwn(query, 'twoFactorBackupCodeRevision')) {
+        const version = query.twoFactorBackupCodeRevision;
+        if (
+          user.twoFactorEnabled !== true ||
+          user.twoFactorSecret !== query.twoFactorSecret ||
+          (typeof version === 'object'
+            ? user.twoFactorBackupCodeRevision !== undefined
+            : user.twoFactorBackupCodeRevision !== version)
+        ) {
+          return false;
+        }
+      }
       if (user) {
         Object.assign(user, update.$set || {});
       }
@@ -245,9 +257,63 @@ describe('one-tap Google sign-in and the 2FA step refuse restricted accounts', (
       );
       expect(signed.amr).toEqual(['otp']);
       expect(Number.isInteger(signed.auth_time)).toBe(true);
+      expect(Number.isSafeInteger(signed.auth_time_ms)).toBe(true);
+      expect(Math.floor(signed.auth_time_ms / 1000)).toBe(signed.auth_time);
+
       expect(signed.requires2FA).toBeUndefined();
     });
 
+    it('requires a new login after a credential change during the outstanding OTP challenge', async () => {
+      const now = Date.now();
+      const { app } = build({ ...twoFactor, twoFactorChangedAt: new Date(now).toISOString() });
+      const { JWT_SECRET } = require('../../middleware/auth');
+      const tempToken = jwt.sign(
+        { id: 'u1', requires2FA: true, challengeTimeMs: now - 1000 },
+        JWT_SECRET,
+        { expiresIn: '2m' }
+      );
+      const response = await request(app)
+        .post('/api/auth/login-2fa')
+        .send({ tempToken, token: '123456' });
+      expect(response.status).toBe(401);
+      expect(response.headers['set-cookie']).toBeUndefined();
+    });
+    it('serializes recovery code consumption, refusing a losing concurrent copy of the same challenge', async () => {
+      const { app, users } = build(
+        { ...twoFactor, twoFactorBackupCodes: ['hash'] },
+        { otp: false, backup: true }
+      );
+      const { JWT_SECRET } = require('../../middleware/auth');
+      const token = jwt.sign({ id: 'u1', requires2FA: true }, JWT_SECRET, { expiresIn: '2m' });
+      const db = require('../../db-unified');
+      // Both request reads see the same isolated account snapshot; the
+      // conditional write is the only authority on which request may consume.
+      const snapshot = structuredClone(users[0]);
+      db.findOne.mockImplementation(async () => structuredClone(snapshot));
+      const send = () =>
+        request(app).post('/api/auth/login-2fa').send({ tempToken: token, backupCode: 'ABCD1234' });
+      const results = await Promise.all([send(), send()]);
+      expect(results.map(r => r.status).sort()).toEqual([200, 401]);
+      expect(users[0].twoFactorBackupCodes).toEqual([]);
+      expect(users[0].twoFactorBackupCodeRevision).toBe(1);
+      expect(results.find(r => r.status === 401).headers['set-cookie']).toBeUndefined();
+    });
+    it('refuses non-scalar or ambiguous authenticator/recovery input before verification', async () => {
+      const { app } = build({ ...twoFactor, twoFactorBackupCodes: ['hash'] });
+      const { JWT_SECRET } = require('../../middleware/auth');
+      const tempToken = jwt.sign({ id: 'u1', requires2FA: true }, JWT_SECRET, { expiresIn: '2m' });
+      for (const input of [
+        { token: 123456 },
+        { backupCode: ['ABCD1234'] },
+        { token: '123456', backupCode: 'ABCD1234' },
+      ]) {
+        const response = await request(app)
+          .post('/api/auth/login-2fa')
+          .send({ tempToken, ...input });
+        expect(response.status).toBe(400);
+        expect(response.headers['set-cookie']).toBeUndefined();
+      }
+    });
     it('creates an ordinary recovery session without a fresh OTP claim', async () => {
       const app = build(
         { ...twoFactor, twoFactorBackupCodes: ['hash'] },

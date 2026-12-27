@@ -6,6 +6,9 @@ const t = process.env.EXCHANGE_TEST_POSTGRES === '1' ? test : test.skip;
 t(
   'real PostgreSQL: two stores persist exactly one identical request across racing transactions, distinct writes survive pool reconnect',
   async () => {
+    // Same fail-closed local CI gate used by the full-app acceptance test.
+    // Never run even a namespaced mutating fixture against a remote database.
+    expect(require('../../scripts/neon-adapter/config')().localAcceptance).toBe(true);
     const db = require('../../db');
     // Deliberately never target the shared running app's sandbox aggregate or real users.
     const namespace = `exchange_sandbox_qa_${randomUUID().replaceAll('-', '')}`;

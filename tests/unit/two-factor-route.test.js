@@ -5,7 +5,9 @@
  * the request carries, and a missing or non-string code is just a failed check.
  */
 
+const mockSession = { current: null };
 jest.mock('../../middleware/auth', () => ({
+  getUserFromCookie: () => mockSession.current,
   authRequired: (req, _res, next) => {
     req.user = { id: 'u1', email: 'authenticator@example.test' };
     next();
@@ -47,8 +49,18 @@ const validToken = () => speakeasy.totp({ secret, encoding: 'base32' });
 
 beforeEach(() => {
   mockUpdateOne.mockClear();
+  const now = Date.now();
+  mockSession.current = {
+    id: 'u1',
+    amr: ['pwd'],
+    auth_time: Math.floor(now / 1000),
+    auth_time_ms: now,
+    jti: 'fresh-enrollment',
+  };
   mockUser.current = {
     id: 'u1',
+    verified: true,
+    twoFactorSetupSessionId: 'fresh-enrollment',
     twoFactorSecret: `enc:${secret}`,
     twoFactorEnabled: false,
     twoFactorBackupCodes: ['hash:ABCD1234'],
@@ -65,9 +77,51 @@ test('new authenticator setup uses the NowTrades issuer and account label', asyn
       issuer: 'NowTrades',
     });
     expect(res.body.qrCode).toMatch(/^data:image\/png;base64,/);
+    expect(res.body.manualKey).toMatch(/^[A-Z2-7]+$/);
+    expect(res.body.backupCodes).toHaveLength(10);
+    expect(res.headers['cache-control']).toBe('private, no-store');
   } finally {
     generateSecret.mockRestore();
   }
+});
+
+test('enrollment needs a fresh password session and the same enrollment ID', async () => {
+  for (const claim of [
+    null,
+    { ...mockSession.current, amr: ['otp'] },
+    { ...mockSession.current, auth_time_ms: Date.now() - 901000 },
+  ]) {
+    const saved = mockSession.current;
+    mockSession.current = claim;
+    const response = await request(app).post('/api/me/2fa/setup').send({});
+    expect(response.status).toBe(403);
+    expect(response.body.qrCode).toBeUndefined();
+    expect(mockUpdateOne).not.toHaveBeenCalled();
+    mockSession.current = saved;
+  }
+  mockSession.current = { ...mockSession.current, jti: 'different-login' };
+  const verify = await request(app).post('/api/me/2fa/verify').send({ token: validToken() });
+  expect(verify.status).toBe(403);
+  expect(mockUpdateOne).not.toHaveBeenCalled();
+});
+
+test('an already enabled authenticator is never overwritten by setup', async () => {
+  mockUser.current.twoFactorEnabled = true;
+  const res = await request(app).post('/api/me/2fa/setup').send({});
+  expect(res.status).toBe(409);
+  expect(res.body.qrCode).toBeUndefined();
+  expect(mockUpdateOne).not.toHaveBeenCalled();
+});
+test('setup rechecks the enabled state atomically and does not return a replaced secret', async () => {
+  mockUpdateOne.mockResolvedValueOnce(false);
+  const res = await request(app).post('/api/me/2fa/setup').send({});
+  expect(res.status).toBe(409);
+  expect(res.body.backupCodes).toBeUndefined();
+  expect(mockUpdateOne).toHaveBeenCalledWith(
+    'users',
+    { id: 'u1', twoFactorEnabled: { $ne: true } },
+    expect.any(Object)
+  );
 });
 
 describe('POST /api/me/2fa/verify', () => {
@@ -76,8 +130,16 @@ describe('POST /api/me/2fa/verify', () => {
     expect(res.status).toBe(200);
     expect(mockUpdateOne).toHaveBeenCalledWith(
       'users',
-      { id: 'u1' },
-      { $set: { twoFactorEnabled: true } }
+      {
+        id: 'u1',
+        twoFactorSecret: mockUser.current.twoFactorSecret,
+        twoFactorEnabled: { $ne: true },
+        twoFactorSetupSessionId: 'fresh-enrollment',
+      },
+      {
+        $set: { twoFactorEnabled: true, twoFactorChangedAt: expect.any(String) },
+        $unset: { twoFactorSetupSessionId: '' },
+      }
     );
   });
 
@@ -120,10 +182,10 @@ describe('POST /api/me/2fa/disable', () => {
     expect(res.status).toBe(200);
     expect(mockUpdateOne).toHaveBeenCalledWith(
       'users',
-      { id: 'u1' },
+      { id: 'u1', twoFactorEnabled: true, twoFactorSecret: mockUser.current.twoFactorSecret },
       {
-        $set: { twoFactorEnabled: false },
-        $unset: { twoFactorSecret: '', twoFactorBackupCodes: '' },
+        $set: { twoFactorEnabled: false, twoFactorChangedAt: expect.any(String) },
+        $unset: { twoFactorSecret: '', twoFactorBackupCodes: '', twoFactorSetupSessionId: '' },
       }
     );
   });

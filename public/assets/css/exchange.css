@@ -1293,8 +1293,7 @@ dialog .icon-btn {
   .btn,
   .actions,
   .tabs,
-  .mode,
-  .dialog,
+  dialog,
   .crumb {
     display: none !important;
   }
@@ -1480,4 +1479,12 @@ dialog.popover::backdrop {
 }
 .pref-row input:checked::after {
   left: 18px;
+}
+
+.page-head > div,
+.page-head h1,
+.page-head .sub,
+.metric strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }

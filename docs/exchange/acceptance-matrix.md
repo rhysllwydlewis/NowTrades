@@ -124,3 +124,81 @@ The highest-impact actual UI defect was a completed refund still showing a new-l
 Follow-up: the existing application and organisation-management scenarios now also save/resume an application, erase a previously saved field and verify it remains erased after reload, protect the draft from another tenant, save and reload independent notification-category preferences, and withdraw an invitation in the browser. The invited account cannot claim it afterwards. Both expanded scenarios passed on Node 22/Chromium. The updated customer render set reflects a centred pending card, filterable request list, dedicated seller and saved-offer views, category preferences and status-specific settlement/hold/refund panels.
 
 Accessibility regression: axe-core initially reported a serious label/visible-name mismatch on avatar controls in all six sampled views. Both control labels now include the visible initials. The final WCAG 2/2.1 A/AA automated scan found **zero serious or critical violations** across public landing, buy request, active match, preferences, admin overview and verification queue. This automated smoke check does not replace testing assistive technology with users or wider browser/device coverage.
+
+### PR #52 follow-up review — 27 December 2026
+
+The original remote PR revision `10c17fdb517f20034bdfb77c4b879f872d6fe82b`
+did **not** pass all GitHub checks. The Exchange GitHub workflow passed 128
+backend assertions but only 15 of 16 Playwright scenarios, timing out on the
+support page after a team-invitation withdrawal. A separate website acceptance
+job failed the legacy shared navigation contract on the two intentionally
+independent Exchange templates. Successful earlier local tests therefore did
+not constitute a remote acceptance result.
+
+The follow-up local run of the expanded Exchange Playwright suite passed
+**21/21, no skips/retries (38.1 s)** on Node 22.24.0 and Chromium 147. It uses the
+actual participant/staff HTML and scripts and actual Exchange HTTP router,
+synthetic fixture accounts and an ephemeral store. Changes:
+
+- Explicitly wait for the rendered route and confirmed UI state, not simply an
+  earlier heading or a persisted database mutation. A forced delayed HTTP
+  response proved an already completed preference mutation cannot navigate
+  away from the customer's new support dialog or erase its unsent input.
+- Use the canonical `/exchange-admin` route in the fixture. Legacy shared
+  website navigation is still tested; only the two named Exchange workspace
+  templates have separate standalone shell assertions. The complete source
+  navigation contract passed 308/308 local checks. Runtime access restrictions
+  are separately checked by actual page/API boundary tests.
+- Require full application details and reject another applicant's uploaded
+  synthetic evidence reference. Exercise valid canonical PDF evidence for
+  verified fixtures, not only a text placeholder.
+- Verify that choosing 30 September 2027 yields the correct UK end-of-day
+  timestamp (`2027-09-30T22:59:59.999Z`), changing only an order's price
+  preserves an unchanged precise expiry, and both buying and selling matches
+  are reachable for a dual-role participant.
+- Exercise password, invalid authenticator code, restart/new challenge and
+  successful OTP return using real NowTrades auth HTML/JS for member and staff.
+  The login endpoints in this local browser fixture are simulated; actual
+  password verification, OTP and signed sessions are checked by the separate
+  PostgreSQL-backed real-app integration test. All external browser requests
+  are blocked in these auth scenarios.
+- Wait for each representative page's specific heading before accessibility
+  scans. All six again had zero serious/critical automated WCAG findings.
+
+The Exchange CI gate is now triggered for every pull request targeting the
+staging branch, including shared-auth/dependency changes, and runs the staff
+browser interaction smoke test and retains browser reports on failure.
+These local results are not a statement that a subsequent remote revision has
+passed CI. Exact visual equality to the 80 artboards and real-provider, registry,
+legal, operational and security readiness remain explicitly separate gates.
+
+The original plan's §8 requires consistent public navigation and footer. For
+the isolated sandbox the approved mock-up's focused Exchange-specific shell is
+deliberate, independently tested and unavailable in production. The public
+production entrance needs the agreed common site navigation/footer before
+launch. The plan's §6.16 and §9 also call for scheduled surrender/deadline
+reminders, background provider reconciliation and durable delivery/retry;
+synthetic notification preference settings, foreground refresh and atomic
+lazy reservation-expiry checks are not evidence of running external jobs.
+The live adapter, actual tax treatment, lawyer-approved contract, real document
+retention/encryption/scanning, provider callback authenticity and recovery,
+production backup restore, external penetration testing and pilot remain
+launch prerequisites in their own right.
+
+The further expanded 24-scenario browser register includes an actual UI path
+for four customer accounts (two originators plus two independent signatories):
+accept terms, consent to private introduction, sign the exact synthetic
+contract, approve the quote, see the explicitly simulated escrow handoff,
+submit both synthetic PDF transfer records, observe independent reviewer and
+provider fixture outcomes, and download the completed scoped receipt pack.
+Its contents were checked for the matching synthetic remittance reference.
+There are also regressions for optional buyer limit pricing and an invited
+new account's authenticator enrolment: setup key and ten recovery codes appear
+only during setup and are cleared on confirmation, Exchange access still
+fails until a fresh password/OTP session, and the new organisation must still
+apply for verification. Actual login and factor verification remain covered
+separately at the server boundary. The 24-scenario local run had 23 passing
+scenarios and one outdated suspension-denial expectation; the new governance
+hold correctly returns HTTP 409 with `ORGANISATION_ON_HOLD` rather than 403.
+The corrected exact-code assertion passed its isolated rerun. No unsafe
+transaction was admitted on either run.

@@ -316,6 +316,32 @@ describe('WebSocket Server Initialization', () => {
       };
     }
 
+    it('both explicit websocket auth protocols refuse an incomplete MFA or typed verification session', async () => {
+      const jwt = require('jsonwebtoken'),
+        secret = process.env.JWT_SECRET;
+      const WebSocketServer = require('../../websocket-server');
+      const ws1 = new WebSocketServer(server);
+      const sock1 = createMockSocket();
+      getConnectionHandler(ws1.io)(sock1);
+      const otherServer = http.createServer(express());
+      const WebSocketServerV2 = require('../../websocket-server-v2');
+      const ws2 = new WebSocketServerV2(otherServer, null, null);
+      const sock2 = createMockSocket();
+      for (const claims of [
+        { id: 'synthetic-user', requires2FA: true },
+        { sub: 'synthetic-user', type: 'email_verification' },
+      ]) {
+        const token = jwt.sign(claims, secret, { expiresIn: '2m' });
+        sock1.trigger('auth', { token });
+        await ws2.handleAuth(sock2, { token });
+        for (const s of [sock1, sock2]) {
+          expect(s.userId).toBeUndefined();
+          expect(s.join).not.toHaveBeenCalled();
+          expect(s.emit).toHaveBeenCalledWith('auth:error', expect.any(Object));
+        }
+      }
+      await ws2.shutdown();
+    });
     it('v1 join: rejects an unauthenticated socket, blocks reserved user: rooms, allows a real room', () => {
       const WebSocketServer = require('../../websocket-server');
       const ws = new WebSocketServer(server);

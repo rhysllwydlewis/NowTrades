@@ -52,6 +52,24 @@
           timeZone: 'Europe/London',
         }).format(new Date(v))
       : '—';
+  const londonDate = value => {
+    if (!value || !Number.isFinite(Date.parse(value))) {
+      return '';
+    }
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      })
+        .formatToParts(new Date(value))
+        .map(({ type, value: part }) => [type, part])
+    );
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  };
+  const orderStatus = order =>
+    order.status === 'OPEN' && Date.parse(order.expiresAt) <= Date.now() ? 'EXPIRED' : order.status;
   const status = v =>
     String(v || 'Pending')
       .toLowerCase()
@@ -107,11 +125,11 @@
     ['Transfer', 'Official M-CHMM', 'document'],
     ['Settle', 'Fees deducted', 'credit'],
   ];
-  const journey = (at = 1) =>
-    `<section class="walk"><h3>Your transaction journey</h3><ol class="steps">${stageRows
+  const journey = (at = 1, frozen = false) =>
+    `<section class="walk"><h3>${frozen ? 'Recorded progress before transaction stopped' : 'Your transaction journey'}</h3><ol class="steps">${stageRows
       .map(
         ([t, d, i], n) =>
-          `<li class="${n < at ? 'done' : n === at ? 'current' : ''}"><i>${icon(
+          `<li class="${n < at ? 'done' : n === at && !frozen ? 'current' : ''}"><i>${icon(
             n < at ? 'check' : i
           )}</i><span><b>${t}</b><small>${d}</small></span></li>`
       )
@@ -312,7 +330,11 @@
           : 'Use your organisation’s NowTrades account.'
     }</p>${link(
       reset ? 'Request reset link' : mfa ? 'Continue to account security' : 'Continue to sign in',
-      reset ? '/forgot-password' : '/auth?redirect=%2Fexchange',
+      reset
+        ? '/forgot-password'
+        : mfa
+          ? '/auth?redirect=%2Fexchange&reauth=exchange'
+          : '/auth?redirect=%2Fexchange',
       'primary block'
     )}${
       reset || mfa
@@ -340,7 +362,9 @@
         'clock'
       )}<h1>Verification pending</h1><p>Your application is with the verification team. You cannot trade until the review is complete.</p>${
         c.w.organisationReview?.requestedEvidence
-          ? notice(`Evidence requested: ${c.w.organisationReview.requestedEvidence}`)
+          ? notice(
+              `Evidence requested: ${c.w.organisationReview.requestedEvidence}${c.w.organisationReview.responseDeadline ? ` · Due ${date(c.w.organisationReview.responseDeadline)}` : ''}`
+            )
           : ''
       }${link('Contact verification team', '#support', 'primary')}${click(
         'Check status',
@@ -374,7 +398,9 @@
           'lock'
         ) +
           (c.w.organisationReview?.requestedEvidence
-            ? notice(`Evidence requested: ${c.w.organisationReview.requestedEvidence}`)
+            ? notice(
+                `Evidence requested: ${c.w.organisationReview.requestedEvidence}${c.w.organisationReview.responseDeadline ? ` · Due ${date(c.w.organisationReview.responseDeadline)}` : ''}`
+              )
             : '')
       )
     );
@@ -540,7 +566,7 @@
       'Overview'
     )}<div class="stats">${metric(
       'Open requests',
-      w.orders.filter(o => o.status === 'OPEN').length,
+      w.orders.filter(o => orderStatus(o) === 'OPEN').length,
       'Live buying or selling',
       'request'
     )}${metric(
@@ -618,14 +644,22 @@
       )
     }<div class="actions spaced">${link('Find matches', '#matches')}</div>`;
   }
-  function sellerMatches(c, ds, selected) {
+  function matchSideTabs(ds, seller) {
+    if (!ds.some(deal => deal.side === 'buyer') || !ds.some(deal => deal.side === 'seller')) {
+      return '';
+    }
+    const buyerMatch = ds.find(deal => deal.side === 'buyer'),
+      sellerMatch = ds.find(deal => deal.side === 'seller');
+    return `<nav class="tabs" aria-label="Match side"><a class="${seller ? '' : 'on'}" href="${href('matches', buyerMatch.id)}" ${seller ? '' : 'aria-current="page"'}>Buying matches</a><a class="${seller ? 'on' : ''}" href="${href('matches', sellerMatch.id)}" ${seller ? 'aria-current="page"' : ''}>Selling matches</a><a href="#saved">Saved offers</a></nav>`;
+  }
+  function sellerMatches(ds, selected, allMatches) {
     const q = selected?.quote || {};
     return `${head(
       'Buyer requests',
       'Private matches for your selling offers.',
       '',
       'Find matches'
-    )}<div class="split">${panel(
+    )}${matchSideTabs(allMatches, true) || `<div class="actions">${link('Saved offers', '#saved')}</div>`}<div class="split">${panel(
       'Matched buyers',
       ds.length
         ? ds
@@ -684,15 +718,15 @@
           (!onlySaved || w.savedOfferIds.includes(d.id))
       ),
       selected = ds.find(d => String(d.id) === String(id)) || ds[0],
-      request = w.orders.find(o => o.side === 'buy' && o.status === 'OPEN');
+      request = w.orders.find(o => o.side === 'buy' && orderStatus(o) === 'OPEN');
     const seller =
       selected?.side === 'seller' ||
       (!selected && w.organisation?.eligibility === 'certificateHolder');
     if (seller) {
       return sellerMatches(
-        c,
         ds.filter(d => d.side === 'seller'),
-        selected
+        selected,
+        ds
       );
     }
     const title = onlySaved
@@ -701,6 +735,7 @@
         ? 'Find buyers for your credits.'
         : 'Find the credits you need.';
     const cards = ds
+      .filter(deal => deal.side === 'buyer')
       .map(d => {
         const q = d.quote || {},
           sel = d === selected;
@@ -732,7 +767,7 @@
       'Private, verified CHMM matching for eligible manufacturers.',
       buyActs(c),
       'Find matches'
-    )}<div class="stats">${metric(
+    )}${matchSideTabs(ds, false)}<div class="stats">${metric(
       'Your scheme year',
       c.year.replace('/', ' / '),
       'CHMM credits',
@@ -741,7 +776,7 @@
       request ? 'Your buy request' : 'Your open requests',
       request
         ? `${units(request.remainingHalfUnits ?? request.quantityHalfUnits)} credits`
-        : w.orders.filter(o => o.status === 'OPEN').length,
+        : w.orders.filter(o => orderStatus(o) === 'OPEN').length,
       request ? 'Private buying request' : 'Private matching',
       'request'
     )}${metric(
@@ -753,8 +788,8 @@
       'Private matches',
       `<div class="tabs"><a class="${
         !onlySaved ? 'on' : ''
-      }" href="#matches">Matching offers <span class="count">${
-        w.deals.filter(d => ['OFFERED', 'PROVISIONALLY_ACCEPTED'].includes(d.status)).length
+      }" href="${href('matches', selected?.id)}">Matching offers <span class="count">${
+        ds.filter(deal => deal.side === 'buyer').length
       }</span></a><a href="#requests">My ${seller ? 'selling' : 'buying'} requests</a><a class="${
         onlySaved ? 'on' : ''
       }" href="#saved">Saved</a></div>${
@@ -791,7 +826,7 @@
     const rows = c.w.orders.filter(
       o =>
         (filter === 'all' || !['buy', 'sell'].includes(filter) || o.side === filter) &&
-        (!f.status || o.status === f.status) &&
+        (!f.status || orderStatus(o) === f.status) &&
         (!f.year || o.schemeYear === f.year)
     );
     const tabs = `<div class="tabs">${[
@@ -815,10 +850,7 @@
     )}${select(
       'Filter status',
       'status',
-      [
-        ['', 'All statuses'],
-        ...[...new Set(c.w.orders.map(o => o.status))].map(v => [v, status(v)]),
-      ],
+      [['', 'All statuses'], ...[...new Set(c.w.orders.map(orderStatus))].map(v => [v, status(v)])],
       f.status || ''
     )}</div>`;
     return (
@@ -841,7 +873,7 @@
                   esc(o.schemeYear),
                   units(o.quantityHalfUnits),
                   money(o.unitPricePence),
-                  badge(o.status),
+                  badge(orderStatus(o)),
                   link('Manage', href('order', o.id), 'tiny'),
                 ])
               )
@@ -895,15 +927,17 @@
           'number',
           'required step=".5" min=".5" max="10000000"'
         )}${f(
-          isBuy ? 'Maximum price / credit (£) *' : 'Asking price / credit (£) *',
+          isBuy ? 'Maximum price / credit (£) (optional)' : 'Asking price / credit (£) *',
           'price',
-          o ? (o.unitPricePence / 100).toFixed(2) : '',
+          Number.isSafeInteger(o?.unitPricePence) ? (o.unitPricePence / 100).toFixed(2) : '',
           'number',
-          'required step=".01" min=".01" max="10000000"'
+          isBuy
+            ? 'step=".01" min=".01" max="10000000"'
+            : 'required step=".01" min=".01" max="10000000"'
         )}${f(
           'Offer valid until (optional)',
           'expiry',
-          o?.expiresAt?.slice(0, 10) || '',
+          londonDate(o?.expiresAt),
           'date'
         )}</div>${check(
           isBuy
@@ -924,7 +958,9 @@
   }
   function estimate(q, p, side) {
     if (!Number.isSafeInteger(q) || !Number.isSafeInteger(p) || q <= 0 || p <= 0) {
-      return '<p class="hint spaced">Enter the quantity and price per credit to see your marketplace fee.</p>';
+      return side === 'buy' && q > 0 && p === null
+        ? '<p class="hint spaced">No maximum price set. Your final price and fee will be shown before you approve a private offer.</p>'
+        : '<p class="hint spaced">Enter the quantity and price per credit to see your marketplace fee.</p>';
     }
     const g = (BigInt(q) * BigInt(p) + 1n) / 2n,
       fee = (g + 20n) / 40n;
@@ -946,7 +982,8 @@
       return missing('Request');
     }
     const withdrawable = canOriginate(c) && o.status === 'OPEN' && !o.reservedHalfUnits;
-    const edit = withdrawable && o.remainingHalfUnits === o.quantityHalfUnits;
+    const edit =
+      withdrawable && orderStatus(o) === 'OPEN' && o.remainingHalfUnits === o.quantityHalfUnits;
     if (o.side === 'sell') {
       const matches = c.w.deals.filter(d => d.ownOrderId === o.id && !d.restricted);
       return `${head(
@@ -996,7 +1033,7 @@
           ['Offer expires', date(o.expiresAt)],
           ['Minimum lot', units(o.minLotHalfUnits)],
           ['Eligibility status', status(c.w.organisation?.status)],
-          ['Offer status', status(o.status)],
+          ['Offer status', status(orderStatus(o))],
         ])
       )}</div>`;
     }
@@ -1010,14 +1047,11 @@
       `${lines([
         ['Scheme year', o.schemeYear],
         ['Quantity', units(o.quantityHalfUnits)],
-        [
-          'Available',
-          units((o.remainingHalfUnits ?? o.quantityHalfUnits) - (o.reservedHalfUnits || 0)),
-        ],
+        ['Available', units(o.availableHalfUnits ?? 0)],
         ['Minimum lot', units(o.minLotHalfUnits)],
         ['Price / credit', money(o.unitPricePence)],
         ['Offer validity', date(o.expiresAt)],
-        ['Status', status(o.status)],
+        ['Status', status(orderStatus(o))],
       ])}<div class="actions spaced">${
         edit ? link('Edit terms', href('edit', o.id), 'primary') : ''
       }${withdrawable ? click('Withdraw', 'withdraw', o.id) : ''}${link(
@@ -1162,8 +1196,8 @@
       2,
     ],
     RECONCILIATION_REQUIRED: [
-      'Funding or settlement mismatch',
-      'The provider record does not agree with the quote. Do not proceed.',
+      'Transaction reconciliation required',
+      'An official or provider record requires reconciliation. Do not proceed.',
       'Reconciliation required',
       2,
     ],
@@ -1525,9 +1559,39 @@
       body = quoteBox(q, '', d.side) + body;
     }
     const docs = c.w.documents.filter(x => x.resourceId === id || x.dealId === id);
+    const frozen = [
+      'DISPUTED',
+      'COMPLIANCE_HOLD',
+      'RECONCILIATION_REQUIRED',
+      'REFUND_PENDING',
+      'REFUNDED',
+      'CANCELLED',
+      'EXPIRED',
+      'PROVIDER_DECLINED',
+    ].includes(s);
+    const progress = frozen
+      ? Math.max(
+          1,
+          ...(d.statusHistory || [])
+            .filter(
+              x =>
+                ![
+                  'DISPUTED',
+                  'COMPLIANCE_HOLD',
+                  'RECONCILIATION_REQUIRED',
+                  'REFUND_PENDING',
+                  'REFUNDED',
+                  'CANCELLED',
+                  'EXPIRED',
+                  'PROVIDER_DECLINED',
+                ].includes(x.status)
+            )
+            .map(x => phases[x.status]?.[3] || 1)
+        )
+      : p[3];
     return `${
       head(title, subtitle, '', `My deals / ${pRef(d)}`) +
-      (!['OFFERED', 'PROVISIONALLY_ACCEPTED'].includes(s) ? journey(p[3]) : '')
+      (!['OFFERED', 'PROVISIONALLY_ACCEPTED'].includes(s) ? journey(progress, frozen) : '')
     }<div class="split ${s !== 'OFFERED' ? 'spaced' : ''}">${panel(section, body)}${settlementAside(
       c,
       d,
@@ -1879,7 +1943,10 @@
                 date(v.checkedAt),
                 date(v.expiresAt),
               ])
-            )
+            ) +
+              (o.holdings.some(v => Date.parse(v.expiresAt) > Date.now())
+                ? ''
+                : click('Submit refreshed holding reference', 'holding', '', 'spaced'))
           : empty(
               'No current holding evidence',
               'A verified holding is required before you can offer credits.',
@@ -2216,6 +2283,7 @@
     shell,
     estimate,
     calculation,
+    londonDate,
     missing,
     sortDeals,
   });

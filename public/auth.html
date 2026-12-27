@@ -465,6 +465,54 @@
                   </button>
                 </div>
               </form>
+              <form id="login-twofactor-form" class="auth-card" action="#" novalidate hidden style="display: none">
+                <h2>Two-factor authentication</h2>
+                <p id="login-twofactor-help">Enter your authenticator code.</p>
+                <div class="auth-field form-row">
+                  <label class="auth-label" for="login-twofactor-code">Verification code</label>
+                  <input
+                    id="login-twofactor-code"
+                    type="text"
+                    class="auth-input"
+                    maxlength="8"
+                    autocomplete="one-time-code"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    required
+                    aria-describedby="login-twofactor-help"
+                  />
+                </div>
+                <div id="login-twofactor-status" class="auth-status-inline" role="alert" aria-live="assertive"></div>
+                <button type="submit" class="auth-submit cta ef-btn ef-btn-primary auth-submit--full">
+                  <span class="auth-submit-text">Verify and sign in</span>
+                  <span class="auth-submit-spinner" aria-hidden="true"></span>
+                </button>
+                <button type="button" class="auth-resend-btn cta" id="login-twofactor-restart">Start again</button>
+              </form>
+              <form id="login-enrolment-form" class="auth-card" action="#" novalidate hidden style="display: none" data-sentry-block>
+                <h2>Set up an authenticator</h2>
+                <p>Exchange accounts require an authenticator app. Set it up once, then sign in again with your password and new code.</p>
+                <button type="button" id="login-enrolment-start" class="auth-submit cta ef-btn ef-btn-primary auth-submit--full">Set up authenticator</button>
+                <div id="login-enrolment-details" hidden>
+                  <img id="login-enrolment-qr" alt="Scan with your authenticator app" width="180" height="180" />
+                  <p>Or enter this setup key manually: <code id="login-enrolment-manual-key"></code></p>
+                  <p>Keep these recovery codes somewhere private. They are shown only during setup and cannot grant Exchange access.</p>
+                  <pre id="login-enrolment-recovery-codes" aria-label="Recovery codes"></pre>
+                  <div class="auth-field form-row">
+                    <label for="login-enrolment-saved"><input type="checkbox" id="login-enrolment-saved" /> I have saved my recovery codes.</label>
+                  </div>
+                  <div class="auth-field form-row">
+                    <label class="auth-label" for="login-enrolment-code">Code from your authenticator</label>
+                    <input id="login-enrolment-code" type="text" class="auth-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code" spellcheck="false" />
+                  </div>
+                  <button type="submit" class="auth-submit cta ef-btn ef-btn-primary auth-submit--full" id="login-enrolment-confirm">
+                    <span class="auth-submit-text">Enable authenticator</span>
+                    <span class="auth-submit-spinner" aria-hidden="true"></span>
+                  </button>
+                </div>
+                <div id="login-enrolment-status" class="auth-status-inline" role="alert" aria-live="assertive"></div>
+                <button type="button" class="auth-resend-btn cta" id="login-enrolment-cancel">Return to sign in</button>
+              </form>
             </div>
 
             <!-- CREATE ACCOUNT PANEL -->
@@ -1001,7 +1049,7 @@
     <script src="/assets/js/pages/auth-init.js?v=nt-preview-role-picker-1" defer></script>
     <script src="/assets/js/config/page-init.js?v=048fff0fc7d3"></script>
     <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
-    <script src="/assets/js/app.js?v=159dd24d3f20" defer></script>
+    <script src="/assets/js/app.js?v=dc746224e26f" defer></script>
 
     <!-- ALTCHA: loader shim that dynamically fetches the widget from CDN sources -->
     <script src="/assets/js/vendor/altcha.min.js" defer></script>

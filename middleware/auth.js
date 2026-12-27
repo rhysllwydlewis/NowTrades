@@ -6,6 +6,7 @@
 'use strict';
 
 const jwt = require('jsonwebtoken');
+const { sessionUserId } = require('../utils/sessionClaims');
 const logger = require('../utils/logger');
 const {
   getAccountRestriction,
@@ -116,7 +117,13 @@ function getUserFromCookie(req) {
     return null;
   }
   try {
-    return jwt.verify(t, JWT_SECRET);
+    const claims = jwt.verify(t, JWT_SECRET);
+    // A signed first-factor login challenge is not an authenticated session.
+    // Other purpose-bound credentials must also stay out of cookie auth.
+    if (!sessionUserId(claims)) {
+      return null;
+    }
+    return claims;
   } catch {
     return null;
   }

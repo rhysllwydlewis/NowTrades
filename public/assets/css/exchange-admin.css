@@ -107,6 +107,11 @@ button {
   color: var(--muted);
   letter-spacing: 0.035em;
 }
+.product small {
+  display: block;
+  font-size: 10px;
+  color: var(--deep);
+}
 .header-context {
   margin-left: auto;
   margin-right: clamp(20px, 16vw, 230px);
@@ -343,12 +348,16 @@ p {
   font-size: 23px;
   letter-spacing: -0.02em;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .metric small {
   display: block;
   color: var(--muted);
   font-size: 11px;
   margin-top: 2px;
+}
+.metric > div {
+  min-width: 0;
 }
 .icon-tile {
   display: grid;
@@ -862,6 +871,15 @@ dialog footer {
   }
 }
 @media (max-width: 390px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .metric {
+    min-height: 0;
+  }
+  .product small {
+    font-size: 8px;
+  }
   .product {
     font-size: 8px;
   }

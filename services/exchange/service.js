@@ -17,6 +17,16 @@ const APPLICATION_FIELDS = [
   'contactEmail',
   'evidenceRef',
 ];
+const APPLICATION_LENGTHS = {
+  legalName: 150,
+  registryId: 120,
+  companyNumber: 20,
+  country: 60,
+  representative: 120,
+  jobTitle: 80,
+  contactEmail: 254,
+  evidenceRef: 140,
+};
 const PREFERENCE_KEYS = ['emailUpdates', 'dealUpdates', 'supportUpdates', 'deadlineUpdates'];
 const DEFAULT_PREFERENCES = Object.freeze(Object.fromEntries(PREFERENCE_KEYS.map(k => [k, false])));
 const INVITATION_LIFE = 7 * 24 * 60 * 60 * 1000;
@@ -77,6 +87,7 @@ const FIELDS = {
   ACCEPT_INVITE: ['inviteId'],
   APPROVE_MEMBER: ['inviteId', 'reference'],
   REQUEST_REFUND: ['dealId', 'reason'],
+  REVIEW_UNFUNDED_CLOSURE: ['dealId', 'reference', 'authority', 'reason'],
   ARCHIVE: ['dealId'],
 };
 const EXTRAS = new Set([
@@ -147,6 +158,17 @@ function email(s) {
   }
   return value;
 }
+function validateApplication(p) {
+  // Browser-required fields are not proof that an applicant supplied them.
+  const fields = {};
+  for (const [name, max] of Object.entries(APPLICATION_LENGTHS)) {
+    fields[name] = name === 'contactEmail' ? email(p[name]) : cleanString(p[name], 1, max, name);
+  }
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.:@/-]*$/u.test(fields.evidenceRef)) {
+    fail(400, 'INVALID_EVIDENCE_REFERENCE', 'Use an opaque synthetic evidence reference.');
+  }
+  return fields;
+}
 function actorFor(extras, identity) {
   const membership = extras.memberships.find(m => m.userId === identity.id);
   if (identity.isStaff && membership) {
@@ -210,7 +232,10 @@ function domainActor(a) {
     : a;
 }
 function visibleCase(c, a) {
-  return hasScope(a, 'support') || (a.orgId && c.orgId === a.orgId) || c.openedBy === a.id;
+  if (a.role === 'admin') {
+    return hasScope(a, 'support');
+  }
+  return c.internal !== true && Boolean((a.orgId && c.orgId === a.orgId) || c.openedBy === a.id);
 }
 function inviteExpiry(invitation) {
   const created = Date.parse(invitation.createdAt),
@@ -270,17 +295,22 @@ function caseView(extras, incident, actor) {
     const label =
       m.actorId === actor.id
         ? 'You'
-        : m.actorId === openedBy ||
-            extras.memberships.some(v => v.userId === m.actorId && v.orgId === incident.orgId)
-          ? 'Organisation member'
-          : 'Exchange support';
+        : incident.internal === true
+          ? 'Exchange support'
+          : m.actorId === openedBy
+            ? incident.orgId
+              ? 'Organisation member'
+              : 'Applicant'
+            : extras.memberships.some(v => v.userId === m.actorId && v.orgId === incident.orgId)
+              ? 'Organisation member'
+              : 'Exchange support';
     return actor.role === 'admin'
       ? { ...m, authorLabel: label }
       : { message: m.message, createdAt: m.createdAt, authorLabel: label };
   });
   return actor.role === 'admin'
-    ? { ...incident, messages: entries }
-    : { ...safe, messages: entries };
+    ? { ...incident, internal: incident.internal === true, messages: entries }
+    : { ...safe, internal: false, messages: entries };
 }
 function projected(data, actor, now) {
   const d = domain.projectState(data.domain, domainActor(actor), { now }),
@@ -432,13 +462,13 @@ function extraCommand(data, a, type, p, now, identity) {
         delete value[k];
         continue;
       }
-      const cleaned = cleanString(v, 0, k === 'contactEmail' ? 254 : 200, k);
+      const cleaned = cleanString(v, 0, APPLICATION_LENGTHS[k] || 200, k);
       if (k === 'eligibility' && !['participant', 'certificateHolder'].includes(cleaned)) {
         fail(400, 'INVALID_ELIGIBILITY', 'Choose a valid registry role.');
       }
       if (
         k === 'evidenceRef' &&
-        cleaned.startsWith('evidence-') &&
+        /^evidence-/iu.test(cleaned) &&
         !(x.files || []).some(
           f => f.id === cleaned && f.uploader === a.id && f.purpose === 'application'
         )
@@ -600,12 +630,13 @@ function extraCommand(data, a, type, p, now, identity) {
     return { id: i.id, status: i.status };
   }
   if (type === 'SAVE_OFFER') {
-    member();
+    // Personal bookmarks don't change any shared terms; allow auditors too.
+    extraPermission(a.role === 'member' && a.orgId);
     if (typeof p.saved !== 'boolean') {
       fail(400, 'INVALID_FIELD', 'Saved must be true or false.');
     }
-    const deals = domain.projectState(data.domain, domainActor(a)).deals || [];
-    if (!deals.some(d => d.id === p.dealId)) {
+    const deals = domain.projectState(data.domain, domainActor(a), { now }).deals || [];
+    if (!deals.some(d => d.id === p.dealId && !d.restricted)) {
       fail(404, 'NOT_FOUND', 'Match not found.');
     }
     x.saved = x.saved.filter(s => s.userId !== a.id || s.dealId !== p.dealId);
@@ -615,17 +646,25 @@ function extraCommand(data, a, type, p, now, identity) {
     return { id: p.dealId, status: p.saved ? 'saved' : 'removed' };
   }
   if (type === 'OPEN_CASE') {
+    if (a.role === 'admin') {
+      staff('support');
+    }
     const subject = cleanString(p.subject, 1, 160, 'subject'),
       message = cleanString(p.message, 1, 2500, 'message');
     if (
       p.dealId &&
-      !(domain.projectState(data.domain, domainActor(a)).deals || []).some(d => d.id === p.dealId)
+      (a.role === 'admin' && hasScope(a, 'support')
+        ? !Object.hasOwn(data.domain.deals, p.dealId)
+        : !(domain.projectState(data.domain, domainActor(a), { now }).deals || []).some(
+            d => d.id === p.dealId
+          ))
     ) {
       fail(404, 'NOT_FOUND', 'Deal not found.');
     }
     const c = {
       id: randomUUID(),
       orgId: a.orgId,
+      internal: a.role === 'admin',
       openedBy: a.id,
       subject,
       dealId: p.dealId || null,
@@ -741,6 +780,7 @@ function execute(input, identity, cmd, now = new Date().toISOString()) {
       governance.assertOrgApproval(x, a, p.orgId);
     }
     let fields = p;
+    let application = null;
     if (type === 'APPLY_ORG') {
       if (a.role === 'admin' || a.orgId) {
         fail(409, 'APPLICATION_EXISTS', 'This account already has an organisation or staff role.');
@@ -748,19 +788,23 @@ function execute(input, identity, cmd, now = new Date().toISOString()) {
       if (p.privacyConsent !== true) {
         fail(400, 'CONSENT_REQUIRED', 'Confirm the privacy notice to apply.');
       }
-      if (p.contactEmail) {
-        email(p.contactEmail);
-      }
-      fields = { legalName: p.legalName, registryId: p.registryId, eligibility: p.eligibility };
+      application = validateApplication(p);
+      fields = {
+        legalName: application.legalName,
+        registryId: application.registryId,
+        eligibility: p.eligibility,
+      };
     }
-    if (
-      type === 'SIGN_CONTRACT' &&
-      p.contractHash !== data.domain.deals[p.dealId]?.contract?.documentHash
-    ) {
-      fail(409, 'STALE_CONTRACT', 'Review the current contract before signing.');
+    // Contract comparison is performed only in the domain, after scoped party
+    // and signatory authorisation. Comparing raw foreign records leaks state.
+    const evidenceRef =
+      application?.evidenceRef ??
+      (typeof p.evidenceRef === 'string' ? p.evidenceRef.trim() : p.evidenceRef);
+    if (type === 'SUBMIT_EVIDENCE') {
+      fields = { ...fields, evidenceRef };
     }
-    if (typeof p.evidenceRef === 'string' && p.evidenceRef.startsWith('evidence-')) {
-      const doc = (x.files || []).find(f => f.id === p.evidenceRef && f.uploader === a.id);
+    if (typeof evidenceRef === 'string' && /^evidence-/iu.test(evidenceRef)) {
+      const doc = (x.files || []).find(f => f.id === evidenceRef && f.uploader === a.id);
       if (
         !doc ||
         (type === 'SUBMIT_EVIDENCE' && (doc.dealId !== p.dealId || doc.purpose !== 'transfer')) ||
@@ -778,7 +822,7 @@ function execute(input, identity, cmd, now = new Date().toISOString()) {
       const orgId = result.id;
       for (const doc of x.files || []) {
         if (
-          doc.id === p.evidenceRef &&
+          doc.id === evidenceRef &&
           doc.uploader === a.id &&
           doc.purpose === 'application' &&
           !doc.orgId
@@ -787,19 +831,16 @@ function execute(input, identity, cmd, now = new Date().toISOString()) {
         }
       }
       x.memberships.push({ userId: a.id, orgId, role: 'owner', canSign: false });
-      const profile = { orgId, privacyConsentAt: now };
-      for (const key of [
-        'companyNumber',
-        'country',
-        'representative',
-        'jobTitle',
-        'contactEmail',
-        'evidenceRef',
-      ]) {
-        if (p[key]) {
-          profile[key] = key === 'contactEmail' ? email(p[key]) : cleanString(p[key], 1, 200, key);
-        }
-      }
+      const profile = {
+        orgId,
+        privacyConsentAt: now,
+        companyNumber: application.companyNumber,
+        country: application.country,
+        representative: application.representative,
+        jobTitle: application.jobTitle,
+        contactEmail: application.contactEmail,
+        evidenceRef: application.evidenceRef,
+      };
       x.profiles.push(profile);
       x.applicationDrafts = (x.applicationDrafts || []).filter(v => v.userId !== a.id);
     }

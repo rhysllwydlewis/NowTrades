@@ -18,8 +18,17 @@ const scopes = [
   'finance',
 ];
 const fixed = '2026-12-27T20:00:00.000Z';
+const applicationDetails = {
+  companyNumber: 'SIM-COMP',
+  country: 'United Kingdom',
+  representative: 'Synthetic Representative',
+  jobTitle: 'Compliance officer',
+  contactEmail: 'fixture@example.invalid',
+  evidenceRef: 'SIM-EVIDENCE',
+};
+
 const ids = ['buyer', 'seller', 'outsider', 'signer', 'observer', 'sellerSigner'];
-const admins = ['review1', 'review2', 'support'];
+const admins = ['review1', 'review2', 'support', 'limited'];
 function setup() {
   let clock = fixed;
   const modifiedInvitees = new Map();
@@ -39,7 +48,7 @@ function setup() {
       twoFactorEnabled: true,
       ...modifiedInvitees.get(id),
     }),
-    adminScopes: { review1: scopes, review2: scopes, support: ['support'] },
+    adminScopes: { review1: scopes, review2: scopes, support: ['support'], limited: ['verify'] },
     // Isolated harness only. No test header is recognised by the production router.
     authenticate: (req, res, next) => {
       const id = req.get('x-fixture-id');
@@ -82,6 +91,7 @@ function setup() {
   const apply = async (id, eligibility = 'participant') =>
     (
       await ok(id, 'APPLY_ORG', {
+        ...applicationDetails,
         legalName: `Synthetic ${id}`,
         registryId: `SIM-${id}`,
         eligibility,
@@ -268,7 +278,16 @@ describe('Exchange sandbox API', () => {
     expect(revealed.identities.seller.legalName).toBe('Synthetic seller');
     expect(
       (await s.write('signer', 'SIGN_CONTRACT', { ...terms, contractHash: 'outdated' })).body.code
-    ).toBe('STALE_CONTRACT');
+    ).toBe('CONTRACT_CHANGED');
+    for (const foreign of [dealId, 'deal-does-not-exist']) {
+      const denied = await s.write('outsider', 'SIGN_CONTRACT', {
+        dealId: foreign,
+        termsVersion: revealed.termsVersion,
+        contractHash: 'outdated',
+      });
+      expect(denied.status).toBe(404);
+      expect(denied.body.code).toBe('NOT_FOUND');
+    }
     await s.ok('signer', 'SIGN_CONTRACT', {
       ...terms,
       contractHash: revealed.contract.documentHash,
@@ -332,8 +351,35 @@ describe('Exchange sandbox API', () => {
         sellerRegistryId: 'SIM-seller',
         buyerRegistryId: 'SIM-buyer',
       };
-      await s.ok('buyer', 'SUBMIT_EVIDENCE', { ...ev, evidenceRef: 'SIM-BUYER-EVIDENCE' });
-      await s.ok('seller', 'SUBMIT_EVIDENCE', { ...ev, evidenceRef: 'SIM-SELLER-EVIDENCE' });
+      const sample = await s.get('seller', '/document-samples/evidence.pdf');
+      const upload = async who =>
+        request(s.app)
+          .post(`${s.base}/documents`)
+          .set({
+            'x-fixture-id': who,
+            Cookie: `csrf=${'4'.repeat(64)}`,
+            'X-CSRF-Token': '4'.repeat(64),
+          })
+          .send({
+            fileName: 'evidence.pdf',
+            mimeType: 'application/pdf',
+            base64: Buffer.from(sample.body).toString('base64'),
+            purpose: 'transfer',
+            dealId,
+            requestId: randomUUID(),
+          });
+      const buyerDoc = await upload('buyer'),
+        sellerDoc = await upload('seller');
+      expect(buyerDoc.status).toBe(200);
+      expect(sellerDoc.status).toBe(200);
+      const bid = buyerDoc.body.result.id,
+        sid = sellerDoc.body.result.id;
+      for (const stolen of [sid, ` ${sid} `, sid.toUpperCase()]) {
+        const refused = await s.write('buyer', 'SUBMIT_EVIDENCE', { ...ev, evidenceRef: stolen });
+        expect(refused.status).toBe(404);
+      }
+      await s.ok('buyer', 'SUBMIT_EVIDENCE', { ...ev, evidenceRef: ` ${bid} ` });
+      await s.ok('seller', 'SUBMIT_EVIDENCE', { ...ev, evidenceRef: sid });
       await s.ok('review1', 'REVIEW_TRANSFER', { dealId, reference: 'SIM-REVIEW-A' });
       expect(
         (await s.write('review1', 'REVIEW_TRANSFER', { dealId, reference: 'SIM-REVIEW-CLONE' }))
@@ -422,6 +468,7 @@ describe('Exchange sandbox API', () => {
     expect(
       (
         await s.write('outsider', 'APPLY_ORG', {
+          ...applicationDetails,
           legalName: 'Outsider',
           registryId: 'SIM-O',
           eligibility: 'participant',
@@ -430,12 +477,25 @@ describe('Exchange sandbox API', () => {
         })
       ).status
     ).toBe(404);
+    for (const spoof of [` ${id} `, id.toUpperCase()]) {
+      const refused = await s.write('outsider', 'APPLY_ORG', {
+        ...applicationDetails,
+        legalName: 'Outsider',
+        registryId: 'SIM-FOREIGN',
+        eligibility: 'participant',
+        privacyConsent: true,
+        evidenceRef: spoof,
+      });
+      expect(refused.status).toBe(404);
+      expect(refused.body.code).toBe('NOT_FOUND');
+    }
     const ok = await s.ok('buyer', 'APPLY_ORG', {
+      ...applicationDetails,
       legalName: 'Applicant',
       registryId: 'SIM-A',
       eligibility: 'participant',
       privacyConsent: true,
-      evidenceRef: id,
+      evidenceRef: ` ${id} `,
     });
     expect(ok.workspace.documents.some(d => d.id === id)).toBe(true);
     expect((await s.get('review1', path)).status).toBe(200);
@@ -689,4 +749,120 @@ describe('Exchange sandbox API', () => {
       }).read()
     ).rejects.toMatchObject({ status: 503 });
   });
+});
+
+test('application server rejects any missing business, representative or evidence field before creating membership', async () => {
+  const s = setup();
+  const payload = {
+    ...applicationDetails,
+    legalName: 'Synthetic complete',
+    registryId: 'SIM-COMPLETE',
+    eligibility: 'participant',
+    privacyConsent: true,
+  };
+  for (const field of Object.keys(applicationDetails)) {
+    const invalid = { ...payload };
+    delete invalid[field];
+    const refused = await s.write('buyer', 'APPLY_ORG', invalid);
+    expect(refused.status).toBe(400);
+    expect((await s.get('buyer')).body.organisation).toBeNull();
+  }
+  expect(
+    (await s.write('buyer', 'APPLY_ORG', { ...payload, evidenceRef: 'not an opaque reference' }))
+      .body.code
+  ).toBe('INVALID_EVIDENCE_REFERENCE');
+  const confirmed = await s.ok('buyer', 'APPLY_ORG', payload);
+  expect(confirmed.workspace.organisationProfile).toMatchObject(applicationDetails);
+});
+test('staff without support cannot create an internal case; scoped support case is never projected to unrelated members', async () => {
+  const s = setup();
+  const p = { subject: 'Synthetic internal review', message: 'Private support note.' };
+  expect((await s.write('limited', 'OPEN_CASE', p)).status).toBe(403);
+  const saved = await s.ok('support', 'OPEN_CASE', p);
+  expect(saved.workspace.cases.find(c => c.id === saved.result.id).orgId).toBeNull();
+  expect((await s.get('buyer')).body.cases).toEqual([]);
+  expect((await s.get('limited')).body.cases).toEqual([]);
+  // Removing an existing support grant hides old staff-created support cases.
+  s.options.adminScopes.support = ['verify'];
+  expect((await s.get('support')).body.cases).toEqual([]);
+  expect(
+    (
+      await s.write('support', 'REPLY_CASE', {
+        caseId: saved.result.id,
+        message: 'Stale authority',
+      })
+    ).status
+  ).toBe(404);
+});
+
+test('browser writes must bind to current actor; stale tabs cannot write commands or upload evidence as another account', async () => {
+  const s = setup(),
+    token = '4'.repeat(64);
+  const headers = {
+    'x-fixture-id': 'buyer',
+    Cookie: `csrf=${token}`,
+    'X-CSRF-Token': token,
+    'Sec-Fetch-Mode': 'cors',
+  };
+  const payload = {
+    type: 'OPEN_CASE',
+    payload: { subject: 'Old tab', message: 'Should not be sent.' },
+    requestId: randomUUID(),
+  };
+  for (const path of ['/commands', '/documents']) {
+    for (const extra of [{}, { 'X-Exchange-Actor': 'seller' }]) {
+      const r = await request(s.app)
+        .post(s.base + path)
+        .set({ ...headers, ...extra })
+        .send(payload);
+      expect(r.status).toBe(409);
+      expect(r.body.code).toBe('SESSION_CHANGED');
+    }
+  }
+  const accepted = await request(s.app)
+    .post(`${s.base}/commands`)
+    .set({ ...headers, 'X-Exchange-Actor': 'buyer' })
+    .send(payload);
+  expect(accepted.status).toBe(200);
+  expect((await s.get('buyer')).body.cases).toHaveLength(1);
+  expect((await s.get('seller')).body.cases).toHaveLength(0);
+});
+
+test('internal staff cases are explicitly segregated from pre-application participant support cases, including after staff demotion', async () => {
+  const s = setup();
+  const applicant = await s.ok('buyer', 'OPEN_CASE', {
+    subject: 'Applicant help',
+    message: 'Request application guidance.',
+  });
+  const internal = await s.ok('support', 'OPEN_CASE', {
+    subject: 'Internal only',
+    message: 'Internal fixture note.',
+  });
+  const staff = (await s.get('support')).body.cases;
+  expect(staff.find(c => c.id === internal.result.id)).toMatchObject({
+    orgId: null,
+    internal: true,
+  });
+  expect(staff.find(c => c.id === applicant.result.id)).toMatchObject({
+    orgId: null,
+    internal: false,
+  });
+  expect((await s.get('buyer')).body.cases).toHaveLength(1);
+  await s.ok('support', 'REPLY_CASE', {
+    caseId: applicant.result.id,
+    message: 'Application help.',
+  });
+  expect((await s.get('buyer')).body.cases[0].messages.at(-1).message).toBe('Application help.');
+  // A formerly scoped staff account cannot retain its internal notes as a participant.
+  s.options.adminUserIds = s.options.adminUserIds.filter(id => id !== 'support');
+  s.options.memberUserIds = [...s.options.memberUserIds, 'support'];
+  expect((await s.get('support')).body.cases).toEqual([]);
+  expect(
+    (
+      await s.write('support', 'REPLY_CASE', {
+        caseId: internal.result.id,
+        message: 'Must not save',
+      })
+    ).status
+  ).toBe(404);
 });

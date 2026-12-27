@@ -20,7 +20,16 @@ const firstApplication = {
   registryId: 'DRAFT-ORG-A',
   eligibility: 'participant',
 };
-const formal = { ...firstApplication, privacyConsent: true };
+const formal = {
+  ...firstApplication,
+  companyNumber: 'SIM-COMP',
+  country: 'United Kingdom',
+  representative: 'Synthetic Representative',
+  jobTitle: 'Compliance officer',
+  contactEmail: 'fixture@example.invalid',
+  evidenceRef: 'SIM-EVIDENCE',
+  privacyConsent: true,
+};
 const wire = v => JSON.parse(JSON.stringify(v));
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
 function harness() {

@@ -6,6 +6,7 @@
 'use strict';
 
 const jwt = require('jsonwebtoken');
+const { sessionUserId } = require('./sessionClaims');
 const logger = require('../utils/logger');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'change_me';
@@ -30,6 +31,9 @@ function validateWebSocketToken(socket, next) {
 
     // Verify JWT token
     const decoded = jwt.verify(token, JWT_SECRET);
+    if (!sessionUserId(decoded)) {
+      return next(new Error('Authentication failed'));
+    }
 
     // Attach user info to socket
     socket.user = {

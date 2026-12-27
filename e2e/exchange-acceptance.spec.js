@@ -46,6 +46,7 @@ const test = base.extend({
         'buyer-signatory',
         'seller-signatory',
         'no-mfa',
+        'new-enrollee',
       ];
       const roles = ['anonymous', 'outsider', ...memberIds, ...staffIds];
       const keys = {};
@@ -61,6 +62,82 @@ const test = base.extend({
       const state = { mode: 'sandbox' };
       const ephemeralStore = createMemoryStore();
       app.use(cookieParser());
+      // Real auth template/JS, explicit isolated HTTP fixture for password and
+      // OTP challenge. Real password/TOTP verification and JWT claims are
+      // separately exercised by the PostgreSQL-backed full-app integration.
+      const challenges = new Map();
+      const enrolled = new Set();
+      const pendingEnrolment = new Set();
+      app.get('/auth', (_req, res) => res.sendFile(path.join(publicDir, 'auth.html')));
+      app.get('/api/v1/auth/me', (req, res) =>
+        res.json({ user: identities.get(req.cookies.qa_session) || null })
+      );
+      app.get('/api/v1/csrf-token', (_req, res) => res.json({ csrfToken: 'qa-auth-fixture' }));
+      app.post('/api/v1/auth/login', express.json(), (req, res) => {
+        const identity = [...identities.values()].find(user => user.email === req.body.email);
+        if (!identity || req.body.password !== 'SyntheticQA42!password') {
+          return res.status(401).json({ error: 'Wrong fixture credentials' });
+        }
+        if (identity.id === 'new-enrollee' && !enrolled.has(identity.id)) {
+          return res
+            .cookie('qa_session', keys[identity.id], { httpOnly: true, sameSite: 'strict' })
+            .cookie('qa_stale', '1', { httpOnly: true, sameSite: 'strict' })
+            .json({ ok: true, user: identity });
+        }
+        const tempToken = randomUUID();
+        challenges.set(tempToken, identity.id);
+        return res.json({ ok: false, requires2FA: true, tempToken });
+      });
+      app.post('/api/v1/auth/login-2fa', express.json(), (req, res) => {
+        const who = challenges.get(req.body.tempToken);
+        if (!who || req.body.token !== '654321') {
+          return res.status(401).json({ error: 'Invalid fixture code' });
+        }
+        challenges.delete(req.body.tempToken);
+        return res
+          .cookie('qa_session', keys[who], { httpOnly: true, sameSite: 'strict' })
+          .clearCookie('qa_stale')
+          .json({ ok: true, user: identities.get(keys[who]) });
+      });
+      const enrollee = req => identities.get(req.cookies.qa_session)?.id === 'new-enrollee';
+      app.get('/api/v1/me/2fa/status', (req, res) => {
+        if (!enrollee(req)) return res.sendStatus(403);
+        return res.json({ ok: true, enabled: enrolled.has('new-enrollee') });
+      });
+      app.post('/api/v1/me/2fa/setup', express.json(), (req, res) => {
+        if (!enrollee(req) || enrolled.has('new-enrollee')) return res.sendStatus(403);
+        pendingEnrolment.add('new-enrollee');
+        return res.json({
+          ok: true,
+          qrCode:
+            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO3fOJUAAAAASUVORK5CYII=',
+          manualKey: 'JBSWY3DPEHPK3PXP',
+          backupCodes: [
+            'a1b2c3d4',
+            'f5e6d7c8',
+            '12345678',
+            'abcdef01',
+            '76543210',
+            'deadbeef',
+            '00aa00bb',
+            '11223344',
+            '55667788',
+            '9900ffaa',
+          ],
+        });
+      });
+      app.post('/api/v1/me/2fa/verify', express.json(), (req, res) => {
+        if (
+          !enrollee(req) ||
+          !pendingEnrolment.has('new-enrollee') ||
+          req.body.token !== '123456'
+        ) {
+          return res.status(401).json({ error: 'Invalid fixture enrolment code' });
+        }
+        pendingEnrolment.delete('new-enrollee');
+        enrolled.add('new-enrollee');
+        return res.json({ ok: true });
+      });
       app.use(
         prefix,
         createExchangeRouter({
@@ -84,13 +161,16 @@ const test = base.extend({
             const user = identities.get(req.cookies.qa_session);
             if (!user) return res.status(401).json({ code: 'AUTH_REQUIRED' });
             req.user = user;
-            req.exchangeMfa = user.id !== 'no-mfa';
+            req.exchangeMfa =
+              user.id !== 'no-mfa' &&
+              (user.id !== 'new-enrollee' || enrolled.has(user.id)) &&
+              req.cookies.qa_stale !== '1';
             next();
           },
         })
       );
       app.get('/exchange', (_req, res) => res.sendFile(path.join(publicDir, 'exchange.html')));
-      app.get('/exchange/admin', (_req, res) =>
+      app.get('/exchange-admin', (_req, res) =>
         res.sendFile(path.join(publicDir, 'exchange-admin.html'))
       );
       app.use('/assets', express.static(path.join(publicDir, 'assets')));
@@ -169,7 +249,7 @@ const test = base.extend({
             { now: fixedNow }
           );
         },
-        async signInPage(context, who) {
+        async signInPage(context, who, { stale = false } = {}) {
           await context.clock.setFixedTime(new Date(fixedNow));
           await context.addCookies([
             {
@@ -179,6 +259,7 @@ const test = base.extend({
               httpOnly: true,
               sameSite: 'Strict',
             },
+            ...(stale ? [{ name: 'qa_stale', value: '1', url: origin }] : []),
           ]);
         },
       });
@@ -202,10 +283,15 @@ const test = base.extend({
 
 const appData = who => ({
   legalName: 'QA ' + who + ' Ltd',
+  companyNumber: 'SIM-QA-' + who.toUpperCase(),
+  country: 'United Kingdom',
   registryId: 'QA-' + who.toUpperCase(),
   eligibility: who === 'seller' ? 'certificateHolder' : 'participant',
   privacyConsent: true,
   contactEmail: who + '@qa.invalid',
+  representative: 'Synthetic representative',
+  jobTitle: 'Compliance officer',
+  evidenceRef: 'SIM-QA-EVIDENCE',
 });
 const orderData = (side, quantityHalfUnits = 2) => ({
   side,
@@ -217,9 +303,10 @@ async function verified(exchange, who) {
   const account = await exchange.client(who);
   const first = await exchange.client('reviewer-a');
   const second = await exchange.client('reviewer-b');
+  const evidenceRef = await uploadFixture(account, 'application', 'pdf');
   const {
     result: { id },
-  } = await account.ok('APPLY_ORG', appData(who));
+  } = await account.ok('APPLY_ORG', { ...appData(who), evidenceRef });
   const check = {
     orgId: id,
     reference: 'QA-ELIGIBILITY',
@@ -291,9 +378,19 @@ test('application, dual review and record visibility survive reload; insufficien
     approver = await exchange.client('reviewer-b'),
     finance = await exchange.client('finance');
   expect((await buyer.command('APPLY_ORG', appData('buyer'), { csrf: false })).status).toBe(403);
+  expect(
+    (await buyer.command('APPLY_ORG', { ...appData('buyer'), companyNumber: '' })).status
+  ).toBe(400);
+  expect((await buyer.workspace()).organisation).toBeFalsy();
+  const buyerEvidence = await uploadFixture(buyer, 'application', 'pdf');
+  const thirdEvidence = await uploadFixture(third, 'application', 'pdf');
+  expect(
+    (await buyer.command('APPLY_ORG', { ...appData('buyer'), evidenceRef: thirdEvidence })).status
+  ).toBe(404);
+  const applicationData = { ...appData('buyer'), evidenceRef: buyerEvidence };
   const requestId = 'qa-repeat-application';
-  const application = await buyer.ok('APPLY_ORG', appData('buyer'), { requestId });
-  expect((await buyer.ok('APPLY_ORG', appData('buyer'), { requestId })).result.id).toBe(
+  const application = await buyer.ok('APPLY_ORG', applicationData, { requestId });
+  expect((await buyer.ok('APPLY_ORG', applicationData, { requestId })).result.id).toBe(
     application.result.id
   );
   const id = application.result.id;
@@ -336,9 +433,7 @@ for (const example of [
       );
       const stranger = await exchange.client('third');
       expect((await stranger.workspace()).deals).toEqual([]);
-      expect((await stranger.command('SAVE_OFFER', { dealId: id, saved: true })).status).not.toBe(
-        200
-      );
+      expect((await stranger.command('SAVE_OFFER', { dealId: id, saved: true })).status).toBe(403);
       const before = (await buyer.workspace()).deals[0];
       expect(before.quote).toMatchObject({
         grossPence: example.gross,
@@ -419,7 +514,8 @@ test('suspension protects outstanding deals without permitting new dealing or ex
   expect(existing.status).toBe('COMPLIANCE_HOLD');
   expect(existing.actions || []).toEqual([]);
   expect(JSON.stringify(existing)).not.toContain('QA-SELLER');
-  expect((await buyer.command('CREATE_ORDER', orderData('buy'))).status).not.toBe(200);
+  const refused = await buyer.command('CREATE_ORDER', orderData('buy'));
+  expect(refused).toMatchObject({ status: 409, body: { code: 'ORGANISATION_ON_HOLD' } });
   expect((await seller.workspace()).deals.find(d => d.id === id).status).toBe('COMPLIANCE_HOLD');
   await buyer.ok('OPEN_CASE', {
     dealId: id,
@@ -449,9 +545,9 @@ async function proposed(exchange) {
       role: 'signatory',
     });
     await invitee.ok('ACCEPT_INVITE', { inviteId: invite.result.id });
-    expect(
+    expect([403, 404]).toContain(
       (await invitee.command('SIGN_CONTRACT', { ...terms, contractHash: doc.documentHash })).status
-    ).not.toBe(200);
+    );
     await admin.ok('APPROVE_MEMBER', { inviteId: invite.result.id, reference: 'QA-SIGNER' });
     expect(
       (await invitee.command('SIGN_CONTRACT', { ...terms, contractHash: 'old-reviewed-version' }))
@@ -560,9 +656,189 @@ test('complete two-organisation synthetic settlement: independent signatures, pr
   });
 });
 
+test('browser: both organisations click through commercial consent, signatures, quote, transfer evidence and scoped receipt', async ({
+  browser,
+  exchange,
+}) => {
+  test.setTimeout(120000);
+  const { id, buyer, seller, admin } = await matched(exchange);
+  const first = await exchange.client('reviewer-a');
+  // These separate approved signatories come from the same HTTP admission
+  // workflow exercised independently, not locally fabricated privileges.
+  for (const [who, owner] of [
+    ['buyer', buyer],
+    ['seller', seller],
+  ]) {
+    const invited = await owner.ok('INVITE_MEMBER', {
+      email: who + '-signatory@qa.invalid',
+      role: 'signatory',
+    });
+    const signatory = await exchange.client(who + '-signatory');
+    await signatory.ok('ACCEPT_INVITE', { inviteId: invited.result.id });
+    await admin.ok('APPROVE_MEMBER', { inviteId: invited.result.id, reference: 'QA-UI-SIGNER' });
+  }
+  const screens = new Map();
+  const contexts = [];
+  try {
+    for (const who of ['buyer', 'seller', 'buyer-signatory', 'seller-signatory']) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 975 } });
+      contexts.push(context);
+      await exchange.signInPage(context, who);
+      screens.set(who, await context.newPage());
+    }
+    const status = async () => (await buyer.workspace()).deals.find(d => d.id === id).status;
+    const route = async (who, key = 'deal') => {
+      const page = screens.get(who);
+      // Each same-hash visit must refresh the other organisation's latest action.
+      await page.goto(exchange.origin + '/exchange#' + key + '/' + id);
+      await page.reload();
+      await expect(page.getByRole('main')).toHaveAttribute('data-view', key);
+      return page;
+    };
+    const confirm = async (page, action, submit, message) => {
+      await page.getByRole('main').getByRole('button', { name: action, exact: true }).click();
+      const modal = page.getByRole('dialog');
+      await expect(modal).toBeVisible();
+      await modal.getByRole('checkbox').check();
+      await modal.getByRole('button', { name: submit, exact: true }).click();
+      await expect(modal).not.toBeVisible();
+      await expect(page.locator('#announce')).toHaveText(message);
+    };
+    for (const who of ['buyer', 'seller']) {
+      const page = await route(who);
+      await expect(page.getByRole('main')).not.toContainText('QA seller Ltd');
+      await confirm(
+        page,
+        'Review and accept',
+        'Accept offer',
+        'Your organisation accepted the terms.'
+      );
+    }
+    expect(await status()).toBe('PROVISIONALLY_ACCEPTED');
+    for (const who of ['buyer', 'seller']) {
+      const page = await route(who);
+      await expect(page.getByRole('main')).not.toContainText('QA seller Ltd');
+      await confirm(
+        page,
+        'Review introduction terms',
+        'Give consent',
+        'Your introduction consent was recorded.'
+      );
+    }
+    expect(await status()).toBe('IDENTITY_REVEALED');
+    const originator = await route('buyer', 'contract');
+    await expect(originator.getByRole('main')).toContainText('QA seller Ltd');
+    await expect(originator.getByRole('button', { name: 'Review signature' })).toHaveCount(0);
+    for (const who of ['buyer-signatory', 'seller-signatory']) {
+      const page = await route(who, 'contract');
+      await expect(page.getByRole('main')).toContainText('QA seller Ltd');
+      await confirm(
+        page,
+        'Review signature',
+        'Sign sandbox contract',
+        'Sandbox signature recorded.'
+      );
+    }
+    expect(await status()).toBe('CONTRACT_SIGNED');
+    for (const who of ['buyer-signatory', 'seller-signatory']) {
+      await confirm(
+        await route(who),
+        'Review final quote',
+        'Approve quote',
+        'Your quote approval was recorded.'
+      );
+    }
+    expect(await status()).toBe('ESCROW_READY');
+    const deal = (await buyer.workspace()).deals.find(d => d.id === id);
+    const opened = await admin.ok('OPEN_ESCROW', { dealId: id, termsVersion: deal.termsVersion });
+    const providerRef = opened.workspace.deals.find(d => d.id === id).escrow.reference;
+    const provider = (type, payload = {}) =>
+      exchange.provider({ type, dealId: id, providerRef, ...payload });
+    const page = await route('buyer');
+    await page.getByRole('main').getByRole('button', { name: 'View escrow handoff' }).click();
+    await expect(page.getByRole('dialog')).toContainText('There is no live escrow provider');
+    await page.keyboard.press('Escape');
+    await provider('PROVIDER_ACCEPTED');
+    await provider('PROVIDER_FUNDED', {
+      amountPence: 31348,
+      currency: 'GBP',
+      cleared: true,
+      protected: true,
+      payerRegistryId: 'QA-BUYER',
+    });
+    await admin.ok('RECHECK_HOLDING', {
+      dealId: id,
+      quantityHalfUnits: 2,
+      reference: 'QA-RECHECK',
+    });
+    for (const [who, account] of [
+      ['seller', seller],
+      ['buyer', buyer],
+    ]) {
+      const tab = await route(who);
+      await tab.getByRole('main').getByRole('link', { name: 'Submit transfer evidence' }).click();
+      const form = tab.locator('form[data-form=registry]');
+      const file = await account.ctx.get(prefix + '/document-samples/evidence.pdf');
+      expect(file.ok()).toBe(true);
+      await form.locator('input[type=file]').setInputFiles({
+        name: 'evidence.pdf',
+        mimeType: 'application/pdf',
+        buffer: await file.body(),
+      });
+      await expect(form.locator('[name=evidenceRef]')).toHaveValue(/^evidence-/);
+      for (const [name, value] of Object.entries({
+        registryReference: 'QA-UI-OFFICIAL-XFER',
+        quantity: '1',
+        schemeYear: '2026/27',
+        sellerRegistryId: 'QA-SELLER',
+        buyerRegistryId: 'QA-BUYER',
+      })) {
+        await form.locator('[name=' + name + ']').fill(value);
+      }
+      await form.getByRole('checkbox').check();
+      await form.getByRole('button', { name: 'Submit evidence' }).click();
+      await expect(tab.locator('#announce')).toHaveText(
+        'Evidence received for independent review.'
+      );
+    }
+    await first.ok('REVIEW_TRANSFER', { dealId: id, reference: 'QA-UI-REVIEW-FIRST' });
+    await admin.ok('REVIEW_TRANSFER', { dealId: id, reference: 'QA-UI-REVIEW-SECOND' });
+    await provider('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'BOTH_PARTIES' });
+    await provider('PROVIDER_SELLER_PAID', {
+      currency: 'GBP',
+      sellerPaidPence: 29250,
+      sellerRegistryId: 'QA-SELLER',
+    });
+    await provider('PROVIDER_SETTLED', {
+      currency: 'GBP',
+      commissionReceivedPence: 1500,
+      escrowFeePence: 598,
+      remittanceRef: 'QA-UI-REMITTANCE',
+    });
+    expect(await status()).toBe('SETTLED');
+    const receipt = await route('seller');
+    await expect(receipt.getByRole('main')).toContainText('£292.50');
+    await receipt.getByRole('main').getByRole('button', { name: 'Download receipt' }).click();
+    const download = receipt.waitForEvent('download');
+    await receipt
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Download combined text pack' })
+      .click();
+    const stream = await (await download).createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    expect(Buffer.concat(chunks).toString()).toContain('QA-UI-REMITTANCE');
+  } finally {
+    await Promise.all(contexts.map(context => context.close()));
+  }
+});
+
 async function openPrivate(page, exchange, route) {
   await page.goto(exchange.origin + '/exchange#' + route);
   const main = page.getByRole('main');
+  // A hash navigation returns before the new route is rendered. The previous
+  // heading alone is not evidence of reaching the requested destination.
+  await expect(main).toHaveAttribute('data-view', route.split('/')[0]);
   await expect(main.locator('h1')).toHaveCount(1);
   return main;
 }
@@ -590,11 +866,16 @@ test('browser: complete a buying request, catch quarter-credit validation, reloa
   await form.getByRole('button', { name: 'Create request' }).click();
   expect((await account.workspace()).orders).toEqual([]);
   await form.getByLabel('Credit quantity').fill('15.5');
+  await form.locator('[name=expiry]').fill('2027-09-30');
   await expect(page.locator('#estimate')).toContainText('£116.25');
   await form.getByRole('button', { name: 'Create request' }).click();
+  await expect(page.getByRole('main')).toHaveAttribute('data-view', 'requests');
+  await expect(page.getByRole('main')).toContainText('Buying request created.');
   await expect.poll(async () => (await account.workspace()).orders.length).toBe(1);
   const [order] = (await account.workspace()).orders;
   expect(order.quantityHalfUnits).toBe(31);
+  // A UK end-of-day value is an hour ahead of UTC during British Summer Time.
+  expect(order.expiresAt).toBe('2027-09-30T22:59:59.999Z');
   await page.reload();
   await openPrivate(page, exchange, 'requests');
   const manage = page.getByRole('link', { name: 'Manage' }).first();
@@ -614,6 +895,97 @@ test('browser: complete a buying request, catch quarter-credit validation, reloa
     .last()
     .click();
   await expect.poll(async () => (await account.workspace()).orders[0].status).toBe('WITHDRAWN');
+});
+
+test('browser: changing order price preserves an unchanged precise expiry', async ({
+  page,
+  context,
+  exchange,
+}) => {
+  const { account } = await verified(exchange, 'buyer');
+  const expiresAt = '2027-01-04T13:12:00.000Z';
+  const {
+    result: { id },
+  } = await account.ok('CREATE_ORDER', { ...orderData('buy'), expiresAt });
+  await exchange.signInPage(context, 'buyer');
+  await openPrivate(page, exchange, 'edit/' + id);
+  const form = page.locator('form[data-form=edit-order]');
+  await expect(form.locator('[name=expiry]')).toHaveValue('2027-01-04');
+  await form.locator('[name=price]').fill('285');
+  await form.getByLabel('I confirm').check();
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('main')).toContainText('Request updated.');
+  const order = (await account.workspace()).orders.find(o => o.id === id);
+  expect(order).toMatchObject({ expiresAt, unitPricePence: 28500 });
+});
+
+test('browser: an eligible buyer can leave the optional maximum price unset', async ({
+  page,
+  context,
+  exchange,
+}) => {
+  const { account } = await verified(exchange, 'buyer');
+  await exchange.signInPage(context, 'buyer');
+  await openPrivate(page, exchange, 'buy');
+  const form = page.locator('form[data-form=create-order]');
+  await form.locator('[name=quantity]').fill('1');
+  await expect(form.locator('[name=price]')).toHaveValue('');
+  await form.getByLabel('I confirm').check();
+  await form.getByRole('button', { name: 'Create request' }).click();
+  await expect(page.getByRole('main')).toContainText('Buying request created.');
+  expect((await account.workspace()).orders).toEqual([
+    expect.objectContaining({ side: 'buy', quantityHalfUnits: 2, unitPricePence: null }),
+  ]);
+});
+
+test('browser: a dual-role participant can navigate both buying and selling matches', async ({
+  page,
+  context,
+  exchange,
+}) => {
+  const { account: dual, id: dualOrg } = await verified(exchange, 'buyer');
+  const { account: buyer } = await verified(exchange, 'third');
+  const { account: seller, id: sellerOrg } = await verified(exchange, 'seller');
+  const admin = await exchange.client('reviewer-b');
+  for (const orgId of [dualOrg, sellerOrg]) {
+    await admin.ok('VERIFY_HOLDING', {
+      orgId,
+      schemeYear: '2026/27',
+      quantityHalfUnits: 2,
+      reference: 'QA-DUAL-ROLE-HOLDING',
+    });
+  }
+  const match = async (b, s) => {
+    const buyOrderId = (await b.ok('CREATE_ORDER', orderData('buy'))).result.id;
+    const sellOrderId = (await s.ok('CREATE_ORDER', orderData('sell'))).result.id;
+    return (
+      await admin.ok('MATCH', {
+        buyOrderId,
+        sellOrderId,
+        quantityHalfUnits: 2,
+        unitPricePence: 30000,
+        escrowFeePence: 598,
+      })
+    ).result.id;
+  };
+  const sellingMatch = await match(buyer, dual);
+  const buyingMatch = await match(dual, seller);
+  expect((await dual.workspace()).deals.map(d => d.side).sort()).toEqual(['buyer', 'seller']);
+  await exchange.signInPage(context, 'buyer');
+  await openPrivate(page, exchange, 'matches/' + sellingMatch);
+  const tabs = page.getByRole('navigation', { name: 'Match side' });
+  const buy = tabs.getByRole('link', { name: 'Buying matches' });
+  const sell = tabs.getByRole('link', { name: 'Selling matches' });
+  await expect(sell).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('main')).toContainText('Buyer offer preview');
+  await buy.click();
+  await expect(page).toHaveURL(/#matches\//);
+  expect(decodeURIComponent(new URL(page.url()).hash)).toBe('#matches/' + buyingMatch);
+  await expect(buy).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('main')).toContainText('Find the credits you need.');
+  await sell.click();
+  await expect(sell).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('main')).toContainText('Buyer offer preview');
 });
 
 test('browser: real private matches at four widths; match details, counter dialog and rendering stay accessible', async ({
@@ -667,7 +1039,7 @@ test('browser: ordinary members denied admin case data, authorised staff queues 
     blocked.on('request', r => {
       if (r.url().endsWith(prefix + '/workspace')) reads.push(r.url());
     });
-    await blocked.goto(exchange.origin + '/exchange/admin#verification/' + id);
+    await blocked.goto(exchange.origin + '/exchange-admin#verification/' + id);
     await expect(blocked.getByRole('main')).toContainText(
       /restricted|not authorised|required|not have access|unavailable/i
     );
@@ -681,21 +1053,22 @@ test('browser: ordinary members denied admin case data, authorised staff queues 
     page.on('pageerror', e => errors.push(e.message));
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const route of [
-        'overview',
-        'verification',
-        'verification/' + id,
-        'deals',
-        'disputes',
-        'reconciliation',
-        'commission',
-        'rules',
-        'audit',
-        'access',
+      for (const [route, title] of [
+        ['overview', 'Exchange administration'],
+        ['verification', 'Verification queue'],
+        ['verification/' + id, /^Verification case /],
+        ['deals', 'Deal review queue'],
+        ['disputes', 'Disputes and holds'],
+        ['reconciliation', 'Payment reconciliation'],
+        ['commission', 'Marketplace commission'],
+        ['rules', 'Scheme rules'],
+        ['audit', 'Audit log'],
+        ['access', 'Administrative access'],
       ]) {
-        await page.goto(exchange.origin + '/exchange/admin#' + route);
+        await page.goto(exchange.origin + '/exchange-admin#' + route);
         const main = page.getByRole('main');
         await expect(main.locator('h1')).toHaveCount(1);
+        await expect(main.locator('h1')).toHaveText(title);
         await expect(main).not.toContainText('Checking access');
         await expect(main).not.toContainText(
           /staff access required|not authorised|temporarily unavailable/i
@@ -832,20 +1205,21 @@ test('browser: member settings, team invitation, notifications and support threa
   test.setTimeout(90000);
   const { account } = await verified(exchange, 'buyer');
   await exchange.signInPage(context, 'buyer');
-  for (const key of [
-    'overview',
-    'requests',
-    'deals',
-    'documents',
-    'profile',
-    'team',
-    'security',
-    'preferences',
-    'support',
-    'saved',
-    'verification',
+  for (const [key, title] of [
+    ['overview', 'Exchange overview'],
+    ['requests', 'My requests'],
+    ['deals', 'My deals'],
+    ['documents', 'Documents & invoices'],
+    ['profile', 'Organisation profile'],
+    ['team', 'Team permissions'],
+    ['security', 'Account security'],
+    ['preferences', 'Notification preferences'],
+    ['support', 'Help & support'],
+    ['saved', 'Saved offers'],
+    ['verification', 'Verification & access'],
   ]) {
     const main = await openPrivate(page, exchange, key);
+    await expect(main.locator('h1')).toHaveText(title);
     await expect(main).not.toContainText('No accessible record');
     await assertNoHorizontalOverflow(page, key);
   }
@@ -862,6 +1236,7 @@ test('browser: member settings, team invitation, notifications and support threa
   await prefs.locator('[name=supportUpdates]').uncheck();
   await prefs.locator('[name=deadlineUpdates]').check();
   await prefs.getByRole('button', { name: /save/i }).click();
+  await expect(page.getByRole('main')).toContainText('Notification preferences saved.');
   await expect
     .poll(async () => (await account.workspace()).preferences)
     .toMatchObject({
@@ -879,21 +1254,28 @@ test('browser: member settings, team invitation, notifications and support threa
   await dialog.getByLabel('Business email').fill('buyer-signatory@qa.invalid');
   await dialog.getByLabel('Requested role').selectOption('signatory');
   await dialog.locator('button[type=submit]').click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Sandbox invitation created.');
   await expect.poll(async () => (await account.workspace()).invitations.length).toBe(1);
   const inviteId = (await account.workspace()).invitations[0].id;
   await page.getByRole('main').getByRole('button', { name: 'Withdraw', exact: true }).click();
   await dialog.locator('button[type=submit]').click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Team invitation withdrawn.');
   await expect
     .poll(async () => (await account.workspace()).invitations[0].status)
     .toBe('withdrawn');
   const invited = await exchange.client('buyer-signatory');
-  expect((await invited.command('ACCEPT_INVITE', { inviteId })).status).not.toBe(200);
+  expect((await invited.command('ACCEPT_INVITE', { inviteId })).status).toBe(404);
   await openPrivate(page, exchange, 'support');
   await page.getByRole('main').getByRole('button', { name: 'Open support ticket' }).click();
   const f = dialog.locator('form');
   await f.locator('[name=subject]').fill('QA Help Request');
   await f.locator('textarea').fill('Test the private replies.');
   await f.getByRole('button', { name: 'Submit ticket' }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('main')).toHaveAttribute('data-view', 'case');
+  await expect(page.getByRole('main')).toContainText('Case opened.');
   await expect.poll(async () => (await account.workspace()).cases.length).toBe(1);
   const ticket = (await account.workspace()).cases[0];
   await openPrivate(page, exchange, 'case/' + ticket.id);
@@ -901,11 +1283,64 @@ test('browser: member settings, team invitation, notifications and support threa
   const thread = page.getByRole('main').locator('form');
   await thread.locator('textarea').fill('QA Follow up');
   await thread.locator('button[type=submit]').click();
+  await expect(page.getByRole('main')).toContainText('Reply added.');
   await expect
     .poll(async () => (await account.workspace()).cases[0].messages.at(-1).message)
     .toBe('QA Follow up');
   await page.reload();
   await expect(page.getByRole('main')).toContainText('QA Follow up');
+});
+
+test('browser: a delayed successful write cannot navigate back or destroy a newer dialog', async ({
+  page,
+  context,
+  exchange,
+}) => {
+  const { account } = await verified(exchange, 'buyer');
+  await exchange.signInPage(context, 'buyer');
+  await openPrivate(page, exchange, 'preferences');
+  const url = exchange.origin + prefix + '/commands';
+  let markStored, releaseResponse;
+  const stored = new Promise(resolve => {
+    markStored = resolve;
+  });
+  const release = new Promise(resolve => {
+    releaseResponse = resolve;
+  });
+  await page.route(url, async route => {
+    if (route.request().postDataJSON()?.type !== 'UPDATE_PREFERENCES') {
+      return route.continue();
+    }
+    const response = await route.fetch();
+    markStored(response.status());
+    // Server committed, but the browser has not seen the response.
+    await release;
+    await route.fulfill({ response });
+  });
+  try {
+    const prefs = page.locator('form[data-form=preferences]');
+    await prefs.locator('[name=emailUpdates]').check();
+    await prefs.getByRole('button', { name: /save/i }).click();
+    expect(await stored).toBe(200);
+    expect((await account.workspace()).preferences.emailUpdates).toBe(true);
+    // A user can navigate while an asynchronous request is in flight and start
+    // a different task without having to predict response arrival timing.
+    await openPrivate(page, exchange, 'support');
+    await page.getByRole('main').getByRole('button', { name: 'Open support ticket' }).click();
+    const modal = page.getByRole('dialog');
+    await modal.getByLabel('Subject').fill('Unrelated unsent question');
+    await modal.locator('textarea').fill('Do not replace my current work.');
+    releaseResponse();
+    await expect(page.locator('#announce')).toHaveText('Notification preferences saved.');
+    await expect(page.getByRole('main')).toHaveAttribute('data-view', 'support');
+    await expect(modal).toBeVisible();
+    await expect(modal.getByLabel('Subject')).toHaveValue('Unrelated unsent question');
+    await expect(modal.locator('textarea')).toHaveValue('Do not replace my current work.');
+    expect((await account.workspace()).cases).toEqual([]);
+  } finally {
+    releaseResponse();
+    await page.unroute(url);
+  }
 });
 
 test('refund cannot earn success commission or request a second buyer payment', async ({
@@ -973,6 +1408,131 @@ test('misdirected provider amount holds deal; no protected funding, release or r
   ).toBe(409);
 });
 
+for (const [who, destination, linkName] of [
+  ['buyer', '/exchange', 'Continue to account security'],
+  ['reviewer-a', '/exchange-admin', 'Sign in'],
+]) {
+  test(`browser: stale ${who} site session requires password and OTP before returning to Exchange`, async ({
+    page,
+    context,
+    exchange,
+  }) => {
+    test.setTimeout(90000);
+    if (who === 'buyer') await verified(exchange, who);
+    const origin = exchange.origin;
+    await exchange.signInPage(context, who, { stale: true });
+    await context.addCookies([
+      { name: 'eventflow_cookie_consent', value: 'rejected', url: origin },
+    ]);
+    // Auth uses existing public imagery and optional social providers. Never
+    // contact them when exercising this local synthetic flow.
+    await page.route(
+      url => url.origin !== origin,
+      route => route.abort()
+    );
+    const challenges = [];
+    const verificationPosts = [];
+    page.on('request', req => {
+      if (new URL(req.url()).pathname === '/api/v1/auth/login-2fa') {
+        verificationPosts.push(req.postDataJSON());
+      }
+    });
+    const session = () => page.request.get(origin + prefix + '/session');
+    expect((await session()).status()).toBe(403);
+    await page.goto(origin + destination + '#overview');
+    await page.getByRole('main').getByRole('link', { name: linkName, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp('/auth\\?redirect=.*reauth=exchange'));
+    await expect(page.locator('#login-status')).toContainText(
+      'Sign in again with your authenticator'
+    );
+    const login = page.locator('#login-form');
+    const challenge = page.locator('#login-twofactor-form');
+    const start = async () => {
+      await login.locator('#login-email').fill(who + '@qa.invalid');
+      await login.locator('#login-password').fill('SyntheticQA42!password');
+      const response = page.waitForResponse(
+        res => new URL(res.url()).pathname === '/api/v1/auth/login'
+      );
+      await login.locator('[type=submit]').click();
+      challenges.push((await (await response).json()).tempToken);
+      await expect(challenge).toBeVisible();
+      await expect(login).not.toBeVisible();
+    };
+    await start();
+    expect((await session()).status()).toBe(403);
+    await challenge.locator('#login-twofactor-code').fill('012345');
+    await challenge.locator('[type=submit]').click();
+    await expect(challenge.locator('#login-twofactor-status')).toContainText(
+      'Invalid fixture code'
+    );
+    expect((await session()).status()).toBe(403);
+    await challenge.locator('#login-twofactor-restart').click();
+    await expect(login).toBeVisible();
+    await start();
+    expect(challenges[1]).not.toBe(challenges[0]);
+    await challenge.locator('#login-twofactor-code').fill('654321');
+    await challenge.locator('[type=submit]').click();
+    await expect(page).toHaveURL(origin + destination);
+    expect((await session()).status()).toBe(200);
+    expect(verificationPosts).toHaveLength(2);
+    expect(verificationPosts[0]).toMatchObject({ token: '012345', tempToken: challenges[0] });
+    expect(verificationPosts[1]).toMatchObject({ token: '654321', tempToken: challenges[1] });
+    await expect(page.getByRole('main').locator('h1')).toHaveText(
+      who === 'buyer' ? 'Exchange overview' : 'Exchange administration'
+    );
+  });
+}
+
+test('browser: new eligible account enrols an authenticator, then must freshly sign in with OTP', async ({
+  page,
+  context,
+  exchange,
+}) => {
+  test.setTimeout(90000);
+  const origin = exchange.origin;
+  await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: origin }]);
+  await page.route(
+    url => url.origin !== origin,
+    route => route.abort()
+  );
+  const session = () => page.request.get(origin + prefix + '/session');
+  await page.goto(origin + '/exchange#overview');
+  await page.getByRole('main').getByRole('link', { name: 'Continue to sign in' }).click();
+  const login = page.locator('#login-form');
+  const passwordLogin = async () => {
+    await login.locator('#login-email').fill('new-enrollee@qa.invalid');
+    await login.locator('#login-password').fill('SyntheticQA42!password');
+    await login.locator('[type=submit]').click();
+  };
+  await passwordLogin();
+  const enrolment = page.locator('#login-enrolment-form');
+  await expect(enrolment).toBeVisible();
+  expect((await session()).status()).toBe(403);
+  await enrolment.locator('#login-enrolment-start').click();
+  await expect(enrolment.locator('#login-enrolment-manual-key')).toContainText('JBSWY3DPEHPK3PXP');
+  await expect(enrolment.locator('#login-enrolment-recovery-codes')).toContainText('a1b2c3d4');
+  await expect(enrolment.locator('#login-enrolment-qr')).toBeVisible();
+  await enrolment.locator('#login-enrolment-saved').check();
+  await enrolment.locator('#login-enrolment-code').fill('123456');
+  await enrolment.locator('[type=submit]').click();
+  await expect(enrolment).not.toBeVisible();
+  await expect(login).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('JBSWY3DPEHPK3PXP');
+  await expect(page.locator('body')).not.toContainText('a1b2c3d4');
+  expect((await session()).status()).toBe(403);
+  expect(new URL(page.url()).pathname).toBe('/auth');
+  await passwordLogin();
+  const challenge = page.locator('#login-twofactor-form');
+  await expect(challenge).toBeVisible();
+  expect((await session()).status()).toBe(403);
+  await challenge.locator('#login-twofactor-code').fill('654321');
+  await challenge.locator('[type=submit]').click();
+  await expect(page).toHaveURL(origin + '/exchange');
+  expect((await session()).status()).toBe(200);
+  // Site login plus a factor still does not imply approved organisation.
+  await expect(page.getByRole('main')).toContainText(/verification required|verified access/i);
+});
+
 test('automated accessibility smoke on active member, financial and restricted staff screens', async ({
   browser,
   exchange,
@@ -982,8 +1542,22 @@ test('automated accessibility smoke on active member, financial and restricted s
   await matched(exchange);
   const findings = [];
   for (const [persona, paths] of [
-    ['buyer', ['/exchange#landing', '/exchange#buy', '/exchange#matches', '/exchange#preferences']],
-    ['reviewer-b', ['/exchange/admin#overview', '/exchange/admin#verification']],
+    [
+      'buyer',
+      [
+        ['/exchange#landing', 'Trade heat pump credits with confidence.'],
+        ['/exchange#buy', 'Request credits'],
+        ['/exchange#matches', 'Find the credits you need.'],
+        ['/exchange#preferences', 'Notification preferences'],
+      ],
+    ],
+    [
+      'reviewer-b',
+      [
+        ['/exchange-admin#overview', 'Exchange administration'],
+        ['/exchange-admin#verification', 'Verification queue'],
+      ],
+    ],
   ]) {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 975 },
@@ -992,9 +1566,9 @@ test('automated accessibility smoke on active member, financial and restricted s
     try {
       await exchange.signInPage(context, persona);
       const page = await context.newPage();
-      for (const path of paths) {
+      for (const [path, expected] of paths) {
         await page.goto(exchange.origin + path);
-        await expect(page.getByRole('main').locator('h1')).toBeVisible();
+        await expect(page.getByRole('main').locator('h1')).toHaveText(expected);
         await expect(page.getByRole('main')).not.toContainText('Checking access…');
         const result = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

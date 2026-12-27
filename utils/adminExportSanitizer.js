@@ -13,7 +13,13 @@
 const SECRET_KEY_PATTERN = /password|token|secret|apikey|backupcode/i;
 
 // Edit history snapshots a copy of the record, so it can hold the same credentials.
-const EXTRA_OMITTED_KEYS = new Set(['versionHistory', 'googleSub', 'facebookSub']);
+const EXTRA_OMITTED_KEYS = new Set([
+  'versionHistory',
+  'googleSub',
+  'facebookSub',
+  'twoFactorSetupSessionId',
+  'twoFactorChangedAt',
+]);
 
 // Message records keep only who, when and where; the text itself stays private.
 const MESSAGE_METADATA_KEYS = [

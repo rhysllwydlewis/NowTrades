@@ -6,9 +6,16 @@ const {
   hasRecentOtp,
 } = require('../../middleware/exchangePages');
 const express = require('express');
+const cookieParser = require('cookie-parser');
+const jwt = require('jsonwebtoken');
+const { JWT_SECRET } = require('../../middleware/auth');
+const { hasCurrentOtpAccount } = require('../../middleware/exchangeSession');
+jest.mock('../../db-unified', () => ({ findOne: jest.fn() }));
+const db = require('../../db-unified');
 const request = require('supertest');
 function appFor(env) {
   const app = express();
+  app.use(cookieParser());
   app.use(exchangePageBoundary(env));
   app.use((_req, res) => res.send('next handler'));
   return app;
@@ -55,6 +62,62 @@ describe('Exchange page boundary', () => {
     expect(hasRecentOtp({ ...otp, auth_time: String(otp.auth_time) }, now)).toBe(false);
     expect(hasRecentOtp(null, now)).toBe(false);
     expect(hasRecentOtp({ amr: ['otp'] }, now)).toBe(false);
+  });
+  test('the privileged HTML shell refuses stale sessions and changed account authority', async () => {
+    const now = Date.now(),
+      id = 'synthetic-staff',
+      env = { NODE_ENV: 'test', EXCHANGE_MODE: 'sandbox', EXCHANGE_ADMIN_USER_IDS: id };
+    const claims = {
+      id,
+      email: 'fixture@example.invalid',
+      role: 'admin',
+      amr: ['otp'],
+      auth_time: Math.floor(now / 1000),
+      auth_time_ms: now,
+    };
+    const user = {
+      id,
+      email: 'fixture@example.invalid',
+      role: 'admin',
+      verified: true,
+      twoFactorEnabled: true,
+    };
+    const open = extra =>
+      request(appFor(env))
+        .get('/exchange-admin')
+        .set('Cookie', `token=${jwt.sign({ ...claims, ...extra }, JWT_SECRET)}`);
+    db.findOne.mockResolvedValue(user);
+    await open({ auth_time: Math.floor(now / 1000) - 901, auth_time_ms: now - 901000 })
+      .expect(302)
+      .expect('Location', /reauth=exchange/);
+    await open({}).expect(200).expect('Cache-Control', 'private, no-store');
+    db.findOne.mockResolvedValue({ ...user, role: 'customer' });
+    await open({}).expect(404);
+    db.findOne.mockResolvedValue({ ...user, twoFactorEnabled: false });
+    await open({})
+      .expect(302)
+      .expect('Location', /reauth=exchange/);
+    db.findOne.mockResolvedValue({ ...user, passwordChangedAt: new Date(now + 1).toISOString() });
+    await open({})
+      .expect(302)
+      .expect('Location', /reauth=exchange/);
+    expect(
+      hasCurrentOtpAccount(
+        claims,
+        { ...user, twoFactorChangedAt: new Date(now + 1).toISOString() },
+        now
+      )
+    ).toBe(false);
+    expect(hasCurrentOtpAccount(claims, { ...user, twoFactorChangedAt: 'invalid' }, now)).toBe(
+      false
+    );
+    expect(
+      hasCurrentOtpAccount(
+        claims,
+        { ...user, twoFactorChangedAt: new Date(now - 1).toISOString() },
+        now
+      )
+    ).toBe(true);
   });
   test('canonicalizes decoded aliases', () => {
     expect(canonicalPage('/%65xchange-admin.html')).toBe('/exchange-admin.html');

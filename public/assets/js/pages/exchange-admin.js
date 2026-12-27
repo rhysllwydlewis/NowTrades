@@ -13,7 +13,8 @@
     recordId = '',
     noticeTimer,
     opener,
-    mutationBusy = false;
+    mutationBusy = false,
+    dialogSerial = 0;
   const filters = {};
   const routes = [
     ['overview', 'Overview', 'grid', null],
@@ -160,13 +161,16 @@
   function chip(s) {
     const value = String(s || 'not recorded'),
       key = value.toLowerCase(),
-      c = /hold|disput|mismatch|failed|reject|suspend|discrepanc|reconciliation_required/.test(key)
-        ? 'bad'
-        : /verified|complete|settled|^approved$|^protected$|confirmed|refunded/.test(key)
-          ? 'ok'
-          : /pending|review|submit|await|draft|request|offered|open/.test(key)
-            ? 'warn'
-            : '';
+      c =
+        /hold|disput|mismatch|failed|reject|suspend|discrepanc|reconciliation_required|expired|unavailable/.test(
+          key
+        )
+          ? 'bad'
+          : /verified|complete|settled|^approved$|^protected$|confirmed|refunded/.test(key)
+            ? 'ok'
+            : /pending|review|submit|await|draft|request|offered|open/.test(key)
+              ? 'warn'
+              : '';
     return h('span', { class: `chip ${c}` }, lbl(value));
   }
   function panel(title, ...items) {
@@ -213,7 +217,7 @@
     if (kind === 'select') {
       control = h(
         'select',
-        { name, required: opts.required !== false },
+        { name, required: opts.required !== false, 'aria-label': label },
         (opts.choices || []).map(([v, t]) => h('option', { value: v }, t))
       );
       if (opts.value !== null && opts.value !== undefined) {
@@ -336,6 +340,7 @@
   }
   function endDialog() {
     if (dialog.open) {
+      dialogSerial++;
       dialog.close();
     }
   }
@@ -346,10 +351,13 @@
     dialog.replaceChildren();
     if (opener?.isConnected) {
       opener.focus();
+    } else {
+      main.focus({ preventScroll: true });
     }
   });
   function modal(title, desc, body) {
     endDialog();
+    dialogSerial++;
     opener = document.activeElement;
     dialog.replaceChildren(
       h(
@@ -374,21 +382,49 @@
       throw new Error('Another update is in progress.');
     }
     mutationBusy = true;
+    const epoch = loadEpoch,
+      requestedActor = session.actor.id,
+      csrfToken = session.csrfToken;
     try {
       const result = await api('/commands', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+          'X-Exchange-Actor': requestedActor,
+        },
         body: JSON.stringify({ type, payload, requestId: key }),
       });
-      if (result.workspace) {
-        w = result.workspace;
-      } else {
-        w = await api('/workspace');
+      if (result.workspace?.actor?.id !== requestedActor || session?.actor?.id !== requestedActor) {
+        if (session?.actor?.id === requestedActor) {
+          gate('signedout');
+        }
+        throw new Error('The signed-in account changed. Sign in again before reviewing records.');
+      }
+      if (epoch === loadEpoch && session) {
+        w = result.workspace || (await api('/workspace'));
+      } else if (session) {
+        // Navigation may already have loaded a snapshot from before this change.
+        await load();
       }
       return result.result || {};
     } catch (e) {
-      if (e.status === 401 || e.code === 'MFA_REQUIRED') {
-        gate(e.status === 401 ? 'signedout' : 'mfa');
+      const changed = ['ACTOR_CHANGED', 'SESSION_CHANGED'].includes(e.code);
+      if (
+        e.status === 401 ||
+        e.code === 'MFA_REQUIRED' ||
+        e.code === 'SANDBOX_ACCESS_REQUIRED' ||
+        changed
+      ) {
+        if (epoch === loadEpoch || session?.actor?.id === requestedActor) {
+          gate(
+            e.status === 401 || changed
+              ? 'signedout'
+              : e.code === 'MFA_REQUIRED'
+                ? 'mfa'
+                : 'forbidden'
+          );
+        }
       }
       throw e;
     } finally {
@@ -418,6 +454,8 @@
       }
       submit.disabled = true;
       error.textContent = '';
+      const submittedRoute = location.hash,
+        submittedSerial = dialogSerial;
       try {
         const fd = new FormData(form),
           payload = build(fd);
@@ -426,14 +464,26 @@
         }
         fingerprint = JSON.stringify(payload);
         const r = await send(type, payload, key);
-        endDialog();
-        render();
-        if (done) {
-          done(r);
+        if (session && w) {
+          // A slow response must not close another dialog or change a newer route.
+          if (dialog.open && submittedSerial === dialogSerial && submittedRoute === location.hash) {
+            endDialog();
+            render();
+            if (done) {
+              done(r);
+            }
+          } else if (!dialog.open && submittedRoute === location.hash) {
+            render();
+          }
+          notice(success || 'Saved.');
         }
-        notice(success || 'Saved.');
       } catch (err) {
-        error.textContent = err.message || 'Could not save. Try again.';
+        const message = err.message || 'Could not save. Try again.';
+        if (dialog.open && submittedSerial === dialogSerial) {
+          error.textContent = message;
+        } else if (session) {
+          notice(message);
+        }
       } finally {
         submit.disabled = false;
       }
@@ -456,19 +506,35 @@
   const tokenField = (label, name) =>
     field(label, name, 'text', { pattern: '[a-zA-Z0-9][a-zA-Z0-9_.:@\\/\\-]*', maxlength: 150 });
   const reviewsFor = o => gov('reviews').find(r => r.orgId === o.id);
-  const orgStatus = o => reviewsFor(o)?.status || o.status;
+  const verificationCurrent = o =>
+    o.status === 'VERIFIED' &&
+    (typeof o.verificationCurrent === 'boolean'
+      ? o.verificationCurrent
+      : typeof o.verification?.current === 'boolean'
+        ? o.verification.current
+        : Date.parse(o.verification?.expiresAt) > Date.now());
+  const orgStatus = o => {
+    const r = reviewsFor(o);
+    return o.status === 'VERIFIED' && !verificationCurrent(o) && r?.status !== 'awaiting_approval'
+      ? 'verification_expired'
+      : r?.status || o.status;
+  };
   const isHold = d =>
     ['DISPUTED', 'COMPLIANCE_HOLD', 'RECONCILIATION_REQUIRED', 'REFUND_PENDING'].includes(d.status);
   const isDone = d => ['SETTLED', 'ARCHIVED'].includes(d.status);
-  const isTerminal = d =>
-    isDone(d) || ['EXPIRED', 'REFUNDED', 'CANCELLED', 'PROVIDER_DECLINED'].includes(d.status);
   function gate(state, reason) {
     endDialog();
+    loadEpoch++;
     session = null;
     w = null;
     nav.replaceChildren();
     by('account-tools').replaceChildren();
     by('restricted').replaceChildren();
+    clearTimeout(noticeTimer);
+    by('notices').replaceChildren();
+    for (const name of Object.keys(filters)) {
+      delete filters[name];
+    }
     document.title = 'Exchange administration | NowTrades';
     const gates = {
         signedout: [
@@ -501,7 +567,7 @@
               'a',
               {
                 class: 'btn primary',
-                href: '/auth?redirect=%2Fexchange-admin',
+                href: `/auth?redirect=%2Fexchange-admin${state === 'mfa' ? '&reauth=exchange' : ''}`,
               },
               'Sign in'
             )
@@ -537,7 +603,7 @@
       }
       session = s;
       w = fresh;
-      if (w.mode !== 'sandbox' || w.actor?.role !== 'admin') {
+      if (w.mode !== 'sandbox' || w.actor?.role !== 'admin' || w.actor?.id !== s.actor.id) {
         gate('forbidden');
         return;
       }
@@ -558,6 +624,48 @@
                 : 'error',
         e.message
       );
+    }
+  }
+  async function checkSession() {
+    if (!session || !w || mutationBusy || document.visibilityState !== 'visible') {
+      return;
+    }
+    const epoch = loadEpoch,
+      prior = session;
+    try {
+      const next = await api('/session');
+      if (epoch !== loadEpoch || prior !== session) {
+        return;
+      }
+      if (next.mode !== 'sandbox') {
+        gate('disabled');
+      } else if (!next.authenticated || next.actor?.id !== prior.actor?.id) {
+        gate('signedout');
+      } else if (next.actor?.role !== 'admin') {
+        gate('forbidden');
+      } else if (
+        JSON.stringify(arr(next.actor.scopes).slice().sort()) !==
+        JSON.stringify(arr(prior.actor.scopes).slice().sort())
+      ) {
+        gate('signedout');
+        await load();
+      } else {
+        session = next;
+      }
+    } catch (error) {
+      if (epoch === loadEpoch && prior === session) {
+        gate(
+          error.status === 401 || error.code === 'SESSION_CHANGED'
+            ? 'signedout'
+            : error.code === 'MFA_REQUIRED'
+              ? 'mfa'
+              : error.status === 403
+                ? 'forbidden'
+                : error.status === 503
+                  ? 'disabled'
+                  : 'error'
+        );
+      }
     }
   }
   function shell() {
@@ -621,6 +729,16 @@
   }
   function notifications() {
     const events = gov('events').slice(-8).reverse();
+    const read = new Set(gov('read'));
+    const markRead = e =>
+      commandDialog({
+        title: 'Mark notification as read',
+        desc: 'This updates only your own read state.',
+        type: 'MARK_ADMIN_NOTIFICATION_READ',
+        action: 'Mark as read',
+        build: () => ({ notificationId: e.id }),
+        done: notifications,
+      });
     info(
       'Operations notifications',
       'Latest administrative changes.',
@@ -633,7 +751,15 @@
                 'li',
                 {},
                 icon('audit'),
-                h('div', {}, h('strong', {}, lbl(e.type)), text(e.reference)),
+                h(
+                  'div',
+                  {},
+                  h('strong', {}, lbl(e.type)),
+                  text(e.reference),
+                  read.has(e.id)
+                    ? text('Read')
+                    : button('Mark as read', () => markRead(e), 'compact')
+                ),
                 h('small', {}, datetime(e.createdAt))
               )
             )
@@ -642,7 +768,9 @@
     );
   }
   function overview() {
-    const pending = orgs().filter(o => !['VERIFIED', 'approved'].includes(orgStatus(o))),
+    const pending = orgs().filter(
+        o => !['VERIFIED', 'approved', 'rejected'].includes(orgStatus(o))
+      ),
       exception = deals().filter(isHold),
       recon = deals().filter(d => d.status === 'RECONCILIATION_REQUIRED');
     const rows = [
@@ -653,7 +781,7 @@
         reviewsFor(o)?.reviewerId || 'Unassigned',
       ]),
       ...exception.map(d => [
-        idlink('deals', d.id),
+        idlink(scoped(['review', 'match', 'escrow', 'verify']) ? 'deals' : 'disputes', d.id),
         'Deal exception',
         chip(d.status),
         'Review team',
@@ -681,7 +809,7 @@
         ],
         [
           'Deal exceptions',
-          scoped(['review', 'match', 'escrow']) ? exception.length : '—',
+          scoped(['review', 'match', 'escrow', 'support']) ? exception.length : '—',
           'Require action',
           'bag',
         ],
@@ -712,14 +840,20 @@
           h(
             'div',
             { class: 'stack' },
-            block('Registry evidence', 'Manual review required', 'file'),
-            block('Payment provider', 'Reconciliation only', 'card'),
+            block('Registry evidence', integrationLabel('registry'), 'file'),
+            block('Payment provider', integrationLabel('provider'), 'card'),
             block('Access permissions', 'Restricted operational roles', 'shield')
           ),
           text('No customer-fund release controls.', 'note')
         )
       ),
     ];
+  }
+  function integrationLabel(kind) {
+    const name = kind === 'provider' ? 'Provider simulation' : 'Registry simulation';
+    return w.integrationStatus?.[kind] === 'unavailable'
+      ? `${name} unavailable; dependent steps blocked`
+      : `${name}; no live integration`;
   }
   function filteredTable({
     group,
@@ -837,7 +971,7 @@
   function orgDetail(o) {
     const p = arr(w.profiles).find(x => x.orgId === o.id) || {},
       r = reviewsFor(o),
-      approved = o.status === 'VERIFIED' && !r?.blocked,
+      approved = verificationCurrent(o) && !r?.blocked,
       decision = r?.status === 'awaiting_approval',
       self = r?.reviewerId === w.actor.id;
     const details = [
@@ -890,26 +1024,33 @@
     const primary = h('button', { class: 'btn primary', type: 'submit' }, 'Submit for approval'),
       error = h('p', { class: 'form-error', role: 'alert' });
     form.append(h('div', { class: 'actions' }, primary), error);
-    const key = crypto.randomUUID();
+    let key = crypto.randomUUID(),
+      fingerprint;
     form.onsubmit = async e => {
       e.preventDefault();
       const f = new FormData(form);
       primary.disabled = true;
+      const submittedRoute = location.hash;
       try {
-        await send(
-          'SUBMIT_ORG_REVIEW',
-          {
-            orgId: o.id,
-            notes: f.get('notes'),
-            reference: f.get('reference'),
-            legalChecked: f.has('legalChecked'),
-            eligibilityChecked: f.has('eligibilityChecked'),
-            authorityChecked: f.has('authorityChecked'),
-          },
-          key
-        );
-        render();
-        notice('Submitted for independent approval.');
+        const payload = {
+          orgId: o.id,
+          notes: f.get('notes'),
+          reference: f.get('reference'),
+          legalChecked: f.has('legalChecked'),
+          eligibilityChecked: f.has('eligibilityChecked'),
+          authorityChecked: f.has('authorityChecked'),
+        };
+        if (fingerprint !== undefined && fingerprint !== JSON.stringify(payload)) {
+          key = crypto.randomUUID();
+        }
+        fingerprint = JSON.stringify(payload);
+        await send('SUBMIT_ORG_REVIEW', payload, key);
+        if (session && w) {
+          if (submittedRoute === location.hash && !dialog.open) {
+            render();
+          }
+          notice('Submitted for independent approval.');
+        }
       } catch (err) {
         error.textContent = err.message;
       } finally {
@@ -927,6 +1068,18 @@
         action: 'Approve organisation',
         type: 'VERIFY_ORG',
         build: f => ({ orgId: o.id, approved: true, reference: f.get('reference') }),
+      });
+    const reject = () =>
+      commandDialog({
+        title: 'Reject organisation',
+        desc: 'Record independent rejection evidence. This prevents trading and holds dependent deals. It does not transfer money or credits.',
+        fields: [
+          tokenField('Independent rejection reference', 'reference'),
+          field('I independently confirmed the grounds for rejection.', 'confirmed', 'check'),
+        ],
+        action: 'Reject organisation',
+        type: 'VERIFY_ORG',
+        build: f => ({ orgId: o.id, approved: false, reference: f.get('reference') }),
       });
     const holding = () =>
       commandDialog({
@@ -992,7 +1145,10 @@
                 ]),
                 self
                   ? text('A different officer must confirm this review.')
-                  : button('Review for approval', second, 'primary')
+                  : [
+                      button('Review for approval', second, 'primary'),
+                      button('Reject organisation', reject),
+                    ]
               )
             : approved
               ? h(
@@ -1002,7 +1158,17 @@
                   text(`Verification valid until ${date(o.verification?.expiresAt)}.`),
                   button('Record credit holding', holding)
                 )
-              : form,
+              : h(
+                  'div',
+                  {},
+                  orgStatus(o) === 'verification_expired'
+                    ? text(
+                        'Verification has expired. A renewed independent review is required.',
+                        'note'
+                      )
+                    : null,
+                  form
+                ),
           r?.status === 'evidence_requested'
             ? text(`Requested: ${r.requestedEvidence} · Due ${date(r.responseDeadline)}`, 'note')
             : null,
@@ -1027,12 +1193,29 @@
     ];
   }
   function recordMatch() {
+    // These private order limits are returned only to the scoped matching desk.
+    // An offer to either participant contains the agreed proposed price, not
+    // the counterparty's underlying request limits.
+    const priceLimit = o =>
+      o.side === 'buy' && o.unitPricePence === null
+        ? 'Open to offers'
+        : Number.isSafeInteger(o.unitPricePence)
+          ? `${o.side === 'buy' ? 'Max' : 'Min'} ${money(o.unitPricePence)}/credit`
+          : 'Price limit not supplied';
     const choices = side =>
       orders()
         .filter(o => o.side === side && o.status === 'OPEN' && o.availableHalfUnits > 0)
         .map(o => [
           o.id,
-          `${o.orgId || o.id} · ${qty(o.availableHalfUnits)} credits · ${o.schemeYear}`,
+          [
+            displayRef(o.orgId || o.id),
+            `${qty(o.availableHalfUnits)} available`,
+            Number.isSafeInteger(o.minLotHalfUnits)
+              ? `Min lot ${qty(o.minLotHalfUnits)} credits`
+              : 'Min lot not supplied',
+            priceLimit(o),
+            o.schemeYear,
+          ].join(' · '),
         ]);
     const buy = choices('buy'),
       sell = choices('sell');
@@ -1046,7 +1229,7 @@
     }
     commandDialog({
       title: 'Match private requests',
-      desc: 'Both parties must accept the proposed terms. Creating a match does not transfer credits or funds.',
+      desc: 'Compare the private request limits and minimum lots. Both parties must accept the proposed sandbox terms. Creating a match does not transfer credits or funds.',
       fields: [
         field('Buy request', 'buy', 'select', { choices: buy }),
         field('Selling offer', 'sell', 'select', { choices: sell }),
@@ -1084,7 +1267,7 @@
           deals().map(d => [
             idlink('deals', d.id),
             qty(d.quantityHalfUnits),
-            lbl(d.escrow?.status || 'not funded'),
+            lbl(d.escrow?.status || (scoped(['review', 'escrow']) ? 'not funded' : 'restricted')),
             registryStatus(d),
             chip(d.status),
             idlink('deals', d.id, 'Open review'),
@@ -1112,6 +1295,12 @@
     }
     if (d.status === 'RECONCILIATION_REQUIRED') {
       return 'Requires reconciliation';
+    }
+    if (isHold(d) && arr(d.statusHistory).some(e => e.status === 'OFFICIAL_TRANSFER_CONFIRMED')) {
+      return 'Previously confirmed · on hold';
+    }
+    if (d.restricted === true || d.evidence === undefined) {
+      return 'Restricted';
     }
     if (d.evidence?.seller && d.evidence?.buyer) {
       return 'Both records received';
@@ -1162,30 +1351,39 @@
   function dealDetail(d) {
     const evidence = d.evidence || {},
       both = evidence.buyer && evidence.seller;
-    const evidenceCards = ['seller', 'buyer'].map(side => {
-      const e = evidence[side];
-      return h(
-        'div',
-        { class: 'record' },
-        h(
-          'div',
-          { class: 'record-title' },
-          h('h3', {}, `${lbl(side)} record`),
-          chip(e ? 'submitted' : 'pending')
-        ),
-        e
-          ? [
-              text(`Reference: ${e.registryReference || 'Restricted'}`),
-              text(
-                `Quantity: ${qty(e.quantityHalfUnits)} · Year: ${e.schemeYear || 'Not recorded'}`
-              ),
-              scoped('review')
-                ? button('Open restricted record', () => showEvidence(d, side), 'compact')
-                : null,
-            ]
-          : text('No official evidence recorded.')
-      );
-    });
+    const evidenceAccess = scoped('review');
+    const evidenceCards = evidenceAccess
+      ? ['seller', 'buyer'].map(side => {
+          const e = evidence[side];
+          return h(
+            'div',
+            { class: 'record' },
+            h(
+              'div',
+              { class: 'record-title' },
+              h('h3', {}, `${lbl(side)} record`),
+              chip(e ? 'submitted' : 'pending')
+            ),
+            e
+              ? [
+                  text(`Reference: ${e.registryReference || 'Restricted'}`),
+                  text(
+                    `Quantity: ${qty(e.quantityHalfUnits)} · Year: ${e.schemeYear || 'Not recorded'}`
+                  ),
+                  scoped('review')
+                    ? button('Open restricted record', () => showEvidence(d, side), 'compact')
+                    : null,
+                ]
+              : text('No official evidence recorded.')
+          );
+        })
+      : [
+          text(
+            scoped(['escrow', 'verify'])
+              ? 'Detailed evidence is restricted to independent deal reviewers.'
+              : 'Registry evidence is not available with your current operational scope.'
+          ),
+        ];
     const compare = [
       field('Recipient, transfer, year and quantity match.', 'match', 'check'),
       field('Official result independently verified.', 'official', 'check'),
@@ -1213,6 +1411,13 @@
         title: 'Recheck seller holding',
         desc: 'Use the current official holder balance, not the quantity on the listing.',
         fields: [
+          kv([
+            [
+              'Seller registry account',
+              d.holdingAccount?.registryId || d.identities?.seller?.registryId,
+            ],
+            ['Seller organisation', d.holdingAccount?.legalName || d.identities?.seller?.legalName],
+          ]),
           field('Verified full-credit equivalent', 'q', 'number', { min: 0, step: '0.5' }),
           tokenField('Official balance reference', 'ref'),
         ],
@@ -1228,22 +1433,121 @@
         type: 'OPEN_ESCROW',
         build: () => ({ dealId: d.id, termsVersion: d.termsVersion }),
       });
+    const safeDisposition = (title, desc, type, reasonRequired = true) =>
+      commandDialog({
+        title,
+        desc,
+        fields: [
+          ...(reasonRequired
+            ? [
+                field('Reason', 'reason', 'textarea', {
+                  maxlength: type === 'REQUEST_REFUND' ? 150 : 600,
+                }),
+              ]
+            : []),
+          field('I confirm this administrative action.', 'confirm', 'check'),
+        ],
+        action: title,
+        type,
+        build: f => ({
+          dealId: d.id,
+          ...(reasonRequired ? { reason: f.get('reason') } : {}),
+        }),
+      });
+    const closure = () =>
+      commandDialog({
+        title: 'Review unpaid contract closure',
+        desc: 'Record independent authority for closing this unpaid, undelivered sandbox contract. A separate officer must confirm the same authority before closure. No payment or credit transfer occurs.',
+        fields: [
+          field('Resolution authority', 'authority', 'select', {
+            choices: [
+              ['BOTH_PARTIES', 'Both parties'],
+              ['INDEPENDENT_REFEREE', 'Independent referee'],
+            ],
+          }),
+          tokenField('Independent authority reference', 'ref'),
+          field('Closure reason', 'reason', 'textarea', { maxlength: 150 }),
+          field(
+            'I verified that no proposal, payment or delivery has started.',
+            'checked',
+            'check'
+          ),
+        ],
+        action: 'Record closure review',
+        type: 'REVIEW_UNFUNDED_CLOSURE',
+        build: f => ({
+          dealId: d.id,
+          authority: f.get('authority'),
+          reference: f.get('ref'),
+          reason: f.get('reason'),
+        }),
+      });
     const actions = [];
-    if (scoped('review') && both && d.status === 'TRANSFER_PENDING') {
+    const allowed = type => arr(d.actions).includes(type);
+    if (allowed('REVIEW_TRANSFER') && both) {
       actions.push(
         arr(d.reviews).some(item => item.reviewerId === w.actor.id)
           ? text('A different officer must record the second review.')
           : button('Record evidence review', review, 'primary')
       );
     }
-    if (scoped('escrow') && d.status === 'ESCROW_READY') {
+    if (allowed('OPEN_ESCROW')) {
       actions.push(button('Prepare sandbox proposal', escrow, 'primary'));
     }
-    if (scoped('verify') && d.status === 'FUNDED_PROTECTED') {
+    if (allowed('RECHECK_HOLDING')) {
       actions.push(button('Recheck credit balance', recheck, 'primary'));
     }
-    if (scoped('review') && !isTerminal(d) && !isHold(d)) {
+    if (allowed('DISPUTE') && !isHold(d)) {
       actions.push(button('Place deal on hold', hold));
+    }
+    if (allowed('CANCEL')) {
+      actions.push(
+        button('Cancel unbound deal', () =>
+          safeDisposition(
+            'Cancel unbound deal',
+            'Release the reserved lot before a binding transaction. No money is moved and no success fee is recognised.',
+            'CANCEL'
+          )
+        )
+      );
+    }
+    if (allowed('EXPIRE')) {
+      actions.push(
+        button('Expire reservation', () =>
+          safeDisposition(
+            'Expire reservation',
+            'Record the elapsed reservation and return the unused credits to available inventory. This will not change a protected payment.',
+            'EXPIRE',
+            false
+          )
+        )
+      );
+    }
+    if (allowed('REQUEST_REFUND')) {
+      actions.push(
+        button('Request provider refund', () =>
+          safeDisposition(
+            'Request provider refund',
+            'Record a refund request only. The independent sandbox provider must confirm the refund. This is not a payout or a completed refund.',
+            'REQUEST_REFUND'
+          )
+        )
+      );
+    }
+    if (allowed('REVIEW_UNFUNDED_CLOSURE')) {
+      actions.push(button('Review unpaid contract closure', closure, 'primary'));
+    }
+    if (allowed('ARCHIVE')) {
+      actions.push(
+        button('Archive settlement', () =>
+          safeDisposition(
+            'Archive settlement',
+            'Retain the completed settlement and its audit records. Archiving does not alter the payment.',
+            'ARCHIVE',
+            false
+          )
+        )
+      );
     }
     return [
       heading('Official evidence review', `${displayRef(d.id)} · Reviewer permissions only`),
@@ -1257,9 +1561,22 @@
           kv([
             ['Expected credit quantity', qty(d.quantityHalfUnits)],
             ['Scheme year', d.schemeYear],
-            ['Expected seller registry ID', d.identities?.seller?.registryId],
-            ['Expected buyer registry ID', d.identities?.buyer?.registryId],
-            ['Recorded reviews', `${String(d.reviewCount || 0)} / 2`],
+            ...(d.holdingAccount
+              ? [
+                  ['Seller registry account', d.holdingAccount.registryId],
+                  ['Seller organisation', d.holdingAccount.legalName],
+                ]
+              : []),
+            ...(evidenceAccess
+              ? [
+                  ['Expected seller registry ID', d.identities?.seller?.registryId],
+                  ['Expected buyer registry ID', d.identities?.buyer?.registryId],
+                  ['Recorded reviews', `${String(d.reviewCount || 0)} / 2`],
+                  ...(Number.isInteger(d.closureReviewCount) && d.closureReviewCount > 0
+                    ? [['Unpaid closure reviews', `${d.closureReviewCount} / 2`]]
+                    : []),
+                ]
+              : []),
           ])
         ),
         panel(
@@ -1268,7 +1585,7 @@
             'div',
             { class: 'stack' },
             block(
-              `Funding: ${lbl(d.escrow?.status || 'not confirmed')}`,
+              `Funding: ${d.escrow ? lbl(d.escrow.status) : scoped(['escrow', 'review']) ? 'Not confirmed' : 'Restricted'}`,
               'Source: independent provider record.',
               'shield'
             ),
@@ -1278,7 +1595,19 @@
               'file'
             )
           ),
-          h('div', { class: 'actions' }, actions),
+          h(
+            'div',
+            { class: 'actions' },
+            actions.length
+              ? actions
+              : text('No administrative action is available for your role at this stage.')
+          ),
+          w.integrationStatus?.provider === 'unavailable'
+            ? text(integrationLabel('provider'), 'note')
+            : null,
+          w.integrationStatus?.registry === 'unavailable'
+            ? text(integrationLabel('registry'), 'note')
+            : null,
           text('This records evidence only. It does not instruct release of escrow funds.', 'note')
         )
       ),
@@ -1309,7 +1638,9 @@
         const d = find(deals(), c.dealId);
         return [
           idlink('disputes', c.id),
-          d ? idlink('deals', d.id) : ref(c.dealId),
+          d && scoped(['review', 'match', 'escrow', 'verify'])
+            ? idlink('deals', d.id)
+            : ref(c.dealId),
           c.subject,
           lbl(d?.escrow?.status || 'not recorded'),
           chip(c.status),
@@ -1409,6 +1740,11 @@
         panel(
           'Case action',
           chip(c.status),
+          c.internal === true &&
+            text(
+              'Internal operations case. Messages are visible only to authorised support staff.',
+              'note'
+            ),
           text(d?.hold?.reason || 'Case decisions do not release escrow funds.', 'note'),
           kv([
             ['Assigned to', caseOwner(c)],
@@ -1444,13 +1780,21 @@
                   'primary'
                 ),
                 button(
-                  'Request evidence',
+                  c.internal !== true ? 'Request evidence' : 'Add internal note',
                   action(
-                    'Request evidence',
+                    c.internal !== true ? 'Request evidence' : 'Add internal note',
                     'REPLY_CASE',
-                    [field('Evidence required', 'message', 'textarea')],
+                    [
+                      field(
+                        c.internal !== true ? 'Evidence required' : 'Internal note',
+                        'message',
+                        'textarea'
+                      ),
+                    ],
                     f => ({ message: f.get('message') }),
-                    'Your request will be visible to the organisation in its case thread.'
+                    c.internal !== true
+                      ? 'Your request will be visible to the applicant or organisation in its case thread.'
+                      : 'This records a private operations note and does not contact the parties.'
                   )
                 ),
                 button(
@@ -1476,9 +1820,9 @@
   function holdDetail(d) {
     const open = () =>
       commandDialog({
-        title: 'Open support case',
+        title: 'Open internal support case',
         type: 'OPEN_CASE',
-        desc: 'Attach a case to this held deal. The deal will remain on hold.',
+        desc: 'Attach an internal operations case to this held deal. It does not contact or reveal information to either party. The deal remains on hold.',
         fields: [
           field('Issue', 'subject', 'text', {
             value: d.hold?.reason || 'Deal exception',
@@ -1507,7 +1851,9 @@
             'div',
             { class: 'actions' },
             scoped('support') ? button('Open linked case', open, 'primary') : null,
-            button('Review deal', () => goto('deals', d.id))
+            scoped(['review', 'match', 'escrow', 'verify'])
+              ? button('Review deal', () => goto('deals', d.id))
+              : null
           )
         )
       ),
@@ -1556,9 +1902,11 @@
       headers = [
         'Deal',
         'Provider reference',
-        'Buyer expected',
+        'Original buyer quote',
         'Seller paid',
         'Commission received',
+        'Refund confirmed',
+        'External charge retained',
         'Status',
       ],
       values = d => [
@@ -1567,6 +1915,8 @@
         money(d.escrow.expectedPence ?? d.quote?.buyerTotalPence),
         money(d.settlement?.sellerPaidPence),
         money(d.settlement?.commissionReceivedPence),
+        money(d.escrow.refundedPence),
+        money(d.escrow.providerChargePence),
         lbl(d.status),
       ];
     return [
@@ -1585,6 +1935,9 @@
         ],
         ['Discrepancies', ds.filter(isHold).length, 'Manual review', 'warn'],
       ]),
+      w.integrationStatus?.provider === 'unavailable'
+        ? text(integrationLabel('provider'), 'note')
+        : null,
       panel(
         'Provider settlement records',
         table(
@@ -1592,12 +1945,15 @@
           ds.map(d => [
             idlink('deals', d.id),
             ref(d.escrow.reference),
-            ...values(d).slice(2, 5),
+            ...values(d).slice(2, -1),
             chip(d.status),
           ]),
           'No provider settlement records.'
         ),
-        text('Reconciliation is read-only with respect to customer funds.', 'note')
+        text(
+          'Original buyer quotes are historic amounts, not current payment instructions. Refunds and charges are shown only when the provider confirms them. Reconciliation is read-only with respect to customer funds.',
+          'note'
+        )
       ),
     ];
   }
@@ -1751,13 +2107,24 @@
         r
           ? timeline([
               { title: 'Draft created', message: r.authorId, at: r.createdAt },
-              ...(r.status === 'draft'
+              ...(r.submittedAt
+                ? [
+                    {
+                      title: 'Submitted for independent review',
+                      message: r.authorId,
+                      at: r.submittedAt,
+                    },
+                  ]
+                : []),
+              ...(r.status === 'draft' || (r.status === 'awaiting_approval' && r.submittedAt)
                 ? []
                 : [
                     {
                       title: lbl(r.status),
-                      message: r.reviewNotes || 'Sent for independent review',
-                      at: r.updatedAt,
+                      message:
+                        [r.reviewerId, r.reviewNotes].filter(Boolean).join(' · ') ||
+                        'Sent for independent review',
+                      at: r.reviewedAt || r.updatedAt,
                     },
                   ]),
             ])
@@ -1901,7 +2268,7 @@
               [x.ref, displayRef(x.ref), x.actor, x.type]
                 .join(' ')
                 .toLowerCase()
-                .includes(f.q.toLowerCase()))
+                .includes(f.q.trim().toLowerCase()))
         )
         .map(values);
     };
@@ -1937,10 +2304,14 @@
           field('Requested scope', 'scope', 'select', {
             choices: [
               'Verification review',
+              'Private matching',
               'Deal review',
               'Reconciliation',
+              'Commission reporting',
               'Support',
               'Audit',
+              'Scheme rules',
+              'Staff access reviews',
             ].map(v => [v, v]),
           }),
           field('Business justification', 'reason', 'textarea', { maxlength: 1000 }),
@@ -2092,11 +2463,14 @@
     }
   });
   // Prevent a restored sensitive workspace from bypassing a fresh session check.
+  window.addEventListener('pagehide', () => gate('signedout'));
   window.addEventListener('pageshow', e => {
     if (e.persisted) {
       gate('signedout');
       load();
     }
   });
+  document.addEventListener('visibilitychange', checkSession);
+  setInterval(checkSession, 45000);
   load();
 })();

@@ -655,3 +655,292 @@ test('an expired uncontracted hold can be closed by an independent reviewer with
   assert.equal(x.D().reservation.status, 'RELEASED');
   assert.equal(x.D().settlement.commissionReceivedPence, 0);
 });
+
+test('expired signed but never escrowed contract can close only after two independently evidenced closure reviews', () => {
+  const x = fx();
+  x.signing();
+  for (const signatory of [bs, ss]) {
+    x.run(signatory, 'ACCEPT_QUOTE', x.f);
+  }
+  x.advance(24 * 3600e3);
+  errors(() => x.run(checker, 'OPEN_ESCROW', x.f), 'OFFER_EXPIRED');
+  errors(() => x.run(checker, 'EXPIRE', { dealId: x.d }), 'MANUAL_REVIEW_REQUIRED');
+  assert.equal(x.D().reservation.status, 'ACTIVE');
+  const closure = {
+    dealId: x.d,
+    authority: 'BOTH_PARTIES',
+    reference: 'may-close-A',
+    reason: 'Synthetic bilateral cancellation verified',
+  };
+  x.run(checker, 'REVIEW_UNFUNDED_CLOSURE', closure);
+  assert.equal(x.D().status, 'DISPUTED');
+  assert.equal(x.D().reservation.status, 'ACTIVE');
+  assert.equal(x.view(checker).deals[0].actions.includes('REVIEW_UNFUNDED_CLOSURE'), false);
+  assert.equal(x.view(second).deals[0].actions.includes('REVIEW_UNFUNDED_CLOSURE'), true);
+  errors(
+    () => x.run(checker, 'REVIEW_UNFUNDED_CLOSURE', { ...closure, reference: 'may-close-B' }),
+    'INDEPENDENT_REVIEW_REQUIRED'
+  );
+  errors(
+    () => x.run(second, 'REVIEW_UNFUNDED_CLOSURE', { ...closure, reference: 'MAY-CLOSE-A' }),
+    'INDEPENDENT_REVIEW_REQUIRED'
+  );
+  errors(
+    () =>
+      x.run(second, 'REVIEW_UNFUNDED_CLOSURE', {
+        ...closure,
+        authority: 'INDEPENDENT_REFEREE',
+        reference: 'may-close-B',
+      }),
+    'INDEPENDENT_REVIEW_REQUIRED'
+  );
+  x.run(second, 'REVIEW_UNFUNDED_CLOSURE', { ...closure, reference: 'may-close-B' });
+  assert.equal(x.D().status, 'CANCELLED');
+  assert.equal(x.D().reservation.status, 'RELEASED');
+  assert.equal(x.S().orders[x.so].reservedHalfUnits, 0);
+  assert.equal(x.D().settlement.commissionReceivedPence, 0);
+  const y = fx();
+  y.proposal();
+  errors(
+    () => y.run(checker, 'REVIEW_UNFUNDED_CLOSURE', { ...closure, dealId: y.d }),
+    'MANUAL_REVIEW_REQUIRED'
+  );
+  assert.equal(y.D().reservation.status, 'ACTIVE');
+});
+
+test('post-delivery release and paid disputes resume only through independent provider determination, never a second payout', () => {
+  const x = fx();
+  x.confirm();
+  x.event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'BOTH_PARTIES' });
+  x.run(buyer, 'DISPUTE', { dealId: x.d, reason: 'Synthetic payout contested' });
+  errors(
+    () =>
+      x.event('PROVIDER_SELLER_PAID', {
+        currency: 'GBP',
+        sellerPaidPence: 29250,
+        sellerRegistryId: 'regS',
+      }),
+    'INVALID_STATE'
+  );
+  errors(
+    () =>
+      x.event('PROVIDER_DISPUTE_RESOLVED', {
+        releaseAuthority: 'BOTH_PARTIES',
+        determinationReference: 'referee-1',
+      }),
+    'MANUAL_REVIEW_REQUIRED'
+  );
+  x.event('PROVIDER_DISPUTE_RESOLVED', {
+    releaseAuthority: 'INDEPENDENT_REFEREE',
+    determinationReference: 'referee-1',
+  });
+  assert.equal(x.D().status, 'RELEASE_PENDING');
+  assert.equal(x.D().settlement.commissionReceivedPence, 0);
+  x.event('PROVIDER_SELLER_PAID', {
+    currency: 'GBP',
+    sellerPaidPence: 29250,
+    sellerRegistryId: 'regS',
+  });
+  x.run(seller, 'DISPUTE', { dealId: x.d, reason: 'Synthetic remittance contested' });
+  errors(
+    () =>
+      x.event('PROVIDER_DISPUTE_RESOLVED', {
+        releaseAuthority: 'INDEPENDENT_REFEREE',
+        determinationReference: 'REFEREE-1',
+      }),
+    'DUPLICATE_RESOLUTION'
+  );
+  x.event('PROVIDER_DISPUTE_RESOLVED', {
+    releaseAuthority: 'INDEPENDENT_REFEREE',
+    determinationReference: 'referee-2',
+  });
+  assert.equal(x.D().status, 'SELLER_PAID');
+  errors(
+    () =>
+      x.event('PROVIDER_SELLER_PAID', {
+        currency: 'GBP',
+        sellerPaidPence: 29250,
+        sellerRegistryId: 'regS',
+      }),
+    'INVALID_STATE'
+  );
+  x.event('PROVIDER_SETTLED', {
+    currency: 'GBP',
+    commissionReceivedPence: 1500,
+    escrowFeePence: 598,
+    remittanceRef: 'remit-2',
+  });
+  assert.equal(x.D().status, 'SETTLED');
+  assert.equal(x.D().settlement.sellerPaidPence, 29250);
+  assert.equal(x.D().settlement.commissionReceivedPence, 1500);
+  assert.equal(x.D().reservation.status, 'CONSUMED');
+  assert.equal(x.D().disputeResolutions.length, 2);
+  const held = fx();
+  held.evidence();
+  held.run(buyer, 'DISPUTE', { dealId: held.d, reason: 'Official delivery not confirmed yet' });
+  errors(
+    () =>
+      held.event('PROVIDER_DISPUTE_RESOLVED', {
+        releaseAuthority: 'INDEPENDENT_REFEREE',
+        determinationReference: 'independent',
+      }),
+    'MANUAL_REVIEW_REQUIRED'
+  );
+  assert.equal(held.D().reservation.status, 'ACTIVE');
+});
+
+test('case-only variants do not satisfy independent evidence or reviewers', () => {
+  const x = fx();
+  x.recheck();
+  x.run(buyer, 'SUBMIT_EVIDENCE', { ...x.ev, evidenceRef: 'dup-evidence' });
+  x.run(seller, 'SUBMIT_EVIDENCE', { ...x.ev, evidenceRef: 'DUP-EVIDENCE' });
+  assert.equal(x.D().status, 'RECONCILIATION_REQUIRED');
+  const y = fx();
+  y.evidence();
+  y.run(checker, 'REVIEW_TRANSFER', { dealId: y.d, reference: 'independent-A' });
+  errors(
+    () => y.run(second, 'REVIEW_TRANSFER', { dealId: y.d, reference: 'INDEPENDENT-A' }),
+    'INDEPENDENT_REVIEW_REQUIRED'
+  );
+  assert.equal(y.D().reservation.status, 'ACTIVE');
+  assert.equal(y.D().status, 'TRANSFER_PENDING');
+});
+
+test('scoped staff deal actions expose only authorised operations and funded verification or held support summaries', () => {
+  const x = fx();
+  const verifyOnly = { role: 'admin', id: 'verify-staff', scopes: ['verify'] };
+  const supportOnly = { role: 'admin', id: 'support-staff', scopes: ['support'] };
+  assert.equal(x.view(verifyOnly).deals.length, 0);
+  assert.equal(x.view(supportOnly).deals.length, 0);
+  assert.equal(x.view(checker).deals[0].actions.includes('EXPIRE'), false);
+  x.funded();
+  const v = x.view(verifyOnly).deals[0];
+  assert.equal(v.status, 'FUNDED_PROTECTED');
+  assert.equal(v.quote, null);
+  assert.equal(v.escrow.status, 'PROTECTED');
+  assert.deepEqual(v.actions, ['RECHECK_HOLDING']);
+  assert.equal(v.identities, undefined);
+  x.run(buyer, 'DISPUTE', { dealId: x.d, reason: 'Synthetic help request' });
+  const support = x.view(supportOnly).deals[0];
+  assert.equal(support.status, 'DISPUTED');
+  assert.equal(support.quote, null);
+  assert.equal(support.settlement, null);
+  assert.equal(support.identities, undefined);
+  assert.deepEqual(support.actions, []);
+  x.advance(100 * 24 * 3600e3);
+  assert.equal(
+    x.view(verifyOnly).organisations.find(o => o.id === seller.orgId).verificationCurrent,
+    false
+  );
+});
+
+test('next relevant inventory command releases expired unused lots atomically, never signed or funded lots', () => {
+  const x = fx();
+  x.advance(24 * 3600e3);
+  // Seller holding is refreshed to permit another synthetic match after expiry.
+  x.run(checker, 'VERIFY_HOLDING', {
+    orgId: seller.orgId,
+    schemeYear: x.sy,
+    quantityHalfUnits: 10,
+    reference: 'fresh-hold',
+  });
+  const secondDeal = x.match();
+  assert.equal(x.D().status, 'EXPIRED');
+  assert.equal(x.D().reservation.status, 'RELEASED');
+  assert.equal(x.S().orders[x.so].reservedHalfUnits, 2);
+  assert.equal(x.S().deals[secondDeal].reservation.status, 'ACTIVE');
+  assert.equal(x.S().audit.filter(a => a.type === 'AUTO_EXPIRE_UNUSED').length, 1);
+  const bound = fx();
+  bound.signing();
+  bound.advance(24 * 3600e3);
+  bound.run(checker, 'VERIFY_HOLDING', {
+    orgId: seller.orgId,
+    schemeYear: bound.sy,
+    quantityHalfUnits: 10,
+    reference: 'fresh-hold',
+  });
+  bound.match();
+  assert.equal(bound.D().status, 'CONTRACT_SIGNED');
+  assert.equal(bound.S().orders[bound.so].reservedHalfUnits, 4);
+  const funded = fx();
+  funded.funded();
+  funded.advance(24 * 3600e3);
+  funded.run(checker, 'VERIFY_HOLDING', {
+    orgId: seller.orgId,
+    schemeYear: funded.sy,
+    quantityHalfUnits: 10,
+    reference: 'fresh-hold',
+  });
+  funded.match();
+  assert.equal(funded.D().status, 'FUNDED_PROTECTED');
+  assert.equal(funded.S().orders[funded.so].reservedHalfUnits, 4);
+});
+
+test('later compliance suspension cannot downgrade a funding mismatch or stop an already requested independent refund from reconciling', () => {
+  const mismatch = fx();
+  mismatch.proposal();
+  mismatch.event('PROVIDER_ACCEPTED');
+  mismatch.event('PROVIDER_FUNDED', {
+    amountPence: 1,
+    currency: 'GBP',
+    cleared: true,
+    protected: true,
+    payerRegistryId: 'regB',
+  });
+  assert.equal(mismatch.D().status, 'RECONCILIATION_REQUIRED');
+  mismatch.run(checker, 'VERIFY_ORG', {
+    orgId: buyer.orgId,
+    approved: false,
+    reference: 'compliance-revoked',
+  });
+  assert.equal(mismatch.D().status, 'RECONCILIATION_REQUIRED');
+  errors(
+    () =>
+      mismatch.event('PROVIDER_DECLINED', {
+        confirmedUnfunded: true,
+        providerClosed: true,
+        releaseAuthority: 'INDEPENDENT_REFEREE',
+        closureReference: 'not-allowed',
+      }),
+    'INVALID_STATE'
+  );
+  assert.equal(mismatch.D().reservation.status, 'ACTIVE');
+
+  const refund = fx();
+  refund.funded();
+  refund.run(checker, 'REQUEST_REFUND', {
+    dealId: refund.d,
+    reason: 'Independent pre-delivery refund review',
+  });
+  refund.run(checker, 'VERIFY_ORG', {
+    orgId: seller.orgId,
+    approved: false,
+    reference: 'compliance-after-refund',
+  });
+  assert.equal(refund.D().status, 'REFUND_PENDING');
+  refund.event('PROVIDER_REFUNDED', {
+    refundedPence: 31348,
+    providerChargePence: 0,
+    currency: 'GBP',
+    payerRegistryId: 'regB',
+  });
+  assert.equal(refund.D().status, 'REFUNDED');
+  assert.equal(refund.D().reservation.status, 'RELEASED');
+  assert.equal(refund.D().settlement.commissionReceivedPence, 0);
+});
+test('disputed proposal remains reserved until provider independently confirms closed and unfunded', () => {
+  const x = fx();
+  x.proposal();
+  x.run(buyer, 'DISPUTE', { dealId: x.d, reason: 'Proposal disputed before funding' });
+  errors(() => x.event('PROVIDER_DECLINED'), 'MANUAL_REVIEW_REQUIRED');
+  assert.equal(x.D().reservation.status, 'ACTIVE');
+  x.event('PROVIDER_DECLINED', {
+    confirmedUnfunded: true,
+    providerClosed: true,
+    releaseAuthority: 'BOTH_PARTIES',
+    closureReference: 'sandbox-closure',
+  });
+  assert.equal(x.D().status, 'PROVIDER_DECLINED');
+  assert.equal(x.D().reservation.status, 'RELEASED');
+  assert.equal(x.D().settlement.commissionReceivedPence, 0);
+});

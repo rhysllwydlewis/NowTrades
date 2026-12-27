@@ -39,6 +39,9 @@ const STANDALONE = new Set([
   'conversation.html',
   'dashboard.html',
   'demo-loading-spinner.html',
+  // The separately guarded synthetic Exchange has its own workspace shell.
+  'exchange.html',
+  'exchange-admin.html',
   'google-auth-diagnostics.html',
   'maintenance.html',
   'messages.html',
@@ -74,7 +77,9 @@ function shellScope(file) {
   ) {
     return 'standalone';
   }
-  if (file === MESSENGER) return 'focused-messenger';
+  if (file === MESSENGER) {
+    return 'focused-messenger';
+  }
   return 'shared';
 }
 
@@ -193,7 +198,9 @@ describe('NowTrades source navigation contracts', () => {
       'dashboard-supplier.html',
       'supplier/subscription.html',
     ];
-    for (const required of representativePages) assert.ok(shared.includes(required), required);
+    for (const required of representativePages) {
+      assert.ok(shared.includes(required), required);
+    }
     assert.deepEqual(focused, [MESSENGER]);
     assert.equal(new Set(templates).size, templates.length);
     assert.ok(shared.length > 100);
@@ -338,4 +345,23 @@ describe('NowTrades source navigation contracts', () => {
       assert.equal(doc.querySelector('.ef-bottom-nav'), null);
     });
   });
+
+  each(
+    ['exchange.html', 'exchange-admin.html'],
+    '%s retains its independently guarded Exchange workspace chrome',
+    file =>
+      withTemplate(file, doc => {
+        assert.equal(shellScope(file), 'standalone');
+        assert.equal(doc.querySelector('header.ef-header'), null);
+        assert.equal(doc.querySelector('footer[data-nowtrades-footer]'), null);
+        assert.equal(doc.querySelector('.ef-bottom-nav'), null);
+        exactlyOne(doc, 'header');
+        exactlyOne(doc, 'main');
+        exactlyOne(doc, 'aside[aria-label]');
+        const robots = exactlyOne(doc, 'meta[name=robots]').content;
+        assert.ok(robots.split(',').includes('noindex'));
+        assert.ok(robots.split(',').includes('nofollow'));
+        assert.ok(robots.split(',').includes('noarchive'));
+      })
+  );
 });

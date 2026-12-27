@@ -94,6 +94,9 @@ test('rule draft source, version and independent inactive review are enforced', 
     go({}, a, 'CREATE_RULE_DRAFT', { ...p, sourceUrl: 'https://unauthorised.example/' })
   ).toThrow(/official/);
   const id = x.gov.rules[0].id;
+  expect(() => go({}, a, 'CREATE_RULE_DRAFT', { ...p, schemeYear: '2099/2000' })).toThrow(
+    /scheme year/
+  );
   const submitted = go(x, a, 'SUBMIT_RULE_DRAFT', { ruleId: id });
   expect(() =>
     go(submitted, a, 'REVIEW_RULE_DRAFT', { ruleId: id, approved: true, notes: 'Read.' })
@@ -104,6 +107,12 @@ test('rule draft source, version and independent inactive review are enforced', 
     notes: 'Reviewed; no activation.',
   });
   expect(signed.gov.rules[0].status).toBe('reviewed_not_active');
+  expect(signed.gov.rules[0]).toMatchObject({
+    createdAt: day,
+    submittedAt: day,
+    reviewedAt: day,
+    reviewerId: b.id,
+  });
   expect(state.schemeRule).toBeUndefined();
   expect(project(signed, { ...b, scopes: ['support'] }).governance.rules).toEqual([]);
 });
@@ -152,4 +161,17 @@ test('access logging is scoped to report or existing evidence', () => {
   expect(() => go({}, a, 'RECORD_EVIDENCE_VIEW', { dealId: 'd', side: 'buyer' })).toThrow(
     /not found/
   );
+});
+test('notification read receipts are personal, scoped and do not duplicate on retry', () => {
+  const created = go({}, a, 'RECORD_REPORT_EXPORT', { report: 'audit' });
+  const notificationId = created.gov.events[0].id;
+  const once = go(created, a, 'MARK_ADMIN_NOTIFICATION_READ', { notificationId });
+  const retry = go(once, a, 'MARK_ADMIN_NOTIFICATION_READ', { notificationId });
+  expect(retry.gov.read).toHaveLength(1);
+  expect(project(retry, a).governance.read).toEqual([notificationId]);
+  expect(project(retry, b).governance.read).toEqual([]);
+  expect(() =>
+    go(retry, { ...b, scopes: ['verify'] }, 'MARK_ADMIN_NOTIFICATION_READ', { notificationId })
+  ).toThrow(/scope/);
+  expect(created.gov.read).toEqual([]);
 });

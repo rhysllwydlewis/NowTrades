@@ -29,17 +29,19 @@ function loadLoginHelpers(origin = 'https://event-flow.co.uk') {
   });
   vm.runInContext(
     `${appJs.slice(redirectStart, redirectEnd)}\n${appJs.slice(helpersStart, helpersEnd)}\n` +
-      'this.loginFailureMessage = loginFailureMessage;\nthis.postLoginDestination = postLoginDestination;',
+      'this.loginFailureMessage = loginFailureMessage;\nthis.postLoginDestination = postLoginDestination;\nthis.exchangeSignInRequested = exchangeSignInRequested;',
     context
   );
   return {
     loginFailureMessage: context.loginFailureMessage,
     postLoginDestination: context.postLoginDestination,
+    exchangeSignInRequested: context.exchangeSignInRequested,
     warnings,
   };
 }
 
-const { loginFailureMessage, postLoginDestination, warnings } = loadLoginHelpers();
+const { loginFailureMessage, postLoginDestination, exchangeSignInRequested, warnings } =
+  loadLoginHelpers();
 
 describe('loginFailureMessage', () => {
   test('a wrong password is said plainly, whatever the server wrote', () => {
@@ -100,5 +102,35 @@ describe('postLoginDestination', () => {
     expect(postLoginDestination('supplier', '?redirect=/admin')).toBe('/dashboard/supplier');
     expect(warnings).toHaveLength(2);
     expect(warnings[0]).toContain('Ignoring untrusted redirect param');
+  });
+});
+
+describe('Exchange explicit step-up does not alter safe redirect roles or ordinary already-signed-in behavior', () => {
+  test.each(['/exchange', '/exchange-admin'])(
+    'allows a fresh sign-in form for %s only when requested',
+    destination => {
+      const search = `?redirect=${encodeURIComponent(destination)}`;
+      expect(exchangeSignInRequested(search)).toBe(true);
+      expect(exchangeSignInRequested(search, true)).toBe(false);
+      expect(exchangeSignInRequested(`${search}&reauth=exchange`, true)).toBe(true);
+    }
+  );
+  test.each([
+    '/plan',
+    '/admin',
+    '//other.invalid',
+    'https://example.invalid/exchange',
+    '/exchange-admin?other=1',
+  ])('does not suppress the ordinary redirect for an unrelated address (%s)', destination => {
+    const search = `?reauth=exchange&redirect=${encodeURIComponent(destination)}`;
+    expect(exchangeSignInRequested(search, true)).toBe(false);
+  });
+  test('admin console remains admin-role only even after reauthentication', () => {
+    const search = '?redirect=/exchange-admin&reauth=exchange';
+    expect(postLoginDestination('admin', search)).toBe('/exchange-admin');
+    expect(postLoginDestination('customer', search)).toBe('/dashboard/customer');
+    expect(postLoginDestination('supplier', '?redirect=/exchange&reauth=exchange')).toBe(
+      '/exchange'
+    );
   });
 });

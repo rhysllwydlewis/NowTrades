@@ -14,6 +14,7 @@ const { PresenceService } = require('./services/presenceService');
 const jwt = require('jsonwebtoken');
 // eslint-disable-next-line node/no-unpublished-require, node/no-missing-require
 const { userIdFromCookie } = require('./utils/wsAuth');
+const { sessionUserId } = require('./utils/sessionClaims');
 const { getAccountRestriction } = require('./utils/accountRestriction');
 // eslint-disable-next-line node/no-unpublished-require, node/no-missing-require
 const { ObjectId } = require('mongodb');
@@ -415,7 +416,7 @@ class WebSocketServerV2 {
           const decoded = jwt.verify(data.token, JWT_SECRET);
           // Field fallback: `id` is the standard field for this app (routes/auth.js);
           // `userId` is a legacy alias; `sub` follows RFC 7519 for forward compatibility.
-          userId = decoded.id || decoded.userId || decoded.sub;
+          userId = sessionUserId(decoded, true);
           if (!userId) {
             socket.emit('auth:error', { error: 'Invalid token: missing user ID' });
             return;

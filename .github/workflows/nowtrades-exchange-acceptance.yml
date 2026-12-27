@@ -2,14 +2,9 @@ name: NowTrades Exchange sandbox acceptance
 on:
   pull_request:
     branches: ['nowtrades/demo-render']
-    paths:
-      - '**/exchange*'
-      - '**/exchange*/**'
-      - 'routes/auth.js'
-      - 'server-runtime.js'
-      - 'routes/index.js'
-      - 'public/assets/js/app.js'
-      - '.github/workflows/nowtrades-exchange-acceptance.yml'
+# The boundary relies on shared auth, cookies, static routing, dependency
+# versions and the PostgreSQL compatibility adapter. A narrow path filter
+# would allow regressions in those shared dependencies to skip acceptance.
 permissions:
   contents: read
 concurrency:
@@ -61,10 +56,25 @@ jobs:
             tests/integration/exchange-real-app.test.js tests/unit/exchange-admin-governance.test.js \
             tests/unit/exchange-page-boundary.test.js tests/unit/exchange-security-boundaries.test.js \
             tests/unit/exchange-security-http.test.js tests/unit/exchange-security-projections.test.js \
-            tests/unit/safe-redirect.test.js tests/integration/account-restriction-entrypoints.test.js
+            tests/unit/safe-redirect.test.js tests/integration/account-restriction-entrypoints.test.js \
+            tests/unit/login-helpers.test.js tests/unit/auth-middleware.test.js tests/unit/two-factor-route.test.js \
+            tests/unit/websocket-server.test.js tests/unit/wsAuth.test.js \
+            tests/unit/exchange-account-projection.test.js tests/unit/auth-service-provenance.test.js
       - run: npx playwright install --with-deps chromium
       - name: Independent browser scenarios
         env:
           E2E_MODE: static
           PLAYWRIGHT_VIDEO: 'off'
         run: npx playwright test e2e/exchange-acceptance.spec.js --project=chromium --workers=1 --retries=0
+      - name: Staff interaction and viewport regression
+        run: node tests/exchange-admin/browser-smoke.cjs
+      - name: Retain browser reports even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exchange-sandbox-browser-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7

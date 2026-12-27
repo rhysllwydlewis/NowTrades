@@ -118,3 +118,24 @@ test('privileged commands do not accept an admin JWT claim without a fresh DB ad
     });
   expect(r.status).toBe(403);
 });
+
+test('a freshly changed password revokes earlier Exchange OTP and the later DB role/restriction check wins', async () => {
+  const old = Math.floor(Date.now() / 1000) - 30;
+  const member = users.get('member');
+  users.set('member', { ...member, passwordChangedAt: new Date().toISOString() });
+  expect((await session(claim('member', { auth_time: old }))).body.code).toBe('MFA_REQUIRED');
+  users.set('member', { ...member, twoFactorChangedAt: new Date().toISOString() });
+  expect((await session(claim('member', { auth_time: old }))).body.code).toBe('MFA_REQUIRED');
+  users.set('member', member);
+  expect((await session('not-a-valid-cookie')).status).toBe(401);
+  const find = require('../../db-unified').findOne;
+  const staff = users.get('staff');
+  try {
+    find.mockResolvedValueOnce(staff).mockResolvedValueOnce({ ...staff, role: 'customer' });
+    expect((await session(claim('staff'))).status).toBe(403);
+    find.mockResolvedValueOnce(staff).mockResolvedValueOnce({ ...staff, banned: true });
+    expect((await session(claim('staff'))).status).toBe(403);
+  } finally {
+    find.mockImplementation(async (_name, query) => users.get(query.id) || null);
+  }
+});

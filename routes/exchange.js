@@ -5,6 +5,7 @@ const rateLimit = require('express-rate-limit');
 const { randomBytes, timingSafeEqual } = require('crypto');
 const { authRequired, getUserFromCookie } = require('../middleware/auth');
 const { getToken } = require('../middleware/csrf');
+const { hasRecentOtp, hasCurrentOtpAccount } = require('../middleware/exchangeSession');
 const docs = require('../services/exchange/documents');
 const { createStore } = require('../services/exchange/store');
 // Load domain only for active sandboxes; core auth and static site remain isolated.
@@ -53,13 +54,7 @@ function normalAuth(req, res, next) {
       .status(401)
       .json({ code: 'AUTH_REQUIRED', error: 'Sign in with a completed session.' });
   }
-  const now = Date.now() / 1000;
-  req.exchangeMfa =
-    Array.isArray(signed.amr) &&
-    signed.amr.includes('otp') &&
-    Number.isInteger(signed.auth_time) &&
-    now >= signed.auth_time &&
-    now - signed.auth_time <= 900;
+  req.exchangeMfa = hasRecentOtp(signed);
   return authRequired(req, res, async () => {
     // Invite claims are bound to the current verified account email, not a stale
     // login-time claim after an address change.
@@ -77,6 +72,13 @@ function normalAuth(req, res, next) {
           error: 'Two-factor authentication must still be enabled.',
         });
       }
+      const { getAccountRestriction, restrictionBody } = require('../utils/accountRestriction');
+      const restriction = getAccountRestriction(user);
+      if (restriction) {
+        return res.status(403).json(restrictionBody(restriction));
+      }
+      req.exchangeMfa = hasCurrentOtpAccount(signed, user);
+      req.user.role = user.role;
       req.user.email = user.email;
       return next();
     } catch {
@@ -94,7 +96,10 @@ function checkCsrf(req, res, next) {
     let match = false;
     try {
       const o = new URL(origin);
-      match = ['http:', 'https:'].includes(o.protocol) && o.host === req.get('host');
+      match =
+        ['http:', 'https:'].includes(o.protocol) &&
+        o.host === req.get('host') &&
+        o.protocol === `${req.protocol}:`;
     } catch {
       /* Not a valid origin. */
     }
@@ -115,6 +120,21 @@ function checkCsrf(req, res, next) {
     return res
       .status(403)
       .json({ error: 'Reload the page to refresh your security token.', code: 'CSRF_REQUIRED' });
+  }
+  return next();
+}
+// A stale tab must not accidentally create an order or upload evidence under
+// a different logged-in account merely because the shared browser cookie changed.
+function checkExpectedActor(req, res, next) {
+  const expected = req.get('X-Exchange-Actor');
+  if (
+    (expected !== undefined || req.get('Sec-Fetch-Mode')) &&
+    expected !== req.exchangeIdentity.id
+  ) {
+    return res.status(409).json({
+      code: 'SESSION_CHANGED',
+      error: 'The signed-in account changed. Reload Exchange before making changes.',
+    });
   }
   return next();
 }
@@ -200,7 +220,7 @@ function createExchangeRouter(options = {}) {
     if (mode() !== 'sandbox') {
       return res.json({ mode: 'disabled', authenticated: false, actor: null, capabilities: [] });
     }
-    if (!options.authenticate && !getUserFromCookie(req)) {
+    if (!options.authenticate && !req.cookies?.token) {
       return res.json({
         mode: 'sandbox',
         authenticated: false,
@@ -315,23 +335,31 @@ function createExchangeRouter(options = {}) {
   r.post(
     '/documents',
     writes,
+    checkExpectedActor,
     checkCsrf,
     express.json({ limit: '96kb' }),
     run(async (req, res) => {
       if (!req.is('application/json')) {
         return res.status(415).json({ code: 'JSON_REQUIRED', error: 'Use application/json.' });
       }
-      const fields = docs.validateUpload(req.body),
-        when = now();
+      if (
+        Number(req.get('Content-Length')) > 96 * 1024 ||
+        Buffer.byteLength(JSON.stringify(req.body || {})) > 96 * 1024
+      ) {
+        return res
+          .status(413)
+          .json({ code: 'REQUEST_TOO_LARGE', error: 'Request exceeds the size limit.' });
+      }
+      const fields = docs.validateUpload(req.body);
       const { data, result } = await store.change(input =>
-        docs.storeUpload(input, model().actorFor(input.extras, req.exchangeIdentity), fields, when)
+        docs.storeUpload(input, model().actorFor(input.extras, req.exchangeIdentity), fields, now())
       );
       return res.json({
         result,
         workspace: model().projected(
           data,
           model().actorFor(data.extras, req.exchangeIdentity),
-          when
+          now()
         ),
       });
     })
@@ -339,6 +367,7 @@ function createExchangeRouter(options = {}) {
   r.post(
     '/commands',
     writes,
+    checkExpectedActor,
     checkCsrf,
     express.json({ limit: '16kb' }),
     run(async (req, res) => {

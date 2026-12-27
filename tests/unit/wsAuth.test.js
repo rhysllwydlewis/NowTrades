@@ -79,6 +79,16 @@ describe('wsAuth — userIdFromCookie', () => {
     expect(userIdFromCookie('token=not_a_valid_jwt')).toBeNull();
   });
 
+  it.each([
+    { id: 'synthetic-user', requires2FA: true },
+    { sub: 'synthetic-user', type: 'email_verification' },
+    { sub: 'synthetic-user', type: 'password_reset' },
+    { id: 'synthetic-user', purpose: 'password-reset' },
+  ])('signed non-session credentials cannot join private realtime rooms', claims => {
+    const token = jwt.sign(claims, JWT_SECRET, { expiresIn: '1h' });
+    expect(userIdFromCookie(`token=${token}`)).toBeNull();
+  });
+
   it('returns null when the decoded token has no recognised user ID field', () => {
     const token = jwt.sign({ email: 'test@test.com' }, JWT_SECRET, { expiresIn: '1h' });
     const cookieHeader = `token=${token}`;

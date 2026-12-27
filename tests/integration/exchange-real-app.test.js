@@ -64,8 +64,8 @@ testLocal(
     try {
       const password = `${randomUUID()}!Q1`;
       for (const who of all) {
-        const secret = speakeasy.generateSecret().base32;
-        fixtures[who] = secret;
+        let secret = speakeasy.generateSecret().base32;
+        const newEnrollment = who === 'outsider';
         await dbUnified.insertOne('users', {
           id: ids[who],
           name: `Synthetic ${who}`,
@@ -73,13 +73,57 @@ testLocal(
           role: staff.includes(who) ? 'admin' : 'customer',
           verified: true,
           passwordHash: await bcrypt.hash(password, 4),
-          twoFactorEnabled: true,
-          twoFactorSecret: encrypt(secret),
+          twoFactorEnabled: !newEnrollment,
+          ...(!newEnrollment ? { twoFactorSecret: encrypt(secret) } : {}),
           createdAt: new Date().toISOString(),
         });
         const a = request.agent(app);
         sessions[who] = a;
-        const start = await a.post('/api/v1/auth/login').send({ email: email(who), password });
+        let start = await a.post('/api/v1/auth/login').send({ email: email(who), password });
+        if (newEnrollment) {
+          expect(start.status).toBe(200);
+          expect(start.body.ok).toBe(true);
+          expect((await a.get(`${base}/session`)).status).toBe(403);
+          const csrf = (await a.get('/api/v1/csrf-token')).body.csrfToken;
+          const setup = await a.post('/api/v1/me/2fa/setup').set('X-CSRF-Token', csrf).send({});
+          expect(setup.status).toBe(200);
+          expect(setup.body.qrCode).toMatch(/^data:image\/png;base64,/);
+          expect(setup.body.backupCodes).toHaveLength(10);
+          secret = setup.body.manualKey;
+          expect(secret).toMatch(/^[A-Z2-7=]+$/);
+          const verified = await a
+            .post('/api/v1/me/2fa/verify')
+            .set('X-CSRF-Token', csrf)
+            .send({
+              token: speakeasy.totp({ secret, encoding: 'base32' }),
+            });
+          expect(verified.status).toBe(200);
+          // Enabling an authenticator is not a completed Exchange login.
+          expect((await a.get(`${base}/session`)).status).toBe(403);
+          const recoveryChallenge = await a
+            .post('/api/v1/auth/login')
+            .send({ email: email(who), password });
+          expect(recoveryChallenge.body.requires2FA).toBe(true);
+          const recoveryCode = setup.body.backupCodes[0];
+          const useRecovery = () =>
+            request(app).post('/api/v1/auth/login-2fa').send({
+              tempToken: recoveryChallenge.body.tempToken,
+              backupCode: recoveryCode,
+            });
+          const attempts = await Promise.all([useRecovery(), useRecovery()]);
+          expect(attempts.map(response => response.status).sort()).toEqual([200, 401]);
+          const recovered = attempts.find(response => response.status === 200);
+          const recoveryCookie = recovered.headers['set-cookie']
+            .find(value => value.startsWith('token='))
+            .split(';')[0];
+          expect(
+            (await request(app).get(`${base}/session`).set('Cookie', recoveryCookie)).status
+          ).toBe(403);
+          const afterRecovery = await dbUnified.findOne('users', { id: ids[who] });
+          expect(afterRecovery.twoFactorBackupCodes).toHaveLength(9);
+          start = await a.post('/api/v1/auth/login').send({ email: email(who), password });
+        }
+        fixtures[who] = secret;
         if (start.status !== 200 || !start.body.requires2FA) {
           throw Error('Password login challenge did not start');
         }
@@ -127,6 +171,12 @@ testLocal(
         org[who] = (
           await ok(who, 'APPLY_ORG', {
             legalName: `Synthetic ${who}`,
+            companyNumber: 'SIM-COMP',
+            country: 'United Kingdom',
+            representative: 'Synthetic Representative',
+            jobTitle: 'Compliance officer',
+            contactEmail: email(who),
+            evidenceRef: 'SIM-EVIDENCE',
             registryId: reg(who),
             eligibility: who === 'buyer' ? 'participant' : 'certificateHolder',
             privacyConsent: true,
