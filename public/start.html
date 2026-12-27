@@ -201,8 +201,9 @@
       <p>Set your budget, keep track of your project and find the right local tradespeople.</p>
       <img src="/assets/nowtrades/job-planning.webp" width="640" height="400" alt="Planning a home improvement project">
       <a href="/suppliers">Browse local tradespeople</a>
+      <p id="nt-project-readiness" role="status">JavaScript is required to save your project.</p>
     </div>
-    <form id="nt-project-form" class="card nt-project-form">
+    <form id="nt-project-form" class="card nt-project-form" method="post" action="/api/v1/me/plans" inert aria-busy="true">
       <h2>Project details</h2>
       <p id="nt-project-source" role="status" aria-live="polite" hidden></p>
       <label for="nt-name">Project name</label><input id="nt-name" name="name" required maxlength="200" placeholder="e.g. Kitchen renovation">
@@ -211,13 +212,12 @@
       <label for="nt-date">Target completion date (optional)</label><input id="nt-date" name="eventDate" type="date">
       <label for="nt-budget">Estimated budget (£, optional)</label><input id="nt-budget" name="budget" type="number" min="0" max="1000000000" step="0.01" inputmode="decimal">
       <label for="nt-notes">Project notes (optional)</label><textarea id="nt-notes" name="notes" maxlength="2000" rows="4" placeholder="Describe the work you need"></textarea>
-      <button type="submit" class="cta" id="nt-save-project">Save project</button>
+      <button type="submit" class="cta" id="nt-save-project" disabled>Save project</button>
       <p id="nt-project-status" role="status" aria-live="polite"></p>
-      <noscript>Enable JavaScript to save your project.</noscript>
     </form>
   </div>
 </main>
-<script src="/assets/js/pages/nowtrades-project.js?v=059cb43fbb7d" defer></script>
+<script src="/assets/js/pages/nowtrades-project.js?v=ec36e58acd80" defer></script>
 
 
 
