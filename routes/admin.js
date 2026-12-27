@@ -26,7 +26,11 @@ const { CORE_FEATURE_FLAGS, enforceCoreFeatureFlags } = require('../middleware/f
 const dbUnified = require('../db-unified');
 const mongoDb = require('../db');
 const NotificationService = require('../services/notification.service');
-const { normalizeTicketRecord } = require('../utils/ticketNormalization');
+const {
+  normalizeTicketRecord,
+  ticketMutationFilter,
+  nextTicketTimestamp,
+} = require('../utils/ticketNormalization');
 const { PRIORITY_RANK } = require('../utils/tierPriority');
 const {
   buildSupplierProGrantUpdate,
@@ -4512,17 +4516,17 @@ router.put(
   csrfProtection,
   async (req, res) => {
     try {
-      const tickets = (await dbUnified.read('tickets')).map(ticket =>
-        normalizeTicketRecord(ticket, { generateId: uid })
+      const rawTicket = await dbUnified.findOne(
+        'tickets',
+        { id: req.params.id },
+        { throwOnError: true }
       );
-      const index = tickets.findIndex(t => t.id === req.params.id);
-
-      if (index < 0) {
+      if (!rawTicket) {
         return res.status(404).json({ error: 'Ticket not found' });
       }
 
       const { status, priority, assignedTo } = req.body;
-      const ticket = tickets[index];
+      const ticket = normalizeTicketRecord(rawTicket, { generateId: uid });
 
       if (status) {
         if (!ADMIN_TICKET_STATUSES.includes(status)) {
@@ -4541,13 +4545,12 @@ router.put(
         ticket.assignedTo = assignedTo || null;
       }
 
-      ticket.updatedAt = new Date().toISOString();
+      ticket.updatedAt = nextTicketTimestamp(rawTicket);
       ticket.updatedBy = req.user.id;
 
-      tickets[index] = ticket;
-      await dbUnified.updateOne(
+      const stored = await dbUnified.updateOne(
         'tickets',
-        { id: ticket.id },
+        ticketMutationFilter(rawTicket, ticket.id),
         {
           $set: {
             status: ticket.status,
@@ -4557,8 +4560,12 @@ router.put(
             updatedAt: ticket.updatedAt,
             updatedBy: ticket.updatedBy,
           },
-        }
+        },
+        { throwOnError: true }
       );
+      if (!stored) {
+        return res.status(409).json({ error: 'This ticket has changed. Reload it and try again.' });
+      }
 
       return res.json({ ticket });
     } catch (error) {

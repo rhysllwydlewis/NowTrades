@@ -80,6 +80,9 @@
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
       overflow: hidden; line-height: 1.5;
     }
+    #tickets-more[hidden], #tickets-empty [hidden] { display: none !important; }
+    .ticket-subject { overflow-wrap: anywhere; }
+    .ticket-meta { color: #6b7280; }
     .support-empty { text-align: center; padding: 4rem 1rem; color: #9ca3af; }
     .support-empty-icon { font-size: 3rem; margin-bottom: 0.875rem; }
     .support-loading {
@@ -236,18 +239,18 @@
     <div class="support-header">
       <div class="support-header-text">
         <h1>Support</h1>
-        <p class="support-subtitle">Track and manage your support requests. Our team typically responds within 24 hours.</p>
+        <p class="support-subtitle">Track and manage your support requests.</p>
       </div>
       <a href="/settings" class="cta secondary" style="font-size: 0.8125rem;padding:0.45rem 1rem;flex-shrink:0;align-self:flex-start;">← Account Settings</a>
     </div>
 
     <div class="support-toolbar">
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;" role="group" aria-label="Filter tickets by status">
-        <button class="cta secondary filter-status-btn active" data-status="">All</button>
-        <button class="cta secondary filter-status-btn" data-status="open">Open</button>
-        <button class="cta secondary filter-status-btn" data-status="pending">Pending</button>
-        <button class="cta secondary filter-status-btn" data-status="resolved">Resolved</button>
-        <button class="cta secondary filter-status-btn" data-status="closed">Closed</button>
+        <button class="cta secondary filter-status-btn active" data-status="" aria-pressed="true">All</button>
+        <button class="cta secondary filter-status-btn" data-status="open" aria-pressed="false">Open</button>
+        <button class="cta secondary filter-status-btn" data-status="in_progress" aria-pressed="false">In progress</button>
+        <button class="cta secondary filter-status-btn" data-status="resolved" aria-pressed="false">Resolved</button>
+        <button class="cta secondary filter-status-btn" data-status="closed" aria-pressed="false">Closed</button>
       </div>
       <button id="new-ticket-btn" class="cta" style="white-space:nowrap;">
         <svg style="width:1em;height:1em;vertical-align:-0.125em;margin-right:0.35rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>New Ticket
@@ -260,11 +263,12 @@
     </div>
 
     <div id="tickets-container" style="display:none"></div>
+    <button type="button" id="tickets-more" class="cta secondary" hidden>Load more tickets</button>
 
     <div id="tickets-empty" class="support-empty" style="display:none">
       <div class="support-empty-icon">🎟️</div>
-      <h3 style="margin:0 0 0.5rem;color:#374151;font-size: 1.125rem;">No tickets yet</h3>
-      <p style="margin:0 0 1.5rem;color:#9ca3af;max-width:360px;margin-left:auto;margin-right:auto;">Haven't raised an issue yet? We're here to help. Click <strong>New Ticket</strong> to get started.</p>
+      <h3 id="tickets-empty-heading" style="margin:0 0 0.5rem;color:#374151;font-size: 1.125rem;">No tickets yet</h3>
+      <p id="tickets-empty-copy" style="margin:0 0 1.5rem;color:#6b7280;max-width:360px;margin-left:auto;margin-right:auto;">Haven't raised an issue yet? We're here to help. Click <strong>New Ticket</strong> to get started.</p>
       <button class="cta" id="create-first-ticket-btn">Create your first ticket</button>
     </div>
 
@@ -287,8 +291,8 @@
       <form id="create-ticket-form" novalidate>
         <div class="form-row">
           <label for="ticket-subject">Subject *</label>
-          <input type="text" id="ticket-subject" maxlength="200" placeholder="Brief description of your issue" required>
-          <p id="ticket-subject-error" style="color:#ef4444;font-size: 0.8125rem;margin:0.25rem 0 0;display:none">Subject is required.</p>
+          <input type="text" id="ticket-subject" maxlength="180" placeholder="Brief description of your issue" required>
+          <p id="ticket-subject-error" style="color:#ef4444;font-size: 0.8125rem;margin:0.25rem 0 0;display:none">Enter at least 3 characters.</p>
         </div>
         <div class="form-row">
           <label for="ticket-category">Category</label>
@@ -304,7 +308,7 @@
         <div class="form-row">
           <label for="ticket-message">Message *</label>
           <textarea id="ticket-message" rows="5" maxlength="5000" placeholder="Describe your issue in detail…" required></textarea>
-          <p id="ticket-message-error" style="color:#ef4444;font-size: 0.8125rem;margin:0.25rem 0 0;display:none">Message is required.</p>
+          <p id="ticket-message-error" style="color:#ef4444;font-size: 0.8125rem;margin:0.25rem 0 0;display:none">Enter at least 10 characters.</p>
         </div>
       </form>
     </div>
@@ -412,7 +416,7 @@
 <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
 <script src="/assets/js/app.js?v=2408ed323d12"></script>
 <script src="/assets/js/notification-dispatcher.js?v=18.3.0"></script>
-<script src="/assets/js/pages/support-init.js?v=38946b1497d4"></script>
+<script src="/assets/js/pages/support-init.js?v=e3c72add23ae"></script>
 <script src="/assets/js/components/footer-nav.js" defer></script>
 <script src="/assets/js/cookie-consent.js?v=1fafd9359f49" defer></script>
 <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">

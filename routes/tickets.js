@@ -19,6 +19,8 @@ const NotificationService = require('../services/notification.service');
 const { uid } = require('../store');
 const {
   normalizeTicketRecord,
+  ticketMutationFilter,
+  nextTicketTimestamp,
   canUserAccessTicket,
   normalizePriority: normalizeTicketPriority,
 } = require('../utils/ticketNormalization');
@@ -211,8 +213,7 @@ router.post(
       try {
         const adminUsers = await dbUnified.find('users', { role: 'admin' });
         const notifSvc = await getNotificationService(req);
-        const baseUrl =
-          process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
+        const baseUrl = process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
         const ticketCreatorName = newTicket.senderName || getUserDisplayName(req.user, 'User');
 
         for (const adminUser of adminUsers) {
@@ -275,9 +276,9 @@ router.get('/', authRequired, async (req, res) => {
   try {
     const userId = req.user.id;
     const userRole = req.user.role;
-    const { status, limit, q, sort = 'newest' } = req.query;
+    const { status, limit, offset, q, sort = 'newest' } = req.query;
 
-    let tickets = (await dbUnified.read('tickets')).map(ticket =>
+    let tickets = (await dbUnified.read('tickets', { throwOnError: true })).map(ticket =>
       normalizeTicketRecord(ticket, { generateId: uid })
     );
 
@@ -336,12 +337,14 @@ router.get('/', authRequired, async (req, res) => {
 
     // Apply limit
     const limitNum = normalizeLimit(limit, 50, 200);
-    tickets = tickets.slice(0, limitNum);
+    const offsetNum = Math.max(0, Math.min(Number.parseInt(offset, 10) || 0, 1000000));
+    tickets = tickets.slice(offsetNum, offsetNum + limitNum);
 
     res.json({
       tickets,
       meta: {
         limit: limitNum,
+        offset: offsetNum,
         sort,
         query: queryText,
         returned: tickets.length,
@@ -365,7 +368,7 @@ router.get('/:id', authRequired, async (req, res) => {
   try {
     const { id } = req.params;
 
-    const rawTicket = await dbUnified.findOne('tickets', { id });
+    const rawTicket = await dbUnified.findOne('tickets', { id }, { throwOnError: true });
     const ticket = rawTicket ? normalizeTicketRecord(rawTicket, { generateId: uid }) : null;
 
     if (!ticket) {
@@ -398,7 +401,7 @@ router.put('/:id', authRequired, csrfProtection, writeLimiter, async (req, res) 
     const { id } = req.params;
     const { status, response, priority, assignedTo, resolutionNote } = req.body;
 
-    const rawTicketToUpdate = await dbUnified.findOne('tickets', { id });
+    const rawTicketToUpdate = await dbUnified.findOne('tickets', { id }, { throwOnError: true });
     if (!rawTicketToUpdate) {
       return res.status(404).json({ error: 'Ticket not found' });
     }
@@ -410,7 +413,7 @@ router.put('/:id', authRequired, csrfProtection, writeLimiter, async (req, res) 
       return res.status(403).json({ error: 'Access denied' });
     }
 
-    const now = new Date().toISOString();
+    const now = nextTicketTimestamp(rawTicketToUpdate);
 
     // Update status
     if (status) {
@@ -452,6 +455,12 @@ router.put('/:id', authRequired, csrfProtection, writeLimiter, async (req, res) 
     }
 
     // Add response if provided
+    if (
+      response !== undefined &&
+      (typeof response !== 'string' || response.trim().length > MAX_MESSAGE_LENGTH)
+    ) {
+      return res.status(400).json({ error: 'Invalid ticket response' });
+    }
     if (response && response.trim()) {
       if (!ticket.responses) {
         ticket.responses = [];
@@ -476,7 +485,15 @@ router.put('/:id', authRequired, csrfProtection, writeLimiter, async (req, res) 
     }
 
     ticket.updatedAt = now;
-    await dbUnified.updateOne('tickets', { id: ticket.id }, { $set: ticket });
+    const stored = await dbUnified.updateOne(
+      'tickets',
+      ticketMutationFilter(rawTicketToUpdate, ticket.id),
+      { $set: ticket },
+      { throwOnError: true }
+    );
+    if (!stored) {
+      return res.status(409).json({ error: 'This ticket has changed. Reload it and try again.' });
+    }
 
     // Audit log
     auditLog({
@@ -512,13 +529,16 @@ router.delete('/:id', authRequired, csrfProtection, writeLimiter, async (req, re
       return res.status(403).json({ error: 'Only admins can delete tickets' });
     }
 
-    const rawTicketForAction = await dbUnified.findOne('tickets', { id });
+    const rawTicketForAction = await dbUnified.findOne('tickets', { id }, { throwOnError: true });
     if (!rawTicketForAction) {
       return res.status(404).json({ error: 'Ticket not found' });
     }
 
     const ticket = normalizeTicketRecord(rawTicketForAction, { generateId: uid });
-    await dbUnified.deleteOne('tickets', ticket.id);
+    const deleted = await dbUnified.deleteOne('tickets', ticket.id, { throwOnError: true });
+    if (!deleted) {
+      return res.status(409).json({ error: 'This ticket has changed. Reload it and try again.' });
+    }
 
     // Audit log
     auditLog({
@@ -563,7 +583,7 @@ router.post('/:id/reply', authRequired, csrfProtection, writeLimiter, async (req
       return res.status(400).json({ error: 'Reply message is too long (max 5000 characters)' });
     }
 
-    const rawTicketForAction = await dbUnified.findOne('tickets', { id });
+    const rawTicketForAction = await dbUnified.findOne('tickets', { id }, { throwOnError: true });
     if (!rawTicketForAction) {
       return res.status(404).json({ error: 'Ticket not found' });
     }
@@ -575,7 +595,7 @@ router.post('/:id/reply', authRequired, csrfProtection, writeLimiter, async (req
       return res.status(403).json({ error: 'Access denied' });
     }
 
-    const now = new Date().toISOString();
+    const now = nextTicketTimestamp(rawTicketForAction);
 
     // Create reply object
     const reply = {
@@ -604,7 +624,15 @@ router.post('/:id/reply', authRequired, csrfProtection, writeLimiter, async (req
     ticket.lastReplyAt = now;
     ticket.lastReplyBy = userRole;
 
-    await dbUnified.updateOne('tickets', { id: ticket.id }, { $set: ticket });
+    const stored = await dbUnified.updateOne(
+      'tickets',
+      ticketMutationFilter(rawTicketForAction, ticket.id),
+      { $set: ticket },
+      { throwOnError: true }
+    );
+    if (!stored) {
+      return res.status(409).json({ error: 'This ticket has changed. Reload it and try again.' });
+    }
 
     // Send email notification to ticket creator (if reply is from admin)
     if (userRole === 'admin' && ticket.senderEmail) {
@@ -644,8 +672,7 @@ View your ticket: ${ticketUrl}`,
       try {
         const adminUsers = await dbUnified.find('users', { role: 'admin' });
         const notifSvc = await getNotificationService(req);
-        const baseUrl =
-          process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
+        const baseUrl = process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
         const replierName = reply.userName || 'User';
 
         for (const adminUser of adminUsers) {

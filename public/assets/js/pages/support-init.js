@@ -4,6 +4,11 @@ window.__EF_PAGE__ = 'support';
 (function () {
   let allTickets = [];
   let activeFilter = '';
+  let listVersion = 0;
+  let detailVersion = 0;
+  let totalTickets = 0;
+  let listLoaded = false;
+  let modalOpener = null;
 
   function escHtml(s) {
     if (!s || typeof s !== 'string') {
@@ -11,28 +16,32 @@ window.__EF_PAGE__ = 'support';
     }
     const d = document.createElement('div');
     d.textContent = s;
-    return d.innerHTML;
+    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function fmtDate(iso) {
     if (!iso) {
       return '';
     }
-    try {
-      return new Date(iso).toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      });
-    } catch (_) {
-      return iso;
+    const date = new Date(iso);
+    if (!Number.isFinite(date.getTime())) {
+      return '';
     }
+    return date.toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  }
+
+  function statusLabel(status) {
+    return status === 'in_progress' ? 'In progress' : status;
   }
 
   function badgeClass(status) {
     const map = {
       open: 'badge-open',
-      pending: 'badge-pending',
+      in_progress: 'badge-pending',
       resolved: 'badge-resolved',
       closed: 'badge-closed',
     };
@@ -46,7 +55,7 @@ window.__EF_PAGE__ = 'support';
     if (!response.ok) {
       throw new Error('Please sign in again to create a ticket');
     }
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
     const role = data.user?.role;
     if (role !== 'customer' && role !== 'supplier') {
       throw new Error('Support tickets are available to customer and trade accounts');
@@ -75,35 +84,69 @@ window.__EF_PAGE__ = 'support';
     return m ? decodeURIComponent(m[1]) : '';
   }
 
-  async function loadTickets() {
+  async function loadTickets(append = false) {
+    const version = ++listVersion;
     const loading = document.getElementById('tickets-loading');
     const container = document.getElementById('tickets-container');
     const empty = document.getElementById('tickets-empty');
     const error = document.getElementById('tickets-error');
-
-    loading.style.display = 'block';
-    container.style.display = 'none';
-    empty.style.display = 'none';
+    const more = document.getElementById('tickets-more');
+    more.disabled = true;
+    if (!append) {
+      listLoaded = false;
+      loading.style.display = 'flex';
+      container.style.display = 'none';
+      empty.style.display = 'none';
+    }
     error.style.display = 'none';
 
     try {
-      const r = await fetch('/api/v1/tickets', { credentials: 'include' });
+      const params = new URLSearchParams({
+        limit: '50',
+        offset: String(append ? allTickets.length : 0),
+      });
+      if (activeFilter) {
+        params.set('status', activeFilter);
+      }
+      const r = await fetch(`/api/v1/tickets?${params}`, { credentials: 'include' });
+      if (version !== listVersion) {
+        return;
+      }
       if (!r.ok) {
         if (r.status === 401) {
-          window.location.href = `/auth?redirect=${encodeURIComponent(window.location.pathname)}`;
+          window.location.href = '/auth?redirect=%2Fsupport';
           return;
         }
-        throw new Error(`HTTP ${r.status}`);
+        throw new Error('Tickets unavailable');
       }
       const d = await r.json();
-      allTickets = d.tickets || d.data || [];
+      if (version !== listVersion) {
+        return;
+      }
+      const rows = d.tickets || d.data;
+      if (!Array.isArray(rows)) {
+        throw new Error('Invalid ticket list');
+      }
+      const unique = new Map((append ? allTickets : []).map(t => [t.id || t._id, t]));
+      rows.forEach(t => unique.set(t.id || t._id, t));
+      allTickets = Array.from(unique.values());
+      totalTickets = Number.isFinite(d.summary?.total) ? d.summary.total : allTickets.length;
+      listLoaded = true;
       loading.style.display = 'none';
       renderTickets();
-    } catch (err) {
+    } catch (_) {
+      if (version !== listVersion) {
+        return;
+      }
       loading.style.display = 'none';
       document.getElementById('tickets-error-msg').textContent =
-        `Failed to load tickets: ${err.message}`;
+        'Could not load your tickets. Please try again.';
       error.style.display = 'block';
+    } finally {
+      if (version === listVersion) {
+        more.disabled = false;
+        more.hidden = !listLoaded || allTickets.length >= totalTickets;
+      }
     }
   }
 
@@ -116,6 +159,11 @@ window.__EF_PAGE__ = 'support';
       : allTickets;
 
     if (filtered.length === 0) {
+      document.getElementById('tickets-empty-heading').textContent = activeFilter
+        ? 'No tickets with this status'
+        : 'No tickets yet';
+      document.getElementById('tickets-empty-copy').hidden = Boolean(activeFilter);
+      document.getElementById('create-first-ticket-btn').hidden = Boolean(activeFilter);
       container.style.display = 'none';
       empty.style.display = 'block';
       return;
@@ -125,13 +173,13 @@ window.__EF_PAGE__ = 'support';
     container.style.display = 'block';
     container.innerHTML = filtered
       .map(ticket => {
-        const id = ticket._id || ticket.id;
+        const id = ticket.id || ticket._id;
         const status = ticket.status || 'open';
         return `
         <div class="ticket-card" tabindex="0" role="button" data-ticket-id="${escHtml(id)}" aria-label="View ticket: ${escHtml(ticket.subject)}">
           <div class="ticket-card-header">
             <div class="ticket-subject">${escHtml(ticket.subject)}</div>
-            <span class="ticket-badge ${badgeClass(status)}">${escHtml(status)}</span>
+            <span class="ticket-badge ${badgeClass(status)}">${escHtml(statusLabel(status))}</span>
           </div>
           <div class="ticket-meta">
             #${escHtml(String(id).slice(-8).toUpperCase())} &nbsp;·&nbsp; ${escHtml(ticket.category || 'general')} &nbsp;·&nbsp; Created ${fmtDate(ticket.createdAt)}
@@ -156,8 +204,11 @@ window.__EF_PAGE__ = 'support';
 
   async function viewTicket(ticketId) {
     const body = document.getElementById('view-ticket-body');
-    body.innerHTML = '<div style="text-align:center;padding:2rem;color:#9ca3af;">Loading…</div>';
-    openViewModal();
+    const version = ++detailVersion;
+    body.innerHTML = '<div style="text-align:center;padding:2rem;color:#6b7280;">Loading…</div>';
+    if (!viewModal.classList.contains('active')) {
+      openViewModal();
+    }
 
     try {
       const r = await fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}`, {
@@ -167,14 +218,17 @@ window.__EF_PAGE__ = 'support';
         throw new Error(`HTTP ${r.status}`);
       }
       const d = await r.json();
+      if (version !== detailVersion || !viewModal.classList.contains('active')) {
+        return;
+      }
       const ticket = d.ticket || d;
-      const replies = ticket.replies || [];
+      const replies = Array.isArray(ticket.responses) ? ticket.responses : ticket.replies || [];
 
       body.innerHTML = `
         <div style="margin-bottom:1rem;">
           <h4 style="margin:0 0 0.35rem;">${escHtml(ticket.subject)}</h4>
           <div style="font-size: 0.8125rem;color:#9ca3af;margin-bottom:0.75rem;">
-            Status: <strong>${escHtml(ticket.status || 'open')}</strong> &nbsp;·&nbsp; Priority: <strong>${escHtml(ticket.priority || 'medium')}</strong> &nbsp;·&nbsp; ${fmtDate(ticket.createdAt)}
+            Status: <strong>${escHtml(statusLabel(ticket.status || 'open'))}</strong> &nbsp;·&nbsp; Priority: <strong>${escHtml(ticket.priority || 'medium')}</strong> &nbsp;·&nbsp; ${fmtDate(ticket.createdAt)}
           </div>
           <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:1rem;font-size: 0.875rem;color:#374151;white-space:pre-wrap;">${escHtml(ticket.message)}</div>
         </div>
@@ -182,28 +236,23 @@ window.__EF_PAGE__ = 'support';
           ${replies
             .map(
               reply => `
-            <div class="reply-item ${reply.isStaff || reply.authorRole === 'admin' ? 'reply-staff' : 'reply-user'}">
-              <div class="reply-meta">${reply.isStaff || reply.authorRole === 'admin' ? '🛡 NowTrades Support' : '👤 You'} &nbsp;·&nbsp; ${fmtDate(reply.createdAt)}</div>
+            <div class="reply-item ${reply.isStaff || reply.userRole === 'admin' || reply.authorRole === 'admin' ? 'reply-staff' : 'reply-user'}">
+              <div class="reply-meta">${reply.isStaff || reply.userRole === 'admin' || reply.authorRole === 'admin' ? '🛡 NowTrades Support' : '👤 You'} &nbsp;·&nbsp; ${fmtDate(reply.createdAt)}</div>
               <div style="white-space:pre-wrap;">${escHtml(reply.message || reply.content || '')}</div>
             </div>
           `
             )
             .join('')}
         </div>
-        ${
-          ticket.status !== 'closed'
-            ? `
         <div class="reply-form">
+          ${['closed', 'resolved'].includes(ticket.status) ? '<p>Sending a reply reopens this ticket.</p>' : ''}
           <div class="form-row">
             <label for="reply-message">Reply</label>
             <textarea id="reply-message" rows="3" placeholder="Type your reply…" maxlength="5000"></textarea>
           </div>
-          <button type="button" class="cta" id="send-reply-btn" data-ticket-id="${escHtml(String(ticket._id || ticket.id))}">Send Reply</button>
+          <button type="button" class="cta" id="send-reply-btn" data-ticket-id="${escHtml(String(ticket.id || ticket._id))}">${['closed', 'resolved'].includes(ticket.status) ? 'Reopen and reply' : 'Send reply'}</button>
           <span id="reply-status" style="font-size:0.875rem;margin-left:0.75rem;" role="status" aria-live="polite"></span>
         </div>
-        `
-            : '<p style="color:#9ca3af;font-size:0.875rem;margin-top:1rem;">This ticket is closed.</p>'
-        }
       `;
 
       const sendBtn = body.querySelector('#send-reply-btn');
@@ -233,31 +282,44 @@ window.__EF_PAGE__ = 'support';
             if (!rr.ok) {
               throw new Error(`HTTP ${rr.status}`);
             }
-            replyStatus.textContent = '✓ Reply sent';
-            replyStatus.style.color = '#10b981';
+            if (version !== detailVersion || !viewModal.classList.contains('active')) {
+              return;
+            }
+            replyStatus.textContent = 'Reply sent';
+            replyStatus.style.color = '#065f46';
             body.querySelector('#reply-message').value = '';
-            setTimeout(() => viewTicket(sendBtn.dataset.ticketId), 800);
-          } catch (err) {
-            replyStatus.textContent = `✗ Failed to send: ${err.message}`;
+            await viewTicket(sendBtn.dataset.ticketId);
+            void loadTickets();
+          } catch (_) {
+            if (version !== detailVersion) {
+              return;
+            }
+            replyStatus.textContent = 'Could not send your reply. Please try again.';
             replyStatus.style.color = '#ef4444';
           } finally {
             sendBtn.disabled = false;
-            sendBtn.textContent = 'Send Reply';
+            sendBtn.textContent = ['closed', 'resolved'].includes(ticket.status)
+              ? 'Reopen and reply'
+              : 'Send reply';
           }
         });
       }
-    } catch (err) {
-      body.innerHTML = `<div style="color:#ef4444;padding:1rem;">Failed to load ticket: ${escHtml(err.message)}</div>`;
+    } catch (_) {
+      if (version === detailVersion && viewModal.classList.contains('active')) {
+        body.textContent = 'Could not load this ticket. Close the window and try again.';
+      }
     }
   }
 
   // Filter buttons
   document.querySelectorAll('.filter-status-btn').forEach(btn => {
     btn.addEventListener('click', function () {
-      document.querySelectorAll('.filter-status-btn').forEach(b => b.classList.remove('active'));
-      this.classList.add('active');
+      document.querySelectorAll('.filter-status-btn').forEach(b => {
+        b.classList.toggle('active', b === this);
+        b.setAttribute('aria-pressed', String(b === this));
+      });
       activeFilter = this.dataset.status;
-      renderTickets();
+      void loadTickets();
     });
   });
 
@@ -265,23 +327,69 @@ window.__EF_PAGE__ = 'support';
   const createModal = document.getElementById('create-ticket-modal');
   const viewModal = document.getElementById('view-ticket-modal');
 
-  function openCreateModal() {
-    createModal.classList.add('active');
+  function openModal(modal, focusId) {
+    modalOpener = document.activeElement;
+    modal.classList.add('active');
     document.body.style.overflow = 'hidden';
-  }
-  function closeCreateModal() {
-    createModal.classList.remove('active');
-    document.body.style.overflow = '';
-  }
-  function openViewModal() {
-    viewModal.classList.add('active');
-    document.body.style.overflow = 'hidden';
-  }
-  function closeViewModal() {
-    viewModal.classList.remove('active');
-    document.body.style.overflow = '';
+    document.getElementById(focusId).focus();
   }
 
+  function closeModal(modal) {
+    modal.classList.remove('active');
+    document.body.style.overflow = '';
+    if (modalOpener?.isConnected) {
+      modalOpener.focus();
+    }
+    modalOpener = null;
+  }
+
+  function openCreateModal() {
+    if (document.getElementById('create-ticket-submit').disabled) {
+      return;
+    }
+    const status = document.getElementById('_ticket_submit_status');
+    status.textContent = '';
+    status.style.display = 'none';
+    openModal(createModal, 'ticket-subject');
+  }
+
+  function closeCreateModal() {
+    closeModal(createModal);
+  }
+
+  function openViewModal() {
+    openModal(viewModal, 'view-ticket-close');
+  }
+
+  function closeViewModal() {
+    detailVersion += 1;
+    closeModal(viewModal);
+  }
+
+  document.addEventListener('keydown', event => {
+    const modal = [createModal, viewModal].find(item => item.classList.contains('active'));
+    if (!modal || event.key !== 'Tab') {
+      return;
+    }
+    const focusable = Array.from(
+      modal.querySelectorAll('button:not(:disabled), input, textarea, select, a[href]')
+    ).filter(element => element.getClientRects().length);
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (
+      event.shiftKey &&
+      (document.activeElement === first || !modal.contains(document.activeElement))
+    ) {
+      event.preventDefault();
+      last?.focus();
+    } else if (
+      !event.shiftKey &&
+      (document.activeElement === last || !modal.contains(document.activeElement))
+    ) {
+      event.preventDefault();
+      first?.focus();
+    }
+  });
   document.getElementById('new-ticket-btn').addEventListener('click', openCreateModal);
   document.getElementById('create-ticket-close').addEventListener('click', closeCreateModal);
   document.getElementById('create-ticket-cancel').addEventListener('click', closeCreateModal);
@@ -313,11 +421,11 @@ window.__EF_PAGE__ = 'support';
 
     subjectErr.style.display = 'none';
     messageErr.style.display = 'none';
-    if (!subject) {
+    if (subject.length < 3) {
       subjectErr.style.display = 'block';
       valid = false;
     }
-    if (!message) {
+    if (message.length < 10) {
       messageErr.style.display = 'block';
       valid = false;
     }
@@ -342,13 +450,15 @@ window.__EF_PAGE__ = 'support';
         const d = await r.json().catch(() => ({}));
         throw new Error(d.error || `HTTP ${r.status}`);
       }
-      createModal.classList.remove('active');
+      if (createModal.classList.contains('active')) {
+        closeCreateModal();
+      }
       document.getElementById('create-ticket-form').reset();
       await loadTickets();
     } catch (err) {
       const submitStatusEl = document.getElementById('_ticket_submit_status');
       if (submitStatusEl) {
-        submitStatusEl.textContent = `✗ Failed to submit: ${err.message}`;
+        submitStatusEl.textContent = err.message;
         submitStatusEl.style.display = 'block';
       }
     } finally {
@@ -373,7 +483,8 @@ window.__EF_PAGE__ = 'support';
   });
 
   // Retry button
-  document.getElementById('tickets-retry').addEventListener('click', loadTickets);
+  document.getElementById('tickets-retry').addEventListener('click', () => loadTickets());
+  document.getElementById('tickets-more').addEventListener('click', () => loadTickets(true));
 
   // Initial load
   loadTickets();
