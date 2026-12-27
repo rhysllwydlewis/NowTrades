@@ -110,6 +110,7 @@ const CONTENT_VERSIONED = new Set([
   '/assets/js/admin-navbar.js',
   '/assets/js/burger-menu.js',
   '/assets/js/navbar.js',
+  '/assets/js/utils/auth-state.js',
   '/assets/js/community/composer.js',
   '/assets/js/community/core.js',
   '/assets/js/community/discussions.js',

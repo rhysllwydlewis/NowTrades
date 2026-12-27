@@ -7,8 +7,17 @@ describe('Database Unified - Status Caching', () => {
   let dbUnified;
   let mockDb;
   let mockStore;
+  let previousEnv;
 
   beforeEach(() => {
+    // These cases deliberately exercise unconfigured offline development
+    // storage, even when the outer CI job supplies a required PostgreSQL URL.
+    previousEnv = process.env;
+    process.env = { ...previousEnv, NODE_ENV: 'test' };
+    delete process.env.DATABASE_URL;
+    delete process.env.NOWTRADES_PRIVATE_DEMO;
+    delete process.env.NOWTRADES_LOCAL_ACCEPTANCE;
+
     // Clear the module cache to reset state between tests
     jest.resetModules();
 
@@ -30,6 +39,7 @@ describe('Database Unified - Status Caching', () => {
   });
 
   afterEach(() => {
+    process.env = previousEnv;
     jest.clearAllMocks();
   });
 
@@ -99,6 +109,7 @@ describe('Database Unified - Status Caching', () => {
       // All should return the same type
       expect(result1).toBe('local');
       expect(result3).toBe('local');
+      expect(mockDb.connect).not.toHaveBeenCalled();
 
       // Status should show completed state
       const status = dbUnified.getDatabaseStatus();
