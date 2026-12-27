@@ -60,7 +60,10 @@ jobs:
             tests/unit/login-helpers.test.js tests/unit/auth-middleware.test.js tests/unit/two-factor-route.test.js \
             tests/unit/websocket-server.test.js tests/unit/wsAuth.test.js \
             tests/unit/exchange-account-projection.test.js tests/unit/auth-service-provenance.test.js \
-            tests/unit/auth-signup-layout.test.js tests/unit/exchange-credential-form-native-submission.test.js
+            tests/unit/auth-signup-layout.test.js tests/unit/exchange-credential-form-native-submission.test.js \
+            tests/integration/supplier-profile-save.test.js tests/unit/supplier-dashboard-home.test.js \
+            tests/unit/supplier-dashboard-fixes.test.js tests/unit/supplier-dashboard-overlays.test.js \
+            tests/unit/shared-app-notice-actions.test.js
       - run: npx playwright install --with-deps chromium
       - name: Independent browser scenarios
         env:

@@ -204,18 +204,18 @@
     ) {
       return '<p class="hint">Enter a valid quantity, price and escrow estimate.</p>';
     }
-    const g = (BigInt(halfUnits) * BigInt(price) + 1n) / 2n,
-      fee = (g + 20n) / 40n,
-      total = g + fee + BigInt(escrow);
+    const grossPence = (BigInt(halfUnits) * BigInt(price) + 1n) / 2n,
+      fee = (grossPence + 20n) / 40n,
+      total = grossPence + fee + BigInt(escrow);
     if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
       return '<p class="hint">Amount exceeds the quoting range.</p>';
     }
     return lines([
-      ['Credit purchase value', money(Number(g))],
+      ['Credit purchase value', money(Number(grossPence))],
       ['Buyer success fee', money(Number(fee))],
       ['Seller success fee', money(Number(fee))],
       ['Buyer funds (including escrow)', money(Number(total))],
-      ['Seller receives', money(Number(g - fee))],
+      ['Seller receives', money(Number(grossPence - fee))],
       ['Total marketplace fees', money(Number(fee * 2n))],
     ]);
   }
@@ -297,41 +297,41 @@
     );
   }
   function application(c, n) {
-    const a = c.draft || {};
+    const draft = c.draft || {};
     const fields =
       n === 1
-        ? `<div class="fields">${inputField('Legal company name *', 'legalName', a.legalName, 'text', 'required maxlength="150" autocomplete="organization"')}${inputField('Company registration number *', 'companyNumber', a.companyNumber, 'text', 'required maxlength="20"')}${inputField('Country of registration *', 'country', a.country || 'United Kingdom', 'text', 'required maxlength="60"')}${select(
+        ? `<div class="fields">${inputField('Legal company name *', 'legalName', draft.legalName, 'text', 'required maxlength="150" autocomplete="organization"')}${inputField('Company registration number *', 'companyNumber', draft.companyNumber, 'text', 'required maxlength="20"')}${inputField('Country of registration *', 'country', draft.country || 'United Kingdom', 'text', 'required maxlength="60"')}${select(
             'CHMM role *',
             'eligibility',
             [
               ['participant', 'Scheme participant'],
               ['certificateHolder', 'Certificate holder'],
             ],
-            a.eligibility
-          )}${inputField('Official M-CHMM registration ID *', 'registryId', a.registryId, 'text', 'required maxlength="120"')}${inputField('Business contact email *', 'contactEmail', a.contactEmail, 'email', 'required maxlength="254"')}${inputField('Authorised representative *', 'representative', a.representative, 'text', 'required maxlength="120"')}${inputField('Job title *', 'jobTitle', a.jobTitle, 'text', 'required maxlength="80"')}</div>${check('I am authorised to request access for this organisation.', 'authority', true, a.authority)}`
+            draft.eligibility
+          )}${inputField('Official M-CHMM registration ID *', 'registryId', draft.registryId, 'text', 'required maxlength="120"')}${inputField('Business contact email *', 'contactEmail', draft.contactEmail, 'email', 'required maxlength="254"')}${inputField('Authorised representative *', 'representative', draft.representative, 'text', 'required maxlength="120"')}${inputField('Job title *', 'jobTitle', draft.jobTitle, 'text', 'required maxlength="80"')}</div>${check('I am authorised to request access for this organisation.', 'authority', true, draft.authority)}`
         : n === 2
           ? `<p class="hint">Use a synthetic reference only. Do not submit identity documents, passwords or banking details.</p><div class="inset spaced"><h3>CHMM registration evidence</h3>${lines(
               [
-                ['Scheme registration', a.registryId || 'Not entered'],
-                ['Eligibility', a.eligibility || 'Awaiting details'],
+                ['Scheme registration', draft.registryId || 'Not entered'],
+                ['Eligibility', draft.eligibility || 'Awaiting details'],
               ]
             )}<h3>Company registration and authority</h3>${lines([
-              ['Registration', a.companyNumber || 'Not entered'],
-              ['Representative', a.representative || 'Not entered'],
+              ['Registration', draft.companyNumber || 'Not entered'],
+              ['Representative', draft.representative || 'Not entered'],
             ])}<h3>Business contact validation</h3>${lines([
-              ['Contact', a.contactEmail || 'Not entered'],
+              ['Contact', draft.contactEmail || 'Not entered'],
               ['Status', 'Awaiting independent verification'],
-            ])}</div>${upload('application')}${inputField('Sandbox evidence reference *', 'evidenceRef', a.evidenceRef, 'text', 'required maxlength="140" pattern="[A-Za-z0-9][A-Za-z0-9_.:@/\\-]*"')}${check('The reference identifies sandbox eligibility evidence for this organisation.', 'evidenceChecked', true, a.evidenceChecked)}`
+            ])}</div>${upload('application')}${inputField('Sandbox evidence reference *', 'evidenceRef', draft.evidenceRef, 'text', 'required maxlength="140" pattern="[A-Za-z0-9][A-Za-z0-9_.:@/\\-]*"')}${check('The reference identifies sandbox eligibility evidence for this organisation.', 'evidenceChecked', true, draft.evidenceChecked)}`
           : lines([
-              ['Legal name', a.legalName],
-              ['Registration', a.companyNumber],
-              ['Country of registration', a.country],
-              ['Registry ID', a.registryId],
-              ['Scheme role', a.eligibility],
-              ['Representative', a.representative],
-              ['Job title', a.jobTitle],
-              ['Contact', a.contactEmail],
-              ['Evidence', a.evidenceRef],
+              ['Legal name', draft.legalName],
+              ['Registration', draft.companyNumber],
+              ['Country of registration', draft.country],
+              ['Registry ID', draft.registryId],
+              ['Scheme role', draft.eligibility],
+              ['Representative', draft.representative],
+              ['Job title', draft.jobTitle],
+              ['Contact', draft.contactEmail],
+              ['Evidence', draft.evidenceRef],
             ]) +
             check(
               'I confirm these sandbox details are accurate and agree to their review.',
@@ -412,9 +412,9 @@
     );
   }
   function overview(c) {
-    const w = c.w,
-      ds = w.deals;
-    return `${head('Exchange overview', w.organisation?.legalName || 'Your workspace', buyActs(c), 'Overview')}<div class="stats">${metric('Open requests', w.orders.filter(o => orderStatus(o) === 'OPEN').length, 'Live buying or selling', 'request')}${metric('Active deals', ds.filter(d => !['EXPIRED', 'SETTLED', 'ARCHIVED', 'CANCELLED', 'REFUNDED'].includes(d.status)).length, 'In private matching', 'deal')}${metric('Upcoming deadline', c.deadline, 'Official transfer window', 'calendar')}</div><div class="split">${panel('Actions requiring attention', ds.some(d => d.actions?.length) ? list(ds.filter(d => d.actions?.length).map(d => [pRef(d), status(d.status)])) + link('Review deals', '#deals') : empty('You’re up to date', 'New actions for your organisation will appear here.', '', 'check'))}${panel(
+    const workspace = c.w,
+      ds = workspace.deals;
+    return `${head('Exchange overview', workspace.organisation?.legalName || 'Your workspace', buyActs(c), 'Overview')}<div class="stats">${metric('Open requests', workspace.orders.filter(o => orderStatus(o) === 'OPEN').length, 'Live buying or selling', 'request')}${metric('Active deals', ds.filter(d => !['EXPIRED', 'SETTLED', 'ARCHIVED', 'CANCELLED', 'REFUNDED'].includes(d.status)).length, 'In private matching', 'deal')}${metric('Upcoming deadline', c.deadline, 'Official transfer window', 'calendar')}</div><div class="split">${panel('Actions requiring attention', ds.some(d => d.actions?.length) ? list(ds.filter(d => d.actions?.length).map(d => [pRef(d), status(d.status)])) + link('Review deals', '#deals') : empty('You’re up to date', 'New actions for your organisation will appear here.', '', 'check'))}${panel(
       'Scheme deadlines',
       `${lines([
         ['Scheme year', c.year],
@@ -470,14 +470,14 @@
     return `<nav class="tabs" aria-label="Match side"><a class="${seller ? '' : 'on'}" href="${href('matches', buyerMatch.id)}" ${seller ? '' : 'aria-current="page"'}>Buying matches</a><a class="${seller ? 'on' : ''}" href="${href('matches', sellerMatch.id)}" ${seller ? 'aria-current="page"' : ''}>Selling matches</a><a href="#saved">Saved offers</a></nav>`;
   }
   function sellerMatches(ds, selected, allMatches) {
-    const q = selected?.quote || {};
+    const quotation = selected?.quote || {};
     return `${head('Buyer requests', 'Private matches for your selling offers.', '', 'Find matches')}${matchSideTabs(allMatches, true) || `<div class="actions">${link('Saved offers', '#saved')}</div>`}<div class="split">${panel('Matched buyers', ds.length ? ds.map(d => `<article class="offer spaced ${d === selected ? 'selected' : ''}"><div class="icon-title"><span class="iconbox">${icon('lock')}</span><div><h3>Buyer #${esc(pRef(d))}</h3><p class="fine">Verified scheme participant · ${esc(d.schemeYear)}</p></div></div><div class="offer-amounts"><div><small>Quantity</small><strong>${units(d.quote?.quantityHalfUnits)}</strong></div><div><small>Proposed price</small><strong>${money(d.quote?.unitPricePence)}</strong></div>${link('Review offer', href('matches', d.id), 'tiny')}</div></article>`).join('') : empty('No private buyers yet', 'Compatible verified buyer requests appear here.', link('My offers', '#requests'), 'match'))}${panel(
       'Buyer offer preview',
       selected
         ? `<div class="total-box"><h3>Buyer #${esc(pRef(selected))}</h3></div>${lines([
-            ['Credit sale consideration', money(q.grossPence)],
-            ['Seller fee (2.5%)', money(q.sellerFeePence)],
-          ])}<div class="sum"><span>Your net proceeds</span><strong>${money(q.sellerNetPence)}</strong></div><p class="hint spaced">Independent escrow is mandatory. The buyer pays the external escrow charge.</p><div class="spaced">${link('Review private offer', href('deal', selected.id), 'primary block')}${cmdButton(selected, 'COUNTER', 'Make counteroffer', 'block', 'counter')}</div>`
+            ['Credit sale consideration', money(quotation.grossPence)],
+            ['Seller fee (2.5%)', money(quotation.sellerFeePence)],
+          ])}<div class="sum"><span>Your net proceeds</span><strong>${money(quotation.sellerNetPence)}</strong></div><p class="hint spaced">Independent escrow is mandatory. The buyer pays the external escrow charge.</p><div class="spaced">${link('Review private offer', href('deal', selected.id), 'primary block')}${cmdButton(selected, 'COUNTER', 'Make counteroffer', 'block', 'counter')}</div>`
         : empty('No buyer selected', 'Select an available buyer match.', '', 'lock')
     )}</div>`;
   }
@@ -510,18 +510,18 @@
     if (route === 'saved') {
       return savedOffers(c);
     }
-    const w = c.w,
+    const workspace = c.w,
       onlySaved = route === 'saved',
-      ds = w.deals.filter(
+      ds = workspace.deals.filter(
         d =>
           ['OFFERED', 'PROVISIONALLY_ACCEPTED'].includes(d.status) &&
-          (!onlySaved || w.savedOfferIds.includes(d.id))
+          (!onlySaved || workspace.savedOfferIds.includes(d.id))
       ),
       selected = ds.find(d => String(d.id) === String(id)) || ds[0],
-      request = w.orders.find(o => o.side === 'buy' && orderStatus(o) === 'OPEN');
+      request = workspace.orders.find(o => o.side === 'buy' && orderStatus(o) === 'OPEN');
     const seller =
       selected?.side === 'seller' ||
-      (!selected && w.organisation?.eligibility === 'certificateHolder');
+      (!selected && workspace.organisation?.eligibility === 'certificateHolder');
     if (!selected) {
       return emptyMatches(c, seller);
     }
@@ -540,12 +540,12 @@
     const cards = ds
       .filter(deal => deal.side === 'buyer')
       .map(d => {
-        const q = d.quote || {},
+        const quotation = d.quote || {},
           sel = d === selected;
-        return `<article class="offer ${sel ? 'selected' : ''}"><div class="row"><span class="iconbox ${sel ? 'amber' : ''}">${icon('lock')}</span><div><h3>${d.side === 'seller' ? 'Buyer' : 'Seller'} #${esc(pRef(d))}</h3><p class="fine">Anonymous manufacturer · CHMM ${esc(d.schemeYear || c.year)}</p></div><span class="who">${icon('shield')}Verified ${d.side === 'seller' ? 'buyer' : 'seller'}</span></div><div class="offer-amounts"><div><small>Offered quantity</small><strong>${units(q.quantityHalfUnits ?? d.quantityHalfUnits)}</strong></div><div><small>Asking price / credit</small><strong>${money(q.unitPricePence)}</strong></div><div><small>Minimum lot</small><strong>${units(d.minLotHalfUnits)}</strong></div>${link(sel ? 'Selected' : 'Review offer', href(route, d.id), 'tiny')}</div></article>`;
+        return `<article class="offer ${sel ? 'selected' : ''}"><div class="row"><span class="iconbox ${sel ? 'amber' : ''}">${icon('lock')}</span><div><h3>${d.side === 'seller' ? 'Buyer' : 'Seller'} #${esc(pRef(d))}</h3><p class="fine">Anonymous manufacturer · CHMM ${esc(d.schemeYear || c.year)}</p></div><span class="who">${icon('shield')}Verified ${d.side === 'seller' ? 'buyer' : 'seller'}</span></div><div class="offer-amounts"><div><small>Offered quantity</small><strong>${units(quotation.quantityHalfUnits ?? d.quantityHalfUnits)}</strong></div><div><small>Asking price / credit</small><strong>${money(quotation.unitPricePence)}</strong></div><div><small>Minimum lot</small><strong>${units(d.minLotHalfUnits)}</strong></div>${link(sel ? 'Selected' : 'Review offer', href(route, d.id), 'tiny')}</div></article>`;
       })
       .join('');
-    return `${head(title, 'Private, verified CHMM matching for eligible manufacturers.', buyActs(c), 'Find matches')}${matchSideTabs(ds, false)}<div class="stats">${metric('Your scheme year', c.year.replace('/', ' / '), 'CHMM credits', 'calendar')}${metric(request ? 'Your buy request' : 'Your open requests', request ? `${units(request.remainingHalfUnits ?? request.quantityHalfUnits)} credits` : w.orders.filter(o => orderStatus(o) === 'OPEN').length, request ? 'Private buying request' : 'Private matching', 'request')}${metric('Transfer deadline', c.deadline, 'Official scheme window', 'clock')}</div><div class="split">${panel('Private matches', `<div class="tabs"><a class="${!onlySaved ? 'on' : ''}" href="${href('matches', selected?.id)}">Matching offers <span class="count">${ds.filter(deal => deal.side === 'buyer').length}</span></a><a href="#requests">My ${seller ? 'selling' : 'buying'} requests</a><a class="${onlySaved ? 'on' : ''}" href="#saved">Saved</a></div>${cards || empty(onlySaved ? 'No saved offers' : 'No private matches yet', onlySaved ? 'Save a private offer from its detail page.' : 'When a compatible private offer is matched to your request, it will appear here.', link(onlySaved ? 'Find matches' : 'View my requests', onlySaved ? '#matches' : '#requests'), 'match')}`, `Offers matched to your ${seller ? 'selling' : 'buying'} request.`)}<section class="panel"><div class="panel-title"><h2>Deal preview</h2>${selected ? badge(selected.status) : ''}</div>${selected ? `<p class="hint">Private offer #${esc(pRef(selected))} · ${esc(selected.schemeYear)}</p>${quoteBox(selected.quote, link('Review and accept offer', href('deal', selected.id), 'primary block') + cmdButton(selected, 'COUNTER', 'Make a private counteroffer', 'block', 'counter'))}` : empty('No offer selected', 'Choose a private match to review its terms.', '', 'lock')}</section></div>${journey(1)}`;
+    return `${head(title, 'Private, verified CHMM matching for eligible manufacturers.', buyActs(c), 'Find matches')}${matchSideTabs(ds, false)}<div class="stats">${metric('Your scheme year', c.year.replace('/', ' / '), 'CHMM credits', 'calendar')}${metric(request ? 'Your buy request' : 'Your open requests', request ? `${units(request.remainingHalfUnits ?? request.quantityHalfUnits)} credits` : workspace.orders.filter(o => orderStatus(o) === 'OPEN').length, request ? 'Private buying request' : 'Private matching', 'request')}${metric('Transfer deadline', c.deadline, 'Official scheme window', 'clock')}</div><div class="split">${panel('Private matches', `<div class="tabs"><a class="${!onlySaved ? 'on' : ''}" href="${href('matches', selected?.id)}">Matching offers <span class="count">${ds.filter(deal => deal.side === 'buyer').length}</span></a><a href="#requests">My ${seller ? 'selling' : 'buying'} requests</a><a class="${onlySaved ? 'on' : ''}" href="#saved">Saved</a></div>${cards || empty(onlySaved ? 'No saved offers' : 'No private matches yet', onlySaved ? 'Save a private offer from its detail page.' : 'When a compatible private offer is matched to your request, it will appear here.', link(onlySaved ? 'Find matches' : 'View my requests', onlySaved ? '#matches' : '#requests'), 'match')}`, `Offers matched to your ${seller ? 'selling' : 'buying'} request.`)}<section class="panel"><div class="panel-title"><h2>Deal preview</h2>${selected ? badge(selected.status) : ''}</div>${selected ? `<p class="hint">Private offer #${esc(pRef(selected))} · ${esc(selected.schemeYear)}</p>${quoteBox(selected.quote, link('Review and accept offer', href('deal', selected.id), 'primary block') + cmdButton(selected, 'COUNTER', 'Make a private counteroffer', 'block', 'counter'))}` : empty('No offer selected', 'Choose a private match to review its terms.', '', 'lock')}</section></div>${journey(1)}`;
   }
   function orders(c, filter = 'all') {
     const requestFilters = c.orderFilters || {};
@@ -1042,7 +1042,9 @@
     );
   }
   function modeDealDetails({ c: context, d: deal, mode, s: dealStatus, id: dealId }) {
-    let body, title, section;
+    let body = '',
+      title = null,
+      section = null;
     if (mode === 'contract' && deal.contract) {
       title = 'Review credit transfer agreement';
       section = 'Credit transfer agreement';
@@ -1071,7 +1073,9 @@
     s: dealStatus,
     id: dealId,
   }) {
-    let body, title, atts;
+    let body = '',
+      title = null,
+      atts = '';
     if (dealStatus === 'OFFERED') {
       title = `Private offer ${pRef(deal)}`;
       body = `${lines([
@@ -1232,7 +1236,8 @@
     return null;
   }
   function receiptDealDetails({ c: context, d: deal, q: quotation, s: dealStatus, id: dealId }) {
-    let body, section;
+    let body = '',
+      section = null;
     const records = context.w.documents.filter(
       record => record.resourceId === dealId || record.dealId === dealId
     );
@@ -1761,7 +1766,8 @@
     );
   }
   function negotiationDialog({ c: context, k: dialogKey, id: recordId, d: deal, q: quotation }) {
-    let title, body;
+    let title = '',
+      body = '';
     if (dialogKey === 'notifications') {
       title = 'Notifications';
       body = notifications(context) + link('Notification preferences', '#preferences', 'block');
@@ -1865,7 +1871,8 @@
     o: request,
     q: quotation,
   }) {
-    let title, body;
+    let title = '',
+      body = '';
     if (dialogKey === 'withdraw' && request) {
       title = 'Withdraw this request?';
       body = form(
@@ -1927,7 +1934,8 @@
     };
   }
   function accountDialog({ c: context, k: dialogKey, id: recordId }) {
-    let title, body;
+    let title = '',
+      body = '';
     if (dialogKey === 'ticket' || dialogKey === 'holding') {
       title = dialogKey === 'ticket' ? 'Open support ticket' : 'Submit holding reference';
       body = form(

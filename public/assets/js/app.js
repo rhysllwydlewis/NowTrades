@@ -827,21 +827,34 @@ async function initResults() {
     container.querySelectorAll('[data-add]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-add');
-        const planAddResponse = await fetch('/api/v1/plan', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
-          },
-          credentials: 'include',
-          body: JSON.stringify({ supplierId: id }),
-        });
-        if (!planAddResponse.ok) {
-          alert('Sign in as a customer to save to your account.');
-          return;
-        }
-        btn.textContent = 'Added';
         btn.disabled = true;
+        let saved = false;
+        try {
+          const planAddResponse = await fetch('/api/v1/plan', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
+            },
+            credentials: 'include',
+            body: JSON.stringify({ supplierId: id }),
+          });
+          if (!planAddResponse.ok) {
+            showToast(
+              [401, 403].includes(planAddResponse.status)
+                ? 'Sign in as a customer to save to your account.'
+                : 'Could not save this supplier. Please try again.',
+              'error'
+            );
+            return;
+          }
+          saved = true;
+          btn.textContent = 'Added';
+        } catch {
+          showToast('Could not save this supplier. Check your connection and try again.', 'error');
+        } finally {
+          btn.disabled = saved;
+        }
       });
     });
     container.querySelectorAll('[data-add-local]').forEach(btn => {
@@ -913,6 +926,8 @@ function showToast(message, type = 'info') {
 
   const toast = document.createElement('div');
   toast.className = `toast-notification toast-notification--${type || 'info'}`;
+  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+  toast.setAttribute('aria-atomic', 'true');
   toast.textContent = message;
 
   // Colour and positioning handled by CSS class
@@ -3113,78 +3128,126 @@ async function initDashSupplier() {
     return { ok: true, value: parsed.href };
   }
 
+  function validateSupplierPostcodes() {
+    if (typeof window.validateVenuePostcode === 'function') {
+      if (!window.validateVenuePostcode()) {
+        return false; // Stop submission if validation fails
+      }
+    }
+
+    if (typeof window.validateBasePostcode === 'function') {
+      if (!window.validateBasePostcode()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function validateSupplierSubmit(supForm, statusEl) {
+    // JS validation for required fields (novalidate disables browser validation)
+    const nameEl = supForm.querySelector('#sup-name');
+    const categoryEl = supForm.querySelector('#sup-category');
+    const websiteEl = supForm.querySelector('#sup-website');
+    const nameErrorEl = supForm.querySelector('#sup-name-error');
+    const categoryErrorEl = supForm.querySelector('#sup-category-error');
+    const websiteErrorEl = supForm.querySelector('#sup-website-error');
+    clearSupplierFieldError(nameEl, nameErrorEl);
+    clearSupplierFieldError(categoryEl, categoryErrorEl);
+    clearSupplierFieldError(websiteEl, websiteErrorEl);
+    if (!nameEl || !nameEl.value.trim()) {
+      setSupplierFieldError(nameEl, nameErrorEl, 'Business name is required.');
+      if (statusEl) {
+        clearSupplierStatusTimer();
+        statusEl.setAttribute('data-tone', 'error');
+        statusEl.textContent = 'Business name is required.';
+        scheduleSupplierStatusClear(statusEl, 5000);
+      }
+      if (nameEl) {
+        nameEl.focus();
+      }
+      return false;
+    }
+    if (!categoryEl || !categoryEl.value) {
+      setSupplierFieldError(categoryEl, categoryErrorEl, 'Please select a category.');
+      if (statusEl) {
+        clearSupplierStatusTimer();
+        statusEl.setAttribute('data-tone', 'error');
+        statusEl.textContent = 'Please select a category.';
+        scheduleSupplierStatusClear(statusEl, 5000);
+      }
+      if (categoryEl) {
+        categoryEl.focus();
+      }
+      return false;
+    }
+    const websiteCheck = normalizeAndValidateWebsiteInput(websiteEl);
+    if (!websiteCheck.ok) {
+      setSupplierFieldError(websiteEl, websiteErrorEl, websiteCheck.message);
+      if (statusEl) {
+        clearSupplierStatusTimer();
+        statusEl.setAttribute('data-tone', 'error');
+        statusEl.textContent = 'Please fix the website URL and try again.';
+        scheduleSupplierStatusClear(statusEl, 5000);
+      }
+      if (websiteEl) {
+        websiteEl.focus();
+      }
+      return false;
+    }
+
+    return true;
+  }
+
+  async function finishSupplierProfileSave(savedId, statusEl) {
+    // Upload any pending gallery photos now that we have a valid supplier ID
+    if (typeof window.uploadPendingGalleryPhotos === 'function') {
+      try {
+        await window.uploadPendingGalleryPhotos(savedId);
+      } catch (photoErr) {
+        console.error('Photo upload error (profile saved):', photoErr);
+        if (statusEl) {
+          statusEl.setAttribute('data-tone', 'warning');
+          statusEl.textContent = 'Warning: Profile saved but some photos failed to upload';
+          scheduleSupplierStatusClear(statusEl, 5000);
+        }
+        // Don't rethrow — the profile save succeeded
+        await loadSuppliers();
+        notifyDashboardChanged();
+        return;
+      }
+    }
+
+    await loadSuppliers();
+    notifyDashboardChanged();
+
+    if (statusEl) {
+      statusEl.setAttribute('data-tone', 'success');
+      statusEl.textContent = 'Profile saved.';
+      scheduleSupplierStatusClear(statusEl, 3000);
+    }
+    // Saved: the editor has nothing unsaved, so it closes without asking and the dashboard
+    // behind it already shows the new details.
+    efSay('Profile saved.', 'success');
+    window.SupplierDashboardOverlays?.markClean('profile');
+    window.SupplierDashboardOverlays?.close('profile');
+  }
+
   const supForm = document.getElementById('supplier-form');
   if (supForm) {
     supForm.addEventListener('submit', async e => {
       e.preventDefault();
       const saveBtn = supForm.querySelector('button[type="submit"]');
 
-      if (saveBtn && saveBtn.disabled) {
+      if (saveBtn?.disabled) {
         return;
       }
       const originalSaveBtnText = saveBtn ? saveBtn.textContent : '';
 
-      if (typeof window.validateVenuePostcode === 'function') {
-        if (!window.validateVenuePostcode()) {
-          return; // Stop submission if validation fails
-        }
+      if (!validateSupplierPostcodes()) {
+        return;
       }
-
-      if (typeof window.validateBasePostcode === 'function') {
-        if (!window.validateBasePostcode()) {
-          return;
-        }
-      }
-
-      // JS validation for required fields (novalidate disables browser validation)
       const statusEl = document.getElementById('sup-status');
-      const nameEl = supForm.querySelector('#sup-name');
-      const categoryEl = supForm.querySelector('#sup-category');
-      const websiteEl = supForm.querySelector('#sup-website');
-      const nameErrorEl = supForm.querySelector('#sup-name-error');
-      const categoryErrorEl = supForm.querySelector('#sup-category-error');
-      const websiteErrorEl = supForm.querySelector('#sup-website-error');
-      clearSupplierFieldError(nameEl, nameErrorEl);
-      clearSupplierFieldError(categoryEl, categoryErrorEl);
-      clearSupplierFieldError(websiteEl, websiteErrorEl);
-      if (!nameEl || !nameEl.value.trim()) {
-        setSupplierFieldError(nameEl, nameErrorEl, 'Business name is required.');
-        if (statusEl) {
-          clearSupplierStatusTimer();
-          statusEl.setAttribute('data-tone', 'error');
-          statusEl.textContent = 'Business name is required.';
-          scheduleSupplierStatusClear(statusEl, 5000);
-        }
-        if (nameEl) {
-          nameEl.focus();
-        }
-        return;
-      }
-      if (!categoryEl || !categoryEl.value) {
-        setSupplierFieldError(categoryEl, categoryErrorEl, 'Please select a category.');
-        if (statusEl) {
-          clearSupplierStatusTimer();
-          statusEl.setAttribute('data-tone', 'error');
-          statusEl.textContent = 'Please select a category.';
-          scheduleSupplierStatusClear(statusEl, 5000);
-        }
-        if (categoryEl) {
-          categoryEl.focus();
-        }
-        return;
-      }
-      const websiteCheck = normalizeAndValidateWebsiteInput(websiteEl);
-      if (!websiteCheck.ok) {
-        setSupplierFieldError(websiteEl, websiteErrorEl, websiteCheck.message);
-        if (statusEl) {
-          clearSupplierStatusTimer();
-          statusEl.setAttribute('data-tone', 'error');
-          statusEl.textContent = 'Please fix the website URL and try again.';
-          scheduleSupplierStatusClear(statusEl, 5000);
-        }
-        if (websiteEl) {
-          websiteEl.focus();
-        }
+      if (!validateSupplierSubmit(supForm, statusEl)) {
         return;
       }
 
@@ -3247,37 +3310,7 @@ async function initDashSupplier() {
           supIdField.value = savedId;
         }
 
-        // Upload any pending gallery photos now that we have a valid supplier ID
-        if (typeof window.uploadPendingGalleryPhotos === 'function') {
-          try {
-            await window.uploadPendingGalleryPhotos(savedId);
-          } catch (photoErr) {
-            console.error('Photo upload error (profile saved):', photoErr);
-            if (statusEl) {
-              statusEl.setAttribute('data-tone', 'warning');
-              statusEl.textContent = 'Warning: Profile saved but some photos failed to upload';
-              scheduleSupplierStatusClear(statusEl, 5000);
-            }
-            // Don't rethrow — the profile save succeeded
-            await loadSuppliers();
-            notifyDashboardChanged();
-            return;
-          }
-        }
-
-        await loadSuppliers();
-        notifyDashboardChanged();
-
-        if (statusEl) {
-          statusEl.setAttribute('data-tone', 'success');
-          statusEl.textContent = 'Profile saved.';
-          scheduleSupplierStatusClear(statusEl, 3000);
-        }
-        // Saved: the editor has nothing unsaved, so it closes without asking and the dashboard
-        // behind it already shows the new details.
-        efSay('Profile saved.', 'success');
-        window.SupplierDashboardOverlays?.markClean('profile');
-        window.SupplierDashboardOverlays?.close('profile');
+        await finishSupplierProfileSave(savedId, statusEl);
       } catch (err) {
         console.error('Error saving supplier:', err);
         if (statusEl) {
@@ -4773,12 +4806,22 @@ async function editProfile(supplierId, options = {}) {
   }
 }
 
+let profileDeletionPending = false;
 async function deleteProfile(supplierId) {
-  if (!confirm('Are you sure you want to delete this profile? This action cannot be undone.')) {
+  if (profileDeletionPending) {
     return;
   }
-
+  profileDeletionPending = true;
   try {
+    const confirmed = await efConfirm({
+      title: 'Delete this profile?',
+      message: 'This action cannot be undone.',
+      confirmLabel: 'Delete profile',
+    });
+    if (confirmed !== true) {
+      return;
+    }
+
     const csrfToken = window.__CSRF_TOKEN__ || '';
     const response = await fetch(`/api/v1/me/suppliers/${encodeURIComponent(supplierId)}`, {
       method: 'DELETE',
@@ -4789,17 +4832,20 @@ async function deleteProfile(supplierId) {
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
-      alert(`Failed to delete profile: ${errorData.error || 'Unknown error'}`);
+      const errorData = await response.json().catch(() => ({}));
+      efSay(`Failed to delete profile: ${errorData?.error || 'Unknown error'}`, 'error');
       return;
     }
 
-    // Reload the page to refresh the list
-    alert('Profile deleted successfully!');
+    efSay('Profile deleted successfully!', 'success');
+    // Give the non-blocking success announcement time to be read before the refresh.
+    await new Promise(resolve => window.setTimeout(resolve, 1800));
     location.reload();
-  } catch (e) {
-    console.error('Error deleting profile:', e);
-    alert('Failed to delete profile. Please try again.');
+  } catch (error) {
+    console.error('Error deleting profile:', error);
+    efSay('Failed to delete profile. Please try again.', 'error');
+  } finally {
+    profileDeletionPending = false;
   }
 }
 
@@ -4822,13 +4868,31 @@ async function initAdmin() {
   const resetBtn = document.getElementById('reset-demo');
   if (resetBtn) {
     resetBtn.addEventListener('click', async () => {
-      if (!window.confirm('Reset demo data? This will clear demo users, suppliers and plans.')) {
+      if (resetBtn.disabled) {
         return;
       }
+      const admin = window.AdminShared;
+      if (typeof admin?.showConfirmModal !== 'function') {
+        showToast(
+          'Could not open the confirmation. Please reload the page and try again.',
+          'error'
+        );
+        return;
+      }
+
       resetBtn.disabled = true;
       const originalLabel = resetBtn.textContent;
-      resetBtn.textContent = 'Resetting…';
       try {
+        const confirmed = await admin.showConfirmModal({
+          title: 'Reset demo data?',
+          message: 'This will clear demo users, suppliers and plans.',
+          confirmText: 'Reset demo data',
+          type: 'danger',
+        });
+        if (confirmed !== true) {
+          return;
+        }
+        resetBtn.textContent = 'Resetting…';
         const demoResetResponse = await fetch('/api/v1/admin/reset-demo', {
           method: 'POST',
           headers: {
@@ -4838,13 +4902,14 @@ async function initAdmin() {
           credentials: 'include',
         });
         if (!demoResetResponse.ok) {
-          alert(`Reset failed (${demoResetResponse.status}).`);
-        } else {
-          alert('Demo data has been reset.');
-          window.location.reload();
+          showToast(`Reset failed (${demoResetResponse.status}).`, 'error');
+          return;
         }
+        showToast('Demo data has been reset.', 'success');
+        await new Promise(resolve => window.setTimeout(resolve, 1800));
+        window.location.reload();
       } catch {
-        alert('Could not contact server to reset demo data.');
+        showToast('Could not reset demo data. Please try again.', 'error');
       } finally {
         resetBtn.disabled = false;
         resetBtn.textContent = originalLabel;
@@ -5175,69 +5240,72 @@ document.addEventListener('DOMContentLoaded', () => {
     const regEmail = document.getElementById('reg-email');
     const regPassword = document.getElementById('reg-password');
     const forgotLink = document.getElementById('forgot-password-link');
-    if (exchangeSignIn) {
-      const target = authParams.get('redirect') || authParams.get('return');
-      const signInPath = `/auth?redirect=${encodeURIComponent(target)}`;
-      document.querySelectorAll('[data-exchange-login-link]').forEach(link => {
-        link.href = `${signInPath}&reauth=exchange`;
-      });
-      document.querySelectorAll('[data-exchange-reset-link]').forEach(link => {
-        link.href = `${signInPath}&reset=exchange`;
-      });
-      const signinPanel = document.getElementById('panel-signin');
-      const createPanel = document.getElementById('panel-create');
-      if (signinPanel) {
-        signinPanel.hidden = false;
-      }
-      if (createPanel) {
-        createPanel.hidden = true;
-      }
-      document.getElementById('tab-signin')?.setAttribute('aria-selected', 'true');
-      document.getElementById('tab-create')?.setAttribute('aria-selected', 'false');
-      const resetForm = document.getElementById('exchange-reset-form');
-      if (exchangeReset && resetForm && loginForm) {
-        loginForm.hidden = true;
-        loginForm.style.display = 'none';
-        resetForm.hidden = false;
-        resetForm.style.display = '';
-        const resetEmail = document.getElementById('exchange-reset-email');
-        const resetStatus = document.getElementById('exchange-reset-status');
-        resetForm.addEventListener('submit', async event => {
-          event.preventDefault();
-          const email = resetEmail.value.trim();
-          if (!email || !resetEmail.checkValidity()) {
-            resetStatus.textContent = 'Enter a valid business email address.';
-            resetEmail.focus();
-            return;
-          }
-          const submit = resetForm.querySelector('button[type="submit"]');
-          if (submit.disabled) {
-            return;
-          }
-          submit.disabled = true;
-          resetStatus.textContent = 'Sending reset request…';
-          try {
-            const result = await fetch('/api/v1/auth/forgot', {
-              method: 'POST',
-              headers: getHeadersWithCsrf({ 'Content-Type': 'application/json' }),
-              credentials: 'include',
-              body: JSON.stringify({ email }),
-            });
-            resetStatus.textContent =
-              result.status === 429
-                ? 'Too many reset requests. Please wait and try again.'
-                : result.ok
-                  ? "If this email is registered, we'll send reset instructions."
-                  : 'Could not request a reset link. Please try again later.';
-          } catch {
-            resetStatus.textContent = 'Network unavailable. Please try again.';
-          } finally {
-            submit.disabled = false;
-          }
+    const setupExchangeAuthMode = () => {
+      if (exchangeSignIn) {
+        const target = authParams.get('redirect') || authParams.get('return');
+        const signInPath = `/auth?redirect=${encodeURIComponent(target)}`;
+        document.querySelectorAll('[data-exchange-login-link]').forEach(link => {
+          link.href = `${signInPath}&reauth=exchange`;
         });
-        activateCredentialForm(resetForm);
+        document.querySelectorAll('[data-exchange-reset-link]').forEach(link => {
+          link.href = `${signInPath}&reset=exchange`;
+        });
+        const signinPanel = document.getElementById('panel-signin');
+        const createPanel = document.getElementById('panel-create');
+        if (signinPanel) {
+          signinPanel.hidden = false;
+        }
+        if (createPanel) {
+          createPanel.hidden = true;
+        }
+        document.getElementById('tab-signin')?.setAttribute('aria-selected', 'true');
+        document.getElementById('tab-create')?.setAttribute('aria-selected', 'false');
+        const resetForm = document.getElementById('exchange-reset-form');
+        if (exchangeReset && resetForm && loginForm) {
+          loginForm.hidden = true;
+          loginForm.style.display = 'none';
+          resetForm.hidden = false;
+          resetForm.style.display = '';
+          const resetEmail = document.getElementById('exchange-reset-email');
+          const resetStatus = document.getElementById('exchange-reset-status');
+          resetForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            const email = resetEmail.value.trim();
+            if (!email || !resetEmail.checkValidity()) {
+              resetStatus.textContent = 'Enter a valid business email address.';
+              resetEmail.focus();
+              return;
+            }
+            const submit = resetForm.querySelector('button[type="submit"]');
+            if (submit.disabled) {
+              return;
+            }
+            submit.disabled = true;
+            resetStatus.textContent = 'Sending reset request…';
+            try {
+              const result = await fetch('/api/v1/auth/forgot', {
+                method: 'POST',
+                headers: getHeadersWithCsrf({ 'Content-Type': 'application/json' }),
+                credentials: 'include',
+                body: JSON.stringify({ email }),
+              });
+              resetStatus.textContent =
+                result.status === 429
+                  ? 'Too many reset requests. Please wait and try again.'
+                  : result.ok
+                    ? "If this email is registered, we'll send reset instructions."
+                    : 'Could not request a reset link. Please try again later.';
+            } catch {
+              resetStatus.textContent = 'Network unavailable. Please try again.';
+            } finally {
+              submit.disabled = false;
+            }
+          });
+          activateCredentialForm(resetForm);
+        }
       }
-    }
+    };
+    setupExchangeAuthMode();
 
     // If already signed in, avoid showing the auth form again
     (async () => {
@@ -5311,234 +5379,237 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Add caps lock warning to login password field
-    if (loginPassword) {
-      const loginCapsLockWarning = document.getElementById('login-caps-lock-warning');
-      if (loginCapsLockWarning) {
-        const _checkLoginCaps = e => {
+    const setupAuthInputFeedback = () => {
+      // Add caps lock warning to login password field
+      if (loginPassword) {
+        const loginCapsLockWarning = document.getElementById('login-caps-lock-warning');
+        if (loginCapsLockWarning) {
+          const _checkLoginCaps = e => {
+            let on = Boolean(e.getModifierState && e.getModifierState('CapsLock'));
+            // Secondary: verify via key character — only for letters that have distinct case forms
+            // (handles both ASCII and accented non-English letters; excludes numbers and symbols)
+            if (e.key && e.key.length === 1 && e.key.toUpperCase() !== e.key.toLowerCase()) {
+              on = (e.key === e.key.toUpperCase()) !== Boolean(e.shiftKey);
+            }
+            loginCapsLockWarning.style.display = on ? 'flex' : 'none';
+          };
+          loginPassword.addEventListener('keydown', _checkLoginCaps);
+          loginPassword.addEventListener('keyup', _checkLoginCaps);
+          loginPassword.addEventListener('blur', () => {
+            loginCapsLockWarning.style.display = 'none';
+          });
+        }
+      }
+
+      // Real-time email validation for registration
+      if (regEmail) {
+        const emailValidationMsg = document.getElementById('email-validation-msg');
+        regEmail.addEventListener('blur', () => {
+          const email = regEmail.value.trim();
+          if (email && emailValidationMsg) {
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (!emailRegex.test(email)) {
+              emailValidationMsg.textContent = 'Please enter a valid email address';
+              emailValidationMsg.style.display = 'block';
+            } else {
+              emailValidationMsg.textContent = '';
+              emailValidationMsg.style.display = 'none';
+            }
+          }
+        });
+      }
+
+      // Password strength indicator for registration with progress bar
+      if (regPassword) {
+        const passwordStrengthMsg = document.getElementById('password-strength-msg');
+        const passwordStrengthBar = document.getElementById('password-strength-bar');
+        const passwordStrengthLabel = document.getElementById('password-strength-label');
+        const passwordStrengthContainer = document.getElementById('password-strength-container');
+        const passwordRequirements = document.getElementById('password-requirements');
+        const reqLength = document.getElementById('req-length');
+        const reqLetter = document.getElementById('req-letter');
+        const reqNumber = document.getElementById('req-number');
+        const capsLockWarning = document.getElementById('caps-lock-warning');
+        const regPasswordConfirm = document.getElementById('reg-password-confirm');
+        const passwordMatchMsg = document.getElementById('password-match-msg');
+
+        // Password match validation
+        const validatePasswordMatch = () => {
+          if (!regPasswordConfirm || !passwordMatchMsg) {
+            return;
+          }
+
+          const password = regPassword.value;
+          const confirmPassword = regPasswordConfirm.value;
+
+          if (!confirmPassword) {
+            passwordMatchMsg.style.display = 'none';
+            return;
+          }
+
+          if (password !== confirmPassword) {
+            passwordMatchMsg.textContent = 'Passwords do not match';
+            passwordMatchMsg.style.display = 'block';
+            passwordMatchMsg.style.color = '#b00020';
+          } else {
+            passwordMatchMsg.textContent = '✓ Passwords match';
+            passwordMatchMsg.style.display = 'block';
+            passwordMatchMsg.style.color = '#10b981';
+          }
+        };
+
+        // Caps lock warning
+        const checkCapsLock = e => {
+          if (!capsLockWarning) {
+            return;
+          }
           let on = Boolean(e.getModifierState && e.getModifierState('CapsLock'));
           // Secondary: verify via key character — only for letters that have distinct case forms
           // (handles both ASCII and accented non-English letters; excludes numbers and symbols)
           if (e.key && e.key.length === 1 && e.key.toUpperCase() !== e.key.toLowerCase()) {
             on = (e.key === e.key.toUpperCase()) !== Boolean(e.shiftKey);
           }
-          loginCapsLockWarning.style.display = on ? 'flex' : 'none';
+          capsLockWarning.style.display = on ? 'flex' : 'none';
         };
-        loginPassword.addEventListener('keydown', _checkLoginCaps);
-        loginPassword.addEventListener('keyup', _checkLoginCaps);
-        loginPassword.addEventListener('blur', () => {
-          loginCapsLockWarning.style.display = 'none';
-        });
-      }
-    }
-
-    // Real-time email validation for registration
-    if (regEmail) {
-      const emailValidationMsg = document.getElementById('email-validation-msg');
-      regEmail.addEventListener('blur', () => {
-        const email = regEmail.value.trim();
-        if (email && emailValidationMsg) {
-          const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-          if (!emailRegex.test(email)) {
-            emailValidationMsg.textContent = 'Please enter a valid email address';
-            emailValidationMsg.style.display = 'block';
-          } else {
-            emailValidationMsg.textContent = '';
-            emailValidationMsg.style.display = 'none';
+        const _hideRegCaps = () => {
+          if (capsLockWarning) {
+            capsLockWarning.style.display = 'none';
           }
-        }
-      });
-    }
+        };
 
-    // Password strength indicator for registration with progress bar
-    if (regPassword) {
-      const passwordStrengthMsg = document.getElementById('password-strength-msg');
-      const passwordStrengthBar = document.getElementById('password-strength-bar');
-      const passwordStrengthLabel = document.getElementById('password-strength-label');
-      const passwordStrengthContainer = document.getElementById('password-strength-container');
-      const passwordRequirements = document.getElementById('password-requirements');
-      const reqLength = document.getElementById('req-length');
-      const reqLetter = document.getElementById('req-letter');
-      const reqNumber = document.getElementById('req-number');
-      const capsLockWarning = document.getElementById('caps-lock-warning');
-      const regPasswordConfirm = document.getElementById('reg-password-confirm');
-      const passwordMatchMsg = document.getElementById('password-match-msg');
-
-      // Password match validation
-      const validatePasswordMatch = () => {
-        if (!regPasswordConfirm || !passwordMatchMsg) {
-          return;
+        regPassword.addEventListener('keydown', checkCapsLock);
+        regPassword.addEventListener('keyup', checkCapsLock);
+        regPassword.addEventListener('blur', _hideRegCaps);
+        if (regPasswordConfirm) {
+          regPasswordConfirm.addEventListener('keydown', checkCapsLock);
+          regPasswordConfirm.addEventListener('keyup', checkCapsLock);
+          regPasswordConfirm.addEventListener('blur', _hideRegCaps);
         }
 
-        const password = regPassword.value;
-        const confirmPassword = regPasswordConfirm.value;
+        // Password validation function (matches server-side validation)
+        const validatePassword = password => {
+          const hasLength = password.length >= 8;
+          const hasLetter = /[A-Za-z]/.test(password);
+          const hasNumber = /\d/.test(password);
 
-        if (!confirmPassword) {
-          passwordMatchMsg.style.display = 'none';
-          return;
-        }
+          // Update requirements list — toggle a class rather than inline color so the
+          // met/unmet state isn't conveyed by color alone (a ✓/✕ marker comes from CSS).
+          if (reqLength) {
+            reqLength.classList.toggle('is-met', hasLength);
+          }
+          if (reqLetter) {
+            reqLetter.classList.toggle('is-met', hasLetter);
+          }
+          if (reqNumber) {
+            reqNumber.classList.toggle('is-met', hasNumber);
+          }
 
-        if (password !== confirmPassword) {
-          passwordMatchMsg.textContent = 'Passwords do not match';
-          passwordMatchMsg.style.display = 'block';
-          passwordMatchMsg.style.color = '#b00020';
-        } else {
-          passwordMatchMsg.textContent = '✓ Passwords match';
-          passwordMatchMsg.style.display = 'block';
-          passwordMatchMsg.style.color = '#10b981';
-        }
-      };
+          return hasLength && hasLetter && hasNumber;
+        };
 
-      // Caps lock warning
-      const checkCapsLock = e => {
-        if (!capsLockWarning) {
-          return;
-        }
-        let on = Boolean(e.getModifierState && e.getModifierState('CapsLock'));
-        // Secondary: verify via key character — only for letters that have distinct case forms
-        // (handles both ASCII and accented non-English letters; excludes numbers and symbols)
-        if (e.key && e.key.length === 1 && e.key.toUpperCase() !== e.key.toLowerCase()) {
-          on = (e.key === e.key.toUpperCase()) !== Boolean(e.shiftKey);
-        }
-        capsLockWarning.style.display = on ? 'flex' : 'none';
-      };
-      const _hideRegCaps = () => {
-        if (capsLockWarning) {
-          capsLockWarning.style.display = 'none';
-        }
-      };
+        // Password strength calculation
+        regPassword.addEventListener('input', () => {
+          const password = regPassword.value;
 
-      regPassword.addEventListener('keydown', checkCapsLock);
-      regPassword.addEventListener('keyup', checkCapsLock);
-      regPassword.addEventListener('blur', _hideRegCaps);
-      if (regPasswordConfirm) {
-        regPasswordConfirm.addEventListener('keydown', checkCapsLock);
-        regPasswordConfirm.addEventListener('keyup', checkCapsLock);
-        regPasswordConfirm.addEventListener('blur', _hideRegCaps);
-      }
+          if (!password) {
+            if (passwordStrengthContainer) {
+              passwordStrengthContainer.style.display = 'none';
+            }
+            if (passwordRequirements) {
+              passwordRequirements.style.display = 'none';
+            }
+            return;
+          }
 
-      // Password validation function (matches server-side validation)
-      const validatePassword = password => {
-        const hasLength = password.length >= 8;
-        const hasLetter = /[A-Za-z]/.test(password);
-        const hasNumber = /\d/.test(password);
-
-        // Update requirements list — toggle a class rather than inline color so the
-        // met/unmet state isn't conveyed by color alone (a ✓/✕ marker comes from CSS).
-        if (reqLength) {
-          reqLength.classList.toggle('is-met', hasLength);
-        }
-        if (reqLetter) {
-          reqLetter.classList.toggle('is-met', hasLetter);
-        }
-        if (reqNumber) {
-          reqNumber.classList.toggle('is-met', hasNumber);
-        }
-
-        return hasLength && hasLetter && hasNumber;
-      };
-
-      // Password strength calculation
-      regPassword.addEventListener('input', () => {
-        const password = regPassword.value;
-
-        if (!password) {
           if (passwordStrengthContainer) {
-            passwordStrengthContainer.style.display = 'none';
+            passwordStrengthContainer.style.display = 'block';
           }
           if (passwordRequirements) {
-            passwordRequirements.style.display = 'none';
+            passwordRequirements.style.display = 'block';
           }
-          return;
-        }
 
-        if (passwordStrengthContainer) {
-          passwordStrengthContainer.style.display = 'block';
-        }
-        if (passwordRequirements) {
-          passwordRequirements.style.display = 'block';
-        }
+          const isValid = validatePassword(password);
 
-        const isValid = validatePassword(password);
+          let strength = 0;
+          let label = '';
+          let barColor = '#b00020';
+          let barWidth = '0%';
+          let message = '';
 
-        let strength = 0;
-        let label = '';
-        let barColor = '#b00020';
-        let barWidth = '0%';
-        let message = '';
+          // Calculate strength
+          if (password.length >= 8) {
+            strength++;
+          }
+          if (/[a-z]/.test(password)) {
+            strength++;
+          }
+          if (/[A-Z]/.test(password)) {
+            strength++;
+          }
+          if (/[0-9]/.test(password)) {
+            strength++;
+          }
+          if (/[^a-zA-Z0-9]/.test(password)) {
+            strength++;
+          }
 
-        // Calculate strength
-        if (password.length >= 8) {
-          strength++;
-        }
-        if (/[a-z]/.test(password)) {
-          strength++;
-        }
-        if (/[A-Z]/.test(password)) {
-          strength++;
-        }
-        if (/[0-9]/.test(password)) {
-          strength++;
-        }
-        if (/[^a-zA-Z0-9]/.test(password)) {
-          strength++;
-        }
+          if (password.length < 8) {
+            label = 'Too short';
+            barColor = '#b00020';
+            barWidth = '20%';
+            message = 'Add more characters';
+          } else if (!isValid) {
+            label = 'Weak';
+            barColor = '#b00020';
+            barWidth = '33%';
+            message = 'Add both letters and numbers';
+          } else if (strength === 2) {
+            label = 'Weak';
+            barColor = '#ef4444';
+            barWidth = '33%';
+            message = 'Consider adding uppercase letters or symbols';
+          } else if (strength === 3) {
+            label = 'Fair';
+            barColor = '#f59e0b';
+            barWidth = '50%';
+            message = 'Add uppercase letters or special characters for better security';
+          } else if (strength === 4) {
+            label = 'Good';
+            barColor = '#10b981';
+            barWidth = '75%';
+            message = 'Strong enough for most uses';
+          } else {
+            label = 'Strong';
+            barColor = '#059669';
+            barWidth = '100%';
+            message = 'Excellent password strength';
+          }
 
-        if (password.length < 8) {
-          label = 'Too short';
-          barColor = '#b00020';
-          barWidth = '20%';
-          message = 'Add more characters';
-        } else if (!isValid) {
-          label = 'Weak';
-          barColor = '#b00020';
-          barWidth = '33%';
-          message = 'Add both letters and numbers';
-        } else if (strength === 2) {
-          label = 'Weak';
-          barColor = '#ef4444';
-          barWidth = '33%';
-          message = 'Consider adding uppercase letters or symbols';
-        } else if (strength === 3) {
-          label = 'Fair';
-          barColor = '#f59e0b';
-          barWidth = '50%';
-          message = 'Add uppercase letters or special characters for better security';
-        } else if (strength === 4) {
-          label = 'Good';
-          barColor = '#10b981';
-          barWidth = '75%';
-          message = 'Strong enough for most uses';
-        } else {
-          label = 'Strong';
-          barColor = '#059669';
-          barWidth = '100%';
-          message = 'Excellent password strength';
-        }
+          if (passwordStrengthBar) {
+            passwordStrengthBar.style.width = barWidth;
+            passwordStrengthBar.style.background = barColor;
+          }
+          if (passwordStrengthLabel) {
+            passwordStrengthLabel.textContent = label;
+            passwordStrengthLabel.style.color = barColor;
+          }
+          if (passwordStrengthMsg) {
+            passwordStrengthMsg.textContent = message;
+          }
 
-        if (passwordStrengthBar) {
-          passwordStrengthBar.style.width = barWidth;
-          passwordStrengthBar.style.background = barColor;
-        }
-        if (passwordStrengthLabel) {
-          passwordStrengthLabel.textContent = label;
-          passwordStrengthLabel.style.color = barColor;
-        }
-        if (passwordStrengthMsg) {
-          passwordStrengthMsg.textContent = message;
-        }
+          // Validate confirm password if it has content
+          if (regPasswordConfirm?.value) {
+            validatePasswordMatch();
+          }
+        });
 
-        // Validate confirm password if it has content
-        if (regPasswordConfirm?.value) {
-          validatePasswordMatch();
+        if (regPasswordConfirm) {
+          regPasswordConfirm.addEventListener('input', validatePasswordMatch);
+          regPasswordConfirm.addEventListener('blur', validatePasswordMatch);
         }
-      });
-
-      if (regPasswordConfirm) {
-        regPasswordConfirm.addEventListener('input', validatePasswordMatch);
-        regPasswordConfirm.addEventListener('blur', validatePasswordMatch);
       }
-    }
+    };
+    setupAuthInputFeedback();
 
     // Account type toggle (customer / supplier) is handled by auth-init.js's
     // selectRole() — that version also syncs aria-required on the company
@@ -6683,7 +6754,12 @@ async function initVerify() {
 })();
 
 // Admin charts
+let adminMetricsChart = null;
 async function adminCharts() {
+  const metrics = document.querySelector('#metrics');
+  if (!metrics) {
+    return;
+  }
   try {
     const timeseriesResponse = await fetch('/api/v1/admin/metrics/timeseries', {
       credentials: 'include',
@@ -6692,28 +6768,57 @@ async function adminCharts() {
       return;
     }
     const timeseriesData = await timeseriesResponse.json();
-    const metricsCanvas = document.createElement('canvas');
-    metricsCanvas.id = 'chart';
-    document.querySelector('#metrics').after(metricsCanvas);
-    const chartScript = document.createElement('script');
-    chartScript.src = 'https://cdn.jsdelivr.net/npm/chart.js';
-    chartScript.addEventListener('load', () => {
-      const ctx = metricsCanvas.getContext('2d');
-      new Chart(ctx, {
-        type: 'line',
-        data: {
-          labels: timeseriesData.days,
-          datasets: [
-            { label: 'Pageviews', data: timeseriesData.pageviews },
-            { label: 'Signups', data: timeseriesData.signups },
-            { label: 'Messages', data: timeseriesData.messages },
-          ],
+    const metricsCanvas = document.getElementById('chart') || document.createElement('canvas');
+    if (!metricsCanvas.isConnected) {
+      metricsCanvas.id = 'chart';
+      metricsCanvas.setAttribute('role', 'img');
+      metricsCanvas.setAttribute('aria-label', 'Pageviews, signups and messages over time');
+      metrics.after(metricsCanvas);
+    }
+
+    const drawChart = () => {
+      if (typeof window.Chart !== 'function' || !metricsCanvas.isConnected) {
+        return;
+      }
+      const context = metricsCanvas.getContext('2d');
+      if (!context) {
+        return;
+      }
+      try {
+        // Retain the actual instance so subsequent metric refreshes safely replace it.
+        adminMetricsChart?.destroy();
+        adminMetricsChart = new window.Chart(context, {
+          type: 'line',
+          data: {
+            labels: timeseriesData.days,
+            datasets: [
+              { label: 'Pageviews', data: timeseriesData.pageviews },
+              { label: 'Signups', data: timeseriesData.signups },
+              { label: 'Messages', data: timeseriesData.messages },
+            ],
+          },
+        });
+      } catch (error) {
+        console.warn('Could not draw the admin metrics chart:', error);
+      }
+    };
+    if (typeof window.Chart === 'function') {
+      drawChart();
+    } else {
+      const chartScript = document.createElement('script');
+      chartScript.src = '/assets/vendor/chart.umd.js';
+      chartScript.addEventListener('load', drawChart, { once: true });
+      chartScript.addEventListener(
+        'error',
+        () => {
+          console.warn('Could not load the bundled admin chart library.');
         },
-      });
-    });
-    document.body.appendChild(chartScript);
-  } catch {
-    /* Ignore confetti errors */
+        { once: true }
+      );
+      document.body.appendChild(chartScript);
+    }
+  } catch (error) {
+    console.warn('Could not load the admin metrics chart:', error);
   }
 }
 

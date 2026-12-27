@@ -90,3 +90,24 @@ and missing-script cases; the actual targeted browser rerun passed 6/6,
 including enrollment followed by fresh OTP, scoped reset and protected
 navigation. Staff browser pass: 39/39. The full fresh browser run and
 latest GitHub checks remain required before staging acceptance.
+
+## Second DeepSource follow-up
+
+Latest published run `4adae528-6789-490c-b4c5-5cbbbcc20ea6` on
+`2e3006d` reduced JavaScript findings from 225 to 35 (84% fewer).
+Python, Docker and Shell passed; all eight current GitHub Actions workflows
+completed successfully (including Exchange sandbox, cross-browser and wider
+browser/backend acceptance). The final focused PostgreSQL/API suite passed
+**301/301** in 22 suites. The full UI run passed **27/27** and staff **39/39**.
+
+The remaining dashboard findings identified old shared-app native prompts,
+two legacy high-complexity setup handlers, unused chart instance, a short
+binding/initialisation follow-up in the view module, a Promise idiom in
+the test store and unused forgot-password catch binding. These have been
+addressed without lowering the analyzer or removing destructive-operation
+confirmation. The view refactor produced **19,200 exact matching HTML and
+projection comparisons**, preserving the delivered visual pack. Thirteen
+isolated behavioral regression tests cover confirmed/cancelled deletes and
+demo resets, error/connection states and correct chart lifecycle. The
+supplier save split retains required-field and postcode validation before
+payload submission, while credential setup preserves the new ready gate.

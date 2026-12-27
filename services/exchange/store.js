@@ -75,9 +75,11 @@ function createMemoryStore() {
   let data = empty();
   return {
     read() {
-      return new Promise(resolve => {
-        resolve(structuredClone(data));
-      });
+      try {
+        return Promise.resolve(structuredClone(data));
+      } catch (error) {
+        return Promise.reject(error);
+      }
     },
     change(transform) {
       // Execute eagerly, like the former async method, and turn thrown errors

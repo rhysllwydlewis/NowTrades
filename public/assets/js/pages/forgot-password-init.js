@@ -82,7 +82,7 @@
       if (successEl) {
         successEl.style.display = 'block';
       }
-    } catch (_err) {
+    } catch {
       if (statusEl) {
         statusEl.textContent = 'Something went wrong. Please try again in a moment.';
       }

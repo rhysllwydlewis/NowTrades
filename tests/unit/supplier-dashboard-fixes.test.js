@@ -384,8 +384,7 @@ describe('Supplier form submit – double-submit prevention (sequencing)', () =>
   it('app.js early-returns if the save button is already disabled (re-entry guard)', () => {
     const submitIdx = appJs.indexOf("supForm.addEventListener('submit'");
     const handlerBlock = appJs.slice(submitIdx, submitIdx + 500);
-    expect(handlerBlock).toContain('saveBtn.disabled');
-    expect(handlerBlock).toContain('return');
+    expect(handlerBlock).toMatch(/if \(saveBtn\?\.disabled\) \{\s*return;/);
   });
 
   it('app.js applies and removes save-button loading state', () => {
@@ -414,7 +413,13 @@ describe('Supplier form submit – required field JS validation', () => {
   it('app.js validates the name field before invoking buildSupplierPayload', () => {
     const submitIdx = appJs.indexOf("supForm.addEventListener('submit'");
     const handlerBlock = appJs.slice(submitIdx, submitIdx + 5000);
-    const nameCheckIdx = handlerBlock.indexOf('sup-name');
+    const validation = appJs.slice(
+      appJs.indexOf('function validateSupplierSubmit('),
+      appJs.indexOf('async function finishSupplierProfileSave(')
+    );
+    expect(validation).toContain('sup-name');
+    expect(validation).toMatch(/if \(!nameEl \|\| !nameEl\.value/);
+    const nameCheckIdx = handlerBlock.indexOf('if (!validateSupplierSubmit(supForm, statusEl))');
     const buildPayloadIdx = handlerBlock.indexOf('buildSupplierPayload');
     expect(nameCheckIdx).toBeGreaterThan(-1);
     expect(buildPayloadIdx).toBeGreaterThan(-1);
@@ -425,7 +430,13 @@ describe('Supplier form submit – required field JS validation', () => {
   it('app.js validates the category field before invoking buildSupplierPayload', () => {
     const submitIdx = appJs.indexOf("supForm.addEventListener('submit'");
     const handlerBlock = appJs.slice(submitIdx, submitIdx + 5000);
-    const catCheckIdx = handlerBlock.indexOf('sup-category');
+    const validation = appJs.slice(
+      appJs.indexOf('function validateSupplierSubmit('),
+      appJs.indexOf('async function finishSupplierProfileSave(')
+    );
+    expect(validation).toContain('sup-category');
+    expect(validation).toMatch(/if \(!categoryEl \|\| !categoryEl\.value/);
+    const catCheckIdx = handlerBlock.indexOf('if (!validateSupplierSubmit(supForm, statusEl))');
     const buildPayloadIdx = handlerBlock.indexOf('buildSupplierPayload');
     expect(catCheckIdx).toBeGreaterThan(-1);
     expect(buildPayloadIdx).toBeGreaterThan(-1);
@@ -433,11 +444,12 @@ describe('Supplier form submit – required field JS validation', () => {
   });
 
   it('app.js shows an inline error and focuses the name field when name is empty', () => {
-    // Search within the submit handler block to avoid matching populateSupplierForm
-    const submitIdx = appJs.indexOf("supForm.addEventListener('submit'");
-    const handlerBlock = appJs.slice(submitIdx, submitIdx + 6000);
-    expect(handlerBlock).toContain('nameEl.focus');
-    expect(handlerBlock).toContain('Business name is required');
+    const validation = appJs.slice(
+      appJs.indexOf('function validateSupplierSubmit('),
+      appJs.indexOf('async function finishSupplierProfileSave(')
+    );
+    expect(validation).toContain('nameEl.focus');
+    expect(validation).toContain('Business name is required');
   });
 
   it('app.js toggles inline validation helpers/classes for supplier fields', () => {
@@ -477,11 +489,18 @@ describe('Supplier form – website URL normalization', () => {
   it('app.js validates website URL format before submit', () => {
     const submitIdx = appJs.indexOf("supForm.addEventListener('submit'");
     const handlerBlock = appJs.slice(submitIdx, submitIdx + 8000);
-    expect(handlerBlock).toContain('normalizeAndValidateWebsiteInput');
-    expect(handlerBlock).toContain('Please fix the website URL and try again.');
+    const validation = appJs.slice(
+      appJs.indexOf('function validateSupplierSubmit('),
+      appJs.indexOf('async function finishSupplierProfileSave(')
+    );
+    const validationGuard = handlerBlock.indexOf('if (!validateSupplierSubmit(supForm, statusEl))');
+    expect(validationGuard).toBeGreaterThan(-1);
+    expect(validationGuard).toBeLessThan(handlerBlock.indexOf('buildSupplierPayload'));
+    expect(validation).toContain('normalizeAndValidateWebsiteInput');
+    expect(validation).toContain('Please fix the website URL and try again.');
     // The user-facing hint comes from the validator's result rather than being
     // inlined in the (already very complex) submit handler.
-    expect(handlerBlock).toContain('websiteCheck.message');
+    expect(validation).toContain('websiteCheck.message');
     expect(appJs).toMatch(/SUPPLIER_WEBSITE_INVALID_MESSAGE =\s*'[^']*www\.example\.com/);
   });
 });
