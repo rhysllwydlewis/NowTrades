@@ -4586,12 +4586,12 @@ router.post(
   csrfProtection,
   async (req, res) => {
     try {
-      const tickets = (await dbUnified.read('tickets')).map(ticket =>
-        normalizeTicketRecord(ticket, { generateId: uid })
+      const rawTicket = await dbUnified.findOne(
+        'tickets',
+        { id: req.params.id },
+        { throwOnError: true }
       );
-      const index = tickets.findIndex(t => t.id === req.params.id);
-
-      if (index < 0) {
+      if (!rawTicket) {
         return res.status(404).json({ error: 'Ticket not found' });
       }
 
@@ -4600,8 +4600,11 @@ router.post(
         return res.status(400).json({ error: 'Message is required' });
       }
 
-      const ticket = tickets[index];
-      const now = new Date().toISOString();
+      if (message.length > 5000) {
+        return res.status(400).json({ error: 'Reply message is too long (max 5000 characters)' });
+      }
+      const ticket = normalizeTicketRecord(rawTicket, { generateId: uid });
+      const now = nextTicketTimestamp(rawTicket);
       const reply = {
         id: uid('reply'),
         userId: req.user.id,
@@ -4625,9 +4628,9 @@ router.post(
       }
 
       delete ticket.replies;
-      await dbUnified.updateOne(
+      const stored = await dbUnified.updateOne(
         'tickets',
-        { id: ticket.id },
+        ticketMutationFilter(rawTicket, ticket.id),
         {
           $set: {
             responses: ticket.responses,
@@ -4637,8 +4640,12 @@ router.post(
             lastReplyBy: ticket.lastReplyBy,
           },
           $unset: { replies: '' },
-        }
+        },
+        { throwOnError: true }
       );
+      if (!stored) {
+        return res.status(409).json({ error: 'This ticket has changed. Reload it and try again.' });
+      }
 
       // Notify the ticket creator by email (best-effort, non-blocking)
       if (ticket.senderEmail) {

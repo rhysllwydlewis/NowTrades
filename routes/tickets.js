@@ -535,7 +535,11 @@ router.delete('/:id', authRequired, csrfProtection, writeLimiter, async (req, re
     }
 
     const ticket = normalizeTicketRecord(rawTicketForAction, { generateId: uid });
-    const deleted = await dbUnified.deleteOne('tickets', ticket.id, { throwOnError: true });
+    const deleted = await dbUnified.deleteOne(
+      'tickets',
+      ticketMutationFilter(rawTicketForAction, ticket.id),
+      { throwOnError: true }
+    );
     if (!deleted) {
       return res.status(409).json({ error: 'This ticket has changed. Reload it and try again.' });
     }

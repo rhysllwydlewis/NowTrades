@@ -7,6 +7,7 @@ window.__EF_PAGE__ = 'support';
   let listVersion = 0;
   let detailVersion = 0;
   let totalTickets = 0;
+  let nextOffset = 0;
   let listLoaded = false;
   let modalOpener = null;
 
@@ -103,7 +104,7 @@ window.__EF_PAGE__ = 'support';
     try {
       const params = new URLSearchParams({
         limit: '50',
-        offset: String(append ? allTickets.length : 0),
+        offset: String(append ? nextOffset : 0),
       });
       if (activeFilter) {
         params.set('status', activeFilter);
@@ -130,7 +131,11 @@ window.__EF_PAGE__ = 'support';
       const unique = new Map((append ? allTickets : []).map(t => [t.id || t._id, t]));
       rows.forEach(t => unique.set(t.id || t._id, t));
       allTickets = Array.from(unique.values());
+      nextOffset = (append ? nextOffset : 0) + rows.length;
       totalTickets = Number.isFinite(d.summary?.total) ? d.summary.total : allTickets.length;
+      if (!rows.length) {
+        nextOffset = totalTickets;
+      }
       listLoaded = true;
       loading.style.display = 'none';
       renderTickets();
@@ -145,7 +150,7 @@ window.__EF_PAGE__ = 'support';
     } finally {
       if (version === listVersion) {
         more.disabled = false;
-        more.hidden = !listLoaded || allTickets.length >= totalTickets;
+        more.hidden = !listLoaded || nextOffset >= totalTickets;
       }
     }
   }
@@ -222,6 +227,9 @@ window.__EF_PAGE__ = 'support';
         return;
       }
       const ticket = d.ticket || d;
+      if (!ticket || (ticket.id || ticket._id) !== ticketId) {
+        throw new Error('Invalid ticket details');
+      }
       const replies = Array.isArray(ticket.responses) ? ticket.responses : ticket.replies || [];
 
       body.innerHTML = `

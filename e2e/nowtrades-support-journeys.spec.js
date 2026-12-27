@@ -85,3 +85,35 @@ test('failed API response does not display raw parser errors or a false empty st
   await page.locator('#tickets-retry').click();
   await expect(page.locator('#tickets-empty')).toBeVisible();
 });
+
+test('duplicate page rows advance the raw offset, and malformed detail cannot offer a reply', async ({
+  page,
+}) => {
+  const offsets = [];
+  await page.route('**/api/v1/tickets?**', route => {
+    const offset = Number(new URL(route.request().url()).searchParams.get('offset'));
+    offsets.push(offset);
+    return route.fulfill({
+      json: {
+        tickets:
+          offset === 0
+            ? [original]
+            : offset === 1
+              ? [original]
+              : [{ ...original, id: 'support-3', subject: 'Third issue' }],
+        summary: { total: 3 },
+      },
+    });
+  });
+  await page.route('**/api/v1/tickets/support-1', route => route.fulfill({ json: {} }));
+  await page.goto('/support.html');
+  await expect(page.locator('#tickets-more')).toBeVisible();
+  await page.locator('#tickets-more').click();
+  await expect.poll(() => offsets.length).toBe(2);
+  await page.locator('#tickets-more').click();
+  await expect(page.getByRole('button', { name: 'View ticket: Third issue' })).toBeVisible();
+  expect(offsets).toEqual([0, 1, 2]);
+  await page.getByRole('button', { name: 'View ticket: Invoice "quoted" question' }).click();
+  await expect(page.locator('#view-ticket-body')).toContainText('Could not load this ticket');
+  await expect(page.locator('#send-reply-btn')).toHaveCount(0);
+});
