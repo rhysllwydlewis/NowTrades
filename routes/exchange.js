@@ -166,7 +166,7 @@ function createExchangeRouter(options = {}) {
     mode = options.getMode || getMode,
     auth = options.authenticate || normalAuth;
   const ordinaryStore = options.store || createStore();
-  let hostedStore;
+  let hostedStore = null;
   const selectStore = () => {
     if (!hostedBoundaryRequired()) {
       return ordinaryStore;

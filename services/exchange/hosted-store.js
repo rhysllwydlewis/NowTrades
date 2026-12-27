@@ -87,7 +87,9 @@ async function initializeHostedStore(buildInitial, env = process.env) {
     pool = candidate;
     initialized = true;
   } catch (error) {
-    await candidate.end().catch(() => {});
+    await candidate
+      .end()
+      .catch(() => console.warn('Hosted Exchange candidate connection cleanup failed'));
     throw error;
   }
 }
@@ -122,7 +124,7 @@ function createHostedStore() {
         if (unchanged) {
           return { data: row.data, result };
         }
-        let write;
+        let write = null;
         try {
           write = await pool.query(
             "UPDATE public.exchange_preview_state SET data = $1::jsonb, seq = seq + 1 WHERE id = 'aggregate-v1' AND seq = $2",

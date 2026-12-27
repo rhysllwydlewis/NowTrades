@@ -67,7 +67,9 @@ testLocal(
       // and available without revealing the private synthetic workspace.
       const publicExchange = await request(app).get('/exchange-info');
       expect(publicExchange.status).toBe(200);
-      expect(publicExchange.text).toContain('A private marketplace for heat pump credits.');
+      expect(publicExchange.text).toMatch(
+        /<h1 id="exchange-info-title">A private marketplace for <span>heat pump credits\.<\/span><\/h1>/u
+      );
       expect(publicExchange.text).not.toContain('Synthetic buyer');
       const password = `${randomUUID()}!Q1`;
       for (const who of all) {

@@ -124,7 +124,7 @@ function gatewayRequestAllowed(req, originValue, port) {
   ) {
     return true;
   }
-  let path;
+  let path = '';
   try {
     path = decodeURIComponent(String(req.url || '/').split('?', 1)[0]);
   } catch {
@@ -148,12 +148,12 @@ async function initialData(accounts, now) {
   // This temporary builder is not an HTTP store or fallback.
   await seedDomain(
     {
-      change: async transform => {
+      change: transform => {
         const { data, result, unchanged } = transform(structuredClone(state));
         if (!unchanged) {
           state = data;
         }
-        return { data: state, result };
+        return Promise.resolve({ data: state, result });
       },
     },
     accounts,
@@ -254,7 +254,9 @@ async function prepareHostedPreview(db) {
     await provisionHostedAccounts(db, accounts, new Date().toISOString());
     return true;
   } catch (error) {
-    await closeHostedStore().catch(() => {});
+    await closeHostedStore().catch(() =>
+      console.warn('Hosted Exchange preview store cleanup failed')
+    );
     throw error;
   }
 }
