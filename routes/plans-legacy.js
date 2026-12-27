@@ -386,7 +386,7 @@ router.post(
         delete plan.guestToken;
         return { status: 200, body: { ok: true, plan, message: 'Project successfully claimed!' } };
       });
-      return res.status(result.status).json(result.body);
+      res.status(result.status).json(result.body);
     } catch (error) {
       logger.error('Error claiming guest plan:', error);
       res.status(500).json({ error: 'Failed to claim guest plan' });

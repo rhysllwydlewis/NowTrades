@@ -107,10 +107,10 @@ router.get('/milestones', authRequired, async (req, res) => {
     const total = milestones.length;
     const percent = Math.round((completed / total) * 100);
 
-    res.json({ milestones, completed, total, percent, scope });
+    return res.json({ milestones, completed, total, percent, scope });
   } catch (error) {
     logger.error('milestones error:', error.message);
-    res.status(500).json({ error: 'Failed to load milestones' });
+    return res.status(500).json({ error: 'Failed to load milestones' });
   }
 });
 

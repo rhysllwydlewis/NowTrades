@@ -114,10 +114,10 @@ router.get('/:id', authRequired, async (req, res) => {
       return res.status(404).json({ error: 'Plan not found' });
     }
 
-    res.json({ plan });
+    return res.json({ plan });
   } catch (error) {
     logger.error('Error fetching plan:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to fetch plan',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
     });
@@ -223,14 +223,14 @@ router.post(
       }
 
       // Return both modern and legacy success flags for compatibility.
-      res.status(200).json({
+      return res.status(200).json({
         ok: true,
         success: true,
         plan: newPlan,
       });
     } catch (error) {
       logger.error('Error creating plan:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to create plan',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -319,13 +319,13 @@ router.patch(
         throw new Error('Project update was not persisted');
       }
 
-      res.json({
+      return res.json({
         success: true,
         plan: { ...plan, ...planUpdates },
       });
     } catch (error) {
       logger.error('Error updating plan:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to update plan',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });

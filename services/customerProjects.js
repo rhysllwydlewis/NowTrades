@@ -21,7 +21,7 @@ async function ownedProject(db, userId, id) {
 /** Serialise admission to the customer project collection, including guest claims. */
 async function withProjectCreationLock(db, work) {
   const backend = await db.initializeDatabase();
-  return withLock('customerProjectCreation', async () => {
+  return withLock('customerProjectCreation', () => {
     // JSON development mode runs only in one process; its in-process mutex is
     // sufficient. Hosted/non-production PostgreSQL cannot silently fall back.
     if (backend === 'local') {
