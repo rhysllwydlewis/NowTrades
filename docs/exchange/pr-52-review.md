@@ -136,3 +136,32 @@ Approval for real money and registry transfers remains deliberately
 outside the tested sandbox. Remote CI, external code review and static
 analysis must be rechecked against the revised PR head before staging
 merge.
+
+### Remote acceptance and static-analysis follow-up
+
+GitHub Actions on revision `1c14915eb1c83dbde86803de7d6fa521631388c9`
+confirmed 261/261 focused tests, 24/24 independent browser cases, and
+39/39 staff checks with no page errors. The wider website/browser and
+backend, cross-browser, artwork/asset, integration and Lighthouse
+workflows also passed. The three original automated review findings
+were individually verified against the fixed behaviour and resolved.
+
+The JavaScript static analyzer still reported 11 new inline findings
+on the domain refactor. Declaration order, explicit void exits,
+property shorthand and an overly complex deal-projection callback
+were corrected without lowering the checker or removing protections.
+A comparison against the previous exact revision exercised 3,484
+deep-equivalent privacy projections over 13 deal stages and hold
+variants, 128 staff-scope combinations and member/outsider roles,
+including active and expired eligibility. All passed, as did a further
+91 focused domain/API/security/governance tests. The final static
+analyzer and CI checks must pass on the resulting revision before
+staging acceptance.
+
+A separate reviewer independently executed 1,075 differential command
+result/state/error comparisons and 26,081 exact scoped projection
+comparisons against the same previous revision over 50 lifecycle/
+verification matrices and all 512 staff-scope subsets, plus member,
+signatory, auditor, suspended and unrelated-user variants. The reviewer
+also independently ran 42 passing pure domain/security tests and
+reported no authorization, privacy or settlement regression.
