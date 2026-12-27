@@ -68,9 +68,9 @@ function installLocalNetworkBoundary(pgPort, webPort) {
     }
     return originalConnect.apply(this, args);
   };
-  globalThis.fetch = async function localFetch(input, options) {
+  globalThis.fetch = function localFetch(input, options) {
     if (!isAllowedFetch(input, webPort)) {
-      throw networkError();
+      return Promise.reject(networkError());
     }
     // Even same-origin redirects cannot be allowed to follow a remote location.
     return originalFetch(input, {

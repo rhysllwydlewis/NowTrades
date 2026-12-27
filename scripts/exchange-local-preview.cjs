@@ -680,7 +680,7 @@ async function main() {
           label: 'PostgreSQL shutdown',
           timeout: 20000,
         });
-      } catch (error) {
+      } catch {
         if (postgresActive()) {
           console.error(
             'Dedicated PostgreSQL stop command did not confirm; requesting direct shutdown.'
@@ -707,7 +707,7 @@ async function main() {
         process.chdir(SOURCE);
         fs.rmSync(temporary, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 });
         console.log('Local Exchange stopped; synthetic database and temporary workspace removed.');
-      } catch (error) {
+      } catch {
         console.error(`Could not remove the isolated temporary directory: ${temporary}`);
         exitCode = 1;
       }
