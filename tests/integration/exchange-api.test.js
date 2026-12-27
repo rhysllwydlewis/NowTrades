@@ -403,6 +403,24 @@ describe('Exchange sandbox API', () => {
       const receipt = settled.documents.find(d => d.kind === 'receipt');
       expect((await s.get('buyer', `/documents/${receipt.id}`)).text).toContain('1500000');
       expect((await s.get('outsider', `/documents/${receipt.id}`)).status).toBe(404);
+      const buyerFee = settled.documents.find(doc => doc.kind === 'feeStatement');
+      expect(buyerFee).toBeDefined();
+      const fee = await s.get('buyer', `/documents/${buyerFee.id}`);
+      expect(fee.status).toBe(200);
+      const statement = JSON.parse(fee.text.split('\n\n')[1]);
+      expect(statement).toMatchObject({
+        marketplaceSuccessFeePence: 750000,
+        party: 'buyer',
+        scope: 'SYNTHETIC_FEE_STATEMENT_ONLY_NOT_A_TAX_INVOICE',
+      });
+      expect((await s.get('outsider', `/documents/${buyerFee.id}`)).status).toBe(404);
+      const sellerFrame = (await s.get('seller')).body;
+      const sellerStatementDoc = sellerFrame.documents.find(doc => doc.kind === 'feeStatement');
+      const sellerResponse = await s.get('seller', `/documents/${sellerStatementDoc.id}`);
+      expect(JSON.parse(sellerResponse.text.split('\n\n')[1])).toMatchObject({
+        marketplaceSuccessFeePence: 750000,
+        party: 'seller',
+      });
     } finally {
       if (prevMode === undefined) {
         delete process.env.EXCHANGE_MODE;
@@ -865,4 +883,76 @@ test('internal staff cases are explicitly segregated from pre-application partic
       })
     ).status
   ).toBe(404);
+});
+
+test('mark-read receipts are private, version-bound, durable and never suppress new critical notifications', async () => {
+  const s = setup();
+  const opened = await s.ok('buyer', 'OPEN_CASE', {
+    subject: 'Notification fixture',
+    message: 'First message',
+  });
+  const id = `case-${opened.result.id}`;
+  const initial = opened.workspace.notifications.find(record => record.id === id);
+  expect(initial.read).toBe(false);
+  expect(initial.version).toMatch(/^[a-f0-9]{64}$/);
+  const payload = { notificationId: id, notificationVersion: initial.version };
+  expect((await s.write('outsider', 'MARK_NOTIFICATION_READ', payload)).status).toBe(404);
+  expect((await s.write('support', 'MARK_NOTIFICATION_READ', payload)).status).toBe(403);
+  expect(
+    (await s.write('buyer', 'MARK_NOTIFICATION_READ', { ...payload, notificationVersion: 'stale' }))
+      .body.code
+  ).toBe('STALE_NOTIFICATION');
+  await s.ok('buyer', 'MARK_NOTIFICATION_READ', payload);
+  expect((await s.get('buyer')).body.notifications.find(record => record.id === id).read).toBe(
+    true
+  );
+  expect((await s.get('support')).body.notifications.find(record => record.id === id).read).toBe(
+    false
+  );
+  await s.ok('support', 'REPLY_CASE', {
+    caseId: opened.result.id,
+    message: 'A newer update at the same fixture time.',
+  });
+  const current = (await s.get('buyer')).body.notifications.find(record => record.id === id);
+  expect(current.read).toBe(false);
+  expect(current.version).not.toBe(initial.version);
+  expect((await s.write('buyer', 'MARK_NOTIFICATION_READ', payload)).body.code).toBe(
+    'STALE_NOTIFICATION'
+  );
+  await s.ok('buyer', 'MARK_NOTIFICATION_READ', {
+    notificationId: id,
+    notificationVersion: current.version,
+  });
+  expect((await s.get('buyer')).body.notifications.find(record => record.id === id).read).toBe(
+    true
+  );
+});
+
+test('mark all reads one exact visible snapshot atomically and rejects stale or unrelated snapshots', async () => {
+  const s = setup();
+  const first = await s.ok('buyer', 'OPEN_CASE', { subject: 'First', message: 'First update' });
+  await s.ok('buyer', 'OPEN_CASE', { subject: 'Second', message: 'Second update' });
+  const initial = (await s.get('buyer')).body;
+  expect(initial.notifications).toHaveLength(2);
+  expect(initial.notificationsVersion).toMatch(/^[a-f0-9]{64}$/);
+  const payload = { notificationVersion: initial.notificationsVersion };
+  expect((await s.write('outsider', 'MARK_ALL_NOTIFICATIONS_READ', payload)).body.code).toBe(
+    'STALE_NOTIFICATION'
+  );
+  const marked = await s.ok('buyer', 'MARK_ALL_NOTIFICATIONS_READ', payload);
+  expect(marked.result).toEqual({ status: 'read', count: 2 });
+  expect(marked.workspace.notifications.every(record => record.read)).toBe(true);
+  expect(marked.workspace.notificationsVersion).toBe(initial.notificationsVersion);
+  await s.ok('support', 'REPLY_CASE', {
+    caseId: first.result.id,
+    message: 'New critical case update',
+  });
+  const changed = (await s.get('buyer')).body;
+  expect(changed.notifications.filter(record => !record.read)).toHaveLength(1);
+  expect((await s.write('buyer', 'MARK_ALL_NOTIFICATIONS_READ', payload)).body.code).toBe(
+    'STALE_NOTIFICATION'
+  );
+  const after = (await s.get('buyer')).body;
+  expect(after.notifications.filter(record => !record.read)).toHaveLength(1);
+  expect(after.notificationsVersion).not.toBe(initial.notificationsVersion);
 });

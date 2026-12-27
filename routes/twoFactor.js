@@ -113,7 +113,7 @@ router.post('/setup', csrfProtection, writeLimiter, authRequired, async (req, re
         .json({ ok: false, error: 'Authenticator setup changed. Please reload.' });
     }
 
-    res.json({
+    return res.json({
       ok: true,
       qrCode,
       manualKey: secret.base32,
@@ -122,7 +122,7 @@ router.post('/setup', csrfProtection, writeLimiter, authRequired, async (req, re
     });
   } catch (error) {
     logger.error('2FA setup error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       ok: false,
       error: 'Failed to setup 2FA',
       message: error.message,

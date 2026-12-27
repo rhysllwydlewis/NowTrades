@@ -204,7 +204,7 @@ class WebSocketServerV2 {
 
       // Messenger v4 event handlers
       socket.on('messenger:v4:join-conversation', async data => {
-        const conversationId = data && data.conversationId;
+        const conversationId = data?.conversationId;
         if (!conversationId) {
           return;
         }
@@ -269,7 +269,7 @@ class WebSocketServerV2 {
       });
 
       socket.on('messenger:v4:leave-conversation', data => {
-        if (data && data.conversationId) {
+        if (data?.conversationId) {
           socket.leave(`conversation:v4:${data.conversationId}`);
           socket.v4JoinedConversations.delete(data.conversationId);
           logger.debug('Left v4 conversation', {
@@ -421,7 +421,7 @@ class WebSocketServerV2 {
             socket.emit('auth:error', { error: 'Invalid token: missing user ID' });
             return;
           }
-        } catch (err) {
+        } catch {
           socket.emit('auth:error', { error: 'Invalid or expired token' });
           return;
         }
@@ -699,7 +699,7 @@ class WebSocketServerV2 {
 
       // Notify sender about read receipt
       const message = await this.messagingService.getMessage(messageId);
-      if (message && message.senderId) {
+      if (message?.senderId) {
         this.io.to(`user:${message.senderId}`).emit('message:read', {
           messageId,
           userId: socket.userId,

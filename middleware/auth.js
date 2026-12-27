@@ -30,7 +30,6 @@ if (
     );
   } else {
     // Warn developers so they remember to set this before deploying.
-    const logger = require('../utils/logger');
     logger.warn(
       '⚠️  JWT_SECRET is using the dev-only default ("change_me"). Set JWT_SECRET before deploying to production.'
     );
@@ -205,8 +204,8 @@ function authRequiredForHtml(req, res, next) {
 }
 
 async function verifyAuthenticatedAccount(req, res, next, htmlResponse) {
-  const u = getUserFromCookie(req);
-  if (!u) {
+  const sessionUser = getUserFromCookie(req);
+  if (!sessionUser) {
     logger.warn('Authentication required but no valid user found', {
       path: req.path,
       method: req.method,
@@ -232,7 +231,7 @@ async function verifyAuthenticatedAccount(req, res, next, htmlResponse) {
   // For most use cases, the indexed MongoDB query provides sufficient performance
   try {
     const dbUnified = require('../db-unified');
-    const dbUser = await dbUnified.findOne('users', { id: u.id });
+    const dbUser = await dbUnified.findOne('users', { id: sessionUser.id });
 
     if (!dbUser) {
       if (htmlResponse) {
@@ -252,14 +251,14 @@ async function verifyAuthenticatedAccount(req, res, next, htmlResponse) {
     }
 
     // Attach only minimal user object to prevent stale data.
-    // role comes from the freshly-read dbUser, not the JWT claim (u.role) — the
+    // role comes from the freshly-read dbUser, not the JWT claim (sessionUser.role) — the
     // JWT is signed at login and can be up to 7 days stale. Reading role from
     // the DB here (already fetched above) means an account-type conversion
     // takes effect on the very next request, not just the next login. See
     // docs/ACCOUNT_TYPE_CONVERSION_PLAN.md §2.6.
     req.user = {
-      id: u.id,
-      email: u.email,
+      id: sessionUser.id,
+      email: sessionUser.email,
       role: dbUser.role,
       name: dbUser.name || null,
       firstName: dbUser.firstName || null,
@@ -267,7 +266,7 @@ async function verifyAuthenticatedAccount(req, res, next, htmlResponse) {
       businessName: dbUser.businessName || dbUser.company || null,
     };
     // Also expose userId for routes that rely on it
-    req.userId = u.id;
+    req.userId = sessionUser.id;
     return next();
   } catch (error) {
     logger.error('Error verifying user in authRequired:', error);
@@ -321,7 +320,7 @@ function roleRequired(role) {
         });
       }
     }
-    next();
+    return next();
   };
 }
 
@@ -334,10 +333,10 @@ function roleRequired(role) {
  * @param {Function} next - Express next function
  */
 function userExtractionMiddleware(req, res, next) {
-  const u = getUserFromCookie(req);
-  if (u) {
-    req.user = u;
-    req.userId = u.id;
+  const sessionUser = getUserFromCookie(req);
+  if (sessionUser) {
+    req.user = sessionUser;
+    req.userId = sessionUser.id;
   }
   next();
 }
@@ -351,12 +350,12 @@ function userExtractionMiddleware(req, res, next) {
 function planOwnerOnly(req, res, next) {
   const { read } = require('../store');
   const plans = read('plans');
-  const p = plans.find(x => x.userId === req.userId);
-  if (!p) {
+  const plan = plans.find(x => x.userId === req.userId);
+  if (!plan) {
     return res.status(404).json({ error: 'No plan found' });
   }
-  req.plan = p;
-  next();
+  req.plan = plan;
+  return next();
 }
 
 /**
@@ -401,7 +400,7 @@ async function requireVerifiedUser(req, res, next) {
       });
     }
 
-    next();
+    return next();
   } catch (error) {
     logger.error('Error checking verification status in requireVerifiedUser:', error);
     return res.status(503).json({
@@ -464,7 +463,7 @@ async function requireApprovedSupplier(req, res, next) {
       });
     }
 
-    next();
+    return next();
   } catch (error) {
     logger.error('Error checking supplier approval status in requireApprovedSupplier:', error);
     return res.status(503).json({

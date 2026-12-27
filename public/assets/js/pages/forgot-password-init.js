@@ -91,4 +91,12 @@
       submitBtn.removeAttribute('aria-busy');
     }
   });
+  form.removeAttribute('inert');
+  form.removeAttribute('aria-busy');
+  submitBtn.removeAttribute('data-credential-pending');
+  submitBtn.disabled = false;
+  const loading = document.getElementById('forgot-loading');
+  if (loading) {
+    loading.hidden = true;
+  }
 })();

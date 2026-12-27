@@ -944,3 +944,196 @@ test('disputed proposal remains reserved until provider independently confirms c
   assert.equal(x.D().reservation.status, 'RELEASED');
   assert.equal(x.D().settlement.commissionReceivedPence, 0);
 });
+
+test('trusted funding mismatch summary exposes only comparable GBP amount to scoped parties and never protects funds', () => {
+  for (const [fields, reason, recorded] of [
+    [{ amountPence: 30000 }, 'AMOUNT_MISMATCH', 30000],
+    [{ currency: 'EUR', amountPence: 25000 }, 'CURRENCY_MISMATCH', null],
+    [
+      { payerRegistryId: 'synthetic-unrelated-private-id', amountPence: 25000 },
+      'PAYER_MISMATCH',
+      null,
+    ],
+    [{ cleared: false }, 'NOT_PROTECTED', 31348],
+  ]) {
+    const fixture = fx();
+    fixture.proposal();
+    fixture.event('PROVIDER_ACCEPTED');
+    fixture.event('PROVIDER_FUNDED', {
+      amountPence: 31348,
+      currency: 'GBP',
+      payerRegistryId: 'regB',
+      cleared: true,
+      protected: true,
+      ...fields,
+    });
+    assert.equal(fixture.D().status, 'RECONCILIATION_REQUIRED');
+    assert.equal(fixture.D().escrow.status, 'ACCEPTED');
+    assert.equal(fixture.D().escrow.protectedAt, undefined);
+    const observation = fixture.D().fundingObservation;
+    assert.deepEqual(observation, {
+      expectedPence: 31348,
+      recordedPence: recorded,
+      differencePence: recorded === null ? null : 31348 - recorded,
+      currency: 'GBP',
+      reason,
+      at: new Date(START).toISOString(),
+    });
+    assert.equal(
+      JSON.stringify(fixture.view(buyer).deals[0].fundingObservation),
+      JSON.stringify(observation)
+    );
+    assert.equal(
+      JSON.stringify(fixture.view(seller).deals[0].fundingObservation),
+      JSON.stringify(observation)
+    );
+    assert.equal(
+      JSON.stringify(fixture.view(checker).deals[0].fundingObservation),
+      JSON.stringify(observation)
+    );
+    const match = fixture.view({ role: 'admin', id: 'match-only', scopes: ['match'] });
+    assert.equal(match.deals[0].fundingObservation, undefined);
+    assert.equal(
+      fixture.view({ role: 'member', id: 'outsider', orgId: 'unknown' }).deals.length,
+      0
+    );
+    assert.equal(
+      fixture.view({ role: 'admin', id: 'finance-only', scopes: ['finance'] })
+        .financeTransactions[0].fundingObservation.reason,
+      reason
+    );
+    assert.ok(!JSON.stringify(observation).includes('synthetic-unrelated-private-id'));
+    fixture.run(checker, 'VERIFY_ORG', {
+      orgId: buyer.orgId,
+      approved: false,
+      reference: 'suspended',
+    });
+    assert.equal(fixture.view(buyer).deals[0].fundingObservation, undefined);
+  }
+  const exact = fx();
+  exact.funded();
+  assert.equal(exact.D().fundingObservation, undefined);
+});
+
+function serviceFixture(fixture) {
+  return {
+    domain: fixture.S(),
+    extras: {
+      memberships: [],
+      profiles: [],
+      cases: [],
+      preferences: [],
+      invites: [],
+      saved: [],
+      audit: [],
+      requests: [],
+    },
+  };
+}
+const sandboxRecord = text => JSON.parse(text.split('\n\n')[1]);
+test('final synthetic refund record is withheld until exact provider confirmation and scoped to the involved organisations', () => {
+  const { projected, exportDocument } = require('../../services/exchange/service');
+  const fixture = fx();
+  fixture.funded();
+  const docId = `refund-${fixture.d}`;
+  const viewer = () => projected(serviceFixture(fixture), buyer, START);
+  const document = actor => exportDocument(serviceFixture(fixture), actor, docId, START);
+  const unavailable = () =>
+    assert.throws(
+      () => document(buyer),
+      error => error.code === 'NOT_FOUND'
+    );
+  assert.ok(!viewer().documents.some(doc => doc.kind === 'refund'));
+  unavailable();
+  fixture.run(checker, 'REQUEST_REFUND', {
+    dealId: fixture.d,
+    reason: 'Independent cancellation review',
+  });
+  assert.ok(!viewer().documents.some(doc => doc.kind === 'refund'));
+  unavailable();
+  fixture.event('PROVIDER_REFUNDED', {
+    currency: 'GBP',
+    refundedPence: 30750,
+    providerChargePence: 598,
+    payerRegistryId: 'regB',
+  });
+  const docs = viewer().documents;
+  assert.equal(docs.find(doc => doc.kind === 'refund').id, docId);
+  assert.ok(!docs.some(doc => doc.kind === 'feeStatement'));
+  const body = sandboxRecord(document(buyer));
+  assert.equal(body.refundedPence, 30750);
+  assert.equal(body.providerChargePence, 598);
+  assert.equal(body.marketplaceSuccessFeePence, 0);
+  assert.equal(body.status, 'REFUNDED');
+  assert.equal(body.scope, 'SYNTHETIC_PROVIDER_RECORD_ONLY');
+  assert.deepEqual(sandboxRecord(document(seller)), body);
+  for (const actor of [
+    { role: 'member', id: 'outsider', orgId: 'unknown' },
+    { role: 'admin', id: 'match-only', scopes: ['match'] },
+  ]) {
+    assert.throws(
+      () => document(actor),
+      error => error.code === 'NOT_FOUND'
+    );
+  }
+  const malformed = fx();
+  malformed.funded();
+  malformed.run(checker, 'REQUEST_REFUND', { dealId: malformed.d, reason: 'Review' });
+  malformed.event('PROVIDER_REFUNDED', {
+    currency: 'GBP',
+    refundedPence: 1,
+    providerChargePence: 598,
+    payerRegistryId: 'regB',
+  });
+  assert.equal(malformed.D().status, 'RECONCILIATION_REQUIRED');
+  assert.ok(
+    !projected(serviceFixture(malformed), buyer, START).documents.some(doc => doc.kind === 'refund')
+  );
+});
+test('synthetic success-fee statement is separate, per-party and available only after exact reconciled settlement', () => {
+  const { projected, exportDocument } = require('../../services/exchange/service');
+  const fixture = fx();
+  fixture.confirm();
+  fixture.event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'BOTH_PARTIES' });
+  fixture.event('PROVIDER_SELLER_PAID', {
+    currency: 'GBP',
+    sellerPaidPence: 29250,
+    sellerRegistryId: 'regS',
+  });
+  const id = `fee-statement-${fixture.d}`;
+  const fetch = actor => exportDocument(serviceFixture(fixture), actor, id, START);
+  assert.ok(
+    !projected(serviceFixture(fixture), seller, START).documents.some(
+      doc => doc.kind === 'feeStatement'
+    )
+  );
+  assert.throws(
+    () => fetch(seller),
+    error => error.code === 'NOT_FOUND'
+  );
+  fixture.event('PROVIDER_SETTLED', {
+    currency: 'GBP',
+    commissionReceivedPence: 1500,
+    escrowFeePence: 598,
+    remittanceRef: 'statement-ref',
+  });
+  for (const [actor, side] of [
+    [buyer, 'buyer'],
+    [seller, 'seller'],
+  ]) {
+    const statement = sandboxRecord(fetch(actor));
+    assert.equal(statement.party, side);
+    assert.equal(statement.marketplaceSuccessFeePence, 750);
+    assert.equal(statement.scope, 'SYNTHETIC_FEE_STATEMENT_ONLY_NOT_A_TAX_INVOICE');
+    assert.equal(statement.totalCommissionPence, undefined);
+  }
+  assert.equal(sandboxRecord(fetch(checker)).totalCommissionPence, 1500);
+  assert.throws(
+    () => fetch({ role: 'member', id: 'outsider', orgId: 'unrelated' }),
+    error => error.code === 'NOT_FOUND'
+  );
+  assert.throws(
+    () => fetch({ role: 'admin', id: 'matcher', scopes: ['match'] }),
+    error => error.code === 'NOT_FOUND'
+  );
+});

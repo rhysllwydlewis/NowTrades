@@ -13,6 +13,7 @@ function empty() {
       profiles: [],
       cases: [],
       preferences: [],
+      notificationReads: [],
       invites: [],
       saved: [],
       audit: [],
@@ -44,14 +45,14 @@ function createStore(getCollection = () => require('../../db').getCollection(COL
       return (await load(await collection())).data;
     },
     async change(transform) {
-      const c = await collection();
+      const records = await collection();
       for (let n = 0; n < 8; n++) {
-        const row = await load(c);
+        const row = await load(records);
         const { data, result, unchanged } = transform(row.data);
         if (unchanged) {
           return { data: row.data, result };
         }
-        const write = await c.updateOne(
+        const write = await records.updateOne(
           { _id: KEY, seq: row.seq },
           { $set: { data }, $inc: { seq: 1 } }
         );
@@ -73,15 +74,21 @@ function createMemoryStore() {
   }
   let data = empty();
   return {
-    async read() {
-      return structuredClone(data);
+    read() {
+      return new Promise(resolve => {
+        resolve(structuredClone(data));
+      });
     },
-    async change(f) {
-      const out = f(structuredClone(data));
-      if (!out.unchanged) {
-        data = structuredClone(out.data);
-      }
-      return { data: structuredClone(data), result: structuredClone(out.result) };
+    change(transform) {
+      // Execute eagerly, like the former async method, and turn thrown errors
+      // into Promise rejections without deferring the in-memory commit.
+      return new Promise(resolve => {
+        const outcome = transform(structuredClone(data));
+        if (!outcome.unchanged) {
+          data = structuredClone(outcome.data);
+        }
+        resolve({ data: structuredClone(data), result: structuredClone(outcome.result) });
+      });
     },
   };
 }

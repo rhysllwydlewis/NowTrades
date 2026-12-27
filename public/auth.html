@@ -29,6 +29,8 @@
     <link rel="stylesheet" href="/assets/css/p3-features.css?v=18.3.0" />
     <link rel="stylesheet" href="/assets/css/liquid-glass.css?v=18.3.0" />
     <link rel="stylesheet" href="/assets/css/auth.css?v=d35e18560d8e" />
+    <script src="/assets/js/pages/exchange-auth-mode.js?v=c4fe3b0dd569"></script>
+    <link rel="stylesheet" href="/assets/css/exchange-auth.css?v=f8696744c012" />
     <meta name="sentry-dsn" content="" />
     <meta name="sentry-release" content="eventflow@18.1.0" />
     <meta name="sentry-environment" content="production" />
@@ -169,6 +171,14 @@
         </nav>
       </div>
     </header>
+    <header class="exchange-auth-header" aria-label="Exchange">
+      <a href="/" class="exchange-auth-brand"><img src="/assets/nowtrades/logo.svg?v=78e8cbada688" width="192" height="40" alt="NowTrades home" /><span>Exchange</span></a>
+      <nav class="exchange-auth-navigation" aria-label="Exchange navigation">
+        <a href="/suppliers">Find trades</a><a href="/exchange#fees">How it works</a><a href="/exchange" aria-current="page">Exchange</a><a href="/exchange#fees">Fees</a>
+      </nav>
+      <div class="exchange-auth-header-actions"><a href="/auth?redirect=%2Fexchange&reauth=exchange" data-exchange-login-link class="exchange-auth-link">Sign in</a><a href="/exchange#application" class="exchange-auth-link exchange-auth-primary">Request access</a></div>
+    </header>
+
 
     <!-- Notification Dropdown (Pre-rendered, shown/hidden by JS) -->
     <div id="notification-dropdown" class="notification-dropdown" style="display: none">
@@ -320,6 +330,9 @@
               aria-atomic="true"
             ></div>
 
+            <p id="auth-credential-loading" role="status" aria-live="polite">Preparing secure authentication. Please wait.</p>
+            <noscript><p>JavaScript is required to use the secure sign-in, recovery and registration forms.</p></noscript>
+
             <!-- SIGN IN PANEL -->
             <div
               id="panel-signin"
@@ -328,7 +341,10 @@
               class="auth-tab-panel"
             >
               <!-- PRIVATE_DEMO_LOGIN_ROLES -->
-              <form id="login-form" class="auth-card" action="#" novalidate autocomplete="on">
+              <form id="login-form" class="auth-card" novalidate autocomplete="on" method="post" action="/api/v1/auth/login" inert aria-busy="true">
+                <div class="exchange-auth-only exchange-auth-card-heading">
+                  <h1>Sign in to Exchange</h1><p>Use your organisation account.</p>
+                </div>
                 <div class="auth-loading-overlay" aria-hidden="true">
                   <div class="auth-spinner"></div>
                 </div>
@@ -377,7 +393,7 @@
                 <div class="auth-divider"><span>or use email</span></div>
 
                 <div class="auth-field form-row">
-                  <label class="auth-label" for="login-email">Email address</label>
+                  <label class="auth-label" for="login-email"><span class="exchange-auth-standard">Email address</span><span class="exchange-auth-only">Business email *</span></label>
                   <input
                     id="login-email"
                     name="email"
@@ -392,7 +408,7 @@
 
                 <div class="auth-field form-row">
                   <div class="auth-label-row">
-                    <label class="auth-label" for="login-password">Password</label>
+                    <label class="auth-label" for="login-password">Password<span class="exchange-auth-only"> *</span></label>
                     <a
                       href="/forgot-password"
                       class="auth-forgot-link auth-forgot-link--label"
@@ -436,20 +452,21 @@
                       class="auth-checkbox"
                     />
                     <span class="auth-checkbox-custom"></span>
-                    <span>Remember me</span>
+                    <span class="exchange-auth-standard">Remember me</span><span class="exchange-auth-only" title="Remembers your ordinary sign-in, not your Exchange verification">Remember this device</span>
                   </label>
                   <a
                     href="/forgot-password"
                     class="auth-forgot-link auth-forgot-link--below"
                     >Forgot password?</a
                   >
+                  <a href="/auth?redirect=%2Fexchange&reset=exchange" class="exchange-auth-only exchange-auth-recovery" data-exchange-reset-link>Forgot password?</a>
                 </div>
 
                 <button
                   class="auth-submit cta ef-btn ef-btn-primary auth-submit--full"
                   type="submit"
-                >
-                  <span class="auth-submit-text">Log in</span>
+                 disabled data-credential-pending>
+                  <span class="auth-submit-text"><span class="exchange-auth-standard">Log in</span><span class="exchange-auth-only">Sign in</span></span>
                   <span class="auth-submit-spinner" aria-hidden="true"></span>
                 </button>
                 <span
@@ -459,37 +476,49 @@
                   aria-live="polite"
                 ></span>
 
+                <div class="exchange-auth-only exchange-auth-request">
+                  <h2>New manufacturer?</h2>
+                  <a href="/exchange#application" class="exchange-auth-link">Request verified access</a>
+                </div>
                 <div id="resend-verification-container" style="display: none">
                   <button type="button" class="auth-resend-btn cta" id="resend-verification-btn">
                     Resend Verification Email
                   </button>
                 </div>
               </form>
-              <form id="login-twofactor-form" class="auth-card" action="#" novalidate hidden style="display: none">
-                <h2>Two-factor authentication</h2>
+              <form id="login-twofactor-form" class="auth-card" novalidate hidden style="display: none" method="post" action="/api/v1/auth/login-2fa" inert aria-busy="true">
+                <h2 class="exchange-auth-standard">Two-factor authentication</h2>
+                <div class="exchange-auth-only exchange-auth-card-heading">
+                  <h1>Secure your account</h1><p>Use two-step verification to continue.</p>
+                </div>
+                <div class="exchange-auth-only exchange-auth-lock" aria-hidden="true"><svg viewBox="0 0 32 40" width="30" height="38" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 17V10a8 8 0 0 1 16 0v7M15.9 24v8"/><rect x="3" y="16" width="26" height="21" rx="3"/></svg></div>
                 <p id="login-twofactor-help">Enter your authenticator code.</p>
                 <div class="auth-field form-row">
                   <label class="auth-label" for="login-twofactor-code">Verification code</label>
-                  <input
-                    id="login-twofactor-code"
-                    type="text"
-                    class="auth-input"
-                    maxlength="8"
-                    autocomplete="one-time-code"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    required
-                    aria-describedby="login-twofactor-help"
-                  />
+                  <div class="exchange-auth-otp-wrap">
+                    <input
+                      id="login-twofactor-code"
+                      type="text"
+                      class="auth-input"
+                      maxlength="8"
+                      autocomplete="one-time-code"
+                      autocapitalize="off"
+                      spellcheck="false"
+                      required
+                      aria-describedby="login-twofactor-help"
+                    />
+                    <div class="exchange-auth-only exchange-auth-otp-cells" aria-hidden="true"><span>·</span><span>·</span><span>·</span><span>·</span><span>·</span><span>·</span></div>
+                  </div>
                 </div>
+                <p class="exchange-auth-only exchange-auth-fresh-note">For your protection, Exchange access requires a fresh authenticator code. Recovery codes do not grant Exchange access.</p>
                 <div id="login-twofactor-status" class="auth-status-inline" role="alert" aria-live="assertive"></div>
-                <button type="submit" class="auth-submit cta ef-btn ef-btn-primary auth-submit--full">
-                  <span class="auth-submit-text">Verify and sign in</span>
+                <button type="submit" class="auth-submit cta ef-btn ef-btn-primary auth-submit--full" disabled data-credential-pending>
+                  <span class="auth-submit-text"><span class="exchange-auth-standard">Verify and sign in</span><span class="exchange-auth-only">Verify and continue</span></span>
                   <span class="auth-submit-spinner" aria-hidden="true"></span>
                 </button>
                 <button type="button" class="auth-resend-btn cta" id="login-twofactor-restart">Start again</button>
               </form>
-              <form id="login-enrolment-form" class="auth-card" action="#" novalidate hidden style="display: none" data-sentry-block>
+              <form id="login-enrolment-form" class="auth-card" novalidate hidden style="display: none" data-sentry-block method="post" action="/api/v1/me/2fa/verify" inert aria-busy="true">
                 <h2>Set up an authenticator</h2>
                 <p>Exchange accounts require an authenticator app. Set it up once, then sign in again with your password and new code.</p>
                 <button type="button" id="login-enrolment-start" class="auth-submit cta ef-btn ef-btn-primary auth-submit--full">Set up authenticator</button>
@@ -505,13 +534,24 @@
                     <label class="auth-label" for="login-enrolment-code">Code from your authenticator</label>
                     <input id="login-enrolment-code" type="text" class="auth-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code" spellcheck="false" />
                   </div>
-                  <button type="submit" class="auth-submit cta ef-btn ef-btn-primary auth-submit--full" id="login-enrolment-confirm">
+                  <button type="submit" class="auth-submit cta ef-btn ef-btn-primary auth-submit--full" id="login-enrolment-confirm" disabled data-credential-pending>
                     <span class="auth-submit-text">Enable authenticator</span>
                     <span class="auth-submit-spinner" aria-hidden="true"></span>
                   </button>
                 </div>
                 <div id="login-enrolment-status" class="auth-status-inline" role="alert" aria-live="assertive"></div>
                 <button type="button" class="auth-resend-btn cta" id="login-enrolment-cancel">Return to sign in</button>
+              </form>
+              <form id="exchange-reset-form" class="auth-card exchange-auth-only" novalidate hidden style="display:none" method="post" action="/api/v1/auth/forgot" inert aria-busy="true">
+                <div class="exchange-auth-card-heading"><h1>Reset your password</h1><p>Enter your verified business email address.</p></div>
+                <div class="auth-field form-row">
+                  <label class="auth-label" for="exchange-reset-email">Business email *</label>
+                  <input id="exchange-reset-email" class="auth-input" type="email" autocomplete="email" required placeholder="you@organisation.example" />
+                </div>
+                <button class="auth-submit cta ef-btn ef-btn-primary auth-submit--full" type="submit" disabled data-credential-pending><span class="auth-submit-text">Send reset link</span><span class="auth-submit-spinner" aria-hidden="true"></span></button>
+                <div id="exchange-reset-status" class="auth-status-inline" role="status" aria-live="polite"></div>
+                <div class="exchange-auth-back"><a href="/auth?redirect=%2Fexchange&reauth=exchange" data-exchange-login-link>Back to sign in</a></div>
+                <p class="exchange-auth-reset-note">For security, reset links are sent only through the verified account process.</p>
               </form>
             </div>
 
@@ -523,7 +563,7 @@
               hidden
               class="auth-tab-panel"
             >
-              <form id="register-form" class="auth-card" action="#" novalidate autocomplete="on">
+              <form id="register-form" class="auth-card" novalidate autocomplete="on" method="post" action="/api/v1/auth/register" inert aria-busy="true">
                 <div class="auth-loading-overlay" aria-hidden="true">
                   <div class="auth-spinner"></div>
                 </div>
@@ -1009,7 +1049,7 @@
                   class="auth-submit cta ef-btn ef-btn-primary auth-submit--full"
                   type="submit"
                   data-default-label="Create account"
-                >
+                 disabled data-credential-pending>
                   <span class="auth-submit-text">Create account</span>
                   <span class="auth-submit-spinner" aria-hidden="true"></span>
                 </button>
@@ -1049,7 +1089,7 @@
     <script src="/assets/js/pages/auth-init.js?v=nt-preview-role-picker-1" defer></script>
     <script src="/assets/js/config/page-init.js?v=048fff0fc7d3"></script>
     <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
-    <script src="/assets/js/app.js?v=dc746224e26f" defer></script>
+    <script src="/assets/js/app.js?v=73fb52553d61" defer></script>
 
     <!-- ALTCHA: loader shim that dynamically fetches the widget from CDN sources -->
     <script src="/assets/js/vendor/altcha.min.js" defer></script>
@@ -1064,13 +1104,13 @@
     <script src="/assets/js/pages/auth-provider-heading.js?v=18.7.0" defer></script>
 
     <!-- Google Identity Services sign-in/sign-up -->
-    <script src="/assets/js/pages/auth-google-init.js?v=4182c2030e22" defer></script>
+    <script src="/assets/js/pages/auth-google-init.js?v=2e9b431d55e5" defer></script>
 
     <!-- Sign in with Apple -->
-    <script src="/assets/js/pages/auth-apple-init.js?v=3098c7caffc3" defer></script>
+    <script src="/assets/js/pages/auth-apple-init.js?v=cca344b10115" defer></script>
 
     <!-- Continue with Facebook -->
-    <script src="/assets/js/pages/auth-facebook-init.js?v=a7fb96cc8285" defer></script>
+    <script src="/assets/js/pages/auth-facebook-init.js?v=4c6d80f41d53" defer></script>
 
     <!-- Initialize form validation -->
     <script src="/assets/js/pages/auth-form-init.js?v=1.1.0" defer></script>

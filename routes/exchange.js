@@ -95,11 +95,11 @@ function checkCsrf(req, res, next) {
   if (origin) {
     let match = false;
     try {
-      const o = new URL(origin);
+      const parsedOrigin = new URL(origin);
       match =
-        ['http:', 'https:'].includes(o.protocol) &&
-        o.host === req.get('host') &&
-        o.protocol === `${req.protocol}:`;
+        ['http:', 'https:'].includes(parsedOrigin.protocol) &&
+        parsedOrigin.host === req.get('host') &&
+        parsedOrigin.protocol === `${req.protocol}:`;
     } catch {
       /* Not a valid origin. */
     }
@@ -139,7 +139,7 @@ function checkExpectedActor(req, res, next) {
   return next();
 }
 function createExchangeRouter(options = {}) {
-  const r = express.Router(),
+  const router = express.Router(),
     mode = options.getMode || getMode,
     store = options.store || createStore(),
     auth = options.authenticate || normalAuth;
@@ -206,7 +206,7 @@ function createExchangeRouter(options = {}) {
     const scopes = isStaff ? options.adminScopes?.[id] || configuredScopes(id) : [];
     return { id, isStaff, scopes, mfa: req.exchangeMfa === true, email: req.user.email };
   };
-  r.use((req, res, next) => {
+  router.use((req, res, next) => {
     res.set({
       'Cache-Control': 'private, no-store',
       'X-Robots-Tag': 'noindex, nofollow',
@@ -216,7 +216,7 @@ function createExchangeRouter(options = {}) {
     res.vary('Cookie');
     next();
   });
-  r.get('/session', (req, res, next) => {
+  router.get('/session', (req, res, next) => {
     if (mode() !== 'sandbox') {
       return res.json({ mode: 'disabled', authenticated: false, actor: null, capabilities: [] });
     }
@@ -231,15 +231,15 @@ function createExchangeRouter(options = {}) {
     }
     return next();
   });
-  r.use((req, res, next) =>
+  router.use((req, res, next) =>
     mode() === 'sandbox'
       ? next()
       : res
           .status(503)
           .json({ mode: 'disabled', code: 'EXCHANGE_DISABLED', error: 'The Exchange is not open.' })
   );
-  r.use(auth);
-  r.use((req, res, next) => {
+  router.use(auth);
+  router.use((req, res, next) => {
     req.exchangeIdentity = getIdentity(req);
     if (!req.exchangeIdentity) {
       return res.status(403).json({
@@ -253,9 +253,9 @@ function createExchangeRouter(options = {}) {
         code: 'MFA_REQUIRED',
       });
     }
-    next();
+    return next();
   });
-  r.get(
+  router.get(
     '/session',
     run(async (req, res) => {
       const data = await store.read(),
@@ -269,33 +269,30 @@ function createExchangeRouter(options = {}) {
       });
     })
   );
-  r.get(
+  router.get(
     '/workspace',
     run(async (req, res) => {
       const data = await store.read(),
-        a = model().actorFor(data.extras, req.exchangeIdentity);
-      return res.json(model().projected(data, a, now()));
+        actor = model().actorFor(data.extras, req.exchangeIdentity);
+      return res.json(model().projected(data, actor, now()));
     })
   );
-  r.get(
-    '/document-samples/evidence.:ext',
-    run(async (req, res) => {
-      const sample = docs.safeSample(req.params.ext);
-      return res.attachment(`evidence.${req.params.ext}`).type(sample.type).send(sample.bytes);
-    })
-  );
-  r.get(
+  router.get('/document-samples/evidence.:ext', (req, res) => {
+    const sample = docs.safeSample(req.params.ext);
+    return res.attachment(`evidence.${req.params.ext}`).type(sample.type).send(sample.bytes);
+  });
+  router.get(
     '/documents/:id',
     run(async (req, res) => {
       const data = await store.read(),
-        a = model().actorFor(data.extras, req.exchangeIdentity);
+        initialActor = model().actorFor(data.extras, req.exchangeIdentity);
       const id = req.params.id,
         file = id.startsWith('evidence-')
-          ? docs.download(data, a, id, now())
+          ? docs.download(data, initialActor, id, now())
           : {
               type: 'text/plain',
               name: `exchange-${id}.txt`,
-              bytes: model().exportDocument(data, a, id, now()),
+              bytes: model().exportDocument(data, initialActor, id, now()),
             };
       // Recheck authorisation in the same CAS snapshot as the access log.
       const audit = await store.change(input => {
@@ -332,7 +329,7 @@ function createExchangeRouter(options = {}) {
     legacyHeaders: false,
     message: { code: 'RATE_LIMITED', error: 'Too many changes. Please wait a minute.' },
   });
-  r.post(
+  router.post(
     '/documents',
     writes,
     checkExpectedActor,
@@ -364,7 +361,7 @@ function createExchangeRouter(options = {}) {
       });
     })
   );
-  r.post(
+  router.post(
     '/commands',
     writes,
     checkExpectedActor,
@@ -397,10 +394,10 @@ function createExchangeRouter(options = {}) {
       });
     })
   );
-  r.use((_req, res) =>
+  router.use((_req, res) =>
     res.status(404).json({ code: 'NOT_FOUND', error: 'Exchange route not found.' })
   );
-  r.use((err, _req, res, _next) => {
+  router.use((err, _req, res, _next) => {
     if (err.status >= 400 && err.status < 500) {
       return res.status(err.status).json({
         code: typeof err.code === 'string' ? err.code : 'INVALID_REQUEST',
@@ -418,7 +415,7 @@ function createExchangeRouter(options = {}) {
       reference,
     });
   });
-  return r;
+  return router;
 }
 module.exports = createExchangeRouter();
 module.exports.createExchangeRouter = createExchangeRouter;

@@ -61,8 +61,10 @@ async function run() {
       throw Error('Fixture exceeds size limit.');
     }
   }
-  const r = await ingestFixture(createStore(), JSON.parse(input));
-  process.stdout.write(`${JSON.stringify({ mode: 'sandbox', id: r.id, status: r.status })}\n`);
+  const receipt = await ingestFixture(createStore(), JSON.parse(input));
+  process.stdout.write(
+    `${JSON.stringify({ mode: 'sandbox', id: receipt.id, status: receipt.status })}\n`
+  );
 }
 if (require.main === module) {
   run()

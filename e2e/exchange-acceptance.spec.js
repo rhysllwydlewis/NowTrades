@@ -73,6 +73,11 @@ const test = base.extend({
         res.json({ user: identities.get(req.cookies.qa_session) || null })
       );
       app.get('/api/v1/csrf-token', (_req, res) => res.json({ csrfToken: 'qa-auth-fixture' }));
+      // The real Exchange-specific reset presentation posts to the shared
+      // recovery endpoint. No test emails are sent by this UI-only fixture.
+      app.post('/api/v1/auth/forgot', express.json(), (_req, res) =>
+        res.json({ ok: true, message: 'If this email is registered, reset instructions are sent.' })
+      );
       app.post('/api/v1/auth/login', express.json(), (req, res) => {
         const identity = [...identities.values()].find(user => user.email === req.body.email);
         if (!identity || req.body.password !== 'SyntheticQA42!password') {
@@ -642,6 +647,11 @@ test('complete two-organisation synthetic settlement: independent signatures, pr
     expect(receipts).toHaveLength(1);
     const r = await party.ctx.get(prefix + '/documents/' + receipts[0].id);
     expect(await r.text()).toContain('QA-REMITTANCE');
+    const fees = w.documents.filter(d => d.kind === 'feeStatement');
+    expect(fees).toHaveLength(1);
+    const statement = await party.ctx.get(prefix + '/documents/' + fees[0].id);
+    expect(statement.status()).toBe(200);
+    expect(await statement.text()).toContain('SYNTHETIC_FEE_STATEMENT_ONLY_NOT_A_TAX_INVOICE');
   }
   const third = await exchange.client('third');
   expect((await third.ctx.get(prefix + '/documents/receipt-' + id)).status()).toBe(404);
@@ -728,13 +738,15 @@ test('browser: both organisations click through commercial consent, signatures, 
     expect(await status()).toBe('IDENTITY_REVEALED');
     const originator = await route('buyer', 'contract');
     await expect(originator.getByRole('main')).toContainText('QA seller Ltd');
-    await expect(originator.getByRole('button', { name: 'Review signature' })).toHaveCount(0);
+    // Old copy is not a security assertion: require that no actual signing
+    // action is exposed to the unauthorised deal originator.
+    await expect(originator.locator('[data-act=sign]')).toHaveCount(0);
     for (const who of ['buyer-signatory', 'seller-signatory']) {
       const page = await route(who, 'contract');
       await expect(page.getByRole('main')).toContainText('QA seller Ltd');
       await confirm(
         page,
-        'Review signature',
+        'Sign sandbox agreement',
         'Sign sandbox contract',
         'Sandbox signature recorded.'
       );
@@ -1015,12 +1027,26 @@ test('browser: real private matches at four widths; match details, counter dialo
     await trigger.click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await assertNoHorizontalOverflow(page, 'counter dialog at ' + width);
-    await page.keyboard.press('Escape');
+    if (width === 1440) {
+      await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+    } else {
+      await page.keyboard.press('Escape');
+    }
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(trigger).toBeFocused();
   }
   await page.getByRole('link', { name: 'Review and accept offer' }).click();
   await expect(page).toHaveURL(new RegExp('#deal/' + id));
+  await page.setViewportSize({ width: 1440, height: 975 });
+  const deals = await openPrivate(page, exchange, 'deals');
+  // Regression: desktop metrics use the same actual responsive three-column grid
+  // as the approved design, not an unstyled vertical stack.
+  await expect(deals.locator('.stats')).toBeVisible();
+  expect(
+    await deals
+      .locator('.stats')
+      .evaluate(el => getComputedStyle(el).gridTemplateColumns.split(/\s+/).length)
+  ).toBe(3);
   expect(errors).toEqual([]);
 });
 
@@ -1291,6 +1317,80 @@ test('browser: member settings, team invitation, notifications and support threa
   await expect(page.getByRole('main')).toContainText('QA Follow up');
 });
 
+test('browser: scoped document filters, related-deal support and versioned notification reads', async ({
+  page,
+  context,
+  exchange,
+}) => {
+  test.setTimeout(90000);
+  const { id, buyer, seller } = await matched(exchange);
+  await exchange.signInPage(context, 'buyer');
+  await openPrivate(page, exchange, 'documents');
+  const results = page.locator('#document-results');
+  await expect(results).toContainText('Organisation application');
+  await page.getByLabel('Document type').selectOption('evidence');
+  await expect(results).toContainText('Synthetic application evidence.pdf');
+  await expect(results).not.toContainText('Organisation application');
+  const search = page.getByLabel('Search documents');
+  await search.fill('not-a-scoped-document');
+  await expect(results).toContainText('No matching documents');
+  await expect(search).toBeFocused();
+  await search.fill('');
+  await expect(results).toContainText('Synthetic application evidence.pdf');
+
+  await openPrivate(page, exchange, 'support');
+  await page.getByRole('main').getByRole('button', { name: 'Open support ticket' }).click();
+  const modal = page.getByRole('dialog');
+  const related = modal.getByLabel('Related transaction');
+  expect(
+    await related.locator('option').evaluateAll(options => options.map(option => option.value))
+  ).toEqual(['', id]);
+  await related.selectOption(id);
+  await modal.getByLabel('Subject').fill('QA private linked case');
+  await modal.locator('textarea').fill('Inspect the selected transaction only.');
+  await modal.getByRole('button', { name: 'Submit ticket' }).click();
+  await expect(modal).not.toBeVisible();
+  await expect(page.getByRole('main')).toHaveAttribute('data-view', 'case');
+  await expect(
+    page.getByRole('main').getByRole('link', { name: 'View related deal' })
+  ).toHaveAttribute('href', '#deal/' + id);
+  const incident = (await buyer.workspace()).cases.find(
+    c => c.subject === 'QA private linked case'
+  );
+  expect(incident.dealId).toBe(id);
+  expect((await seller.workspace()).cases).toEqual([]);
+
+  await openPrivate(page, exchange, 'overview');
+  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  const note = modal.locator('[data-act=mark-notification-read]').first();
+  const noteId = await note.getAttribute('data-id');
+  expect(noteId).toBeTruthy();
+  await note.click();
+  await expect(page.locator('#announce')).toHaveText('Notification marked as read.');
+  expect((await buyer.workspace()).notifications.find(n => n.id === noteId).read).toBe(true);
+  expect((await seller.workspace()).notifications.every(n => n.read === false)).toBe(true);
+  await modal.getByRole('button', { name: 'Mark all as read' }).click();
+  await expect(page.locator('#announce')).toHaveText('Notifications marked as read.');
+  expect((await buyer.workspace()).notifications.every(n => n.read === true)).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  await expect(modal.locator('[data-act=mark-notification-read]')).toHaveCount(0);
+  await expect(modal.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
+
+  const before = (await buyer.workspace()).notificationsVersion;
+  await buyer.ok('REPLY_CASE', { caseId: incident.id, message: 'One further synthetic update.' });
+  const stale = await buyer.command('MARK_ALL_NOTIFICATIONS_READ', { notificationVersion: before });
+  expect(stale).toMatchObject({ status: 409, body: { code: 'STALE_NOTIFICATION' } });
+  const changed = (await buyer.workspace()).notifications.find(n => n.resourceId === incident.id);
+  expect(changed.read).toBe(false);
+  const outsider = await seller.command('MARK_NOTIFICATION_READ', {
+    notificationId: changed.id,
+    notificationVersion: changed.version,
+  });
+  expect(outsider.status).toBe(404);
+});
+
 test('browser: a delayed successful write cannot navigate back or destroy a newer dialog', async ({
   page,
   context,
@@ -1372,6 +1472,14 @@ test('refund cannot earn success commission or request a second buyer payment', 
   const w = await buyer.workspace();
   expect(w.deals[0].status).toBe('REFUNDED');
   expect(w.documents.some(d => d.kind === 'receipt')).toBe(false);
+  expect(w.documents.some(d => d.kind === 'feeStatement')).toBe(false);
+  const refund = w.documents.find(d => d.kind === 'refund');
+  expect(refund).toBeTruthy();
+  const record = await buyer.ctx.get(prefix + '/documents/' + refund.id);
+  expect(record.status()).toBe(200);
+  expect(await record.text()).toContain('"marketplaceSuccessFeePence": 0');
+  const outsider = await exchange.client('third');
+  expect((await outsider.ctx.get(prefix + '/documents/' + refund.id)).status()).toBe(404);
   const finance = await exchange.client('finance');
   const summary = (await finance.workspace()).financeTransactions.find(d => d.id === id);
   expect(summary).toBeTruthy();
@@ -1457,6 +1565,8 @@ for (const [who, destination, linkName] of [
       challenges.push((await (await response).json()).tempToken);
       await expect(challenge).toBeVisible();
       await expect(login).not.toBeVisible();
+      await expect(challenge.getByRole('heading', { name: 'Secure your account' })).toBeVisible();
+      await expect(challenge.getByRole('button', { name: 'Verify and continue' })).toBeVisible();
     };
     await start();
     expect((await session()).status()).toBe(403);
@@ -1498,11 +1608,17 @@ test('browser: new eligible account enrols an authenticator, then must freshly s
   const session = () => page.request.get(origin + prefix + '/session');
   await page.goto(origin + '/exchange#overview');
   await page.getByRole('main').getByRole('link', { name: 'Continue to sign in' }).click();
+  await expect(page).toHaveURL(/\/auth\?redirect=%2Fexchange$/i);
   const login = page.locator('#login-form');
   const passwordLogin = async () => {
+    await expect(login.locator('[type=submit]')).toBeEnabled({ timeout: 15000 });
     await login.locator('#login-email').fill('new-enrollee@qa.invalid');
     await login.locator('#login-password').fill('SyntheticQA42!password');
+    const response = page.waitForResponse(
+      res => new URL(res.url()).pathname === '/api/v1/auth/login'
+    );
     await login.locator('[type=submit]').click();
+    expect((await response).status()).toBe(200);
   };
   await passwordLogin();
   const enrolment = page.locator('#login-enrolment-form');
@@ -1531,6 +1647,134 @@ test('browser: new eligible account enrols an authenticator, then must freshly s
   expect((await session()).status()).toBe(200);
   // Site login plus a factor still does not imply approved organisation.
   await expect(page.getByRole('main')).toContainText(/verification required|verified access/i);
+});
+
+test('browser: delayed or missing auth script never submits credential fields as a GET URL', async ({
+  browser,
+  exchange,
+}) => {
+  const origin = exchange.origin;
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    await context.addCookies([
+      { name: 'eventflow_cookie_consent', value: 'rejected', url: origin },
+    ]);
+    const page = await context.newPage();
+    await page.route(
+      url => url.origin !== origin,
+      route => route.abort()
+    );
+    const requests = [];
+    page.on('request', request => requests.push({ method: request.method(), url: request.url() }));
+    await page.goto(origin + '/auth?redirect=%2Fexchange');
+    const login = page.locator('#login-form');
+    for (const id of [
+      'login-form',
+      'register-form',
+      'login-twofactor-form',
+      'login-enrolment-form',
+      'exchange-reset-form',
+    ]) {
+      await expect(page.locator('#' + id)).toHaveAttribute('method', /post/i);
+    }
+    await expect(login.locator('[type=submit]')).toBeDisabled();
+    await expect(login).toHaveAttribute('inert', '');
+    await login.evaluate(form => {
+      form.querySelector('#login-email').value = 'early-submit@qa.invalid';
+      form.querySelector('#login-password').value = 'SyntheticNeverInURL42!';
+      form.querySelector('#login-password').focus();
+    });
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(origin + '/auth?redirect=%2Fexchange');
+    expect(
+      requests.some(req => /early-submit|SyntheticNeverInURL42/i.test(decodeURIComponent(req.url)))
+    ).toBe(false);
+  } finally {
+    await context.close();
+  }
+  const delayedContext = await browser.newContext();
+  try {
+    await delayedContext.addCookies([
+      { name: 'eventflow_cookie_consent', value: 'rejected', url: origin },
+    ]);
+    const page = await delayedContext.newPage();
+    await page.route(
+      url => url.origin !== origin,
+      route => route.abort()
+    );
+    // Deliberately fail the shared handler script. A half-loaded document
+    // must remain safe even if a native form submission is forced.
+    await page.route(/\/assets\/js\/app\.js(?:\?|$)/, route => route.abort());
+    await page.route(
+      url => url.pathname === '/api/v1/auth/login',
+      route => {
+        if (route.request().method() === 'POST') return route.fulfill({ status: 204 });
+        return route.continue();
+      }
+    );
+    await page.goto(origin + '/auth?redirect=%2Fexchange');
+    const login = page.locator('#login-form');
+    await expect(login.locator('[type=submit]')).toBeDisabled();
+    await expect(login).toHaveAttribute('inert', '');
+    await login.evaluate(form => {
+      form.querySelector('#login-email').value = 'early-submit@qa.invalid';
+      form.querySelector('#login-password').value = 'SyntheticNeverInURL42!';
+    });
+    const nativeSubmission = page.waitForRequest(
+      request => new URL(request.url()).pathname === '/api/v1/auth/login'
+    );
+    await login.evaluate(form => HTMLFormElement.prototype.submit.call(form));
+    const request = await nativeSubmission;
+    expect(request.method()).toBe('POST');
+    expect(decodeURIComponent(request.url())).not.toMatch(/early-submit|SyntheticNeverInURL42/i);
+  } finally {
+    await delayedContext.close();
+  }
+});
+
+test('browser: focused Exchange password recovery posts to shared authentication and ordinary login remains unchanged', async ({
+  page,
+  context,
+  exchange,
+}) => {
+  test.setTimeout(90000);
+  const origin = exchange.origin;
+  await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: origin }]);
+  await page.route(
+    url => url.origin !== origin,
+    route => route.abort()
+  );
+  // Direct scoped target is the actual site authentication page, not an
+  // inert Exchange-branded form or another identity system.
+  await page.goto(origin + '/auth?redirect=%2Fexchange-admin');
+  await expect(page.locator('html')).toHaveClass(/exchange-auth-mode/);
+  await expect(page.locator('#login-form')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to Exchange' })).toBeVisible();
+  await page.locator('#login-form [data-exchange-reset-link]').click();
+  await expect(page).toHaveURL(origin + '/auth?redirect=%2Fexchange-admin&reset=exchange');
+  const reset = page.locator('#exchange-reset-form');
+  await expect(reset).toBeVisible();
+  await expect(page.locator('#login-form')).not.toBeVisible();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await assertNoHorizontalOverflow(page, 'Exchange reset ' + width);
+  }
+  await reset.locator('#exchange-reset-email').fill('not-found@qa.invalid');
+  const posted = page.waitForRequest(req => new URL(req.url()).pathname === '/api/v1/auth/forgot');
+  await reset.getByRole('button', { name: /reset/i }).click();
+  const request = await posted;
+  expect(request.method()).toBe('POST');
+  expect(request.postDataJSON()).toEqual({ email: 'not-found@qa.invalid' });
+  await expect(reset.locator('#exchange-reset-status')).toContainText(
+    'If this email is registered'
+  );
+  expect((await page.request.get(origin + prefix + '/workspace')).status()).toBe(401);
+  // A non-Exchange return target must still use ordinary NowTrades login.
+  await page.goto(origin + '/auth?redirect=%2Fdashboard%2Fcustomer');
+  await expect(page.locator('html')).not.toHaveClass(/exchange-auth-mode/);
+  await expect(page.locator('#login-form')).toBeVisible();
+  await expect(page.locator('#exchange-reset-form')).not.toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
 
 test('automated accessibility smoke on active member, financial and restricted staff screens', async ({

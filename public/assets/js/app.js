@@ -599,10 +599,10 @@ function lsSet(a) {
   localStorage.setItem(LS_PLAN_LOCAL, JSON.stringify(a || []));
 }
 function addLocal(id) {
-  const p = lsGet();
-  if (!p.includes(id)) {
-    p.push(id);
-    lsSet(p);
+  const localPlanIds = lsGet();
+  if (!localPlanIds.includes(id)) {
+    localPlanIds.push(id);
+    lsSet(localPlanIds);
   }
 }
 
@@ -615,26 +615,29 @@ async function me() {
 
   // Fallback to direct API call (should not happen if auth-state.js is loaded)
   try {
-    const r = await fetch('/api/v1/auth/me', {
+    const authMeResponse = await fetch('/api/v1/auth/me', {
       credentials: 'include',
     });
     // Treat 401/403 as expected guest state, not an error
-    if (!r.ok) {
+    if (!authMeResponse.ok) {
       return null;
     }
-    const data = await r.json();
+    const data = await authMeResponse.json();
     return data.user || null;
   } catch {
     return null;
   }
 }
 async function listSuppliers(params = {}) {
-  const q = new URLSearchParams(params).toString();
-  const r = await fetch(`/api/v1/suppliers${q ? `?${q}` : ''}`, {
-    credentials: 'include',
-  });
-  const d = await r.json();
-  return d.items || [];
+  const supplierQuery = new URLSearchParams(params).toString();
+  const supplierListResponse = await fetch(
+    `/api/v1/suppliers${supplierQuery ? `?${supplierQuery}` : ''}`,
+    {
+      credentials: 'include',
+    }
+  );
+  const supplierListData = await supplierListResponse.json();
+  return supplierListData.items || [];
 }
 
 // skipcq: JS-R1005 -- Supplier-card rendering intentionally centralises badge
@@ -642,7 +645,7 @@ async function listSuppliers(params = {}) {
 // complexity is inherent to that, not something a structural split would
 // remove without duplicating the ordering logic across pieces.
 function supplierCard(s, user, inPlan = false) {
-  const showAddAccount = !!user && user.role === 'customer';
+  const showAddAccount = Boolean(user) && user.role === 'customer';
   const alreadyLocal = lsGet().includes(s.id);
   const addBtn = showAddAccount
     ? `<button class="cta" data-add="${escapeHtml(s.id)}">Add to my plan</button>`
@@ -666,7 +669,7 @@ function supplierCard(s, user, inPlan = false) {
   }
 
   // Founding supplier badge
-  if (s.isFounding || (s.badges && s.badges.includes('founding'))) {
+  if (s.isFounding || s.badges?.includes('founding')) {
     const yearLabel = s.foundingYear ? ` (${escapeHtml(String(s.foundingYear))})` : '';
     supplierBadges.push(
       `<span class="badge badge-founding" title="Founding Supplier - Original member since 2024">⭐ Founding Supplier${yearLabel}</span>`
@@ -704,13 +707,13 @@ function supplierCard(s, user, inPlan = false) {
 
   // Verification badges
   if (s.verifications) {
-    if (s.verifications.email && s.verifications.email.verified) {
+    if (s.verifications.email?.verified) {
       supplierBadges.push('<span class="badge badge-email-verified">Email Verified</span>');
     }
-    if (s.verifications.phone && s.verifications.phone.verified) {
+    if (s.verifications.phone?.verified) {
       supplierBadges.push('<span class="badge badge-phone-verified">Phone Verified</span>');
     }
-    if (s.verifications.business && s.verifications.business.verified) {
+    if (s.verifications.business?.verified) {
       supplierBadges.push('<span class="badge badge-business-verified">Business Verified</span>');
     }
   } else if (s.approved) {
@@ -824,7 +827,7 @@ async function initResults() {
     container.querySelectorAll('[data-add]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-add');
-        const r = await fetch('/api/v1/plan', {
+        const planAddResponse = await fetch('/api/v1/plan', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -833,7 +836,7 @@ async function initResults() {
           credentials: 'include',
           body: JSON.stringify({ supplierId: id }),
         });
-        if (!r.ok) {
+        if (!planAddResponse.ok) {
           alert('Sign in as a customer to save to your account.');
           return;
         }
@@ -1176,9 +1179,9 @@ async function initPlan() {
       box.addEventListener('change', () => {
         const id = box.getAttribute('data-toggle-task');
         const tasksArr = plan.tasks || [];
-        const t = tasksArr.find(x => x.id === id);
-        if (t) {
-          t.done = !!box.checked;
+        const matchingTask = tasksArr.find(x => x.id === id);
+        if (matchingTask) {
+          matchingTask.done = Boolean(box.checked);
         }
         plan.tasks = tasksArr;
         saveLocalPlan(plan);
@@ -1303,11 +1306,16 @@ async function initPlan() {
       if (!name) {
         return;
       }
-      const g = { id: `g_${Date.now().toString(36)}`, name, role: side, notes: notesVal };
+      const newProjectContact = {
+        id: `g_${Date.now().toString(36)}`,
+        name,
+        role: side,
+        notes: notesVal,
+      };
       if (!plan.guests) {
         plan.guests = [];
       }
-      plan.guests.push(g);
+      plan.guests.push(newProjectContact);
       saveLocalPlan(plan);
       document.getElementById('guest-name').value = '';
       document.getElementById('guest-side').value = '';
@@ -1325,11 +1333,11 @@ async function initPlan() {
       if (!label) {
         return;
       }
-      const t = { id: `t_${Date.now().toString(36)}`, label, due, done: false };
+      const newProjectTask = { id: `t_${Date.now().toString(36)}`, label, due, done: false };
       if (!plan.tasks) {
         plan.tasks = [];
       }
-      plan.tasks.push(t);
+      plan.tasks.push(newProjectTask);
       saveLocalPlan(plan);
       document.getElementById('task-label').value = '';
       document.getElementById('task-due').value = '';
@@ -1347,11 +1355,11 @@ async function initPlan() {
       if (!time && !item) {
         return;
       }
-      const t = { id: `tl_${Date.now().toString(36)}`, time, item, owner };
+      const newTimelineEntry = { id: `tl_${Date.now().toString(36)}`, time, item, owner };
       if (!plan.timeline) {
         plan.timeline = [];
       }
-      plan.timeline.push(t);
+      plan.timeline.push(newTimelineEntry);
       saveLocalPlan(plan);
       document.getElementById('timeline-time').value = '';
       document.getElementById('timeline-item').value = '';
@@ -1640,12 +1648,12 @@ async function initDashSupplier() {
         headers,
         credentials: opts.credentials || 'include',
       };
-      let r = await fetch(path, options);
+      let csrfRetryResponse = await fetch(path, options);
 
       // On 403 with a CSRF error, refresh the token and retry once
-      if (isWriteMethod && r.status === 403) {
+      if (isWriteMethod && csrfRetryResponse.status === 403) {
         // Clone the response before reading its body so the original stays intact if no retry occurs
-        const data = await r
+        const data = await csrfRetryResponse
           .clone()
           .json()
           .catch(() => ({}));
@@ -1655,7 +1663,7 @@ async function initDashSupplier() {
             window.csrfToken = null;
             const freshToken = await ensureCsrfToken();
             if (freshToken) {
-              r = await fetch(path, {
+              csrfRetryResponse = await fetch(path, {
                 ...options,
                 headers: { ...headers, 'X-CSRF-Token': freshToken },
               });
@@ -1666,12 +1674,12 @@ async function initDashSupplier() {
         }
       }
 
-      if (!r.ok) {
+      if (!csrfRetryResponse.ok) {
         // 413 Payload Too Large: body-parser limits exceeded (most likely a large base64 image).
         // body-parser sends an HTML response for 413, so r.json() would fail — give a useful message.
         // Note: the client-side efSetupPhotoDropZone already blocks files over 5 MB; this fallback
         // handles edge cases where the combined JSON payload still exceeds the server limit.
-        if (r.status === 413) {
+        if (csrfRetryResponse.status === 413) {
           throw new Error(
             'The uploaded image is too large. Please use an image smaller than 5 MB.'
           );
@@ -1679,14 +1687,16 @@ async function initDashSupplier() {
         // 404 Not Found: the requested resource does not exist (e.g. a stale URL after a data
         // migration). The thrown Error propagates to the caller's catch block, which shows a
         // user-visible message via the status element — so 404s never fail silently.
-        const errorData = await r.json().catch(() => ({ error: 'Request failed' }));
-        const err = new Error(errorData.message || errorData.error || `HTTP ${r.status}`);
+        const errorData = await csrfRetryResponse.json().catch(() => ({ error: 'Request failed' }));
+        const err = new Error(
+          errorData.message || errorData.error || `HTTP ${csrfRetryResponse.status}`
+        );
         err.code = errorData.code || '';
         err.setupUrl = errorData.setupUrl || '';
-        err.status = r.status;
+        err.status = csrfRetryResponse.status;
         throw err;
       }
-      return r.json();
+      return csrfRetryResponse.json();
     } catch (error) {
       console.error(`API Error [${path}]:`, error);
       throw error;
@@ -2052,8 +2062,11 @@ async function initDashSupplier() {
   async function loadSuppliers() {
     setSupplierProfileLoaded(false);
     try {
-      const d = await api('/api/me/suppliers');
-      const items = d?.items && Array.isArray(d.items) ? d.items : [];
+      const ownedSuppliersData = await api('/api/me/suppliers');
+      const items =
+        ownedSuppliersData?.items && Array.isArray(ownedSuppliersData.items)
+          ? ownedSuppliersData.items
+          : [];
       const currentUser = await currentUserForProfile();
       window._efCachedSuppliers = items; // Expose globally for editProfile()
       const hasSupplierProfile = items.length > 0;
@@ -2171,7 +2184,7 @@ async function initDashSupplier() {
     }
     if (supTravelRadius) {
       const radius = serviceAreas.find(area => area && area.type === 'radius');
-      supTravelRadius.value = radius && radius.miles ? radius.miles : '';
+      supTravelRadius.value = radius?.miles ? radius.miles : '';
     }
 
     // Self-service "picks": named cities, and a single nationwide claim,
@@ -2956,9 +2969,9 @@ async function initDashSupplier() {
     // Collect highlights
     const highlights = [];
     for (let i = 1; i <= 5; i++) {
-      const h = document.getElementById(`sup-highlight-${i}`);
-      if (h && h.value.trim()) {
-        highlights.push(h.value.trim());
+      const highlightField = document.getElementById(`sup-highlight-${i}`);
+      if (highlightField?.value.trim()) {
+        highlights.push(highlightField.value.trim());
       }
     }
     if (highlights.length > 0) {
@@ -2966,7 +2979,7 @@ async function initDashSupplier() {
     }
     // Collect featured services
     const fsInput = document.getElementById('sup-featured-services');
-    if (fsInput && fsInput.value.trim()) {
+    if (fsInput?.value.trim()) {
       const services = fsInput.value
         .split('\n')
         .map(s => s.trim())
@@ -2980,7 +2993,7 @@ async function initDashSupplier() {
     const socialLinks = {};
     ['facebook', 'instagram', 'twitter', 'linkedin', 'youtube', 'tiktok'].forEach(p => {
       const inp = document.getElementById(`sup-social-${p}`);
-      if (inp && inp.value.trim()) {
+      if (inp?.value.trim()) {
         socialLinks[p] = inp.value.trim();
       }
     });
@@ -2989,7 +3002,7 @@ async function initDashSupplier() {
     }
     // Theme color
     const tc = document.getElementById('sup-theme-color');
-    if (tc && tc.value) {
+    if (tc?.value) {
       payload.themeColor = tc.value;
     }
     // Normalize website URL: prepend https:// if a scheme is missing
@@ -3072,7 +3085,7 @@ async function initDashSupplier() {
     }
     const hasHttpScheme = /^https?:\/\//i.test(raw);
     const normalized = hasHttpScheme ? raw : `https://${raw.replace(/^\/+/, '')}`;
-    let parsed;
+    let parsed = null;
     try {
       parsed = new URL(normalized);
     } catch {
@@ -3213,8 +3226,7 @@ async function initDashSupplier() {
         });
 
         // Determine the saved supplier ID (use server response for new profiles)
-        const savedId =
-          response && response.supplier && response.supplier.id ? response.supplier.id : id;
+        const savedId = response?.supplier?.id ? response.supplier.id : id;
 
         // Guard: all successful saves should resolve to a usable supplier ID.
         if (!savedId) {
@@ -3655,7 +3667,7 @@ async function initDashSupplier() {
         return;
       }
       const supplierIdInput = document.getElementById('sup-id');
-      if (supplierIdInput && supplierIdInput.value) {
+      if (supplierIdInput?.value) {
         const supplier = (window._efCachedSuppliers || []).find(
           item => String(item.id) === String(supplierIdInput.value)
         );
@@ -3714,7 +3726,7 @@ async function initDashSupplier() {
       // Ensure supplierId is set from the dropdown when creating a new package
       if (!payload.supplierId) {
         const supplierSelect = document.getElementById('pkg-supplier');
-        if (supplierSelect && supplierSelect.value) {
+        if (supplierSelect?.value) {
           payload.supplierId = supplierSelect.value;
         }
       }
@@ -3945,12 +3957,12 @@ async function initDashSupplier() {
       return;
     }
     try {
-      const r = await fetch('/api/v1/billing/config');
-      if (!r.ok) {
+      const billingConfigResponse = await fetch('/api/v1/billing/config');
+      if (!billingConfigResponse.ok) {
         host.innerHTML = '<p class="small">Billing status is currently unavailable.</p>';
         return;
       }
-      const data = await r.json();
+      const data = await billingConfigResponse.json();
       if (!data.enabled) {
         host.innerHTML =
           '<p class="small">Card payments and subscriptions are not set up yet. Please contact NowTrades support.</p>';
@@ -4225,7 +4237,7 @@ function editPackage(packageId) {
         );
         const validPhotos = galleryPhotos.filter(item => {
           const photoUrl = typeof item === 'string' ? item : item.url || '';
-          return !!photoUrl;
+          return Boolean(photoUrl);
         });
         // If the main package image is a real photo not already in the gallery list, show it first
         if (
@@ -4688,12 +4700,17 @@ async function editProfile(supplierId, options = {}) {
 
     if (!supplier) {
       // Fallback: fetch all suppliers directly (avoids dependency on closure-scoped api())
-      const r = await fetch('/api/me/suppliers', { credentials: 'include' });
-      if (!r.ok) {
-        throw new Error(`Failed to fetch suppliers: ${r.status} ${r.statusText}`);
+      const ownedSuppliersResponse = await fetch('/api/me/suppliers', { credentials: 'include' });
+      if (!ownedSuppliersResponse.ok) {
+        throw new Error(
+          `Failed to fetch suppliers: ${ownedSuppliersResponse.status} ${ownedSuppliersResponse.statusText}`
+        );
       }
-      const d = await r.json();
-      const items = d?.items && Array.isArray(d.items) ? d.items : [];
+      const ownedSupplierPayload = await ownedSuppliersResponse.json();
+      const items =
+        ownedSupplierPayload?.items && Array.isArray(ownedSupplierPayload.items)
+          ? ownedSupplierPayload.items
+          : [];
       window._efCachedSuppliers = items;
       supplier = items.find(s => s && String(s.id) === String(supplierId));
     }
@@ -4812,7 +4829,7 @@ async function initAdmin() {
       const originalLabel = resetBtn.textContent;
       resetBtn.textContent = 'Resetting…';
       try {
-        const r = await fetch('/api/v1/admin/reset-demo', {
+        const demoResetResponse = await fetch('/api/v1/admin/reset-demo', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -4820,8 +4837,8 @@ async function initAdmin() {
           },
           credentials: 'include',
         });
-        if (!r.ok) {
-          alert(`Reset failed (${r.status}).`);
+        if (!demoResetResponse.ok) {
+          alert(`Reset failed (${demoResetResponse.status}).`);
         } else {
           alert('Demo data has been reset.');
           window.location.reload();
@@ -4852,27 +4869,29 @@ async function initAdmin() {
 
   async function fetchJSON(url, opts) {
     const options = addCsrfToken(opts);
-    const r = await fetch(url, options || {});
-    if (!r.ok) {
-      throw new Error((await r.json()).error || 'Request failed');
+    const adminFetchResponse = await fetch(url, options || {});
+    if (!adminFetchResponse.ok) {
+      throw new Error((await adminFetchResponse.json()).error || 'Request failed');
     }
-    return r.json();
+    return adminFetchResponse.json();
   }
   try {
-    const m = await fetchJSON('/api/admin/metrics');
-    const c = m.counts;
-    metrics.textContent = `Users: ${c.usersTotal} ( ${Object.entries(c.usersByRole)
+    const adminMetricsResponse = await fetchJSON('/api/admin/metrics');
+    const adminMetricCounts = adminMetricsResponse.counts;
+    metrics.textContent = `Users: ${adminMetricCounts.usersTotal} ( ${Object.entries(
+      adminMetricCounts.usersByRole
+    )
       .map(([k, v]) => `${k}: ${v}`)
       .join(
         ', '
-      )} ) · Suppliers: ${c.suppliersTotal} · Packages: ${c.packagesTotal} · Threads: ${c.threadsTotal} · Messages: ${c.messagesTotal}`;
+      )} ) · Suppliers: ${adminMetricCounts.suppliersTotal} · Packages: ${adminMetricCounts.packagesTotal} · Threads: ${adminMetricCounts.threadsTotal} · Messages: ${adminMetricCounts.messagesTotal}`;
   } catch {
     metrics.textContent = 'Forbidden (admin only).';
   }
   try {
-    const s = await fetchJSON('/api/admin/suppliers');
+    const adminSupplierList = await fetchJSON('/api/admin/suppliers');
     supWrap.innerHTML =
-      (s.items || [])
+      (adminSupplierList.items || [])
         .map(
           x => `<div class="card" style="margin-bottom:10px">
       <div class="small"><strong>${x.name}</strong> — ${x.category} · ${x.location || ''}</div>
@@ -4896,9 +4915,9 @@ async function initAdmin() {
     supWrap.innerHTML = '<p class="small">Forbidden (admin only)</p>';
   }
   try {
-    const p = await fetchJSON('/api/admin/packages');
+    const adminServiceList = await fetchJSON('/api/admin/packages');
     pkgWrap.innerHTML =
-      (p.items || [])
+      (adminServiceList.items || [])
         .map(
           x => `<div class="pack card" style="margin-bottom:10px">
       <img src="${x.image}" alt="${escapeHtml(x.title)}"><div><h3>${x.title}</h3><div class="small"><span class="badge">${escapeHtml(x.price_display || x.price || '')}</span> — Supplier ${x.supplierId.slice(0, 8)}</div>
@@ -5106,6 +5125,22 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   if (page === 'auth') {
+    // Native POST is always the safe fallback; the credential controls remain
+    // inert until their actual JSON submit controller is attached.
+    const activateCredentialForm = form => {
+      if (!form) {
+        return;
+      }
+      form.removeAttribute('inert');
+      form.removeAttribute('aria-busy');
+      form.querySelectorAll('button[data-credential-pending]').forEach(button => {
+        button.removeAttribute('data-credential-pending');
+        button.disabled = false;
+      });
+    };
+    const exchangeSignIn = exchangeSignInRequested(window.location.search);
+    const authParams = new URLSearchParams(window.location.search);
+    const exchangeReset = exchangeSignIn && authParams.get('reset') === 'exchange';
     // Helper function to get headers with CSRF token
     const getHeadersWithCsrf = (additionalHeaders = {}) => {
       const headers = { ...additionalHeaders };
@@ -5140,11 +5175,77 @@ document.addEventListener('DOMContentLoaded', () => {
     const regEmail = document.getElementById('reg-email');
     const regPassword = document.getElementById('reg-password');
     const forgotLink = document.getElementById('forgot-password-link');
+    if (exchangeSignIn) {
+      const target = authParams.get('redirect') || authParams.get('return');
+      const signInPath = `/auth?redirect=${encodeURIComponent(target)}`;
+      document.querySelectorAll('[data-exchange-login-link]').forEach(link => {
+        link.href = `${signInPath}&reauth=exchange`;
+      });
+      document.querySelectorAll('[data-exchange-reset-link]').forEach(link => {
+        link.href = `${signInPath}&reset=exchange`;
+      });
+      const signinPanel = document.getElementById('panel-signin');
+      const createPanel = document.getElementById('panel-create');
+      if (signinPanel) {
+        signinPanel.hidden = false;
+      }
+      if (createPanel) {
+        createPanel.hidden = true;
+      }
+      document.getElementById('tab-signin')?.setAttribute('aria-selected', 'true');
+      document.getElementById('tab-create')?.setAttribute('aria-selected', 'false');
+      const resetForm = document.getElementById('exchange-reset-form');
+      if (exchangeReset && resetForm && loginForm) {
+        loginForm.hidden = true;
+        loginForm.style.display = 'none';
+        resetForm.hidden = false;
+        resetForm.style.display = '';
+        const resetEmail = document.getElementById('exchange-reset-email');
+        const resetStatus = document.getElementById('exchange-reset-status');
+        resetForm.addEventListener('submit', async event => {
+          event.preventDefault();
+          const email = resetEmail.value.trim();
+          if (!email || !resetEmail.checkValidity()) {
+            resetStatus.textContent = 'Enter a valid business email address.';
+            resetEmail.focus();
+            return;
+          }
+          const submit = resetForm.querySelector('button[type="submit"]');
+          if (submit.disabled) {
+            return;
+          }
+          submit.disabled = true;
+          resetStatus.textContent = 'Sending reset request…';
+          try {
+            const result = await fetch('/api/v1/auth/forgot', {
+              method: 'POST',
+              headers: getHeadersWithCsrf({ 'Content-Type': 'application/json' }),
+              credentials: 'include',
+              body: JSON.stringify({ email }),
+            });
+            resetStatus.textContent =
+              result.status === 429
+                ? 'Too many reset requests. Please wait and try again.'
+                : result.ok
+                  ? "If this email is registered, we'll send reset instructions."
+                  : 'Could not request a reset link. Please try again later.';
+          } catch {
+            resetStatus.textContent = 'Network unavailable. Please try again.';
+          } finally {
+            submit.disabled = false;
+          }
+        });
+        activateCredentialForm(resetForm);
+      }
+    }
 
     // If already signed in, avoid showing the auth form again
     (async () => {
       try {
         const existing = await me();
+        if (exchangeReset) {
+          return;
+        }
         if (exchangeSignInRequested(window.location.search, true)) {
           if (loginStatus) {
             loginStatus.textContent =
@@ -5215,11 +5316,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const loginCapsLockWarning = document.getElementById('login-caps-lock-warning');
       if (loginCapsLockWarning) {
         const _checkLoginCaps = e => {
-          let on = !!(e.getModifierState && e.getModifierState('CapsLock'));
+          let on = Boolean(e.getModifierState && e.getModifierState('CapsLock'));
           // Secondary: verify via key character — only for letters that have distinct case forms
           // (handles both ASCII and accented non-English letters; excludes numbers and symbols)
           if (e.key && e.key.length === 1 && e.key.toUpperCase() !== e.key.toLowerCase()) {
-            on = (e.key === e.key.toUpperCase()) !== !!e.shiftKey;
+            on = (e.key === e.key.toUpperCase()) !== Boolean(e.shiftKey);
           }
           loginCapsLockWarning.style.display = on ? 'flex' : 'none';
         };
@@ -5281,12 +5382,10 @@ document.addEventListener('DOMContentLoaded', () => {
           passwordMatchMsg.textContent = 'Passwords do not match';
           passwordMatchMsg.style.display = 'block';
           passwordMatchMsg.style.color = '#b00020';
-          return false;
         } else {
           passwordMatchMsg.textContent = '✓ Passwords match';
           passwordMatchMsg.style.display = 'block';
           passwordMatchMsg.style.color = '#10b981';
-          return true;
         }
       };
 
@@ -5295,11 +5394,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!capsLockWarning) {
           return;
         }
-        let on = !!(e.getModifierState && e.getModifierState('CapsLock'));
+        let on = Boolean(e.getModifierState && e.getModifierState('CapsLock'));
         // Secondary: verify via key character — only for letters that have distinct case forms
         // (handles both ASCII and accented non-English letters; excludes numbers and symbols)
         if (e.key && e.key.length === 1 && e.key.toUpperCase() !== e.key.toLowerCase()) {
-          on = (e.key === e.key.toUpperCase()) !== !!e.shiftKey;
+          on = (e.key === e.key.toUpperCase()) !== Boolean(e.shiftKey);
         }
         capsLockWarning.style.display = on ? 'flex' : 'none';
       };
@@ -5430,7 +5529,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // Validate confirm password if it has content
-        if (regPasswordConfirm && regPasswordConfirm.value) {
+        if (regPasswordConfirm?.value) {
           validatePasswordMatch();
         }
       });
@@ -5506,7 +5605,7 @@ document.addEventListener('DOMContentLoaded', () => {
           resendBtn.textContent = 'Sending...';
 
           try {
-            const r = await fetch('/api/v1/auth/resend-verification', {
+            const resendVerificationResponse = await fetch('/api/v1/auth/resend-verification', {
               method: 'POST',
               headers: getHeadersWithCsrf({ 'Content-Type': 'application/json' }),
               credentials: 'include',
@@ -5515,12 +5614,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             let data = {};
             try {
-              data = await r.json();
+              data = await resendVerificationResponse.json();
             } catch {
               /* Ignore JSON parse errors */
             }
 
-            if (r.ok) {
+            if (resendVerificationResponse.ok) {
               showLocalToast(
                 data.message || 'Verification email sent! Please check your inbox.',
                 'success'
@@ -5612,7 +5711,19 @@ document.addEventListener('DOMContentLoaded', () => {
       const twoFactorButton = twoFactorForm?.querySelector('button[type="submit"]');
       const restartTwoFactor = document.getElementById('login-twofactor-restart');
       let twoFactorChallenge = null;
-      const exchangeSignIn = exchangeSignInRequested(window.location.search);
+      const otpCells = document.querySelectorAll('.exchange-auth-otp-cells span');
+      const paintOtpCells = () => {
+        otpCells.forEach((cell, index) => {
+          cell.textContent = twoFactorCode?.value[index] || '·';
+        });
+      };
+      if (exchangeSignIn) {
+        const otpLabel = document.querySelector('label[for="login-twofactor-code"]');
+        if (otpLabel && twoFactorHelp) {
+          otpLabel.insertAdjacentElement('afterend', twoFactorHelp);
+        }
+        twoFactorCode?.addEventListener('input', paintOtpCells);
+      }
       const beginTwoFactor = (data, remember) => {
         if (
           !twoFactorForm ||
@@ -5628,10 +5739,11 @@ document.addEventListener('DOMContentLoaded', () => {
         twoFactorChallenge = { tempToken: data.tempToken, remember };
         loginPassword.value = '';
         twoFactorCode.value = '';
+        paintOtpCells();
         twoFactorCode.inputMode = exchangeSignIn ? 'numeric' : 'text';
         twoFactorCode.maxLength = exchangeSignIn ? 6 : 8;
         twoFactorHelp.textContent = exchangeSignIn
-          ? 'Enter the six-digit code from your authenticator app. Exchange access requires a fresh authenticator code, not a recovery code.'
+          ? 'Enter the six digits from your authenticator app.'
           : 'Enter the six-digit authenticator code or an eight-character recovery code.';
         twoFactorStatus.textContent = '';
         loginForm.hidden = true;
@@ -5708,12 +5820,17 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch {
           twoFactorStatus.textContent = 'Network error. Try again or start a new sign-in.';
         } finally {
-          setAuthSubmitButtonState(twoFactorButton, 'Verify and sign in');
+          setAuthSubmitButtonState(
+            twoFactorButton,
+            exchangeSignIn ? 'Verify and continue' : 'Verify and sign in'
+          );
           if (restartTwoFactor) {
             restartTwoFactor.disabled = false;
           }
         }
       });
+
+      activateCredentialForm(twoFactorForm);
 
       const enrollment = document.getElementById('login-enrolment-form');
       const enrollmentStart = document.getElementById('login-enrolment-start');
@@ -5871,6 +5988,7 @@ document.addEventListener('DOMContentLoaded', () => {
           setAuthSubmitButtonState(enrollmentConfirm, 'Enable authenticator');
         }
       });
+      activateCredentialForm(enrollment);
       enrollmentCancel?.addEventListener('click', () => {
         if (!enrollmentBusy) {
           clearEnrollment('Sign in again to start a new setup.');
@@ -5934,9 +6052,10 @@ document.addEventListener('DOMContentLoaded', () => {
           showLoginError('Network error – please try again.');
           console.error('Login error', err);
         } finally {
-          setAuthSubmitButtonState(loginBtn, 'Log in');
+          setAuthSubmitButtonState(loginBtn, exchangeSignIn ? 'Sign in' : 'Log in');
         }
       });
+      activateCredentialForm(loginForm);
     }
 
     if (regForm && regEmail && regPassword) {
@@ -5951,7 +6070,7 @@ document.addEventListener('DOMContentLoaded', () => {
           field.classList.add('form-field-error');
           field.setAttribute('aria-invalid', 'true');
           let container = field.parentElement;
-          if (container && container.classList.contains('auth-input-wrap')) {
+          if (container?.classList.contains('auth-input-wrap')) {
             container = container.parentElement || container;
           }
           let errorEl = container ? container.querySelector(':scope > .form-error-message') : null;
@@ -6085,9 +6204,9 @@ document.addEventListener('DOMContentLoaded', () => {
           const lastName = regLastName ? regLastName.value.trim() : '';
           const email = regEmail.value.trim();
           const roleHidden = document.getElementById('reg-role');
-          const role = roleHidden && roleHidden.value ? roleHidden.value : 'customer';
+          const role = roleHidden?.value ? roleHidden.value : 'customer';
           const marketingEl = document.getElementById('reg-marketing');
-          const marketingOptIn = !!(marketingEl && marketingEl.checked);
+          const marketingOptIn = Boolean(marketingEl?.checked);
 
           // Profile fields
           const locationEl = document.getElementById('reg-location');
@@ -6182,7 +6301,7 @@ document.addEventListener('DOMContentLoaded', () => {
               try {
                 if (altchaWidget.shadowRoot) {
                   const shadowInput = altchaWidget.shadowRoot.querySelector('input[name="altcha"]');
-                  if (shadowInput && shadowInput.value) {
+                  if (shadowInput?.value) {
                     captchaToken = shadowInput.value;
                   }
                 }
@@ -6224,7 +6343,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
           }
 
-          const r = await fetch('/api/v1/auth/register', {
+          const registrationResponse = await fetch('/api/v1/auth/register', {
             method: 'POST',
             headers: getHeadersWithCsrf({ 'Content-Type': 'application/json' }),
             credentials: 'include',
@@ -6232,11 +6351,11 @@ document.addEventListener('DOMContentLoaded', () => {
           });
           let data = {};
           try {
-            data = await r.json();
+            data = await registrationResponse.json();
           } catch {
             /* Ignore JSON parse errors */
           }
-          if (!r.ok) {
+          if (!registrationResponse.ok) {
             const errorMsg = data.error || 'Could not create account. Please check your details.';
             if (regStatus) {
               regStatus.textContent = errorMsg;
@@ -6289,7 +6408,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Handle avatar upload if file was selected. This only runs when the backend
             // established an authenticated session (for example, an already-verified owner account).
             const avatarInput = document.getElementById('reg-avatar');
-            if (avatarInput && avatarInput.files && avatarInput.files[0]) {
+            if (avatarInput?.files?.[0]) {
               try {
                 const formData = new FormData();
                 formData.append('avatar', avatarInput.files[0]);
@@ -6344,6 +6463,13 @@ document.addEventListener('DOMContentLoaded', () => {
           setAuthSubmitButtonState(regBtn, regBtn?.dataset?.defaultLabel || 'Create account');
         }
       });
+      activateCredentialForm(regForm);
+    }
+    if (document.querySelector('#panel-signin form:not([hidden]):not([inert])')) {
+      const loadingStatus = document.getElementById('auth-credential-loading');
+      if (loadingStatus) {
+        loadingStatus.hidden = true;
+      }
     }
   }
 
@@ -6421,15 +6547,18 @@ async function initVerify() {
   }
 
   try {
-    const r = await fetch(`/api/v1/auth/verify?token=${encodeURIComponent(token)}`, {
-      credentials: 'include',
-    });
-    const data = await r.json();
+    const emailVerificationResponse = await fetch(
+      `/api/v1/auth/verify?token=${encodeURIComponent(token)}`,
+      {
+        credentials: 'include',
+      }
+    );
+    const data = await emailVerificationResponse.json();
 
-    if (!r.ok) {
+    if (!emailVerificationResponse.ok) {
       if (statusEl) {
         let errorMessage = '';
-        if (data.error && data.error.includes('Invalid or expired')) {
+        if (typeof data.error === 'string' && data.error.includes('Invalid or expired')) {
           errorMessage =
             'This verification link is invalid or has expired. Please request a new verification email.';
         } else {
@@ -6439,10 +6568,10 @@ async function initVerify() {
         // Show error message with resend option
         statusEl.innerHTML =
           `<p class="small">${escapeHtml(errorMessage)}</p>` +
-          `<div style="margin-top:16px;">` +
-          `<input type="email" id="resend-email" placeholder="Enter your email" style="padding:8px;border:1px solid #ccc;border-radius:4px;margin-right:8px;">` +
-          `<button type="button" id="resend-verify-btn" class="ef-cta btn btn-primary">Send new verification email</button>` +
-          `</div>`;
+          '<div style="margin-top:16px;">' +
+          '<input type="email" id="resend-email" placeholder="Enter your email" style="padding:8px;border:1px solid #ccc;border-radius:4px;margin-right:8px;">' +
+          '<button type="button" id="resend-verify-btn" class="ef-cta btn btn-primary">Send new verification email</button>' +
+          '</div>';
 
         // Add resend handler
         const resendBtn = document.getElementById('resend-verify-btn');
@@ -6556,33 +6685,33 @@ async function initVerify() {
 // Admin charts
 async function adminCharts() {
   try {
-    const r = await fetch('/api/v1/admin/metrics/timeseries', {
+    const timeseriesResponse = await fetch('/api/v1/admin/metrics/timeseries', {
       credentials: 'include',
     });
-    if (!r.ok) {
+    if (!timeseriesResponse.ok) {
       return;
     }
-    const d = await r.json();
-    const c = document.createElement('canvas');
-    c.id = 'chart';
-    document.querySelector('#metrics').after(c);
-    const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/chart.js';
-    s.addEventListener('load', () => {
-      const ctx = c.getContext('2d');
+    const timeseriesData = await timeseriesResponse.json();
+    const metricsCanvas = document.createElement('canvas');
+    metricsCanvas.id = 'chart';
+    document.querySelector('#metrics').after(metricsCanvas);
+    const chartScript = document.createElement('script');
+    chartScript.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+    chartScript.addEventListener('load', () => {
+      const ctx = metricsCanvas.getContext('2d');
       new Chart(ctx, {
         type: 'line',
         data: {
-          labels: d.days,
+          labels: timeseriesData.days,
           datasets: [
-            { label: 'Pageviews', data: d.pageviews },
-            { label: 'Signups', data: d.signups },
-            { label: 'Messages', data: d.messages },
+            { label: 'Pageviews', data: timeseriesData.pageviews },
+            { label: 'Signups', data: timeseriesData.signups },
+            { label: 'Messages', data: timeseriesData.messages },
           ],
         },
       });
     });
-    document.body.appendChild(s);
+    document.body.appendChild(chartScript);
   } catch {
     /* Ignore confetti errors */
   }

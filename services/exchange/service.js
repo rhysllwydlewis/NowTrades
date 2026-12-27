@@ -80,6 +80,8 @@ const FIELDS = {
   INVITE_MEMBER: ['email', 'role'],
   SAVE_OFFER: ['dealId', 'saved'],
   UPDATE_PREFERENCES: PREFERENCE_KEYS,
+  MARK_NOTIFICATION_READ: ['notificationId', 'notificationVersion'],
+  MARK_ALL_NOTIFICATIONS_READ: ['notificationVersion'],
   OPEN_CASE: ['subject', 'message', 'dealId'],
   REPLY_CASE: ['caseId', 'message'],
   CLOSE_CASE: ['caseId', 'resolution'],
@@ -98,6 +100,8 @@ const EXTRAS = new Set([
   'INVITE_MEMBER',
   'SAVE_OFFER',
   'UPDATE_PREFERENCES',
+  'MARK_NOTIFICATION_READ',
+  'MARK_ALL_NOTIFICATIONS_READ',
   'OPEN_CASE',
   'REPLY_CASE',
   'CLOSE_CASE',
@@ -312,24 +316,90 @@ function caseView(extras, incident, actor) {
     ? { ...incident, internal: incident.internal === true, messages: entries }
     : { ...safe, internal: false, messages: entries };
 }
-function projected(data, actor, now) {
-  const d = domain.projectState(data.domain, domainActor(actor), { now }),
-    x = data.extras;
-  const organisation = (d.organisations || []).find(o => o.id === actor.orgId) || null;
+function notificationVersion(...values) {
+  return createHash('sha256').update(JSON.stringify(values)).digest('hex');
+}
+function dealNotification(deal) {
+  const id = `deal-${deal.id}`;
+  const title = `Deal ${deal.status.toLowerCase().replaceAll('_', ' ')}`;
+  const createdAt = deal.statusHistory?.at(-1)?.at;
   return {
-    ...d,
-    ...governance.projectOperations(x, actor),
+    id,
+    resourceId: deal.id,
+    title,
+    createdAt,
+    version: notificationVersion(
+      id,
+      title,
+      createdAt,
+      deal.statusHistory?.length,
+      deal.termsVersion,
+      deal.termsAccepted,
+      deal.introConsents,
+      deal.contractSigned,
+      deal.quoteAccepted
+    ),
+  };
+}
+function caseNotification(incident) {
+  const id = `case-${incident.id}`;
+  const createdAt = incident.messages.at(-1)?.createdAt;
+  return {
+    id,
+    resourceId: incident.id,
+    title: incident.subject,
+    createdAt,
+    version: notificationVersion(
+      id,
+      incident.subject,
+      incident.status,
+      createdAt,
+      incident.messages.length
+    ),
+  };
+}
+function notificationRows(extras, actor, projection) {
+  const records = [
+    ...projection.deals.map(dealNotification),
+    ...extras.cases.filter(incident => visibleCase(incident, actor)).map(caseNotification),
+  ];
+  const receipts = (extras.notificationReads || []).filter(receipt => receipt.userId === actor.id);
+  return records
+    .map(record => ({
+      ...record,
+      read: receipts.some(
+        receipt => receipt.notificationId === record.id && receipt.version === record.version
+      ),
+    }))
+    .sort((first, second) => String(second.createdAt).localeCompare(String(first.createdAt)));
+}
+
+function notificationSnapshotVersion(rows) {
+  const records = rows
+    .map(record => [record.id, record.version])
+    .sort(([id], [otherId]) => id.localeCompare(otherId));
+  return notificationVersion(records);
+}
+
+function projected(data, actor, now) {
+  const projection = domain.projectState(data.domain, domainActor(actor), { now }),
+    extras = data.extras;
+  const organisation = (projection.organisations || []).find(o => o.id === actor.orgId) || null;
+  const notifications = notificationRows(extras, actor, projection);
+  return {
+    ...projection,
+    ...governance.projectOperations(extras, actor),
     mode: 'sandbox',
     integrationStatus: availability.integrationStatus(),
     actor,
     organisation,
     applicationDraft:
       actor.role === 'member' && !actor.orgId
-        ? (x.applicationDrafts || []).find(v => v.userId === actor.id)?.value || null
+        ? (extras.applicationDrafts || []).find(v => v.userId === actor.id)?.value || null
         : null,
-    organisationProfile: x.profiles.find(p => p.orgId === actor.orgId) || null,
-    profiles: hasScope(actor, 'verify') ? x.profiles : undefined,
-    invitations: x.invites
+    organisationProfile: extras.profiles.find(p => p.orgId === actor.orgId) || null,
+    profiles: hasScope(actor, 'verify') ? extras.profiles : undefined,
+    invitations: extras.invites
       .filter(
         i =>
           hasScope(actor, 'verify') ||
@@ -339,30 +409,99 @@ function projected(data, actor, now) {
       .map(i => effectiveInvite(i, now)),
     preferences: {
       ...DEFAULT_PREFERENCES,
-      ...x.preferences.find(p => p.userId === actor.id)?.value,
+      ...extras.preferences.find(p => p.userId === actor.id)?.value,
     },
-    teamMembers: teamMembers(x, actor),
-    cases: x.cases.filter(c => visibleCase(c, actor)).map(c => caseView(x, c, actor)),
-    savedOfferIds: x.saved.filter(s => s.userId === actor.id).map(s => s.dealId),
-    supportAudit: hasScope(actor, 'audit') ? x.audit : undefined,
-    notifications: [
-      ...d.deals.map(v => ({
-        id: `deal-${v.id}`,
-        resourceId: v.id,
-        title: `Deal ${v.status.toLowerCase().replaceAll('_', ' ')}`,
-        createdAt: v.statusHistory?.at(-1)?.at,
-      })),
-      ...x.cases
-        .filter(c => visibleCase(c, actor))
-        .map(c => ({
-          id: `case-${c.id}`,
-          resourceId: c.id,
-          title: c.subject,
-          createdAt: c.messages.at(-1)?.createdAt,
-        })),
-    ].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
-    documents: [...documentsFor(d, actor), ...uploads.list(data, actor, now)],
+    teamMembers: teamMembers(extras, actor),
+    cases: extras.cases.filter(c => visibleCase(c, actor)).map(c => caseView(extras, c, actor)),
+    savedOfferIds: extras.saved.filter(s => s.userId === actor.id).map(s => s.dealId),
+    supportAudit: hasScope(actor, 'audit') ? extras.audit : undefined,
+    notifications,
+    notificationsVersion: notificationSnapshotVersion(notifications),
+    documents: [...documentsFor(projection, actor), ...uploads.list(data, actor, now)],
   };
+}
+function amountsKnown(...values) {
+  return values.every(value => Number.isSafeInteger(value) && value >= 0);
+}
+function isConfirmedRefund(deal) {
+  const escrow = deal.escrow;
+  const quotation = deal.quote;
+  const settlement = deal.settlement;
+  if (
+    deal.status !== 'REFUNDED' ||
+    escrow?.status !== 'REFUNDED' ||
+    escrow.currency !== 'GBP' ||
+    !amountsKnown(
+      escrow.refundedPence,
+      escrow.providerChargePence,
+      quotation?.buyerTotalPence,
+      quotation?.escrowFeePence
+    ) ||
+    settlement?.commissionReceivedPence !== 0 ||
+    settlement?.sellerPaidPence !== 0
+  ) {
+    return false;
+  }
+  return (
+    escrow.providerChargePence <= quotation.escrowFeePence &&
+    BigInt(escrow.refundedPence) + BigInt(escrow.providerChargePence) ===
+      BigInt(quotation.buyerTotalPence)
+  );
+}
+function isReconciledSettlement(deal) {
+  const quotation = deal.quote;
+  const settlement = deal.settlement;
+  return (
+    ['SETTLED', 'ARCHIVED'].includes(deal.status) &&
+    deal.escrow?.status === 'SETTLED' &&
+    deal.escrow.currency === 'GBP' &&
+    amountsKnown(
+      quotation?.buyerFeePence,
+      quotation?.sellerFeePence,
+      quotation?.platformFeePence,
+      quotation?.sellerNetPence
+    ) &&
+    settlement?.commissionReceivedPence === quotation.platformFeePence &&
+    settlement.sellerPaidPence === quotation.sellerNetPence &&
+    BigInt(quotation.buyerFeePence) + BigInt(quotation.sellerFeePence) ===
+      BigInt(quotation.platformFeePence)
+  );
+}
+function transactionDocuments(deal) {
+  const docs = [];
+  if (deal.contract) {
+    docs.push({
+      id: `contract-${deal.id}`,
+      kind: 'contract',
+      title: 'Sandbox contract record',
+      resourceId: deal.id,
+    });
+  }
+  if (deal.settlement && ['SETTLED', 'ARCHIVED'].includes(deal.status)) {
+    docs.push({
+      id: `receipt-${deal.id}`,
+      kind: 'receipt',
+      title: 'Sandbox settlement receipt',
+      resourceId: deal.id,
+    });
+  }
+  if (isConfirmedRefund(deal)) {
+    docs.push({
+      id: `refund-${deal.id}`,
+      kind: 'refund',
+      title: 'Sandbox refund record',
+      resourceId: deal.id,
+    });
+  }
+  if (isReconciledSettlement(deal)) {
+    docs.push({
+      id: `fee-statement-${deal.id}`,
+      kind: 'feeStatement',
+      title: 'Sandbox marketplace success-fee statement',
+      resourceId: deal.id,
+    });
+  }
+  return docs;
 }
 function documentsFor(projection, _actor) {
   const docs = [];
@@ -384,53 +523,86 @@ function documentsFor(projection, _actor) {
     }
   }
   for (const deal of projection.deals) {
-    if (deal.contract) {
-      docs.push({
-        id: `contract-${deal.id}`,
-        kind: 'contract',
-        title: 'Sandbox contract record',
-        resourceId: deal.id,
-      });
-    }
-    if (deal.settlement && ['SETTLED', 'ARCHIVED'].includes(deal.status)) {
-      docs.push({
-        id: `receipt-${deal.id}`,
-        kind: 'receipt',
-        title: 'Sandbox settlement receipt',
-        resourceId: deal.id,
-      });
-    }
+    docs.push(...transactionDocuments(deal));
   }
   return docs;
 }
-function exportDocument(data, a, id, now) {
-  const d = domain.projectState(data.domain, domainActor(a), { now });
-  const doc = documentsFor(d, a).find(x => x.id === id);
+function refundDocument(deal) {
+  const escrow = deal.escrow;
+  const confirmedAt =
+    escrow.refundedAt ?? deal.statusHistory?.find(entry => entry.status === 'REFUNDED')?.at ?? null;
+  return {
+    dealId: deal.id,
+    schemeYear: deal.schemeYear,
+    status: 'REFUNDED',
+    providerReference: escrow.reference,
+    currency: 'GBP',
+    refundedPence: escrow.refundedPence,
+    providerChargePence: escrow.providerChargePence,
+    marketplaceSuccessFeePence: 0,
+    confirmedAt,
+    scope: 'SYNTHETIC_PROVIDER_RECORD_ONLY',
+  };
+}
+function feeStatementDocument(deal) {
+  const quotation = deal.quote;
+  const side = deal.side;
+  const partyFee = side === 'buyer' ? quotation.buyerFeePence : quotation.sellerFeePence;
+  return {
+    dealId: deal.id,
+    schemeYear: deal.schemeYear,
+    currency: 'GBP',
+    status: 'SANDBOX_RECONCILED',
+    ...(side
+      ? { party: side, marketplaceSuccessFeePence: partyFee }
+      : {
+          buyerMarketplaceSuccessFeePence: quotation.buyerFeePence,
+          sellerMarketplaceSuccessFeePence: quotation.sellerFeePence,
+          totalCommissionPence: deal.settlement.commissionReceivedPence,
+        }),
+    confirmedAt: deal.settlement.reconciledAt,
+    scope: 'SYNTHETIC_FEE_STATEMENT_ONLY_NOT_A_TAX_INVOICE',
+  };
+}
+function exportDocumentBody(doc, projection) {
+  const org = projection.organisations.find(record => record.id === doc.resourceId);
+  const deal = projection.deals.find(record => record.id === doc.resourceId);
+  if (doc.kind === 'balance') {
+    return org.holdings[doc.index];
+  }
+  if (doc.kind === 'application') {
+    return { id: org.id, legalName: org.legalName, registryId: org.registryId, status: org.status };
+  }
+  if (doc.kind === 'contract') {
+    return {
+      dealId: deal.id,
+      termsVersion: deal.termsVersion,
+      contract: deal.contract,
+      identities: deal.identities,
+      quote: deal.quote,
+    };
+  }
+  if (doc.kind === 'refund') {
+    return refundDocument(deal);
+  }
+  if (doc.kind === 'feeStatement') {
+    return feeStatementDocument(deal);
+  }
+  return {
+    dealId: deal.id,
+    schemeYear: deal.schemeYear,
+    quantityHalfUnits: deal.quantityHalfUnits,
+    quote: deal.quote,
+    settlement: deal.settlement,
+  };
+}
+function exportDocument(data, actor, id, now) {
+  const projection = domain.projectState(data.domain, domainActor(actor), { now });
+  const doc = documentsFor(projection, actor).find(x => x.id === id);
   if (!doc) {
     fail(404, 'NOT_FOUND', 'Document not found.');
   }
-  const org = d.organisations.find(o => o.id === doc.resourceId),
-    deal = d.deals.find(o => o.id === doc.resourceId);
-  const body =
-    doc.kind === 'balance'
-      ? org.holdings[doc.index]
-      : doc.kind === 'application'
-        ? { id: org.id, legalName: org.legalName, registryId: org.registryId, status: org.status }
-        : doc.kind === 'contract'
-          ? {
-              dealId: deal.id,
-              termsVersion: deal.termsVersion,
-              contract: deal.contract,
-              identities: deal.identities,
-              quote: deal.quote,
-            }
-          : {
-              dealId: deal.id,
-              schemeYear: deal.schemeYear,
-              quantityHalfUnits: deal.quantityHalfUnits,
-              quote: deal.quote,
-              settlement: deal.settlement,
-            };
+  const body = exportDocumentBody(doc, projection);
   return `NOWTRADES EXCHANGE / SANDBOX\n${
     doc.title
   }\nSynthetic record. Not a registered transfer, legal instrument or tax invoice.\n\n${JSON.stringify(
@@ -444,263 +616,350 @@ const extraPermission = ok => {
     fail(403, 'FORBIDDEN', 'Not permitted for this account.');
   }
 };
-function extraCommand(data, a, type, p, now, identity) {
-  const x = data.extras,
-    member = () => extraPermission(a.role === 'member' && a.orgId && !a.readOnly),
-    staff = scope => extraPermission(hasScope(a, scope));
-  if (type === 'DISCARD_APPLICATION_DRAFT') {
-    extraPermission(a.role === 'member' && !a.orgId);
-    x.applicationDrafts = (x.applicationDrafts || []).filter(v => v.userId !== a.id);
-    return { status: 'discarded' };
-  }
-  if (type === 'SAVE_APPLICATION_DRAFT') {
-    extraPermission(a.role === 'member' && !a.orgId);
-    const prev = (x.applicationDrafts || []).find(v => v.userId === a.id)?.value || {};
-    const value = { ...prev };
-    for (const [k, v] of Object.entries(p)) {
-      if (v === null || v === '') {
-        delete value[k];
-        continue;
-      }
-      const cleaned = cleanString(v, 0, APPLICATION_LENGTHS[k] || 200, k);
-      if (k === 'eligibility' && !['participant', 'certificateHolder'].includes(cleaned)) {
-        fail(400, 'INVALID_ELIGIBILITY', 'Choose a valid registry role.');
-      }
-      if (
-        k === 'evidenceRef' &&
-        /^evidence-/iu.test(cleaned) &&
-        !(x.files || []).some(
-          f => f.id === cleaned && f.uploader === a.id && f.purpose === 'application'
-        )
-      ) {
-        fail(404, 'NOT_FOUND', 'Evidence receipt not found.');
-      }
-      value[k] = cleaned;
+function requireOrganisationOwner(actor) {
+  extraPermission(actor.role === 'member' && actor.orgId && !actor.readOnly);
+  extraPermission(actor.membershipRole === 'owner');
+}
+function requireStaff(actor, scope) {
+  extraPermission(hasScope(actor, scope));
+}
+
+function discardApplicationDraft({ extras, actor }) {
+  extraPermission(actor.role === 'member' && !actor.orgId);
+  extras.applicationDrafts = (extras.applicationDrafts || []).filter(v => v.userId !== actor.id);
+  return { status: 'discarded' };
+}
+
+function saveApplicationDraft({ extras, actor, payload, now }) {
+  extraPermission(actor.role === 'member' && !actor.orgId);
+  const prev = (extras.applicationDrafts || []).find(v => v.userId === actor.id)?.value || {};
+  const value = { ...prev };
+  for (const [key, fieldValue] of Object.entries(payload)) {
+    if (fieldValue === null || fieldValue === '') {
+      delete value[key];
+      continue;
     }
-    x.applicationDrafts = (x.applicationDrafts || []).filter(v => v.userId !== a.id);
-    x.applicationDrafts.push({ userId: a.id, value, updatedAt: now });
-    return { status: 'saved' };
-  }
-  if (type === 'WITHDRAW_INVITE') {
-    member();
-    extraPermission(a.membershipRole === 'owner');
-    const i = x.invites.find(v => v.id === p.inviteId && v.orgId === a.orgId);
-    if (!i) {
-      fail(404, 'NOT_FOUND', 'Invitation not found.');
+    const cleaned = cleanString(fieldValue, 0, APPLICATION_LENGTHS[key] || 200, key);
+    if (key === 'eligibility' && !['participant', 'certificateHolder'].includes(cleaned)) {
+      fail(400, 'INVALID_ELIGIBILITY', 'Choose a valid registry role.');
     }
-    requireLiveInvite(i, now);
-    if (!PENDING_INVITATION.has(i.status)) {
-      fail(409, 'INVITATION_CLOSED', 'Only a pending invitation can be withdrawn.');
+    if (
+      key === 'evidenceRef' &&
+      /^evidence-/iu.test(cleaned) &&
+      !(extras.files || []).some(
+        f => f.id === cleaned && f.uploader === actor.id && f.purpose === 'application'
+      )
+    ) {
+      fail(404, 'NOT_FOUND', 'Evidence receipt not found.');
     }
-    i.status = 'withdrawn';
-    i.withdrawnAt = now;
-    i.withdrawnBy = a.id;
-    return { id: i.id, status: i.status };
+    value[key] = cleaned;
   }
-  if (type === 'ACCEPT_INVITE') {
-    extraPermission(!a.orgId && a.role === 'member');
-    const i = x.invites.find(
-      v =>
-        v.id === p.inviteId &&
-        v.status === 'pending-review' &&
-        identity.email &&
-        v.email === identity.email.toLowerCase()
+  extras.applicationDrafts = (extras.applicationDrafts || []).filter(v => v.userId !== actor.id);
+  extras.applicationDrafts.push({ userId: actor.id, value, updatedAt: now });
+  return { status: 'saved' };
+}
+
+function withdrawInvite({ extras, actor, payload, now }) {
+  requireOrganisationOwner(actor);
+  const invitation = extras.invites.find(v => v.id === payload.inviteId && v.orgId === actor.orgId);
+  if (!invitation) {
+    fail(404, 'NOT_FOUND', 'Invitation not found.');
+  }
+  requireLiveInvite(invitation, now);
+  if (!PENDING_INVITATION.has(invitation.status)) {
+    fail(409, 'INVITATION_CLOSED', 'Only a pending invitation can be withdrawn.');
+  }
+  invitation.status = 'withdrawn';
+  invitation.withdrawnAt = now;
+  invitation.withdrawnBy = actor.id;
+  return { id: invitation.id, status: invitation.status };
+}
+
+function acceptInvite({ data, extras, actor, payload, now, identity }) {
+  extraPermission(!actor.orgId && actor.role === 'member');
+  const invitation = extras.invites.find(
+    v =>
+      v.id === payload.inviteId &&
+      v.status === 'pending-review' &&
+      identity.email &&
+      v.email === identity.email.toLowerCase()
+  );
+  if (!invitation) {
+    fail(404, 'NOT_FOUND', 'Invitation not found.');
+  }
+  requireLiveInvite(invitation, now);
+  requireVerifiedOrganisation(data, invitation.orgId, now);
+  invitation.claimedBy = actor.id;
+  invitation.claimedAt = now;
+  invitation.status = 'awaiting-approval';
+  return { id: invitation.id, status: invitation.status };
+}
+
+function approveMembership({ data, extras, actor, payload, now, identity }) {
+  requireStaff(actor, 'verify');
+  cleanString(payload.reference, 3, 200, 'approval reference');
+  const invitation = extras.invites.find(
+    v => v.id === payload.inviteId && v.status === 'awaiting-approval'
+  );
+  if (!invitation) {
+    fail(404, 'NOT_FOUND', 'Pending invitation not found.');
+  }
+  if (
+    extras.memberships.some(membership => membership.userId === invitation.claimedBy) ||
+    invitation.claimedBy === actor.id
+  ) {
+    fail(409, 'MEMBERSHIP_CONFLICT', 'Membership conflicts with an existing assignment.');
+  }
+  requireLiveInvite(invitation, now);
+  requireVerifiedOrganisation(data, invitation.orgId, now);
+  if (
+    identity.invitee?.eligible !== true ||
+    identity.invitee.id !== invitation.claimedBy ||
+    identity.invitee.email !== invitation.email
+  ) {
+    fail(
+      409,
+      'INVITEE_RECHECK_REQUIRED',
+      'The nominee account must remain eligible and use the verified invited address. Review again before granting access.'
     );
-    if (!i) {
-      fail(404, 'NOT_FOUND', 'Invitation not found.');
-    }
-    requireLiveInvite(i, now);
-    requireVerifiedOrganisation(data, i.orgId, now);
-    i.claimedBy = a.id;
-    i.claimedAt = now;
-    i.status = 'awaiting-approval';
-    return { id: i.id, status: i.status };
   }
-  if (type === 'APPROVE_MEMBER') {
-    staff('verify');
-    cleanString(p.reference, 3, 200, 'approval reference');
-    const i = x.invites.find(v => v.id === p.inviteId && v.status === 'awaiting-approval');
-    if (!i) {
-      fail(404, 'NOT_FOUND', 'Pending invitation not found.');
-    }
-    if (x.memberships.some(m => m.userId === i.claimedBy) || i.claimedBy === a.id) {
-      fail(409, 'MEMBERSHIP_CONFLICT', 'Membership conflicts with an existing assignment.');
-    }
-    requireLiveInvite(i, now);
-    requireVerifiedOrganisation(data, i.orgId, now);
-    if (
-      identity.invitee?.eligible !== true ||
-      identity.invitee.id !== i.claimedBy ||
-      identity.invitee.email !== i.email
-    ) {
-      fail(
-        409,
-        'INVITEE_RECHECK_REQUIRED',
-        'The nominee account must remain eligible and use the verified invited address. Review again before granting access.'
-      );
-    }
-    x.memberships.push({
-      userId: i.claimedBy,
-      orgId: i.orgId,
-      role: i.role,
-      canSign: i.role === 'signatory',
-      approvedBy: a.id,
-      authorityRef: p.reference,
+  extras.memberships.push({
+    userId: invitation.claimedBy,
+    orgId: invitation.orgId,
+    role: invitation.role,
+    canSign: invitation.role === 'signatory',
+    approvedBy: actor.id,
+    authorityRef: payload.reference,
+  });
+  invitation.status = 'approved';
+  invitation.approvedAt = now;
+  extras.applicationDrafts = (extras.applicationDrafts || []).filter(
+    v => v.userId !== invitation.claimedBy
+  );
+  return { id: invitation.id, status: invitation.status };
+}
+
+function authoriseSignatory({ data, extras, actor, payload, now }) {
+  requireStaff(actor, 'verify');
+  cleanString(payload.reference, 3, 200, 'authority reference');
+  const membership = extras.memberships.find(
+    record => record.orgId === payload.orgId && record.userId === payload.userId
+  );
+  if (!membership) {
+    fail(404, 'NOT_FOUND', 'Membership not found.');
+  }
+  if (membership.role !== 'signatory') {
+    fail(
+      403,
+      'SIGNATORY_NOMINATION_REQUIRED',
+      'A separately approved signatory membership is required.'
+    );
+  }
+  requireVerifiedOrganisation(data, membership.orgId, now);
+  membership.canSign = true;
+  membership.authorisedBy = actor.id;
+  membership.authorityRef = payload.reference;
+  return { id: membership.userId, status: 'authorised' };
+}
+
+function storeNotificationReads(extras, actor, records, now) {
+  const ids = new Set(records.map(record => record.id));
+  extras.notificationReads = (extras.notificationReads || []).filter(
+    receipt => receipt.userId !== actor.id || !ids.has(receipt.notificationId)
+  );
+  for (const record of records) {
+    extras.notificationReads.push({
+      userId: actor.id,
+      notificationId: record.id,
+      version: record.version,
+      readAt: now,
     });
-    i.status = 'approved';
-    i.approvedAt = now;
-    x.applicationDrafts = (x.applicationDrafts || []).filter(v => v.userId !== i.claimedBy);
-    return { id: i.id, status: i.status };
   }
-  if (type === 'AUTHORISE_SIGNATORY') {
-    staff('verify');
-    cleanString(p.reference, 3, 200, 'authority reference');
-    const m = x.memberships.find(m => m.orgId === p.orgId && m.userId === p.userId);
-    if (!m) {
-      fail(404, 'NOT_FOUND', 'Membership not found.');
-    }
-    if (m.role !== 'signatory') {
-      fail(
-        403,
-        'SIGNATORY_NOMINATION_REQUIRED',
-        'A separately approved signatory membership is required.'
-      );
-    }
-    requireVerifiedOrganisation(data, m.orgId, now);
-    m.canSign = true;
-    m.authorisedBy = a.id;
-    m.authorityRef = p.reference;
-    return { id: m.userId, status: 'authorised' };
+}
+function markNotificationRead({ data, extras, actor, payload, now }) {
+  extraPermission(actor.role === 'member');
+  const projection = domain.projectState(data.domain, domainActor(actor), { now });
+  const notification = notificationRows(extras, actor, projection).find(
+    record => record.id === payload.notificationId
+  );
+  if (!notification) {
+    fail(404, 'NOT_FOUND', 'Notification not found.');
   }
-  if (type === 'UPDATE_PREFERENCES') {
-    if (
-      !Object.keys(p).length ||
-      Object.entries(p).some(
-        ([key, value]) => !PREFERENCE_KEYS.includes(key) || typeof value !== 'boolean'
-      )
-    ) {
-      fail(400, 'INVALID_FIELD', 'Notification preferences must be true or false.');
-    }
-    const prev = x.preferences.find(v => v.userId === a.id)?.value || {};
-    const value = { ...DEFAULT_PREFERENCES, ...prev, ...p };
-    x.preferences = x.preferences.filter(v => v.userId !== a.id).concat({ userId: a.id, value });
-    return { status: 'saved' };
+  if (payload.notificationVersion !== notification.version) {
+    fail(409, 'STALE_NOTIFICATION', 'The notification changed. Refresh to read the latest update.');
   }
-  if (type === 'UPDATE_ORG_PROFILE') {
-    member();
-    extraPermission(a.membershipRole === 'owner');
-    const profile = x.profiles.find(v => v.orgId === a.orgId);
-    if (!profile) {
-      fail(404, 'NOT_FOUND', 'Profile not found.');
-    }
-    profile.contactEmail = email(p.contactEmail);
-    return { id: a.orgId, status: 'saved' };
+  storeNotificationReads(extras, actor, [notification], now);
+  return { id: notification.id, status: 'read' };
+}
+function markAllNotificationsRead({ data, extras, actor, payload, now }) {
+  extraPermission(actor.role === 'member');
+  const projection = domain.projectState(data.domain, domainActor(actor), { now });
+  const notifications = notificationRows(extras, actor, projection);
+  if (payload.notificationVersion !== notificationSnapshotVersion(notifications)) {
+    fail(409, 'STALE_NOTIFICATION', 'Notifications changed. Refresh to read the latest updates.');
   }
-  if (type === 'INVITE_MEMBER') {
-    member();
-    extraPermission(a.membershipRole === 'owner');
-    if (!['auditor', 'originator', 'signatory', 'finance', 'compliance'].includes(p.role)) {
-      fail(400, 'INVALID_ROLE', 'Unknown organisation role.');
-    }
-    requireVerifiedOrganisation(data, a.orgId, now);
-    const addr = email(p.email);
-    if (addr === String(identity.email || '').toLowerCase()) {
-      fail(409, 'MEMBERSHIP_CONFLICT', 'You cannot invite your own account.');
-    }
-    if (
-      x.invites.some(
-        i =>
-          i.email === addr &&
-          i.orgId === a.orgId &&
-          PENDING_INVITATION.has(effectiveInvite(i, now).status)
-      )
-    ) {
-      fail(409, 'INVITATION_EXISTS', 'There is already a pending invitation.');
-    }
-    const i = {
-      id: randomUUID(),
-      orgId: a.orgId,
-      email: addr,
-      role: p.role,
-      status: 'pending-review',
-      createdAt: now,
-      expiresAt: new Date(Date.parse(now) + INVITATION_LIFE).toISOString(),
-    };
-    x.invites.push(i);
-    return { id: i.id, status: i.status };
+  storeNotificationReads(extras, actor, notifications, now);
+  return { status: 'read', count: notifications.length };
+}
+
+function updatePreferences({ extras, actor, payload }) {
+  if (
+    !Object.keys(payload).length ||
+    Object.entries(payload).some(
+      ([key, value]) => !PREFERENCE_KEYS.includes(key) || typeof value !== 'boolean'
+    )
+  ) {
+    fail(400, 'INVALID_FIELD', 'Notification preferences must be true or false.');
   }
-  if (type === 'SAVE_OFFER') {
-    // Personal bookmarks don't change any shared terms; allow auditors too.
-    extraPermission(a.role === 'member' && a.orgId);
-    if (typeof p.saved !== 'boolean') {
-      fail(400, 'INVALID_FIELD', 'Saved must be true or false.');
-    }
-    const deals = domain.projectState(data.domain, domainActor(a), { now }).deals || [];
-    if (!deals.some(d => d.id === p.dealId && !d.restricted)) {
-      fail(404, 'NOT_FOUND', 'Match not found.');
-    }
-    x.saved = x.saved.filter(s => s.userId !== a.id || s.dealId !== p.dealId);
-    if (p.saved) {
-      x.saved.push({ userId: a.id, dealId: p.dealId });
-    }
-    return { id: p.dealId, status: p.saved ? 'saved' : 'removed' };
+  const prev = extras.preferences.find(v => v.userId === actor.id)?.value || {};
+  const value = { ...DEFAULT_PREFERENCES, ...prev, ...payload };
+  extras.preferences = extras.preferences
+    .filter(v => v.userId !== actor.id)
+    .concat({ userId: actor.id, value });
+  return { status: 'saved' };
+}
+
+function updateOrganisationProfile({ extras, actor, payload }) {
+  requireOrganisationOwner(actor);
+  const profile = extras.profiles.find(v => v.orgId === actor.orgId);
+  if (!profile) {
+    fail(404, 'NOT_FOUND', 'Profile not found.');
   }
-  if (type === 'OPEN_CASE') {
-    if (a.role === 'admin') {
-      staff('support');
-    }
-    const subject = cleanString(p.subject, 1, 160, 'subject'),
-      message = cleanString(p.message, 1, 2500, 'message');
-    if (
-      p.dealId &&
-      (a.role === 'admin' && hasScope(a, 'support')
-        ? !Object.hasOwn(data.domain.deals, p.dealId)
-        : !(domain.projectState(data.domain, domainActor(a), { now }).deals || []).some(
-            d => d.id === p.dealId
-          ))
-    ) {
-      fail(404, 'NOT_FOUND', 'Deal not found.');
-    }
-    const c = {
-      id: randomUUID(),
-      orgId: a.orgId,
-      internal: a.role === 'admin',
-      openedBy: a.id,
-      subject,
-      dealId: p.dealId || null,
-      status: 'open',
-      createdAt: now,
-      messages: [{ actorId: a.id, message, createdAt: now }],
-    };
-    x.cases.push(c);
-    return { id: c.id, status: c.status };
+  profile.contactEmail = email(payload.contactEmail);
+  return { id: actor.orgId, status: 'saved' };
+}
+
+function inviteMember({ data, extras, actor, payload, now, identity }) {
+  requireOrganisationOwner(actor);
+  if (!['auditor', 'originator', 'signatory', 'finance', 'compliance'].includes(payload.role)) {
+    fail(400, 'INVALID_ROLE', 'Unknown organisation role.');
   }
-  const c = x.cases.find(e => e.id === p.caseId && visibleCase(e, a));
-  if (!c) {
+  requireVerifiedOrganisation(data, actor.orgId, now);
+  const addr = email(payload.email);
+  if (addr === String(identity.email || '').toLowerCase()) {
+    fail(409, 'MEMBERSHIP_CONFLICT', 'You cannot invite your own account.');
+  }
+  if (
+    extras.invites.some(
+      invitation =>
+        invitation.email === addr &&
+        invitation.orgId === actor.orgId &&
+        PENDING_INVITATION.has(effectiveInvite(invitation, now).status)
+    )
+  ) {
+    fail(409, 'INVITATION_EXISTS', 'There is already a pending invitation.');
+  }
+  const invitation = {
+    id: randomUUID(),
+    orgId: actor.orgId,
+    email: addr,
+    role: payload.role,
+    status: 'pending-review',
+    createdAt: now,
+    expiresAt: new Date(Date.parse(now) + INVITATION_LIFE).toISOString(),
+  };
+  extras.invites.push(invitation);
+  return { id: invitation.id, status: invitation.status };
+}
+
+function saveOffer({ data, extras, actor, payload, now }) {
+  // Personal bookmarks don't change any shared terms; allow auditors too.
+  extraPermission(actor.role === 'member' && actor.orgId);
+  if (typeof payload.saved !== 'boolean') {
+    fail(400, 'INVALID_FIELD', 'Saved must be true or false.');
+  }
+  const deals = domain.projectState(data.domain, domainActor(actor), { now }).deals || [];
+  if (!deals.some(d => d.id === payload.dealId && !d.restricted)) {
+    fail(404, 'NOT_FOUND', 'Match not found.');
+  }
+  extras.saved = extras.saved.filter(s => s.userId !== actor.id || s.dealId !== payload.dealId);
+  if (payload.saved) {
+    extras.saved.push({ userId: actor.id, dealId: payload.dealId });
+  }
+  return { id: payload.dealId, status: payload.saved ? 'saved' : 'removed' };
+}
+
+function openSupportCase({ data, extras, actor, payload, now }) {
+  if (actor.role === 'admin') {
+    requireStaff(actor, 'support');
+  }
+  const subject = cleanString(payload.subject, 1, 160, 'subject'),
+    message = cleanString(payload.message, 1, 2500, 'message');
+  if (
+    payload.dealId &&
+    (actor.role === 'admin' && hasScope(actor, 'support')
+      ? !Object.hasOwn(data.domain.deals, payload.dealId)
+      : !(domain.projectState(data.domain, domainActor(actor), { now }).deals || []).some(
+          d => d.id === payload.dealId
+        ))
+  ) {
+    fail(404, 'NOT_FOUND', 'Deal not found.');
+  }
+  const incident = {
+    id: randomUUID(),
+    orgId: actor.orgId,
+    internal: actor.role === 'admin',
+    openedBy: actor.id,
+    subject,
+    dealId: payload.dealId || null,
+    status: 'open',
+    createdAt: now,
+    messages: [{ actorId: actor.id, message, createdAt: now }],
+  };
+  extras.cases.push(incident);
+  return { id: incident.id, status: incident.status };
+}
+
+function modifySupportCase({ extras, actor, type, payload, now }) {
+  const incident = extras.cases.find(e => e.id === payload.caseId && visibleCase(e, actor));
+  if (!incident) {
     fail(404, 'NOT_FOUND', 'Support case not found.');
   }
-  if (c.status === 'closed') {
+  if (incident.status === 'closed') {
     fail(409, 'CASE_CLOSED', 'This support case is closed.');
   }
   if (type === 'REPLY_CASE') {
-    c.messages.push({
-      actorId: a.id,
-      message: cleanString(p.message, 1, 2500, 'message'),
+    incident.messages.push({
+      actorId: actor.id,
+      message: cleanString(payload.message, 1, 2500, 'message'),
       createdAt: now,
     });
-    return { id: c.id, status: c.status };
+    return { id: incident.id, status: incident.status };
   }
-  staff('support');
-  c.resolution = cleanString(p.resolution, 1, 1000, 'resolution');
-  c.status = 'closed';
-  return { id: c.id, status: c.status };
+  requireStaff(actor, 'support');
+  incident.resolution = cleanString(payload.resolution, 1, 1000, 'resolution');
+  incident.status = 'closed';
+  return { id: incident.id, status: incident.status };
 }
-function execute(input, identity, cmd, now = new Date().toISOString()) {
-  const { type, payload: p, requestId } = cmd;
-  const a = actorFor(input.extras, identity);
-  const isOps = Object.hasOwn(governance.OPS_FIELDS, type);
+
+const EXTRA_COMMAND_HANDLERS = Object.freeze({
+  DISCARD_APPLICATION_DRAFT: discardApplicationDraft,
+  SAVE_APPLICATION_DRAFT: saveApplicationDraft,
+  WITHDRAW_INVITE: withdrawInvite,
+  ACCEPT_INVITE: acceptInvite,
+  APPROVE_MEMBER: approveMembership,
+  AUTHORISE_SIGNATORY: authoriseSignatory,
+  UPDATE_PREFERENCES: updatePreferences,
+  MARK_NOTIFICATION_READ: markNotificationRead,
+  MARK_ALL_NOTIFICATIONS_READ: markAllNotificationsRead,
+  UPDATE_ORG_PROFILE: updateOrganisationProfile,
+  INVITE_MEMBER: inviteMember,
+  SAVE_OFFER: saveOffer,
+  OPEN_CASE: openSupportCase,
+  REPLY_CASE: modifySupportCase,
+  CLOSE_CASE: modifySupportCase,
+});
+
+function extraCommand(data, actor, type, payload, now, identity) {
+  const handler = Object.hasOwn(EXTRA_COMMAND_HANDLERS, type) && EXTRA_COMMAND_HANDLERS[type];
+  if (!handler) {
+    fail(400, 'UNKNOWN_COMMAND', 'Unsupported action.');
+  }
+  return handler({ data, extras: data.extras, actor, type, payload, now, identity });
+}
+function assertCommandAuthority(actor, type, isOps) {
   if (
-    a.role !== 'admin' &&
+    actor.role !== 'admin' &&
     (!MEMBER.has(type) ||
       type === 'AUTHORISE_SIGNATORY' ||
       type === 'CLOSE_CASE' ||
@@ -710,15 +969,22 @@ function execute(input, identity, cmd, now = new Date().toISOString()) {
     fail(403, 'FORBIDDEN', 'An Exchange reviewer is required.');
   }
   if (
-    a.readOnly &&
-    !['UPDATE_PREFERENCES', 'OPEN_CASE', 'REPLY_CASE', 'SAVE_OFFER'].includes(type)
+    actor.readOnly &&
+    ![
+      'UPDATE_PREFERENCES',
+      'MARK_NOTIFICATION_READ',
+      'MARK_ALL_NOTIFICATIONS_READ',
+      'OPEN_CASE',
+      'REPLY_CASE',
+      'SAVE_OFFER',
+    ].includes(type)
   ) {
     fail(403, 'READ_ONLY', 'Read-only membership.');
   }
   if (
-    a.role === 'member' &&
-    a.orgId &&
-    !(a.membershipRole === 'owner' || a.membershipRole === 'originator') &&
+    actor.role === 'member' &&
+    actor.orgId &&
+    !(actor.membershipRole === 'owner' || actor.membershipRole === 'originator') &&
     [
       'CREATE_ORDER',
       'EDIT_ORDER',
@@ -730,13 +996,152 @@ function execute(input, identity, cmd, now = new Date().toISOString()) {
   ) {
     fail(403, 'FORBIDDEN', 'Order authority required.');
   }
-  if ((a.role === 'admin' || ELEVATED.has(type)) && !a.mfaVerified) {
+  if ((actor.role === 'admin' || ELEVATED.has(type)) && !actor.mfaVerified) {
     fail(403, 'MFA_REQUIRED', 'Sign in again with two-factor authentication.');
   }
+}
+
+function executeGovernanceCommand(data, actor, type, payload, now) {
+  const out = governance.applyOperations(data.extras, actor, { type, payload }, now, data.domain);
+  if (!out) {
+    fail(400, 'UNKNOWN_COMMAND', 'Unsupported action.');
+  }
+  data.extras = out.extras;
+  if (
+    ['HOLD_ORG', 'REQUEST_ORG_EVIDENCE'].includes(type) &&
+    data.domain.organisations[payload.orgId]?.status === 'VERIFIED'
+  ) {
+    // A compliance hold revokes private data/document access as well as trading.
+    data.domain = domain.applyCommand(
+      data.domain,
+      actor,
+      {
+        type: 'VERIFY_ORG',
+        orgId: payload.orgId,
+        approved: false,
+        reference: `sandbox-case-${randomUUID()}`,
+      },
+      { now }
+    ).state;
+  }
+  return out.result;
+}
+
+function prepareDomainPayload(type, payload, actor) {
+  let fields = payload;
+  let application = null;
+  if (type === 'APPLY_ORG') {
+    if (actor.role === 'admin' || actor.orgId) {
+      fail(409, 'APPLICATION_EXISTS', 'This account already has an organisation or staff role.');
+    }
+    if (payload.privacyConsent !== true) {
+      fail(400, 'CONSENT_REQUIRED', 'Confirm the privacy notice to apply.');
+    }
+    application = validateApplication(payload);
+    fields = {
+      legalName: application.legalName,
+      registryId: application.registryId,
+      eligibility: payload.eligibility,
+    };
+  }
+  // Contract comparison is performed only in the domain, after scoped party
+  // and signatory authorisation. Comparing raw foreign records leaks state.
+  const evidenceRef =
+    application?.evidenceRef ??
+    (typeof payload.evidenceRef === 'string' ? payload.evidenceRef.trim() : payload.evidenceRef);
+  if (type === 'SUBMIT_EVIDENCE') {
+    fields = { ...fields, evidenceRef };
+  }
+  return { fields, application, evidenceRef };
+}
+function validateEvidenceAccess(extras, actor, type, payload, evidenceRef) {
+  if (typeof evidenceRef !== 'string' || !/^evidence-/iu.test(evidenceRef)) {
+    return;
+  }
+  const document = (extras.files || []).find(
+    file => file.id === evidenceRef && file.uploader === actor.id
+  );
+  if (
+    !document ||
+    (type === 'SUBMIT_EVIDENCE' &&
+      (document.dealId !== payload.dealId || document.purpose !== 'transfer')) ||
+    (type === 'APPLY_ORG' && document.purpose !== 'application')
+  ) {
+    fail(404, 'NOT_FOUND', 'Receipt for this evidence was not found.');
+  }
+}
+function recordApplication(extras, actor, application, evidenceRef, orgId, now) {
+  for (const document of extras.files || []) {
+    if (
+      document.id === evidenceRef &&
+      document.uploader === actor.id &&
+      document.purpose === 'application' &&
+      !document.orgId
+    ) {
+      document.orgId = orgId;
+    }
+  }
+  extras.memberships.push({ userId: actor.id, orgId, role: 'owner', canSign: false });
+  const profile = {
+    orgId,
+    privacyConsentAt: now,
+    companyNumber: application.companyNumber,
+    country: application.country,
+    representative: application.representative,
+    jobTitle: application.jobTitle,
+    contactEmail: application.contactEmail,
+    evidenceRef: application.evidenceRef,
+  };
+  extras.profiles.push(profile);
+  extras.applicationDrafts = (extras.applicationDrafts || []).filter(
+    draft => draft.userId !== actor.id
+  );
+}
+function executeDomainCommand(data, actor, type, payload, now) {
+  const extras = data.extras;
+  governance.assertOperational(extras, actor, { type, payload }, data.domain);
+  if (type === 'VERIFY_ORG' && payload.approved === true) {
+    governance.assertOrgApproval(extras, actor, payload.orgId);
+  }
+  const { fields, application, evidenceRef } = prepareDomainPayload(type, payload, actor);
+  validateEvidenceAccess(extras, actor, type, payload, evidenceRef);
+  const domainIdentity =
+    type === 'APPLY_ORG' ? { ...actor, orgId: `org-${randomUUID()}` } : domainActor(actor);
+  const outcome = domain.applyCommand(data.domain, domainIdentity, { type, ...fields }, { now });
+  data.domain = outcome.state;
+  if (type === 'APPLY_ORG') {
+    recordApplication(extras, actor, application, evidenceRef, outcome.result.id, now);
+  }
+  if (type === 'VERIFY_ORG') {
+    data.extras = governance.recordOrgDecision(extras, actor, payload, now);
+  }
+  return outcome.result;
+}
+function dispatchCommand(data, actor, type, payload, now, identity, isOps) {
+  if (isOps) {
+    return executeGovernanceCommand(data, actor, type, payload, now);
+  }
+  if (EXTRAS.has(type)) {
+    return extraCommand(data, actor, type, payload, now, identity);
+  }
+  return executeDomainCommand(data, actor, type, payload, now);
+}
+function execute(input, identity, cmd, now = new Date().toISOString()) {
+  const { type, payload, requestId } = cmd;
+  const actor = actorFor(input.extras, identity);
+  const isOps = Object.hasOwn(governance.OPS_FIELDS, type);
+  assertCommandAuthority(actor, type, isOps);
   const digest = createHash('sha256')
-    .update(JSON.stringify([type, Object.entries(p).sort(([k], [l]) => k.localeCompare(l))]))
+    .update(
+      JSON.stringify([
+        type,
+        Object.entries(payload).sort(([key], [otherKey]) => key.localeCompare(otherKey)),
+      ])
+    )
     .digest('hex');
-  const previous = input.extras.requests.find(r => r.actorId === a.id && r.requestId === requestId);
+  const previous = input.extras.requests.find(
+    record => record.actorId === actor.id && record.requestId === requestId
+  );
   if (previous) {
     if (previous.digest !== digest) {
       fail(409, 'IDEMPOTENCY_CONFLICT', 'This request ID was used for different terms.');
@@ -745,115 +1150,13 @@ function execute(input, identity, cmd, now = new Date().toISOString()) {
   }
   availability.assertAvailable(type);
   const data = structuredClone(input);
-  let x = data.extras,
-    result;
-  if (isOps) {
-    const out = governance.applyOperations(x, a, { type, payload: p }, now, data.domain);
-    if (!out) {
-      fail(400, 'UNKNOWN_COMMAND', 'Unsupported action.');
-    }
-    data.extras = out.extras;
-    x = data.extras;
-    result = out.result;
-    if (
-      ['HOLD_ORG', 'REQUEST_ORG_EVIDENCE'].includes(type) &&
-      data.domain.organisations[p.orgId]?.status === 'VERIFIED'
-    ) {
-      // A compliance hold revokes private data/document access as well as trading.
-      data.domain = domain.applyCommand(
-        data.domain,
-        a,
-        {
-          type: 'VERIFY_ORG',
-          orgId: p.orgId,
-          approved: false,
-          reference: `sandbox-case-${randomUUID()}`,
-        },
-        { now }
-      ).state;
-    }
-  } else if (EXTRAS.has(type)) {
-    result = extraCommand(data, a, type, p, now, identity);
-  } else {
-    governance.assertOperational(x, a, { type, payload: p }, data.domain);
-    if (type === 'VERIFY_ORG' && p.approved === true) {
-      governance.assertOrgApproval(x, a, p.orgId);
-    }
-    let fields = p;
-    let application = null;
-    if (type === 'APPLY_ORG') {
-      if (a.role === 'admin' || a.orgId) {
-        fail(409, 'APPLICATION_EXISTS', 'This account already has an organisation or staff role.');
-      }
-      if (p.privacyConsent !== true) {
-        fail(400, 'CONSENT_REQUIRED', 'Confirm the privacy notice to apply.');
-      }
-      application = validateApplication(p);
-      fields = {
-        legalName: application.legalName,
-        registryId: application.registryId,
-        eligibility: p.eligibility,
-      };
-    }
-    // Contract comparison is performed only in the domain, after scoped party
-    // and signatory authorisation. Comparing raw foreign records leaks state.
-    const evidenceRef =
-      application?.evidenceRef ??
-      (typeof p.evidenceRef === 'string' ? p.evidenceRef.trim() : p.evidenceRef);
-    if (type === 'SUBMIT_EVIDENCE') {
-      fields = { ...fields, evidenceRef };
-    }
-    if (typeof evidenceRef === 'string' && /^evidence-/iu.test(evidenceRef)) {
-      const doc = (x.files || []).find(f => f.id === evidenceRef && f.uploader === a.id);
-      if (
-        !doc ||
-        (type === 'SUBMIT_EVIDENCE' && (doc.dealId !== p.dealId || doc.purpose !== 'transfer')) ||
-        (type === 'APPLY_ORG' && doc.purpose !== 'application')
-      ) {
-        fail(404, 'NOT_FOUND', 'Receipt for this evidence was not found.');
-      }
-    }
-    const domainIdentity =
-      type === 'APPLY_ORG' ? { ...a, orgId: `org-${randomUUID()}` } : domainActor(a);
-    const out = domain.applyCommand(data.domain, domainIdentity, { type, ...fields }, { now });
-    data.domain = out.state;
-    result = out.result;
-    if (type === 'APPLY_ORG') {
-      const orgId = result.id;
-      for (const doc of x.files || []) {
-        if (
-          doc.id === evidenceRef &&
-          doc.uploader === a.id &&
-          doc.purpose === 'application' &&
-          !doc.orgId
-        ) {
-          doc.orgId = orgId;
-        }
-      }
-      x.memberships.push({ userId: a.id, orgId, role: 'owner', canSign: false });
-      const profile = {
-        orgId,
-        privacyConsentAt: now,
-        companyNumber: application.companyNumber,
-        country: application.country,
-        representative: application.representative,
-        jobTitle: application.jobTitle,
-        contactEmail: application.contactEmail,
-        evidenceRef: application.evidenceRef,
-      };
-      x.profiles.push(profile);
-      x.applicationDrafts = (x.applicationDrafts || []).filter(v => v.userId !== a.id);
-    }
-    if (type === 'VERIFY_ORG') {
-      data.extras = governance.recordOrgDecision(x, a, p, now);
-      x = data.extras;
-    }
-  }
-  x.requests.push({ actorId: a.id, requestId, digest, result });
-  x.audit.push({
+  const result = dispatchCommand(data, actor, type, payload, now, identity, isOps);
+  const extras = data.extras;
+  extras.requests.push({ actorId: actor.id, requestId, digest, result });
+  extras.audit.push({
     id: randomUUID(),
-    actorId: a.id,
-    orgId: a.orgId,
+    actorId: actor.id,
+    orgId: actor.orgId,
     type,
     resourceId: result?.id || null,
     createdAt: now,

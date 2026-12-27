@@ -3,7 +3,8 @@
 // server-side scopes; fixture identity, MFA and in-memory storage only.
 // From repository root: node tests/exchange-admin/browser-smoke.cjs
 // Optional EXCHANGE_CHROMIUM_PATH selects an installed Chromium binary.
-// Optional EXCHANGE_QA_OUTPUT_DIR (existing directory) saves both screenshots.
+// Optional EXCHANGE_QA_OUTPUT_DIR (existing directory) saves all 14 desktop
+// design states plus the mobile and desktop overview.
 process.env.NODE_ENV = 'test';
 const path = require('path'),
   { createRequire } = require('module'),
@@ -85,6 +86,7 @@ const { createExchangeRouter } = load('./routes/exchange'),
     const ctx = async id => {
       const c = await browser.newContext({
           viewport: { width: 1440, height: 975 },
+          locale: 'en-GB',
           extraHTTPHeaders: { 'x-test-person': id },
         }),
         page = await c.newPage();
@@ -128,6 +130,16 @@ const { createExchangeRouter } = load('./routes/exchange'),
     const go = async (p, hash, title) => {
       await p.goto(`${origin}/exchange/admin#${hash}`);
       await p.getByRole('heading', { level: 1, name: title, exact: true }).waitFor();
+      assert.ok(
+        await p.evaluate(() =>
+          [...globalThis.document.getElementById('main').childNodes].every(
+            child =>
+              child.nodeType !== 3 ||
+              !['null', 'undefined', 'false'].includes(child.textContent.trim())
+          )
+        ),
+        'No literal placeholder values may be rendered in admin pages'
+      );
     };
     const save = async (p, label) => {
       const [res] = await Promise.all([
@@ -137,6 +149,17 @@ const { createExchangeRouter } = load('./routes/exchange'),
       if (!res.ok()) {
         throw Error(JSON.stringify(await res.json()));
       }
+    };
+    const capture = async (page, number) => {
+      if (!process.env.EXCHANGE_QA_OUTPUT_DIR) {
+        return;
+      }
+      await page.evaluate(() => globalThis.document.fonts.ready);
+      // Capture the settled page; don't mask or remove real toasts in the DOM.
+      await page.locator('#notices .notice').waitFor({ state: 'hidden', timeout: 6000 });
+      await page.screenshot({
+        path: path.join(process.env.EXCHANGE_QA_OUTPUT_DIR, `${number}.png`),
+      });
     };
     await go(a, 'overview', 'Exchange administration');
     if (process.env.EXCHANGE_QA_OUTPUT_DIR) {
@@ -175,6 +198,16 @@ const { createExchangeRouter } = load('./routes/exchange'),
     await a.getByLabel('Verified company legal identity.').check();
     await a.getByLabel('Verified CHMM eligibility.').check();
     await a.getByLabel('Confirmed authority and evidence.').check();
+    await capture(a, 45);
+    if (process.env.EXCHANGE_QA_OUTPUT_DIR) {
+      await a.getByRole('button', { name: 'Request further evidence' }).click();
+      await a.getByLabel('Evidence required').fill('Confirm official registry eligibility.');
+      await a.getByLabel('Response deadline').fill('2027-01-10');
+      await a.getByText('Selected: 10 Jan 2027', { exact: true }).waitFor();
+      await a.getByRole('heading', { name: 'Request further evidence' }).click();
+      await capture(a, 46);
+      await a.getByRole('button', { name: 'Close dialog' }).click();
+    }
     const [sub] = await Promise.all([
       a.waitForResponse(r => r.url().endsWith('/commands')),
       a.getByRole('button', { name: 'Submit for approval', exact: true }).click(),
@@ -192,6 +225,7 @@ const { createExchangeRouter } = load('./routes/exchange'),
     await b.getByRole('button', { name: 'Request further evidence' }).click();
     await b.getByLabel('Evidence required').fill('Upload the current account appointment.');
     await b.getByLabel('Response deadline').fill('2027-01-10');
+    await b.getByText('Selected: 10 Jan 2027', { exact: true }).waitFor();
     await save(b, 'Send request');
     const member = await (await m.request.get(`${base}/workspace`)).json();
     assert.equal(
@@ -232,6 +266,45 @@ const { createExchangeRouter } = load('./routes/exchange'),
     await a.getByRole('button', { name: 'Submit for approval' }).waitFor();
     assert.equal(await a.getByRole('button', { name: 'Record credit holding' }).count(), 0);
     checks.push('expired verification exposes renewal rather than approved holding controls');
+    if (process.env.EXCHANGE_QA_OUTPUT_DIR) {
+      await store.change(input => {
+        let domain = input.domain;
+        for (const [label, approved] of [
+          ['Review', false],
+          ['Verified', true],
+        ]) {
+          const id = randomUUID(),
+            member = { role: 'member', id: `fixture-${id}`, orgId: `org-${id}` };
+          domain = applyCommand(
+            domain,
+            member,
+            {
+              type: 'APPLY_ORG',
+              legalName: `${label} Fixture Heating Ltd`,
+              registryId: `SIM-${id}`,
+              eligibility: 'participant',
+            },
+            { now: '2026-12-27T20:00:00Z' }
+          ).state;
+          if (approved) {
+            domain = applyCommand(
+              domain,
+              { id: 'fixture-verifier', role: 'admin', scopes },
+              {
+                type: 'VERIFY_ORG',
+                orgId: member.orgId,
+                approved: true,
+                reference: 'SIM-SUPPORTING-REVIEW',
+              },
+              { now: '2026-12-27T20:00:00Z' }
+            ).state;
+          }
+        }
+        return { data: { ...input, domain }, result: { status: 'seeded' } };
+      });
+      await go(a, 'verification', 'Verification queue');
+      await capture(a, 44);
+    }
     await go(a, 'rules', 'Scheme rules');
     await a.getByRole('button', { name: 'New rule draft' }).click();
     await a.getByLabel('Rule version', { exact: true }).fill('QA-2027');
@@ -242,6 +315,7 @@ const { createExchangeRouter } = load('./routes/exchange'),
     await a.getByLabel('Change summary').fill('Synthetic inactive proposal.');
     await save(a, 'Save draft');
     await a.getByRole('button', { name: 'Submit revision for review' }).click();
+    await capture(a, 54);
     await save(a, 'Submit draft');
     const rule = a.url().split('#')[1];
     await go(b, rule, 'Scheme rules');
@@ -249,6 +323,9 @@ const { createExchangeRouter } = load('./routes/exchange'),
     await b.getByLabel('Review notes').fill('Reviewed proposed version; not active.');
     await save(b, 'Record decision');
     assert.equal((await store.read()).extras.gov.rules[0].status, 'reviewed_not_active');
+    await go(b, 'rules', 'Scheme rules');
+    await b.getByRole('heading', { name: 'Current rule detail' }).waitFor();
+    await capture(b, 53);
     checks.push('rule author, independent approval, remains inactive');
     await go(a, 'access', 'Administrative access');
     await a.getByRole('button', { name: 'Request staff access' }).click();
@@ -260,6 +337,8 @@ const { createExchangeRouter } = load('./routes/exchange'),
     await b.getByLabel('Review notes').fill('Verified; no privileges granted.');
     await save(b, 'Record decision');
     assert.equal((await store.read()).extras.gov.accessRequests[0].status, 'reviewed_not_granted');
+    await b.getByText('Reviewed · not granted', { exact: true }).waitFor();
+    await capture(b, 56);
     checks.push('staff request and separate review');
     await go(b, 'disputes', 'Disputes and holds');
     await b.locator('tbody tr').first().getByRole('link').first().click();
@@ -381,6 +460,9 @@ const { createExchangeRouter } = load('./routes/exchange'),
         };
         invoke(seller, 'SUBMIT_EVIDENCE', { ...evidence, evidenceRef: 'SIM-SELLER' });
         invoke(buyer, 'SUBMIT_EVIDENCE', { ...evidence, evidenceRef: 'SIM-BUYER' });
+        if (stage === 'evidence') {
+          return { data: { ...input, domain }, result: { dealId } };
+        }
         invoke(actor, 'REVIEW_TRANSFER', { dealId, reference: 'SIM-INDEPENDENT-1' });
         invoke({ ...actor, id: 'fixture-reviewer-2' }, 'REVIEW_TRANSFER', {
           dealId,
@@ -526,7 +608,43 @@ const { createExchangeRouter } = load('./routes/exchange'),
     await save(a, 'Archive settlement');
     assert.equal((await store.read()).domain.deals[settlement.dealId].status, 'ARCHIVED');
     checks.push('completed settlement archived without changing payments');
+    let galleryDealReference = null;
+    if (process.env.EXCHANGE_QA_OUTPUT_DIR) {
+      const pendingReview = await seedDeal('evidence');
+      galleryDealReference = `EX-${pendingReview.dealId.slice(5, 13).toUpperCase()}`;
+      await go(a, `deals/${pendingReview.dealId}`, 'Official evidence review');
+      await a.getByText('Both records received', { exact: true }).waitFor();
+      await capture(a, 48);
+      await a.getByRole('button', { name: 'Place deal on hold' }).click();
+      await a.getByLabel('Reason for hold').fill('Synthetic registry reconciliation review.');
+      await save(a, 'Place on hold');
+      await go(a, `disputes/${pendingReview.dealId}`, 'Deal hold');
+      await a.getByRole('button', { name: 'Open linked case' }).click();
+      await a.getByLabel('Case notes').fill('Independent evidence review remains on hold.');
+      await save(a, 'Open case');
+      await a.getByText('Internal operations case.', { exact: false }).waitFor();
+      await a.getByText('Earlier deal activity (7)', { exact: true }).waitFor();
+      await capture(a, 50);
+      await a.getByText('Earlier deal activity (7)', { exact: true }).click();
+      await a.getByText('Provisionally accepted', { exact: true }).waitFor();
+      await go(a, 'disputes', 'Disputes and holds');
+      await capture(a, 49);
+      await go(a, 'overview', 'Exchange administration');
+      await capture(a, 43);
+      await go(a, 'deals', 'Deal review queue');
+      await capture(a, 47);
+      await go(a, 'reconciliation', 'Payment reconciliation');
+      await capture(a, 51);
+      await go(a, 'commission', 'Marketplace commission');
+      await capture(a, 52);
+    }
     await go(a, 'audit', 'Audit log');
+    if (galleryDealReference) {
+      await a.getByLabel('Search case or deal').fill(galleryDealReference);
+      await a.getByRole('cell', { name: galleryDealReference, exact: true }).first().waitFor();
+      await capture(a, 55);
+      await a.getByLabel('Search case or deal').fill('');
+    }
     await a.getByRole('button', { name: 'Export audit' }).click();
     const download = a.waitForEvent('download');
     await save(a, 'Download CSV');

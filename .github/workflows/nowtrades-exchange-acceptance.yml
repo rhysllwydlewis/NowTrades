@@ -59,7 +59,8 @@ jobs:
             tests/unit/safe-redirect.test.js tests/integration/account-restriction-entrypoints.test.js \
             tests/unit/login-helpers.test.js tests/unit/auth-middleware.test.js tests/unit/two-factor-route.test.js \
             tests/unit/websocket-server.test.js tests/unit/wsAuth.test.js \
-            tests/unit/exchange-account-projection.test.js tests/unit/auth-service-provenance.test.js
+            tests/unit/exchange-account-projection.test.js tests/unit/auth-service-provenance.test.js \
+            tests/unit/auth-signup-layout.test.js tests/unit/exchange-credential-form-native-submission.test.js
       - run: npx playwright install --with-deps chromium
       - name: Independent browser scenarios
         env:

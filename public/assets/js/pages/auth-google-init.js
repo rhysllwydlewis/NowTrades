@@ -1,5 +1,8 @@
 'use strict';
 (function () {
+  if (document.documentElement.classList.contains('exchange-auth-mode')) {
+    return;
+  }
   const GIS_SRC = 'https://accounts.google.com/gsi/client';
   const ROLE_POLISH_CSS = '/assets/css/auth-google-signup.css?v=18.7.0';
   const GOOGLE_LOGIN_PATH = '/api/auth/callback/google';

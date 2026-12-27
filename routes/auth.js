@@ -1194,141 +1194,122 @@ function decodeTwoFactorToken(tempToken) {
   }
 }
 
-/**
- * POST /api/auth/login-2fa
- * Complete login with 2FA token
- */
-router.post('/login-2fa', strictAuthLimiter, csrfProtection, async (req, res) => {
-  const { tempToken, token: tfaToken, backupCode, remember } = req.body || {};
+function hasOneValidSecondFactor(authenticatorCode, backupCode) {
+  // Both inputs present is ambiguous, even when both individually match.
+  if (authenticatorCode !== undefined && backupCode !== undefined) {
+    return false;
+  }
+  if (authenticatorCode !== undefined) {
+    return typeof authenticatorCode === 'string' && /^\d{6}$/.test(authenticatorCode);
+  }
+  return typeof backupCode === 'string' && /^[0-9A-Fa-f]{8}$/.test(backupCode);
+}
 
-  logger.info('[LOGIN-2FA] 2FA verification attempt');
-
+function secondFactorInputError(tempToken, authenticatorCode, backupCode) {
   if (typeof tempToken !== 'string' || !tempToken || tempToken.length > 2048) {
-    return res.status(400).json({ error: 'Temporary token is required' });
+    return 'Temporary token is required';
   }
+  if (!authenticatorCode && !backupCode) {
+    return '2FA token or backup code is required';
+  }
+  if (!hasOneValidSecondFactor(authenticatorCode, backupCode)) {
+    return 'Enter one valid authenticator or recovery code.';
+  }
+  return null;
+}
 
-  if (!tfaToken && !backupCode) {
-    return res.status(400).json({ error: '2FA token or backup code is required' });
-  }
-  const otpInput = typeof tfaToken === 'string' && /^\d{6}$/.test(tfaToken);
-  const recoveryInput = typeof backupCode === 'string' && /^[0-9A-Fa-f]{8}$/.test(backupCode);
-  if (
-    (tfaToken !== undefined && !otpInput) ||
-    (backupCode !== undefined && !recoveryInput) ||
-    (otpInput && recoveryInput)
-  ) {
-    return res.status(400).json({ error: 'Enter one valid authenticator or recovery code.' });
-  }
-
-  const decoded = decodeTwoFactorToken(tempToken);
-  if (!decoded) {
-    return res.status(401).json({ error: 'Invalid or expired token' });
-  }
-  if (decoded.requires2FA !== true || typeof decoded.id !== 'string') {
-    return res.status(400).json({ error: 'Invalid token' });
-  }
-
-  const authenticatedAt = Date.now();
-  // Get user — targeted lookup avoids full collection scan
-  const user = await dbUnified.findOne('users', { id: decoded.id });
-
-  if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
-    return res.status(400).json({ error: '2FA is not enabled for this account' });
-  }
-  if (user.verified !== true) {
-    return res.status(403).json({ error: 'Please verify your email address before logging in.' });
+function twoFactorChallengeCurrent(decoded, user, authenticatedAt) {
+  const challengedAt = decoded.challengeTimeMs ?? decoded.iat * 1000;
+  if (!Number.isFinite(challengedAt) || challengedAt > authenticatedAt) {
+    return false;
   }
   // Credentials changed while this login challenge was outstanding: start over.
-  const challengedAt = decoded.challengeTimeMs ?? decoded.iat * 1000;
-  if (
-    !Number.isFinite(challengedAt) ||
-    challengedAt > authenticatedAt ||
-    ['passwordChangedAt', 'twoFactorChangedAt'].some(
-      key =>
-        user[key] !== null &&
-        user[key] !== undefined &&
-        (!Number.isFinite(Date.parse(user[key])) || Date.parse(user[key]) > challengedAt)
-    )
-  ) {
-    return res.status(401).json({ error: 'Invalid or expired token' });
-  }
-
-  // Import encryption utilities
-  const { decrypt, verifyHash } = require('../utils/encryption');
-  const speakeasy = require('speakeasy');
-
-  let verified = false;
-
-  // Verify with 2FA token
-  if (tfaToken) {
-    try {
-      const secret = decrypt(user.twoFactorSecret);
-      verified = speakeasy.totp.verify({
-        secret,
-        encoding: 'base32',
-        token: tfaToken,
-        window: 2,
-      });
-    } catch (error) {
-      logger.error('[LOGIN-2FA] Token verification error:', error);
+  return ['passwordChangedAt', 'twoFactorChangedAt'].every(key => {
+    const changedAt = user[key];
+    if (changedAt === null || changedAt === undefined) {
+      return true;
     }
+    const changedMs = Date.parse(changedAt);
+    return Number.isFinite(changedMs) && changedMs <= challengedAt;
+  });
+}
+
+function twoFactorAccountError(user, decoded, authenticatedAt) {
+  if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
+    return { status: 400, error: '2FA is not enabled for this account' };
   }
-
-  // Distinguish OTP completion from account recovery for sensitive Exchange
-  // actions. A backup code can sign in, but is not evidence of a fresh OTP.
-  const otpVerified = verified;
-
-  // Verify with backup code
-  if (!verified && recoveryInput && Array.isArray(user.twoFactorBackupCodes)) {
-    for (const hashedCode of user.twoFactorBackupCodes) {
-      if (verifyHash(backupCode.toUpperCase(), hashedCode)) {
-        // Compare-and-set the revision and original factor. Only one writer
-        // can consume a recovery code; concurrent writes cannot restore codes.
-        const revision = user.twoFactorBackupCodeRevision;
-        if (
-          revision !== undefined &&
-          (!Number.isSafeInteger(revision) || revision < 0 || revision === Number.MAX_SAFE_INTEGER)
-        ) {
-          break;
-        }
-        verified =
-          (await dbUnified.updateOne(
-            'users',
-            {
-              id: user.id,
-              twoFactorEnabled: true,
-              twoFactorSecret: user.twoFactorSecret,
-              twoFactorBackupCodeRevision: revision === undefined ? { $exists: false } : revision,
-            },
-            {
-              $set: {
-                twoFactorBackupCodes: user.twoFactorBackupCodes.filter(c => c !== hashedCode),
-                twoFactorBackupCodeRevision: (revision ?? 0) + 1,
-              },
-            }
-          )) === true;
-        if (verified === true) {
-          logger.info('[LOGIN-2FA] Backup code used and removed');
-        }
-        break;
-      }
-    }
+  if (user.verified !== true) {
+    return { status: 403, error: 'Please verify your email address before logging in.' };
   }
-
-  if (!verified) {
-    logger.warn('[LOGIN-2FA] Invalid 2FA token/code');
-    return res.status(401).json({ error: 'Invalid 2FA token or backup code' });
+  if (!twoFactorChallengeCurrent(decoded, user, authenticatedAt)) {
+    return { status: 401, error: 'Invalid or expired token' };
   }
+  return null;
+}
 
-  const twoFaRestriction = getAccountRestriction(user);
-  if (twoFaRestriction) {
-    logger.warn('[LOGIN-2FA] Restricted account refused', {
-      userId: user.id,
-      type: twoFaRestriction.type,
+function verifyLoginAuthenticator(user, authenticatorCode) {
+  if (!authenticatorCode) {
+    return false;
+  }
+  try {
+    const { decrypt } = require('../utils/encryption');
+    const speakeasy = require('speakeasy');
+    return speakeasy.totp.verify({
+      secret: decrypt(user.twoFactorSecret),
+      encoding: 'base32',
+      token: authenticatorCode,
+      window: 2,
     });
-    return res.status(403).json(restrictionBody(twoFaRestriction));
+  } catch (error) {
+    logger.error('[LOGIN-2FA] Token verification error:', error);
+    return false;
   }
+}
 
+function validRecoveryRevision(revision) {
+  return (
+    revision === undefined ||
+    (Number.isSafeInteger(revision) && revision >= 0 && revision < Number.MAX_SAFE_INTEGER)
+  );
+}
+
+async function consumeLoginRecoveryCode(user, backupCode) {
+  if (!backupCode || !Array.isArray(user.twoFactorBackupCodes)) {
+    return false;
+  }
+  const { verifyHash } = require('../utils/encryption');
+  const matchingIndex = user.twoFactorBackupCodes.findIndex(hashedCode =>
+    verifyHash(backupCode.toUpperCase(), hashedCode)
+  );
+  const revision = user.twoFactorBackupCodeRevision;
+  if (matchingIndex < 0 || !validRecoveryRevision(revision)) {
+    return false;
+  }
+  const matchedHash = user.twoFactorBackupCodes[matchingIndex];
+  // Compare-and-set the revision and original factor. Only one writer can
+  // consume a recovery code; concurrent writes cannot restore codes.
+  const consumed = await dbUnified.updateOne(
+    'users',
+    {
+      id: user.id,
+      twoFactorEnabled: true,
+      twoFactorSecret: user.twoFactorSecret,
+      twoFactorBackupCodeRevision: revision === undefined ? { $exists: false } : revision,
+    },
+    {
+      $set: {
+        twoFactorBackupCodes: user.twoFactorBackupCodes.filter(code => code !== matchedHash),
+        twoFactorBackupCodeRevision: (revision ?? 0) + 1,
+      },
+    }
+  );
+  if (consumed === true) {
+    logger.info('[LOGIN-2FA] Backup code used and removed');
+  }
+  return consumed === true;
+}
+
+function completeTwoFactorLogin(res, user, remember, otpVerified, authenticatedAt) {
   // Update last login timestamp — fire-and-forget so it doesn't delay the response
   logger.info('[LOGIN-2FA] Successful 2FA login');
   updateLastLogin(user.id).catch(err =>
@@ -1351,6 +1332,55 @@ router.post('/login-2fa', strictAuthLimiter, csrfProtection, async (req, res) =>
     ok: true,
     user: { id: user.id, name: user.name, email: user.email, role: user.role },
   });
+}
+
+/**
+ * POST /api/auth/login-2fa
+ * Complete login with 2FA token
+ */
+router.post('/login-2fa', strictAuthLimiter, csrfProtection, async (req, res) => {
+  const { tempToken, token: authenticatorCode, backupCode, remember } = req.body || {};
+  logger.info('[LOGIN-2FA] 2FA verification attempt');
+
+  const inputError = secondFactorInputError(tempToken, authenticatorCode, backupCode);
+  if (inputError) {
+    return res.status(400).json({ error: inputError });
+  }
+
+  const decoded = decodeTwoFactorToken(tempToken);
+  if (!decoded) {
+    return res.status(401).json({ error: 'Invalid or expired token' });
+  }
+  if (decoded.requires2FA !== true || typeof decoded.id !== 'string') {
+    return res.status(400).json({ error: 'Invalid token' });
+  }
+
+  const authenticatedAt = Date.now();
+  const user = await dbUnified.findOne('users', { id: decoded.id });
+  const accountError = twoFactorAccountError(user, decoded, authenticatedAt);
+  if (accountError) {
+    return res.status(accountError.status).json({ error: accountError.error });
+  }
+
+  // Account recovery must never count as a fresh authenticator proof.
+  const otpVerified = verifyLoginAuthenticator(user, authenticatorCode);
+  const verified = otpVerified || (await consumeLoginRecoveryCode(user, backupCode));
+
+  if (!verified) {
+    logger.warn('[LOGIN-2FA] Invalid 2FA token/code');
+    return res.status(401).json({ error: 'Invalid 2FA token or backup code' });
+  }
+
+  const twoFaRestriction = getAccountRestriction(user);
+  if (twoFaRestriction) {
+    logger.warn('[LOGIN-2FA] Restricted account refused', {
+      userId: user.id,
+      type: twoFaRestriction.type,
+    });
+    return res.status(403).json(restrictionBody(twoFaRestriction));
+  }
+
+  return completeTwoFactorLogin(res, user, remember, otpVerified, authenticatedAt);
 });
 
 /**

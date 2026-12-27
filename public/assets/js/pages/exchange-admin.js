@@ -8,13 +8,15 @@
     nav = by('nav'),
     base = '/api/exchange/v1';
   let session = null,
-    w = null,
+    workspace = null,
     view = 'overview',
     recordId = '',
-    noticeTimer,
-    opener,
+    noticeTimer = null,
+    noticeRoute = '',
+    opener = null,
     mutationBusy = false,
-    dialogSerial = 0;
+    dialogSerial = 0,
+    loadEpoch = 0;
   const filters = {};
   const routes = [
     ['overview', 'Overview', 'grid', null],
@@ -43,50 +45,50 @@
     warn: 'M12 2 22 21H2z M12 8v6 M12 17h.01',
   };
   function icon(k) {
-    const ns = 'http://www.w3.org/2000/svg',
-      s = document.createElementNS(ns, 'svg'),
-      p = document.createElementNS(ns, 'path');
-    s.setAttribute('viewBox', '0 0 24 24');
-    s.setAttribute('class', 'ico');
-    s.setAttribute('aria-hidden', 'true');
-    p.setAttribute('d', paths[k] || paths.file);
-    s.append(p);
-    return s;
+    const svgNamespace = 'http://www.w3.org/2000/svg',
+      svg = document.createElementNS(svgNamespace, 'svg'),
+      path = document.createElementNS(svgNamespace, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'ico');
+    svg.setAttribute('aria-hidden', 'true');
+    path.setAttribute('d', paths[k] || paths.file);
+    svg.append(path);
+    return svg;
   }
   function h(tag, attrs = {}, ...children) {
-    const n = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (v === null || v === undefined || v === false) {
+    const element = document.createElement(tag);
+    for (const [attribute, value] of Object.entries(attrs)) {
+      if (value === null || value === undefined || value === false) {
         continue;
       }
-      if (k === 'class') {
-        n.className = v;
-      } else if (k.startsWith('on')) {
-        n.addEventListener(k.slice(2), v);
-      } else if (k === 'checked' || k === 'disabled' || k === 'required') {
-        n[k] = Boolean(v);
+      if (attribute === 'class') {
+        element.className = value;
+      } else if (attribute.startsWith('on')) {
+        element.addEventListener(attribute.slice(2), value);
+      } else if (attribute === 'checked' || attribute === 'disabled' || attribute === 'required') {
+        element[attribute] = Boolean(value);
       } else {
-        n.setAttribute(k, v === true ? '' : String(v));
+        element.setAttribute(attribute, value === true ? '' : String(value));
       }
     }
-    for (const c of children.flat(Infinity)) {
-      if (c !== null && c !== undefined && c !== false) {
-        n.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    for (const child of children.flat(Infinity)) {
+      if (child !== null && child !== undefined && child !== false) {
+        element.append(child instanceof Node ? child : document.createTextNode(String(child)));
       }
     }
-    return n;
+    return element;
   }
   const arr = x => (Array.isArray(x) ? x : []),
-    orgs = () => arr(w?.organisations),
-    deals = () => arr(w?.deals),
-    orders = () => arr(w?.orders),
-    cases = () => arr(w?.cases),
-    gov = k => arr(w?.governance?.[k]),
+    orgs = () => arr(workspace?.organisations),
+    deals = () => arr(workspace?.deals),
+    orders = () => arr(workspace?.orders),
+    cases = () => arr(workspace?.cases),
+    gov = k => arr(workspace?.governance?.[k]),
     find = (l, id) => l.find(x => x.id === id);
   const scoped = rule =>
     !rule ||
     (Array.isArray(rule) ? rule : [rule]).some(s =>
-      arr(w?.actor?.scopes || session?.actor?.scopes).includes(s)
+      arr(workspace?.actor?.scopes || session?.actor?.scopes).includes(s)
     );
   const lbl = x =>
     ({
@@ -101,21 +103,21 @@
       .replace(/[_-]+/g, ' ')
       .replace(/^./, c => c.toUpperCase());
   const date = value => {
-    const d = new Date(value);
-    return value && !Number.isNaN(d.getTime())
+    const parsedDate = new Date(value);
+    return value && !Number.isNaN(parsedDate.getTime())
       ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/London' }).format(
-          d
+          parsedDate
         )
       : 'Not recorded';
   };
   const datetime = value => {
-    const d = new Date(value);
-    return value && !Number.isNaN(d.getTime())
+    const parsedDate = new Date(value);
+    return value && !Number.isNaN(parsedDate.getTime())
       ? new Intl.DateTimeFormat('en-GB', {
           dateStyle: 'short',
           timeStyle: 'short',
           timeZone: 'UTC',
-        }).format(d)
+        }).format(parsedDate)
       : 'Not recorded';
   };
   const money = v =>
@@ -161,7 +163,7 @@
   function chip(s) {
     const value = String(s || 'not recorded'),
       key = value.toLowerCase(),
-      c =
+      tone =
         /hold|disput|mismatch|failed|reject|suspend|discrepanc|reconciliation_required|expired|unavailable/.test(
           key
         )
@@ -171,7 +173,7 @@
             : /pending|review|submit|await|draft|request|offered|open/.test(key)
               ? 'warn'
               : '';
-    return h('span', { class: `chip ${c}` }, lbl(value));
+    return h('span', { class: `chip ${tone}` }, lbl(value));
   }
   function panel(title, ...items) {
     return h('section', { class: 'panel tall' }, h('h2', {}, title), items);
@@ -213,7 +215,7 @@
     );
   }
   function field(label, name, kind = 'text', opts = {}) {
-    let control;
+    let control = null;
     if (kind === 'select') {
       control = h(
         'select',
@@ -254,6 +256,22 @@
         maxlength: opts.maxlength || 220,
         pattern: opts.pattern,
       });
+    }
+    if (kind === 'date') {
+      // The native widget format depends on the operating system. Show the
+      // selected day in unambiguous British wording alongside the same value.
+      const datePreview = h('small', { class: 'date-preview', 'aria-live': 'polite' });
+      const previewDate = () => {
+        datePreview.textContent = control.value ? `Selected: ${date(control.value)}` : '';
+      };
+      control.addEventListener('input', previewDate);
+      previewDate();
+      return h(
+        'div',
+        { class: 'field' },
+        h('label', { class: 'field' }, label, control),
+        datePreview
+      );
     }
     return h('label', { class: 'field' }, label, control);
   }
@@ -312,28 +330,29 @@
   }
   function notice(msg) {
     clearTimeout(noticeTimer);
+    noticeRoute = location.hash;
     by('notices').replaceChildren(h('div', { class: 'notice' }, msg));
     noticeTimer = setTimeout(() => by('notices').replaceChildren(), 4500);
   }
   async function api(url, opt = {}) {
-    const r = await fetch(base + url, {
+    const response = await fetch(base + url, {
       credentials: 'same-origin',
       cache: 'no-store',
       ...opt,
       headers: { Accept: 'application/json', ...opt.headers },
     });
-    let data;
+    let data = {};
     try {
-      data = await r.json();
+      data = await response.json();
     } catch {
       data = {};
     }
-    if (!r.ok) {
+    if (!response.ok) {
       throw Object.assign(
         new Error(
           typeof data.error === 'string' ? data.error : 'The request could not be completed.'
         ),
-        { status: r.status, code: data.code }
+        { status: response.status, code: data.code }
       );
     }
     return data;
@@ -363,7 +382,12 @@
       h(
         'header',
         {},
-        h('h2', { id: 'modal-heading' }, title),
+        h(
+          'div',
+          { class: 'modal-title' },
+          h('span', { class: 'modal-title-icon' }, icon('help')),
+          h('h2', { id: 'modal-heading' }, title)
+        ),
         h(
           'button',
           { class: 'square', type: 'button', 'aria-label': 'Close dialog', onclick: endDialog },
@@ -402,7 +426,7 @@
         throw new Error('The signed-in account changed. Sign in again before reviewing records.');
       }
       if (epoch === loadEpoch && session) {
-        w = result.workspace || (await api('/workspace'));
+        workspace = result.workspace || (await api('/workspace'));
       } else if (session) {
         // Navigation may already have loaded a snapshot from before this change.
         await load();
@@ -457,20 +481,20 @@
       const submittedRoute = location.hash,
         submittedSerial = dialogSerial;
       try {
-        const fd = new FormData(form),
-          payload = build(fd);
+        const formData = new FormData(form),
+          payload = build(formData);
         if (fingerprint !== null && fingerprint !== JSON.stringify(payload)) {
           key = crypto.randomUUID();
         }
         fingerprint = JSON.stringify(payload);
-        const r = await send(type, payload, key);
-        if (session && w) {
+        const outcome = await send(type, payload, key);
+        if (session && workspace) {
           // A slow response must not close another dialog or change a newer route.
           if (dialog.open && submittedSerial === dialogSerial && submittedRoute === location.hash) {
             endDialog();
             render();
             if (done) {
-              done(r);
+              done(outcome);
             }
           } else if (!dialog.open && submittedRoute === location.hash) {
             render();
@@ -491,12 +515,12 @@
     modal(title, desc, form);
   }
   function num(fd, name, factor) {
-    const s = String(fd.get(name) || '');
-    if (!/^\d+(?:\.\d{1,2})?$/.test(s)) {
+    const rawValue = String(fd.get(name) || '');
+    if (!/^\d+(?:\.\d{1,2})?$/.test(rawValue)) {
       throw new Error('Enter a valid non-negative number.');
     }
-    const [a, b = ''] = s.split('.');
-    const hundred = BigInt(a) * 100n + BigInt(`${b}00`.slice(0, 2));
+    const [whole, fraction = ''] = rawValue.split('.');
+    const hundred = BigInt(whole) * 100n + BigInt(`${fraction}00`.slice(0, 2));
     const product = hundred * BigInt(factor);
     if (product % 100n !== 0n || product / 100n > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw new Error('The amount or credit quantity is not supported.');
@@ -514,10 +538,12 @@
         ? o.verification.current
         : Date.parse(o.verification?.expiresAt) > Date.now());
   const orgStatus = o => {
-    const r = reviewsFor(o);
-    return o.status === 'VERIFIED' && !verificationCurrent(o) && r?.status !== 'awaiting_approval'
+    const review = reviewsFor(o);
+    return o.status === 'VERIFIED' &&
+      !verificationCurrent(o) &&
+      review?.status !== 'awaiting_approval'
       ? 'verification_expired'
-      : r?.status || o.status;
+      : review?.status || o.status;
   };
   const isHold = d =>
     ['DISPUTED', 'COMPLIANCE_HOLD', 'RECONCILIATION_REQUIRED', 'REFUND_PENDING'].includes(d.status);
@@ -526,7 +552,7 @@
     endDialog();
     loadEpoch++;
     session = null;
-    w = null;
+    workspace = null;
     nav.replaceChildren();
     by('account-tools').replaceChildren();
     by('restricted').replaceChildren();
@@ -577,23 +603,22 @@
       )
     );
   }
-  let loadEpoch = 0;
   async function load() {
     const epoch = ++loadEpoch;
     try {
-      const s = await api('/session');
+      const nextSession = await api('/session');
       if (epoch !== loadEpoch) {
         return;
       }
-      if (s.mode !== 'sandbox') {
+      if (nextSession.mode !== 'sandbox') {
         gate('disabled');
         return;
       }
-      if (!s.authenticated) {
+      if (!nextSession.authenticated) {
         gate('signedout');
         return;
       }
-      if (s.actor?.role !== 'admin') {
+      if (nextSession.actor?.role !== 'admin') {
         gate('forbidden');
         return;
       }
@@ -601,9 +626,13 @@
       if (epoch !== loadEpoch) {
         return;
       }
-      session = s;
-      w = fresh;
-      if (w.mode !== 'sandbox' || w.actor?.role !== 'admin' || w.actor?.id !== s.actor.id) {
+      session = nextSession;
+      workspace = fresh;
+      if (
+        workspace.mode !== 'sandbox' ||
+        workspace.actor?.role !== 'admin' ||
+        workspace.actor?.id !== nextSession.actor.id
+      ) {
         gate('forbidden');
         return;
       }
@@ -627,7 +656,7 @@
     }
   }
   async function checkSession() {
-    if (!session || !w || mutationBusy || document.visibilityState !== 'visible') {
+    if (!session || !workspace || mutationBusy || document.visibilityState !== 'visible') {
       return;
     }
     const epoch = loadEpoch,
@@ -717,9 +746,9 @@
               'Staff session',
               '',
               kv([
-                ['Account', w.actor.id],
+                ['Account', workspace.actor.id],
                 ['Environment', 'Sandbox'],
-                ['Operational scopes', arr(w.actor.scopes).join(', ') || 'None'],
+                ['Operational scopes', arr(workspace.actor.scopes).join(', ') || 'None'],
               ])
             ),
         },
@@ -851,7 +880,7 @@
   }
   function integrationLabel(kind) {
     const name = kind === 'provider' ? 'Provider simulation' : 'Registry simulation';
-    return w.integrationStatus?.[kind] === 'unavailable'
+    return workspace.integrationStatus?.[kind] === 'unavailable'
       ? `${name} unavailable; dependent steps blocked`
       : `${name}; no live integration`;
   }
@@ -884,9 +913,11 @@
       }),
       out = h('div');
     const update = () => {
-      const q = state.q.trim().toLowerCase(),
+      const searchTerm = state.q.trim().toLowerCase(),
         filtered = items.filter(
-          x => (!state.s || stat(x) === state.s) && (!q || searchText(x).toLowerCase().includes(q))
+          x =>
+            (!state.s || stat(x) === state.s) &&
+            (!searchTerm || searchText(x).toLowerCase().includes(searchTerm))
         );
       out.replaceChildren(table(headers, filtered.map(row), empty));
     };
@@ -902,7 +933,7 @@
     return panel(title, h('div', { class: 'filterbar' }, query, status), out);
   }
   function memberInvitations() {
-    const pending = arr(w.invitations).filter(i => i.status === 'awaiting-approval');
+    const pending = arr(workspace.invitations).filter(i => i.status === 'awaiting-approval');
     if (!pending.length) {
       return null;
     }
@@ -940,8 +971,8 @@
   }
   function verification() {
     if (recordId) {
-      const o = find(orgs(), recordId);
-      return o ? orgDetail(o) : missing('organisation', 'verification');
+      const organisation = find(orgs(), recordId);
+      return organisation ? orgDetail(organisation) : missing('organisation', 'verification');
     }
     return [
       heading('Verification queue', 'Review organisations and authorised representatives.'),
@@ -969,16 +1000,16 @@
     ].filter(Boolean);
   }
   function orgDetail(o) {
-    const p = arr(w.profiles).find(x => x.orgId === o.id) || {},
-      r = reviewsFor(o),
-      approved = verificationCurrent(o) && !r?.blocked,
-      decision = r?.status === 'awaiting_approval',
-      self = r?.reviewerId === w.actor.id;
+    const profile = arr(workspace.profiles).find(x => x.orgId === o.id) || {},
+      review = reviewsFor(o),
+      approved = verificationCurrent(o) && !review?.blocked,
+      decision = review?.status === 'awaiting_approval',
+      self = review?.reviewerId === workspace.actor.id;
     const details = [
-      ['Legal entity', o.legalName, p.companyNumber],
-      ['Official CHMM account', o.registryId, p.evidenceRef],
-      ['Authorised officer', p.representative, p.jobTitle],
-      ['Business contact', p.contactEmail, p.country],
+      ['Legal entity', o.legalName, profile.companyNumber],
+      ['Official CHMM account', o.registryId, profile.evidenceRef],
+      ['Authorised officer', profile.representative, profile.jobTitle],
+      ['Business contact', profile.contactEmail, profile.country],
       [
         'Evidence dates',
         `Submitted ${date(o.submittedAt)}`,
@@ -1016,7 +1047,7 @@
       {},
       field('Reviewer notes', 'notes', 'textarea', {
         placeholder: 'Record the evidence you checked.',
-        value: r?.notes || '',
+        value: review?.notes || '',
       }),
       tokenField('Independent evidence reference', 'reference'),
       ...checks
@@ -1025,27 +1056,27 @@
       error = h('p', { class: 'form-error', role: 'alert' });
     form.append(h('div', { class: 'actions' }, primary), error);
     let key = crypto.randomUUID(),
-      fingerprint;
+      fingerprint = null;
     form.onsubmit = async e => {
       e.preventDefault();
-      const f = new FormData(form);
+      const formData = new FormData(form);
       primary.disabled = true;
       const submittedRoute = location.hash;
       try {
         const payload = {
           orgId: o.id,
-          notes: f.get('notes'),
-          reference: f.get('reference'),
-          legalChecked: f.has('legalChecked'),
-          eligibilityChecked: f.has('eligibilityChecked'),
-          authorityChecked: f.has('authorityChecked'),
+          notes: formData.get('notes'),
+          reference: formData.get('reference'),
+          legalChecked: formData.has('legalChecked'),
+          eligibilityChecked: formData.has('eligibilityChecked'),
+          authorityChecked: formData.has('authorityChecked'),
         };
-        if (fingerprint !== undefined && fingerprint !== JSON.stringify(payload)) {
+        if (fingerprint !== null && fingerprint !== JSON.stringify(payload)) {
           key = crypto.randomUUID();
         }
         fingerprint = JSON.stringify(payload);
         await send('SUBMIT_ORG_REVIEW', payload, key);
-        if (session && w) {
+        if (session && workspace) {
           if (submittedRoute === location.hash && !dialog.open) {
             render();
           }
@@ -1086,7 +1117,9 @@
         title: 'Record credit holding',
         desc: 'Use a current official balance record. This is a sandbox inventory check, not a transfer.',
         fields: [
-          field('Scheme year', 'year', 'text', { value: w.schemeRule?.schemeYear || '2026/27' }),
+          field('Scheme year', 'year', 'text', {
+            value: workspace.schemeRule?.schemeYear || '2026/27',
+          }),
           field('Full-credit equivalent', 'quantity', 'number', { min: 0, step: '0.5' }),
           tokenField('Official evidence reference', 'ref'),
         ],
@@ -1122,7 +1155,7 @@
               chip(d ? 'supplied' : 'not supplied')
             )
           ),
-          documentLink(p.evidenceRef),
+          documentLink(profile.evidenceRef),
           arr(o.holdings).map(x =>
             block(
               `${qty(x.quantityHalfUnits)} credits · ${x.schemeYear}`,
@@ -1137,11 +1170,11 @@
             ? h(
                 'div',
                 { class: 'stack' },
-                chip(r.status),
-                text(r.notes),
+                chip(review.status),
+                text(review.notes),
                 kv([
-                  ['First reviewer', r.reviewerId],
-                  ['Evidence reference', r.reference],
+                  ['First reviewer', review.reviewerId],
+                  ['Evidence reference', review.reference],
                 ]),
                 self
                   ? text('A different officer must confirm this review.')
@@ -1169,10 +1202,13 @@
                     : null,
                   form
                 ),
-          r?.status === 'evidence_requested'
-            ? text(`Requested: ${r.requestedEvidence} · Due ${date(r.responseDeadline)}`, 'note')
+          review?.status === 'evidence_requested'
+            ? text(
+                `Requested: ${review.requestedEvidence} · Due ${date(review.responseDeadline)}`,
+                'note'
+              )
             : null,
-          r?.status === 'on_hold' ? text(r.holdReason, 'note') : null,
+          review?.status === 'on_hold' ? text(review.holdReason, 'note') : null,
           h(
             'div',
             { class: 'actions' },
@@ -1251,8 +1287,8 @@
   }
   function dealQueue() {
     if (recordId) {
-      const d = find(deals(), recordId);
-      return d ? dealDetail(d) : missing('deal', 'deals');
+      const deal = find(deals(), recordId);
+      return deal ? dealDetail(deal) : missing('deal', 'deals');
     }
     return [
       heading(
@@ -1313,7 +1349,7 @@
   function documentLink(id) {
     return typeof id === 'string' &&
       id.startsWith('evidence-') &&
-      arr(w.documents).some(doc => doc.id === id)
+      arr(workspace.documents).some(doc => doc.id === id)
       ? h(
           'a',
           {
@@ -1326,7 +1362,7 @@
       : null;
   }
   function showEvidence(d, side) {
-    const e = d.evidence[side];
+    const record = d.evidence[side];
     commandDialog({
       title: 'Open restricted evidence record',
       desc: 'Access to this submitted record is logged.',
@@ -1335,26 +1371,24 @@
       build: () => ({ dealId: d.id, side }),
       success: 'Access recorded.',
       done: () =>
-        info(`${lbl(side)} evidence record`, `Submitted ${datetime(e.at)} UTC.`, [
+        info(`${lbl(side)} evidence record`, `Submitted ${datetime(record.at)} UTC.`, [
           kv([
-            ['Registry transfer', e.registryReference],
-            ['Evidence reference', e.evidenceRef],
-            ['Submitted seller registry ID', e.sellerRegistryId],
-            ['Submitted buyer registry ID', e.buyerRegistryId],
-            ['Scheme year', e.schemeYear],
-            ['Credits', qty(e.quantityHalfUnits)],
+            ['Registry transfer', record.registryReference],
+            ['Evidence reference', record.evidenceRef],
+            ['Submitted seller registry ID', record.sellerRegistryId],
+            ['Submitted buyer registry ID', record.buyerRegistryId],
+            ['Scheme year', record.schemeYear],
+            ['Credits', qty(record.quantityHalfUnits)],
           ]),
-          documentLink(e.evidenceRef),
+          documentLink(record.evidenceRef),
         ]),
     });
   }
-  function dealDetail(d) {
-    const evidence = d.evidence || {},
-      both = evidence.buyer && evidence.seller;
-    const evidenceAccess = scoped('review');
-    const evidenceCards = evidenceAccess
+  function dealEvidenceCards(deal, evidenceAccess) {
+    const evidence = deal.evidence || {};
+    return evidenceAccess
       ? ['seller', 'buyer'].map(side => {
-          const e = evidence[side];
+          const record = evidence[side];
           return h(
             'div',
             { class: 'record' },
@@ -1362,16 +1396,16 @@
               'div',
               { class: 'record-title' },
               h('h3', {}, `${lbl(side)} record`),
-              chip(e ? 'submitted' : 'pending')
+              chip(record ? 'submitted' : 'pending')
             ),
-            e
+            record
               ? [
-                  text(`Reference: ${e.registryReference || 'Restricted'}`),
+                  text(`Reference: ${record.registryReference || 'Restricted'}`),
                   text(
-                    `Quantity: ${qty(e.quantityHalfUnits)} · Year: ${e.schemeYear || 'Not recorded'}`
+                    `Quantity: ${qty(record.quantityHalfUnits)} · Year: ${record.schemeYear || 'Not recorded'}`
                   ),
                   scoped('review')
-                    ? button('Open restricted record', () => showEvidence(d, side), 'compact')
+                    ? button('Open restricted record', () => showEvidence(deal, side), 'compact')
                     : null,
                 ]
               : text('No official evidence recorded.')
@@ -1384,6 +1418,10 @@
               : 'Registry evidence is not available with your current operational scope.'
           ),
         ];
+  }
+  function dealActionButtons(deal) {
+    const evidence = deal.evidence || {},
+      both = evidence.buyer && evidence.seller;
     const compare = [
       field('Recipient, transfer, year and quantity match.', 'match', 'check'),
       field('Official result independently verified.', 'official', 'check'),
@@ -1395,7 +1433,7 @@
         fields: [...compare, tokenField('Independent verification reference', 'ref')],
         action: 'Record review',
         type: 'REVIEW_TRANSFER',
-        build: f => ({ dealId: d.id, reference: f.get('ref') }),
+        build: f => ({ dealId: deal.id, reference: f.get('ref') }),
       });
     const hold = () =>
       commandDialog({
@@ -1404,7 +1442,7 @@
         fields: [field('Reason for hold', 'reason', 'textarea', { maxlength: 600 })],
         action: 'Place on hold',
         type: 'DISPUTE',
-        build: f => ({ dealId: d.id, reason: f.get('reason') }),
+        build: f => ({ dealId: deal.id, reason: f.get('reason') }),
       });
     const recheck = () =>
       commandDialog({
@@ -1414,16 +1452,23 @@
           kv([
             [
               'Seller registry account',
-              d.holdingAccount?.registryId || d.identities?.seller?.registryId,
+              deal.holdingAccount?.registryId || deal.identities?.seller?.registryId,
             ],
-            ['Seller organisation', d.holdingAccount?.legalName || d.identities?.seller?.legalName],
+            [
+              'Seller organisation',
+              deal.holdingAccount?.legalName || deal.identities?.seller?.legalName,
+            ],
           ]),
           field('Verified full-credit equivalent', 'q', 'number', { min: 0, step: '0.5' }),
           tokenField('Official balance reference', 'ref'),
         ],
         action: 'Record holding',
         type: 'RECHECK_HOLDING',
-        build: f => ({ dealId: d.id, quantityHalfUnits: num(f, 'q', 2), reference: f.get('ref') }),
+        build: f => ({
+          dealId: deal.id,
+          quantityHalfUnits: num(f, 'q', 2),
+          reference: f.get('ref'),
+        }),
       });
     const escrow = () =>
       commandDialog({
@@ -1431,7 +1476,7 @@
         desc: 'Records a sandbox proposal against the signed terms. No real provider account or payment is opened.',
         action: 'Create sandbox proposal',
         type: 'OPEN_ESCROW',
-        build: () => ({ dealId: d.id, termsVersion: d.termsVersion }),
+        build: () => ({ dealId: deal.id, termsVersion: deal.termsVersion }),
       });
     const safeDisposition = (title, desc, type, reasonRequired = true) =>
       commandDialog({
@@ -1450,7 +1495,7 @@
         action: title,
         type,
         build: f => ({
-          dealId: d.id,
+          dealId: deal.id,
           ...(reasonRequired ? { reason: f.get('reason') } : {}),
         }),
       });
@@ -1476,17 +1521,17 @@
         action: 'Record closure review',
         type: 'REVIEW_UNFUNDED_CLOSURE',
         build: f => ({
-          dealId: d.id,
+          dealId: deal.id,
           authority: f.get('authority'),
           reference: f.get('ref'),
           reason: f.get('reason'),
         }),
       });
     const actions = [];
-    const allowed = type => arr(d.actions).includes(type);
+    const allowed = type => arr(deal.actions).includes(type);
     if (allowed('REVIEW_TRANSFER') && both) {
       actions.push(
-        arr(d.reviews).some(item => item.reviewerId === w.actor.id)
+        arr(deal.reviews).some(item => item.reviewerId === workspace.actor.id)
           ? text('A different officer must record the second review.')
           : button('Record evidence review', review, 'primary')
       );
@@ -1497,7 +1542,7 @@
     if (allowed('RECHECK_HOLDING')) {
       actions.push(button('Recheck credit balance', recheck, 'primary'));
     }
-    if (allowed('DISPUTE') && !isHold(d)) {
+    if (allowed('DISPUTE') && !isHold(deal)) {
       actions.push(button('Place deal on hold', hold));
     }
     if (allowed('CANCEL')) {
@@ -1549,35 +1594,44 @@
         )
       );
     }
+    return actions;
+  }
+  function dealConfirmationRows(deal, evidenceAccess) {
     return [
-      heading('Official evidence review', `${displayRef(d.id)} · Reviewer permissions only`),
+      ['Expected credit quantity', qty(deal.quantityHalfUnits)],
+      ['Scheme year', deal.schemeYear],
+      ...(deal.holdingAccount
+        ? [
+            ['Seller registry account', deal.holdingAccount.registryId],
+            ['Seller organisation', deal.holdingAccount.legalName],
+          ]
+        : []),
+      ...(evidenceAccess
+        ? [
+            ['Expected seller registry ID', deal.identities?.seller?.registryId],
+            ['Expected buyer registry ID', deal.identities?.buyer?.registryId],
+            ['Recorded reviews', `${String(deal.reviewCount || 0)} / 2`],
+            ...(Number.isInteger(deal.closureReviewCount) && deal.closureReviewCount > 0
+              ? [['Unpaid closure reviews', `${deal.closureReviewCount} / 2`]]
+              : []),
+          ]
+        : []),
+    ];
+  }
+  function dealDetail(deal) {
+    const evidenceAccess = scoped('review'),
+      evidenceCards = dealEvidenceCards(deal, evidenceAccess),
+      actions = dealActionButtons(deal);
+    return [
+      heading('Official evidence review', `${displayRef(deal.id)} · Reviewer permissions only`),
       h(
         'div',
-        { class: 'cols' },
+        { class: 'cols detail-cols' },
         panel(
           'Evidence comparison',
           h('div', { class: 'stack' }, evidenceCards),
           h('h3', { class: 'section-gap' }, 'Independent confirmation'),
-          kv([
-            ['Expected credit quantity', qty(d.quantityHalfUnits)],
-            ['Scheme year', d.schemeYear],
-            ...(d.holdingAccount
-              ? [
-                  ['Seller registry account', d.holdingAccount.registryId],
-                  ['Seller organisation', d.holdingAccount.legalName],
-                ]
-              : []),
-            ...(evidenceAccess
-              ? [
-                  ['Expected seller registry ID', d.identities?.seller?.registryId],
-                  ['Expected buyer registry ID', d.identities?.buyer?.registryId],
-                  ['Recorded reviews', `${String(d.reviewCount || 0)} / 2`],
-                  ...(Number.isInteger(d.closureReviewCount) && d.closureReviewCount > 0
-                    ? [['Unpaid closure reviews', `${d.closureReviewCount} / 2`]]
-                    : []),
-                ]
-              : []),
-          ])
+          kv(dealConfirmationRows(deal, evidenceAccess))
         ),
         panel(
           'Reviewer decision',
@@ -1585,13 +1639,13 @@
             'div',
             { class: 'stack' },
             block(
-              `Funding: ${d.escrow ? lbl(d.escrow.status) : scoped(['escrow', 'review']) ? 'Not confirmed' : 'Restricted'}`,
+              `Funding: ${deal.escrow ? lbl(deal.escrow.status) : scoped(['escrow', 'review']) ? 'Not confirmed' : 'Restricted'}`,
               'Source: independent provider record.',
               'shield'
             ),
             block(
-              registryStatus(d),
-              d.hold?.reason || 'Source: official transfer evidence.',
+              registryStatus(deal),
+              deal.hold?.reason || 'Source: official transfer evidence.',
               'file'
             )
           ),
@@ -1602,10 +1656,10 @@
               ? actions
               : text('No administrative action is available for your role at this stage.')
           ),
-          w.integrationStatus?.provider === 'unavailable'
+          workspace.integrationStatus?.provider === 'unavailable'
             ? text(integrationLabel('provider'), 'note')
             : null,
-          w.integrationStatus?.registry === 'unavailable'
+          workspace.integrationStatus?.registry === 'unavailable'
             ? text(integrationLabel('registry'), 'note')
             : null,
           text('This records evidence only. It does not instruct release of escrow funds.', 'note')
@@ -1620,30 +1674,40 @@
         .at(-1)?.authorId || 'Unassigned'
     );
   }
+  function caseStatus(supportCase, linkedDeal) {
+    return linkedDeal && isHold(linkedDeal)
+      ? h(
+          'div',
+          { class: 'case-state' },
+          chip(linkedDeal.status),
+          text(`Case ${lbl(supportCase.status).toLowerCase()}`)
+        )
+      : chip(supportCase.status);
+  }
   function disputes() {
     if (recordId) {
-      const c = find(cases(), recordId);
-      if (c) {
-        return caseDetail(c);
+      const supportCase = find(cases(), recordId);
+      if (supportCase) {
+        return caseDetail(supportCase);
       }
-      const d = find(deals(), recordId);
-      if (d && isHold(d)) {
-        return holdDetail(d);
+      const heldDeal = find(deals(), recordId);
+      if (heldDeal && isHold(heldDeal)) {
+        return holdDetail(heldDeal);
       }
       return missing('case', 'disputes');
     }
     const cRows = cases()
       .filter(c => c.status !== 'closed')
       .map(c => {
-        const d = find(deals(), c.dealId);
+        const linkedDeal = find(deals(), c.dealId);
         return [
           idlink('disputes', c.id),
-          d && scoped(['review', 'match', 'escrow', 'verify'])
-            ? idlink('deals', d.id)
+          linkedDeal && scoped(['review', 'match', 'escrow', 'verify'])
+            ? idlink('deals', linkedDeal.id)
             : ref(c.dealId),
           c.subject,
-          lbl(d?.escrow?.status || 'not recorded'),
-          chip(c.status),
+          lbl(linkedDeal?.escrow?.status || 'not recorded'),
+          caseStatus(c, linkedDeal),
           caseOwner(c),
         ];
       });
@@ -1705,12 +1769,40 @@
         )
       : text('No events recorded.');
   }
+  function issueTimeline(events) {
+    const preparation = new Set([
+      'OFFERED',
+      'PROVISIONALLY_ACCEPTED',
+      'IDENTITY_REVEALED',
+      'CONTRACT_SIGNED',
+      'ESCROW_READY',
+      'ESCROW_PROPOSED',
+      'FUNDING_PENDING',
+    ]);
+    const earlier = events.filter(event => preparation.has(event.status)),
+      issues = events.filter(event => !preparation.has(event.status));
+    return [
+      earlier.length
+        ? h(
+            'details',
+            { class: 'earlier-activity' },
+            h('summary', {}, `Earlier deal activity (${earlier.length})`),
+            timeline(earlier)
+          )
+        : null,
+      timeline(issues),
+    ];
+  }
   function caseDetail(c) {
-    const d = find(deals(), c.dealId),
+    const linkedDeal = find(deals(), c.dealId),
       open = c.status !== 'closed',
       caseActions = gov('caseActions').filter(x => x.caseId === c.id),
       events = [
-        ...arr(d?.statusHistory).map(e => ({ title: lbl(e.status), at: e.at })),
+        ...arr(linkedDeal?.statusHistory).map(e => ({
+          title: lbl(e.status),
+          at: e.at,
+          status: e.status,
+        })),
         ...arr(c.messages).map(x => ({
           title: `Message · ${x.actorId}`,
           message: x.message,
@@ -1735,17 +1827,17 @@
       heading(`Dispute ${displayRef(c.id, 'disputes')}`, c.subject),
       h(
         'div',
-        { class: 'cols' },
-        panel('Issue timeline', timeline(events)),
+        { class: 'cols detail-cols' },
+        panel('Issue timeline', issueTimeline(events)),
         panel(
           'Case action',
-          chip(c.status),
+          caseStatus(c, linkedDeal),
           c.internal === true &&
             text(
               'Internal operations case. Messages are visible only to authorised support staff.',
               'note'
             ),
-          text(d?.hold?.reason || 'Case decisions do not release escrow funds.', 'note'),
+          text(linkedDeal?.hold?.reason || 'Case decisions do not release escrow funds.', 'note'),
           kv([
             ['Assigned to', caseOwner(c)],
             ['Deal reference', c.dealId ? displayRef(c.dealId) : 'Not linked'],
@@ -1859,21 +1951,22 @@
       ),
     ];
   }
-  const reportRows = () => (Array.isArray(w.financeTransactions) ? w.financeTransactions : deals());
+  const reportRows = () =>
+    Array.isArray(workspace.financeTransactions) ? workspace.financeTransactions : deals();
   function download(filename, headers, rows) {
     const safe = v => {
-      let s = String(v ?? '');
-      if (/^[\s]*[=+@-]/.test(s) || /^[\t\r\n]/.test(s)) {
-        s = `'${s}`;
+      let safeValue = String(v ?? '');
+      if (/^[\s]*[=+@-]/.test(safeValue) || /^[\t\r\n]/.test(safeValue)) {
+        safeValue = `'${safeValue}`;
       }
-      return `"${s.replaceAll('"', '""')}"`;
+      return `"${safeValue.replaceAll('"', '""')}"`;
     };
     const csv = `\uFEFF${[headers, ...rows].map(r => r.map(safe).join(',')).join('\r\n')}`,
       url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const a = h('a', { href: url, download: filename });
-    document.body.append(a);
-    a.click();
-    a.remove();
+    const downloadLink = h('a', { href: url, download: filename });
+    document.body.append(downloadLink);
+    downloadLink.click();
+    downloadLink.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
   function exp(report, headers, rows, label) {
@@ -1898,7 +1991,7 @@
     );
   }
   function reconciliation() {
-    const ds = deals().filter(d => d.escrow),
+    const transactions = deals().filter(d => d.escrow),
       headers = [
         'Deal',
         'Provider reference',
@@ -1923,26 +2016,26 @@
       heading(
         'Payment reconciliation',
         'Independent provider records versus expected settlement.',
-        exp('reconciliation', headers, () => ds.map(values), 'Export report')
+        exp('reconciliation', headers, () => transactions.map(values), 'Export report')
       ),
       cards([
-        ['Reconciled deals', ds.filter(isDone).length, 'Period to date', 'check'],
+        ['Reconciled deals', transactions.filter(isDone).length, 'Period to date', 'check'],
         [
           'Pending payout',
-          ds.filter(d => d.status === 'RELEASE_PENDING').length,
+          transactions.filter(d => d.status === 'RELEASE_PENDING').length,
           'Awaiting callback',
           'clock',
         ],
-        ['Discrepancies', ds.filter(isHold).length, 'Manual review', 'warn'],
+        ['Discrepancies', transactions.filter(isHold).length, 'Manual review', 'warn'],
       ]),
-      w.integrationStatus?.provider === 'unavailable'
+      workspace.integrationStatus?.provider === 'unavailable'
         ? text(integrationLabel('provider'), 'note')
         : null,
       panel(
         'Provider settlement records',
         table(
           headers,
-          ds.map(d => [
+          transactions.map(d => [
             idlink('deals', d.id),
             ref(d.escrow.reference),
             ...values(d).slice(2, -1),
@@ -1958,10 +2051,10 @@
     ];
   }
   function commission() {
-    const ds = reportRows().filter(
+    const transactions = reportRows().filter(
         d => isDone(d) || d.settlement?.sellerPaidPence > 0 || isHold(d)
       ),
-      settled = ds.filter(isDone),
+      settled = transactions.filter(isDone),
       total = settled.reduce((t, d) => t + BigInt(d.settlement?.commissionReceivedPence || 0), 0n);
     const headers = [
         'Remittance',
@@ -1985,7 +2078,7 @@
       heading(
         'Marketplace commission',
         'Completed settlement fees only; customer funds are separate.',
-        exp('commission', headers, () => ds.map(values), 'Export fee records')
+        exp('commission', headers, () => transactions.map(values), 'Export fee records')
       ),
       cards([
         ['Confirmed income', totalFmt(total), 'Settled marketplace fees', 'card'],
@@ -1993,7 +2086,7 @@
         [
           'Awaiting remittance',
           totalFmt(
-            ds
+            transactions
               .filter(d => d.status === 'SELLER_PAID')
               .reduce((t, d) => t + BigInt(d.quote?.platformFeePence || 0), 0n)
           ),
@@ -2005,7 +2098,7 @@
         'Fee receipts and invoices',
         table(
           headers,
-          ds.map(d => [
+          transactions.map(d => [
             ref(d.settlement?.remittanceRef),
             ref(d.id),
             ...values(d).slice(2, 5),
@@ -2022,23 +2115,23 @@
   }
   const officialUrl = v => {
     try {
-      const u = new URL(v);
-      return u.protocol === 'https:' &&
-        !u.username &&
-        !u.password &&
-        !u.port &&
-        (u.hostname === 'gov.uk' || u.hostname.endsWith('.gov.uk'))
-        ? u.href
+      const parsedUrl = new URL(v);
+      return parsedUrl.protocol === 'https:' &&
+        !parsedUrl.username &&
+        !parsedUrl.password &&
+        !parsedUrl.port &&
+        (parsedUrl.hostname === 'gov.uk' || parsedUrl.hostname.endsWith('.gov.uk'))
+        ? parsedUrl.href
         : null;
     } catch {
       return null;
     }
   };
   function rules() {
-    const cur = w.schemeRule || {},
+    const cur = workspace.schemeRule || {},
       drafts = gov('rules'),
-      r = recordId ? find(drafts, recordId) : null;
-    if (recordId && !r) {
+      selectedDraft = recordId ? find(drafts, recordId) : null;
+    if (recordId && !selectedDraft) {
       return missing('rule', 'rules');
     }
     const create = () =>
@@ -2069,14 +2162,22 @@
         title: 'Submit rule revision for review',
         desc: 'This version remains inactive. An independent officer must review the official authority.',
         fields: [
-          kv([
-            ['Rule version', r.version],
-            ['Source reference', r.sourceUrl],
-          ]),
+          h(
+            'label',
+            { class: 'field' },
+            'Rule version',
+            h('input', { value: selectedDraft.version, readonly: true })
+          ),
+          h(
+            'label',
+            { class: 'field' },
+            'Source reference',
+            h('input', { value: selectedDraft.sourceUrl, readonly: true })
+          ),
         ],
         type: 'SUBMIT_RULE_DRAFT',
         action: 'Submit draft',
-        build: () => ({ ruleId: r.id }),
+        build: () => ({ ruleId: selectedDraft.id }),
       });
     const review = () =>
       commandDialog({
@@ -2094,37 +2195,43 @@
         type: 'REVIEW_RULE_DRAFT',
         action: 'Record decision',
         build: f => ({
-          ruleId: r.id,
+          ruleId: selectedDraft.id,
           approved: f.get('decision') === 'approve',
           notes: f.get('notes'),
         }),
       });
-    const source = officialUrl(r?.sourceUrl || cur.officialSource);
+    const source = officialUrl(selectedDraft?.sourceUrl || cur.officialSource);
     const history = () =>
       info(
         'Approval history',
         'Administrative review events for this version.',
-        r
+        selectedDraft
           ? timeline([
-              { title: 'Draft created', message: r.authorId, at: r.createdAt },
-              ...(r.submittedAt
+              {
+                title: 'Draft created',
+                message: selectedDraft.authorId,
+                at: selectedDraft.createdAt,
+              },
+              ...(selectedDraft.submittedAt
                 ? [
                     {
                       title: 'Submitted for independent review',
-                      message: r.authorId,
-                      at: r.submittedAt,
+                      message: selectedDraft.authorId,
+                      at: selectedDraft.submittedAt,
                     },
                   ]
                 : []),
-              ...(r.status === 'draft' || (r.status === 'awaiting_approval' && r.submittedAt)
+              ...(selectedDraft.status === 'draft' ||
+              (selectedDraft.status === 'awaiting_approval' && selectedDraft.submittedAt)
                 ? []
                 : [
                     {
-                      title: lbl(r.status),
+                      title: lbl(selectedDraft.status),
                       message:
-                        [r.reviewerId, r.reviewNotes].filter(Boolean).join(' · ') ||
-                        'Sent for independent review',
-                      at: r.reviewedAt || r.updatedAt,
+                        [selectedDraft.reviewerId, selectedDraft.reviewNotes]
+                          .filter(Boolean)
+                          .join(' · ') || 'Sent for independent review',
+                      at: selectedDraft.reviewedAt || selectedDraft.updatedAt,
                     },
                   ]),
             ])
@@ -2171,14 +2278,14 @@
           text('Proposals do not change live eligibility or transfer cut-offs.')
         ),
         panel(
-          r ? 'Draft rule detail' : 'Current rule detail',
-          r
+          selectedDraft ? 'Draft rule detail' : 'Current rule detail',
+          selectedDraft
             ? kv([
-                ['Version', r.version],
-                ['Vintage', r.schemeYear],
-                ['Status', chip(r.status)],
-                ['Author', r.authorId],
-                ['Change summary', r.summary],
+                ['Version', selectedDraft.version],
+                ['Vintage', selectedDraft.schemeYear],
+                ['Status', chip(selectedDraft.status)],
+                ['Author', selectedDraft.authorId],
+                ['Change summary', selectedDraft.summary],
               ])
             : kv([
                 ['Vintage', cur.schemeYear],
@@ -2207,10 +2314,11 @@
                 )
               : null,
             button('View approval history', history),
-            r?.status === 'draft' && r.authorId === w.actor.id
+            selectedDraft?.status === 'draft' && selectedDraft.authorId === workspace.actor.id
               ? button('Submit revision for review', submit, 'primary')
               : null,
-            r?.status === 'awaiting_approval' && r.authorId !== w.actor.id
+            selectedDraft?.status === 'awaiting_approval' &&
+              selectedDraft.authorId !== workspace.actor.id
               ? button('Review draft', review, 'primary')
               : null
           )
@@ -2220,7 +2328,7 @@
   }
   function allEvents() {
     const events = [
-      ...arr(w.audit).map(e => ({
+      ...arr(workspace.audit).map(e => ({
         at: e.at,
         actor: e.actorId,
         type: e.type,
@@ -2234,7 +2342,7 @@
         ref: e.reference,
         result: e.result,
       })),
-      ...arr(w.supportAudit).map(e => ({
+      ...arr(workspace.supportAudit).map(e => ({
         at: e.createdAt || e.at,
         actor: e.actorId,
         type: e.type,
@@ -2255,20 +2363,20 @@
       .sort((a, b) => String(b.at).localeCompare(String(a.at)));
   }
   function audit() {
-    const ev = allEvents(),
+    const events = allEvents(),
       headers = ['Timestamp (UTC)', 'Actor', 'Action', 'Reference', 'Result'],
       values = x => [datetime(x.at), x.actor, lbl(x.type), x.ref || '—', lbl(x.result)];
     const selected = () => {
-      const f = filters.audit || {};
-      return ev
+      const filter = filters.audit || {};
+      return events
         .filter(
           x =>
-            (!f.s || x.type === f.s) &&
-            (!f.q ||
+            (!filter.s || x.type === filter.s) &&
+            (!filter.q ||
               [x.ref, displayRef(x.ref), x.actor, x.type]
                 .join(' ')
                 .toLowerCase()
-                .includes(f.q.trim().toLowerCase()))
+                .includes(filter.q.trim().toLowerCase()))
         )
         .map(values);
     };
@@ -2284,7 +2392,7 @@
         searchLabel: 'Search case or deal',
         statusLabel: 'Event type',
         placeholder: 'Reference or actor',
-        items: ev,
+        items: events,
         searchText: x => [x.ref, displayRef(x.ref), x.actor, x.type].join(' '),
         stat: x => x.type,
         headers,
@@ -2342,7 +2450,10 @@
         action: 'Record decision',
         build: f => ({ accessId: r.id, approved: f.get('d') === 'approve', notes: f.get('notes') }),
       });
-    const staff = Array.isArray(w.staff) && w.staff.length ? w.staff : [w.actor];
+    const staff =
+      Array.isArray(workspace.staff) && workspace.staff.length
+        ? workspace.staff
+        : [workspace.actor];
     return [
       heading(
         'Administrative access',
@@ -2355,7 +2466,7 @@
           ['User', 'Role', 'Scope', 'MFA', 'Status'],
           staff.map(a => [
             ref(a.id),
-            a.id === w.actor.id ? 'Your staff account' : 'Staff',
+            a.id === workspace.actor.id ? 'Your staff account' : 'Staff',
             arr(a.scopes).join(', ') || 'None',
             a.mfaVerified === true ? 'Verified' : 'Not reported',
             chip('authorised'),
@@ -2372,7 +2483,8 @@
                   ref(r.staffId),
                   r.scope,
                   chip(r.status),
-                  r.status === 'awaiting_approval' && ![r.authorId, r.staffId].includes(w.actor.id)
+                  r.status === 'awaiting_approval' &&
+                  ![r.authorId, r.staffId].includes(workspace.actor.id)
                     ? button('Review', () => review(r), 'compact')
                     : '—',
                 ])
@@ -2387,15 +2499,15 @@
     ];
   }
   function render() {
-    if (!w) {
+    if (!workspace) {
       return;
     }
     let hash = '';
     try {
       hash = location.hash.slice(1) || 'overview';
-      const [v, r] = hash.split('/');
-      view = v;
-      recordId = r ? decodeURIComponent(r) : '';
+      const [routeName, encodedId] = hash.split('/');
+      view = routeName;
+      recordId = encodedId ? decodeURIComponent(encodedId) : '';
     } catch {
       view = 'invalid';
       recordId = '';
@@ -2429,7 +2541,10 @@
         : `Admin / ${
             { deals: 'Deal reviews', rules: 'Governance', access: 'Permissions' }[view] || route[1]
           }`;
-    main.replaceChildren(crumb(title), ...builders[view]());
+    main.replaceChildren(
+      crumb(title),
+      ...builders[view]().filter(item => item !== null && item !== undefined && item !== false)
+    );
   }
   function closeMenu() {
     by('side').classList.remove('open');
@@ -2442,6 +2557,10 @@
   window.addEventListener('hashchange', () => {
     endDialog();
     closeMenu();
+    if (noticeRoute !== location.hash) {
+      clearTimeout(noticeTimer);
+      by('notices').replaceChildren();
+    }
     main.replaceChildren(h('p', { role: 'status' }, 'Loading workspace…'));
     load();
     main.focus({ preventScroll: true });

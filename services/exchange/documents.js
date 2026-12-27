@@ -27,11 +27,11 @@ function samplePdf() {
   return Buffer.from(pdf);
 }
 function samplePng() {
-  const w = 112,
-    h = 64,
+  const width = 112,
+    height = 64,
     header = Buffer.alloc(13);
-  header.writeUInt32BE(w, 0);
-  header.writeUInt32BE(h, 4);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
   header[8] = 8;
   header[9] = 2;
   function chunk(name, data) {
@@ -50,10 +50,10 @@ function samplePng() {
     dst.writeUInt32BE(~crc >>> 0, dst.length - 4);
     return dst;
   }
-  const raw = Buffer.alloc((w * 3 + 1) * h);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = y * (w * 3 + 1) + 1 + x * 3;
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * (width * 3 + 1) + 1 + x * 3;
       const box = x > 7 && x < 104 && y > 7 && y < 56,
         line =
           box &&
@@ -158,7 +158,10 @@ function permitted(d, a, domain, now = Date.now()) {
     return true;
   }
   const org = domain.organisations[a.orgId];
-  return org?.status === 'VERIFIED' && +new Date(org.verification.expiresAt) > +new Date(now);
+  return (
+    org?.status === 'VERIFIED' &&
+    Number(new Date(org.verification.expiresAt)) > Number(new Date(now))
+  );
 }
 function summary(d) {
   return {
@@ -175,11 +178,13 @@ function list(data, a, now) {
   return (data.extras.files || []).filter(d => permitted(d, a, data.domain, now)).map(summary);
 }
 function download(data, a, id, now) {
-  const d = (data.extras.files || []).find(v => v.id === id && permitted(v, a, data.domain, now));
-  if (!d) {
+  const document = (data.extras.files || []).find(
+    record => record.id === id && permitted(record, a, data.domain, now)
+  );
+  if (!document) {
     fail(404, 'NOT_FOUND', 'Document not found.');
   }
-  return { ...samples[d.ext], name: `synthetic-${d.purpose}-${id}.${d.ext}` };
+  return { ...samples[document.ext], name: `synthetic-${document.purpose}-${id}.${document.ext}` };
 }
 function storeUpload(input, actor, fields, now) {
   if (actor.role !== 'member' || actor.readOnly) {
@@ -198,7 +203,8 @@ function storeUpload(input, actor, fields, now) {
   const org = input.domain.organisations[actor.orgId];
   if (
     purpose !== 'application' &&
-    (org?.status !== 'VERIFIED' || +new Date(org.verification.expiresAt) <= +new Date(now))
+    (org?.status !== 'VERIFIED' ||
+      Number(new Date(org.verification.expiresAt)) <= Number(new Date(now)))
   ) {
     fail(403, 'VERIFICATION_REQUIRED', 'Active verification is required.');
   }
