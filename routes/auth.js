@@ -235,8 +235,20 @@ function establishVerifiedSignupSession(res, user) {
 }
 
 async function buildPasswordSignup({
-  socials, normalizedEmail, roleFinal, userFullName, userFirstName, userLastName, password,
-  userLocation, userCompany, postcode, jobTitle, website, privateDemo, marketingOptIn,
+  socials,
+  normalizedEmail,
+  roleFinal,
+  userFullName,
+  userFirstName,
+  userLastName,
+  password,
+  userLocation,
+  userCompany,
+  postcode,
+  jobTitle,
+  website,
+  privateDemo,
+  marketingOptIn,
 }) {
   // Parse socials object
   const socialsParsed = socials
@@ -448,7 +460,8 @@ router.post(
     } = req.body || {};
 
     // The gated, isolated preview permits only fictional account registration.
-    const privateDemo = process.env.NOWTRADES_PRIVATE_DEMO === 'true' && req.privateDemoAuthorized === true;
+    const privateDemo =
+      process.env.NOWTRADES_PRIVATE_DEMO === 'true' && req.privateDemoAuthorized === true;
     const captchaError = await checkSignupCaptcha(captchaToken, privateDemo);
     if (captchaError) {
       return res.status(400).json({ error: captchaError });
@@ -460,12 +473,22 @@ router.post(
     const userFullName = `${userFirstName} ${userLastName}`.trim();
     const normalizedEmail = normalizeEmail(email);
 
-    if (privateDemo && !/@(?:example\.invalid|example\.com|nowtrades\.test|eventflow\.local)$/i.test(normalizedEmail)) {
-      return res.status(400).json({ error: 'Private preview: use a fictional address such as customer1@example.invalid.' });
+    if (
+      privateDemo &&
+      !/@(?:example\.invalid|example\.com|nowtrades\.test|eventflow\.local)$/i.test(normalizedEmail)
+    ) {
+      return res
+        .status(400)
+        .json({
+          error: 'Private preview: use a fictional address such as customer1@example.invalid.',
+        });
     }
 
     const registrationError = validatePasswordSignup({
-      userFirstName, userLastName, normalizedEmail, password,
+      userFirstName,
+      userLastName,
+      normalizedEmail,
+      password,
     });
     if (registrationError) {
       return res.status(400).json({ error: registrationError });
@@ -495,8 +518,19 @@ router.post(
     }
 
     const user = await buildPasswordSignup({
-      socials, normalizedEmail, roleFinal, userFullName, userFirstName, userLastName, password,
-      userLocation, userCompany, postcode, jobTitle, website, privateDemo,
+      socials,
+      normalizedEmail,
+      roleFinal,
+      userFullName,
+      userFirstName,
+      userLastName,
+      password,
+      userLocation,
+      userCompany,
+      postcode,
+      jobTitle,
+      website,
+      privateDemo,
       marketingOptIn: Boolean(req.body?.marketingOptIn),
     });
 
@@ -533,7 +567,11 @@ router.post(
       return provisioningRefusal;
     }
 
-    const verificationEmailRequested = await dispatchSignupVerification(user, verificationToken, privateDemo);
+    const verificationEmailRequested = await dispatchSignupVerification(
+      user,
+      verificationToken,
+      privateDemo
+    );
     await recordSupplierPartnerReferral(refCode, user);
     establishVerifiedSignupSession(res, user);
 
@@ -670,7 +708,10 @@ router.post('/login', strictAuthLimiter, async (req, res) => {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
 
-  logger.debug('[LOGIN] User found', { verified: user.verified, hasHash: Boolean(user.passwordHash) });
+  logger.debug('[LOGIN] User found', {
+    verified: user.verified,
+    hasHash: Boolean(user.passwordHash),
+  });
 
   if (!user.passwordHash) {
     logger.error('[LOGIN] No password hash found');
@@ -783,7 +824,11 @@ function buildGoogleUser({
 
   const badges = getFounderSignupBadges();
 
-  const roleDecision = domainAdmin.determineRole(email, roleFinal, googleProfile.emailAuthoritative === true);
+  const roleDecision = domainAdmin.determineRole(
+    email,
+    roleFinal,
+    googleProfile.emailAuthoritative === true
+  );
 
   return {
     id: uid('usr'),
@@ -896,9 +941,11 @@ async function provisionGoogleSupplier(req, res, user, refCode) {
   return null;
 }
 
-async function registerGoogleUser(req, res, {
-  googleProfile, email, nowIso, role, location, postcode, company, jobTitle, refCode,
-}) {
+async function registerGoogleUser(
+  req,
+  res,
+  { googleProfile, email, nowIso, role, location, postcode, company, jobTitle, refCode }
+) {
   if (domainAdmin.isOwnerEmail(email)) {
     return { refusal: res.status(409).json({ error: 'Email already registered' }) };
   }
@@ -906,23 +953,29 @@ async function registerGoogleUser(req, res, {
   const features = await getFeatureFlags();
 
   if (!features.registration) {
-    return { refusal: res.status(503).json({
-      error: 'Feature temporarily unavailable',
-      message: 'New account registrations are temporarily unavailable. Please try again later.',
-      feature: 'registration',
-    }) };
+    return {
+      refusal: res.status(503).json({
+        error: 'Feature temporarily unavailable',
+        message: 'New account registrations are temporarily unavailable. Please try again later.',
+        feature: 'registration',
+      }),
+    };
   }
 
   if (roleFinal === 'supplier') {
     if (!features.supplierApplications) {
-      return { refusal: res.status(503).json({
-        error: 'Feature temporarily unavailable',
-        message: 'Supplier applications are currently disabled. Please try again later.',
-        feature: 'supplierApplications',
-      }) };
+      return {
+        refusal: res.status(503).json({
+          error: 'Feature temporarily unavailable',
+          message: 'Supplier applications are currently disabled. Please try again later.',
+          feature: 'supplierApplications',
+        }),
+      };
     }
     if (!location) {
-      return { refusal: res.status(400).json({ error: 'Location is required for supplier sign up' }) };
+      return {
+        refusal: res.status(400).json({ error: 'Location is required for supplier sign up' }),
+      };
     }
     if (!company) {
       return { refusal: res.status(400).json({ error: 'Company name is required for suppliers' }) };
@@ -951,7 +1004,9 @@ async function registerGoogleUser(req, res, {
     logger.error('[GOOGLE-AUTH] insertOne returned null — user account not saved', {
       email: user.email,
     });
-    return { refusal: res.status(500).json({ error: 'Failed to create account. Please try again.' }) };
+    return {
+      refusal: res.status(500).json({ error: 'Failed to create account. Please try again.' }),
+    };
   }
 
   if (roleFinal === 'supplier') {
@@ -1082,7 +1137,15 @@ router.post('/google', strictAuthLimiter, csrfProtection, async (req, res) => {
 
     if (!user) {
       const signup = await registerGoogleUser(req, res, {
-        googleProfile, email, nowIso, role, location, postcode, company, jobTitle, refCode,
+        googleProfile,
+        email,
+        nowIso,
+        role,
+        location,
+        postcode,
+        company,
+        jobTitle,
+        refCode,
       });
       if (signup.refusal) {
         return signup.refusal;

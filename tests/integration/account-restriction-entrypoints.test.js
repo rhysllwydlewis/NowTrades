@@ -239,17 +239,25 @@ describe('one-tap Google sign-in and the 2FA step refuse restricted accounts', (
       expect(response.status).toBe(200);
       expect(response.body.ok).toBe(true);
       const cookie = response.headers['set-cookie'].find(value => value.startsWith('token='));
-      const signed = jwt.verify(cookie.split(';')[0].slice(6), require('../../middleware/auth').JWT_SECRET);
+      const signed = jwt.verify(
+        cookie.split(';')[0].slice(6),
+        require('../../middleware/auth').JWT_SECRET
+      );
       expect(signed.amr).toEqual(['otp']);
       expect(Number.isInteger(signed.auth_time)).toBe(true);
       expect(signed.requires2FA).toBeUndefined();
     });
 
     it('creates an ordinary recovery session without a fresh OTP claim', async () => {
-      const app = build({ ...twoFactor, twoFactorBackupCodes: ['hash'] }, { otp: false, backup: true }).app;
+      const app = build(
+        { ...twoFactor, twoFactorBackupCodes: ['hash'] },
+        { otp: false, backup: true }
+      ).app;
       const { JWT_SECRET } = require('../../middleware/auth');
       const tempToken = jwt.sign({ id: 'u1', requires2FA: true }, JWT_SECRET, { expiresIn: '5m' });
-      const response = await request(app).post('/api/auth/login-2fa').send({ tempToken, backupCode: 'ABCD1234' });
+      const response = await request(app)
+        .post('/api/auth/login-2fa')
+        .send({ tempToken, backupCode: 'ABCD1234' });
       expect(response.status).toBe(200);
       const cookie = response.headers['set-cookie'].find(value => value.startsWith('token='));
       const claims = jwt.verify(cookie.split(';')[0].slice(6), JWT_SECRET);

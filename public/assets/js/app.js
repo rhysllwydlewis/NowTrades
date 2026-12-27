@@ -940,7 +940,8 @@ async function initPlan() {
       cloud.textContent = 'Saved in this browser';
       return true;
     } catch {
-      cloud.textContent = 'Not saved. Browser storage is unavailable. Export your changes before leaving.';
+      cloud.textContent =
+        'Not saved. Browser storage is unavailable. Export your changes before leaving.';
       status.textContent = '';
       return false;
     }
@@ -954,7 +955,8 @@ async function initPlan() {
   }
 
   if (!PLAN_KEY || user.role !== 'customer') {
-    container.innerHTML = '<p><a href="/auth?redirect=/plan">Sign in as a customer</a> to manage your project.</p>';
+    container.innerHTML =
+      '<p><a href="/auth?redirect=/plan">Sign in as a customer</a> to manage your project.</p>';
     return;
   }
 
@@ -970,7 +972,8 @@ async function initPlan() {
       ? items.map(s => supplierCard(s, user, true)).join('')
       : '<p><a href="/suppliers">Find tradespeople</a> to add to your shortlist.</p>';
   } catch {
-    container.innerHTML = '<p role="alert">Could not load your shortlist. Your local project tools are still available.</p>';
+    container.innerHTML =
+      '<p role="alert">Could not load your shortlist. Your local project tools are still available.</p>';
   }
 
   document.getElementById('print-plan').addEventListener('click', () => window.print());
@@ -1002,8 +1005,7 @@ async function initPlan() {
     const totalSuppliers = items.length;
     let est = '';
     if (totalSuppliers === 0) {
-      est =
-        'Add estimates and actual costs below.';
+      est = 'Add estimates and actual costs below.';
     } else if (totalSuppliers === 1) {
       est =
         'You have 1 tradesperson in your plan. Use this section to keep track of quotes and payments.';
@@ -1090,8 +1092,7 @@ async function initPlan() {
     }
     const guests = plan.guests || [];
     if (!guests.length) {
-      host.innerHTML =
-        '<p class="plan-list-empty">Add a project contact below.</p>';
+      host.innerHTML = '<p class="plan-list-empty">Add a project contact below.</p>';
       return;
     }
     host.innerHTML = `
@@ -1188,8 +1189,7 @@ async function initPlan() {
     }
     const timeline = plan.timeline || [];
     if (!timeline.length) {
-      host.innerHTML =
-        '<p class="plan-list-empty">Add a site visit or milestone below.</p>';
+      host.innerHTML = '<p class="plan-list-empty">Add a site visit or milestone below.</p>';
       return;
     }
     host.innerHTML = `
@@ -5938,8 +5938,7 @@ document.addEventListener('DOMContentLoaded', () => {
               const emailHint = emailRequested
                 ? 'A verification email was requested. Check your inbox before signing in.'
                 : 'We could not request a verification email. Use Resend email below to verify your account.';
-              regStatus.innerHTML =
-                `<span style="display:block;color:#0B8073;font-weight:500;">Account created. ${emailHint}</span><button type="button" id="resend-verify-btn" class="auth-resend-btn cta">Resend email</button>`;
+              regStatus.innerHTML = `<span style="display:block;color:#0B8073;font-weight:500;">Account created. ${emailHint}</span><button type="button" id="resend-verify-btn" class="auth-resend-btn cta">Resend email</button>`;
               const resendBtn = document.getElementById('resend-verify-btn');
               if (resendBtn) {
                 resendBtn.addEventListener('click', async () => {
@@ -6385,7 +6384,9 @@ function efInitVenueMap() {
       return;
     }
     mapFrame.style.display = 'block';
-    setStatus('Google Maps results are separate from NowTrades listings. Search by postcode or share your location.');
+    setStatus(
+      'Google Maps results are separate from NowTrades listings. Search by postcode or share your location.'
+    );
   }
 
   function updateForQuery(q, labelOverride) {

@@ -44,10 +44,12 @@ const { createExchangeRouter } = load('./routes/exchange'),
         adminScopes: { 'officer-1': scopes, 'officer-2': scopes, fin: ['finance'] },
         authenticate: (req, res, next) => {
           const id = req.get('x-test-person');
-          if (!id) return res.sendStatus(401);
+          if (!id) {
+            return res.sendStatus(401);
+          }
           req.user = {
             id,
-            email: id + '@test.invalid',
+            email: `${id}@test.invalid`,
             role: id === 'applicant' ? 'customer' : 'admin',
           };
           req.exchangeMfa = true;
@@ -55,13 +57,13 @@ const { createExchangeRouter } = load('./routes/exchange'),
         },
       })
     );
-    app.get('/exchange/admin', (req, res) => res.sendFile(repo + '/public/exchange-admin.html'));
-    app.use(express.static(repo + '/public'));
+    app.get('/exchange/admin', (req, res) => res.sendFile(`${repo}/public/exchange-admin.html`));
+    app.use(express.static(`${repo}/public`));
     server = await new Promise(r => {
       const s = app.listen(0, '127.0.0.1', () => r(s));
     });
-    const origin = 'http://127.0.0.1:' + server.address().port,
-      base = origin + '/api/exchange/v1';
+    const origin = `http://127.0.0.1:${server.address().port}`,
+      base = `${origin}/api/exchange/v1`;
     browser = await chromium.launch({
       executablePath: process.env.EXCHANGE_CHROMIUM_PATH || undefined,
       args: [
@@ -88,12 +90,14 @@ const { createExchangeRouter } = load('./routes/exchange'),
       m = await ctx('applicant'),
       fin = await ctx('fin');
     const cmd = async (p, type, payload) => {
-      const s = await (await p.request.get(base + '/session')).json();
-      const r = await p.request.post(base + '/commands', {
+      const s = await (await p.request.get(`${base}/session`)).json();
+      const r = await p.request.post(`${base}/commands`, {
         headers: { 'X-CSRF-Token': s.csrfToken },
         data: { type, payload, requestId: randomUUID() },
       });
-      if (!r.ok()) throw Error(type + ' ' + JSON.stringify(await r.json()));
+      if (!r.ok()) {
+        throw Error(`${type} ${JSON.stringify(await r.json())}`);
+      }
       return (await r.json()).result;
     };
     const o = await cmd(m, 'APPLY_ORG', {
@@ -107,7 +111,7 @@ const { createExchangeRouter } = load('./routes/exchange'),
       message: 'Please review our synthetic record.',
     });
     const go = async (p, hash, title) => {
-      await p.goto(origin + '/exchange/admin#' + hash);
+      await p.goto(`${origin}/exchange/admin#${hash}`);
       await p.getByRole('heading', { level: 1, name: title, exact: true }).waitFor();
     };
     const save = async (p, label) => {
@@ -115,13 +119,16 @@ const { createExchangeRouter } = load('./routes/exchange'),
         p.waitForResponse(r => r.url().endsWith('/commands')),
         p.getByRole('dialog').getByRole('button', { name: label, exact: true }).click(),
       ]);
-      if (!res.ok()) throw Error(JSON.stringify(await res.json()));
+      if (!res.ok()) {
+        throw Error(JSON.stringify(await res.json()));
+      }
     };
     await go(a, 'overview', 'Exchange administration');
-    if (process.env.EXCHANGE_QA_OUTPUT_DIR)
+    if (process.env.EXCHANGE_QA_OUTPUT_DIR) {
       await a.screenshot({
         path: path.join(process.env.EXCHANGE_QA_OUTPUT_DIR, 'exchange-admin-desktop.png'),
       });
+    }
     assert.equal(
       await a.getByRole('button', { name: 'AD, staff session details' }).innerText(),
       'AD'
@@ -139,8 +146,12 @@ const { createExchangeRouter } = load('./routes/exchange'),
     };
     for (const [hash, title] of Object.entries(views)) {
       await go(a, hash, title);
-      assert.ok(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      checks.push('desktop ' + hash);
+      assert.ok(
+        await a.evaluate(
+          () => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth
+        )
+      );
+      checks.push(`desktop ${hash}`);
     }
     await go(a, 'verification', 'Verification queue');
     await a.getByRole('link', { name: 'Open', exact: true }).click();
@@ -156,7 +167,7 @@ const { createExchangeRouter } = load('./routes/exchange'),
     assert.equal(sub.status(), 200);
     await a.getByText('A different officer must confirm this review.').waitFor();
     checks.push('submit documented first review');
-    await go(b, 'verification/' + o.id, 'Verification case VER-' + o.id.slice(4, 12).toUpperCase());
+    await go(b, `verification/${o.id}`, `Verification case VER-${o.id.slice(4, 12).toUpperCase()}`);
     await b.getByRole('button', { name: 'Review for approval' }).click();
     await b.getByLabel('Independent confirmation reference').fill('SIM-REVIEW-B');
     await b.getByLabel('I independently verified the evidence.').check();
@@ -167,7 +178,7 @@ const { createExchangeRouter } = load('./routes/exchange'),
     await b.getByLabel('Evidence required').fill('Upload the current account appointment.');
     await b.getByLabel('Response deadline').fill('2027-01-10');
     await save(b, 'Send request');
-    const member = await (await m.request.get(base + '/workspace')).json();
+    const member = await (await m.request.get(`${base}/workspace`)).json();
     assert.equal(
       member.organisationReview.requestedEvidence,
       'Upload the current account appointment.'
@@ -229,21 +240,24 @@ const { createExchangeRouter } = load('./routes/exchange'),
     for (const [hash, title] of Object.entries(views)) {
       await go(b, hash, title);
       assert.ok(
-        await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-        'mobile overflow ' + hash
+        await b.evaluate(
+          () => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth
+        ),
+        `mobile overflow ${hash}`
       );
-      checks.push('mobile ' + hash);
+      checks.push(`mobile ${hash}`);
     }
     await b.getByRole('button', { name: 'Open operations menu' }).click();
     await b.getByRole('link', { name: 'Overview', exact: true }).click();
     await b.getByRole('heading', { name: 'Exchange administration' }).waitFor();
-    if (process.env.EXCHANGE_QA_OUTPUT_DIR)
+    if (process.env.EXCHANGE_QA_OUTPUT_DIR) {
       await b.screenshot({
         path: path.join(process.env.EXCHANGE_QA_OUTPUT_DIR, 'exchange-admin-mobile.png'),
       });
+    }
     checks.push('mobile menu');
     assert.deepEqual(errors, []);
-    console.log('PASS ' + checks.length + ' checks, no page errors\n' + checks.join('\n'));
+    console.log(`PASS ${checks.length} checks, no page errors\n${checks.join('\n')}`);
   } finally {
     await browser?.close();
     server?.close();
