@@ -204,6 +204,7 @@
   let exchangePreviewLogout = false;
   let exchangePreviewPaused = false;
   let exchangePreviewSessionChecks = 0;
+  let exchangePreviewOpenSlots = '';
 
   function isLocalPreviewHost() {
     return ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
@@ -216,18 +217,29 @@
     const slots = [];
     const drawer = elements.mobileMenu;
     const mobileNav = drawer?.querySelector('.ef-mobile-nav');
-    if (drawer?.classList.contains('open') && mobileNav?.getClientRects().length) {
+    if (drawer?.classList.contains('open') && isPreviewPanelVisible(mobileNav)) {
       slots.push({ id: exchangePreviewLinkIds[0], panel: mobileNav, mobile: true });
     }
     const more = document.querySelector('.ef-nav-more');
     const desktopPanel = more?.querySelector('.ef-nav-more-panel');
-    if (more?.open && desktopPanel?.getClientRects().length) {
+    if (more?.open && isPreviewPanelVisible(desktopPanel)) {
       slots.push({ id: exchangePreviewLinkIds[1], panel: desktopPanel, mobile: false });
     }
     return slots;
   }
 
+  function isPreviewPanelVisible(panel) {
+    return Boolean(
+      panel?.getClientRects().length && getComputedStyle(panel).visibility === 'visible'
+    );
+  }
+
+  function previewSlotKey(slots) {
+    return slots.map(slot => slot.id).join(',');
+  }
+
   function clearExchangePreview() {
+    exchangePreviewOpenSlots = '';
     const request = exchangePreviewRequest;
     exchangePreviewRequest = null;
     request?.abort();
@@ -280,8 +292,10 @@
       return;
     }
     clearExchangePreview();
+    const slots = openExchangePreviewSlots();
+    exchangePreviewOpenSlots = previewSlotKey(slots);
     const identity = currentExchangePreviewUser();
-    if (!identity || !openExchangePreviewSlots().length) {
+    if (!identity || !slots.length) {
       return;
     }
     const request = new AbortController();
@@ -363,9 +377,11 @@
       }
     });
     window.addEventListener('resize', () => {
-      const visible = openExchangePreviewSlots().map(slot => slot.id);
-      if (exchangePreviewLinkIds.some(id => document.getElementById(id) && !visible.includes(id))) {
-        clearExchangePreview();
+      // A native More disclosure stays open across responsive layout changes.
+      // Remove hidden links and recheck the newly visible menu, without making
+      // a request on every ordinary resize event.
+      if (previewSlotKey(openExchangePreviewSlots()) !== exchangePreviewOpenSlots) {
+        refreshExchangePreview();
       }
     });
   }
@@ -524,6 +540,11 @@
       localStorage.removeItem(AUTH_HINT_WIDTH_KEY);
       localStorage.removeItem('eventflow_onboarding_new');
       sessionStorage.clear();
+      if (isLocalPreviewHost()) {
+        // Also invalidate other local preview tabs even if they had no saved
+        // user or role hint (for example, an administrator).
+        localStorage.setItem('eventflow_logout', Date.now().toString());
+      }
     } catch (error) {
       if (DEBUG) {
         console.warn('Failed to clear storage:', error);
@@ -890,7 +911,6 @@
       // current fragment actually points to an existing element.
       if (href.includes('#')) {
         return currentSection && destination.hash === currentSection ? 3 : 0;
-
       }
       // A selected account tab is more specific than the generic sign-in URL.
       return destination.search ? 2 : 1;
@@ -1140,9 +1160,15 @@
       // Watch for auth changes in other tabs
       window.addEventListener('storage', async event => {
         const previewInvalidation =
-          isLocalPreviewHost() && ['user', 'eventflow_device_data_owner', null].includes(event.key);
+          isLocalPreviewHost() &&
+          ['user', AUTH_HINT_KEY, 'eventflow_logout', 'eventflow_device_data_owner', null].includes(
+            event.key
+          );
         if (previewInvalidation) {
           clearExchangePreview();
+          if (event.key === 'eventflow_logout') {
+            exchangePreviewLogout = true;
+          }
           exchangePreviewSessionChecks += 1;
         }
         try {

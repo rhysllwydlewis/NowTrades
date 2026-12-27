@@ -19,9 +19,10 @@ Install Node.js 22 with npm. From the clean source directory:
 bash Start-Exchange.sh
 ```
 
-Alternatively, the transparent three-step process on any supported desktop:
+Alternatively, the transparent four-step process on any supported desktop:
 
 ```sh
+node scripts/exchange-local-preview.cjs --check
 npm ci --no-audit --no-fund
 node scripts/exchange-local-preview.cjs --setup
 node scripts/exchange-local-preview.cjs
@@ -32,10 +33,14 @@ Once setup has completed, you can run the last command offline. On Linux, run as
 ## Scope and safeguards
 
 - The preview binds HTTP and PostgreSQL only to IPv4 loopback (127.0.0.1), with private random ports and credentials. It is not accessible from another device over Wi-Fi or the public internet. On your PC, Chrome/Edge device emulation can be used to inspect mobile layouts. The earlier online-phone preview would require a separately authorised, secure remote arrangement; this package does not create one.
-- Do not point it at an existing database or copy an existing `.env` file into the source folder. It rejects inherited database/provider configuration and builds in a fresh temporary runtime copy without existing data, uploads or logs.
+- Do not point it at an existing database or copy an existing `.env` or `.npmrc` file into the source folder. It rejects inherited database/provider configuration and builds in a fresh temporary runtime copy without existing data, uploads or logs.
 - The normal account sign-in, OTP, membership roles, verified organisation workflow, private matches and settlement controls remain active. Every account and example record is synthetic.
-- The sandbox never contacts actual escrow providers or the official registry. External signing, funds release, credit transfers and real-world settlement are not possible. Do not upload real evidence or use real organisations' confidential data.
+- The local launcher blocks application-level and browser network access outside its own loopback services, so unrelated external features such as live postcode lookups are unavailable. The sandbox never contacts actual escrow providers or the official registry. External signing, funds release, credit transfers and real-world settlement are not possible. Do not upload real evidence or use real organisations' confidential data.
 - Some simulated stages require separate authorised roles and independent synthetic fixture processing; no public simulator endpoint or staff settlement override is enabled.
 - This is an evaluation environment, not a website deployment. No automatic billing, no paid services and no live integration credentials are configured.
 
 If a prerequisite is missing, the launcher explains the next step instead of downloading a different version silently. If the database or HTTP startup check fails, it stops rather than attaching to an existing service. An abnormal interruption can leave a private temporary directory; the terminal reports it when graceful cleanup cannot be confirmed. Do not delete a PostgreSQL directory while its dedicated process is running.
+
+## Independent code review
+
+The local preview has been audited separately from the already-merged Exchange. The review tightened same-origin browser and API boundaries (including other localhost ports), direct startup environment validation, Windows filename aliases, the exact dedicated PG pool target and rollback, authentication/menu generation races, application network isolation, private credential file publication and interruption-safe process cleanup. Existing production and normal sandbox routes remain off unless configured by their existing rules; no Render changes were made. A local loopback development tool is not a security boundary against native malicious software running under your own operating-system account.

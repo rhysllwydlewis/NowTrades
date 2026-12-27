@@ -1,8 +1,6 @@
 'use strict';
 
-if (process.env.EXCHANGE_LOCAL_PREVIEW !== 'true') {
-  require('dotenv').config();
-}
+require('../utils/exchangePreviewStartup').loadExchangePreviewEnvironment();
 
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');

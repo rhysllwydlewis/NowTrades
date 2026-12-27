@@ -5,6 +5,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const speakeasy = require('speakeasy');
 
 const manifestPath = process.env.EXCHANGE_LOCAL_PREVIEW_MANIFEST;
@@ -178,6 +179,16 @@ test.describe('local-only private Exchange preview', () => {
       // The outer launcher denies forged Host/forwarding before the API router.
       expect([403, 404]).toContain(spoofed.status());
       expect(await spoofed.text()).not.toContain('"eligible":true');
+      for (const [origin, site] of [
+        ['http://127.0.0.1:1', 'same-site'],
+        ['https://unrelated.example.invalid', 'cross-site'],
+      ]) {
+        const crossOrigin = await page.request.get(fixture.origin + api + '/navigation', {
+          headers: { Origin: origin, 'Sec-Fetch-Site': site, 'Sec-Fetch-Mode': 'cors' },
+        });
+        expect([403, 404]).toContain(crossOrigin.status());
+        expect(crossOrigin.headers()['access-control-allow-origin']).toBeUndefined();
+      }
       for (const destination of [
         '/exchange',
         '/exchange.html',
@@ -192,6 +203,7 @@ test.describe('local-only private Exchange preview', () => {
       }
       await page.goto(fixture.origin + '/exchange#overview');
       await expect(page.locator('body')).not.toContainText(fixture.initialDealId);
+      await expect(page.locator('body')).not.toContainText('Synthetic Northfield Heat Systems');
       expect((await page.request.get(fixture.origin + api + '/workspace')).ok()).toBe(false);
     } finally {
       await context.close();
@@ -228,6 +240,48 @@ test.describe('local-only private Exchange preview', () => {
         quote: { unitPricePence: 30000 },
       });
       expect(initial.organisation.status).toBe('VERIFIED');
+      expect(initial.orders).toHaveLength(2);
+      expect(initial.deals).toHaveLength(2);
+      // Verify the actual development HTTP middleware, not just an in-memory router.
+      const csrfSession = await page.request.get(fixture.origin + api + '/session');
+      const csrfToken = (await csrfSession.json()).csrfToken;
+      const command = () => ({
+        type: 'CREATE_ORDER',
+        requestId: randomUUID(),
+        payload: {
+          side: 'buy',
+          schemeYear: seededDeal.schemeYear,
+          quantityHalfUnits: 2,
+          minLotHalfUnits: 1,
+          unitPricePence: 30000,
+        },
+      });
+      const mutation = fixture.origin + api + '/commands';
+      const noCsrf = await page.request.post(mutation, {
+        data: command(),
+        headers: { 'X-Exchange-Actor': buyer.id },
+      });
+      expect(noCsrf.status()).toBe(403);
+      expect((await noCsrf.json()).code).toBe('CSRF_REQUIRED');
+      const crossSite = await page.request.post(mutation, {
+        data: command(),
+        headers: {
+          'X-CSRF-Token': csrfToken,
+          'X-Exchange-Actor': buyer.id,
+          Origin: 'https://unrelated.example.invalid',
+        },
+      });
+      expect(crossSite.status()).toBe(403);
+      const wrongActor = await page.request.post(mutation, {
+        data: command(),
+        headers: {
+          'X-CSRF-Token': csrfToken,
+          'X-Exchange-Actor': accountOf(fixture, 'outsider').id,
+        },
+      });
+      expect(wrongActor.status()).toBe(409);
+      expect((await wrongActor.json()).code).toBe('SESSION_CHANGED');
+      expect((await workspace()).orders).toHaveLength(initial.orders.length);
       // Verify both menus receive the live entitlement; neither has a static link.
       await page.setViewportSize({ width: 1440, height: 975 });
       await settledHome(page, fixture);
@@ -238,6 +292,13 @@ test.describe('local-only private Exchange preview', () => {
       await expect(desktop).toHaveText('Exchange preview');
       await expect(desktop).toHaveAttribute('href', '/exchange');
       await expect(page.locator(previewLinks)).toHaveCount(1);
+      // A desktop disclosure hidden by responsive CSS must not leave a
+      // private link in the DOM. Returning to desktop needs a fresh lookup.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(page.locator(previewLinks)).toHaveCount(0);
+      await page.setViewportSize({ width: 1440, height: 975 });
+      await expect(desktop).toBeVisible();
+      await expect(page.locator(previewLinks)).toHaveCount(1);
       await page.keyboard.press('Escape');
       await expect(page.locator(previewLinks)).toHaveCount(0);
       await page.locator('.ef-nav-more summary').click();
@@ -247,6 +308,16 @@ test.describe('local-only private Exchange preview', () => {
       await expect(
         page.getByRole('main').getByRole('heading', { name: 'Exchange overview' })
       ).toBeVisible();
+      await page.setViewportSize({ width: 320, height: 844 });
+      await settledHome(page, fixture);
+      await openDrawer(page);
+      await expect(page.locator('#ef-mobile-exchange-preview')).toHaveAttribute(
+        'href',
+        '/exchange'
+      );
+      await assertNoOverflow(page);
+      await page.keyboard.press('Escape');
+      await expect(page.locator(previewLinks)).toHaveCount(0);
       await page.setViewportSize({ width: 390, height: 844 });
       await settledHome(page, fixture);
       await openDrawer(page);
@@ -371,10 +442,33 @@ test.describe('local-only private Exchange preview', () => {
       await settledHome(page, fixture);
       await openDrawer(page);
       await expect(mobile).toBeVisible();
-      await page.locator('#ef-mobile-logout').click();
-      await expect(page).toHaveURL(/\/?\?t=\d+$/);
-      await settledHome(page, fixture);
-      await openDrawer(page);
+      // A genuine account change in a second tab must revoke the old drawer,
+      // including any stale sign-in hint. Do not simulate a fabricated identity.
+      const otherTab = await context.newPage();
+      try {
+        await settledHome(otherTab, fixture);
+        await openDrawer(otherTab);
+        await expect(otherTab.locator('#ef-mobile-exchange-preview')).toBeVisible();
+        await otherTab.locator('#ef-mobile-logout').click();
+        await expect(otherTab).toHaveURL(/\/?\?t=\d+$/);
+        await page.bringToFront();
+        await expect(page.locator(previewLinks)).toHaveCount(0);
+        expect((await page.request.get(fixture.origin + api + '/navigation')).status()).toBe(404);
+        expect((await page.request.get(fixture.origin + api + '/workspace')).ok()).toBe(false);
+        const outsider = accountOf(fixture, 'outsider');
+        await realLogin(otherTab, fixture, outsider, '/exchange');
+        await settledHome(otherTab, fixture);
+        await page.bringToFront();
+        await page.waitForFunction(
+          id => window.AuthStateManager?.getUser()?.id === id,
+          outsider.id
+        );
+        if ((await page.locator('#ef-mobile-menu').getAttribute('aria-hidden')) !== 'false')
+          await openDrawer(page);
+        await expect(page.locator(previewLinks)).toHaveCount(0);
+      } finally {
+        await otherTab.close();
+      }
       await expect(page.locator(previewLinks)).toHaveCount(0);
       expect((await page.request.get(fixture.origin + api + '/navigation')).status()).toBe(404);
       expect((await page.request.get(fixture.origin + api + '/workspace')).ok()).toBe(false);

@@ -26,7 +26,7 @@ const makeUser = (id, role = 'customer', extra = {}) => ({
   twoFactorEnabled: true,
   ...extra,
 });
-let server, database, store;
+let server, database, store, emptyWorkspace;
 const users = new Map();
 const signed = (id, extras = {}) =>
   jwt.sign(
@@ -47,8 +47,14 @@ beforeAll(async () => {
   jest.resetModules();
   database = require('../../db-unified');
   const { createExchangeRouter } = require('../../routes/exchange');
+  const { createMemoryStore } = require('../../services/exchange/store');
+  const { configureCORSMiddleware } = require('../../middleware/security');
+  emptyWorkspace = await createMemoryStore().read();
   store = { read: jest.fn(), change: jest.fn() };
   const app = express();
+  // Exercise the actual permissive development CORS configuration, not
+  // only a standalone router with no access-control headers.
+  app.use(configureCORSMiddleware(false));
   app.use(cookieParser());
   app.use(base, createExchangeRouter({ store }));
   await new Promise(resolve => {
@@ -77,8 +83,8 @@ beforeEach(() => {
   database.findOne
     .mockReset()
     .mockImplementation(async (_collection, query) => users.get(query.id) || null);
-  store.read.mockClear();
-  store.change.mockClear();
+  store.read.mockReset().mockImplementation(async () => structuredClone(emptyWorkspace));
+  store.change.mockReset();
 });
 afterAll(async () => {
   if (server) {
@@ -145,6 +151,19 @@ test('stale OTP or absent enrollment reveals only the canonical reauthentication
     await denied(nav(signed('preview-member', extra)));
   }
   await denied(nav('not-a-token'));
+  for (const changedField of ['passwordChangedAt', 'twoFactorChangedAt']) {
+    users.get('preview-member')[changedField] = new Date(Date.now() + 60000).toISOString();
+    await nav(signed('preview-member')).expect(200, {
+      eligible: true,
+      target: '/exchange',
+      requiresReauth: true,
+    });
+    await request(server)
+      .get(`${base}/workspace`)
+      .set('Cookie', `token=${signed('preview-member')}`)
+      .expect(403);
+    delete users.get('preview-member')[changedField];
+  }
 });
 test('forged, external, proxy and cross-origin requests fail closed before account lookup', async () => {
   const token = signed('preview-member');
@@ -156,6 +175,7 @@ test('forged, external, proxy and cross-origin requests fail closed before accou
     { Forwarded: 'for=127.0.0.1' },
     { Origin: 'https://example.invalid' },
     { 'Sec-Fetch-Site': 'cross-site' },
+    { 'Sec-Fetch-Site': 'same-site' },
   ]) {
     await denied(nav(token).set(headers));
   }
@@ -166,6 +186,79 @@ test('forged, external, proxy and cross-origin requests fail closed before accou
     .set('Cookie', `token=${token}`);
   expect(escapedWorkspace.status).toBe(404);
   expect(store.read).not.toHaveBeenCalled();
+});
+test('every local Exchange API read and write rejects a foreign loopback port before authentication even under development CORS', async () => {
+  const token = signed('preview-member');
+  const localOrigin = `http://127.0.0.1:${server.address().port}`;
+  const foreignOrigin = `http://127.0.0.1:${server.address().port === 34567 ? 34568 : 34567}`;
+  const csrf = 'a'.repeat(64);
+  const cookies = `token=${token}; csrf=${csrf}`;
+  const exchangeRequest = (method, resource) =>
+    request(server)[method](`${base}${resource}`).set('Cookie', cookies);
+
+  for (const route of [
+    '/session',
+    '/workspace',
+    '/document-samples/evidence.pdf',
+    '/documents/evidence-foreign',
+  ]) {
+    for (const originHeaders of [
+      { Origin: foreignOrigin, 'Sec-Fetch-Site': 'same-site' },
+      { Origin: foreignOrigin },
+      { 'Sec-Fetch-Site': 'same-site' },
+      { Origin: 'null' },
+      { 'Sec-Fetch-Site': 'cross-site' },
+    ]) {
+      const response = await exchangeRequest('get', route).set(originHeaders);
+      expect(response.status).toBe(404);
+      expect(response.body).toEqual({ code: 'NOT_FOUND', error: 'Exchange route not found.' });
+      expect(response.headers['cache-control']).toBe('private, no-store');
+      if (originHeaders.Origin === foreignOrigin) {
+        // Our independently guarded router remains fail-closed even if the
+        // enclosing development app emits credentialed CORS for this port.
+        expect(response.headers['access-control-allow-origin']).toBe(foreignOrigin);
+        expect(response.headers['access-control-allow-credentials']).toBe('true');
+      }
+    }
+  }
+  for (const path of ['/commands', '/documents']) {
+    await exchangeRequest('post', path)
+      .set({ Origin: foreignOrigin, 'X-CSRF-Token': csrf, 'X-Exchange-Actor': 'preview-member' })
+      .send({
+        type: 'UPDATE_PREFERENCES',
+        payload: { emailUpdates: true },
+        requestId: 'cross-port-001',
+      })
+      .expect(404);
+  }
+  await exchangeRequest('head', '/documents/evidence-foreign')
+    .set('Origin', foreignOrigin)
+    .expect(404);
+  // If the router is mounted without the app-level CORS middleware, even
+  // an OPTIONS preflight cannot cross the local boundary. The actual full
+  // app has its independent shared pre-CORS gate as well.
+  const { createExchangeRouter } = require('../../routes/exchange');
+  const standalone = express().use(base, createExchangeRouter({ store }));
+  await request(standalone)
+    .options(`${base}/workspace`)
+    .set({ Origin: foreignOrigin, 'Access-Control-Request-Method': 'GET' })
+    .expect(404);
+  expect(database.findOne).not.toHaveBeenCalled();
+  expect(store.read).not.toHaveBeenCalled();
+  expect(store.change).not.toHaveBeenCalled();
+
+  // A legitimate same-origin session and workspace continue to work. No
+  // authorization relaxation is required for direct browser downloads.
+  await exchangeRequest('get', '/session')
+    .set({ Origin: localOrigin, 'Sec-Fetch-Site': 'same-origin' })
+    .expect(200);
+  await exchangeRequest('get', '/workspace').set('Sec-Fetch-Site', 'same-origin').expect(200);
+  await exchangeRequest('get', '/document-samples/evidence.pdf')
+    .set('Sec-Fetch-Site', 'none')
+    .expect(200)
+    .expect('Content-Type', /application\/pdf/);
+  expect(store.read).toHaveBeenCalledTimes(2);
+  expect(store.change).not.toHaveBeenCalled();
 });
 test('production, ordinary sandbox and unconfigured local modes never expose the navigation hint', async () => {
   const token = signed('preview-member');

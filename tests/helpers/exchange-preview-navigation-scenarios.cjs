@@ -39,15 +39,13 @@ function setup({ host = 'localhost:3000', user = participant, pendingAuth = fals
     window.localStorage.setItem('ef_auth_hint', hint);
   }
   const requests = [];
-  let settleAuth = null;
-  const authResponse = pendingAuth
-    ? new Promise(resolve => {
-        settleAuth = resolve;
-      })
-    : Promise.resolve(response({ user }));
+  const authRequests = [];
+  let holdAuth = pendingAuth;
   window.fetch = (url, options) => {
     if (url === '/api/v1/auth/me') {
-      return authResponse;
+      return holdAuth
+        ? new Promise(resolve => authRequests.push(resolve))
+        : Promise.resolve(response({ user }));
     }
     if (url === '/api/exchange/v1/navigation') {
       // Simulate an aborted network operation still resolving: correctness
@@ -67,8 +65,14 @@ function setup({ host = 'localhost:3000', user = participant, pendingAuth = fals
     window,
     document,
     requests,
+    authRequests,
     find,
-    resolveAuth: value => settleAuth(response({ user: value })),
+    holdAuth: () => {
+      holdAuth = true;
+    },
+    resolveAuth: value => authRequests[0](response({ user: value })),
+    finishAuth: (index, value, status = 200) =>
+      authRequests[index](response({ user: value }, status)),
     openMobile: () => find('#ef-mobile-toggle').click(),
     toggleDesktop: () => find('.ef-nav-more summary').click(),
     finish: async (request, payload, status = 200) => {
@@ -221,7 +225,207 @@ test('cross-tab session changes and an explicit logout remove the link synchrono
   assert.ok(app.find(mobileLink));
   app.window.__eventflow_logout();
   assert.equal(app.find(mobileLink), null);
+  assert.ok(app.window.localStorage.getItem('eventflow_logout'));
   app.openMobile();
   app.openMobile();
   assert.equal(app.requests.length, 2);
+});
+
+test('a slower older auth refresh cannot resurrect an old account or overwrite newer storage', async () => {
+  const app = setup();
+  await tick();
+  const auth = app.window.AuthStateManager;
+  app.holdAuth();
+  const older = auth.refresh();
+  const newer = auth.refresh();
+  assert.equal(app.authRequests.length, 2);
+  app.finishAuth(1, admin);
+  await newer;
+  app.window.localStorage.setItem('eventflow_custom_budget', 'new-account-draft');
+  app.finishAuth(0, participant);
+  const staleResult = await older;
+  assert.equal(auth.getUser().id, admin.id);
+  assert.equal(staleResult.user.id, admin.id);
+  assert.equal(auth.initPromise, null);
+  assert.equal(app.window.localStorage.getItem('eventflow_device_data_owner'), admin.id);
+  assert.equal(app.window.localStorage.getItem('eventflow_custom_budget'), 'new-account-draft');
+});
+
+test('a superseded response body waits for the newest check without clearing its pending state', async () => {
+  const app = setup();
+  await tick();
+  const auth = app.window.AuthStateManager;
+  app.holdAuth();
+  const older = auth.refresh();
+  let resolveBody;
+  app.authRequests[0]({
+    ok: true,
+    status: 200,
+    json: () =>
+      new Promise(resolve => {
+        resolveBody = resolve;
+      }),
+  });
+  await tick();
+  const newest = auth.refresh();
+  const newestPending = auth.initPromise;
+  resolveBody({ user: participant });
+  await tick();
+  assert.equal(auth.initPromise, newestPending);
+  assert.equal(auth.initialized, false);
+  app.finishAuth(1, admin);
+  assert.equal((await newest).user.id, admin.id);
+  assert.equal((await older).user.id, admin.id);
+  assert.equal(auth.initialized, true);
+});
+
+test('a stale denied auth response cannot purge the newer account and its tab data', async () => {
+  const app = setup();
+  await tick();
+  const auth = app.window.AuthStateManager;
+  app.holdAuth();
+  const earlier = auth.refresh();
+  auth.setUser(admin);
+  app.window.sessionStorage.setItem('new-tab-data', 'keep-artifact');
+  app.finishAuth(0, null, 403);
+  const result = await earlier;
+  assert.equal(result.user.id, admin.id);
+  assert.equal(auth.getUser().id, admin.id);
+  assert.equal(app.window.sessionStorage.getItem('new-tab-data'), 'keep-artifact');
+});
+
+test('explicit manager logout wins over a delayed successful auth check', async () => {
+  const app = setup();
+  await tick();
+  const auth = app.window.AuthStateManager;
+  app.openMobile();
+  await app.finish(0, eligible('/exchange'));
+  app.holdAuth();
+  const older = auth.refresh();
+  auth.logout();
+  assert.equal(app.find(mobileLink), null);
+  app.finishAuth(0, participant);
+  const staleResult = await older;
+  assert.equal(staleResult.user, null);
+  assert.equal(auth.getUser(), null);
+  assert.equal(auth.initialized, true);
+  assert.equal(app.requests.length, 1);
+});
+
+test('an already open More disclosure rechecks entitlement when returning to desktop', async () => {
+  const app = setup();
+  await tick();
+  app.toggleDesktop();
+  await tick();
+  await app.finish(0, eligible('/exchange'));
+  assert.ok(app.find(desktopLink));
+  const panel = app.find('.ef-nav-more-panel');
+  panel.style.display = 'none';
+  app.window.dispatchEvent(new app.window.Event('resize'));
+  assert.equal(app.find(desktopLink), null);
+  assert.equal(app.find('.ef-nav-more').open, true);
+  panel.style.display = '';
+  app.window.dispatchEvent(new app.window.Event('resize'));
+  app.window.dispatchEvent(new app.window.Event('resize'));
+  assert.equal(app.requests.length, 2);
+  await app.finish(1, eligible('/exchange'));
+  assert.ok(app.find(desktopLink));
+  // Responsive CSS may have sent keyboard focus to the document body.
+  app.document.body.tabIndex = -1;
+  app.document.body.focus();
+  app.document.body.dispatchEvent(
+    new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  );
+  assert.equal(app.find(desktopLink), null);
+  assert.equal(app.find('.ef-nav-more').open, false);
+  assert.equal(app.document.activeElement, app.find('.ef-nav-more summary'));
+});
+
+test('desktop Escape fallback yields to an open modal', async () => {
+  const app = setup();
+  await tick();
+  app.toggleDesktop();
+  await tick();
+  await app.finish(0, eligible('/exchange'));
+  const dialog = app.document.createElement('div');
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  const modalButton = app.document.createElement('button');
+  dialog.appendChild(modalButton);
+  app.document.body.appendChild(dialog);
+  modalButton.focus();
+  const escape = new app.window.KeyboardEvent('keydown', {
+    key: 'Escape',
+    bubbles: true,
+    cancelable: true,
+  });
+  modalButton.dispatchEvent(escape);
+  assert.equal(escape.defaultPrevented, false);
+  assert.equal(app.document.activeElement, modalButton);
+  assert.ok(app.find(desktopLink));
+  assert.equal(app.find('.ef-nav-more').open, true);
+});
+
+test('a BFCache restore does not show an old preview before fresh session authorisation', async () => {
+  const app = setup();
+  await tick();
+  app.openMobile();
+  await app.finish(0, eligible('/exchange'));
+  app.window.dispatchEvent(new app.window.Event('pagehide'));
+  assert.equal(app.find(mobileLink), null);
+  app.holdAuth();
+  const restored = new app.window.PageTransitionEvent('pageshow', { persisted: true });
+  app.window.dispatchEvent(restored);
+  assert.equal(app.authRequests.length, 1);
+  assert.equal(app.find(mobileLink), null);
+  app.finishAuth(0, null, 401);
+  await tick();
+  assert.equal(app.requests.length, 1);
+  assert.equal(app.find(mobileLink), null);
+});
+
+test('a BFCache restore of an authorised session still requires a fresh preview grant', async () => {
+  const app = setup();
+  await tick();
+  app.openMobile();
+  await app.finish(0, eligible('/exchange'));
+  app.window.dispatchEvent(new app.window.Event('pagehide'));
+  app.holdAuth();
+  app.window.dispatchEvent(new app.window.PageTransitionEvent('pageshow', { persisted: true }));
+  assert.equal(app.find(mobileLink), null);
+  app.finishAuth(0, participant);
+  await tick();
+  assert.equal(app.requests.length, 2);
+  assert.equal(app.find(mobileLink), null);
+  await app.finish(1, eligible('/exchange'));
+  assert.equal(app.find(mobileLink).getAttribute('href'), '/exchange');
+});
+
+test('legacy cross-tab logout signal invalidates an in-flight preview, even without a saved user', async () => {
+  const app = setup({ user: admin });
+  await tick();
+  assert.equal(app.window.localStorage.getItem('user'), null);
+  app.openMobile();
+  app.window.dispatchEvent(
+    new app.window.StorageEvent('storage', { key: 'eventflow_logout', newValue: '1' })
+  );
+  assert.equal(app.requests[0].options.signal.aborted, true);
+  await app.finish(0, eligible('/exchange-admin'));
+  assert.equal(app.find(mobileLink), null);
+  app.openMobile();
+  app.openMobile();
+  assert.equal(app.requests.length, 1);
+});
+
+test('a role change for the same account revokes the old menu link and requires a fresh grant', async () => {
+  const app = setup({ user: admin });
+  await tick();
+  app.openMobile();
+  await app.finish(0, eligible('/exchange-admin'));
+  assert.ok(app.find(mobileLink));
+  app.window.AuthStateManager.setUser({ ...admin, role: 'customer' });
+  assert.equal(app.find(mobileLink), null);
+  assert.equal(app.requests.length, 2);
+  await app.finish(1, { eligible: false });
+  assert.equal(app.find(mobileLink), null);
 });

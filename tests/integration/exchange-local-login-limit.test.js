@@ -142,14 +142,22 @@ describe('local preview login failure bucket', () => {
     await firstFactor(fixtures[5]).expect(429);
   });
 
-  test('forged proxy or host headers cannot select the relaxed-success local bucket', async () => {
+  test('forged proxy, host or foreign browser origin cannot reach local credential handlers', async () => {
     await configure({});
     for (const fixture of fixtures.slice(0, 5)) {
-      await firstFactor(fixture).set('X-Forwarded-For', '127.0.0.1').expect(200);
+      await firstFactor(fixture).set('X-Forwarded-For', '127.0.0.1').expect(404);
     }
-    await firstFactor(fixtures[5]).set('X-Forwarded-For', '127.0.0.1').expect(429);
-    await firstFactor(fixtures[5]).set('Host', 'example.invalid').expect(429);
-    // The direct, guarded local bucket is still independent and usable.
-    await firstFactor(fixtures[5]).expect(200);
+    await firstFactor(fixtures[5]).set('Host', 'example.invalid').expect(404);
+    await firstFactor(fixtures[5]).set('Origin', 'http://127.0.0.1:39001').expect(404);
+    await firstFactor(fixtures[5]).set('Sec-Fetch-Site', 'same-site').expect(404);
+    const challenge = await firstFactor(fixtures[5]).expect(200);
+    await secondFactor(challenge.body.tempToken, '123456')
+      .set('Origin', 'https://foreign.example.invalid')
+      .expect(404);
+    // The direct, guarded local bucket is still usable and counts only real failures.
+    await secondFactor(
+      challenge.body.tempToken,
+      speakeasy.totp({ secret: fixtures[5].factor, encoding: 'base32' })
+    ).expect(200);
   });
 });

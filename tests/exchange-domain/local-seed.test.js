@@ -2,7 +2,11 @@
 
 // Exercise the real service/domain and CAS store over a fake isolated PostgreSQL
 // adapter. The independent launcher test covers the actual database and login.
-jest.mock('../../db', () => ({ getDb: jest.fn(), getCollection: jest.fn() }));
+jest.mock('../../db', () => ({
+  getDb: jest.fn(),
+  getCollection: jest.fn(),
+  assertLocalPreviewConnection: jest.fn(),
+}));
 jest.mock('../../db-unified', () => ({
   initializeDatabase: jest.fn(),
   getStatus: jest.fn(),
@@ -92,11 +96,14 @@ test('guard refuses every non-local, non-disposable, production or ambiguous tar
     { NODE_ENV: 'production' },
     { NODE_ENV: 'test' },
     { EXCHANGE_MODE: 'live' },
+    { EXCHANGE_SIMULATOR: 'enabled' },
     { MONGODB_URI: 'mongodb://localhost' },
     { NOWTRADES_LOCAL_ACCEPTANCE: 'true' },
     { JWT_SECRET: 'weak' },
     { ENCRYPTION_KEY: 'weak' },
     { PGOPTIONS: '-c search_path=public' },
+    { pgHostAddr: '127.0.0.2' },
+    { PGSSLMODE: 'require' },
     { DATABASE_URL: 'postgres://usr:pwd@db.example.invalid:5432/nowtrades_exchange_local' },
     { DATABASE_URL: 'postgres://usr:pwd@localhost:5432/nowtrades_exchange_local' },
     { DATABASE_URL: 'postgres://usr:pwd@127.0.0.1:5432/nowtrades_e2e' },
@@ -178,4 +185,45 @@ test('already-populated or unexpected cached database is never seeded', async ()
     'dedicated local PostgreSQL database'
   );
   expect(unified.insertOne).not.toHaveBeenCalled();
+}, 20000);
+
+test('seed refuses a stale cached connection before initializing or issuing writes', async () => {
+  db.assertLocalPreviewConnection.mockImplementation(() => {
+    throw Error('another environment');
+  });
+  await expect(seedExchangeLocal({ now: NOW })).rejects.toThrow('another environment');
+  expect(unified.initializeDatabase).not.toHaveBeenCalled();
+  expect(unified.withTransaction).not.toHaveBeenCalled();
+  expect(marker).toBeNull();
+  db.assertLocalPreviewConnection.mockReset();
+  for (const now of ['not a time', '2026-09-30T22:59:59.999Z', '2027-09-16T23:00:00.000Z']) {
+    await expect(seedExchangeLocal({ now })).rejects.toThrow(
+      'currently open supported scheme year'
+    );
+  }
+  expect(unified.initializeDatabase).not.toHaveBeenCalled();
+});
+
+test('mid-command failure rolls back accounts, audit, reservations and seed marker; a fresh attempt works', async () => {
+  const collection = await db.getCollection();
+  const update = collection.updateOne;
+  let writes = 0;
+  collection.updateOne = async (...args) => {
+    if (++writes === 8) {
+      throw Error('synthetic write failure');
+    }
+    return update(...args);
+  };
+  await expect(seedExchangeLocal({ now: NOW })).rejects.toThrow('synthetic write failure');
+  expect(users).toEqual([]);
+  expect(marker).toBeNull();
+  expect(aggregate).toBeNull();
+  expect(process.env.EXCHANGE_SANDBOX_USER_IDS).toBeUndefined();
+  expect(process.env.EXCHANGE_ADMIN_USER_IDS).toBeUndefined();
+  expect(process.env.EXCHANGE_ADMIN_SCOPES).toBeUndefined();
+  collection.updateOne = update;
+  const result = await seedExchangeLocal({ now: NOW });
+  expect(result.accounts).toHaveLength(8);
+  expect(Object.keys(aggregate.data.domain.deals)).toHaveLength(2);
+  expect(marker).not.toBeNull();
 }, 20000);

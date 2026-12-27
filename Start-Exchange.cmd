@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if errorlevel 1 goto :failed
 echo Starting the private NowTrades Exchange preview...
 where node >nul 2>&1
 if errorlevel 1 goto :node_missing

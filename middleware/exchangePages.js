@@ -20,9 +20,17 @@ const pages = new Map([
 function sandboxEnabled(env = process.env) {
   return env.EXCHANGE_MODE === 'sandbox' && ['test', 'development'].includes(env.NODE_ENV);
 }
+function windowsFilename(segment) {
+  // NTFS can resolve trailing spaces/dots and alternate stream spellings to
+  // an underlying file. Compare its base name before public static serving.
+  const base = segment.split(':', 1)[0].replace(/ +$/, '');
+  return base === '.' || base === '..' ? base : base.replace(/[. ]+$/, '');
+}
 function canonicalPage(requestPath) {
   try {
-    return path.posix.normalize(decodeURIComponent(requestPath)).replace(/\/$/, '').toLowerCase();
+    const decoded = decodeURIComponent(requestPath).replace(/\\/g, '/');
+    const comparable = decoded.split('/').map(windowsFilename).join('/');
+    return path.posix.normalize(comparable).replace(/\/$/, '').toLowerCase();
   } catch {
     return '';
   }
@@ -63,13 +71,18 @@ async function serveLocalPreview(req, res, env, filename, serve) {
  */
 function exchangePageBoundary(env = process.env) {
   return (req, res, next) => {
-    const filename = pages.get(canonicalPage(req.path));
-    if (!filename) {
+    const canonical = canonicalPage(req.path);
+    const filename = pages.get(canonical);
+    // Windows 8.3 short names are assigned by the filesystem and cannot be
+    // safely mapped to participant vs staff shells. Refuse this reserved
+    // family rather than allowing static middleware to open either file.
+    const shortAlias = /^\/exchan~[0-9]+\.html?$/iu.test(canonical);
+    if (!filename && !shortAlias) {
       return next();
     }
     res.set('Cache-Control', 'private, no-store');
     res.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
-    if (!sandboxEnabled(env) || !['GET', 'HEAD'].includes(req.method)) {
+    if (!filename || !sandboxEnabled(env) || !['GET', 'HEAD'].includes(req.method)) {
       return res.status(404).type('text').send('Page not found');
     }
     const serve = () =>

@@ -19,6 +19,48 @@ function localHostMatches(host, port) {
   return Boolean(match && Number(match[1] || 80) === port);
 }
 
+const entryPages = new Set([
+  '/',
+  '/auth',
+  '/auth.html',
+  '/exchange',
+  '/exchange.html',
+  '/exchange-admin',
+  '/exchange-admin.html',
+]);
+
+function directEntryNavigation(req) {
+  const raw = req.originalUrl || req.url || '';
+  const pathname = typeof raw === 'string' ? raw.split('?', 1)[0].replace(/\/$/, '') || '/' : '';
+  return (
+    ['GET', 'HEAD'].includes(req.method) &&
+    req.headers?.['sec-fetch-mode'] === 'navigate' &&
+    req.headers?.['sec-fetch-dest'] === 'document' &&
+    entryPages.has(pathname)
+  );
+}
+
+/** Development CORS permits arbitrary origins. A different loopback port is
+ * still a distinct origin despite sharing host-only cookies. Never admit such
+ * fetches/preflights to the private preview. A safe top-level entry navigation
+ * (not an API or iframe) can follow a link from another browser tab. */
+function localPreviewSameOriginRequest(req, { allowNavigation = false } = {}) {
+  const origin = req.headers?.origin;
+  if (origin !== undefined && origin !== `http://${req.headers?.host}`) {
+    return false;
+  }
+  const site = req.headers?.['sec-fetch-site'];
+  if (site === undefined || site === 'same-origin' || site === 'none') {
+    return true;
+  }
+  return (
+    ['same-site', 'cross-site'].includes(site) &&
+    origin === undefined &&
+    allowNavigation &&
+    directEntryNavigation(req)
+  );
+}
+
 /** A local preview cannot be reached via a reverse proxy, external interface,
  * forged Host, or a mode intended for production/ordinary testing. The launcher
  * binds to loopback; the request boundary independently checks both addresses. */
@@ -29,13 +71,24 @@ function localPreviewRequestAllowed(req, env = process.env) {
     env.NODE_ENV !== 'development' ||
     !isLoopback(req.socket?.localAddress) ||
     !isLoopback(req.socket?.remoteAddress) ||
-    !localHostMatches(req.headers?.host, req.socket?.localPort)
+    !localHostMatches(req.headers?.host, req.socket?.localPort) ||
+    !localPreviewSameOriginRequest(req, { allowNavigation: true })
   ) {
     return false;
   }
   return !Object.keys(req.headers || {}).some(name =>
     /^(?:forwarded|x-forwarded-.+|x-real-ip)$/iu.test(name)
   );
+}
+
+/** Installed before CORS, parsing, auth and routes in the dedicated app. */
+function localPreviewOnly(req, res, next) {
+  if (localPreviewRequestAllowed(req)) {
+    return next();
+  }
+  res.set('Cache-Control', 'private, no-store');
+  res.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  return res.status(404).type('text').send('Page not found');
 }
 
 function allowlisted(id, rawIds) {
@@ -88,6 +141,8 @@ async function localPreviewIdentity(
 module.exports = {
   localPreviewEnabled,
   localPreviewRequestAllowed,
+  localPreviewSameOriginRequest,
+  localPreviewOnly,
   localPreviewUserAllowed,
   localPreviewIdentity,
 };

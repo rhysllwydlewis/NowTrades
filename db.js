@@ -5,9 +5,27 @@ const configuration = require('./scripts/neon-adapter/config');
 let adapter = null;
 let failure = null;
 
+function assertLocalPreviewConnection() {
+  const configured = configuration();
+  if (!configured.localPreview) {
+    throw Error('Local Exchange requires an explicitly isolated PostgreSQL connection');
+  }
+  adapter ||= require('./scripts/neon-adapter');
+  if (!adapter.matchesLocalPreviewConnection(configured)) {
+    throw Error('Local Exchange cannot reuse a PostgreSQL connection from another environment');
+  }
+}
+
 async function connect() {
   try {
-    adapter ||= require('./scripts/neon-adapter');
+    if (process.env.EXCHANGE_LOCAL_PREVIEW === 'true') {
+      assertLocalPreviewConnection();
+    } else {
+      adapter ||= require('./scripts/neon-adapter');
+      if (adapter.isLocalPreviewConnection()) {
+        throw Error('Cannot reuse a local Exchange connection outside its isolated environment');
+      }
+    }
     const db = await adapter.connect();
     failure = null;
     return db;
@@ -34,6 +52,7 @@ function isMongoAvailable() {
 
 module.exports = {
   connect,
+  assertLocalPreviewConnection,
   getDb: connect,
   getCollection: async name => (await connect()).collection(name),
   close: async () => {

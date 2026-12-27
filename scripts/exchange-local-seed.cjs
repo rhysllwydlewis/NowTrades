@@ -26,36 +26,16 @@ const ROLES = Object.freeze([
   ['outsider', 'Ordinary account without Exchange access', 'customer'],
 ]);
 
-function isolatedSeedTarget(url) {
-  return (
-    ['postgresql:', 'postgres:'].includes(url.protocol) &&
-    url.hostname === '127.0.0.1' &&
-    Boolean(url.port) &&
-    Number(url.port) !== 5432 &&
-    url.pathname === `/${DB_NAME}` &&
-    !url.search &&
-    !url.hash &&
-    url.username === 'nt_exchange_local' &&
-    decodeURIComponent(url.password).length >= 24
-  );
-}
-
 function validateLocalSeedEnvironment(env = process.env) {
-  let url;
+  const { isLocalPreviewConfiguration, parseDatabaseUrl } = require('./neon-adapter/config');
+  let url = null;
   try {
-    url = new URL(env.DATABASE_URL);
+    url = parseDatabaseUrl(env.DATABASE_URL);
   } catch {
     throw Error('A dedicated loopback PostgreSQL connection is required for local Exchange.');
   }
   if (
-    env.EXCHANGE_LOCAL_PREVIEW !== 'true' ||
-    env.NODE_ENV !== 'development' ||
-    env.EXCHANGE_MODE !== 'sandbox' ||
-    env.MONGODB_URI ||
-    env.MONGODB_LOCAL_URI ||
-    env.NOWTRADES_LOCAL_ACCEPTANCE === 'true' ||
-    Object.entries(env).some(([key, value]) => /^PG[A-Z_]+$/u.test(key) && Boolean(value)) ||
-    !isolatedSeedTarget(url) ||
+    !isLocalPreviewConfiguration(url, env) ||
     (env.JWT_SECRET || '').length < 32 ||
     (env.ENCRYPTION_KEY !== undefined && env.ENCRYPTION_KEY.length < 32)
   ) {
@@ -204,6 +184,7 @@ async function seedExchangeLocal({ now = new Date().toISOString() } = {}) {
   ) {
     throw Error('The sandbox seed requires a currently open supported scheme year.');
   }
+  db.assertLocalPreviewConnection();
   await unified.initializeDatabase();
   if (
     (await unified.getStatus()).engine !== 'postgresql' ||

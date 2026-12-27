@@ -58,12 +58,18 @@ const cookieParser = require('cookie-parser');
 
 const APP_VERSION = 'v18.1.0';
 
-const localExchangePreview = process.env.EXCHANGE_LOCAL_PREVIEW === 'true';
+const { loadExchangePreviewEnvironment } = require('./utils/exchangePreviewStartup');
+const localExchangePreview = loadExchangePreviewEnvironment();
 if (localExchangePreview) {
   const localPort = Number(process.env.PORT);
   if (
     process.env.NODE_ENV !== 'development' ||
     process.env.EXCHANGE_MODE !== 'sandbox' ||
+    process.env.NOWTRADES_PRIVATE_DEMO !== 'true' ||
+    process.env.EXCHANGE_SIMULATOR !== 'disabled' ||
+    process.env.WEBSOCKET_MODE !== 'off' ||
+    process.env.TRUST_PROXY !== 'false' ||
+    process.env.EMAIL_ENABLED !== 'false' ||
     !Number.isInteger(localPort) ||
     localPort < 1024 ||
     localPort > 65535 ||
@@ -72,8 +78,6 @@ if (localExchangePreview) {
     throw Error('Local Exchange preview requires the dedicated loopback development launcher');
   }
   require('./scripts/neon-adapter/config')();
-} else {
-  require('dotenv').config();
 }
 
 // Configuration modules
@@ -222,6 +226,9 @@ const { seed } = require('./seed');
 // ---------- Initialisation ----------
 const isProduction = process.env.NODE_ENV === 'production';
 const app = express();
+if (localExchangePreview) {
+  app.use(require('./middleware/exchangeLocalPreview').localPreviewOnly);
+}
 const PORT = Number(process.env.PORT || 3000);
 const JWT_SECRET = String(process.env.JWT_SECRET || 'change_me');
 

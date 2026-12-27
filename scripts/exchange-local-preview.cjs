@@ -10,6 +10,11 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const {
+  installLocalNetworkBoundary,
+  blocksIntegrationTarget,
+  protectResponses,
+} = require('./exchange-local-network.cjs');
 
 const SOURCE = path.resolve(__dirname, '..');
 const HOST = '127.0.0.1';
@@ -100,7 +105,7 @@ function parseArgs(args) {
 
 function rejectInheritedCredentials() {
   const blocked =
-    /^(?:DATABASE_URL|DATABASE_URI|MONGO(?:DB)?(?:_|$)|PG(?:HOST|HOSTADDR|PORT|USER|PASSWORD|DATABASE|PASSFILE|SERVICE|SERVICEFILE|SSLMODE|OPTIONS)$|EXCHANGE_|JWT_SECRET|SESSION_SECRET|ENCRYPTION_KEY|OWNER_PASSWORD|DEMO_|STRIPE_|POSTMARK_|OPENAI_|PEXELS_|SENTRY_|GOOGLE_|FACEBOOK_|APPLE_|REDIS_|AWS_|SMTP_|NODE_OPTIONS|NODE_PATH)/i;
+    /^(?:DATABASE_URL|DATABASE_URI|MONGO(?:DB)?(?:_|$)|PG[A-Z0-9_]*$|EXCHANGE_|JWT_SECRET|SESSION_SECRET|ENCRYPTION_KEY|OWNER_PASSWORD|DEMO_|STRIPE_|POSTMARK_|OPENAI_|PEXELS_|SENTRY_|GOOGLE_|FACEBOOK_|APPLE_|REDIS_|AWS_|SMTP_|NPM_TOKEN|NODE_AUTH_TOKEN|NODE_OPTIONS|NODE_PATH)/i;
   const found = Object.keys(process.env).filter(key => blocked.test(key) && process.env[key]);
   if (found.length) {
     throw new Error(`Use a clean terminal. Remove inherited configuration: ${found.join(', ')}`);
@@ -108,9 +113,9 @@ function rejectInheritedCredentials() {
   const envFiles = fs
     .readdirSync(SOURCE)
     .filter(name => /^\.env(?:$|\.)/i.test(name) && name !== '.env.example');
-  if (envFiles.length) {
+  if (envFiles.length || fs.existsSync(path.join(SOURCE, '.npmrc'))) {
     throw new Error(
-      'Use a clean source checkout without local .env files. No existing settings will be read.'
+      'Use a clean source checkout without local .env or .npmrc files. No existing settings will be read.'
     );
   }
 }
@@ -163,28 +168,95 @@ function npmCommand() {
 
 function run(command, args, env, options = {}) {
   return new Promise((resolve, reject) => {
+    const privateGroup = options.privateGroup === true && process.platform !== 'win32';
     const child = spawn(command, args, {
       env,
+      cwd: options.cwd,
+      detached: privateGroup,
       windowsHide: true,
       stdio: options.stdio || 'ignore',
     });
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`${options.label || 'Command'} timed out.`));
-    }, options.timeout || 120000);
-    child.on('error', error => {
-      clearTimeout(timer);
-      reject(new Error(`${options.label || 'Command'}: ${error.code}`));
+    const label = options.label || 'Command';
+    let failure = null;
+    let escalationTimer = null;
+    let completed = false;
+    const signal = options.signal;
+    function signalChild(kind) {
+      if (!child.pid || child.exitCode !== null || child.signalCode !== null) {
+        return;
+      }
+      try {
+        if (privateGroup) {
+          process.kill(-child.pid, kind);
+        } else {
+          child.kill(kind);
+        }
+      } catch (error) {
+        if (error.code !== 'ESRCH') {
+          failure ||= new Error(`${label} could not be interrupted.`);
+        }
+      }
+    }
+    function terminate(reason, waitOnWindows = false) {
+      failure ||= new Error(label + reason);
+      // initdb on Windows can hold a bootstrap child. On ordinary user
+      // cancellation, wait for it to finish rather than remove its data below it.
+      if (waitOnWindows && process.platform === 'win32') {
+        return;
+      }
+      signalChild('SIGTERM');
+      if (!escalationTimer) {
+        escalationTimer = setTimeout(() => signalChild('SIGKILL'), 5000);
+      }
+    }
+    const cancelled = () => terminate(' cancelled.', options.waitOnWindowsCancel);
+    const timer = setTimeout(() => terminate(' timed out.'), options.timeout || 120000);
+    signal?.addEventListener('abort', cancelled, { once: true });
+    child.once('error', error => {
+      failure ||= new Error(`${label}: ${error.code || error.name}`);
     });
-    child.on('exit', code => {
+    child.once('close', code => {
+      if (completed) {
+        return;
+      }
+      completed = true;
       clearTimeout(timer);
-      if (code === 0) {
+      clearTimeout(escalationTimer);
+      signal?.removeEventListener('abort', cancelled);
+      if (failure) {
+        reject(failure);
+      } else if (code === 0) {
         resolve();
       } else {
-        reject(new Error(`${options.label || 'Command'} failed (exit ${code}).`));
+        reject(new Error(`${label} failed (exit ${code}).`));
       }
     });
+    if (signal?.aborted) {
+      cancelled();
+    }
   });
+}
+
+function bundledBinReady() {
+  try {
+    const packageDirectory = path.join(CACHE, 'node_modules', BINARY_PACKAGE);
+    const metadata = JSON.parse(
+      fs.readFileSync(path.join(packageDirectory, 'package.json'), 'utf8')
+    );
+    return (
+      metadata.name === BINARY_PACKAGE &&
+      metadata.version === PG_VERSION &&
+      ['initdb', 'postgres', 'pg_ctl'].every(name =>
+        fs.statSync(path.join(defaultBin(), name + PROGRAM_EXTENSION)).isFile()
+      )
+    );
+  } catch (error) {
+    // Missing or incomplete tools are not a valid cached installation.
+    if (['ENOENT', 'ENOTDIR'].includes(error.code) || error instanceof SyntaxError) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 async function setup(env) {
@@ -195,42 +267,61 @@ async function setup(env) {
       }. On Windows ARM, use the official x64 Node.js 22 under x64 emulation, or specify a compatible local --pg-bin.`
     );
   }
-  const bin = defaultBin();
-  if (
-    ['initdb', 'postgres', 'pg_ctl'].every(name =>
-      fs.existsSync(path.join(bin, name + PROGRAM_EXTENSION))
-    )
-  ) {
+  if (bundledBinReady()) {
     console.log('Local PostgreSQL tools already installed.');
     return;
   }
   fs.mkdirSync(CACHE, { recursive: true, mode: 0o700 });
-  const npm = npmCommand();
-  console.log(
-    'Installing free pinned PostgreSQL tools from the public npm registry. This is the setup step only.'
-  );
-  await run(
-    npm.command,
-    [
-      ...npm.prefix,
-      'install',
-      '--prefix',
-      CACHE,
-      '--no-save',
-      '--no-package-lock',
-      '--no-audit',
-      '--no-fund',
-      '--registry',
-      'https://registry.npmjs.org',
-      `${BINARY_PACKAGE}@${PG_VERSION}`,
-    ],
-    env,
-    { stdio: 'inherit', label: 'PostgreSQL tools setup', timeout: 600000 }
-  );
-  for (const name of ['initdb', 'postgres', 'pg_ctl']) {
-    executable(bin, name);
+  if (fs.existsSync(path.join(CACHE, '.npmrc'))) {
+    throw new Error(
+      'The dedicated PostgreSQL tools cache must not contain an npm configuration file.'
+    );
   }
-  console.log('Setup complete. Run the preview; it needs no downloads or external services.');
+  const npm = npmCommand();
+  const configDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'nowtrades-preview-npm-'));
+  const userConfig = path.join(configDirectory, 'user.npmrc');
+  const globalConfig = path.join(configDirectory, 'global.npmrc');
+  try {
+    // Ignore any user's authenticated/private registry settings for this public
+    // pinned tool download. npm validates the published tarball integrity.
+    fs.writeFileSync(
+      userConfig,
+      'registry=https://registry.npmjs.org/\n@embedded-postgres:registry=https://registry.npmjs.org/\n',
+      { mode: 0o600 }
+    );
+    fs.writeFileSync(globalConfig, '', { mode: 0o600 });
+    console.log(
+      'Installing free pinned PostgreSQL tools from the public npm registry. This is the setup step only.'
+    );
+    await run(
+      npm.command,
+      [
+        ...npm.prefix,
+        'install',
+        '--prefix',
+        CACHE,
+        '--no-save',
+        '--no-package-lock',
+        '--no-audit',
+        '--no-fund',
+        '--registry',
+        'https://registry.npmjs.org',
+        '--userconfig',
+        userConfig,
+        '--globalconfig',
+        globalConfig,
+        `${BINARY_PACKAGE}@${PG_VERSION}`,
+      ],
+      env,
+      { cwd: CACHE, stdio: 'inherit', label: 'PostgreSQL tools setup', timeout: 600000 }
+    );
+    if (!bundledBinReady()) {
+      throw new Error('The pinned local PostgreSQL tools installation is incomplete.');
+    }
+    console.log('Setup complete. Run the preview; it needs no downloads or external services.');
+  } finally {
+    fs.rmSync(configDirectory, { recursive: true, force: true });
+  }
 }
 
 async function freshPort() {
@@ -310,11 +401,14 @@ function installRuntimeEnv(clean, runtime, dbUrl, origin) {
   process.chdir(runtime);
 }
 
-async function waitForPg(port, password, expectedDirectory, child) {
+async function waitForPg(port, password, expectedDirectory, child, signal) {
   const { Client } = require('pg');
-  let lastFailure;
+  let lastFailure = null;
   const deadline = Date.now() + 45000;
   while (Date.now() < deadline) {
+    if (signal.aborted) {
+      throw new Error('Local startup cancelled.');
+    }
     if (child.exitCode !== null || child.signalCode !== null) {
       throw new Error('Fresh PostgreSQL stopped during startup.');
     }
@@ -326,6 +420,8 @@ async function waitForPg(port, password, expectedDirectory, child) {
       database: 'postgres',
       ssl: false,
       connectionTimeoutMillis: 1000,
+      query_timeout: 15000,
+      statement_timeout: 15000,
     });
     try {
       await client.connect();
@@ -341,61 +437,85 @@ async function waitForPg(port, password, expectedDirectory, child) {
         throw new Error('Fresh PostgreSQL database refused an initialization check.');
       }
     } finally {
-      await client.end().catch(() => {});
+      try {
+        await client.end();
+      } catch (error) {
+        if (!['ECONNREFUSED', 'ECONNRESET', '57P03'].includes(error.code)) {
+          console.error('Could not close the private startup database probe cleanly.');
+        }
+      }
     }
     await pause(250);
   }
   throw new Error(`Fresh PostgreSQL did not become ready (${lastFailure?.code || 'timeout'}).`);
 }
 
-function localRequestAllowed(req, expectedPort) {
+function localRequestAllowed(req, expectedPort, sharedAllowed) {
   return (
+    req.socket.localAddress === HOST &&
     req.socket.remoteAddress === HOST &&
+    req.socket.localPort === expectedPort &&
     req.headers.host === `${HOST}:${expectedPort}` &&
-    !Object.keys(req.headers).some(
-      key => key === 'forwarded' || key === 'x-real-ip' || key.startsWith('x-forwarded-')
-    )
+    sharedAllowed(req)
   );
 }
 
-function protectResponses(res) {
-  // A second CSP is enforced together with the app's existing CSP. This one
-  // prevents preview pages from calling remote APIs, CDNs or tracking pixels.
-  const strictLocal =
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; frame-src 'self'; object-src 'none'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'";
-  const original = res.setHeader.bind(res);
-  original('X-Robots-Tag', 'noindex, nofollow, noarchive');
-  original('Referrer-Policy', 'no-referrer');
-  original('Cache-Control', 'no-store');
-  original('Content-Security-Policy', strictLocal);
-  res.setHeader = (name, value) => {
-    const lower = name.toLowerCase();
-    if (lower === 'content-security-policy') {
-      return original(name, [...(Array.isArray(value) ? value : [value]), strictLocal]);
+function checkManifestPath(filename) {
+  if (!filename) {
+    return;
+  }
+  try {
+    fs.lstatSync(filename);
+    throw new Error('The private QA manifest path already exists; use a new path.');
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw error;
     }
-    if (lower === 'cache-control') {
-      return original(name, 'no-store');
+  }
+  fs.accessSync(path.dirname(filename), fs.constants.W_OK);
+}
+
+function publishCredentials(filename, manifest) {
+  // Write inside a fresh private staging folder, then create the final name
+  // atomically without replacing another file. A failed/partial write cannot
+  // expose a half-written manifest or leave an output file to be mistaken for ready.
+  const staging = fs.mkdtempSync(path.join(path.dirname(filename), '.exchange-qa-stage-'));
+  const file = path.join(staging, 'fixture.json');
+  let identity = null;
+  let failure = null;
+  let published = false;
+  try {
+    const descriptor = fs.openSync(file, 'wx', 0o600);
+    try {
+      fs.writeFileSync(descriptor, JSON.stringify(manifest), 'utf8');
+      fs.fsyncSync(descriptor);
+      identity = fs.fstatSync(descriptor);
+    } finally {
+      fs.closeSync(descriptor);
     }
-    if (lower === 'x-robots-tag') {
-      return original(name, 'noindex, nofollow, noarchive');
+    fs.linkSync(file, filename);
+    published = true;
+  } catch (error) {
+    failure = error;
+  }
+  try {
+    fs.rmSync(staging, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch (error) {
+    if (published) {
+      removeOwnManifest(filename, identity);
     }
-    if (lower === 'referrer-policy') {
-      return original(name, 'no-referrer');
-    }
-    return original(name, value);
-  };
+    console.error(`Could not remove a private temporary QA staging directory: ${staging}`);
+    failure ||= error;
+  }
+  if (failure) {
+    throw failure;
+  }
+  return identity;
 }
 
 function writeCredentials(options, manifest) {
   if (options.manifest) {
-    // Explicit QA output only. Never overwrite a previous file or log secrets.
-    const descriptor = fs.openSync(options.manifest, 'wx', 0o600);
-    try {
-      fs.writeFileSync(descriptor, JSON.stringify(manifest), 'utf8');
-      return fs.fstatSync(descriptor);
-    } finally {
-      fs.closeSync(descriptor);
-    }
+    return publishCredentials(options.manifest, manifest);
   }
   console.log('\nPrivate local synthetic accounts (new credentials every launch):');
   for (const account of manifest.accounts) {
@@ -417,7 +537,14 @@ function removeOwnManifest(filename, identity) {
   }
   try {
     const current = fs.lstatSync(filename);
-    if (current.dev === identity.dev && current.ino === identity.ino && current.isFile()) {
+    if (
+      current.dev === identity.dev &&
+      current.ino === identity.ino &&
+      current.birthtimeMs === identity.birthtimeMs &&
+      current.mtimeMs === identity.mtimeMs &&
+      current.size === identity.size &&
+      current.isFile()
+    ) {
       fs.unlinkSync(filename);
     }
   } catch (error) {
@@ -425,6 +552,24 @@ function removeOwnManifest(filename, identity) {
       console.error('Could not remove the private QA fixture manifest.');
     }
   }
+}
+
+// Resolve when an operation has settled or the outer cleanup deadline expires.
+// A rejected operation has still finished; only a timeout indicates live work.
+function waitBounded(operation, milliseconds) {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve({ settled: false }), milliseconds);
+    Promise.resolve(operation).then(
+      () => {
+        clearTimeout(timer);
+        resolve({ settled: true });
+      },
+      error => {
+        clearTimeout(timer);
+        resolve({ settled: true, error });
+      }
+    );
+  });
 }
 
 async function main() {
@@ -441,12 +586,17 @@ async function main() {
   }
   const clean = childEnvironment();
   if (options.setup) {
-    return setup(clean);
+    await setup(clean);
+    return;
   }
   if (typeof process.getuid === 'function' && process.getuid() === 0) {
     throw new Error(
       'Run as a normal local user, not root. PostgreSQL will not be installed or started as root.'
     );
+  }
+  checkManifestPath(options.manifest);
+  if (!options.pgBin && !bundledBinReady()) {
+    throw new Error('Pinned PostgreSQL tools are missing or incomplete. Run --setup first.');
   }
   const bin = options.pgBin || defaultBin();
   const initdb = executable(bin, 'initdb');
@@ -457,95 +607,193 @@ async function main() {
   const data = path.join(temporary, 'postgres');
   const pwfile = path.join(temporary, 'init-password');
   const password = RANDOM();
+  const abort = new AbortController();
   let child = null;
   let listener = null;
   let manifestIdentity = null;
-  let shuttingDown = false;
-  let shutdownCode = 0;
+  let stopping = null;
+  let startupTask = null;
   let databaseConnected = false;
-  const stop = async code => {
-    if (shuttingDown) {
-      return;
+  let childClosed = false;
+
+  async function startup(operation) {
+    startupTask = operation;
+    try {
+      return await operation;
+    } finally {
+      if (startupTask === operation) {
+        startupTask = null;
+      }
     }
-    shuttingDown = true;
-    shutdownCode = code;
+  }
+
+  function postgresActive() {
+    return Boolean(
+      child?.pid && !childClosed && child.exitCode === null && child.signalCode === null
+    );
+  }
+
+  async function finishShutdown(code) {
+    let exitCode = code;
+    let startupFinished = true;
+    abort.abort();
+    if (startupTask) {
+      // initdb cancellation owns its child process group and waits for close;
+      // on Windows it waits if the bootstrap child may still be writing.
+      const completion = await waitBounded(startupTask, 135000);
+      startupFinished = completion.settled;
+      if (!startupFinished) {
+        console.error('Local startup did not stop within its cleanup deadline.');
+        exitCode = 1;
+      }
+    }
     if (listener) {
-      listener.close();
+      const closed = new Promise(resolve =>
+        listener.close(error => {
+          if (error && error.code !== 'ERR_SERVER_NOT_RUNNING') {
+            exitCode = 1;
+          }
+          resolve();
+        })
+      );
       listener.closeAllConnections();
+      if (!(await waitBounded(closed, 3000)).settled) {
+        exitCode = 1;
+        console.error('Local web listener did not close within its cleanup deadline.');
+      }
     }
     if (databaseConnected) {
-      await Promise.race([
-        Promise.resolve()
-          .then(() => require(path.join(runtime, 'db.js')).close())
-          .catch(() => {}),
-        pause(3000),
-      ]);
+      const closed = await waitBounded(
+        Promise.resolve().then(() => require(path.join(runtime, 'db.js')).close()),
+        3000
+      );
+      if (!closed.settled || closed.error) {
+        console.error(
+          'The local database connection did not close cleanly; stopping the dedicated server.'
+        );
+        exitCode = 1;
+      }
     }
-    let postgresStopped = !child || child.exitCode !== null || child.signalCode !== null;
-    if (!postgresStopped) {
+    if (postgresActive()) {
       try {
         await run(pgCtl, ['-D', data, '-m', 'fast', '-w', '-t', '15', 'stop'], clean, {
           label: 'PostgreSQL shutdown',
           timeout: 20000,
         });
-      } catch {
-        console.error(
-          'PostgreSQL shutdown did not confirm; leaving the isolated temporary directory intact.'
-        );
-        shutdownCode ||= 1;
+      } catch (error) {
+        if (postgresActive()) {
+          console.error(
+            'Dedicated PostgreSQL stop command did not confirm; requesting direct shutdown.'
+          );
+          child.kill('SIGTERM');
+          exitCode = 1;
+        }
       }
-      postgresStopped = child.exitCode !== null || child.signalCode !== null;
-      if (!postgresStopped) {
-        await Promise.race([once(child, 'exit').catch(() => {}), pause(1000)]);
-        postgresStopped = child.exitCode !== null || child.signalCode !== null;
+      if (postgresActive()) {
+        await waitBounded(once(child, 'exit'), 5000);
+      }
+      if (postgresActive()) {
+        console.error(
+          'Dedicated PostgreSQL did not stop in time; retaining the isolated workspace.'
+        );
+        child.kill('SIGKILL');
+        await waitBounded(once(child, 'exit'), 5000);
+        exitCode = 1;
       }
     }
     removeOwnManifest(options.manifest, manifestIdentity);
-    if (postgresStopped) {
-      process.chdir(SOURCE);
-      fs.rmSync(temporary, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 });
-      console.log('Local Exchange stopped; synthetic database and temporary workspace removed.');
+    if (!postgresActive() && startupFinished && !fs.existsSync(path.join(data, 'postmaster.pid'))) {
+      try {
+        process.chdir(SOURCE);
+        fs.rmSync(temporary, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 });
+        console.log('Local Exchange stopped; synthetic database and temporary workspace removed.');
+      } catch (error) {
+        console.error(`Could not remove the isolated temporary directory: ${temporary}`);
+        exitCode = 1;
+      }
     } else {
-      console.error(`Use this dedicated PostgreSQL directory for cleanup only: ${data}`);
+      console.error(`Local workspace retained for safe cleanup: ${temporary}`);
+      exitCode = 1;
     }
-    process.exit(shutdownCode);
-  };
+    process.exitCode = exitCode;
+  }
+
+  function stop(code) {
+    if (!stopping) {
+      stopping = finishShutdown(code);
+    }
+    return stopping;
+  }
+
+  function reportShutdownFailure() {
+    console.error(
+      `Local preview shutdown did not complete; review the private temporary directory: ${
+        temporary
+      }`
+    );
+    process.exitCode = 1;
+  }
+
   process.once('SIGINT', () => {
-    stop(0).catch(() => process.exit(1));
+    stop(0).catch(reportShutdownFailure);
   });
   process.once('SIGTERM', () => {
-    stop(0).catch(() => process.exit(1));
+    stop(0).catch(reportShutdownFailure);
   });
   try {
+    // Clear all application/PG environment inherited from the parent before
+    // constructing even the first local PostgreSQL Client.
+    for (const key of Object.keys(process.env)) {
+      delete process.env[key];
+    }
+    Object.assign(process.env, clean);
     console.log(
       'Creating a fresh isolated local Exchange workspace. No site or production database is used.'
     );
     copyRuntime(runtime);
-    const pgPort = await freshPort();
+    let pgPort = await freshPort();
+    while (pgPort === 5432) {
+      pgPort = await freshPort();
+    }
     let webPort = await freshPort();
     while (webPort === pgPort) {
       webPort = await freshPort();
     }
+    if (stopping) {
+      await stopping;
+      return;
+    }
     fs.writeFileSync(pwfile, `${password}\n`, { mode: 0o600, flag: 'wx' });
     try {
-      await run(
-        initdb,
-        [
-          '-D',
-          data,
-          '-U',
-          DB_USER,
-          '-A',
-          'scram-sha-256',
-          `--pwfile=${pwfile}`,
-          '--encoding=UTF8',
-          '--no-locale',
-        ],
-        clean,
-        { label: 'Fresh PostgreSQL initialization' }
+      await startup(
+        run(
+          initdb,
+          [
+            '-D',
+            data,
+            '-U',
+            DB_USER,
+            '-A',
+            'scram-sha-256',
+            `--pwfile=${pwfile}`,
+            '--encoding=UTF8',
+            '--no-locale',
+          ],
+          clean,
+          {
+            label: 'Fresh PostgreSQL initialization',
+            signal: abort.signal,
+            privateGroup: true,
+            waitOnWindowsCancel: true,
+          }
+        )
       );
     } finally {
       fs.rmSync(pwfile, { force: true });
+    }
+    if (stopping) {
+      await stopping;
+      return;
     }
     child = spawn(
       postgres,
@@ -557,38 +805,51 @@ async function main() {
       }
     );
     child.once('error', () => {
-      stop(1).catch(() => process.exit(1));
+      stop(1).catch(reportShutdownFailure);
     });
-    child.once('exit', () => {
-      if (!shuttingDown) {
-        stop(1).catch(() => process.exit(1));
+    child.once('close', () => {
+      childClosed = true;
+      if (!stopping) {
+        stop(1).catch(reportShutdownFailure);
       }
     });
-    await waitForPg(pgPort, password, data, child);
+    await startup(waitForPg(pgPort, password, data, child, abort.signal));
+    if (stopping) {
+      await stopping;
+      return;
+    }
     const origin = `http://${HOST}:${webPort}`;
     const dbUrl = `postgresql://${DB_USER}:${password}@${HOST}:${pgPort}/${DB_NAME}`;
     installRuntimeEnv(clean, runtime, dbUrl, origin);
-    databaseConnected = true;
+    installLocalNetworkBoundary(pgPort, webPort);
     const db = require(path.join(runtime, 'db-unified.js'));
-    if ((await db.initializeDatabase()) !== 'mongodb') {
+    databaseConnected = true;
+    if ((await startup(db.initializeDatabase())) !== 'mongodb') {
       throw new Error('PostgreSQL initialization was not confirmed.');
     }
-    const fixture = await require(
-      path.join(runtime, 'scripts', 'exchange-local-seed.cjs')
-    ).seedExchangeLocal();
+    if (stopping) {
+      await stopping;
+      return;
+    }
+    const fixture = await startup(
+      require(path.join(runtime, 'scripts', 'exchange-local-seed.cjs')).seedExchangeLocal()
+    );
+    if (stopping) {
+      await stopping;
+      return;
+    }
+    const { localPreviewRequestAllowed } = require(
+      path.join(runtime, 'middleware', 'exchangeLocalPreview.js')
+    );
     const app = require(path.join(runtime, 'server.js'));
     listener = http.createServer((req, res) => {
-      if (!localRequestAllowed(req, webPort)) {
-        res.writeHead(403, { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain' });
+      protectResponses(res);
+      if (!localRequestAllowed(req, webPort, localPreviewRequestAllowed)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain' });
         res.end('Loopback preview requests only.');
         return;
       }
-      protectResponses(res);
-      if (
-        /^\/(?:internal\/|api\/(?:v[12]\/)?(?:webhooks\/|payments\/webhook|integrations\/))/u.test(
-          req.url
-        )
-      ) {
+      if (blocksIntegrationTarget(req.url)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'External integrations disabled in this local preview.' }));
         return;
@@ -598,6 +859,10 @@ async function main() {
     listener.on('upgrade', (_req, socket) => socket.destroy());
     listener.listen(webPort, HOST);
     await once(listener, 'listening');
+    if (stopping) {
+      await stopping;
+      return;
+    }
     const manifest = { origin, accounts: fixture.accounts, initialDealId: fixture.initialDealId };
     manifestIdentity = writeCredentials(options, manifest);
     console.log(`\nNowTrades Exchange local preview: ${origin}/exchange`);
@@ -605,7 +870,10 @@ async function main() {
     console.log(`Homepage / burger menu: ${origin}/`);
     console.log('Keep this window open. Press Ctrl+C to stop and delete the disposable database.');
   } catch (error) {
-    // Never emit stack traces, environment contents or database URLs.
+    if (stopping) {
+      await stopping;
+      return;
+    }
     const message = String(error.message || 'Unknown startup error').replace(
       /postgres(?:ql)?:\/\/[^\s]+/gi,
       '[private connection]'

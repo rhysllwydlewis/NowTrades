@@ -906,6 +906,12 @@ module.exports = {
   getConnectionState: () => (connected ? 'connected' : 'disconnected'),
   getConnectionError: () => null,
   isMongoAvailable: () => true,
+  // Never return the actual DSN or credentials. A preview process may only
+  // reuse a pool bound to its exact isolated configuration, not a cached pool
+  // created for another environment or even another disposable instance.
+  isLocalPreviewConnection: () => localPreview,
+  matchesLocalPreviewConnection: configured =>
+    localPreview && configured.localPreview && configured.url.href === url.href,
   getConnectionDetails: () => ({
     host: url.hostname,
     dbName: db.databaseName,

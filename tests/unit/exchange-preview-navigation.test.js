@@ -16,5 +16,5 @@ test('private local Exchange menu and account-switch regression scenarios', () =
     { encoding: 'utf8', timeout: 30000 }
   );
   expect(output).toMatch(/# fail 0/);
-  expect(output).toMatch(/# pass 11/);
+  expect(output).toMatch(/# pass 21/);
 }, 35000);

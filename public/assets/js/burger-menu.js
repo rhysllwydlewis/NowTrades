@@ -53,14 +53,36 @@
         closeDisclosure();
       }
     });
-    disclosure.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && disclosure.open) {
-        event.preventDefault();
-        event.stopPropagation();
-        toggle.focus();
-        closeDisclosure();
+    function isVisible(element) {
+      return element.getClientRects().length && getComputedStyle(element).visibility === 'visible';
+    }
+
+    function dismissOnEscape(event) {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        !disclosure.open ||
+        !isVisible(toggle)
+      ) {
+        return;
       }
-    });
+      // A visible modal (including the mobile drawer) owns Escape while open.
+      const modalIsOpen = Array.from(
+        document.querySelectorAll('dialog[open], [aria-modal="true"]:not([aria-hidden="true"])')
+      ).some(isVisible);
+      if (modalIsOpen) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      toggle.focus();
+      closeDisclosure();
+    }
+
+    disclosure.addEventListener('keydown', dismissOnEscape);
+    // Responsive CSS can hide a native open disclosure, dropping focus to the
+    // body. When it becomes visible again, Escape must still dismiss it.
+    document.addEventListener('keydown', dismissOnEscape);
   }
 
   function initBurgerMenu() {

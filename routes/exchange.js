@@ -8,6 +8,7 @@ const { getToken } = require('../middleware/csrf');
 const { hasRecentOtp, hasCurrentOtpAccount } = require('../middleware/exchangeSession');
 const {
   localPreviewRequestAllowed,
+  localPreviewSameOriginRequest,
   localPreviewIdentity,
 } = require('../middleware/exchangeLocalPreview');
 const docs = require('../services/exchange/documents');
@@ -227,13 +228,7 @@ function createExchangeRouter(options = {}) {
   router.get(
     '/navigation',
     run(async (req, res) => {
-      const origin = req.get('Origin');
-      const sameOrigin = !origin || origin === `${req.protocol}://${req.get('host')}`;
-      if (
-        !sameOrigin ||
-        req.get('Sec-Fetch-Site') === 'cross-site' ||
-        !localPreviewRequestAllowed(req)
-      ) {
+      if (!localPreviewRequestAllowed(req) || !localPreviewSameOriginRequest(req)) {
         return res.status(404).json({ eligible: false });
       }
       try {
@@ -258,7 +253,10 @@ function createExchangeRouter(options = {}) {
     if (process.env.EXCHANGE_LOCAL_PREVIEW !== 'true') {
       return next();
     }
-    return localPreviewRequestAllowed(req)
+    // Development CORS is deliberately permissive for the rest of NowTrades.
+    // Local Exchange reads and writes must independently be same-origin. In
+    // particular, a sibling loopback port shares host-only session cookies.
+    return localPreviewRequestAllowed(req) && localPreviewSameOriginRequest(req)
       ? next()
       : res.status(404).json({ code: 'NOT_FOUND', error: 'Exchange route not found.' });
   });

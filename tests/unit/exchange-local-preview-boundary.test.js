@@ -5,9 +5,11 @@ const cookieParser = require('cookie-parser');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');
 const { JWT_SECRET } = require('../../middleware/auth');
-const { exchangePageBoundary } = require('../../middleware/exchangePages');
+const { canonicalPage, exchangePageBoundary } = require('../../middleware/exchangePages');
 const {
   localPreviewRequestAllowed,
+  localPreviewSameOriginRequest,
+  localPreviewOnly,
   localPreviewUserAllowed,
   localPreviewIdentity,
 } = require('../../middleware/exchangeLocalPreview');
@@ -137,6 +139,92 @@ describe('explicit local-only Exchange preview', () => {
     }
   });
 
+  test('refuses sibling loopback ports and foreign origins or fetch metadata, except direct entry navigation', () => {
+    const headers = directRequest().headers;
+    const withHeaders = values => directRequest({ headers: { ...headers, ...values } });
+    expect(
+      localPreviewRequestAllowed(withHeaders({ origin: 'http://127.0.0.1:43123' }), environment)
+    ).toBe(true);
+    for (const origin of [
+      'http://127.0.0.1:43124',
+      'http://localhost:43123',
+      'https://127.0.0.1:43123',
+      'null',
+      '',
+    ]) {
+      expect(localPreviewRequestAllowed(withHeaders({ origin }), environment)).toBe(false);
+    }
+    for (const site of ['same-site', 'cross-site', 'unknown']) {
+      expect(localPreviewRequestAllowed(withHeaders({ 'sec-fetch-site': site }), environment)).toBe(
+        false
+      );
+    }
+    const navigation = directRequest({
+      method: 'GET',
+      url: '/exchange?from=local',
+      headers: {
+        ...headers,
+        'sec-fetch-site': 'cross-site',
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+      },
+    });
+    expect(localPreviewSameOriginRequest(navigation)).toBe(false);
+    expect(localPreviewRequestAllowed(navigation, environment)).toBe(true);
+    for (const bad of [
+      { url: '/api/v1/auth/me' },
+      { method: 'POST' },
+      { method: 'OPTIONS' },
+      { headers: { ...navigation.headers, 'sec-fetch-dest': 'iframe' } },
+      { headers: { ...navigation.headers, 'sec-fetch-site': 'unknown' } },
+      { headers: { ...navigation.headers, origin: 'http://127.0.0.1:43124' } },
+    ]) {
+      expect(localPreviewRequestAllowed({ ...navigation, ...bad }, environment)).toBe(false);
+    }
+  });
+
+  test('early app gate prevents CORS from exposing either ordinary account or Exchange records', async () => {
+    const prior = Object.fromEntries(Object.keys(environment).map(key => [key, process.env[key]]));
+    Object.assign(process.env, environment);
+    const reached = jest.fn();
+    const app = express()
+      .use(localPreviewOnly)
+      .use((req, res) => {
+        reached(req.path);
+        res.set('Access-Control-Allow-Origin', req.get('Origin') || '*');
+        res.json({ fictionalPrivateField: true });
+      });
+    try {
+      for (const route of [
+        '/api/v1/auth/me',
+        '/api/exchange/v1/workspace',
+        '/api/v1/me/2fa/status',
+      ]) {
+        const rejected = await request(app)
+          .get(route)
+          .set('Origin', 'http://127.0.0.1:43124')
+          .expect(404);
+        expect(rejected.headers['access-control-allow-origin']).toBeUndefined();
+        await request(app)
+          .options(route)
+          .set('Origin', 'https://external.example.invalid')
+          .expect(404);
+        await request(app).get(route).set('Sec-Fetch-Site', 'same-site').expect(404);
+      }
+      expect(reached).not.toHaveBeenCalled();
+      await request(app).get('/api/v1/auth/me').set('Sec-Fetch-Site', 'same-origin').expect(200);
+      expect(reached).toHaveBeenCalledTimes(1);
+    } finally {
+      for (const [key, value] of Object.entries(prior)) {
+        if (value === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = value;
+        }
+      }
+    }
+  });
+
   test('private navigation targets use current verified, unrestricted explicit identities', async () => {
     expect(localPreviewUserAllowed(member, environment)).toBe('/exchange');
     expect(localPreviewUserAllowed(staff, environment)).toBe('/exchange-admin');
@@ -234,6 +322,34 @@ describe('explicit local-only Exchange preview', () => {
       .expect('Location', /reauth=exchange/);
     db.findOne.mockRejectedValue(new Error('storage offline'));
     await localPage(app, '/exchange', member).expect(503);
+  });
+
+  test('Windows-equivalent paths are gated before public static handling, including ambiguous short aliases', async () => {
+    const variants = [
+      ['/%5cexchange.html', '/exchange.html'],
+      ['/folder%5c..%5cexchange.html', '/exchange.html'],
+      ['/exchange.html.', '/exchange.html'],
+      ['/exchange.html%20', '/exchange.html'],
+      ['/exchange.html%3a%3a%24DATA', '/exchange.html'],
+      ['/exchange-admin.html%20.', '/exchange-admin.html'],
+      ['/nested%5c..%5cEXCHANGE-ADMIN.HTML', '/exchange-admin.html'],
+    ];
+    for (const [route, target] of variants) {
+      expect(canonicalPage(route)).toBe(target);
+      await localPage(appFor({ NODE_ENV: 'production', EXCHANGE_MODE: 'sandbox' }), route).expect(
+        404
+      );
+      await localPage(appFor(), route)
+        .expect(302)
+        .expect('Location', target.includes('-admin') ? /exchange-admin$/ : /exchange$/);
+    }
+    for (const route of ['/EXCHAN~1.HTM', '/exchan~5.html', '/EXCHAN~2.HTM%20']) {
+      await localPage(appFor(), route).expect(404);
+      await localPage(appFor({ NODE_ENV: 'production', EXCHANGE_MODE: 'disabled' }), route).expect(
+        404
+      );
+    }
+    expect(db.findOne).not.toHaveBeenCalled();
   });
 
   test('ordinary synthetic development and test preview shells are unchanged when marker is absent', async () => {
