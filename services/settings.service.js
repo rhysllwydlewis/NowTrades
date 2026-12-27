@@ -6,6 +6,7 @@
 'use strict';
 
 const validator = require('validator');
+const { stripUserCredentials } = require('../utils/userCredentialProjection');
 const { NotFoundError } = require('../errors');
 const logger = require('../utils/logger');
 
@@ -242,8 +243,7 @@ class SettingsService {
     const userSuppliers = suppliers.filter(s => s.ownerUserId === userId);
 
     // Remove sensitive data
-    // eslint-disable-next-line no-unused-vars
-    const { passwordHash, resetToken, verificationToken, ...userData } = user;
+    const userData = stripUserCredentials(user);
 
     return {
       user: userData,

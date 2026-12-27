@@ -12,7 +12,8 @@ const QRCode = require('qrcode');
 const crypto = require('crypto');
 
 const dbUnified = require('../db-unified');
-const { authRequired } = require('../middleware/auth');
+const { authRequired, getUserFromCookie } = require('../middleware/auth');
+const { freshPasswordEnrollmentId } = require('../utils/sessionClaims');
 const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { encrypt, decrypt, hash, verifyHash } = require('../utils/encryption');
@@ -22,13 +23,13 @@ const { encrypt, decrypt, hash, verifyHash } = require('../utils/encryption');
  * simply fails, so callers never branch on what the user sent before the check runs.
  */
 function verifyTotpCode(encryptedSecret, token) {
-  if (!encryptedSecret) {
+  if (!encryptedSecret || typeof token !== 'string' || !/^\d{6}$/.test(token)) {
     return false;
   }
   return speakeasy.totp.verify({
     secret: decrypt(encryptedSecret),
     encoding: 'base32',
-    token: typeof token === 'string' ? token : '',
+    token,
     window: 2, // Allow 2 time steps before/after for clock skew
   });
 }
@@ -42,6 +43,10 @@ function verifyBackupCode(backupCode, hashedCodes) {
 }
 
 const router = express.Router();
+router.use((_req, res, next) => {
+  res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
+  next();
+});
 
 /**
  * POST /api/me/2fa/setup
@@ -50,6 +55,25 @@ const router = express.Router();
 router.post('/setup', csrfProtection, writeLimiter, authRequired, async (req, res) => {
   try {
     const userId = req.user.id;
+    const user = await dbUnified.findOne('users', { id: userId });
+    if (!user) {
+      return res.status(401).json({ ok: false, error: 'Sign in again' });
+    }
+    if (user.twoFactorEnabled === true) {
+      return res.status(409).json({
+        ok: false,
+        error:
+          'Two-factor authentication is already enabled. Disable it with a current code before setting up another authenticator.',
+      });
+    }
+
+    const enrollmentId = freshPasswordEnrollmentId(getUserFromCookie(req), user);
+    if (!enrollmentId) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Sign in again with your password before setting up an authenticator.',
+      });
+    }
 
     // Generate 2FA secret
     const secret = speakeasy.generateSecret({
@@ -70,27 +94,35 @@ router.post('/setup', csrfProtection, writeLimiter, authRequired, async (req, re
     const hashedBackupCodes = backupCodes.map(code => hash(code));
 
     // Save to database
-    await dbUnified.updateOne(
+    const changed = await dbUnified.updateOne(
       'users',
-      { id: userId },
+      { id: userId, twoFactorEnabled: { $ne: true } },
       {
         $set: {
           twoFactorSecret: encryptedSecret,
           twoFactorBackupCodes: hashedBackupCodes,
+          twoFactorSetupSessionId: enrollmentId,
           twoFactorEnabled: false, // Not enabled until verified
+          twoFactorChangedAt: new Date().toISOString(),
         },
       }
     );
+    if (!changed) {
+      return res
+        .status(409)
+        .json({ ok: false, error: 'Authenticator setup changed. Please reload.' });
+    }
 
-    res.json({
+    return res.json({
       ok: true,
       qrCode,
+      manualKey: secret.base32,
       backupCodes,
       message: 'Scan the QR code with your authenticator app, then verify to enable 2FA',
     });
   } catch (error) {
     logger.error('2FA setup error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       ok: false,
       error: 'Failed to setup 2FA',
       message: error.message,
@@ -128,14 +160,35 @@ router.post('/verify', csrfProtection, writeLimiter, authRequired, async (req, r
       });
     }
 
-    // Enable 2FA
-    await dbUnified.updateOne(
+    if (user.twoFactorEnabled === true) {
+      return res.json({ ok: true, message: '2FA is already enabled' });
+    }
+    const enrollmentId = freshPasswordEnrollmentId(getUserFromCookie(req), user);
+    if (!enrollmentId || user.twoFactorSetupSessionId !== enrollmentId) {
+      return res
+        .status(403)
+        .json({ ok: false, error: 'Sign in again and start a fresh authenticator setup.' });
+    }
+
+    // Enable only the authenticator whose code we just verified.
+    const changed = await dbUnified.updateOne(
       'users',
-      { id: userId },
       {
-        $set: { twoFactorEnabled: true },
+        id: userId,
+        twoFactorSecret: user.twoFactorSecret,
+        twoFactorEnabled: { $ne: true },
+        twoFactorSetupSessionId: enrollmentId,
+      },
+      {
+        $set: { twoFactorEnabled: true, twoFactorChangedAt: new Date().toISOString() },
+        $unset: { twoFactorSetupSessionId: '' },
       }
     );
+    if (!changed) {
+      return res
+        .status(409)
+        .json({ ok: false, error: 'Authenticator setup changed. Please reload.' });
+    }
 
     res.json({
       ok: true,
@@ -183,17 +236,28 @@ router.post('/disable', csrfProtection, writeLimiter, authRequired, async (req, 
     }
 
     // Disable 2FA and remove secrets
-    await dbUnified.updateOne(
+    const changed = await dbUnified.updateOne(
       'users',
-      { id: userId },
       {
-        $set: { twoFactorEnabled: false },
+        id: userId,
+        twoFactorEnabled: true,
+        twoFactorSecret:
+          user.twoFactorSecret === undefined ? { $exists: false } : user.twoFactorSecret,
+      },
+      {
+        $set: { twoFactorEnabled: false, twoFactorChangedAt: new Date().toISOString() },
         $unset: {
           twoFactorSecret: '',
           twoFactorBackupCodes: '',
+          twoFactorSetupSessionId: '',
         },
       }
     );
+    if (!changed) {
+      return res
+        .status(409)
+        .json({ ok: false, error: 'Authenticator setup changed. Please reload.' });
+    }
 
     res.json({
       ok: true,

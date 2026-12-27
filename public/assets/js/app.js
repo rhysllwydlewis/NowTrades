@@ -330,6 +330,8 @@ function generateSupplierGradient(supplierOrName) {
  */
 const REDIRECT_ALLOWED_PATHS = {
   admin: [
+    '/exchange',
+    '/exchange-admin',
     '/admin',
     '/admin.html',
     '/admin-audit',
@@ -366,6 +368,7 @@ const REDIRECT_ALLOWED_PATHS = {
     '/admin-search.html',
   ],
   supplier: [
+    '/exchange',
     '/dashboard/supplier',
     '/dashboard-supplier.html',
     '/dashboard',
@@ -405,6 +408,7 @@ const REDIRECT_ALLOWED_PATHS = {
     '/budget.html',
   ],
   customer: [
+    '/exchange',
     '/dashboard/customer',
     '/dashboard-customer.html',
     '/dashboard',
@@ -534,6 +538,20 @@ function safeRedirectTarget(redirectUrl, userRole, plan) {
   return `${page}${search ? `?${search}` : ''}${parsed.hash}`;
 }
 
+/**
+ * Step-up is deliberately limited to two exact same-site destinations.
+ * It changes the form shown, never the privilege of the session or the
+ * role-validated destination after sign-in.
+ */
+function exchangeSignInRequested(search, requireExplicitReauth = false) {
+  const params = new URLSearchParams(search);
+  const destination = params.get('redirect') || params.get('return');
+  if (!['/exchange', '/exchange-admin'].includes(destination)) {
+    return false;
+  }
+  return !requireExplicitReauth || params.get('reauth') === 'exchange';
+}
+
 // Shared banner used by explicit page actions that need inline network feedback.
 let efErrorBanner = null;
 
@@ -581,10 +599,10 @@ function lsSet(a) {
   localStorage.setItem(LS_PLAN_LOCAL, JSON.stringify(a || []));
 }
 function addLocal(id) {
-  const p = lsGet();
-  if (!p.includes(id)) {
-    p.push(id);
-    lsSet(p);
+  const localPlanIds = lsGet();
+  if (!localPlanIds.includes(id)) {
+    localPlanIds.push(id);
+    lsSet(localPlanIds);
   }
 }
 
@@ -597,26 +615,29 @@ async function me() {
 
   // Fallback to direct API call (should not happen if auth-state.js is loaded)
   try {
-    const r = await fetch('/api/v1/auth/me', {
+    const authMeResponse = await fetch('/api/v1/auth/me', {
       credentials: 'include',
     });
     // Treat 401/403 as expected guest state, not an error
-    if (!r.ok) {
+    if (!authMeResponse.ok) {
       return null;
     }
-    const data = await r.json();
+    const data = await authMeResponse.json();
     return data.user || null;
   } catch {
     return null;
   }
 }
 async function listSuppliers(params = {}) {
-  const q = new URLSearchParams(params).toString();
-  const r = await fetch(`/api/v1/suppliers${q ? `?${q}` : ''}`, {
-    credentials: 'include',
-  });
-  const d = await r.json();
-  return d.items || [];
+  const supplierQuery = new URLSearchParams(params).toString();
+  const supplierListResponse = await fetch(
+    `/api/v1/suppliers${supplierQuery ? `?${supplierQuery}` : ''}`,
+    {
+      credentials: 'include',
+    }
+  );
+  const supplierListData = await supplierListResponse.json();
+  return supplierListData.items || [];
 }
 
 // skipcq: JS-R1005 -- Supplier-card rendering intentionally centralises badge
@@ -624,7 +645,7 @@ async function listSuppliers(params = {}) {
 // complexity is inherent to that, not something a structural split would
 // remove without duplicating the ordering logic across pieces.
 function supplierCard(s, user, inPlan = false) {
-  const showAddAccount = !!user && user.role === 'customer';
+  const showAddAccount = Boolean(user) && user.role === 'customer';
   const alreadyLocal = lsGet().includes(s.id);
   const addBtn = showAddAccount
     ? `<button class="cta" data-add="${escapeHtml(s.id)}">Add to my plan</button>`
@@ -648,7 +669,7 @@ function supplierCard(s, user, inPlan = false) {
   }
 
   // Founding supplier badge
-  if (s.isFounding || (s.badges && s.badges.includes('founding'))) {
+  if (s.isFounding || s.badges?.includes('founding')) {
     const yearLabel = s.foundingYear ? ` (${escapeHtml(String(s.foundingYear))})` : '';
     supplierBadges.push(
       `<span class="badge badge-founding" title="Founding Supplier - Original member since 2024">⭐ Founding Supplier${yearLabel}</span>`
@@ -686,13 +707,13 @@ function supplierCard(s, user, inPlan = false) {
 
   // Verification badges
   if (s.verifications) {
-    if (s.verifications.email && s.verifications.email.verified) {
+    if (s.verifications.email?.verified) {
       supplierBadges.push('<span class="badge badge-email-verified">Email Verified</span>');
     }
-    if (s.verifications.phone && s.verifications.phone.verified) {
+    if (s.verifications.phone?.verified) {
       supplierBadges.push('<span class="badge badge-phone-verified">Phone Verified</span>');
     }
-    if (s.verifications.business && s.verifications.business.verified) {
+    if (s.verifications.business?.verified) {
       supplierBadges.push('<span class="badge badge-business-verified">Business Verified</span>');
     }
   } else if (s.approved) {
@@ -806,21 +827,34 @@ async function initResults() {
     container.querySelectorAll('[data-add]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-add');
-        const r = await fetch('/api/v1/plan', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
-          },
-          credentials: 'include',
-          body: JSON.stringify({ supplierId: id }),
-        });
-        if (!r.ok) {
-          alert('Sign in as a customer to save to your account.');
-          return;
-        }
-        btn.textContent = 'Added';
         btn.disabled = true;
+        let saved = false;
+        try {
+          const planAddResponse = await fetch('/api/v1/plan', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
+            },
+            credentials: 'include',
+            body: JSON.stringify({ supplierId: id }),
+          });
+          if (!planAddResponse.ok) {
+            showToast(
+              [401, 403].includes(planAddResponse.status)
+                ? 'Sign in as a customer to save to your account.'
+                : 'Could not save this supplier. Please try again.',
+              'error'
+            );
+            return;
+          }
+          saved = true;
+          btn.textContent = 'Added';
+        } catch {
+          showToast('Could not save this supplier. Check your connection and try again.', 'error');
+        } finally {
+          btn.disabled = saved;
+        }
       });
     });
     container.querySelectorAll('[data-add-local]').forEach(btn => {
@@ -892,6 +926,8 @@ function showToast(message, type = 'info') {
 
   const toast = document.createElement('div');
   toast.className = `toast-notification toast-notification--${type || 'info'}`;
+  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+  toast.setAttribute('aria-atomic', 'true');
   toast.textContent = message;
 
   // Colour and positioning handled by CSS class
@@ -936,7 +972,8 @@ async function initPlan() {
       cloud.textContent = 'Saved in this browser';
       return true;
     } catch {
-      cloud.textContent = 'Not saved. Browser storage is unavailable. Export your changes before leaving.';
+      cloud.textContent =
+        'Not saved. Browser storage is unavailable. Export your changes before leaving.';
       status.textContent = '';
       return false;
     }
@@ -950,7 +987,8 @@ async function initPlan() {
   }
 
   if (!PLAN_KEY || user.role !== 'customer') {
-    container.innerHTML = '<p><a href="/auth?redirect=/plan">Sign in as a customer</a> to manage your project.</p>';
+    container.innerHTML =
+      '<p><a href="/auth?redirect=/plan">Sign in as a customer</a> to manage your project.</p>';
     return;
   }
 
@@ -966,7 +1004,8 @@ async function initPlan() {
       ? items.map(s => supplierCard(s, user, true)).join('')
       : '<p><a href="/suppliers">Find tradespeople</a> to add to your shortlist.</p>';
   } catch {
-    container.innerHTML = '<p role="alert">Could not load your shortlist. Your local project tools are still available.</p>';
+    container.innerHTML =
+      '<p role="alert">Could not load your shortlist. Your local project tools are still available.</p>';
   }
 
   document.getElementById('print-plan').addEventListener('click', () => window.print());
@@ -998,8 +1037,7 @@ async function initPlan() {
     const totalSuppliers = items.length;
     let est = '';
     if (totalSuppliers === 0) {
-      est =
-        'Add estimates and actual costs below.';
+      est = 'Add estimates and actual costs below.';
     } else if (totalSuppliers === 1) {
       est =
         'You have 1 tradesperson in your plan. Use this section to keep track of quotes and payments.';
@@ -1086,8 +1124,7 @@ async function initPlan() {
     }
     const guests = plan.guests || [];
     if (!guests.length) {
-      host.innerHTML =
-        '<p class="plan-list-empty">Add a project contact below.</p>';
+      host.innerHTML = '<p class="plan-list-empty">Add a project contact below.</p>';
       return;
     }
     host.innerHTML = `
@@ -1157,9 +1194,9 @@ async function initPlan() {
       box.addEventListener('change', () => {
         const id = box.getAttribute('data-toggle-task');
         const tasksArr = plan.tasks || [];
-        const t = tasksArr.find(x => x.id === id);
-        if (t) {
-          t.done = !!box.checked;
+        const matchingTask = tasksArr.find(x => x.id === id);
+        if (matchingTask) {
+          matchingTask.done = Boolean(box.checked);
         }
         plan.tasks = tasksArr;
         saveLocalPlan(plan);
@@ -1184,8 +1221,7 @@ async function initPlan() {
     }
     const timeline = plan.timeline || [];
     if (!timeline.length) {
-      host.innerHTML =
-        '<p class="plan-list-empty">Add a site visit or milestone below.</p>';
+      host.innerHTML = '<p class="plan-list-empty">Add a site visit or milestone below.</p>';
       return;
     }
     host.innerHTML = `
@@ -1285,11 +1321,16 @@ async function initPlan() {
       if (!name) {
         return;
       }
-      const g = { id: `g_${Date.now().toString(36)}`, name, role: side, notes: notesVal };
+      const newProjectContact = {
+        id: `g_${Date.now().toString(36)}`,
+        name,
+        role: side,
+        notes: notesVal,
+      };
       if (!plan.guests) {
         plan.guests = [];
       }
-      plan.guests.push(g);
+      plan.guests.push(newProjectContact);
       saveLocalPlan(plan);
       document.getElementById('guest-name').value = '';
       document.getElementById('guest-side').value = '';
@@ -1307,11 +1348,11 @@ async function initPlan() {
       if (!label) {
         return;
       }
-      const t = { id: `t_${Date.now().toString(36)}`, label, due, done: false };
+      const newProjectTask = { id: `t_${Date.now().toString(36)}`, label, due, done: false };
       if (!plan.tasks) {
         plan.tasks = [];
       }
-      plan.tasks.push(t);
+      plan.tasks.push(newProjectTask);
       saveLocalPlan(plan);
       document.getElementById('task-label').value = '';
       document.getElementById('task-due').value = '';
@@ -1329,11 +1370,11 @@ async function initPlan() {
       if (!time && !item) {
         return;
       }
-      const t = { id: `tl_${Date.now().toString(36)}`, time, item, owner };
+      const newTimelineEntry = { id: `tl_${Date.now().toString(36)}`, time, item, owner };
       if (!plan.timeline) {
         plan.timeline = [];
       }
-      plan.timeline.push(t);
+      plan.timeline.push(newTimelineEntry);
       saveLocalPlan(plan);
       document.getElementById('timeline-time').value = '';
       document.getElementById('timeline-item').value = '';
@@ -1622,12 +1663,12 @@ async function initDashSupplier() {
         headers,
         credentials: opts.credentials || 'include',
       };
-      let r = await fetch(path, options);
+      let csrfRetryResponse = await fetch(path, options);
 
       // On 403 with a CSRF error, refresh the token and retry once
-      if (isWriteMethod && r.status === 403) {
+      if (isWriteMethod && csrfRetryResponse.status === 403) {
         // Clone the response before reading its body so the original stays intact if no retry occurs
-        const data = await r
+        const data = await csrfRetryResponse
           .clone()
           .json()
           .catch(() => ({}));
@@ -1637,7 +1678,7 @@ async function initDashSupplier() {
             window.csrfToken = null;
             const freshToken = await ensureCsrfToken();
             if (freshToken) {
-              r = await fetch(path, {
+              csrfRetryResponse = await fetch(path, {
                 ...options,
                 headers: { ...headers, 'X-CSRF-Token': freshToken },
               });
@@ -1648,12 +1689,12 @@ async function initDashSupplier() {
         }
       }
 
-      if (!r.ok) {
+      if (!csrfRetryResponse.ok) {
         // 413 Payload Too Large: body-parser limits exceeded (most likely a large base64 image).
         // body-parser sends an HTML response for 413, so r.json() would fail — give a useful message.
         // Note: the client-side efSetupPhotoDropZone already blocks files over 5 MB; this fallback
         // handles edge cases where the combined JSON payload still exceeds the server limit.
-        if (r.status === 413) {
+        if (csrfRetryResponse.status === 413) {
           throw new Error(
             'The uploaded image is too large. Please use an image smaller than 5 MB.'
           );
@@ -1661,14 +1702,16 @@ async function initDashSupplier() {
         // 404 Not Found: the requested resource does not exist (e.g. a stale URL after a data
         // migration). The thrown Error propagates to the caller's catch block, which shows a
         // user-visible message via the status element — so 404s never fail silently.
-        const errorData = await r.json().catch(() => ({ error: 'Request failed' }));
-        const err = new Error(errorData.message || errorData.error || `HTTP ${r.status}`);
+        const errorData = await csrfRetryResponse.json().catch(() => ({ error: 'Request failed' }));
+        const err = new Error(
+          errorData.message || errorData.error || `HTTP ${csrfRetryResponse.status}`
+        );
         err.code = errorData.code || '';
         err.setupUrl = errorData.setupUrl || '';
-        err.status = r.status;
+        err.status = csrfRetryResponse.status;
         throw err;
       }
-      return r.json();
+      return csrfRetryResponse.json();
     } catch (error) {
       console.error(`API Error [${path}]:`, error);
       throw error;
@@ -2034,8 +2077,11 @@ async function initDashSupplier() {
   async function loadSuppliers() {
     setSupplierProfileLoaded(false);
     try {
-      const d = await api('/api/me/suppliers');
-      const items = d?.items && Array.isArray(d.items) ? d.items : [];
+      const ownedSuppliersData = await api('/api/me/suppliers');
+      const items =
+        ownedSuppliersData?.items && Array.isArray(ownedSuppliersData.items)
+          ? ownedSuppliersData.items
+          : [];
       const currentUser = await currentUserForProfile();
       window._efCachedSuppliers = items; // Expose globally for editProfile()
       const hasSupplierProfile = items.length > 0;
@@ -2153,7 +2199,7 @@ async function initDashSupplier() {
     }
     if (supTravelRadius) {
       const radius = serviceAreas.find(area => area && area.type === 'radius');
-      supTravelRadius.value = radius && radius.miles ? radius.miles : '';
+      supTravelRadius.value = radius?.miles ? radius.miles : '';
     }
 
     // Self-service "picks": named cities, and a single nationwide claim,
@@ -2938,9 +2984,9 @@ async function initDashSupplier() {
     // Collect highlights
     const highlights = [];
     for (let i = 1; i <= 5; i++) {
-      const h = document.getElementById(`sup-highlight-${i}`);
-      if (h && h.value.trim()) {
-        highlights.push(h.value.trim());
+      const highlightField = document.getElementById(`sup-highlight-${i}`);
+      if (highlightField?.value.trim()) {
+        highlights.push(highlightField.value.trim());
       }
     }
     if (highlights.length > 0) {
@@ -2948,7 +2994,7 @@ async function initDashSupplier() {
     }
     // Collect featured services
     const fsInput = document.getElementById('sup-featured-services');
-    if (fsInput && fsInput.value.trim()) {
+    if (fsInput?.value.trim()) {
       const services = fsInput.value
         .split('\n')
         .map(s => s.trim())
@@ -2962,7 +3008,7 @@ async function initDashSupplier() {
     const socialLinks = {};
     ['facebook', 'instagram', 'twitter', 'linkedin', 'youtube', 'tiktok'].forEach(p => {
       const inp = document.getElementById(`sup-social-${p}`);
-      if (inp && inp.value.trim()) {
+      if (inp?.value.trim()) {
         socialLinks[p] = inp.value.trim();
       }
     });
@@ -2971,7 +3017,7 @@ async function initDashSupplier() {
     }
     // Theme color
     const tc = document.getElementById('sup-theme-color');
-    if (tc && tc.value) {
+    if (tc?.value) {
       payload.themeColor = tc.value;
     }
     // Normalize website URL: prepend https:// if a scheme is missing
@@ -3054,7 +3100,7 @@ async function initDashSupplier() {
     }
     const hasHttpScheme = /^https?:\/\//i.test(raw);
     const normalized = hasHttpScheme ? raw : `https://${raw.replace(/^\/+/, '')}`;
-    let parsed;
+    let parsed = null;
     try {
       parsed = new URL(normalized);
     } catch {
@@ -3082,78 +3128,126 @@ async function initDashSupplier() {
     return { ok: true, value: parsed.href };
   }
 
+  function validateSupplierPostcodes() {
+    if (typeof window.validateVenuePostcode === 'function') {
+      if (!window.validateVenuePostcode()) {
+        return false; // Stop submission if validation fails
+      }
+    }
+
+    if (typeof window.validateBasePostcode === 'function') {
+      if (!window.validateBasePostcode()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function validateSupplierSubmit(supForm, statusEl) {
+    // JS validation for required fields (novalidate disables browser validation)
+    const nameEl = supForm.querySelector('#sup-name');
+    const categoryEl = supForm.querySelector('#sup-category');
+    const websiteEl = supForm.querySelector('#sup-website');
+    const nameErrorEl = supForm.querySelector('#sup-name-error');
+    const categoryErrorEl = supForm.querySelector('#sup-category-error');
+    const websiteErrorEl = supForm.querySelector('#sup-website-error');
+    clearSupplierFieldError(nameEl, nameErrorEl);
+    clearSupplierFieldError(categoryEl, categoryErrorEl);
+    clearSupplierFieldError(websiteEl, websiteErrorEl);
+    if (!nameEl || !nameEl.value.trim()) {
+      setSupplierFieldError(nameEl, nameErrorEl, 'Business name is required.');
+      if (statusEl) {
+        clearSupplierStatusTimer();
+        statusEl.setAttribute('data-tone', 'error');
+        statusEl.textContent = 'Business name is required.';
+        scheduleSupplierStatusClear(statusEl, 5000);
+      }
+      if (nameEl) {
+        nameEl.focus();
+      }
+      return false;
+    }
+    if (!categoryEl || !categoryEl.value) {
+      setSupplierFieldError(categoryEl, categoryErrorEl, 'Please select a category.');
+      if (statusEl) {
+        clearSupplierStatusTimer();
+        statusEl.setAttribute('data-tone', 'error');
+        statusEl.textContent = 'Please select a category.';
+        scheduleSupplierStatusClear(statusEl, 5000);
+      }
+      if (categoryEl) {
+        categoryEl.focus();
+      }
+      return false;
+    }
+    const websiteCheck = normalizeAndValidateWebsiteInput(websiteEl);
+    if (!websiteCheck.ok) {
+      setSupplierFieldError(websiteEl, websiteErrorEl, websiteCheck.message);
+      if (statusEl) {
+        clearSupplierStatusTimer();
+        statusEl.setAttribute('data-tone', 'error');
+        statusEl.textContent = 'Please fix the website URL and try again.';
+        scheduleSupplierStatusClear(statusEl, 5000);
+      }
+      if (websiteEl) {
+        websiteEl.focus();
+      }
+      return false;
+    }
+
+    return true;
+  }
+
+  async function finishSupplierProfileSave(savedId, statusEl) {
+    // Upload any pending gallery photos now that we have a valid supplier ID
+    if (typeof window.uploadPendingGalleryPhotos === 'function') {
+      try {
+        await window.uploadPendingGalleryPhotos(savedId);
+      } catch (photoErr) {
+        console.error('Photo upload error (profile saved):', photoErr);
+        if (statusEl) {
+          statusEl.setAttribute('data-tone', 'warning');
+          statusEl.textContent = 'Warning: Profile saved but some photos failed to upload';
+          scheduleSupplierStatusClear(statusEl, 5000);
+        }
+        // Don't rethrow — the profile save succeeded
+        await loadSuppliers();
+        notifyDashboardChanged();
+        return;
+      }
+    }
+
+    await loadSuppliers();
+    notifyDashboardChanged();
+
+    if (statusEl) {
+      statusEl.setAttribute('data-tone', 'success');
+      statusEl.textContent = 'Profile saved.';
+      scheduleSupplierStatusClear(statusEl, 3000);
+    }
+    // Saved: the editor has nothing unsaved, so it closes without asking and the dashboard
+    // behind it already shows the new details.
+    efSay('Profile saved.', 'success');
+    window.SupplierDashboardOverlays?.markClean('profile');
+    window.SupplierDashboardOverlays?.close('profile');
+  }
+
   const supForm = document.getElementById('supplier-form');
   if (supForm) {
     supForm.addEventListener('submit', async e => {
       e.preventDefault();
       const saveBtn = supForm.querySelector('button[type="submit"]');
 
-      if (saveBtn && saveBtn.disabled) {
+      if (saveBtn?.disabled) {
         return;
       }
       const originalSaveBtnText = saveBtn ? saveBtn.textContent : '';
 
-      if (typeof window.validateVenuePostcode === 'function') {
-        if (!window.validateVenuePostcode()) {
-          return; // Stop submission if validation fails
-        }
+      if (!validateSupplierPostcodes()) {
+        return;
       }
-
-      if (typeof window.validateBasePostcode === 'function') {
-        if (!window.validateBasePostcode()) {
-          return;
-        }
-      }
-
-      // JS validation for required fields (novalidate disables browser validation)
       const statusEl = document.getElementById('sup-status');
-      const nameEl = supForm.querySelector('#sup-name');
-      const categoryEl = supForm.querySelector('#sup-category');
-      const websiteEl = supForm.querySelector('#sup-website');
-      const nameErrorEl = supForm.querySelector('#sup-name-error');
-      const categoryErrorEl = supForm.querySelector('#sup-category-error');
-      const websiteErrorEl = supForm.querySelector('#sup-website-error');
-      clearSupplierFieldError(nameEl, nameErrorEl);
-      clearSupplierFieldError(categoryEl, categoryErrorEl);
-      clearSupplierFieldError(websiteEl, websiteErrorEl);
-      if (!nameEl || !nameEl.value.trim()) {
-        setSupplierFieldError(nameEl, nameErrorEl, 'Business name is required.');
-        if (statusEl) {
-          clearSupplierStatusTimer();
-          statusEl.setAttribute('data-tone', 'error');
-          statusEl.textContent = 'Business name is required.';
-          scheduleSupplierStatusClear(statusEl, 5000);
-        }
-        if (nameEl) {
-          nameEl.focus();
-        }
-        return;
-      }
-      if (!categoryEl || !categoryEl.value) {
-        setSupplierFieldError(categoryEl, categoryErrorEl, 'Please select a category.');
-        if (statusEl) {
-          clearSupplierStatusTimer();
-          statusEl.setAttribute('data-tone', 'error');
-          statusEl.textContent = 'Please select a category.';
-          scheduleSupplierStatusClear(statusEl, 5000);
-        }
-        if (categoryEl) {
-          categoryEl.focus();
-        }
-        return;
-      }
-      const websiteCheck = normalizeAndValidateWebsiteInput(websiteEl);
-      if (!websiteCheck.ok) {
-        setSupplierFieldError(websiteEl, websiteErrorEl, websiteCheck.message);
-        if (statusEl) {
-          clearSupplierStatusTimer();
-          statusEl.setAttribute('data-tone', 'error');
-          statusEl.textContent = 'Please fix the website URL and try again.';
-          scheduleSupplierStatusClear(statusEl, 5000);
-        }
-        if (websiteEl) {
-          websiteEl.focus();
-        }
+      if (!validateSupplierSubmit(supForm, statusEl)) {
         return;
       }
 
@@ -3195,8 +3289,7 @@ async function initDashSupplier() {
         });
 
         // Determine the saved supplier ID (use server response for new profiles)
-        const savedId =
-          response && response.supplier && response.supplier.id ? response.supplier.id : id;
+        const savedId = response?.supplier?.id ? response.supplier.id : id;
 
         // Guard: all successful saves should resolve to a usable supplier ID.
         if (!savedId) {
@@ -3217,37 +3310,7 @@ async function initDashSupplier() {
           supIdField.value = savedId;
         }
 
-        // Upload any pending gallery photos now that we have a valid supplier ID
-        if (typeof window.uploadPendingGalleryPhotos === 'function') {
-          try {
-            await window.uploadPendingGalleryPhotos(savedId);
-          } catch (photoErr) {
-            console.error('Photo upload error (profile saved):', photoErr);
-            if (statusEl) {
-              statusEl.setAttribute('data-tone', 'warning');
-              statusEl.textContent = 'Warning: Profile saved but some photos failed to upload';
-              scheduleSupplierStatusClear(statusEl, 5000);
-            }
-            // Don't rethrow — the profile save succeeded
-            await loadSuppliers();
-            notifyDashboardChanged();
-            return;
-          }
-        }
-
-        await loadSuppliers();
-        notifyDashboardChanged();
-
-        if (statusEl) {
-          statusEl.setAttribute('data-tone', 'success');
-          statusEl.textContent = 'Profile saved.';
-          scheduleSupplierStatusClear(statusEl, 3000);
-        }
-        // Saved: the editor has nothing unsaved, so it closes without asking and the dashboard
-        // behind it already shows the new details.
-        efSay('Profile saved.', 'success');
-        window.SupplierDashboardOverlays?.markClean('profile');
-        window.SupplierDashboardOverlays?.close('profile');
+        await finishSupplierProfileSave(savedId, statusEl);
       } catch (err) {
         console.error('Error saving supplier:', err);
         if (statusEl) {
@@ -3637,7 +3700,7 @@ async function initDashSupplier() {
         return;
       }
       const supplierIdInput = document.getElementById('sup-id');
-      if (supplierIdInput && supplierIdInput.value) {
+      if (supplierIdInput?.value) {
         const supplier = (window._efCachedSuppliers || []).find(
           item => String(item.id) === String(supplierIdInput.value)
         );
@@ -3696,7 +3759,7 @@ async function initDashSupplier() {
       // Ensure supplierId is set from the dropdown when creating a new package
       if (!payload.supplierId) {
         const supplierSelect = document.getElementById('pkg-supplier');
-        if (supplierSelect && supplierSelect.value) {
+        if (supplierSelect?.value) {
           payload.supplierId = supplierSelect.value;
         }
       }
@@ -3927,12 +3990,12 @@ async function initDashSupplier() {
       return;
     }
     try {
-      const r = await fetch('/api/v1/billing/config');
-      if (!r.ok) {
+      const billingConfigResponse = await fetch('/api/v1/billing/config');
+      if (!billingConfigResponse.ok) {
         host.innerHTML = '<p class="small">Billing status is currently unavailable.</p>';
         return;
       }
-      const data = await r.json();
+      const data = await billingConfigResponse.json();
       if (!data.enabled) {
         host.innerHTML =
           '<p class="small">Card payments and subscriptions are not set up yet. Please contact NowTrades support.</p>';
@@ -4207,7 +4270,7 @@ function editPackage(packageId) {
         );
         const validPhotos = galleryPhotos.filter(item => {
           const photoUrl = typeof item === 'string' ? item : item.url || '';
-          return !!photoUrl;
+          return Boolean(photoUrl);
         });
         // If the main package image is a real photo not already in the gallery list, show it first
         if (
@@ -4670,12 +4733,17 @@ async function editProfile(supplierId, options = {}) {
 
     if (!supplier) {
       // Fallback: fetch all suppliers directly (avoids dependency on closure-scoped api())
-      const r = await fetch('/api/me/suppliers', { credentials: 'include' });
-      if (!r.ok) {
-        throw new Error(`Failed to fetch suppliers: ${r.status} ${r.statusText}`);
+      const ownedSuppliersResponse = await fetch('/api/me/suppliers', { credentials: 'include' });
+      if (!ownedSuppliersResponse.ok) {
+        throw new Error(
+          `Failed to fetch suppliers: ${ownedSuppliersResponse.status} ${ownedSuppliersResponse.statusText}`
+        );
       }
-      const d = await r.json();
-      const items = d?.items && Array.isArray(d.items) ? d.items : [];
+      const ownedSupplierPayload = await ownedSuppliersResponse.json();
+      const items =
+        ownedSupplierPayload?.items && Array.isArray(ownedSupplierPayload.items)
+          ? ownedSupplierPayload.items
+          : [];
       window._efCachedSuppliers = items;
       supplier = items.find(s => s && String(s.id) === String(supplierId));
     }
@@ -4738,12 +4806,22 @@ async function editProfile(supplierId, options = {}) {
   }
 }
 
+let profileDeletionPending = false;
 async function deleteProfile(supplierId) {
-  if (!confirm('Are you sure you want to delete this profile? This action cannot be undone.')) {
+  if (profileDeletionPending) {
     return;
   }
-
+  profileDeletionPending = true;
   try {
+    const confirmed = await efConfirm({
+      title: 'Delete this profile?',
+      message: 'This action cannot be undone.',
+      confirmLabel: 'Delete profile',
+    });
+    if (confirmed !== true) {
+      return;
+    }
+
     const csrfToken = window.__CSRF_TOKEN__ || '';
     const response = await fetch(`/api/v1/me/suppliers/${encodeURIComponent(supplierId)}`, {
       method: 'DELETE',
@@ -4754,17 +4832,20 @@ async function deleteProfile(supplierId) {
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
-      alert(`Failed to delete profile: ${errorData.error || 'Unknown error'}`);
+      const errorData = await response.json().catch(() => ({}));
+      efSay(`Failed to delete profile: ${errorData?.error || 'Unknown error'}`, 'error');
       return;
     }
 
-    // Reload the page to refresh the list
-    alert('Profile deleted successfully!');
+    efSay('Profile deleted successfully!', 'success');
+    // Give the non-blocking success announcement time to be read before the refresh.
+    await new Promise(resolve => window.setTimeout(resolve, 1800));
     location.reload();
-  } catch (e) {
-    console.error('Error deleting profile:', e);
-    alert('Failed to delete profile. Please try again.');
+  } catch (error) {
+    console.error('Error deleting profile:', error);
+    efSay('Failed to delete profile. Please try again.', 'error');
+  } finally {
+    profileDeletionPending = false;
   }
 }
 
@@ -4787,14 +4868,32 @@ async function initAdmin() {
   const resetBtn = document.getElementById('reset-demo');
   if (resetBtn) {
     resetBtn.addEventListener('click', async () => {
-      if (!window.confirm('Reset demo data? This will clear demo users, suppliers and plans.')) {
+      if (resetBtn.disabled) {
         return;
       }
+      const admin = window.AdminShared;
+      if (typeof admin?.showConfirmModal !== 'function') {
+        showToast(
+          'Could not open the confirmation. Please reload the page and try again.',
+          'error'
+        );
+        return;
+      }
+
       resetBtn.disabled = true;
       const originalLabel = resetBtn.textContent;
-      resetBtn.textContent = 'Resetting…';
       try {
-        const r = await fetch('/api/v1/admin/reset-demo', {
+        const confirmed = await admin.showConfirmModal({
+          title: 'Reset demo data?',
+          message: 'This will clear demo users, suppliers and plans.',
+          confirmText: 'Reset demo data',
+          type: 'danger',
+        });
+        if (confirmed !== true) {
+          return;
+        }
+        resetBtn.textContent = 'Resetting…';
+        const demoResetResponse = await fetch('/api/v1/admin/reset-demo', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -4802,14 +4901,15 @@ async function initAdmin() {
           },
           credentials: 'include',
         });
-        if (!r.ok) {
-          alert(`Reset failed (${r.status}).`);
-        } else {
-          alert('Demo data has been reset.');
-          window.location.reload();
+        if (!demoResetResponse.ok) {
+          showToast(`Reset failed (${demoResetResponse.status}).`, 'error');
+          return;
         }
+        showToast('Demo data has been reset.', 'success');
+        await new Promise(resolve => window.setTimeout(resolve, 1800));
+        window.location.reload();
       } catch {
-        alert('Could not contact server to reset demo data.');
+        showToast('Could not reset demo data. Please try again.', 'error');
       } finally {
         resetBtn.disabled = false;
         resetBtn.textContent = originalLabel;
@@ -4834,27 +4934,29 @@ async function initAdmin() {
 
   async function fetchJSON(url, opts) {
     const options = addCsrfToken(opts);
-    const r = await fetch(url, options || {});
-    if (!r.ok) {
-      throw new Error((await r.json()).error || 'Request failed');
+    const adminFetchResponse = await fetch(url, options || {});
+    if (!adminFetchResponse.ok) {
+      throw new Error((await adminFetchResponse.json()).error || 'Request failed');
     }
-    return r.json();
+    return adminFetchResponse.json();
   }
   try {
-    const m = await fetchJSON('/api/admin/metrics');
-    const c = m.counts;
-    metrics.textContent = `Users: ${c.usersTotal} ( ${Object.entries(c.usersByRole)
+    const adminMetricsResponse = await fetchJSON('/api/admin/metrics');
+    const adminMetricCounts = adminMetricsResponse.counts;
+    metrics.textContent = `Users: ${adminMetricCounts.usersTotal} ( ${Object.entries(
+      adminMetricCounts.usersByRole
+    )
       .map(([k, v]) => `${k}: ${v}`)
       .join(
         ', '
-      )} ) · Suppliers: ${c.suppliersTotal} · Packages: ${c.packagesTotal} · Threads: ${c.threadsTotal} · Messages: ${c.messagesTotal}`;
+      )} ) · Suppliers: ${adminMetricCounts.suppliersTotal} · Packages: ${adminMetricCounts.packagesTotal} · Threads: ${adminMetricCounts.threadsTotal} · Messages: ${adminMetricCounts.messagesTotal}`;
   } catch {
     metrics.textContent = 'Forbidden (admin only).';
   }
   try {
-    const s = await fetchJSON('/api/admin/suppliers');
+    const adminSupplierList = await fetchJSON('/api/admin/suppliers');
     supWrap.innerHTML =
-      (s.items || [])
+      (adminSupplierList.items || [])
         .map(
           x => `<div class="card" style="margin-bottom:10px">
       <div class="small"><strong>${x.name}</strong> — ${x.category} · ${x.location || ''}</div>
@@ -4878,9 +4980,9 @@ async function initAdmin() {
     supWrap.innerHTML = '<p class="small">Forbidden (admin only)</p>';
   }
   try {
-    const p = await fetchJSON('/api/admin/packages');
+    const adminServiceList = await fetchJSON('/api/admin/packages');
     pkgWrap.innerHTML =
-      (p.items || [])
+      (adminServiceList.items || [])
         .map(
           x => `<div class="pack card" style="margin-bottom:10px">
       <img src="${x.image}" alt="${escapeHtml(x.title)}"><div><h3>${x.title}</h3><div class="small"><span class="badge">${escapeHtml(x.price_display || x.price || '')}</span> — Supplier ${x.supplierId.slice(0, 8)}</div>
@@ -5088,6 +5190,22 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   if (page === 'auth') {
+    // Native POST is always the safe fallback; the credential controls remain
+    // inert until their actual JSON submit controller is attached.
+    const activateCredentialForm = form => {
+      if (!form) {
+        return;
+      }
+      form.removeAttribute('inert');
+      form.removeAttribute('aria-busy');
+      form.querySelectorAll('button[data-credential-pending]').forEach(button => {
+        button.removeAttribute('data-credential-pending');
+        button.disabled = false;
+      });
+    };
+    const exchangeSignIn = exchangeSignInRequested(window.location.search);
+    const authParams = new URLSearchParams(window.location.search);
+    const exchangeReset = exchangeSignIn && authParams.get('reset') === 'exchange';
     // Helper function to get headers with CSRF token
     const getHeadersWithCsrf = (additionalHeaders = {}) => {
       const headers = { ...additionalHeaders };
@@ -5122,11 +5240,87 @@ document.addEventListener('DOMContentLoaded', () => {
     const regEmail = document.getElementById('reg-email');
     const regPassword = document.getElementById('reg-password');
     const forgotLink = document.getElementById('forgot-password-link');
+    const setupExchangeAuthMode = () => {
+      if (exchangeSignIn) {
+        const target = authParams.get('redirect') || authParams.get('return');
+        const signInPath = `/auth?redirect=${encodeURIComponent(target)}`;
+        document.querySelectorAll('[data-exchange-login-link]').forEach(link => {
+          link.href = `${signInPath}&reauth=exchange`;
+        });
+        document.querySelectorAll('[data-exchange-reset-link]').forEach(link => {
+          link.href = `${signInPath}&reset=exchange`;
+        });
+        const signinPanel = document.getElementById('panel-signin');
+        const createPanel = document.getElementById('panel-create');
+        if (signinPanel) {
+          signinPanel.hidden = false;
+        }
+        if (createPanel) {
+          createPanel.hidden = true;
+        }
+        document.getElementById('tab-signin')?.setAttribute('aria-selected', 'true');
+        document.getElementById('tab-create')?.setAttribute('aria-selected', 'false');
+        const resetForm = document.getElementById('exchange-reset-form');
+        if (exchangeReset && resetForm && loginForm) {
+          loginForm.hidden = true;
+          loginForm.style.display = 'none';
+          resetForm.hidden = false;
+          resetForm.style.display = '';
+          const resetEmail = document.getElementById('exchange-reset-email');
+          const resetStatus = document.getElementById('exchange-reset-status');
+          resetForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            const email = resetEmail.value.trim();
+            if (!email || !resetEmail.checkValidity()) {
+              resetStatus.textContent = 'Enter a valid business email address.';
+              resetEmail.focus();
+              return;
+            }
+            const submit = resetForm.querySelector('button[type="submit"]');
+            if (submit.disabled) {
+              return;
+            }
+            submit.disabled = true;
+            resetStatus.textContent = 'Sending reset request…';
+            try {
+              const result = await fetch('/api/v1/auth/forgot', {
+                method: 'POST',
+                headers: getHeadersWithCsrf({ 'Content-Type': 'application/json' }),
+                credentials: 'include',
+                body: JSON.stringify({ email }),
+              });
+              resetStatus.textContent =
+                result.status === 429
+                  ? 'Too many reset requests. Please wait and try again.'
+                  : result.ok
+                    ? "If this email is registered, we'll send reset instructions."
+                    : 'Could not request a reset link. Please try again later.';
+            } catch {
+              resetStatus.textContent = 'Network unavailable. Please try again.';
+            } finally {
+              submit.disabled = false;
+            }
+          });
+          activateCredentialForm(resetForm);
+        }
+      }
+    };
+    setupExchangeAuthMode();
 
     // If already signed in, avoid showing the auth form again
     (async () => {
       try {
         const existing = await me();
+        if (exchangeReset) {
+          return;
+        }
+        if (exchangeSignInRequested(window.location.search, true)) {
+          if (loginStatus) {
+            loginStatus.textContent =
+              'Sign in again with your authenticator to access the Exchange.';
+          }
+          return;
+        }
         if (existing && loginStatus) {
           const label = existing.name || existing.email || existing.role || 'your account';
           loginStatus.textContent = `You are already signed in as ${label}. Redirecting…`;
@@ -5185,236 +5379,237 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Add caps lock warning to login password field
-    if (loginPassword) {
-      const loginCapsLockWarning = document.getElementById('login-caps-lock-warning');
-      if (loginCapsLockWarning) {
-        const _checkLoginCaps = e => {
-          let on = !!(e.getModifierState && e.getModifierState('CapsLock'));
+    const setupAuthInputFeedback = () => {
+      // Add caps lock warning to login password field
+      if (loginPassword) {
+        const loginCapsLockWarning = document.getElementById('login-caps-lock-warning');
+        if (loginCapsLockWarning) {
+          const _checkLoginCaps = e => {
+            let on = Boolean(e.getModifierState && e.getModifierState('CapsLock'));
+            // Secondary: verify via key character — only for letters that have distinct case forms
+            // (handles both ASCII and accented non-English letters; excludes numbers and symbols)
+            if (e.key && e.key.length === 1 && e.key.toUpperCase() !== e.key.toLowerCase()) {
+              on = (e.key === e.key.toUpperCase()) !== Boolean(e.shiftKey);
+            }
+            loginCapsLockWarning.style.display = on ? 'flex' : 'none';
+          };
+          loginPassword.addEventListener('keydown', _checkLoginCaps);
+          loginPassword.addEventListener('keyup', _checkLoginCaps);
+          loginPassword.addEventListener('blur', () => {
+            loginCapsLockWarning.style.display = 'none';
+          });
+        }
+      }
+
+      // Real-time email validation for registration
+      if (regEmail) {
+        const emailValidationMsg = document.getElementById('email-validation-msg');
+        regEmail.addEventListener('blur', () => {
+          const email = regEmail.value.trim();
+          if (email && emailValidationMsg) {
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (!emailRegex.test(email)) {
+              emailValidationMsg.textContent = 'Please enter a valid email address';
+              emailValidationMsg.style.display = 'block';
+            } else {
+              emailValidationMsg.textContent = '';
+              emailValidationMsg.style.display = 'none';
+            }
+          }
+        });
+      }
+
+      // Password strength indicator for registration with progress bar
+      if (regPassword) {
+        const passwordStrengthMsg = document.getElementById('password-strength-msg');
+        const passwordStrengthBar = document.getElementById('password-strength-bar');
+        const passwordStrengthLabel = document.getElementById('password-strength-label');
+        const passwordStrengthContainer = document.getElementById('password-strength-container');
+        const passwordRequirements = document.getElementById('password-requirements');
+        const reqLength = document.getElementById('req-length');
+        const reqLetter = document.getElementById('req-letter');
+        const reqNumber = document.getElementById('req-number');
+        const capsLockWarning = document.getElementById('caps-lock-warning');
+        const regPasswordConfirm = document.getElementById('reg-password-confirm');
+        const passwordMatchMsg = document.getElementById('password-match-msg');
+
+        // Password match validation
+        const validatePasswordMatch = () => {
+          if (!regPasswordConfirm || !passwordMatchMsg) {
+            return;
+          }
+
+          const password = regPassword.value;
+          const confirmPassword = regPasswordConfirm.value;
+
+          if (!confirmPassword) {
+            passwordMatchMsg.style.display = 'none';
+            return;
+          }
+
+          if (password !== confirmPassword) {
+            passwordMatchMsg.textContent = 'Passwords do not match';
+            passwordMatchMsg.style.display = 'block';
+            passwordMatchMsg.style.color = '#b00020';
+          } else {
+            passwordMatchMsg.textContent = '✓ Passwords match';
+            passwordMatchMsg.style.display = 'block';
+            passwordMatchMsg.style.color = '#10b981';
+          }
+        };
+
+        // Caps lock warning
+        const checkCapsLock = e => {
+          if (!capsLockWarning) {
+            return;
+          }
+          let on = Boolean(e.getModifierState && e.getModifierState('CapsLock'));
           // Secondary: verify via key character — only for letters that have distinct case forms
           // (handles both ASCII and accented non-English letters; excludes numbers and symbols)
           if (e.key && e.key.length === 1 && e.key.toUpperCase() !== e.key.toLowerCase()) {
-            on = (e.key === e.key.toUpperCase()) !== !!e.shiftKey;
+            on = (e.key === e.key.toUpperCase()) !== Boolean(e.shiftKey);
           }
-          loginCapsLockWarning.style.display = on ? 'flex' : 'none';
+          capsLockWarning.style.display = on ? 'flex' : 'none';
         };
-        loginPassword.addEventListener('keydown', _checkLoginCaps);
-        loginPassword.addEventListener('keyup', _checkLoginCaps);
-        loginPassword.addEventListener('blur', () => {
-          loginCapsLockWarning.style.display = 'none';
-        });
-      }
-    }
-
-    // Real-time email validation for registration
-    if (regEmail) {
-      const emailValidationMsg = document.getElementById('email-validation-msg');
-      regEmail.addEventListener('blur', () => {
-        const email = regEmail.value.trim();
-        if (email && emailValidationMsg) {
-          const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-          if (!emailRegex.test(email)) {
-            emailValidationMsg.textContent = 'Please enter a valid email address';
-            emailValidationMsg.style.display = 'block';
-          } else {
-            emailValidationMsg.textContent = '';
-            emailValidationMsg.style.display = 'none';
+        const _hideRegCaps = () => {
+          if (capsLockWarning) {
+            capsLockWarning.style.display = 'none';
           }
-        }
-      });
-    }
+        };
 
-    // Password strength indicator for registration with progress bar
-    if (regPassword) {
-      const passwordStrengthMsg = document.getElementById('password-strength-msg');
-      const passwordStrengthBar = document.getElementById('password-strength-bar');
-      const passwordStrengthLabel = document.getElementById('password-strength-label');
-      const passwordStrengthContainer = document.getElementById('password-strength-container');
-      const passwordRequirements = document.getElementById('password-requirements');
-      const reqLength = document.getElementById('req-length');
-      const reqLetter = document.getElementById('req-letter');
-      const reqNumber = document.getElementById('req-number');
-      const capsLockWarning = document.getElementById('caps-lock-warning');
-      const regPasswordConfirm = document.getElementById('reg-password-confirm');
-      const passwordMatchMsg = document.getElementById('password-match-msg');
-
-      // Password match validation
-      const validatePasswordMatch = () => {
-        if (!regPasswordConfirm || !passwordMatchMsg) {
-          return;
+        regPassword.addEventListener('keydown', checkCapsLock);
+        regPassword.addEventListener('keyup', checkCapsLock);
+        regPassword.addEventListener('blur', _hideRegCaps);
+        if (regPasswordConfirm) {
+          regPasswordConfirm.addEventListener('keydown', checkCapsLock);
+          regPasswordConfirm.addEventListener('keyup', checkCapsLock);
+          regPasswordConfirm.addEventListener('blur', _hideRegCaps);
         }
 
-        const password = regPassword.value;
-        const confirmPassword = regPasswordConfirm.value;
+        // Password validation function (matches server-side validation)
+        const validatePassword = password => {
+          const hasLength = password.length >= 8;
+          const hasLetter = /[A-Za-z]/.test(password);
+          const hasNumber = /\d/.test(password);
 
-        if (!confirmPassword) {
-          passwordMatchMsg.style.display = 'none';
-          return;
-        }
+          // Update requirements list — toggle a class rather than inline color so the
+          // met/unmet state isn't conveyed by color alone (a ✓/✕ marker comes from CSS).
+          if (reqLength) {
+            reqLength.classList.toggle('is-met', hasLength);
+          }
+          if (reqLetter) {
+            reqLetter.classList.toggle('is-met', hasLetter);
+          }
+          if (reqNumber) {
+            reqNumber.classList.toggle('is-met', hasNumber);
+          }
 
-        if (password !== confirmPassword) {
-          passwordMatchMsg.textContent = 'Passwords do not match';
-          passwordMatchMsg.style.display = 'block';
-          passwordMatchMsg.style.color = '#b00020';
-          return false;
-        } else {
-          passwordMatchMsg.textContent = '✓ Passwords match';
-          passwordMatchMsg.style.display = 'block';
-          passwordMatchMsg.style.color = '#10b981';
-          return true;
-        }
-      };
+          return hasLength && hasLetter && hasNumber;
+        };
 
-      // Caps lock warning
-      const checkCapsLock = e => {
-        if (!capsLockWarning) {
-          return;
-        }
-        let on = !!(e.getModifierState && e.getModifierState('CapsLock'));
-        // Secondary: verify via key character — only for letters that have distinct case forms
-        // (handles both ASCII and accented non-English letters; excludes numbers and symbols)
-        if (e.key && e.key.length === 1 && e.key.toUpperCase() !== e.key.toLowerCase()) {
-          on = (e.key === e.key.toUpperCase()) !== !!e.shiftKey;
-        }
-        capsLockWarning.style.display = on ? 'flex' : 'none';
-      };
-      const _hideRegCaps = () => {
-        if (capsLockWarning) {
-          capsLockWarning.style.display = 'none';
-        }
-      };
+        // Password strength calculation
+        regPassword.addEventListener('input', () => {
+          const password = regPassword.value;
 
-      regPassword.addEventListener('keydown', checkCapsLock);
-      regPassword.addEventListener('keyup', checkCapsLock);
-      regPassword.addEventListener('blur', _hideRegCaps);
-      if (regPasswordConfirm) {
-        regPasswordConfirm.addEventListener('keydown', checkCapsLock);
-        regPasswordConfirm.addEventListener('keyup', checkCapsLock);
-        regPasswordConfirm.addEventListener('blur', _hideRegCaps);
-      }
+          if (!password) {
+            if (passwordStrengthContainer) {
+              passwordStrengthContainer.style.display = 'none';
+            }
+            if (passwordRequirements) {
+              passwordRequirements.style.display = 'none';
+            }
+            return;
+          }
 
-      // Password validation function (matches server-side validation)
-      const validatePassword = password => {
-        const hasLength = password.length >= 8;
-        const hasLetter = /[A-Za-z]/.test(password);
-        const hasNumber = /\d/.test(password);
-
-        // Update requirements list — toggle a class rather than inline color so the
-        // met/unmet state isn't conveyed by color alone (a ✓/✕ marker comes from CSS).
-        if (reqLength) {
-          reqLength.classList.toggle('is-met', hasLength);
-        }
-        if (reqLetter) {
-          reqLetter.classList.toggle('is-met', hasLetter);
-        }
-        if (reqNumber) {
-          reqNumber.classList.toggle('is-met', hasNumber);
-        }
-
-        return hasLength && hasLetter && hasNumber;
-      };
-
-      // Password strength calculation
-      regPassword.addEventListener('input', () => {
-        const password = regPassword.value;
-
-        if (!password) {
           if (passwordStrengthContainer) {
-            passwordStrengthContainer.style.display = 'none';
+            passwordStrengthContainer.style.display = 'block';
           }
           if (passwordRequirements) {
-            passwordRequirements.style.display = 'none';
+            passwordRequirements.style.display = 'block';
           }
-          return;
-        }
 
-        if (passwordStrengthContainer) {
-          passwordStrengthContainer.style.display = 'block';
-        }
-        if (passwordRequirements) {
-          passwordRequirements.style.display = 'block';
-        }
+          const isValid = validatePassword(password);
 
-        const isValid = validatePassword(password);
+          let strength = 0;
+          let label = '';
+          let barColor = '#b00020';
+          let barWidth = '0%';
+          let message = '';
 
-        let strength = 0;
-        let label = '';
-        let barColor = '#b00020';
-        let barWidth = '0%';
-        let message = '';
+          // Calculate strength
+          if (password.length >= 8) {
+            strength++;
+          }
+          if (/[a-z]/.test(password)) {
+            strength++;
+          }
+          if (/[A-Z]/.test(password)) {
+            strength++;
+          }
+          if (/[0-9]/.test(password)) {
+            strength++;
+          }
+          if (/[^a-zA-Z0-9]/.test(password)) {
+            strength++;
+          }
 
-        // Calculate strength
-        if (password.length >= 8) {
-          strength++;
-        }
-        if (/[a-z]/.test(password)) {
-          strength++;
-        }
-        if (/[A-Z]/.test(password)) {
-          strength++;
-        }
-        if (/[0-9]/.test(password)) {
-          strength++;
-        }
-        if (/[^a-zA-Z0-9]/.test(password)) {
-          strength++;
-        }
+          if (password.length < 8) {
+            label = 'Too short';
+            barColor = '#b00020';
+            barWidth = '20%';
+            message = 'Add more characters';
+          } else if (!isValid) {
+            label = 'Weak';
+            barColor = '#b00020';
+            barWidth = '33%';
+            message = 'Add both letters and numbers';
+          } else if (strength === 2) {
+            label = 'Weak';
+            barColor = '#ef4444';
+            barWidth = '33%';
+            message = 'Consider adding uppercase letters or symbols';
+          } else if (strength === 3) {
+            label = 'Fair';
+            barColor = '#f59e0b';
+            barWidth = '50%';
+            message = 'Add uppercase letters or special characters for better security';
+          } else if (strength === 4) {
+            label = 'Good';
+            barColor = '#10b981';
+            barWidth = '75%';
+            message = 'Strong enough for most uses';
+          } else {
+            label = 'Strong';
+            barColor = '#059669';
+            barWidth = '100%';
+            message = 'Excellent password strength';
+          }
 
-        if (password.length < 8) {
-          label = 'Too short';
-          barColor = '#b00020';
-          barWidth = '20%';
-          message = 'Add more characters';
-        } else if (!isValid) {
-          label = 'Weak';
-          barColor = '#b00020';
-          barWidth = '33%';
-          message = 'Add both letters and numbers';
-        } else if (strength === 2) {
-          label = 'Weak';
-          barColor = '#ef4444';
-          barWidth = '33%';
-          message = 'Consider adding uppercase letters or symbols';
-        } else if (strength === 3) {
-          label = 'Fair';
-          barColor = '#f59e0b';
-          barWidth = '50%';
-          message = 'Add uppercase letters or special characters for better security';
-        } else if (strength === 4) {
-          label = 'Good';
-          barColor = '#10b981';
-          barWidth = '75%';
-          message = 'Strong enough for most uses';
-        } else {
-          label = 'Strong';
-          barColor = '#059669';
-          barWidth = '100%';
-          message = 'Excellent password strength';
-        }
+          if (passwordStrengthBar) {
+            passwordStrengthBar.style.width = barWidth;
+            passwordStrengthBar.style.background = barColor;
+          }
+          if (passwordStrengthLabel) {
+            passwordStrengthLabel.textContent = label;
+            passwordStrengthLabel.style.color = barColor;
+          }
+          if (passwordStrengthMsg) {
+            passwordStrengthMsg.textContent = message;
+          }
 
-        if (passwordStrengthBar) {
-          passwordStrengthBar.style.width = barWidth;
-          passwordStrengthBar.style.background = barColor;
-        }
-        if (passwordStrengthLabel) {
-          passwordStrengthLabel.textContent = label;
-          passwordStrengthLabel.style.color = barColor;
-        }
-        if (passwordStrengthMsg) {
-          passwordStrengthMsg.textContent = message;
-        }
+          // Validate confirm password if it has content
+          if (regPasswordConfirm?.value) {
+            validatePasswordMatch();
+          }
+        });
 
-        // Validate confirm password if it has content
-        if (regPasswordConfirm && regPasswordConfirm.value) {
-          validatePasswordMatch();
+        if (regPasswordConfirm) {
+          regPasswordConfirm.addEventListener('input', validatePasswordMatch);
+          regPasswordConfirm.addEventListener('blur', validatePasswordMatch);
         }
-      });
-
-      if (regPasswordConfirm) {
-        regPasswordConfirm.addEventListener('input', validatePasswordMatch);
-        regPasswordConfirm.addEventListener('blur', validatePasswordMatch);
       }
-    }
+    };
+    setupAuthInputFeedback();
 
     // Account type toggle (customer / supplier) is handled by auth-init.js's
     // selectRole() — that version also syncs aria-required on the company
@@ -5481,7 +5676,7 @@ document.addEventListener('DOMContentLoaded', () => {
           resendBtn.textContent = 'Sending...';
 
           try {
-            const r = await fetch('/api/v1/auth/resend-verification', {
+            const resendVerificationResponse = await fetch('/api/v1/auth/resend-verification', {
               method: 'POST',
               headers: getHeadersWithCsrf({ 'Content-Type': 'application/json' }),
               credentials: 'include',
@@ -5490,12 +5685,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             let data = {};
             try {
-              data = await r.json();
+              data = await resendVerificationResponse.json();
             } catch {
               /* Ignore JSON parse errors */
             }
 
-            if (r.ok) {
+            if (resendVerificationResponse.ok) {
               showLocalToast(
                 data.message || 'Verification email sent! Please check your inbox.',
                 'success'
@@ -5578,6 +5773,312 @@ document.addEventListener('DOMContentLoaded', () => {
         location.href = postLoginDestination(user.role, window.location.search);
       };
 
+      // The challenge is not a login. Keep it only in this page's memory, do
+      // not put it in a URL, another cookie or browser storage.
+      const twoFactorForm = document.getElementById('login-twofactor-form');
+      const twoFactorCode = document.getElementById('login-twofactor-code');
+      const twoFactorHelp = document.getElementById('login-twofactor-help');
+      const twoFactorStatus = document.getElementById('login-twofactor-status');
+      const twoFactorButton = twoFactorForm?.querySelector('button[type="submit"]');
+      const restartTwoFactor = document.getElementById('login-twofactor-restart');
+      let twoFactorChallenge = null;
+      const otpCells = document.querySelectorAll('.exchange-auth-otp-cells span');
+      const paintOtpCells = () => {
+        otpCells.forEach((cell, index) => {
+          cell.textContent = twoFactorCode?.value[index] || '·';
+        });
+      };
+      if (exchangeSignIn) {
+        const otpLabel = document.querySelector('label[for="login-twofactor-code"]');
+        if (otpLabel && twoFactorHelp) {
+          otpLabel.insertAdjacentElement('afterend', twoFactorHelp);
+        }
+        twoFactorCode?.addEventListener('input', paintOtpCells);
+      }
+      const beginTwoFactor = (data, remember) => {
+        if (
+          !twoFactorForm ||
+          !twoFactorCode ||
+          typeof data.tempToken !== 'string' ||
+          !data.tempToken
+        ) {
+          showLoginError(
+            'Could not start two-factor authentication. Please refresh and try again.'
+          );
+          return;
+        }
+        twoFactorChallenge = { tempToken: data.tempToken, remember };
+        loginPassword.value = '';
+        twoFactorCode.value = '';
+        paintOtpCells();
+        twoFactorCode.inputMode = exchangeSignIn ? 'numeric' : 'text';
+        twoFactorCode.maxLength = exchangeSignIn ? 6 : 8;
+        twoFactorHelp.textContent = exchangeSignIn
+          ? 'Enter the six digits from your authenticator app.'
+          : 'Enter the six-digit authenticator code or an eight-character recovery code.';
+        twoFactorStatus.textContent = '';
+        loginForm.hidden = true;
+        loginForm.style.display = 'none';
+        twoFactorForm.hidden = false;
+        twoFactorForm.style.display = '';
+        twoFactorCode.focus();
+      };
+      restartTwoFactor?.addEventListener('click', () => {
+        twoFactorChallenge = null;
+        twoFactorCode.value = '';
+        twoFactorStatus.textContent = '';
+        twoFactorForm.hidden = true;
+        twoFactorForm.style.display = 'none';
+        loginForm.hidden = false;
+        loginForm.style.display = '';
+        loginPassword.focus();
+      });
+      twoFactorForm?.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!twoFactorChallenge || twoFactorButton?.disabled) {
+          return;
+        }
+        const code = twoFactorCode.value.trim();
+        const authenticatorCode = /^\d{6}$/.test(code);
+        if (!authenticatorCode && (exchangeSignIn || !/^[A-Fa-f0-9]{8}$/.test(code))) {
+          twoFactorStatus.textContent = exchangeSignIn
+            ? 'Enter a valid six-digit authenticator code.'
+            : 'Enter a valid authenticator or recovery code.';
+          twoFactorCode.focus();
+          return;
+        }
+        const challenge = twoFactorChallenge;
+        twoFactorStatus.textContent = '';
+        setAuthSubmitButtonState(twoFactorButton, 'Verifying…', true);
+        if (restartTwoFactor) {
+          restartTwoFactor.disabled = true;
+        }
+        try {
+          const securityResponse = await fetch('/api/v1/csrf-token', {
+            credentials: 'include',
+            cache: 'no-store',
+          });
+          const security = await securityResponse.json();
+          if (
+            !securityResponse.ok ||
+            typeof security.csrfToken !== 'string' ||
+            !security.csrfToken
+          ) {
+            throw new Error('Security token unavailable');
+          }
+          const response = await fetch('/api/v1/auth/login-2fa', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': security.csrfToken },
+            credentials: 'include',
+            body: JSON.stringify({
+              ...challenge,
+              ...(authenticatorCode ? { token: code } : { backupCode: code }),
+            }),
+          });
+          const data = await response.json().catch(() => ({}));
+          if (response.ok && data.ok === true && data.user?.id && data.user.role) {
+            twoFactorChallenge = null;
+            twoFactorCode.value = '';
+            completeLogin(data.user);
+            return;
+          }
+          twoFactorStatus.textContent =
+            data.error === 'Invalid or expired token'
+              ? 'This sign-in attempt has expired. Start again to request a new code.'
+              : data.error || 'Could not verify your code. Please try again.';
+          twoFactorCode.focus();
+          twoFactorCode.select();
+        } catch {
+          twoFactorStatus.textContent = 'Network error. Try again or start a new sign-in.';
+        } finally {
+          setAuthSubmitButtonState(
+            twoFactorButton,
+            exchangeSignIn ? 'Verify and continue' : 'Verify and sign in'
+          );
+          if (restartTwoFactor) {
+            restartTwoFactor.disabled = false;
+          }
+        }
+      });
+
+      activateCredentialForm(twoFactorForm);
+
+      const enrollment = document.getElementById('login-enrolment-form');
+      const enrollmentStart = document.getElementById('login-enrolment-start');
+      const enrollmentDetails = document.getElementById('login-enrolment-details');
+      const enrollmentQr = document.getElementById('login-enrolment-qr');
+      const enrollmentKey = document.getElementById('login-enrolment-manual-key');
+      const enrollmentRecovery = document.getElementById('login-enrolment-recovery-codes');
+      const enrollmentSaved = document.getElementById('login-enrolment-saved');
+      const enrollmentCode = document.getElementById('login-enrolment-code');
+      const enrollmentStatus = document.getElementById('login-enrolment-status');
+      const enrollmentConfirm = document.getElementById('login-enrolment-confirm');
+      const enrollmentCancel = document.getElementById('login-enrolment-cancel');
+      let enrollmentActive = false;
+      let enrollmentBusy = false;
+      const enrollmentPost = async (action, body) => {
+        const tokenResponse = await fetch('/api/v1/csrf-token', {
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        const security = await tokenResponse.json();
+        if (!tokenResponse.ok || typeof security.csrfToken !== 'string' || !security.csrfToken) {
+          throw new Error('Security token unavailable. Start again.');
+        }
+        const response = await fetch(`/api/v1/me/2fa/${action}`, {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': security.csrfToken },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.ok !== true) {
+          throw new Error(data.error || 'Authenticator setup failed. Please try again.');
+        }
+        return data;
+      };
+      const clearEnrollment = message => {
+        if (!enrollment) {
+          return;
+        }
+        enrollmentActive = false;
+        enrollmentQr.removeAttribute('src');
+        enrollmentKey.textContent = '';
+        enrollmentRecovery.textContent = '';
+        enrollmentCode.value = '';
+        enrollmentSaved.checked = false;
+        enrollmentDetails.hidden = true;
+        enrollmentStart.hidden = false;
+        enrollmentStatus.textContent = '';
+        enrollment.hidden = true;
+        enrollment.style.display = 'none';
+        loginForm.hidden = false;
+        loginForm.style.display = '';
+        loginPassword.value = '';
+        if (loginStatus) {
+          loginStatus.textContent = message || '';
+        }
+        loginPassword.focus();
+      };
+      const openEnrollment = async () => {
+        if (!enrollment) {
+          showLoginError('Authenticator setup is unavailable. Please refresh this page.');
+          return;
+        }
+        loginPassword.value = '';
+        try {
+          const response = await fetch('/api/v1/me/2fa/status', {
+            credentials: 'include',
+            cache: 'no-store',
+          });
+          const data = await response.json();
+          if (!response.ok || data.ok !== true) {
+            throw new Error('Unable to check your authenticator status. Sign in again.');
+          }
+          if (data.enabled !== false) {
+            showLoginError(
+              'This account already has an authenticator. Sign in again with its code.'
+            );
+            return;
+          }
+          enrollmentActive = true;
+          loginForm.hidden = true;
+          loginForm.style.display = 'none';
+          enrollment.hidden = false;
+          enrollment.style.display = '';
+          enrollmentStatus.textContent = '';
+          enrollmentStart.focus();
+        } catch {
+          showLoginError('Could not check your authenticator status. Sign in again to retry.');
+        }
+      };
+      enrollmentStart?.addEventListener('click', async () => {
+        if (!enrollmentActive || enrollmentBusy) {
+          return;
+        }
+        enrollmentBusy = true;
+        enrollmentStart.disabled = true;
+        enrollmentCancel.disabled = true;
+        enrollmentStatus.textContent = 'Preparing your authenticator…';
+        try {
+          const data = await enrollmentPost('setup', {});
+          if (
+            typeof data.qrCode !== 'string' ||
+            !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.qrCode) ||
+            typeof data.manualKey !== 'string' ||
+            !/^[A-Z2-7=]{8,128}$/.test(data.manualKey) ||
+            !Array.isArray(data.backupCodes) ||
+            data.backupCodes.length !== 10 ||
+            data.backupCodes.some(v => typeof v !== 'string' || !/^[A-Fa-f0-9]{8}$/.test(v))
+          ) {
+            throw new Error('Authenticator details were incomplete. Start again.');
+          }
+          if (!enrollmentActive) {
+            return;
+          }
+          enrollmentQr.src = data.qrCode;
+          enrollmentKey.textContent = data.manualKey;
+          enrollmentRecovery.textContent = data.backupCodes.join('\n');
+          enrollmentDetails.hidden = false;
+          enrollmentStart.hidden = true;
+          enrollmentStatus.textContent =
+            'Scan the QR code, save the recovery codes, then enter your authenticator code.';
+          enrollmentCode.focus();
+        } catch (error) {
+          enrollmentStatus.textContent = error.message || 'Could not start setup.';
+        } finally {
+          enrollmentBusy = false;
+          enrollmentStart.disabled = false;
+          enrollmentCancel.disabled = false;
+        }
+      });
+      enrollment?.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!enrollmentActive || enrollmentBusy || enrollmentDetails.hidden) {
+          return;
+        }
+        if (!enrollmentSaved.checked || !/^\d{6}$/.test(enrollmentCode.value.trim())) {
+          enrollmentStatus.textContent =
+            'Save the recovery codes and enter a valid six-digit authenticator code.';
+          return;
+        }
+        enrollmentBusy = true;
+        enrollmentCancel.disabled = true;
+        setAuthSubmitButtonState(enrollmentConfirm, 'Verifying…', true);
+        try {
+          await enrollmentPost('verify', { token: enrollmentCode.value.trim() });
+          clearEnrollment(
+            'Authenticator enabled. Sign in again with your password and a fresh code.'
+          );
+        } catch (error) {
+          enrollmentStatus.textContent = error.message || 'Could not enable the authenticator.';
+        } finally {
+          enrollmentBusy = false;
+          enrollmentCancel.disabled = false;
+          setAuthSubmitButtonState(enrollmentConfirm, 'Enable authenticator');
+        }
+      });
+      activateCredentialForm(enrollment);
+      enrollmentCancel?.addEventListener('click', () => {
+        if (!enrollmentBusy) {
+          clearEnrollment('Sign in again to start a new setup.');
+        }
+      });
+      window.addEventListener('pagehide', () => {
+        if (enrollmentActive) {
+          clearEnrollment();
+        }
+        if (twoFactorChallenge && twoFactorForm) {
+          twoFactorCode.value = '';
+          twoFactorForm.hidden = true;
+          twoFactorForm.style.display = 'none';
+          loginForm.hidden = false;
+          loginForm.style.display = '';
+        }
+        twoFactorChallenge = null;
+      });
+
       loginForm.addEventListener('submit', async e => {
         e.preventDefault();
         if (loginStatus) {
@@ -5607,8 +6108,14 @@ document.addEventListener('DOMContentLoaded', () => {
         setAuthSubmitButtonState(loginBtn, 'Signing in…', true);
         try {
           const { response, data } = await requestLogin(email, password, remember);
-          if (response.ok) {
-            completeLogin(data.user || {});
+          if (response.ok && data.requires2FA === true) {
+            beginTwoFactor(data, remember);
+          } else if (response.ok && data.ok === true && data.user?.id && data.user.role) {
+            if (exchangeSignIn) {
+              await openEnrollment();
+            } else {
+              completeLogin(data.user);
+            }
           } else {
             showLoginRefusal(response, data);
           }
@@ -5616,9 +6123,10 @@ document.addEventListener('DOMContentLoaded', () => {
           showLoginError('Network error – please try again.');
           console.error('Login error', err);
         } finally {
-          setAuthSubmitButtonState(loginBtn, 'Log in');
+          setAuthSubmitButtonState(loginBtn, exchangeSignIn ? 'Sign in' : 'Log in');
         }
       });
+      activateCredentialForm(loginForm);
     }
 
     if (regForm && regEmail && regPassword) {
@@ -5633,7 +6141,7 @@ document.addEventListener('DOMContentLoaded', () => {
           field.classList.add('form-field-error');
           field.setAttribute('aria-invalid', 'true');
           let container = field.parentElement;
-          if (container && container.classList.contains('auth-input-wrap')) {
+          if (container?.classList.contains('auth-input-wrap')) {
             container = container.parentElement || container;
           }
           let errorEl = container ? container.querySelector(':scope > .form-error-message') : null;
@@ -5767,9 +6275,9 @@ document.addEventListener('DOMContentLoaded', () => {
           const lastName = regLastName ? regLastName.value.trim() : '';
           const email = regEmail.value.trim();
           const roleHidden = document.getElementById('reg-role');
-          const role = roleHidden && roleHidden.value ? roleHidden.value : 'customer';
+          const role = roleHidden?.value ? roleHidden.value : 'customer';
           const marketingEl = document.getElementById('reg-marketing');
-          const marketingOptIn = !!(marketingEl && marketingEl.checked);
+          const marketingOptIn = Boolean(marketingEl?.checked);
 
           // Profile fields
           const locationEl = document.getElementById('reg-location');
@@ -5864,7 +6372,7 @@ document.addEventListener('DOMContentLoaded', () => {
               try {
                 if (altchaWidget.shadowRoot) {
                   const shadowInput = altchaWidget.shadowRoot.querySelector('input[name="altcha"]');
-                  if (shadowInput && shadowInput.value) {
+                  if (shadowInput?.value) {
                     captchaToken = shadowInput.value;
                   }
                 }
@@ -5906,7 +6414,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
           }
 
-          const r = await fetch('/api/v1/auth/register', {
+          const registrationResponse = await fetch('/api/v1/auth/register', {
             method: 'POST',
             headers: getHeadersWithCsrf({ 'Content-Type': 'application/json' }),
             credentials: 'include',
@@ -5914,11 +6422,11 @@ document.addEventListener('DOMContentLoaded', () => {
           });
           let data = {};
           try {
-            data = await r.json();
+            data = await registrationResponse.json();
           } catch {
             /* Ignore JSON parse errors */
           }
-          if (!r.ok) {
+          if (!registrationResponse.ok) {
             const errorMsg = data.error || 'Could not create account. Please check your details.';
             if (regStatus) {
               regStatus.textContent = errorMsg;
@@ -5934,8 +6442,7 @@ document.addEventListener('DOMContentLoaded', () => {
               const emailHint = emailRequested
                 ? 'A verification email was requested. Check your inbox before signing in.'
                 : 'We could not request a verification email. Use Resend email below to verify your account.';
-              regStatus.innerHTML =
-                `<span style="display:block;color:#0B8073;font-weight:500;">Account created. ${emailHint}</span><button type="button" id="resend-verify-btn" class="auth-resend-btn cta">Resend email</button>`;
+              regStatus.innerHTML = `<span style="display:block;color:#0B8073;font-weight:500;">Account created. ${emailHint}</span><button type="button" id="resend-verify-btn" class="auth-resend-btn cta">Resend email</button>`;
               const resendBtn = document.getElementById('resend-verify-btn');
               if (resendBtn) {
                 resendBtn.addEventListener('click', async () => {
@@ -5972,7 +6479,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Handle avatar upload if file was selected. This only runs when the backend
             // established an authenticated session (for example, an already-verified owner account).
             const avatarInput = document.getElementById('reg-avatar');
-            if (avatarInput && avatarInput.files && avatarInput.files[0]) {
+            if (avatarInput?.files?.[0]) {
               try {
                 const formData = new FormData();
                 formData.append('avatar', avatarInput.files[0]);
@@ -6027,6 +6534,13 @@ document.addEventListener('DOMContentLoaded', () => {
           setAuthSubmitButtonState(regBtn, regBtn?.dataset?.defaultLabel || 'Create account');
         }
       });
+      activateCredentialForm(regForm);
+    }
+    if (document.querySelector('#panel-signin form:not([hidden]):not([inert])')) {
+      const loadingStatus = document.getElementById('auth-credential-loading');
+      if (loadingStatus) {
+        loadingStatus.hidden = true;
+      }
     }
   }
 
@@ -6104,15 +6618,18 @@ async function initVerify() {
   }
 
   try {
-    const r = await fetch(`/api/v1/auth/verify?token=${encodeURIComponent(token)}`, {
-      credentials: 'include',
-    });
-    const data = await r.json();
+    const emailVerificationResponse = await fetch(
+      `/api/v1/auth/verify?token=${encodeURIComponent(token)}`,
+      {
+        credentials: 'include',
+      }
+    );
+    const data = await emailVerificationResponse.json();
 
-    if (!r.ok) {
+    if (!emailVerificationResponse.ok) {
       if (statusEl) {
         let errorMessage = '';
-        if (data.error && data.error.includes('Invalid or expired')) {
+        if (typeof data.error === 'string' && data.error.includes('Invalid or expired')) {
           errorMessage =
             'This verification link is invalid or has expired. Please request a new verification email.';
         } else {
@@ -6122,10 +6639,10 @@ async function initVerify() {
         // Show error message with resend option
         statusEl.innerHTML =
           `<p class="small">${escapeHtml(errorMessage)}</p>` +
-          `<div style="margin-top:16px;">` +
-          `<input type="email" id="resend-email" placeholder="Enter your email" style="padding:8px;border:1px solid #ccc;border-radius:4px;margin-right:8px;">` +
-          `<button type="button" id="resend-verify-btn" class="ef-cta btn btn-primary">Send new verification email</button>` +
-          `</div>`;
+          '<div style="margin-top:16px;">' +
+          '<input type="email" id="resend-email" placeholder="Enter your email" style="padding:8px;border:1px solid #ccc;border-radius:4px;margin-right:8px;">' +
+          '<button type="button" id="resend-verify-btn" class="ef-cta btn btn-primary">Send new verification email</button>' +
+          '</div>';
 
         // Add resend handler
         const resendBtn = document.getElementById('resend-verify-btn');
@@ -6237,37 +6754,71 @@ async function initVerify() {
 })();
 
 // Admin charts
+let adminMetricsChart = null;
 async function adminCharts() {
+  const metrics = document.querySelector('#metrics');
+  if (!metrics) {
+    return;
+  }
   try {
-    const r = await fetch('/api/v1/admin/metrics/timeseries', {
+    const timeseriesResponse = await fetch('/api/v1/admin/metrics/timeseries', {
       credentials: 'include',
     });
-    if (!r.ok) {
+    if (!timeseriesResponse.ok) {
       return;
     }
-    const d = await r.json();
-    const c = document.createElement('canvas');
-    c.id = 'chart';
-    document.querySelector('#metrics').after(c);
-    const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/chart.js';
-    s.addEventListener('load', () => {
-      const ctx = c.getContext('2d');
-      new Chart(ctx, {
-        type: 'line',
-        data: {
-          labels: d.days,
-          datasets: [
-            { label: 'Pageviews', data: d.pageviews },
-            { label: 'Signups', data: d.signups },
-            { label: 'Messages', data: d.messages },
-          ],
+    const timeseriesData = await timeseriesResponse.json();
+    const metricsCanvas = document.getElementById('chart') || document.createElement('canvas');
+    if (!metricsCanvas.isConnected) {
+      metricsCanvas.id = 'chart';
+      metricsCanvas.setAttribute('role', 'img');
+      metricsCanvas.setAttribute('aria-label', 'Pageviews, signups and messages over time');
+      metrics.after(metricsCanvas);
+    }
+
+    const drawChart = () => {
+      if (typeof window.Chart !== 'function' || !metricsCanvas.isConnected) {
+        return;
+      }
+      const context = metricsCanvas.getContext('2d');
+      if (!context) {
+        return;
+      }
+      try {
+        // Retain the actual instance so subsequent metric refreshes safely replace it.
+        adminMetricsChart?.destroy();
+        adminMetricsChart = new window.Chart(context, {
+          type: 'line',
+          data: {
+            labels: timeseriesData.days,
+            datasets: [
+              { label: 'Pageviews', data: timeseriesData.pageviews },
+              { label: 'Signups', data: timeseriesData.signups },
+              { label: 'Messages', data: timeseriesData.messages },
+            ],
+          },
+        });
+      } catch (error) {
+        console.warn('Could not draw the admin metrics chart:', error);
+      }
+    };
+    if (typeof window.Chart === 'function') {
+      drawChart();
+    } else {
+      const chartScript = document.createElement('script');
+      chartScript.src = '/assets/vendor/chart.umd.js';
+      chartScript.addEventListener('load', drawChart, { once: true });
+      chartScript.addEventListener(
+        'error',
+        () => {
+          console.warn('Could not load the bundled admin chart library.');
         },
-      });
-    });
-    document.body.appendChild(s);
-  } catch {
-    /* Ignore confetti errors */
+        { once: true }
+      );
+      document.body.appendChild(chartScript);
+    }
+  } catch (error) {
+    console.warn('Could not load the admin metrics chart:', error);
   }
 }
 
@@ -6381,7 +6932,9 @@ function efInitVenueMap() {
       return;
     }
     mapFrame.style.display = 'block';
-    setStatus('Google Maps results are separate from NowTrades listings. Search by postcode or share your location.');
+    setStatus(
+      'Google Maps results are separate from NowTrades listings. Search by postcode or share your location.'
+    );
   }
 
   function updateForQuery(q, labelOverride) {

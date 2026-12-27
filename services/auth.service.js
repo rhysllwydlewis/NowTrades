@@ -7,6 +7,8 @@
 
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { sessionUserId } = require('../utils/sessionClaims');
+const { stripUserCredentials } = require('../utils/userCredentialProjection');
 const validator = require('validator');
 const { ValidationError, AuthenticationError, ConflictError } = require('../errors');
 const { uid } = require('../store');
@@ -381,7 +383,11 @@ class AuthService {
    */
   validateToken(token) {
     try {
-      return jwt.verify(token, JWT_SECRET);
+      const claims = jwt.verify(token, JWT_SECRET);
+      if (!sessionUserId(claims)) {
+        throw new AuthenticationError('Invalid token');
+      }
+      return claims;
     } catch (error) {
       throw new AuthenticationError('Invalid token');
     }
@@ -421,16 +427,7 @@ class AuthService {
    * @private
    */
   _sanitizeUser(user) {
-    // eslint-disable-next-line no-unused-vars
-    const {
-      passwordHash,
-      resetToken,
-      resetTokenExpiresAt,
-      verificationToken,
-      verificationTokenExpiresAt,
-      ...sanitized
-    } = user;
-    return sanitized;
+    return stripUserCredentials(user);
   }
 }
 

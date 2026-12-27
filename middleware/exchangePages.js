@@ -1,0 +1,101 @@
+'use strict';
+
+const path = require('node:path');
+const { authRequiredForHtml, getUserFromCookie } = require('./auth');
+const { hasRecentOtp, hasCurrentOtpAccount } = require('./exchangeSession');
+const { getAccountRestriction } = require('../utils/accountRestriction');
+
+const pages = new Map([
+  ['/exchange', 'exchange.html'],
+  ['/exchange.html', 'exchange.html'],
+  ['/exchange-admin', 'exchange-admin.html'],
+  ['/exchange-admin.html', 'exchange-admin.html'],
+]);
+
+function sandboxEnabled(env = process.env) {
+  return env.EXCHANGE_MODE === 'sandbox' && ['test', 'development'].includes(env.NODE_ENV);
+}
+function canonicalPage(requestPath) {
+  try {
+    return path.posix.normalize(decodeURIComponent(requestPath)).replace(/\/$/, '').toLowerCase();
+  } catch {
+    return '';
+  }
+}
+function allowlistedAdmin(id, env = process.env) {
+  return String(env.EXCHANGE_ADMIN_USER_IDS || '')
+    .split(',')
+    .map(v => v.trim())
+    .includes(String(id));
+}
+/**
+ * Protect both canonical and legacy forms before template/static middleware.
+ * The public sandbox shell contains no private records, but the private
+ * workspace's API independently enforces authentication and domain scope.
+ * All Exchange pages stay disabled in a production environment.
+ */
+function exchangePageBoundary(env = process.env) {
+  return (req, res, next) => {
+    const filename = pages.get(canonicalPage(req.path));
+    if (!filename) {
+      return next();
+    }
+    res.set('Cache-Control', 'private, no-store');
+    res.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    if (!sandboxEnabled(env) || !['GET', 'HEAD'].includes(req.method)) {
+      return res.status(404).type('text').send('Page not found');
+    }
+    const serve = () =>
+      res.sendFile(path.join(__dirname, '..', 'public', filename), {
+        cacheControl: false,
+        lastModified: false,
+        acceptRanges: false,
+      });
+    if (filename === 'exchange.html') {
+      return serve();
+    }
+
+    // The shell is privileged in its own right; never rely on client JS
+    // checks or an uncompleted temporary 2FA challenge token.
+    const claims = getUserFromCookie(req);
+    if (claims && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
+      return res.status(503).type('text').send('Secure session configuration required');
+    }
+    if (!claims) {
+      return res.redirect(302, '/auth?reason=unauthenticated&redirect=%2Fexchange-admin');
+    }
+    const reauthenticate = () =>
+      res.redirect(302, '/auth?reason=unauthenticated&redirect=%2Fexchange-admin&reauth=exchange');
+    if (!hasRecentOtp(claims)) {
+      return reauthenticate();
+    }
+    return authRequiredForHtml(req, res, async () => {
+      try {
+        // The shell uses the same verified/current account rule as its API.
+        const user = await require('../db-unified').findOne('users', { id: req.user.id });
+        if (
+          !user ||
+          user.role !== 'admin' ||
+          !allowlistedAdmin(user.id, env) ||
+          getAccountRestriction(user)
+        ) {
+          return res.status(404).type('text').send('Page not found');
+        }
+        if (!hasCurrentOtpAccount(claims, user)) {
+          return reauthenticate();
+        }
+        return serve();
+      } catch {
+        return res.status(503).type('text').send('Secure session unavailable');
+      }
+    });
+  };
+}
+
+module.exports = {
+  exchangePageBoundary,
+  sandboxEnabled,
+  canonicalPage,
+  hasRecentOtp,
+  allowlistedAdmin,
+};

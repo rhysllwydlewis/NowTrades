@@ -142,9 +142,12 @@ describe('Supplier Profile Save Fixes', () => {
 
     it('should validate venue postcode before submission', () => {
       const supplierFormMatch = appJsContent.match(
-        /getElementById\('supplier-form'\)[\s\S]{0,500}window\.validateVenuePostcode/
+        /getElementById\('supplier-form'\)[\s\S]{0,900}if \(!validateSupplierPostcodes\(\)\) \{\s*return;/
       );
       expect(supplierFormMatch).toBeTruthy();
+      expect(appJsContent).toMatch(
+        /function validateSupplierPostcodes\(\)[\s\S]{0,400}window\.validateVenuePostcode\(\)/
+      );
     });
 
     it('should display error messages to user', () => {
@@ -178,7 +181,7 @@ describe('Supplier Profile Save Fixes', () => {
     it('should include credentials in fetch requests', () => {
       // Check that api function includes credentials
       const apiFunction = appJsContent.match(
-        /async function api\(path, opts[\s\S]*?return r\.json\(\)/
+        /async function api\(path, opts[\s\S]*?return csrfRetryResponse\.json\(\)/
       );
       expect(apiFunction).toBeTruthy();
       expect(apiFunction[0]).toContain("credentials: opts.credentials || 'include'");
@@ -279,9 +282,12 @@ describe('Supplier Profile Save Fixes', () => {
 
     it('should show success and error states through data-tone, which the stylesheet colours', () => {
       const supplierFormMatch = appJsContent.match(
-        /getElementById\('supplier-form'\)[\s\S]{0,9000}statusEl\.setAttribute\('data-tone', 'success'\)/
+        /async function finishSupplierProfileSave\(savedId, statusEl\)[\s\S]{0,3500}statusEl\.setAttribute\('data-tone', 'success'\)/
       );
       expect(supplierFormMatch).toBeTruthy();
+      expect(appJsContent).toMatch(
+        /getElementById\('supplier-form'\)[\s\S]{0,9000}await finishSupplierProfileSave\(savedId, statusEl\)/
+      );
       expect(appJsContent).toContain("statusEl.setAttribute('data-tone', 'error')");
       const css = fs.readFileSync(
         path.join(__dirname, '../../public/assets/css/supplier-dashboard-home.css'),

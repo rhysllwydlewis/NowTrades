@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow,noarchive" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Exchange administration | NowTrades</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/images/nowtrades-icon.svg?v=9acd1b59e0b0" />
+    <link rel="stylesheet" href="/assets/css/exchange-admin.css?v=f6548f824066" />
+    <script defer src="/assets/js/pages/exchange-admin.js?v=5e61e5add7a6"></script>
+  </head>
+  <body>
+    <header class="top">
+      <button
+        type="button"
+        class="square mobile-toggle"
+        id="menu-toggle"
+        aria-controls="side"
+        aria-expanded="false"
+        aria-label="Open operations menu"
+      >
+        ☰
+      </button>
+      <a class="brand" href="/exchange" aria-label="NowTrades Exchange"
+        ><img src="/assets/nowtrades/logo.svg?v=78e8cbada688" alt="NowTrades"
+      /></a>
+      <span class="product">Exchange / Admin <small>Sandbox</small></span
+      ><span class="header-context">Restricted operations</span>
+      <div class="account-tools" id="account-tools"></div>
+    </header>
+    <div class="frame">
+      <aside class="side" id="side" aria-label="Exchange operations navigation">
+        <div id="nav"></div>
+        <div class="restricted" id="restricted"></div>
+      </aside>
+      <main id="main" tabindex="-1">
+        <section class="gate">
+          <h1>Exchange administration</h1>
+          <p role="status">Checking access…</p>
+          <noscript>Enable JavaScript to use the operations console.</noscript>
+        </section>
+      </main>
+    </div>
+    <div id="notices" role="status" aria-live="polite" aria-atomic="true"></div>
+    <dialog id="modal" aria-labelledby="modal-heading"></dialog>
+  </body>
+</html>

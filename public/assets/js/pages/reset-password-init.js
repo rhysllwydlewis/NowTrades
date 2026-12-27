@@ -244,6 +244,11 @@
     }
   });
 
+  resetFormEl.removeAttribute('inert');
+  resetFormEl.removeAttribute('aria-busy');
+  submitBtn.removeAttribute('data-credential-pending');
+  submitBtn.disabled = false;
+
   // Initialize on page load
   validateToken();
 })();

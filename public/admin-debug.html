@@ -262,7 +262,7 @@
         <!-- Fix Password -->
         <section class="sc-acct-section" aria-labelledby="sc-acct-fixpw-heading">
           <h2 id="sc-acct-fixpw-heading" class="section-heading" style="margin-top:1.5rem;">Fix Password</h2>
-          <form id="sc-form-fixpw" class="sc-acct-form" novalidate>
+          <form id="sc-form-fixpw" class="sc-acct-form" novalidate method="post" action="/admin-debug">
             <label for="sc-fixpw-email" class="sc-acct-label">Email address</label>
             <input id="sc-fixpw-email" name="email" type="email" class="sc-acct-input" placeholder="user@example.com" required autocomplete="off" style="margin-bottom:.5rem;">
             <label for="sc-fixpw-password" class="sc-acct-label">New password (min 8 chars)</label>
@@ -291,7 +291,7 @@
         <section class="sc-acct-section" aria-labelledby="sc-acct-login-heading">
           <h2 id="sc-acct-login-heading" class="section-heading" style="margin-top:1.5rem;">Login Test (Diagnostics Only)</h2>
           <p class="small" style="color:var(--color-text-muted,#566176);margin-bottom:.75rem;">Tests credentials without actually logging in. Returns diagnostics.</p>
-          <form id="sc-form-login" class="sc-acct-form" novalidate>
+          <form id="sc-form-login" class="sc-acct-form" novalidate method="post" action="/admin-debug">
             <label for="sc-login-email" class="sc-acct-label">Email address</label>
             <input id="sc-login-email" name="email" type="email" class="sc-acct-input" placeholder="user@example.com" required autocomplete="off" style="margin-bottom:.5rem;">
             <label for="sc-login-password" class="sc-acct-label">Password to test</label>

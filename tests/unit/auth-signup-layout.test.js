@@ -1,5 +1,12 @@
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('node:crypto');
+
+const assetHash = asset =>
+  createHash('sha256')
+    .update(fs.readFileSync(path.join(__dirname, '../../public', asset)))
+    .digest('hex')
+    .slice(0, 12);
 
 describe('auth signup layout', () => {
   const authHtml = fs.readFileSync(path.join(__dirname, '../../public/auth.html'), 'utf8');
@@ -30,7 +37,7 @@ describe('auth signup layout', () => {
   it('keeps the auth page compact and free from unwanted skip-link chrome', () => {
     expect(authHtml).not.toContain('Skip to sign in');
     expect(authHtml).not.toContain('auth-skip-link');
-    expect(authHtml).toMatch(/\/assets\/css\/auth\.css\?v=\d+\.\d+\.\d+/);
+    expect(authHtml).toContain(`/assets/css/auth.css?v=${assetHash('assets/css/auth.css')}`);
     expect(authHtml).toContain('County or region *');
     expect(authHtml).toContain('Company name *');
     expect(authHtml).toContain('Profile picture');
@@ -40,7 +47,7 @@ describe('auth signup layout', () => {
     // Returning visitors keep scripts for up to a week. An old app.js still
     // requires a confirm-password field the page no longer has, which blocks
     // every email sign-up; an old auth-init.js leaves the social icons dead.
-    expect(authHtml).toMatch(/\/assets\/js\/app\.js\?v=[\d.]+/);
+    expect(authHtml).toContain(`/assets/js/app.js?v=${assetHash('assets/js/app.js')}`);
     expect(authHtml).toMatch(/\/assets\/js\/pages\/auth-init\.js\?v=[a-z0-9.-]+/);
     expect(authHtml).not.toContain('id="reg-password-confirm"');
   });
@@ -72,7 +79,10 @@ describe('auth signup layout', () => {
     expect(authHtml).toContain('<span class="auth-role-title">Trade business</span>');
     expect(authHtml).toContain('id="reg-role-recap"');
     expect(authHtml).toContain('id="reg-role-recap-name"');
-    const authInit = fs.readFileSync(path.join(__dirname, '../../public/assets/js/pages/auth-init.js'), 'utf8');
+    const authInit = fs.readFileSync(
+      path.join(__dirname, '../../public/assets/js/pages/auth-init.js'),
+      'utf8'
+    );
     expect(authInit).toContain("name: 'Trade business'");
     expect(authInit).toContain("recap: 'plan projects, shortlist and message tradespeople.'");
     expect(authInit).toContain('Create your trade business account');

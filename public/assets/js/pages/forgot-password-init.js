@@ -82,7 +82,7 @@
       if (successEl) {
         successEl.style.display = 'block';
       }
-    } catch (_err) {
+    } catch {
       if (statusEl) {
         statusEl.textContent = 'Something went wrong. Please try again in a moment.';
       }
@@ -91,4 +91,12 @@
       submitBtn.removeAttribute('aria-busy');
     }
   });
+  form.removeAttribute('inert');
+  form.removeAttribute('aria-busy');
+  submitBtn.removeAttribute('data-credential-pending');
+  submitBtn.disabled = false;
+  const loading = document.getElementById('forgot-loading');
+  if (loading) {
+    loading.hidden = true;
+  }
 })();

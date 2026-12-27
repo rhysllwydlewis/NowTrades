@@ -540,7 +540,9 @@
     </div>
   </div>
   <div class="settings-card__body">
-  <form id="change-password-form" novalidate>
+  <p id="cp-loading" class="settings-hint" role="status" aria-live="polite">Preparing secure password update. Please wait.</p>
+  <noscript><p>JavaScript is required to change your password securely.</p></noscript>
+  <form id="change-password-form" novalidate method="post" action="/api/auth/change-password" inert aria-busy="true">
     <div class="settings-field">
       <label for="cp-current">Current password</label>
       <div class="form-row settings-pw">
@@ -563,7 +565,7 @@
       </div>
     </div>
     <div class="settings-actions">
-      <button class="settings-btn settings-btn--primary" type="submit" id="cp-save-btn">Update password</button>
+      <button class="settings-btn settings-btn--primary" type="submit" id="cp-save-btn" disabled data-credential-pending>Update password</button>
       <span id="cp-status" class="settings-status" role="status" aria-live="polite"></span>
     </div>
   </form>
@@ -700,8 +702,8 @@
 </dialog>
     <script src="/assets/js/config/page-init.js?v=048fff0fc7d3" defer></script>
 <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
-<script src="/assets/js/app.js?v=6c9af73c74a9" defer></script>
-<script src="/assets/js/pages/settings-init.js?v=a82e060d5d2b" defer></script>
+<script src="/assets/js/app.js?v=95c69bcb7bff" defer></script>
+<script src="/assets/js/pages/settings-init.js?v=dac42492028c" defer></script>
 <footer class="nt-site-footer" role="contentinfo" data-nowtrades-footer>
   <div class="nt-site-footer-inner">
     <div class="nt-site-footer-brand">

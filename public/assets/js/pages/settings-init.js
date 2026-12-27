@@ -797,6 +797,14 @@
         saveBtn.textContent = 'Update password';
       }
     });
+    form.removeAttribute('inert');
+    form.removeAttribute('aria-busy');
+    saveBtn.removeAttribute('data-credential-pending');
+    saveBtn.disabled = false;
+    const loading = byId('cp-loading');
+    if (loading) {
+      loading.hidden = true;
+    }
   })();
 
   // ===== Delete account (three steps in one native dialog) =====

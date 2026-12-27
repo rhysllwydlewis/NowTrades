@@ -471,6 +471,9 @@ app.use('/api', apiCacheControlMiddleware());
 app.use(noindexMiddleware());
 require('./middleware/nowtradesRetiredSite')(app);
 require('./middleware/nowtradesFixturePages')(app);
+// The Exchange is an explicitly opted-in, non-production sandbox. Guard
+// raw HTML paths before template and static middleware can serve them.
+app.use(require('./middleware/exchangePages').exchangePageBoundary());
 
 // Email logos are embedded in outgoing mail and loaded cross-origin; see middleware/emailAssets.js.
 // Must come before express.static() so the header is set on the response it serves.
@@ -726,7 +729,10 @@ const {
 } = require('./middleware/renamedArticleSlugs');
 // Guides that were renamed when the brand name left their web addresses. The old
 // addresses are indexed and linked from elsewhere, so they redirect permanently.
-app.get(RENAMED_ARTICLE_PATH, require('./middleware/nowtradesArchivedArticles').archiveLegacyArticle);
+app.get(
+  RENAMED_ARTICLE_PATH,
+  require('./middleware/nowtradesArchivedArticles').archiveLegacyArticle
+);
 app.get(RENAMED_ARTICLE_PATH, redirectRenamedArticle);
 
 // Article pages — serve clean URLs and redirect .html to canonical
@@ -855,10 +861,16 @@ customerOnlyHtmlPages.forEach(page => {
 // Account management is separate from the public pricing and policy pages.
 const tradeAccountPages = ['/supplier/subscription', '/supplier/profile-customization'];
 for (const page of tradeAccountPages) {
-  app.get([page, `${page}.html`], apiLimiter, (req, res, next) => {
-    res.set('Cache-Control', 'private, no-store');
-    return unauthRedirect(req, res, next);
-  }, authRequired, roleRequired('supplier'));
+  app.get(
+    [page, `${page}.html`],
+    apiLimiter,
+    (req, res, next) => {
+      res.set('Cache-Control', 'private, no-store');
+      return unauthRedirect(req, res, next);
+    },
+    authRequired,
+    roleRequired('supplier')
+  );
 }
 
 // ---------- Protected SPA Routes ----------
@@ -1554,7 +1566,9 @@ function requestServerShutdown(code) {
   if (!shutdownPromise || process.exitCode > previousCode) {
     publishWebLifecycle({ type: 'drain-started', failed: process.exitCode > 0 });
   }
-  if (shutdownPromise) {return shutdownPromise;}
+  if (shutdownPromise) {
+    return shutdownPromise;
+  }
   shutdownPromise = drainServer({ fatal: code !== 0 });
   return shutdownPromise;
 }
@@ -1585,11 +1599,17 @@ async function drainScheduledWork() {
 async function drainServer({ fatal }) {
   const httpClosed = new Promise((resolve, reject) => {
     server.close(error => {
-      if (error && error.code !== 'ERR_SERVER_NOT_RUNNING') {reject(error);}
-      else {resolve();}
+      if (error && error.code !== 'ERR_SERVER_NOT_RUNNING') {
+        reject(error);
+      } else {
+        resolve();
+      }
     });
-    if (fatal) {server.closeAllConnections();}
-    else {server.closeIdleConnections();}
+    if (fatal) {
+      server.closeAllConnections();
+    } else {
+      server.closeIdleConnections();
+    }
   });
   const socketsClosed = Promise.resolve().then(() =>
     wsServerV2 ? wsServerV2.shutdown() : wsServer?.io?.close()
@@ -1631,7 +1651,11 @@ async function connectStartupDatabase() {
     if (requiredDatabase) {
       const dbStatus = await dbUnified.getStatus();
       // 'mongodb' is the existing compatibility label, not the physical engine.
-      if (dbStatus.backend !== 'mongodb' || dbStatus.engine !== 'postgresql' || !dbStatus.connected) {
+      if (
+        dbStatus.backend !== 'mongodb' ||
+        dbStatus.engine !== 'postgresql' ||
+        !dbStatus.connected
+      ) {
         throw new Error('Required PostgreSQL connection is not ready');
       }
       logger.info('   ✅ PostgreSQL configured and connected');
@@ -1966,10 +1990,7 @@ function startCoreServiceSchedulers() {
       logger.info(`   ⏰ Next scheduled check: ${scheduleResult.nextRun.toISOString()}`);
     }
   } catch (dateServiceError) {
-    logger.warn(
-      '   ⚠️  Date Management Service failed to initialize:',
-      dateServiceError.message
-    );
+    logger.warn('   ⚠️  Date Management Service failed to initialize:', dateServiceError.message);
     logger.warn('   Date automation features will not be available');
   }
 
@@ -2026,10 +2047,7 @@ function startTradeServiceSchedulers() {
   try {
     require('./services/locationAutoPublish.service').logSchedulerStartup();
   } catch (lapErr) {
-    logger.warn(
-      '   ⚠️  Location Auto-Publish Scheduler failed to initialize:',
-      lapErr.message
-    );
+    logger.warn('   ⚠️  Location Auto-Publish Scheduler failed to initialize:', lapErr.message);
   }
 
   // 4g. Initialize Community Digest Scheduler
@@ -2042,14 +2060,9 @@ function startTradeServiceSchedulers() {
   // 4h. Initialize Email Verification Reminder Scheduler
   try {
     const result = require('./services/emailVerificationReminderScheduler').start();
-    logger.info(
-      `   ✅ Verification reminder emails scheduled: ${result.scheduled ? 'Yes' : 'No'}`
-    );
+    logger.info(`   ✅ Verification reminder emails scheduled: ${result.scheduled ? 'Yes' : 'No'}`);
   } catch (vrErr) {
-    logger.warn(
-      '   ⚠️  Verification Reminder Scheduler failed to initialize:',
-      vrErr.message
-    );
+    logger.warn('   ⚠️  Verification Reminder Scheduler failed to initialize:', vrErr.message);
   }
 
   // 4i. Initialize Customer Browse-Supplier Nudge Scheduler
@@ -2063,9 +2076,7 @@ function startTradeServiceSchedulers() {
   // 4j. Initialize Newsletter Cadence Scheduler
   try {
     const result = require('./services/newsletterCadenceScheduler').start();
-    logger.info(
-      `   ✅ Newsletter cadence checks scheduled: ${result.scheduled ? 'Yes' : 'No'}`
-    );
+    logger.info(`   ✅ Newsletter cadence checks scheduled: ${result.scheduled ? 'Yes' : 'No'}`);
   } catch (ncErr) {
     logger.warn('   ⚠️  Newsletter Cadence Scheduler failed to initialize:', ncErr.message);
   }
@@ -2133,7 +2144,10 @@ async function initialiseInBackground() {
       return;
     }
     // Deprecated explicit opt-in migration; normal deployments never import local records.
-    require('./utils/startupWork').enqueueStartupWork('legacy-migration', migrateLegacyStartupMessages);
+    require('./utils/startupWork').enqueueStartupWork(
+      'legacy-migration',
+      migrateLegacyStartupMessages
+    );
     if (!(await initialiseSeedAndBadgeWork()) || shutdownPromise) {
       return;
     }
@@ -2351,7 +2365,9 @@ function bindWebLifecycle() {
   });
 
   process.on('uncaughtException', error => {
-    logger.error('Uncaught exception during server operation', { type: error?.name || typeof error });
+    logger.error('Uncaught exception during server operation', {
+      type: error?.name || typeof error,
+    });
     sentry.captureException(error);
     return requestServerShutdown(1);
   });

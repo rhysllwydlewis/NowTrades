@@ -1,5 +1,8 @@
 'use strict';
 (function () {
+  if (document.documentElement.classList.contains('exchange-auth-mode')) {
+    return;
+  }
   // Sign in with Apple requires a paid Apple Developer Program membership
   // (£79/$99 per year) to enrol a Services ID. The integration is fully built
   // and left in place, but is switched off here until that enrolment happens.

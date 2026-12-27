@@ -277,6 +277,17 @@ describe('Auth Middleware', () => {
       expect(user).toBeNull();
     });
 
+    it.each([{ requires2FA: true }, { purpose: 'password-reset' }])(
+      'rejects a signed non-session token %j',
+      extra => {
+        const token = jwt.sign(
+          { id: '123', email: 'test@example.invalid', role: 'customer', ...extra },
+          JWT_SECRET
+        );
+        expect(getUserFromCookie({ cookies: { token } })).toBeNull();
+      }
+    );
+
     it('should return null for expired JWT token', () => {
       const payload = { id: '123', email: 'test@example.com' };
       const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '-1s' });

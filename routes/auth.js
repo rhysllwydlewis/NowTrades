@@ -9,6 +9,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const validator = require('validator');
+const { randomUUID } = require('crypto');
 
 const logger = require('../utils/logger');
 const dbUnified = require('../db-unified');
@@ -235,8 +236,20 @@ function establishVerifiedSignupSession(res, user) {
 }
 
 async function buildPasswordSignup({
-  socials, normalizedEmail, roleFinal, userFullName, userFirstName, userLastName, password,
-  userLocation, userCompany, postcode, jobTitle, website, privateDemo, marketingOptIn,
+  socials,
+  normalizedEmail,
+  roleFinal,
+  userFullName,
+  userFirstName,
+  userLastName,
+  password,
+  userLocation,
+  userCompany,
+  postcode,
+  jobTitle,
+  website,
+  privateDemo,
+  marketingOptIn,
 }) {
   // Parse socials object
   const socialsParsed = socials
@@ -448,7 +461,8 @@ router.post(
     } = req.body || {};
 
     // The gated, isolated preview permits only fictional account registration.
-    const privateDemo = process.env.NOWTRADES_PRIVATE_DEMO === 'true' && req.privateDemoAuthorized === true;
+    const privateDemo =
+      process.env.NOWTRADES_PRIVATE_DEMO === 'true' && req.privateDemoAuthorized === true;
     const captchaError = await checkSignupCaptcha(captchaToken, privateDemo);
     if (captchaError) {
       return res.status(400).json({ error: captchaError });
@@ -460,12 +474,20 @@ router.post(
     const userFullName = `${userFirstName} ${userLastName}`.trim();
     const normalizedEmail = normalizeEmail(email);
 
-    if (privateDemo && !/@(?:example\.invalid|example\.com|nowtrades\.test|eventflow\.local)$/i.test(normalizedEmail)) {
-      return res.status(400).json({ error: 'Private preview: use a fictional address such as customer1@example.invalid.' });
+    if (
+      privateDemo &&
+      !/@(?:example\.invalid|example\.com|nowtrades\.test|eventflow\.local)$/i.test(normalizedEmail)
+    ) {
+      return res.status(400).json({
+        error: 'Private preview: use a fictional address such as customer1@example.invalid.',
+      });
     }
 
     const registrationError = validatePasswordSignup({
-      userFirstName, userLastName, normalizedEmail, password,
+      userFirstName,
+      userLastName,
+      normalizedEmail,
+      password,
     });
     if (registrationError) {
       return res.status(400).json({ error: registrationError });
@@ -495,8 +517,19 @@ router.post(
     }
 
     const user = await buildPasswordSignup({
-      socials, normalizedEmail, roleFinal, userFullName, userFirstName, userLastName, password,
-      userLocation, userCompany, postcode, jobTitle, website, privateDemo,
+      socials,
+      normalizedEmail,
+      roleFinal,
+      userFullName,
+      userFirstName,
+      userLastName,
+      password,
+      userLocation,
+      userCompany,
+      postcode,
+      jobTitle,
+      website,
+      privateDemo,
       marketingOptIn: Boolean(req.body?.marketingOptIn),
     });
 
@@ -533,7 +566,11 @@ router.post(
       return provisioningRefusal;
     }
 
-    const verificationEmailRequested = await dispatchSignupVerification(user, verificationToken, privateDemo);
+    const verificationEmailRequested = await dispatchSignupVerification(
+      user,
+      verificationToken,
+      privateDemo
+    );
     await recordSupplierPartnerReferral(refCode, user);
     establishVerifiedSignupSession(res, user);
 
@@ -643,6 +680,8 @@ router.post('/login', strictAuthLimiter, async (req, res) => {
     return res.status(400).json({ error: 'Invalid email' });
   }
 
+  const passwordAuthenticatedAt = Date.now();
+
   // Use a targeted findOne rather than loading every user into memory.
   // normalizedEmail is already lowercased (via normalizeEmail) and emails are
   // stored lowercase on registration, so the exact-match object filter is safe.
@@ -670,7 +709,10 @@ router.post('/login', strictAuthLimiter, async (req, res) => {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
 
-  logger.debug('[LOGIN] User found', { verified: user.verified, hasHash: Boolean(user.passwordHash) });
+  logger.debug('[LOGIN] User found', {
+    verified: user.verified,
+    hasHash: Boolean(user.passwordHash),
+  });
 
   if (!user.passwordHash) {
     logger.error('[LOGIN] No password hash found');
@@ -700,7 +742,13 @@ router.post('/login', strictAuthLimiter, async (req, res) => {
     logger.info('[LOGIN] 2FA required');
     // Generate temporary token for 2FA step
     const tempToken = jwt.sign(
-      { id: user.id, email: user.email, role: user.role, requires2FA: true },
+      {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        requires2FA: true,
+        challengeTimeMs: passwordAuthenticatedAt,
+      },
       JWT_SECRET,
       { expiresIn: '2m' } // Short-lived token for 2FA verification
     );
@@ -720,9 +768,19 @@ router.post('/login', strictAuthLimiter, async (req, res) => {
 
   // Align JWT expiry with remember-me: session-only (24h) vs persistent (7d)
   const tokenExpiry = remember ? '7d' : '24h';
-  const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-    expiresIn: tokenExpiry,
-  });
+  const token = jwt.sign(
+    {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      amr: ['pwd'],
+      auth_time: Math.floor(passwordAuthenticatedAt / 1000),
+      auth_time_ms: passwordAuthenticatedAt,
+      jti: randomUUID(),
+    },
+    JWT_SECRET,
+    { expiresIn: tokenExpiry }
+  );
 
   // Set cookie with remember option: if remember is true, persist for 7 days; otherwise session-only
   setAuthCookie(res, token, { remember: Boolean(remember) });
@@ -783,7 +841,11 @@ function buildGoogleUser({
 
   const badges = getFounderSignupBadges();
 
-  const roleDecision = domainAdmin.determineRole(email, roleFinal, googleProfile.emailAuthoritative === true);
+  const roleDecision = domainAdmin.determineRole(
+    email,
+    roleFinal,
+    googleProfile.emailAuthoritative === true
+  );
 
   return {
     id: uid('usr'),
@@ -896,9 +958,11 @@ async function provisionGoogleSupplier(req, res, user, refCode) {
   return null;
 }
 
-async function registerGoogleUser(req, res, {
-  googleProfile, email, nowIso, role, location, postcode, company, jobTitle, refCode,
-}) {
+async function registerGoogleUser(
+  req,
+  res,
+  { googleProfile, email, nowIso, role, location, postcode, company, jobTitle, refCode }
+) {
   if (domainAdmin.isOwnerEmail(email)) {
     return { refusal: res.status(409).json({ error: 'Email already registered' }) };
   }
@@ -906,23 +970,29 @@ async function registerGoogleUser(req, res, {
   const features = await getFeatureFlags();
 
   if (!features.registration) {
-    return { refusal: res.status(503).json({
-      error: 'Feature temporarily unavailable',
-      message: 'New account registrations are temporarily unavailable. Please try again later.',
-      feature: 'registration',
-    }) };
+    return {
+      refusal: res.status(503).json({
+        error: 'Feature temporarily unavailable',
+        message: 'New account registrations are temporarily unavailable. Please try again later.',
+        feature: 'registration',
+      }),
+    };
   }
 
   if (roleFinal === 'supplier') {
     if (!features.supplierApplications) {
-      return { refusal: res.status(503).json({
-        error: 'Feature temporarily unavailable',
-        message: 'Supplier applications are currently disabled. Please try again later.',
-        feature: 'supplierApplications',
-      }) };
+      return {
+        refusal: res.status(503).json({
+          error: 'Feature temporarily unavailable',
+          message: 'Supplier applications are currently disabled. Please try again later.',
+          feature: 'supplierApplications',
+        }),
+      };
     }
     if (!location) {
-      return { refusal: res.status(400).json({ error: 'Location is required for supplier sign up' }) };
+      return {
+        refusal: res.status(400).json({ error: 'Location is required for supplier sign up' }),
+      };
     }
     if (!company) {
       return { refusal: res.status(400).json({ error: 'Company name is required for suppliers' }) };
@@ -951,7 +1021,9 @@ async function registerGoogleUser(req, res, {
     logger.error('[GOOGLE-AUTH] insertOne returned null — user account not saved', {
       email: user.email,
     });
-    return { refusal: res.status(500).json({ error: 'Failed to create account. Please try again.' }) };
+    return {
+      refusal: res.status(500).json({ error: 'Failed to create account. Please try again.' }),
+    };
   }
 
   if (roleFinal === 'supplier') {
@@ -983,7 +1055,13 @@ async function completeGoogleLogin(res, account, nowIso, remember) {
   if (user.twoFactorEnabled) {
     logger.info('[GOOGLE LOGIN] 2FA required');
     const tempToken = jwt.sign(
-      { id: user.id, email: user.email, role: user.role, requires2FA: true },
+      {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        requires2FA: true,
+        challengeTimeMs: Date.now(),
+      },
       JWT_SECRET,
       { expiresIn: '2m' }
     );
@@ -1082,7 +1160,15 @@ router.post('/google', strictAuthLimiter, csrfProtection, async (req, res) => {
 
     if (!user) {
       const signup = await registerGoogleUser(req, res, {
-        googleProfile, email, nowIso, role, location, postcode, company, jobTitle, refCode,
+        googleProfile,
+        email,
+        nowIso,
+        role,
+        location,
+        postcode,
+        company,
+        jobTitle,
+        refCode,
       });
       if (signup.refusal) {
         return signup.refusal;
@@ -1108,78 +1194,177 @@ function decodeTwoFactorToken(tempToken) {
   }
 }
 
+function hasOneValidSecondFactor(authenticatorCode, backupCode) {
+  // Both inputs present is ambiguous, even when both individually match.
+  if (authenticatorCode !== undefined && backupCode !== undefined) {
+    return false;
+  }
+  if (authenticatorCode !== undefined) {
+    return typeof authenticatorCode === 'string' && /^\d{6}$/.test(authenticatorCode);
+  }
+  return typeof backupCode === 'string' && /^[0-9A-Fa-f]{8}$/.test(backupCode);
+}
+
+function secondFactorInputError(tempToken, authenticatorCode, backupCode) {
+  if (typeof tempToken !== 'string' || !tempToken || tempToken.length > 2048) {
+    return 'Temporary token is required';
+  }
+  if (!authenticatorCode && !backupCode) {
+    return '2FA token or backup code is required';
+  }
+  if (!hasOneValidSecondFactor(authenticatorCode, backupCode)) {
+    return 'Enter one valid authenticator or recovery code.';
+  }
+  return null;
+}
+
+function twoFactorChallengeCurrent(decoded, user, authenticatedAt) {
+  const challengedAt = decoded.challengeTimeMs ?? decoded.iat * 1000;
+  if (!Number.isFinite(challengedAt) || challengedAt > authenticatedAt) {
+    return false;
+  }
+  // Credentials changed while this login challenge was outstanding: start over.
+  return ['passwordChangedAt', 'twoFactorChangedAt'].every(key => {
+    const changedAt = user[key];
+    if (changedAt === null || changedAt === undefined) {
+      return true;
+    }
+    const changedMs = Date.parse(changedAt);
+    return Number.isFinite(changedMs) && changedMs <= challengedAt;
+  });
+}
+
+function twoFactorAccountError(user, decoded, authenticatedAt) {
+  if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
+    return { status: 400, error: '2FA is not enabled for this account' };
+  }
+  if (user.verified !== true) {
+    return { status: 403, error: 'Please verify your email address before logging in.' };
+  }
+  if (!twoFactorChallengeCurrent(decoded, user, authenticatedAt)) {
+    return { status: 401, error: 'Invalid or expired token' };
+  }
+  return null;
+}
+
+function verifyLoginAuthenticator(user, authenticatorCode) {
+  if (!authenticatorCode) {
+    return false;
+  }
+  try {
+    const { decrypt } = require('../utils/encryption');
+    const speakeasy = require('speakeasy');
+    return speakeasy.totp.verify({
+      secret: decrypt(user.twoFactorSecret),
+      encoding: 'base32',
+      token: authenticatorCode,
+      window: 2,
+    });
+  } catch (error) {
+    logger.error('[LOGIN-2FA] Token verification error:', error);
+    return false;
+  }
+}
+
+function validRecoveryRevision(revision) {
+  return (
+    revision === undefined ||
+    (Number.isSafeInteger(revision) && revision >= 0 && revision < Number.MAX_SAFE_INTEGER)
+  );
+}
+
+async function consumeLoginRecoveryCode(user, backupCode) {
+  if (!backupCode || !Array.isArray(user.twoFactorBackupCodes)) {
+    return false;
+  }
+  const { verifyHash } = require('../utils/encryption');
+  const matchingIndex = user.twoFactorBackupCodes.findIndex(hashedCode =>
+    verifyHash(backupCode.toUpperCase(), hashedCode)
+  );
+  const revision = user.twoFactorBackupCodeRevision;
+  if (matchingIndex < 0 || !validRecoveryRevision(revision)) {
+    return false;
+  }
+  const matchedHash = user.twoFactorBackupCodes[matchingIndex];
+  // Compare-and-set the revision and original factor. Only one writer can
+  // consume a recovery code; concurrent writes cannot restore codes.
+  const consumed = await dbUnified.updateOne(
+    'users',
+    {
+      id: user.id,
+      twoFactorEnabled: true,
+      twoFactorSecret: user.twoFactorSecret,
+      twoFactorBackupCodeRevision: revision === undefined ? { $exists: false } : revision,
+    },
+    {
+      $set: {
+        twoFactorBackupCodes: user.twoFactorBackupCodes.filter(code => code !== matchedHash),
+        twoFactorBackupCodeRevision: (revision ?? 0) + 1,
+      },
+    }
+  );
+  if (consumed === true) {
+    logger.info('[LOGIN-2FA] Backup code used and removed');
+  }
+  return consumed === true;
+}
+
+function completeTwoFactorLogin(res, user, remember, otpVerified, authenticatedAt) {
+  // Update last login timestamp — fire-and-forget so it doesn't delay the response
+  logger.info('[LOGIN-2FA] Successful 2FA login');
+  updateLastLogin(user.id).catch(err =>
+    logger.warn('[LOGIN-2FA] updateLastLogin failed', { error: err.message })
+  );
+
+  // Align JWT expiry with remember-me: session-only (24h) vs persistent (7d)
+  const twoFaTokenExpiry = remember ? '7d' : '24h';
+  const twoFaClaims = { id: user.id, email: user.email, role: user.role };
+  if (otpVerified) {
+    twoFaClaims.amr = ['otp'];
+    twoFaClaims.auth_time = Math.floor(authenticatedAt / 1000);
+    twoFaClaims.auth_time_ms = authenticatedAt;
+  }
+  const token = jwt.sign(twoFaClaims, JWT_SECRET, { expiresIn: twoFaTokenExpiry });
+
+  setAuthCookie(res, token, { remember: Boolean(remember) });
+
+  return res.json({
+    ok: true,
+    user: { id: user.id, name: user.name, email: user.email, role: user.role },
+  });
+}
+
 /**
  * POST /api/auth/login-2fa
  * Complete login with 2FA token
  */
-router.post('/login-2fa', strictAuthLimiter, async (req, res) => {
-  const { tempToken, token: tfaToken, backupCode, remember } = req.body || {};
-
+router.post('/login-2fa', strictAuthLimiter, csrfProtection, async (req, res) => {
+  const { tempToken, token: authenticatorCode, backupCode, remember } = req.body || {};
   logger.info('[LOGIN-2FA] 2FA verification attempt');
 
-  if (!tempToken) {
-    return res.status(400).json({ error: 'Temporary token is required' });
-  }
-
-  if (!tfaToken && !backupCode) {
-    return res.status(400).json({ error: '2FA token or backup code is required' });
+  const inputError = secondFactorInputError(tempToken, authenticatorCode, backupCode);
+  if (inputError) {
+    return res.status(400).json({ error: inputError });
   }
 
   const decoded = decodeTwoFactorToken(tempToken);
   if (!decoded) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
-  if (!decoded.requires2FA) {
+  if (decoded.requires2FA !== true || typeof decoded.id !== 'string') {
     return res.status(400).json({ error: 'Invalid token' });
   }
 
-  // Get user — targeted lookup avoids full collection scan
+  const authenticatedAt = Date.now();
   const user = await dbUnified.findOne('users', { id: decoded.id });
-
-  if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
-    return res.status(400).json({ error: '2FA is not enabled for this account' });
+  const accountError = twoFactorAccountError(user, decoded, authenticatedAt);
+  if (accountError) {
+    return res.status(accountError.status).json({ error: accountError.error });
   }
 
-  // Import encryption utilities
-  const { decrypt, verifyHash } = require('../utils/encryption');
-  const speakeasy = require('speakeasy');
-
-  let verified = false;
-
-  // Verify with 2FA token
-  if (tfaToken) {
-    try {
-      const secret = decrypt(user.twoFactorSecret);
-      verified = speakeasy.totp.verify({
-        secret,
-        encoding: 'base32',
-        token: tfaToken,
-        window: 2,
-      });
-    } catch (error) {
-      logger.error('[LOGIN-2FA] Token verification error:', error);
-    }
-  }
-
-  // Verify with backup code
-  if (!verified && backupCode && user.twoFactorBackupCodes) {
-    for (const hashedCode of user.twoFactorBackupCodes) {
-      if (verifyHash(backupCode.toUpperCase(), hashedCode)) {
-        verified = true;
-        // Remove used backup code
-        const updatedCodes = user.twoFactorBackupCodes.filter(c => c !== hashedCode);
-        await dbUnified.updateOne(
-          'users',
-          { id: user.id },
-          {
-            $set: { twoFactorBackupCodes: updatedCodes },
-          }
-        );
-        logger.info('[LOGIN-2FA] Backup code used and removed');
-        break;
-      }
-    }
-  }
+  // Account recovery must never count as a fresh authenticator proof.
+  const otpVerified = verifyLoginAuthenticator(user, authenticatorCode);
+  const verified = otpVerified || (await consumeLoginRecoveryCode(user, backupCode));
 
   if (!verified) {
     logger.warn('[LOGIN-2FA] Invalid 2FA token/code');
@@ -1195,24 +1380,7 @@ router.post('/login-2fa', strictAuthLimiter, async (req, res) => {
     return res.status(403).json(restrictionBody(twoFaRestriction));
   }
 
-  // Update last login timestamp — fire-and-forget so it doesn't delay the response
-  logger.info('[LOGIN-2FA] Successful 2FA login');
-  updateLastLogin(user.id).catch(err =>
-    logger.warn('[LOGIN-2FA] updateLastLogin failed', { error: err.message })
-  );
-
-  // Align JWT expiry with remember-me: session-only (24h) vs persistent (7d)
-  const twoFaTokenExpiry = remember ? '7d' : '24h';
-  const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-    expiresIn: twoFaTokenExpiry,
-  });
-
-  setAuthCookie(res, token, { remember: Boolean(remember) });
-
-  return res.json({
-    ok: true,
-    user: { id: user.id, name: user.name, email: user.email, role: user.role },
-  });
+  return completeTwoFactorLogin(res, user, remember, otpVerified, authenticatedAt);
 });
 
 /**
