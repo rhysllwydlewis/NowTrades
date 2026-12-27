@@ -23,7 +23,25 @@ process.env.OWNER_EMAIL = 'private-owner@example.invalid';
 process.env.OWNER_PASSWORD =
   process.env.DEMO_OWNER_PASSWORD || crypto.randomBytes(32).toString('hex');
 process.env.ADMIN_DOMAINS = '';
-process.env.BASE_URL = 'https://nowtrades-demo.onrender.com';
+// Existing Render preview and future isolated Railway preview share this launcher.
+const demoOrigin = new URL(
+  process.env.DEMO_BASE_URL ||
+    (process.env.RAILWAY_PUBLIC_DOMAIN
+      ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
+      : 'https://nowtrades-demo.onrender.com')
+);
+if (
+  demoOrigin.protocol !== 'https:' ||
+  demoOrigin.username ||
+  demoOrigin.password ||
+  demoOrigin.pathname !== '/' ||
+  demoOrigin.search ||
+  demoOrigin.hash ||
+  ['nowtrades.com', 'www.nowtrades.com'].includes(demoOrigin.hostname)
+) {
+  throw Error('A non-production canonical HTTPS demo origin is required');
+}
+process.env.BASE_URL = demoOrigin.origin;
 process.env.CANONICAL_BASE_URL = process.env.BASE_URL;
 process.env.EMAIL_ENABLED = 'false';
 process.env.WEBSOCKET_MODE = 'off';
@@ -62,6 +80,7 @@ for (const [role, secret] of Object.entries(configuredSecrets)) {
 }
 let app = null;
 let ready = false;
+let exchangeHostedPreviewReady = false;
 const gateway = http.createServer((req, res) => {
   enforcePreviewResponse(res);
   const [pathname] = req.url.split('?', 1);
@@ -75,8 +94,28 @@ const gateway = http.createServer((req, res) => {
     res.end('Original application initializing.');
     return;
   }
+  // Before the development app's permissive CORS middleware, block foreign
+  // origins from all staging routes (including ordinary login/session APIs).
+  if (
+    process.env.EXCHANGE_HOSTED_PREVIEW === 'true' &&
+    !ready &&
+    !require('./exchange-hosted-preview.cjs').gatewayInternalCheck(req, process.env.BASE_URL, port)
+  ) {
+    res.writeHead(503, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    res.end('Private demo checks in progress.');
+    return;
+  }
+  if (
+    process.env.EXCHANGE_HOSTED_PREVIEW === 'true' &&
+    !require('./exchange-hosted-preview.cjs').gatewayRequestAllowed(req, process.env.BASE_URL, port)
+  ) {
+    res.writeHead(403, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    res.end('Same-origin request required.');
+    return;
+  }
   // Preserve the isolated fictional-data policy; the app's own auth still applies.
   req.privateDemoAuthorized = true;
+  req.exchangeHostedPreviewReady = exchangeHostedPreviewReady && ready;
   req.nowTradesDemoLoginRoles = previewRoles;
   if (pathname === '/assets/js/config/canonical-base.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
@@ -521,6 +560,19 @@ async function startDemo() {
   await syncTradeCategories(db);
   await secureDemoAccounts(db);
   await markDemoInventory(db);
+  if (process.env.EXCHANGE_HOSTED_PREVIEW === 'true') {
+    try {
+      exchangeHostedPreviewReady =
+        await require('./exchange-hosted-preview.cjs').prepareHostedPreview(db);
+    } catch {
+      // Preserve the existing website when hosted preview provisioning fails.
+      // The API/page gates remain closed; never expose connection/auth secrets.
+      process.env.EXCHANGE_MODE = 'disabled';
+      console.error(
+        'Hosted Exchange preview unavailable: dedicated database or fixture configuration failed'
+      );
+    }
+  }
   app = require('../server');
   const sessions = await selfCheck();
   await extendedChecks(sessions);

@@ -3,13 +3,14 @@ import { cleanupBackendFixtures, createRunId, loginAs, seedBackendFixtures } fro
 
 const primary = ['/start', '/suppliers', '/marketplace', '/community', '/guides'];
 const more = [
+  '/exchange-info',
   '/public-calendar', '/pricing', '/for-suppliers', '/#launch-section',
   '/#request-quotes', '/categories', '/locations', '/faq',
 ];
 const menu = [...primary, ...more];
 const pages = [
   '/', '/suppliers', '/for-suppliers', '/pricing', '/guides', '/articles/choosing-a-tradesperson',
-  '/marketplace', '/community', '/public-calendar', '/faq', '/legal', '/auth',
+  '/marketplace', '/community', '/public-calendar', '/faq', '/legal', '/auth', '/exchange-info',
 ];
 const footerLinks = [
   '/suppliers', '/#request-quotes', '/#launch-section', '/categories', '/locations',

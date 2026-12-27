@@ -442,6 +442,7 @@ app.use((req, res, next) => {
   }
 });
 app.use(cookieParser());
+app.use(require('./middleware/exchangeHostedReviewer').exchangeHostedReviewerBoundary());
 
 // Create rate limiters
 // authLimiter and healthCheckLimiter are used by routes/system.js
@@ -819,6 +820,7 @@ const productionPublicRenderPages = [
   '/guides',
   '/suppliers',
   '/pricing',
+  '/exchange-info',
   '/marketplace',
   '/for-suppliers',
   '/legal',

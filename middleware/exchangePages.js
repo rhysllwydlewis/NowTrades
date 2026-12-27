@@ -9,6 +9,12 @@ const {
   localPreviewRequestAllowed,
   localPreviewIdentity,
 } = require('./exchangeLocalPreview');
+const {
+  hostedBoundaryRequired,
+  exchangeSandboxEnabled,
+  hostedPreviewRequestAllowed,
+  hostedPreviewIdentity,
+} = require('./exchangeHostedPreview');
 
 const pages = new Map([
   ['/exchange', 'exchange.html'],
@@ -18,7 +24,7 @@ const pages = new Map([
 ]);
 
 function sandboxEnabled(env = process.env) {
-  return env.EXCHANGE_MODE === 'sandbox' && ['test', 'development'].includes(env.NODE_ENV);
+  return exchangeSandboxEnabled(env);
 }
 function windowsFilename(segment) {
   // NTFS can resolve trailing spaces/dots and alternate stream spellings to
@@ -41,8 +47,12 @@ function allowlistedAdmin(id, env = process.env) {
     .map(v => v.trim())
     .includes(String(id));
 }
-async function serveLocalPreview(req, res, env, filename, serve) {
-  if (!localPreviewRequestAllowed(req, env)) {
+async function servePrivatePreview(req, res, env, filename, serve, hosted) {
+  const navigation = { allowNavigation: true };
+  const allowed = hosted
+    ? hostedPreviewRequestAllowed(req, env, navigation)
+    : localPreviewRequestAllowed(req, env);
+  if (!allowed) {
     return res.status(404).type('text').send('Page not found');
   }
   const target = filename === 'exchange-admin.html' ? '/exchange-admin' : '/exchange';
@@ -51,7 +61,9 @@ async function serveLocalPreview(req, res, env, filename, serve) {
     return res.redirect(302, signIn);
   }
   try {
-    const identity = await localPreviewIdentity(req, env);
+    const identity = await (hosted
+      ? hostedPreviewIdentity(req, env, undefined, navigation)
+      : localPreviewIdentity(req, env));
     if (!identity || identity.target !== target) {
       return res.status(404).type('text').send('Page not found');
     }
@@ -91,8 +103,8 @@ function exchangePageBoundary(env = process.env) {
         lastModified: false,
         acceptRanges: false,
       });
-    if (localPreviewEnabled(env)) {
-      return serveLocalPreview(req, res, env, filename, serve);
+    if (hostedBoundaryRequired(env) || localPreviewEnabled(env)) {
+      return servePrivatePreview(req, res, env, filename, serve, hostedBoundaryRequired(env));
     }
     if (filename === 'exchange.html') {
       return serve();

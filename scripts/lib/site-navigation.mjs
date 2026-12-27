@@ -8,6 +8,7 @@ const PRIMARY_LINKS = [
 ];
 
 const MORE_LINKS = [
+  ['/exchange-info', 'Exchange'],
   ['/public-calendar', 'Trade Calendar'],
   ['/pricing', 'Pricing'],
   ['/for-suppliers', 'For Tradespeople'],

@@ -23,6 +23,7 @@ describe('safeRedirectTarget', () => {
   test('Exchange redirects are canonical and operations are admin-only', () => {
     for (const role of ['customer', 'supplier', 'admin']) {
       expect(safeRedirectTarget('/exchange', role)).toBe('/exchange');
+      expect(safeRedirectTarget('/exchange-info', role)).toBe('/exchange-info');
     }
     expect(safeRedirectTarget('/exchange-admin', 'admin')).toBe('/exchange-admin');
     expect(safeRedirectTarget('/exchange-admin', 'customer')).toBeNull();

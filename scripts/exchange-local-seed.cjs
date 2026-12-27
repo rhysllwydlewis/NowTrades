@@ -59,7 +59,7 @@ function makeAccounts() {
   }));
 }
 
-async function seedDomain(store, accounts, now) {
+async function seedDomain(store, accounts, now, prefix = 'LOCAL') {
   const { parseCommand, execute } = require('../services/exchange/service');
   const { SCHEME_RULE } = require('../lib/exchange-domain');
   const byKey = Object.fromEntries(accounts.map(account => [account.key, account]));
@@ -84,21 +84,21 @@ async function seedDomain(store, accounts, now) {
       side === 'buyer' ? 'Synthetic Northfield Heat Systems' : 'Synthetic Westbridge Renewables';
     const { id: orgId } = await command(side, 'APPLY_ORG', {
       legalName: name,
-      registryId: `SIM-LOCAL-${side.toUpperCase()}`,
+      registryId: `SIM-${prefix}-${side.toUpperCase()}`,
       eligibility: side === 'buyer' ? 'participant' : 'certificateHolder',
-      companyNumber: `SIM-LOCAL-${side.toUpperCase()}`,
+      companyNumber: `SIM-${prefix}-${side.toUpperCase()}`,
       country: 'United Kingdom',
       representative: owner.label,
       jobTitle: 'Synthetic compliance officer',
       contactEmail: owner.email,
-      evidenceRef: `SIM-LOCAL-${side.toUpperCase()}-EVIDENCE`,
+      evidenceRef: `SIM-${prefix}-${side.toUpperCase()}-EVIDENCE`,
       privacyConsent: true,
     });
     organisations[side] = orgId;
     await command('reviewer-one', 'SUBMIT_ORG_REVIEW', {
       orgId,
-      reference: `SIM-LOCAL-${side.toUpperCase()}-REVIEW`,
-      notes: 'Synthetic local fixture only; no external records were consulted.',
+      reference: `SIM-${prefix}-${side.toUpperCase()}-REVIEW`,
+      notes: 'Synthetic preview fixture only; no external records were consulted.',
       legalChecked: true,
       eligibilityChecked: true,
       authorityChecked: true,
@@ -106,7 +106,7 @@ async function seedDomain(store, accounts, now) {
     await command('reviewer-two', 'VERIFY_ORG', {
       orgId,
       approved: true,
-      reference: `SIM-LOCAL-${side.toUpperCase()}-DECISION`,
+      reference: `SIM-${prefix}-${side.toUpperCase()}-DECISION`,
     });
     const signerKey = `${side}-signer`,
       signer = byKey[signerKey];
@@ -123,7 +123,7 @@ async function seedDomain(store, accounts, now) {
       'APPROVE_MEMBER',
       {
         inviteId,
-        reference: `SIM-LOCAL-${side.toUpperCase()}-SIGNATORY`,
+        reference: `SIM-${prefix}-${side.toUpperCase()}-SIGNATORY`,
       },
       { invitee: { id: signer.id, email: signer.email, eligible: true } }
     );
@@ -133,7 +133,7 @@ async function seedDomain(store, accounts, now) {
     orgId: organisations.seller,
     schemeYear,
     quantityHalfUnits: 4000,
-    reference: 'SIM-LOCAL-HOLDING',
+    reference: `SIM-${prefix}-HOLDING`,
   });
   const dealIds = [];
   for (const fixture of [
@@ -253,4 +253,4 @@ async function seedExchangeLocal({ now = new Date().toISOString() } = {}) {
   return { accounts, memberUserIds, adminUserIds, adminScopes, ...fixture };
 }
 
-module.exports = { seedExchangeLocal, validateLocalSeedEnvironment };
+module.exports = { seedExchangeLocal, validateLocalSeedEnvironment, seedDomain, ROLES, SCOPES };
