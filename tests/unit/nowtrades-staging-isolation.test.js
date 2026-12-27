@@ -12,6 +12,7 @@ function boot(env) {
   let serve;
   const database = { initializeDatabase: jest.fn(() => new Promise(() => {})) };
   const context = vm.createContext({
+    URL, // Node supplies the WHATWG URL global to the real launcher.
     process: { env },
     console: { log: jest.fn(), error: jest.fn() },
     require: name => {
@@ -75,6 +76,18 @@ test.each([
 ])('rejected preview database config never listens or opens persistence', (env, message) => {
   const preview = boot(env);
   expect(() => preview.start()).toThrow(message);
+  expect(preview.gateway.listen).not.toHaveBeenCalled();
+  expect(preview.database.initializeDatabase).not.toHaveBeenCalled();
+});
+
+test.each([
+  'http://nowtrades-demo.onrender.com',
+  'https://nowtrades.com',
+  'https://www.nowtrades.com',
+  'https://nowtrades-demo.onrender.com/exchange',
+])('rejects unsafe hosted demo origin %s before opening persistence', origin => {
+  const preview = boot({ DATABASE_URL: databaseUrl, DEMO_BASE_URL: origin });
+  expect(() => preview.start()).toThrow('A non-production canonical HTTPS demo origin is required');
   expect(preview.gateway.listen).not.toHaveBeenCalled();
   expect(preview.database.initializeDatabase).not.toHaveBeenCalled();
 });
