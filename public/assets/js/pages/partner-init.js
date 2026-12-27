@@ -16,7 +16,7 @@
         const data = await response.json();
         csrfToken = data.csrfToken || data.token || '';
       }
-    } catch (_) {
+    } catch {
       // The submit handlers surface a useful network error if a later request fails.
     }
     return csrfToken;
@@ -93,7 +93,7 @@
         return null;
       }
       return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-    } catch (_) {
+    } catch {
       return null;
     }
   }
@@ -111,7 +111,7 @@
       } else if (role === 'admin') {
         window.location.replace('/admin-partners');
       }
-    } catch (_) {
+    } catch {
       // An anonymous visitor should remain on the page.
     }
   }
@@ -290,7 +290,7 @@
         challenge = null;
         mfaInput.value = '';
         completeLogin(data, mfaStatus);
-      } catch (_) {
+      } catch {
         showStatus(mfaStatus, 'Network error. Please try again.', 'error');
       } finally {
         setButtonLoading(mfaButton, false);
@@ -347,7 +347,7 @@
           return;
         }
         completeLogin(data, status);
-      } catch (_) {
+      } catch {
         showStatus(status, 'Network error. Please try again.', 'error');
       } finally {
         setButtonLoading(button, false);
@@ -390,7 +390,7 @@
           "If that email is registered, we'll send password reset instructions.",
           'success'
         );
-      } catch (_) {
+      } catch {
         showStatus(status, 'Network error. Please try again.', 'error');
       }
     });
@@ -405,7 +405,7 @@
       if (shadowInput?.value) {
         return shadowInput.value;
       }
-    } catch (_) {
+    } catch {
       // Shadow DOM access is best effort; the component value is the standard fallback.
     }
     return widget.value || null;
@@ -507,7 +507,7 @@
           return;
         }
         showStatus(status, '✓ Account created! You can now log in.', 'success');
-      } catch (_) {
+      } catch {
         showStatus(status, 'Network error. Please try again.', 'error');
       } finally {
         setButtonLoading(button, false);
