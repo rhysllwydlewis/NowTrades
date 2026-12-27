@@ -90,3 +90,25 @@ test('password recovery reports HTTP refusal and tabs have keyboard navigation',
   await expect(page.locator('#panel-signup')).toBeVisible();
   await expect(page.locator('#tab-signin')).toHaveAttribute('tabindex', '-1');
 });
+
+test('refreshes a rejected CSRF token once, not a general access refusal', async ({ page }) => {
+  const csrfHeaders = [];
+  let csrfRequests = 0;
+  await page.unroute('**/api/v1/csrf-token');
+  await page.route('**/api/v1/csrf-token', route =>
+    route.fulfill({ json: { csrfToken: `csrf-${++csrfRequests}` } })
+  );
+  await page.route('**/api/v1/auth/login', route => {
+    csrfHeaders.push(route.request().headers()['x-csrf-token']);
+    return route.fulfill({
+      status: 403,
+      json:
+        csrfHeaders.length === 1
+          ? { error: 'Invalid CSRF token', errorType: 'CSRFError', canRetry: true }
+          : { error: 'This account is restricted' },
+    });
+  });
+  await enterPartnerCredentials(page);
+  await expect(page.locator('#login-status')).toHaveText('This account is restricted');
+  expect(csrfHeaders).toEqual(['csrf-1', 'csrf-2']);
+});

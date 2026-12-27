@@ -22,6 +22,33 @@
     return csrfToken;
   }
 
+  // Only retry the server's explicit pre-mutation CSRF rejection. Never
+  // retry ambiguous network errors or a real validation/restriction response.
+  async function postPartnerJson(url, payload) {
+    const send = async () =>
+      fetch(url, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': await fetchCsrfToken(),
+        },
+        body: JSON.stringify(payload),
+      });
+    let response = await send();
+    if (response.status === 403) {
+      const error = await response
+        .clone()
+        .json()
+        .catch(() => ({}));
+      if (error.errorType === 'CSRFError' && error.canRetry === true) {
+        csrfToken = '';
+        response = await send();
+      }
+    }
+    return response;
+  }
+
   function showStatus(element, message, type) {
     if (!element) {
       return;
@@ -246,14 +273,9 @@
       setButtonLoading(mfaButton, true);
       mfaBack.disabled = true;
       try {
-        const response = await fetch('/api/v1/auth/login-2fa', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': await fetchCsrfToken(),
-          },
-          body: JSON.stringify({ tempToken: challenge, ...factor }),
+        const response = await postPartnerJson('/api/v1/auth/login-2fa', {
+          tempToken: challenge,
+          ...factor,
         });
         const data = await response.json();
         if (!response.ok) {
@@ -310,15 +332,7 @@
 
       setButtonLoading(button, true);
       try {
-        const response = await fetch('/api/v1/auth/login', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': await fetchCsrfToken(),
-          },
-          body: JSON.stringify({ email, password }),
-        });
+        const response = await postPartnerJson('/api/v1/auth/login', { email, password });
         const data = await response.json();
         if (!response.ok) {
           showStatus(status, data.error || data.message || 'Login failed.', 'error');
@@ -360,15 +374,7 @@
       }
       showStatus(status, 'Sending reset instructions…', 'info');
       try {
-        const response = await fetch('/api/v1/auth/forgot', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': await fetchCsrfToken(),
-          },
-          body: JSON.stringify({ email }),
-        });
+        const response = await postPartnerJson('/api/v1/auth/forgot', { email });
         if (!response.ok) {
           showStatus(
             status,
@@ -470,22 +476,14 @@
 
       setButtonLoading(button, true);
       try {
-        const response = await fetch('/api/v1/partner/register', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': await fetchCsrfToken(),
-          },
-          body: JSON.stringify({
-            firstName,
-            lastName,
-            email,
-            password,
-            location,
-            company,
-            captchaToken,
-          }),
+        const response = await postPartnerJson('/api/v1/partner/register', {
+          firstName,
+          lastName,
+          email,
+          password,
+          location,
+          company,
+          captchaToken,
         });
         const data = await response.json();
         if (!response.ok) {
