@@ -661,8 +661,16 @@
 
   /** The plan's display name; unknown plans are shown as the server named them. */
   function planLabel(plan) {
-    const key = String(plan || 'free').toLowerCase();
-    return PLAN_LABELS[key] || String(plan);
+    const key = String(plan || '').toLowerCase();
+    return PLAN_LABELS[key] || (key ? String(plan) : 'Not available');
+  }
+
+  /** The paid plan might not be known yet when payment failure limits entitlements to Starter. */
+  function paidPlanLabel(subscription, recordPlan) {
+    const paid = [recordPlan, subscription?.plan].find(
+      plan => typeof plan === 'string' && plan && plan.toLowerCase() !== 'free'
+    );
+    return paid ? planLabel(paid) : '';
   }
 
   /** The package limit for the plan: from the summary, else from the plan's own limits, else null (none or unknown). */
@@ -975,6 +983,9 @@
   const state = {
     loadedAt: Date.now(),
     summaryPromise: null,
+    summaryVersion: 0,
+    summaryLoadedVersion: 0,
+    billingVersion: 0,
     model: null,
     failed: false,
     notFound: false,
@@ -1035,38 +1046,82 @@
    * toast. So unless the caller forces it, the request waits for the supplier list and is not
    * sent at all when that list is empty.
    */
-  async function fetchSummary(skipWhenNoProfile) {
+  function resetBilling() {
+    state.billingVersion += 1;
+    state.billing = null;
+    state.billingRequested = false;
+    state.ownSubscriptionPromise = null;
+  }
+
+  function subscriptionIdentity(subscription) {
+    return JSON.stringify([
+      subscription?.plan,
+      subscription?.status,
+      subscription?.activeUntil,
+      subscription?.trialEndsAt,
+      subscription?.cancelAtPeriodEnd,
+    ]);
+  }
+
+  async function fetchSummary(skipWhenNoProfile, version, days, refreshBilling) {
     if (skipWhenNoProfile) {
       await state.suppliersKnown;
     }
-    state.skippedSummary = Boolean(skipWhenNoProfile) && isNoProfile();
-    const result = state.skippedSummary
-      ? { status: 404, data: null }
-      : await getJson(`/api/supplier/dashboard-summary?days=${state.days}`);
-    state.notFound = result.status === 404;
-    state.failed = !result.data;
-    if (!result.data) {
-      state.model = null;
-      // No summary (for example no profile yet): the plan card can still say which plan it is.
-      const own = await ownSubscription();
-      state.plan = own.data ? normaliseSummary({ subscription: own.data }).subscription : null;
-      return null;
+    if (version !== state.summaryVersion) {
+      return state.summaryPromise;
     }
-    const model = normaliseSummary(result.data);
-    if (!model.subscription) {
-      const sub = await ownSubscription();
-      if (sub.data) {
-        model.subscription = normaliseSummary({ subscription: sub.data }).subscription;
+    const skipped = Boolean(skipWhenNoProfile) && isNoProfile();
+    state.skippedSummary = skipped;
+    const result = skipped
+      ? { status: 404, data: null }
+      : await getJson(`/api/supplier/dashboard-summary?days=${days}`);
+    if (version !== state.summaryVersion) {
+      return state.summaryPromise;
+    }
+    const model = result.data ? normaliseSummary(result.data) : null;
+    let subscription = model?.subscription || null;
+    if (!subscription) {
+      // The supplier's plan can still be known when the profile has not been created.
+      const own = await ownSubscription();
+      if (version !== state.summaryVersion) {
+        return state.summaryPromise;
+      }
+      subscription = own.data ? normaliseSummary({ subscription: own.data }).subscription : null;
+      if (model) {
+        model.subscription = subscription;
       }
     }
+
+    // A profile can be created while the no-profile subscription fallback is in flight.
+    // Do not let that older response hide the newly created profile's summary.
+    if (skipped && !isNoProfile()) {
+      return getSummary(true);
+    }
+
+    const previous = state.model?.subscription || state.plan;
+    if (
+      !refreshBilling &&
+      previous &&
+      subscriptionIdentity(previous) !== subscriptionIdentity(subscription)
+    ) {
+      resetBilling();
+    }
+    state.notFound = result.status === 404;
+    state.failed = !result.data;
     state.model = model;
+    state.plan = model ? null : subscription;
+    state.summaryLoadedVersion = version;
     return model;
   }
 
-  /** The shared summary request. Pass force to ask the server again (after a profile or package change). */
-  function getSummary(force) {
+  /** Only the newest summary can update the dashboard, including after rapid period changes. */
+  function getSummary(force, refreshBilling = force) {
     if (!state.summaryPromise || force) {
-      state.summaryPromise = fetchSummary(!force);
+      if (force && refreshBilling) {
+        resetBilling();
+      }
+      state.summaryVersion += 1;
+      state.summaryPromise = fetchSummary(!force, state.summaryVersion, state.days, refreshBilling);
     }
     return state.summaryPromise;
   }
@@ -1184,10 +1239,11 @@
     }
     const previewPath = model?.profile?.previewProfilePath || '';
     const publicPath = model?.profile?.publicProfilePath || '';
-    const showPublic = Boolean(previewPath || publicPath) && model?.verification?.approved !== false && !noProfile;
+    const showPublic =
+      Boolean(previewPath || publicPath) && model?.verification?.approved !== false && !noProfile;
     for (const id of [ids.secondary, ids.viewPublic]) {
       const link = byId(id);
-      if (link) link.textContent = previewPath ? 'Preview public page' : 'View public page';
+      if (link) {link.textContent = previewPath ? 'Preview public page' : 'View public page';}
       setPublicLink(link, showPublic, previewPath || publicPath);
     }
   }
@@ -1334,10 +1390,10 @@
     }
     if (String(subscription.status || '').toLowerCase() === 'past_due') {
       // The paid plan is in the subscription record, which loads just after the summary.
-      const paid = state.billing?.record?.plan;
+      const paid = paidPlanLabel(subscription, state.billing?.record?.plan);
       return tile(
         'Plan',
-        `<p class="sdh-tile__value">${esc(paid ? planLabel(paid) : 'Past due')}</p><p class="sdh-tile__sub">Payment failed.</p><p class="sdh-tile__sub">${link}</p>`
+        `<p class="sdh-tile__value">${esc(paid || 'Past due')}</p><p class="sdh-tile__sub">Payment failed.</p><p class="sdh-tile__sub">${link}</p>`
       );
     }
     const usage = packageUsage(model);
@@ -1671,8 +1727,14 @@
     }
     const asked = model?.enquiries;
     if (asked && asked.fresh !== null) {
+      const sourceCounts = [
+        [asked.conversations, 'conversation'],
+        [asked.quoteRequests, 'quote request'],
+        [asked.contactForm, 'contact message'],
+      ].filter(([value]) => value !== null && value !== undefined);
+      const breakdown = sourceCounts.map(([value, noun]) => plural(value, noun)).join(', ');
       steps.push(
-        `<li><strong>${asked.fresh.toLocaleString('en-GB')}</strong> enquiries (${esc(plural(asked.conversations || 0, 'conversation'))}, ${esc(plural(asked.quoteRequests || 0, 'quote request'))}, ${esc(plural(asked.contactForm || 0, 'contact message'))})</li>`
+        `<li><strong>${asked.fresh.toLocaleString('en-GB')}</strong> enquiries${breakdown ? ` (${esc(breakdown)})` : ''}</li>`
       );
     }
     const reply = replyMetric(model?.responses);
@@ -2001,15 +2063,17 @@
     const status = String(subscription.status || '').toLowerCase();
     const details = billingDetails(state.billing);
     const pastDue = status === 'past_due';
-    const planKey = pastDue && details.plan ? details.plan : subscription.plan;
-    const label = planLabel(planKey);
-    const paid = pastDue || String(planKey || 'free').toLowerCase() !== 'free';
+    const paidLabel = pastDue ? paidPlanLabel(subscription, details.plan) : '';
+    const label = pastDue ? paidLabel || 'Past due' : planLabel(subscription.plan);
+    const paid =
+      pastDue || Boolean(subscription.plan && subscription.plan.toLowerCase() !== 'free');
     const notice = pastDue
-      ? `<div class="sdh-callout sdh-callout--danger"><p class="sdh-callout__title">Payment failed</p><p class="sdh-callout__text">Your last payment for ${esc(label)} did not go through, so paid features are paused. Update your payment method to restore them; we will also try the payment again.</p></div>`
+      ? `<div class="sdh-callout sdh-callout--danger"><p class="sdh-callout__title">Payment failed</p><p class="sdh-callout__text">Your last payment${paidLabel ? ` for ${esc(paidLabel)}` : ''} did not go through, so paid features are paused. Update your payment method to restore them.</p></div>`
       : '';
     const rows = planFactRows(subscription, details, paid, pastDue);
     const included = pastDue ? [] : limitLines(subscription.limits);
-    const statusPill = paid ? planStatusPill(status, pastDue, details) : '';
+    const statusPill =
+      paid && (!pastDue || paidLabel) ? planStatusPill(status, pastDue, details) : '';
     box.innerHTML = `<div class="sdh-plan"><p class="sdh-plan__name">${esc(label)} ${statusPill}</p>${notice}${factList(rows, '')}${includedList(included)}<div class="sdh-plan__actions">${planActions(paid, pastDue)}</div></div>`;
   }
 
@@ -2019,7 +2083,7 @@
    * supplier on the free plan with no failed payment has none, so nothing is requested.
    */
   async function loadBilling() {
-    if (state.billingRequested) {
+    if (state.billingRequested || state.summaryLoadedVersion !== state.summaryVersion) {
       return;
     }
     const subscription = state.model?.subscription || state.plan;
@@ -2029,15 +2093,25 @@
       return;
     }
     state.billingRequested = true;
+    const version = state.billingVersion;
     const own = await ownSubscription();
+    if (version !== state.billingVersion) {
+      return;
+    }
     const record = objectOrNull(own.data?.subscription);
     if (!record) {
+      // A failed or absent record must not prevent a later refresh from recovering.
+      state.billingRequested = false;
+      state.ownSubscriptionPromise = null;
       return;
     }
     let invoice = null;
     if (record.stripeSubscriptionId) {
       const upcoming = await getJson('/api/v2/subscriptions/upcoming-invoice');
       invoice = upcoming.data?.upcomingInvoice || null;
+    }
+    if (version !== state.billingVersion) {
+      return;
     }
     state.billing = {
       record,
@@ -2441,12 +2515,15 @@
     }
     const overlays = window.SupplierDashboardOverlays;
     const name = sectionId === 'profile-form-section' ? 'profile' : 'package';
+    if (toggle.disabled && !overlays?.isOpen(name)) {
+      return;
+    }
     if (!overlays?.isOpen(name) && !toggle.disabled) {
       toggle.click();
     }
     const field = focusId ? byId(focusId) : null;
     window.setTimeout(() => {
-      if (field) {
+      if (field && (!overlays || overlays.isOpen(name))) {
         field.scrollIntoView({ block: 'center' });
         field.focus({ preventScroll: true });
       }
@@ -2648,11 +2725,46 @@
     });
   }
 
-  /** Deep links from the public profile and from emails: #photos, #packages, #profile. */
+  let profileDeepLinkObserver = null;
+
+  function clearProfileDeepLink() {
+    profileDeepLinkObserver?.disconnect();
+    profileDeepLinkObserver = null;
+  }
+
+  /** The profile toggle is disabled until the owned data and form wiring are ready. */
+  function openProfileDeepLink(hash) {
+    const toggle = byId('toggle-profile-form');
+    if (!toggle) {
+      return;
+    }
+    const openWhenReady = () => {
+      if (window.location.hash.slice(1) !== hash) {
+        clearProfileDeepLink();
+        return;
+      }
+      if (!toggle.disabled) {
+        clearProfileDeepLink();
+        openForm(
+          'profile-form-section',
+          'toggle-profile-form',
+          hash === 'photos' ? 'sup-photo-drop' : 'sup-name'
+        );
+      }
+    };
+    if (toggle.disabled) {
+      profileDeepLinkObserver = new MutationObserver(openWhenReady);
+      profileDeepLinkObserver.observe(toggle, { attributes: true, attributeFilter: ['disabled'] });
+    }
+    openWhenReady();
+  }
+
+  /** Deep links from the public profile and from emails: wait for actual editor readiness. */
   function handleDeepLink() {
+    clearProfileDeepLink();
     const hash = window.location.hash.slice(1);
-    if (hash === 'photos') {
-      openForm('profile-form-section', 'toggle-profile-form', 'sup-photo-drop');
+    if (hash === 'photos' || hash === 'profile') {
+      openProfileDeepLink(hash);
     } else if (hash === 'reviews' || hash === 'review-requests') {
       const card = byId('sdh-reviews');
       if (card) {
@@ -2749,10 +2861,20 @@
     state.days = days;
     const box = byId(ids.chart);
     box?.setAttribute('aria-busy', 'true');
-    await refresh({ tips: false });
+    const wasFocused = Boolean(box?.contains(document.activeElement));
+    await refresh({ tips: false, refreshBilling: false });
+    if (state.days !== days) {
+      return;
+    }
     box?.removeAttribute('aria-busy');
-    // Redrawing replaced the buttons: put keyboard focus back on the one that was chosen.
-    byId(ids.chart)?.querySelector(`[data-sdh-days="${days}"]`)?.focus();
+    // Redrawing replaced the buttons; restore keyboard focus only if the visitor has
+    // not moved to a different control while the request was running.
+    if (
+      wasFocused &&
+      (document.activeElement === document.body || box?.contains(document.activeElement))
+    ) {
+      byId(ids.chart)?.querySelector(`[data-sdh-days="${days}"]`)?.focus();
+    }
   }
 
   /**
@@ -2760,14 +2882,18 @@
    * The tips are asked for again too (they say things like "2 new enquiries" or "Submit your
    * profile"), except when only the chart period changed (`tips: false`).
    */
-  async function refresh({ tips = true } = {}) {
-    state.summaryPromise = null;
-    await getSummary(true);
+  async function refresh({ tips = true, refreshBilling = tips } = {}) {
+    const request = getSummary(true, refreshBilling);
+    await request;
+    if (request !== state.summaryPromise) {
+      return false;
+    }
     state.loadedAt = Date.now();
     renderAll();
     if (tips && state.loadersStarted) {
       loadTips({ keepOnFailure: true });
     }
+    return true;
   }
 
   /**
