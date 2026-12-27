@@ -67,12 +67,35 @@ function sessionCredentialsCurrent(claims, user, allowLegacy = false) {
       const timestamp =
         value instanceof Date
           ? value.getTime()
-          : typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/u.test(value)
+          : typeof value === 'string' &&
+              /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)
             ? Date.parse(value)
             : NaN;
       return Number.isFinite(timestamp) && timestamp <= issuedAt;
     })
   );
+}
+
+/** A role refresh is not a new login. Retain the original expiry, issue time,
+ * authenticator proof and enrollment ID, and never mint missing authority. */
+function roleRefreshClaims(claims, user, role, now = Date.now()) {
+  if (
+    !sessionCredentialsCurrent(claims, user) ||
+    !Number.isSafeInteger(claims.iat) ||
+    claims.iat <= 0 ||
+    !Number.isSafeInteger(claims.exp) ||
+    claims.exp <= claims.iat ||
+    claims.exp * 1000 <= now
+  ) {
+    return null;
+  }
+  const result = { id: user.id, email: user.email, role, iat: claims.iat, exp: claims.exp };
+  for (const field of ['amr', 'auth_time', 'auth_time_ms', 'credential_time_ms', 'jti']) {
+    if (Object.hasOwn(claims, field)) {
+      result[field] = claims[field];
+    }
+  }
+  return result;
 }
 
 // Enrollment requires a recent actual password login, not a stale cookie or
@@ -104,4 +127,9 @@ function freshPasswordEnrollmentId(claims, user, now = Date.now()) {
   }
   return claims.jti;
 }
-module.exports = { sessionUserId, sessionCredentialsCurrent, freshPasswordEnrollmentId };
+module.exports = {
+  sessionUserId,
+  sessionCredentialsCurrent,
+  roleRefreshClaims,
+  freshPasswordEnrollmentId,
+};

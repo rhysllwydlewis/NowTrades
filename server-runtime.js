@@ -103,6 +103,7 @@ const {
   requireVerifiedUser,
   requireApprovedSupplier,
   getUserFromCookie,
+  getCurrentUserFromCookie,
   userExtractionMiddleware,
 } = require('./middleware/auth');
 const { getAccountRestriction } = require('./utils/accountRestriction');
@@ -922,8 +923,13 @@ protectedSpaPrefixes.forEach(prefix => {
 // ---------- Partner Portal HTML Protection ----------
 // /partner/dashboard requires partner role; unauthenticated users are redirected to /partner
 // The entry page (/partner) is public (no auth required) so partners can sign up / log in
-app.use('/partner/dashboard', apiLimiter, (req, res, next) => {
-  const user = getUserFromCookie(req);
+app.use('/partner/dashboard', apiLimiter, async (req, res, next) => {
+  let user;
+  try {
+    user = await getCurrentUserFromCookie(req);
+  } catch {
+    return res.redirect(302, '/partner');
+  }
   if (!user) {
     return res.redirect(302, `/partner?redirect=${encodeURIComponent(req.originalUrl)}`);
   }

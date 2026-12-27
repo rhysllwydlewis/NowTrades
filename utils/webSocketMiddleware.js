@@ -5,16 +5,13 @@
 
 'use strict';
 
-const jwt = require('jsonwebtoken');
-const { sessionUserId } = require('./sessionClaims');
+const { socketClaimsFromToken, verifySocketSession } = require('./wsAuth');
 const logger = require('../utils/logger');
-
-const JWT_SECRET = process.env.JWT_SECRET || 'change_me';
 
 /**
  * Validate JWT token from WebSocket handshake
  */
-function validateWebSocketToken(socket, next) {
+async function validateWebSocketToken(socket, next) {
   try {
     // Extract token from handshake auth or query parameters
     const token =
@@ -30,24 +27,18 @@ function validateWebSocketToken(socket, next) {
     }
 
     // Verify JWT token
-    const decoded = jwt.verify(token, JWT_SECRET);
-    if (!sessionUserId(decoded)) {
+    const identity = await verifySocketSession(socketClaimsFromToken(token));
+    if (!identity) {
       return next(new Error('Authentication failed'));
     }
 
-    // Attach user info to socket
-    socket.user = {
-      id: decoded.id,
-      email: decoded.email,
-      role: decoded.role,
-    };
-
-    // Also store userId directly for easier access
-    socket.userId = decoded.id;
+    // Attach only current identity and role, never stale token privileges.
+    socket.user = identity;
+    socket.userId = identity.id;
 
     logger.debug('WebSocket connection authenticated', {
       socketId: socket.id,
-      userId: decoded.id,
+      userId: identity.id,
     });
 
     next();

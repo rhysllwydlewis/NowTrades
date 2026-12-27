@@ -10,7 +10,7 @@ const logger = require('../utils/logger');
 const express = require('express');
 const router = express.Router();
 const dbUnified = require('../db-unified');
-const { getUserFromCookie } = require('../middleware/auth');
+const { getUserFromCookie, getCurrentUserFromCookie } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter } = require('../middleware/rateLimits');
 const validator = require('validator');
@@ -169,7 +169,15 @@ function createQuoteRecord(
 router.post('/', writeLimiter, csrfProtection, async (req, res) => {
   try {
     const { phone, eventDate, suppliers, idempotencyKey } = req.body;
-    const user = await getUserFromCookie(req);
+    const signed = await getUserFromCookie(req);
+    const user = signed ? await getCurrentUserFromCookie(req) : null;
+    // Guests can request quotes, but a revoked/restricted signed account must
+    // not silently become an attributed or anonymous request.
+    if (signed && !user) {
+      return res
+        .status(401)
+        .json({ success: false, error: 'Sign in again before submitting a quote.' });
+    }
 
     const formError = quoteFormError(req.body, user);
     if (formError) {
@@ -190,6 +198,13 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       return res.status(400).json({ success: false, error: contactError });
     }
 
+    // Recheck before the write: validation and supplier resolution may have
+    // taken time while a password reset or suspension revoked the account.
+    if (user && !(await getCurrentUserFromCookie(req))) {
+      return res
+        .status(401)
+        .json({ success: false, error: 'Sign in again before submitting a quote.' });
+    }
     const quoteRequest = createQuoteRecord(req.body, user, targets, {
       sanitizedPhone,
       parsedEventDate,
@@ -277,8 +292,9 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
  * Get user's quote requests (requires authentication via cookie)
  */
 router.get('/', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   try {
-    const user = await getUserFromCookie(req);
+    const user = await getCurrentUserFromCookie(req);
 
     if (!user) {
       return res.status(401).json({
@@ -287,7 +303,8 @@ router.get('/', async (req, res) => {
       });
     }
 
-    const quoteRequests = (await dbUnified.read('quoteRequests')) || [];
+    const quoteRequests =
+      (await dbUnified.find('quoteRequests', { userId: user.id }, { throwOnError: true })) || [];
     const userRequests = quoteRequests
       .filter(qr => qr.userId === user.id)
       .map(publicQuote)
@@ -311,8 +328,9 @@ router.get('/', async (req, res) => {
  * Get a specific quote request (requires authentication)
  */
 router.get('/:id', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   try {
-    const user = await getUserFromCookie(req);
+    const user = await getCurrentUserFromCookie(req);
 
     if (!user) {
       return res.status(401).json({
@@ -322,8 +340,7 @@ router.get('/:id', async (req, res) => {
     }
 
     const { id } = req.params;
-    const quoteRequests = (await dbUnified.read('quoteRequests')) || [];
-    const request = quoteRequests.find(qr => qr.id === id);
+    const request = await dbUnified.findOne('quoteRequests', { id }, { throwOnError: true });
 
     if (!request) {
       return res.status(404).json({

@@ -5,7 +5,7 @@ const rateLimit = require('express-rate-limit');
 const logger = require('../utils/logger');
 const db = require('../db');
 const dbUnified = require('../db-unified');
-const { authRequired, roleRequired, getUserFromCookie } = require('../middleware/auth');
+const { authRequired, roleRequired, getCurrentUserFromCookie } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const {
   COLLECTION_NAME,
@@ -313,7 +313,7 @@ router.post('/collect', collectLimiter, async (req, res) => {
   try {
     let user = null;
     try {
-      user = await getUserFromCookie(req);
+      user = await getCurrentUserFromCookie(req);
     } catch (_error) {
       user = null;
     }

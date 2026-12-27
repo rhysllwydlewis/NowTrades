@@ -3,6 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const { csrfProtection } = require('../middleware/csrf');
+const { getCurrentUserFromCookie } = require('../middleware/auth');
 const { verifySupplierBotHmac } = require('../middleware/supplierBotHmac');
 const {
   createUnclaimedSupplierFromBot,
@@ -60,31 +61,39 @@ function initializeDependencies(deps = {}) {
   }
 }
 
-function currentUser(req) {
+async function currentUser(req) {
   try {
-    return getUserFromCookie ? getUserFromCookie(req) : null;
-  } catch (_err) {
+    return await getCurrentUserFromCookie(req, {
+      readSession: getUserFromCookie,
+      lookupUser: id => dbUnified.findOne('users', { id }, { throwOnError: true }),
+    });
+  } catch {
     return null;
   }
 }
 
 function previewMode(req) {
-  return (
-    req.query.preview === 'true' || /[?&]preview=true(?:&|$)/.test(String(req.get('referer') || ''))
+  return req.query.preview === 'true';
+}
+
+function canPreview(user, supplier) {
+  return Boolean(
+    user &&
+    supplier &&
+    (user.role === 'admin' || (user.role === 'supplier' && user.id === supplier.ownerUserId))
   );
 }
 
-function canPreview(req, supplier) {
-  const user = currentUser(req);
-  return Boolean(user && supplier && (user.role === 'admin' || user.id === supplier.ownerUserId));
-}
-
-function canRead(req, supplier) {
+function canRead(req, supplier, user) {
   if (!supplier) {
     return false;
   }
-  if (process.env.NOWTRADES_PRIVATE_DEMO === 'true' && supplier.demoOnly === true) {
-    return previewMode(req) && canPreview(req, supplier);
+  if (supplier.demoOnly === true) {
+    return (
+      process.env.NOWTRADES_PRIVATE_DEMO === 'true' &&
+      previewMode(req) &&
+      canPreview(user, supplier)
+    );
   }
   if (isPublishedUnclaimedSupplierBotProfile(supplier)) {
     return true;
@@ -92,7 +101,7 @@ function canRead(req, supplier) {
   if (supplier.approved === true && lifecycleBlockReason(supplier) === null) {
     return true;
   }
-  return canPreview(req, supplier);
+  return previewMode(req) && canPreview(user, supplier);
 }
 
 async function badgeDetailsFor(supplier) {
@@ -557,7 +566,7 @@ router.post('/supplier-bot/claims/:supplierId', csrfProtection, async (req, res)
     if (!dbUnified) {
       return res.status(503).json({ error: 'Database unavailable' });
     }
-    const sessionUser = currentUser(req);
+    const sessionUser = await currentUser(req);
     if (!sessionUser?.id) {
       return res.status(401).json({ error: 'Authentication required' });
     }
@@ -615,18 +624,23 @@ router.get('/suppliers/:id', async (req, res, next) => {
     if (!supplier) {
       return next();
     }
-    if (!canRead(req, supplier)) {
+    const user = await currentUser(req);
+    if (user || previewMode(req)) {
+      res.set('Cache-Control', 'private, no-store');
+    }
+    if (!canRead(req, supplier, user)) {
       return res.status(404).json({ error: 'Supplier not found' });
     }
 
-    const user = currentUser(req);
-    const isOwner = Boolean(user && supplier.ownerUserId && user.id === supplier.ownerUserId);
+    const isOwner = Boolean(
+      user?.role === 'supplier' && supplier.ownerUserId && user.id === supplier.ownerUserId
+    );
     const packages = await dbUnified.read('packages');
     const featuredSupplier = packages.some(pkg => pkg.supplierId === supplier.id && pkg.featured);
     const isPro = supplierIsProActive
       ? await supplierIsProActive(supplier)
       : Boolean(supplier.isPro);
-    const preview = previewMode(req) && canPreview(req, supplier);
+    const preview = previewMode(req) && canPreview(user, supplier);
 
     const ownerUser = await findOwnerUserForSupplierFromDb(supplier, dbUnified, logger);
     const presentationSupplier = publishedUnclaimedPresentationSupplier(supplier);
@@ -666,11 +680,15 @@ router.get('/suppliers/:id/packages', async (req, res, next) => {
     if (!supplier) {
       return next();
     }
-    if (!canRead(req, supplier)) {
+    const user = await currentUser(req);
+    if (user || previewMode(req)) {
+      res.set('Cache-Control', 'private, no-store');
+    }
+    if (!canRead(req, supplier, user)) {
       return res.status(404).json({ error: 'Supplier not found' });
     }
 
-    const includeUnpublished = previewMode(req) && canPreview(req, supplier);
+    const includeUnpublished = previewMode(req) && canPreview(user, supplier);
     const items = (await dbUnified.read('packages'))
       .filter(pkg => pkg.supplierId === supplier.id && (includeUnpublished || pkg.approved))
       .map(pkg => safePublicPackage(pkg, resolvePackageImage));

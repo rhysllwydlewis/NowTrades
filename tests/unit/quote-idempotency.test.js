@@ -4,6 +4,7 @@ const request = require('supertest');
 const { randomUUID } = require('node:crypto');
 jest.mock('../../middleware/auth', () => ({
   getUserFromCookie: async req => ({ id: req.get('fixture-user') || 'customer-a' }),
+  getCurrentUserFromCookie: async req => ({ id: req.get('fixture-user') || 'customer-a' }),
 }));
 jest.mock('../../middleware/csrf', () => ({ csrfProtection: (_req, _res, next) => next() }));
 jest.mock('../../middleware/rateLimits', () => ({ writeLimiter: (_req, _res, next) => next() }));

@@ -22,12 +22,12 @@ const logger = require('./utils/logger.js');
 
 const { Server } = require('socket.io');
 // eslint-disable-next-line node/no-unpublished-require, node/no-missing-require
-const jwt = require('jsonwebtoken');
-// eslint-disable-next-line node/no-unpublished-require, node/no-missing-require
 const { getBaseUrl } = require('./utils/config');
-// eslint-disable-next-line node/no-unpublished-require, node/no-missing-require
-const { userIdFromCookie } = require('./utils/wsAuth');
-const { sessionUserId } = require('./utils/sessionClaims');
+const {
+  socketClaimsFromCookie,
+  socketClaimsFromToken,
+  verifySocketSession,
+} = require('./utils/wsAuth');
 
 // Shared symbol for preventing duplicate Socket.IO servers across v1 and v2
 // This prevents the "server.handleUpgrade() was called more than once" error
@@ -71,13 +71,10 @@ class WebSocketServer {
   }
 
   init() {
-    // Handshake middleware: pre-authenticate sockets from the HTTP-only JWT cookie.
-    this.io.use((socket, next) => {
-      const cookieHeader = socket.handshake.headers.cookie;
-      const userId = userIdFromCookie(cookieHeader);
-      if (userId) {
-        socket.userId = userId;
-        logger.debug(`WebSocket v1 pre-authenticated via cookie: ${socket.id}`);
+    this.io.use(async (socket, next) => {
+      const claims = socketClaimsFromCookie(socket.handshake.headers.cookie);
+      if (await this.currentSocketIdentity(claims)) {
+        socket.sessionClaims = claims;
       }
       next();
     });
@@ -90,38 +87,25 @@ class WebSocketServer {
         logger.error(`WebSocket error on socket ${socket.id}:`, error.message);
       });
 
-      // Handle user authentication
-      // Supports cookie-first flow (socket.userId already set) and explicit token flow.
-      socket.on('auth', data => {
-        let userId = socket.userId; // may already be set by cookie middleware
-
-        if (!userId) {
-          if (!data || !data.token) {
-            socket.emit('auth:error', { error: 'Missing token' });
-            return;
-          }
-          try {
-            const JWT_SECRET = process.env.JWT_SECRET;
-            if (!JWT_SECRET) {
-              logger.error(
-                'JWT_SECRET environment variable is not set - WebSocket v1 auth cannot proceed'
-              );
-              socket.emit('auth:error', { error: 'Server configuration error' });
-              return;
-            }
-            const decoded = jwt.verify(data.token, JWT_SECRET);
-            // Field fallback: `id` is the standard field for this app (routes/auth.js);
-            // `userId` is a legacy alias; `sub` follows RFC 7519 for forward compatibility.
-            userId = sessionUserId(decoded, true);
-            if (!userId) {
-              socket.emit('auth:error', { error: 'Invalid token: missing user ID' });
-              return;
-            }
-          } catch (err) {
-            socket.emit('auth:error', { error: 'Invalid or expired token' });
-            return;
-          }
+      // No room access before a genuine current account is verified. The
+      // explicit auth event rechecks cookie credentials as well as token auth.
+      socket.on('auth', async data => {
+        const claims = socket.sessionClaims || socketClaimsFromToken(data?.token);
+        if (!claims) {
+          socket.emit('auth:error', { error: 'Invalid or missing token' });
+          return;
         }
+        const identity = await this.currentSocketIdentity(claims);
+        if (!identity || (socket.userId && socket.userId !== identity.id)) {
+          socket.emit('auth:error', { error: 'This account is not allowed to connect' });
+          if (socket.userId) {
+            socket.disconnect(true);
+          }
+          socket.sessionClaims = null;
+          return;
+        }
+        const userId = identity.id;
+        socket.sessionClaims = claims;
 
         socket.userId = userId;
 
@@ -147,7 +131,10 @@ class WebSocketServer {
           socket.emit('room:error', { error: 'unauthenticated' });
           return;
         }
-        if (typeof room !== 'string' || /^user:/.test(room)) {
+        if (
+          typeof room !== 'string' ||
+          !/^(?:lobby|(?:supplier|event):[A-Za-z0-9_-]{1,128})$/u.test(room)
+        ) {
           socket.emit('room:error', { room, error: 'forbidden' });
           logger.warn(`Socket ${socket.id} denied joining reserved/invalid room: ${room}`);
           return;
@@ -162,101 +149,33 @@ class WebSocketServer {
         logger.info(`Socket ${socket.id} left room: ${room}`);
       });
 
-      // Handle real-time messaging
-      socket.on('message:send', data => {
-        const { threadId, recipientId, message } = data;
-
-        // Emit to recipient
-        this.io.to(`user:${recipientId}`).emit('message:received', {
-          threadId,
-          message,
-          timestamp: new Date().toISOString(),
-        });
-      });
-
-      // Handle typing indicators
-      socket.on('typing:start', data => {
-        const { threadId, recipientId } = data;
-        this.io.to(`user:${recipientId}`).emit('typing:started', {
-          threadId,
-          userId: socket.userId,
-        });
-      });
-
-      socket.on('typing:stop', data => {
-        const { threadId, recipientId } = data;
-        this.io.to(`user:${recipientId}`).emit('typing:stopped', {
-          threadId,
-          userId: socket.userId,
-        });
-      });
-
-      // Handle reaction updates
-      socket.on('reaction:updated', data => {
-        const { threadId, messageId, reactions } = data;
-        // Broadcast to thread room
-        socket.to(`thread:${threadId}`).emit('reaction:received', {
-          messageId,
-          reactions,
-        });
-      });
-
-      // ===== V3 Messenger Events =====
-
-      // Join messenger conversation room
-      //
-      // Security: require authentication before granting room membership — joining an
-      // arbitrary conversation room would otherwise let one user receive another user's
-      // realtime messenger events (IDOR), matching the guard v2 applies to the
-      // equivalent messenger:v4:join-conversation event.
-      //
-      // Note: this only checks authentication, not that the caller is a participant of
-      // `conversationId` — unlike v2's messenger:v4:join-conversation, which calls
-      // isConversationParticipant(). This whole v1 server (and this "V3 Messenger
-      // Events" block specifically) is opt-in only (WEBSOCKET_MODE=v1, not the default)
-      // and already marked deprecated for removal above; a repo-wide grep found no
-      // frontend page that emits 'messenger:join', so this is unreachable in practice.
-      // If v1 is ever kept around and this gets wired to something real, it needs the
-      // same participant check v2 has before that happens.
-      socket.on('messenger:join', ({ conversationId } = {}) => {
-        if (!conversationId) {
+      // The legacy V1 private protocol had no participant or durable-message
+      // authorization. No active V4 client uses it; reject rather than allow
+      // arbitrary private-room subscriptions and recipient spoofing.
+      // Current V2 implements the authenticated participant-aware protocol.
+      socket.on('messenger:join', data => {
+        const conversationId = data?.conversationId;
+        if (typeof conversationId !== 'string' || !conversationId) {
           return;
         }
-        if (!socket.userId) {
-          socket.emit('messenger:join-error', { conversationId, error: 'unauthenticated' });
-          logger.warn(`Socket ${socket.id} denied messenger:join: unauthenticated`);
-          return;
-        }
-        socket.join(`messenger:${conversationId}`);
-        logger.info(`Socket ${socket.id} joined messenger conversation: ${conversationId}`);
+        socket.emit('messenger:join-error', {
+          conversationId,
+          error: socket.userId ? 'upgrade_required' : 'unauthenticated',
+        });
       });
 
-      // Leave messenger conversation room
-      socket.on('messenger:leave', ({ conversationId }) => {
-        if (conversationId) {
-          socket.leave(`messenger:${conversationId}`);
-          logger.info(`Socket ${socket.id} left messenger conversation: ${conversationId}`);
-        }
-      });
-
-      // Messenger typing indicator
-      socket.on('messenger:typing', ({ conversationId, isTyping }) => {
-        if (conversationId && socket.userId) {
-          socket.to(`messenger:${conversationId}`).emit('messenger:typing', {
-            conversationId,
-            userId: socket.userId,
-            isTyping,
-          });
-        }
-      });
-
-      // Messenger message sent (broadcast to conversation room)
-      socket.on('messenger:message', ({ conversationId }) => {
-        if (conversationId) {
-          socket.to(`messenger:${conversationId}`).emit('messenger:new-message', {
-            conversationId,
-          });
-        }
+      [
+        'message:send',
+        'typing:start',
+        'typing:stop',
+        'reaction:updated',
+        'messenger:leave',
+        'messenger:typing',
+        'messenger:message',
+      ].forEach(event => {
+        socket.on(event, () => {
+          socket.emit('message:error', { error: 'upgrade_required' });
+        });
       });
 
       // Handle disconnection
@@ -273,6 +192,16 @@ class WebSocketServer {
         logger.info(`WebSocket disconnected: ${socket.id}`);
       });
     });
+  }
+
+  currentSocketIdentity(claims) {
+    return verifySocketSession(claims);
+  }
+
+  disconnectUser(userId) {
+    const socketIds = [...(this.userSockets.get(userId) || [])];
+    this.io.in(`user:${userId}`).disconnectSockets(true);
+    return socketIds.length;
   }
 
   // Send notification to specific user

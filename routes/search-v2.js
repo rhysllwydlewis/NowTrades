@@ -10,7 +10,7 @@ const logger = require('../utils/logger');
 const express = require('express');
 const router = express.Router();
 const dbUnified = require('../db-unified');
-const { authRequired, roleRequired, getUserFromCookie } = require('../middleware/auth');
+const { authRequired, roleRequired, getCurrentUserFromCookie } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const {
   searchCacheMiddleware,
@@ -52,7 +52,7 @@ router.get('/suppliers', searchCacheMiddleware({ fixedTtl: null }), async (req, 
     const results = addPublicProfilePaths(rawResults);
 
     // Track search for analytics (use normalized values from results)
-    const user = await getUserFromCookie(req);
+    const user = await getCurrentUserFromCookie(req).catch(() => null);
     searchAnalytics
       .trackSearch({
         userId: user?.id,
@@ -106,7 +106,7 @@ router.get('/packages', searchCacheMiddleware({ fixedTtl: 600 }), async (req, re
     const results = await searchService.searchPackages(req.query);
 
     // Track search
-    const user = await getUserFromCookie(req);
+    const user = await getCurrentUserFromCookie(req).catch(() => null);
     searchAnalytics
       .trackSearch({
         userId: user?.id,
@@ -159,7 +159,7 @@ router.post('/advanced', async (req, res) => {
     const results = await searchService.advancedSearch(criteria);
 
     // Track search
-    const user = await getUserFromCookie(req);
+    const user = await getCurrentUserFromCookie(req).catch(() => null);
     searchAnalytics
       .trackSearch({
         userId: user?.id,
@@ -784,7 +784,7 @@ router.get('/discovery', searchCacheMiddleware({ fixedTtl: 600 }), async (req, r
  */
 router.get('/personalized', async (req, res) => {
   try {
-    const user = await getUserFromCookie(req);
+    const user = await getCurrentUserFromCookie(req).catch(() => null);
     const userId = user?.id || null;
 
     const parsedLimit = parseInt(req.query.limit, 10);

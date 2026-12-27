@@ -1,6 +1,7 @@
 'use strict';
 
 const { getUserFromCookie } = require('./auth');
+const { sessionCredentialsCurrent } = require('../utils/sessionClaims');
 const { getAccountRestriction } = require('../utils/accountRestriction');
 
 function localPreviewEnabled(env = process.env) {
@@ -134,7 +135,9 @@ async function localPreviewIdentity(
     return null;
   }
   const user = await lookupUser(claims.id);
-  const target = user?.id === claims.id ? localPreviewUserAllowed(user, env) : null;
+  const target = sessionCredentialsCurrent(claims, user)
+    ? localPreviewUserAllowed(user, env)
+    : null;
   return target ? { claims, user, target } : null;
 }
 

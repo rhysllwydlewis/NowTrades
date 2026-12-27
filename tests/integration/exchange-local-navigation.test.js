@@ -149,11 +149,8 @@ test('stale OTP or absent enrollment reveals only the canonical reauthentication
     target: '/exchange',
     requiresReauth: true,
   });
-  await nav(signed('preview-staff', { amr: ['pwd'] })).expect(200, {
-    eligible: true,
-    target: '/exchange-admin',
-    requiresReauth: true,
-  });
+  // A password-only cookie cannot still authenticate a currently enrolled user.
+  await denied(nav(signed('preview-staff', { amr: ['pwd'] })));
   await request(server).get(`${base}/session`).set('Cookie', `token=${stale}`).expect(403);
   await request(server).get(`${base}/workspace`).set('Cookie', `token=${stale}`).expect(403);
   expect(store.read).not.toHaveBeenCalled();
@@ -167,11 +164,7 @@ test('stale OTP or absent enrollment reveals only the canonical reauthentication
   await denied(nav('not-a-token'));
   for (const changedField of ['passwordChangedAt', 'twoFactorChangedAt']) {
     users.get('preview-member')[changedField] = new Date(Date.now() + 60000).toISOString();
-    await nav(signed('preview-member')).expect(200, {
-      eligible: true,
-      target: '/exchange',
-      requiresReauth: true,
-    });
+    await denied(nav(signed('preview-member')));
     await request(server)
       .get(`${base}/workspace`)
       .set('Cookie', `token=${signed('preview-member')}`)

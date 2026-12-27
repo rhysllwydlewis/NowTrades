@@ -181,6 +181,12 @@ test('stale OTP can discover only the real reauthentication target; protected pa
   const stale = signed('member', { auth_time: Math.floor(Date.now() / 1000) - 901 });
   await nav(stale).expect(200, { eligible: true, target: '/exchange', requiresReauth: true });
   await get(`${base}/workspace`, stale).expect(403);
+  for (const changedField of ['passwordChangedAt', 'twoFactorChangedAt']) {
+    users.get('member')[changedField] = new Date(Date.now() + 60000).toISOString();
+    await nav(member()).expect(404, { eligible: false });
+    await get(`${base}/workspace`, member()).expect(401);
+    delete users.get('member')[changedField];
+  }
   await get('/exchange.html', stale)
     .expect(302)
     .expect('Location', /reauth=exchange/);

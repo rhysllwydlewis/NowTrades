@@ -263,24 +263,35 @@ describe('the realtime server', () => {
   const WebSocketServerV2 = require('../../websocket-server-v2');
   const prototype = WebSocketServerV2.prototype;
 
-  it('treats a suspended or banned account as restricted, and anyone else as fine', async () => {
+  it('denies revoked, suspended, banned and absent accounts; accepts a current account', async () => {
     const findOne = jest.fn();
     const fake = { db: { collection: () => ({ findOne }) } };
-    findOne.mockResolvedValue({ id: 'u1', suspended: true });
-    expect(await prototype.isUserRestricted.call(fake, 'u1')).toBe(true);
-    findOne.mockResolvedValue({ id: 'u1', banned: true });
-    expect(await prototype.isUserRestricted.call(fake, 'u1')).toBe(true);
-    findOne.mockResolvedValue({ id: 'u1' });
-    expect(await prototype.isUserRestricted.call(fake, 'u1')).toBe(false);
+    const claims = { id: 'u1', iat: 1 };
+    for (const user of [
+      { id: 'u1', suspended: true },
+      { id: 'u1', banned: true },
+      { id: 'u1', passwordChangedAt: '2025-01-01T00:00:00.000Z' },
+      null,
+    ]) {
+      findOne.mockResolvedValue(user);
+      expect(await prototype.currentSocketIdentity.call(fake, claims)).toBeNull();
+    }
+    findOne.mockResolvedValue({ id: 'u1', role: 'customer' });
+    expect(await prototype.currentSocketIdentity.call(fake, claims)).toEqual({
+      id: 'u1',
+      email: null,
+      role: 'customer',
+    });
   });
 
-  it('does not block anyone when there is no database or the lookup fails', async () => {
-    expect(await prototype.isUserRestricted.call({ db: null }, 'u1')).toBe(false);
+  it('fails closed when there is no database or the lookup fails', async () => {
+    const claims = { id: 'u1', iat: 1 };
+    expect(await prototype.currentSocketIdentity.call({ db: null }, claims)).toBeNull();
     const failing = {
       db: { collection: () => ({ findOne: jest.fn().mockRejectedValue(new Error('x')) }) },
     };
-    expect(await prototype.isUserRestricted.call(failing, 'u1')).toBe(false);
-    expect(await prototype.isUserRestricted.call({ db: {} }, '')).toBe(false);
+    expect(await prototype.currentSocketIdentity.call(failing, claims)).toBeNull();
+    expect(await prototype.currentSocketIdentity.call({ db: {} }, null)).toBeNull();
   });
 
   it('disconnectUser closes every socket that user has open', () => {
@@ -302,11 +313,9 @@ describe('the realtime server', () => {
     expect(prototype.disconnectUser.call(fake, 'nobody')).toBe(0);
   });
 
-  it('the handshake and the auth event both check the restriction', () => {
+  it('the handshake and the auth event both check current account authority', () => {
     const server = source('websocket-server-v2.js');
-    expect(server).toMatch(/userId && !\(await this\.isUserRestricted\(userId\)\)/);
-    expect(server).toMatch(
-      /if \(await this\.isUserRestricted\(userId\)\) \{\s*socket\.userId = null;/
-    );
+    expect(server).toContain('if (await this.currentSocketIdentity(claims))');
+    expect(server).toContain('const identity = await this.currentSocketIdentity(claims);');
   });
 });
