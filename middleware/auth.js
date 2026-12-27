@@ -6,7 +6,7 @@
 'use strict';
 
 const jwt = require('jsonwebtoken');
-const { sessionUserId } = require('../utils/sessionClaims');
+const { sessionUserId, sessionCredentialsCurrent } = require('../utils/sessionClaims');
 const logger = require('../utils/logger');
 const {
   getAccountRestriction,
@@ -144,7 +144,7 @@ function getUserFromCookie(req) {
  * @returns {boolean} true if the client likely wants an HTML page
  */
 function wantsHtml(req) {
-  if ((req.path || '').startsWith('/api/')) {
+  if (/^\/api(?:\/|$)/i.test(req.originalUrl || req.path || '')) {
     return false;
   }
   if (req.xhr) {
@@ -250,6 +250,21 @@ async function verifyAuthenticatedAccount(req, res, next, htmlResponse) {
       return refusal;
     }
 
+    // A password reset/change or authenticator rotation revokes earlier cookies.
+    if (!sessionCredentialsCurrent(sessionUser, dbUser)) {
+      clearAuthCookie(res);
+      res.set('Cache-Control', 'private, no-store');
+      return htmlResponse
+        ? res.redirect(
+            `/auth?reason=security_changed&redirect=${encodeURIComponent(req.originalUrl)}`
+          )
+        : res.status(401).json({
+            error: 'Unauthenticated',
+            code: 'AUTH_REQUIRED',
+            message: 'Your account security details changed. Please sign in again.',
+          });
+    }
+
     // Attach only minimal user object to prevent stale data.
     // role comes from the freshly-read dbUser, not the JWT claim (sessionUser.role) — the
     // JWT is signed at login and can be up to 7 days stale. Reading role from
@@ -258,7 +273,7 @@ async function verifyAuthenticatedAccount(req, res, next, htmlResponse) {
     // docs/ACCOUNT_TYPE_CONVERSION_PLAN.md §2.6.
     req.user = {
       id: sessionUser.id,
-      email: sessionUser.email,
+      email: dbUser.email || null,
       role: dbUser.role,
       name: dbUser.name || null,
       firstName: dbUser.firstName || null,

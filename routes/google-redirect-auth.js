@@ -300,7 +300,11 @@ function buildGoogleUser(googleProfile, nowIso, signupState = {}) {
   );
   const [derivedFirstName, ...derivedLastParts] = fullName.split(/\s+/);
   const requestedRole = signupState.role === 'supplier' ? 'supplier' : 'customer';
-  const roleDecision = domainAdmin.determineRole(email, requestedRole, isAuthoritativeProfileEmail(googleProfile));
+  const roleDecision = domainAdmin.determineRole(
+    email,
+    requestedRole,
+    isAuthoritativeProfileEmail(googleProfile)
+  );
 
   return {
     id: uid('usr'),
@@ -545,6 +549,7 @@ router.post('/callback/google', parseGoogleFormPost, async (req, res) => {
 
   try {
     const state = decodeState(req.body && req.body.state);
+    const credentialTime = Date.now();
     const googleProfile = await googleAuthService.verifyGoogleCredential(credential);
     const user = await findOrCreateGoogleUser(googleProfile, state);
     if (user.__eventflowNewGoogleSignup === true) {
@@ -566,9 +571,11 @@ router.post('/callback/google', parseGoogleFormPost, async (req, res) => {
     }
 
     await updateLastLogin(user.id);
-    const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-      expiresIn: '7d',
-    });
+    const token = jwt.sign(
+      { id: user.id, email: user.email, role: user.role, credential_time_ms: credentialTime },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
 
     setAuthCookie(res, token, { remember: true });
     return res.redirect(303, destinationFromState(user, state));

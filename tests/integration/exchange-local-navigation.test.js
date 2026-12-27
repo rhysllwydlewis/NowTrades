@@ -175,7 +175,7 @@ test('stale OTP or absent enrollment reveals only the canonical reauthentication
     await request(server)
       .get(`${base}/workspace`)
       .set('Cookie', `token=${signed('preview-member')}`)
-      .expect(403);
+      .expect(401);
     delete users.get('preview-member')[changedField];
   }
 });

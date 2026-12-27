@@ -310,7 +310,11 @@ function buildAppleUser(appleProfile, appleUserInfo, nowIso, signupState = {}) {
   const fallbackName = email.split('@')[0] || 'Apple user';
   const fullName = (`${givenName} ${familyName}`.trim() || fallbackName).slice(0, 80);
   const requestedRole = signupState.role === 'supplier' ? 'supplier' : 'customer';
-  const roleDecision = domainAdmin.determineRole(email, requestedRole, appleProfile.emailAuthoritative === true);
+  const roleDecision = domainAdmin.determineRole(
+    email,
+    requestedRole,
+    appleProfile.emailAuthoritative === true
+  );
 
   return {
     id: uid('usr'),
@@ -575,6 +579,7 @@ router.post('/callback/apple', parseAppleFormPost, async (req, res) => {
   }
 
   try {
+    const credentialTime = Date.now();
     const appleProfile = await appleAuthService.verifyAppleCredential(credential, {
       nonce: state.csrf,
     });
@@ -599,9 +604,11 @@ router.post('/callback/apple', parseAppleFormPost, async (req, res) => {
     }
 
     await updateLastLogin(user.id);
-    const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-      expiresIn: '7d',
-    });
+    const token = jwt.sign(
+      { id: user.id, email: user.email, role: user.role, credential_time_ms: credentialTime },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
 
     setAuthCookie(res, token, { remember: true });
     return res.redirect(303, destinationFromState(user, state));

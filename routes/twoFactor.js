@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const dbUnified = require('../db-unified');
 const { authRequired, getUserFromCookie } = require('../middleware/auth');
 const { freshPasswordEnrollmentId } = require('../utils/sessionClaims');
+const { dropLiveSessions } = require('../utils/accountRestriction');
 const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { encrypt, decrypt, hash, verifyHash } = require('../utils/encryption');
@@ -40,6 +41,17 @@ function verifyTotpCode(encryptedSecret, token) {
 function verifyBackupCode(backupCode, hashedCodes) {
   const code = typeof backupCode === 'string' ? backupCode.toUpperCase() : '';
   return (Array.isArray(hashedCodes) ? hashedCodes : []).some(hashed => verifyHash(code, hashed));
+}
+
+// Credential checks and their state-changing writes must observe the same
+// persisted revision, including races with password changes or resets.
+function unchangedCredentialFields(user) {
+  return Object.fromEntries(
+    ['passwordHash', 'passwordChangedAt', 'twoFactorChangedAt'].map(key => [
+      key,
+      user[key] === undefined ? { $exists: false } : user[key],
+    ])
+  );
 }
 
 const router = express.Router();
@@ -96,14 +108,14 @@ router.post('/setup', csrfProtection, writeLimiter, authRequired, async (req, re
     // Save to database
     const changed = await dbUnified.updateOne(
       'users',
-      { id: userId, twoFactorEnabled: { $ne: true } },
+      { id: userId, twoFactorEnabled: { $ne: true }, ...unchangedCredentialFields(user) },
       {
         $set: {
           twoFactorSecret: encryptedSecret,
           twoFactorBackupCodes: hashedBackupCodes,
+          twoFactorBackupCodeRevision: 0,
           twoFactorSetupSessionId: enrollmentId,
           twoFactorEnabled: false, // Not enabled until verified
-          twoFactorChangedAt: new Date().toISOString(),
         },
       }
     );
@@ -178,6 +190,7 @@ router.post('/verify', csrfProtection, writeLimiter, authRequired, async (req, r
         twoFactorSecret: user.twoFactorSecret,
         twoFactorEnabled: { $ne: true },
         twoFactorSetupSessionId: enrollmentId,
+        ...unchangedCredentialFields(user),
       },
       {
         $set: { twoFactorEnabled: true, twoFactorChangedAt: new Date().toISOString() },
@@ -190,8 +203,10 @@ router.post('/verify', csrfProtection, writeLimiter, authRequired, async (req, r
         .json({ ok: false, error: 'Authenticator setup changed. Please reload.' });
     }
 
+    dropLiveSessions(userId);
     res.json({
       ok: true,
+      reauthRequired: true,
       message: '2FA has been enabled successfully',
     });
   } catch (error) {
@@ -223,9 +238,9 @@ router.post('/disable', csrfProtection, writeLimiter, authRequired, async (req, 
     }
 
     // Verify with the authenticator code first, then with a backup code
-    const verified =
-      verifyTotpCode(user.twoFactorSecret, token) ||
-      verifyBackupCode(backupCode, user.twoFactorBackupCodes);
+    const otpVerified = verifyTotpCode(user.twoFactorSecret, token);
+    const backupVerified = !otpVerified && verifyBackupCode(backupCode, user.twoFactorBackupCodes);
+    const verified = otpVerified || backupVerified;
 
     if (!verified) {
       return res.status(400).json({
@@ -243,12 +258,22 @@ router.post('/disable', csrfProtection, writeLimiter, authRequired, async (req, 
         twoFactorEnabled: true,
         twoFactorSecret:
           user.twoFactorSecret === undefined ? { $exists: false } : user.twoFactorSecret,
+        ...unchangedCredentialFields(user),
+        ...(backupVerified
+          ? {
+              twoFactorBackupCodeRevision:
+                user.twoFactorBackupCodeRevision === undefined
+                  ? { $exists: false }
+                  : user.twoFactorBackupCodeRevision,
+            }
+          : {}),
       },
       {
         $set: { twoFactorEnabled: false, twoFactorChangedAt: new Date().toISOString() },
         $unset: {
           twoFactorSecret: '',
           twoFactorBackupCodes: '',
+          twoFactorBackupCodeRevision: '',
           twoFactorSetupSessionId: '',
         },
       }
@@ -259,8 +284,10 @@ router.post('/disable', csrfProtection, writeLimiter, authRequired, async (req, 
         .json({ ok: false, error: 'Authenticator setup changed. Please reload.' });
     }
 
+    dropLiveSessions(userId);
     res.json({
       ok: true,
+      reauthRequired: true,
       message: '2FA has been disabled',
     });
   } catch (error) {

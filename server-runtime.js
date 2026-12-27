@@ -97,6 +97,8 @@ const security = require('./middleware/security');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const {
   authRequired,
+  authRequiredForHtml,
+  clearAuthCookie,
   roleRequired,
   requireVerifiedUser,
   requireApprovedSupplier,
@@ -104,6 +106,7 @@ const {
   userExtractionMiddleware,
 } = require('./middleware/auth');
 const { getAccountRestriction } = require('./utils/accountRestriction');
+const { sessionCredentialsCurrent } = require('./utils/sessionClaims');
 const { featureRequired } = require('./middleware/features');
 const { apiCacheControlMiddleware, staticCachingMiddleware } = require('./middleware/cache');
 const { emailAssetsCrossOrigin } = require('./middleware/emailAssets');
@@ -849,7 +852,7 @@ function unauthRedirect(req, res, next) {
   if (!user) {
     return res.redirect(302, `/auth?redirect=${encodeURIComponent(req.originalUrl)}`);
   }
-  return next();
+  return authRequiredForHtml(req, res, next);
 }
 
 const protectedHtmlPages = [
@@ -875,8 +878,7 @@ protectedHtmlPages.forEach(page => {
 const customerOnlyHtmlPages = ['guests', 'plan', 'timeline', 'budget'];
 customerOnlyHtmlPages.forEach(page => {
   app.get(`/${page}`, apiLimiter, (req, res, next) => {
-    const user = getUserFromCookie(req);
-    if (user && user.role !== 'customer') {
+    if (req.user?.role !== 'customer') {
       return res.redirect(302, '/auth?reason=forbidden&required=customer');
     }
     return next();
@@ -1102,6 +1104,10 @@ const getAuthMeHandler = async (req, res) => {
     const restriction = getAccountRestriction(account);
     if (restriction) {
       return res.status(200).json({ user: null, restricted: restriction.type });
+    }
+    if (!sessionCredentialsCurrent(sessionUser, account)) {
+      clearAuthCookie(res);
+      return res.status(200).json({ user: null });
     }
     const isOwner = isOwnerAccount(account);
 

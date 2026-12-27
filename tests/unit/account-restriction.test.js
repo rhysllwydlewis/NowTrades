@@ -155,7 +155,10 @@ describe('every way of signing in checks the restriction', () => {
 
   it('the auth router /me checks the persisted account and returns no user when restricted', () => {
     const auth = source('routes/auth.js');
-    const handler = auth.slice(auth.indexOf("router.get('/me'"), auth.indexOf("router.put('/preferences'"));
+    const handler = auth.slice(
+      auth.indexOf("router.get('/me'"),
+      auth.indexOf("router.put('/preferences'")
+    );
     expect(handler).toMatch(
       /const (\w+) = await dbUnified\.findOne\('users', \{ id: \w+\.id \}\);[\s\S]*?const (\w+) = getAccountRestriction\(\1\);\s*if \(\2\) \{\s*return res\.json\(\{ user: null, restricted: \2\.type \}\);/
     );
@@ -176,7 +179,10 @@ describe('every way of signing in checks the restriction', () => {
 
   it('the canonical GET /api/auth/me in server-runtime.js signs a restricted account out', () => {
     const server = source('server-runtime.js');
-    const handler = server.slice(server.indexOf('const getAuthMeHandler'), server.indexOf("app.get('/api/auth/me'"));
+    const handler = server.slice(
+      server.indexOf('const getAuthMeHandler'),
+      server.indexOf("app.get('/api/auth/me'")
+    );
     expect(handler).toMatch(
       /const (\w+) = await dbUnified\.findOne\('users', \{ id: \w+\.id \}\);[\s\S]*?const (\w+) = getAccountRestriction\(\1\);\s*if \(\2\) \{\s*return res\.status\(200\)\.json\(\{ user: null, restricted: \2\.type \}\);/
     );
@@ -192,7 +198,12 @@ describe('every way of signing in checks the restriction', () => {
     const intent = source('public/assets/js/pages/auth-intent.js');
     expect(intent).toMatch(/suspended: \{\s*title: 'Account suspended'/);
     expect(intent).toMatch(/banned: \{\s*title: 'Account banned'/);
-    expect(source('public/auth.html')).toContain('auth-intent.js?v=18.5.11');
+    const fingerprint = require('node:crypto')
+      .createHash('sha256')
+      .update(intent)
+      .digest('hex')
+      .slice(0, 12);
+    expect(source('public/auth.html')).toContain(`auth-intent.js?v=${fingerprint}`);
   });
 });
 

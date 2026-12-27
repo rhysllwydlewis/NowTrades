@@ -302,7 +302,11 @@ function buildFacebookUser(facebookProfile, nowIso, signupState = {}) {
   );
   const [derivedFirstName, ...derivedLastParts] = fullName.split(/\s+/);
   const requestedRole = signupState.role === 'supplier' ? 'supplier' : 'customer';
-  const roleDecision = domainAdmin.determineRole(email, requestedRole, facebookProfile.emailAuthoritative === true);
+  const roleDecision = domainAdmin.determineRole(
+    email,
+    requestedRole,
+    facebookProfile.emailAuthoritative === true
+  );
 
   return {
     id: uid('usr'),
@@ -568,6 +572,7 @@ router.get('/callback/facebook', async (req, res) => {
   }
 
   try {
+    const credentialTime = Date.now();
     const facebookProfile = await facebookAuthService.verifyFacebookAuthorizationCode(
       code,
       getFacebookLoginUri()
@@ -592,9 +597,11 @@ router.get('/callback/facebook', async (req, res) => {
     }
 
     await updateLastLogin(user.id);
-    const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-      expiresIn: '7d',
-    });
+    const token = jwt.sign(
+      { id: user.id, email: user.email, role: user.role, credential_time_ms: credentialTime },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
 
     setAuthCookie(res, token, { remember: true });
     return res.redirect(303, destinationFromState(user, state));

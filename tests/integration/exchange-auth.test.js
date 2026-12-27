@@ -123,9 +123,9 @@ test('a freshly changed password revokes earlier Exchange OTP and the later DB r
   const old = Math.floor(Date.now() / 1000) - 30;
   const member = users.get('member');
   users.set('member', { ...member, passwordChangedAt: new Date().toISOString() });
-  expect((await session(claim('member', { auth_time: old }))).body.code).toBe('MFA_REQUIRED');
+  expect((await session(claim('member', { auth_time: old }))).body.code).toBe('AUTH_REQUIRED');
   users.set('member', { ...member, twoFactorChangedAt: new Date().toISOString() });
-  expect((await session(claim('member', { auth_time: old }))).body.code).toBe('MFA_REQUIRED');
+  expect((await session(claim('member', { auth_time: old }))).body.code).toBe('AUTH_REQUIRED');
   users.set('member', member);
   expect((await session('not-a-valid-cookie')).status).toBe(401);
   const find = require('../../db-unified').findOne;

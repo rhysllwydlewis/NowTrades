@@ -20,6 +20,61 @@ function sessionUserId(claims, allowLegacy = false) {
   const id = claims.id || (allowLegacy && (claims.userId || claims.sub));
   return typeof id === 'string' && id.length > 0 ? id : null;
 }
+/** Check the credential proof that issued this signed session against the
+ * current persisted password/authenticator revision. Legacy sessions use iat
+ * rather than inventing millisecond precision. An unknown/malformed change
+ * timestamp or missing proof cannot authorise a session after a rotation. */
+function sessionCredentialsCurrent(claims, user, allowLegacy = false) {
+  if (!user || sessionUserId(claims, allowLegacy) !== user.id) {
+    return false;
+  }
+  if (
+    user.twoFactorEnabled === true &&
+    Array.isArray(claims.amr) &&
+    claims.amr.includes('pwd') &&
+    !claims.amr.includes('otp')
+  ) {
+    // An explicit password-only session can never satisfy an enabled factor.
+    return false;
+  }
+  const changes = [user.passwordChangedAt, user.twoFactorChangedAt].filter(
+    value => value !== undefined && value !== null
+  );
+  if (!changes.length) {
+    return true;
+  }
+  let issuedAt = null;
+  if (claims.auth_time_ms !== undefined) {
+    if (
+      !Number.isSafeInteger(claims.auth_time_ms) ||
+      Math.floor(claims.auth_time_ms / 1000) !== claims.auth_time
+    ) {
+      return false;
+    }
+    issuedAt = claims.auth_time_ms;
+  } else if (claims.auth_time !== undefined) {
+    issuedAt = Number.isSafeInteger(claims.auth_time) ? claims.auth_time * 1000 : null;
+  } else if (claims.credential_time_ms !== undefined) {
+    issuedAt = Number.isSafeInteger(claims.credential_time_ms) ? claims.credential_time_ms : null;
+  } else if (Number.isSafeInteger(claims.iat)) {
+    issuedAt = claims.iat * 1000;
+  }
+  return (
+    Number.isSafeInteger(issuedAt) &&
+    issuedAt >= 0 &&
+    changes.every(value => {
+      // Persisted revisions are full timestamps, not ambiguous date-only or numeric values.
+      const timestamp =
+        value instanceof Date
+          ? value.getTime()
+          : typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/u.test(value)
+            ? Date.parse(value)
+            : NaN;
+      return Number.isFinite(timestamp) && timestamp <= issuedAt;
+    })
+  );
+}
+
 // Enrollment requires a recent actual password login, not a stale cookie or
 // an OTP/recovery session. The per-login ID binds pending setup to that login.
 function freshPasswordEnrollmentId(claims, user, now = Date.now()) {
@@ -49,4 +104,4 @@ function freshPasswordEnrollmentId(claims, user, now = Date.now()) {
   }
   return claims.jti;
 }
-module.exports = { sessionUserId, freshPasswordEnrollmentId };
+module.exports = { sessionUserId, sessionCredentialsCurrent, freshPasswordEnrollmentId };
