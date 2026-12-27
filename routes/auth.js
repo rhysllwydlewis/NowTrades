@@ -477,11 +477,9 @@ router.post(
       privateDemo &&
       !/@(?:example\.invalid|example\.com|nowtrades\.test|eventflow\.local)$/i.test(normalizedEmail)
     ) {
-      return res
-        .status(400)
-        .json({
-          error: 'Private preview: use a fictional address such as customer1@example.invalid.',
-        });
+      return res.status(400).json({
+        error: 'Private preview: use a fictional address such as customer1@example.invalid.',
+      });
     }
 
     const registrationError = validatePasswordSignup({
