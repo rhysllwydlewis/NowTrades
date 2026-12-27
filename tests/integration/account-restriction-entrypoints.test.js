@@ -173,7 +173,7 @@ describe('redirect sign-in refuses restricted accounts', () => {
 describe('one-tap Google sign-in and the 2FA step refuse restricted accounts', () => {
   const profile = profileFor('one');
 
-  const build = userFields => {
+  const build = (userFields, { otp = true, backup = false } = {}) => {
     const users = [
       { ...baseUser, id: 'u1', email: profile.email, googleSub: profile.sub, ...userFields },
     ];
@@ -185,9 +185,9 @@ describe('one-tap Google sign-in and the 2FA step refuse restricted accounts', (
       '../../utils/encryption': () => ({
         ...jest.requireActual('../../utils/encryption'),
         decrypt: jest.fn(() => 'SECRET'),
-        verifyHash: jest.fn(() => false),
+        verifyHash: jest.fn(() => backup),
       }),
-      speakeasy: () => ({ totp: { verify: jest.fn(() => true) } }),
+      speakeasy: () => ({ totp: { verify: jest.fn(() => otp) } }),
     });
     return { app, users };
   };
@@ -238,6 +238,23 @@ describe('one-tap Google sign-in and the 2FA step refuse restricted accounts', (
       const response = await complete(build(twoFactor).app);
       expect(response.status).toBe(200);
       expect(response.body.ok).toBe(true);
+      const cookie = response.headers['set-cookie'].find(value => value.startsWith('token='));
+      const signed = jwt.verify(cookie.split(';')[0].slice(6), require('../../middleware/auth').JWT_SECRET);
+      expect(signed.amr).toEqual(['otp']);
+      expect(Number.isInteger(signed.auth_time)).toBe(true);
+      expect(signed.requires2FA).toBeUndefined();
+    });
+
+    it('creates an ordinary recovery session without a fresh OTP claim', async () => {
+      const app = build({ ...twoFactor, twoFactorBackupCodes: ['hash'] }, { otp: false, backup: true }).app;
+      const { JWT_SECRET } = require('../../middleware/auth');
+      const tempToken = jwt.sign({ id: 'u1', requires2FA: true }, JWT_SECRET, { expiresIn: '5m' });
+      const response = await request(app).post('/api/auth/login-2fa').send({ tempToken, backupCode: 'ABCD1234' });
+      expect(response.status).toBe(200);
+      const cookie = response.headers['set-cookie'].find(value => value.startsWith('token='));
+      const claims = jwt.verify(cookie.split(';')[0].slice(6), JWT_SECRET);
+      expect(claims.amr).toBeUndefined();
+      expect(claims.auth_time).toBeUndefined();
     });
   });
 });

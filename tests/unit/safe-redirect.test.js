@@ -20,6 +20,16 @@ describe('safeRedirectTarget', () => {
     expect(safeRedirectTarget('/messenger/', 'customer')).toBe('/messenger/');
   });
 
+  test('Exchange redirects are canonical and operations are admin-only', () => {
+    for (const role of ['customer', 'supplier', 'admin']) {
+      expect(safeRedirectTarget('/exchange', role)).toBe('/exchange');
+    }
+    expect(safeRedirectTarget('/exchange-admin', 'admin')).toBe('/exchange-admin');
+    expect(safeRedirectTarget('/exchange-admin', 'customer')).toBeNull();
+    expect(safeRedirectTarget('/exchange-admin', 'supplier')).toBeNull();
+    expect(safeRedirectTarget('//evil.example/exchange', 'admin')).toBeNull();
+  });
+
   test('every allowlisted page of every role is reachable and comes back unchanged', () => {
     Object.entries(allowedPaths).forEach(([role, pages]) => {
       pages.forEach(page => {

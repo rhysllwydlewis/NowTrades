@@ -471,6 +471,9 @@ app.use('/api', apiCacheControlMiddleware());
 app.use(noindexMiddleware());
 require('./middleware/nowtradesRetiredSite')(app);
 require('./middleware/nowtradesFixturePages')(app);
+// The Exchange is an explicitly opted-in, non-production sandbox. Guard
+// raw HTML paths before template and static middleware can serve them.
+app.use(require('./middleware/exchangePages').exchangePageBoundary());
 
 // Email logos are embedded in outgoing mail and loaded cross-origin; see middleware/emailAssets.js.
 // Must come before express.static() so the header is set on the response it serves.

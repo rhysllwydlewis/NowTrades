@@ -330,6 +330,8 @@ function generateSupplierGradient(supplierOrName) {
  */
 const REDIRECT_ALLOWED_PATHS = {
   admin: [
+    '/exchange',
+    '/exchange-admin',
     '/admin',
     '/admin.html',
     '/admin-audit',
@@ -366,6 +368,7 @@ const REDIRECT_ALLOWED_PATHS = {
     '/admin-search.html',
   ],
   supplier: [
+    '/exchange',
     '/dashboard/supplier',
     '/dashboard-supplier.html',
     '/dashboard',
@@ -405,6 +408,7 @@ const REDIRECT_ALLOWED_PATHS = {
     '/budget.html',
   ],
   customer: [
+    '/exchange',
     '/dashboard/customer',
     '/dashboard-customer.html',
     '/dashboard',

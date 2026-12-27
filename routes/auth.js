@@ -1161,6 +1161,10 @@ router.post('/login-2fa', strictAuthLimiter, async (req, res) => {
     }
   }
 
+  // Distinguish OTP completion from account recovery for sensitive Exchange
+  // actions. A backup code can sign in, but is not evidence of a fresh OTP.
+  const otpVerified = verified;
+
   // Verify with backup code
   if (!verified && backupCode && user.twoFactorBackupCodes) {
     for (const hashedCode of user.twoFactorBackupCodes) {
@@ -1203,9 +1207,12 @@ router.post('/login-2fa', strictAuthLimiter, async (req, res) => {
 
   // Align JWT expiry with remember-me: session-only (24h) vs persistent (7d)
   const twoFaTokenExpiry = remember ? '7d' : '24h';
-  const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-    expiresIn: twoFaTokenExpiry,
-  });
+  const twoFaClaims = { id: user.id, email: user.email, role: user.role };
+  if (otpVerified) {
+    twoFaClaims.amr = ['otp'];
+    twoFaClaims.auth_time = Math.floor(Date.now() / 1000);
+  }
+  const token = jwt.sign(twoFaClaims, JWT_SECRET, { expiresIn: twoFaTokenExpiry });
 
   setAuthCookie(res, token, { remember: Boolean(remember) });
 

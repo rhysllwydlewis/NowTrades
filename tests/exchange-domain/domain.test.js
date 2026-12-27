@@ -1,0 +1,657 @@
+'use strict';
+const test = globalThis.it || require('node:test').test;
+const assert = require('node:assert/strict');
+const {
+  createState,
+  applyCommand,
+  quote,
+  projectState,
+  DomainError,
+  SCHEME_RULE,
+} = require('../../lib/exchange-domain');
+const START = '2026-12-27T12:00:00Z',
+  staff = id => ({ role: 'admin', id, scopes: ['verify', 'match', 'escrow', 'review', 'audit'] });
+const seller = { role: 'member', id: 'originS', orgId: 'orgS' },
+  buyer = { role: 'member', id: 'originB', orgId: 'orgB' };
+const ss = { ...seller, id: 'signerS', canSign: true },
+  bs = { ...buyer, id: 'signerB', canSign: true };
+const checker = staff('verifier'),
+  second = staff('second'),
+  cert = staff('cert');
+const provider = { role: 'provider', id: 'sandbox-only-source' };
+const amounts = { quantityHalfUnits: 2, unitPricePence: 30000, escrowFeePence: 598 };
+function fx() {
+  let state = createState(),
+    now = Date.parse(START),
+    seq = 0;
+  const run = (a, type, body = {}) => {
+    const out = applyCommand(state, a, { type, ...body }, { now });
+    state = out.state;
+    return out.result;
+  };
+  const S = () => state,
+    cb = (type, body) =>
+      run(provider, type, { mode: 'sandbox', idempotencyKey: `event-${++seq}`, ...body });
+  const enroll = (a, kind, id, name) => {
+    run(a, 'APPLY_ORG', { registryId: id, legalName: name, eligibility: kind });
+    run(checker, 'VERIFY_ORG', { orgId: a.orgId, approved: true, reference: 'verified-record' });
+  };
+  enroll(seller, 'certificateHolder', 'regS', 'Invisible seller limited');
+  enroll(buyer, 'participant', 'regB', 'Invisible buyer limited');
+  const sy = '2026/27',
+    os = { schemeYear: sy, quantityHalfUnits: 10, unitPricePence: 30000 };
+  run(checker, 'VERIFY_HOLDING', {
+    orgId: seller.orgId,
+    schemeYear: sy,
+    quantityHalfUnits: 10,
+    reference: 'official-hold',
+  });
+  const so = run(seller, 'CREATE_ORDER', { ...os, side: 'sell' }).id,
+    bo = run(buyer, 'CREATE_ORDER', { ...os, side: 'buy' }).id;
+  const match = () => run(cert, 'MATCH', { buyOrderId: bo, sellOrderId: so, ...amounts }).id;
+  const d = match(),
+    f = { dealId: d, termsVersion: 1 },
+    D = () => state.deals[d];
+  const provisional = () => {
+    for (const a of [buyer, seller]) {
+      run(a, 'ACCEPT_TERMS', f);
+    }
+  };
+  const reveal = () => {
+    provisional();
+    for (const a of [buyer, seller]) {
+      run(a, 'CONSENT_INTRO', f);
+    }
+  };
+  const signing = () => {
+    reveal();
+    for (const a of [bs, ss]) {
+      run(a, 'SIGN_CONTRACT', { ...f, contractHash: D().contract.documentHash });
+    }
+  };
+  const proposal = () => {
+    signing();
+    for (const a of [bs, ss]) {
+      run(a, 'ACCEPT_QUOTE', f);
+    }
+    run(checker, 'OPEN_ESCROW', f);
+  };
+  const event = (type, p = {}) => cb(type, { dealId: d, providerRef: D().escrow.reference, ...p });
+  const funded = () => {
+    proposal();
+    event('PROVIDER_ACCEPTED');
+    event('PROVIDER_FUNDED', {
+      amountPence: 31348,
+      currency: 'GBP',
+      cleared: true,
+      protected: true,
+      payerRegistryId: 'regB',
+    });
+  };
+  const recheck = () => {
+    funded();
+    run(cert, 'RECHECK_HOLDING', {
+      dealId: d,
+      reference: 'fresh-forevidence',
+      quantityHalfUnits: 10,
+    });
+  };
+  const ev = {
+    dealId: d,
+    registryReference: 'transfer-123',
+    quantityHalfUnits: 2,
+    schemeYear: sy,
+    sellerRegistryId: 'regS',
+    buyerRegistryId: 'regB',
+  };
+  const evidence = () => {
+    recheck();
+    run(seller, 'SUBMIT_EVIDENCE', { ...ev, evidenceRef: 'seller-doc' });
+    run(buyer, 'SUBMIT_EVIDENCE', { ...ev, evidenceRef: 'buyer-doc' });
+  };
+  const confirm = () => {
+    evidence();
+    run(checker, 'REVIEW_TRANSFER', { dealId: d, reference: 'official-check-1' });
+    run(second, 'REVIEW_TRANSFER', { dealId: d, reference: 'official-check-2' });
+  };
+  const end = () => {
+    confirm();
+    event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'BOTH_PARTIES' });
+    event('PROVIDER_SELLER_PAID', {
+      currency: 'GBP',
+      sellerPaidPence: 29250,
+      sellerRegistryId: 'regS',
+    });
+    event('PROVIDER_SETTLED', {
+      currency: 'GBP',
+      commissionReceivedPence: 1500,
+      escrowFeePence: 598,
+      remittanceRef: 'sim-payout',
+    });
+  };
+  return {
+    S,
+    D,
+    run,
+    match,
+    d,
+    f,
+    so,
+    bo,
+    sy,
+    os,
+    ev,
+    enroll,
+    provisional,
+    reveal,
+    signing,
+    proposal,
+    event,
+    funded,
+    recheck,
+    evidence,
+    confirm,
+    end,
+    advance: ms => {
+      now += ms;
+    },
+    setClock: v => {
+      now = Date.parse(v);
+    },
+    view: a => projectState(state, a, { now }),
+  };
+}
+const errors = (fn, code) => assert.throws(fn, e => e instanceof DomainError && e.code === code);
+test('published illustrative waterfalls, no VAT or provider confirmation claimed', () => {
+  for (const [q, e, g, b, s, k] of [
+    [2, 598, 30000, 31348, 29250, 1500],
+    [2000, 59232, 30000000, 30809232, 29250000, 1500000],
+    [20000, 59232, 300000000, 307559232, 292500000, 15000000],
+  ]) {
+    const r = quote({ quantityHalfUnits: q, unitPricePence: 30000, escrowFeePence: e });
+    assert.deepEqual(
+      [r.grossPence, r.buyerTotalPence, r.sellerNetPence, r.platformFeePence],
+      [g, b, s, k]
+    );
+    assert.equal(r.scope, 'SANDBOX_ONLY');
+    assert.equal(r.taxStatus, 'EXCLUDED_UNCONFIRMED');
+  }
+});
+test('integer half-units use penny half-up at both rounding steps and per side', () => {
+  const p = quote({ quantityHalfUnits: 1, unitPricePence: 41, escrowFeePence: 0 });
+  assert.equal(p.grossPence, 21);
+  assert.equal(p.sellerFeePence, 1);
+  assert.equal(
+    quote({ quantityHalfUnits: 2, unitPricePence: 500, escrowFeePence: 0 }).platformFeePence,
+    26
+  );
+  for (const k of ['quantityHalfUnits', 'unitPricePence', 'escrowFeePence']) {
+    for (const v of [-1, 1.5, Infinity, NaN, '2']) {
+      errors(() => quote({ ...amounts, [k]: v }), 'INVALID_AMOUNT');
+    }
+  }
+  errors(
+    () => quote({ ...amounts, quantityHalfUnits: Number.MAX_SAFE_INTEGER }),
+    'AMOUNT_OVERFLOW'
+  );
+});
+test('pure command: failed command does not mutate source; duplicate retry returns same outcome', () => {
+  const s = createState(),
+    cmd = {
+      type: 'APPLY_ORG',
+      eligibility: 'participant',
+      registryId: 'ref',
+      legalName: 'Limited',
+      idempotencyKey: 'try-1',
+    };
+  const t = applyCommand(s, buyer, cmd, { now: START });
+  assert.equal(s.revision, 0);
+  assert.equal(t.state.revision, 1);
+  const replay = applyCommand(t.state, buyer, cmd, { now: START });
+  assert.equal(replay.state, t.state);
+  // Compare the wire contract; Jest runs structuredClone in a separate realm.
+  assert.equal(JSON.stringify(replay.result), JSON.stringify(t.result));
+  errors(
+    () => applyCommand(t.state, buyer, { ...cmd, legalName: 'Changed' }, { now: START }),
+    'IDEMPOTENCY_CONFLICT'
+  );
+  errors(
+    () =>
+      applyCommand(
+        t.state,
+        buyer,
+        { ...cmd, expectedRevision: 0, idempotencyKey: 'try-2' },
+        { now: START }
+      ),
+    'STALE_REVISION'
+  );
+});
+test('privacy: pre-consent counterparties receive only anonymous matched terms, no global order book', () => {
+  const x = fx();
+  x.provisional();
+  x.run(seller, 'CONSENT_INTRO', x.f);
+  const view = x.view(buyer);
+  assert.equal(view.orders.length, 1);
+  assert.equal(view.deals.length, 1);
+  assert.equal(view.deals[0].identities, null);
+  assert.equal(view.deals[0].minLotHalfUnits, 1);
+  assert.match(view.deals[0].publicReference, /^EX-[0-9A-F]{8}$/);
+  for (const privateValue of ['orgS', 'regS', 'Invisible seller limited', 'originS', x.so]) {
+    assert.ok(!JSON.stringify(view).includes(privateValue));
+  }
+  assert.equal(x.view({ role: 'member', id: 'new', orgId: null }).deals.length, 0);
+  assert.equal(x.view({ role: 'admin', id: 'ordinary' }).orders.length, 0);
+  const outsider = { role: 'member', id: 'other', orgId: 'other-company' };
+  assert.deepEqual(x.view(outsider).orders, []);
+  errors(() => x.run(outsider, 'DISPUTE', { dealId: x.d, reason: 'test' }), 'NOT_FOUND');
+  x.run(buyer, 'CONSENT_INTRO', x.f);
+  assert.equal(x.view(buyer).deals[0].identities.seller.legalName, 'Invisible seller limited');
+});
+test('verification, dual organisational approval and explicit scoped staff roles', () => {
+  const x = fx();
+  errors(
+    () =>
+      x.run({ role: 'admin', id: 'generic' }, 'VERIFY_ORG', {
+        orgId: seller.orgId,
+        approved: false,
+        reference: 'r',
+      }),
+    'FORBIDDEN'
+  );
+  errors(
+    () =>
+      x.run({ ...checker, id: seller.id }, 'VERIFY_ORG', {
+        orgId: seller.orgId,
+        approved: true,
+        reference: 'r',
+      }),
+    'FORBIDDEN'
+  );
+  errors(() => x.run(seller, 'CREATE_ORDER', { ...x.os, side: 'buy' }), 'INELIGIBLE');
+  errors(() => x.run({ ...buyer, readOnly: true }, 'ACCEPT_TERMS', x.f), 'FORBIDDEN');
+  x.reveal();
+  const cmd = { ...x.f, contractHash: x.D().contract.documentHash };
+  errors(() => x.run({ ...seller, canSign: true }, 'SIGN_CONTRACT', cmd), 'FORBIDDEN');
+  errors(() => x.run(ss, 'SIGN_CONTRACT', { ...cmd, contractHash: 'stale' }), 'CONTRACT_CHANGED');
+  x.run(ss, 'SIGN_CONTRACT', cmd);
+  assert.equal(x.D().status, 'IDENTITY_REVEALED');
+  x.run(bs, 'SIGN_CONTRACT', cmd);
+  assert.equal(x.D().status, 'CONTRACT_SIGNED');
+});
+test('counteroffer clears approvals, changes hash, preserves history, rejects stale terms', () => {
+  const x = fx();
+  const old = x.D().quote.termsHash;
+  x.run(buyer, 'ACCEPT_TERMS', x.f);
+  x.run(seller, 'COUNTER', { ...x.f, unitPricePence: 31000 });
+  const d = x.D();
+  assert.equal(d.quoteHistory.length, 2);
+  assert.notEqual(d.quote.termsHash, old);
+  assert.deepEqual(d.termsAccepted, {});
+  errors(() => x.run(buyer, 'ACCEPT_TERMS', x.f), 'STALE_TERMS');
+  x.run(buyer, 'ACCEPT_TERMS', { dealId: x.d, termsVersion: 2 });
+});
+test('reserve at most verified stock; no edit or withdraw while reserved; cancellation returns units', () => {
+  const x = fx();
+  errors(
+    () => x.run(seller, 'CREATE_ORDER', { ...x.os, side: 'sell', quantityHalfUnits: 1 }),
+    'INSUFFICIENT_HOLDING'
+  );
+  errors(() => x.run(seller, 'WITHDRAW_ORDER', { orderId: x.so }), 'RESERVED');
+  errors(() => x.run(seller, 'EDIT_ORDER', { orderId: x.so, ...x.os }), 'REQUEST_UNAVAILABLE');
+  for (let i = 0; i < 4; i++) {
+    x.match();
+  }
+  errors(x.match, 'REQUEST_UNAVAILABLE');
+  assert.equal(x.S().orders[x.so].reservedHalfUnits, 10);
+  x.run(buyer, 'CANCEL', { dealId: x.d, reason: 'No longer matching' });
+  assert.equal(x.S().orders[x.so].reservedHalfUnits, 8);
+  assert.equal(x.D().settlement.commissionReceivedPence, 0);
+});
+test('unmatched residual request can be edited/withdrawn; expiry does not silently extend or authorise funding', () => {
+  const x = fx();
+  x.run(seller, 'CANCEL', { dealId: x.d, reason: 'Amend request' });
+  x.run(seller, 'EDIT_ORDER', { orderId: x.so, ...x.os, quantityHalfUnits: 5 });
+  assert.equal(x.S().orders[x.so].remainingHalfUnits, 5);
+  x.run(seller, 'WITHDRAW_ORDER', { orderId: x.so });
+  assert.equal(x.S().orders[x.so].status, 'WITHDRAWN');
+  const y = fx();
+  y.advance(24 * 3600e3);
+  errors(() => y.run(buyer, 'ACCEPT_TERMS', y.f), 'OFFER_EXPIRED');
+  y.run(checker, 'EXPIRE', { dealId: y.d });
+  assert.equal(y.D().reservation.status, 'RELEASED');
+});
+test('scheme year and UK deadline buffer fail closed; avoids UTC-midnight extra trading hour', () => {
+  const x = fx();
+  x.setClock(SCHEME_RULE.opensAt);
+  errors(
+    () => x.run(buyer, 'CREATE_ORDER', { ...x.os, side: 'buy', schemeYear: '2027/28' }),
+    'INVALID_SCHEME_YEAR'
+  );
+  // Renew application verification at future clock to isolate the window check.
+  for (const [v, err] of [
+    [SCHEME_RULE.stopNewAt, 'DEADLINE_BUFFER'],
+    [SCHEME_RULE.closesAt, 'WINDOW_CLOSED'],
+  ]) {
+    x.setClock(v);
+    x.run(checker, 'VERIFY_ORG', { orgId: buyer.orgId, approved: true, reference: 'r' });
+    errors(() => x.run(buyer, 'CREATE_ORDER', { ...x.os, side: 'buy' }), err);
+  }
+});
+test('sandbox-only protected funding requires exact quote, payer, clearance and external reference', () => {
+  const x = fx();
+  x.proposal();
+  const ref = x.D().escrow.reference;
+  errors(
+    () =>
+      x.run(buyer, 'PROVIDER_FUNDED', {
+        dealId: x.d,
+        providerRef: ref,
+        mode: 'sandbox',
+        idempotencyKey: 'e01',
+      }),
+    'FORBIDDEN'
+  );
+  errors(
+    () =>
+      x.run(provider, 'PROVIDER_ACCEPTED', {
+        dealId: x.d,
+        providerRef: ref,
+        mode: 'live',
+        idempotencyKey: 'e02',
+      }),
+    'SANDBOX_ONLY'
+  );
+  errors(
+    () => x.event('PROVIDER_FUNDED', { amountPence: 31348, currency: 'GBP' }),
+    'INVALID_STATE'
+  );
+  errors(
+    () => x.event('PROVIDER_ACCEPTED', { providerRef: 'wrong' }),
+    'PROVIDER_REFERENCE_MISMATCH'
+  );
+  x.event('PROVIDER_ACCEPTED');
+  x.event('PROVIDER_FUNDED', {
+    amountPence: 31348,
+    currency: 'GBP',
+    cleared: true,
+    protected: false,
+    payerRegistryId: 'regB',
+  });
+  assert.equal(x.D().status, 'RECONCILIATION_REQUIRED');
+  errors(
+    () => x.run(checker, 'RECHECK_HOLDING', { dealId: x.d, quantityHalfUnits: 10, reference: 'r' }),
+    'INVALID_STATE'
+  );
+});
+test('repeated provider reference/event id is idempotent, rejected if content differs', () => {
+  const x = fx();
+  x.proposal();
+  const c = {
+    dealId: x.d,
+    providerRef: x.D().escrow.reference,
+    mode: 'sandbox',
+    idempotencyKey: 'event-a',
+  };
+  const r = x.run(provider, 'PROVIDER_ACCEPTED', c),
+    rev = x.S().revision;
+  assert.equal(JSON.stringify(x.run(provider, 'PROVIDER_ACCEPTED', c)), JSON.stringify(r));
+  assert.equal(x.S().revision, rev);
+  errors(
+    () => x.run(provider, 'PROVIDER_ACCEPTED', { ...c, providerRef: 'different' }),
+    'IDEMPOTENCY_CONFLICT'
+  );
+});
+test('suspension and official holdings shortfall freeze; no sensitive member workspace when suspended', () => {
+  const x = fx();
+  x.run(checker, 'VERIFY_HOLDING', {
+    orgId: seller.orgId,
+    schemeYear: x.sy,
+    quantityHalfUnits: 1,
+    reference: 'lower-balance',
+  });
+  assert.equal(x.D().status, 'COMPLIANCE_HOLD');
+  x.run(checker, 'VERIFY_ORG', { orgId: seller.orgId, approved: false, reference: 'suspended' });
+  const limited = x.view(seller).deals;
+  assert.equal(limited.length, 1);
+  assert.equal(limited[0].id, x.d);
+  assert.equal(limited[0].restricted, true);
+  assert.equal(limited[0].quote, null);
+  assert.equal(limited[0].settlement, null);
+  assert.ok(!('identities' in limited[0]));
+  assert.deepEqual(limited[0].actions, []);
+  assert.equal(x.view(seller).orders.length, 0);
+  x.run(checker, 'VERIFY_ORG', { orgId: seller.orgId, approved: true, reference: 'restored' });
+  assert.equal(x.D().status, 'COMPLIANCE_HOLD');
+});
+test('no success commission from protected funding, one-sided or self-reviewed delivery, or release click', () => {
+  const x = fx();
+  x.recheck();
+  assert.equal(x.D().settlement.commissionReceivedPence, 0);
+  x.run(buyer, 'SUBMIT_EVIDENCE', { ...x.ev, evidenceRef: 'b-doc' });
+  errors(
+    () => x.run(checker, 'REVIEW_TRANSFER', { dealId: x.d, reference: 'off' }),
+    'EVIDENCE_INCOMPLETE'
+  );
+  x.run(seller, 'SUBMIT_EVIDENCE', { ...x.ev, evidenceRef: 's-doc' });
+  errors(
+    () => x.run({ ...checker, id: buyer.id }, 'REVIEW_TRANSFER', { dealId: x.d, reference: 'off' }),
+    'FORBIDDEN'
+  );
+  x.run(checker, 'REVIEW_TRANSFER', { dealId: x.d, reference: 'off' });
+  errors(() => x.run(checker, 'REVIEW_TRANSFER', { dealId: x.d, reference: 'off2' }), 'FORBIDDEN');
+  errors(
+    () => x.run(second, 'REVIEW_TRANSFER', { dealId: x.d, reference: 'off' }),
+    'INDEPENDENT_REVIEW_REQUIRED'
+  );
+  x.run(second, 'REVIEW_TRANSFER', { dealId: x.d, reference: 'off2' });
+  assert.equal(x.D().status, 'OFFICIAL_TRANSFER_CONFIRMED');
+  assert.equal(x.D().settlement.commissionReceivedPence, 0);
+  errors(() => x.run(checker, 'PROVIDER_RELEASE_PENDING', { dealId: x.d }), 'FORBIDDEN');
+});
+test('partial delivery, conflicting or repeated evidence puts case on hold; forbids refund/release', () => {
+  for (const make of [
+    x => ({ ...x.ev, quantityHalfUnits: 1, evidenceRef: 'second' }),
+    x => ({ ...x.ev, evidenceRef: 'first' }),
+    x => ({ ...x.ev, registryReference: 'other', evidenceRef: 'second' }),
+  ]) {
+    const x = fx();
+    x.recheck();
+    x.run(seller, 'SUBMIT_EVIDENCE', { ...x.ev, evidenceRef: 'first' });
+    x.run(buyer, 'SUBMIT_EVIDENCE', make(x));
+    assert.equal(x.D().status, 'RECONCILIATION_REQUIRED');
+    errors(
+      () => x.run(checker, 'REQUEST_REFUND', { dealId: x.d, reason: 'incorrect transfer' }),
+      'INVALID_STATE'
+    );
+    errors(
+      () => x.event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'BOTH_PARTIES' }),
+      'INVALID_STATE'
+    );
+    assert.equal(x.D().settlement.commissionReceivedPence, 0);
+  }
+});
+test('disputed or expired recheck cannot settle; protect funds if transfer might have been attempted', () => {
+  const x = fx();
+  x.recheck();
+  x.advance(3600e3);
+  x.run(buyer, 'SUBMIT_EVIDENCE', { ...x.ev, evidenceRef: 'late-proof' });
+  assert.equal(x.D().status, 'RECONCILIATION_REQUIRED');
+  const y = fx();
+  y.recheck();
+  y.run(seller, 'DISPUTE', { dealId: y.d, reason: 'awaiting official status' });
+  errors(
+    () => y.run(checker, 'REQUEST_REFUND', { dealId: y.d, reason: 'failed delivery' }),
+    'MANUAL_REVIEW_REQUIRED'
+  );
+});
+test('fixed refund after independent sandbox reconciliation, no success fees on failed deal', () => {
+  const x = fx();
+  x.funded();
+  x.run(seller, 'DISPUTE', { dealId: x.d, reason: 'cancel before any delivery' });
+  x.run(checker, 'REQUEST_REFUND', { dealId: x.d, reason: 'provider reconciliation requested' });
+  x.event('PROVIDER_REFUNDED', {
+    refundedPence: 30750,
+    providerChargePence: 598,
+    currency: 'GBP',
+    payerRegistryId: 'regB',
+  });
+  assert.equal(x.D().status, 'REFUNDED');
+  assert.equal(x.D().reservation.status, 'RELEASED');
+  assert.equal(x.D().settlement.commissionReceivedPence, 0);
+});
+test('only exact independent seller payout and subsequent broker remittance produce settlement and archive', () => {
+  const x = fx();
+  x.end();
+  assert.equal(x.D().status, 'SETTLED');
+  assert.equal(x.D().settlement.commissionReceivedPence, 1500);
+  assert.equal(x.D().settlement.sellerPaidPence, 29250);
+  assert.equal(x.S().orders[x.so].remainingHalfUnits, 8);
+  assert.equal(x.S().holdings['orgS:2026/27'].quantityHalfUnits, 8);
+  assert.equal(x.D().reservation.status, 'CONSUMED');
+  x.run(checker, 'ARCHIVE', { dealId: x.d });
+  assert.equal(x.D().status, 'ARCHIVED');
+  assert.ok(x.S().audit.length >= 25);
+  const y = fx();
+  y.confirm();
+  y.event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'INDEPENDENT_REFEREE' });
+  y.event('PROVIDER_SELLER_PAID', {
+    currency: 'GBP',
+    sellerPaidPence: 29250,
+    sellerRegistryId: 'wrong',
+  });
+  assert.equal(y.D().status, 'RECONCILIATION_REQUIRED');
+  assert.equal(y.D().settlement.commissionReceivedPence, 0);
+});
+test('separate finance-only ledger excludes legal identities, document IDs, holdings and negotiation roles', () => {
+  const x = fx();
+  x.end();
+  const fin = x.view({ id: 'finance-staff', role: 'admin', scopes: ['finance'] });
+  assert.deepEqual(fin.organisations, []);
+  assert.deepEqual(fin.orders, []);
+  assert.deepEqual(fin.deals, []);
+  assert.equal(fin.financeTransactions[0].settlement.commissionReceivedPence, 1500);
+  for (const privateValue of [
+    'regS',
+    'regB',
+    'Invisible seller limited',
+    'seller-doc',
+    'reviewerId',
+    'orgS',
+  ]) {
+    assert.ok(!JSON.stringify(fin).includes(privateValue));
+  }
+  const matching = x.view({ id: 'limited-matcher', role: 'admin', scopes: ['match'] }).deals[0];
+  assert.equal(matching.escrow, null);
+  assert.equal(matching.settlement, null);
+  assert.deepEqual(matching.evidence, {});
+  assert.equal(matching.identities, null);
+  const review = x.view(checker).deals[0];
+  assert.equal(review.evidence.seller.sellerRegistryId, 'regS');
+  assert.equal(review.reviews.length, 2);
+});
+test('unrelated member cannot infer market activity by comparing global revisions', () => {
+  const x = fx();
+  const stranger = { role: 'member', id: 'new-user', orgId: 'other-org' };
+  const v = x.view(stranger).revision;
+  x.run(buyer, 'ACCEPT_TERMS', x.f);
+  assert.equal(x.view(stranger).revision, v);
+});
+test('pence ledger always reconciles for fractional quantities, pennies and both fee legs', () => {
+  for (const q of [1, 2, 3, 10, 1001]) {
+    for (const p of [1, 7, 19, 20, 21, 39, 40, 41, 101, 501, 12345]) {
+      for (const e of [0, 1, 598]) {
+        const r = quote({ quantityHalfUnits: q, unitPricePence: p, escrowFeePence: e });
+        assert.equal(r.buyerTotalPence, r.sellerNetPence + r.platformFeePence + r.escrowFeePence);
+        assert.ok(Number.isSafeInteger(r.grossPence) && r.sellerNetPence >= 0);
+      }
+    }
+  }
+});
+
+test('an independently verified delivery disputed before release can resolve only through a sandbox referee event', () => {
+  const x = fx();
+  x.confirm();
+  x.run(buyer, 'DISPUTE', { dealId: x.d, reason: 'Buyer requests referee review' });
+  errors(
+    () => x.event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'BOTH_PARTIES' }),
+    'INVALID_STATE'
+  );
+  errors(
+    () =>
+      x.run(checker, 'PROVIDER_RELEASE_PENDING', {
+        dealId: x.d,
+        releaseAuthority: 'INDEPENDENT_REFEREE',
+      }),
+    'FORBIDDEN'
+  );
+  x.event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'INDEPENDENT_REFEREE' });
+  assert.equal(x.D().status, 'RELEASE_PENDING');
+  assert.equal(x.D().hold, null);
+  assert.equal(x.D().settlement.commissionReceivedPence, 0);
+  x.event('PROVIDER_SELLER_PAID', {
+    currency: 'GBP',
+    sellerPaidPence: 29250,
+    sellerRegistryId: 'regS',
+  });
+  x.event('PROVIDER_SETTLED', {
+    currency: 'GBP',
+    commissionReceivedPence: 1500,
+    escrowFeePence: 598,
+    remittanceRef: 'referee-pay',
+  });
+  assert.equal(x.D().status, 'SETTLED');
+});
+test('a dispute cannot bypass compliance or reconciliation holds; referee cannot release a contested partial transfer', () => {
+  const x = fx();
+  x.confirm();
+  x.run(checker, 'VERIFY_ORG', { orgId: buyer.orgId, approved: false, reference: 'suspended' });
+  x.run(seller, 'DISPUTE', { dealId: x.d, reason: 'Concern' });
+  assert.equal(x.D().status, 'COMPLIANCE_HOLD');
+  x.run(checker, 'VERIFY_ORG', { orgId: buyer.orgId, approved: true, reference: 'restored' });
+  errors(
+    () => x.event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'INDEPENDENT_REFEREE' }),
+    'INVALID_STATE'
+  );
+  const y = fx();
+  y.recheck();
+  y.run(seller, 'SUBMIT_EVIDENCE', { ...y.ev, evidenceRef: 'partial', quantityHalfUnits: 1 });
+  y.run(buyer, 'DISPUTE', { dealId: y.d, reason: 'Partial' });
+  assert.equal(y.D().status, 'RECONCILIATION_REQUIRED');
+  errors(
+    () => y.event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'INDEPENDENT_REFEREE' }),
+    'INVALID_STATE'
+  );
+});
+test('signatory cannot self-approve a deal it negotiated; an involved actor cannot later verify its own transaction', () => {
+  const x = fx();
+  x.run(bs, 'COUNTER', { ...x.f, unitPricePence: 30000 });
+  const revised = { dealId: x.d, termsVersion: 2 };
+  for (const a of [buyer, seller]) {
+    x.run(a, 'ACCEPT_TERMS', revised);
+  }
+  for (const a of [buyer, seller]) {
+    x.run(a, 'CONSENT_INTRO', revised);
+  }
+  assert.ok(!x.view(bs).deals[0].actions.includes('SIGN_CONTRACT'));
+  errors(
+    () => x.run(bs, 'SIGN_CONTRACT', { ...revised, contractHash: x.D().contract.documentHash }),
+    'FORBIDDEN'
+  );
+  errors(
+    () => x.run({ ...checker, id: bs.id }, 'CANCEL', { dealId: x.d, reason: 'self review' }),
+    'FORBIDDEN'
+  );
+});
+test('an expired uncontracted hold can be closed by an independent reviewer without recognising fees', () => {
+  const x = fx();
+  x.run(buyer, 'DISPUTE', { dealId: x.d, reason: 'No consent' });
+  errors(
+    () => x.run(seller, 'CANCEL', { dealId: x.d, reason: 'bypass hold' }),
+    'MANUAL_REVIEW_REQUIRED'
+  );
+  x.advance(24 * 3600e3);
+  x.run(checker, 'EXPIRE', { dealId: x.d });
+  assert.equal(x.D().status, 'EXPIRED');
+  assert.equal(x.D().reservation.status, 'RELEASED');
+  assert.equal(x.D().settlement.commissionReceivedPence, 0);
+});

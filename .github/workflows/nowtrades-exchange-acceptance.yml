@@ -1,0 +1,70 @@
+name: NowTrades Exchange sandbox acceptance
+on:
+  pull_request:
+    branches: ['nowtrades/demo-render']
+    paths:
+      - '**/exchange*'
+      - '**/exchange*/**'
+      - 'routes/auth.js'
+      - 'server-runtime.js'
+      - 'routes/index.js'
+      - 'public/assets/js/app.js'
+      - '.github/workflows/nowtrades-exchange-acceptance.yml'
+permissions:
+  contents: read
+concurrency:
+  group: nowtrades-exchange-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  isolated-sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nowtrades_ci
+          POSTGRES_PASSWORD: disposable_ci_password
+          POSTGRES_DB: nowtrades_e2e
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U nowtrades_ci -d nowtrades_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: 'true'
+      HUSKY: '0'
+      NODE_ENV: test
+      E2E_MODE: full
+      NOWTRADES_LOCAL_ACCEPTANCE: 'true'
+      NOWTRADES_PRIVATE_DEMO: 'true'
+      EMAIL_ENABLED: 'false'
+      JWT_SECRET: nowtrades-isolated-exchange-ci-fixture-not-production
+      DATABASE_URL: postgresql://nowtrades_ci:disposable_ci_password@127.0.0.1:5432/nowtrades_e2e
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit
+      - name: Verify sandbox domain, boundaries and persistence
+        env:
+          EXCHANGE_TEST_POSTGRES: '1'
+          EXCHANGE_TEST_REAL_APP: '1'
+        run: |
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath \
+            tests/exchange-domain/domain.test.js tests/exchange-domain/application-controls.test.js \
+            tests/integration/exchange-api.test.js \
+            tests/integration/exchange-auth.test.js tests/integration/exchange-postgres.test.js \
+            tests/integration/exchange-real-app.test.js tests/unit/exchange-admin-governance.test.js \
+            tests/unit/exchange-page-boundary.test.js tests/unit/exchange-security-boundaries.test.js \
+            tests/unit/exchange-security-http.test.js tests/unit/exchange-security-projections.test.js \
+            tests/unit/safe-redirect.test.js tests/integration/account-restriction-entrypoints.test.js
+      - run: npx playwright install --with-deps chromium
+      - name: Independent browser scenarios
+        env:
+          E2E_MODE: static
+          PLAYWRIGHT_VIDEO: 'off'
+        run: npx playwright test e2e/exchange-acceptance.spec.js --project=chromium --workers=1 --retries=0

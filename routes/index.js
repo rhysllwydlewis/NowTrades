@@ -121,6 +121,10 @@ const mountRoutes = (app, deps) => {
   app.use('/api/v1', systemRoutes);
   app.use('/api', systemRoutes); // Backward compatibility
 
+  // CHMM Exchange: no external payments or statutory transfers; the router
+  // independently fails closed unless the private sandbox is explicitly enabled.
+  app.use('/api/exchange/v1', require('./exchange'));
+
   // JadeAssist catalog API (read-only, API-key protected when CATALOG_API_KEY is set)
   app.use('/api/catalog', catalogRoutes);
 
