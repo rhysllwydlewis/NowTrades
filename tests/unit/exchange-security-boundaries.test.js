@@ -260,8 +260,19 @@ suite('Exchange settlement and restricted review', () => {
         f.act(officer, 'REQUEST_REFUND', { dealId: d.id, reason: 'Synthetic review' })
       );
       assert.equal(JSON.stringify(f.state()), before);
-      recorded('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'INDEPENDENT_REFEREE' });
+      assert.throws(() =>
+        recorded('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'INDEPENDENT_REFEREE' })
+      );
+      assert.equal(JSON.stringify(f.state()), before);
+      recorded('PROVIDER_RELEASE_PENDING', {
+        releaseAuthority: 'INDEPENDENT_REFEREE',
+        determinationReference: 'fixture-independent-determination',
+      });
       const result = f.state().deals[d.id];
+      assert.equal(
+        result.disputeResolutions[0].determinationReference,
+        'fixture-independent-determination'
+      );
       assert.equal(result.status, 'RELEASE_PENDING');
       assert.equal(result.settlement.commissionReceivedPence, 0);
       assert.equal(result.reservation.status, 'CONSUMED');
