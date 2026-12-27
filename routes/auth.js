@@ -32,6 +32,7 @@ const {
   tokenLinkLimiter,
   writeLimiter,
 } = require('../middleware/rateLimits');
+const { createLocalPreviewAwareLoginLimiter } = require('../middleware/exchangeLocalLoginLimit');
 const { csrfProtection } = require('../middleware/csrf');
 const { featureRequired, getFeatureFlags } = require('../middleware/features');
 const postmark = require('../utils/postmark');
@@ -46,6 +47,7 @@ const { getFounderSignupBadges } = require('../utils/founderBadge');
 const { sleep } = require('../utils/helpers');
 
 const router = express.Router();
+const loginLimiter = createLocalPreviewAwareLoginLimiter(strictAuthLimiter);
 const supplierRegistrationRiskGuard = partnerRegistrationRisk.registrationRiskGuard({
   roleResolver: req => (req.body?.role === 'supplier' ? 'supplier' : null),
 });
@@ -659,7 +661,7 @@ router.post(
  *       429:
  *         description: Rate limit exceeded
  */
-router.post('/login', strictAuthLimiter, async (req, res) => {
+router.post('/login', loginLimiter, async (req, res) => {
   const { email, password, remember } = req.body || {};
 
   // Prevent caching of login responses
@@ -1338,7 +1340,7 @@ function completeTwoFactorLogin(res, user, remember, otpVerified, authenticatedA
  * POST /api/auth/login-2fa
  * Complete login with 2FA token
  */
-router.post('/login-2fa', strictAuthLimiter, csrfProtection, async (req, res) => {
+router.post('/login-2fa', loginLimiter, csrfProtection, async (req, res) => {
   const { tempToken, token: authenticatorCode, backupCode, remember } = req.body || {};
   logger.info('[LOGIN-2FA] 2FA verification attempt');
 

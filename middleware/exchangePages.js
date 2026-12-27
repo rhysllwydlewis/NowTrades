@@ -4,6 +4,11 @@ const path = require('node:path');
 const { authRequiredForHtml, getUserFromCookie } = require('./auth');
 const { hasRecentOtp, hasCurrentOtpAccount } = require('./exchangeSession');
 const { getAccountRestriction } = require('../utils/accountRestriction');
+const {
+  localPreviewEnabled,
+  localPreviewRequestAllowed,
+  localPreviewIdentity,
+} = require('./exchangeLocalPreview');
 
 const pages = new Map([
   ['/exchange', 'exchange.html'],
@@ -15,9 +20,17 @@ const pages = new Map([
 function sandboxEnabled(env = process.env) {
   return env.EXCHANGE_MODE === 'sandbox' && ['test', 'development'].includes(env.NODE_ENV);
 }
+function windowsFilename(segment) {
+  // NTFS can resolve trailing spaces/dots and alternate stream spellings to
+  // an underlying file. Compare its base name before public static serving.
+  const base = segment.split(':', 1)[0].replace(/ +$/, '');
+  return base === '.' || base === '..' ? base : base.replace(/[. ]+$/, '');
+}
 function canonicalPage(requestPath) {
   try {
-    return path.posix.normalize(decodeURIComponent(requestPath)).replace(/\/$/, '').toLowerCase();
+    const decoded = decodeURIComponent(requestPath).replace(/\\/g, '/');
+    const comparable = decoded.split('/').map(windowsFilename).join('/');
+    return path.posix.normalize(comparable).replace(/\/$/, '').toLowerCase();
   } catch {
     return '';
   }
@@ -28,6 +41,28 @@ function allowlistedAdmin(id, env = process.env) {
     .map(v => v.trim())
     .includes(String(id));
 }
+async function serveLocalPreview(req, res, env, filename, serve) {
+  if (!localPreviewRequestAllowed(req, env)) {
+    return res.status(404).type('text').send('Page not found');
+  }
+  const target = filename === 'exchange-admin.html' ? '/exchange-admin' : '/exchange';
+  const signIn = `/auth?reason=unauthenticated&redirect=${encodeURIComponent(target)}`;
+  if (!getUserFromCookie(req)) {
+    return res.redirect(302, signIn);
+  }
+  try {
+    const identity = await localPreviewIdentity(req, env);
+    if (!identity || identity.target !== target) {
+      return res.status(404).type('text').send('Page not found');
+    }
+    if (!hasCurrentOtpAccount(identity.claims, identity.user)) {
+      return res.redirect(302, `${signIn}&reauth=exchange`);
+    }
+    return serve();
+  } catch {
+    return res.status(503).type('text').send('Secure session unavailable');
+  }
+}
 /**
  * Protect both canonical and legacy forms before template/static middleware.
  * The public sandbox shell contains no private records, but the private
@@ -36,13 +71,18 @@ function allowlistedAdmin(id, env = process.env) {
  */
 function exchangePageBoundary(env = process.env) {
   return (req, res, next) => {
-    const filename = pages.get(canonicalPage(req.path));
-    if (!filename) {
+    const canonical = canonicalPage(req.path);
+    const filename = pages.get(canonical);
+    // Windows 8.3 short names are assigned by the filesystem and cannot be
+    // safely mapped to participant vs staff shells. Refuse this reserved
+    // family rather than allowing static middleware to open either file.
+    const shortAlias = /^\/exchan~[0-9]+\.html?$/iu.test(canonical);
+    if (!filename && !shortAlias) {
       return next();
     }
     res.set('Cache-Control', 'private, no-store');
     res.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
-    if (!sandboxEnabled(env) || !['GET', 'HEAD'].includes(req.method)) {
+    if (!filename || !sandboxEnabled(env) || !['GET', 'HEAD'].includes(req.method)) {
       return res.status(404).type('text').send('Page not found');
     }
     const serve = () =>
@@ -51,6 +91,9 @@ function exchangePageBoundary(env = process.env) {
         lastModified: false,
         acceptRanges: false,
       });
+    if (localPreviewEnabled(env)) {
+      return serveLocalPreview(req, res, env, filename, serve);
+    }
     if (filename === 'exchange.html') {
       return serve();
     }

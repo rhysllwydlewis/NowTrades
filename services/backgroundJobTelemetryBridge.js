@@ -1,6 +1,6 @@
 'use strict';
 
-require('dotenv').config();
+require('../utils/exchangePreviewStartup').loadExchangePreviewEnvironment();
 
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');

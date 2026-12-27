@@ -31,19 +31,89 @@
       return;
     }
 
+    function announceVisibility(open) {
+      window.dispatchEvent(new CustomEvent('ef-menu-visibility-changed', { detail: { open } }));
+    }
+
+    function closeDisclosure() {
+      disclosure.open = false;
+      announceVisibility(false);
+    }
+
+    // The native toggle event is asynchronous. Invalidate any private links
+    // synchronously before a summary click closes the disclosure.
+    toggle.addEventListener('click', () => {
+      if (disclosure.open) {
+        announceVisibility(false);
+      }
+    });
+    disclosure.addEventListener('toggle', () => announceVisibility(disclosure.open));
     document.addEventListener('click', event => {
       if (disclosure.open && (!disclosure.contains(event.target) || event.target.closest('a'))) {
-        disclosure.open = false;
+        closeDisclosure();
       }
     });
-    disclosure.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && disclosure.open) {
-        event.preventDefault();
-        event.stopPropagation();
-        toggle.focus();
-        disclosure.open = false;
+    function isVisible(element) {
+      return element.getClientRects().length && getComputedStyle(element).visibility === 'visible';
+    }
+
+    function hasVisibleOpacity(element) {
+      for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+        if (getComputedStyle(ancestor).opacity === '0') {
+          return false;
+        }
       }
-    });
+      return true;
+    }
+
+    function isActiveModal(element) {
+      if (!isVisible(element) || element.closest('[aria-hidden="true"], [inert]')) {
+        return false;
+      }
+      if (element.contains(document.activeElement)) {
+        return true;
+      }
+      const bounds = element.getBoundingClientRect();
+      // Some pre-rendered drawers advertise aria-modal but sit entirely off
+      // screen (or are transparent) until opened. They do not own Escape.
+      return (
+        bounds.width > 0 &&
+        bounds.height > 0 &&
+        bounds.right > 0 &&
+        bounds.bottom > 0 &&
+        bounds.left < window.innerWidth &&
+        bounds.top < window.innerHeight &&
+        hasVisibleOpacity(element)
+      );
+    }
+
+    function dismissOnEscape(event) {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        !disclosure.open ||
+        !isVisible(toggle)
+      ) {
+        return;
+      }
+      // Focus within More owns its own keyboard dismissal. Only the document
+      // fallback (after focus leaves More) yields to a genuinely active modal.
+      if (
+        !disclosure.contains(event.target) &&
+        Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]')).some(isActiveModal)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      toggle.focus();
+      closeDisclosure();
+    }
+
+    disclosure.addEventListener('keydown', dismissOnEscape);
+    // Responsive CSS can hide a native open disclosure, dropping focus to the
+    // body. When it becomes visible again, Escape must still dismiss it.
+    document.addEventListener('keydown', dismissOnEscape);
   }
 
   function initBurgerMenu() {
@@ -238,6 +308,9 @@
           mobileToggle.focus();
         }
       }
+      window.dispatchEvent(
+        new CustomEvent('ef-menu-visibility-changed', { detail: { open: isOpen } })
+      );
     }
 
     // Attach click handlers
@@ -255,16 +328,14 @@
     }
 
     // Close menu when clicking on links
-    const menuLinks = mobileMenu.querySelectorAll('a');
-    menuLinks.forEach(link => {
-      link.addEventListener('click', () => {
-        if (isOpen && link.getAttribute('href') && link.getAttribute('href') !== '#') {
-          if (DEBUG) {
-            console.log('📍 Closing menu after link click');
-          }
-          toggleMenu();
+    mobileMenu.addEventListener('click', event => {
+      const link = event.target.closest('a');
+      if (isOpen && link?.getAttribute('href') && link.getAttribute('href') !== '#') {
+        if (DEBUG) {
+          console.log('📍 Closing menu after link click');
         }
-      });
+        toggleMenu();
+      }
     });
 
     // Close on Escape key and return focus

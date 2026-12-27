@@ -94,7 +94,9 @@
       const draftKey = 'nowtrades-project-draft-v1';
       const draft = preserveProjectDraft ? sessionStorage.getItem(draftKey) : null;
       sessionStorage.clear();
-      if (draft) sessionStorage.setItem(draftKey, draft);
+      if (draft) {
+        sessionStorage.setItem(draftKey, draft);
+      }
     } catch {
       // Ignore storage errors in private browsing / restricted storage modes.
     }
@@ -107,6 +109,7 @@
       this.listeners = [];
       this.initialized = false;
       this.initPromise = null;
+      this.checkVersion = 0;
     }
 
     async init() {
@@ -116,24 +119,49 @@
       if (this.initialized) {
         return { state: this.state, user: this.user };
       }
-      this.initPromise = this._initializeAuthState();
+      const version = ++this.checkVersion;
+      const pending = this._initializeAuthState(version);
+      this.initPromise = pending;
       try {
-        const result = await this.initPromise;
-        this.initialized = true;
+        const result = await pending;
+        if (version === this.checkVersion) {
+          this.initialized = true;
+        }
         return result;
       } finally {
-        this.initPromise = null;
+        if (this.initPromise === pending) {
+          this.initPromise = null;
+        }
       }
     }
 
-    async _initializeAuthState() {
+    _latestAuthResult() {
+      return this.initPromise || { state: this.state, user: this.user };
+    }
+
+    _invalidateAuthCheck() {
+      this.checkVersion += 1;
+      this.initPromise = null;
+    }
+
+    async _initializeAuthState(version) {
       try {
         const response = await fetch('/api/v1/auth/me', {
           credentials: 'include',
+          cache: 'no-store',
           headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
         });
+        // A newer session check or explicit account change supersedes this one.
+        // An old result must not restore a signed-out identity or clear data
+        // belonging to a different account.
+        if (version !== this.checkVersion) {
+          return this._latestAuthResult();
+        }
         if (response.ok) {
           const data = await response.json();
+          if (version !== this.checkVersion) {
+            return this._latestAuthResult();
+          }
           const user = data?.user || null;
           if (!user?.id) {
             clearAuthState({ preserveProjectDraft: !data?.restricted });
@@ -155,6 +183,9 @@
         this._setState(AUTH_STATES.UNAUTHENTICATED, null);
         return { state: this.state, user: null };
       } catch (error) {
+        if (version !== this.checkVersion) {
+          return this._latestAuthResult();
+        }
         if (window.location.hostname === 'localhost') {
           console.error('Auth check failed:', error);
         }
@@ -163,11 +194,18 @@
       }
     }
 
+    _sameActor(user) {
+      return (
+        String(this.user?.id || '') === String(user?.id || '') && this.user?.role === user?.role
+      );
+    }
+
     _setState(state, user) {
-      const previousState = this.state;
+      const actorChanged = this.state !== state || !this._sameActor(user);
       this.state = state;
       this.user = user;
-      if (previousState !== state) {
+      // An account change matters even when both sessions are authenticated.
+      if (actorChanged) {
         this._notifyListeners();
       }
     }
@@ -249,12 +287,19 @@
     }
 
     logout() {
+      this._invalidateAuthCheck();
+      this.initialized = true;
       clearAuthState();
       this._setState(AUTH_STATES.UNAUTHENTICATED, null);
     }
 
     setUser(user) {
+      const nextState = user ? AUTH_STATES.AUTHENTICATED : AUTH_STATES.UNAUTHENTICATED;
+      if (this.state !== nextState || !this._sameActor(user)) {
+        this._invalidateAuthCheck();
+      }
       if (user) {
+        scopeDeviceData(user);
         this._setState(AUTH_STATES.AUTHENTICATED, user);
       } else {
         this._setState(AUTH_STATES.UNAUTHENTICATED, null);

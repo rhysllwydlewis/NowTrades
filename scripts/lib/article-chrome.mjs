@@ -67,7 +67,7 @@ export const NOTIFICATION_DROPDOWN_MARKUP = `<!-- Notification dropdown: pre-ren
  * with no reader.
  */
 export const HEADER_SCRIPTS = [
-  '/assets/js/utils/auth-state.js?v=7db0ea13518c',
+  footerAsset('/assets/js/utils/auth-state.js'),
   footerAsset('/assets/js/burger-menu.js'),
   footerAsset('/assets/js/navbar.js'),
   '/assets/js/notifications.js?v=2.0.4',

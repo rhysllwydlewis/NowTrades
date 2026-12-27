@@ -58,7 +58,27 @@ const cookieParser = require('cookie-parser');
 
 const APP_VERSION = 'v18.1.0';
 
-require('dotenv').config();
+const { loadExchangePreviewEnvironment } = require('./utils/exchangePreviewStartup');
+const localExchangePreview = loadExchangePreviewEnvironment();
+if (localExchangePreview) {
+  const localPort = Number(process.env.PORT);
+  if (
+    process.env.NODE_ENV !== 'development' ||
+    process.env.EXCHANGE_MODE !== 'sandbox' ||
+    process.env.NOWTRADES_PRIVATE_DEMO !== 'true' ||
+    process.env.EXCHANGE_SIMULATOR !== 'disabled' ||
+    process.env.WEBSOCKET_MODE !== 'off' ||
+    process.env.TRUST_PROXY !== 'false' ||
+    process.env.EMAIL_ENABLED !== 'false' ||
+    !Number.isInteger(localPort) ||
+    localPort < 1024 ||
+    localPort > 65535 ||
+    process.env.BASE_URL !== `http://127.0.0.1:${localPort}`
+  ) {
+    throw Error('Local Exchange preview requires the dedicated loopback development launcher');
+  }
+  require('./scripts/neon-adapter/config')();
+}
 
 // Configuration modules
 const logger = require('./utils/logger');
@@ -206,6 +226,9 @@ const { seed } = require('./seed');
 // ---------- Initialisation ----------
 const isProduction = process.env.NODE_ENV === 'production';
 const app = express();
+if (localExchangePreview) {
+  app.use(require('./middleware/exchangeLocalPreview').localPreviewOnly);
+}
 const PORT = Number(process.env.PORT || 3000);
 const JWT_SECRET = String(process.env.JWT_SECRET || 'change_me');
 
@@ -2295,12 +2318,13 @@ function startServer() {
     logger.info('');
     logger.info('🚀 Starting server...');
 
-    server.listen(PORT, '0.0.0.0', () => {
+    const bindHost = localExchangePreview ? '127.0.0.1' : '0.0.0.0';
+    server.listen(PORT, bindHost, () => {
       logger.info('');
       logger.info('='.repeat(60));
       logger.info('✅ HTTP listener started');
       logger.info('='.repeat(60));
-      logger.info(`   Server: http://0.0.0.0:${PORT}`);
+      logger.info(`   Server: http://${bindHost}:${PORT}`);
       logger.info(`   Local:  http://localhost:${PORT}`);
       if (!baseUrl.includes('localhost')) {
         logger.info(`   Public: ${baseUrl}`);
