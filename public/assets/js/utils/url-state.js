@@ -17,7 +17,9 @@ export function getFiltersFromURL() {
   return {
     category,
     location: params.get('location') || '',
-    priceLevel: params.get('priceLevel') || '',
+    priceLevel: ['1', '2', '3', '4'].includes(params.get('priceLevel'))
+      ? params.get('priceLevel')
+      : '',
     q: params.get('q') || '',
     eventType: params.get('eventType') || '',
     sort: params.get('sort') || 'relevance',
@@ -25,7 +27,7 @@ export function getFiltersFromURL() {
     verifiedOnly: params.get('verifiedOnly') === 'true',
     postcode: params.get('postcode') || '',
     maxDistance: params.get('maxDistance') || '',
-    page: parseInt(params.get('page'), 10) || 1,
+    page: Math.max(1, Math.min(1000, parseInt(params.get('page'), 10) || 1)),
   };
 }
 
