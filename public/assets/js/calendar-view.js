@@ -24,6 +24,17 @@
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   }
 
+  function calendarDay(value) {
+    if (/^\d{4}-\d{2}-\d{2}$/u.test(String(value || ''))) {
+      return value;
+    }
+    if (!value) {
+      return '';
+    }
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? localIsoDate(date) : '';
+  }
+
   /** A date said in full, for a screen reader: "Saturday 19 June 2027". */
   function longDate(date) {
     return date.toLocaleDateString('en-GB', {
@@ -63,6 +74,13 @@
     }, 3000);
   }
 
+  function calendarAccountHeader() {
+    const id = window.__EF_DASHBOARD_USER__?.id;
+    return typeof id === 'string' && id ? { 'X-Calendar-Account': id } : {};
+  }
+
+  let dismissEntryPopup = null;
+
   // ── Modal ─────────────────────────────────────────────────────────────────
 
   /**
@@ -96,7 +114,7 @@
         <form class="cal-entry-modal__form" id="cal-entry-form" novalidate>
           <div class="cal-entry-modal__field">
             <label for="cal-entry-title" class="cal-entry-modal__label">Title <span aria-hidden="true">*</span></label>
-            <input type="text" id="cal-entry-title" name="title" class="cal-entry-modal__input" maxlength="100" required aria-required="true" placeholder="e.g. Venue walkthrough">
+            <input type="text" id="cal-entry-title" name="title" class="cal-entry-modal__input" maxlength="100" required aria-required="true" placeholder="e.g. Kitchen fitter visit">
           </div>
           <div class="cal-entry-modal__field">
             <label for="cal-entry-type" class="cal-entry-modal__label">Type <span aria-hidden="true">*</span></label>
@@ -171,6 +189,9 @@
    *   whatever had focus when it opened (the entry popover that offered "Edit" is already gone).
    */
   function openModal(overlay, dateStr, calendarInstance, entryToEdit = null, returnFocusTo = null) {
+    if (overlay._saving) {
+      return;
+    }
     const titleInput = overlay.querySelector('#cal-entry-title');
     const typeSelect = overlay.querySelector('#cal-entry-type');
     const dateInput = overlay.querySelector('#cal-entry-date');
@@ -260,6 +281,13 @@
         }
 
         submitting = true;
+        overlay._saving = true;
+        const closeButtons = overlay.querySelectorAll(
+          '.cal-entry-modal__close, .cal-entry-modal__btn--cancel'
+        );
+        closeButtons.forEach(button => {
+          button.disabled = true;
+        });
         if (saveBtn) {
           saveBtn.disabled = true;
         }
@@ -288,13 +316,20 @@
             headers: {
               'Content-Type': 'application/json',
               'X-CSRF-Token': csrfToken,
+              ...calendarAccountHeader(),
             },
             body: JSON.stringify({ title, type, date, time, description }),
           });
 
           const data = await resp.json();
 
-          if (!resp.ok) {
+          if (
+            !resp.ok ||
+            data.ok !== true ||
+            !data.entry ||
+            typeof data.entry.id !== 'string' ||
+            (isEditing && data.entry.id !== entryToEdit.id)
+          ) {
             throw new Error(
               data.error || (isEditing ? 'Failed to update entry' : 'Failed to save entry')
             );
@@ -360,11 +395,15 @@
             showToast(`"${title}" added to your calendar`, 'success');
           }
 
-          closeModal(overlay);
+          closeModal(overlay, true);
         } catch (err) {
           showModalError(errorEl, err.message || 'Could not save the entry. Please try again.');
         } finally {
           submitting = false;
+          overlay._saving = false;
+          closeButtons.forEach(button => {
+            button.disabled = false;
+          });
           if (saveBtn) {
             saveBtn.disabled = false;
           }
@@ -383,7 +422,10 @@
     setTimeout(() => titleInput.focus(), 60);
   }
 
-  function closeModal(overlay) {
+  function closeModal(overlay, saved = false) {
+    if (overlay._saving && !saved) {
+      return;
+    }
     // Clean up any pending submit listener
     if (overlay._submitAC) {
       overlay._submitAC.abort();
@@ -496,7 +538,7 @@
     return item.start >= now;
   }
 
-  function renderNextUpSummary(rawEvents) {
+  function renderNextUpSummary(rawEvents, incomplete = false) {
     const panel = document.getElementById('calendar-next-up');
     if (!panel) {
       return;
@@ -514,8 +556,9 @@
     }
 
     if (!next) {
-      body.textContent =
-        'No upcoming meetings, appointments, or events yet. Add one above and it will appear here.';
+      body.textContent = incomplete
+        ? 'Upcoming entries could not be fully checked. Retry to see the complete calendar.'
+        : 'No upcoming meetings, appointments, or events yet. Add one above and it will appear here.';
       return;
     }
 
@@ -533,7 +576,7 @@
     if (!calendarInstance) {
       return;
     }
-    renderNextUpSummary(calendarInstance.getEvents());
+    renderNextUpSummary(calendarInstance.getEvents(), calendarInstance._ntIncomplete === true);
   }
 
   // ── Entry actions popover ─────────────────────────────────────────────────
@@ -552,11 +595,11 @@
    * @param {HTMLElement}  modal            - The modal overlay from ensureModal()
    */
   function showEntryActions(anchorEl, entry, calendarInstance, modal) {
-    // Remove any existing popover
-    document.querySelectorAll('.cal-delete-popover').forEach(el => el.remove());
+    // Close the previous popup and clean up its outside-click listener.
+    dismissEntryPopup?.();
 
     const pop = document.createElement('div');
-    pop.className = 'cal-delete-popover';
+    pop.className = 'cal-delete-popover ef-cal-popup';
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', 'Entry actions');
     pop.innerHTML = `
@@ -572,13 +615,20 @@
     const rect = anchorEl.getBoundingClientRect();
     const popWidth = 220;
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - popWidth - 8));
-    pop.className = 'ef-cal-popup';
     pop.style.left = `${left}px`;
-    pop.style.top = `${rect.bottom + 6}px`;
     pop.style.width = `${popWidth}px`;
+    const positionPopup = () => {
+      const height = pop.getBoundingClientRect().height;
+      const preferred =
+        rect.bottom + 6 + height <= window.innerHeight - 8
+          ? rect.bottom + 6
+          : rect.top - height - 6;
+      pop.style.top = `${Math.max(8, Math.min(preferred, window.innerHeight - height - 8))}px`;
+    };
+    positionPopup();
 
     // Trap first focus on the Edit button
-    setTimeout(() => pop.querySelector('.cal-delete-popover__btn--edit').focus(), 50);
+    setTimeout(() => pop.querySelector('.cal-delete-popover__btn--edit')?.focus(), 50);
 
     // Closing from the keyboard (Escape, Keep) puts focus back on the entry it was opened from;
     // a click elsewhere leaves focus where the person put it.
@@ -587,10 +637,15 @@
         pop.parentNode.removeChild(pop);
       }
       document.removeEventListener('click', outsideClick, true);
+      if (dismissEntryPopup === dismiss) {
+        dismissEntryPopup = null;
+      }
       if (refocus === true && anchorEl.isConnected && typeof anchorEl.focus === 'function') {
         anchorEl.focus({ preventScroll: true });
       }
     };
+
+    dismissEntryPopup = dismiss;
 
     function outsideClick(e) {
       if (!pop.contains(e.target) && e.target !== anchorEl) {
@@ -613,6 +668,7 @@
         </div>
       `;
 
+      positionPopup();
       pop
         .querySelector('.cal-delete-popover__btn--cancel')
         .addEventListener('click', () => dismiss(true));
@@ -624,10 +680,10 @@
           const resp = await fetch(`/api/me/calendar-entries/${encodeURIComponent(entry.id)}`, {
             method: 'DELETE',
             credentials: 'include',
-            headers: { 'X-CSRF-Token': csrfToken },
+            headers: { 'X-CSRF-Token': csrfToken, ...calendarAccountHeader() },
           });
-          if (!resp.ok) {
-            const data = await resp.json().catch(() => ({}));
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || data.ok !== true) {
             throw new Error(data.error || 'Failed to delete entry');
           }
           // Remove from calendar UI
@@ -658,7 +714,7 @@
         }
       });
 
-      setTimeout(() => pop.querySelector('.cal-delete-popover__btn--cancel').focus(), 50);
+      setTimeout(() => pop.querySelector('.cal-delete-popover__btn--cancel')?.focus(), 50);
     });
 
     pop.addEventListener('keydown', e => {
@@ -668,7 +724,11 @@
     });
 
     // Defer the outside-click listener so this click doesn't immediately close
-    setTimeout(() => document.addEventListener('click', outsideClick, true), 100);
+    setTimeout(() => {
+      if (pop.isConnected) {
+        document.addEventListener('click', outsideClick, true);
+      }
+    }, 50);
   }
 
   // ── Calendar initialisation ───────────────────────────────────────────────
@@ -685,7 +745,7 @@
 
     const byDay = new Map();
     entries.forEach(entry => {
-      const entryDate = String(entry.date || '').slice(0, 10);
+      const entryDate = calendarDay(entry.date);
       if (!entryDate) {
         return;
       }
@@ -698,10 +758,10 @@
     const cells = [];
     const cursor = new Date(gridStart);
     for (let i = 0; i < 42; i += 1) {
-      const key = cursor.toISOString().slice(0, 10);
+      const key = localIsoDate(cursor);
       const dayEntries = byDay.get(key) || [];
       const muted = cursor.getMonth() !== monthStart.getMonth();
-      const isToday = key === today.toISOString().slice(0, 10);
+      const isToday = key === localIsoDate(today);
       cells.push(`
         <button type="button" class="cal-fallback-day ${muted ? 'cal-fallback-day--muted' : ''} ${isToday ? 'cal-fallback-day--today' : ''}" data-date="${key}" aria-label="Add calendar entry for ${formatDate(key)}">
           <span class="cal-fallback-day__num">${cursor.getDate()}</span>
@@ -735,108 +795,160 @@
       </div>`;
   }
 
+  function showCalendarLoadStatus(container, failedSources) {
+    const status = document.getElementById('calendar-load-status');
+    if (!status) {
+      return;
+    }
+    status.replaceChildren();
+    status.hidden = failedSources.length === 0;
+    if (status.hidden) {
+      return;
+    }
+    status.append(
+      document.createTextNode(
+        `Could not load ${failedSources.join(', ')}. Calendar may be incomplete. `
+      )
+    );
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'cdh-link';
+    retry.textContent = 'Try again';
+    retry.addEventListener('click', async () => {
+      retry.disabled = true;
+      try {
+        container._calendarInstance?.destroy();
+        container._calendarInstance = null;
+        await initCalendarView(container.id);
+        if (status.hidden) {
+          document.getElementById('cdh-calendar-title')?.focus();
+        }
+      } catch {
+        status.hidden = false;
+        retry.disabled = false;
+      }
+    });
+    status.append(retry);
+  }
+
   async function fetchFallbackCalendarItems() {
     const calendarItems = [];
+    const failedSources = [];
     let personalEntries = [];
 
     try {
       const response = await fetch('/api/v1/me/plans', { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        (data.plans || []).forEach(plan => {
-          const date = plan.eventDate || plan.date;
-          if (!date) {
-            return;
-          }
-          calendarItems.push({
-            id: plan.id,
-            title: displayTitle(plan.name || plan.eventName || plan.title || 'Untitled Event'),
-            date,
-            time: '',
-            type: 'event plan',
-            color: getEventColor(plan.eventType || plan.type),
-            start: date,
-            backgroundColor: getEventColor(plan.eventType || plan.type),
-            extendedProps: {
-              entryType: 'event plan',
-              location: plan.location || '',
-              description: plan.description || '',
-            },
-          });
-        });
+      if (!response.ok) {
+        throw Error('Projects unavailable');
       }
-    } catch (_) {
-      /* non-fatal: fallback still shows any other available calendar items */
+      const data = await response.json();
+      if (!Array.isArray(data.plans)) {
+        throw Error('Projects unavailable');
+      }
+      data.plans.forEach(plan => {
+        const date = plan.eventDate || plan.date;
+        if (!date) {
+          return;
+        }
+        calendarItems.push({
+          id: plan.id,
+          title: displayTitle(plan.name || plan.eventName || plan.title || 'Untitled Event'),
+          date,
+          time: '',
+          type: 'event plan',
+          color: getEventColor(plan.eventType || plan.type),
+          start: date,
+          backgroundColor: getEventColor(plan.eventType || plan.type),
+          extendedProps: {
+            entryType: 'event plan',
+            location: plan.location || '',
+            description: plan.description || '',
+          },
+        });
+      });
+    } catch {
+      failedSources.push('projects');
     }
 
     try {
       const response = await fetch('/api/v1/public-calendar/events/saved', {
         credentials: 'include',
       });
-      if (response.ok) {
-        const data = await response.json();
-        (data.events || []).forEach(event => {
-          if (!event.startDate) {
-            return;
-          }
-          const deleted =
-            event.deleted === true || event.status === 'deleted' || event.isDeleted === true;
-          calendarItems.push({
-            id: `pce_${event.id}`,
-            title: displayTitle(event.title || 'Public Event'),
-            date: event.startDate.slice(0, 10),
-            time: '',
-            type: deleted ? 'removed public event' : 'public',
-            color: deleted ? '#9ca3af' : '#7c3aed',
-            start: event.startDate,
-            backgroundColor: deleted ? '#9ca3af' : '#7c3aed',
-            extendedProps: {
-              entryType: deleted ? 'removed public event' : 'public',
-              location: event.location || '',
-              description: deleted
-                ? event.warning ||
-                  'This saved public event has been removed from the shared calendar.'
-                : event.description || '',
-              deletedEvent: deleted,
-            },
-          });
-        });
+      if (!response.ok) {
+        throw Error('Saved public events unavailable');
       }
-    } catch (_) {
-      /* non-fatal */
+      const data = await response.json();
+      if (!Array.isArray(data.events)) {
+        throw Error('Saved public events unavailable');
+      }
+      data.events.forEach(event => {
+        if (!event.startDate) {
+          return;
+        }
+        const deleted =
+          event.deleted === true || event.status === 'deleted' || event.isDeleted === true;
+        calendarItems.push({
+          id: `pce_${event.id}`,
+          title: displayTitle(event.title || 'Public Event'),
+          date: calendarDay(event.startDate),
+          time: '',
+          type: deleted ? 'removed public event' : 'public',
+          color: deleted ? '#9ca3af' : '#7c3aed',
+          start: event.startDate,
+          backgroundColor: deleted ? '#9ca3af' : '#7c3aed',
+          extendedProps: {
+            entryType: deleted ? 'removed public event' : 'public',
+            location: event.location || '',
+            description: deleted
+              ? event.warning ||
+                'This saved public event has been removed from the shared calendar.'
+              : event.description || '',
+            deletedEvent: deleted,
+          },
+        });
+      });
+    } catch {
+      failedSources.push('saved public events');
     }
 
     try {
-      const response = await fetch('/api/me/calendar-entries', { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        personalEntries = (data.entries || []).sort((a, b) => a.date.localeCompare(b.date));
-        personalEntries.forEach(entry => {
-          calendarItems.push({
-            ...entry,
-            date: entry.date,
-            time: entry.time || '',
-            type: entry.type,
-            color: getEntryColor(entry.type),
-            // No time of day means a whole day, which is shown as a date.
-            start: entry.time ? `${entry.date}T${entry.time}` : entry.date,
-            backgroundColor: getEntryColor(entry.type),
-            extendedProps: {
-              entryType: entry.type,
-              description: entry.description,
-              personalEntry: true,
-            },
-          });
-        });
+      const response = await fetch('/api/me/calendar-entries', {
+        credentials: 'include',
+        headers: calendarAccountHeader(),
+      });
+      if (!response.ok) {
+        throw Error('Personal entries unavailable');
       }
-    } catch (_) {
-      /* non-fatal */
+      const data = await response.json();
+      if (!Array.isArray(data.entries)) {
+        throw Error('Personal entries unavailable');
+      }
+      personalEntries = data.entries.sort((a, b) => a.date.localeCompare(b.date));
+      personalEntries.forEach(entry => {
+        calendarItems.push({
+          ...entry,
+          date: entry.date,
+          time: entry.time || '',
+          type: entry.type,
+          color: getEntryColor(entry.type),
+          // No time of day means a whole day, which is shown as a date.
+          start: entry.time ? `${entry.date}T${entry.time}` : entry.date,
+          backgroundColor: getEntryColor(entry.type),
+          extendedProps: {
+            entryType: entry.type,
+            description: entry.description,
+            personalEntry: true,
+          },
+        });
+      });
+    } catch {
+      failedSources.push('personal entries');
     }
 
     calendarItems.sort((a, b) =>
       String(a.start || a.date).localeCompare(String(b.start || b.date))
     );
-    return { calendarItems, personalEntries };
+    return { calendarItems, personalEntries, failedSources };
   }
 
   /**
@@ -847,7 +959,8 @@
     // Mark the viewport so the min-height is not applied
     container.classList.add('fc-fallback');
 
-    const { calendarItems, personalEntries } = await fetchFallbackCalendarItems();
+    const { calendarItems, personalEntries, failedSources } = await fetchFallbackCalendarItems();
+    showCalendarLoadStatus(container, failedSources);
 
     renderNextUpSummary(
       calendarItems.map(item => ({
@@ -860,7 +973,8 @@
           entryType: item.type,
           description: item.description,
         },
-      }))
+      })),
+      failedSources.length > 0
     );
 
     const fallbackWrap = document.createElement('div');
@@ -874,7 +988,7 @@
       listEl.innerHTML = `
         <li class="cal-fallback-empty">
           <div class="cal-fallback-empty__icon">📅</div>
-          <p class="cal-fallback-empty__text">No personal entries yet. Click <strong>Add Entry</strong> above or choose a day in the calendar to schedule a meeting, event, or appointment.</p>
+          <p class="cal-fallback-empty__text">${failedSources.includes('personal entries') ? 'Personal entries could not be loaded.' : 'No personal entries yet. Choose a day or add an entry.'}</p>
         </li>
       `;
       fallbackWrap.appendChild(listEl);
@@ -933,9 +1047,10 @@
       if (!btn) {
         return;
       }
-      const id = btn.dataset.id;
-      const title = btn.dataset.title;
-      showEntryActions(btn, { id, title }, null, ensureModal());
+      const entry = btn.closest('.cal-fallback-item')?._calEntry;
+      if (entry) {
+        showEntryActions(btn, entry, null, ensureModal());
+      }
     });
   }
 
@@ -945,11 +1060,11 @@
       return '';
     }
     try {
-      return new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-GB', {
+      return new Date(`${dateStr}T00:00:00Z`).toLocaleDateString('en-GB', {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
-        timeZone: 'Europe/London',
+        timeZone: 'UTC',
       });
     } catch (_) {
       return dateStr;
@@ -976,7 +1091,7 @@
     if (headerAddBtn && !headerAddBtn._calWired) {
       headerAddBtn._calWired = true;
       headerAddBtn.addEventListener('click', () => {
-        const today = new Date().toISOString().slice(0, 10);
+        const today = localIsoDate(new Date());
         openModal(modal, today, container._calendarInstance || null);
       });
     }
@@ -990,6 +1105,7 @@
 
     // Fetch plan events from API
     let events = [];
+    const failedSources = [];
     try {
       const response = await fetch('/api/v1/me/plans', {
         credentials: 'include',
@@ -1000,8 +1116,11 @@
       }
 
       const data = await response.json();
+      if (!Array.isArray(data.plans)) {
+        throw Error('Unexpected projects response');
+      }
       // A plan with no date has no place on a calendar.
-      events = (data.plans || [])
+      events = data.plans
         .filter(plan => plan.eventDate || plan.date)
         .map(plan => ({
           id: plan.id,
@@ -1020,13 +1139,7 @@
         }));
     } catch (error) {
       console.error('Error fetching events:', error);
-      container.classList.add('fc-fallback');
-      container.innerHTML = `
-        <div class="cal-fallback-empty">
-          <p class="cal-fallback-empty__text">Failed to load events. Please refresh the page.</p>
-        </div>
-      `;
-      return;
+      failedSources.push('projects');
     }
 
     // Load saved public calendar events (distinct purple colour)
@@ -1034,61 +1147,71 @@
       const pubRes = await fetch('/api/v1/public-calendar/events/saved', {
         credentials: 'include',
       });
-      if (pubRes.ok) {
-        const pubData = await pubRes.json();
-        const pubEvents = (pubData.events || []).map(ev => {
-          const deleted = ev.deleted === true || ev.status === 'deleted' || ev.isDeleted === true;
-          return {
-            id: `pce_${ev.id}`,
-            title: displayTitle(ev.title || 'Public Event'),
-            start: ev.startDate,
-            end: ev.endDate || undefined,
-            url: deleted ? '' : `/events/${encodeURIComponent(ev.slug || ev.id)}`,
-            backgroundColor: deleted ? '#9ca3af' : '#7c3aed',
-            borderColor: deleted ? '#ef4444' : '#6d28d9',
-            textColor: '#fff',
-            extendedProps: {
-              description: deleted
-                ? ev.warning || 'This saved public event has been removed from the shared calendar.'
-                : ev.description || '',
-              location: ev.location || '',
-              publicEvent: true,
-              deletedEvent: deleted,
-            },
-          };
-        });
-        events = events.concat(pubEvents);
+      if (!pubRes.ok) {
+        throw Error('Saved public events unavailable');
       }
-    } catch (_) {
-      // Silently ignore — public calendar saves are optional
+      const pubData = await pubRes.json();
+      if (!Array.isArray(pubData.events)) {
+        throw Error('Saved public events unavailable');
+      }
+      const pubEvents = pubData.events.map(ev => {
+        const deleted = ev.deleted === true || ev.status === 'deleted' || ev.isDeleted === true;
+        return {
+          id: `pce_${ev.id}`,
+          title: displayTitle(ev.title || 'Public Event'),
+          start: ev.startDate,
+          end: ev.endDate || undefined,
+          url: deleted ? '' : `/events/${encodeURIComponent(ev.slug || ev.id)}`,
+          backgroundColor: deleted ? '#9ca3af' : '#7c3aed',
+          borderColor: deleted ? '#ef4444' : '#6d28d9',
+          textColor: '#fff',
+          extendedProps: {
+            description: deleted
+              ? ev.warning || 'This saved public event has been removed from the shared calendar.'
+              : ev.description || '',
+            location: ev.location || '',
+            publicEvent: true,
+            deletedEvent: deleted,
+          },
+        };
+      });
+      events = events.concat(pubEvents);
+    } catch {
+      failedSources.push('saved public events');
     }
 
     // Load personal calendar entries (meetings / events / appointments)
     try {
       const entryRes = await fetch('/api/me/calendar-entries', {
         credentials: 'include',
+        headers: calendarAccountHeader(),
       });
-      if (entryRes.ok) {
-        const entryData = await entryRes.json();
-        const entryEvents = (entryData.entries || []).map(entry => ({
-          id: entry.id,
-          title: displayTitle(entry.title),
-          start: entry.time ? `${entry.date}T${entry.time}` : entry.date,
-          allDay: !entry.time,
-          backgroundColor: getEntryColor(entry.type),
-          borderColor: getEntryColor(entry.type),
-          extendedProps: {
-            entryType: entry.type,
-            description: entry.description,
-            personalEntry: true,
-            rawEntry: entry, // stored for edit pre-fill
-          },
-        }));
-        events = events.concat(entryEvents);
+      if (!entryRes.ok) {
+        throw Error('Personal entries unavailable');
       }
-    } catch (_) {
-      // Non-fatal — personal entries may not be available yet
+      const entryData = await entryRes.json();
+      if (!Array.isArray(entryData.entries)) {
+        throw Error('Personal entries unavailable');
+      }
+      const entryEvents = entryData.entries.map(entry => ({
+        id: entry.id,
+        title: displayTitle(entry.title),
+        start: entry.time ? `${entry.date}T${entry.time}` : entry.date,
+        allDay: !entry.time,
+        backgroundColor: getEntryColor(entry.type),
+        borderColor: getEntryColor(entry.type),
+        extendedProps: {
+          entryType: entry.type,
+          description: entry.description,
+          personalEntry: true,
+          rawEntry: entry, // stored for edit pre-fill
+        },
+      }));
+      events = events.concat(entryEvents);
+    } catch {
+      failedSources.push('personal entries');
     }
+    showCalendarLoadStatus(container, failedSources);
 
     // Mark container as loaded so CSS can apply the full min-height
     container.classList.add('fc-loaded');
@@ -1219,12 +1342,15 @@
       // Show a usage hint inside the "no events" area
       noEventsContent() {
         return {
-          html: '<div class="cal-no-events">No events yet. Click any day to add one.</div>',
+          html: failedSources.length
+            ? '<div class="cal-no-events">Calendar may be incomplete. Try again.</div>'
+            : '<div class="cal-no-events">No events yet. Click any day to add one.</div>',
         };
       },
       height: options.height || 'auto',
     });
 
+    calendar._ntIncomplete = failedSources.length > 0;
     calendar.render();
     renderNextUpFromCalendar(calendar);
 
@@ -1245,7 +1371,7 @@
       conference: '#8b5cf6',
       party: '#10b981',
       meeting: '#6366f1',
-      default: '#0B8073',
+      default: '#10283A',
     };
     return colors[type] || colors.default;
   }
@@ -1257,18 +1383,21 @@
     const colors = {
       meeting: '#6366f1',
       appointment: '#f59e0b',
-      event: '#0b8073',
+      event: '#10283A',
     };
-    return colors[type] || '#0b8073';
+    return colors[type] || '#10283A';
   }
 
   /**
    * Escape HTML to avoid XSS in tooltip content.
    */
   function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text || '';
-    return div.innerHTML;
+    return String(text ?? '')
+      .replace(/&/gu, '&amp;')
+      .replace(/</gu, '&lt;')
+      .replace(/>/gu, '&gt;')
+      .replace(/"/gu, '&quot;')
+      .replace(/'/gu, '&#39;');
   }
 
   // Export for use in other scripts

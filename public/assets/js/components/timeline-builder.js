@@ -270,7 +270,7 @@ class TimelineBuilder {
           </div>
           <div class="form-group">
             <label for="event-time">Time *</label>
-            <input type="datetime-local" id="event-time" name="time" required value="${event ? this.formatDateTimeLocal(event.time) : ''}">
+            <input type="datetime-local" id="event-time" name="time" required value="${event ? this.formatDateTimeLocal(event.time || event.date) : ''}">
           </div>
           <div class="form-group">
             <label for="event-duration">Duration</label>
@@ -430,6 +430,9 @@ class TimelineBuilder {
 
   formatDateTimeLocal(dateStr) {
     const date = new Date(dateStr);
+    if (!dateStr || !Number.isFinite(date.getTime())) {
+      return '';
+    }
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
@@ -441,8 +444,8 @@ class TimelineBuilder {
   getCategoryColor(category) {
     const colors = {
       general: '#94A3B8',
-      survey: '#0B8073',
-      delivery: '#13B6A2',
+      survey: '#10283A',
+      delivery: '#3b82f6',
       installation: '#F59E0B',
       inspection: '#8B5CF6',
       handover: '#EC4899',

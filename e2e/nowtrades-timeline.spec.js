@@ -68,3 +68,66 @@ test('project schedule saves only to the requested project and exposes failed wr
   expect(timeline).toEqual([]);
   expect(writes).toBe(4);
 });
+
+test('a stale project schedule preserves unsaved edits and never retries over another tab', async ({
+  page,
+  baseURL,
+}) => {
+  await page
+    .context()
+    .addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+  let writes = 0;
+  let current = { id: 'second', userId: 'buyer', timelineVersion: 'v1', timeline: [] };
+  await page.route('**/timeline?plan=second', route =>
+    route.fulfill({ path: path.resolve('public/timeline.html') })
+  );
+  await page.route('**/api/**', route => {
+    const req = route.request();
+    const endpoint = new URL(req.url()).pathname;
+    if (endpoint.endsWith('/me/plans')) {
+      return route.fulfill({ json: { plans: [{ id: 'first' }, current] } });
+    }
+    if (endpoint.endsWith('/me/plans/second') && req.method() === 'PATCH') {
+      writes++;
+      expect(req.headers()['x-project-account']).toBe('buyer');
+      expect(req.postDataJSON().timelineBaseVersion).toBe('v1');
+      current = {
+        ...current,
+        timelineVersion: 'v2',
+        timeline: [
+          {
+            id: 'external',
+            title: 'Another tab',
+            date: '2027-01-21T13:00',
+            category: 'inspection',
+          },
+        ],
+      };
+      return route.fulfill({ status: 409, json: { code: 'SCHEDULE_CHANGED' } });
+    }
+    if (endpoint.endsWith('/csrf-token')) {
+      return route.fulfill({ json: { csrfToken: 'synthetic-token' } });
+    }
+    return route.fulfill({ json: { user: { id: 'buyer', role: 'customer' } } });
+  });
+  await page.goto('/timeline?plan=second', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#schedule-project')).toHaveValue('second');
+  await expect(page.locator('#schedule-retry')).toBeHidden();
+  await page.locator('#add-timeline-event').click();
+  await page.locator('#event-title').fill('Unsaved local inspection');
+  await page.locator('#event-time').fill('2027-01-21T13:00');
+  await page.locator('#event-form [type=submit]').click();
+  await expect(page.locator('#schedule-status')).toContainText('Schedule changed elsewhere');
+  await expect(page.getByText('Unsaved local inspection')).toBeVisible();
+  await expect(page.locator('#schedule-retry')).toBeHidden();
+  await expect(page.locator('#schedule-reload')).toBeVisible();
+  await page.locator('[data-action="edit"]').click();
+  await page.locator('#event-title').fill('Still unsaved');
+  await page.locator('#event-form [type=submit]').click();
+  await expect(page.getByText('Still unsaved')).toBeVisible();
+  expect(writes).toBe(1);
+  await page.locator('#schedule-reload').click();
+  await expect(page.getByText('Another tab')).toBeVisible();
+  await expect(page.getByText('Still unsaved')).toHaveCount(0);
+  expect(writes).toBe(1);
+});

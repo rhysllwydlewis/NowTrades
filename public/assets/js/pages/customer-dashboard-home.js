@@ -176,13 +176,11 @@
   }
 
   /**
-   * What the focus plan has committed so far, from its chosen packages and any
-   * budget line items. Per-person prices need a guest count; without one they
+   * What the focus plan has committed in its budget lines, with selected service estimates shown separately. Per-person prices need a guest count; without one they
    * (and packages with no price) are reported as unpriced, never guessed.
    *
    * `fromItems` is the part the /budget page also counts as "committed" (its budget lines);
-   * `fromPackages` is the listed price of saved supplier packages, which only this page adds. The
-   * Budget tile shows both, so the two pages' figures can be reconciled.
+   * `fromPackages` is the listed price estimates of selected services. These are never included in the amount committed, so the two budget pages agree.
    *
    * `unavailable` counts packages whose prices could not be fetched (the request failed). Their
    * price is unknown, not zero, so the tile says so rather than showing a smaller figure with
@@ -194,7 +192,7 @@
     let unpriced = 0;
     let unavailable = 0;
     const totals = () => ({
-      spent: fromItems + fromPackages,
+      spent: fromItems,
       fromItems,
       fromPackages,
       unpriced,
@@ -202,7 +200,12 @@
     });
 
     (Array.isArray(plan.budgetItems) ? plan.budgetItems : []).forEach(item => {
-      fromItems += parseFloat(item.actual || item.estimated || 0) || 0;
+      const actual = parseFloat(item.actual);
+      const estimated = parseFloat(item.estimated);
+      const amount = Number.isFinite(actual) && actual > 0 ? actual : estimated;
+      if (Number.isFinite(amount) && amount > 0) {
+        fromItems += Math.round(amount * 100) / 100;
+      }
     });
 
     const packageIds = [
@@ -229,7 +232,13 @@
             body: JSON.stringify({ ids: chunk }),
           });
           if (response.ok) {
-            return (await response.json()).packages || [];
+            const payload = await response.json();
+            const packages = Array.isArray(payload.packages) ? payload.packages : [];
+            const byId = new Map(
+              packages.filter(pkg => chunk.includes(pkg?.id)).map(pkg => [pkg.id, pkg])
+            );
+            unavailable += chunk.length - byId.size;
+            return [...byId.values()];
           }
         } catch {
           /* counted below */
@@ -313,6 +322,23 @@
 
   /** Summary tile for budget: spent against the total, or a prompt to set one. */
   function budgetTile(total, money, plan) {
+    const serviceNotes = [
+      money.fromPackages > 0
+        ? `${gbp(money.fromPackages)} in selected service estimates (not booked or included in this budget).`
+        : '',
+      money.unpriced > 0
+        ? `${plural(money.unpriced, 'selected service')} ${money.unpriced === 1 ? 'needs' : 'need'} a quote.`
+        : '',
+      money.unavailable > 0
+        ? `${plural(money.unavailable, 'selected service')} could not be priced just now.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const serviceBreakdown = serviceNotes
+      ? `<p class="cdh-tile__sub">${esc(serviceNotes)}</p>`
+      : '';
+
     const budgetHref = plan?.id ? `/budget?plan=${encodeURIComponent(plan.id)}` : '/budget';
     /** Link to the full budget page, where items are added and edited. */
     const manage = `<a class="cdh-link" href="${budgetHref}">Open budget</a>`;
@@ -322,22 +348,13 @@
       // against, but it is what the person chose, so it is shown rather than called "Not set".
       const range = typeof plan?.budget === 'string' ? plan.budget.trim() : '';
       const picked = range ? `You picked ${range} when you made this plan. ` : '';
-      let committed = '';
-      if (money.spent > 0) {
-        const parts =
-          money.fromPackages > 0
-            ? ` (${gbp(money.fromItems)} in budget items + ${gbp(money.fromPackages)} in listed package prices)`
-            : '';
-        committed = `${picked}${gbp(money.spent)} chosen so far${parts}${range ? '.' : ', with no budget to compare it to.'}`;
-      } else {
-        committed = `${picked}Set a total to see what is left as you book.`;
-      }
-      if (money.unavailable > 0) {
-        committed += ` ${plural(money.unavailable, 'saved package')} could not be priced just now.`;
-      }
+      const committed =
+        money.spent > 0
+          ? `${picked}${gbp(money.spent)} in budget items, with no total to compare it to.`
+          : `${picked}Set a total to track your budget.`;
       return tile(
         'Budget',
-        `<p class="cdh-tile__value cdh-tile__value--empty">Not set</p><p class="cdh-tile__sub">${esc(committed)}</p><p class="cdh-tile__sub">${manage}</p>`,
+        `<p class="cdh-tile__value cdh-tile__value--empty">Not set</p><p class="cdh-tile__sub">${esc(committed)}</p>${serviceBreakdown}<p class="cdh-tile__sub">${manage}</p>`,
         edit
       );
     }
@@ -346,23 +363,12 @@
     const left = over
       ? `${gbp(money.spent - total)} over budget`
       : `${gbp(total - money.spent)} left`;
-    const unpriced = money.unpriced ? ` · ${plural(money.unpriced, 'item')} not priced` : '';
-    // A failed price lookup is an unknown amount, so the figure above is only what is known.
-    const unavailable = money.unavailable
-      ? ` · ${plural(money.unavailable, 'package')} could not be priced just now`
-      : '';
-    // The budget page counts budget lines only. When saved packages add to this figure, say how
-    // much of it they are, so the two pages' "committed" numbers can be told apart.
-    const breakdown =
-      money.fromPackages > 0
-        ? `<p class="cdh-tile__sub">${esc(`${gbp(money.fromItems)} in budget items + ${gbp(money.fromPackages)} in listed package prices`)}</p>`
-        : '';
     return tile(
       'Budget',
       `<p class="cdh-tile__value">${gbp(money.spent)}<span class="cdh-tile__unit"> of ${gbp(total)}</span></p>
-       ${bar(percent, `Budget used: ${Math.round(percent)}%`, over ? 'warn' : '')}
-       <p class="cdh-tile__sub${over ? ' cdh-tile__sub--warn' : ''}">${esc(left + unpriced + unavailable)}</p>
-       ${breakdown}
+       ${bar(percent, `Budget committed: ${Math.round(percent)}%`, over ? 'warn' : '')}
+       <p class="cdh-tile__sub${over ? ' cdh-tile__sub--warn' : ''}">${esc(left)}</p>
+       ${serviceBreakdown}
        <p class="cdh-tile__sub">${manage}</p>`,
       edit
     );
@@ -403,7 +409,10 @@
       countdownTile(plan),
       budgetTile(money.total, money, plan),
       progressTile(steps),
-      tile('Find trades', '<p class="cdh-tile__value cdh-tile__value--empty">Get quotes</p><p class="cdh-tile__sub"><a class="cdh-link" href="/suppliers">Browse local tradespeople</a></p>'),
+      tile(
+        'Find trades',
+        '<p class="cdh-tile__value cdh-tile__value--empty">Get quotes</p><p class="cdh-tile__sub"><a class="cdh-link" href="/suppliers">Browse local tradespeople</a></p>'
+      ),
     ].join('');
   }
 
@@ -490,7 +499,8 @@
       if (sub) {
         sub.textContent = 'Your project details are unavailable.';
       }
-      body.innerHTML = '<p class="cdh-note">Reload your project summary to see your next steps.</p>';
+      body.innerHTML =
+        '<p class="cdh-note">Reload your project summary to see your next steps.</p>';
       return;
     }
     if (!steps) {
@@ -708,7 +718,20 @@
    * The budget page's categories, and the supplier categories each one stands for. A plan with a
    * budget line in a category has started on it; one without has not.
    */
-  const BUDGET_TO_SUPPLIER_CATEGORIES = { plumbing: ['Plumbing'], electrical: ['Electrical'], roofing: ['Roofing'], carpentry: ['Carpentry'], decorating: ['Decorating'], heating: ['Heating & Gas'], landscaping: ['Landscaping'], tiling: ['Tiling'], handyman: ['Handyman'], building: ['Building'], plastering: ['Plastering'], windows: ['Windows & Doors'] };
+  const BUDGET_TO_SUPPLIER_CATEGORIES = {
+    plumbing: ['Plumbing'],
+    electrical: ['Electrical'],
+    roofing: ['Roofing'],
+    carpentry: ['Carpentry'],
+    decorating: ['Decorating'],
+    heating: ['Heating & Gas'],
+    landscaping: ['Landscaping'],
+    tiling: ['Tiling'],
+    handyman: ['Handyman'],
+    building: ['Building'],
+    plastering: ['Plastering'],
+    windows: ['Windows & Doors'],
+  };
 
   /**
    * Supplier categories the plan has not covered yet, which is what the suggestions lean towards:
@@ -801,11 +824,15 @@
   // draws on load, then again when a budget or plan is saved) must not draw over the newer result.
   let latestRender = 0;
 
-  /** The budget starts on the project this dashboard actually describes. */
+  /** Project tools start on the project this dashboard actually describes. */
   function setBudgetDestination(plan) {
     byId('cdh-manage-budget')?.setAttribute(
       'href',
       plan?.id ? `/budget?plan=${encodeURIComponent(plan.id)}` : '/budget'
+    );
+    byId('cdh-manage-schedule')?.setAttribute(
+      'href',
+      plan?.id ? `/timeline?plan=${encodeURIComponent(plan.id)}` : '/timeline'
     );
   }
 

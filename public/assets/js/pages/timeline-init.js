@@ -3,6 +3,8 @@ window.__EF_PAGE__ = 'timeline';
 document.addEventListener('DOMContentLoaded', async () => {
   // A local draft is only safe when we know which customer it belongs to.
   let planId = null;
+  let timelineVersion = '';
+  let accountId = null;
 
   async function getCsrfToken() {
     if (window.__CSRF_TOKEN__) {
@@ -28,6 +30,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const container = document.getElementById('timeline-builder');
   const status = document.getElementById('schedule-status');
   const retry = document.getElementById('schedule-retry');
+  const reload = document.getElementById('schedule-reload');
   const picker = document.getElementById('schedule-project');
   const notesForm = document.getElementById('project-notes-form');
   const notes = document.getElementById('project-notes');
@@ -38,21 +41,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     picker.disabled = savingNotes || savingSchedule;
   };
   async function patchProject(updates) {
-    const send = token => fetch(`/api/v1/me/plans/${encodeURIComponent(planId)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
-      credentials: 'include',
-      body: JSON.stringify(updates),
-    });
+    const send = token =>
+      fetch(`/api/v1/me/plans/${encodeURIComponent(planId)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': token,
+          ...(accountId ? { 'X-Project-Account': accountId } : {}),
+        },
+        credentials: 'include',
+        body: JSON.stringify(updates),
+      });
     let response = await send(await getCsrfToken());
     if (response.status === 403) {
       window.__CSRF_TOKEN__ = '';
       response = await send(await getCsrfToken());
     }
+    const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error('Update failed');
+      throw Object.assign(new Error(payload.error || 'Update failed'), {
+        code: payload.code,
+        status: response.status,
+      });
     }
-    const { success, plan } = await response.json();
+    const { success, plan } = payload;
     if (!success || plan?.id !== planId) {
       throw new Error('Project update unconfirmed');
     }
@@ -77,6 +89,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     if (project) {
       planId = project.id;
+      timelineVersion = typeof project.timelineVersion === 'string' ? project.timelineVersion : '';
+      accountId = typeof project.userId === 'string' ? project.userId : null;
       plans.forEach((plan, index) => {
         picker.add(new Option(plan.name || `Project ${index + 1}`, plan.id));
       });
@@ -89,7 +103,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       notesForm.hidden = false;
       notesForm.addEventListener('submit', async event => {
         event.preventDefault();
-        if (savingNotes) {return;}
+        if (savingNotes) {
+          return;
+        }
         const submit = notesForm.querySelector('button[type="submit"]');
         savingNotes = true;
         syncPicker();
@@ -130,6 +146,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let queue = Promise.resolve();
   let version = 0;
+  let scheduleConflict = false;
   const timeline = new TimelineBuilder({
     showTitle: false,
     container,
@@ -142,6 +159,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   function saveTimeline() {
+    if (scheduleConflict) {
+      status.textContent =
+        'Schedule changed elsewhere. Your unsaved edits remain here; reload the latest schedule before continuing.';
+      return;
+    }
     const revision = ++version;
     const snapshot = JSON.stringify(timeline.getData());
     status.textContent = 'Saving schedule…';
@@ -149,9 +171,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     savingSchedule = true;
     syncPicker();
     queue = queue.then(async () => {
+      if (scheduleConflict) {
+        return;
+      }
       try {
         if (planId) {
-          await patchProject({ timeline: JSON.parse(snapshot) });
+          const saved = await patchProject({
+            timeline: JSON.parse(snapshot),
+            timelineBaseVersion: timelineVersion,
+          });
+          timelineVersion = typeof saved.timelineVersion === 'string' ? saved.timelineVersion : '';
         } else {
           localStorage.setItem(draftKey, snapshot);
         }
@@ -162,7 +191,19 @@ document.addEventListener('DOMContentLoaded', async () => {
           savingSchedule = false;
           syncPicker();
         }
-      } catch {
+      } catch (error) {
+        if (error.code === 'SCHEDULE_CHANGED' || error.code === 'SESSION_CHANGED') {
+          scheduleConflict = true;
+          status.textContent =
+            error.code === 'SESSION_CHANGED'
+              ? 'The signed-in account changed. Your unsaved edits remain here; reopen the project.'
+              : 'Schedule changed elsewhere. Your unsaved edits remain here; reload the latest schedule before continuing.';
+          retry.hidden = true;
+          if (reload) {
+            reload.hidden = false;
+          }
+          return;
+        }
         if (version === revision) {
           status.textContent = 'Not saved. Retry before leaving this page.';
           retry.hidden = false;
@@ -171,6 +212,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
   retry.addEventListener('click', saveTimeline);
+  reload?.addEventListener('click', () => window.location.reload());
 
   // Show notification bell for logged-in users
   const authState = window.__authState || window.AuthStateManager;
