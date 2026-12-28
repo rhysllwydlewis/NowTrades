@@ -11,20 +11,27 @@ document.addEventListener('DOMContentLoaded', async () => {
       return window.__CSRF_TOKEN__;
     }
     try {
-      const r = await fetch('/api/csrf-token', { credentials: 'include' });
-      if (r.ok) {
-        const d = await r.json();
-        const t = d.csrfToken || d.token || '';
-        if (t) {
-          window.__CSRF_TOKEN__ = t;
+      const response = await fetch('/api/csrf-token', { credentials: 'include' });
+      if (response.ok) {
+        const payload = await response.json();
+        const token = payload.csrfToken || payload.token || '';
+        if (token) {
+          window.__CSRF_TOKEN__ = token;
         }
-        return t;
+        return token;
       }
-    } catch (_) {
-      /* ignore */
+    } catch {
+      // A same-origin cookie can still supply the token while the endpoint is unavailable.
     }
-    const m = document.cookie.match(/(?:^|;\s*)(?:csrf|csrfToken)=([^;]+)/);
-    return m ? decodeURIComponent(m[1]) : '';
+    const cookie = document.cookie.match(/(?:^|;\s*)(?:csrf|csrfToken)=([^;]+)/);
+    if (!cookie) {
+      return '';
+    }
+    try {
+      return decodeURIComponent(cookie[1]);
+    } catch {
+      return '';
+    }
   }
 
   const container = document.getElementById('timeline-builder');

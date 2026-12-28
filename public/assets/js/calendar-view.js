@@ -177,6 +177,133 @@
     return overlay;
   }
 
+  function readEntryForm(fields, errorEl) {
+    const payload = {
+      title: fields.title.value.trim(),
+      type: fields.type.value,
+      date: fields.date.value,
+      time: fields.time.value || null,
+      description: fields.description?.value.trim() || '',
+    };
+    for (const [name, message] of [
+      ['title', 'Please enter a title.'],
+      ['type', 'Please select an entry type.'],
+      ['date', 'Please select a date.'],
+    ]) {
+      if (!payload[name]) {
+        showModalError(errorEl, message);
+        fields[name].focus();
+        return null;
+      }
+    }
+    return payload;
+  }
+
+  function setEntrySaving(overlay, saving, isEditing) {
+    overlay._saving = saving;
+    for (const button of overlay.querySelectorAll(
+      '.cal-entry-modal__close, .cal-entry-modal__btn--cancel, #cal-entry-save-btn'
+    )) {
+      button.disabled = saving;
+    }
+    const label = overlay.querySelector('.cal-entry-save-label');
+    if (label) {
+      const idleLabel = isEditing ? 'Save Changes' : 'Add Entry';
+      label.textContent = saving ? 'Saving…' : idleLabel;
+    }
+    const spinner = overlay.querySelector('.cal-entry-save-spinner');
+    if (spinner) {
+      spinner.style.display = saving ? '' : 'none';
+    }
+  }
+
+  function currentEditorOwner() {
+    const user = window.__EF_DASHBOARD_USER__;
+    return typeof user?.id === 'string' && user.role === 'customer' ? user.id : '';
+  }
+
+  function refuseChangedEditor(overlay, owner) {
+    if (owner && currentEditorOwner() === owner) {
+      return false;
+    }
+    overlay.querySelector('form').reset();
+    closeModal(overlay, true);
+    showToast('Your signed-in account changed. Reopen your calendar before saving.', 'error');
+    return true;
+  }
+
+  async function saveCalendarEntry(payload, entryToEdit, owner) {
+    const url = entryToEdit
+      ? `/api/me/calendar-entries/${encodeURIComponent(entryToEdit.id)}`
+      : '/api/me/calendar-entries';
+    const response = await fetch(url, {
+      method: entryToEdit ? 'PUT' : 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': getCsrfTokenFromPage(),
+        'X-Calendar-Account': owner,
+      },
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (
+      !response.ok ||
+      result?.ok !== true ||
+      typeof result.entry?.id !== 'string' ||
+      !result.entry.id.trim() ||
+      (entryToEdit && result.entry.id !== entryToEdit.id)
+    ) {
+      throw Error(
+        result?.error || (entryToEdit ? 'Failed to update entry' : 'Failed to save entry')
+      );
+    }
+    return result.entry;
+  }
+
+  function personalCalendarEvent(entry) {
+    const color = getEntryColor(entry.type);
+    return {
+      id: entry.id,
+      title: displayTitle(entry.title),
+      start: entry.time ? `${entry.date}T${entry.time}` : entry.date,
+      allDay: !entry.time,
+      backgroundColor: color,
+      borderColor: color,
+      extendedProps: {
+        entryType: entry.type,
+        description: entry.description,
+        personalEntry: true,
+        rawEntry: entry,
+      },
+    };
+  }
+
+  async function showSavedEntry(calendarInstance, entry, isEditing) {
+    if (!calendarInstance) {
+      const container = document.getElementById('events-calendar');
+      if (container) {
+        await renderFallbackCalendar(container);
+      }
+      return;
+    }
+    const item = personalCalendarEvent(entry);
+    const existing = isEditing && calendarInstance.getEventById(entry.id);
+    if (existing) {
+      existing.setProp('title', item.title);
+      existing.setStart(item.start);
+      existing.setAllDay(item.allDay);
+      existing.setProp('backgroundColor', item.backgroundColor);
+      existing.setProp('borderColor', item.borderColor);
+      for (const [name, value] of Object.entries(item.extendedProps)) {
+        existing.setExtendedProp(name, value);
+      }
+    } else {
+      calendarInstance.addEvent(item);
+    }
+    renderNextUpFromCalendar(calendarInstance);
+  }
+
   /**
    * Open the Add/Edit modal.
    *
@@ -204,6 +331,7 @@
     const saveLabel = saveBtn ? saveBtn.querySelector('.cal-entry-save-label') : null;
 
     const isEditing = Boolean(entryToEdit);
+    const editorOwner = currentEditorOwner();
 
     // Abort any submit listener from a previous open (prevents stacking)
     if (overlay._submitAC) {
@@ -246,173 +374,58 @@
       window.EFOverlayFocus.trap(overlay, returnFocusTo);
     }
 
-    let submitting = false;
-
-    // Wire submit — auto-removed when ac is aborted (on close or next open).
+    const fields = {
+      title: titleInput,
+      type: typeSelect,
+      date: dateInput,
+      time: timeInput,
+      description: descInput,
+    };
+    // An open modal has one submit listener; closing it aborts that listener.
     form.addEventListener(
       'submit',
-      async e => {
-        e.preventDefault();
-        if (submitting) {
+      async event => {
+        event.preventDefault();
+        if (overlay._saving || refuseChangedEditor(overlay, editorOwner)) {
           return;
         }
-
-        const title = titleInput.value.trim();
-        const type = typeSelect.value;
-        const date = dateInput.value;
-        const time = timeInput.value || null;
-        const description = descInput ? descInput.value.trim() : '';
-
-        // Client-side validation
-        if (!title) {
-          showModalError(errorEl, 'Please enter a title.');
-          titleInput.focus();
+        const payload = readEntryForm(fields, errorEl);
+        if (!payload) {
           return;
         }
-        if (!type) {
-          showModalError(errorEl, 'Please select an entry type.');
-          typeSelect.focus();
-          return;
-        }
-        if (!date) {
-          showModalError(errorEl, 'Please select a date.');
-          dateInput.focus();
-          return;
-        }
-
-        submitting = true;
-        overlay._saving = true;
-        const closeButtons = overlay.querySelectorAll(
-          '.cal-entry-modal__close, .cal-entry-modal__btn--cancel'
-        );
-        closeButtons.forEach(button => {
-          button.disabled = true;
-        });
-        if (saveBtn) {
-          saveBtn.disabled = true;
-        }
-        const saveSpinner = saveBtn ? saveBtn.querySelector('.cal-entry-save-spinner') : null;
-        if (saveLabel) {
-          saveLabel.textContent = 'Saving…';
-        }
-        if (saveSpinner) {
-          saveSpinner.style.display = '';
-        }
+        setEntrySaving(overlay, true, isEditing);
         if (errorEl) {
           errorEl.style.display = 'none';
           errorEl.textContent = '';
         }
-
+        let entry;
         try {
-          const csrfToken = getCsrfTokenFromPage();
-          const url = isEditing
-            ? `/api/me/calendar-entries/${encodeURIComponent(entryToEdit.id)}`
-            : '/api/me/calendar-entries';
-          const method = isEditing ? 'PUT' : 'POST';
-
-          const resp = await fetch(url, {
-            method,
-            credentials: 'include',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRF-Token': csrfToken,
-              ...calendarAccountHeader(),
-            },
-            body: JSON.stringify({ title, type, date, time, description }),
-          });
-
-          const data = await resp.json();
-
-          if (
-            !resp.ok ||
-            data.ok !== true ||
-            !data.entry ||
-            typeof data.entry.id !== 'string' ||
-            (isEditing && data.entry.id !== entryToEdit.id)
-          ) {
-            throw new Error(
-              data.error || (isEditing ? 'Failed to update entry' : 'Failed to save entry')
-            );
+          entry = await saveCalendarEntry(payload, entryToEdit, editorOwner);
+        } catch (error) {
+          if (!refuseChangedEditor(overlay, editorOwner)) {
+            showModalError(errorEl, error.message || 'Could not save the entry. Please try again.');
           }
-
-          if (isEditing) {
-            // Update the event in FullCalendar if available
-            if (calendarInstance && data.entry) {
-              const ev = calendarInstance.getEventById(entryToEdit.id);
-              if (ev) {
-                const newStart = data.entry.time
-                  ? `${data.entry.date}T${data.entry.time}`
-                  : data.entry.date;
-                ev.setProp('title', displayTitle(data.entry.title));
-                ev.setStart(newStart);
-                ev.setAllDay(!data.entry.time);
-                ev.setProp('backgroundColor', getEntryColor(data.entry.type));
-                ev.setProp('borderColor', getEntryColor(data.entry.type));
-                ev.setExtendedProp('entryType', data.entry.type);
-                ev.setExtendedProp('description', data.entry.description);
-                ev.setExtendedProp('rawEntry', data.entry);
-              }
-            } else if (!calendarInstance) {
-              // Fallback list mode: re-render
-              const calEl = document.getElementById('events-calendar');
-              if (calEl) {
-                await renderFallbackCalendar(calEl);
-              }
-            }
-            if (calendarInstance) {
-              renderNextUpFromCalendar(calendarInstance);
-            }
-            showToast(`"${title}" updated`, 'success');
-          } else {
-            // Immediately add the new event to the calendar without a full reload
-            if (calendarInstance && data.entry) {
-              const entry = data.entry;
-              const start = entry.time ? `${entry.date}T${entry.time}` : entry.date;
-              calendarInstance.addEvent({
-                id: entry.id,
-                title: displayTitle(entry.title),
-                start,
-                allDay: !entry.time,
-                backgroundColor: getEntryColor(entry.type),
-                borderColor: getEntryColor(entry.type),
-                extendedProps: {
-                  entryType: entry.type,
-                  description: entry.description,
-                  personalEntry: true,
-                  rawEntry: entry,
-                },
-              });
-            } else if (!calendarInstance) {
-              // Fallback mode: re-render the list so the new entry appears
-              const calEl = document.getElementById('events-calendar');
-              if (calEl) {
-                await renderFallbackCalendar(calEl);
-              }
-            }
-            if (calendarInstance) {
-              renderNextUpFromCalendar(calendarInstance);
-            }
-            showToast(`"${title}" added to your calendar`, 'success');
+          setEntrySaving(overlay, false, isEditing);
+          return;
+        }
+        // The server has committed the entry. A rendering failure is not a
+        // failed save and must never let the same draft submit again.
+        try {
+          if (refuseChangedEditor(overlay, editorOwner)) {
+            return;
           }
-
           closeModal(overlay, true);
-        } catch (err) {
-          showModalError(errorEl, err.message || 'Could not save the entry. Please try again.');
+          await showSavedEntry(calendarInstance, entry, isEditing);
+          if (currentEditorOwner() === editorOwner) {
+            const action = isEditing ? 'updated' : 'added to your calendar';
+            showToast(`"${payload.title}" ${action}`, 'success');
+          }
+        } catch {
+          if (currentEditorOwner() === editorOwner) {
+            showToast('Entry saved. Refresh your calendar to see the change.', 'success');
+          }
         } finally {
-          submitting = false;
-          overlay._saving = false;
-          closeButtons.forEach(button => {
-            button.disabled = false;
-          });
-          if (saveBtn) {
-            saveBtn.disabled = false;
-          }
-          if (saveLabel) {
-            saveLabel.textContent = isEditing ? 'Save Changes' : 'Add Entry';
-          }
-          if (saveSpinner) {
-            saveSpinner.style.display = 'none';
-          }
+          setEntrySaving(overlay, false, isEditing);
         }
       },
       { signal: ac.signal }
@@ -1193,20 +1206,7 @@
       if (!Array.isArray(entryData.entries)) {
         throw Error('Personal entries unavailable');
       }
-      const entryEvents = entryData.entries.map(entry => ({
-        id: entry.id,
-        title: displayTitle(entry.title),
-        start: entry.time ? `${entry.date}T${entry.time}` : entry.date,
-        allDay: !entry.time,
-        backgroundColor: getEntryColor(entry.type),
-        borderColor: getEntryColor(entry.type),
-        extendedProps: {
-          entryType: entry.type,
-          description: entry.description,
-          personalEntry: true,
-          rawEntry: entry, // stored for edit pre-fill
-        },
-      }));
+      const entryEvents = entryData.entries.map(personalCalendarEvent);
       events = events.concat(entryEvents);
     } catch {
       failedSources.push('personal entries');
