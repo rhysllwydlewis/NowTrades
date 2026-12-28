@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2" />
     <link rel="stylesheet" href="/assets/css/liquid-glass.css?v=18.3.0" />
     <link rel="stylesheet" href="/assets/css/navbar.css?v=309f35052ab4" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true" />
-    <link rel="stylesheet" href="/assets/css/partner.css?v=513339c69455" />
+    <link rel="stylesheet" href="/assets/css/partner.css?v=d5b138dc609c" />
     <link rel="icon" href="/assets/nowtrades/tab-9acd1b59e0b0.svg" type="image/svg+xml" />
     <link rel="icon" href="/assets/nowtrades/tab-8d1881db107c.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=28bd3504e4f0" />
@@ -33,16 +33,10 @@
       style="position:relative;z-index:10;padding:1rem 1.5rem;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.06);"
     >
       <a href="/partner" style="display:flex;align-items:center;gap:0.6rem;text-decoration:none;">
-        <div
-          class="partner-brand-logo-mark"
-          style="width:34px;height:34px;font-size:0.9rem;"
-          aria-hidden="true"
-        >
-          EF
-        </div>
+        <img class="partner-logo-icon" src="/assets/images/nowtrades-icon.svg?v=9acd1b59e0b0" alt="" width="34" height="34" />
         <span style="color:#fff;font-weight:700;font-size:0.95rem;letter-spacing:-0.01em;">
           NowTrades
-          <span style="color:rgba(16,185,129,0.8);font-weight:500;">Partners</span>
+          <span style="color:var(--nt-brand-amber, #ffb020);font-weight:500;">Partners</span>
         </span>
       </a>
     </header>
@@ -71,7 +65,7 @@
                 🔗 <strong>+5 points</strong>&nbsp; Trade business signs up via your link
               </span>
               <span class="partner-reward-pill" role="listitem">
-                📦 <strong>+10 points</strong>&nbsp; First package created
+                📦 <strong>+10 points</strong>&nbsp; First service created
               </span>
               <span class="partner-reward-pill" role="listitem">
                 ⭐ <strong>+15 points</strong>&nbsp; First customer review
@@ -84,7 +78,7 @@
 
             <p
               class="partner-value-key"
-              style="font-size:0.82rem;color:rgba(255,255,255,0.45);"
+              style="font-size:0.82rem;"
             >
               100 points = £1.00 &nbsp;·&nbsp; Minimum cashout £15 &nbsp;·&nbsp; Cashout via Amazon
               Voucher or Pre-Paid Debit Card
@@ -92,22 +86,9 @@
           </div>
 
           <div class="partner-auth-panel" role="region" aria-label="Sign in or create account">
-            <div class="partner-explainer" aria-label="About the Partner Programme">
-              <p>
-                <strong style="color:rgba(255,255,255,0.85);">What is it?</strong>
-                Join NowTrades's partner programme and earn reward points every time a trade business
-                signs up through your unique referral link and gets started on the platform.
-              </p>
-              <p>
-                Points mature after <strong>30 days</strong> and can be cashed out as an Amazon Voucher
-                or Pre-Paid Debit Card once you reach £15 (100 pts = £1).
-              </p>
-              <p>
-                <a href="/partner/terms.html" target="_blank" rel="noopener noreferrer">
-                  Read the full Partner Programme terms →
-                </a>
-              </p>
-            </div>
+            <p class="partner-forgot-link">
+              <a href="/partner/terms.html" target="_blank" rel="noopener noreferrer">Partner Programme terms</a>
+            </p>
 
             <div class="partner-tabs" role="tablist" aria-label="Authentication options">
               <button
@@ -126,6 +107,7 @@
                 role="tab"
                 type="button"
                 aria-selected="false"
+                tabindex="-1"
                 aria-controls="panel-signup"
               >
                 Join as partner
@@ -208,6 +190,16 @@
                 <p class="partner-forgot-link">
                   <a href="#" id="partner-forgot-link">Forgot password?</a>
                 </p>
+              </form>
+              <form id="partner-mfa-form" method="post" action="/api/v1/auth/login-2fa" hidden>
+                <div class="partner-field">
+                  <label for="partner-mfa-code">Authenticator or recovery code</label>
+                  <input id="partner-mfa-code" class="partner-input" type="text" autocomplete="one-time-code" maxlength="8" required aria-describedby="partner-mfa-hint" />
+                  <p id="partner-mfa-hint">Enter your six-digit authenticator code or eight-character recovery code.</p>
+                </div>
+                <div id="partner-mfa-status" class="partner-status" role="alert" aria-live="assertive"></div>
+                <button type="submit" class="ef-cta partner-submit-btn" id="partner-mfa-btn"><span class="btn-text">Verify and log in</span></button>
+                <button type="button" class="ef-cta partner-tab" id="partner-mfa-back">Back to log in</button>
               </form>
             </div>
 
@@ -403,6 +395,6 @@
     <script src="/assets/js/utils/auth-state.js?v=c9f2a3e6ab87" defer></script>
     <script src="/assets/js/vendor/altcha.min.js" defer></script>
     <script src="/assets/js/cookie-consent.js?v=1fafd9359f49" defer></script>
-    <script src="/assets/js/pages/partner-init.js?v=30e1f5dbf15e" defer></script>
+    <script src="/assets/js/pages/partner-init.js?v=124a948ae095" defer></script>
   </body>
 </html>

@@ -21,7 +21,12 @@ const {
   clearAuthCookie,
   getUserFromCookie,
 } = require('../middleware/auth');
-const { getAccountRestriction, restrictionBody } = require('../utils/accountRestriction');
+const {
+  getAccountRestriction,
+  restrictionBody,
+  dropLiveSessions,
+} = require('../utils/accountRestriction');
+const { sessionCredentialsCurrent } = require('../utils/sessionClaims');
 const { passwordOk } = require('../middleware/validation');
 const {
   authLimiter,
@@ -1081,9 +1086,11 @@ async function completeGoogleLogin(res, account, nowIso, remember) {
   );
 
   const tokenExpiry = remember ? '7d' : '24h';
-  const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-    expiresIn: tokenExpiry,
-  });
+  const token = jwt.sign(
+    { id: user.id, email: user.email, role: user.role, credential_time_ms: Date.parse(nowIso) },
+    JWT_SECRET,
+    { expiresIn: tokenExpiry }
+  );
 
   setAuthCookie(res, token, { remember: Boolean(remember) });
   return res.json({
@@ -1320,7 +1327,12 @@ function completeTwoFactorLogin(res, user, remember, otpVerified, authenticatedA
 
   // Align JWT expiry with remember-me: session-only (24h) vs persistent (7d)
   const twoFaTokenExpiry = remember ? '7d' : '24h';
-  const twoFaClaims = { id: user.id, email: user.email, role: user.role };
+  const twoFaClaims = {
+    id: user.id,
+    email: user.email,
+    role: user.role,
+    credential_time_ms: authenticatedAt,
+  };
   if (otpVerified) {
     twoFaClaims.amr = ['otp'];
     twoFaClaims.auth_time = Math.floor(authenticatedAt / 1000);
@@ -2013,6 +2025,10 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Invalid or expired password reset link' });
     }
 
+    dropLiveSessions(user.id);
+    if (getUserFromCookie(req)?.id === user.id) {
+      clearAuthCookie(res);
+    }
     logger.info('[PASSWORD RESET VERIFY] Password updated successfully');
 
     // Send confirmation email
@@ -2081,6 +2097,10 @@ router.get('/me', async (req, res) => {
   const meRestriction = getAccountRestriction(user);
   if (meRestriction) {
     return res.json({ user: null, restricted: meRestriction.type });
+  }
+  if (!sessionCredentialsCurrent(session, user)) {
+    clearAuthCookie(res);
+    return res.json({ user: null });
   }
 
   // For supplier users, include approval status so the frontend can show pending-approval UX
@@ -2465,7 +2485,12 @@ router.put('/profile', authRequired, csrfProtection, async (req, res) => {
 router.post('/change-password', authRequired, csrfProtection, authLimiter, async (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
 
-  if (!currentPassword || !newPassword) {
+  if (
+    typeof currentPassword !== 'string' ||
+    typeof newPassword !== 'string' ||
+    !currentPassword ||
+    !newPassword
+  ) {
     return res.status(400).json({ error: 'Current password and new password are required' });
   }
 
@@ -2489,18 +2514,28 @@ router.post('/change-password', authRequired, csrfProtection, authLimiter, async
     }
 
     const newHash = await bcrypt.hash(newPassword, 10);
-    await dbUnified.updateOne(
+    const changed = await dbUnified.updateOne(
       'users',
-      { id: user.id },
+      { id: user.id, passwordHash: user.passwordHash },
       {
         $set: {
           passwordHash: newHash,
           passwordChangedAt: new Date().toISOString(),
         },
-      }
+        $unset: { resetToken: '', resetTokenExpiresAt: '' },
+      },
+      { throwOnError: true }
     );
-
-    return res.json({ ok: true, message: 'Password updated successfully' });
+    if (!changed) {
+      return res.status(409).json({ error: 'Your password changed. Sign in again and retry.' });
+    }
+    dropLiveSessions(user.id);
+    clearAuthCookie(res);
+    return res.json({
+      ok: true,
+      reauthRequired: true,
+      message: 'Password updated. Sign in again with your new password.',
+    });
   } catch (err) {
     logger.error('change-password error:', err);
     return res.status(500).json({ error: 'Failed to update password' });

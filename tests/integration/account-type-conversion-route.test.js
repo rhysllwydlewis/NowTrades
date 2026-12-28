@@ -13,7 +13,13 @@ function mockLogger() {
 }
 
 function matches(row, filter) {
-  return Object.keys(filter).every(key => row[key] === filter[key]);
+  return Object.keys(filter).every(key => {
+    const expected = filter[key];
+    if (expected && typeof expected === 'object' && Object.hasOwn(expected, '$exists')) {
+      return Object.hasOwn(row, key) === expected.$exists;
+    }
+    return row[key] === expected;
+  });
 }
 
 function makeDbUnified(seed = {}) {
@@ -69,7 +75,17 @@ describe('POST /api/v1/me/settings/account-type (self-service)', () => {
         req.user = authState.user;
         next();
       },
+      getUserFromCookie: () =>
+        authState.claims ||
+        (authState.user
+          ? {
+              ...authState.user,
+              iat: Math.floor(Date.now() / 1000) - 60,
+              exp: Math.floor(Date.now() / 1000) + 3600,
+            }
+          : null),
       setAuthCookie: jest.fn(),
+      clearAuthCookie: jest.fn(),
       JWT_SECRET: 'test-secret-key-for-account-type-route-tests',
     }));
     jest.doMock('../../middleware/csrf', () => ({ csrfProtection: (_req, _res, next) => next() }));
@@ -172,6 +188,99 @@ describe('POST /api/v1/me/settings/account-type (self-service)', () => {
       expect.any(String),
       expect.objectContaining({ remember: false })
     );
+  });
+
+  it('preserves the original signed credential evidence and expiry without extending the role cookie', async () => {
+    const { app } = loadApp({
+      dbSeed: {
+        users: [
+          { id: 'usr_1', role: 'customer', email: 'usr@example.com', twoFactorEnabled: true },
+        ],
+      },
+    });
+    authState.user = { id: 'usr_1', email: 'usr@example.com', role: 'customer' };
+    const proof = Date.now() - 90000;
+    authState.claims = {
+      ...authState.user,
+      iat: Math.floor(proof / 1000),
+      exp: Math.floor(proof / 1000) + 600,
+      auth_time: Math.floor(proof / 1000),
+      auth_time_ms: proof,
+      amr: ['otp'],
+    };
+    await request(app)
+      .post('/api/v1/me/settings/account-type')
+      .send({ targetRole: 'supplier', supplierInfo: { company: 'Fixture Trades' } })
+      .expect(200);
+    const { setAuthCookie } = require('../../middleware/auth');
+    const renewed = require('jsonwebtoken').decode(setAuthCookie.mock.calls[0][1]);
+    expect(renewed).toMatchObject({
+      role: 'supplier',
+      iat: authState.claims.iat,
+      exp: authState.claims.exp,
+      auth_time: authState.claims.auth_time,
+      auth_time_ms: proof,
+      amr: ['otp'],
+    });
+  });
+
+  it('rejects a conversion that loses its credential compare-and-set to a password change', async () => {
+    const { app, dbUnified } = loadApp({
+      dbSeed: {
+        users: [
+          { id: 'usr_1', role: 'customer', email: 'usr@example.com', passwordHash: 'old-hash' },
+        ],
+      },
+    });
+    authState.user = { id: 'usr_1', email: 'usr@example.com', role: 'customer' };
+    const originalWrite = dbUnified.updateOne.getMockImplementation();
+    dbUnified.updateOne.mockImplementationOnce(async (...args) => {
+      Object.assign(dbUnified.data.users[0], {
+        passwordHash: 'new-hash',
+        passwordChangedAt: new Date().toISOString(),
+      });
+      return originalWrite(...args);
+    });
+    const response = await request(app)
+      .post('/api/v1/me/settings/account-type')
+      .send({ targetRole: 'supplier', supplierInfo: { company: 'Fixture Trades' } })
+      .expect(409);
+    expect(response.body.code).toBe('ACCOUNT_CHANGED');
+    expect(dbUnified.data.users[0].role).toBe('customer');
+    expect(require('../../middleware/auth').setAuthCookie).not.toHaveBeenCalled();
+  });
+
+  it('a completed role conversion requires a new login if credentials rotate during provisioning', async () => {
+    const { app, dbUnified } = loadApp({
+      dbSeed: {
+        users: [
+          { id: 'usr_1', role: 'customer', email: 'usr@example.com', passwordHash: 'old-hash' },
+        ],
+      },
+    });
+    authState.user = { id: 'usr_1', email: 'usr@example.com', role: 'customer' };
+    const originalWrite = dbUnified.updateOne.getMockImplementation();
+    dbUnified.updateOne.mockImplementationOnce(async (...args) => {
+      const result = await originalWrite(...args);
+      Object.assign(dbUnified.data.users[0], {
+        passwordHash: 'new-hash',
+        passwordChangedAt: new Date().toISOString(),
+      });
+      return result;
+    });
+    const response = await request(app)
+      .post('/api/v1/me/settings/account-type')
+      .send({ targetRole: 'supplier', supplierInfo: { company: 'Fixture Trades' } })
+      .expect(200);
+    expect(dbUnified.data.users[0].role).toBe('supplier');
+    expect(response.body).toMatchObject({
+      ok: true,
+      reauthRequired: true,
+      redirect: '/auth?reason=security_changed&redirect=%2Fdashboard%2Fsupplier',
+    });
+    const { setAuthCookie, clearAuthCookie } = require('../../middleware/auth');
+    expect(setAuthCookie).not.toHaveBeenCalled();
+    expect(clearAuthCookie).toHaveBeenCalled();
   });
 
   it('binds the risk-guard email to the authenticated user, ignoring a spoofed body email', async () => {

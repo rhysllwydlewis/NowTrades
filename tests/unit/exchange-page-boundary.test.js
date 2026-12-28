@@ -100,7 +100,7 @@ describe('Exchange page boundary', () => {
     db.findOne.mockResolvedValue({ ...user, passwordChangedAt: new Date(now + 1).toISOString() });
     await open({})
       .expect(302)
-      .expect('Location', /reauth=exchange/);
+      .expect('Location', '/auth?reason=security_changed&redirect=%2Fexchange-admin');
     expect(
       hasCurrentOtpAccount(
         claims,

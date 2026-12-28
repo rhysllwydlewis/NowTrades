@@ -12,7 +12,8 @@
  * disappeared in production while every unit test passed.
  *
  * These tests mount the two routers in the same order routes/index.js does,
- * so a sibling path under `/api/suppliers` cannot be shadowed again.
+ * so the explicitly reserved showcase path cannot be shadowed. Other IDs must
+ * fail closed in the canonical router rather than bypass current-account checks.
  */
 
 const express = require('express');
@@ -97,15 +98,14 @@ describe('routers mounted under /api in routes/index.js order', () => {
   });
 
   it('still serves a real supplier profile from the safe router', async () => {
-    // The fallthrough must not cost the safe router its own traffic.
+    // The dedicated collection path must not cost the safe router its own traffic.
     const res = await request(app).get('/api/suppliers/sup-1').expect(200);
     expect(res.body.id).toBe('sup-1');
     expect(res.body.publicProfilePath).toMatch(/^\/supplier\/ivy-house-barn--[a-f0-9]{16}$/);
   });
 
   it('still answers 404 for an id no supplier carries', async () => {
-    // Falling through means a later router answers, but the caller sees the
-    // same status and body as before.
+    // Unknown profile IDs fail closed in the canonical router.
     const res = await request(app).get('/api/suppliers/no-such-supplier').expect(404);
     expect(res.body.error).toBe('Supplier not found');
   });
@@ -115,16 +115,13 @@ describe('routers mounted under /api in routes/index.js order', () => {
     expect(res.body).toBeDefined();
   });
 
-  it('falls through the packages sub-path for an id no supplier carries', async () => {
-    // The same guard, on the sub-path. Without it a future
-    // `/api/suppliers/<word>/packages` endpoint would be shadowed the same way.
+  it('rejects unknown supplier IDs on the packages sub-path', async () => {
     const res = await request(app).get('/api/suppliers/no-such-supplier/packages').expect(404);
     expect(res.body.error).toBe('Supplier not found');
   });
 
   it('does not let the profile router answer a sibling collection path', async () => {
-    // The general form of the bug: any future /api/suppliers/<word> endpoint
-    // has to be reachable, not read as an id.
+    // The known collection route is explicitly exempted.
     const res = await request(app).get('/api/suppliers/showcase').expect(200);
     expect(res.body.error).toBeUndefined();
   });

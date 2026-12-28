@@ -349,14 +349,7 @@
     workspaceContext.s.authenticated &&
     workspaceContext.s.mode === 'sandbox' &&
     workspaceContext.s.actor?.role === 'member';
-  const confirmed = () => {
-    const organisation2 = workspaceContext.w.organisation;
-    return (
-      organisation2?.status === 'VERIFIED' &&
-      (!organisation2.verification?.expiresAt ||
-        Date.parse(organisation2.verification.expiresAt) > Date.now())
-    );
-  };
+  const confirmed = () => views.verificationCurrent(workspaceContext.w.organisation);
   function gate(routeKey) {
     if (publicKeys.has(routeKey)) {
       return null;
@@ -527,17 +520,21 @@
   }
   function editOrderView(orderRecord) {
     return orderRecord &&
-      orderRecord.status === 'OPEN' &&
+      views.orderStatus(orderRecord) === 'OPEN' &&
       !orderRecord.reservedHalfUnits &&
-      orderRecord.remainingHalfUnits === orderRecord.quantityHalfUnits &&
-      Date.parse(orderRecord.expiresAt) > Date.now()
+      orderRecord.remainingHalfUnits === orderRecord.quantityHalfUnits
       ? views.orderForm(workspaceContext, orderRecord.side, orderRecord)
       : views.missing('Request');
   }
   function participantDealView(routeKey, dealRecord) {
     if (dealRecord?.restricted) {
       return (
-        views.head('Deal under review', dealRecord.id, '', 'My deals') +
+        views.head(
+          'Deal under review',
+          dealRecord.publicReference || dealRecord.id,
+          '',
+          'My deals'
+        ) +
         views.panel(
           'Restricted deal record',
           views.badge(dealRecord.status) +
@@ -1545,6 +1542,25 @@
       node.disabled = false;
     }
   }
+  async function signOut(node) {
+    if (busy || mutations.size) {
+      say('Wait for the previous update to finish.');
+      return;
+    }
+    busy = true;
+    node.disabled = true;
+    try {
+      await window.ExchangeSessionActions.logout(workspaceContext.s.csrfToken);
+      clearSession('AUTH_REQUIRED');
+      location.replace(window.ExchangeSessionActions.signInTarget);
+    } catch (error) {
+      message = error.message || 'Sign-out could not be confirmed. Please try again.';
+      paint();
+    } finally {
+      busy = false;
+      node.disabled = false;
+    }
+  }
   async function savedOfferAction(node, routeKey, id) {
     if (node.disabled) {
       return;
@@ -1584,6 +1600,10 @@
     if (routeKey === 'menu') {
       const on = rail.classList.toggle('open');
       node.setAttribute('aria-expanded', String(on));
+      return;
+    }
+    if (routeKey === 'sign-out') {
+      await signOut(node);
       return;
     }
     if (routeKey === 'save-draft') {
@@ -1649,6 +1669,9 @@
     closeModal();
     if (!forwardExplicitAuth()) {
       paint();
+      // Recheck a newly opened read-only view instead of leaving an expired
+      // offer or stale verification decision visible until the poll interval.
+      runBackground(refreshWaiting());
     }
   });
   // Waiting deals update without interpreting silence as funding or completion.
@@ -1770,6 +1793,11 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       runBackground(verifySessionAndRefresh());
+    }
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === 'eventflow_logout') {
+      clearSession('AUTH_REQUIRED');
     }
   });
   window.addEventListener('pageshow', event => {

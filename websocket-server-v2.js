@@ -10,12 +10,11 @@ const { Server } = require('socket.io');
 const logger = require('./utils/logger');
 // eslint-disable-next-line node/no-unpublished-require, node/no-missing-require
 const { PresenceService } = require('./services/presenceService');
-// eslint-disable-next-line node/no-unpublished-require, node/no-missing-require
-const jwt = require('jsonwebtoken');
-// eslint-disable-next-line node/no-unpublished-require, node/no-missing-require
-const { userIdFromCookie } = require('./utils/wsAuth');
-const { sessionUserId } = require('./utils/sessionClaims');
-const { getAccountRestriction } = require('./utils/accountRestriction');
+const {
+  socketClaimsFromCookie,
+  socketClaimsFromToken,
+  verifySocketSession,
+} = require('./utils/wsAuth');
 // eslint-disable-next-line node/no-unpublished-require, node/no-missing-require
 const { ObjectId } = require('mongodb');
 // eslint-disable-next-line node/no-unpublished-require, node/no-missing-require
@@ -137,17 +136,12 @@ class WebSocketServerV2 {
   }
 
   init() {
-    // Handshake middleware: pre-authenticate sockets from the HTTP-only JWT cookie.
-    // This runs before 'connection' fires so socket.userId is already set for cookie-auth users.
-    // Connections are never rejected here — unauthenticated sockets may still connect but
-    // will fail on any protected event handler.
-    // A suspended or banned account is left unauthenticated, the same as no cookie at all.
+    // Verify cookie credentials on arrival. Do not give a socket access to
+    // private events until the auth event independently rechecks the account.
     this.io.use(async (socket, next) => {
-      const cookieHeader = socket.handshake.headers.cookie;
-      const userId = userIdFromCookie(cookieHeader);
-      if (userId && !(await this.isUserRestricted(userId))) {
-        socket.userId = userId;
-        logger.debug('WebSocket pre-authenticated via cookie', { socketId: socket.id, userId });
+      const claims = socketClaimsFromCookie(socket.handshake.headers.cookie);
+      if (await this.currentSocketIdentity(claims)) {
+        socket.sessionClaims = claims;
       }
       next();
     });
@@ -351,31 +345,9 @@ class WebSocketServerV2 {
     logger.info('WebSocket Server v2 initialized');
   }
 
-  /**
-   * Handle user authentication
-   *
-   * Supports two flows:
-   *   1. Cookie-first (default): socket was pre-authenticated via the HTTP-only JWT cookie
-   *      at handshake time; `auth` event just confirms and completes the setup.
-   *   2. Token-based: caller sends `{ token }` for environments where cookies are unavailable.
-   */
-  /**
-   * Whether an account is suspended or banned. Without a database to ask, nobody is treated as
-   * restricted (the HTTP routes still enforce it).
-   * @param {string} userId - User id
-   * @returns {Promise<boolean>} True when the account may not use realtime
-   */
-  async isUserRestricted(userId) {
-    if (!this.db || !userId) {
-      return false;
-    }
-    try {
-      const user = await this.db.collection('users').findOne({ id: userId });
-      return Boolean(getAccountRestriction(user));
-    } catch (error) {
-      logger.warn('WebSocket restriction check failed', { userId, error: error.message });
-      return false;
-    }
+  /** Check the current database for either a cookie or explicit-token session. */
+  currentSocketIdentity(claims) {
+    return verifySocketSession(claims, id => this.db?.collection('users').findOne({ id }));
   }
 
   /**
@@ -385,10 +357,16 @@ class WebSocketServerV2 {
    */
   disconnectUser(userId) {
     const socketIds = [...(this.userSockets.get(userId) || [])];
-    for (const socketId of socketIds) {
-      const socket = this.io.sockets.sockets.get(socketId);
-      if (socket) {
-        socket.disconnect(true);
+    // The Redis adapter applies room disconnections across replicas when
+    // configured; fallback supports the local server and simple unit fixtures.
+    if (typeof this.io.in === 'function') {
+      this.io.in(`user:${userId}`).disconnectSockets(true);
+    } else {
+      for (const socketId of socketIds) {
+        const socket = this.io.sockets.sockets.get(socketId);
+        if (socket) {
+          socket.disconnect(true);
+        }
       }
     }
     return socketIds.length;
@@ -396,42 +374,23 @@ class WebSocketServerV2 {
 
   async handleAuth(socket, data) {
     try {
-      let userId = socket.userId; // may already be set by the io.use() cookie middleware
-
-      if (!userId) {
-        // Fallback: explicit token provided in the auth payload
-        if (!data || !data.token) {
-          socket.emit('auth:error', { error: 'Missing token' });
-          return;
-        }
-        try {
-          const JWT_SECRET = process.env.JWT_SECRET;
-          if (!JWT_SECRET) {
-            logger.error(
-              'JWT_SECRET environment variable is not set - WebSocket auth cannot proceed'
-            );
-            socket.emit('auth:error', { error: 'Server configuration error' });
-            return;
-          }
-          const decoded = jwt.verify(data.token, JWT_SECRET);
-          // Field fallback: `id` is the standard field for this app (routes/auth.js);
-          // `userId` is a legacy alias; `sub` follows RFC 7519 for forward compatibility.
-          userId = sessionUserId(decoded, true);
-          if (!userId) {
-            socket.emit('auth:error', { error: 'Invalid token: missing user ID' });
-            return;
-          }
-        } catch {
-          socket.emit('auth:error', { error: 'Invalid or expired token' });
-          return;
-        }
-      }
-
-      if (await this.isUserRestricted(userId)) {
-        socket.userId = null;
-        socket.emit('auth:error', { error: 'This account is not allowed to connect' });
+      const claims = socket.sessionClaims || socketClaimsFromToken(data?.token);
+      if (!claims) {
+        socket.emit('auth:error', { error: 'Invalid or missing token' });
         return;
       }
+      const identity = await this.currentSocketIdentity(claims);
+      if (!identity || (socket.userId && socket.userId !== identity.id)) {
+        socket.emit('auth:error', { error: 'This account is not allowed to connect' });
+        if (socket.userId) {
+          // Already-authenticated rooms must not remain open after revocation.
+          socket.disconnect(true);
+        }
+        socket.sessionClaims = null;
+        return;
+      }
+      const userId = identity.id;
+      socket.sessionClaims = claims;
 
       // Store user-socket mapping
       socket.userId = userId;

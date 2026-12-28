@@ -2,6 +2,7 @@
 
 const { isIP } = require('node:net');
 const { getUserFromCookie } = require('./auth');
+const { sessionCredentialsCurrent } = require('../utils/sessionClaims');
 const { getAccountRestriction } = require('../utils/accountRestriction');
 const { localPreviewEnabled } = require('./exchangeLocalPreview');
 
@@ -235,7 +236,9 @@ async function hostedPreviewIdentity(
     return null;
   }
   const user = await lookupUser(claims.id);
-  const target = user?.id === claims.id ? hostedPreviewUserAllowed(user, env) : null;
+  const target = sessionCredentialsCurrent(claims, user)
+    ? hostedPreviewUserAllowed(user, env)
+    : null;
   return target ? { claims, user, target } : null;
 }
 

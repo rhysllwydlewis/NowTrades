@@ -337,7 +337,7 @@ describe('Search V2 API Integration Tests', () => {
         'utf8'
       );
 
-      expect(routeContent).toContain('getUserFromCookie');
+      expect(routeContent).toContain('getCurrentUserFromCookie');
       expect(routeContent).toContain('sessionId');
     });
 

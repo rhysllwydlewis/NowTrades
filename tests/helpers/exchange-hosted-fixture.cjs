@@ -68,14 +68,18 @@ async function hostedFixture() {
   for (const key of Object.keys(process.env)) {
     if (
       /^(POSTMARK_|STRIPE_|OPENAI_|PEXELS_|SENTRY_|GOOGLE_|FACEBOOK_|APPLE_|REDIS_|AWS_)/u.test(key)
-    )
+    ) {
       values[key] = undefined;
+    }
   }
   const previous = Object.fromEntries(Object.keys(values).map(k => [k, process.env[k]]));
   const configure = overrides => {
     for (const [key, value] of Object.entries({ ...values, ...overrides })) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
     }
   };
 
@@ -105,7 +109,9 @@ async function hostedFixture() {
     loaded: true,
     exports: {
       async findOne(collection, query) {
-        if (collection !== 'users') throw new Error('Unexpected fixture database collection');
+        if (collection !== 'users') {
+          throw new Error('Unexpected fixture database collection');
+        }
         lookups += 1;
         return userById(query.id) || [...users.values()].find(u => u.email === query.email) || null;
       },
@@ -260,7 +266,9 @@ async function hostedFixture() {
   app.get('/api/v1/auth/me', (req, res) => {
     const claims = getUserFromCookie(req);
     const user = claims && userById(claims.id);
-    if (!user) return res.status(401).json({ user: null });
+    if (!user) {
+      return res.status(401).json({ user: null });
+    }
     return res.json({
       user: { id: user.id, email: user.email, role: user.role, verified: user.verified },
     });
@@ -268,8 +276,9 @@ async function hostedFixture() {
   app.get('/api/v1/csrf-token', (req, res) => res.json({ csrfToken: getToken(req, res) }));
   app.post('/api/v1/auth/login', (req, res) => {
     const user = [...users.values()].find(u => u.email === req.body.email);
-    if (!user || req.body.password !== password)
+    if (!user || req.body.password !== password) {
       return res.status(401).json({ error: 'Invalid synthetic credentials' });
+    }
     const tempToken = randomUUID();
     challenges.set(tempToken, user.id);
     return res.json({ ok: false, requires2FA: true, tempToken });
@@ -284,8 +293,9 @@ async function hostedFixture() {
         token: req.body.token,
         window: 1,
       })
-    )
+    ) {
       return res.status(401).json({ error: 'Invalid synthetic authenticator code' });
+    }
     challenges.delete(req.body.tempToken);
     return res
       .cookie('token', token([...users.keys()].find(key => users.get(key) === user)), {
@@ -317,8 +327,9 @@ async function hostedFixture() {
     ['/marketplace', 'marketplace.html'],
     ['/pricing', 'pricing.html'],
     ['/exchange-info', 'exchange-info.html'],
-  ])
+  ]) {
     app.get(route, (_req, res) => res.sendFile(path.join(publicDir, filename)));
+  }
   app.use('/assets', express.static(path.join(publicDir, 'assets')));
   app.use((_req, res) => res.status(404).json({ error: 'No such local fixture route' }));
   app.use((error, _req, res, _next) =>
@@ -332,8 +343,9 @@ async function hostedFixture() {
   const local = `http://127.0.0.1:${server.address().port}`;
 
   async function request(endpoint, { id, extra, method = 'GET', headers = {}, body } = {}) {
-    if (!endpoint.startsWith('/') || endpoint.startsWith('//'))
+    if (!endpoint.startsWith('/') || endpoint.startsWith('//')) {
       throw new Error('Only local fixture paths');
+    }
     // Node fetch normalises the Host field to its destination. Use a direct
     // loopback HTTP transport to deliberately simulate the exact proxy Host.
     return new Promise((resolve, reject) => {
@@ -383,35 +395,63 @@ async function hostedFixture() {
     await context.addCookies([
       { name: 'eventflow_cookie_consent', value: 'rejected', url: origin, secure: true },
     ]);
+    // Keep interception active until the context is actually closed, so an
+    // unfinished page fetch can never escape to an external origin. Closing
+    // the fixture disposes context.request responses; that expected local
+    // cancellation must not fail the next independently created persona.
+    let closing = false;
+    const closeContext = context.close.bind(context);
+    context.close = options => {
+      closing = true;
+      return closeContext(options);
+    };
     await context.route('**/*', async route => {
-      const url = new URL(route.request().url());
-      if (url.origin !== origin) return route.abort();
-      const req = route.request();
-      const response = await context.request.fetch(local + url.pathname + url.search, {
-        method: req.method(),
-        headers: { ...(await req.allHeaders()), Host: host, 'X-Forwarded-Proto': 'https' },
-        data: req.postDataBuffer() || undefined,
-        maxRedirects: 0,
-      });
-      // Browser sees the HTTPS reserved origin; no requests ever leave loopback.
-      return route.fulfill({ response });
+      try {
+        const url = new URL(route.request().url());
+        if (closing || url.origin !== origin) {
+          return await route.abort();
+        }
+        const req = route.request();
+        const response = await context.request.fetch(local + url.pathname + url.search, {
+          method: req.method(),
+          headers: { ...(await req.allHeaders()), Host: host, 'X-Forwarded-Proto': 'https' },
+          data: req.postDataBuffer() || undefined,
+          maxRedirects: 0,
+        });
+        // Browser sees the HTTPS reserved origin; no requests ever leave loopback.
+        return await route.fulfill({ response });
+      } catch (error) {
+        if (!closing) {
+          throw error;
+        }
+      }
     });
-    if (typeof context.routeWebSocket === 'function')
+    if (typeof context.routeWebSocket === 'function') {
       await context.routeWebSocket(/^wss?:\/\//, ws =>
         ws.close({ code: 1008, reason: 'Hosted fixture local-only' })
       );
+    }
     return context;
   }
 
   async function close() {
     await new Promise(resolve => server.close(resolve));
-    if (originalModule) require.cache[databasePath] = originalModule;
-    else delete require.cache[databasePath];
-    if (originalHostedModule) require.cache[hostedStorePath] = originalHostedModule;
-    else delete require.cache[hostedStorePath];
+    if (originalModule) {
+      require.cache[databasePath] = originalModule;
+    } else {
+      delete require.cache[databasePath];
+    }
+    if (originalHostedModule) {
+      require.cache[hostedStorePath] = originalHostedModule;
+    } else {
+      delete require.cache[hostedStorePath];
+    }
     for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
     }
   }
   return {

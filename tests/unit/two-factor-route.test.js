@@ -46,6 +46,11 @@ app.use('/api/me/2fa', router);
 
 const secret = speakeasy.generateSecret({ length: 20 }).base32;
 const validToken = () => speakeasy.totp({ secret, encoding: 'base32' });
+const absentCredentialSnapshot = {
+  passwordHash: { $exists: false },
+  passwordChangedAt: { $exists: false },
+  twoFactorChangedAt: { $exists: false },
+};
 
 beforeEach(() => {
   mockUpdateOne.mockClear();
@@ -119,7 +124,7 @@ test('setup rechecks the enabled state atomically and does not return a replaced
   expect(res.body.backupCodes).toBeUndefined();
   expect(mockUpdateOne).toHaveBeenCalledWith(
     'users',
-    { id: 'u1', twoFactorEnabled: { $ne: true } },
+    { id: 'u1', twoFactorEnabled: { $ne: true }, ...absentCredentialSnapshot },
     expect.any(Object)
   );
 });
@@ -135,6 +140,7 @@ describe('POST /api/me/2fa/verify', () => {
         twoFactorSecret: mockUser.current.twoFactorSecret,
         twoFactorEnabled: { $ne: true },
         twoFactorSetupSessionId: 'fresh-enrollment',
+        ...absentCredentialSnapshot,
       },
       {
         $set: { twoFactorEnabled: true, twoFactorChangedAt: expect.any(String) },
@@ -182,10 +188,20 @@ describe('POST /api/me/2fa/disable', () => {
     expect(res.status).toBe(200);
     expect(mockUpdateOne).toHaveBeenCalledWith(
       'users',
-      { id: 'u1', twoFactorEnabled: true, twoFactorSecret: mockUser.current.twoFactorSecret },
+      {
+        id: 'u1',
+        twoFactorEnabled: true,
+        twoFactorSecret: mockUser.current.twoFactorSecret,
+        ...absentCredentialSnapshot,
+      },
       {
         $set: { twoFactorEnabled: false, twoFactorChangedAt: expect.any(String) },
-        $unset: { twoFactorSecret: '', twoFactorBackupCodes: '', twoFactorSetupSessionId: '' },
+        $unset: {
+          twoFactorSecret: '',
+          twoFactorBackupCodes: '',
+          twoFactorBackupCodeRevision: '',
+          twoFactorSetupSessionId: '',
+        },
       }
     );
   });
@@ -194,6 +210,9 @@ describe('POST /api/me/2fa/disable', () => {
     const res = await request(app).post('/api/me/2fa/disable').send({ backupCode: 'abcd1234' });
     expect(res.status).toBe(200);
     expect(mockUpdateOne).toHaveBeenCalledTimes(1);
+    expect(mockUpdateOne.mock.calls[0][1]).toMatchObject({
+      twoFactorBackupCodeRevision: { $exists: false },
+    });
   });
 
   test('a wrong code and a wrong backup code are refused and nothing changes', async () => {

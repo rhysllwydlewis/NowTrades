@@ -130,12 +130,17 @@ async function releaseExpiredSuspension(database, user, now = Date.now()) {
  * @returns {boolean} True when a connection server was asked to disconnect them
  */
 function dropLiveSessions(userId) {
-  const server = global.wsServerV2;
-  if (!userId || !server || typeof server.disconnectUser !== 'function') {
+  if (!userId) {
     return false;
   }
-  server.disconnectUser(userId);
-  return true;
+  let disconnected = false;
+  for (const server of new Set([global.wsServerV2, global.wsServer])) {
+    if (server && typeof server.disconnectUser === 'function') {
+      server.disconnectUser(userId);
+      disconnected = true;
+    }
+  }
+  return disconnected;
 }
 
 module.exports = {
