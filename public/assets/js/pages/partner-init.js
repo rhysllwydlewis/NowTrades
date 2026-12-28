@@ -16,10 +16,37 @@
         const data = await response.json();
         csrfToken = data.csrfToken || data.token || '';
       }
-    } catch (_) {
+    } catch {
       // The submit handlers surface a useful network error if a later request fails.
     }
     return csrfToken;
+  }
+
+  // Only retry the server's explicit pre-mutation CSRF rejection. Never
+  // retry ambiguous network errors or a real validation/restriction response.
+  async function postPartnerJson(url, payload) {
+    const send = async () =>
+      fetch(url, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': await fetchCsrfToken(),
+        },
+        body: JSON.stringify(payload),
+      });
+    let response = await send();
+    if (response.status === 403) {
+      const error = await response
+        .clone()
+        .json()
+        .catch(() => ({}));
+      if (error.errorType === 'CSRFError' && error.canRetry === true) {
+        csrfToken = '';
+        response = await send();
+      }
+    }
+    return response;
   }
 
   function showStatus(element, message, type) {
@@ -59,11 +86,14 @@
     }
     try {
       const parsed = new URL(raw, window.location.origin);
-      if (parsed.origin !== window.location.origin) {
+      if (
+        parsed.origin !== window.location.origin ||
+        !['/partner/dashboard', '/partner/dashboard/'].includes(parsed.pathname)
+      ) {
         return null;
       }
       return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-    } catch (_) {
+    } catch {
       return null;
     }
   }
@@ -81,7 +111,7 @@
       } else if (role === 'admin') {
         window.location.replace('/admin-partners');
       }
-    } catch (_) {
+    } catch {
       // An anonymous visitor should remain on the page.
     }
   }
@@ -100,11 +130,13 @@
       activeTab.setAttribute('aria-selected', 'true');
       inactiveTab.classList.remove('active');
       inactiveTab.setAttribute('aria-selected', 'false');
+      inactiveTab.tabIndex = -1;
+      activeTab.tabIndex = 0;
       activePanel.classList.add('active');
       activePanel.removeAttribute('hidden');
       inactivePanel.classList.remove('active');
       inactivePanel.setAttribute('hidden', '');
-      activePanel.querySelector('input, select, textarea')?.focus();
+      activeTab.focus();
     }
 
     signInTab.addEventListener('click', () =>
@@ -192,10 +224,85 @@
     if (!form || !button) {
       return;
     }
+    const mfaForm = document.getElementById('partner-mfa-form');
+    const mfaInput = document.getElementById('partner-mfa-code');
+    const mfaStatus = document.getElementById('partner-mfa-status');
+    const mfaButton = document.getElementById('partner-mfa-btn');
+    const mfaBack = document.getElementById('partner-mfa-back');
+    let challenge = null;
     button.dataset.defaultText = 'Log in to dashboard';
+    mfaButton.dataset.defaultText = 'Verify and log in';
+
+    function completeLogin(data, feedback) {
+      const role = data?.user?.role || data?.role;
+      if (role === 'admin') {
+        window.location.replace('/admin-partners');
+      } else if (role === 'partner') {
+        window.location.replace(getSafeRedirect() || '/partner/dashboard');
+      } else {
+        showStatus(feedback, 'This account is not a partner account.', 'error');
+      }
+    }
+
+    function restartLogin() {
+      challenge = null;
+      mfaInput.value = '';
+      clearStatus(mfaStatus);
+      mfaForm.hidden = true;
+      form.hidden = false;
+      form.querySelector('#login-password').focus();
+    }
+
+    mfaBack.addEventListener('click', restartLogin);
+    mfaForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!challenge || mfaButton.disabled) {
+        return;
+      }
+      clearStatus(mfaStatus);
+      const code = mfaInput.value.trim();
+      const factor = /^\d{6}$/.test(code)
+        ? { token: code }
+        : /^[a-f0-9]{8}$/i.test(code)
+          ? { backupCode: code }
+          : null;
+      if (!factor) {
+        showStatus(mfaStatus, 'Enter a valid authenticator or recovery code.', 'error');
+        return;
+      }
+      setButtonLoading(mfaButton, true);
+      mfaBack.disabled = true;
+      try {
+        const response = await postPartnerJson('/api/v1/auth/login-2fa', {
+          tempToken: challenge,
+          ...factor,
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          if (data.error === 'Invalid or expired token') {
+            restartLogin();
+            showStatus(status, 'Your sign-in expired. Please log in again.', 'error');
+          } else {
+            showStatus(mfaStatus, data.error || 'Verification failed. Please try again.', 'error');
+          }
+          return;
+        }
+        challenge = null;
+        mfaInput.value = '';
+        completeLogin(data, mfaStatus);
+      } catch {
+        showStatus(mfaStatus, 'Network error. Please try again.', 'error');
+      } finally {
+        setButtonLoading(mfaButton, false);
+        mfaBack.disabled = false;
+      }
+    });
 
     form.addEventListener('submit', async event => {
       event.preventDefault();
+      if (button.disabled || challenge) {
+        return;
+      }
       clearStatus(status);
       const emailInput = form.querySelector('#login-email');
       const passwordInput = form.querySelector('#login-password');
@@ -225,31 +332,22 @@
 
       setButtonLoading(button, true);
       try {
-        const response = await fetch('/api/v1/auth/login', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': await fetchCsrfToken(),
-          },
-          body: JSON.stringify({ email, password }),
-        });
+        const response = await postPartnerJson('/api/v1/auth/login', { email, password });
         const data = await response.json();
         if (!response.ok) {
           showStatus(status, data.error || data.message || 'Login failed.', 'error');
           return;
         }
-        const role = data?.user?.role || data?.role;
-        if (role === 'admin') {
-          window.location.replace('/admin-partners');
+        if (data.requires2FA === true && typeof data.tempToken === 'string' && data.tempToken) {
+          challenge = data.tempToken;
+          passwordInput.value = '';
+          form.hidden = true;
+          mfaForm.hidden = false;
+          mfaInput.focus();
           return;
         }
-        if (role !== 'partner') {
-          showStatus(status, 'This account is not a partner account.', 'error');
-          return;
-        }
-        window.location.replace(getSafeRedirect() || '/partner/dashboard');
-      } catch (_) {
+        completeLogin(data, status);
+      } catch {
         showStatus(status, 'Network error. Please try again.', 'error');
       } finally {
         setButtonLoading(button, false);
@@ -276,21 +374,23 @@
       }
       showStatus(status, 'Sending reset instructions…', 'info');
       try {
-        await fetch('/api/v1/auth/forgot', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': await fetchCsrfToken(),
-          },
-          body: JSON.stringify({ email }),
-        });
+        const response = await postPartnerJson('/api/v1/auth/forgot', { email });
+        if (!response.ok) {
+          showStatus(
+            status,
+            response.status === 429
+              ? 'Too many requests. Please try again later.'
+              : 'Unable to request reset instructions. Please try again.',
+            'error'
+          );
+          return;
+        }
         showStatus(
           status,
           "If that email is registered, we'll send password reset instructions.",
           'success'
         );
-      } catch (_) {
+      } catch {
         showStatus(status, 'Network error. Please try again.', 'error');
       }
     });
@@ -305,7 +405,7 @@
       if (shadowInput?.value) {
         return shadowInput.value;
       }
-    } catch (_) {
+    } catch {
       // Shadow DOM access is best effort; the component value is the standard fallback.
     }
     return widget.value || null;
@@ -376,22 +476,14 @@
 
       setButtonLoading(button, true);
       try {
-        const response = await fetch('/api/v1/partner/register', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': await fetchCsrfToken(),
-          },
-          body: JSON.stringify({
-            firstName,
-            lastName,
-            email,
-            password,
-            location,
-            company,
-            captchaToken,
-          }),
+        const response = await postPartnerJson('/api/v1/partner/register', {
+          firstName,
+          lastName,
+          email,
+          password,
+          location,
+          company,
+          captchaToken,
         });
         const data = await response.json();
         if (!response.ok) {
@@ -415,7 +507,7 @@
           return;
         }
         showStatus(status, '✓ Account created! You can now log in.', 'success');
-      } catch (_) {
+      } catch {
         showStatus(status, 'Network error. Please try again.', 'error');
       } finally {
         setButtonLoading(button, false);
