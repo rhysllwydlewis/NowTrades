@@ -7,6 +7,8 @@
   let activeModal = null;
   let draft = null;
   let cacheSuspended = false;
+  const pendingWrites = new Set();
+  let reportReceipt = null;
 
   function stale() {
     return Object.assign(new Error('Your session changed. Reload this event.'), { stale: true });
@@ -119,11 +121,11 @@
     meta.content = content || '';
   }
 
-  function showToast(message, type) {
+  function showToast(text, type) {
     document.querySelectorAll('.event-detail-toast').forEach(el => el.remove());
     const div = document.createElement('div');
     div.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    div.textContent = message;
+    div.textContent = text;
     div.className = 'event-detail-toast';
     document.body.appendChild(div);
     setTimeout(() => div.remove(), 3500);
@@ -203,6 +205,7 @@
     generation++;
     boundAccount = null;
     draft = null;
+    reportReceipt = null;
     resetEvent();
     message('Session changed', 'Reload to view this event with your current account.', true);
   }
@@ -218,9 +221,32 @@
     return account;
   }
 
-  async function apiFetch(url, version, options = {}) {
-    const method = options.method || 'GET';
-    const mutation = method !== 'GET';
+  function sessionUnavailable() {
+    message(
+      'Session unavailable',
+      'We couldn’t verify your account. Please try again.',
+      revalidate
+    );
+  }
+
+  // Settlement and presentation are distinct. A confirmed report must not be
+  // offered for submission again merely because a later identity read failed.
+  function showReportReceipt(eventId) {
+    if (reportReceipt?.account === boundAccount && reportReceipt.eventId === eventId) {
+      reportReceipt = null;
+      showToast('Event reported.', 'success');
+    }
+  }
+
+  function trackWrite(promise) {
+    const record = { account: boundAccount, settled: promise.catch(() => {}) };
+    pendingWrites.add(record);
+    record.settled.then(() => pendingWrites.delete(record));
+    return promise;
+  }
+
+  async function apiFetch(url, version, options = {}, onAcknowledged) {
+    const mutation = (options.method || 'GET') !== 'GET';
     requireCurrent(version);
     const account = boundAccount;
     if (!account) {
@@ -232,45 +258,59 @@
         throw Object.assign(new Error('Sign in to continue.'), { status: 401 });
       }
     }
-    for (const refresh of [false, true]) {
+    async function send(refresh) {
       const headers = { 'X-Public-Calendar-Account': account };
       if (mutation) {
         headers['Content-Type'] = 'application/json';
         headers['X-CSRF-Token'] = await csrfToken(refresh);
       }
       requireCurrent(version);
-      const res = await fetch(url, { ...requestOptions(), ...options, headers });
-      const data = await res.json().catch(() => null);
-      requireCurrent(version);
-      if (
-        (res.status === 409 && data?.code === 'CALENDAR_ACCOUNT_CHANGED') ||
-        (res.status === 401 && account !== 'guest') ||
-        (res.status === 403 && ['ACCOUNT_BANNED', 'ACCOUNT_SUSPENDED'].includes(data?.code))
-      ) {
-        invalidate();
+      const response = await fetch(url, { ...requestOptions(), ...options, headers });
+      return { response, data: await response.json().catch(() => null) };
+    }
+    let { response, data } = await send(false);
+    if (
+      mutation &&
+      response.status === 403 &&
+      data?.errorType === 'CSRFError' &&
+      data.canRetry === true
+    ) {
+      await verifyAccount(version);
+      ({ response, data } = await send(true));
+    }
+    if (response.ok && data?.ok === true && !invalidated && account === boundAccount) {
+      onAcknowledged?.(data);
+    }
+    requireCurrent(version);
+    if (
+      (response.status === 409 && data?.code === 'CALENDAR_ACCOUNT_CHANGED') ||
+      (response.status === 401 && account !== 'guest') ||
+      (response.status === 403 && ['ACCOUNT_BANNED', 'ACCOUNT_SUSPENDED'].includes(data?.code))
+    ) {
+      invalidate();
+      throw stale();
+    }
+    if (!response.ok || data?.ok !== true) {
+      throw Object.assign(
+        new Error(data?.message || data?.error || 'Unable to complete this request.'),
+        {
+          status: response.status,
+          data,
+        }
+      );
+    }
+    if (mutation) {
+      try {
+        await verifyAccount(version);
+      } catch (error) {
+        if (!error.stale && version === generation) {
+          conceal();
+          sessionUnavailable();
+        }
         throw stale();
       }
-      if (
-        mutation &&
-        !refresh &&
-        res.status === 403 &&
-        data?.errorType === 'CSRFError' &&
-        data.canRetry === true
-      ) {
-        await verifyAccount(version);
-        continue;
-      }
-      if (!res.ok || data?.ok !== true) {
-        throw Object.assign(
-          new Error(data?.message || data?.error || 'Unable to complete this request.'),
-          { status: res.status, data }
-        );
-      }
-      if (mutation) {
-        await verifyAccount(version);
-      }
-      return data;
     }
+    return data;
   }
 
   function updateSeo(event, image) {
@@ -388,15 +428,16 @@
       return;
     }
     button.disabled = true;
+    const operation = apiFetch(
+      `/api/v1/public-calendar/events/${encodeURIComponent(currentEvent.id)}/save`,
+      version,
+      {
+        method: action === 'save' ? 'POST' : 'DELETE',
+        body: '{}',
+      }
+    );
     try {
-      await apiFetch(
-        `/api/v1/public-calendar/events/${encodeURIComponent(currentEvent.id)}/save`,
-        version,
-        {
-          method: action === 'save' ? 'POST' : 'DELETE',
-          body: '{}',
-        }
-      );
+      await trackWrite(operation);
       requireCurrent(version);
       currentEvent.savedByMe = action === 'save';
       showToast(
@@ -484,13 +525,22 @@
         reason: overlay.querySelector('#event-report-reason').value,
         notes: overlay.querySelector('#event-report-notes').value || '',
       };
+      const eventId = currentEvent.id;
+      const account = boundAccount;
       submit.disabled = true;
       feedback.hidden = true;
       try {
-        const data = await apiFetch(
-          `/api/v1/public-calendar/events/${encodeURIComponent(currentEvent.id)}/report`,
-          version,
-          { method: 'POST', body: JSON.stringify(report) }
+        const data = await trackWrite(
+          apiFetch(
+            `/api/v1/public-calendar/events/${encodeURIComponent(currentEvent.id)}/report`,
+            version,
+            { method: 'POST', body: JSON.stringify(report) },
+            receipt => {
+              if (receipt.ticketId || receipt.report?.id) {
+                reportReceipt = { account, eventId };
+              }
+            }
+          )
         );
         if (!data.ticketId && !data.report?.id) {
           throw new Error('No report confirmation was received.');
@@ -498,7 +548,7 @@
         if (activeModal === close) {
           close();
         }
-        showToast('Event reported.', 'success');
+        showReportReceipt(eventId);
       } catch (error) {
         if (error.stale || version !== generation || !overlay.isConnected) {
           return;
@@ -544,6 +594,12 @@
       requireCurrent(version);
       boundAccount = account;
       verified = true;
+      const outstanding = [...pendingWrites].filter(record => record.account === account);
+      if (outstanding.length) {
+        message('Updating event', 'Waiting for your previous action to finish.');
+        await Promise.all(outstanding.map(record => record.settled));
+        requireCurrent(version);
+      }
       const data = await apiFetch(
         `/api/v1/public-calendar/events/${encodeURIComponent(slug)}`,
         version
@@ -558,6 +614,7 @@
         throw new Error('Unexpected event response');
       }
       renderEvent(data.event);
+      showReportReceipt(data.event.id);
       if (draft && draft.account === account && draft.eventId === data.event.id) {
         reportEvent(version, draft);
       }
@@ -568,11 +625,7 @@
       }
       resetEvent();
       if (!verified) {
-        message(
-          'Session unavailable',
-          'We couldn’t verify your account. Please try again.',
-          revalidate
-        );
+        sessionUnavailable();
       } else if (err.status === 404) {
         draft = null;
         message('Event not found', 'This event is unavailable or no longer public.');

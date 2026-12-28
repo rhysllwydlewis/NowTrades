@@ -322,3 +322,54 @@ test('restored page revalidates the session before redisplaying private data', a
   );
   await expect(page.getByRole('heading', { name: 'Session changed' })).toBeVisible();
 });
+
+test('a confirmed report followed by an unavailable identity check cannot be sent twice', async ({
+  page,
+}) => {
+  const state = await fixture(page, {
+    replies: [{ status: 201, json: { ok: true, ticketId: 'fixture-confirmed-ticket' } }],
+  });
+  state.beforeWrite = () => {
+    state.identityFails = true;
+  };
+  await page.goto(PATH, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Report this event' }).click();
+  await page.getByLabel(/Notes for admin/).fill('Fixture report');
+  await page.getByRole('button', { name: 'Submit report' }).click();
+  await expect(page.getByRole('heading', { name: 'Session unavailable' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Report this event' })).toHaveCount(0);
+  state.identityFails = false;
+  await page.getByRole('button', { name: 'Retry session check' }).click();
+  await expect(page.locator('.event-detail-toast')).toHaveText('Event reported.');
+  await expect(page.getByRole('dialog', { name: 'Report this event' })).toHaveCount(0);
+  expect(state.calls.filter(row => row.method === 'POST')).toHaveLength(1);
+});
+
+test('same-account revalidation waits for an earlier save before reading the authoritative control', async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  let release;
+  const gate = new Promise(resolve => {
+    release = resolve;
+  });
+  state.beforeWrite = () => gate;
+  try {
+    await page.goto(PATH, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Add to calendar' }).click();
+    await expect.poll(() => state.calls.filter(row => row.method === 'POST').length).toBe(1);
+    await page.evaluate(() =>
+      window.dispatchEvent(new StorageEvent('storage', { key: 'user', newValue: 'recheck' }))
+    );
+    await expect(page.getByRole('heading', { name: 'Updating event' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add to calendar' })).toHaveCount(0);
+    expect(state.calls.filter(row => row.method === 'GET')).toHaveLength(1);
+    state.event.savedByMe = true;
+    release();
+    await expect(page.getByRole('button', { name: 'Remove from calendar' })).toBeVisible();
+    expect(state.calls.filter(row => row.method === 'GET')).toHaveLength(2);
+    await expect(page.locator('.event-detail-toast')).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
