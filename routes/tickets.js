@@ -390,6 +390,70 @@ router.get('/:id', authRequired, async (req, res) => {
   }
 });
 
+function applyTicketStatus(ticket, status, resolutionNote, role) {
+  if (!status) {
+    return null;
+  }
+  if (!ALLOWED_STATUSES.includes(status)) {
+    return { status: 400, message: 'Invalid status' };
+  }
+  if (!canTransitionStatus(ticket.status, status, role)) {
+    return { status: 403, message: 'You cannot update ticket status to that value' };
+  }
+  ticket.status = status;
+  if (['resolved', 'closed'].includes(status)) {
+    ticket.resolutionNote =
+      typeof resolutionNote === 'string' && resolutionNote.trim()
+        ? resolutionNote.trim().slice(0, MAX_MESSAGE_LENGTH)
+        : ticket.resolutionNote || null;
+  }
+  return null;
+}
+
+function applyTicketAdministration(ticket, priority, assignedTo, role) {
+  if (priority !== undefined) {
+    if (role !== 'admin') {
+      return { status: 403, message: 'Only admins can update ticket priority' };
+    }
+    ticket.priority = normalizeTicketPriority(priority);
+    ticket.prioritySource = 'admin';
+  }
+  if (assignedTo !== undefined) {
+    if (role !== 'admin') {
+      return { status: 403, message: 'Only admins can assign tickets' };
+    }
+    ticket.assignedTo = typeof assignedTo === 'string' && assignedTo.trim() ? assignedTo : null;
+  }
+  return null;
+}
+
+function applyTicketResponse(ticket, response, user, now) {
+  if (
+    response !== undefined &&
+    (typeof response !== 'string' || response.trim().length > MAX_MESSAGE_LENGTH)
+  ) {
+    return { status: 400, message: 'Invalid ticket response' };
+  }
+  if (!response || !response.trim()) {
+    return null;
+  }
+  ticket.responses.push({
+    id: uid(),
+    userId: user.id,
+    userName: getUserDisplayName(user, 'User'),
+    userRole: user.role,
+    message: response.trim(),
+    createdAt: now,
+  });
+  if (user.role !== 'admin' && ['resolved', 'closed'].includes(ticket.status)) {
+    ticket.status = 'in_progress';
+    ticket.resolutionNote = null;
+  }
+  ticket.lastReplyAt = now;
+  ticket.lastReplyBy = user.role;
+  return null;
+}
+
 /**
  * PUT /api/tickets/:id
  * Update a ticket (status, add responses)
@@ -415,73 +479,12 @@ router.put('/:id', authRequired, csrfProtection, writeLimiter, async (req, res) 
 
     const now = nextTicketTimestamp(rawTicketToUpdate);
 
-    // Update status
-    if (status) {
-      if (!ALLOWED_STATUSES.includes(status)) {
-        return res.status(400).json({ error: 'Invalid status' });
-      }
-
-      if (!canTransitionStatus(ticket.status, status, userRole)) {
-        return res.status(403).json({ error: 'You cannot update ticket status to that value' });
-      }
-
-      ticket.status = status;
-
-      if (status === 'resolved' || status === 'closed') {
-        ticket.resolutionNote =
-          typeof resolutionNote === 'string' && resolutionNote.trim()
-            ? resolutionNote.trim().slice(0, MAX_MESSAGE_LENGTH)
-            : ticket.resolutionNote || null;
-      }
-    }
-
-    // Priority can only be changed by admins.
-    if (priority !== undefined) {
-      if (userRole !== 'admin') {
-        return res.status(403).json({ error: 'Only admins can update ticket priority' });
-      }
-
-      ticket.priority = normalizeTicketPriority(priority);
-      ticket.prioritySource = 'admin';
-    }
-
-    // Ticket assignment is admin-only.
-    if (assignedTo !== undefined) {
-      if (userRole !== 'admin') {
-        return res.status(403).json({ error: 'Only admins can assign tickets' });
-      }
-
-      ticket.assignedTo = typeof assignedTo === 'string' && assignedTo.trim() ? assignedTo : null;
-    }
-
-    // Add response if provided
-    if (
-      response !== undefined &&
-      (typeof response !== 'string' || response.trim().length > MAX_MESSAGE_LENGTH)
-    ) {
-      return res.status(400).json({ error: 'Invalid ticket response' });
-    }
-    if (response && response.trim()) {
-      if (!ticket.responses) {
-        ticket.responses = [];
-      }
-      ticket.responses.push({
-        id: uid(),
-        userId: userId,
-        userName: getUserDisplayName(req.user, 'User'),
-        userRole: userRole,
-        message: response.trim(),
-        createdAt: now,
-      });
-
-      // Customer/supplier response re-opens closed loops for triage.
-      if (userRole !== 'admin' && ['resolved', 'closed'].includes(ticket.status)) {
-        ticket.status = 'in_progress';
-        ticket.resolutionNote = null;
-      }
-
-      ticket.lastReplyAt = now;
-      ticket.lastReplyBy = userRole;
+    const updateProblem =
+      applyTicketStatus(ticket, status, resolutionNote, userRole) ||
+      applyTicketAdministration(ticket, priority, assignedTo, userRole) ||
+      applyTicketResponse(ticket, response, req.user, now);
+    if (updateProblem) {
+      return res.status(updateProblem.status).json({ error: updateProblem.message });
     }
 
     ticket.updatedAt = now;
@@ -564,6 +567,78 @@ router.delete('/:id', authRequired, csrfProtection, writeLimiter, async (req, re
   }
 });
 
+async function notifyTicketCreator(ticket, message) {
+  // Send email notification to ticket creator (if reply is from admin)
+  if (ticket.senderEmail) {
+    try {
+      const ticketUrl = publicTicketUrl();
+      await postmark.sendMail({
+        to: ticket.senderEmail,
+        from: postmark.FROM_SUPPORT,
+        subject: `Reply to your NowTrades support ticket: ${ticket.subject}`,
+        template: 'support-ticket-reply',
+        templateData: {
+          name: ticket.senderName || 'there',
+          ticketSubject: ticket.subject,
+          replyMessageHtml: safeLineBreakHtml(message),
+          ticketUrl,
+          supportEmail: postmark.FROM_SUPPORT,
+          preheader: 'The NowTrades Support Team has replied to your ticket.',
+        },
+        text: `You have received a reply to your NowTrades support ticket.
+
+Ticket: ${ticket.subject}
+
+Reply:
+${message}
+
+View your ticket: ${ticketUrl}`,
+        tags: ['support', 'ticket-reply', 'transactional'],
+        messageStream: 'outbound',
+      });
+    } catch (emailError) {
+      logger.error('Failed to send reply notification email:', emailError);
+    }
+  }
+}
+
+async function notifyTicketAdmins(req, ticket, reply, message) {
+  // Notify admin users when a non-admin replies to a ticket
+  try {
+    const adminUsers = await dbUnified.find('users', { role: 'admin' });
+    const notifSvc = await getNotificationService(req);
+    const baseUrl = process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
+    const replierName = reply.userName || 'User';
+
+    for (const adminUser of adminUsers) {
+      if (notifSvc) {
+        await notifSvc.notifyTicketReply(adminUser.id, replierName, ticket.id, ticket.subject);
+      }
+      if (adminUser.email) {
+        await postmark
+          .sendMail({
+            to: adminUser.email,
+            subject: `New reply on ticket: ${ticket.subject}`,
+            text: `${replierName} has replied to a support ticket.\n\nTicket: ${ticket.subject}\n\nReply: ${message}\n\nView and manage tickets at: ${baseUrl}/admin-tickets`,
+            html: `
+                <h2>New Reply on Support Ticket</h2>
+                <p><strong>From:</strong> ${escHtml(replierName)}</p>
+                <p><strong>Ticket:</strong> ${escHtml(ticket.subject)}</p>
+                <p><strong>Reply:</strong></p>
+                <p>${escHtml(message).replace(/\n/g, '<br>')}</p>
+                <p><a href="${escHtml(`${baseUrl}/admin-tickets`)}">View Ticket</a></p>
+              `,
+          })
+          .catch(emailErr => {
+            logger.error('Failed to send ticket reply email to admin:', emailErr);
+          });
+      }
+    }
+  } catch (notifError) {
+    logger.error('Failed to send admin notifications for ticket reply:', notifError);
+  }
+}
+
 /**
  * POST /api/tickets/:id/reply
  * Add a reply to a support ticket
@@ -638,74 +713,10 @@ router.post('/:id/reply', authRequired, csrfProtection, writeLimiter, async (req
       return res.status(409).json({ error: 'This ticket has changed. Reload it and try again.' });
     }
 
-    // Send email notification to ticket creator (if reply is from admin)
-    if (userRole === 'admin' && ticket.senderEmail) {
-      try {
-        const ticketUrl = publicTicketUrl();
-        await postmark.sendMail({
-          to: ticket.senderEmail,
-          from: postmark.FROM_SUPPORT,
-          subject: `Reply to your NowTrades support ticket: ${ticket.subject}`,
-          template: 'support-ticket-reply',
-          templateData: {
-            name: ticket.senderName || 'there',
-            ticketSubject: ticket.subject,
-            replyMessageHtml: safeLineBreakHtml(message),
-            ticketUrl,
-            supportEmail: postmark.FROM_SUPPORT,
-            preheader: 'The NowTrades Support Team has replied to your ticket.',
-          },
-          text: `You have received a reply to your NowTrades support ticket.
-
-Ticket: ${ticket.subject}
-
-Reply:
-${message}
-
-View your ticket: ${ticketUrl}`,
-          tags: ['support', 'ticket-reply', 'transactional'],
-          messageStream: 'outbound',
-        });
-      } catch (emailError) {
-        logger.error('Failed to send reply notification email:', emailError);
-      }
-    }
-
-    // Notify admin users when a non-admin replies to a ticket
-    if (userRole !== 'admin') {
-      try {
-        const adminUsers = await dbUnified.find('users', { role: 'admin' });
-        const notifSvc = await getNotificationService(req);
-        const baseUrl = process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
-        const replierName = reply.userName || 'User';
-
-        for (const adminUser of adminUsers) {
-          if (notifSvc) {
-            await notifSvc.notifyTicketReply(adminUser.id, replierName, ticket.id, ticket.subject);
-          }
-          if (adminUser.email) {
-            await postmark
-              .sendMail({
-                to: adminUser.email,
-                subject: `New reply on ticket: ${ticket.subject}`,
-                text: `${replierName} has replied to a support ticket.\n\nTicket: ${ticket.subject}\n\nReply: ${message}\n\nView and manage tickets at: ${baseUrl}/admin-tickets`,
-                html: `
-                <h2>New Reply on Support Ticket</h2>
-                <p><strong>From:</strong> ${escHtml(replierName)}</p>
-                <p><strong>Ticket:</strong> ${escHtml(ticket.subject)}</p>
-                <p><strong>Reply:</strong></p>
-                <p>${escHtml(message).replace(/\n/g, '<br>')}</p>
-                <p><a href="${escHtml(`${baseUrl}/admin-tickets`)}">View Ticket</a></p>
-              `,
-              })
-              .catch(emailErr => {
-                logger.error('Failed to send ticket reply email to admin:', emailErr);
-              });
-          }
-        }
-      } catch (notifError) {
-        logger.error('Failed to send admin notifications for ticket reply:', notifError);
-      }
+    if (userRole === 'admin') {
+      await notifyTicketCreator(ticket, message);
+    } else {
+      await notifyTicketAdmins(req, ticket, reply, message);
     }
 
     // Audit log

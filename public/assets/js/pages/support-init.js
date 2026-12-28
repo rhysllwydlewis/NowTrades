@@ -10,6 +10,8 @@ window.__EF_PAGE__ = 'support';
   let nextOffset = 0;
   let listLoaded = false;
   let modalOpener = null;
+  const createModal = document.getElementById('create-ticket-modal');
+  const viewModal = document.getElementById('view-ticket-modal');
 
   function escHtml(s) {
     if (!s || typeof s !== 'string') {
@@ -78,7 +80,7 @@ window.__EF_PAGE__ = 'support';
         }
         return t;
       }
-    } catch (_) {
+    } catch {
       return '';
     }
     const m = document.cookie.match(/(?:^|;\s*)(?:csrf|csrfToken)=([^;]+)/);
@@ -109,22 +111,22 @@ window.__EF_PAGE__ = 'support';
       if (activeFilter) {
         params.set('status', activeFilter);
       }
-      const r = await fetch(`/api/v1/tickets?${params}`, { credentials: 'include' });
+      const response = await fetch(`/api/v1/tickets?${params}`, { credentials: 'include' });
       if (version !== listVersion) {
         return;
       }
-      if (!r.ok) {
-        if (r.status === 401) {
+      if (!response.ok) {
+        if (response.status === 401) {
           window.location.href = '/auth?redirect=%2Fsupport';
           return;
         }
         throw new Error('Tickets unavailable');
       }
-      const d = await r.json();
+      const data = await response.json();
       if (version !== listVersion) {
         return;
       }
-      const rows = d.tickets || d.data;
+      const rows = data.tickets || data.data;
       if (!Array.isArray(rows)) {
         throw new Error('Invalid ticket list');
       }
@@ -132,14 +134,14 @@ window.__EF_PAGE__ = 'support';
       rows.forEach(t => unique.set(t.id || t._id, t));
       allTickets = Array.from(unique.values());
       nextOffset = (append ? nextOffset : 0) + rows.length;
-      totalTickets = Number.isFinite(d.summary?.total) ? d.summary.total : allTickets.length;
+      totalTickets = Number.isFinite(data.summary?.total) ? data.summary.total : allTickets.length;
       if (!rows.length) {
         nextOffset = totalTickets;
       }
       listLoaded = true;
       loading.style.display = 'none';
       renderTickets();
-    } catch (_) {
+    } catch {
       if (version !== listVersion) {
         return;
       }
@@ -297,8 +299,8 @@ window.__EF_PAGE__ = 'support';
             replyStatus.style.color = '#065f46';
             body.querySelector('#reply-message').value = '';
             await viewTicket(sendBtn.dataset.ticketId);
-            void loadTickets();
-          } catch (_) {
+            loadTickets();
+          } catch {
             if (version !== detailVersion) {
               return;
             }
@@ -312,7 +314,7 @@ window.__EF_PAGE__ = 'support';
           }
         });
       }
-    } catch (_) {
+    } catch {
       if (version === detailVersion && viewModal.classList.contains('active')) {
         body.textContent = 'Could not load this ticket. Close the window and try again.';
       }
@@ -327,13 +329,11 @@ window.__EF_PAGE__ = 'support';
         b.setAttribute('aria-pressed', String(b === this));
       });
       activeFilter = this.dataset.status;
-      void loadTickets();
+      loadTickets();
     });
   });
 
-  // New ticket modal
-  const createModal = document.getElementById('create-ticket-modal');
-  const viewModal = document.getElementById('view-ticket-modal');
+  // Ticket dialogs
 
   function openModal(modal, focusId) {
     modalOpener = document.activeElement;
