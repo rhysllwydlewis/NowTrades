@@ -5,8 +5,8 @@
 
 const isDevelopment =
   self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
-// Rotate cached pages and images when replacing the NowTrades emblem.
-const CACHE_VERSION = 'nowtrades-v18.9.2';
+// Retire caches populated before API photos and account uploads were network-only.
+const CACHE_VERSION = 'nowtrades-v18.9.3';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
@@ -93,7 +93,8 @@ self.addEventListener('activate', event => {
       .then(keys => {
         return Promise.all(
           keys
-            .filter(key => key !== STATIC_CACHE && key !== DYNAMIC_CACHE && key !== IMAGE_CACHE)
+            .filter(key => /^(?:nowtrades|eventflow)-v[0-9]/.test(key))
+            .filter(key => ![STATIC_CACHE, DYNAMIC_CACHE, IMAGE_CACHE].includes(key))
             .map(key => {
               if (isDevelopment) {
                 console.log('[Service Worker] Deleting old cache:', key);
@@ -111,247 +112,155 @@ self.addEventListener('activate', event => {
   );
 });
 
+const SAFE_API_ENDPOINTS = new Set(['/api/config', '/api/meta']);
+const ROOT_STATIC_PATHS = new Set(
+  STATIC_ASSETS.map(asset => new URL(asset, self.location.origin).pathname)
+);
+
+function offlineApiResponse() {
+  return new Response(
+    JSON.stringify({ error: 'Offline', message: 'This resource is not available offline' }),
+    {
+      status: 503,
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
+    }
+  );
+}
+
+function cacheableResponse(response) {
+  const control = response.headers.get('Cache-Control') || '';
+  const vary = response.headers.get('Vary') || '';
+  return (
+    response.status === 200 &&
+    !response.redirected &&
+    !/\b(?:private|no-store|no-cache)\b/i.test(control) &&
+    !vary
+      .split(',')
+      .some(header => ['*', 'cookie', 'authorization'].includes(header.trim().toLowerCase()))
+  );
+}
+
+// Cache failures (e.g. quota or disabled storage) must not hide a valid network response.
+async function storeResponse(cacheName, request, response, allowed, limit) {
+  try {
+    const cache = await caches.open(cacheName);
+    if (!allowed) {
+      await cache.delete(request);
+    } else {
+      await cache.put(request, response.clone());
+      if (limit) {
+        await limitCacheSize(cacheName, limit);
+      }
+    }
+  } catch (error) {
+    if (isDevelopment) {
+      console.warn('[SW] Cache unavailable:', error.message);
+    }
+  }
+}
+
+async function cachedResponse(cacheName, request) {
+  try {
+    return await (await caches.open(cacheName)).match(request);
+  } catch {
+    return undefined;
+  }
+}
+
+async function publicMetadata(request) {
+  let response;
+  try {
+    // These endpoints are intentionally anonymous. Do not attach the current session to
+    // a representation shared by every account using this browser.
+    response = await fetch(request, { cache: 'no-store', credentials: 'omit' });
+  } catch {
+    return (await cachedResponse(DYNAMIC_CACHE, request)) || offlineApiResponse();
+  }
+  const allowed =
+    cacheableResponse(response) &&
+    /(?:^|,)\s*public\s*(?:,|$)/i.test(response.headers.get('Cache-Control') || '') &&
+    /^application\/json(?:\s*;|$)/i.test(response.headers.get('Content-Type') || '');
+  await storeResponse(DYNAMIC_CACHE, request, response, allowed, MAX_DYNAMIC_CACHE_SIZE);
+  return response;
+}
+
+async function staticResponse(request, image) {
+  const cache = image ? IMAGE_CACHE : STATIC_CACHE;
+  if (image) {
+    const hit = await cachedResponse(cache, request);
+    if (hit) {
+      return hit;
+    }
+  }
+  let response;
+  try {
+    response = await fetch(request);
+  } catch (error) {
+    const hit = await cachedResponse(cache, request);
+    if (hit) {
+      return hit;
+    }
+    throw error;
+  }
+  await storeResponse(
+    cache,
+    request,
+    response,
+    cacheableResponse(response),
+    image ? MAX_IMAGE_CACHE_SIZE : 0
+  );
+  return response;
+}
+
 /**
  * Fetch event - implement caching strategies
  */
 self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
-
-  // Skip cross-origin requests
-  if (url.origin !== location.origin) {
+  if (url.origin !== location.origin || request.method !== 'GET') {
     return;
   }
 
-  // Skip non-GET requests
-  if (request.method !== 'GET') {
-    return;
-  }
-
-  // Network-first for API-backed photos so stale/incorrect image responses are
-  // replaced as soon as the origin is healthy. Other images remain cache-first
-  // below, but only successful responses are written to the image cache.
-  if (request.destination === 'image' && url.pathname.startsWith('/api/photos/')) {
+  // API photos, including /api/v1/photos, are account- and moderation-dependent.
+  // A public-looking URL is not an offline permission: even /api/public/ can require
+  // a password. Never read Cache Storage or the HTTP cache for these requests.
+  if (/^\/api(?:\/|$)/i.test(url.pathname)) {
+    const safe =
+      SAFE_API_ENDPOINTS.has(url.pathname) && !url.search && !request.headers.has('Authorization');
     event.respondWith(
-      fetch(request)
-        .then(fetchResponse => {
-          if (fetchResponse.ok) {
-            const responseClone = fetchResponse.clone();
-            caches
-              .open(IMAGE_CACHE)
-              .then(cache => {
-                cache.put(request, responseClone).catch(err => {
-                  console.warn('[SW] Cache write failed:', err.message);
-                });
-                limitCacheSize(IMAGE_CACHE, MAX_IMAGE_CACHE_SIZE);
-              })
-              .catch(err => {
-                console.warn('[SW] Cache open failed:', err.message);
-              });
-          }
-          return fetchResponse;
-        })
-        .catch(() => caches.match(request))
+      safe
+        ? publicMetadata(request)
+        : fetch(request, { cache: 'no-store' }).catch(offlineApiResponse)
     );
     return;
   }
 
-  // API requests - secure caching strategy
-  if (url.pathname.startsWith('/api/')) {
-    // Allowlist of safe public endpoints that may be cached
-    // NOTE: Only truly public endpoints with no sensitive data should be here
-    const SAFE_API_ENDPOINTS = [
-      '/api/config', // Public config (Google Maps key, version)
-      '/api/meta', // App metadata (version, node version, env)
-    ];
-
-    // Check if this is a safe endpoint
-    const isSafeEndpoint = SAFE_API_ENDPOINTS.some(safe => url.pathname === safe);
-
-    // Check if endpoint starts with /api/public/ (if such endpoints exist)
-    const isPublicEndpoint = url.pathname.startsWith('/api/public/');
-
-    event.respondWith(
-      fetch(request)
-        .then(response => {
-          // Check Cache-Control header
-          const cacheControl = response.headers.get('Cache-Control') || '';
-          const hasNoStore = cacheControl.includes('no-store');
-          const hasPrivate = cacheControl.includes('private');
-          const hasNoCache = cacheControl.includes('no-cache');
-
-          // Never cache if Cache-Control indicates no caching
-          const shouldNeverCache = hasNoStore || hasPrivate || hasNoCache;
-
-          // Only cache if:
-          // 1. Endpoint is on allowlist OR is a public endpoint
-          // 2. Response doesn't have no-store/private/no-cache headers
-          // 3. Request doesn't have credentials (cookies/auth) unless explicitly safe
-          const canCache = (isSafeEndpoint || isPublicEndpoint) && !shouldNeverCache;
-
-          if (canCache) {
-            // Clone response and cache it
-            const responseClone = response.clone();
-            caches
-              .open(DYNAMIC_CACHE)
-              .then(cache => {
-                cache.put(request, responseClone).catch(err => {
-                  // Gracefully handle cache write failures (extensions, quota, etc.)
-                  console.warn('[SW] Cache write failed (may be blocked):', err.message);
-                });
-                limitCacheSize(DYNAMIC_CACHE, MAX_DYNAMIC_CACHE_SIZE);
-              })
-              .catch(err => {
-                console.warn('[SW] Cache open failed:', err.message);
-              });
-          }
-
-          return response;
-        })
-        .catch(() => {
-          // Network failed - check if we have cached version (only for safe endpoints)
-          if (isSafeEndpoint || isPublicEndpoint) {
-            return caches.match(request).then(response => {
-              return (
-                response ||
-                new Response(
-                  JSON.stringify({
-                    error: 'Offline',
-                    message: 'You are currently offline',
-                  }),
-                  {
-                    status: 503,
-                    headers: { 'Content-Type': 'application/json' },
-                  }
-                )
-              );
-            });
-          }
-
-          // For all other API endpoints, fail closed - return 503
-          return new Response(
-            JSON.stringify({
-              error: 'Offline',
-              message: 'This resource is not available offline',
-            }),
-            {
-              status: 503,
-              headers: { 'Content-Type': 'application/json' },
-            }
-          );
-        })
-    );
-    return;
-  }
-
-  // Cache-first strategy for images
-  if (request.destination === 'image') {
-    event.respondWith(
-      caches.match(request).then(response => {
-        return (
-          response ||
-          fetch(request).then(fetchResponse => {
-            if (fetchResponse.ok) {
-              const responseClone = fetchResponse.clone();
-              caches
-                .open(IMAGE_CACHE)
-                .then(cache => {
-                  cache.put(request, responseClone).catch(err => {
-                    console.warn('[SW] Cache write failed:', err.message);
-                  });
-                  limitCacheSize(IMAGE_CACHE, MAX_IMAGE_CACHE_SIZE);
-                })
-                .catch(err => {
-                  console.warn('[SW] Cache open failed:', err.message);
-                });
-            }
-            return fetchResponse;
-          })
-        );
-      })
-    );
-    return;
-  }
-
-  // Network-first strategy for static assets (JS, CSS, fonts, etc.)
-  // This ensures new deployments are reflected immediately
-  if (
-    url.pathname.startsWith('/assets/') ||
-    url.pathname.endsWith('.css') ||
-    url.pathname.endsWith('.js') ||
-    url.pathname.endsWith('.woff') ||
-    url.pathname.endsWith('.woff2') ||
-    url.pathname.endsWith('.ttf') ||
-    url.pathname.endsWith('.eot')
-  ) {
-    event.respondWith(
-      fetch(request)
-        .then(response => {
-          // Cache the fresh response for offline access
-          const responseClone = response.clone();
-          caches
-            .open(STATIC_CACHE)
-            .then(cache => {
-              cache.put(request, responseClone).catch(err => {
-                console.warn('[SW] Cache write failed:', err.message);
-              });
-            })
-            .catch(err => {
-              console.warn('[SW] Cache open failed:', err.message);
-            });
-          return response;
-        })
-        .catch(() => {
-          // Fallback to cache only if network fails (offline mode)
-          return caches.match(request);
-        })
-    );
-    return;
-  }
-
-  // Navigation and HTML requests must never be served from an old deployment
-  // cache. The server varies public HTML by Cookie and marks it no-store, so the
-  // service worker also uses a no-store network request and only falls back to
-  // the offline page when the browser is genuinely offline.
+  // Navigation and HTML requests must never replay a previous account's page.
   if (
     request.mode === 'navigate' ||
     request.destination === 'document' ||
-    url.pathname.endsWith('.html') ||
-    (!url.pathname.includes('.') && !url.pathname.startsWith('/api/'))
+    /\.html$/i.test(url.pathname)
   ) {
     event.respondWith(
-      fetch(request, { cache: 'no-store' }).catch(() => caches.match('/offline.html'))
+      fetch(request, { cache: 'no-store' }).catch(
+        async () => (await cachedResponse(STATIC_CACHE, '/offline.html')) || Response.error()
+      )
     );
     return;
   }
 
-  // Network-first strategy for remaining same-origin requests.
-  event.respondWith(
-    fetch(request)
-      .then(response => {
-        // Clone response and cache it
-        const responseClone = response.clone();
-        caches
-          .open(DYNAMIC_CACHE)
-          .then(cache => {
-            cache.put(request, responseClone).catch(err => {
-              console.warn('[SW] Cache write failed:', err.message);
-            });
-            limitCacheSize(DYNAMIC_CACHE, MAX_DYNAMIC_CACHE_SIZE);
-          })
-          .catch(err => {
-            console.warn('[SW] Cache open failed:', err.message);
-          });
-        return response;
-      })
-      .catch(() => {
-        // Fallback to cache if network fails
-        return caches.match(request).then(response => {
-          // If not in cache, show offline page
-          return response || caches.match('/offline.html');
-        });
-      })
-  );
+  // Network-first strategy for static assets; only bundled images use cache-first.
+  // User uploads and arbitrary same-origin paths are not bundled assets.
+  if (
+    !request.headers.has('Authorization') &&
+    (url.pathname.startsWith('/assets/') || ROOT_STATIC_PATHS.has(url.pathname))
+  ) {
+    event.respondWith(staticResponse(request, request.destination === 'image'));
+    return;
+  }
+
+  event.respondWith(fetch(request, { cache: 'no-store' }));
 });
 
 /**
@@ -432,7 +341,11 @@ self.addEventListener('message', event => {
   if (event.data.action === 'clearCache') {
     event.waitUntil(
       caches.keys().then(keys => {
-        return Promise.all(keys.map(key => caches.delete(key)));
+        return Promise.all(
+          keys
+            .filter(key => /^(?:nowtrades|eventflow)-v[0-9]/.test(key))
+            .map(key => caches.delete(key))
+        );
       })
     );
   }

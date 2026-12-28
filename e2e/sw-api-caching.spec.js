@@ -1,318 +1,150 @@
 /**
- * Service Worker API Caching Security Tests
- *
- * These tests verify that:
- * 1. Sensitive API endpoints are NOT cached by the service worker
- * 2. Allowlisted public endpoints may be cached only if response headers allow it
- * 3. Responses with no-store/private/no-cache are never cached
- *
- * This prevents stale security risks where sensitive user data could be served
- * from cache in offline/flaky network scenarios.
+ * Real service-worker requests do not pass through page.route, and an obsolete cache
+ * name always looks empty. Use a loopback-only, disposable origin instead. The
+ * account cookie and all media/data below are synthetic.
  */
+import { test as base, expect } from '@playwright/test';
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
-import { test, expect } from '@playwright/test';
+const sw = readFileSync(path.resolve(__dirname, '../public/sw.js'));
+const image =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9"/></svg>';
+const photoPaths = ['/api/photos/fixture', '/api/v1/photos/fixture'];
+const sitePaths = [
+  '/api/public/wedding-websites/fixture',
+  '/api/public/wedding-websites/fixture/theme-media',
+];
 
-// Cache name used by the service worker
-const CACHE_NAME = 'eventflow-v18-dynamic';
-
-/**
- * Helper function to check if a URL is cached
- */
-async function isUrlCached(page, url) {
-  return await page.evaluate(
-    async args => {
-      const { cacheName, url } = args;
-      const cache = await caches.open(cacheName);
-      const match = await cache.match(url);
-      return !!match;
-    },
-    { cacheName: CACHE_NAME, url }
-  );
-}
-
-/**
- * Helper function to clear all caches
- */
-async function clearAllCaches(page) {
-  await page.evaluate(async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.map(key => caches.delete(key)));
-  });
-}
-
-/**
- * Helper function to register service worker and wait for it to be active
- */
-async function registerServiceWorker(page) {
-  await page.evaluate(async () => {
-    // Unregister any existing service workers first
-    const registrations = await navigator.serviceWorker.getRegistrations();
-    await Promise.all(registrations.map(reg => reg.unregister()));
-
-    // Register the service worker
-    const registration = await navigator.serviceWorker.register('/sw.js');
-
-    // Wait for it to become active
-    await new Promise(resolve => {
-      if (registration.active) {
-        resolve();
-      } else {
-        registration.addEventListener('updatefound', () => {
-          const newWorker = registration.installing;
-          newWorker.addEventListener('statechange', () => {
-            if (newWorker.state === 'activated') {
-              resolve();
-            }
-          });
-        });
-      }
+const test = base.extend({
+  origin: async ({}, use) => {
+    const server = createServer((req, res) => {
+      const route = new URL(req.url, 'http://localhost').pathname;
+      const owner = req.headers.cookie === 'account=fixture';
+      const send = (status, type, body, control = 'private, no-store') => {
+        res.writeHead(status, { 'Content-Type': type, 'Cache-Control': control });
+        res.end(body);
+      };
+      if (route === '/')
+        return send(200, 'text/html', '<!doctype html><title>Worker fixture</title>');
+      if (route === '/sw.js') return send(200, 'text/javascript', sw);
+      if (photoPaths.includes(route))
+        return owner ? send(200, 'image/svg+xml', image) : send(404, 'application/json', '{}');
+      if (sitePaths.includes(route))
+        return owner
+          ? send(200, 'application/json', '{"fixture":true}')
+          : send(401, 'application/json', '{}');
+      if (route === '/api/config')
+        return send(
+          200,
+          'application/json',
+          JSON.stringify({ anonymous: !req.headers.cookie }),
+          'public, max-age=300'
+        );
+      if (route === '/api/meta') return send(200, 'application/json', '{"transient":true}');
+      if (route === '/offline.html')
+        return send(200, 'text/html', '<title>Offline fixture</title>', 'public');
+      // Installation precaches the real worker's bundled list; icon contents are
+      // immaterial for this test. No request ever leaves this origin.
+      return send(200, 'text/plain', 'bundled fixture', 'public, max-age=300');
     });
-  });
-}
-
-test.describe('Service Worker API Caching Security', () => {
-  test.beforeEach(async ({ page }) => {
-    // Clear all caches before each test
-    await page.goto('/');
-    await clearAllCaches(page);
-  });
-
-  test('Test A - Sensitive API endpoints are NOT cached', async ({ page }) => {
-    // Navigate to homepage to ensure service worker context
-    await page.goto('/');
-
-    // Register and wait for service worker
-    await registerServiceWorker(page);
-
-    // Wait a bit for SW to fully initialize
-    await page.waitForTimeout(1000);
-
-    // Mock a sensitive endpoint response (e.g., /api/auth/me or /api/admin/users)
-    await page.route('**/api/auth/me', async route => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: {
-          'Cache-Control': 'no-store, private',
-        },
-        body: JSON.stringify({
-          user: {
-            id: 'usr_test123',
-            email: 'test@example.com',
-            role: 'customer',
-            name: 'Test User',
-          },
-        }),
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      await use('http://127.0.0.1:' + server.address().port);
+    } finally {
+      await new Promise((resolve, reject) => {
+        server.close(error => (error ? reject(error) : resolve()));
+        server.closeAllConnections();
       });
-    });
-
-    // Make a request to the sensitive endpoint
-    const response = await page.evaluate(async () => {
-      const res = await fetch('/api/auth/me');
-      return {
-        status: res.status,
-        data: await res.json(),
-      };
-    });
-
-    expect(response.status).toBe(200);
-    expect(response.data.user).toBeDefined();
-
-    // Wait a bit for any caching to happen
-    await page.waitForTimeout(500);
-
-    // Check that the response is NOT cached
-    const isCached = await isUrlCached(page, '/api/auth/me');
-    expect(isCached).toBe(false);
-
-    // Test another sensitive endpoint: /api/admin/users
-    await page.route('**/api/admin/users', async route => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: {
-          'Cache-Control': 'no-store, private',
-        },
-        body: JSON.stringify({
-          items: [{ id: 'usr_1', email: 'admin@example.com', role: 'admin' }],
-        }),
-      });
-    });
-
-    const adminResponse = await page.evaluate(async () => {
-      const res = await fetch('/api/admin/users');
-      return {
-        status: res.status,
-        data: await res.json(),
-      };
-    });
-
-    expect(adminResponse.status).toBe(200);
-    await page.waitForTimeout(500);
-
-    const isAdminCached = await isUrlCached(page, '/api/admin/users');
-    expect(isAdminCached).toBe(false);
-  });
-
-  test('Test B - Allowlisted public API endpoint may cache with proper headers', async ({
-    page,
-  }) => {
-    // Navigate to homepage
-    await page.goto('/');
-
-    // Register and wait for service worker
-    await registerServiceWorker(page);
-    await page.waitForTimeout(1000);
-
-    // Mock /api/config with public cache headers
-    await page.route('**/api/config', async route => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: {
-          'Cache-Control': 'public, max-age=300',
-        },
-        body: JSON.stringify({
-          googleMapsApiKey: '',
-          version: 'v17.0.0',
-        }),
-      });
-    });
-
-    // Make first request to /api/config
-    const response1 = await page.evaluate(async () => {
-      const res = await fetch('/api/config');
-      return {
-        status: res.status,
-        data: await res.json(),
-      };
-    });
-
-    expect(response1.status).toBe(200);
-    expect(response1.data.version).toBe('v17.0.0');
-
-    // Wait for caching to complete
-    await page.waitForTimeout(500);
-
-    // Check if cached (should be cached since it's allowlisted and has public cache headers)
-    const isCached = await isUrlCached(page, '/api/config');
-    expect(isCached).toBe(true);
-
-    // Stop mocking to simulate offline
-    await page.unroute('**/api/config');
-
-    // Simulate offline by making fetch fail for this URL
-    await page.route('**/api/config', async route => {
-      await route.abort('failed');
-    });
-
-    // Make second request - should serve from cache
-    const response2 = await page.evaluate(async () => {
-      const res = await fetch('/api/config');
-      return {
-        status: res.status,
-        data: await res.json(),
-      };
-    });
-
-    // Should still work because it's cached
-    expect(response2.status).toBe(200);
-    expect(response2.data.version).toBe('v17.0.0');
-  });
-
-  test('Test C - Responses with no-store are never cached, even if allowlisted', async ({
-    page,
-  }) => {
-    // Navigate to homepage
-    await page.goto('/');
-
-    // Register and wait for service worker
-    await registerServiceWorker(page);
-    await page.waitForTimeout(1000);
-
-    // Mock /api/config but with no-store header (overriding normal caching)
-    await page.route('**/api/config', async route => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: {
-          'Cache-Control': 'no-store',
-        },
-        body: JSON.stringify({
-          googleMapsApiKey: '',
-          version: 'v17.0.0-no-store',
-        }),
-      });
-    });
-
-    // Make request to /api/config
-    const response = await page.evaluate(async () => {
-      const res = await fetch('/api/config');
-      return {
-        status: res.status,
-        data: await res.json(),
-      };
-    });
-
-    expect(response.status).toBe(200);
-    expect(response.data.version).toBe('v17.0.0-no-store');
-
-    // Wait for any potential caching
-    await page.waitForTimeout(500);
-
-    // Check that it's NOT cached (due to no-store header)
-    const isCached = await isUrlCached(page, '/api/config');
-    expect(isCached).toBe(false);
-  });
-
-  test('Test D - Non-allowlisted API endpoint returns 503 when offline', async ({ page }) => {
-    // Navigate to homepage
-    await page.goto('/');
-
-    // Register and wait for service worker
-    await registerServiceWorker(page);
-    await page.waitForTimeout(1000);
-
-    // Mock a non-allowlisted endpoint that will fail
-    await page.route('**/api/suppliers', async route => {
-      await route.abort('failed');
-    });
-
-    // Make request to non-allowlisted endpoint while offline
-    const response = await page.evaluate(async () => {
-      try {
-        const res = await fetch('/api/suppliers');
-        return {
-          status: res.status,
-          data: await res.json(),
-        };
-      } catch (error) {
-        return {
-          error: error.message,
-        };
-      }
-    });
-
-    // Should return 503 with offline message
-    expect(response.status).toBe(503);
-    expect(response.data.error).toBe('Offline');
-    expect(response.data.message).toContain('not available offline');
-  });
-
-  test('Test E - Verify Cache-Control headers are set on server responses', async ({ page }) => {
-    // Test sensitive endpoint has no-store header
-    const authResponse = await page.goto('/api/auth/me');
-    const authHeaders = authResponse?.headers();
-
-    // Should have no-store header (either from server or expect 401 for unauthenticated)
-    if (authResponse?.status() === 200) {
-      expect(authHeaders?.['cache-control']).toContain('no-store');
     }
+  },
+});
 
-    // Test public endpoint has cacheable headers
-    const configResponse = await page.goto('/api/config');
-    const configHeaders = configResponse?.headers();
-    expect(configResponse?.status()).toBe(200);
-    expect(configHeaders?.['cache-control']).toContain('public');
+async function install(page, origin) {
+  await page.goto(origin);
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise(resolve =>
+        navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true })
+      );
+    }
   });
+  expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+}
+
+async function response(page, url) {
+  return page.evaluate(async pathname => {
+    const res = await fetch(pathname);
+    return { status: res.status, body: await res.json() };
+  }, url);
+}
+
+async function loadImage(page, url) {
+  return page.evaluate(async pathname => {
+    const img = new Image();
+    img.src = pathname;
+    try {
+      await img.decode();
+      return img.naturalWidth;
+    } catch {
+      return 0;
+    }
+  }, url);
+}
+
+test('account media and protected public links are online-only across an account change', async ({
+  page,
+  context,
+  origin,
+}) => {
+  await install(page, origin);
+  await context.addCookies([{ name: 'account', value: 'fixture', url: origin }]);
+  for (const pathname of photoPaths) expect(await loadImage(page, pathname)).toBe(16);
+  for (const pathname of sitePaths)
+    expect(await response(page, pathname)).toEqual({ status: 200, body: { fixture: true } });
+
+  for (const pathname of [...photoPaths, ...sitePaths]) {
+    expect(await page.evaluate(async p => !!(await caches.match(p)), pathname)).toBe(false);
+  }
+  await context.clearCookies();
+  for (const pathname of photoPaths) expect((await response(page, pathname)).status).toBe(404);
+  for (const pathname of sitePaths) expect((await response(page, pathname)).status).toBe(401);
+  await context.setOffline(true);
+  for (const pathname of [...photoPaths, ...sitePaths]) {
+    expect(await response(page, pathname)).toMatchObject({
+      status: 503,
+      body: { error: 'Offline' },
+    });
+  }
+});
+
+test('anonymous shared config alone remains usable offline', async ({ page, context, origin }) => {
+  await install(page, origin);
+  await context.addCookies([{ name: 'account', value: 'fixture', url: origin }]);
+  expect(await response(page, '/api/config')).toEqual({ status: 200, body: { anonymous: true } });
+  expect((await response(page, '/api/meta')).status).toBe(200);
+  await context.setOffline(true);
+  expect(await response(page, '/api/config')).toEqual({ status: 200, body: { anonymous: true } });
+  expect((await response(page, '/api/meta')).status).toBe(503);
+});
+
+test('upgrade retires obsolete image and API caches before taking control', async ({
+  page,
+  origin,
+}) => {
+  await page.goto(origin);
+  await page.evaluate(async () => {
+    for (const name of ['nowtrades-v18.9.2-images', 'nowtrades-v18.9.2-dynamic', 'other-app']) {
+      const bucket = await caches.open(name);
+      await bucket.put('/fixture', new Response('synthetic'));
+    }
+  });
+  await install(page, origin);
+  const names = await page.evaluate(() => caches.keys());
+  expect(names).not.toContain('nowtrades-v18.9.2-images');
+  expect(names).not.toContain('nowtrades-v18.9.2-dynamic');
+  expect(names).toContain('other-app');
 });
