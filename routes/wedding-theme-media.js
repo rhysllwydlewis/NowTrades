@@ -178,6 +178,8 @@ router.patch(
 );
 
 router.get('/public/wedding-websites/:slug/theme-media', async (req, res) => {
+  // Publication and password access can change between requests.
+  res.set('Cache-Control', 'private, no-store');
   const slug = slugify(req.params.slug);
   const plans = await dbUnified.read('plans');
   const plan = plans.find(p => p.weddingWebsite && p.weddingWebsite.slug === slug);
