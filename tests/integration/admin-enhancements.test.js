@@ -49,8 +49,13 @@ describe('Admin Enhancements', () => {
       );
 
       expect(adminRoutesContent).toContain("'/users/bulk-verify'");
-      expect(adminRoutesContent).toContain('userIds');
-      expect(adminRoutesContent).toContain('BULK_USERS_VERIFIED');
+      expect(adminRoutesContent).toContain('applyBulkVerification');
+      const shared = fs.readFileSync(
+        path.join(__dirname, '../../services/adminBulkVerification.service.js'),
+        'utf8'
+      );
+      expect(shared).toContain('userIds');
+      expect(shared).toContain('BULK_USERS_VERIFIED');
     });
 
     it('should have bulk suspend users endpoint', () => {
@@ -83,9 +88,19 @@ describe('Admin Enhancements', () => {
       expect(bulkApproveMatch[0]).toMatch(/dbUnified\.(write|updateOne)\(/);
 
       expect(bulkVerifyMatch).toBeTruthy();
-      expect(bulkVerifyMatch[0]).toContain('await dbUnified.read');
-      // bulk-verify now uses atomic updateOne calls instead of full-collection write
-      expect(bulkVerifyMatch[0]).toContain('dbUnified.updateOne');
+      expect(bulkVerifyMatch[0]).toContain('applyBulkVerification');
+      const shared = fs.readFileSync(
+        path.join(__dirname, '../../services/adminBulkVerification.service.js'),
+        'utf8'
+      );
+      expect(shared).toContain('applyAccountBatch(ids');
+      const batch = fs.readFileSync(
+        path.join(__dirname, '../../services/adminAccountBatch.service.js'),
+        'utf8'
+      );
+      expect(batch).toContain("db.read('users', { throwOnError: true })");
+      expect(shared).toContain('db.updateOne(');
+      expect(shared).toContain('accountWriteProof(user');
     });
 
     it('all bulk operations should create audit logs', () => {
@@ -279,16 +294,11 @@ describe('Admin Enhancements', () => {
   });
 
   describe('Helper Functions', () => {
-    it('should have parseDuration helper for suspension duration', () => {
-      const adminRoutesContent = fs.readFileSync(
-        path.join(__dirname, '../../routes/admin.js'),
-        'utf8'
-      );
-
-      expect(adminRoutesContent).toContain('function parseDuration');
-      expect(adminRoutesContent).toContain('days');
-      expect(adminRoutesContent).toContain('hours');
-      expect(adminRoutesContent).toContain('minutes');
+    it('supports the shared suspension duration parser and rejects malformed periods', () => {
+      const { parseSuspensionDuration } = require('../../services/adminBulkSuspension.service');
+      const offset = Date.parse(parseSuspensionDuration('2 days 3h').expiresAt) - Date.now();
+      expect(offset).toBeGreaterThan(2 * 86400000 + 3 * 3600000 - 1000);
+      expect(parseSuspensionDuration('soon')).toBeNull();
     });
 
     it('should have formatActionDescription helper', () => {
@@ -340,8 +350,19 @@ describe('Admin Enhancements', () => {
         /router\.post\(\s*'\/users\/bulk-suspend'[\s\S]*?\n\);/
       );
       expect(bulkSuspendSection).toBeTruthy();
-      expect(bulkSuspendSection[0]).toContain('req.user.id');
-      expect(bulkSuspendSection[0]).toContain('!==');
+      expect(bulkSuspendSection[0]).toContain('applyBulkSuspension');
+      const shared = fs.readFileSync(
+        path.join(__dirname, '../../services/adminBulkSuspension.service.js'),
+        'utf8'
+      );
+      expect(shared).toContain('applyAccountBatch(ids, req.user');
+      const batch = fs.readFileSync(
+        path.join(__dirname, '../../services/adminAccountBatch.service.js'),
+        'utf8'
+      );
+      expect(batch).toContain('protectedAccountReason(row, actor)');
+      const { protectedAccountReason } = require('../../utils/adminAccountSafety');
+      expect(protectedAccountReason({ id: 'self', role: 'admin' }, { id: 'self' })).toBe('self');
     });
 
     it('bulk operations should have proper error handling', () => {
