@@ -350,3 +350,65 @@ test('hosted gateway marker, readiness, exact origin/host and production mode fa
   expect(hosted.state.reads).toBe(0);
   expect(hosted.state.ordinaryAccess).toBe(0);
 });
+
+test('private participant and reviewer can sign out securely and immediately clear other open workspace tabs', async ({
+  browser,
+  hosted,
+}) => {
+  for (const [persona, role, path] of [
+    ['buyer', 'member', '/exchange#security'],
+    ['review-one', 'admin', '/exchange-admin#overview'],
+  ]) {
+    const context = await signedContext(browser, hosted, persona);
+    try {
+      const page = await context.newPage();
+      const secondTab = await context.newPage();
+      await secondTab.goto(
+        hosted.origin + (role === 'member' ? '/exchange#overview' : '/exchange-admin#overview')
+      );
+      await expect(secondTab.getByRole('main').locator('h1')).toContainText(
+        role === 'member' ? 'Exchange overview' : 'Exchange administration'
+      );
+      await page.goto(hosted.origin + path);
+      if (role === 'admin') {
+        await expect(page.getByRole('link', { name: 'NowTrades Exchange' })).toHaveAttribute(
+          'href',
+          '/exchange-info'
+        );
+        expect((await hosted.request('/exchange-info', { id: persona })).status).toBe(200);
+      }
+      const openSignOut = async () => {
+        if (role === 'admin')
+          await page.getByRole('button', { name: 'AD, staff session details' }).click();
+        return page.getByRole('button', { name: 'Sign out', exact: true });
+      };
+      // A server failure is not presented as successful sign-out or a redirect.
+      await page.route('**/api/v1/auth/logout', route =>
+        route.fulfill({ status: 503, json: { error: 'Synthetic unavailable' } })
+      );
+      await (await openSignOut()).click();
+      await expect(page).toHaveURL(hosted.origin + path);
+      await expect(
+        page.getByText('Sign-out could not be confirmed. Please try again.')
+      ).toBeVisible();
+      await page.unroute('**/api/v1/auth/logout');
+      const submitted = page.waitForRequest(
+        req => new URL(req.url()).pathname === '/api/v1/auth/logout'
+      );
+      await (await openSignOut()).click();
+      const request = await submitted;
+      expect(request.method()).toBe('POST');
+      expect((await request.allHeaders())['x-csrf-token']).toMatch(/^[a-f0-9]{64}$/);
+      await expect(page).toHaveURL(hosted.origin + '/auth?redirect=%2Fexchange-info');
+      expect((await context.cookies(hosted.origin)).some(cookie => cookie.name === 'token')).toBe(
+        false
+      );
+      await expect(secondTab.getByRole('main').locator('h1')).toContainText(
+        role === 'member' ? 'Sign in to Exchange' : 'Sign in to Exchange administration'
+      );
+      expect((await browserApi(secondTab, hosted.api + '/workspace')).status).not.toBe(200);
+    } finally {
+      await context.close();
+    }
+  }
+});

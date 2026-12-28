@@ -59,7 +59,7 @@ const test = base.extend({
         });
         keys[id] = key;
       }
-      const state = { mode: 'sandbox' };
+      const state = { mode: 'sandbox', now: fixedNow };
       const ephemeralStore = createMemoryStore();
       app.use(cookieParser());
       // Real auth template/JS, explicit isolated HTTP fixture for password and
@@ -147,7 +147,7 @@ const test = base.extend({
         prefix,
         createExchangeRouter({
           getMode: () => state.mode,
-          now: () => fixedNow,
+          now: () => state.now,
           store: ephemeralStore,
           lookupInvitee: async id =>
             memberIds.includes(id) && id !== 'no-mfa'
@@ -251,7 +251,7 @@ const test = base.extend({
           return require('../services/exchange/sandbox-provider').ingestFixture(
             ephemeralStore,
             { mode: 'sandbox', idempotencyKey: randomUUID(), ...event },
-            { now: fixedNow }
+            { now: state.now }
           );
         },
         async signInPage(context, who, { stale = false } = {}) {
@@ -507,6 +507,8 @@ test('help case, real text export and preferences are tenant scoped', async ({ e
 });
 
 test('suspension protects outstanding deals without permitting new dealing or exposing private terms', async ({
+  page,
+  context,
   exchange,
 }) => {
   const { id, buyer, seller, admin } = await matched(exchange);
@@ -527,6 +529,13 @@ test('suspension protects outstanding deals without permitting new dealing or ex
     subject: 'Outstanding deal',
     message: 'Synthetic support request about the protected deal.',
   });
+  await exchange.signInPage(context, 'buyer');
+  const main = await openPrivate(page, exchange, 'deal/' + id);
+  await expect(main).not.toContainText('QA seller Ltd');
+  await viewportMatrix(page, 'restricted-outstanding-deal');
+  await openPrivate(page, exchange, 'buy');
+  await expect(main).not.toContainText('Submit request');
+  await viewportMatrix(page, 'restricted-new-deal');
 });
 
 // The proposal is produced through the same real HTTP commands as a member and two
@@ -670,7 +679,7 @@ test('browser: both organisations click through commercial consent, signatures, 
   browser,
   exchange,
 }) => {
-  test.setTimeout(120000);
+  test.setTimeout(180000);
   const { id, buyer, seller, admin } = await matched(exchange);
   const first = await exchange.client('reviewer-a');
   // These separate approved signatories come from the same HTTP admission
@@ -703,12 +712,17 @@ test('browser: both organisations click through commercial consent, signatures, 
       await page.goto(exchange.origin + '/exchange#' + key + '/' + id);
       await page.reload();
       await expect(page.getByRole('main')).toHaveAttribute('data-view', key);
+      await viewportMatrix(page, `lifecycle-${await status()}-${who}-${key}`);
       return page;
     };
     const confirm = async (page, action, submit, message) => {
       await page.getByRole('main').getByRole('button', { name: action, exact: true }).click();
       const modal = page.getByRole('dialog');
       await expect(modal).toBeVisible();
+      await viewportMatrix(
+        page,
+        `lifecycle-dialog-${action.replace(/[^a-z]+/gi, '-').toLowerCase()}`
+      );
       await modal.getByRole('checkbox').check();
       await modal.getByRole('button', { name: submit, exact: true }).click();
       await expect(modal).not.toBeVisible();
@@ -769,8 +783,10 @@ test('browser: both organisations click through commercial consent, signatures, 
     const page = await route('buyer');
     await page.getByRole('main').getByRole('button', { name: 'View escrow handoff' }).click();
     await expect(page.getByRole('dialog')).toContainText('There is no live escrow provider');
+    await viewportMatrix(page, 'lifecycle-escrow-handoff-dialog');
     await page.keyboard.press('Escape');
     await provider('PROVIDER_ACCEPTED');
+    await route('buyer');
     await provider('PROVIDER_FUNDED', {
       amountPence: 31348,
       currency: 'GBP',
@@ -778,6 +794,8 @@ test('browser: both organisations click through commercial consent, signatures, 
       protected: true,
       payerRegistryId: 'QA-BUYER',
     });
+    await route('buyer');
+    await route('seller', 'balance');
     await admin.ok('RECHECK_HOLDING', {
       dealId: id,
       quantityHalfUnits: 2,
@@ -790,6 +808,8 @@ test('browser: both organisations click through commercial consent, signatures, 
       const tab = await route(who);
       await tab.getByRole('main').getByRole('link', { name: 'Submit transfer evidence' }).click();
       const form = tab.locator('form[data-form=registry]');
+      await expect(form).toBeVisible();
+      await viewportMatrix(tab, `lifecycle-evidence-upload-${who}`);
       const file = await account.ctx.get(prefix + '/document-samples/evidence.pdf');
       expect(file.ok()).toBe(true);
       await form.locator('input[type=file]').setInputFiles({
@@ -813,14 +833,18 @@ test('browser: both organisations click through commercial consent, signatures, 
         'Evidence received for independent review.'
       );
     }
+    await route('buyer');
     await first.ok('REVIEW_TRANSFER', { dealId: id, reference: 'QA-UI-REVIEW-FIRST' });
     await admin.ok('REVIEW_TRANSFER', { dealId: id, reference: 'QA-UI-REVIEW-SECOND' });
+    await route('buyer');
     await provider('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'BOTH_PARTIES' });
+    await route('seller');
     await provider('PROVIDER_SELLER_PAID', {
       currency: 'GBP',
       sellerPaidPence: 29250,
       sellerRegistryId: 'QA-SELLER',
     });
+    await route('seller');
     await provider('PROVIDER_SETTLED', {
       currency: 'GBP',
       commissionReceivedPence: 1500,
@@ -828,6 +852,7 @@ test('browser: both organisations click through commercial consent, signatures, 
       remittanceRef: 'QA-UI-REMITTANCE',
     });
     expect(await status()).toBe('SETTLED');
+    await route('buyer');
     const receipt = await route('seller');
     await expect(receipt.getByRole('main')).toContainText('£292.50');
     await receipt.getByRole('main').getByRole('button', { name: 'Download receipt' }).click();
@@ -860,6 +885,32 @@ async function assertNoHorizontalOverflow(page, label) {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth
   );
   expect(overflow, label + ': page horizontally overflows').toBeLessThanOrEqual(1);
+}
+
+// Every common workspace and lifecycle view is exercised at the same five
+// real browser breakpoints. Visual evidence is optional for local audit runs.
+async function viewportMatrix(page, label) {
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: width >= 1024 ? 975 : 844 });
+    await assertNoHorizontalOverflow(page, `${label} at ${width}`);
+    const splitAmounts = await page.locator('.money-value, .sum > strong').evaluateAll(elements =>
+      elements
+        .filter(element => {
+          if (!element.getClientRects().length || !element.textContent.includes('£')) return false;
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return range.getClientRects().length > 1 || element.scrollWidth > element.clientWidth + 1;
+        })
+        .map(element => element.textContent)
+    );
+    expect(splitAmounts, `${label} at ${width}: unbroken GBP amounts`).toEqual([]);
+    if (process.env.EXCHANGE_QA_OUTPUT_DIR && [320, 1440].includes(width)) {
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({
+        path: path.join(process.env.EXCHANGE_QA_OUTPUT_DIR, `${label}-${width}.png`),
+      });
+    }
+  }
 }
 
 test('browser: complete a buying request, catch quarter-credit validation, reload and withdraw', async ({
@@ -1000,7 +1051,7 @@ test('browser: a dual-role participant can navigate both buying and selling matc
   await expect(page.getByRole('main')).toContainText('Buyer offer preview');
 });
 
-test('browser: real private matches at four widths; match details, counter dialog and rendering stay accessible', async ({
+test('browser: real private matches at five widths; match details, counter dialog and rendering stay accessible', async ({
   page,
   context,
   exchange,
@@ -1009,7 +1060,7 @@ test('browser: real private matches at four widths; match details, counter dialo
   await exchange.signInPage(context, 'buyer');
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  for (const width of [1440, 768, 390, 320]) {
+  for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: width === 1440 ? 975 : 844 });
     const main = await openPrivate(page, exchange, 'matches');
     await expect(main.getByRole('heading', { name: 'Deal preview' })).toBeVisible();
@@ -1077,7 +1128,7 @@ test('browser: ordinary members denied admin case data, authorised staff queues 
     const page = await staff.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    for (const width of [1440, 390]) {
+    for (const width of [1440, 1024, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       for (const [route, title] of [
         ['overview', 'Exchange administration'],
@@ -1172,6 +1223,8 @@ test('browser: enter through public fees and complete the three-step application
   await expect(main).toContainText('2.5%');
   await main.getByRole('link', { name: 'Request access' }).click();
   const first = main.locator('[data-form="application-1"]');
+  await expect(first).toBeVisible();
+  await viewportMatrix(page, 'application-details');
   for (const [key, value] of Object.entries({
     legalName: 'QA Applicant Company',
     companyNumber: 'QA123456',
@@ -1201,6 +1254,7 @@ test('browser: enter through public fees and complete the three-step application
   await first.getByRole('button', { name: 'Continue' }).click();
   const evidence = main.locator('[data-form="application-2"]');
   await expect(evidence).toBeVisible();
+  await viewportMatrix(page, 'application-evidence');
   const file = await actor.ctx.get(prefix + '/document-samples/evidence.pdf');
   expect(file.ok()).toBe(true);
   await evidence.locator('input[type=file]').setInputFiles({
@@ -1213,11 +1267,13 @@ test('browser: enter through public fees and complete the three-step application
   await evidence.getByRole('button', { name: 'Continue' }).click();
   const review = main.locator('[data-form="application-3"]');
   await expect(review).toContainText('QA-APPLICANT');
+  await viewportMatrix(page, 'application-review');
   await review.getByRole('checkbox').check();
   await review.getByRole('button', { name: 'Submit application' }).click();
   await expect.poll(async () => (await actor.workspace()).organisation?.status).toBe('PENDING');
   await page.reload();
   await expect(main).toContainText(/pending|Application received/i);
+  await viewportMatrix(page, 'application-pending');
   await page.goto(exchange.origin + '/exchange#matches');
   await expect(main).not.toContainText('Deal preview');
   await expect(main).toContainText(/pending|verification/i);
@@ -1463,6 +1519,9 @@ test('refund cannot earn success commission or request a second buyer payment', 
     reason: 'Synthetic eligibility check failed before any delivery.',
   });
   expect((await buyer.workspace()).deals[0].status).toBe('REFUND_PENDING');
+  await exchange.signInPage(context, 'buyer');
+  await openPrivate(page, exchange, 'deal/' + id);
+  await viewportMatrix(page, 'refund-pending');
   await provider('PROVIDER_REFUNDED', {
     currency: 'GBP',
     refundedPence: 30750,
@@ -1484,13 +1543,16 @@ test('refund cannot earn success commission or request a second buyer payment', 
   const summary = (await finance.workspace()).financeTransactions.find(d => d.id === id);
   expect(summary).toBeTruthy();
   expect(summary.settlement?.commissionReceivedPence || 0).toBe(0);
-  await exchange.signInPage(context, 'buyer');
-  const main = await openPrivate(page, exchange, 'deal/' + id);
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Check status', exact: true }).click();
   await expect(main).toContainText(/refund completed|refunded/i);
   await expect(main).toContainText('£307.50');
   await expect(main).not.toContainText(/Your total to fund|Buyer total to fund/i);
+  await viewportMatrix(page, 'refund-completed');
 });
 test('misdirected provider amount holds deal; no protected funding, release or receipt', async ({
+  page,
+  context,
   exchange,
 }) => {
   const { id, buyer, admin, provider } = await proposed(exchange);
@@ -1514,6 +1576,12 @@ test('misdirected provider amount holds deal; no protected funding, release or r
       })
     ).status
   ).toBe(409);
+  await exchange.signInPage(context, 'buyer');
+  const main = await openPrivate(page, exchange, 'deal/' + id);
+  await expect(main).toContainText('£313.47');
+  await expect(main).toContainText('£0.01');
+  await expect(main).not.toContainText(/confirmed protected funding/i);
+  await viewportMatrix(page, 'funding-mismatch');
 });
 
 for (const [who, destination, linkName] of [
@@ -1755,7 +1823,7 @@ test('browser: focused Exchange password recovery posts to shared authentication
   const reset = page.locator('#exchange-reset-form');
   await expect(reset).toBeVisible();
   await expect(page.locator('#login-form')).not.toBeVisible();
-  for (const width of [320, 390, 1440]) {
+  for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await assertNoHorizontalOverflow(page, 'Exchange reset ' + width);
   }
@@ -1832,4 +1900,223 @@ test('automated accessibility smoke on active member, financial and restricted s
     }
   }
   expect(findings, 'automated WCAG A/AA serious/critical findings').toEqual([]);
+});
+
+test('browser: server expiry and verification remain authoritative despite a skewed device clock', async ({
+  page,
+  context,
+  exchange,
+}) => {
+  const { id } = await matched(exchange, 2);
+  await exchange.signInPage(context, 'buyer');
+  await context.clock.setFixedTime(new Date('2027-08-01T12:00:00.000Z'));
+  await page.goto(exchange.origin + '/exchange#matches');
+  await expect(
+    page.getByRole('main').getByRole('heading', { name: 'Find the credits you need.' })
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Review and accept offer' })).toBeVisible();
+  await page.goto(exchange.origin + '/exchange#requests');
+  await expect(page.getByRole('main').locator('tbody tr')).toContainText('Open');
+  await page.goto(exchange.origin + '/exchange#verification');
+  await expect(
+    page.getByRole('main').getByRole('heading', { name: 'Verification & access' })
+  ).toBeVisible();
+  // The server knows the quote expired despite the device's earlier date.
+  // It disappears from live matching; its reserved record remains reviewable.
+  exchange.state.now = '2026-12-29T12:00:00.000Z';
+  await context.clock.setFixedTime(new Date('2026-12-01T12:00:00.000Z'));
+  await page.goto(exchange.origin + '/exchange#matches');
+  await expect(page.getByRole('main')).toContainText('No matching offers yet');
+  await expect(page.getByRole('link', { name: 'Review and accept offer' })).toHaveCount(0);
+  await page.goto(exchange.origin + '/exchange#deal/' + encodeURIComponent(id));
+  await expect(page.getByRole('button', { name: 'Review expired quote' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review and accept' })).toHaveCount(0);
+  await viewportMatrix(page, 'expired-quote');
+});
+
+test('browser: Recent deals shows the five most recently updated real records, not the first five inserted', async ({
+  page,
+  context,
+  exchange,
+}) => {
+  const { account: buyer } = await verified(exchange, 'buyer');
+  const { account: seller, id: sellerOrg } = await verified(exchange, 'seller');
+  const admin = await exchange.client('reviewer-b');
+  await admin.ok('VERIFY_HOLDING', {
+    orgId: sellerOrg,
+    schemeYear: '2026/27',
+    quantityHalfUnits: 12,
+    reference: 'QA-RECENT-HOLDING',
+  });
+  const { result: buy } = await buyer.ok('CREATE_ORDER', orderData('buy', 12));
+  const { result: sell } = await seller.ok('CREATE_ORDER', orderData('sell', 12));
+  const deals = [];
+  for (let index = 0; index < 6; index++) {
+    exchange.state.now = new Date(Date.parse(fixedNow) + index * 60000).toISOString();
+    const { result } = await admin.ok('MATCH', {
+      buyOrderId: buy.id,
+      sellOrderId: sell.id,
+      quantityHalfUnits: 2,
+      unitPricePence: 30000,
+      escrowFeePence: 598,
+    });
+    deals.push(result.id);
+  }
+  exchange.state.now = new Date(Date.parse(fixedNow) + 7 * 60000).toISOString();
+  await buyer.ok('COUNTER', { dealId: deals[0], termsVersion: 1, unitPricePence: 30500 });
+  await exchange.signInPage(context, 'buyer');
+  await page.goto(exchange.origin + '/exchange#overview');
+  const panel = page
+    .getByRole('main')
+    .locator('section.panel')
+    .filter({ has: page.getByRole('heading', { name: 'Recent deals' }) });
+  const links = panel.getByRole('link', { name: 'View deal' });
+  await expect(links).toHaveCount(5);
+  expect(await links.evaluateAll(nodes => nodes.map(node => node.getAttribute('href')))).toEqual(
+    [deals[0], deals[5], deals[4], deals[3], deals[2]].map(id => '#deal/' + encodeURIComponent(id))
+  );
+});
+
+test('browser: participant navigation, forms, tables and account views fit all five supported widths', async ({
+  browser,
+  exchange,
+}) => {
+  test.setTimeout(120000);
+  const { buyer, id, match } = await matched(exchange, 2000, 59232);
+  const { result: pendingRequest } = await buyer.ok('CREATE_ORDER', orderData('buy', 4));
+  await buyer.ok('SAVE_OFFER', { dealId: id, saved: true });
+  const { result: opened } = await buyer.ok('OPEN_CASE', {
+    dealId: id,
+    subject: 'Synthetic viewport support case',
+    message: 'Please review the sample offer.',
+  });
+  const buyOrder = match.buyOrderId;
+  const sellOrder = match.sellOrderId;
+  const contexts = [];
+  const errors = [];
+  try {
+    const views = [
+      [
+        'buyer',
+        [
+          'landing',
+          'fees',
+          'overview',
+          'matches',
+          'saved',
+          'requests',
+          'requests/buy',
+          'requests/sell',
+          'order/' + buyOrder,
+          'edit/' + pendingRequest.id,
+          'buy',
+          'sell',
+          'deals',
+          'deal/' + id,
+          'documents',
+          'verification',
+          'profile',
+          'team',
+          'security',
+          'preferences',
+          'support',
+          'case/' + opened.id,
+        ],
+      ],
+      [
+        'seller',
+        [
+          'overview',
+          'matches',
+          'requests/sell',
+          'order/' + sellOrder,
+          'sell',
+          'deal/' + id,
+          'verification',
+        ],
+      ],
+      [
+        'third',
+        ['application', 'verification', 'team', 'support', 'profile', 'security', 'preferences'],
+      ],
+    ];
+    for (const [who, routes] of views) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 975 } });
+      contexts.push(context);
+      await exchange.signInPage(context, who);
+      const page = await context.newPage();
+      page.on('pageerror', error => errors.push(error.message));
+      for (const route of routes) {
+        const main = await openPrivate(page, exchange, route);
+        await expect(main).not.toContainText('Workspace unavailable');
+        if (route === 'order/' + buyOrder || route === 'order/' + sellOrder) {
+          await expect(main.locator(`a[href="#deal/${id}"]`)).toBeVisible();
+          await expect(main).toContainText(who === 'buyer' ? 'Seller #EX-' : 'Buyer #EX-');
+        }
+        if (route === 'case/' + opened.id) {
+          await expect(main.locator('h1')).toHaveText(/^Support case DSP-[A-F0-9]{8}$/u);
+        }
+        await viewportMatrix(
+          page,
+          `${who}-${route.replace(/\/.+$/, route.startsWith('requests/') ? '-' + route.split('/')[1] : '-detail')}`
+        );
+      }
+      if (who === 'buyer') {
+        const main = await openPrivate(page, exchange, 'matches');
+        await main.getByRole('button', { name: 'Make a private counteroffer' }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await viewportMatrix(page, 'buyer-counter-dialog');
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: 'Notifications' }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await viewportMatrix(page, 'buyer-notifications-dialog');
+      }
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await Promise.all(contexts.map(context => context.close()));
+  }
+});
+
+test('browser: independently declined synthetic escrow displays no payment or commission and releases the lot', async ({
+  exchange,
+  page,
+  context,
+}) => {
+  const { id, buyer, seller, provider } = await proposed(exchange);
+  await provider('PROVIDER_DECLINED', {
+    confirmedUnfunded: true,
+    providerClosed: true,
+    releaseAuthority: 'BOTH_PARTIES',
+    closureReference: 'QA-DECLINED-CLOSURE',
+  });
+  const workspace = await buyer.workspace();
+  expect(workspace.deals[0].status).toBe('PROVIDER_DECLINED');
+  expect(workspace.orders[0].reservedHalfUnits).toBe(0);
+  expect((await seller.workspace()).orders[0].reservedHalfUnits).toBe(0);
+  expect(workspace.documents.some(d => d.kind === 'receipt')).toBe(false);
+  await exchange.signInPage(context, 'buyer');
+  const main = await openPrivate(page, exchange, 'deal/' + id);
+  await expect(main).toContainText(/declined|could not proceed/i);
+  await expect(main).not.toContainText(/Your total to fund|Buyer total to fund/i);
+  await viewportMatrix(page, 'provider-declined');
+});
+
+test('browser: a disputed deal retains its reservation and shows a support pathway at all widths', async ({
+  exchange,
+  page,
+  context,
+}) => {
+  const { id, buyer, admin } = await matched(exchange);
+  await buyer.ok('DISPUTE', { dealId: id, reason: 'Synthetic independent investigation' });
+  const workspace = await buyer.workspace();
+  expect(workspace.deals[0].status).toBe('DISPUTED');
+  expect(workspace.orders[0].reservedHalfUnits).toBe(2);
+  const staff = await admin.workspace();
+  expect(staff.deals.find(deal => deal.id === id).status).toBe('DISPUTED');
+  await exchange.signInPage(context, 'buyer');
+  const main = await openPrivate(page, exchange, 'deal/' + id);
+  await expect(main).toContainText(/hold|dispute/i);
+  await expect(main.getByRole('button', { name: 'Review and accept' })).toHaveCount(0);
+  await viewportMatrix(page, 'disputed-deal');
 });

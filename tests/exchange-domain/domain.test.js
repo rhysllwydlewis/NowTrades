@@ -556,6 +556,39 @@ test('unrelated member cannot infer market activity by comparing global revision
   x.run(buyer, 'ACCEPT_TERMS', x.f);
   assert.equal(x.view(stranger).revision, v);
 });
+test('scoped current-status projections use the server clock and record deal activity', () => {
+  const x = fx();
+  let buyerView = x.view(buyer),
+    sellerView = x.view(seller);
+  assert.equal(buyerView.organisations[0].verificationCurrent, true);
+  assert.equal(buyerView.orders[0].effectiveStatus, 'OPEN');
+  assert.equal(buyerView.deals[0].quoteCurrent, true);
+  assert.equal(sellerView.organisations[0].holdings[0].current, true);
+  const created = buyerView.deals[0].createdAt;
+  x.advance(1000);
+  x.run(buyer, 'COUNTER', { ...x.f, unitPricePence: 30123 });
+  buyerView = x.view(buyer);
+  assert.equal(buyerView.deals[0].createdAt, created);
+  assert.equal(buyerView.deals[0].updatedAt, new Date(Date.parse(created) + 1000).toISOString());
+  assert.equal(buyerView.deals[0].status, 'OFFERED');
+  x.advance(86400000);
+  buyerView = x.view(buyer);
+  sellerView = x.view(seller);
+  assert.equal(buyerView.deals[0].quoteCurrent, false);
+  assert.equal(buyerView.deals[0].reservation.status, 'ACTIVE');
+  assert.ok(!buyerView.deals[0].actions.includes('ACCEPT_TERMS'));
+  assert.equal(sellerView.organisations[0].holdings[0].current, false);
+  x.advance(7 * 86400000);
+  assert.equal(x.view(buyer).orders[0].effectiveStatus, 'EXPIRED');
+  assert.equal(x.view(buyer).orders[0].status, 'OPEN');
+  assert.equal(x.view(buyer).orders[0].availableHalfUnits, 0);
+  x.advance(90 * 86400000);
+  buyerView = x.view(buyer);
+  assert.equal(buyerView.organisations[0].verificationCurrent, false);
+  assert.deepEqual(buyerView.orders, []);
+  assert.equal(buyerView.deals[0].restricted, true);
+  assert.equal(buyerView.deals[0].quoteCurrent, undefined);
+});
 test('pence ledger always reconciles for fractional quantities, pennies and both fee legs', () => {
   for (const q of [1, 2, 3, 10, 1001]) {
     for (const p of [1, 7, 19, 20, 21, 39, 40, 41, 101, 501, 12345]) {
