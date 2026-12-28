@@ -449,6 +449,27 @@ describe('Facebook auth route', () => {
     expect(response.headers.location).toBe('/dashboard/customer?plan=pro');
   });
 
+  it.each([
+    ['/start?restore=true#project', '/start?restore=true&plan=pro#project'],
+    ['/supplier/subscription', '/dashboard/customer?plan=pro'],
+    ['/admin-audit', '/dashboard/customer?plan=pro'],
+  ])('uses the signed-in customer’s destination policy for %s', async (returnTo, expected) => {
+    const { app } = buildAuthApp();
+    const state = encodeState({
+      csrf: 'csrf-abc',
+      returnTo,
+      plan: 'pro',
+    });
+
+    const response = await request(app)
+      .get('/api/v1/auth/callback/facebook')
+      .set('Cookie', ['facebook_auth_csrf=csrf-abc'])
+      .query({ code: 'auth-code', state })
+      .expect(303);
+
+    expect(response.headers.location).toBe(expected);
+  });
+
   it('reports Facebook verification failures with a mapped error redirect, including a missing email', async () => {
     const err = new Error(
       'Facebook did not share an email address for this account. Please allow email access or use another sign-in method.'

@@ -15,6 +15,27 @@ test.describe('NowTrades account sessions @backend', () => {
   test.afterAll(async ({ request }) => {
     await cleanupBackendFixtures(request, runId);
   });
+  test('a project draft return survives sign-in and an already-signed-in visit', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.addCookies([
+      { name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL },
+    ]);
+    await page.route(
+      url => url.origin !== new URL(baseURL).origin,
+      route => route.abort()
+    );
+    const { email, password } = fixtures.users.customer;
+    await page.goto('/auth?returnTo=%2Fstart%3Frestore%3Dtrue');
+    await page.locator('#login-email').fill(email);
+    await page.locator('#login-password').fill(password);
+    await page.locator('#login-form button[type=submit]').click();
+    await expect(page).toHaveURL(/\/start\?restore=true$/);
+    await page.goto('/auth?return=%2Fcommunity%2Fsaved');
+    await expect(page).toHaveURL(/\/community\/saved$/);
+  });
   for (const role of ['customer', 'supplier', 'admin']) {
     test(
       role + ' signs in, receives the right access and signs out',
@@ -35,13 +56,16 @@ test.describe('NowTrades account sessions @backend', () => {
         // The dashboard displays global counts. Other workers can seed or clean
         // fixtures between requests, so compare against the responses it actually rendered.
         const countPaths = ['/api/admin/users/summary', '/api/admin/metrics'];
-        const countResponses = role === 'admin'
-          ? countPaths.map(path =>
-              page.waitForResponse(response =>
-                response.request().method() === 'GET' && new URL(response.url()).pathname === path
+        const countResponses =
+          role === 'admin'
+            ? countPaths.map(path =>
+                page.waitForResponse(
+                  response =>
+                    response.request().method() === 'GET' &&
+                    new URL(response.url()).pathname === path
+                )
               )
-            )
-          : [];
+            : [];
         const [, ...dashboardCounts] = await Promise.all([
           page.locator('#login-form [type="submit"]').click(),
           ...countResponses,

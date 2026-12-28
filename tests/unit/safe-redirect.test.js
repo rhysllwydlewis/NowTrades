@@ -39,6 +39,49 @@ describe('safeRedirectTarget', () => {
     });
   });
 
+  test.each([
+    ['customer', '/support'],
+    ['supplier', '/support.html#ticket'],
+    ['customer', '/supplier/marketplace-new-listing'],
+    ['customer', '/supplier/amber-plumbing--11aa22bb33cc44dd'],
+    ['supplier', '/package/plumbing-callout?from=search'],
+    ['customer', '/community/category/plumbing'],
+    ['customer', '/community/discussion/d_21/a-new-question#latest'],
+    ['supplier', '/community/member/fixture-trader'],
+    ['partner', '/partner/dashboard'],
+  ])('restores %s deep link %s', (role, page) => expect(safeRedirectTarget(page, role)).toBe(page));
+  test('all shipped guarded admin pages have explicit staff-only return destinations', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const site = path.resolve(__dirname, '../../public');
+    const guarded = fs
+      .readdirSync(site)
+      .filter(
+        name =>
+          /^admin(?:-[a-z-]+)?\.html$/.test(name) &&
+          fs.readFileSync(path.join(site, name), 'utf8').includes('dashboard-guard.js')
+      );
+    expect(guarded).toContain('admin-community.html');
+    for (const url of [
+      '/admin/community',
+      ...guarded.flatMap(page => ['/' + page, '/' + page.slice(0, -5)]),
+    ]) {
+      expect(safeRedirectTarget(url, 'admin')).toBe(url);
+      for (const role of ['customer', 'supplier', 'partner'])
+        expect(safeRedirectTarget(url, role)).toBeNull();
+    }
+    expect(safeRedirectTarget('/admin-not-a-real-page', 'admin')).toBeNull();
+  });
+  test('ordinary roles do not acquire staff or trade-only return destinations', () => {
+    for (const path of [
+      '/supplier/subscription',
+      '/supplier/profile-customization',
+      '/partner/dashboard',
+      '/admin-audit',
+    ]) {
+      expect(safeRedirectTarget(path, 'customer')).toBeNull();
+    }
+  });
   test('a page that belongs to another role, or to nobody, is refused', () => {
     expect(safeRedirectTarget('/admin', 'supplier')).toBeNull();
     expect(safeRedirectTarget('/admin', 'customer')).toBeNull();

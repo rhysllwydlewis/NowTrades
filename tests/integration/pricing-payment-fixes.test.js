@@ -204,29 +204,15 @@ describe('Pricing and payment system fixes', () => {
   });
 
   // Fix 7: app.js allowlist updated (matches the validateRedirectForRole above)
-  describe('app.js: redirect allowlist includes payment pages', () => {
-    it('includes /pricing.html in supplier allowlist', () => {
-      const src = readSrc('public', 'assets', 'js', 'app.js');
-      const supplierSection = src.slice(src.indexOf('supplier: ['), src.indexOf('customer: ['));
-      expect(supplierSection).toContain("'/pricing.html'");
-    });
-
-    it('includes /checkout.html in supplier allowlist', () => {
-      const src = readSrc('public', 'assets', 'js', 'app.js');
-      const supplierSection = src.slice(src.indexOf('supplier: ['), src.indexOf('customer: ['));
-      expect(supplierSection).toContain("'/checkout.html'");
-    });
-
-    it('includes /supplier/subscription.html in supplier allowlist', () => {
-      const src = readSrc('public', 'assets', 'js', 'app.js');
-      const supplierSection = src.slice(src.indexOf('supplier: ['), src.indexOf('customer: ['));
-      expect(supplierSection).toContain("'/supplier/subscription.html'");
-    });
-
-    it('includes /pricing.html in customer allowlist', () => {
-      const src = readSrc('public', 'assets', 'js', 'app.js');
-      const customerSection = src.slice(src.indexOf('customer: ['));
-      expect(customerSection).toContain("'/pricing.html'");
+  describe('shared post-login destinations for billing pages', () => {
+    const destinations = require('../../public/assets/js/utils/auth-destinations');
+    it.each([
+      ['supplier', '/pricing.html'],
+      ['supplier', '/checkout.html'],
+      ['supplier', '/supplier/subscription.html'],
+      ['customer', '/pricing.html'],
+    ])('returns the permitted %s destination %s', (role, target) => {
+      expect(destinations.safeTarget(target, role)).toBe(target);
     });
   });
 

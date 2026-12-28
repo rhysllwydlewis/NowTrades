@@ -124,7 +124,7 @@
 
   function getSafeReturnPath() {
     const params = new URLSearchParams(window.location.search);
-    const redirect = params.get('redirect') || params.get('return') || '';
+    const redirect = params.get('redirect') || params.get('return') || params.get('returnTo') || '';
     if (
       redirect?.startsWith('/') &&
       !redirect.startsWith('//') &&

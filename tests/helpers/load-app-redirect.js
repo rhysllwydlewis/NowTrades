@@ -17,18 +17,21 @@ const appJs = fs.readFileSync(path.join(__dirname, '../../public/assets/js/app.j
  * @returns {{safeRedirectTarget: Function, allowedPaths: Object, resolveCheckoutUrl: Function}} The real helpers and allowlist
  */
 function loadAppRedirect(origin = 'https://event-flow.co.uk') {
-  const start = appJs.indexOf('const REDIRECT_ALLOWED_PATHS');
+  const start = appJs.indexOf('function resolveCheckoutUrl(');
   const end = appJs.indexOf('// Shared banner used by explicit page actions');
   if (start === -1 || end === -1 || end < start) {
     throw new Error('The redirect code was not found in app.js');
   }
   const context = vm.createContext({
-    window: { location: { origin, href: `${origin}/` } },
+    window: {
+      location: { origin, href: `${origin}/` },
+      NowTradesAuthDestinations: require('../../public/assets/js/utils/auth-destinations'),
+    },
     URL,
     URLSearchParams,
   });
   vm.runInContext(
-    `${appJs.slice(start, end)}\nthis.safeRedirectTarget = safeRedirectTarget;\nthis.allowedPaths = REDIRECT_ALLOWED_PATHS;\nthis.resolveCheckoutUrl = resolveCheckoutUrl;`,
+    `${appJs.slice(start, end)}\nthis.safeRedirectTarget = safeRedirectTarget;\nthis.allowedPaths = window.NowTradesAuthDestinations.allowedPaths;\nthis.resolveCheckoutUrl = resolveCheckoutUrl;`,
     context
   );
   return {

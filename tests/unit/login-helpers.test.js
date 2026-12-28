@@ -13,7 +13,7 @@ const { appJs } = require('../helpers/load-app-redirect');
  * @returns {{loginFailureMessage: Function, postLoginDestination: Function, warnings: string[]}}
  */
 function loadLoginHelpers(origin = 'https://event-flow.co.uk') {
-  const redirectStart = appJs.indexOf('const REDIRECT_ALLOWED_PATHS');
+  const redirectStart = appJs.indexOf('function resolveCheckoutUrl(');
   const redirectEnd = appJs.indexOf('// Shared banner used by explicit page actions');
   const helpersStart = appJs.indexOf('function loginFailureMessage(');
   const helpersEnd = appJs.indexOf("document.addEventListener('DOMContentLoaded'", helpersStart);
@@ -22,7 +22,10 @@ function loadLoginHelpers(origin = 'https://event-flow.co.uk') {
   }
   const warnings = [];
   const context = vm.createContext({
-    window: { location: { origin } },
+    window: {
+      location: { origin },
+      NowTradesAuthDestinations: require('../../public/assets/js/utils/auth-destinations'),
+    },
     URL,
     URLSearchParams,
     console: { warn: message => warnings.push(message) },
@@ -88,6 +91,17 @@ describe('postLoginDestination', () => {
     expect(postLoginDestination('admin', '?return=/admin-users')).toBe('/admin-users');
   });
 
+  test.each(['redirect', 'return', 'returnTo'])(
+    'restores the project draft via %s after signing in',
+    alias => {
+      expect(postLoginDestination('customer', `?${alias}=%2Fstart%3Frestore%3Dtrue`)).toBe(
+        '/start?restore=true'
+      );
+    }
+  );
+  test('business partners land in their partner dashboard', () => {
+    expect(postLoginDestination('partner', '')).toBe('/partner/dashboard');
+  });
   test('the plan parameter rides along', () => {
     expect(postLoginDestination('customer', '?redirect=/pricing&plan=pro_plus')).toBe(
       '/pricing?plan=pro_plus'
