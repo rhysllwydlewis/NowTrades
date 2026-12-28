@@ -447,10 +447,10 @@ router.delete(
       if (!deleted) {
         return res.status(404).json({ error: 'Entry not found' });
       }
-      res.json({ ok: true });
+      return res.json({ ok: true });
     } catch (error) {
       logger.error('Error deleting calendar entry:', error);
-      res.status(500).json({ error: 'Failed to delete calendar entry' });
+      return res.status(500).json({ error: 'Failed to delete calendar entry' });
     }
   }
 );

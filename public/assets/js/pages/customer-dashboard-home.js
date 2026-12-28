@@ -234,11 +234,11 @@
           if (response.ok) {
             const payload = await response.json();
             const packages = Array.isArray(payload.packages) ? payload.packages : [];
-            const byId = new Map(
+            const packageById = new Map(
               packages.filter(pkg => chunk.includes(pkg?.id)).map(pkg => [pkg.id, pkg])
             );
-            unavailable += chunk.length - byId.size;
-            return [...byId.values()];
+            unavailable += chunk.length - packageById.size;
+            return [...packageById.values()];
           }
         } catch {
           /* counted below */

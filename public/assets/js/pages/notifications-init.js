@@ -296,7 +296,7 @@
       // Refresh the actual filtered page, rather than repairing a stale offset locally.
       await fetchNotifications();
       return !state.sessionChanged;
-    } catch (_) {
+    } catch {
       if (!state.sessionChanged) {
         showError('Could not update notifications. Please retry.');
       }
@@ -311,7 +311,7 @@
   function refreshIfPending() {
     if (state.refreshPending && !state.loading && !state.mutating && !state.sessionChanged) {
       state.refreshPending = false;
-      void fetchNotifications();
+      fetchNotifications();
     }
   }
 
@@ -440,7 +440,7 @@
       item.classList.toggle('active', selected);
       item.setAttribute('aria-pressed', String(selected));
     });
-    void fetchNotifications();
+    fetchNotifications();
   }
 
   function setupEventListeners() {
@@ -472,7 +472,7 @@
       if (state.sessionChanged) {
         window.location.reload();
       } else {
-        void fetchNotifications();
+        fetchNotifications();
       }
     });
     // A successful logout in a different tab invalidates the private DOM
@@ -485,12 +485,12 @@
     });
     window.addEventListener('pageshow', event => {
       if (event.persisted && state.accountId && !state.sessionChanged) {
-        void fetchNotifications();
+        fetchNotifications();
       }
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && state.accountId && !state.sessionChanged) {
-        void fetchNotifications();
+        fetchNotifications();
       }
     });
     // Realtime payloads are not persisted IDs or verified account data. Reload the
@@ -503,7 +503,7 @@
 
   function init() {
     setupEventListeners();
-    void fetchNotifications();
+    fetchNotifications();
   }
 
   if (document.readyState === 'loading') {
