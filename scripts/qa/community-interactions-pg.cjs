@@ -253,7 +253,7 @@ async function test() {
         ),
         { code: 'TRANSACTION_ROLLED_BACK' }
       );
-      assert.equal((await by(C.replies, { id: replyId }))[0].qaCommitMarker, undefined);
+      assert.ok(!Object.hasOwn((await by(C.replies, { id: replyId }))[0], 'qaCommitMarker'));
 
       const failed = await request(1, 'POST', `${route}/official-answer`, users.staff, { replyId });
       assert.equal(failed.status, 500);

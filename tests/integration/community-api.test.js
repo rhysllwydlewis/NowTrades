@@ -2098,6 +2098,26 @@ describe('durable community interaction outcomes', () => {
     expect((await details(users.other).expect(200)).body.viewerState.myVote).toBeNull();
   });
 
+  it('recounts an existing reaction withdrawn while its discussion is hidden without disclosing the remaining count', async () => {
+    const url = `${base}/posts/${replyId}/reactions`;
+    await post(url, users.member, { reaction: 'helpful' }).expect(200);
+    await post(url, users.admin, { reaction: 'helpful' }).expect(200);
+    const discussion = mockDb.all('community_discussions')[0];
+    discussion.state = 'removed';
+    const removal = await request(app)
+      .delete(`${url}/helpful`)
+      .set('Cookie', authCookie(users.member))
+      .expect(200);
+    expect(removal.body).toMatchObject({ reactions: {}, mine: null });
+    expect(mockDb.all('community_discussions')[0].helpfulVotes).toBe(1);
+    expect(mockDb.all('community_replies')[0].reactionCounts).toEqual({ helpful: 1 });
+    expect(stat().helpfulVotesReceived).toBe(1);
+    mockDb.all('community_discussions')[0].state = 'published';
+    const restored = await request(app).get(threadUrl).query({ trackView: 'false' }).expect(200);
+    expect(restored.body.discussion.helpfulVotes).toBe(1);
+    expect(restored.body.replies[0].helpfulVotes).toBe(1);
+  });
+
   it('credits a helpful reaction once and reverses it only once on removal', async () => {
     const url = `${base}/posts/${replyId}/reactions`;
     for (let i = 0; i < 2; i++) {

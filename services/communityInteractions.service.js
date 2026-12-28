@@ -94,7 +94,9 @@ function reaction(replyId, userId, key, enabled) {
     if (changed && reply && REACTIONS.find(entry => entry.key === key)?.countsTowardsReputation) {
       await changeStat(reply.authorId, 'helpfulVotesReceived', enabled ? 1 : -1);
     }
-    if (!parent) {
+    // A member can retract their own earlier reaction after moderation. Keep
+    // stored totals accurate for a later restoration without revealing them.
+    if (!reply || (!parent && !changed)) {
       return { reactions: {}, mine: null };
     }
     const rows = await all(C.reactions, { targetId: replyId });
@@ -108,7 +110,7 @@ function reaction(replyId, userId, key, enabled) {
       await update(C.replies, { id: replyId }, { reactionCounts: counts });
       await community.recalculateDiscussionCounters(reply.discussionId);
     }
-    return { reactions: counts, mine: enabled ? key : null };
+    return parent ? { reactions: counts, mine: enabled ? key : null } : { reactions: {}, mine: null };
   });
 }
 
