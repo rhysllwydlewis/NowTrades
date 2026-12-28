@@ -168,7 +168,7 @@ async function cachedResponse(cacheName, request) {
 }
 
 async function publicMetadata(request) {
-  let response;
+  let response = null;
   try {
     // These endpoints are intentionally anonymous. Do not attach the current session to
     // a representation shared by every account using this browser.
@@ -192,7 +192,7 @@ async function staticResponse(request, image) {
       return hit;
     }
   }
-  let response;
+  let response = null;
   try {
     response = await fetch(request);
   } catch (error) {

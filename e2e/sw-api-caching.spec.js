@@ -11,7 +11,12 @@ import path from 'node:path';
 const sw = readFileSync(path.resolve(__dirname, '../public/sw.js'));
 const image =
   '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9"/></svg>';
-const photoPaths = ['/api/photos/fixture', '/api/v1/photos/fixture'];
+const photoPaths = [
+  '/api/photos/fixture',
+  '/api/v1/photos/fixture',
+  '/api/v1/community/attachments/fixture',
+];
+const mediaPaths = [...photoPaths, '/uploads/community/fixture'];
 const sitePaths = [
   '/api/public/wedding-websites/fixture',
   '/api/public/wedding-websites/fixture/theme-media',
@@ -29,7 +34,7 @@ const test = base.extend({
       if (route === '/')
         return send(200, 'text/html', '<!doctype html><title>Worker fixture</title>');
       if (route === '/sw.js') return send(200, 'text/javascript', sw);
-      if (photoPaths.includes(route))
+      if (mediaPaths.includes(route))
         return owner ? send(200, 'image/svg+xml', image) : send(404, 'application/json', '{}');
       if (sitePaths.includes(route))
         return owner
@@ -102,17 +107,18 @@ test('account media and protected public links are online-only across an account
 }) => {
   await install(page, origin);
   await context.addCookies([{ name: 'account', value: 'fixture', url: origin }]);
-  for (const pathname of photoPaths) expect(await loadImage(page, pathname)).toBe(16);
+  for (const pathname of mediaPaths) expect(await loadImage(page, pathname)).toBe(16);
   for (const pathname of sitePaths)
     expect(await response(page, pathname)).toEqual({ status: 200, body: { fixture: true } });
 
-  for (const pathname of [...photoPaths, ...sitePaths]) {
+  for (const pathname of [...mediaPaths, ...sitePaths]) {
     expect(await page.evaluate(async p => !!(await caches.match(p)), pathname)).toBe(false);
   }
   await context.clearCookies();
-  for (const pathname of photoPaths) expect((await response(page, pathname)).status).toBe(404);
+  for (const pathname of mediaPaths) expect((await response(page, pathname)).status).toBe(404);
   for (const pathname of sitePaths) expect((await response(page, pathname)).status).toBe(401);
   await context.setOffline(true);
+  expect(await loadImage(page, '/uploads/community/fixture')).toBe(0);
   for (const pathname of [...photoPaths, ...sitePaths]) {
     expect(await response(page, pathname)).toMatchObject({
       status: 503,
