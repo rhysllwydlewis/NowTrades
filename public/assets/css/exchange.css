@@ -2077,3 +2077,31 @@ dialog .panel-title:has(.dialog-status-icon) > .icon-btn {
     min-height: 620px;
   }
 }
+
+/* Keep exact financial values together: a line break inside pounds/pence can
+   make a six-figure quote look like a different amount on a phone. Labels
+   may wrap and the larger total may move below them; the digits never split. */
+.line dt,
+.sum > span {
+  min-width: 0;
+}
+.line dd.money-value {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sum {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.sum > strong {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 420px) {
+  .sum > strong {
+    font-size: clamp(18px, 5.8vw, 25px);
+  }
+}

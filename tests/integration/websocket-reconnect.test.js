@@ -28,6 +28,8 @@ async function startServer(port = 0) {
   const httpServer = http.createServer();
   await new Promise(resolve => httpServer.listen(port, '127.0.0.1', resolve));
   const ws = new WebSocketServerV2(httpServer);
+  // The real socket session must resolve a current account, even in this test.
+  ws.db = { collection: () => ({ findOne: async ({ id }) => ({ id, role: 'customer' }) }) };
   return { httpServer, ws, port: httpServer.address().port };
 }
 

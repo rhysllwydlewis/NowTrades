@@ -3,7 +3,7 @@
  * URL-driven filters, search integration, shortlist and quote features
  */
 
-import { getFiltersFromURL, updateURL, handlePopState } from '../utils/url-state.js';
+import { getFiltersFromURL, updateURL, handlePopState } from '../utils/url-state.js?v=cded61fde2f8';
 import {
   trackSearch,
   trackFilterChange,
@@ -19,7 +19,7 @@ function escapeHtml(unsafe) {
   }
   const div = document.createElement('div');
   div.textContent = unsafe;
-  return div.innerHTML;
+  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 // Prefer the canonical slug path the API already resolved (publicProfilePath)
@@ -187,9 +187,10 @@ function createSupplierCard(supplier, position) {
   // Star rating widget — replaces the old "Contact for quote" text.
   // Shows a filled star with the score when reviews exist; an empty star otherwise.
   const ratingValue = supplier.averageRating || supplier.rating;
-  const reviewCountLabel = supplier.reviewCount
-    ? `<span class="sp-rating-count">(${supplier.reviewCount})</span>`
-    : '';
+  const reviewCountLabel =
+    Number.isSafeInteger(supplier.reviewCount) && supplier.reviewCount > 0
+      ? `<span class="sp-rating-count">(${supplier.reviewCount})</span>`
+      : '';
   const ratingWidget = ratingValue
     ? `<div class="sp-card-rating-widget sp-card-rating-widget--rated" title="${Number(ratingValue).toFixed(1)} out of 5">
          <span class="sp-rating-star" aria-hidden="true">★</span>
@@ -225,7 +226,7 @@ function createSupplierCard(supplier, position) {
     packagesHtml = `
       <div class="sp-pkg-empty">
         <svg class="sp-pkg-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>
-        <p class="sp-pkg-empty-text">No packages listed yet</p>
+        <p class="sp-pkg-empty-text">No services listed yet</p>
         <a href="${profileHref}" class="sp-pkg-empty-link">View profile</a>
       </div>`;
   } else {
@@ -259,9 +260,9 @@ function createSupplierCard(supplier, position) {
               })();
         const hasRealImg = Boolean(
           resolvedImg &&
-            resolvedImg !== PKG_PLACEHOLDER &&
-            resolvedImg !== PKG_GENERIC_PLACEHOLDER &&
-            !window.isPlaceholderImage?.(resolvedImg)
+          resolvedImg !== PKG_PLACEHOLDER &&
+          resolvedImg !== PKG_GENERIC_PLACEHOLDER &&
+          !window.isPlaceholderImage?.(resolvedImg)
         );
         // Real photo: package title as alt. Generic placeholder: decorative
         // (title is visible beside it) — empty alt keeps it out of the a11y tree.
@@ -325,9 +326,9 @@ function createSupplierCard(supplier, position) {
     // single-package suppliers get the bare package with no carousel chrome.
     const controlsHtml =
       total > 1
-        ? `<button class="ef-cta sp-pkg-arrow sp-pkg-arrow--prev" aria-label="View previous package for ${escapeHtml(supplier.name)}" disabled><span class="sp-pkg-arrow-glyph" aria-hidden="true">&#8249;</span><span class="sp-pkg-arrow-label">Previous</span></button>
+        ? `<button class="ef-cta sp-pkg-arrow sp-pkg-arrow--prev" aria-label="View previous service for ${escapeHtml(supplier.name)}" disabled><span class="sp-pkg-arrow-glyph" aria-hidden="true">&#8249;</span><span class="sp-pkg-arrow-label">Previous</span></button>
            <span class="sp-pkg-position" data-pkg-position aria-live="polite">1 of ${total}</span>
-           <button class="ef-cta sp-pkg-arrow sp-pkg-arrow--next" aria-label="View next package for ${escapeHtml(supplier.name)}"${nextDisabled}><span class="sp-pkg-arrow-label">Next package</span><span class="sp-pkg-arrow-glyph" aria-hidden="true">&#8250;</span></button>`
+           <button class="ef-cta sp-pkg-arrow sp-pkg-arrow--next" aria-label="View next service for ${escapeHtml(supplier.name)}"${nextDisabled}><span class="sp-pkg-arrow-label">Next service</span><span class="sp-pkg-arrow-glyph" aria-hidden="true">&#8250;</span></button>`
         : '';
     packagesHtml = `
       <div class="sp-pkg-carousel${total > 1 ? '' : ' sp-pkg-carousel--single'}" data-pkg-total="${total}">
@@ -364,7 +365,7 @@ function createSupplierCard(supplier, position) {
 
       <!-- MIDDLE: Package mini-cards -->
       <div class="sp-card-packages">
-        <div class="sp-pkg-label">Packages</div>
+        <div class="sp-pkg-label">Services</div>
         ${packagesHtml}
       </div>
 
@@ -378,7 +379,7 @@ function createSupplierCard(supplier, position) {
                 data-supplier-location="${escapeHtml(supplier.location || '')}"
                 data-supplier-image="${escapeHtml(supplierProfileImage)}"
                 data-supplier-price="${escapeHtml(priceDisplay)}"
-                data-supplier-rating="${supplier.rating || ''}"
+                data-supplier-rating="${escapeHtml(String(supplier.rating || ''))}"
                 data-supplier-href="${profileHref}"
                 aria-label="${isInShortlist ? 'Remove from' : 'Save to'} shortlist">
           ${shortlistBtnText}
@@ -494,12 +495,12 @@ function createEmptyState(filters) {
       <p class="sp-empty-text">${
         hasFilters
           ? 'No tradespeople match your current filters.'
-          : 'No tradespeople are available at the moment — check back soon.'
+          : 'No tradespeople are listed at the moment.'
       }</p>
       ${tips}
       <div class="sp-empty-actions">
         ${hasFilters ? '<button class="ef-cta sp-btn sp-btn--secondary" id="clear-filters-btn">Clear all filters</button>' : ''}
-        <a href="/suppliers" class="sp-btn sp-btn--outline">Browse all suppliers</a>
+        ${hasFilters ? '<a href="/suppliers" class="sp-btn sp-btn--outline">Browse all tradespeople</a>' : '<a href="/start" class="sp-btn sp-btn--outline">Plan a project</a> <a href="/for-suppliers" class="sp-btn sp-btn--outline">List your business</a>'}
       </div>
       ${
         hasFilters
@@ -683,35 +684,33 @@ function initSuppliersPage() {
   }
   // AbortController for the current in-flight request; allows cancelling stale requests
   let currentAbortController = null;
+  let queryDebounce = null;
+  let postcodeDebounce = null;
+
+  function cancelPendingFilterUpdates() {
+    clearTimeout(queryDebounce);
+    clearTimeout(postcodeDebounce);
+  }
 
   // Populate filter inputs from URL
   function populateFiltersFromURL() {
-    if (filterQueryEl && currentFilters.q) {
-      filterQueryEl.value = currentFilters.q;
-    }
-    if (filterCategoryEl && currentFilters.category) {
-      filterCategoryEl.value = currentFilters.category;
-    }
-    if (filterPriceEl && currentFilters.priceLevel) {
-      filterPriceEl.value = currentFilters.priceLevel;
-    }
-    if (filterRatingEl && currentFilters.minRating) {
-      filterRatingEl.value = currentFilters.minRating;
-    }
+    const inputs = [
+      [filterQueryEl, currentFilters.q],
+      [filterCategoryEl, currentFilters.category],
+      [filterPriceEl, currentFilters.priceLevel],
+      [filterRatingEl, currentFilters.minRating],
+      [filterSortEl, currentFilters.sort || 'relevance'],
+      [filterEventTypeEl, currentFilters.eventType],
+      [filterPostcodeEl, currentFilters.postcode],
+      [filterDistanceEl, currentFilters.maxDistance],
+    ];
+    inputs.forEach(([element, value]) => {
+      if (element) {
+        element.value = value || '';
+      }
+    });
     if (filterVerifiedEl) {
       filterVerifiedEl.checked = Boolean(currentFilters.verifiedOnly);
-    }
-    if (filterSortEl && currentFilters.sort) {
-      filterSortEl.value = currentFilters.sort;
-    }
-    if (filterEventTypeEl && currentFilters.eventType) {
-      filterEventTypeEl.value = currentFilters.eventType;
-    }
-    if (filterPostcodeEl && currentFilters.postcode) {
-      filterPostcodeEl.value = currentFilters.postcode;
-    }
-    if (filterDistanceEl && currentFilters.maxDistance) {
-      filterDistanceEl.value = currentFilters.maxDistance;
     }
     syncQuickButtonActiveState(currentFilters.category);
   }
@@ -773,7 +772,7 @@ function initSuppliersPage() {
       category: { label: v => v, key: 'category' },
       location: { label: v => `📍 ${v}`, key: 'location' },
       priceLevel: {
-        label: v => `Price: ${'£'.repeat(Number(v))}`,
+        label: v => `Price: ${'£'.repeat(Math.max(0, Math.min(4, Number(v) || 0)))}`,
         key: 'priceLevel',
       },
       minRating: { label: v => `⭐ ${v}+`, key: 'minRating' },
@@ -844,6 +843,13 @@ function initSuppliersPage() {
             el.value = '';
           }
         }
+        if (key === 'q') {
+          clearTimeout(queryDebounce);
+        }
+        if (key === 'postcode') {
+          clearTimeout(postcodeDebounce);
+        }
+        syncQuickButtonActiveState(currentFilters.category);
         currentFilters.page = 1;
         updateURL(currentFilters);
         renderResults();
@@ -859,8 +865,9 @@ function initSuppliersPage() {
 
   // Clear all filters and reset to defaults
   function clearFilters() {
+    cancelPendingFilterUpdates();
     currentFilters = { sort: 'relevance', page: 1 };
-    updateURL(currentFilters, true);
+    updateURL(currentFilters);
     if (filterQueryEl) {
       filterQueryEl.value = '';
     }
@@ -893,7 +900,7 @@ function initSuppliersPage() {
   }
 
   // Render results
-  async function renderResults(append = false) {
+  async function renderResults(append = false, requestedPage = currentFilters.page) {
     // Cancel any in-flight request before starting a new one
     if (currentAbortController) {
       currentAbortController.abort();
@@ -904,11 +911,17 @@ function initSuppliersPage() {
     // Show skeleton loading for fresh searches (not for load-more appends)
     if (!append) {
       resultsContainer.innerHTML = createSkeletonCards();
+    } else {
+      resultsContainer.querySelector('.sp-load-more-error')?.remove();
     }
 
     try {
-      const data = await searchSuppliers(currentFilters, currentFilters.page, signal);
+      const data = await searchSuppliers(currentFilters, requestedPage, signal);
+      if (signal.aborted) {
+        return;
+      }
       const { results, pagination, appliedSort, fallback } = data;
+      currentFilters.page = pagination.page;
 
       // Track search
       if (!append) {
@@ -952,7 +965,7 @@ function initSuppliersPage() {
           // Remove load more button before appending
           const loadMoreBtn = document.getElementById('load-more-btn');
           if (loadMoreBtn) {
-            loadMoreBtn.remove();
+            loadMoreBtn.closest('.sp-load-more-wrap')?.remove();
           }
           resultsContainer.insertAdjacentHTML('beforeend', cardsHTML);
         } else {
@@ -967,7 +980,16 @@ function initSuppliersPage() {
       }
     } catch (error) {
       // AbortError means a newer request superseded this one — do nothing
-      if (error.name === 'AbortError') {
+      if (error.name === 'AbortError' || signal.aborted) {
+        return;
+      }
+      if (append) {
+        // Do not discard already loaded results if the next page fails.
+        const message = document.createElement('p');
+        message.className = 'sp-load-more-error';
+        message.setAttribute('role', 'alert');
+        message.textContent = 'Could not load more tradespeople. Try again.';
+        resultsContainer.querySelector('.sp-load-more-wrap')?.prepend(message);
         return;
       }
       resultsContainer.innerHTML = `
@@ -1009,13 +1031,14 @@ function initSuppliersPage() {
       loadMoreBtn.disabled = true;
       const originalHTML = loadMoreBtn.innerHTML;
       loadMoreBtn.textContent = 'Loading…';
-      currentFilters.page = (currentFilters.page || 1) + 1;
-      await renderResults(true);
-      // Button is removed after renderResults appends content, so no need to restore
-      const btn = document.getElementById('load-more-btn');
-      if (btn) {
-        btn.innerHTML = originalHTML;
-        btn.disabled = false;
+      await renderResults(true, pagination.page + 1);
+      // A successful append replaces this button. Restore only the original
+      // instance after a recoverable failure, not the new page's controls.
+      if (loadMoreBtn.isConnected) {
+        loadMoreBtn.innerHTML = originalHTML;
+        loadMoreBtn.disabled = false;
+      } else {
+        document.getElementById('load-more-btn')?.focus();
       }
     });
   }
@@ -1049,6 +1072,10 @@ function initSuppliersPage() {
     });
     // Shortlist buttons
     resultsContainer.querySelectorAll('.btn-shortlist').forEach(btn => {
+      if (btn.dataset.shortlistBound) {
+        return;
+      }
+      btn.dataset.shortlistBound = 'true';
       btn.addEventListener('click', async e => {
         e.preventDefault();
         const supplierId = btn.dataset.supplierId;
@@ -1095,6 +1122,10 @@ function initSuppliersPage() {
 
     // Track result clicks
     resultsContainer.querySelectorAll('.sp-card-link').forEach(link => {
+      if (link.dataset.cardLinkBound) {
+        return;
+      }
+      link.dataset.cardLinkBound = 'true';
       link.addEventListener('click', _e => {
         const card = link.closest('.sp-card');
         const supplierId = card ? card.dataset.supplierId : '';
@@ -1105,6 +1136,10 @@ function initSuppliersPage() {
 
     // Message button — gate behind authentication before QuickComposeV4 attaches
     resultsContainer.querySelectorAll('.btn-contact-supplier').forEach(btn => {
+      if (btn.dataset.contactBound) {
+        return;
+      }
+      btn.dataset.contactBound = 'true';
       btn.addEventListener('click', e => {
         if (!shortlistManager.isAuthenticated) {
           e.preventDefault();
@@ -1120,12 +1155,16 @@ function initSuppliersPage() {
 
     // Add to plan — gate behind authentication (delegated on resultsContainer)
     resultsContainer.querySelectorAll('.btn-add-to-plan').forEach(btn => {
+      if (btn.dataset.planBound) {
+        return;
+      }
+      btn.dataset.planBound = 'true';
       btn.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation(); // keep the click within the button (carousel/card handlers sit above)
         if (!shortlistManager.isAuthenticated) {
           const returnTo = window.location.pathname + window.location.search;
-          showToast('Please log in to add packages to your plan.');
+          showToast('Please log in to add services to your project.');
           setTimeout(() => {
             window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=plan`;
           }, 800);
@@ -1228,6 +1267,10 @@ function initSuppliersPage() {
     const visibleCount = window.innerWidth <= MOBILE_BP ? 1 : 2;
 
     resultsContainer.querySelectorAll('.sp-pkg-carousel').forEach(carousel => {
+      if (carousel.dataset.carouselBound) {
+        return;
+      }
+      carousel.dataset.carouselBound = 'true';
       const track = carousel.querySelector('.sp-pkg-carousel-track');
       const prevBtn = carousel.querySelector('.sp-pkg-arrow--prev');
       const nextBtn = carousel.querySelector('.sp-pkg-arrow--next');
@@ -1388,6 +1431,7 @@ function initSuppliersPage() {
       if (!item) {
         return;
       }
+      clearTimeout(queryDebounce);
       filterQueryEl.value = item.textContent;
       currentFilters.q = item.textContent;
       currentFilters.page = 1;
@@ -1434,6 +1478,7 @@ function initSuppliersPage() {
       if (e.key === 'Enter') {
         const focused = listEl.querySelector('.sp-suggestion-item:focus');
         if (focused) {
+          clearTimeout(queryDebounce);
           filterQueryEl.value = focused.textContent;
           currentFilters.q = focused.textContent;
           currentFilters.page = 1;
@@ -1457,10 +1502,9 @@ function initSuppliersPage() {
 
   // Handle filter changes
   if (filterQueryEl) {
-    let debounceTimer = null;
     filterQueryEl.addEventListener('input', e => {
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
+      clearTimeout(queryDebounce);
+      queryDebounce = setTimeout(() => {
         currentFilters.q = e.target.value;
         currentFilters.page = 1;
         updateURL(currentFilters);
@@ -1537,7 +1581,6 @@ function initSuppliersPage() {
   }
 
   if (filterPostcodeEl) {
-    let postcodeDebounce = null;
     filterPostcodeEl.addEventListener('input', e => {
       clearTimeout(postcodeDebounce);
       postcodeDebounce = setTimeout(() => {
@@ -1562,6 +1605,7 @@ function initSuppliersPage() {
 
   // Handle browser back/forward
   handlePopState(filters => {
+    cancelPendingFilterUpdates();
     currentFilters = filters;
     populateFiltersFromURL();
     renderResults();

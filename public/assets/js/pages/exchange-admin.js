@@ -599,7 +599,7 @@
             )
           : state === 'error'
             ? button('Try again', load, 'primary')
-            : h('a', { class: 'btn', href: '/exchange' }, 'Back to Exchange')
+            : h('a', { class: 'btn', href: '/exchange-info' }, 'Back to Exchange')
       )
     );
   }
@@ -697,6 +697,41 @@
       }
     }
   }
+  async function staffSignOut(event) {
+    if (mutationBusy) {
+      return;
+    }
+    const trigger = event.currentTarget;
+    mutationBusy = true;
+    trigger.disabled = true;
+    try {
+      await window.ExchangeSessionActions.logout(session?.csrfToken);
+      gate('signedout');
+      location.replace(window.ExchangeSessionActions.signInTarget);
+    } catch (error) {
+      endDialog();
+      notice(error.message || 'Sign-out could not be confirmed. Please try again.');
+    } finally {
+      mutationBusy = false;
+      trigger.disabled = false;
+    }
+  }
+  function staffSessionDialog() {
+    modal(
+      'Staff session',
+      '',
+      h(
+        'div',
+        {},
+        kv([
+          ['Account', workspace.actor.id],
+          ['Environment', 'Sandbox'],
+          ['Operational scopes', arr(workspace.actor.scopes).join(', ') || 'None'],
+        ]),
+        h('footer', {}, button('Close', endDialog), button('Sign out', staffSignOut, 'danger'))
+      )
+    );
+  }
   function shell() {
     nav.replaceChildren(
       ...[routes.slice(0, 6), routes.slice(6)].map((group, i) =>
@@ -741,16 +776,7 @@
           type: 'button',
           class: 'avatar',
           'aria-label': 'AD, staff session details',
-          onclick: () =>
-            info(
-              'Staff session',
-              '',
-              kv([
-                ['Account', workspace.actor.id],
-                ['Environment', 'Sandbox'],
-                ['Operational scopes', arr(workspace.actor.scopes).join(', ') || 'None'],
-              ])
-            ),
+          onclick: staffSessionDialog,
         },
         'AD'
       )
@@ -2582,6 +2608,11 @@
     }
   });
   // Prevent a restored sensitive workspace from bypassing a fresh session check.
+  window.addEventListener('storage', event => {
+    if (event.key === 'eventflow_logout') {
+      gate('signedout');
+    }
+  });
   window.addEventListener('pagehide', () => gate('signedout'));
   window.addEventListener('pageshow', e => {
     if (e.persisted) {

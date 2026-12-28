@@ -161,7 +161,7 @@ describe('Quote Requests API Integration Tests', () => {
       );
 
       expect(routeContent).toContain("router.get('/'");
-      expect(routeContent).toContain('getUserFromCookie');
+      expect(routeContent).toContain('getCurrentUserFromCookie');
     });
 
     it('should define GET /:id endpoint for specific request', () => {

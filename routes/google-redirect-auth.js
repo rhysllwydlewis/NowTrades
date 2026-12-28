@@ -300,7 +300,11 @@ function buildGoogleUser(googleProfile, nowIso, signupState = {}) {
   );
   const [derivedFirstName, ...derivedLastParts] = fullName.split(/\s+/);
   const requestedRole = signupState.role === 'supplier' ? 'supplier' : 'customer';
-  const roleDecision = domainAdmin.determineRole(email, requestedRole, isAuthoritativeProfileEmail(googleProfile));
+  const roleDecision = domainAdmin.determineRole(
+    email,
+    requestedRole,
+    isAuthoritativeProfileEmail(googleProfile)
+  );
 
   return {
     id: uid('usr'),
@@ -409,7 +413,7 @@ async function findOrCreateGoogleUser(googleProfile, state = {}) {
   let user = users.find(u => u.googleSub === googleSub || u.authProviderIds?.google === googleSub);
   const existingByEmail = users.find(u => (u.email || '').toLowerCase() === email);
 
-  if (user && user.email && (user.email || '').toLowerCase() !== email) {
+  if (user?.email && user.email.toLowerCase() !== email) {
     const error = new Error('Google account is linked to another user.');
     error.statusCode = 409;
     throw error;
@@ -537,14 +541,15 @@ router.post('/callback/google', parseGoogleFormPost, async (req, res) => {
     return redirectWithError(res, 'google_csrf');
   }
 
-  const credential = req.body && req.body.credential;
+  const credential = req.body?.credential;
   if (!credential) {
     logger.warn('[GOOGLE REDIRECT LOGIN] Missing credential in callback');
     return redirectWithError(res, 'missing_credential');
   }
 
   try {
-    const state = decodeState(req.body && req.body.state);
+    const state = decodeState(req.body?.state);
+    const credentialTime = Date.now();
     const googleProfile = await googleAuthService.verifyGoogleCredential(credential);
     const user = await findOrCreateGoogleUser(googleProfile, state);
     if (user.__eventflowNewGoogleSignup === true) {
@@ -566,9 +571,11 @@ router.post('/callback/google', parseGoogleFormPost, async (req, res) => {
     }
 
     await updateLastLogin(user.id);
-    const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-      expiresIn: '7d',
-    });
+    const token = jwt.sign(
+      { id: user.id, email: user.email, role: user.role, credential_time_ms: credentialTime },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
 
     setAuthCookie(res, token, { remember: true });
     return res.redirect(303, destinationFromState(user, state));

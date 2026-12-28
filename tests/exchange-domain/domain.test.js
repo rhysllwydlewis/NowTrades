@@ -556,6 +556,39 @@ test('unrelated member cannot infer market activity by comparing global revision
   x.run(buyer, 'ACCEPT_TERMS', x.f);
   assert.equal(x.view(stranger).revision, v);
 });
+test('scoped current-status projections use the server clock and record deal activity', () => {
+  const x = fx();
+  let buyerView = x.view(buyer),
+    sellerView = x.view(seller);
+  assert.equal(buyerView.organisations[0].verificationCurrent, true);
+  assert.equal(buyerView.orders[0].effectiveStatus, 'OPEN');
+  assert.equal(buyerView.deals[0].quoteCurrent, true);
+  assert.equal(sellerView.organisations[0].holdings[0].current, true);
+  const created = buyerView.deals[0].createdAt;
+  x.advance(1000);
+  x.run(buyer, 'COUNTER', { ...x.f, unitPricePence: 30123 });
+  buyerView = x.view(buyer);
+  assert.equal(buyerView.deals[0].createdAt, created);
+  assert.equal(buyerView.deals[0].updatedAt, new Date(Date.parse(created) + 1000).toISOString());
+  assert.equal(buyerView.deals[0].status, 'OFFERED');
+  x.advance(86400000);
+  buyerView = x.view(buyer);
+  sellerView = x.view(seller);
+  assert.equal(buyerView.deals[0].quoteCurrent, false);
+  assert.equal(buyerView.deals[0].reservation.status, 'ACTIVE');
+  assert.ok(!buyerView.deals[0].actions.includes('ACCEPT_TERMS'));
+  assert.equal(sellerView.organisations[0].holdings[0].current, false);
+  x.advance(7 * 86400000);
+  assert.equal(x.view(buyer).orders[0].effectiveStatus, 'EXPIRED');
+  assert.equal(x.view(buyer).orders[0].status, 'OPEN');
+  assert.equal(x.view(buyer).orders[0].availableHalfUnits, 0);
+  x.advance(90 * 86400000);
+  buyerView = x.view(buyer);
+  assert.equal(buyerView.organisations[0].verificationCurrent, false);
+  assert.deepEqual(buyerView.orders, []);
+  assert.equal(buyerView.deals[0].restricted, true);
+  assert.equal(buyerView.deals[0].quoteCurrent, undefined);
+});
 test('pence ledger always reconciles for fractional quantities, pennies and both fee legs', () => {
   for (const q of [1, 2, 3, 10, 1001]) {
     for (const p of [1, 7, 19, 20, 21, 39, 40, 41, 101, 501, 12345]) {
@@ -584,9 +617,33 @@ test('an independently verified delivery disputed before release can resolve onl
       }),
     'FORBIDDEN'
   );
-  x.event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'INDEPENDENT_REFEREE' });
+  const held = JSON.stringify(x.S());
+  errors(
+    () => x.event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'INDEPENDENT_REFEREE' }),
+    'INVALID_FIELD'
+  );
+  assert.equal(JSON.stringify(x.S()), held);
+  x.event('PROVIDER_RELEASE_PENDING', {
+    releaseAuthority: 'INDEPENDENT_REFEREE',
+    determinationReference: 'direct-referee-1',
+  });
   assert.equal(x.D().status, 'RELEASE_PENDING');
   assert.equal(x.D().hold, null);
+  assert.equal(x.D().disputeResolutions[0].determinationReference, 'direct-referee-1');
+  x.run(seller, 'DISPUTE', { dealId: x.d, reason: 'Second independent review required' });
+  errors(
+    () =>
+      x.event('PROVIDER_DISPUTE_RESOLVED', {
+        releaseAuthority: 'INDEPENDENT_REFEREE',
+        determinationReference: 'DIRECT-REFEREE-1',
+      }),
+    'DUPLICATE_RESOLUTION'
+  );
+  x.event('PROVIDER_DISPUTE_RESOLVED', {
+    releaseAuthority: 'INDEPENDENT_REFEREE',
+    determinationReference: 'direct-referee-2',
+  });
+  assert.equal(x.D().status, 'RELEASE_PENDING');
   assert.equal(x.D().settlement.commissionReceivedPence, 0);
   x.event('PROVIDER_SELLER_PAID', {
     currency: 'GBP',
@@ -928,6 +985,83 @@ test('later compliance suspension cannot downgrade a funding mismatch or stop an
   assert.equal(refund.D().reservation.status, 'RELEASED');
   assert.equal(refund.D().settlement.commissionReceivedPence, 0);
 });
+test('an ordinary proposed or accepted escrow cannot release inventory on a bare decline or ambiguous closure', () => {
+  for (const accepted of [false, true]) {
+    const x = fx();
+    x.proposal();
+    if (accepted) {
+      x.event('PROVIDER_ACCEPTED');
+    }
+    const initial = JSON.stringify(x.S());
+    for (const fields of [
+      {},
+      {
+        confirmedUnfunded: true,
+        providerClosed: false,
+        releaseAuthority: 'BOTH_PARTIES',
+        closureReference: 'closure-pending',
+      },
+      {
+        confirmedUnfunded: false,
+        providerClosed: true,
+        releaseAuthority: 'BOTH_PARTIES',
+        closureReference: 'closure-pending',
+      },
+      {
+        confirmedUnfunded: true,
+        providerClosed: true,
+        releaseAuthority: 'NONE',
+        closureReference: 'closure-pending',
+      },
+    ]) {
+      errors(() => x.event('PROVIDER_DECLINED', fields), 'MANUAL_REVIEW_REQUIRED');
+      assert.equal(JSON.stringify(x.S()), initial);
+      assert.equal(x.D().reservation.status, 'ACTIVE');
+    }
+    x.event('PROVIDER_DECLINED', {
+      confirmedUnfunded: true,
+      providerClosed: true,
+      releaseAuthority: 'BOTH_PARTIES',
+      closureReference: 'closure-confirmed',
+    });
+    assert.equal(x.D().status, 'PROVIDER_DECLINED');
+    assert.equal(x.D().reservation.status, 'RELEASED');
+    assert.equal(x.D().escrow.closureReference, 'closure-confirmed');
+    assert.equal(x.D().settlement.commissionReceivedPence, 0);
+    // A second independent proposal must carry new closure evidence.
+    const id = x.match(),
+      fields = { dealId: id, termsVersion: 1 };
+    for (const a of [buyer, seller]) {
+      x.run(a, 'ACCEPT_TERMS', fields);
+    }
+    for (const a of [buyer, seller]) {
+      x.run(a, 'CONSENT_INTRO', fields);
+    }
+    for (const a of [bs, ss]) {
+      x.run(a, 'SIGN_CONTRACT', { ...fields, contractHash: x.S().deals[id].contract.documentHash });
+    }
+    for (const a of [bs, ss]) {
+      x.run(a, 'ACCEPT_QUOTE', fields);
+    }
+    x.run(checker, 'OPEN_ESCROW', fields);
+    const closure = {
+      dealId: id,
+      providerRef: x.S().deals[id].escrow.reference,
+      mode: 'sandbox',
+      idempotencyKey: 'another-closure',
+      confirmedUnfunded: true,
+      providerClosed: true,
+      releaseAuthority: 'BOTH_PARTIES',
+    };
+    errors(
+      () =>
+        x.run(provider, 'PROVIDER_DECLINED', { ...closure, closureReference: 'CLOSURE-CONFIRMED' }),
+      'DUPLICATE_RESOLUTION'
+    );
+    assert.equal(x.S().deals[id].reservation.status, 'ACTIVE');
+  }
+});
+
 test('disputed proposal remains reserved until provider independently confirms closed and unfunded', () => {
   const x = fx();
   x.proposal();

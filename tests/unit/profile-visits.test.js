@@ -19,7 +19,7 @@ process.env.PROFILE_VIEW_IP_CAP = '5';
 jest.mock('../../db-unified', () => require('../helpers/fake-db-unified'));
 
 jest.mock('../../middleware/auth', () => ({
-  getUserFromCookie: async req => {
+  getCurrentUserFromCookie: async req => {
     const header = req.headers['x-test-user'];
     return header ? JSON.parse(header) : null;
   },

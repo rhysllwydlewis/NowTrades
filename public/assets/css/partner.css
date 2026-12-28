@@ -2665,3 +2665,50 @@ select.partner-modal-input option {
   outline: 2px solid var(--nt-brand-focus, #b56a08);
   outline-offset: 3px;
 }
+
+
+.partner-entry .partner-badge {
+  border-color: rgba(255, 176, 32, 0.4);
+  color: var(--nt-brand-amber, #ffb020);
+}
+
+.partner-entry .partner-badge-dot {
+  background: var(--nt-brand-amber, #ffb020);
+}
+
+.partner-entry .partner-hero-heading span {
+  background: none;
+  color: var(--nt-brand-amber, #ffb020);
+  -webkit-text-fill-color: currentColor;
+}
+
+.partner-entry .partner-reward-pill strong,
+.partner-entry :is(.partner-forgot-link, .partner-legal-line) a {
+  color: var(--nt-brand-amber, #ffb020);
+}
+
+.partner-entry :is(.partner-forgot-link, .partner-legal-line) a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.partner-entry .partner-legal-line,
+.partner-entry .partner-value-key,
+.partner-entry #partner-mfa-hint {
+  color: rgba(255, 255, 255, 0.77);
+}
+
+.partner-entry #partner-mfa-hint {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.partner-entry #partner-mfa-back {
+  min-height: 44px;
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.partner-entry form[hidden] {
+  display: none;
+}

@@ -788,6 +788,11 @@
         }
         form.reset();
         bar.hidden = label.hidden = true;
+        if (data.reauthRequired === true) {
+          setStatus(status, 'Password updated. Sign in again to continue.', 'success');
+          window.location.assign('/auth?reason=security_changed&redirect=%2Fsettings');
+          return;
+        }
         setStatus(status, 'Password updated', 'success');
         clearStatusLater(status, 'Password updated', 4000);
       } catch (err) {

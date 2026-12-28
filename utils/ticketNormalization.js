@@ -113,8 +113,24 @@ function canUserAccessTicket(user, ticket) {
   return ownerId === user.id && normalizedSenderType === user.role;
 }
 
+// Compare against the persisted timestamp, not the normalized fallback. Ensure
+// every successful write advances the version even within the same millisecond.
+function ticketMutationFilter(rawTicket, id) {
+  return {
+    id,
+    updatedAt: Object.hasOwn(rawTicket, 'updatedAt') ? rawTicket.updatedAt : { $exists: false },
+  };
+}
+
+function nextTicketTimestamp(rawTicket) {
+  const previous = Date.parse(rawTicket.updatedAt);
+  return new Date(Math.max(Date.now(), Number.isFinite(previous) ? previous + 1 : 0)).toISOString();
+}
+
 module.exports = {
   normalizeTicketRecord,
+  ticketMutationFilter,
+  nextTicketTimestamp,
   normalizeStatus,
   normalizePriority,
   normalizeSenderType,

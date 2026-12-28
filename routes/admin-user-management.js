@@ -2259,6 +2259,7 @@ router.post(
           SUPPLIER_PROFILE_PROVISIONING_FAILED: 500,
           SUPPLIER_SUSPEND_FAILED: 500,
           UPDATE_FAILED: 500,
+          ACCOUNT_CHANGED: 409,
         };
         return res
           .status(statusByCode[error.code] || 400)

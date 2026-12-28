@@ -9,7 +9,7 @@ const express = require('express');
 const logger = require('../utils/logger');
 const router = express.Router();
 const dbUnified = require('../db-unified');
-const { getUserFromCookie, authRequired } = require('../middleware/auth');
+const { getCurrentUserFromCookie, authRequired } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter } = require('../middleware/rateLimits');
 const validator = require('validator');
@@ -274,7 +274,7 @@ router.post('/event', writeLimiter, csrfProtection, async (req, res) => {
     }
 
     // Get user if authenticated
-    const user = await getUserFromCookie(req);
+    const user = await getCurrentUserFromCookie(req);
 
     // Sanitize properties to prevent PII leakage and huge payloads
     const sanitizedProperties = sanitizeProperties(properties);
@@ -325,13 +325,14 @@ router.post('/event', writeLimiter, csrfProtection, async (req, res) => {
 
 /**
  * GET /api/analytics/events
- * Get analytics events (admin only - will be protected by admin middleware in future)
+ * Get analytics events (current administrator only)
  */
 router.get('/events', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   try {
-    const user = await getUserFromCookie(req);
+    const user = await getCurrentUserFromCookie(req);
 
-    // Basic admin check - in production, use proper roleRequired middleware
+    // Never trust the role or credential revision carried by an old signed cookie.
     if (!user || user.role !== 'admin') {
       return res.status(403).json({
         success: false,
@@ -624,7 +625,7 @@ router.post('/track', writeLimiter, async (req, res) => {
     }
 
     // Get authenticated user if available
-    const user = await getUserFromCookie(req);
+    const user = await getCurrentUserFromCookie(req);
 
     // Only real, public profiles have visitors.
     const supplier = await dbUnified.findOne('suppliers', { id: cleanSupplierId });

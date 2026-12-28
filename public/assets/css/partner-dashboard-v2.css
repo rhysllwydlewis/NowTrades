@@ -1,14 +1,14 @@
 .partner-dashboard-page {
-  --partner-bg: #071713;
+  --partner-bg: #10283a;
   --partner-panel: rgba(255, 255, 255, 0.055);
   --partner-panel-strong: rgba(255, 255, 255, 0.085);
   --partner-border: rgba(255, 255, 255, 0.12);
-  --partner-border-strong: rgba(82, 211, 176, 0.35);
-  --partner-text: #f5fbf9;
-  --partner-muted: rgba(239, 250, 247, 0.66);
-  --partner-soft: rgba(239, 250, 247, 0.44);
-  --partner-accent: #4bd5b1;
-  --partner-accent-strong: #16a887;
+  --partner-border-strong: rgba(255, 176, 32, 0.35);
+  --partner-text: #f7fafc;
+  --partner-muted: rgba(247, 250, 252, 0.76);
+  --partner-soft: rgba(247, 250, 252, 0.65);
+  --partner-accent: #ffb020;
+  --partner-accent-strong: #ffb020;
   --partner-warning: #f7c65e;
   --partner-danger: #ff9b9b;
   background: var(--partner-bg);
@@ -28,7 +28,7 @@
   padding: 0.75rem 1rem;
   border-radius: 0.65rem;
   background: #fff;
-  color: #071713;
+  color: #10283a;
   font-weight: 700;
 }
 .partner-skip-link:focus {
@@ -46,7 +46,7 @@
   min-height: 68px;
   padding: 0.8rem clamp(1rem, 3vw, 2rem);
   border-bottom: 1px solid var(--partner-border);
-  background: rgba(7, 23, 19, 0.94);
+  background: rgba(16, 40, 58, 0.96);
   backdrop-filter: blur(18px);
 }
 
@@ -76,7 +76,7 @@
   height: 38px;
   border-radius: 10px;
   background: var(--partner-accent-strong);
-  color: #fff;
+  color: #10283a;
   font-size: 0.8125rem;
   font-weight: 800;
 }
@@ -403,7 +403,7 @@
   padding: 0.62rem 0.95rem;
   border: 1px solid transparent;
   background: var(--partner-accent-strong);
-  color: #fff;
+  color: #10283a;
 }
 .partner-secondary-btn {
   padding: 0.62rem 0.95rem;
@@ -520,7 +520,7 @@
 }
 .partner-panel-controls option,
 .partner-form-v2 option {
-  background: #10251f;
+  background: #203f52;
   color: #fff;
 }
 
@@ -607,8 +607,8 @@
   font-size: 0.75rem;
 }
 .partner-stage-v2--done {
-  border-color: rgba(75, 213, 177, 0.3);
-  background: rgba(75, 213, 177, 0.07);
+  border-color: rgba(255, 176, 32, 0.3);
+  background: rgba(255, 176, 32, 0.07);
 }
 .partner-stage-v2--done strong {
   color: var(--partner-accent);
@@ -696,7 +696,7 @@
 .partner-form-v2 textarea:focus,
 .partner-form-v2 select:focus {
   border-color: var(--partner-accent);
-  box-shadow: 0 0 0 3px rgba(75, 213, 177, 0.1);
+  box-shadow: 0 0 0 3px rgba(255, 176, 32, 0.1);
 }
 .partner-form-actions span {
   min-height: 1.2rem;
@@ -767,7 +767,7 @@
 .partner-status-pill--delivered,
 .partner-status-pill--approved {
   color: var(--partner-accent);
-  background: rgba(75, 213, 177, 0.09);
+  background: rgba(255, 176, 32, 0.09);
 }
 .partner-status-pill--processing,
 .partner-status-pill--submitted {
@@ -819,7 +819,7 @@
   height: 34px;
   margin-bottom: 0.8rem;
   border-radius: 50%;
-  background: rgba(75, 213, 177, 0.1);
+  background: rgba(255, 176, 32, 0.1);
   color: var(--partner-accent);
   font-size: 0.75rem;
   font-weight: 800;
@@ -871,7 +871,7 @@
   padding: 1.2rem;
   border: 1px solid var(--partner-border);
   border-radius: 1rem;
-  background: #0d211b;
+  background: #142c3d;
   box-shadow: 0 28px 90px rgba(0, 0, 0, 0.55);
 }
 .partner-dialog--wide {
@@ -916,7 +916,7 @@
 }
 .partner-ticket-reply--staff {
   border-color: var(--partner-border-strong);
-  background: rgba(75, 213, 177, 0.06);
+  background: rgba(255, 176, 32, 0.06);
 }
 .partner-ticket-reply small {
   display: block;
@@ -933,7 +933,7 @@
   padding: 0.8rem 1rem;
   border: 1px solid var(--partner-border);
   border-radius: 0.75rem;
-  background: #15392f;
+  background: #203f52;
   color: #fff;
   opacity: 0;
   transform: translateY(1rem);

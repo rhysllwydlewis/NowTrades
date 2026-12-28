@@ -25,6 +25,8 @@ suite('Socket.IO across two instances (Redis adapter)', () => {
     const httpServer = http.createServer();
     await new Promise(resolve => httpServer.listen(0, '127.0.0.1', resolve));
     const ws = new WebSocketServerV2(httpServer);
+    // The real socket session must resolve a current account, even in this test.
+    ws.db = { collection: () => ({ findOne: async ({ id }) => ({ id, role: 'customer' }) }) };
     servers.push({ httpServer, ws });
     return { ws, port: httpServer.address().port };
   }

@@ -253,7 +253,7 @@ describe('WebSocket Server Initialization', () => {
       const joinHandlerSource = joinHandlerMatch[0];
 
       expect(joinHandlerSource).toContain('if (!socket.userId)');
-      expect(joinHandlerSource).toMatch(/\/\^user:\//);
+      expect(joinHandlerSource).toContain('(?:supplier|event):');
     });
 
     it('v1 messenger:join requires authentication before joining a conversation room', () => {
@@ -262,7 +262,9 @@ describe('WebSocket Server Initialization', () => {
       expect(handlerMatch).toBeTruthy();
       const handlerSource = handlerMatch[0];
 
-      expect(handlerSource).toContain('if (!socket.userId)');
+      expect(handlerSource).toContain(
+        "error: socket.userId ? 'upgrade_required' : 'unauthenticated'"
+      );
     });
 
     it('v2 handleMessageSend verifies the sender is a thread participant before sending', () => {
@@ -366,7 +368,7 @@ describe('WebSocket Server Initialization', () => {
       expect(socket.join).toHaveBeenCalledWith('supplier:abc');
     });
 
-    it('v1 messenger:join: rejects an unauthenticated socket, allows an authenticated one', () => {
+    it('v1 messenger:join: rejects both guests and legacy private conversation joins', () => {
       const WebSocketServer = require('../../websocket-server');
       const ws = new WebSocketServer(server);
       const connHandler = getConnectionHandler(ws.io);
@@ -386,7 +388,35 @@ describe('WebSocket Server Initialization', () => {
 
       socket.userId = 'user-1';
       socket.trigger('messenger:join', { conversationId: 'conv-1' });
-      expect(socket.join).toHaveBeenCalledWith('messenger:conv-1');
+      expect(socket.emit).toHaveBeenCalledWith('messenger:join-error', {
+        conversationId: 'conv-1',
+        error: 'upgrade_required',
+      });
+      expect(socket.join).not.toHaveBeenCalled();
+      for (const room of ['thread:victim', 'messenger:victim', 'conversation:victim', 'anything']) {
+        socket.trigger('join', room);
+        expect(socket.emit).toHaveBeenCalledWith('room:error', { room, error: 'forbidden' });
+      }
+      const broadcast = jest.spyOn(ws.io, 'to');
+      for (const event of [
+        'message:send',
+        'typing:start',
+        'typing:stop',
+        'reaction:updated',
+        'messenger:leave',
+        'messenger:typing',
+        'messenger:message',
+      ]) {
+        socket.trigger(event, {
+          recipientId: 'victim',
+          threadId: 'victim',
+          conversationId: 'victim',
+        });
+        expect(socket.emit).toHaveBeenCalledWith('message:error', { error: 'upgrade_required' });
+      }
+      expect(socket.join).not.toHaveBeenCalled();
+      expect(socket.to).not.toHaveBeenCalled();
+      expect(broadcast).not.toHaveBeenCalled();
     });
 
     it('v2 handleMessageSend: rejects when the sender is not a thread participant, sends when they are', async () => {

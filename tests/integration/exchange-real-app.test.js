@@ -107,8 +107,11 @@ testLocal(
               token: speakeasy.totp({ secret, encoding: 'base32' }),
             });
           expect(verified.status).toBe(200);
-          // Enabling an authenticator is not a completed Exchange login.
-          expect((await a.get(`${base}/session`)).status).toBe(403);
+          // Enabling an authenticator revokes the old password-only session;
+          // it cannot stand in for a fresh password-and-OTP login.
+          const revoked = await a.get(`${base}/session`);
+          expect(revoked.status).toBe(401);
+          expect(revoked.body.code).toBe('AUTH_REQUIRED');
           const recoveryChallenge = await a
             .post('/api/v1/auth/login')
             .send({ email: email(who), password });

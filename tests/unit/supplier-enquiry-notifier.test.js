@@ -243,7 +243,10 @@ describe('the routes tell the supplier', () => {
     jest.doMock('../../middleware/rateLimits', () => ({
       writeLimiter: (_r, _s, next) => next(),
     }));
-    jest.doMock('../../middleware/auth', () => ({ getUserFromCookie: async () => null }));
+    jest.doMock('../../middleware/auth', () => ({
+      getUserFromCookie: async () => null,
+      getCurrentUserFromCookie: async () => null,
+    }));
     const app = express();
     app.use(express.json());
     app.use(mountPath, require(routerPath));
