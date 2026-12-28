@@ -14,7 +14,7 @@
  * another supplier's record). Customer text arrives as plain text, so every piece of it is put on
  * the page with textContent, never as markup. Suppliers are notified when an enquiry arrives
  * (services/supplierEnquiryNotifier.js). The drawer shows the customer's contact details and a form
- * to reply by email; the reply is sent from EventFlow with the supplier's address as Reply-To.
+ * to reply by email; the reply is sent from NowTrades with the supplier's address as Reply-To.
  */
 'use strict';
 
@@ -55,6 +55,10 @@
     cardCounts: null,
     cardProblem: '',
     listTicket: 0,
+    cardTicket: 0,
+    detailTicket: 0,
+    drawerTicket: 0,
+    statusAttempts: new Set(),
     cardRequested: false,
     loading: false,
     items: [],
@@ -147,8 +151,18 @@
       return '';
     }
     const part = (number, noun) => `${number} ${noun}${number === 1 ? '' : 's'}`;
+    if (!Number.isFinite(counts.new) || !Number.isFinite(counts.total)) {
+      return '';
+    }
     const sources = counts.bySource || {};
-    return `${counts.new} new of ${counts.total} in the last ${DAYS} days (${part(sources.quoteRequests || 0, 'quote request')}, ${part(sources.contactForm || 0, 'contact message')}).`;
+    const breakdown = [
+      [sources.quoteRequests, 'quote request'],
+      [sources.contactForm, 'contact message'],
+    ]
+      .filter(([number]) => Number.isFinite(number))
+      .map(([number, noun]) => part(number, noun))
+      .join(', ');
+    return `${counts.new} new of ${counts.total} in the last ${DAYS} days${breakdown ? ` (${breakdown})` : ''}.`;
   }
 
   /** A row for the card and the drawer list: who, what and when, as one button. */
@@ -156,6 +170,9 @@
     const button = el('button', `sdh-enq${selected ? ' sdh-enq--selected' : ''}`);
     button.type = 'button';
     button.dataset.enquiryId = item.id;
+    if (selected) {
+      button.setAttribute('aria-current', 'true');
+    }
     const top = el('span', 'sdh-enq__top');
     top.appendChild(el('span', 'sdh-enq__name', item.customerName || 'Customer'));
     top.appendChild(
@@ -266,6 +283,7 @@
     if (!api || typeof api.getJson !== 'function') {
       return;
     }
+    const ticket = ++view.cardTicket;
     const context = api.getContext ? api.getContext() : null;
     if (context?.model?.verification?.approved === false) {
       view.cardProblem = 'unapproved';
@@ -276,8 +294,17 @@
     const result = await api.getJson(
       `/api/supplier/enquiries?days=${DAYS}&page=1&limit=${CARD_ROWS}`
     );
+    if (ticket !== view.cardTicket) {
+      return;
+    }
     view.cardLoaded = true;
-    if (!result.data || result.status >= 400 || result.status === 0) {
+    if (
+      !result.data ||
+      !Array.isArray(result.data.enquiries) ||
+      !Number.isFinite(result.data.counts?.total) ||
+      result.status >= 400 ||
+      result.status === 0
+    ) {
       view.cardProblem = problemFor(result);
     } else {
       view.cardProblem = '';
@@ -342,13 +369,14 @@
     }
     if (more) {
       more.hidden = view.page >= view.totalPages || Boolean(view.problem);
+      more.disabled = view.loading;
     }
   }
 
   /** Loads a page of the list with the current filters; page 1 replaces the rows, later pages add to them. */
   async function loadList(page) {
     const api = home();
-    if (!api) {
+    if (!api || (page > 1 && view.loading) || !byId(ids.dialog)?.open) {
       return;
     }
     view.loading = true;
@@ -364,7 +392,12 @@
       return;
     }
     view.loading = false;
-    if (!result.data || result.status >= 400 || result.status === 0) {
+    if (
+      !result.data ||
+      !Array.isArray(result.data.enquiries) ||
+      result.status >= 400 ||
+      result.status === 0
+    ) {
       view.problem = problemFor(result);
       renderList();
       return;
@@ -435,9 +468,17 @@
     title.id = 'sdh-enquiry-title';
     title.tabIndex = -1;
     pane.appendChild(title);
-    if (item.unavailable) {
+    if (item.unavailable || String(item.id) !== view.selectedId) {
       // Nothing was loaded, so there is nothing to mark: say why and stop.
-      pane.appendChild(el('p', 'sdh-enq__message', item.message));
+      pane.appendChild(
+        el(
+          'p',
+          'sdh-enq__message',
+          item.unavailable
+            ? item.message
+            : 'This enquiry could not be verified. Please open it again.'
+        )
+      );
       return;
     }
     pane.appendChild(
@@ -476,6 +517,8 @@
       button.type = 'button';
       button.dataset.enquiriesAction = 'set-status';
       button.dataset.status = status;
+      button.disabled =
+        view.statusAttempts.has(item.id) || view.replyAttempts.get(item.id)?.phase === 'sending';
       actions.appendChild(button);
     });
     pane.appendChild(el('p', 'sdh-note', `Status: ${STATUS_LABEL[item.status] || item.status}`));
@@ -527,6 +570,7 @@
     }
     const form = el('form', 'sdh-enq__reply-form');
     form.id = 'sdh-enquiry-reply-form';
+    form.dataset.replyEnquiryId = String(item.id);
     form.noValidate = true;
     const label = el('label', 'sdh-label', `Reply to ${item.customerName || 'the customer'}`);
     label.htmlFor = 'sdh-enquiry-reply';
@@ -583,7 +627,9 @@
     const phase = attempt?.phase;
     const held = replyHold(item, attempt);
     area.readOnly = Boolean(held || (phase && phase !== 'failed'));
-    send.disabled = Boolean(held || phase === 'sending' || phase === 'conflict');
+    send.disabled = Boolean(
+      held || phase === 'sending' || phase === 'conflict' || view.statusAttempts.has(item?.id)
+    );
     refresh.hidden = !held;
     form.setAttribute('aria-busy', String(phase === 'sending'));
     status.textContent = held || attempt?.notice || '';
@@ -604,13 +650,24 @@
   function replyProblem(result, wasUncertain) {
     const code = result.data?.code;
     if (code === 'REPLY_IN_PROGRESS') {
-      return { phase: 'pending', notice: 'This reply is still being processed. Check its status before sending another.' };
+      return {
+        phase: 'pending',
+        notice: 'This reply is still being processed. Check its status before sending another.',
+      };
     }
     if (code === 'DELIVERY_UNKNOWN') {
-      return { phase: 'unknown', notice: 'Email delivery could not be confirmed. Check this reply’s status; do not send it again as a new reply.' };
+      return {
+        phase: 'unknown',
+        notice:
+          'Email delivery could not be confirmed. Check this reply’s status; do not send it again as a new reply.',
+      };
     }
     if (code === 'IDEMPOTENCY_CONFLICT') {
-      return { phase: 'conflict', notice: 'This reply could not be matched with the original send. Check the enquiry before taking any further action.' };
+      return {
+        phase: 'conflict',
+        notice:
+          'This reply could not be matched with the original send. Check the enquiry before taking any further action.',
+      };
     }
     const refused = result.status >= 400 && result.status < 500;
     if (code === 'SEND_FAILED' || (refused && !wasUncertain)) {
@@ -621,32 +678,108 @@
     }
     return {
       phase: 'transport',
-      notice: 'We could not confirm whether the reply was received. You can safely check or retry this same reply.',
+      notice:
+        'We could not confirm whether the reply was received. You can safely check or retry this same reply.',
     };
   }
 
   /** A failed transport provides no authoritative delivery result. */
   async function postReply(api, id, message, key) {
     try {
-      return await api.sendJson(
-        `/api/supplier/enquiries/${encodeURIComponent(id)}/reply`,
-        'POST',
-        { message, idempotencyKey: key }
-      );
+      return await api.sendJson(`/api/supplier/enquiries/${encodeURIComponent(id)}/reply`, 'POST', {
+        message,
+        idempotencyKey: key,
+      });
     } catch {
       return { ok: false, status: 0, data: {} };
     }
   }
 
-  /** Sends the reply once per intent and rechecks the same operation after a connection loss. */
-  async function sendReply(form) {
+  /** A live reply form must belong to the exact selected record, never a list-row delegate. */
+  function replyContext(form) {
     const api = home();
-    const id = view.selectedId;
-    const area = form.elements.message;
+    const id = form.dataset.replyEnquiryId;
+    if (!api || !id || !form.isConnected || !isActiveDetail(id) || String(view.detail?.id) !== id) {
+      return null;
+    }
     const previous = view.replyAttempts.get(id);
-    if (!api || !id || previous?.phase === 'sending' || previous?.phase === 'conflict' || replyHold(view.detail, previous)) {
+    if (
+      view.statusAttempts.has(id) ||
+      previous?.phase === 'sending' ||
+      previous?.phase === 'conflict' ||
+      replyHold(view.detail, previous)
+    ) {
+      return null;
+    }
+    return { api, id, previous, area: form.elements.message };
+  }
+
+  /** An uncertain delivery keeps the same idempotency key and draft, even after navigation. */
+  function showReplyFailure(api, id, attempt, result, unresolved) {
+    Object.assign(attempt, replyProblem(result, unresolved));
+    if (!isActiveDetail(id)) {
       return;
     }
+    setStatusControlsDisabled(view.statusAttempts.has(id));
+    const shownForm = byId('sdh-enquiry-reply-form');
+    if (shownForm?.dataset.replyEnquiryId === id) {
+      syncReplyForm(shownForm, attempt, view.detail);
+      if (document.activeElement === document.body || shownForm.contains(document.activeElement)) {
+        const target =
+          attempt.phase === 'failed'
+            ? shownForm.elements.message
+            : shownForm.querySelector('button:not(:disabled)') || shownForm.elements.message;
+        target.focus({ preventScroll: true });
+      }
+    }
+    announce(attempt.notice);
+    api.toast(attempt.notice, attempt.phase === 'failed' ? 'error' : 'info');
+  }
+
+  /** Refresh counts and rows after delivery, without reopening a closed drawer. */
+  function refreshAfterReply() {
+    loadCard();
+    document.dispatchEvent(new CustomEvent('sdh:changed'));
+    if (byId(ids.dialog)?.open) {
+      loadList(1);
+    }
+  }
+
+  /** An acknowledged delivery can update the current record only, and clears its kept intent. */
+  function completeReply(api, id, data) {
+    view.replyAttempts.delete(id);
+    delete view.drafts[id];
+    if (!isActiveDetail(id)) {
+      refreshAfterReply();
+      return;
+    }
+    ++view.detailTicket;
+    view.detail = data.enquiry;
+    const row = view.items.find(item => item.id === id);
+    if (row) {
+      row.status = data.enquiry.status;
+    }
+    if (data.warning) {
+      // The email went, but a later step failed; show the authoritative warning.
+      api.toast(data.warning, 'info');
+      announce(data.warning);
+    } else {
+      api.toast('Reply sent.', 'success');
+      announce('Reply sent. The enquiry is marked as handled.');
+    }
+    renderDetail();
+    byId('sdh-enquiry-title')?.focus({ preventScroll: true });
+    renderList();
+    refreshAfterReply();
+  }
+
+  /** Sends the reply once per intent and rechecks the same operation after a connection loss. */
+  async function sendReply(form) {
+    const context = replyContext(form);
+    if (!context) {
+      return;
+    }
+    const { api, id, previous, area } = context;
     const unresolved = Boolean(previous && previous.phase !== 'failed');
     const message = unresolved ? previous.message : area.value.trim();
     if (!message) {
@@ -661,79 +794,55 @@
       return;
     }
     const attempt = {
-      message, key, phase: 'sending',
+      message,
+      key,
+      phase: 'sending',
       notice: unresolved ? 'Checking your reply…' : 'Sending reply…',
     };
     view.replyAttempts.set(id, attempt);
     view.drafts[id] = area.value;
     announce(attempt.notice);
     syncReplyForm(form, attempt, view.detail);
+    setStatusControlsDisabled(true);
 
     const result = await postReply(api, id, message, key);
-    const active = view.selectedId === id;
-    if (!result.ok || !result.data?.enquiry) {
-      Object.assign(attempt, replyProblem(result, unresolved));
-      if (active) {
-        const shownForm = byId('sdh-enquiry-reply-form');
-        if (shownForm) {
-          syncReplyForm(shownForm, attempt, view.detail);
-          if (document.activeElement === document.body || shownForm.contains(document.activeElement)) {
-            const target = attempt.phase === 'failed'
-              ? shownForm.elements.message
-              : shownForm.querySelector('button:not(:disabled)') || shownForm.elements.message;
-            target.focus({ preventScroll: true });
-          }
-        }
-        announce(attempt.notice);
-        api.toast(attempt.notice, attempt.phase === 'failed' ? 'error' : 'info');
-      }
+    if (!result.ok || String(result.data?.enquiry?.id || '') !== id) {
+      showReplyFailure(api, id, attempt, result, unresolved);
       return;
     }
-    view.replyAttempts.delete(id);
-    delete view.drafts[id];
-    if (!active) {
-      loadCard();
-      loadList(1);
-      document.dispatchEvent(new CustomEvent('sdh:changed'));
-      return;
-    }
-    view.detail = result.data.enquiry;
-    const row = view.items.find(item => item.id === id);
-    if (row) {
-      row.status = result.data.enquiry.status;
-    }
-    if (result.data.warning) {
-      // The email went, but a step after it did not save (the server's warning says which, and
-      // already says the reply was sent): show that once, do not claim the enquiry was handled.
-      api.toast(result.data.warning, 'info');
-      announce(result.data.warning);
-    } else {
-      api.toast('Reply sent.', 'success');
-      announce('Reply sent. The enquiry is marked as handled.');
-    }
-    renderDetail();
-    byId('sdh-enquiry-title')?.focus({ preventScroll: true });
-    renderList();
-    loadCard();
-    document.dispatchEvent(new CustomEvent('sdh:changed'));
-    loadList(1);
+    completeReply(api, id, result.data);
+  }
+
+  /** Only the open drawer's currently selected record may receive detail responses. */
+  function isActiveDetail(id) {
+    return Boolean(byId(ids.dialog)?.open && view.selectedId === id);
+  }
+
+  /** Locks the on-screen status buttons while a mutation is in progress. */
+  function setStatusControlsDisabled(disabled) {
+    byId(ids.detail)
+      .querySelectorAll('[data-enquiries-action="set-status"]')
+      .forEach(button => {
+        button.disabled = disabled;
+      });
   }
 
   /** Opens one enquiry in the detail pane. Opening it does not change its status; the buttons do. */
   async function select(id) {
     const api = home();
-    if (!api) {
+    if (!api || !byId(ids.dialog)?.open) {
       return;
     }
+    const ticket = ++view.detailTicket;
     view.selectedId = id;
     view.detail = null;
     renderList();
     renderDetail();
     const result = await api.getJson(`/api/supplier/enquiries/${encodeURIComponent(id)}`);
-    if (view.selectedId !== id) {
+    if (!isActiveDetail(id) || ticket !== view.detailTicket) {
       return;
     }
-    if (!result.data || !result.data.enquiry) {
+    if (!result.data || String(result.data.enquiry?.id || '') !== id) {
       view.detail = {
         unavailable: true,
         customerName: 'This enquiry could not be opened',
@@ -768,40 +877,59 @@
   async function setStatus(status) {
     const api = home();
     const id = view.selectedId;
-    if (!api || !id) {
+    if (
+      !api ||
+      !id ||
+      !isActiveDetail(id) ||
+      String(view.detail?.id) !== id ||
+      !Object.hasOwn(STATUS_LABEL, status) ||
+      view.statusAttempts.has(id) ||
+      view.replyAttempts.get(id)?.phase === 'sending'
+    ) {
       return;
     }
-    const buttons = byId(ids.detail).querySelectorAll('[data-enquiries-action="set-status"]');
-    buttons.forEach(button => {
-      button.disabled = true;
-    });
+    view.statusAttempts.add(id);
+    setStatusControlsDisabled(true);
+    const form = byId('sdh-enquiry-reply-form');
+    if (form) {
+      syncReplyForm(form, view.replyAttempts.get(id), view.detail);
+    }
+
     const result = await patchStatus(api, id, status);
-    if (!result.ok || !result.data || !result.data.enquiry) {
-      buttons.forEach(button => {
-        button.disabled = false;
-      });
+    view.statusAttempts.delete(id);
+    const active = isActiveDetail(id);
+    if (!result.ok || String(result.data?.enquiry?.id || '') !== id) {
+      if (active) {
+        setStatusControlsDisabled(view.replyAttempts.get(id)?.phase === 'sending');
+        const currentForm = byId('sdh-enquiry-reply-form');
+        if (currentForm) {
+          syncReplyForm(currentForm, view.replyAttempts.get(id), view.detail);
+        }
+      }
       api.toast(
-        result.data?.error
-          ? result.data.error
-          : 'The status could not be changed. Please try again.',
+        result.data?.error || 'The status could not be changed. Please try again.',
         'error'
       );
       return;
     }
-    view.detail = result.data.enquiry;
     const row = view.items.find(item => item.id === id);
     if (row) {
       row.status = result.data.enquiry.status;
     }
-    announce(`Marked as ${status}.`);
-    renderDetail();
-    // The buttons were rebuilt: put keyboard focus on the heading so it is not lost to the page.
-    byId('sdh-enquiry-title')?.focus({ preventScroll: true });
+    if (active) {
+      ++view.detailTicket;
+      view.detail = result.data.enquiry;
+      announce(`Marked as ${status}.`);
+      renderDetail();
+      byId('sdh-enquiry-title')?.focus({ preventScroll: true });
+    }
     renderList();
     // The counts on the card and the page's summary changed: ask again.
     loadCard();
     document.dispatchEvent(new CustomEvent('sdh:changed'));
-    loadList(1);
+    if (byId(ids.dialog)?.open) {
+      loadList(1);
+    }
   }
 
   /** Opens the drawer, optionally on one enquiry. */
@@ -810,6 +938,8 @@
     if (!dialog || dialog.open) {
       return;
     }
+    const ticket = ++view.drawerTicket;
+    ++view.detailTicket;
     view.page = 1;
     view.selectedId = '';
     view.detail = null;
@@ -821,7 +951,7 @@
     document.body.classList.add('sdh-modal-open');
     renderDetail();
     loadList(1).then(() => {
-      if (id) {
+      if (id && dialog.open && ticket === view.drawerTicket && !view.selectedId) {
         select(id);
       }
     });
@@ -838,6 +968,10 @@
   /** Runs when the drawer has closed: unlock the page and give the card the fresh counts. */
   function afterClose() {
     document.body.classList.remove('sdh-modal-open');
+    ++view.drawerTicket;
+    ++view.detailTicket;
+    ++view.listTicket;
+    view.loading = false;
     view.selectedId = '';
     view.detail = null;
     loadCard();
@@ -853,6 +987,7 @@
     byId(ids.close)?.addEventListener('click', closeDrawer);
     byId(ids.more)?.addEventListener('click', () => loadList(view.page + 1));
     byId(ids.back)?.addEventListener('click', () => {
+      ++view.detailTicket;
       view.selectedId = '';
       view.detail = null;
       renderDetail();
@@ -879,7 +1014,7 @@
         closeDrawer();
         return;
       }
-      const row = event.target.closest && event.target.closest('[data-enquiry-id]');
+      const row = event.target.closest && event.target.closest('button.sdh-enq[data-enquiry-id]');
       if (row) {
         select(row.dataset.enquiryId);
         return;
@@ -892,7 +1027,7 @@
       }
     });
     byId(ids.card)?.addEventListener('click', event => {
-      const row = event.target.closest && event.target.closest('[data-enquiry-id]');
+      const row = event.target.closest && event.target.closest('button.sdh-enq[data-enquiry-id]');
       if (row) {
         openDrawer(row.dataset.enquiryId);
         return;
@@ -915,7 +1050,15 @@
     renderCard();
   }
 
-  window.SupplierDashboardEnquiries = { countsText, problemFor, mailHref, telHref, listUrl, replyProblem, replyHold };
+  window.SupplierDashboardEnquiries = {
+    countsText,
+    problemFor,
+    mailHref,
+    telHref,
+    listUrl,
+    replyProblem,
+    replyHold,
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
