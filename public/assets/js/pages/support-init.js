@@ -169,7 +169,6 @@ window.__EF_PAGE__ = 'support';
       document.getElementById('tickets-empty-heading').textContent = activeFilter
         ? 'No tickets with this status'
         : 'No tickets yet';
-      document.getElementById('tickets-empty-copy').hidden = Boolean(activeFilter);
       document.getElementById('create-first-ticket-btn').hidden = Boolean(activeFilter);
       container.style.display = 'none';
       empty.style.display = 'block';
