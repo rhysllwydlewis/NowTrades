@@ -13,13 +13,13 @@ window.__EF_PAGE__ = 'support';
   const createModal = document.getElementById('create-ticket-modal');
   const viewModal = document.getElementById('view-ticket-modal');
 
-  function escHtml(s) {
-    if (!s || typeof s !== 'string') {
+  function escHtml(value) {
+    if (!value || typeof value !== 'string') {
       return '';
     }
-    const d = document.createElement('div');
-    d.textContent = s;
-    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const element = document.createElement('div');
+    element.textContent = value;
+    return element.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function fmtDate(iso) {
@@ -71,20 +71,20 @@ window.__EF_PAGE__ = 'support';
       return window.__CSRF_TOKEN__;
     }
     try {
-      const r = await fetch('/api/csrf-token', { credentials: 'include' });
-      if (r.ok) {
-        const d = await r.json();
-        const t = d.csrfToken || d.token || '';
-        if (t) {
-          window.__CSRF_TOKEN__ = t;
+      const response = await fetch('/api/csrf-token', { credentials: 'include' });
+      if (response.ok) {
+        const data = await response.json();
+        const token = data.csrfToken || data.token || '';
+        if (token) {
+          window.__CSRF_TOKEN__ = token;
         }
-        return t;
+        return token;
       }
     } catch {
       return '';
     }
-    const m = document.cookie.match(/(?:^|;\s*)(?:csrf|csrfToken)=([^;]+)/);
-    return m ? decodeURIComponent(m[1]) : '';
+    const cookieMatch = document.cookie.match(/(?:^|;\s*)(?:csrf|csrfToken)=([^;]+)/);
+    return cookieMatch ? decodeURIComponent(cookieMatch[1]) : '';
   }
 
   async function loadTickets(append = false) {
@@ -217,17 +217,17 @@ window.__EF_PAGE__ = 'support';
     }
 
     try {
-      const r = await fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}`, {
+      const response = await fetch(`/api/v1/tickets/${encodeURIComponent(ticketId)}`, {
         credentials: 'include',
       });
-      if (!r.ok) {
-        throw new Error(`HTTP ${r.status}`);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
       }
-      const d = await r.json();
+      const data = await response.json();
       if (version !== detailVersion || !viewModal.classList.contains('active')) {
         return;
       }
-      const ticket = d.ticket || d;
+      const ticket = data.ticket || data;
       if (!ticket || (ticket.id || ticket._id) !== ticketId) {
         throw new Error('Invalid ticket details');
       }
@@ -447,15 +447,15 @@ window.__EF_PAGE__ = 'support';
     try {
       const senderType = await getSenderType();
       const csrf = await getCsrf();
-      const r = await fetch('/api/v1/tickets', {
+      const response = await fetch('/api/v1/tickets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
         credentials: 'include',
         body: JSON.stringify({ senderType, subject, message, category }),
       });
-      if (!r.ok) {
-        const d = await r.json().catch(() => ({}));
-        throw new Error(d.error || `HTTP ${r.status}`);
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || `HTTP ${response.status}`);
       }
       if (createModal.classList.contains('active')) {
         closeCreateModal();
