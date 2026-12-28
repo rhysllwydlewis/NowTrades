@@ -50,6 +50,7 @@ const deferred = () => {
   const listGate = deferred();
   const oldDetail = deferred();
   const sends = [];
+  let replyCount = 0;
   let holdPatch = true,
     holdDetail = false,
     details = 0,
@@ -103,6 +104,9 @@ const deferred = () => {
         state[id] = { ...state[id], status: body.status };
         return { ok: true, data: { enquiry: { ...state[id] } } };
       }
+      replyCount++;
+      if (replyCount === 1) throw new TypeError('Synthetic connection reset');
+      if (replyCount === 2) return { ok: false, status: 409, data: { code: 'REPLY_IN_PROGRESS' } };
       state[id] = {
         ...state[id],
         status: 'handled',
@@ -147,8 +151,35 @@ const deferred = () => {
   const form = d.querySelector('#sdh-enquiry-reply-form');
   const label = form?.querySelector('label')?.textContent || '';
   form.elements.message.value = 'For the displayed customer';
-  form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  form.elements.message.dispatchEvent(new w.Event('input', { bubbles: true }));
+  const nativeSubmit = () =>
+    d.querySelector('#sdh-enquiry-reply-form button[type="submit"]').click();
+  nativeSubmit();
   await settle();
+  const transportNotice =
+    d
+      .querySelector('#sdh-enquiry-reply-status')
+      ?.textContent.includes('could not confirm whether') || false;
+  const lockedDraft =
+    d.querySelector('#sdh-enquiry-reply').readOnly &&
+    d.querySelector('#sdh-enquiry-reply').value === 'For the displayed customer';
+  nativeSubmit();
+  await settle();
+  const pendingNotice =
+    d.querySelector('#sdh-enquiry-reply-status')?.textContent.includes('still being processed') ||
+    false;
+  nativeSubmit();
+  await settle();
+  const acknowledgedOnce = d.querySelectorAll('.sdh-enq__replies .sdh-enq__reply').length === 1;
+  const replyPosts = sends.filter(row => row[1] === 'POST');
+  const sameIntent =
+    replyPosts.length === 3 &&
+    replyPosts.every(
+      row =>
+        row[0] === 'b' &&
+        row[2].message === 'For the displayed customer' &&
+        row[2].idempotencyKey === replyPosts[0][2].idempotencyKey
+    );
   // A->B->A with a held A detail cannot overwrite the later A update.
   holdDetail = true;
   row('a');
@@ -200,6 +231,11 @@ const deferred = () => {
     after,
     label,
     locked,
+    transportNotice,
+    lockedDraft,
+    pendingNotice,
+    acknowledgedOnce,
+    sameIntent,
     staleCardIgnored,
     patchCount: sends.filter(r => r[1] === 'PATCH').length,
     firstPatch: sends.find(r => r[1] === 'PATCH')?.[0],

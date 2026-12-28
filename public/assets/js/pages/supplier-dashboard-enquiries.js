@@ -570,7 +570,7 @@
     }
     const form = el('form', 'sdh-enq__reply-form');
     form.id = 'sdh-enquiry-reply-form';
-    form.dataset.enquiryId = String(item.id);
+    form.dataset.replyEnquiryId = String(item.id);
     form.noValidate = true;
     const label = el('label', 'sdh-label', `Reply to ${item.customerName || 'the customer'}`);
     label.htmlFor = 'sdh-enquiry-reply';
@@ -695,25 +695,91 @@
     }
   }
 
-  /** Sends the reply once per intent and rechecks the same operation after a connection loss. */
-  async function sendReply(form) {
+  /** A live reply form must belong to the exact selected record, never a list-row delegate. */
+  function replyContext(form) {
     const api = home();
-    const id = form.dataset.enquiryId;
-    const area = form.elements.message;
+    const id = form.dataset.replyEnquiryId;
+    if (!api || !id || !form.isConnected || !isActiveDetail(id) || String(view.detail?.id) !== id) {
+      return null;
+    }
     const previous = view.replyAttempts.get(id);
     if (
-      !api ||
-      !id ||
-      !form.isConnected ||
-      !isActiveDetail(id) ||
-      String(view.detail?.id) !== id ||
       view.statusAttempts.has(id) ||
       previous?.phase === 'sending' ||
       previous?.phase === 'conflict' ||
       replyHold(view.detail, previous)
     ) {
+      return null;
+    }
+    return { api, id, previous, area: form.elements.message };
+  }
+
+  /** An uncertain delivery keeps the same idempotency key and draft, even after navigation. */
+  function showReplyFailure(api, id, attempt, result, unresolved) {
+    Object.assign(attempt, replyProblem(result, unresolved));
+    if (!isActiveDetail(id)) {
       return;
     }
+    setStatusControlsDisabled(view.statusAttempts.has(id));
+    const shownForm = byId('sdh-enquiry-reply-form');
+    if (shownForm?.dataset.replyEnquiryId === id) {
+      syncReplyForm(shownForm, attempt, view.detail);
+      if (document.activeElement === document.body || shownForm.contains(document.activeElement)) {
+        const target =
+          attempt.phase === 'failed'
+            ? shownForm.elements.message
+            : shownForm.querySelector('button:not(:disabled)') || shownForm.elements.message;
+        target.focus({ preventScroll: true });
+      }
+    }
+    announce(attempt.notice);
+    api.toast(attempt.notice, attempt.phase === 'failed' ? 'error' : 'info');
+  }
+
+  /** Refresh counts and rows after delivery, without reopening a closed drawer. */
+  function refreshAfterReply() {
+    loadCard();
+    document.dispatchEvent(new CustomEvent('sdh:changed'));
+    if (byId(ids.dialog)?.open) {
+      loadList(1);
+    }
+  }
+
+  /** An acknowledged delivery can update the current record only, and clears its kept intent. */
+  function completeReply(api, id, data) {
+    view.replyAttempts.delete(id);
+    delete view.drafts[id];
+    if (!isActiveDetail(id)) {
+      refreshAfterReply();
+      return;
+    }
+    ++view.detailTicket;
+    view.detail = data.enquiry;
+    const row = view.items.find(item => item.id === id);
+    if (row) {
+      row.status = data.enquiry.status;
+    }
+    if (data.warning) {
+      // The email went, but a later step failed; show the authoritative warning.
+      api.toast(data.warning, 'info');
+      announce(data.warning);
+    } else {
+      api.toast('Reply sent.', 'success');
+      announce('Reply sent. The enquiry is marked as handled.');
+    }
+    renderDetail();
+    byId('sdh-enquiry-title')?.focus({ preventScroll: true });
+    renderList();
+    refreshAfterReply();
+  }
+
+  /** Sends the reply once per intent and rechecks the same operation after a connection loss. */
+  async function sendReply(form) {
+    const context = replyContext(form);
+    if (!context) {
+      return;
+    }
+    const { api, id, previous, area } = context;
     const unresolved = Boolean(previous && previous.phase !== 'failed');
     const message = unresolved ? previous.message : area.value.trim();
     if (!message) {
@@ -740,61 +806,11 @@
     setStatusControlsDisabled(true);
 
     const result = await postReply(api, id, message, key);
-    const active = isActiveDetail(id);
     if (!result.ok || String(result.data?.enquiry?.id || '') !== id) {
-      Object.assign(attempt, replyProblem(result, unresolved));
-      if (active) {
-        setStatusControlsDisabled(view.statusAttempts.has(id));
-        const shownForm = byId('sdh-enquiry-reply-form');
-        if (shownForm) {
-          syncReplyForm(shownForm, attempt, view.detail);
-          if (
-            document.activeElement === document.body ||
-            shownForm.contains(document.activeElement)
-          ) {
-            const target =
-              attempt.phase === 'failed'
-                ? shownForm.elements.message
-                : shownForm.querySelector('button:not(:disabled)') || shownForm.elements.message;
-            target.focus({ preventScroll: true });
-          }
-        }
-        announce(attempt.notice);
-        api.toast(attempt.notice, attempt.phase === 'failed' ? 'error' : 'info');
-      }
+      showReplyFailure(api, id, attempt, result, unresolved);
       return;
     }
-    view.replyAttempts.delete(id);
-    delete view.drafts[id];
-    if (!active) {
-      loadCard();
-      if (byId(ids.dialog)?.open) {
-        loadList(1);
-      }
-      document.dispatchEvent(new CustomEvent('sdh:changed'));
-      return;
-    }
-    ++view.detailTicket;
-    view.detail = result.data.enquiry;
-    const row = view.items.find(item => item.id === id);
-    if (row) {
-      row.status = result.data.enquiry.status;
-    }
-    if (result.data.warning) {
-      // The email went, but a step after it did not save (the server's warning says which, and
-      // already says the reply was sent): show that once, do not claim the enquiry was handled.
-      api.toast(result.data.warning, 'info');
-      announce(result.data.warning);
-    } else {
-      api.toast('Reply sent.', 'success');
-      announce('Reply sent. The enquiry is marked as handled.');
-    }
-    renderDetail();
-    byId('sdh-enquiry-title')?.focus({ preventScroll: true });
-    renderList();
-    loadCard();
-    document.dispatchEvent(new CustomEvent('sdh:changed'));
-    loadList(1);
+    completeReply(api, id, result.data);
   }
 
   /** Only the open drawer's currently selected record may receive detail responses. */
@@ -998,7 +1014,7 @@
         closeDrawer();
         return;
       }
-      const row = event.target.closest && event.target.closest('[data-enquiry-id]');
+      const row = event.target.closest && event.target.closest('button.sdh-enq[data-enquiry-id]');
       if (row) {
         select(row.dataset.enquiryId);
         return;
@@ -1011,7 +1027,7 @@
       }
     });
     byId(ids.card)?.addEventListener('click', event => {
-      const row = event.target.closest && event.target.closest('[data-enquiry-id]');
+      const row = event.target.closest && event.target.closest('button.sdh-enq[data-enquiry-id]');
       if (row) {
         openDrawer(row.dataset.enquiryId);
         return;
