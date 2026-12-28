@@ -342,6 +342,9 @@ const { createExchangeRouter } = load('./routes/exchange'),
     checks.push('staff request and separate review');
     await go(b, 'disputes', 'Disputes and holds');
     await b.locator('tbody tr').first().getByRole('link').first().click();
+    await b.getByRole('button', { name: 'Assign to me' }).waitFor();
+    const supportCaseHash = b.url().split('#')[1],
+      supportCaseTitle = await b.getByRole('heading', { level: 1 }).innerText();
     await b.getByRole('button', { name: 'Assign to me' }).click();
     await save(b, 'Assign case');
     await b.getByRole('button', { name: 'Record external referral' }).click();
@@ -735,17 +738,36 @@ const { createExchangeRouter } = load('./routes/exchange'),
     await go(fin, 'verification', 'View not available');
     await go(m, 'overview', 'Restricted access');
     checks.push('customer and finance-only denial');
-    await b.setViewportSize({ width: 390, height: 844 });
-    for (const [hash, title] of Object.entries(views)) {
+    const responsiveHold = await seedDeal('funded');
+    await cmd(b, 'DISPUTE', {
+      dealId: responsiveHold.dealId,
+      reason: 'Responsive synthetic hold.',
+    });
+    const responsiveViews = [
+      ['overview', 'Exchange administration'],
+      ...Object.entries(views),
+      [`verification/${o.id}`, `Verification case VER-${o.id.slice(4, 12).toUpperCase()}`],
+      ['verification/org-expired', 'Verification case org-expired'],
+      [`deals/${funded.dealId}`, 'Official evidence review'],
+      [`deals/${settlement.dealId}`, 'Official evidence review'],
+      [`disputes/${responsiveHold.dealId}`, 'Deal hold'],
+      [supportCaseHash, supportCaseTitle],
+      [rule, 'Scheme rules'],
+    ];
+    for (const [hash, title] of responsiveViews) {
       await go(b, hash, title);
-      assert.ok(
-        await b.evaluate(
-          () => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth
-        ),
-        `mobile overflow ${hash}`
-      );
-      checks.push(`mobile ${hash}`);
+      for (const width of [320, 390, 768, 1024, 1440]) {
+        await b.setViewportSize({ width, height: width >= 1024 ? 975 : 844 });
+        assert.ok(
+          await b.evaluate(
+            () => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth
+          ),
+          `${width}px overflow ${hash}`
+        );
+        checks.push(`${width}px ${hash.split('/')[0]} ${title}`);
+      }
     }
+    await b.setViewportSize({ width: 390, height: 844 });
     await b.getByRole('button', { name: 'Open operations menu' }).click();
     await b.getByRole('link', { name: 'Overview', exact: true }).click();
     await b.getByRole('heading', { name: 'Exchange administration' }).waitFor();
