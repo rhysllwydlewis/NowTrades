@@ -18,7 +18,7 @@ const router = express.Router();
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 const { apiLimiter, publicReadLimiter } = require('../middleware/rateLimits');
-const { getUserFromCookie } = require('../middleware/auth');
+const { getCurrentUserFromCookie } = require('../middleware/auth');
 const community = require('../services/community.service');
 const moderation = require('../services/communityModeration.service');
 const emptyStateIndexGate = require('../services/emptyStateIndexGate.service');
@@ -162,11 +162,7 @@ function fallbackHeading(shell, text) {
 async function viewerFor(req) {
   const anonymous = { user: null, role: 'member' };
   try {
-    const token = getUserFromCookie(req);
-    if (!token || !token.id) {
-      return anonymous;
-    }
-    const user = await dbUnified.findOne('users', { id: token.id });
+    const user = await getCurrentUserFromCookie(req);
     if (!user) {
       return anonymous;
     }

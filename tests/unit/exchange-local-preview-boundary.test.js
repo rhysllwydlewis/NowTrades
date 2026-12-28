@@ -234,12 +234,29 @@ describe('explicit local-only Exchange preview', () => {
     expect(localPreviewUserAllowed({ ...member, banned: true }, environment)).toBeNull();
     expect(localPreviewUserAllowed({ ...member, suspended: true }, environment)).toBeNull();
     const lookup = jest.fn().mockResolvedValue(member);
-    const req = directRequest({ cookies: { token: signed(member, { amr: ['pwd'] }) } });
+    const req = directRequest({ cookies: { token: signed(member) } });
     expect(await localPreviewIdentity(req, environment, lookup)).toMatchObject({
       user: member,
       target: '/exchange',
     });
     expect(lookup).toHaveBeenCalledWith(member.id);
+    expect(
+      await localPreviewIdentity(
+        directRequest({ cookies: { token: signed(member, { amr: ['pwd'] }) } }),
+        environment,
+        lookup
+      )
+    ).toBeNull();
+    // A genuinely unenrolled current account can discover its reauthentication target.
+    lookup.mockResolvedValue({ ...member, twoFactorEnabled: false });
+    expect(
+      await localPreviewIdentity(
+        directRequest({ cookies: { token: signed(member, { amr: ['pwd'] }) } }),
+        environment,
+        lookup
+      )
+    ).toMatchObject({ target: '/exchange' });
+    lookup.mockResolvedValue(member);
     lookup.mockClear();
     expect(
       await localPreviewIdentity(
@@ -317,9 +334,7 @@ describe('explicit local-only Exchange preview', () => {
       ...member,
       twoFactorChangedAt: new Date(Date.now() + 60000).toISOString(),
     });
-    await localPage(app, '/exchange', member)
-      .expect(302)
-      .expect('Location', /reauth=exchange/);
+    await localPage(app, '/exchange', member).expect(404);
     db.findOne.mockRejectedValue(new Error('storage offline'));
     await localPage(app, '/exchange', member).expect(503);
   });

@@ -310,7 +310,11 @@ function buildAppleUser(appleProfile, appleUserInfo, nowIso, signupState = {}) {
   const fallbackName = email.split('@')[0] || 'Apple user';
   const fullName = (`${givenName} ${familyName}`.trim() || fallbackName).slice(0, 80);
   const requestedRole = signupState.role === 'supplier' ? 'supplier' : 'customer';
-  const roleDecision = domainAdmin.determineRole(email, requestedRole, appleProfile.emailAuthoritative === true);
+  const roleDecision = domainAdmin.determineRole(
+    email,
+    requestedRole,
+    appleProfile.emailAuthoritative === true
+  );
 
   return {
     id: uid('usr'),
@@ -418,7 +422,7 @@ async function findOrCreateAppleUser(appleProfile, appleUserInfo, state = {}) {
   let user = users.find(u => u.appleSub === appleSub || u.authProviderIds?.apple === appleSub);
   const existingByEmail = users.find(u => (u.email || '').toLowerCase() === email);
 
-  if (user && user.email && (user.email || '').toLowerCase() !== email) {
+  if (user?.email && user.email.toLowerCase() !== email) {
     const error = new Error('Apple account is linked to another user.');
     error.statusCode = 409;
     throw error;
@@ -551,7 +555,7 @@ router.post('/callback/apple', parseAppleFormPost, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.setHeader('Pragma', 'no-cache');
 
-  if (req.body && req.body.error) {
+  if (req.body?.error) {
     logger.info('[APPLE REDIRECT LOGIN] Apple reported an error', {
       error: req.body.error,
     });
@@ -559,7 +563,7 @@ router.post('/callback/apple', parseAppleFormPost, async (req, res) => {
     return redirectWithError(res, String(req.body.error).slice(0, 60));
   }
 
-  const state = decodeState(req.body && req.body.state);
+  const state = decodeState(req.body?.state);
 
   if (!validateAppleCsrf(req, state)) {
     logger.warn('[APPLE REDIRECT LOGIN] Invalid Apple CSRF/nonce token');
@@ -568,17 +572,18 @@ router.post('/callback/apple', parseAppleFormPost, async (req, res) => {
   }
   clearAppleNonceCookie(res);
 
-  const credential = req.body && req.body.id_token;
+  const credential = req.body?.id_token;
   if (!credential) {
     logger.warn('[APPLE REDIRECT LOGIN] Missing id_token in callback');
     return redirectWithError(res, 'missing_credential');
   }
 
   try {
+    const credentialTime = Date.now();
     const appleProfile = await appleAuthService.verifyAppleCredential(credential, {
       nonce: state.csrf,
     });
-    const appleUserInfo = parseAppleUserField(req.body && req.body.user);
+    const appleUserInfo = parseAppleUserField(req.body?.user);
     const user = await findOrCreateAppleUser(appleProfile, appleUserInfo, state);
     if (user.__eventflowNewAppleSignup === true) {
       await recordAppleSignupAnalytics(user, state);
@@ -599,9 +604,11 @@ router.post('/callback/apple', parseAppleFormPost, async (req, res) => {
     }
 
     await updateLastLogin(user.id);
-    const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-      expiresIn: '7d',
-    });
+    const token = jwt.sign(
+      { id: user.id, email: user.email, role: user.role, credential_time_ms: credentialTime },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
 
     setAuthCookie(res, token, { remember: true });
     return res.redirect(303, destinationFromState(user, state));

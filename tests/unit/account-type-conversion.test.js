@@ -10,7 +10,13 @@ function mockLogger() {
 }
 
 function matches(row, filter) {
-  return Object.keys(filter).every(key => row[key] === filter[key]);
+  return Object.keys(filter).every(key => {
+    const expected = filter[key];
+    if (expected && typeof expected === 'object' && Object.hasOwn(expected, '$exists')) {
+      return Object.hasOwn(row, key) === expected.$exists;
+    }
+    return row[key] === expected;
+  });
 }
 
 function makeDbUnified(seed = {}) {

@@ -20,12 +20,12 @@ jest.mock('../../services/catalogCache', () => ({
 jest.mock('../../middleware/auth', () => ({
   authRequired: (_req, _res, next) => next(),
   roleRequired: () => (_req, _res, next) => next(),
-  getUserFromCookie: jest.fn().mockResolvedValue(null),
+  getCurrentUserFromCookie: jest.fn().mockResolvedValue(null),
 }));
 jest.mock('../../middleware/csrf', () => ({ csrfProtection: (_req, _res, next) => next() }));
 
 const dbUnified = require('../../db-unified');
-const { getUserFromCookie } = require('../../middleware/auth');
+const { getCurrentUserFromCookie } = require('../../middleware/auth');
 const searchService = require('../../services/searchService');
 const searchWeighting = require('../../utils/searchWeighting');
 const router = require('../../routes/search-v2');
@@ -59,7 +59,7 @@ const feedFor = (context, options = { limit: 6 }) =>
 
 beforeEach(() => {
   jest.clearAllMocks();
-  getUserFromCookie.mockResolvedValue(null);
+  getCurrentUserFromCookie.mockResolvedValue(null);
   dbUnified.read.mockImplementation(async collection => {
     if (collection === 'suppliers') {
       return suppliers;
@@ -334,11 +334,11 @@ describe('GET /api/v2/search/personalized', () => {
       }
       return [];
     });
-    getUserFromCookie.mockResolvedValueOnce({ id: 'history-user' });
+    getCurrentUserFromCookie.mockResolvedValueOnce({ id: 'history-user' });
     const first = await get({ limit: 6 });
     expect(first.body.data.results[0].id).toBe('d1');
 
-    getUserFromCookie.mockResolvedValueOnce({ id: 'someone-else' });
+    getCurrentUserFromCookie.mockResolvedValueOnce({ id: 'someone-else' });
     const second = await get({ limit: 6 });
     expect(second.body.data.results[0].id).not.toBe('d1');
   });

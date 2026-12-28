@@ -36,6 +36,11 @@
       body: 'You need to log in to access that page.',
       type: 'warning',
     },
+    security_changed: {
+      title: 'Sign in again',
+      body: 'Your account security details have changed. Sign in again to continue.',
+      type: 'info',
+    },
     suspended: {
       title: 'Account suspended',
       body: 'This account has been suspended. Please contact support if you think this is a mistake.',

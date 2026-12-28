@@ -23,7 +23,7 @@ describe('supplier profile photos on active public search route', () => {
     jest.doMock('../../middleware/auth', () => ({
       authRequired: (_req, _res, next) => next(),
       roleRequired: () => (_req, _res, next) => next(),
-      getUserFromCookie: jest.fn().mockResolvedValue(null),
+      getCurrentUserFromCookie: jest.fn().mockResolvedValue(null),
     }));
   });
 

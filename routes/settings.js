@@ -7,7 +7,15 @@
 
 const express = require('express');
 const jwt = require('jsonwebtoken');
-const { authRequired, setAuthCookie, JWT_SECRET } = require('../middleware/auth');
+const {
+  authRequired,
+  setAuthCookie,
+  clearAuthCookie,
+  getUserFromCookie,
+  JWT_SECRET,
+} = require('../middleware/auth');
+const { roleRefreshClaims } = require('../utils/sessionClaims');
+const { getAccountRestriction } = require('../utils/accountRestriction');
 const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { getFeatureFlags } = require('../middleware/features');
@@ -68,6 +76,7 @@ const ACCOUNT_TYPE_CONVERSION_STATUS_BY_CODE = {
   SUPPLIER_PROFILE_PROVISIONING_FAILED: 500,
   SUPPLIER_SUSPEND_FAILED: 500,
   UPDATE_FAILED: 500,
+  ACCOUNT_CHANGED: 409,
 };
 
 /**
@@ -256,6 +265,17 @@ router.post(
           .json({ error: 'Admin accounts cannot be converted through this flow' });
       }
 
+      const signed = getUserFromCookie(req);
+      if (getAccountRestriction(user) || !roleRefreshClaims(signed, user, user.role)) {
+        clearAuthCookie(res);
+        return res
+          .status(401)
+          .json({
+            error: 'Sign in again before changing your account type.',
+            code: 'AUTH_REQUIRED',
+          });
+      }
+
       const actor = { type: 'self', id: user.id, email: user.email };
       const result =
         targetRole === 'supplier'
@@ -276,25 +296,33 @@ router.post(
         }
       }
 
-      // Reissue the auth cookie so req.user.role (and dashboard redirects) reflect
-      // the new role immediately, without forcing a logout/login.
-      // remember is deliberately false: the JWT payload itself carries no record
-      // of whether the caller's original login was "remember me" or session-only
-      // (routes/auth.js signs every token with the same 7d expiresIn regardless),
-      // so there's no reliable signal here for what the caller originally chose.
-      // Defaulting to session-only only ever narrows the cookie's lifetime versus
-      // what they had — never silently upgrades a session-only cookie to a
-      // persistent one, which is the direction that would be a security problem.
-      const token = jwt.sign({ id: user.id, email: user.email, role: result.role }, JWT_SECRET, {
-        expiresIn: '7d',
-      });
+      // Re-reading the persisted account after the conversion closes the race
+      // where a password/factor change occurs during profile provisioning.
+      // Refresh the role claim only; the original login proof and expiry remain.
+      const dashboard = result.role === 'supplier' ? '/dashboard/supplier' : '/dashboard/customer';
+      const current = await dbUnified.findOne('users', { id: user.id });
+      const refreshed =
+        current?.role === result.role && !getAccountRestriction(current)
+          ? roleRefreshClaims(signed, current, result.role)
+          : null;
+      if (!refreshed) {
+        clearAuthCookie(res);
+        return res.json({
+          ok: true,
+          role: result.role,
+          previousRole: result.previousRole,
+          reauthRequired: true,
+          redirect: `/auth?reason=security_changed&redirect=${encodeURIComponent(dashboard)}`,
+        });
+      }
+      const token = jwt.sign(refreshed, JWT_SECRET);
       setAuthCookie(res, token, { remember: false });
 
-      res.json({
+      return res.json({
         ok: true,
         role: result.role,
         previousRole: result.previousRole,
-        redirect: result.role === 'supplier' ? '/dashboard/supplier' : '/dashboard/customer',
+        redirect: dashboard,
       });
     } catch (error) {
       if (error instanceof accountTypeConversion.AccountTypeConversionError) {

@@ -6,7 +6,7 @@
 'use strict';
 
 const jwt = require('jsonwebtoken');
-const { sessionUserId } = require('../utils/sessionClaims');
+const { sessionUserId, sessionCredentialsCurrent } = require('../utils/sessionClaims');
 const logger = require('../utils/logger');
 const {
   getAccountRestriction,
@@ -128,6 +128,39 @@ function getUserFromCookie(req) {
   }
 }
 
+/** Authenticated optional viewer for public or preview routes. A raw signed
+ * cookie alone is never permission to read a draft or attach a private actor.
+ * Callers may treat null as anonymous, but a storage error must fail closed. */
+async function getCurrentUserFromCookie(
+  req,
+  {
+    readSession = getUserFromCookie,
+    lookupUser = id => require('../db-unified').findOne('users', { id }, { throwOnError: true }),
+  } = {}
+) {
+  const claims = await readSession(req);
+  const id = sessionUserId(claims);
+  if (!id) {
+    return null;
+  }
+  const user = await lookupUser(id);
+  if (!user || getAccountRestriction(user) || !sessionCredentialsCurrent(claims, user)) {
+    return null;
+  }
+  return {
+    id: user.id,
+    email: user.email || null,
+    role: user.role,
+    name: user.name || null,
+    firstName: user.firstName || null,
+    displayName: user.displayName || null,
+    businessName: user.businessName || user.company || null,
+    avatarUrl: user.avatarUrl || null,
+    verified: user.verified === true,
+    communityRole: user.communityRole,
+  };
+}
+
 /**
  * Determine whether the requester expects an HTML response (browser navigation)
  * rather than JSON.  Used to decide between a redirect and a JSON error response
@@ -144,7 +177,7 @@ function getUserFromCookie(req) {
  * @returns {boolean} true if the client likely wants an HTML page
  */
 function wantsHtml(req) {
-  if ((req.path || '').startsWith('/api/')) {
+  if (/^\/api(?:\/|$)/i.test(req.originalUrl || req.path || '')) {
     return false;
   }
   if (req.xhr) {
@@ -250,6 +283,21 @@ async function verifyAuthenticatedAccount(req, res, next, htmlResponse) {
       return refusal;
     }
 
+    // A password reset/change or authenticator rotation revokes earlier cookies.
+    if (!sessionCredentialsCurrent(sessionUser, dbUser)) {
+      clearAuthCookie(res);
+      res.set('Cache-Control', 'private, no-store');
+      return htmlResponse
+        ? res.redirect(
+            `/auth?reason=security_changed&redirect=${encodeURIComponent(req.originalUrl)}`
+          )
+        : res.status(401).json({
+            error: 'Unauthenticated',
+            code: 'AUTH_REQUIRED',
+            message: 'Your account security details changed. Please sign in again.',
+          });
+    }
+
     // Attach only minimal user object to prevent stale data.
     // role comes from the freshly-read dbUser, not the JWT claim (sessionUser.role) — the
     // JWT is signed at login and can be up to 7 days stale. Reading role from
@@ -258,7 +306,7 @@ async function verifyAuthenticatedAccount(req, res, next, htmlResponse) {
     // docs/ACCOUNT_TYPE_CONVERSION_PLAN.md §2.6.
     req.user = {
       id: sessionUser.id,
-      email: sessionUser.email,
+      email: dbUser.email || null,
       role: dbUser.role,
       name: dbUser.name || null,
       firstName: dbUser.firstName || null,
@@ -332,13 +380,32 @@ function roleRequired(role) {
  * @param {Object} res - Express response object
  * @param {Function} next - Express next function
  */
-function userExtractionMiddleware(req, res, next) {
-  const sessionUser = getUserFromCookie(req);
-  if (sessionUser) {
-    req.user = sessionUser;
-    req.userId = sessionUser.id;
+async function userExtractionMiddleware(req, _res, next) {
+  // Public static assets do not consume a DB read on every signed-in request.
+  // Every actual protected route still performs its independent authRequired.
+  const pathname = req.path || '';
+  // A previous extraction must not leave session authority on a guest.
+  delete req.user;
+  delete req.userId;
+  if (
+    !req.cookies?.token ||
+    (['GET', 'HEAD'].includes(req.method) &&
+      pathname.startsWith('/assets/') &&
+      !/[\\%]/u.test(pathname) &&
+      !pathname.split('/').includes('..'))
+  ) {
+    return next();
   }
-  next();
+  try {
+    const current = await getCurrentUserFromCookie(req);
+    if (current) {
+      req.user = current;
+      req.userId = current.id;
+    }
+  } catch {
+    logger.warn('Could not verify optional session. Continuing anonymously.');
+  }
+  return next();
 }
 
 /**
@@ -478,6 +545,7 @@ module.exports = {
   setAuthCookie,
   clearAuthCookie,
   getUserFromCookie,
+  getCurrentUserFromCookie,
   userExtractionMiddleware,
   authRequired,
   authRequiredForHtml,

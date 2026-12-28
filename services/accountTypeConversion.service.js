@@ -56,6 +56,27 @@ function assertActor(actor) {
   }
 }
 
+// Applying a self-service role change must not overwrite a concurrent role,
+// credential revision, account restriction or another completed conversion.
+function roleChangeFilter(user, actor) {
+  const filter = { id: user.id, role: user.role };
+  if (actor.type === 'self') {
+    for (const key of [
+      'passwordHash',
+      'passwordChangedAt',
+      'twoFactorChangedAt',
+      'twoFactorEnabled',
+      'passwordResetRequired',
+      'lastAccountTypeChangeAt',
+      'suspended',
+      'banned',
+    ]) {
+      filter[key] = user[key] === undefined ? { $exists: false } : user[key];
+    }
+  }
+  return filter;
+}
+
 // Builds a $set/$unset pair that restores a user's role plus their exact
 // pre-attempt previousRole/lastAccountTypeChangeAt, for use when a rollback
 // needs to undo a role change. Restoring (rather than always unsetting) is
@@ -156,9 +177,17 @@ async function convertToSupplier(user, { supplierInfo = {}, actor } = {}) {
     setFields.location = String(supplierInfo.location).slice(0, 200);
   }
 
-  const roleUpdated = await dbUnified.updateOne('users', { id: user.id }, { $set: setFields });
+  const roleUpdated = await dbUnified.updateOne(
+    'users',
+    roleChangeFilter(user, actor),
+    { $set: setFields },
+    { throwOnError: true }
+  );
   if (!roleUpdated) {
-    throw new AccountTypeConversionError('UPDATE_FAILED', 'Failed to update account role');
+    throw new AccountTypeConversionError(
+      'ACCOUNT_CHANGED',
+      'Your account changed during this request. Refresh and sign in again if needed.'
+    );
   }
 
   let supplierProfile;
@@ -170,7 +199,7 @@ async function convertToSupplier(user, { supplierInfo = {}, actor } = {}) {
   } catch (provisionErr) {
     await dbUnified.updateOne(
       'users',
-      { id: user.id },
+      { id: user.id, role: 'supplier', updatedAt: now },
       rollbackFieldsUpdate(previousRole, priorPreviousRole, priorLastAccountTypeChangeAt)
     );
     logger.error('[ACCOUNT-TYPE] supplier profile provisioning failed; role change rolled back', {
@@ -257,9 +286,17 @@ async function convertToCustomer(user, { actor } = {}) {
     setFields.lastAccountTypeChangeAt = now;
   }
 
-  const roleUpdated = await dbUnified.updateOne('users', { id: user.id }, { $set: setFields });
+  const roleUpdated = await dbUnified.updateOne(
+    'users',
+    roleChangeFilter(user, actor),
+    { $set: setFields },
+    { throwOnError: true }
+  );
   if (!roleUpdated) {
-    throw new AccountTypeConversionError('UPDATE_FAILED', 'Failed to update account role');
+    throw new AccountTypeConversionError(
+      'ACCOUNT_CHANGED',
+      'Your account changed during this request. Refresh and sign in again if needed.'
+    );
   }
 
   const supplier = await dbUnified.findOne('suppliers', { ownerUserId: user.id });
@@ -289,7 +326,7 @@ async function convertToCustomer(user, { actor } = {}) {
       // change rather than leave a `customer` whose listing is still live/approved.
       await dbUnified.updateOne(
         'users',
-        { id: user.id },
+        { id: user.id, role: 'customer', updatedAt: now },
         rollbackFieldsUpdate(previousRole, priorPreviousRole, priorLastAccountTypeChangeAt)
       );
       logger.error('[ACCOUNT-TYPE] supplier suspend failed; role change rolled back', {
