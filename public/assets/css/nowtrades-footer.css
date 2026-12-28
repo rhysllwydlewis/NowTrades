@@ -30,6 +30,11 @@
   font-size: 0.875rem;
 }
 
+.nt-site-footer .nt-site-footer-brand p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .nt-site-footer nav h2 {
   margin: 0 0 0.375rem;
   color: #fff;

@@ -47,7 +47,7 @@
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
   <link rel="stylesheet" href="/assets/css/navbar.css?v=309f35052ab4" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true" />
-  <link rel="stylesheet" href="/assets/css/guides.css?v=2eb893a82a2b" />
+  <link rel="stylesheet" href="/assets/css/guides.css?v=ae949cd95f05" />
     <link rel="icon" href="/assets/nowtrades/tab-8d1881db107c.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/assets/nowtrades/tab-9acd1b59e0b0.svg">
     <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png?v=bbb31db0b0e3">
@@ -130,7 +130,7 @@
 </script>
   <link rel="stylesheet" href="/assets/css/eventflow-footer.css?v=b158a3cdbd01">
     <link rel="stylesheet" href="/assets/css/public-mobile-compact.css" />
-  <link rel="stylesheet" href="/assets/css/nowtrades-footer.css?v=5514c3b323b3">
+  <link rel="stylesheet" href="/assets/css/nowtrades-footer.css?v=c3e54a7216bd">
 </head>
 <body>
 <!-- TOP NAVBAR - GOLD STANDARD REBUILD -->
@@ -322,9 +322,11 @@
           </a>
           <a href="/suppliers" class="guides-hero__cta guides-hero__cta--ghost">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-            Explore suppliers
+            Find tradespeople
           </a>
         </div>
+        <button class="hero-feature-next" id="hero-guides-next" type="button" aria-controls="hero-card-left hero-card-right" hidden>Next featured guides <span aria-hidden="true">→</span></button>
+        <span class="sr-only" id="hero-guides-status" role="status"></span>
       </div>
 
       <!-- Right featured card (carousel) -->
@@ -414,41 +416,41 @@
         <p class="guides-tools__sub">Use these free tools to turn guide knowledge into real home projects — all in one place.</p>
       </div>
       <div class="guides-tools__grid">
-        <a href="/budget" rel="nofollow" class="guides-tool-card" aria-label="Open budget planner tool">
+        <a href="/budget" rel="nofollow" class="guides-tool-card">
           <div class="guides-tool-card__icon" aria-hidden="true">💰</div>
           <p class="guides-tool-card__name">Budget Planner</p>
-          <p class="guides-tool-card__desc">Track every cost, set allocations, and stay on budget across all suppliers.</p>
+          <p class="guides-tool-card__desc">Track project costs, set allocations and compare spending with your budget.</p>
           <span class="guides-tool-card__arrow">Open tool <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
         </a>
-        <a href="/start" class="guides-tool-card" aria-label="Open project planner">
+        <a href="/start" class="guides-tool-card">
           <div class="guides-tool-card__icon" aria-hidden="true">👥</div>
           <p class="guides-tool-card__name">Project Planner</p>
           <p class="guides-tool-card__desc">Record the scope, location and budget of your home improvement project.</p>
           <span class="guides-tool-card__arrow">Open tool <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
         </a>
-        <a href="/timeline" rel="nofollow" class="guides-tool-card" aria-label="Open timeline builder tool">
+        <a href="/timeline" rel="nofollow" class="guides-tool-card">
           <div class="guides-tool-card__icon" aria-hidden="true">📅</div>
           <p class="guides-tool-card__name">Timeline Builder</p>
           <p class="guides-tool-card__desc">Organise project milestones and keep track of upcoming work.</p>
           <span class="guides-tool-card__arrow">Open tool <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
         </a>
-        <a href="/suppliers" class="guides-tool-card" aria-label="Find suppliers">
+        <a href="/suppliers" class="guides-tool-card">
           <div class="guides-tool-card__icon" aria-hidden="true">🔍</div>
-          <p class="guides-tool-card__name">Find Suppliers</p>
+          <p class="guides-tool-card__name">Find tradespeople</p>
           <p class="guides-tool-card__desc">Browse local tradespeople, compare their services and request quotes.</p>
-          <span class="guides-tool-card__arrow">Find suppliers <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
+          <span class="guides-tool-card__arrow">Find trades <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
         </a>
-        <a href="/marketplace" class="guides-tool-card" aria-label="Open marketplace">
+        <a href="/marketplace" class="guides-tool-card">
           <div class="guides-tool-card__icon" aria-hidden="true">🛍️</div>
           <p class="guides-tool-card__name">Marketplace</p>
           <p class="guides-tool-card__desc">Browse tools, materials and other trade goods.</p>
           <span class="guides-tool-card__arrow">Browse <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
         </a>
-        <a href="/start" class="guides-tool-card" aria-label="Start planning your project">
+        <a href="/#request-quotes" class="guides-tool-card">
           <div class="guides-tool-card__icon" aria-hidden="true">✨</div>
-          <p class="guides-tool-card__name">Start Planning</p>
-          <p class="guides-tool-card__desc">Create a project brief and save it to your account.</p>
-          <span class="guides-tool-card__arrow">Get started <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
+          <p class="guides-tool-card__name">Request quotes</p>
+          <p class="guides-tool-card__desc">Learn how to share the job details with a trade business and request a quote.</p>
+          <span class="guides-tool-card__arrow">See how it works <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
         </a>
       </div>
       <div class="guides-tools__cta">
@@ -562,7 +564,7 @@
 <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
 <script src="/assets/js/app.js?v=2408ed323d12"></script>
 <script src="/assets/js/analytics-events.js" defer></script>
-<script src="/assets/js/pages/guides-init.js?v=bea7a10c1999"></script>
+<script src="/assets/js/pages/guides-init.js?v=1f49041385b5"></script>
 <script src="/assets/js/cookie-consent.js?v=1fafd9359f49" defer></script>
 <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
 <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
