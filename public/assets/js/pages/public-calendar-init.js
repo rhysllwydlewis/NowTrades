@@ -14,6 +14,7 @@
   let supplierDoc = null; // populated if user is a supplier publisher
   let isAdmin = false;
   let isPublisher = false;
+  let accountChanged = false;
 
   const PAGE_SIZE = 20;
   let currentOffset = 0;
@@ -58,10 +59,18 @@
   }
 
   async function apiFetch(url, options = {}) {
+    const calendarRequest = url.startsWith('/api/v1/public-calendar/');
+    if (calendarRequest && accountChanged) {
+      throw Error('Your account changed. Reload before continuing.');
+    }
+    const expectedAccount = currentUser?.id;
     const method = (options.method || 'GET').toUpperCase();
     const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(method);
     async function request(refresh = false) {
       const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      if (calendarRequest && expectedAccount) {
+        headers['X-Public-Calendar-Account'] = expectedAccount;
+      }
       if (mutating) {
         let csrf = !refresh && document.cookie.match(/(?:^|;\s*)csrf=([^;]+)/)?.[1];
         if (!csrf && !refresh) {
@@ -89,7 +98,20 @@
       ) {
         return request(true);
       }
-      if (!res.ok || data === null) {
+      if (res.status === 409 && data?.code === 'CALENDAR_ACCOUNT_CHANGED') {
+        accountChanged = true;
+        currentUser = null;
+        isPublisher = false;
+        isAdmin = false;
+        document.getElementById('pc-publisher-banner')?.setAttribute('hidden', '');
+        closeModal();
+        closeCalendarWidget();
+        const list = document.getElementById('pc-events-list');
+        if (list) {
+          list.textContent = 'Your account changed. Reload this page before continuing.';
+        }
+      }
+      if (!res.ok || data === null || (mutating && data.ok !== true)) {
         throw Object.assign(new Error(data?.message || data?.error || 'Request failed'), {
           status: res.status,
           data,
@@ -116,7 +138,12 @@
   async function loadCurrentUser() {
     try {
       const data = await apiFetch('/api/v1/auth/me');
-      currentUser = data.user || data;
+      const candidate = Object.hasOwn(data, 'user') ? data.user : data;
+      currentUser =
+        candidate && typeof candidate.id === 'string' && candidate.id ? candidate : null;
+      if (!currentUser) {
+        return;
+      }
       isAdmin = currentUser.role === 'admin';
 
       if (currentUser.role === 'supplier') {
@@ -686,6 +713,10 @@
         count.textContent = '';
       }
       if (list) {
+        if (accountChanged) {
+          list.textContent = 'Your account changed. Reload this page before continuing.';
+          return;
+        }
         list.innerHTML =
           '<p style="color:#b91c1c;padding:1rem;text-align:center;">Could not load events.</p><button type="button" class="pc-btn pc-btn-ghost" id="pc-retry-events">Try again</button>';
         document.getElementById('pc-retry-events')?.addEventListener('click', loadEvents);
@@ -718,7 +749,7 @@
       }
     } catch (e) {
       btn.disabled = false;
-      showToast(e.data?.message || 'Failed to save event', 'error');
+      showToast(e.data?.message || e.data?.error || 'Failed to save event', 'error');
     }
   }
 
@@ -788,8 +819,34 @@
 
   // ── Modal ─────────────────────────────────────────────────────────────────
   let editingEventId = null;
+  let editorVersion = 0;
+
+  function ukDateTimeInput(value) {
+    if (!value) {
+      return '';
+    }
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) {
+      return '';
+    }
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      })
+        .formatToParts(date)
+        .map(part => [part.type, part.value])
+    );
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  }
 
   function openAddModal() {
+    editorVersion += 1;
     editingEventId = null;
     document.getElementById('pc-modal-title').textContent = 'Add Event';
     document.getElementById('pc-modal-submit').textContent = 'Publish';
@@ -800,17 +857,24 @@
   }
 
   async function openEditModal(eventId) {
+    const version = ++editorVersion;
     try {
-      const data = await apiFetch(`/api/v1/public-calendar/events/${eventId}`);
+      const data = await apiFetch(`/api/v1/public-calendar/events/${encodeURIComponent(eventId)}`);
       const ev = data.event;
+      if (version !== editorVersion) {
+        return;
+      }
+      if (!ev || ev.id !== eventId) {
+        throw Error('Event details could not be verified');
+      }
       editingEventId = eventId;
 
       document.getElementById('pc-modal-title').textContent = 'Edit Event';
       document.getElementById('pc-modal-submit').textContent = 'Save changes';
       document.getElementById('pc-form-id').value = ev.id;
       document.getElementById('pc-form-title').value = ev.title || '';
-      document.getElementById('pc-form-start').value = (ev.startDate || '').slice(0, 16);
-      document.getElementById('pc-form-end').value = (ev.endDate || '').slice(0, 16);
+      document.getElementById('pc-form-start').value = ukDateTimeInput(ev.startDate);
+      document.getElementById('pc-form-end').value = ukDateTimeInput(ev.endDate);
       document.getElementById('pc-form-location').value = ev.location || '';
       // API categories are normalised to lower case. Keep event type independent of trade.
       for (const [id, value] of [
@@ -847,6 +911,7 @@
   }
 
   function closeModal() {
+    editorVersion += 1;
     const overlay = document.getElementById('pc-modal-overlay');
     overlay.style.display = 'none';
     document.body.style.overflow = '';
@@ -860,7 +925,7 @@
     const body = {
       title: document.getElementById('pc-form-title').value,
       startDate: document.getElementById('pc-form-start').value,
-      endDate: document.getElementById('pc-form-end').value || undefined,
+      endDate: document.getElementById('pc-form-end').value || '',
       location: document.getElementById('pc-form-location').value,
       category:
         document.getElementById('pc-form-category').selectedIndex < 0
@@ -883,27 +948,36 @@
     submitBtn.disabled = true;
     submitBtn.textContent = 'Saving…';
 
+    const version = editorVersion;
+    const target = editingEventId;
     try {
       if (editingEventId) {
-        await apiFetch(`/api/v1/public-calendar/events/${editingEventId}`, {
+        await apiFetch(`/api/v1/public-calendar/events/${encodeURIComponent(target)}`, {
           method: 'PUT',
           body: JSON.stringify(body),
         });
         showToast('Event updated', 'success');
       } else {
-        await apiFetch('/api/v1/public-calendar/events', {
+        const result = await apiFetch('/api/v1/public-calendar/events', {
           method: 'POST',
           body: JSON.stringify(body),
         });
-        showToast('Event published', 'success');
+        showToast(
+          result.event?.status === 'published' ? 'Event published' : 'Event saved for review',
+          'success'
+        );
       }
-      closeModal();
+      if (version === editorVersion) {
+        closeModal();
+      }
       currentOffset = 0;
       loadEvents();
     } catch (err) {
-      const msgs = err.data?.details || [err.message || 'Failed to save event'];
-      errorEl.textContent = Array.isArray(msgs) ? msgs.join(' · ') : msgs;
-      errorEl.style.display = 'block';
+      if (version === editorVersion) {
+        const msgs = err.data?.details || [err.message || 'Failed to save event'];
+        errorEl.textContent = Array.isArray(msgs) ? msgs.join(' · ') : msgs;
+        errorEl.style.display = 'block';
+      }
     } finally {
       submitBtn.disabled = false;
       submitBtn.textContent = editingEventId ? 'Save changes' : 'Publish';

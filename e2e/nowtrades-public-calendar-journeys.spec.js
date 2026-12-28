@@ -154,3 +154,83 @@ test('month widget requests the selected UK month and shows local midnight on th
   await expect(page.getByText('August show', { exact: false })).toBeVisible();
   expect(visited).toEqual(['2027-07-01', '2027-08-01']);
 });
+
+test('guest user:null stays read-only, malformed save response does not show success', async ({
+  page,
+}) => {
+  await page.unroute('**/api/v1/auth/me');
+  await page.route('**/api/v1/auth/me', route => route.fulfill({ json: { user: null } }));
+  await page.route('**/api/v1/public-calendar/events?**', route =>
+    route.fulfill({ json: { total: 1, events: [event('a', 'Public event')] } })
+  );
+  await page.goto('/public-calendar');
+  await expect(page.getByRole('link', { name: 'Sign in to save this event' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /add to calendar/i })).toHaveCount(0);
+  await page.unroute('**/api/v1/auth/me');
+  await page.route('**/api/v1/auth/me', route =>
+    route.fulfill({ json: { user: { id: 'owner', role: 'customer' } } })
+  );
+  await page.route('**/api/v1/csrf-token', route =>
+    route.fulfill({ json: { csrfToken: 'fixture' } })
+  );
+  let expected;
+  await page.route('**/api/v1/public-calendar/events/a/save', route => {
+    expected = route.request().headers()['x-public-calendar-account'];
+    return route.fulfill({ json: {} });
+  });
+  await page.reload();
+  await page.getByRole('button', { name: /add to calendar/i }).click();
+  await expect(page.getByRole('button', { name: /add to calendar/i })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Remove from calendar' })).toHaveCount(0);
+  expect(expected).toBe('owner');
+});
+
+test('publisher editing uses UK wall time, passes original account and clears on account switch', async ({
+  page,
+}) => {
+  await page.unroute('**/api/v1/auth/me');
+  await page.route('**/api/v1/auth/me', route =>
+    route.fulfill({ json: { user: { id: 'admin-1', role: 'admin' } } })
+  );
+  await page.route('**/api/v1/public-calendar/publisher-requests?**', route =>
+    route.fulfill({ json: { ok: true, requests: [] } })
+  );
+  await page.route('**/api/v1/csrf-token', route =>
+    route.fulfill({ json: { csrfToken: 'fixture' } })
+  );
+  const listing = event('a', 'UK time event', {
+    startDate: '2027-07-12T09:30:00.000Z',
+    endDate: '2027-07-12T11:00:00.000Z',
+  });
+  await page.route('**/api/v1/public-calendar/events?**', route =>
+    route.fulfill({ json: { ok: true, total: 1, events: [listing] } })
+  );
+  let written;
+  await page.route('**/api/v1/public-calendar/events/a', route => {
+    if (route.request().method() === 'PUT') {
+      written = {
+        expected: route.request().headers()['x-public-calendar-account'],
+        data: route.request().postDataJSON(),
+      };
+      return route.fulfill({
+        status: 409,
+        json: {
+          code: 'CALENDAR_ACCOUNT_CHANGED',
+          error: 'Your account changed. Reload before continuing.',
+        },
+      });
+    }
+    return route.fulfill({ json: { ok: true, event: listing } });
+  });
+  await page.goto('/public-calendar');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.locator('#pc-form-start')).toHaveValue('2027-07-12T10:30');
+  await expect(page.locator('#pc-form-end')).toHaveValue('2027-07-12T12:00');
+  await page.locator('#pc-form-end').fill('');
+  await page.locator('#pc-modal-submit').click();
+  await expect(page.locator('#pc-events-list')).toContainText('Your account changed. Reload');
+  await expect(page.locator('#pc-modal-overlay')).toBeHidden();
+  expect(written.expected).toBe('admin-1');
+  expect(written.data.startDate).toBe('2027-07-12T10:30');
+  expect(written.data.endDate).toBe('');
+});

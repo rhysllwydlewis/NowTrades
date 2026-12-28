@@ -368,6 +368,35 @@ describe('POST /api/public-calendar/events', () => {
     expect(res.body.event.createdByUserId).toBe('user_pub1');
   });
 
+  it('converts UK summer wall times and refuses ambiguous or nonexistent DST hours', async () => {
+    const valid = await withAuth(
+      request(app)
+        .post('/api/public-calendar/events')
+        .send({ ...validBody, startDate: '2027-07-12T10:30', endDate: '2027-07-12T12:15' }),
+      ADMIN_USER
+    );
+    expect(valid.status).toBe(201);
+    expect(valid.body.event.startDate).toBe('2027-07-12T09:30:00.000Z');
+    expect(valid.body.event.endDate).toBe('2027-07-12T11:15:00.000Z');
+    for (const time of ['2027-03-28T01:30', '2027-10-31T01:30', '2027-02-30T12:00']) {
+      const invalid = await withAuth(
+        request(app)
+          .post('/api/public-calendar/events')
+          .send({ ...validBody, startDate: time }),
+        ADMIN_USER
+      );
+      expect(invalid.status).toBe(400);
+    }
+    const explicit = await withAuth(
+      request(app)
+        .post('/api/public-calendar/events')
+        .send({ ...validBody, startDate: '2027-10-31T01:30:00+01:00' }),
+      ADMIN_USER
+    );
+    expect(explicit.status).toBe(201);
+    expect(explicit.body.event.startDate).toBe('2027-10-31T00:30:00.000Z');
+  });
+
   it('returns 201 for admin', async () => {
     dbUnified.write.mockResolvedValue(undefined);
     const res = await withAuth(
@@ -552,6 +581,20 @@ describe('POST /api/public-calendar/events/:id/save — customer save', () => {
     expect(res.body.ok).toBe(true);
     expect(res.body.save.userId).toBe('user_cust1');
     expect(res.body.save.eventId).toBe(SAMPLE_EVENT.id);
+  });
+
+  it('rejects stale-account writes before the canonical save mutation', async () => {
+    dbUnified.insertIfAbsent.mockClear();
+    const res = await withAuth(
+      request(app)
+        .post(`/api/public-calendar/events/${SAMPLE_EVENT.id}/save`)
+        .set('X-Public-Calendar-Account', 'different-user')
+        .send({}),
+      CUSTOMER_USER
+    );
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('CALENDAR_ACCOUNT_CHANGED');
+    expect(dbUnified.insertIfAbsent).not.toHaveBeenCalled();
   });
 
   it('does not create duplicate — returns 200 when already saved', async () => {
@@ -1071,6 +1114,8 @@ describe('Public calendar lifecycle, richer fields, export and publishing reques
     const res = await request(app).get(`/api/public-calendar/events/${SAMPLE_EVENT.id}/ics`);
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/calendar');
+    expect(res.headers['cache-control']).toContain('no-store');
+    expect(res.headers.vary).toMatch(/Cookie/i);
     expect(res.text).toContain('BEGIN:VCALENDAR');
     expect(res.text).toContain('SUMMARY:Spring Trade Show');
     expect(res.text).toContain('PRODID:-//NowTrades//Trade Calendar//EN');
