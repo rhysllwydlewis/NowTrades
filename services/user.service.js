@@ -31,7 +31,7 @@ class UserService {
       throw new NotFoundError('User not found');
     }
 
-    return this._sanitizeUser(user);
+    return stripUserCredentials(user);
   }
 
   /**
@@ -47,7 +47,7 @@ class UserService {
       throw new NotFoundError('User not found');
     }
 
-    return this._sanitizeUser(user);
+    return stripUserCredentials(user);
   }
 
   /**
@@ -110,7 +110,7 @@ class UserService {
 
     logger.info(`User updated: ${id} by ${requestUserId}`);
 
-    return this._sanitizeUser({ ...user, ...setFields });
+    return stripUserCredentials({ ...user, ...setFields });
   }
 
   /**
@@ -158,25 +158,26 @@ class UserService {
    * @param {string} requestUserRole - Role of user making the request
    * @returns {Promise<Object>} - User list and pagination
    */
-  async listUsers(filters = {}, requestUserRole) {
+  async listUsers(filters, requestUserRole) {
     // Only admins can list all users
     if (requestUserRole !== 'admin') {
       throw new AuthorizationError('Admin access required');
     }
 
+    const criteria = filters ?? {};
     let users = await this.db.read('users');
 
     // Apply filters
-    if (filters.role) {
-      users = users.filter(u => u.role === filters.role);
+    if (criteria.role) {
+      users = users.filter(u => u.role === criteria.role);
     }
 
-    if (filters.verified !== undefined) {
-      users = users.filter(u => u.verified === filters.verified);
+    if (criteria.verified !== undefined) {
+      users = users.filter(u => u.verified === criteria.verified);
     }
 
-    if (filters.search) {
-      const searchTerm = filters.search.toLowerCase();
+    if (criteria.search) {
+      const searchTerm = criteria.search.toLowerCase();
       users = users.filter(
         u =>
           u.email.toLowerCase().includes(searchTerm) ||
@@ -193,9 +194,9 @@ class UserService {
     });
 
     // Pagination
-    const { skip, limit, page } = paginationHelper(filters.page, filters.limit);
+    const { skip, limit, page } = paginationHelper(criteria.page, criteria.limit);
     const total = users.length;
-    const paginatedUsers = users.slice(skip, skip + limit).map(u => this._sanitizeUser(u));
+    const paginatedUsers = users.slice(skip, skip + limit).map(stripUserCredentials);
 
     return {
       users: paginatedUsers,
@@ -222,11 +223,11 @@ class UserService {
     // Build preference update set
     const setFields = {};
     if (preferences.notify_account !== undefined) {
-      setFields.notify_account = !!preferences.notify_account;
+      setFields.notify_account = Boolean(preferences.notify_account);
     }
     if (preferences.notify_marketing !== undefined) {
-      setFields.notify_marketing = !!preferences.notify_marketing;
-      setFields.marketingOptIn = !!preferences.notify_marketing; // Keep legacy field in sync
+      setFields.notify_marketing = Boolean(preferences.notify_marketing);
+      setFields.marketingOptIn = Boolean(preferences.notify_marketing); // Keep legacy field in sync
     }
 
     setFields.updatedAt = new Date().toISOString();
@@ -234,15 +235,7 @@ class UserService {
 
     logger.info(`Preferences updated for user ${userId}`);
 
-    return this._sanitizeUser({ ...user, ...setFields });
-  }
-
-  /**
-   * Remove sensitive fields from user object
-   * @private
-   */
-  _sanitizeUser(user) {
-    return stripUserCredentials(user);
+    return stripUserCredentials({ ...user, ...setFields });
   }
 }
 
