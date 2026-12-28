@@ -130,6 +130,8 @@ async function test() {
       const response = await fetch(`http://127.0.0.1:${ports[i % 2]}${path}`, {
         method,
         headers: {
+          // Connections are independent; leave no idle pooled socket between rounds.
+          Connection: 'close',
           cookie: `token=${token}`,
           'X-Community-Account': actor.id,
           'Content-Type': 'application/json',
