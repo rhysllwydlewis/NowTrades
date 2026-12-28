@@ -398,14 +398,14 @@
           errorEl.style.display = 'none';
           errorEl.textContent = '';
         }
-        let entry;
-        try {
-          entry = await saveCalendarEntry(payload, entryToEdit, editorOwner);
-        } catch (error) {
+        const entry = await saveCalendarEntry(payload, entryToEdit, editorOwner).catch(error => {
           if (!refuseChangedEditor(overlay, editorOwner)) {
             showModalError(errorEl, error.message || 'Could not save the entry. Please try again.');
           }
           setEntrySaving(overlay, false, isEditing);
+          return null;
+        });
+        if (!entry) {
           return;
         }
         // The server has committed the entry. A rendering failure is not a
