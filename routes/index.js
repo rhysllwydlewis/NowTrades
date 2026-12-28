@@ -102,7 +102,7 @@ const categoryDirectoryPageRoutes = require('./category-directory');
 const mountRoutes = (app, deps) => {
   // Public, crawlable supplier profiles with server-rendered metadata.
   // Mounted through the backend router so the existing supplier page body and CSS stay unchanged.
-  if (deps && deps.dbUnified) {
+  if (deps?.dbUnified) {
     const publicSupplierSeoRouter = createPublicSupplierSeoRouter({
       dbUnified: deps.dbUnified,
       logger: deps.logger || logger,
@@ -160,7 +160,7 @@ const mountRoutes = (app, deps) => {
   app.use('/api/admin/cashout-requests', adminCashoutRequestsRoutes); // Backward compatibility
 
   // Public routes (no auth required) - mount early to avoid auth middleware
-  if (deps && deps.dbUnified) {
+  if (deps?.dbUnified) {
     app.use(
       '/api/v1/public/homepage-featured',
       createHomepageFeaturedRouter({ dbUnified: deps.dbUnified, logger: deps.logger || logger })

@@ -309,11 +309,39 @@
   gap: 10px;
 }
 
-/* Fade wrapper — JS toggles opacity */
+/* Featured guide slot */
 .hero-side-card-wrap {
   width: 100%;
   min-height: 260px;
-  transition: opacity 0.28s ease;
+}
+
+.hero-feature-next {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 8px;
+  background: transparent;
+  color: #fff;
+  font: 600 0.875rem / 1.4 Inter, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.hero-feature-next:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.hero-feature-next:focus-visible {
+  outline: 2px solid #ffb020;
+  outline-offset: 3px;
+}
+
+.hero-feature-next[hidden] {
+  display: none;
 }
 
 /* The actual card link */
@@ -1320,7 +1348,8 @@
     gap: 0;
     padding: 0 16px;
   }
-  .guides-hero__side {
+  .guides-hero__side,
+  .hero-feature-next {
     display: none;
   }
 }
@@ -1897,11 +1926,9 @@ article header .small:not(:first-child) {
    ============================================================ */
 @keyframes guidesCardIn {
   from {
-    opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(12px);
   }
   to {
-    opacity: 1;
     transform: translateY(0);
   }
 }
