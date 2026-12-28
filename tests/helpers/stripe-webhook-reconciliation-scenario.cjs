@@ -107,6 +107,14 @@ function createFixture() {
       seed(name, row);
       return { inserted: true, document: clone(row) };
     },
+    deleteOne(name, filter) {
+      const idx = collection(name).findIndex(row => matches(row, filter));
+      if (idx < 0) {
+        return false;
+      }
+      collection(name).splice(idx, 1);
+      return true;
+    },
     async updateOne(name, filter, update) {
       if (failOnCollection === name) {
         throw new Error('isolated transaction failure');
@@ -735,6 +743,90 @@ async function scenarios() {
     assert.equal(f.all('payments').length, 1);
     assert.equal(f.all('invoices').length, 1);
     checks.renewalRefundBeforeInvoiceRecorded = true;
+  }
+  {
+    const f = createFixture();
+    const { invoice, checkout, charge } = f.provider;
+    checkout.invoice = invoice.id;
+    invoice.payments = {
+      data: [
+        {
+          id: 'inpay_1',
+          invoice: invoice.id,
+          status: 'paid',
+          amount_paid: 2900,
+          payment: { type: 'payment_intent', payment_intent: 'pi_1' },
+        },
+      ],
+      has_more: false,
+    };
+    f.seed('payments', {
+      id: 'original-payment',
+      userId: 'usr_buyer',
+      stripeCustomerId: checkout.customer,
+      status: 'pending',
+      type: 'subscription',
+      amount: 0,
+      currency: 'gbp',
+      stripePaymentId: checkout.id,
+      metadata: { sessionId: checkout.id, planId: 'pro', billingInterval: 'month' },
+    });
+    charge.amount_refunded = 500;
+    await f.run(f.event('charge.refunded', charge));
+    assert.equal(f.all('payments').length, 2);
+    const receipt = f.record('payments', { stripePaymentId: 'pi_1' });
+    receipt.metadata.providerInvoiceIds = ['in_unrelated'];
+    await assert.rejects(
+      f.run(f.event('checkout.session.completed', checkout)),
+      /inconsistent local payment/
+    );
+    assert.equal(f.all('payments').length, 2);
+    f.record('payments', { stripePaymentId: 'pi_1' }).metadata.providerInvoiceIds = [
+      invoice.id,
+      'in_another',
+    ];
+    await assert.rejects(
+      f.run(f.event('checkout.session.completed', checkout)),
+      /inconsistent local payment/
+    );
+    assert.equal(f.all('payments').length, 2);
+    f.record('payments', { stripePaymentId: 'pi_1' }).metadata.providerInvoiceIds = [invoice.id];
+    invoice.payments.data[0].amount_paid = 2000;
+    await assert.rejects(
+      f.run(f.event('checkout.session.completed', checkout)),
+      /inconsistent local payment/
+    );
+    assert.equal(f.all('payments').length, 2);
+    invoice.payments.data[0].amount_paid = 2900;
+    // Fixture transactions replace rows on rollback: always reacquire the current reference.
+    f.record('payments', { stripePaymentId: 'pi_1' }).metadata.providerInvoiceIds = [invoice.id];
+    const update = f.db.updateOne;
+    f.db.updateOne = (name, ...args) => (name === 'payments' ? false : update(name, ...args));
+    await assert.rejects(f.run(f.event('checkout.session.completed', checkout)), /payment changed/);
+    assert.equal(f.all('payments').length, 2);
+    f.db.updateOne = update;
+    await f.run(f.event('checkout.session.completed', checkout));
+    await f.run(f.event('checkout.session.completed', checkout));
+    await f.run(f.event('invoice.paid', invoice));
+    assert.equal(f.all('payments').length, 1);
+    assert.equal(f.getPayment().id, 'original-payment');
+    assert.equal(f.getPayment().status, 'partially_refunded');
+    assert.equal(f.getPayment().metadata.refundAmount, 5);
+    assert.equal(f.getPayment().metadata.providerChargeId, charge.id);
+    assert.equal(f.getUser().isPro, true);
+    checks.earlyRefundMergedOnlyWithExactCheckout = true;
+  }
+  {
+    const f = createFixture();
+    await f.run(f.event('customer.subscription.created', f.provider.sub));
+    f.advance((f.later - f.now + 10) * 1000);
+    assert.equal(f.isLive(f.getSub()), false);
+    f.provider.sub.status = 'canceled';
+    await f.run(f.event('customer.subscription.deleted', f.provider.sub));
+    await f.run(f.event('customer.subscription.deleted', f.provider.sub));
+    assert.equal(f.effects.filter(x => x.kind === 'cancelled').length, 1);
+    assert.equal(f.effects.filter(x => x.kind === 'enforceLimits').length, 1);
+    checks.expiredPeriodCancellationOnce = true;
   }
   {
     const f = createFixture();

@@ -14,6 +14,7 @@ const request = require('supertest');
 const mockCreateCheckout = jest.fn();
 const mockRetrieveCheckout = jest.fn();
 const mockIntents = new Map();
+const mockBillingUsers = new Map();
 const mockPayments = new Map();
 const mockStripeFactory = jest.fn(() => ({
   checkout: {
@@ -49,7 +50,15 @@ jest.mock('../../db-unified', () => ({
   getDatabaseType: jest.fn(() => 'mongodb'),
   getDatabaseStatus: jest.fn(() => ({ connected: true })),
   read: jest.fn(async () => []),
-  find: jest.fn(async () => []),
+  find: jest.fn(async (collection, filter) => {
+    const rows =
+      collection === 'users'
+        ? [...mockBillingUsers.values()]
+        : collection === 'payments'
+          ? [...mockPayments.values()]
+          : [];
+    return rows.filter(row => Object.entries(filter).every(([key, value]) => row[key] === value));
+  }),
   findOne: jest.fn(async (collection, filter) =>
     collection === 'subscription_checkout_intents' ? mockIntents.get(filter._id) || null : null
   ),
@@ -99,6 +108,8 @@ beforeEach(() => {
   jest.resetModules();
   jest.clearAllMocks();
   mockIntents.clear();
+  mockBillingUsers.clear();
+  mockBillingUsers.set('user_1', { id: 'user_1', role: 'supplier' });
   mockPayments.clear();
   mockCreateCheckout.mockReset();
   mockRetrieveCheckout.mockReset();
@@ -179,6 +190,17 @@ describe('subscriptions-v2 checkout', () => {
     expect(res.body.error).toBe('Billing is disabled in preview environments');
     expect(res.body.message).toMatch(/sk_test_/);
     expect(mockStripeFactory).not.toHaveBeenCalled();
+  });
+
+  test('test-mode checkout cannot start if the signed account no longer exists', async () => {
+    process.env.STRIPE_SECRET_KEY = 'sk_test_abc';
+    process.env.RAILWAY_ENVIRONMENT_NAME = 'EventFlow-pr-1839';
+    mockBillingUsers.clear();
+    await request(appWithSubscriptions())
+      .post('/api/v2/subscriptions/create-checkout-session')
+      .send({ planId: 'pro', billingInterval: 'month' })
+      .expect(503);
+    expect(mockCreateCheckout).not.toHaveBeenCalled();
   });
 
   test('a test-mode checkout creates the expected session and pending payment', async () => {

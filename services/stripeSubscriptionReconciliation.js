@@ -123,7 +123,7 @@ function assertedId(value, expected, message) {
 /** Retrieve the current provider subscription and its current required invoice, never infer an
  * active paid entitlement from a delayed event or an invoice's existence alone. */
 async function providerSubscription(stripe, subscriptionId, customerId, terminalEvent = null) {
-  let remote;
+  let remote = null;
   try {
     remote = await stripe.subscriptions.retrieve(subscriptionId, { expand: ['latest_invoice'] });
   } catch (error) {
@@ -569,7 +569,7 @@ function createSubscriptionReconciler({
     return user;
   }
 
-  async function currentIntent(customer) {
+  function currentIntent(customer) {
     return db.findOne(
       'subscription_checkout_intents',
       { _id: `subscription-checkout:${customer.userId}`, userId: customer.userId },
@@ -591,6 +591,93 @@ function createSubscriptionReconciler({
       throw reconciliationError('Checkout does not match the durable account intent.');
     }
   }
+  function pendingSessionPayment(row, sessionId) {
+    return (
+      row.type === 'subscription' &&
+      row.status === 'pending' &&
+      row.amount === 0 &&
+      row.stripePaymentId === sessionId &&
+      row.metadata?.sessionId === sessionId
+    );
+  }
+
+  function unlinkedRefundReceipt(row, paymentIntent) {
+    return (
+      row.type === 'subscription' &&
+      ['refunded', 'partially_refunded'].includes(row.status) &&
+      row.stripePaymentId === paymentIntent &&
+      row.metadata?.unlinkedProviderRefund === true &&
+      !row.metadata.sessionId &&
+      !row.metadata.planId &&
+      Boolean(row.metadata.providerChargeId)
+    );
+  }
+
+  function exclusivelyFundsInvoice(invoice, paymentIntent, amount) {
+    if (!paidInvoice(invoice) || toPounds(invoice.amount_paid) !== amount) {
+      return false;
+    }
+    if (!Array.isArray(invoice.payments?.data)) {
+      return reference(invoice.payment_intent) === paymentIntent;
+    }
+    const allocations = invoice.payments.data.filter(
+      row => row.status === 'paid' && row.amount_paid !== 0
+    );
+    return (
+      allocations.length === 1 &&
+      allocations[0].payment?.type === 'payment_intent' &&
+      reference(allocations[0].payment.payment_intent) === paymentIntent &&
+      toPounds(allocations[0].amount_paid) === amount
+    );
+  }
+  function confirmsCheckoutRefund(receipt, session, invoice, paymentIntent) {
+    return (
+      paidCheckout(session) &&
+      Boolean(invoice?.id) &&
+      reference(session.invoice) === invoice.id &&
+      exclusivelyFundsInvoice(invoice, paymentIntent, receipt.amount) &&
+      Array.isArray(receipt.metadata.providerInvoiceIds) &&
+      receipt.metadata.providerInvoiceIds.length === 1 &&
+      receipt.metadata.providerInvoiceIds[0] === invoice.id &&
+      receipt.currency === session.currency &&
+      receipt.amount === toPounds(session.amount_total)
+    );
+  }
+
+  // A refund may arrive before Checkout replaces its original session placeholder with a
+  // payment intent. Only combine complementary records backed by the same verified invoice.
+  async function coalesceRefund(rows, session, customer, invoice, paymentIntent) {
+    const pending = rows.find(row => pendingSessionPayment(row, session.id));
+    const receipt = rows.find(row => unlinkedRefundReceipt(row, paymentIntent));
+    if (
+      !pending?.id ||
+      !receipt?.id ||
+      pending.id === receipt.id ||
+      !confirmsCheckoutRefund(receipt, session, invoice, paymentIntent)
+    ) {
+      throw reconciliationError('The checkout has inconsistent local payment references.');
+    }
+    const removed = await db.deleteOne(
+      'payments',
+      {
+        id: receipt.id,
+        userId: customer.userId,
+        stripeCustomerId: customer.id,
+        stripePaymentId: paymentIntent,
+        'metadata.unlinkedProviderRefund': true,
+      },
+      STRICT
+    );
+    if (!removed) {
+      throw reconciliationError('The refund record changed before reconciliation.');
+    }
+    return {
+      ...pending,
+      status: receipt.status,
+      amount: receipt.amount,
+      metadata: { ...receipt.metadata, ...pending.metadata, unlinkedProviderRefund: false },
+    };
+  }
   async function exactCheckoutPayment(session, customer, invoice) {
     const references = [{ 'metadata.sessionId': session.id }, { stripePaymentId: session.id }];
     const paymentIntent = checkoutPaymentId(session, invoice);
@@ -604,6 +691,9 @@ function createSubscriptionReconciler({
         row.stripeCustomerId !== customer.id ||
         (row.metadata?.sessionId && row.metadata.sessionId !== session.id)
     );
+    if (rows.length === 2 && !inconsistent) {
+      return coalesceRefund(rows, session, customer, invoice, paymentIntent);
+    }
     if (rows.length > 1 || inconsistent) {
       throw reconciliationError('The checkout has inconsistent local payment references.');
     }
@@ -681,12 +771,17 @@ function createSubscriptionReconciler({
     assertCheckoutPrice(selection, session, intent, existing);
     const fields = checkoutFields(session, customer, selection, existing, eventType, invoice);
     if (existing) {
-      await db.updateOne(
+      const changed = await db.updateOne(
         'payments',
         { id: existing.id, userId: customer.userId },
         { $set: fields },
         STRICT
       );
+      // Unchanged idempotent re-deliveries are valid. A coalesced placeholder must actually be
+      // promoted before the refund receipt can be removed in this transaction.
+      if (!changed && existing.stripePaymentId !== fields.stripePaymentId) {
+        throw reconciliationError('The checkout payment changed before reconciliation.');
+      }
       return;
     }
     const result = await db.insertIfAbsent(
@@ -965,6 +1060,7 @@ function createSubscriptionReconciler({
         currency: current.currency || 'gbp',
         type: 'subscription',
         ...fields,
+        metadata: { ...fields.metadata, unlinkedProviderRefund: true },
         createdAt: stamp(),
       }
     );
@@ -1084,16 +1180,26 @@ function createSubscriptionReconciler({
       ? [{ kind: 'partnerBonus', userId: user.id }]
       : [];
   }
-  function accessEffects(user, before, after, snapshot, sub) {
+  function accessEffects(user, before, after, snapshot, sub, previousContract) {
     const effects = [];
     if (after.tier !== 'free' && (!before || before.plan === 'free')) {
       effects.push({ kind: 'activated', user, record: after.selected, remote: snapshot.remote });
     }
     const rank = { free: 0, pro: 1, pro_plus: 2 };
-    if ((rank[after.tier] || 0) < (rank[before?.plan] || 0)) {
+    const endedPaidContract =
+      after.tier === 'free' &&
+      TERMINAL.has(snapshot.remote.status) &&
+      Boolean(rank[previousContract?.plan]) &&
+      ['active', 'trialing', 'past_due', 'paused', 'unpaid'].includes(previousContract.status);
+    if (endedPaidContract || (rank[after.tier] || 0) < (rank[before?.plan] || 0)) {
       effects.push({ kind: 'enforceLimits', userId: user.id });
-      if (TERMINAL.has(snapshot.remote.status) && after.tier === 'free') {
-        effects.push({ kind: 'cancelled', user, record: before, endedAt: sub.canceledAt });
+      if (endedPaidContract) {
+        effects.push({
+          kind: 'cancelled',
+          user,
+          record: previousContract,
+          endedAt: sub.canceledAt,
+        });
       }
     }
     return effects;
@@ -1129,12 +1235,15 @@ function createSubscriptionReconciler({
     ) {
       return [];
     }
+    const previousContract = beforeRows.find(
+      row => row.stripeSubscriptionId === snapshot.remote.id
+    );
     const sub = await upsertSubscription(snapshot, prepared.customer, intent);
     const billingEffects = await invoiceEffects(prepared, sub, user);
     const after = await syncAccess(user.id);
     return [
       ...billingEffects.filter(effect => effect.kind !== 'paymentFailed' || after.tier === 'free'),
-      ...accessEffects(user, before, after, snapshot, sub),
+      ...accessEffects(user, before, after, snapshot, sub, previousContract),
     ];
   }
 

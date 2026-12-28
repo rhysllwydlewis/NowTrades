@@ -183,12 +183,13 @@ describe('the summary row', () => {
     }
   );
 
-  test('the Budget tile splits committed money into budget items and package prices', () => {
-    expect(results.summary.budgetWithPackages).toContain('£1,400 of £5,000');
+  test('the Budget tile excludes unbooked service estimates from committed costs', () => {
+    expect(results.summary.budgetWithPackages).toContain('£1,000 of £5,000');
     expect(results.summary.budgetWithPackages).toContain(
-      '£1,000 in budget items + £400 in listed package prices'
+      '£400 in selected service estimates (not booked or included in this budget).'
     );
-    expect(results.summary.budgetItemsOnly).not.toContain('package prices');
+    expect(results.summary.budgetItemsOnly).not.toContain('selected service estimates');
+    expect(results.summary.budgetStringZero).toContain('£500 of £5,000');
   });
 
   test('the checklist is asked about the focus plan', () => {
@@ -202,7 +203,7 @@ describe('the dashboard start-up script', () => {
     expect(storageBlocked.welcome).toBe('Welcome back, Ann');
     expect(storageBlocked.plans).toContain('Our wedding');
     expect(storageBlocked.tiles).toBe(4);
-    expect(storageBlocked.saved).toContain('No saved suppliers yet');
+    expect(storageBlocked.saved).toContain('No saved trades yet');
     expect(storageBlocked.patches).toEqual([{ budget: 7500 }]);
     expect(storageBlocked.budgetStatus).toBe('Budget set to £7,500');
   });
@@ -446,19 +447,20 @@ describe('the budget form when the plans could not be loaded', () => {
 describe('the saved suppliers card', () => {
   const { saved } = results.fixes;
 
-  test('a request that throws is an error with a retry, not "No saved suppliers yet"', () => {
+  test('a request that throws is an error with a retry, not "No saved trades yet"', () => {
     for (const failed of [saved.networkErrorNoCopy, saved.serverError]) {
       expect(failed.text).toContain('could not be loaded');
-      expect(failed.text).not.toContain('No saved suppliers yet');
+      expect(failed.text).not.toContain('No saved trades yet');
       expect(failed.retry).toBe(true);
       expect(failed.viewButtonHidden).toBe(true);
     }
   });
 
-  test('a copy kept in the browser stands in only when there is one, and is labelled', () => {
-    expect(saved.networkErrorWithCopy.text).toContain('2 saved suppliers');
-    expect(saved.networkErrorWithCopy.text).toContain('last saved list');
+  test('an unattributed browser copy cannot be displayed as the current account’s shortlist', () => {
+    expect(saved.networkErrorWithCopy.text).toContain('could not be loaded');
+    expect(saved.networkErrorWithCopy.text).not.toContain('2 saved trades');
     expect(saved.networkErrorWithCopy.retry).toBe(true);
+    expect(saved.networkErrorWithCopy.viewButtonHidden).toBe(true);
   });
 
   test('trying again asks once however often it is clicked, then shows the suppliers', () => {
@@ -522,13 +524,14 @@ describe('the Budget tile when package prices cannot be fetched', () => {
 
   test('says the packages could not be priced instead of showing a confident low figure', () => {
     for (const key of ['status500', 'networkError']) {
-      expect(bulkFails[key]).toContain('1 package could not be priced just now');
+      expect(bulkFails[key]).toContain('1 selected service could not be priced just now');
     }
-    expect(bulkFails.twoPackages).toContain('2 packages could not be priced just now');
+    expect(bulkFails.twoPackages).toContain('2 selected services could not be priced just now');
+    expect(bulkFails.partial).toContain('1 selected service could not be priced just now');
   });
 
   test('says so when no total is set too', () => {
-    expect(bulkFails.noBudgetSet).toContain('1 saved package could not be priced just now');
+    expect(bulkFails.noBudgetSet).toContain('1 selected service could not be priced just now');
   });
 
   test('says nothing of the kind when the prices were fetched', () => {
@@ -612,7 +615,7 @@ describe('device-only data is cleared for a different account before it is read'
 test('never replays an unscoped device budget and does not confirm a failed project write', () => {
   const result = results.fixes.budgetWithoutReplay;
   expect(result.initialPatches).toEqual([]);
-  expect(result.initialStored).toBe("2500");
+  expect(result.initialStored).toBe('2500');
   expect(result.patches).toEqual([{ budget: 4100 }]);
   expect(result.amount).toBe('4100');
   expect(result.stored).toBe(result.initialStored);

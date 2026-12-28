@@ -40,6 +40,8 @@ test('Stripe reconciliation only grants verified active/trialing access; orderin
     cloverInvoiceLinkAndItemPeriods: true,
     checkoutReadsEveryInvoicePaymentPage: true,
     renewalRefundBeforeInvoiceRecorded: true,
+    earlyRefundMergedOnlyWithExactCheckout: true,
+    expiredPeriodCancellationOnce: true,
     unrelatedInvoiceBlocked: true,
     foreignPaymentReferenceBlocked: true,
     expiredCheckoutNoGrant: true,

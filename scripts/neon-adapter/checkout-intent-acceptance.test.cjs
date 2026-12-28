@@ -30,7 +30,7 @@ test('isolated PostgreSQL: competing checkout intent instances serialize one acc
   const user = person(`synthetic-checkout-intent-${randomUUID()}`);
   try {
     const fake = fixture(dbUnified);
-    const customerId = 'cus_known_' + user.id;
+    const customerId = `cus_known_${user.id}`;
     await dbUnified.insertOne(
       'users',
       { ...user, role: 'supplier', stripeCustomerId: customerId },
@@ -39,7 +39,7 @@ test('isolated PostgreSQL: competing checkout intent instances serialize one acc
     fake.customers.set(customerId, { id: customerId, metadata: { userId: user.id } });
     await dbUnified.insertOne(
       'users',
-      { id: user.id + '-duplicate', role: 'supplier', stripeCustomerId: customerId },
+      { id: `${user.id}-duplicate`, role: 'supplier', stripeCustomerId: customerId },
       { throwOnError: true }
     );
     await assert.rejects(
@@ -47,7 +47,7 @@ test('isolated PostgreSQL: competing checkout intent instances serialize one acc
       error => error.code === 'CHECKOUT_STATUS_UNAVAILABLE'
     );
     assert.equal(fake.sessionRows.size, 0);
-    await dbUnified.deleteOne('users', { id: user.id + '-duplicate' }, { throwOnError: true });
+    await dbUnified.deleteOne('users', { id: `${user.id}-duplicate` }, { throwOnError: true });
     const blocked = await fake.service.summary(user.id);
     await fake.service.cancel({
       userId: user.id,
@@ -92,7 +92,7 @@ test('isolated PostgreSQL: competing checkout intent instances serialize one acc
       { _id: `subscription-checkout:${user.id}`, userId: user.id },
       { throwOnError: true }
     );
-    for (const id of [user.id, user.id + '-duplicate']) {
+    for (const id of [user.id, `${user.id}-duplicate`]) {
       await dbUnified.deleteOne('users', { id }, { throwOnError: true });
     }
     await dbUnified.deleteMany('payments', { userId: user.id }, { throwOnError: true });

@@ -199,7 +199,7 @@ router.post(
         user,
         selection,
         stripe,
-        buildConfig: async customerId => ({ ...sessionConfig, customer: customerId }),
+        buildConfig: customerId => ({ ...sessionConfig, customer: customerId }),
       });
       await recordCheckoutPayment(user.id, session, selection);
 

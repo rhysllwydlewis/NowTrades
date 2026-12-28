@@ -234,7 +234,8 @@ async function fixture({
   const complete = await fixture({ intent: { ...prior, state: 'completed' } });
   out.completeBlocked =
     complete.card('pro').getAttribute('aria-disabled') === 'true' &&
-    !complete.d.querySelector('#pending-checkout button');
+    !complete.d.querySelector('[data-action="cancel-checkout"],[data-action="resume-checkout"]') &&
+    !!complete.d.querySelector('[data-action="recheck-checkout"]');
   complete.dom.window.close();
   console.log(JSON.stringify(out));
 })().catch(e => {

@@ -93,6 +93,61 @@ function money(value) {
   return `£${new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(Number.isFinite(value) ? value : 0)}`;
 }
 
+async function loadSupplierAccount() {
+  // Check authentication with retry logic
+  let user = await checkAuth();
+
+  // Retry once if auth check fails (handles race conditions)
+  if (!user) {
+    if (isDevelopment) {
+      console.log('[Subscription] First auth check failed, retrying...');
+    }
+    await new Promise(resolve => setTimeout(resolve, 500));
+    user = await checkAuth();
+  }
+
+  if (!user) {
+    if (authStatus === 401) {
+      const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
+      window.location.href = `/auth?redirect=${returnUrl}`;
+    } else {
+      showError('Could not verify your account. Reload this page or sign in again.');
+    }
+    return false;
+  }
+
+  currentUser = user;
+
+  if (user.role !== 'supplier') {
+    showError(
+      'This page is only available to trade businesses. Please register as a tradesperson to access subscription plans.'
+    );
+    return false;
+  }
+
+  return true;
+}
+
+function readBillingReturn() {
+  // Detect post-checkout return
+  const urlParams = new URLSearchParams(window.location.search);
+  const isBillingSuccess =
+    urlParams.get('billing') === 'success' || urlParams.get('subscribed') === 'true';
+
+  if (isBillingSuccess || urlParams.get('billing') === 'cancelled') {
+    const cleanUrl = new URL(window.location.href);
+    ['billing', 'subscribed', 'session_id'].forEach(key => cleanUrl.searchParams.delete(key));
+    window.history.replaceState({}, '', cleanUrl.toString());
+  }
+  if (isBillingSuccess) {
+    showNotice('Checking your subscription status…');
+  } else if (urlParams.get('billing') === 'cancelled') {
+    showNotice('Checkout was cancelled. No plan change has been confirmed.');
+  }
+
+  return isBillingSuccess;
+}
+
 /**
  * Initialize subscription page
  */
@@ -104,53 +159,8 @@ async function initSubscriptionPage() {
       console.log('[Subscription] Initializing subscription page...');
     }
 
-    // Check authentication with retry logic
-    let user = await checkAuth();
-
-    // Retry once if auth check fails (handles race conditions)
-    if (!user) {
-      if (isDevelopment) {
-        console.log('[Subscription] First auth check failed, retrying...');
-      }
-      await new Promise(resolve => setTimeout(resolve, 500));
-      user = await checkAuth();
-    }
-
-    if (!user) {
-      if (authStatus === 401) {
-        const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
-        window.location.href = `/auth?redirect=${returnUrl}`;
-      } else {
-        showError('Could not verify your account. Reload this page or sign in again.');
-      }
-      return;
-    }
-
-    currentUser = user;
-
-    if (user.role !== 'supplier') {
-      showError(
-        'This page is only available to trade businesses. Please register as a tradesperson to access subscription plans.'
-      );
-      return;
-    }
-
-    // Detect post-checkout return
-    const urlParams = new URLSearchParams(window.location.search);
-    const isBillingSuccess =
-      urlParams.get('billing') === 'success' || urlParams.get('subscribed') === 'true';
-
-    if (isBillingSuccess || urlParams.get('billing') === 'cancelled') {
-      const cleanUrl = new URL(window.location.href);
-      ['billing', 'subscribed', 'session_id'].forEach(key => cleanUrl.searchParams.delete(key));
-      window.history.replaceState({}, '', cleanUrl.toString());
-    }
-    if (isBillingSuccess) {
-      showNotice('Checking your subscription status…');
-    } else if (urlParams.get('billing') === 'cancelled') {
-      showNotice('Checkout was cancelled. No plan change has been confirmed.');
-    }
-
+    if (!(await loadSupplierAccount())) {return;}
+    const isBillingSuccess = readBillingReturn();
     attachBillingToggle();
 
     // Neither the URL nor a stale user-profile field proves that a plan changed.
@@ -183,9 +193,11 @@ async function initSubscriptionPage() {
 
     // Default the toggle to whatever the supplier is actually billed on,
     // rather than always opening on monthly.
-    if (currentSubscription?.billingInterval === BILLING_YEAR) {
-      activeBillingPeriod = BILLING_YEAR;
-    }
+    const displayedInterval =
+      currentUser.subscriptionTier === 'free' && pendingCheckout
+        ? pendingCheckout.billingInterval
+        : currentSubscription?.billingInterval;
+    activeBillingPeriod = displayedInterval === BILLING_YEAR ? BILLING_YEAR : BILLING_MONTH;
     setBillingPeriod(activeBillingPeriod);
 
     // Render pending downgrade banner (if applicable)
@@ -457,7 +469,15 @@ function renderPendingCheckout() {
         ? 'Continue this checkout or cancel it before choosing another plan.'
         : 'Cancel this unused checkout before making another payment.';
   wrapper.append(heading, message);
-  if (!completed) {
+  if (completed) {
+    const check = document.createElement('button');
+    check.type = 'button';
+    check.className = 'pricing-cta secondary';
+    check.textContent = 'Check subscription';
+    check.dataset.action = 'recheck-checkout';
+    check.disabled = billingBusy;
+    wrapper.appendChild(check);
+  } else {
     const actions = document.createElement('div');
     actions.className = 'pricing-account-banner__actions';
     if (canResume) {
@@ -482,6 +502,40 @@ function renderPendingCheckout() {
     wrapper.appendChild(actions);
   }
   container.appendChild(wrapper);
+}
+
+/** Read provider status for a completed attempt; never cancel or create a subscription. */
+async function recheckPendingCheckout() {
+  if (
+    billingBusy ||
+    !checkoutIntentLoaded ||
+    pendingCheckout?.state !== 'completed' ||
+    currentUser?.role !== 'supplier'
+  )
+    {return;}
+  const { attemptId } = pendingCheckout;
+  billingBusy = true;
+  renderSubscriptionPlans();
+  let notice = 'billing-notice';
+  try {
+    const result = await billingRequest('/api/v2/subscriptions/checkout-intent/recheck', {
+      attemptId,
+    });
+    if (typeof result.closed !== 'boolean') {throw new Error('Subscription status is unavailable.');}
+    showNotice(
+      result.closed
+        ? 'The earlier subscription has ended.'
+        : 'This checkout is complete. A new subscription cannot be started until its status is confirmed.'
+    );
+  } catch (error) {
+    notice = 'error-message';
+    showError(error.message || 'Could not verify your subscription.');
+  } finally {
+    await refreshSubscriptionView();
+    billingBusy = false;
+    renderSubscriptionPlans();
+    document.getElementById(notice)?.focus({ preventScroll: true });
+  }
 }
 
 /** User-initiated cancellation is bound to the exact visible account intent. */
@@ -611,7 +665,8 @@ async function renderDowngradeBanner() {
   }
 
   if (billingRecoveryRequired) {
-    bannerContainer.innerHTML = `<div class="pricing-account-banner pricing-account-banner--danger" role="status"><div class="pricing-account-banner__body"><p class="pricing-account-banner__title">Existing billing needs attention</p><p class="pricing-account-banner__message">Resolve your existing subscription before starting a new one.</p><button type="button" class="pricing-cta" data-action="manage-billing">Manage billing</button></div></div>`;
+    bannerContainer.innerHTML =
+      '<div class="pricing-account-banner pricing-account-banner--danger" role="status"><div class="pricing-account-banner__body"><p class="pricing-account-banner__title">Existing billing needs attention</p><p class="pricing-account-banner__message">Resolve your existing subscription before starting a new one.</p><button type="button" class="pricing-cta" data-action="manage-billing">Manage billing</button></div></div>';
     return;
   }
 
@@ -872,13 +927,15 @@ document.addEventListener('click', event => {
   }
   const action = cta.dataset.action;
   if (action === 'manage-billing') {
-    openBillingPortal(event);
+    openBillingPortal();
   } else if (action === 'resume-checkout') {
     resumePendingCheckout();
+  } else if (action === 'recheck-checkout') {
+    recheckPendingCheckout();
   } else if (action === 'cancel-checkout') {
     cancelPendingCheckout();
   } else if (action === 'upgrade' || action === 'downgrade') {
-    handleSubscribe(cta.dataset.planId, cta);
+    handleSubscribe(cta.dataset.planId);
   }
 });
 
@@ -993,19 +1050,14 @@ async function startNewSubscription(plan, headers, billingInterval) {
   window.location.href = safeUrl;
 }
 
-/**
- * Handle subscription button click (new subscription, upgrade, or downgrade)
- * @param {string} planId
- * @param {HTMLElement} button
- */
-async function handleSubscribe(planId) {
+function subscriptionChangeRequest(planId) {
   if (
     billingBusy ||
     !billingStatusLoaded ||
     !canonicalPlansLoaded ||
     currentUser?.role !== 'supplier'
   ) {
-    return;
+    return null;
   }
   const plan = PLANS[planId];
   if (
@@ -1013,14 +1065,14 @@ async function handleSubscribe(planId) {
     (plan.tier !== 'free' && (!plan.checkout || plan.intervals?.[activeBillingPeriod] !== true))
   ) {
     showError('This plan or billing interval is unavailable.');
-    return;
+    return null;
   }
   if (
     billingRecoveryRequired ||
     (currentSubscription?.status === 'past_due' && currentSubscription.stripeSubscriptionId)
   ) {
     showError('Resolve your existing subscription through billing before changing plans.');
-    return;
+    return null;
   }
 
   const currentTier = currentUser.subscriptionTier;
@@ -1034,12 +1086,23 @@ async function handleSubscribe(planId) {
           !['reserved', 'creating', 'open'].includes(pendingCheckout.state))))
   ) {
     showError('Resolve the earlier checkout before changing your plan.');
-    return;
+    return null;
   }
   if (plan.tier === currentTier) {
     showError(`You are already on the ${plan.name} plan.`);
-    return;
+    return null;
   }
+  return { plan, currentTier, billingInterval };
+}
+
+/**
+ * Handle subscription button click (new subscription, upgrade, or downgrade)
+ * @param {string} planId
+ */
+async function handleSubscribe(planId) {
+  const result = subscriptionChangeRequest(planId);
+  if (!result) {return;}
+  const { plan, currentTier, billingInterval } = result;
   let navigating = false;
   billingBusy = true;
   renderSubscriptionPlans();

@@ -5,12 +5,17 @@ const { PLAN_PRESENTATION } = require('../config/billingPlans');
 
 // Real account-page scripts and CSS; only the billing/account APIs are replaced.
 // Block non-site requests. No provider or external account is used in this run.
-async function openAccount(page, context, baseURL, { role = 'supplier', status = 200 } = {}) {
+async function openAccount(
+  page,
+  context,
+  baseURL,
+  { role = 'supplier', status = 200, state = 'open' } = {}
+) {
   let pending = {
     attemptId: 'synthetic-attempt',
     planId: 'pro',
     billingInterval: 'year',
-    state: 'open',
+    state,
   };
   const posts = [];
   await context.addCookies([
@@ -33,6 +38,10 @@ async function openAccount(page, context, baseURL, { role = 'supplier', status =
     if (pathname === '/api/v2/subscriptions/me')
       return json({ plan: 'free', subscription: null }, status);
     if (pathname === '/api/v2/subscriptions/checkout-intent') return json({ intent: pending });
+    if (pathname === '/api/v2/subscriptions/checkout-intent/recheck') {
+      pending = null;
+      return json({ closed: true });
+    }
     if (pathname === '/api/v2/subscriptions/checkout-intent/cancel') {
       pending = null;
       return json({ cancelled: true });
@@ -104,4 +113,20 @@ test('unverified billing status never makes a paid plan actionable', async ({
   await expect(page.locator('[data-pricing-plan="pro"]')).toBeDisabled();
   await expect(page.getByRole('region', { name: 'Pending checkout' })).toBeHidden();
   expect(posts).toEqual([]);
+});
+
+test('ended completed checkout can be rechecked without creating a new purchase', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const posts = await openAccount(page, context, baseURL, { state: 'completed' });
+  const banner = page.getByRole('region', { name: 'Pending checkout' });
+  const recheck = banner.getByRole('button', { name: 'Check subscription' });
+  await expect(recheck).toBeEnabled();
+  await expect(page.locator('[data-pricing-plan="pro"]')).toBeDisabled();
+  await recheck.click();
+  await expect(banner).toBeHidden();
+  await expect(page.locator('[data-pricing-plan="pro"]')).not.toBeDisabled();
+  expect(posts.map(p => p.pathname)).toEqual(['/api/v2/subscriptions/checkout-intent/recheck']);
 });

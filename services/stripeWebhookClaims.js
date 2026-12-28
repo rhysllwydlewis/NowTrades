@@ -247,7 +247,8 @@ function createWebhookClaims({
     if (claim.duplicate) {
       return claim;
     }
-    let resource, session;
+    let resource = null;
+    let session = null;
     try {
       resource = await claimResource(event);
       const prepared = await prepare();
@@ -291,7 +292,7 @@ function createWebhookClaims({
     if (claim.duplicate) {
       return claim;
     }
-    let resource;
+    let resource = null;
     try {
       resource = await claimResource(event);
       await work();

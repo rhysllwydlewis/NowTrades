@@ -6,6 +6,7 @@
 'use strict';
 
 const express = require('express');
+const { createHash, randomUUID } = require('node:crypto');
 const logger = require('../utils/logger');
 const { authRequired, requireVerifiedUser } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
@@ -29,6 +30,29 @@ const MAX_PACKAGES_PER_PLAN = 20;
 // Maximum guests per event (sanity cap)
 const MAX_GUESTS_PER_PLAN = 10000;
 const MAX_BUDGET_AMOUNT = 1000000000;
+const MAX_TIMELINE_ROWS = 500;
+const CREATE_RETRY_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+// New browser clients bind a submission to the account that populated the
+// form; a sign-out/sign-in in a different tab must not write as another user.
+function assertProjectAccount(req, res, next) {
+  const claimed = req.get('X-Project-Account');
+  if (claimed !== undefined && claimed !== req.user.id) {
+    return res.status(409).json({
+      code: 'SESSION_CHANGED',
+      error: 'The signed-in account changed. Reopen your project before saving.',
+    });
+  }
+  return next();
+}
+
+function publicProject(plan) {
+  const result = { ...plan };
+  delete result.creationRetryKey;
+  delete result.creationFingerprint;
+  return result;
+}
 
 /** A budget amount in pounds: finite, never negative, capped, rounded to pence. */
 const budgetAmount = value => {
@@ -67,6 +91,10 @@ function parseProjectDate(value) {
   return date;
 }
 
+const validTimelineRows = value =>
+  Array.isArray(value) &&
+  value.every(item => item && typeof item === 'object' && !Array.isArray(item));
+
 const objectRows = value =>
   Array.isArray(value)
     ? value.filter(item => item && typeof item === 'object' && !Array.isArray(item))
@@ -86,7 +114,7 @@ router.get('/', authRequired, async (req, res) => {
 
     res.json({
       ok: true,
-      plans: userPlans,
+      plans: userPlans.map(publicProject),
       count: userPlans.length,
       // So a page can say so before someone fills in the plan wizard and is refused at the end.
       limit: MAX_PLANS_PER_USER,
@@ -114,7 +142,7 @@ router.get('/:id', authRequired, async (req, res) => {
       return res.status(404).json({ error: 'Plan not found' });
     }
 
-    return res.json({ plan });
+    return res.json({ plan: publicProject(plan) });
   } catch (error) {
     logger.error('Error fetching plan:', error);
     return res.status(500).json({
@@ -124,110 +152,156 @@ router.get('/:id', authRequired, async (req, res) => {
   }
 });
 
+/** Preserve the old wizard's sanitization for all ordinary project fields. */
+const optionalProjectText = (value, max) =>
+  value ? stripHtml(String(value).trim()).slice(0, max) : null;
+
+const projectGuestCount = value =>
+  value ? Math.max(0, Math.min(MAX_GUESTS_PER_PLAN, parseInt(value, 10) || 0)) : null;
+
+const arrayOrEmpty = value => (Array.isArray(value) ? value : []);
+
+function normalizedProjectPackages(value) {
+  return arrayOrEmpty(value)
+    .slice(0, MAX_PACKAGES_PER_PLAN)
+    .map(item => String(item).trim())
+    .filter(Boolean);
+}
+
+function projectProblem(status, error, extras = {}) {
+  return { status, body: { error, ...extras } };
+}
+
+function createProjectIdentity(body) {
+  const type = projectName(body.eventType);
+  // Older clients supplied only eventType; newer clients supply a name.
+  const name =
+    projectName(body.name) || projectName(body.eventName) || (type && projectName(`${type} Plan`));
+  return { name, type };
+}
+
+function createProjectRecord(body, userId, identity, resolvedDate) {
+  const now = new Date().toISOString();
+  return {
+    id: uid('plan'),
+    userId,
+    name: identity.name,
+    eventName: optionalProjectText(body.eventName, 200),
+    eventType: identity.type.slice(0, 100) || null,
+    eventDate: resolvedDate,
+    date: resolvedDate, // legacy field support
+    location: optionalProjectText(body.location, 200),
+    guests: projectGuestCount(body.guests),
+    budget: optionalProjectText(body.budget, 100),
+    notes: optionalProjectText(body.notes, 2000),
+    packages: normalizedProjectPackages(body.packages),
+    timeline: arrayOrEmpty(body.timeline),
+    checklist: arrayOrEmpty(body.checklist),
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function prepareProjectCreation(body, userId) {
+  const { requestId, timeline } = body;
+  if (
+    requestId !== undefined &&
+    (typeof requestId !== 'string' || !CREATE_RETRY_KEY.test(requestId))
+  ) {
+    return { problem: projectProblem(400, 'Invalid project retry key') };
+  }
+  if (
+    timeline !== undefined &&
+    (!validTimelineRows(timeline) || timeline.length > MAX_TIMELINE_ROWS)
+  ) {
+    return {
+      problem: projectProblem(400, `Timeline must contain at most ${MAX_TIMELINE_ROWS} activities`),
+    };
+  }
+  const identity = createProjectIdentity(body);
+  if (!identity.name) {
+    return { problem: projectProblem(400, 'Plan name or event type is required') };
+  }
+  const resolvedDate = parseProjectDate(body.eventDate === undefined ? body.date : body.eventDate);
+  if (resolvedDate === undefined) {
+    return { problem: projectProblem(400, 'Enter a valid project date') };
+  }
+  const plan = createProjectRecord(body, userId, identity, resolvedDate);
+  if (requestId !== undefined) {
+    // Retry identity is independent of server-generated IDs/timestamps.
+    const draft = { ...plan, id: null, createdAt: null, updatedAt: null };
+    plan.creationRetryKey = hash([userId, requestId.toLowerCase()]);
+    plan.creationFingerprint = hash(draft);
+  }
+  return { plan };
+}
+
+function persistProjectCreation(userId, newPlan) {
+  return withProjectCreationLock(dbUnified, async () => {
+    const projects = await ownedProjects(dbUnified, userId);
+    const existing =
+      newPlan.creationRetryKey &&
+      projects.find(project => project.creationRetryKey === newPlan.creationRetryKey);
+    if (existing) {
+      return existing.creationFingerprint === newPlan.creationFingerprint
+        ? { status: 'saved', plan: existing, replayed: true }
+        : { status: 'conflict' };
+    }
+    if (projects.length >= MAX_PLANS_PER_USER) {
+      return { status: 'limit' };
+    }
+    const inserted = await dbUnified.insertOne('plans', newPlan, { throwOnError: true });
+    if (!inserted) {
+      throw Error('Project was not saved');
+    }
+    return { status: 'saved', plan: newPlan };
+  });
+}
+
+function projectCreationResponse(outcome) {
+  if (outcome.status === 'conflict') {
+    return projectProblem(409, 'This retry key was already used for different project details.', {
+      code: 'IDEMPOTENCY_CONFLICT',
+    });
+  }
+  if (outcome.status === 'limit') {
+    return projectProblem(403, 'Plan limit reached', {
+      message: `You have reached the maximum of ${MAX_PLANS_PER_USER} plans. Please delete an existing plan to create a new one.`,
+    });
+  }
+  // Return both modern and legacy success flags for compatibility.
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      success: true,
+      plan: publicProject(outcome.plan),
+      ...(outcome.replayed ? { replayed: true } : {}),
+    },
+  };
+}
+
 /**
  * POST /api/me/plans
  * Create a new plan
- * Body: { name, eventType, eventDate, location, guests, budget, notes, packages, timeline, checklist }
  */
-
 router.post(
   '/',
   authRequired,
   requireVerifiedUser,
+  assertProjectAccount,
   csrfProtection,
   writeLimiter,
   async (req, res) => {
     try {
       const userId = req.user.id;
-      const {
-        name,
-        eventName,
-        eventType,
-        eventDate,
-        date,
-        location,
-        guests,
-        budget,
-        notes,
-        packages,
-        timeline,
-        checklist,
-      } = req.body;
-
-      // Backward compatibility: older clients submit eventType without name,
-      // while newer clients submit a human-friendly plan name.
-      const resolvedType = projectName(eventType);
-      const resolvedName =
-        projectName(name) ||
-        projectName(eventName) ||
-        (resolvedType && projectName(`${resolvedType} Plan`));
-
-      if (!resolvedName) {
-        return res.status(400).json({ error: 'Plan name or event type is required' });
+      const prepared = prepareProjectCreation(req.body, userId);
+      if (prepared.problem) {
+        return res.status(prepared.problem.status).json(prepared.problem.body);
       }
-
-      // Input sanitization (Bug 3.2)
-      const sanitizedGuests = guests
-        ? Math.max(0, Math.min(MAX_GUESTS_PER_PLAN, parseInt(guests, 10) || 0))
-        : null;
-      const sanitizedBudget = budget ? stripHtml(String(budget).trim()).slice(0, 100) : null;
-      const sanitizedNotes = notes ? stripHtml(String(notes).trim()).slice(0, 2000) : null;
-      const sanitizedPackages = Array.isArray(packages)
-        ? packages
-            .slice(0, MAX_PACKAGES_PER_PLAN)
-            .map(p => String(p).trim())
-            .filter(Boolean)
-        : [];
-
-      const resolvedDate = parseProjectDate(eventDate === undefined ? date : eventDate);
-      if (resolvedDate === undefined) {
-        return res.status(400).json({ error: 'Enter a valid project date' });
-      }
-
-      const now = new Date().toISOString();
-      const newPlan = {
-        id: uid('plan'),
-        userId,
-        name: resolvedName,
-        eventName: eventName ? stripHtml(String(eventName).trim()).slice(0, 200) : null,
-        eventType: resolvedType ? resolvedType.slice(0, 100) : null,
-        eventDate: resolvedDate,
-        date: resolvedDate, // legacy field support
-        location: location ? stripHtml(String(location).trim()).slice(0, 200) : null,
-        guests: sanitizedGuests,
-        budget: sanitizedBudget,
-        notes: sanitizedNotes,
-        packages: sanitizedPackages,
-        timeline: Array.isArray(timeline) ? timeline : [],
-        checklist: Array.isArray(checklist) ? checklist : [],
-        createdAt: now,
-        updatedAt: now,
-      };
-
-      const saved = await withProjectCreationLock(dbUnified, async () => {
-        const projects = await ownedProjects(dbUnified, userId);
-        if (projects.length >= MAX_PLANS_PER_USER) {
-          return false;
-        }
-        const inserted = await dbUnified.insertOne('plans', newPlan, { throwOnError: true });
-        if (!inserted) {
-          throw Error('Project was not saved');
-        }
-        return true;
-      });
-      if (!saved) {
-        return res.status(403).json({
-          error: 'Plan limit reached',
-          message: `You have reached the maximum of ${MAX_PLANS_PER_USER} plans. Please delete an existing plan to create a new one.`,
-        });
-      }
-
-      // Return both modern and legacy success flags for compatibility.
-      return res.status(200).json({
-        ok: true,
-        success: true,
-        plan: newPlan,
-      });
+      const outcome = await persistProjectCreation(userId, prepared.plan);
+      const result = projectCreationResponse(outcome);
+      return res.status(result.status).json(result.body);
     } catch (error) {
       logger.error('Error creating plan:', error);
       return res.status(500).json({
@@ -238,15 +312,150 @@ router.post(
   }
 );
 
+function timelineConflict(current) {
+  return projectProblem(409, 'This schedule was changed elsewhere. Reload before saving.', {
+    code: 'SCHEDULE_CHANGED',
+    timelineVersion: current.timelineVersion || '',
+  });
+}
+
+function timelineRevisionGuard(body, current) {
+  const check = body.timeline !== undefined;
+  const supplied = body.timelineBaseVersion !== undefined;
+  const version = current.timelineVersion || '';
+  if (supplied && (!check || typeof body.timelineBaseVersion !== 'string')) {
+    return {
+      problem: projectProblem(400, 'A valid timeline version is required for a schedule change'),
+    };
+  }
+  // An omitted version can only edit a genuinely unversioned schedule once.
+  if (check && (supplied ? body.timelineBaseVersion : '') !== version) {
+    return { problem: timelineConflict(current) };
+  }
+  return { check, version };
+}
+
+function patchTextFields(body, updates) {
+  for (const [field, max] of [
+    ['eventType', 100],
+    ['location', 200],
+    ['budget', 100],
+    ['notes', 2000],
+  ]) {
+    if (body[field] !== undefined) {
+      updates[field] = optionalProjectText(body[field], max);
+    }
+  }
+  if (body.guests !== undefined) {
+    updates.guests = projectGuestCount(body.guests);
+  }
+}
+
+function patchIdentityAndDate(body, updates) {
+  if (body.name !== undefined) {
+    updates.name = projectName(body.name);
+    if (!updates.name) {
+      return projectProblem(400, 'Plan name is required');
+    }
+  }
+  if (body.eventDate !== undefined) {
+    const resolvedDate = parseProjectDate(body.eventDate);
+    if (resolvedDate === undefined) {
+      return projectProblem(400, 'Enter a valid project date');
+    }
+    // Clearing a date must also clear the older alias used by legacy readers.
+    updates.eventDate = resolvedDate;
+    updates.date = resolvedDate;
+  }
+  return null;
+}
+
+function patchScheduleFields(body, current, updates) {
+  if (body.timeline !== undefined) {
+    if (!Array.isArray(body.timeline)) {
+      return projectProblem(400, 'timeline must be an array');
+    }
+    const oldCount = arrayOrEmpty(current.timeline).length;
+    if (
+      !validTimelineRows(body.timeline) ||
+      (body.timeline.length > MAX_TIMELINE_ROWS && body.timeline.length > oldCount)
+    ) {
+      return projectProblem(400, 'Timeline contains invalid activities or is too large');
+    }
+    updates.timeline = body.timeline;
+    updates.timelineVersion = randomUUID();
+  }
+  if (body.checklist !== undefined) {
+    if (!Array.isArray(body.checklist)) {
+      return projectProblem(400, 'checklist must be an array');
+    }
+    updates.checklist = body.checklist;
+  }
+  return null;
+}
+
+function prepareProjectPatch(body, current) {
+  const guard = timelineRevisionGuard(body, current);
+  if (guard.problem) {
+    return { problem: guard.problem };
+  }
+  const updates = {};
+  const identityProblem = patchIdentityAndDate(body, updates);
+  if (identityProblem) {
+    return { problem: identityProblem };
+  }
+  patchTextFields(body, updates);
+  const scheduleProblem = patchScheduleFields(body, current, updates);
+  if (scheduleProblem) {
+    return { problem: scheduleProblem };
+  }
+  updates.updatedAt = new Date().toISOString();
+  return { guard, updates };
+}
+
+function patchFilter(userId, id, guard) {
+  const scope = { id, userId };
+  if (!guard.check) {
+    return scope;
+  }
+  // Compare and set even when the existing timeline has no version yet.
+  return {
+    ...scope,
+    timelineVersion: guard.version || { $in: [null, '', undefined] },
+  };
+}
+
+async function persistProjectPatch(userId, id, plan, { guard, updates }) {
+  const saved = await dbUnified.updateOne('plans', patchFilter(userId, id, guard), {
+    $set: updates,
+  });
+  if (saved) {
+    return {
+      status: 200,
+      body: { success: true, plan: publicProject({ ...plan, ...updates }) },
+    };
+  }
+  if (guard.check) {
+    const current = await ownedProject(dbUnified, userId, id);
+    if (!current) {
+      return projectProblem(404, 'Plan not found');
+    }
+    if ((current.timelineVersion || '') !== guard.version) {
+      return timelineConflict(current);
+    }
+  }
+  throw new Error('Project update was not persisted');
+}
+
 /**
  * PATCH /api/me/plans/:id
  * Update an existing plan
- * Body: { name?, eventType?, eventDate?, location?, guests?, budget?, timeline?, checklist? }
  */
 router.patch(
   '/:id',
   authRequired,
   requireVerifiedUser,
+  assertProjectAccount,
   csrfProtection,
   writeLimiter,
   async (req, res) => {
@@ -254,75 +463,15 @@ router.patch(
       const userId = req.user.id;
       const { id } = req.params;
       const plan = await ownedProject(dbUnified, userId, id);
-
       if (!plan) {
         return res.status(404).json({ error: 'Plan not found' });
       }
-
-      const { name, eventType, eventDate, location, guests, budget, notes, timeline, checklist } =
-        req.body;
-      const planUpdates = {};
-
-      // Update fields if provided — mirror POST sanitization rules
-      if (name !== undefined) {
-        planUpdates.name = projectName(name);
-        if (!planUpdates.name) {
-          return res.status(400).json({ error: 'Plan name is required' });
-        }
+      const prepared = prepareProjectPatch(req.body, plan);
+      if (prepared.problem) {
+        return res.status(prepared.problem.status).json(prepared.problem.body);
       }
-      if (eventType !== undefined) {
-        planUpdates.eventType = eventType
-          ? stripHtml(String(eventType).trim()).slice(0, 100)
-          : null;
-      }
-      if (eventDate !== undefined) {
-        const resolvedDate = parseProjectDate(eventDate);
-        if (resolvedDate === undefined) {
-          return res.status(400).json({ error: 'Enter a valid project date' });
-        }
-        planUpdates.eventDate = resolvedDate;
-        // Plans made before `eventDate` existed (and every plan created here) also carry the date in
-        // `date`, and readers take `eventDate || date`. Left behind, an old `date` brings a cleared
-        // or changed date back, so the two always move together.
-        planUpdates.date = planUpdates.eventDate;
-      }
-      if (location !== undefined) {
-        planUpdates.location = location ? stripHtml(String(location).trim()).slice(0, 200) : null;
-      }
-      if (guests !== undefined) {
-        planUpdates.guests = guests
-          ? Math.max(0, Math.min(MAX_GUESTS_PER_PLAN, parseInt(guests, 10) || 0))
-          : null;
-      }
-      if (budget !== undefined) {
-        planUpdates.budget = budget ? stripHtml(String(budget).trim()).slice(0, 100) : null;
-      }
-      if (notes !== undefined) {
-        planUpdates.notes = notes ? stripHtml(String(notes).trim()).slice(0, 2000) : null;
-      }
-      if (timeline !== undefined) {
-        if (!Array.isArray(timeline)) {
-          return res.status(400).json({ error: 'timeline must be an array' });
-        }
-        planUpdates.timeline = timeline;
-      }
-      if (checklist !== undefined) {
-        if (!Array.isArray(checklist)) {
-          return res.status(400).json({ error: 'checklist must be an array' });
-        }
-        planUpdates.checklist = checklist;
-      }
-
-      planUpdates.updatedAt = new Date().toISOString();
-      const saved = await dbUnified.updateOne('plans', { id, userId }, { $set: planUpdates });
-      if (!saved) {
-        throw new Error('Project update was not persisted');
-      }
-
-      return res.json({
-        success: true,
-        plan: { ...plan, ...planUpdates },
-      });
+      const result = await persistProjectPatch(userId, id, plan, prepared);
+      return res.status(result.status).json(result.body);
     } catch (error) {
       logger.error('Error updating plan:', error);
       return res.status(500).json({
@@ -341,6 +490,7 @@ router.delete(
   '/:id',
   authRequired,
   requireVerifiedUser,
+  assertProjectAccount,
   csrfProtection,
   writeLimiter,
   async (req, res) => {
@@ -586,6 +736,7 @@ router.post(
   '/:planId/budget',
   authRequired,
   requireVerifiedUser,
+  assertProjectAccount,
   csrfProtection,
   writeLimiter,
   async (req, res) => {

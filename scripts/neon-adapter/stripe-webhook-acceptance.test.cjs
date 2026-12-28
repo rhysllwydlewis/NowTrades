@@ -68,19 +68,19 @@ test('isolated PostgreSQL: Stripe event claims, stale-worker fences, owner synch
   const copy = x => structuredClone(x);
   const stripe = {
     customers: {
-      retrieve: async id => {
+      retrieve: id => {
         assert.equal(id, customer.id);
         return copy(customer);
       },
     },
     subscriptions: {
-      retrieve: async id => {
+      retrieve: id => {
         assert.equal(id, sub.id);
         return copy(sub);
       },
     },
     invoices: {
-      retrieve: async id => {
+      retrieve: id => {
         assert.equal(id, invoice.id);
         return copy(invoice);
       },
@@ -122,16 +122,16 @@ test('isolated PostgreSQL: Stripe event claims, stale-worker fences, owner synch
     const activated = event('customer.subscription.created', sub);
     await dbUnified.insertOne(
       'users',
-      { id: userId + '-duplicate', stripeCustomerId: customer.id },
+      { id: `${userId}-duplicate`, stripeCustomerId: customer.id },
       strict
     );
     await assert.rejects(runEvent(activated), /conflicting accounts/);
     assert.equal(await getSub(), null);
     assert.equal((await getUser()).isPro, false);
-    await dbUnified.deleteOne('users', { id: userId + '-duplicate' }, strict);
+    await dbUnified.deleteOne('users', { id: `${userId}-duplicate` }, strict);
     const faulty = {
       ...dbUnified,
-      updateOne: async (name, ...args) => {
+      updateOne: (name, ...args) => {
         if (name === 'suppliers') {
           throw Error('isolated forced DB failure after earlier writes');
         }
@@ -194,13 +194,8 @@ test('isolated PostgreSQL: Stripe event claims, stale-worker fences, owner synch
     assert.equal((await getSub()).plan, 'pro');
     assert.equal((await getSub()).pendingPlan, null);
     const held = event('customer.subscription.updated', sub);
-    let release, entered;
-    const gate = new Promise(resolve => {
-      release = resolve;
-    });
-    const started = new Promise(resolve => {
-      entered = resolve;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers();
+    const { promise: started, resolve: entered } = Promise.withResolvers();
     const stale = claims.run(
       held,
       async () => {
@@ -231,7 +226,7 @@ test('isolated PostgreSQL: Stripe event claims, stale-worker fences, owner synch
     const subscriptionService = require('../../services/subscriptionService');
     assert.equal(await subscriptionService.checkFeatureAccess(userId, 'analytics'), false);
   } finally {
-    await dbUnified.deleteOne('users', { id: userId + '-duplicate' }, strict);
+    await dbUnified.deleteOne('users', { id: `${userId}-duplicate` }, strict);
     for (const id of eventIds) {
       await dbUnified.deleteOne('webhook_events', { eventId: id }, strict);
     }

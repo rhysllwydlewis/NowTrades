@@ -328,7 +328,17 @@ async function run() {
     await expectCode(f.start(person('u1'), plus), 'CHECKOUT_CONFIRMATION_PENDING');
     await expectCode(f.cancel(), 'CHECKOUT_CONFIRMATION_PENDING');
     assert.equal(f.sessionRows.size, 1);
+    const { attemptId } = await f.service.summary('u1');
+    const recheck = () => f.service.recheckCompleted({ userId: 'u1', attemptId, stripe: f.stripe });
+    await expectCode(
+      f.service.recheckCompleted({ userId: 'u1', attemptId: 'other', stripe: f.stripe }),
+      'CHECKOUT_CHANGED'
+    );
+    assert.deepEqual(await recheck(), { closed: false });
+    assert.equal(f.sessionRows.size, 1);
     f.remoteSubs.get(sub).status = 'canceled';
+    assert.deepEqual(await recheck(), { closed: true });
+    assert.equal(await f.service.summary('u1'), null);
     const next = await f.start(person('u1'), plus);
     assert.notEqual(next.session.id, initial.session.id);
     results.completedPendingAndTerminal = true;

@@ -67,7 +67,7 @@ function trustedCheckoutUrl(value) {
 /** Provider list results must be complete; absence from a truncated or failed list proves nothing. */
 async function providerList(list, params) {
   const rows = [];
-  let cursor;
+  let cursor = null;
   for (let page = 0; page < MAX_LIST_PAGES; page++) {
     const result = await list({
       ...params,
@@ -204,7 +204,7 @@ function createCheckoutIntentService({
     return current;
   }
 
-  async function close(record, evidence) {
+  function close(record, evidence) {
     return cas(record, {
       state: CLOSED,
       terminalEvidence: evidence,
@@ -297,11 +297,11 @@ function createCheckoutIntentService({
         customer: customerId,
         status: 'open',
       });
-      for (const summary of sessions) {
-        if (summary.mode !== 'subscription') {
+      for (const entry of sessions) {
+        if (entry.mode !== 'subscription') {
           continue;
         }
-        const session = await stripe.checkout.sessions.retrieve(summary.id, {
+        const session = await stripe.checkout.sessions.retrieve(entry.id, {
           expand: ['line_items'],
         });
         if (providerId(session?.customer) !== customerId) {
@@ -697,7 +697,7 @@ function createCheckoutIntentService({
         if (observed.record.state === 'completed') {
           throw completed();
         }
-        let expired;
+        let expired = null;
         try {
           expired = await stripe.checkout.sessions.expire(observed.session.id);
         } catch {
@@ -732,6 +732,32 @@ function createCheckoutIntentService({
     }
   }
 
+  /** Re-read this completed attempt without creating checkout or cancelling a contract. */
+  async function recheckCompleted({ userId, attemptId, stripe }) {
+    if (!userId || typeof attemptId !== 'string' || !attemptId) {
+      throw checkoutError('INVALID_CHECKOUT', 'Choose the completed checkout to check.', 400);
+    }
+    try {
+      await ensureStorage();
+      const record = await read(userId);
+      if (
+        !record ||
+        record.attemptId !== attemptId ||
+        !['completed', CLOSED].includes(record.state)
+      ) {
+        throw checkoutError('CHECKOUT_CHANGED', 'This checkout changed. Refresh its status.');
+      }
+      if (record.state === CLOSED) {return { closed: true };}
+      await checkReservedOwner(record);
+      const observed = await observeKnown(record, stripe);
+      if (!observed.record) {throw unavailable();}
+      return { closed: observed.record.state === CLOSED };
+    } catch (error) {
+      if (error.checkoutIntentError) {throw error;}
+      throw unavailable();
+    }
+  }
+
   /** Public-to-owner status only: no customer/session IDs, provider parameters, or URLs. */
   async function summary(userId) {
     await ensureStorage();
@@ -746,7 +772,7 @@ function createCheckoutIntentService({
         };
   }
 
-  return { createOrResume, cancel, summary };
+  return { createOrResume, cancel, recheckCompleted, summary };
 }
 /** Persist the hosted payment reference once, even if two routes resume the same intent. */
 async function recordCheckoutPayment(userId, session, selection, db = database) {

@@ -927,10 +927,12 @@
         }
       }
       if (!user) {
-        return updateButtonsForUnauthenticatedUser();
+        updateButtonsForUnauthenticatedUser();
+        return;
       }
       if (user.role === 'customer') {
-        return updateButtonsForCustomer();
+        updateButtonsForCustomer();
+        return;
       }
       if (user.role !== 'supplier') {
         // Administrative and unknown account roles can inspect prices, but cannot buy trade plans.

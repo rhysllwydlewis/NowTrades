@@ -49,6 +49,7 @@ const mockCheckoutIntents = {
   }),
   summary: jest.fn(async () => null),
   cancel: jest.fn(async () => ({ cancelled: true })),
+  recheckCompleted: jest.fn(() => ({ closed: true })),
 };
 const mockRecordCheckoutPayment = jest.fn(async () => {});
 jest.mock('../../services/subscriptionCheckoutIntent', () => ({
@@ -276,6 +277,13 @@ describe('POST /create-checkout-session — existing-subscriber guard', () => {
       .send({ attemptId: 'fixture-attempt', userId: 'other' })
       .expect(200, { cancelled: true });
     expect(mockCheckoutIntents.summary).toHaveBeenCalledWith('user_1');
+    await request(app)
+      .post('/api/v2/subscriptions/checkout-intent/recheck')
+      .send({ attemptId: 'fixture-attempt', userId: 'other' })
+      .expect(200, { closed: true });
+    expect(mockCheckoutIntents.recheckCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user_1', attemptId: 'fixture-attempt' })
+    );
     expect(mockCheckoutIntents.cancel).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'user_1', attemptId: 'fixture-attempt' })
     );

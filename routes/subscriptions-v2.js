@@ -253,15 +253,10 @@ router.get('/checkout-intent', authRequired, async (req, res) => {
   }
 });
 
-router.post(
-  '/checkout-intent/cancel',
-  authRequired,
-  csrfProtection,
-  writeLimiter,
-  ensureStripeEnabled,
-  async (req, res) => {
+function checkoutIntentAction(action) {
+  return async (req, res) => {
     try {
-      const result = await checkoutIntents.cancel({
+      const result = await checkoutIntents[action]({
         userId: req.user.id,
         attemptId: req.body?.attemptId,
         stripe,
@@ -273,7 +268,25 @@ router.post(
         code: error.checkoutIntentError ? error.code : 'CHECKOUT_STATUS_UNAVAILABLE',
       });
     }
-  }
+  };
+}
+
+router.post(
+  '/checkout-intent/recheck',
+  authRequired,
+  csrfProtection,
+  writeLimiter,
+  ensureStripeEnabled,
+  checkoutIntentAction('recheckCompleted')
+);
+
+router.post(
+  '/checkout-intent/cancel',
+  authRequired,
+  csrfProtection,
+  writeLimiter,
+  ensureStripeEnabled,
+  checkoutIntentAction('cancel')
 );
 
 router.get('/plans', (_req, res) => {
@@ -368,7 +381,7 @@ router.post(
         user: req.user,
         selection,
         stripe,
-        buildConfig: async customerId => ({ ...sessionConfig, customer: customerId }),
+        buildConfig: customerId => ({ ...sessionConfig, customer: customerId }),
       });
       await recordCheckoutPayment(req.user.id, session, selection);
 
@@ -434,7 +447,7 @@ async function getPaymentMethodSummary(stripeCustomerId, stripeSubscriptionId) {
 }
 
 router.get('/me', authRequired, async (req, res) => {
-  let billingRecords;
+  let billingRecords = null;
   try {
     billingRecords = await checkoutSubscriptionRecords(req.user.id);
   } catch (error) {
@@ -458,7 +471,7 @@ router.get('/me', authRequired, async (req, res) => {
         subscription.stripeSubscriptionId
       )
     : null;
-  res.json({
+  return res.json({
     success: true,
     subscription,
     plan: entitlementActive ? subscription.plan : 'free',
