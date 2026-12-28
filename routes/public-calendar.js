@@ -120,13 +120,12 @@ function parseCalendarEventDate(value) {
 
 function requireExpectedCalendarAccount(req, res, next) {
   const expected = req.get('X-Public-Calendar-Account');
-  if (expected && expected !== req.user?.id) {
-    return res
-      .status(409)
-      .json({
-        code: 'CALENDAR_ACCOUNT_CHANGED',
-        error: 'Your account changed. Reload before continuing.',
-      });
+  const current = req.user?.id || 'guest';
+  if (expected && expected !== current) {
+    return res.status(409).json({
+      code: 'CALENDAR_ACCOUNT_CHANGED',
+      error: 'Your account changed. Reload before continuing.',
+    });
   }
   return next();
 }
@@ -385,20 +384,20 @@ function validateEventBody(body, { partial = false, existing = null, user = null
     if (!source.startDate) {
       errors.push('startDate is required');
     } else {
-      const d = parseCalendarEventDate(source.startDate);
-      if (!d) {
+      const parsedDate = parseCalendarEventDate(source.startDate);
+      if (!parsedDate) {
         errors.push(
           'startDate must be a valid UK date and time outside the repeated or skipped clock-change hour'
         );
       } else {
-        validatedStartDate = d;
-        data.startDate = d.toISOString();
+        validatedStartDate = parsedDate;
+        data.startDate = parsedDate.toISOString();
       }
     }
   } else if (source.startDate) {
-    const d = parseCalendarEventDate(source.startDate);
-    if (d) {
-      validatedStartDate = d;
+    const parsedDate = parseCalendarEventDate(source.startDate);
+    if (parsedDate) {
+      validatedStartDate = parsedDate;
     }
   }
 
@@ -410,15 +409,15 @@ function validateEventBody(body, { partial = false, existing = null, user = null
     if (!source.endDate) {
       data.endDate = '';
     } else {
-      const d = parseCalendarEventDate(source.endDate);
-      if (!d) {
+      const parsedDate = parseCalendarEventDate(source.endDate);
+      if (!parsedDate) {
         errors.push(
           'endDate must be a valid UK date and time outside the repeated or skipped clock-change hour'
         );
-      } else if (validatedStartDate && d < validatedStartDate) {
+      } else if (validatedStartDate && parsedDate < validatedStartDate) {
         errors.push('endDate must be on or after startDate');
       } else {
-        data.endDate = d.toISOString();
+        data.endDate = parsedDate.toISOString();
       }
     }
   }
@@ -606,12 +605,12 @@ router.get(
         events = events.filter(e => locationSummary(e).toLowerCase().includes(loc));
       }
       if (req.query.q) {
-        const q = String(req.query.q).trim().toLowerCase();
+        const queryText = String(req.query.q).trim().toLowerCase();
         events = events.filter(e =>
           [e.title, e.description, e.organiserName, locationSummary(e)]
             .join(' ')
             .toLowerCase()
-            .includes(q)
+            .includes(queryText)
         );
       }
       if (req.query.startDate) {
@@ -777,10 +776,10 @@ router.get(
         const saves = await dbUnified.read('public_calendar_saves', { throwOnError: true });
         savedByMe = saves.some(s => s.userId === req.user.id && s.eventId === event.id);
       }
-      res.json({ ok: true, event: { ...projectCalendarEvent(event, req.user), savedByMe } });
+      return res.json({ ok: true, event: { ...projectCalendarEvent(event, req.user), savedByMe } });
     } catch (err) {
       logger.error('GET /public-calendar/events/:id error:', err);
-      res.status(500).json({ error: 'Failed to fetch event' });
+      return res.status(500).json({ error: 'Failed to fetch event' });
     }
   }
 );
@@ -828,7 +827,7 @@ router.post(
         return res.status(500).json({ error: 'Failed to create event. Please try again.' });
       }
       logger.info(`Public calendar event created: ${event.id} by user ${req.user.id}`);
-      res.status(201).json({
+      return res.status(201).json({
         ok: true,
         event,
         ...(settingUnreadable
@@ -840,7 +839,7 @@ router.post(
       });
     } catch (err) {
       logger.error('POST /public-calendar/events error:', err);
-      res.status(500).json({ error: 'Failed to create event' });
+      return res.status(500).json({ error: 'Failed to create event' });
     }
   }
 );
@@ -869,6 +868,12 @@ router.put(
           error: 'Forbidden',
           message: 'You can only edit your own public calendar events.',
         });
+      }
+      if (
+        Object.hasOwn(req.body || {}, 'expectedUpdatedAt') &&
+        req.body.expectedUpdatedAt !== (rawEvent.updatedAt || null)
+      ) {
+        return res.status(409).json({ error: 'Calendar event changed. Refresh before editing.' });
       }
       const { data, errors } = validateEventBody(req.body, {
         partial: true,
@@ -902,10 +907,13 @@ router.put(
           });
         }
       }
+      const previousTime = Date.parse(rawEvent.updatedAt);
       const updatedEvent = normalizeEvent({
         ...existing,
         ...data,
-        updatedAt: new Date().toISOString(),
+        updatedAt: new Date(
+          Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)
+        ).toISOString(),
         updatedByUserId: req.user.id,
       });
       if (data.title && data.title !== existing.title && !existing.slug) {
@@ -918,9 +926,9 @@ router.put(
         changes.slug = updatedEvent.slug;
       }
       const filter = { id: existing.id, createdByUserId: existing.createdByUserId };
-      if (rawEvent.updatedAt) {
-        filter.updatedAt = rawEvent.updatedAt;
-      }
+      filter.updatedAt = Object.hasOwn(rawEvent, 'updatedAt')
+        ? rawEvent.updatedAt
+        : { $exists: false };
       const saved = await dbUnified.updateOne(
         'public_calendar_events',
         filter,
@@ -933,10 +941,10 @@ router.put(
       logger.info(
         `Public calendar event updated: ${updatedEvent.id} by user ${req.user.id}${req.user.role === 'admin' ? ' [admin]' : ''}`
       );
-      res.json({ ok: true, event: updatedEvent });
+      return res.json({ ok: true, event: updatedEvent });
     } catch (err) {
       logger.error('PUT /public-calendar/events/:id error:', err);
-      res.status(500).json({ error: 'Failed to update event' });
+      return res.status(500).json({ error: 'Failed to update event' });
     }
   }
 );

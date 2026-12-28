@@ -365,6 +365,40 @@ describe('publishing cannot bypass admin approval by editing', () => {
   });
 });
 
+describe('calendar account and version continuity', () => {
+  it('rejects an explicit guest request when a signed-in account is active', async () => {
+    const response = await request(buildApp())
+      .get('/api/public-calendar/events')
+      .set('Cookie', cookieFor(USERS.admin))
+      .set('X-Public-Calendar-Account', 'guest');
+    expect(response.status).toBe(409);
+    expect(response.body.code).toBe('CALENDAR_ACCOUNT_CHANGED');
+  });
+
+  it('rejects a stale editor version after updating a legacy unversioned record', async () => {
+    const current = await send('put', '/api/public-calendar/events/pce_own', USERS.planner, {
+      title: 'Current title',
+      expectedUpdatedAt: null,
+    });
+    expect(current.status).toBe(200);
+    expect(current.body.event.updatedAt).toEqual(expect.any(String));
+    const stale = await send('put', '/api/public-calendar/events/pce_own', USERS.planner, {
+      title: 'Stale title',
+      expectedUpdatedAt: null,
+    });
+    expect(stale.status).toBe(409);
+    expect(fakeDb.__store().public_calendar_events[0].title).toBe('Current title');
+    const fresh = await send('put', '/api/public-calendar/events/pce_own', USERS.planner, {
+      title: 'Fresh title',
+      expectedUpdatedAt: current.body.event.updatedAt,
+    });
+    expect(fresh.status).toBe(200);
+    expect(Date.parse(fresh.body.event.updatedAt)).toBeGreaterThan(
+      Date.parse(current.body.event.updatedAt)
+    );
+  });
+});
+
 describe('publisher access request', () => {
   it('does not return the supplier document (admin notes, contact email)', async () => {
     const res = await send('get', '/api/public-calendar/publisher-request', USERS.planner);

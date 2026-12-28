@@ -93,6 +93,8 @@ function operatorsMatch(candidate, condition) {
         return left !== undefined && left !== null && left < right;
       case '$lte':
         return left !== undefined && left !== null && left <= right;
+      case '$exists':
+        return (candidate !== undefined) === operand;
       case '$ne':
         return left !== right;
       case '$in':

@@ -199,7 +199,7 @@ test('publisher editing uses UK wall time, passes original account and clears on
     route.fulfill({ json: { csrfToken: 'fixture' } })
   );
   const listing = event('a', 'UK time event', {
-    startDate: '2027-07-12T09:30:00.000Z',
+    startDate: '2027-07-12T09:30:43.123Z',
     endDate: '2027-07-12T11:00:00.000Z',
   });
   await page.route('**/api/v1/public-calendar/events?**', route =>
@@ -231,6 +231,50 @@ test('publisher editing uses UK wall time, passes original account and clears on
   await expect(page.locator('#pc-events-list')).toContainText('Your account changed. Reload');
   await expect(page.locator('#pc-modal-overlay')).toBeHidden();
   expect(written.expected).toBe('admin-1');
-  expect(written.data.startDate).toBe('2027-07-12T10:30');
+  expect(written.data.startDate).toBe('2027-07-12T09:30:43.123Z');
   expect(written.data.endDate).toBe('');
+});
+
+test('late previous-account list response cannot repaint after an explicit account mismatch', async ({
+  page,
+}) => {
+  let release;
+  let guestHeader;
+  await page.unroute('**/api/v1/auth/me');
+  await page.route('**/api/v1/auth/me', route => route.fulfill({ json: { user: null } }));
+  await page.route('**/api/v1/public-calendar/events?**', async route => {
+    guestHeader = route.request().headers()['x-public-calendar-account'];
+    const query = new URL(route.request().url()).searchParams.get('q');
+    if (query === 'slow') {
+      await new Promise(resolve => {
+        release = resolve;
+      });
+      return route.fulfill({
+        json: {
+          events: [event('private', 'Previous account result', { status: 'draft' })],
+          total: 1,
+        },
+      });
+    }
+    if (query === 'changed') {
+      return route.fulfill({ status: 409, json: { code: 'CALENDAR_ACCOUNT_CHANGED' } });
+    }
+    return route.fulfill({ json: { events: [event('a', 'Initial public event')], total: 21 } });
+  });
+  await page.goto('/public-calendar');
+  await expect(page.getByText('Initial public event')).toBeVisible();
+  expect(guestHeader).toBe('guest');
+  await page.locator('#pc-filter-q').fill('slow');
+  await page.locator('#pc-filter-btn').click();
+  await expect.poll(() => Boolean(release)).toBeTruthy();
+  await page.locator('#pc-filter-q').fill('changed');
+  await page.locator('#pc-filter-btn').click();
+  await expect(page.locator('#pc-events-list')).toContainText('Your account changed');
+  const oldResponse = page.waitForResponse(response => response.url().includes('q=slow'));
+  release();
+  await oldResponse;
+  await expect(page.locator('#pc-events-list')).toContainText('Your account changed');
+  await expect(page.getByText('Previous account result')).toHaveCount(0);
+  await expect(page.locator('#pc-pagination')).toBeEmpty();
+  await expect(page.locator('#pc-results-count')).toBeEmpty();
 });
