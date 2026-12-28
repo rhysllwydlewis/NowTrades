@@ -223,7 +223,8 @@
 
   function recheckCommunityAccount() {
     if (currentAccount && !accountChanged) {
-      revalidateAccount().catch(() => {});
+      // The failed check already hides account content and offers a retry.
+      revalidateAccount().catch(() => null);
     }
   }
   window.addEventListener('storage', event => {

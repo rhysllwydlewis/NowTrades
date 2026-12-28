@@ -774,27 +774,40 @@ function publicMentions(mentions) {
     .map(item => ({ handle: item.handle, displayName: item.displayName || item.handle }));
 }
 
-function toReplyView(reply, options = {}) {
-  const { viewerId = null, visibleQuoteIds = null } = options;
-  const withdrawn = reply.state === CONTENT_STATES.REMOVED || reply.state === CONTENT_STATES.HIDDEN;
-
+function replyContent(reply, withdrawn, visibleQuoteIds) {
   const quoteVisible = !withdrawn && (!visibleQuoteIds || visibleQuoteIds.has(reply.quotedReplyId));
   return {
-    id: reply.id,
-    discussionId: reply.discussionStableId,
-    author: publicAuthor(reply.author),
     body: withdrawn ? null : reply.bodyHtml || '',
     mentions: withdrawn ? [] : publicMentions(reply.mentions),
     withdrawn,
     withdrawnReason: withdrawn ? reply.moderationPublicReason || 'Removed by moderators' : null,
     quotedReplyId: quoteVisible ? reply.quotedReplyId || null : null,
     quotedExcerpt: quoteVisible ? reply.quotedExcerpt || null : null,
-    reactions: withdrawn ? {} : reply.reactionCounts || {},
-    helpfulVotes: withdrawn ? 0 : Number((reply.reactionCounts || {}).helpful || 0),
+  };
+}
+
+function replySignals(reply, withdrawn) {
+  const reactions = withdrawn ? {} : reply.reactionCounts || {};
+  return {
+    reactions,
+    helpfulVotes: Number(reactions.helpful || 0),
     isHelpfulAnswer: !withdrawn && Boolean(reply.isHelpfulAnswer),
     isOfficialAnswer: !withdrawn && Boolean(reply.isOfficialAnswer),
     officialAnswerVerifiedAt: withdrawn ? null : reply.officialAnswerVerifiedAt || null,
     supplierDisclosure: withdrawn ? null : reply.supplierDisclosure || null,
+  };
+}
+
+function toReplyView(reply, options = {}) {
+  const { viewerId = null, visibleQuoteIds = null } = options;
+  const withdrawn = reply.state === CONTENT_STATES.REMOVED || reply.state === CONTENT_STATES.HIDDEN;
+
+  return {
+    id: reply.id,
+    discussionId: reply.discussionStableId,
+    author: publicAuthor(reply.author),
+    ...replyContent(reply, withdrawn, visibleQuoteIds),
+    ...replySignals(reply, withdrawn),
     createdAt: reply.createdAt,
     editedAt: reply.editedAt || null,
     edited: Boolean(reply.editedAt),
@@ -1035,7 +1048,7 @@ function isPublicDiscussion(discussion, category = null) {
   );
 }
 
-async function categoryForDiscussion(discussion) {
+function categoryForDiscussion(discussion) {
   return discussion?.categorySlug
     ? dbUnified.findOne(
         COLLECTIONS.categories,

@@ -31,6 +31,8 @@
   let draftTimer = null;
   let draftId = null;
   let composerGeneration = 0;
+  /** Uploaded image descriptors ({ kind: 'image', url, alt }) for the draft in progress. */
+  let attachments = [];
   window.addEventListener('community-account-changed', () => {
     composerGeneration += 1;
     clearTimeout(draftTimer);
@@ -40,8 +42,6 @@
     viewer = null;
   });
   let presetSearch = window.location.search;
-  /** Uploaded image descriptors ({ kind: 'image', url, alt }) for the draft in progress. */
-  let attachments = [];
 
   /**
    * Personal-information patterns mirrored from the server-side check so the

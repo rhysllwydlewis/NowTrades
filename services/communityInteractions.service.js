@@ -16,11 +16,12 @@ const update = community.setConfirmed;
 const atomic = (work, lockCollections = [C.categories, C.discussions, C.replies]) =>
   db.withTransaction(work, { lockCollections });
 
+const problem = (status, message) => Object.assign(new Error(message), { communityStatus: status });
 function reject(status, message) {
-  throw Object.assign(new Error(message), { communityStatus: status });
+  throw problem(status, message);
 }
 
-async function thread(stableId) {
+function thread(stableId) {
   const key = String(stableId || '').trim();
   return /^[a-f0-9]{6,32}$/i.test(key) ? find(C.discussions, { stableId: key }) : null;
 }
@@ -36,7 +37,7 @@ async function add(collection, prefix, filter, fields = {}) {
   ).inserted;
 }
 
-async function remove(collection, filter) {
+function remove(collection, filter) {
   return db.deleteOne(collection, filter, strict);
 }
 
@@ -64,9 +65,9 @@ async function changeStat(userId, name, delta) {
   }
 }
 
-async function reaction(replyId, userId, key, enabled) {
+function reaction(replyId, userId, key, enabled) {
   if (!REACTION_KEYS.includes(key)) {
-    reject(400, 'Unknown reaction');
+    return Promise.reject(problem(400, 'Unknown reaction'));
   }
   return atomic(async () => {
     const reply = await find(C.replies, { id: replyId });
@@ -111,7 +112,7 @@ async function reaction(replyId, userId, key, enabled) {
   });
 }
 
-async function preference(stableId, userId, type, enabled) {
+function preference(stableId, userId, type, enabled) {
   return atomic(async () => {
     const item = await thread(stableId);
     if (!item || (enabled && !(await community.isPublicThread(item)))) {
@@ -136,7 +137,7 @@ async function preference(stableId, userId, type, enabled) {
   });
 }
 
-async function categoryFollow(id, userId, enabled) {
+function categoryFollow(id, userId, enabled) {
   return atomic(async () => {
     const category = await find(C.categories, { id });
     if (enabled && (!category || !community.categoryIsPublic(category))) {
@@ -153,7 +154,7 @@ async function categoryFollow(id, userId, enabled) {
   }, [C.categories]);
 }
 
-async function vote(stableId, userId, optionId) {
+function vote(stableId, userId, optionId) {
   return atomic(async () => {
     const item = await thread(stableId);
     if (!(await community.isPublicThread(item)) || !item.poll) {
@@ -183,7 +184,7 @@ async function vote(stableId, userId, optionId) {
   });
 }
 
-async function helpful(stableId, actor, replyId) {
+function helpful(stableId, actor, replyId) {
   return atomic(async () => {
     const item = await thread(stableId);
     if (!(await community.isPublicThread(item))) {
@@ -223,12 +224,12 @@ async function helpful(stableId, actor, replyId) {
   });
 }
 
-async function official(stableId, actor, replyId, enabled) {
+function official(stableId, actor, replyId, enabled) {
   if (!community.isModerator(actor)) {
-    reject(403, 'Only the NowTrades team can mark official answers.');
+    return Promise.reject(problem(403, 'Only the NowTrades team can mark official answers.'));
   }
   if (typeof enabled !== 'boolean') {
-    reject(400, 'Choose whether this is an official answer.');
+    return Promise.reject(problem(400, 'Choose whether this is an official answer.'));
   }
   return atomic(async () => {
     const item = await thread(stableId);

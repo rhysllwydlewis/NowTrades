@@ -25,9 +25,11 @@ async function worker() {
   const server = app.listen(0, '127.0.0.1', () => process.send(server.address().port));
   process.on('disconnect', () => {
     server.closeAllConnections();
-    server.close(async () => {
-      await database.close();
-      process.exit(0);
+    server.close(() => {
+      database.close().catch(error => {
+        console.error(error);
+        process.exitCode = 1;
+      });
     });
   });
 }
@@ -224,6 +226,33 @@ async function test() {
       await probe.query(
         `CREATE TRIGGER ${trigger} BEFORE UPDATE ON nowtrades_collections FOR EACH ROW EXECUTE FUNCTION ${trigger}()`
       );
+      // A best-effort secondary write may catch its own SQL error. PostgreSQL
+      // then reports ROLLBACK as the final command instead of rejecting COMMIT.
+      // A previously staged business change must not get acknowledged either.
+      await assert.rejects(
+        db.withTransaction(
+          async () => {
+            await db.updateOne(
+              C.replies,
+              { id: replyId },
+              { $set: { qaCommitMarker: stableId } },
+              { throwOnError: true }
+            );
+            await db
+              .insertOne(
+                C.moderationActions,
+                { id: `local_${stableId}`, targetId: replyId },
+                { throwOnError: true }
+              )
+              .catch(() => null);
+            return { accepted: true };
+          },
+          { requireRollback: true }
+        ),
+        { code: 'TRANSACTION_ROLLED_BACK' }
+      );
+      assert.equal((await by(C.replies, { id: replyId }))[0].qaCommitMarker, undefined);
+
       const failed = await request(1, 'POST', `${route}/official-answer`, users.staff, { replyId });
       assert.equal(failed.status, 500);
       assert.equal((await by(C.replies, { id: replyId }))[0].isOfficialAnswer, false);

@@ -293,7 +293,15 @@ async function transaction(fn) {
   try {
     await client.query('BEGIN');
     const result = await txContext.run(client, () => fn(client));
-    await client.query('COMMIT');
+    const completed = await client.query('COMMIT');
+    // PostgreSQL answers COMMIT with ROLLBACK when a previous statement
+    // failed, even if an optional helper caught that error. Never acknowledge
+    // the callback's result unless this connection actually committed it.
+    if (completed.command !== 'COMMIT') {
+      throw Object.assign(new Error('The database transaction was rolled back.'), {
+        code: 'TRANSACTION_ROLLED_BACK',
+      });
+    }
     return result;
   } catch (e) {
     await client.query('ROLLBACK').catch(() => null);
