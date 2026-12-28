@@ -677,4 +677,87 @@ describe('Tickets Routes Integration', () => {
       expect(adminNotificationCall).toBeUndefined();
     });
   });
+  describe('ticket pagination and conflict safety', () => {
+    const row = {
+      id: 'ticket-cas',
+      senderId: 'user-1',
+      senderType: 'customer',
+      senderEmail: 'user@example.test',
+      subject: 'Ticket to review',
+      message: 'The original issue',
+      status: 'open',
+      responses: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    it('paginates the status-filtered results and reports actual total', async () => {
+      dbUnified.read.mockResolvedValue([
+        { ...row, id: 'a', status: 'in_progress' },
+        { ...row, id: 'b', status: 'in_progress', createdAt: '2026-01-02T00:00:00.000Z' },
+        { ...row, id: 'c', status: 'closed' },
+        { ...row, id: 'private', senderId: 'another', status: 'in_progress' },
+      ]);
+      const response = await request(app).get('/api/tickets?status=in_progress&limit=1&offset=1');
+      expect(response.status).toBe(200);
+      expect(response.body.tickets.map(ticket => ticket.id)).toEqual(['a']);
+      expect(response.body.summary.total).toBe(2);
+      expect(response.body.meta.offset).toBe(1);
+    });
+
+    it('does not acknowledge or send notification when a concurrent version wins', async () => {
+      const postmark = require('../../utils/postmark');
+      postmark.sendMail.mockClear();
+      dbUnified.findOne.mockImplementation(async collection =>
+        collection === 'tickets' ? structuredClone(row) : null
+      );
+      dbUnified.updateOne.mockResolvedValue(false);
+      const response = await request(app)
+        .post('/api/tickets/ticket-cas/reply')
+        .send({ message: 'This reply must not be lost' });
+      expect(response.status).toBe(409);
+      expect(dbUnified.updateOne).toHaveBeenCalledWith(
+        'tickets',
+        { id: row.id, updatedAt: row.updatedAt },
+        expect.objectContaining({
+          $set: expect.objectContaining({
+            responses: [expect.objectContaining({ message: 'This reply must not be lost' })],
+          }),
+        }),
+        { throwOnError: true }
+      );
+      expect(postmark.sendMail).not.toHaveBeenCalled();
+    });
+
+    it('preserves both replies when the losing client reloads and retries', async () => {
+      let current = structuredClone(row);
+      dbUnified.findOne.mockImplementation(async collection =>
+        collection === 'tickets' ? structuredClone(current) : null
+      );
+      dbUnified.updateOne.mockImplementation(async (_collection, filter, mutation) => {
+        if (filter.updatedAt !== current.updatedAt) {
+          return false;
+        }
+        current = { ...current, ...mutation.$set };
+        return true;
+      });
+      const results = await Promise.all(
+        ['Customer message one', 'Customer message two'].map(message =>
+          request(app).post('/api/tickets/ticket-cas/reply').send({ message })
+        )
+      );
+      expect(results.every(result => [200, 409].includes(result.status))).toBe(true);
+      for (const [index, result] of results.entries()) {
+        if (result.status === 409) {
+          const retry = await request(app)
+            .post('/api/tickets/ticket-cas/reply')
+            .send({ message: ['Customer message one', 'Customer message two'][index] });
+          expect(retry.status).toBe(200);
+        }
+      }
+      expect(current.responses.map(reply => reply.message).sort()).toEqual([
+        'Customer message one',
+        'Customer message two',
+      ]);
+    });
+  });
 });

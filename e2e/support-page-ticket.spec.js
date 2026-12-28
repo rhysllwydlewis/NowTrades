@@ -65,7 +65,7 @@ test('an account that cannot raise tickets is told so, and nothing is sent', asy
   const created = await openSupport(page, context, baseURL, 'admin');
   await page.locator('#create-ticket-submit').click();
   await expect(page.locator('#_ticket_submit_status')).toContainText(
-    'available to customer and supplier accounts'
+    'available to customer and trade accounts'
   );
   expect(created).toEqual([]);
 });
