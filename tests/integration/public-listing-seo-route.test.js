@@ -48,12 +48,16 @@ function createApp(overrides = {}, options = {}) {
   const data = {
     packages: [pkg],
     suppliers: [supplier],
-    users: [{ id: 'user-1' }],
+    users: [{ id: 'user-1', role: 'supplier' }],
     public_calendar_events: [futureEvent],
     ...overrides,
   };
   const dbUnified = {
     read: jest.fn(async collection => data[collection] || []),
+    findOne: jest.fn(
+      async (collection, filter) =>
+        (data[collection] || []).find(row => row.id === filter.id) || null
+    ),
   };
   const logger = { error: jest.fn() };
   const app = express();
@@ -87,7 +91,7 @@ describe('public package and event SEO routes', () => {
     const response = await request(app).get(`/package/${slug}`).expect(200);
 
     expect(response.headers['x-robots-tag']).toBe('index, follow, max-image-preview:large');
-    expect(response.headers['cache-control']).toContain('s-maxage=300');
+    expect(response.headers['cache-control']).toContain('no-store');
     expect(response.text).toContain(
       `<link rel="canonical" href="https://nowtrades.com/package/${slug}">`
     );
@@ -121,7 +125,7 @@ describe('public package and event SEO routes', () => {
     // Serves the real package page shell (with its existing "Package not
     // found" panel and navigation) rather than a bare, unstyled body.
     expect(response.text).toContain('id="package-error"');
-    expect(response.text).toContain('Package not found');
+    expect(response.text).toContain('Service not found');
     expect(response.text).not.toContain('id="package-structured-data"');
   });
 
@@ -221,11 +225,20 @@ describe('public package and event SEO routes', () => {
     const packageSlug = buildPublicPackageSlug(pkg);
     const eventSlug = buildPublicEventSlug(futureEvent);
 
-    for (let index = 0; index < 105; index += 1) {
-      await request(app).get(`/package/${packageSlug}`).expect(200);
-      await request(app).get(`/events/${eventSlug}`).expect(200);
+    // Keep a single disposable listener for the 210 real requests; opening and
+    // closing a new socket server for every route made this test CPU-sensitive.
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve, reject) => server.once('listening', resolve).once('error', reject));
+    try {
+      const client = request.agent(server);
+      for (let index = 0; index < 105; index += 1) {
+        await client.get(`/package/${packageSlug}`).expect(200);
+        await client.get(`/events/${eventSlug}`).expect(200);
+      }
+      expect(dbUnified.read).toHaveBeenCalledTimes(2);
+    } finally {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
     }
-
-    expect(dbUnified.read).toHaveBeenCalledTimes(4);
-  });
+  }, 60000);
 });

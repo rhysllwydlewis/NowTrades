@@ -4,6 +4,10 @@ const express = require('express');
 const fs = require('fs').promises;
 const path = require('path');
 const {
+  resolvePrivateServicePreview,
+  privatePreviewHeaders,
+} = require('../services/servicePreview');
+const {
   buildCampaignQuery,
   buildEventSeoModel,
   buildPackageSeoModel,
@@ -11,7 +15,6 @@ const {
   buildPublicPackageSlug,
   getPackageIndexEligibility,
   isIndexablePublicEvent,
-  publicSupplierIds,
   renderSeoHtml,
   resolvePublicEvent,
   resolvePublicPackage,
@@ -22,6 +25,8 @@ const {
 
 const PACKAGE_TEMPLATE_PATH = path.join(__dirname, '..', 'public', 'package.html');
 const EVENT_TEMPLATE_PATH = path.join(__dirname, '..', 'public', 'event-detail.html');
+const { publicTradeOwnerIds } = require('../services/publicTradeOwner');
+const { canBeViewedPublicly } = require('../services/seoEligibility.service');
 const INDEXABLE_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=60';
 const NON_INDEXABLE_CACHE_CONTROL = 'public, max-age=30, s-maxage=60, stale-while-revalidate=30';
 const DEFAULT_CACHE_TTL_MS = 60 * 1000;
@@ -43,10 +48,10 @@ const NOT_FOUND_SCRIPT_STRIPPERS = {
 const SAFE_NOT_FOUND_FALLBACK = {
   package:
     '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
-    '<title>Package not found | NowTrades</title></head><body>' +
-    '<h1>Package not found</h1>' +
-    '<p>Sorry, we could not find that package. It may have been updated, removed, or be awaiting approval.</p>' +
-    '<p><a href="/suppliers">Browse suppliers</a> · <a href="/">Return home</a></p>' +
+    '<title>Service not found | NowTrades</title></head><body>' +
+    '<h1>Service not found</h1>' +
+    '<p>This service may have been updated, removed, or be awaiting approval.</p>' +
+    '<p><a href="/suppliers">Browse tradespeople</a> · <a href="/">Return home</a></p>' +
     '</body></html>',
   event:
     '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
@@ -84,8 +89,8 @@ function renderStaticNotFound(html, kind) {
   if (kind === 'package') {
     return withoutBootstrap
       .replace(
-        '<div id="package-loading" class="card pkg-skeleton-card" aria-busy="true" aria-label="Loading package details">',
-        '<div id="package-loading" class="card pkg-skeleton-card" aria-busy="true" aria-label="Loading package details" style="display: none;">'
+        /<div id="package-loading"[^>]*>/,
+        match => `${match.slice(0, -1)} style="display: none;">`
       )
       .replace(
         '<div id="package-error" style="display: none;" class="card" role="status">',
@@ -158,24 +163,46 @@ function createPublicListingSeoRouter(options = {}) {
   }
 
   async function loadListings() {
-    const [packages, suppliers, users, events] = await Promise.all([
+    const [packages, events] = await Promise.all([
       dbUnified.read('packages'),
-      dbUnified.read('suppliers'),
-      dbUnified.read('users'),
       dbUnified.read('public_calendar_events'),
     ]);
-    const supplierIds = publicSupplierIds(suppliers, users);
-    const supplierById = new Map(
-      (suppliers || [])
-        .filter(supplier => supplierIds.has(supplier.id))
-        .map(supplier => [supplier.id, supplier])
-    );
+    const candidates = (packages || []).filter(pkg => pkg && !pkg.demoOnly);
     return {
-      packages: packages || [],
-      supplierIds,
-      supplierById,
+      packages: candidates,
+      allSupplierIds: new Set(candidates.map(pkg => pkg.supplierId)),
       events: events || [],
     };
+  }
+
+  // A cached slug lookup may identify a candidate; only its current stored
+  // service, supplier and owner can authorise content or the legacy redirect.
+  async function currentPublicPackage(lookup) {
+    const listings = await readListings();
+    const indexed =
+      listings.packages.find(row => row.id === lookup) ||
+      resolvePublicPackage(listings.packages, lookup, listings.allSupplierIds);
+    if (!indexed) {return null;}
+    const pkg = await dbUnified.findOne('packages', { id: indexed.id }, { throwOnError: true });
+    if (!pkg || pkg.id !== indexed.id || pkg.demoOnly) {return null;}
+    const supplier = await dbUnified.findOne(
+      'suppliers',
+      { id: pkg.supplierId },
+      { throwOnError: true }
+    );
+    if (!supplier || supplier.id !== pkg.supplierId || supplier.demoOnly) {return null;}
+    const owner = supplier.ownerUserId
+      ? await dbUnified.findOne('users', { id: supplier.ownerUserId }, { throwOnError: true })
+      : null;
+    if (
+      !canBeViewedPublicly(pkg, {
+        type: 'package',
+        supplier,
+        validOwnerIds: publicTradeOwnerIds([owner]),
+      }).eligible
+    )
+      {return null;}
+    return { pkg, supplier };
   }
 
   function readListings() {
@@ -199,8 +226,12 @@ function createPublicListingSeoRouter(options = {}) {
   }
 
   function noindex(res, value = 'noindex, nofollow') {
-    res.setHeader('X-Robots-Tag', value);
-    res.setHeader('Cache-Control', 'no-store');
+    if (!String(res.getHeader('X-Robots-Tag') || '').includes('noarchive')) {
+      res.setHeader('X-Robots-Tag', value);
+    }
+    if (!String(res.getHeader('Cache-Control') || '').includes('private')) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
   }
 
   // A missing package/event still needs a real 404 status — falling through to
@@ -224,18 +255,45 @@ function createPublicListingSeoRouter(options = {}) {
   }
 
   router.get(['/package', '/package.html'], async (req, res, next) => {
+    if (req.query.preview === 'true') {
+      privatePreviewHeaders(res);
+      try {
+        const preview = await resolvePrivateServicePreview(
+          req,
+          req.query.id,
+          dbUnified,
+          options.resolvePreviewActor
+        );
+        if (!preview || req.query.slug !== undefined || req.query.packageId !== undefined) {
+          return await sendNotFoundPage(res, 'package');
+        }
+        const template = await readTemplate('package');
+        // No SEO model or record data in the HTML; only the same authorised API may load it.
+        return res
+          .status(200)
+          .type('html')
+          .send(
+            template
+              .replace(/<meta[^>]+name=["']robots["'][^>]*>\s*/gi, '')
+              .replace(/<link[^>]+rel=["']canonical["'][^>]*>\s*/gi, '')
+              .replace(
+                '</head>',
+                '<meta name="robots" content="noindex,nofollow,noarchive"></head>'
+              )
+          );
+      } catch (error) {
+        logger.error('Private service preview unavailable', { error: error.message });
+        return await sendNotFoundPage(res, 'package');
+      }
+    }
     const lookup = String(req.query.slug || req.query.id || req.query.packageId || '').trim();
     if (!lookup) {
       return next();
     }
-    if (req.query.preview === 'true') {
-      noindex(res);
-      return next();
-    }
 
     try {
-      const listings = await readListings();
-      const pkg = resolvePublicPackage(listings.packages, lookup, listings.supplierIds);
+      res.set('Cache-Control', 'no-store');
+      const { pkg } = (await currentPublicPackage(lookup)) || {};
       if (!pkg) {
         return await sendNotFoundPage(res, 'package');
       }
@@ -249,16 +307,15 @@ function createPublicListingSeoRouter(options = {}) {
   });
 
   router.get('/package/:slug', async (req, res, next) => {
+    if (req.query.preview === 'true') {
+      privatePreviewHeaders(res);
+      return sendNotFoundPage(res, 'package');
+    }
     try {
-      const listings = await readListings();
-      const pkg = resolvePublicPackage(listings.packages, req.params.slug, listings.supplierIds);
-      if (!pkg) {
-        return await sendNotFoundPage(res, 'package');
-      }
-      // resolvePublicPackage only matches a pkg whose supplierId is in
-      // listings.supplierIds, and supplierById is built by filtering the same
-      // suppliers array against that same Set, so a match here is always present.
-      const supplier = listings.supplierById.get(pkg.supplierId);
+      res.set('Cache-Control', 'no-store');
+      const live = await currentPublicPackage(req.params.slug);
+      if (!live) {return await sendNotFoundPage(res, 'package');}
+      const { pkg, supplier } = live;
 
       const canonicalSlug = buildPublicPackageSlug(pkg);
       const campaignQuery = buildCampaignQuery(req.query);
@@ -275,10 +332,7 @@ function createPublicListingSeoRouter(options = {}) {
       const seo = buildPackageSeoModel(pkg, supplier, { baseUrl });
       const rendered = renderSeoHtml(template, 'package', pkg.id, seo, indexable, pkg);
       const html = publishedUnclaimed ? addUnclaimedPackageBanner(rendered, supplier.id) : rendered;
-      res.setHeader(
-        'Cache-Control',
-        indexable ? INDEXABLE_CACHE_CONTROL : NON_INDEXABLE_CACHE_CONTROL
-      );
+      res.setHeader('Cache-Control', 'no-store');
       res.setHeader(
         'X-Robots-Tag',
         publishedUnclaimed

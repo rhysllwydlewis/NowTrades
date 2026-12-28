@@ -3,7 +3,7 @@
  * Displays saved suppliers and listings with actions
  */
 
-import shortlistManager from '../utils/shortlist-manager.js';
+import shortlistManager from '../utils/shortlist-manager.js?v=d1dce627191e';
 import { escapeHtml } from '../utils/common-helpers.js';
 
 class ShortlistDrawer {
@@ -77,6 +77,7 @@ class ShortlistDrawer {
         <div class="shortlist-content" id="shortlist-content">
           <!-- Items will be rendered here -->
         </div>
+        <p id="shortlist-status" role="status" aria-live="polite"></p>
         <div class="shortlist-footer">
           <button class="ef-cta btn btn-secondary" id="clear-shortlist-btn">Clear all</button>
         </div>
@@ -217,7 +218,8 @@ class ShortlistDrawer {
    * Render single item
    */
   renderItem(item) {
-    const imageUrl = escapeHtml(item.imageUrl || '/assets/images/marketplace-placeholder.svg');
+    const attribute = value => escapeHtml(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const imageUrl = attribute(item.imageUrl || '/assets/images/marketplace-placeholder.svg');
     const name = escapeHtml(item.name);
     const category = escapeHtml(item.category || '');
     const location = escapeHtml(item.location || '');
@@ -228,8 +230,8 @@ class ShortlistDrawer {
     // function's contract shouldn't silently depend on every future caller getting that
     // right. The browser decodes HTML entities back to the original string on attribute
     // parse, so reading these back via `.dataset.type`/`.dataset.id` is unaffected.
-    const type = escapeHtml(item.type);
-    const id = escapeHtml(item.id);
+    const type = attribute(item.type);
+    const id = attribute(item.id);
     // The canonical link is resolved and attached by the caller when the
     // item is saved (see suppliers-init.js/package-init.js/marketplace.js)
     // and validated server-side (routes/shortlist.js) — never reconstructed
@@ -237,13 +239,13 @@ class ShortlistDrawer {
     // slug or falling back to the banned `/supplier?id=` query form (see
     // tests/unit/no-internal-supplier-query-links.test.js). Items saved
     // before this field existed simply render without a click-through.
-    const href = ShortlistDrawer.isSafeItemHref(item.href) ? escapeHtml(item.href) : '';
+    const href = ShortlistDrawer.isSafeItemHref(item.href) ? attribute(item.href) : '';
 
     return `
       <div class="shortlist-item" data-item-href="${href}">
         <img
           src="${imageUrl}"
-          alt="${name}"
+          alt="${attribute(item.name)}"
           class="shortlist-item-image"
           data-fallback-src="/assets/images/marketplace-placeholder.svg"
         />
@@ -258,7 +260,7 @@ class ShortlistDrawer {
           class="ef-cta shortlist-item-remove"
           data-type="${type}"
           data-id="${id}"
-          aria-label="Remove ${name} from shortlist"
+          aria-label="Remove ${attribute(item.name)} from shortlist"
           title="Remove"
         >
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -291,7 +293,8 @@ class ShortlistDrawer {
    * Remove item from shortlist
    */
   async removeItem(type, id) {
-    await shortlistManager.removeItem(type, id);
+    const result = await shortlistManager.removeItem(type, id);
+    this.reportMutation(result);
   }
 
   /**
@@ -305,7 +308,17 @@ class ShortlistDrawer {
     );
 
     if (confirmed) {
-      await shortlistManager.clearAll();
+      const result = await shortlistManager.clearAll();
+      this.reportMutation(result);
+    }
+  }
+
+  reportMutation(result) {
+    const status = this.container.querySelector('#shortlist-status');
+    if (status) {
+      status.textContent = result.success
+        ? ''
+        : 'Could not update your shortlist. Please try again.';
     }
   }
 

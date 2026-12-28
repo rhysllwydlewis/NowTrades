@@ -13,6 +13,10 @@ const { authRequired } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter } = require('../middleware/rateLimits');
 const validator = require('validator');
+const { randomUUID } = require('node:crypto');
+const { publicTradeOwnerIds } = require('../services/publicTradeOwner');
+const { canBeViewedPublicly } = require('../services/seoEligibility.service');
+const { buildPublicPackageSlug } = require('../services/publicListingSeo.service');
 
 /**
  * Validate image URL - accepts both full URLs and relative paths
@@ -79,6 +83,9 @@ function isValidItemHref(href) {
  */
 router.get('/', authRequired, async (req, res) => {
   try {
+    if (!sameAccount(req, res)) {
+      return;
+    }
     const userShortlist = await dbUnified.findOne('shortlists', { userId: req.user.id });
 
     res.json({
@@ -97,172 +104,198 @@ router.get('/', authRequired, async (req, res) => {
   }
 });
 
+/** New browser clients bind every write to the exact session identity. */
+function sameAccount(req, res) {
+  const expected = req.get('X-Shortlist-Account');
+  if (expected && expected !== req.user.id) {
+    res.status(409).json({ success: false, error: 'Your account changed. Reload and try again.' });
+    return false;
+  }
+  return true;
+}
+
+/** Resolve service details from a currently public service, never from browser-supplied metadata. */
+async function resolveServiceItem(id) {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
+    return null;
+  }
+  const service = await dbUnified.findOne('packages', { id });
+  if (!service || service.demoOnly) {
+    return null;
+  }
+  const supplier = await dbUnified.findOne('suppliers', { id: service.supplierId });
+  if (!supplier || supplier.demoOnly) {
+    return null;
+  }
+  const owner = supplier.ownerUserId
+    ? await dbUnified.findOne('users', { id: supplier.ownerUserId })
+    : null;
+  const validOwnerIds = publicTradeOwnerIds([owner]);
+  if (!canBeViewedPublicly(service, { type: 'package', supplier, validOwnerIds }).eligible) {
+    return null;
+  }
+  return {
+    type: 'package',
+    id: service.id,
+    name: String(service.title || service.name),
+    category: supplier.category,
+    location: service.location || supplier.location,
+    priceHint: service.price_display ?? service.price,
+    imageUrl: service.image,
+    href: `/package/${encodeURIComponent(buildPublicPackageSlug(service))}`,
+  };
+}
+
+function sanitiseItem({ type, id, name, imageUrl, category, location, priceHint, rating, href }) {
+  const text = (value, max = 400) =>
+    value === null || value === undefined ? null : validator.escape(String(value).slice(0, max));
+  return {
+    type,
+    id: validator.escape(id),
+    name: text(name),
+    imageUrl: isValidImageUrl(imageUrl) ? imageUrl : null,
+    category: text(category),
+    location: text(location),
+    priceHint: text(priceHint),
+    rating: rating && !isNaN(rating) ? Number(rating) : null,
+    href: isValidItemHref(href) ? href : null,
+    addedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * An atomic compare-and-set prevents concurrent saves from losing one another.
+ * The opaque revision also covers changes in the same millisecond and existing
+ * legacy rows without a revision. Storage errors must never be reported as success.
+ */
+async function changeShortlist(userId, decide) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const current = await dbUnified.findOne('shortlists', { userId });
+    const items = Array.isArray(current?.items) ? current.items : [];
+    const decision = decide(items, Boolean(current));
+    if (!decision.items) {
+      return decision;
+    }
+    const revision = randomUUID();
+    const updatedAt = new Date().toISOString();
+    if (!current) {
+      const result = await dbUnified.insertIfAbsent(
+        'shortlists',
+        { userId },
+        {
+          id: `shortlist_${userId}`,
+          userId,
+          items: decision.items,
+          updatedAt,
+          revision,
+        }
+      );
+      if (result?.inserted === true) {
+        return decision;
+      }
+    } else {
+      const saved = await dbUnified.updateOne(
+        'shortlists',
+        {
+          userId,
+          revision: current.revision === undefined ? { $exists: false } : current.revision,
+        },
+        { $set: { items: decision.items, updatedAt, revision } },
+        { throwOnError: true }
+      );
+      if (saved) {
+        return decision;
+      }
+    }
+  }
+  return { status: 409, error: 'Your shortlist changed. Please try again.' };
+}
+
+function answerChange(res, decision, message, data) {
+  if (decision.error) {
+    return res.status(decision.status).json({ success: false, error: decision.error });
+  }
+  return res.json({ success: true, message, ...(data ? { data } : {}) });
+}
+
 /**
  * POST /api/shortlist
- * Add item to shortlist (auth required)
+ * Add a supplier, listing or public service to a signed-in user's shortlist.
  */
 router.post('/', writeLimiter, authRequired, csrfProtection, async (req, res) => {
   try {
-    const { type, id, name, imageUrl, category, location, priceHint, rating, href } = req.body;
-
-    // Validate required fields
-    if (!type || !id || !name) {
-      return res.status(400).json({
-        success: false,
-        error: 'Type, id, and name are required',
-      });
+    if (!sameAccount(req, res)) {
+      return;
     }
-
-    // Validate type
-    if (!['supplier', 'listing'].includes(type)) {
-      return res.status(400).json({
-        success: false,
-        error: 'Type must be "supplier" or "listing"',
-      });
+    const { type, id, name } = req.body || {};
+    if (!['supplier', 'listing', 'package'].includes(type)) {
+      return res
+        .status(400)
+        .json({ success: false, error: 'Type must be supplier, listing or package' });
     }
-
-    // Sanitize inputs
-    const item = {
-      type: validator.escape(type),
-      id: validator.escape(id),
-      name: validator.escape(name),
-      imageUrl: isValidImageUrl(imageUrl) ? imageUrl : null,
-      category: category ? validator.escape(category) : null,
-      location: location ? validator.escape(location) : null,
-      priceHint: priceHint ? validator.escape(priceHint) : null,
-      rating: rating && !isNaN(rating) ? Number(rating) : null,
-      href: isValidItemHref(href) ? href : null,
-      addedAt: new Date().toISOString(),
-    };
-
-    const userShortlist = await dbUnified.findOne('shortlists', { userId: req.user.id });
-
-    if (!userShortlist) {
-      // Create new shortlist for user with the first item already included
-      await dbUnified.insertOne('shortlists', {
-        id: `shortlist_${req.user.id}`,
-        userId: req.user.id,
-        items: [item],
-        updatedAt: new Date().toISOString(),
-      });
-    } else {
-      // Check if item already exists
-      const existingIndex = userShortlist.items.findIndex(
-        i => i.type === item.type && i.id === item.id
-      );
-
-      if (existingIndex !== -1) {
-        return res.status(409).json({
-          success: false,
-          error: 'Item already in shortlist',
-        });
+    if (
+      typeof id !== 'string' ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(id) ||
+      (type !== 'package' && (typeof name !== 'string' || !name.trim()))
+    ) {
+      return res.status(400).json({ success: false, error: 'Type, id, and name are required' });
+    }
+    let fields = req.body;
+    if (type === 'package') {
+      fields = await resolveServiceItem(id);
+      if (!fields) {
+        return res.status(404).json({ success: false, error: 'Service not found' });
       }
-
-      // Add item to existing shortlist
-      await dbUnified.updateOne(
-        'shortlists',
-        { userId: req.user.id },
-        {
-          $set: { items: [...userShortlist.items, item], updatedAt: new Date().toISOString() },
-        }
-      );
     }
-
-    res.json({
-      success: true,
-      message: 'Item added to shortlist',
-      data: { item },
-    });
+    const item = sanitiseItem(fields);
+    const decision = await changeShortlist(req.user.id, items =>
+      items.some(row => row.type === item.type && row.id === item.id)
+        ? { status: 409, error: 'Item already in shortlist' }
+        : { items: [...items, item] }
+    );
+    return answerChange(res, decision, 'Item added to shortlist', { item });
   } catch (error) {
     logger.error('Add to shortlist error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to add item to shortlist',
-    });
+    return res.status(500).json({ success: false, error: 'Failed to add item to shortlist' });
   }
 });
 
-/**
- * DELETE /api/shortlist/:type/:id
- * Remove item from shortlist (auth required)
- */
+/** DELETE /api/shortlist/:type/:id — only the authenticated user's item. */
 router.delete('/:type/:id', writeLimiter, authRequired, csrfProtection, async (req, res) => {
   try {
+    if (!sameAccount(req, res)) {
+      return;
+    }
     const { type, id } = req.params;
-
-    const userShortlist = await dbUnified.findOne('shortlists', { userId: req.user.id });
-
-    if (!userShortlist) {
-      return res.status(404).json({
-        success: false,
-        error: 'Shortlist not found',
-      });
-    }
-
-    const itemIndex = userShortlist.items.findIndex(i => i.type === type && i.id === id);
-
-    if (itemIndex === -1) {
-      return res.status(404).json({
-        success: false,
-        error: 'Item not found in shortlist',
-      });
-    }
-
-    userShortlist.items.splice(itemIndex, 1);
-    await dbUnified.updateOne(
-      'shortlists',
-      { userId: req.user.id },
-      {
-        $set: { items: userShortlist.items, updatedAt: new Date().toISOString() },
+    const decision = await changeShortlist(req.user.id, (items, exists) => {
+      if (!exists) {
+        return { status: 404, error: 'Shortlist not found' };
       }
-    );
-
-    res.json({
-      success: true,
-      message: 'Item removed from shortlist',
+      const next = items.filter(item => !(item.type === type && item.id === id));
+      return next.length === items.length
+        ? { status: 404, error: 'Item not found in shortlist' }
+        : { items: next };
     });
+    return answerChange(res, decision, 'Item removed from shortlist');
   } catch (error) {
     logger.error('Remove from shortlist error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to remove item from shortlist',
-    });
+    return res.status(500).json({ success: false, error: 'Failed to remove item from shortlist' });
   }
 });
 
-/**
- * DELETE /api/shortlist
- * Clear entire shortlist (auth required)
- */
+/** DELETE /api/shortlist — clear only the authenticated user's shortlist. */
 router.delete('/', writeLimiter, authRequired, csrfProtection, async (req, res) => {
   try {
-    const userShortlist = await dbUnified.findOne('shortlists', { userId: req.user.id });
-
-    if (!userShortlist) {
-      return res.json({
-        success: true,
-        message: 'Shortlist already empty',
-      });
+    if (!sameAccount(req, res)) {
+      return;
     }
-
-    await dbUnified.updateOne(
-      'shortlists',
-      { userId: req.user.id },
-      {
-        $set: { items: [], updatedAt: new Date().toISOString() },
-      }
+    const decision = await changeShortlist(req.user.id, (items, exists) =>
+      exists && items.length ? { items: [] } : {}
     );
-
-    res.json({
-      success: true,
-      message: 'Shortlist cleared',
-    });
+    return answerChange(res, decision, 'Shortlist cleared');
   } catch (error) {
     logger.error('Clear shortlist error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to clear shortlist',
-    });
+    return res.status(500).json({ success: false, error: 'Failed to clear shortlist' });
   }
 });
 

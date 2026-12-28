@@ -1,19 +1,29 @@
 import './supplier-profile-polish.js?v=4257f867a444';
 
-const PACKAGE_PLACEHOLDER_URL = '/assets/images/placeholders/package-event.svg';
+const PACKAGE_PLACEHOLDER_URL = '/assets/images/package-placeholder.webp';
 const ROOT_ID = 'supplier-package-cards-root';
+const requestGeneration = new WeakMap();
 
 function getSupplierId(search = window.location.search) {
-  return new URLSearchParams(search).get('id') || '';
+  return (
+    window.EventFlowSupplierRoute?.getSupplierId() || new URLSearchParams(search).get('id') || ''
+  );
 }
 
 function isDebugImages(search = window.location.search) {
   return new URLSearchParams(search).get('debugImages') === '1';
 }
 
-function endpointForSupplier(supplierId, debugImages = false) {
+function endpointForSupplier(supplierId, debugImages = false, preview = false) {
   const path = `/api/supplier-profile/${encodeURIComponent(supplierId)}/package-cards`;
-  return debugImages ? `${path}?debugImages=1` : path;
+  const params = new URLSearchParams();
+  if (debugImages) {
+    params.set('debugImages', '1');
+  }
+  if (preview) {
+    params.set('preview', 'true');
+  }
+  return params.size ? `${path}?${params}` : path;
 }
 
 function escapeText(value) {
@@ -37,7 +47,12 @@ function clearRoot(root) {
   root.replaceChildren();
 }
 
-function renderState(root, className, message) {
+function publishState(root, state) {
+  root.dataset.serviceState = state;
+  root.dispatchEvent(new CustomEvent('sp:servicesState', { bubbles: true }));
+}
+
+function renderState(root, className, message, retry) {
   clearRoot(root);
   const card = document.createElement('div');
   card.className = `sp-card supplier-packages-v2 supplier-packages-v2--${className}`;
@@ -48,8 +63,18 @@ function renderState(root, className, message) {
   body.className = 'supplier-packages-v2__state';
   body.textContent = message;
   card.append(title, body);
+  if (retry) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className =
+      'ef-cta supplier-package-card-v2__action supplier-package-card-v2__action--details';
+    button.textContent = 'Try again';
+    button.addEventListener('click', retry);
+    card.append(button);
+  }
   root.append(card);
   setPackagesSectionVisible(root, true);
+  publishState(root, className);
 }
 
 function createImage(item, debugImages) {
@@ -75,76 +100,39 @@ function createImage(item, debugImages) {
   return img;
 }
 
-async function isAuthenticated() {
-  const authManager = window.__authState || window.AuthStateManager;
-  if (authManager) {
-    try {
-      if (typeof authManager.init === 'function') {
-        await authManager.init();
-      }
-      if (typeof authManager.isAuthenticated === 'function') {
-        return authManager.isAuthenticated();
-      }
-      const user =
-        (typeof authManager.getUser === 'function' && authManager.getUser()) || authManager.user;
-      return Boolean(user);
-    } catch (_) {
-      return false;
-    }
-  }
-
-  const authState = window.EFAuth;
-  if (authState) {
-    const authenticated =
-      typeof authState.isAuthenticated === 'function'
-        ? authState.isAuthenticated()
-        : authState.isAuthenticated;
-    return Boolean(authenticated || authState.loggedIn || authState.user);
-  }
-
-  try {
-    const response = await fetch('/api/v1/auth/me', { credentials: 'include' });
-    if (!response.ok) {
-      return false;
-    }
-    const data = await response.json();
-    return Boolean(data?.user);
-  } catch (_) {
-    return false;
-  }
-}
-
-async function addPackageToPlan(item, supplierId) {
-  if (!(await isAuthenticated())) {
-    const returnTo = window.location.pathname + window.location.search;
-    window.NotificationDispatcher?.info('Please log in to add services to your plan.');
-    window.setTimeout(() => {
-      window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=plan`;
-    }, 500);
+function addPackageToPlan(item, supplierId) {
+  if (!item.id) {
     return;
   }
-
-  const query = new URLSearchParams();
-  if (item.id) {
-    query.set('packageId', item.id);
-  }
+  const query = new URLSearchParams({ packageId: item.id });
   if (supplierId) {
     query.set('supplierId', supplierId);
   }
   window.location.href = `/start?${query.toString()}`;
 }
 
-function createPackageCard(item, debugImages, fallbackSupplierId) {
+function hideOwnPlanActions(root) {
+  const user = window.AuthStateManager?.getUser?.() || window.__authState?.user;
+  const own = user?.id && user.id === window.__supplierData?.ownerUserId;
+  root.querySelectorAll('.btn-add-to-plan').forEach(button => {
+    const disabled = own || button.dataset.preview === 'true' || !button.dataset.packageId;
+    button.hidden = Boolean(disabled);
+    button.disabled = Boolean(disabled);
+  });
+}
+
+function createPackageCard(item, debugImages, fallbackSupplierId, preview = false) {
   const article = document.createElement('article');
   article.className = 'supplier-package-card-v2 sp-package-card';
   article.dataset.packageId = item.id || '';
   article.dataset.packageSlug = item.slug || '';
 
-  const detailUrl =
-    item.detailUrl ||
-    (item.slug
-      ? `/package/${encodeURIComponent(item.slug)}`
-      : `/package?id=${encodeURIComponent(item.id || '')}`);
+  const detailUrl = preview
+    ? `/package?id=${encodeURIComponent(item.id || '')}&preview=true`
+    : item.detailUrl ||
+      (item.slug
+        ? `/package/${encodeURIComponent(item.slug)}`
+        : `/package?id=${encodeURIComponent(item.id || '')}`);
   const titleText = escapeText(item.title || 'Untitled service');
   const supplierId = escapeText(item.supplierId || fallbackSupplierId || '');
 
@@ -190,10 +178,15 @@ function createPackageCard(item, debugImages, fallbackSupplierId) {
   planButton.type = 'button';
   planButton.className =
     'ef-cta supplier-package-card-v2__action supplier-package-card-v2__action--plan btn-add-to-plan';
-  planButton.textContent = 'Add to plan';
+  planButton.textContent = 'Add to project';
+  planButton.dataset.preview = String(preview);
   planButton.dataset.packageId = escapeText(item.id || '');
   planButton.dataset.supplierId = supplierId;
-  planButton.setAttribute('aria-label', `Add ${titleText} to your plan`);
+  planButton.setAttribute('aria-label', `Add ${titleText} to your project`);
+  if (preview || !item.id) {
+    planButton.hidden = true;
+    planButton.disabled = true;
+  }
   planButton.addEventListener('click', () => addPackageToPlan(item, supplierId));
 
   const detailsLink = document.createElement('a');
@@ -203,7 +196,10 @@ function createPackageCard(item, debugImages, fallbackSupplierId) {
   detailsLink.textContent = 'View details';
   detailsLink.setAttribute('aria-label', `View details for ${titleText}`);
 
-  actions.append(planButton, detailsLink);
+  if (!preview) {
+    actions.append(planButton);
+  }
+  actions.append(detailsLink);
   footer.append(price, actions);
   body.append(title, description, footer);
   article.append(mediaLink, body);
@@ -244,6 +240,7 @@ function renderPackages(root, items, options = {}) {
   clearRoot(root);
   if (!items || items.length === 0) {
     setPackagesSectionVisible(root, false);
+    publishState(root, 'empty');
     return;
   }
 
@@ -260,12 +257,14 @@ function renderPackages(root, items, options = {}) {
   grid.className = 'supplier-packages-v2__grid sp-packages-grid';
   grid.dataset.packageCount = String(items.length);
   items.forEach(item =>
-    grid.append(createPackageCard(item, Boolean(options.debugImages), supplierId))
+    grid.append(createPackageCard(item, Boolean(options.debugImages), supplierId, options.preview))
   );
 
   card.append(title, grid);
   root.append(card);
   setPackagesSectionVisible(root, true);
+  hideOwnPlanActions(root);
+  publishState(root, 'ready');
 
   if (options.debugImages) {
     logDebug(items);
@@ -280,33 +279,57 @@ async function loadSupplierPackagesV2(options = {}) {
   if (!root) {
     return null;
   }
+  const generation = (requestGeneration.get(root) || 0) + 1;
+  requestGeneration.set(root, generation);
+  const current = () => requestGeneration.get(root) === generation;
   const supplierId = options.supplierId || getSupplierId(options.search);
   const debugImages = options.debugImages ?? isDebugImages(options.search);
+  const preview =
+    new URLSearchParams(options.search ?? window.location.search).get('preview') === 'true';
   if (!supplierId) {
-    renderState(root, 'empty', 'No supplier selected.');
+    renderState(root, 'error', 'No trade business selected.');
     return null;
   }
 
   renderState(root, 'loading', 'Loading services…');
   try {
     const fetchImpl = options.fetch || window.fetch.bind(window);
-    const response = await fetchImpl(endpointForSupplier(supplierId, debugImages), {
+    const response = await fetchImpl(endpointForSupplier(supplierId, debugImages, preview), {
       credentials: 'include',
     });
     if (!response.ok) {
       throw new Error(`Package cards request failed with ${response.status}`);
     }
     const payload = await response.json();
-    const items = Array.isArray(payload.items) ? payload.items : [];
-    renderPackages(root, items, { debugImages, supplierId });
+    if (!current()) {
+      return null;
+    }
+    if (!Array.isArray(payload.items)) {
+      throw new Error('Invalid service list response');
+    }
+    renderPackages(root, payload.items, { debugImages, supplierId, preview });
     return payload;
   } catch (error) {
+    if (!current()) {
+      return null;
+    }
     if (debugImages) {
       console.error('[supplier-packages-v2] failed to load package cards', error);
     }
-    renderState(root, 'error', 'Services could not be loaded. Please try again.');
+    renderState(root, 'error', 'Services could not be loaded. Please try again.', () =>
+      loadSupplierPackagesV2(options)
+    );
     return null;
   }
+}
+
+for (const name of ['sp:dataReady', '__auth-state-updated']) {
+  window.addEventListener(name, () => {
+    const root = document.getElementById(ROOT_ID);
+    if (root) {
+      hideOwnPlanActions(root);
+    }
+  });
 }
 
 window.EVENTFLOW_USE_SUPPLIER_PACKAGES_V2 = true;

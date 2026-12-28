@@ -24,6 +24,12 @@ const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
 const { computeProfileCompleteness } = require('../services/supplierProfileCompleteness');
 const { stripPublicSupplierPrivateFields } = require('../utils/supplierPublicProfile');
 const { toPublicPackageCard } = require('../services/publicPackageCard');
+const { publicTradeOwnerIds } = require('../services/publicTradeOwner');
+const { canBeViewedPublicly } = require('../services/seoEligibility.service');
+const {
+  resolvePrivateServicePreview,
+  privatePreviewHeaders,
+} = require('../services/servicePreview');
 
 // Dependencies injected by server.js
 let dbUnified;
@@ -32,6 +38,7 @@ let roleRequired;
 let getUserFromCookie;
 let supplierIsProActive;
 let logger;
+let resolvePreviewActor;
 
 /**
  * Initialize dependencies from server.js
@@ -64,6 +71,7 @@ function initializeDependencies(deps) {
   getUserFromCookie = deps.getUserFromCookie;
   supplierIsProActive = deps.supplierIsProActive;
   logger = deps.logger;
+  resolvePreviewActor = deps.resolvePreviewActor;
 }
 
 /**
@@ -1003,43 +1011,70 @@ router.post('/packages/bulk', apiLimiter, applyAuthRequired, async (req, res) =>
  * Get package details by slug
  */
 router.get('/packages/:slug', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const previewRequested = req.query.preview === 'true';
+  if (previewRequested) {
+    privatePreviewHeaders(res);
+  }
   try {
-    const packages = await dbUnified.read('packages');
-    const suppliers = await dbUnified.read('suppliers');
-    const users = await dbUnified.read('users');
-    const ownerUserById = new Map(users.filter(u => u && u.id).map(u => [u.id, u]));
-    const validUserIds = new Set(ownerUserById.keys());
-    // Only include approved suppliers whose owner account still exists
-    const approvedSupplierIds = new Set(
-      suppliers
-        .filter(s => s.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId)))
-        .map(s => s.id)
-    );
-    const param = decodeURIComponent(req.params.slug || '').trim();
-    const normalisedParam = normalisePackageSlug(param);
-    const pkg = packages.find(p => {
-      if (!p.approved || p.isTest || !approvedSupplierIds.has(p.supplierId)) {
-        return false;
-      }
-      const lookups = getPackageLookupValues(p);
-      return lookups.some(
-        value => value === param || normalisePackageSlug(value) === normalisedParam
+    let pkg;
+    let supplierRaw;
+    let users;
+    if (previewRequested) {
+      const preview = await resolvePrivateServicePreview(
+        req,
+        req.params.slug,
+        dbUnified,
+        resolvePreviewActor
       );
-    });
-
-    if (!pkg) {
-      return res.status(404).json({ error: 'Package not found' });
-    }
-
-    const supplierRaw = suppliers.find(
-      s =>
-        s.id === pkg.supplierId &&
-        s.approved &&
-        !s.isTest &&
-        (!s.ownerUserId || validUserIds.has(s.ownerUserId))
-    );
-    if (!supplierRaw) {
-      return res.status(404).json({ error: 'Package not found' });
+      if (!preview) {
+        return res.status(404).json({ error: 'Service not found' });
+      }
+      pkg = preview.service;
+      supplierRaw = preview.supplier;
+      const owner = supplierRaw.ownerUserId
+        ? await dbUnified.findOne('users', { id: supplierRaw.ownerUserId })
+        : null;
+      users = owner ? [owner] : [];
+    } else {
+      const [packages, suppliers, allUsers] = await Promise.all([
+        dbUnified.read('packages'),
+        dbUnified.read('suppliers'),
+        dbUnified.read('users'),
+      ]);
+      users = allUsers;
+      const validOwnerIds = publicTradeOwnerIds(users);
+      const supplierById = new Map(
+        suppliers
+          .filter(supplier => supplier && !supplier.demoOnly)
+          .map(supplier => [supplier.id, supplier])
+      );
+      const param = String(req.params.slug || '').trim();
+      const normalisedParam = normalisePackageSlug(param);
+      const eligible = packages.filter(
+        service =>
+          service &&
+          !service.demoOnly &&
+          canBeViewedPublicly(service, {
+            type: 'package',
+            supplier: supplierById.get(service.supplierId),
+            validOwnerIds,
+          }).eligible
+      );
+      // An exact stable ID (including a nonpublic record) always wins over a colliding title/slug.
+      const exact = packages.find(service => service?.id === param);
+      pkg = exact
+        ? eligible.find(service => service.id === param)
+        : eligible.find(service => {
+            const lookups = getPackageLookupValues(service);
+            return lookups.some(
+              value => value === param || normalisePackageSlug(value) === normalisedParam
+            );
+          });
+      supplierRaw = pkg && supplierById.get(pkg.supplierId);
+      if (!pkg || !supplierRaw) {
+        return res.status(404).json({ error: 'Service not found' });
+      }
     }
     const supplierOwnerUser = findOwnerUserForSupplier(supplierRaw, users);
     const supplier = addPublicProfilePath(
@@ -1066,7 +1101,7 @@ router.get('/packages/:slug', async (req, res) => {
 
     // ?debugImages=1 — include diagnostic fields in the response.
     // Off by default; intended for development / production troubleshooting only.
-    if (req.query.debugImages === '1') {
+    if (previewRequested && req.query.debugImages === '1') {
       const supplierPackageRecords = await dbUnified.find('packages', {
         supplierId: pkg.supplierId,
       });
@@ -1095,9 +1130,13 @@ router.get('/packages/:slug', async (req, res) => {
       package: packageResponse,
       supplier,
       categories: packageCategories,
+      ...(previewRequested ? { preview: true } : {}),
     });
   } catch (error) {
     logger.error('Error reading package:', error);
+    if (previewRequested) {
+      return res.status(404).json({ error: 'Service not found' });
+    }
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

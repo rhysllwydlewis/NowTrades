@@ -5,7 +5,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const slug = urlParams.get('slug');
   const id = urlParams.get('id') || urlParams.get('packageId');
   const pathMatch = window.location.pathname.match(/^\/package\/([^/?#]+)\/?$/);
-  const pathSlug = pathMatch ? decodeURIComponent(pathMatch[1]) : '';
+  let pathSlug = '';
+  try {
+    pathSlug = pathMatch ? decodeURIComponent(pathMatch[1]) : '';
+  } catch {
+    /* Invalid URL. */
+  }
+  const previewRequested = urlParams.get('preview') === 'true';
 
   if (!slug && !id && !pathSlug) {
     document.getElementById('package-loading').style.display = 'none';
@@ -15,12 +21,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Prefer clean path/slug for SEO-friendly URLs; fall back to id-based lookup.
   const slugOrId = encodeURIComponent(pathSlug || slug || id);
+  const apiPath = `/api/packages/${slugOrId}${previewRequested ? '?preview=true' : ''}`;
 
   // Fetch package data and current user in parallel
   Promise.all([
-    fetch(`/api/packages/${slugOrId}`).then(res => {
+    fetch(apiPath, { credentials: 'same-origin', cache: 'no-store' }).then(res => {
       if (!res.ok) {
-        throw new Error('Package not found');
+        const error = new Error('Service unavailable');
+        error.status = res.status;
+        throw error;
       }
       return res.json();
     }),
@@ -31,6 +40,16 @@ document.addEventListener('DOMContentLoaded', () => {
     .then(([data, authData]) => {
       const { package: pkg, supplier, categories } = data;
       const currentUser = authData?.user || null;
+      const preview = previewRequested && data.preview === true;
+      if (previewRequested && !preview) {
+        const error = new Error('Service not found');
+        error.status = 404;
+        throw error;
+      }
+      if (!pkg?.id) {
+        throw new Error('Invalid service response');
+      }
+      document.getElementById('package-preview-banner').hidden = !preview;
 
       document.getElementById('package-loading').style.display = 'none';
       document.getElementById('package-content').style.display = 'block';
@@ -112,17 +131,26 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       // ── Supplier sidebar widget ──────────────────────────────
-      buildSupplierSidebar(supplier, pkg, currentUser);
+      buildSupplierSidebar(supplier, pkg, currentUser, preview);
 
       // ── Package action buttons ───────────────────────────────
-      wirePackageActions(pkg, supplier, currentUser);
+      wirePackageActions(pkg, supplier, currentUser, preview);
     })
     .catch(err => {
       if (window.DEBUG) {
         console.warn('Package details unavailable:', err.message);
       }
       document.getElementById('package-loading').style.display = 'none';
+      document.getElementById('package-content').style.display = 'none';
       document.getElementById('package-error').style.display = 'block';
+      if (err.status !== 404 && err.status !== 401 && err.status !== 403) {
+        document.getElementById('package-error-title').textContent = 'Unable to load this service';
+        document.getElementById('package-error-copy').textContent =
+          'Check your connection and try again.';
+        const retry = document.getElementById('package-retry');
+        retry.hidden = false;
+        retry.addEventListener('click', () => window.location.reload(), { once: true });
+      }
     });
 });
 
@@ -216,37 +244,80 @@ function renderSupplierTier(supplier) {
   }
 }
 
-/** Save / unsave the supplier on the shortlist when the button is clicked. */
-function wireSaveClick(saveBtn, supplier, supplierProfileImage, supplierProfileHref) {
-  saveBtn.addEventListener('click', async () => {
-    const mgr = window.shortlistManager;
-    // Auth gate — redirect unauthenticated users
-    if (!mgr || !mgr.isAuthenticated) {
-      const returnTo = window.location.pathname + window.location.search;
-      window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=save`;
+/** Bind one confirmed server-backed save control for a service or trade business. */
+function bindShortlistToggle(btn, item, presentation, statusId) {
+  const status = document.getElementById(statusId);
+  const manager = window.shortlistManager;
+  const showStatus = message => {
+    if (status) {
+      status.textContent = message;
+      status.hidden = !message;
+    }
+  };
+  const sync = () => {
+    const active = manager?.hasItem(item.type, item.id) === true;
+    btn.classList.toggle(presentation.activeClass, active);
+    if (presentation.inactiveClass) {
+      btn.classList.toggle(presentation.inactiveClass, !active);
+    }
+    btn.textContent = active ? '❤️ Saved' : presentation.label;
+    btn.setAttribute('aria-label', active ? presentation.removeLabel : presentation.saveLabel);
+    btn.setAttribute('aria-pressed', String(active));
+  };
+  manager?.onChange(sync);
+  sync();
+  btn.addEventListener('click', async () => {
+    if (btn.disabled) {
       return;
     }
-    const isActive = saveBtn.classList.contains('sp-btn--shortlist-active');
-    if (isActive) {
-      await mgr.removeItem('supplier', supplier.id);
-      saveBtn.classList.replace('sp-btn--shortlist-active', 'sp-btn--shortlist');
-      saveBtn.innerHTML = '♡ Save business';
-      saveBtn.setAttribute('aria-label', 'Save business to shortlist');
-    } else {
-      await mgr.addItem({
-        type: 'supplier',
-        id: supplier.id,
-        name: supplier.name,
-        category: supplier.category || '',
-        location: supplier.location || '',
-        imageUrl: supplierProfileImage,
-        href: supplierProfileHref,
-      });
-      saveBtn.classList.replace('sp-btn--shortlist', 'sp-btn--shortlist-active');
-      saveBtn.innerHTML = '❤️ Saved';
-      saveBtn.setAttribute('aria-label', 'Remove from shortlist');
+    btn.disabled = true;
+    showStatus('');
+    try {
+      await manager?.ready;
+      if (!manager?.isAuthenticated) {
+        const returnTo = window.location.pathname + window.location.search;
+        window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=save`;
+        return;
+      }
+      const result = manager.hasItem(item.type, item.id)
+        ? await manager.removeItem(item.type, item.id)
+        : await manager.addItem(item);
+      if (!result.success) {
+        showStatus(
+          result.requiresAuth
+            ? 'Your session changed. Please log in and try again.'
+            : 'Could not update your shortlist. Please try again.'
+        );
+        return;
+      }
+      sync();
+    } finally {
+      btn.disabled = false;
     }
   });
+}
+
+function wireSaveClick(saveBtn, supplier, supplierProfileImage, supplierProfileHref) {
+  bindShortlistToggle(
+    saveBtn,
+    {
+      type: 'supplier',
+      id: supplier.id,
+      name: supplier.name,
+      category: supplier.category || '',
+      location: supplier.location || '',
+      imageUrl: supplierProfileImage,
+      href: supplierProfileHref,
+    },
+    {
+      activeClass: 'sp-btn--shortlist-active',
+      inactiveClass: 'sp-btn--shortlist',
+      label: '♡ Save business',
+      saveLabel: 'Save business to shortlist',
+      removeLabel: 'Remove from shortlist',
+    },
+    'pkg-business-status'
+  );
 }
 
 /** Set up the message button: unavailable, own listing, or a quick-compose to the supplier. */
@@ -297,7 +368,7 @@ function wireMessageButton(supplier, pkg, currentUser, isSupplierFallback, suppl
  * Populate and wire the supplier sidebar widget.
  * Mirrors the Save / View Profile / Message pattern from the suppliers page.
  */
-function buildSupplierSidebar(supplier, pkg, currentUser) {
+function buildSupplierSidebar(supplier, pkg, currentUser, preview = false) {
   const sidebar = document.getElementById('pkg-supplier-sidebar');
   if (!sidebar || !supplier) {
     return;
@@ -322,17 +393,23 @@ function buildSupplierSidebar(supplier, pkg, currentUser) {
 
   renderSupplierMeta(supplier);
 
+  if (preview) {
+    sidebar.querySelector('.pkg-sup-actions').hidden = true;
+    sidebar.style.display = '';
+    return;
+  }
+
   // View Profile link
   const viewBtn = document.getElementById('pkg-view-profile-btn');
   const isSupplierFallback = supplier.isPackageSupplierFallback === true;
   let supplierProfileHref = '/suppliers';
   if (isSupplierFallback) {
     viewBtn.href = '/suppliers';
-    viewBtn.textContent = 'Browse Suppliers';
-    viewBtn.setAttribute('aria-label', 'Browse available suppliers');
+    viewBtn.textContent = 'Browse tradespeople';
+    viewBtn.setAttribute('aria-label', 'Browse available tradespeople');
     if (!blurb) {
       blurbEl.textContent =
-        'Supplier profile details are currently unavailable, but this package information is still available.';
+        'Supplier profile details are currently unavailable, but this service information is still available.';
       blurbEl.style.display = '';
     }
   } else if (supplier.id) {
@@ -358,15 +435,9 @@ function buildSupplierSidebar(supplier, pkg, currentUser) {
     saveBtn.setAttribute('aria-label', 'Supplier profile is currently unavailable');
   }
 
-  // Reflect current shortlist state
-  const sm = window.shortlistManager;
-  if (sm?.isAuthenticated && sm.hasItem('supplier', supplier.id)) {
-    saveBtn.classList.replace('sp-btn--shortlist', 'sp-btn--shortlist-active');
-    saveBtn.innerHTML = '❤️ Saved';
-    saveBtn.setAttribute('aria-label', 'Remove from shortlist');
+  if (!isSupplierFallback) {
+    wireSaveClick(saveBtn, supplier, supplierProfileImage, supplierProfileHref);
   }
-
-  wireSaveClick(saveBtn, supplier, supplierProfileImage, supplierProfileHref);
 
   wireMessageButton(supplier, pkg, currentUser, isSupplierFallback, supplierProfileImage);
 
@@ -386,13 +457,17 @@ function buildSupplierSidebar(supplier, pkg, currentUser) {
  * Both gate behind auth when not logged in.
  * When the current user owns this package's supplier, both buttons are disabled.
  */
-function wirePackageActions(pkg, supplier, currentUser) {
+function wirePackageActions(pkg, supplier, currentUser, preview = false) {
   const savePkgBtn = document.getElementById('pkg-save-package-btn');
   const addPlanBtn = document.getElementById('pkg-add-to-plan-btn');
   if (!savePkgBtn || !addPlanBtn) {
     return;
   }
 
+  if (preview) {
+    savePkgBtn.closest('.pkg-action-row').hidden = true;
+    return;
+  }
   const isOwnSupplier =
     currentUser && supplier && supplier.ownerUserId && currentUser.id === supplier.ownerUserId;
 
@@ -408,52 +483,29 @@ function wirePackageActions(pkg, supplier, currentUser) {
     return;
   }
 
-  // Reflect current shortlist state for this package
-  const sm = window.shortlistManager;
-  if (sm?.isAuthenticated && pkg.id && sm.hasItem('package', pkg.id)) {
-    savePkgBtn.classList.add('pkg-btn--save-active');
-    savePkgBtn.textContent = '❤️ Saved';
-    savePkgBtn.setAttribute('aria-label', 'Remove this package from saved');
-  }
-
-  // Save Package handler
-  savePkgBtn.addEventListener('click', async () => {
-    const mgr = window.shortlistManager;
-    if (!mgr || !mgr.isAuthenticated) {
-      const returnTo = window.location.pathname + window.location.search;
-      window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=save`;
-      return;
-    }
-    const isActive = savePkgBtn.classList.contains('pkg-btn--save-active');
-    if (isActive) {
-      await mgr.removeItem('package', pkg.id);
-      savePkgBtn.classList.remove('pkg-btn--save-active');
-      savePkgBtn.textContent = '♡ Save Package';
-      savePkgBtn.setAttribute('aria-label', 'Save this package');
-    } else {
-      const rawPrice = pkg.price_display || pkg.price;
-      await mgr.addItem({
-        type: 'package',
-        id: pkg.id,
-        name: pkg.title,
-        category: supplier?.category || '',
-        location: pkg.location || '',
-        priceHint: rawPrice ? String(rawPrice) : '',
-      });
-      savePkgBtn.classList.add('pkg-btn--save-active');
-      savePkgBtn.textContent = '❤️ Saved';
-      savePkgBtn.setAttribute('aria-label', 'Remove this package from saved');
-    }
-  });
+  const rawPrice = pkg.price_display ?? pkg.price;
+  bindShortlistToggle(
+    savePkgBtn,
+    {
+      type: 'package',
+      id: pkg.id,
+      name: pkg.title,
+      category: supplier?.category || '',
+      location: pkg.location || '',
+      priceHint: rawPrice === undefined || rawPrice === null ? '' : String(rawPrice),
+      href: `/package/${encodeURIComponent(pkg.slug || pkg.id)}`,
+    },
+    {
+      activeClass: 'pkg-btn--save-active',
+      label: '♡ Save service',
+      saveLabel: 'Save this service',
+      removeLabel: 'Remove this service from saved',
+    },
+    'pkg-action-status'
+  );
 
   // Add to Plan handler
   addPlanBtn.addEventListener('click', () => {
-    const mgr = window.shortlistManager;
-    if (!mgr || !mgr.isAuthenticated) {
-      const returnTo = window.location.pathname + window.location.search;
-      window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=plan`;
-      return;
-    }
     const query = new URLSearchParams();
     if (pkg.id) {
       query.set('packageId', pkg.id);

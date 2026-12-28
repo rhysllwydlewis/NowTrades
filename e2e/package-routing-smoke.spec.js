@@ -6,7 +6,7 @@ test.describe('Package routing smoke', () => {
   }) => {
     const packageRoute = await request.get('/package/garden-party-package');
     expect(packageRoute.status()).toBe(200);
-    await expect(packageRoute.text()).resolves.toContain('Package Details');
+    await expect(packageRoute.text()).resolves.toContain('Service Details');
 
     const querySlugRoute = await request.get('/package?slug=garden-party-package');
     expect(querySlugRoute.status()).toBe(200);
@@ -17,8 +17,8 @@ test.describe('Package routing smoke', () => {
     const unknownRoute = await request.get('/package/definitely-not-a-real-package');
     expect(unknownRoute.status()).toBe(200);
     const unknownHtml = await unknownRoute.text();
-    expect(unknownHtml).toContain('Package not found');
-    expect(unknownHtml).toContain('Browse suppliers');
+    expect(unknownHtml).toContain('Service not found');
+    expect(unknownHtml).toContain('Browse tradespeople');
 
     const packageApi = await request.get('/api/packages/garden-party-package');
     expect(packageApi.status()).toBe(200);
