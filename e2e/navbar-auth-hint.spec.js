@@ -52,7 +52,7 @@ async function stage(
         await onLogout();
       }
       session.on = false;
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
     }
     if (/csrf-token/.test(url)) {
       return route.fulfill({
@@ -90,9 +90,15 @@ const startSampling = page =>
       const auth = document.getElementById('ef-auth-link');
       const nav = document.querySelector('.ef-nav-desktop');
       const link = nav && nav.querySelector('a');
-      const bottom = Array.from(document.querySelectorAll('.ef-bottom-nav .ef-bottom-link'))
-        .filter(visible)
-        .map(el => Math.round(el.getBoundingClientRect().left));
+      const bar = document.querySelector('.ef-bottom-nav');
+      // Parser-time DOM may exist before its blocking stylesheet has applied.
+      // Only sample an actual laid-out rail, not unstyled inline anchors.
+      const bottom =
+        bar && getComputedStyle(bar).display === 'flex' && bar.getBoundingClientRect().width > 0
+          ? Array.from(bar.querySelectorAll('.ef-bottom-link'))
+              .filter(visible)
+              .map(el => Math.round(el.getBoundingClientRect().left))
+          : [];
       window.__header.push({
         loginShown: visible(auth) && /log in/i.test(auth.textContent || ''),
         navLeft: visible(nav) && link ? link.getBoundingClientRect().left : null,
@@ -118,7 +124,9 @@ test.describe('Header before the server has answered', () => {
     await page.goto(PAGE, { waitUntil: 'commit' });
     await expect(page.locator('#ef-account-toggle')).toBeVisible();
     await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/, { timeout: 5000 });
-    await page.waitForTimeout(150);
+    // Collect the same minimum evidence on slow CI renderers instead of
+    // assuming they can deliver 20 frames in a fixed wall-clock interval.
+    await expect.poll(async () => (await samples(page)).length).toBeGreaterThan(20);
 
     const frames = await samples(page);
     expect(frames.length).toBeGreaterThan(20);
@@ -301,6 +309,65 @@ test.describe('Bottom tab bar on a phone', () => {
   });
 });
 
+for (const width of [320, 390]) {
+  test(`a stale supplier hint safely resolves to a customer without moving signed-in rail slots at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await stage(page, { role: 'customer', delay: 2000 });
+    await seedHint(page, 'supplier');
+    await startSampling(page);
+    await page.goto(PAGE, { waitUntil: 'commit' });
+    const dashboard = page.locator('#ef-bottom-dashboard');
+    await expect(dashboard).toBeVisible();
+    await expect(dashboard).toHaveAttribute('href', '/dashboard');
+    await expect(page.locator('.ef-bottom-nav [data-bottom-tab=quotes]')).toHaveAttribute(
+      'href',
+      '/dashboard'
+    );
+    await expect(dashboard).toHaveAttribute('href', '/dashboard/customer', { timeout: 6000 });
+    await expect(page.locator('.ef-bottom-nav [data-bottom-tab=plan]')).toHaveAttribute(
+      'href',
+      '/start'
+    );
+    await expect(page.locator('.ef-bottom-nav [data-bottom-tab=quotes]')).toHaveCount(0);
+    const layouts = (await samples(page)).map(frame => frame.bottom).filter(Boolean);
+    expect(new Set(layouts).size).toBe(1);
+  });
+}
+
+test('tablet keeps the compact rail hidden but restores visible role-safe drawer labels', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 844 });
+  await stage(page, { role: 'customer', delay: 2000 });
+  await seedHint(page, 'supplier');
+  await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.ef-bottom-nav')).toBeHidden();
+  await page.locator('#ef-mobile-toggle').click();
+  const dashboard = page.locator('#ef-mobile-dashboard');
+  await expect(dashboard).toHaveText('Dashboard');
+  await expect(dashboard).toHaveAttribute('href', '/dashboard');
+  await expect(page.locator('#ef-mobile-logout')).toHaveText('Log out');
+  await expect(dashboard).toHaveAttribute('href', '/dashboard/customer', { timeout: 6000 });
+});
+
+test('clicking a hinted bottom Dashboard uses the role-resolving route, never the remembered role', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stage(page, { role: 'customer', delay: 2500 });
+  await page.route('**/dashboard', route =>
+    route.fulfill({ body: '<main>Role dispatch fixture</main>', contentType: 'text/html' })
+  );
+  await seedHint(page, 'supplier');
+  await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
+  const dashboard = page.locator('#ef-bottom-dashboard');
+  await expect(dashboard).toHaveAttribute('href', '/dashboard');
+  await dashboard.click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
 test.describe('Reserved width follows the device', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -445,132 +512,144 @@ test.describe('Failsafe', () => {
   });
 });
 
-test.describe('Version 2 homepage, which has its own header', () => {
-  const V2 = '/home-v2.html';
-
-  async function stageV2(page, { status = 200, role = 'customer' } = {}) {
-    await page.route('**/api/**', async route => {
-      if (/\/api\/v1\/auth\/me/.test(route.request().url())) {
-        await new Promise(resolve => setTimeout(resolve, AUTH_DELAY_MS));
-        return route.fulfill({
-          status,
-          contentType: 'application/json',
-          body: status === 200 ? JSON.stringify({ user: { id: 'u1', role } }) : '{}',
-        });
-      }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
-    });
-  }
-
-  const sampleV2 = page =>
-    page.addInitScript(() => {
-      window.__v2 = [];
-      const visible = el => {
-        if (!el) {
-          return false;
+// The preview aliases now use the same NowTrades home, header and role rail
+// as the canonical homepage. Exercise the actual rendered aliases rather
+// than asserting against retired .hv2-* elements that no longer ship there.
+for (const [name, preview] of [
+  ['Version 2', '/home-v2-preview'],
+  ['Version 3', '/home-v3-preview'],
+]) {
+  test.describe(`${name} homepage, shared NowTrades navbar`, () => {
+    async function stagePreview(
+      page,
+      { status = 200, role = 'customer', delay = AUTH_DELAY_MS } = {}
+    ) {
+      await page.route('**/api/**', async route => {
+        if (/\/api\/v1\/auth\/me/.test(route.request().url())) {
+          await new Promise(resolve => setTimeout(resolve, delay));
+          return route.fulfill({
+            status,
+            contentType: 'application/json',
+            body: status === 200 ? JSON.stringify({ user: { id: 'u1', role } }) : '{}',
+          });
         }
-        const style = getComputedStyle(el);
-        return style.display !== 'none' && style.visibility !== 'hidden';
-      };
-      const frame = () => {
-        const auth = document.getElementById('hv2-auth-link');
-        const link = document.querySelector('.hv2-nav a');
-        window.__v2.push({
-          loginShown: visible(auth) && /log in|sign in/i.test(auth.textContent || ''),
-          navLeft: link && visible(link) ? link.getBoundingClientRect().left : null,
-          bottom: Array.from(document.querySelectorAll('.hv2-bottom-link'))
-            .filter(visible)
-            .map(el => Math.round(el.getBoundingClientRect().left))
-            .join(','),
-        });
-        requestAnimationFrame(frame);
-      };
-      requestAnimationFrame(frame);
-    });
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      });
+    }
 
-  test.describe('desktop', () => {
-    test.use({ viewport: { width: 1440, height: 900 } });
+    async function openPreview(page, waitUntil = 'commit') {
+      const response = await page.goto(preview, { waitUntil });
+      expect(response?.status()).toBe(200);
+      expect(response?.headers()['x-nowtrades-fixture-fallback']).toBeUndefined();
+      await expect(page.locator('.ef-header')).toHaveCount(1);
+      await expect(page.locator('.hv2-header')).toHaveCount(0);
+    }
 
-    test('a signed-in browser never sees "Log in" and the nav does not move', async ({ page }) => {
-      await stageV2(page);
-      await seedHint(page, 'customer');
-      await sampleV2(page);
-      await page.goto(V2, { waitUntil: 'commit' });
-      await expect(page.locator('.ef-header, .hv2-header').first()).toBeVisible();
-      await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/, { timeout: 8000 });
-      const frames = await page.evaluate(() => window.__v2);
-      expect(frames.length).toBeGreaterThan(10);
-      expect(frames.filter(frame => frame.loginShown)).toHaveLength(0);
-      const lefts = frames.map(frame => frame.navLeft).filter(left => left !== null);
-      expect(lefts.length).toBeGreaterThan(5);
-      expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThan(2);
-      expect(await page.evaluate(() => localStorage.getItem('ef_auth_hint'))).toBe('customer');
-    });
+    test.describe('desktop', () => {
+      test.use({ viewport: { width: 1440, height: 900 } });
 
-    test('the control: without the hint the v2 header shows "Log in" first and moves', async ({
-      page,
-    }) => {
-      await stageV2(page);
-      await sampleV2(page);
-      await page.goto(V2, { waitUntil: 'commit' });
-      await expect(page.locator('.hv2-header .hv2-dashboard-link')).toBeVisible({ timeout: 8000 });
-      const frames = await page.evaluate(() => window.__v2);
-      expect(frames.some(frame => frame.loginShown)).toBe(true);
-      const lefts = frames.map(frame => frame.navLeft).filter(left => left !== null);
-      expect(Math.max(...lefts) - Math.min(...lefts)).toBeGreaterThan(20);
-    });
+      test('a signed-in browser never sees Log in and the nav does not move', async ({ page }) => {
+        await stagePreview(page);
+        await seedHint(page, 'customer');
+        await startSampling(page);
+        await openPreview(page);
+        await expect(page.locator('#ef-account-toggle')).toBeVisible();
+        await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/, { timeout: 8000 });
+        await expect(page.locator('#ef-dashboard-link')).toHaveText('Dashboard');
+        await expect(page.locator('#ef-mobile-dashboard')).toHaveText('Dashboard');
+        await expect(page.locator('#ef-mobile-logout')).toHaveText('Log out');
+        await expect(page.locator('#ef-notification-btn')).toHaveAttribute(
+          'aria-label',
+          'View notifications'
+        );
+        const frames = await samples(page);
+        expect(frames.length).toBeGreaterThan(10);
+        expect(frames.filter(frame => frame.loginShown)).toHaveLength(0);
+        const lefts = frames.map(frame => frame.navLeft).filter(left => left !== null);
+        expect(lefts.length).toBeGreaterThan(5);
+        expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThan(2);
+        expect(await page.evaluate(() => localStorage.getItem('ef_auth_hint'))).toBe('customer');
+      });
 
-    test('an ended session corrects the hint: "Log in" returns and the hint is forgotten', async ({
-      page,
-    }) => {
-      await stageV2(page, { status: 401 });
-      await seedHint(page, 'customer');
-      await page.goto(V2, { waitUntil: 'domcontentloaded' });
-      await expect(page.locator('#hv2-auth-link')).toBeVisible({ timeout: 8000 });
-      await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/);
-      expect(await page.evaluate(() => localStorage.getItem('ef_auth_hint'))).toBeNull();
-    });
-  });
+      test('the control: without the hint the shared header shows Log in first and moves', async ({
+        page,
+      }) => {
+        await stagePreview(page);
+        await startSampling(page);
+        await openPreview(page);
+        await expect(page.locator('#ef-account-toggle')).toBeVisible({ timeout: 8000 });
+        const frames = await samples(page);
+        expect(frames.some(frame => frame.loginShown)).toBe(true);
+        const lefts = frames.map(frame => frame.navLeft).filter(left => left !== null);
+        expect(Math.max(...lefts) - Math.min(...lefts)).toBeGreaterThan(20);
+      });
 
-  test('a remembered supplier is not sent to the customer route by the early Dashboard link', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await stageV2(page, { role: 'supplier' });
-    await page.route('**/api/v1/auth/me', async route => {
-      await new Promise(resolve => setTimeout(resolve, 2500));
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ user: { id: 'u1', role: 'supplier' } }),
+      test('an ended session corrects the hint: Log in returns and the hint is forgotten', async ({
+        page,
+      }) => {
+        await stagePreview(page, { status: 401 });
+        await seedHint(page, 'customer');
+        await openPreview(page, 'domcontentloaded');
+        await expect(page.locator('#ef-auth-link')).toBeVisible({ timeout: 8000 });
+        await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/);
+        expect(await page.evaluate(() => localStorage.getItem('ef_auth_hint'))).toBeNull();
       });
     });
-    await seedHint(page, 'supplier');
-    await page.goto(V2, { waitUntil: 'domcontentloaded' });
-    const link = page.locator('.hv2-header .hv2-dashboard-link');
-    await expect(link).toBeVisible();
-    // Visible and clickable before the server has answered: it must go to the route that sends each
-    // account to its own dashboard, never /dashboard/customer (which turns a supplier away).
-    await expect(link).toHaveAttribute('href', '/dashboard');
-    await expect(link).toHaveAttribute('href', '/dashboard/supplier', { timeout: 6000 });
-  });
 
-  test.describe('phone', () => {
-    test.use({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+    test('a remembered supplier gets only the role-resolving protected dashboard until confirmation', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await stagePreview(page, { role: 'supplier', delay: 2500 });
+      await seedHint(page, 'supplier');
+      await openPreview(page, 'domcontentloaded');
+      const link = page.locator('#ef-dashboard-link');
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute('href', '/dashboard');
+      await expect(page.locator('.ef-bottom-nav [data-bottom-tab=quotes]')).toHaveAttribute(
+        'href',
+        '/dashboard'
+      );
+      await expect(link).toHaveAttribute('href', '/dashboard/supplier', { timeout: 6000 });
+      await expect(page.locator('.ef-bottom-nav [data-bottom-tab=quotes]')).toHaveAttribute(
+        'href',
+        '/dashboard/supplier#sdh-enquiries'
+      );
+    });
 
-    test('the bottom bar has its final tabs from the first frame', async ({ page }) => {
-      await stageV2(page);
-      await seedHint(page, 'customer');
-      await sampleV2(page);
-      await page.goto(V2, { waitUntil: 'commit' });
-      await expect(page.locator('.ef-header, .hv2-header').first()).toBeVisible();
-      await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/, { timeout: 8000 });
-      await page.waitForTimeout(150);
-      const layouts = (await page.evaluate(() => window.__v2))
-        .map(frame => frame.bottom)
-        .filter(Boolean);
-      expect(layouts.length).toBeGreaterThan(10);
-      expect(new Set(layouts).size).toBe(1);
+    test.describe('phone', () => {
+      test.use({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+
+      test('the bottom bar has its final slot geometry from the first frame', async ({ page }) => {
+        await stagePreview(page);
+        await seedHint(page, 'customer');
+        await startSampling(page);
+        await openPreview(page);
+        await expect(page.locator('#ef-bottom-dashboard')).toBeVisible();
+        await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/, { timeout: 8000 });
+        await expect(page.locator('#ef-bottom-dashboard .ef-bottom-label')).toHaveText('Dashboard');
+        await page.waitForTimeout(150);
+        const layouts = (await samples(page)).map(frame => frame.bottom).filter(Boolean);
+        expect(layouts.length).toBeGreaterThan(10);
+        expect([...new Set(layouts)]).toEqual([layouts.at(-1)]);
+      });
     });
   });
+}
+
+test('a phone never paints a partially parsed shortcut rail', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await stage(page, { status: 401 });
+  await page.goto(PAGE);
+  const rail = page.locator('.ef-bottom-nav');
+  await expect(rail).toBeVisible();
+  // Simulate a network chunk ending after the first shortcut.
+  await rail.evaluate(element => {
+    const nodes = [...element.children].slice(1);
+    for (const node of nodes) node.remove();
+    window.finishSyntheticNavbarChunk = () => element.append(...nodes);
+  });
+  await expect(rail).toBeHidden();
+  await page.evaluate(() => window.finishSyntheticNavbarChunk());
+  await expect(rail).toBeVisible();
 });
