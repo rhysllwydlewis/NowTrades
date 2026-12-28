@@ -157,6 +157,7 @@ function drawCustomerPlans(plans) {
             <div class="cdh-plan__tools">
               <a class="cdh-link" href="/budget?plan=${encodeURIComponent(plan.id)}" aria-label="Budget for ${escapeHtml(displayName)}">Budget</a>
               <a class="cdh-link" href="/timeline?plan=${encodeURIComponent(plan.id)}" aria-label="Schedule for ${escapeHtml(displayName)}">Schedule</a>
+              <a class="cdh-link" href="/plan?plan=${encodeURIComponent(plan.id)}#account-workspace" aria-label="Contacts and checklist for ${escapeHtml(displayName)}">Contacts &amp; checklist</a>
             </div>
           </div>
           <div class="cdh-plan__actions">

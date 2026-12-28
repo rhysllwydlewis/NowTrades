@@ -16,8 +16,19 @@ const router = express.Router();
 const PDFDocument = require('pdfkit');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { stripHtml } = require('../utils/helpers');
-const { stripPublicSupplierPrivateFields } = require('../utils/supplierPublicProfile');
-const { ownedProjects, withProjectCreationLock } = require('../services/customerProjects');
+const {
+  safePublicSupplier,
+  stripPublicSupplierPrivateFields,
+} = require('../utils/supplierPublicProfile');
+const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
+const {
+  ownedProjects,
+  withProjectCreationLock,
+  isLegacyShortlistRow,
+  legacyShortlistFilter,
+} = require('../services/customerProjects');
+const { isPublicSupplier } = require('../services/publicSupplierSeo.service');
+const { getAccountRestriction } = require('../utils/accountRestriction');
 
 // These will be injected by server.js during route mounting
 let dbUnified = null;
@@ -109,36 +120,85 @@ function deprecationWarning(req, res, next) {
   next();
 }
 
-router.get('/plan', deprecationWarning, applyWriteLimiter, applyAuthRequired, async (req, res) => {
-  try {
-    if (req.user.role !== 'customer') {
-      res.status(403).json({ error: 'Customers only' });
-      return;
-    }
-    const plans = await dbUnified.find('plans', { userId: req.user.id });
-    const suppliers = (await dbUnified.read('suppliers')).filter(s => s.approved);
-    const matched = plans.map(p => suppliers.find(s => s.id === p.supplierId)).filter(Boolean);
-    // Featured is a package-level flag (routes/suppliers.js uses the same
-    // join), not a field stored on the supplier record itself -- without
-    // this, supplierCard() (public/assets/js/app.js) never sees it and the
-    // Featured badge silently never renders on plan cards.
-    const pkgs = await dbUnified.read('packages');
-    const items = matched.map(s => ({
-      ...stripPublicSupplierPrivateFields(s),
-      featuredSupplier: pkgs.some(p => p.supplierId === s.id && p.featured),
-    }));
-    res.json({ items });
-  } catch (error) {
-    logger.error('Error reading plan:', error);
-    res.status(500).json({ error: 'Internal server error' });
+function bindLegacyAccount(req, res, next) {
+  const expectedAccount = req.get('X-Project-Account');
+  if (expectedAccount !== undefined && expectedAccount !== req.user.id) {
+    return res
+      .status(409)
+      .json({ code: 'SESSION_CHANGED', error: 'Your signed-in account changed.' });
   }
-});
+  res.set('Cache-Control', 'private, no-store');
+  return next();
+}
+
+async function visibleHistoricalSuppliers(suppliers) {
+  const owners = [...new Set(suppliers.map(supplier => supplier.ownerUserId).filter(Boolean))];
+  const users = owners.length
+    ? await dbUnified.find('users', { id: { $in: owners } }, { throwOnError: true })
+    : [];
+  const validOwners = new Set(
+    users.filter(user => !getAccountRestriction(user)).map(user => String(user.id))
+  );
+  return suppliers.filter(supplier => isPublicSupplier(supplier, validOwners));
+}
+
+router.get(
+  '/plan',
+  deprecationWarning,
+  applyWriteLimiter,
+  applyAuthRequired,
+  bindLegacyAccount,
+  async (req, res) => {
+    try {
+      if (req.user.role !== 'customer') {
+        res.status(403).json({ error: 'Customers only' });
+        return;
+      }
+      const historicalRows = await dbUnified.find(
+        'plans',
+        { userId: req.user.id },
+        { throwOnError: true }
+      );
+      const ids = [
+        ...new Set(historicalRows.filter(isLegacyShortlistRow).map(row => row.supplierId)),
+      ];
+      if (!ids.length) {
+        res.json({ items: [] });
+        return;
+      }
+      const suppliers = await dbUnified.find(
+        'suppliers',
+        { id: { $in: ids }, approved: true },
+        { throwOnError: true }
+      );
+      const pkgs = await dbUnified.find(
+        'packages',
+        { supplierId: { $in: ids }, featured: true },
+        { throwOnError: true }
+      );
+      const items = (await visibleHistoricalSuppliers(suppliers)).map(supplier =>
+        addPublicProfilePath(
+          safePublicSupplier(stripPublicSupplierPrivateFields(supplier), {
+            featuredSupplier: pkgs.some(
+              pkg => pkg.supplierId === supplier.id && pkg.featured === true
+            ),
+          })
+        )
+      );
+      res.json({ items });
+    } catch (error) {
+      logger.error('Error reading plan:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+);
 
 router.post(
   '/plan',
   deprecationWarning,
   applyWriteLimiter,
   applyAuthRequired,
+  bindLegacyAccount,
   applyCsrfProtection,
   async (req, res) => {
     try {
@@ -151,25 +211,30 @@ router.post(
         res.status(400).json({ error: 'Missing supplierId' });
         return;
       }
-      const approvedSupplier = await dbUnified.findOne('suppliers', {
-        id: supplierId,
-        approved: true,
-      });
-      if (!approvedSupplier) {
+      const approvedSupplier = await dbUnified.findOne(
+        'suppliers',
+        {
+          id: supplierId,
+          approved: true,
+        },
+        { throwOnError: true }
+      );
+      if (!approvedSupplier || !(await visibleHistoricalSuppliers([approvedSupplier])).length) {
         res.status(404).json({ error: 'Supplier not found' });
         return;
       }
-      const existingPlan = await dbUnified.findOne('plans', { userId: req.user.id, supplierId });
-      if (!existingPlan) {
-        const inserted = await dbUnified.insertOne('plans', {
+      const saved = await dbUnified.insertIfAbsent(
+        'plans',
+        legacyShortlistFilter(req.user.id, supplierId),
+        {
           id: uid('pln'),
           userId: req.user.id,
           supplierId,
           createdAt: new Date().toISOString(),
-        });
-        if (!inserted) {
-          throw new Error('Could not save project');
         }
+      );
+      if (!saved?.document || !isLegacyShortlistRow(saved.document)) {
+        throw new Error('Could not save legacy shortlist row');
       }
       res.json({ ok: true });
     } catch (error) {
@@ -184,6 +249,7 @@ router.delete(
   deprecationWarning,
   applyWriteLimiter,
   applyAuthRequired,
+  bindLegacyAccount,
   applyCsrfProtection,
   async (req, res) => {
     try {
@@ -191,15 +257,12 @@ router.delete(
         res.status(403).json({ error: 'Customers only' });
         return;
       }
-      await dbUnified.deleteOne(
+      const removed = await dbUnified.deleteMany(
         'plans',
-        {
-          userId: req.user.id,
-          supplierId: req.params.supplierId,
-        },
+        legacyShortlistFilter(req.user.id, req.params.supplierId),
         { throwOnError: true }
       );
-      res.json({ ok: true });
+      res.json({ ok: true, removed });
     } catch (error) {
       logger.error('Error deleting plan:', error);
       res.status(500).json({ error: 'Internal server error' });
