@@ -40,13 +40,12 @@ const PLAN_PRESENTATION = {
   free: {
     marketingName: 'Starter',
     description: 'Everything you need to be found by customers and take enquiries.',
-    audience: 'For new or occasional suppliers',
-    badge: 'Free forever',
+    audience: 'For new or part-time tradespeople',
+    badge: 'Free plan',
     featured: false,
     cta: 'Create a free profile',
-    valueStatement: 'Be present where customers are planning and begin building your profile.',
-    upgradePrompt:
-      'Upgrade when a daily reply cap or three package listings starts holding you back.',
+    valueStatement: 'Build your profile and help local customers find your services.',
+    upgradePrompt: 'Upgrade when your enquiry or service listing limits start holding you back.',
     // Each highlight is "what it is — what it does for you". The second half
     // is what the pricing page shows beneath the feature name, so it has to
     // read as a benefit rather than a restatement.
@@ -56,13 +55,13 @@ const PLAN_PRESENTATION = {
     // downgrade by subscriptionService, so they are a real difference between
     // the plans rather than a marketing line.
     highlights: [
-      'Public supplier profile — a page on NowTrades with your services, photos and contact details',
-      'Up to 3 package listings — publish set packages with prices so customers can see what you offer',
+      'Public trade profile — a page on NowTrades with your services, photos and contact details',
+      'Up to 3 service listings — show customers what you offer and your listed prices',
       'Up to 10 portfolio photos — show your work on your profile',
       'Up to 10 enquiry replies a day — answer the enquiries that come in, at no cost',
       'Standard search placement — appear in results when customers browse your category and area',
       'Up to 3 areas you serve — add towns or branches beyond your base city so customers further out can find you',
-      '7 days of profile analytics — see who viewed your profile this week',
+      '7 days of profile analytics — see profile view totals for the past week',
     ],
     pricing: {
       month: { monthlyEquivalent: 0, total: 0, saving: 0, discountPercent: 0 },
@@ -72,20 +71,18 @@ const PLAN_PRESENTATION = {
   pro: {
     marketingName: 'Professional',
     description:
-      'Be found sooner, earn trust earlier and know which enquiries are worth your time.',
-    audience: 'For growing suppliers taking regular bookings',
-    // The pricing page shows one marker, on the recommended plan only. The
-    // early-access fact is carried by the struck-through standard price and
-    // the terms line beneath the plans, so it does not need the badge too.
-    badge: 'Most popular',
+      'Higher search visibility, more space for your services and photos, and longer profile analytics.',
+    audience: 'For growing businesses taking regular jobs',
+    // Editorial recommendation, not a claim about how many customers buy it.
+    badge: 'Recommended',
     featured: true,
     cta: 'Choose Professional',
     valueStatement:
-      'Be found sooner, earn trust before the first message and understand which leads deserve your time.',
+      'Publish more services and photos, with a ranking boost and a longer view of profile activity.',
     upgradePrompt: 'Move to Plus for homepage placement and a monthly review of what is working.',
     highlights: [
-      'Higher search placement — a ranking boost that lifts you above Starter suppliers in your categories and areas',
-      'Up to 50 package listings — publish your full range instead of a handful',
+      'Higher search placement — a ranking boost in your categories and areas',
+      'Up to 50 service listings — publish your full range of services',
       'Up to 500 portfolio photos — show every side of your work',
       // The asterisk points at the fair-use footnote under the cards: there is
       // no daily cap, but there is an hourly anti-abuse ceiling.
@@ -103,21 +100,21 @@ const PLAN_PRESENTATION = {
   pro_plus: {
     marketingName: 'Professional Plus',
     description:
-      'Take the most valuable positions on NowTrades, with hands-on help to use them.',
-    audience: 'For established suppliers with capacity to fill',
+      'The highest ranking boost, more profile history and hands-on support for established tradespeople.',
+    audience: 'For established trade businesses',
     badge: 'Maximum exposure',
     featured: false,
     cta: 'Choose Professional Plus',
     valueStatement:
-      'Lead the most valuable discovery positions and get structured support to improve performance.',
+      'Access premium discovery features and structured support for your trade profile.',
     upgradePrompt:
-      'Designed for established suppliers with the capacity and booking value to benefit from premium exposure.',
+      'Designed for established trade businesses with the capacity to take on more work.',
     highlights: [
-      'Homepage featured placement — your packages appear on the NowTrades homepage, in front of customers before they start searching',
-      'Top search placement — the strongest ranking boost NowTrades gives, above Professional profiles',
-      'Unlimited package listings — no cap on how much of your range you publish',
+      'Homepage featured placement — approved services qualify for featured placement on the NowTrades homepage',
+      'Top search placement — the strongest ranking boost NowTrades gives',
+      'Unlimited service listings — no cap on how much of your range you publish',
       'Unlimited portfolio photos — a complete portfolio, however large it gets',
-      'Up to 10 areas you serve — add towns, branches or claim the whole UK, so customers everywhere can find you',
+      'Up to 10 areas you serve — add towns or branches beyond your base city so customers further out can find you',
       'A full year of profile analytics — compare this season against last',
       'Dedicated onboarding call — we build your profile with you so it works from day one',
       'Monthly performance review — a monthly read on what is working and what to change',

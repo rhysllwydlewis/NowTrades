@@ -136,9 +136,22 @@ describe('pricing page rebuild', () => {
     expect(PLAN_FEATURES.pro.features.maxPackages).toBe(50);
     expect(PLAN_FEATURES.pro_plus.features.maxPackages).toBe(-1);
 
-    expect(PLAN_PRESENTATION.free.highlights.join(' ')).toContain('Up to 3 package listings');
-    expect(PLAN_PRESENTATION.pro.highlights.join(' ')).toContain('Up to 50 package listings');
-    expect(PLAN_PRESENTATION.pro_plus.highlights.join(' ')).toContain('Unlimited package listings');
+    expect(PLAN_PRESENTATION.free.highlights.join(' ')).toContain('Up to 3 service listings');
+    expect(PLAN_PRESENTATION.pro.highlights.join(' ')).toContain('Up to 50 service listings');
+    expect(PLAN_PRESENTATION.pro_plus.highlights.join(' ')).toContain('Unlimited service listings');
+  });
+
+  it('uses verified product wording without inventing a popularity claim or promotion deadline', () => {
+    expect(pricingPage).not.toMatch(
+      /Most popular|Early access pricing applies|31 December 2026|package listings/i
+    );
+    expect(PLAN_PRESENTATION.pro.badge).toBe('Recommended');
+    expect(PLAN_PRESENTATION.free.highlights.join(' ')).toContain('profile view totals');
+    expect(pricingPage).toContain('Your billing interval and total are shown before checkout.');
+    expect(pricingPage).toContain('No commission on trade work');
+    for (const amount of [3, 5, 10]) {
+      expect(pricingPage).toContain(`Up to ${amount} areas you serve`);
+    }
   });
 
   it('promises only the photo allowances the upload route enforces', () => {
@@ -333,7 +346,7 @@ describe('pricing page rebuild', () => {
       expect(pricingPage).toMatch(/id="pricing-proof-more"[^>]*\shidden/);
       // "Many More" split over two lines is a visual device; screen readers
       // get the sentence instead, so they learn the same fact.
-      expect(pricingPage).toContain('<span class="sr-only">And many more suppliers</span>');
+      expect(pricingPage).toContain('<span class="sr-only">And many more trade businesses</span>');
     });
 
     it('keeps the sets reachable without waiting for the rotation', () => {
@@ -440,9 +453,9 @@ describe('pricing page rebuild', () => {
       // rate-limited anywhere, so qualifying them would invent a limit.
       expect(PLAN_FEATURES.pro_plus.features.maxPackages).toBe(-1);
       expect(PLAN_FEATURES.pro_plus.features.maxPhotos).toBe(-1);
-      expect(pricingPage).toContain('Unlimited package listings</span>');
+      expect(pricingPage).toContain('Unlimited service listings</span>');
       expect(pricingPage).toContain('Unlimited portfolio photos</span>');
-      expect(pricingPage).not.toContain('Unlimited package listings*');
+      expect(pricingPage).not.toContain('Unlimited service listings*');
       expect(pricingPage).not.toContain('Unlimited portfolio photos*');
     });
   });

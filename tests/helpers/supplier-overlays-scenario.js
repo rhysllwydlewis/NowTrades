@@ -494,6 +494,10 @@ async function enquiries(options) {
     budget: '2000',
     status: 'new',
   };
+  const detailFor = url =>
+    url.endsWith('/enq_1')
+      ? { ...list[1], email: 'carol@example.com', message: list[1].preview }
+      : detail;
   const scripted = options.script || {};
   window.SupplierDashboardHome.getContext = () => ({
     loaded: true,
@@ -522,7 +526,7 @@ async function enquiries(options) {
     if (scripted.detailStatus) {
       return { status: scripted.detailStatus, data: null };
     }
-    return { status: 200, data: { success: true, enquiry: detail } };
+    return { status: 200, data: { success: true, enquiry: detailFor(url) } };
   };
   window.SupplierDashboardHome.sendJson = async (url, method, body) => {
     requests.push(`${method} ${url} ${JSON.stringify(body)}`);
@@ -535,7 +539,7 @@ async function enquiries(options) {
     return {
       ok: true,
       status: 200,
-      data: { success: true, enquiry: { ...detail, status: body.status } },
+      data: { success: true, enquiry: { ...detailFor(url), status: body.status } },
     };
   };
   window.eval(read('public/assets/js/pages/supplier-dashboard-enquiries.js'));

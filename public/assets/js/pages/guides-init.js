@@ -56,17 +56,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function bindMediaQueryChange(query, handler) {
-    if (query && typeof query.addEventListener === 'function') {
-      query.addEventListener('change', handler);
-    } else if (query && typeof query.addListener === 'function') {
-      query.addListener(handler);
-    }
-  }
-
   function buildSideCardHTML(article, eager) {
     return `
-      <a href="${escHtml(article.link)}" class="hero-side-card" data-analytics-event="guide_card_click" data-guide-slug="${escHtml(article.slug)}" data-guide-title="${escHtml(article.title)}" aria-label="Read guide: ${escHtml(article.title)}">
+      <a href="${escHtml(article.link)}" class="hero-side-card" data-analytics-event="guide_card_click" data-guide-slug="${escHtml(article.slug)}" data-guide-title="${escHtml(article.title)}">
         <div class="hero-side-card__image-wrap">
           <img src="${escHtml(article.image)}" alt="" class="hero-side-card__image" loading="${eager ? 'eager' : 'lazy'}" width="400" height="260">
           <div class="hero-side-card__overlay" aria-hidden="true"></div>
@@ -79,7 +71,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
               ${article.readTime} min read
             </span>
-            <span class="hero-side-card__cta" aria-hidden="true">Read guide <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
+            <span class="hero-side-card__cta">Read guide <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
           </span>
         </div>
       </a>`;
@@ -102,6 +94,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const rightWrap = document.getElementById('hero-card-right');
     const dotsLeft = document.getElementById('hero-dots-left');
     const dotsRight = document.getElementById('hero-dots-right');
+    const nextButton = document.getElementById('hero-guides-next');
+    const pairStatus = document.getElementById('hero-guides-status');
     if (!leftWrap || !rightWrap) {
       return;
     }
@@ -114,55 +108,30 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     let idx = 0;
-    let carouselInterval = null;
-    const motionQuery = window.matchMedia
-      ? window.matchMedia('(prefers-reduced-motion: reduce)')
-      : { matches: false };
-
     function showPair(isFirst) {
       const leftIdx = idx % featured.length;
       const rightIdx = (idx + 1) % featured.length;
       const left = featured[leftIdx];
       const right = featured[rightIdx];
 
-      if (motionQuery.matches || isFirst) {
-        leftWrap.innerHTML = buildSideCardHTML(left, isFirst);
-        rightWrap.innerHTML = buildSideCardHTML(right, isFirst);
-      } else {
-        leftWrap.style.opacity = '0';
-        rightWrap.style.opacity = '0';
-        setTimeout(() => {
-          leftWrap.innerHTML = buildSideCardHTML(left, false);
-          rightWrap.innerHTML = buildSideCardHTML(right, false);
-          leftWrap.style.opacity = '1';
-          rightWrap.style.opacity = '1';
-        }, 280);
-      }
-
+      leftWrap.innerHTML = buildSideCardHTML(left, isFirst);
+      rightWrap.innerHTML = buildSideCardHTML(right, isFirst);
       buildDots(featured.length, leftIdx, dotsLeft);
       buildDots(featured.length, rightIdx, dotsRight);
-      idx = (idx + 1) % featured.length;
+      if (!isFirst && pairStatus) {
+        pairStatus.textContent = `Featured guides: ${left.title} and ${right.title}.`;
+      }
+      idx = (idx + 2) % featured.length;
     }
 
-    function startInterval() {
-      if (carouselInterval) {
-        clearInterval(carouselInterval);
-      }
-      if (!motionQuery.matches) {
-        carouselInterval = setInterval(() => showPair(false), 5000);
-      }
-    }
-
+    // Only change articles in response to an explicit visitor action. Replacing
+    // a focused link on a timer loses keyboard focus and makes the destination
+    // unpredictable. The complete guide list remains available below.
     showPair(true);
-    startInterval();
-    bindMediaQueryChange(motionQuery, () => {
-      if (motionQuery.matches) {
-        clearInterval(carouselInterval);
-        carouselInterval = null;
-      } else {
-        startInterval();
-      }
-    });
+    if (nextButton && featured.length > 2) {
+      nextButton.hidden = false;
+      nextButton.addEventListener('click', () => showPair(false));
+    }
   }
 
   function buildChips() {
@@ -339,7 +308,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <span class="guide-card__tag">#${escHtml(article.primaryTag)}</span>
           </div>
           <h3 class="guide-card__title">${escHtml(article.title)}</h3>
-          <p class="guide-card__summary"><strong>TL;DR:</strong> ${escHtml(article.summary)}</p>
+          <p class="guide-card__summary"><strong>At a glance:</strong> ${escHtml(article.summary)}</p>
           <p class="guide-card__excerpt">${escHtml(article.excerpt)}</p>
           <div class="guide-card__meta" aria-label="Guide details">
             <span class="guide-card__meta-item"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>${article.readTime} min read</span>
@@ -544,8 +513,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!authModal) {
       return;
     }
+    let opener = null;
+    let priorOverflow = '';
 
-    function openAuthModal(targetHref) {
+    function openAuthModal(targetHref, trigger) {
       const redirect = encodeURIComponent(targetHref);
       if (authModalLogin) {
         authModalLogin.href = `/auth?redirect=${redirect}`;
@@ -553,7 +524,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (authModalReg) {
         authModalReg.href = `/auth?action=register&redirect=${redirect}`;
       }
-      authModal.hidden = false;
+      if (authModal.hidden) {
+        opener = trigger;
+        priorOverflow = document.body.style.overflow;
+        authModal.hidden = false;
+      }
       document.body.style.overflow = 'hidden';
       if (authModalClose) {
         authModalClose.focus();
@@ -561,8 +536,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function closeAuthModal() {
+      if (authModal.hidden) {
+        return;
+      }
       authModal.hidden = true;
-      document.body.style.overflow = '';
+      document.body.style.overflow = priorOverflow;
+      if (opener?.isConnected) {
+        opener.focus();
+      }
+      opener = null;
     }
 
     if (authModalClose) {
@@ -575,8 +557,29 @@ document.addEventListener('DOMContentLoaded', () => {
       authModalSkip.addEventListener('click', closeAuthModal);
     }
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !authModal.hidden) {
+      if (authModal.hidden) {
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
         closeAuthModal();
+      } else if (e.key === 'Tab') {
+        const focusable = [...authModal.querySelectorAll('a[href], button:not([disabled])')];
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (
+          (!authModal.contains(document.activeElement) || document.activeElement === first) &&
+          e.shiftKey
+        ) {
+          e.preventDefault();
+          last?.focus();
+        } else if (
+          !e.shiftKey &&
+          (!authModal.contains(document.activeElement) || document.activeElement === last)
+        ) {
+          e.preventDefault();
+          first?.focus();
+        }
       }
     });
 
@@ -599,7 +602,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
           }
         }
-        openAuthModal(href);
+        openAuthModal(href, el);
       });
     });
   })();

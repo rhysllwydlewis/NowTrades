@@ -361,10 +361,10 @@ router.post(
       }
 
       logger.info(`Calendar entry created: ${entry.id} by user ${userId}`);
-      res.status(201).json({ ok: true, entry });
+      return res.status(201).json({ ok: true, entry });
     } catch (error) {
       logger.error('Error creating calendar entry:', error);
-      res.status(500).json({ error: 'Failed to create calendar entry' });
+      return res.status(500).json({ error: 'Failed to create calendar entry' });
     }
   }
 );
@@ -416,10 +416,10 @@ router.put(
       const updatedEntry = { ...existing, ...patch };
 
       logger.info(`Calendar entry updated: ${entryId} by user ${userId}`);
-      res.json({ ok: true, entry: updatedEntry });
+      return res.json({ ok: true, entry: updatedEntry });
     } catch (error) {
       logger.error('Error updating calendar entry:', error);
-      res.status(500).json({ error: 'Failed to update calendar entry' });
+      return res.status(500).json({ error: 'Failed to update calendar entry' });
     }
   }
 );

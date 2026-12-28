@@ -81,7 +81,9 @@ describe('guides SEO and UX assets', () => {
     expect(init).toContain('INITIAL_GUIDE_LIMIT = 23');
     expect(guides.length).toBeGreaterThan(0);
     expect(init).toContain('View all ${list.length} guides');
-    expect(init).toContain('function bindMediaQueryChange');
+    expect(init).toContain("nextButton.addEventListener('click', () => showPair(false))");
+    expect(init).not.toContain('carouselInterval');
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     expect(init).toContain('if (searchClear)');
   });
 

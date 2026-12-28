@@ -81,10 +81,27 @@
     );
     return `${parts.year}-${parts.month}-${parts.day}`;
   };
+  // The server projects verification and expiry at one authoritative instant.
+  // Fallbacks are for older snapshots; a skewed browser clock must not
+  // override an explicit server decision in a current workspace.
   const orderStatus = request =>
-    request.status === 'OPEN' && Date.parse(request.expiresAt) <= Date.now()
+    request.effectiveStatus ||
+    (request.status === 'OPEN' && Date.parse(request.expiresAt) <= Date.now()
       ? 'EXPIRED'
-      : request.status;
+      : request.status);
+  const verificationCurrent = organisation =>
+    organisation?.status === 'VERIFIED' &&
+    (typeof organisation.verificationCurrent === 'boolean'
+      ? organisation.verificationCurrent
+      : Date.parse(organisation.verification?.expiresAt) > Date.now());
+  const quoteCurrent = deal =>
+    typeof deal.quoteCurrent === 'boolean'
+      ? deal.quoteCurrent
+      : Date.parse(deal.quote?.expiresAt) > Date.now();
+  const holdingCurrent = holding =>
+    typeof holding.current === 'boolean'
+      ? holding.current
+      : Date.parse(holding.expiresAt) > Date.now();
   const status = value =>
     String(value || 'Pending')
       .toLowerCase()
@@ -104,7 +121,7 @@
   const empty = (title, desc, act = '', ic = 'document') =>
     `<div class="empty">${icon(ic)}<h3>${esc(title)}</h3><p>${esc(desc)}</p>${act}</div>`;
   const line = (title, value) =>
-    `<div class="line"><dt>${esc(title)}</dt><dd>${esc(value)}</dd></div>`;
+    `<div class="line"><dt>${esc(title)}</dt><dd${typeof value === 'string' && /^-?£[\d,.]+$/u.test(value) ? ' class="money-value"' : ''}>${esc(value)}</dd></div>`;
   const lines = items => `<dl>${items.map(row => line(...row)).join('')}</dl>`;
   const list = items =>
     `<ul class="section-list">${items.map(([title, desc]) => `<li><b>${esc(title)}</b><small>${esc(desc)}</small></li>`).join('')}</ul>`;
@@ -148,14 +165,56 @@
     const id = String(d.publicReference || d.reference || d.alias || d.id || '');
     return /^deal-[a-f0-9-]{36}$/i.test(id) ? `NT-${id.slice(5, 13).toUpperCase()}` : id;
   };
+  // Friendly labels wrap cleanly on narrow screens and match staff records.
+  // Full identifiers remain in every link/command and in exported documents.
+  const recordRef = (value, fallback = '') => {
+    const raw = String(value || '');
+    const match = raw.match(
+      /(?:^|-)([a-f0-9]{8})-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/iu
+    );
+    const prefix = raw.startsWith('org-')
+      ? 'VER'
+      : raw.startsWith('deal-')
+        ? 'EX'
+        : raw.startsWith('request-')
+          ? 'REQ'
+          : fallback;
+    return match && prefix ? `${prefix}-${match[1].toUpperCase()}` : raw || '—';
+  };
+  const refCell = (value, fallback = '') =>
+    `<span title="${esc(value)}">${esc(recordRef(value, fallback))}</span>`;
+  const terminalDeals = new Set([
+    'CANCELLED',
+    'EXPIRED',
+    'PROVIDER_DECLINED',
+    'REFUNDED',
+    'SETTLED',
+    'ARCHIVED',
+  ]);
+  const activeDeal = deal => !terminalDeals.has(deal.status);
+  const pendingMatch = deal =>
+    !deal.restricted &&
+    quoteCurrent(deal) &&
+    ['OFFERED', 'PROVISIONALLY_ACCEPTED'].includes(deal.status);
+  const dealActivity = deal =>
+    deal.updatedAt || deal.statusHistory?.at(-1)?.at || deal.createdAt || '';
   const sortDeals = ds =>
     ds
-      .slice()
-      .sort((a, b) =>
-        String(b.updatedAt || b.createdAt || '').localeCompare(
-          String(a.updatedAt || a.createdAt || '')
-        )
-      );
+      .map((deal, index) => ({ deal, index }))
+      .sort(
+        (a, b) =>
+          String(dealActivity(b.deal)).localeCompare(String(dealActivity(a.deal))) ||
+          b.index - a.index
+      )
+      .map(({ deal }) => deal);
+  const actionLabels = {
+    ACCEPT_TERMS: 'Review offer',
+    CONSENT_INTRO: 'Review introduction',
+    SIGN_CONTRACT: 'Sign contract',
+    ACCEPT_QUOTE: 'Review final quote',
+    SUBMIT_EVIDENCE: 'Submit transfer evidence',
+  };
+  const attention = deal => deal.actions?.find(action => Object.hasOwn(actionLabels, action));
   const actionable = (d, k) => Array.isArray(d?.actions) && d.actions.includes(k);
   const cmdButton = (d, k, label, cls = '', action = k) =>
     actionable(d, k) ? click(label, action, d.id, cls) : '';
@@ -374,17 +433,9 @@
   }
   function dealList(context, deals, title = 'Recent deals') {
     const full = title === 'All deals';
-    const terminal = [
-      'CANCELLED',
-      'EXPIRED',
-      'PROVIDER_DECLINED',
-      'REFUNDED',
-      'SETTLED',
-      'ARCHIVED',
-    ];
     const held = ['DISPUTED', 'COMPLIANCE_HOLD', 'RECONCILIATION_REQUIRED', 'REFUND_PENDING'];
     const summary = full
-      ? `<div class="stats">${metric('Active deals', deals.filter(deal => !terminal.includes(deal.status)).length, 'Owned transactions', 'deal')}${metric('On hold', deals.filter(deal => held.includes(deal.status)).length, 'Requires independent review', 'lock')}${metric('Settled', deals.filter(deal => ['SETTLED', 'ARCHIVED'].includes(deal.status)).length, 'Reconciled settlements', 'check')}</div>`
+      ? `<div class="stats">${metric('Active deals', deals.filter(activeDeal).length, 'Owned transactions', 'deal')}${metric('On hold', deals.filter(deal => held.includes(deal.status)).length, 'Requires independent review', 'lock')}${metric('Settled', deals.filter(deal => ['SETTLED', 'ARCHIVED'].includes(deal.status)).length, 'Reconciled settlements', 'check')}</div>`
       : '';
     return (
       summary +
@@ -393,7 +444,7 @@
         deals.length
           ? table(
               ['Deal', 'Side', 'Credits', ...(full ? ['Gross value'] : []), 'Status', ''],
-              sortDeals(deals).map(deal => [
+              (full ? sortDeals(deals) : sortDeals(deals).slice(0, 5)).map(deal => [
                 esc(pRef(deal)),
                 esc(status(deal.side)),
                 units(deal.quote?.quantityHalfUnits ?? deal.quantityHalfUnits),
@@ -414,13 +465,13 @@
   function overview(c) {
     const workspace = c.w,
       ds = workspace.deals;
-    return `${head('Exchange overview', workspace.organisation?.legalName || 'Your workspace', buyActs(c), 'Overview')}<div class="stats">${metric('Open requests', workspace.orders.filter(o => orderStatus(o) === 'OPEN').length, 'Live buying or selling', 'request')}${metric('Active deals', ds.filter(d => !['EXPIRED', 'SETTLED', 'ARCHIVED', 'CANCELLED', 'REFUNDED'].includes(d.status)).length, 'In private matching', 'deal')}${metric('Upcoming deadline', c.deadline, 'Official transfer window', 'calendar')}</div><div class="split">${panel('Actions requiring attention', ds.some(d => d.actions?.length) ? list(ds.filter(d => d.actions?.length).map(d => [pRef(d), status(d.status)])) + link('Review deals', '#deals') : empty('You’re up to date', 'New actions for your organisation will appear here.', '', 'check'))}${panel(
+    return `${head('Exchange overview', workspace.organisation?.legalName || 'Your workspace', buyActs(c), 'Overview')}<div class="stats">${metric('Open requests', workspace.orders.filter(o => orderStatus(o) === 'OPEN').length, 'Live buying or selling', 'request')}${metric('Active deals', ds.filter(activeDeal).length, 'Private transactions', 'deal')}${metric('Upcoming deadline', c.deadline, 'Official transfer window', 'calendar')}</div><div class="split">${panel('Actions requiring attention', ds.some(attention) ? list(sortDeals(ds.filter(attention)).map(d => [pRef(d), actionLabels[attention(d)]])) + link('Review deals', '#deals') : empty('You’re up to date', 'New actions for your organisation will appear here.', '', 'check'))}${panel(
       'Scheme deadlines',
       `${lines([
         ['Scheme year', c.year],
         ['Transfer window closes', c.deadline],
       ])}<hr class="divider"><p class="hint">Your organisation is responsible for its official scheme submissions.</p>`
-    )}</div><div class="spaced">${dealList(c, ds.slice(0, 5))}</div>`;
+    )}</div><div class="spaced">${dealList(c, ds)}</div>`;
   }
   function savedOffers(c) {
     const saved = c.w.deals.filter(d => !d.restricted && c.w.savedOfferIds.includes(d.id));
@@ -512,11 +563,7 @@
     }
     const workspace = c.w,
       onlySaved = route === 'saved',
-      ds = workspace.deals.filter(
-        d =>
-          ['OFFERED', 'PROVISIONALLY_ACCEPTED'].includes(d.status) &&
-          (!onlySaved || workspace.savedOfferIds.includes(d.id))
-      ),
+      ds = workspace.deals.filter(pendingMatch),
       selected = ds.find(d => String(d.id) === String(id)) || ds[0],
       request = workspace.orders.find(o => o.side === 'buy' && orderStatus(o) === 'OPEN');
     const seller =
@@ -581,7 +628,7 @@
             ? table(
                 ['Reference', 'Type', 'Scheme year', 'Quantity', 'Price / credit', 'Status', ''],
                 rows.map(o => [
-                  esc(o.id),
+                  refCell(o.id),
                   esc(status(o.side)),
                   esc(o.schemeYear),
                   units(o.quantityHalfUnits),
@@ -639,9 +686,9 @@
     const withdrawable = canOriginate(c) && o.status === 'OPEN' && !o.reservedHalfUnits;
     const edit =
       withdrawable && orderStatus(o) === 'OPEN' && o.remainingHalfUnits === o.quantityHalfUnits;
+    const matchedDeals = c.w.deals.filter(d => d.ownOrderId === o.id && !d.restricted);
     if (o.side === 'sell') {
-      const matchedDeals = c.w.deals.filter(d => d.ownOrderId === o.id && !d.restricted);
-      return `${head(`Selling offer ${o.id}`, `${units(o.quantityHalfUnits)} credits · ${o.schemeYear}`, (edit ? link('Edit offer', href('edit', o.id), 'primary') : '') + (withdrawable ? click('Withdraw', 'withdraw', o.id) : ''), 'My requests')}<div class="stats">${metric('Offered', `${units(o.remainingHalfUnits)} credits`, 'Remaining quantity', 'request')}${metric('Reserved', `${units(o.reservedHalfUnits)} credits`, 'Pending transactions', 'lock')}${metric('Ask per credit', money(o.unitPricePence), 'Independently set', 'credit')}</div><div class="split">${panel(
+      return `${head(`Selling offer ${recordRef(o.id)}`, `${units(o.quantityHalfUnits)} credits · ${o.schemeYear}`, (edit ? link('Edit offer', href('edit', o.id), 'primary') : '') + (withdrawable ? click('Withdraw', 'withdraw', o.id) : ''), 'My requests')}<div class="stats">${metric('Offered', `${units(o.remainingHalfUnits)} credits`, 'Remaining quantity', 'request')}${metric('Reserved', `${units(o.reservedHalfUnits)} credits`, 'Pending transactions', 'lock')}${metric('Ask per credit', money(o.unitPricePence), 'Independently set', 'credit')}</div><div class="split">${panel(
         'Matched buying requests',
         matchedDeals.length
           ? table(
@@ -671,7 +718,7 @@
         ])
       )}</div>`;
     }
-    return `${head(o.side === 'sell' ? 'Selling offer' : 'Buying request', o.id, '', 'My requests')}<div class="split">${panel(
+    return `${head('Buying request', recordRef(o.id), '', 'My requests')}<div class="split">${panel(
       'Request terms',
       `${lines([
         ['Scheme year', o.schemeYear],
@@ -682,7 +729,26 @@
         ['Offer validity', date(o.expiresAt)],
         ['Status', status(orderStatus(o))],
       ])}<div class="actions spaced">${edit ? link('Edit terms', href('edit', o.id), 'primary') : ''}${withdrawable ? click('Withdraw', 'withdraw', o.id) : ''}${link('Back to requests', '#requests')}</div>`
-    )}${panel('Private matches', `<p class="hint spaced">View introductions made to your organisation.</p>${link('Find matches', '#matches', 'spaced')}`)}</div>`;
+    )}${panel(
+      'Private matches',
+      matchedDeals.length
+        ? table(
+            ['Seller ref', 'Quantity', 'Offer price', 'Status', ''],
+            matchedDeals.map(deal => [
+              esc(`Seller #${pRef(deal)}`),
+              units(deal.quote?.quantityHalfUnits),
+              money(deal.quote?.unitPricePence),
+              badge(deal.status),
+              link('Review', href('deal', deal.id), 'tiny'),
+            ])
+          ) + link('Find matches', '#matches', 'spaced')
+        : empty(
+            'No sellers matched yet',
+            'Private offers matched to this request will appear here.',
+            link('Find matches', '#matches'),
+            'match'
+          )
+    )}</div>`;
   }
   function missing(which) {
     return (
@@ -1086,7 +1152,7 @@
         ['Offer validity', date(quotation.expiresAt)],
         ['Counterparty eligibility', 'Verified manufacturer'],
       ])}<hr class="divider"><h3>Transaction conditions</h3><p class="hint spaced">Independent escrow is mandatory. The official transfer must be confirmed. Legal identities stay private until you both agree to the introduction.</p><div class="actions spaced">${click(context.w.savedOfferIds.includes(dealId) ? 'Remove saved offer' : 'Save offer', 'save', dealId, '', 'save')}</div>`;
-      if (quotation.expiresAt && Date.parse(quotation.expiresAt) <= Date.now()) {
+      if (!quoteCurrent(deal)) {
         atts = click('Review expired quote', 'expired-quote', dealId, 'block');
       } else {
         atts =
@@ -1438,7 +1504,22 @@
     }
     const docs = context.w.documents.filter(x => x.resourceId === dealId || x.dealId === dealId);
     const { frozen, progress } = dealJourney(deal, dealStatus, phase);
-    return `${head(title, subtitle, '', `My deals / ${pRef(deal)}`) + (!['OFFERED', 'PROVISIONALLY_ACCEPTED'].includes(dealStatus) ? journey(progress, frozen) : '')}<div class="split ${dealStatus !== 'OFFERED' ? 'spaced' : ''}">${panel(section, body)}${settlementAside(deal, mode, atts, docs)}</div><div class="split spaced">${panel(
+    // Reviewing a provider or official record should never depend on waiting
+    // for the background poll. This read-only control cannot move funds.
+    const statusCheck =
+      mode === 'deal' &&
+      ![
+        'OFFERED',
+        'CANCELLED',
+        'EXPIRED',
+        'PROVIDER_DECLINED',
+        'REFUNDED',
+        'SETTLED',
+        'ARCHIVED',
+      ].includes(dealStatus)
+        ? click('Check status', 'refresh')
+        : '';
+    return `${head(title, subtitle, statusCheck, `My deals / ${pRef(deal)}`) + (!['OFFERED', 'PROVISIONALLY_ACCEPTED'].includes(dealStatus) ? journey(progress, frozen) : '')}<div class="split ${dealStatus !== 'OFFERED' ? 'spaced' : ''}">${panel(section, body)}${settlementAside(deal, mode, atts, docs)}</div><div class="split spaced">${panel(
       'Transaction record',
       list(
         (deal.statusHistory || [])
@@ -1462,7 +1543,13 @@
       record =>
         (!filters.kind || record.kind === filters.kind) &&
         (!search ||
-          [record.title, record.name, record.id, record.resourceId].some(value =>
+          [
+            record.title,
+            record.name,
+            record.id,
+            record.resourceId,
+            recordRef(record.resourceId),
+          ].some(value =>
             String(value || '')
               .toLowerCase()
               .includes(search)
@@ -1484,7 +1571,7 @@
                 filtered.map(record => [
                   esc(record.title || record.name || record.id),
                   esc(status(record.kind)),
-                  esc(record.resourceId || '—'),
+                  refCell(record.resourceId),
                   docLink(record) +
                     (context.w.deals.some(deal => !deal.restricted && deal.id === record.resourceId)
                       ? ` ${click('Transaction pack', 'pack', record.resourceId, 'tiny')}`
@@ -1591,8 +1678,7 @@
                 esc(status(v.status)),
                 date(v.expiresAt),
                 c.s.actor?.membershipRole === 'owner' &&
-                ['pending-review', 'awaiting-approval'].includes(v.status) &&
-                Date.parse(v.expiresAt) > Date.now()
+                ['pending-review', 'awaiting-approval'].includes(v.status)
                   ? click('Withdraw', 'withdraw-invite', v.id, 'tiny')
                   : '—',
               ])
@@ -1603,17 +1689,14 @@
           : `<hr class="divider"><h3>Accept an invitation</h3>${form('accept-invite', inputField('Invitation reference', 'inviteId', '', 'text', 'required maxlength="160"'), 'Request approval')}`);
     }
     if (k === 'security') {
-      body =
-        lines([
-          ['Sign-in', 'NowTrades account'],
-          ['Exchange access', 'Requires a recent two-factor sign-in'],
-          [
-            'Signing role',
-            c.s.actor?.canSign ? 'Permitted, subject to segregation of duties' : 'Not authorised',
-          ],
-        ]) +
-        link('Open account settings', '/settings') +
-        link('Reset password', '/auth?redirect=%2Fexchange&reset=exchange');
+      body = `${lines([
+        ['Sign-in', 'NowTrades account'],
+        ['Exchange access', 'Requires a recent two-factor sign-in'],
+        [
+          'Signing role',
+          c.s.actor?.canSign ? 'Permitted, subject to segregation of duties' : 'Not authorised',
+        ],
+      ])}<div class="actions spaced">${link('Open account settings', '/settings')}${link('Reset password', '/auth?redirect=%2Fexchange&reset=exchange')}${click('Sign out', 'sign-out', '', 'danger')}</div>`;
     }
     if (k === 'preferences') {
       const fields = [
@@ -1657,7 +1740,7 @@
         ? table(
             ['Reference', 'Subject', 'Status', ''],
             supportCases.map(t => [
-              esc(t.id),
+              refCell(t.id, 'DSP'),
               esc(t.subject),
               badge(t.status),
               link('Review', href('case', t.id), 'tiny'),
@@ -1679,7 +1762,7 @@
     const related = context.w.deals.find(deal => deal.id === incident.dealId);
     const replyAllowed = !['CLOSED', 'RESOLVED'].includes(String(incident.status).toUpperCase());
     return `${head(
-      `Support case ${incident.id}`,
+      `Support case ${recordRef(incident.id, 'DSP')}`,
       incident.subject,
       '',
       'Help & support'
@@ -1719,11 +1802,7 @@
     if (!organisation) {
       return access(c, 'required');
     }
-    if (
-      organisation.status !== 'VERIFIED' ||
-      (organisation.verification?.expiresAt &&
-        Date.parse(organisation.verification.expiresAt) <= Date.now())
-    ) {
+    if (!verificationCurrent(organisation)) {
       return access(c, organisation.status === 'PENDING' ? 'pending' : 'restricted');
     }
     return (
@@ -1751,7 +1830,7 @@
                 date(v.expiresAt),
               ])
             ) +
-              (organisation.holdings.some(v => Date.parse(v.expiresAt) > Date.now())
+              (organisation.holdings.some(holdingCurrent)
                 ? ''
                 : click('Submit refreshed holding reference', 'holding', '', 'spaced'))
           : empty(
@@ -2032,7 +2111,7 @@
           profile: ['profile', 'team', 'preferences', 'security'],
         })[key] || [key]
       ).includes(k);
-    const rail = `<p class="caption side-label">Exchange workspace</p><nav aria-label="Workspace">${group.map(([route, label, ic], n) => `${n === 5 ? '<hr class="side-sep"><p class="caption side-label">Organisation</p>' : ''}<a class="side-link ${active(route) ? 'active' : ''}" ${active(route) ? 'aria-current="page"' : ''} href="#${route}">${icon(ic)}${label}${route === 'matches' && c.w.deals.some(d => d.status === 'OFFERED') ? `<span class="count">${c.w.deals.filter(d => d.status === 'OFFERED').length}</span>` : ''}</a>`).join('')}</nav><div class="side-foot">${icon('shield')}Verified sellers only</div>`;
+    const rail = `<p class="caption side-label">Exchange workspace</p><nav aria-label="Workspace">${group.map(([route, label, ic], n) => `${n === 5 ? '<hr class="side-sep"><p class="caption side-label">Organisation</p>' : ''}<a class="side-link ${active(route) ? 'active' : ''}" ${active(route) ? 'aria-current="page"' : ''} href="#${route}">${icon(ic)}${label}${route === 'matches' && c.w.deals.some(pendingMatch) ? `<span class="count">${c.w.deals.filter(pendingMatch).length}</span>` : ''}</a>`).join('')}</nav><div class="side-foot">${icon('shield')}Verified sellers only</div>`;
     return {
       top,
       rail,
@@ -2083,5 +2162,7 @@
     londonDate,
     missing,
     sortDeals,
+    orderStatus,
+    verificationCurrent,
   });
 })();
