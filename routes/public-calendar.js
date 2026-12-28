@@ -88,8 +88,22 @@ function parseCalendarEventDate(value) {
   const raw = String(value || '').trim();
   const local = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2}))?$/.exec(raw);
   if (!local) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      return parseFilterDate(raw);
+    }
+    const absolute =
+      /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.exec(raw);
+    if (!absolute) {
+      return null;
+    }
+    const wallTime = `${absolute[1]}T${absolute[2]}:${absolute[3] || '00'}`;
+    const wallCheck = new Date(`${wallTime}Z`);
     const date = new Date(raw);
-    return Number.isFinite(date.getTime()) ? date : null;
+    return Number.isFinite(wallCheck.getTime()) &&
+      wallCheck.toISOString().slice(0, 19) === wallTime &&
+      Number.isFinite(date.getTime())
+      ? date
+      : null;
   }
   const expected = `${local[1]}T${local[2]}:${local[3] || '00'}`;
   const utc = new Date(`${expected}Z`);
@@ -869,10 +883,9 @@ router.put(
           message: 'You can only edit your own public calendar events.',
         });
       }
-      if (
-        Object.hasOwn(req.body || {}, 'expectedUpdatedAt') &&
-        req.body.expectedUpdatedAt !== (rawEvent.updatedAt || null)
-      ) {
+      const currentVersion = rawEvent.updatedAt || null;
+      const expectedVersion = req.body?.expectedUpdatedAt ?? null;
+      if (expectedVersion !== currentVersion) {
         return res.status(409).json({ error: 'Calendar event changed. Refresh before editing.' });
       }
       const { data, errors } = validateEventBody(req.body, {
@@ -980,14 +993,27 @@ router.delete(
           };
           return;
         }
+        if ((req.body?.expectedUpdatedAt ?? null) !== (existing.updatedAt || null)) {
+          earlyExit = {
+            status: 409,
+            body: { error: 'Calendar event changed. Refresh before deleting.' },
+          };
+          return;
+        }
+        const filter = {
+          id: existing.id,
+          createdByUserId: existing.createdByUserId,
+          updatedAt: Object.hasOwn(existing, 'updatedAt') ? existing.updatedAt : { $exists: false },
+        };
         await dbUnified.withTransaction(async () => {
-          const deleted = await dbUnified.deleteOne(
-            'public_calendar_events',
-            { id: existing.id, createdByUserId: existing.createdByUserId },
-            { throwOnError: true }
-          );
+          const deleted = await dbUnified.deleteOne('public_calendar_events', filter, {
+            throwOnError: true,
+          });
           if (!deleted) {
-            earlyExit = { status: 404, body: { error: 'Event not found' } };
+            earlyExit = {
+              status: 409,
+              body: { error: 'Calendar event changed. Refresh before deleting.' },
+            };
             return;
           }
           cascadeCount = await dbUnified.deleteMany(

@@ -413,6 +413,15 @@ const fake = {
       return true;
     })
   ),
+  deleteMany: jest.fn(
+    realisticWrite(0, async (name, filter) => {
+      const rows = rowsOf(name);
+      const remaining = rows.filter(row => !matches(row, filter));
+      const count = rows.length - remaining.length;
+      store[name] = remaining;
+      return count;
+    })
+  ),
   aggregate: jest.fn(
     realisticRead([], async (name, pipeline) => aggregateRows(rowsOf(name), pipeline))
   ),

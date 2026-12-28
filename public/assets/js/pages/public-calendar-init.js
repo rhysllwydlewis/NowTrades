@@ -168,13 +168,28 @@
     }
   }
 
+  window.addEventListener('eventflow-logout-confirmed', () => {
+    if (currentUser) {
+      rejectChangedCalendarAccount();
+    }
+  });
+
   // ── Auth check ────────────────────────────────────────────────────────────
   async function loadCurrentUser() {
+    const previousUser = currentUser;
     try {
       const data = await apiFetch('/api/v1/auth/me');
+      if (accountChanged) {
+        return;
+      }
       const candidate = Object.hasOwn(data, 'user') ? data.user : data;
-      currentUser =
+      const nextUser =
         candidate && typeof candidate.id === 'string' && candidate.id ? candidate : null;
+      if (previousUser && previousUser.id !== nextUser?.id) {
+        rejectChangedCalendarAccount();
+        return;
+      }
+      currentUser = nextUser;
       if (!currentUser) {
         return;
       }
@@ -184,7 +199,9 @@
         await loadSupplierDoc();
       }
 
-      updatePermissionMessaging();
+      if (!accountChanged) {
+        updatePermissionMessaging();
+      }
     } catch {
       // not logged in — read-only view
     }
@@ -193,6 +210,9 @@
   async function loadSupplierDoc() {
     try {
       const data = await apiFetch('/api/me/suppliers');
+      if (accountChanged) {
+        return;
+      }
       const list = data.suppliers || data.items || data;
       if (Array.isArray(list) && list.length) {
         supplierDoc = list[0];
@@ -204,7 +224,9 @@
     }
 
     // Use the server-computed flag (avoids duplicating PUBLISHER_CATEGORIES here).
-    if (supplierDoc) {
+    if (supplierDoc?.ownerUserId && supplierDoc.ownerUserId !== currentUser?.id) {
+      rejectChangedCalendarAccount();
+    } else if (supplierDoc) {
       isPublisher = supplierDoc.canPublishPublicCalendar === true;
     }
   }
@@ -562,7 +584,7 @@
 
     const editBtns = canEdit
       ? `<button class="ef-cta pc-btn pc-btn-sm pc-btn-outline-green" data-action="edit" data-id="${esc(ev.id)}">Edit</button>
-         <button class="ef-cta pc-btn pc-btn-sm pc-btn-danger" data-action="delete" data-id="${esc(ev.id)}" data-title="${esc(displayTitle(ev.title))}">Delete</button>`
+         <button class="ef-cta pc-btn pc-btn-sm pc-btn-danger" data-action="delete" data-id="${esc(ev.id)}" data-title="${esc(displayTitle(ev.title))}" data-version="${esc(ev.updatedAt || '')}">Delete</button>`
       : '';
 
     const bookingUrl = safeCalendarUrl(ev.externalBookingUrl || ev.externalUrl);
@@ -831,6 +853,7 @@
     }
 
     const originalHTML = actionsEl.innerHTML;
+    const expectedUpdatedAt = delBtn.dataset.version || null;
     actionsEl.innerHTML = `
       <span style="font-size: 0.8125rem;color:#374151;align-self:center;white-space:nowrap;">Delete this event?</span>
       <button type="button" class="ef-cta pc-btn pc-btn-sm pc-btn-danger" data-confirm-delete>Confirm</button>
@@ -849,7 +872,7 @@
       try {
         await apiFetch(`/api/v1/public-calendar/events/${encodeURIComponent(eventId)}`, {
           method: 'DELETE',
-          body: '{}',
+          body: JSON.stringify({ expectedUpdatedAt }),
         });
         showToast('Event deleted', 'success');
         loadEvents();

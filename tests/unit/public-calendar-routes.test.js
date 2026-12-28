@@ -471,7 +471,11 @@ describe('PUT /api/public-calendar/events/:id — ownership', () => {
     const res = await withAuth(
       request(app)
         .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({ title: 'New show', startDate: SAMPLE_EVENT.startDate }),
+        .send({
+          title: 'New show',
+          startDate: SAMPLE_EVENT.startDate,
+          expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+        }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(409);
@@ -480,9 +484,11 @@ describe('PUT /api/public-calendar/events/:id — ownership', () => {
 
   it('allows the owner to update their event', async () => {
     const res = await withAuth(
-      request(app)
-        .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({ title: 'Updated Title', startDate: SAMPLE_EVENT.startDate }),
+      request(app).put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`).send({
+        title: 'Updated Title',
+        startDate: SAMPLE_EVENT.startDate,
+        expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+      }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(200);
@@ -501,9 +507,11 @@ describe('PUT /api/public-calendar/events/:id — ownership', () => {
 
   it('allows admin to update any event', async () => {
     const res = await withAuth(
-      request(app)
-        .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({ title: 'Admin Edit', startDate: SAMPLE_EVENT.startDate }),
+      request(app).put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`).send({
+        title: 'Admin Edit',
+        startDate: SAMPLE_EVENT.startDate,
+        expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+      }),
       ADMIN_USER
     );
     expect(res.status).toBe(200);
@@ -533,7 +541,9 @@ describe('DELETE /api/public-calendar/events/:id — ownership', () => {
 
   it('allows the owner to delete their event', async () => {
     const res = await withAuth(
-      request(app).delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}`),
+      request(app)
+        .delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
+        .send({ expectedUpdatedAt: SAMPLE_EVENT.updatedAt }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(200);
@@ -542,7 +552,9 @@ describe('DELETE /api/public-calendar/events/:id — ownership', () => {
 
   it("returns 403 when a different publisher tries to delete another publisher's event", async () => {
     const res = await withAuth(
-      request(app).delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}`),
+      request(app)
+        .delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
+        .send({ expectedUpdatedAt: SAMPLE_EVENT.updatedAt }),
       OTHER_PUBLISHER_USER
     );
     expect(res.status).toBe(403);
@@ -550,7 +562,9 @@ describe('DELETE /api/public-calendar/events/:id — ownership', () => {
 
   it('allows admin to delete any event', async () => {
     const res = await withAuth(
-      request(app).delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}`),
+      request(app)
+        .delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
+        .send({ expectedUpdatedAt: SAMPLE_EVENT.updatedAt }),
       ADMIN_USER
     );
     expect(res.status).toBe(200);
@@ -952,7 +966,11 @@ describe('PUT /api/public-calendar/events/:id — updatedByUserId', () => {
     const res = await withAuth(
       request(app)
         .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({ title: 'New Title', startDate: SAMPLE_EVENT.startDate }),
+        .send({
+          title: 'New Title',
+          startDate: SAMPLE_EVENT.startDate,
+          expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+        }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(200);
@@ -963,7 +981,11 @@ describe('PUT /api/public-calendar/events/:id — updatedByUserId', () => {
     const res = await withAuth(
       request(app)
         .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({ title: 'Admin Title', startDate: SAMPLE_EVENT.startDate }),
+        .send({
+          title: 'Admin Title',
+          startDate: SAMPLE_EVENT.startDate,
+          expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+        }),
       ADMIN_USER
     );
     expect(res.status).toBe(200);
@@ -1238,7 +1260,7 @@ describe('Public calendar regression fixes', () => {
     const res = await withAuth(
       request(app)
         .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({ startDate: '2027-03-02T10:00:00.000Z' }),
+        .send({ startDate: '2027-03-02T10:00:00.000Z', expectedUpdatedAt: SAMPLE_EVENT.updatedAt }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(400);
