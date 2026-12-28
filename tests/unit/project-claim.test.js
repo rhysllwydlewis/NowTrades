@@ -12,10 +12,11 @@ describe('Project ownership and notes', () => {
   const db = {};
   const nextOnly = (_req, _res, next) => next();
   beforeEach(() => {
-    db.findOne = jest
-      .fn()
-      .mockResolvedValueOnce({ ...pending })
-      .mockResolvedValueOnce(null);
+    db.findOne = jest.fn().mockResolvedValueOnce({ ...pending });
+    db.find = jest.fn().mockResolvedValue([]);
+    db.initializeDatabase = jest.fn(async () => 'mongodb');
+    db.withTransaction = jest.fn(async work => work());
+    db.insertIfAbsent = jest.fn(async () => ({ document: { _id: 'admission' } }));
     db.updateOne = jest.fn();
     db.upsertOne = jest.fn();
     router.initializeDependencies({
@@ -56,6 +57,16 @@ describe('Project ownership and notes', () => {
       },
       { throwOnError: true }
     );
+  });
+  it('legacy saved-trade rows do not block claiming a real project', async () => {
+    db.find.mockResolvedValue([{ userId: 'customer', supplierId: 'legacy' }]);
+    db.updateOne.mockResolvedValueOnce(true);
+    await claim().expect(200);
+  });
+  it('an existing named project prevents a guest claim', async () => {
+    db.find.mockResolvedValue([{ userId: 'customer', id: 'existing', name: 'Existing project' }]);
+    await claim().expect(400);
+    expect(db.updateOne).not.toHaveBeenCalled();
   });
   it('returns no project when another claim won the write', async () => {
     db.updateOne.mockResolvedValueOnce(false);

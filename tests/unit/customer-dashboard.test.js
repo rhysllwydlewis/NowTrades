@@ -63,6 +63,24 @@ describe('GET /api/v1/customer/milestones', () => {
     mockDb.findOne.mockResolvedValue(null);
   });
 
+  it('does not report no milestones when a required database read fails', async () => {
+    mockDb.find.mockRejectedValueOnce(new Error('DB unavailable'));
+    await request(buildApp()).get('/api/v1/customer/milestones').expect(500);
+    expect(mockDb.find).toHaveBeenCalledWith(
+      'plans',
+      { userId: 'user-cust-1' },
+      { throwOnError: true }
+    );
+  });
+
+  it('historical supplier-only records do not satisfy the project creation milestone', async () => {
+    mockDb.find.mockImplementation(async col =>
+      col === 'plans' ? [{ id: 'legacy', userId: 'user-cust-1', supplierId: 'trade' }] : []
+    );
+    const res = await request(buildApp()).get('/api/v1/customer/milestones').expect(200);
+    expect(res.body.milestones.find(m => m.id === 'create-plan').done).toBe(false);
+  });
+
   it('returns 403 for non-customers', async () => {
     const app = buildApp();
     const res = await request(app)
@@ -289,7 +307,11 @@ describe('GET /api/v1/customer/milestones', () => {
         .set('x-test-user-role', 'customer');
       expect(res.status).toBe(200);
       expect(res.body.scope).toBe('account');
-      expect(mockDb.find).toHaveBeenCalledWith('plans', { userId: 'user-cust-1' });
+      expect(mockDb.find).toHaveBeenCalledWith(
+        'plans',
+        { userId: 'user-cust-1' },
+        { throwOnError: true }
+      );
       for (const call of mockDb.find.mock.calls) {
         expect(call[1]).toEqual({ userId: 'user-cust-1' });
       }
