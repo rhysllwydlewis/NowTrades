@@ -374,7 +374,7 @@ router.post('/users', authRequired, roleRequired('admin'), csrfProtection, async
             role: user.role,
             signupMethod: user.signupMethod,
             verificationMethod: user.verificationMethod,
-            verifiedByType: user.verifiedBy && user.verifiedBy.type,
+            verifiedByType: user.verifiedBy?.type,
             adminActorId: req.user.id,
             supplierProfileId: profile?.id || null,
           },
@@ -1969,6 +1969,30 @@ function userEditFields(user, actor, fields, normalizedEmail, emailChanging) {
   return { setFields, unsetFields, changedFields };
 }
 
+function validEditFields(name, verified, marketingOptIn) {
+  return !(
+    (name !== undefined &&
+      (typeof name !== 'string' || !name.trim() || name.length > MAX_NAME_LENGTH)) ||
+    (verified !== undefined && typeof verified !== 'boolean') ||
+    (marketingOptIn !== undefined && typeof marketingOptIn !== 'boolean')
+  );
+}
+
+function accountEditEligibilityError(user, verified, emailChanging) {
+  if (emailChanging && !userProvenance.canCorrectLocalEmail(user)) {
+    return 'Provider-linked accounts must update their own email address.';
+  }
+  if (
+    !emailChanging &&
+    verified === true &&
+    user.verified !== true &&
+    !eligibleForManualVerification(user)
+  ) {
+    return 'Account is not eligible for manual email verification.';
+  }
+  return null;
+}
+
 /**
  * PUT /api/admin/users/:id
  * Edit user profile (admin only)
@@ -1976,12 +2000,7 @@ function userEditFields(user, actor, fields, normalizedEmail, emailChanging) {
 router.put('/users/:id', authRequired, roleRequired('admin'), csrfProtection, async (req, res) => {
   const { id } = req.params;
   const { name, email, verified, marketingOptIn } = req.body || {};
-  if (
-    (name !== undefined &&
-      (typeof name !== 'string' || !name.trim() || name.length > MAX_NAME_LENGTH)) ||
-    (verified !== undefined && typeof verified !== 'boolean') ||
-    (marketingOptIn !== undefined && typeof marketingOptIn !== 'boolean')
-  ) {
+  if (!validEditFields(name, verified, marketingOptIn)) {
     return res.status(400).json({ error: 'Check the submitted account fields.' });
   }
   try {
@@ -2002,20 +2021,9 @@ router.put('/users/:id', authRequired, roleRequired('admin'), csrfProtection, as
     const normalizedEmail = emailCheck.email;
     const emailChanging =
       normalizedEmail !== undefined && normalizedEmail !== String(user.email || '').toLowerCase();
-    if (emailChanging && !userProvenance.canCorrectLocalEmail(user)) {
-      return res
-        .status(400)
-        .json({ error: 'Provider-linked accounts must update their own email address.' });
-    }
-    if (
-      !emailChanging &&
-      verified === true &&
-      user.verified !== true &&
-      !eligibleForManualVerification(user)
-    ) {
-      return res
-        .status(400)
-        .json({ error: 'Account is not eligible for manual email verification.' });
+    const eligibilityError = accountEditEligibilityError(user, verified, emailChanging);
+    if (eligibilityError) {
+      return res.status(400).json({ error: eligibilityError });
     }
 
     const { setFields, unsetFields, changedFields } = userEditFields(
@@ -2207,7 +2215,7 @@ router.delete(
       },
     });
 
-    res.json({ success: true, message: 'User deleted successfully', cascadeSummary });
+    return res.json({ success: true, message: 'User deleted successfully', cascadeSummary });
   }
 );
 
@@ -2253,10 +2261,13 @@ router.delete(
         details: { name: supplier.name },
       });
 
-      res.json({ success: true, message: 'Supplier and associated packages deleted successfully' });
+      return res.json({
+        success: true,
+        message: 'Supplier and associated packages deleted successfully',
+      });
     } catch (error) {
       logger.error('Error deleting supplier:', error);
-      res.status(500).json({ error: 'Failed to delete supplier' });
+      return res.status(500).json({ error: 'Failed to delete supplier' });
     }
   }
 );
@@ -2291,7 +2302,7 @@ router.delete(
       details: { title: pkg.title },
     });
 
-    res.json({ success: true, message: 'Package deleted successfully' });
+    return res.json({ success: true, message: 'Package deleted successfully' });
   }
 );
 
@@ -2348,8 +2359,8 @@ router.patch(
 
       await dbUnified.updateOne(
         'packages',
-        { id: id },
-        { $set: { seasonalTags: updatedSeasonalTags, updatedAt: updatedAt } }
+        { id },
+        { $set: { seasonalTags: updatedSeasonalTags, updatedAt } }
       );
 
       // Log the action
@@ -2362,13 +2373,13 @@ router.patch(
         details: { field: 'seasonalTags', value: seasonalTags },
       });
 
-      res.json({
+      return res.json({
         success: true,
-        package: { ...packages[pkgIndex], seasonalTags: updatedSeasonalTags, updatedAt: updatedAt },
+        package: { ...packages[pkgIndex], seasonalTags: updatedSeasonalTags, updatedAt },
       });
     } catch (error) {
       logger.error('Error updating seasonal tags:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to update seasonal tags',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -2723,7 +2734,7 @@ router.get('/users/:id', authRequired, roleRequired('admin'), async (req, res) =
     }
   }
 
-  res.json(sanitized);
+  return res.json(sanitized);
 });
 
 /**
@@ -2755,15 +2766,15 @@ router.post(
         action: 'SUPPLIER_PROFILE_PROVISIONED',
         targetType: 'user',
         targetId: user.id,
-        details: { supplierId: profile && profile.id, userEmail: user.email },
+        details: { supplierId: profile?.id, userEmail: user.email },
       });
       logger.info(
         `[admin] Supplier profile provisioned for user ${user.id} by admin ${req.user.email}`
       );
-      res.json({ ok: true, supplierId: profile && profile.id });
+      return res.json({ ok: true, supplierId: profile?.id });
     } catch (err) {
       logger.error('[admin] provision-supplier-profile error:', err.message);
-      res.status(500).json({ error: 'Failed to provision supplier profile' });
+      return res.status(500).json({ error: 'Failed to provision supplier profile' });
     }
   }
 );
@@ -2884,7 +2895,7 @@ router.post(
       details: { userEmail: user.email, emailSent: true },
     });
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Password reset email sent successfully',
     });
@@ -2948,7 +2959,7 @@ router.post(
     const tokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
     // Send verification email via Postmark BEFORE saving token
-    let sendResult;
+    let sendResult = null;
     try {
       logger.info(`📧 Admin ${req.user.email} resending verification email to ${user.email}`);
       sendResult = await postmark.sendVerificationEmail(user, verificationToken);
@@ -2974,7 +2985,7 @@ router.post(
       }
     );
 
-    res.json({
+    return res.json({
       ok: true,
       message: `Verification email sent to ${user.email}`,
     });
@@ -3099,14 +3110,14 @@ router.post(
         details: { tier, duration, reason, endDate },
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: 'Subscription granted successfully',
         subscription: user.subscription,
       });
     } catch (error) {
       logger.error('Error granting subscription:', error);
-      res.status(500).json({ error: 'Failed to grant subscription' });
+      return res.status(500).json({ error: 'Failed to grant subscription' });
     }
   }
 );
@@ -3188,13 +3199,13 @@ router.delete(
         details: { previousTier, reason },
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: 'Subscription removed successfully',
       });
     } catch (error) {
       logger.error('Error removing subscription:', error);
-      res.status(500).json({ error: 'Failed to remove subscription' });
+      return res.status(500).json({ error: 'Failed to remove subscription' });
     }
   }
 );
@@ -3227,14 +3238,14 @@ router.get(
         .sort((a, b) => b.t - a.t)
         .map(({ h }) => h);
 
-      res.json({
+      return res.json({
         success: true,
         history: sortedHistory,
         currentSubscription: user.subscription || null,
       });
     } catch (error) {
       logger.error('Error fetching subscription history:', error);
-      res.status(500).json({ error: 'Failed to fetch subscription history' });
+      return res.status(500).json({ error: 'Failed to fetch subscription history' });
     }
   }
 );
@@ -3367,7 +3378,7 @@ router.post(
         },
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: `Successfully granted subscriptions to ${successfulUserIds.length} user(s)`,
         successCount: successfulUserIds.length,
@@ -3377,7 +3388,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Error granting bulk subscriptions:', error);
-      res.status(500).json({ error: 'Failed to grant bulk subscriptions' });
+      return res.status(500).json({ error: 'Failed to grant bulk subscriptions' });
     }
   }
 );

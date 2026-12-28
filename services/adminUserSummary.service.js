@@ -184,7 +184,7 @@ async function safeRead(collection, stage) {
     logger.warn('[adminUserSummary] Optional collection read failed', {
       collection,
       stage,
-      message: err && err.message,
+      message: err?.message,
     });
     return [];
   }
@@ -685,8 +685,8 @@ async function buildUserSummary() {
     err.stage = err.stage || stage.name;
     logger.error('[adminUserSummary] Failed to build summary', {
       stage: stage.name,
-      message: err && err.message,
-      stack: err && err.stack,
+      message: err?.message,
+      stack: err?.stack,
     });
     throw err;
   }

@@ -1897,7 +1897,7 @@ router.post(
         });
       }
 
-      res.json({
+      return res.json({
         success: true,
         data: review,
         message: 'Review approved successfully',
@@ -1906,7 +1906,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Failed to approve review', { error: error.message });
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         error: error.message,
         code: 'APPROVE_REVIEW_FAILED',
@@ -1953,7 +1953,7 @@ router.post(
         });
       }
 
-      res.json({
+      return res.json({
         success: true,
         data: review,
         message: 'Review rejected successfully',
@@ -1962,7 +1962,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Failed to reject review', { error: error.message });
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         error: error.message,
         code: 'REJECT_REVIEW_FAILED',
@@ -2025,7 +2025,7 @@ router.post(
     }
 
     // Photos are auto-approved on upload — batch action is a no-op but validates correctly
-    res.json({
+    return res.json({
       success: true,
       data: { processed: photos.length, failed: 0, errors: [] },
       message: 'Batch photo action processed.',
@@ -2290,7 +2290,7 @@ router.post(
         role: req.user.role,
       };
 
-      let result;
+      let result = null;
       switch (action) {
         case 'approve':
           result = await batchApprove({ type, ids, actor });
@@ -2310,10 +2310,10 @@ router.post(
           });
       }
 
-      res.json(result);
+      return res.json(result);
     } catch (error) {
       logger.error('Bulk action failed', { error: error.message });
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         error: error.message,
         code: 'BULK_ACTION_FAILED',
