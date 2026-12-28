@@ -24,10 +24,11 @@ const quote = require('../../routes/quote-requests');
 const analytics = require('../../routes/analytics');
 const profile = require('../../routes/supplier-profile-safe');
 const cards = require('../../routes/supplier-profile-package-cards');
+const legacyProfile = require('../../routes/suppliers');
 const { notifySupplierOfEnquiry } = require('../../services/supplierEnquiryNotifier');
 
 const accounts = new Map();
-let rows, app;
+let rows, app, legacyApp;
 const source = () => ({
   owner: { id: 'owner', email: 'owner@example.invalid', role: 'supplier', verified: true },
   reviewer: { id: 'reviewer', email: 'reviewer@example.invalid', role: 'admin', verified: true },
@@ -131,11 +132,20 @@ beforeEach(() => {
   };
   profile.initializeDependencies(deps);
   cards.initializeDependencies(deps);
+  legacyProfile.initializeDependencies({
+    ...deps,
+    authRequired: (req, res, next) => next(),
+    roleRequired: () => (req, res, next) => next(),
+    supplierAnalytics: {},
+  });
+  legacyApp = express().use(express.json()).use(cookieParser());
+  legacyApp.use('/api', legacyProfile);
   app = express().use(express.json()).use(cookieParser());
   app.use('/api/quote-requests', quote);
   app.use('/api/analytics', analytics);
   app.use('/api', profile);
   app.use('/api', cards);
+  app.use('/api', legacyProfile);
   app.get('/optional-viewer', userExtractionMiddleware, (req, res) =>
     res.json({ user: req.user || null })
   );
@@ -204,6 +214,36 @@ describe('current-account boundaries on otherwise optional/public routes', () =>
     await as('post', '/api/quote-requests', 'customer').send(quoteForm).expect(401);
     expect(db.insertOne).not.toHaveBeenCalled();
     expect(notifySupplierOfEnquiry).not.toHaveBeenCalled();
+  });
+
+  test('canonical unknown or failed supplier lookup never falls through to legacy storage reads', async () => {
+    db.read.mockClear();
+    await as('get', '/api/suppliers/no-such-profile?preview=true', 'reviewer').expect(404);
+    expect(db.read).not.toHaveBeenCalled();
+    db.findOne.mockRejectedValueOnce(new Error('synthetic primary lookup failed'));
+    await as('get', '/api/suppliers/private-trade?preview=true', 'reviewer').expect(500);
+    expect(db.read).not.toHaveBeenCalled();
+  });
+
+  test('standalone legacy profile handler still demands explicit and current preview authority', async () => {
+    const get = (id, preview = true) =>
+      request(legacyApp)
+        .get(`/api/suppliers/private-trade${preview ? '?preview=true' : ''}`)
+        .set('Cookie', token(id));
+    await get('reviewer', false).expect(404);
+    await get('outsider').expect(404);
+    await get('reviewer').expect(200).expect('Cache-Control', 'private, no-store');
+    await get('owner').expect(200);
+    accounts.get('reviewer').passwordChangedAt = new Date().toISOString();
+    await get('reviewer').expect(404);
+    accounts.get('owner').role = 'customer';
+    await get('owner').expect(404);
+    accounts.get('owner').role = 'supplier';
+    db.findOne.mockRejectedValueOnce(new Error('synthetic account lookup failed'));
+    await get('owner').expect(404);
+    rows.suppliers[0].approved = true;
+    rows.suppliers[0].demoOnly = true;
+    await request(legacyApp).get('/api/suppliers/private-trade').expect(404);
   });
 
   test('private supplier profile/packages/cards require explicit preview and current supplier owner or admin authority', async () => {

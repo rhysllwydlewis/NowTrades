@@ -123,7 +123,7 @@ async function badgeDetailsFor(supplier) {
 }
 
 async function assertSupplierBotPublicationScope(payload) {
-  const requestedScope = payload && payload.publicationScope;
+  const requestedScope = payload?.publicationScope;
   if (requestedScope === undefined || requestedScope === null || requestedScope === '') {
     return;
   }
@@ -148,7 +148,7 @@ async function assertSupplierBotPublicationScope(payload) {
 }
 
 async function applySupplierBotPublicationScope(result, payload) {
-  const requestedScope = payload && payload.publicationScope;
+  const requestedScope = payload?.publicationScope;
   if (![PILOT_SCOPE, PUBLIC_UNCLAIMED_SCOPE].includes(requestedScope)) {
     return result.supplier;
   }
@@ -339,10 +339,10 @@ router.post('/internal/supplier-bot/suppliers/lookup', verifySupplierBotHmac, as
     if (!rawDomain || /[\s/]/.test(rawDomain) || rawDomain.includes('://')) {
       return res.status(400).json({ error: 'domain must be a bare hostname, e.g. "example.com"' });
     }
-    let domain;
+    let domain = null;
     try {
       domain = hostnameOf(`https://${rawDomain}`);
-    } catch (_error) {
+    } catch {
       return res.status(400).json({ error: 'domain must be a bare hostname, e.g. "example.com"' });
     }
     if (!domain.includes('.')) {
@@ -355,7 +355,7 @@ router.post('/internal/supplier-bot/suppliers/lookup', verifySupplierBotHmac, as
       }
       try {
         return hostnameOf(item.website) === domain;
-      } catch (_error) {
+      } catch {
         return false;
       }
     });
@@ -616,13 +616,22 @@ router.post('/supplier-bot/claims/:supplierId', csrfProtection, async (req, res)
 });
 
 router.get('/suppliers/:id', async (req, res, next) => {
+  // Express route matching is case-insensitive. The one collection command
+  // owned by the later router is explicitly reserved, not an unknown profile.
+  if (req.params.id.toLowerCase() === 'showcase') {
+    return next();
+  }
   try {
     if (!dbUnified) {
-      return next();
+      return res.status(503).json({ error: 'Supplier profile service not initialized' });
     }
-    const supplier = await dbUnified.findOne('suppliers', { id: req.params.id });
+    const supplier = await dbUnified.findOne(
+      'suppliers',
+      { id: req.params.id },
+      { throwOnError: true }
+    );
     if (!supplier) {
-      return next();
+      return res.status(404).json({ error: 'Supplier not found' });
     }
     const user = await currentUser(req);
     if (user || previewMode(req)) {
@@ -671,14 +680,18 @@ router.get('/suppliers/:id', async (req, res, next) => {
   }
 });
 
-router.get('/suppliers/:id/packages', async (req, res, next) => {
+router.get('/suppliers/:id/packages', async (req, res) => {
   try {
     if (!dbUnified) {
-      return next();
+      return res.status(503).json({ error: 'Supplier profile service not initialized' });
     }
-    const supplier = await dbUnified.findOne('suppliers', { id: req.params.id });
+    const supplier = await dbUnified.findOne(
+      'suppliers',
+      { id: req.params.id },
+      { throwOnError: true }
+    );
     if (!supplier) {
-      return next();
+      return res.status(404).json({ error: 'Supplier not found' });
     }
     const user = await currentUser(req);
     if (user || previewMode(req)) {

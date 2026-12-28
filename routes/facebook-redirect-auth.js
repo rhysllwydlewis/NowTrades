@@ -417,7 +417,7 @@ async function findOrCreateFacebookUser(facebookProfile, state = {}) {
   );
   const existingByEmail = users.find(u => (u.email || '').toLowerCase() === email);
 
-  if (user && user.email && (user.email || '').toLowerCase() !== email) {
+  if (user?.email && user.email.toLowerCase() !== email) {
     const error = new Error('Facebook account is linked to another user.');
     error.statusCode = 409;
     throw error;
@@ -547,7 +547,7 @@ router.get('/callback/facebook', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.setHeader('Pragma', 'no-cache');
 
-  if (req.query && req.query.error) {
+  if (req.query?.error) {
     logger.info('[FACEBOOK REDIRECT LOGIN] Facebook reported an error', {
       error: req.query.error,
       reason: req.query.error_reason,
@@ -556,7 +556,7 @@ router.get('/callback/facebook', async (req, res) => {
     return redirectWithError(res, String(req.query.error_reason || req.query.error).slice(0, 60));
   }
 
-  const state = decodeState(req.query && req.query.state);
+  const state = decodeState(req.query?.state);
 
   if (!validateFacebookCsrf(req, state)) {
     logger.warn('[FACEBOOK REDIRECT LOGIN] Invalid Facebook CSRF token');
@@ -565,7 +565,7 @@ router.get('/callback/facebook', async (req, res) => {
   }
   clearFacebookCsrfCookie(res);
 
-  const code = req.query && req.query.code;
+  const code = req.query?.code;
   if (!code) {
     logger.warn('[FACEBOOK REDIRECT LOGIN] Missing authorization code in callback');
     return redirectWithError(res, 'missing_code');

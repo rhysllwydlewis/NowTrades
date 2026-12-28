@@ -75,7 +75,7 @@ router.get('/suppliers', searchCacheMiddleware({ fixedTtl: null }), async (req, 
       })
       .catch(err => logger.error('Failed to track search:', err));
 
-    res.json({
+    return res.json({
       success: true,
       data: results,
       timestamp: new Date().toISOString(),
@@ -89,7 +89,7 @@ router.get('/suppliers', searchCacheMiddleware({ fixedTtl: null }), async (req, 
       });
     }
     logger.error('Supplier search error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: 'Failed to perform search',
     });
@@ -180,14 +180,14 @@ router.post('/advanced', async (req, res) => {
       })
       .catch(err => logger.error('Failed to track search:', err));
 
-    res.json({
+    return res.json({
       success: true,
       data: results,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
     logger.error('Advanced search error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: 'Failed to perform advanced search',
     });
@@ -239,14 +239,14 @@ router.post('/saved', authRequired, csrfProtection, async (req, res) => {
       return res.status(500).json({ error: 'Failed to save search. Please try again.' });
     }
 
-    res.json({
+    return res.json({
       success: true,
       data: { savedSearchId: savedSearch.id },
       message: 'Search saved successfully',
     });
   } catch (error) {
     logger.error('Save search error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: 'Failed to save search',
     });
@@ -298,13 +298,13 @@ router.delete('/saved/:id', authRequired, csrfProtection, async (req, res) => {
 
     await dbUnified.deleteOne('savedSearches', { id });
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Saved search deleted',
     });
   } catch (error) {
     logger.error('Delete saved search error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: 'Failed to delete saved search',
     });
@@ -351,31 +351,31 @@ router.get('/history', authRequired, async (req, res) => {
  */
 router.get('/suggestions', searchCacheMiddleware({ fixedTtl: 3600 }), async (req, res) => {
   try {
-    const q = req.query.q ? String(req.query.q).trim() : '';
+    const searchQuery = req.query.q ? String(req.query.q).trim() : '';
 
-    if (!q || q.length < 2) {
+    if (!searchQuery || searchQuery.length < 2) {
       return res.json({
         success: true,
         data: { suggestions: [] },
       });
     }
 
-    if (q.length > 100) {
+    if (searchQuery.length > 100) {
       return res.status(400).json({
         success: false,
         error: 'Query too long',
       });
     }
 
-    const suggestions = await searchAnalytics.getAutocompleteSuggestions(q, 10);
+    const suggestions = await searchAnalytics.getAutocompleteSuggestions(searchQuery, 10);
 
-    res.json({
+    return res.json({
       success: true,
       data: { suggestions },
     });
   } catch (error) {
     logger.error('Suggestions error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: 'Failed to get suggestions',
     });
@@ -400,13 +400,13 @@ router.get('/trending', searchCacheMiddleware({ fixedTtl: 600 }), async (req, re
 
     const trending = await searchAnalytics.getTrendingSearches(timeRange, limit);
 
-    res.json({
+    return res.json({
       success: true,
       data: { trending, timeRange },
     });
   } catch (error) {
     logger.error('Trending searches error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: 'Failed to get trending searches',
     });

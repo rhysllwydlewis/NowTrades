@@ -8,6 +8,11 @@
 const express = require('express');
 const router = express.Router();
 const { apiLimiter } = require('../middleware/rateLimits');
+const { getCurrentUserFromCookie } = require('../middleware/auth');
+const { lifecycleBlockReason } = require('../services/seoRecordLifecycle.util');
+const {
+  isPublishedUnclaimedSupplierBotProfile,
+} = require('../services/supplierBotPilotVisibility.util');
 const subscriptionService = require('../services/subscriptionService');
 const { canPublishPublicCalendar } = require('../utils/calendarPermissions');
 const {
@@ -382,12 +387,28 @@ router.get('/suppliers/:id', async (req, res) => {
       return res.status(404).json({ error: 'Supplier not found' });
     }
 
-    // Check approval status - only show approved suppliers to non-admins
-    const user = getUserFromCookie(req);
-    const isAdmin = user && user.role === 'admin';
-    const isOwner = user && sRaw.ownerUserId === user.id;
-
-    if (!sRaw.approved && !isAdmin && !isOwner) {
+    // This compatibility handler must be independently safe even if mounted
+    // without the canonical projection router. Never authorize a preview from
+    // a stale signed role, a referrer, or a failed current-account lookup.
+    const user = await getCurrentUserFromCookie(req, {
+      readSession: getUserFromCookie,
+      lookupUser: id => dbUnified.findOne('users', { id }, { throwOnError: true }),
+    }).catch(() => null);
+    const preview = req.query.preview === 'true';
+    const isAdmin = preview && user?.role === 'admin';
+    const isOwner = preview && user?.role === 'supplier' && sRaw.ownerUserId === user.id;
+    const authorisedPreview = isAdmin || isOwner;
+    const publicProfile =
+      sRaw.demoOnly !== true &&
+      (isPublishedUnclaimedSupplierBotProfile(sRaw) ||
+        (sRaw.approved === true && lifecycleBlockReason(sRaw) === null));
+    if (user || preview) {
+      res.set('Cache-Control', 'private, no-store');
+    }
+    if (
+      (!publicProfile && !authorisedPreview) ||
+      (sRaw.demoOnly === true && process.env.NOWTRADES_PRIVATE_DEMO !== 'true')
+    ) {
       return res.status(404).json({ error: 'Supplier not found' });
     }
 

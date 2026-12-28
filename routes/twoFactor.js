@@ -204,14 +204,14 @@ router.post('/verify', csrfProtection, writeLimiter, authRequired, async (req, r
     }
 
     dropLiveSessions(userId);
-    res.json({
+    return res.json({
       ok: true,
       reauthRequired: true,
       message: '2FA has been enabled successfully',
     });
   } catch (error) {
     logger.error('2FA verify error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       ok: false,
       error: 'Failed to verify 2FA token',
       message: error.message,
@@ -285,14 +285,14 @@ router.post('/disable', csrfProtection, writeLimiter, authRequired, async (req, 
     }
 
     dropLiveSessions(userId);
-    res.json({
+    return res.json({
       ok: true,
       reauthRequired: true,
       message: '2FA has been disabled',
     });
   } catch (error) {
     logger.error('2FA disable error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       ok: false,
       error: 'Failed to disable 2FA',
       message: error.message,
@@ -311,8 +311,8 @@ router.get('/status', authRequired, async (req, res) => {
 
     res.json({
       ok: true,
-      enabled: !!user?.twoFactorEnabled,
-      hasBackupCodes: !!user?.twoFactorBackupCodes?.length,
+      enabled: Boolean(user?.twoFactorEnabled),
+      hasBackupCodes: Boolean(user?.twoFactorBackupCodes?.length),
     });
   } catch (error) {
     logger.error('2FA status error:', error);

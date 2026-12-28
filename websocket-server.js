@@ -73,7 +73,7 @@ class WebSocketServer {
   init() {
     this.io.use(async (socket, next) => {
       const claims = socketClaimsFromCookie(socket.handshake.headers.cookie);
-      if (await this.currentSocketIdentity(claims)) {
+      if (await verifySocketSession(claims)) {
         socket.sessionClaims = claims;
       }
       next();
@@ -95,7 +95,7 @@ class WebSocketServer {
           socket.emit('auth:error', { error: 'Invalid or missing token' });
           return;
         }
-        const identity = await this.currentSocketIdentity(claims);
+        const identity = await verifySocketSession(claims);
         if (!identity || (socket.userId && socket.userId !== identity.id)) {
           socket.emit('auth:error', { error: 'This account is not allowed to connect' });
           if (socket.userId) {
@@ -192,10 +192,6 @@ class WebSocketServer {
         logger.info(`WebSocket disconnected: ${socket.id}`);
       });
     });
-  }
-
-  currentSocketIdentity(claims) {
-    return verifySocketSession(claims);
   }
 
   disconnectUser(userId) {

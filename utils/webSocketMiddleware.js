@@ -41,7 +41,7 @@ async function validateWebSocketToken(socket, next) {
       userId: identity.id,
     });
 
-    next();
+    return next();
   } catch (error) {
     logger.error('WebSocket authentication failed', {
       socketId: socket.id,
@@ -79,7 +79,7 @@ function requireRole(...roles) {
         return next(new Error('Insufficient permissions'));
       }
 
-      next();
+      return next();
     } catch (error) {
       logger.error('WebSocket authorization error', {
         socketId: socket.id,
@@ -128,7 +128,7 @@ function rateLimiter(maxEvents = 100, windowMs = 60000) {
         return next(new Error('Rate limit exceeded'));
       }
 
-      next();
+      return next();
     } catch (error) {
       logger.error('WebSocket rate limiter error', {
         socketId: socket.id,
@@ -186,9 +186,9 @@ function validateMessageData(requiredFields) {
         }
       }
 
-      callback(null, data);
+      return callback(null, data);
     } catch (error) {
-      callback(error);
+      return callback(error);
     }
   };
 }
@@ -237,17 +237,9 @@ async function isThreadParticipant(userId, threadId, messagingService, prefetche
     }
 
     // v1 threads use customerId/supplierId/recipientId fields
-    if (thread.customerId === userId) {
-      return true;
-    }
-    if (thread.recipientId === userId) {
-      return true;
-    }
-    if (thread.supplierId === userId) {
-      return true;
-    }
-
-    return false;
+    return (
+      thread.customerId === userId || thread.recipientId === userId || thread.supplierId === userId
+    );
   } catch (error) {
     logger.error('Error checking thread participant', {
       userId,

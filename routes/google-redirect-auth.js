@@ -413,7 +413,7 @@ async function findOrCreateGoogleUser(googleProfile, state = {}) {
   let user = users.find(u => u.googleSub === googleSub || u.authProviderIds?.google === googleSub);
   const existingByEmail = users.find(u => (u.email || '').toLowerCase() === email);
 
-  if (user && user.email && (user.email || '').toLowerCase() !== email) {
+  if (user?.email && user.email.toLowerCase() !== email) {
     const error = new Error('Google account is linked to another user.');
     error.statusCode = 409;
     throw error;
@@ -541,14 +541,14 @@ router.post('/callback/google', parseGoogleFormPost, async (req, res) => {
     return redirectWithError(res, 'google_csrf');
   }
 
-  const credential = req.body && req.body.credential;
+  const credential = req.body?.credential;
   if (!credential) {
     logger.warn('[GOOGLE REDIRECT LOGIN] Missing credential in callback');
     return redirectWithError(res, 'missing_credential');
   }
 
   try {
-    const state = decodeState(req.body && req.body.state);
+    const state = decodeState(req.body?.state);
     const credentialTime = Date.now();
     const googleProfile = await googleAuthService.verifyGoogleCredential(credential);
     const user = await findOrCreateGoogleUser(googleProfile, state);

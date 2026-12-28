@@ -924,7 +924,7 @@ protectedSpaPrefixes.forEach(prefix => {
 // /partner/dashboard requires partner role; unauthenticated users are redirected to /partner
 // The entry page (/partner) is public (no auth required) so partners can sign up / log in
 app.use('/partner/dashboard', apiLimiter, async (req, res, next) => {
-  let user;
+  let user = null;
   try {
     user = await getCurrentUserFromCookie(req);
   } catch {
