@@ -238,6 +238,8 @@ test('trade calendar publisher edits the verified event version and preserves UK
   let record = { ...base };
   const writes = [];
   let switched = false;
+  let identity = 'owner';
+  let identityReads = 0;
   const publisherShell = shell.replace(
     '<div id="supplier-events-calendar">',
     '<button class="sup-cal-publisher-only" id="sup-cal-add-event-btn" hidden>Add public event</button><div id="sup-my-public-events"></div><div id="supplier-events-calendar">'
@@ -253,8 +255,10 @@ test('trade calendar publisher edits the verified event version and preserves UK
       return route.fulfill({ contentType: 'application/javascript', body: focusScript });
     if (url.pathname === '/calendar.js')
       return route.fulfill({ contentType: 'application/javascript', body: calendarScript });
-    if (url.pathname === '/api/v1/auth/me')
-      return route.fulfill({ json: { user: { id: 'owner', role: 'supplier' } } });
+    if (url.pathname === '/api/v1/auth/me') {
+      identityReads += 1;
+      return route.fulfill({ json: { user: { id: identity, role: 'supplier' } } });
+    }
     if (url.pathname === '/api/me/suppliers')
       return route.fulfill({
         json: { items: [{ id: 'trade', ownerUserId: 'owner', canPublishPublicCalendar: true }] },
@@ -310,4 +314,28 @@ test('trade calendar publisher edits the verified event version and preserves UK
   await expect(editor).toBeHidden();
   await expect(eventControl).toHaveCount(0);
   expect(writes[1].expectedUpdatedAt).toBe('2026-12-02T10:00:00.000Z');
+  switched = false;
+  await page.reload();
+  await expect(eventControl).toBeVisible();
+  await eventControl.click();
+  await page
+    .getByRole('dialog', { name: 'Event: Trade conference' })
+    .getByRole('button', { name: 'Delete' })
+    .click();
+  const deleteDialog = page.getByRole('alertdialog', { name: 'Confirm delete public event' });
+  await expect(deleteDialog).toBeVisible();
+  const checks = identityReads;
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'eventflow_logout', newValue: 'unconfirmed' })
+    )
+  );
+  await expect.poll(() => identityReads).toBeGreaterThan(checks);
+  await expect(deleteDialog).toBeVisible();
+  identity = 'different-account';
+  await page.evaluate(() =>
+    window.dispatchEvent(new StorageEvent('storage', { key: 'user', newValue: 'changed' }))
+  );
+  await expect(page.locator('#sup-my-public-events')).toContainText('Your account changed');
+  await expect(deleteDialog).toHaveCount(0);
 });

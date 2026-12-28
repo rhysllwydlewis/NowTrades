@@ -106,7 +106,13 @@
     if (calendarRequest && accountChanged) {
       throw Error('Your account changed. Reload before continuing.');
     }
-    if (response.status === 409 && data?.code === 'CALENDAR_ACCOUNT_CHANGED') {
+    if (
+      (calendarRequest && currentUser && response.status === 401) ||
+      (response.status === 409 && data?.code === 'CALENDAR_ACCOUNT_CHANGED') ||
+      (calendarRequest &&
+        response.status === 403 &&
+        ['ACCOUNT_BANNED', 'ACCOUNT_SUSPENDED'].includes(data?.code))
+    ) {
       rejectChangedCalendarAccount();
     }
     if (!response.ok || data === null || (mutating && data.ok !== true)) {
@@ -171,6 +177,42 @@
   window.addEventListener('eventflow-logout-confirmed', () => {
     if (currentUser) {
       rejectChangedCalendarAccount();
+    }
+  });
+
+  async function revalidateCalendarAccount() {
+    if (accountChanged || !currentUser) {
+      return;
+    }
+    try {
+      const response = await fetch('/api/v1/auth/me', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (Object.hasOwn(data, 'user') && data.user?.id !== currentUser?.id) {
+          rejectChangedCalendarAccount();
+        }
+      }
+    } catch {
+      // A network failure alone does not establish an account change.
+    }
+  }
+
+  window.addEventListener('storage', event => {
+    if (event.key === 'eventflow_logout' || event.key === 'user' || event.key === null) {
+      revalidateCalendarAccount();
+    }
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      revalidateCalendarAccount();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      revalidateCalendarAccount();
     }
   });
 

@@ -93,6 +93,11 @@
       editor.querySelector('form')?.reset();
       closePublicEventModal(editor);
     }
+    const confirmation = document.getElementById('sup-public-event-delete-dialog');
+    if (confirmation) {
+      returnFocus(confirmation, 'sup-cal-add-event-btn');
+      confirmation.remove();
+    }
     document
       .querySelectorAll('.sup-cal-event-popover, .calendar-tooltip')
       .forEach(element => element.remove());
@@ -105,6 +110,45 @@
   window.addEventListener('eventflow-logout-confirmed', () => {
     if (publicAccount) {
       invalidatePublicCalendarAccount();
+    }
+  });
+
+  async function revalidatePublicAccount() {
+    if (!publicAccount || publicAccountChanged) {
+      return;
+    }
+    try {
+      const response = await fetch('/api/v1/auth/me', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (
+          Object.hasOwn(data, 'user') &&
+          (data.user?.id !== publicAccount || data.user?.role !== 'supplier')
+        ) {
+          invalidatePublicCalendarAccount();
+        }
+      }
+    } catch {
+      // A failed refresh is not a confirmed logout; account-bound writes still fail closed.
+    }
+  }
+
+  window.addEventListener('storage', event => {
+    if (event.key === 'eventflow_logout' || event.key === 'user' || event.key === null) {
+      revalidatePublicAccount();
+    }
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      revalidatePublicAccount();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      revalidatePublicAccount();
     }
   });
 
@@ -123,7 +167,11 @@
     if (publicAccountChanged || account !== publicAccount) {
       throw Error('Your account changed. Reload before continuing.');
     }
-    if (response.status === 409 && data?.code === 'CALENDAR_ACCOUNT_CHANGED') {
+    if (
+      response.status === 401 ||
+      (response.status === 409 && data?.code === 'CALENDAR_ACCOUNT_CHANGED') ||
+      (response.status === 403 && ['ACCOUNT_BANNED', 'ACCOUNT_SUSPENDED'].includes(data?.code))
+    ) {
       invalidatePublicCalendarAccount();
     }
     if (
@@ -1237,7 +1285,11 @@
   }
 
   function showDeletePublicEventConfirm(ev) {
+    if (publicAccountChanged || !isPublisher) {
+      return;
+    }
     const dialog = document.createElement('div');
+    dialog.id = 'sup-public-event-delete-dialog';
     dialog.className = 'cal-entry-modal-overlay';
     dialog.setAttribute('role', 'alertdialog');
     dialog.setAttribute('aria-modal', 'true');
