@@ -23,6 +23,7 @@ jest.mock('../../middleware/auth', () => ({
     next();
   },
   roleRequired: () => (_req, _res, next) => next(),
+  getUserFromCookie: req => ({ id: req.user?.id }),
 }));
 
 jest.mock('../../middleware/csrf', () => ({
@@ -47,6 +48,12 @@ jest.mock('../../db-unified', () => ({
     }
     return [];
   }),
+  findOne: async (collection, query) =>
+    collection === 'users'
+      ? mockUsers.find(user =>
+          Object.entries(query).every(([field, value]) => user[field] === value)
+        ) || null
+      : null,
   updateOne: (...args) => mockUpdateOne(...args),
 }));
 
@@ -80,7 +87,10 @@ describe('Admin v2 API Integration Tests', () => {
 
   describe('Route Registration', () => {
     it('should register admin-v2 routes in server.js', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
+      const serverContent = fs.readFileSync(
+        path.join(__dirname, '../../server-runtime.js'),
+        'utf8'
+      );
 
       expect(serverContent).toContain("require('./routes/admin-v2')");
       expect(serverContent).toContain("app.use('/api/v2/admin'");
@@ -717,17 +727,25 @@ describe('Admin v2 API Integration Tests', () => {
         expect(mockUpdateOne).not.toHaveBeenCalled();
       });
 
-      it('allows a caller with USERS_GRANT_ADMIN to grant admin', async () => {
+      it('denies ordinary administrators and permits the current verified stored owner to grant admin', async () => {
         mockAuthState.user = { id: 'admin-1', email: 'admin@example.com', role: 'admin' };
+        mockUsers[0].verified = true;
         const app = buildApp();
-
-        const res = await request(app).put('/api/v2/admin/users/usr-1').send({ role: 'admin' });
-
-        expect(res.status).toBe(200);
+        await request(app).put('/api/v2/admin/users/usr-1').send({ role: 'admin' }).expect(403);
+        expect(mockUpdateOne).not.toHaveBeenCalled();
+        mockAuthState.user = {
+          id: 'owner-1',
+          email: 'owner@example.invalid',
+          role: 'admin',
+          isOwner: true,
+        };
+        mockUsers.push({ ...mockAuthState.user, verified: true });
+        await request(app).put('/api/v2/admin/users/usr-1').send({ role: 'admin' }).expect(200);
         expect(mockUpdateOne).toHaveBeenCalledWith(
           'users',
-          { id: 'usr-1' },
-          { $set: expect.objectContaining({ role: 'admin' }) }
+          expect.objectContaining({ id: 'usr-1', role: 'customer' }),
+          { $set: expect.objectContaining({ role: 'admin', accessChangedAt: expect.any(String) }) },
+          { throwOnError: true }
         );
       });
 
@@ -745,8 +763,9 @@ describe('Admin v2 API Integration Tests', () => {
         expect(res.status).toBe(200);
         expect(mockUpdateOne).toHaveBeenCalledWith(
           'users',
-          { id: 'usr-1' },
-          { $set: expect.objectContaining({ name: 'New Name' }) }
+          expect.objectContaining({ id: 'usr-1', role: 'customer' }),
+          { $set: expect.objectContaining({ name: 'New Name' }) },
+          { throwOnError: true }
         );
       });
     });
@@ -836,7 +855,10 @@ describe('Admin v2 API Integration Tests', () => {
     });
 
     it('should mount admin-v2 on separate path', () => {
-      const serverContent = fs.readFileSync(path.join(__dirname, '../../server-runtime.js'), 'utf8');
+      const serverContent = fs.readFileSync(
+        path.join(__dirname, '../../server-runtime.js'),
+        'utf8'
+      );
 
       expect(serverContent).toContain("app.use('/api/v2/admin'");
     });

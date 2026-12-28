@@ -90,7 +90,13 @@ describe('Admin Bulk User Actions (contract tests)', () => {
     // updateOne: apply $set updates to the in-memory users array
     dbUnified.updateOne.mockImplementation(async (collection, filter, update) => {
       if (collection === 'users') {
-        const idx = users.findIndex(u => Object.keys(filter).every(k => u[k] === filter[k]));
+        const idx = users.findIndex(u =>
+          Object.entries(filter).every(([key, value]) =>
+            value && typeof value === 'object' && '$exists' in value
+              ? (u[key] !== undefined) === value.$exists
+              : u[key] === value
+          )
+        );
         if (idx >= 0 && update.$set) {
           users[idx] = { ...users[idx], ...update.$set };
           return true;
@@ -207,8 +213,9 @@ describe('Admin Bulk User Actions (contract tests)', () => {
       expect(dbUnified.updateOne).toHaveBeenCalledTimes(2);
       expect(dbUnified.updateOne).toHaveBeenCalledWith(
         'users',
-        { id: 'usr-1' },
-        expect.objectContaining({ $set: expect.objectContaining({ verified: true }) })
+        expect.objectContaining({ id: 'usr-1', role: 'customer', email: 'u1@example.com' }),
+        expect.objectContaining({ $set: expect.objectContaining({ verified: true }) }),
+        { throwOnError: true }
       );
       expect(mockAuditLog).toHaveBeenCalledWith(
         expect.objectContaining({

@@ -10,6 +10,8 @@ const logger = require('../utils/logger');
 
 // Owner email (cannot be demoted)
 const { isOwnerAccount } = require('./domain-admin');
+const { accountWriteProof, protectedAccountReason } = require('../utils/adminAccountSafety');
+const { dropLiveSessions } = require('../utils/accountRestriction');
 
 /**
  * Permission definitions
@@ -60,6 +62,12 @@ const PERMISSIONS = {
   SEO_DASHBOARD_MANAGE: 'admin:seo:manage',
 };
 
+// These powers cannot be delegated through administrator roles or custom grants.
+const OWNER_ONLY_PERMISSIONS = new Set([
+  PERMISSIONS.USERS_GRANT_ADMIN,
+  PERMISSIONS.USERS_REVOKE_ADMIN,
+]);
+
 /**
  * Role definitions with their associated permissions
  */
@@ -72,8 +80,10 @@ const ROLES = {
   },
   admin: {
     name: 'Administrator',
-    description: 'Full operational access to all features',
-    permissions: Object.values(PERMISSIONS), // All permissions
+    description: 'Full operational access; only the owner manages administrative privileges',
+    permissions: Object.values(PERMISSIONS).filter(
+      permission => !OWNER_ONLY_PERMISSIONS.has(permission)
+    ),
     canBeRevoked: true,
   },
   moderator: {
@@ -164,7 +174,10 @@ function getUserPermissions(user) {
 
   // Invalidate immediately when role, owner status or grants change.
   const isOwner = isOwnerAccount(user);
-  const effectiveRole = isOwner ? 'owner' : user.role;
+  if (!isOwner && user.role === 'owner') {
+    return new Set();
+  }
+  const effectiveRole = isOwner ? 'owner' : user.role === 'owner' ? 'unknown' : user.role;
   const signature = JSON.stringify([effectiveRole, user.customPermissions]);
   const cached = user.id && permissionCache.get(user.id, signature);
   if (cached) {
@@ -180,7 +193,11 @@ function getUserPermissions(user) {
 
   // Add custom user-specific permissions
   if (Array.isArray(user.customPermissions)) {
-    user.customPermissions.forEach(p => permissions.add(p));
+    user.customPermissions.forEach(permission => {
+      if (isOwner || !OWNER_ONLY_PERMISSIONS.has(permission)) {
+        permissions.add(permission);
+      }
+    });
   }
 
   // Cache the result
@@ -366,91 +383,87 @@ function requireAllPermissions(permissions) {
   };
 }
 
-/**
- * Grant a custom permission to a user
- * @param {string} userId - User ID
- * @param {string} permission - Permission to grant
- * @returns {Promise<Object>} Updated user object
- */
-async function grantPermission(userId, permission) {
-  const users = await dbUnified.read('users');
-  const userIndex = users.findIndex(u => u.id === userId);
-
-  if (userIndex === -1) {
-    throw new Error('User not found');
+/** The route also verifies the signed owner's current session. This store-level
+ * check prevents direct utility use from bypassing the owner-only policy. */
+async function mutateCustomPermission(userId, permission, actorId, grant) {
+  const actor = await dbUnified.findOne('users', { id: actorId }, { throwOnError: true });
+  if (!actor || actor.id !== actorId || actor.verified !== true || !isOwnerAccount(actor)) {
+    const error = new Error('Only the account owner can manage custom permissions');
+    error.status = 403;
+    throw error;
+  }
+  if (typeof permission !== 'string' || !Object.values(PERMISSIONS).includes(permission)) {
+    const error = new Error('Unknown permission');
+    error.status = 400;
+    throw error;
+  }
+  if (grant && OWNER_ONLY_PERMISSIONS.has(permission)) {
+    const error = new Error('Owner-only permissions cannot be delegated');
+    error.status = 403;
+    throw error;
   }
 
-  const user = users[userIndex];
-
-  // Initialize customPermissions if not present
-  if (!Array.isArray(user.customPermissions)) {
-    user.customPermissions = [];
+  const user = await dbUnified.findOne('users', { id: userId }, { throwOnError: true });
+  if (!user) {
+    const error = new Error('User not found');
+    error.status = 404;
+    throw error;
+  }
+  if (['owner', 'self'].includes(protectedAccountReason(user, actor))) {
+    const error = new Error('The owner account cannot be modified');
+    error.status = 403;
+    throw error;
   }
 
-  // Add permission if not already present
-  if (!user.customPermissions.includes(permission)) {
-    user.customPermissions.push(permission);
-    const updatedAt = new Date().toISOString();
+  const existing = Array.isArray(user.customPermissions) ? user.customPermissions : [];
+  const nextPermissions = grant
+    ? [...new Set([...existing, permission])]
+    : existing.filter(value => value !== permission);
+  if (
+    nextPermissions.length === existing.length &&
+    nextPermissions.every((value, index) => existing[index] === value)
+  ) {
+    return { ...user, customPermissions: [...existing] };
+  }
 
-    await dbUnified.updateOne(
-      'users',
-      { id: userId },
-      {
-        $set: { customPermissions: user.customPermissions, updatedAt },
-      }
+  const revision = user.customPermissionsRevision ?? 0;
+  if (!Number.isSafeInteger(revision) || revision < 0 || revision >= Number.MAX_SAFE_INTEGER) {
+    const error = new Error('Permission state needs administrative review');
+    error.status = 409;
+    throw error;
+  }
+  const now = new Date().toISOString();
+  const changes = {
+    customPermissions: nextPermissions,
+    customPermissionsRevision: revision + 1,
+    accessChangedAt: now,
+    updatedAt: now,
+  };
+  const changed = await dbUnified.updateOne(
+    'users',
+    accountWriteProof(user, ['customPermissionsRevision', 'accessChangedAt']),
+    { $set: changes },
+    { throwOnError: true }
+  );
+  if (changed !== true) {
+    const error = new Error(
+      'Account permissions changed or could not be saved. Refresh and retry.'
     );
-
-    // Clear cache for this user
-    permissionCache.clear(userId);
-
-    logger.info('Permission granted', {
-      userId,
-      permission,
-    });
+    error.status = 409;
+    throw error;
   }
-
-  return user;
+  permissionCache.clear(userId);
+  dropLiveSessions(userId);
+  return { ...user, ...changes };
 }
 
-/**
- * Revoke a custom permission from a user
- * @param {string} userId - User ID
- * @param {string} permission - Permission to revoke
- * @returns {Promise<Object>} Updated user object
- */
-async function revokePermission(userId, permission) {
-  const users = await dbUnified.read('users');
-  const userIndex = users.findIndex(u => u.id === userId);
+/** Grant/revoke an ordinary explicitly named permission, never ownership. */
+async function grantPermission(userId, permission, actorId) {
+  return mutateCustomPermission(userId, permission, actorId, true);
+}
 
-  if (userIndex === -1) {
-    throw new Error('User not found');
-  }
-
-  const user = users[userIndex];
-
-  // Remove permission if present
-  if (Array.isArray(user.customPermissions)) {
-    const updatedPermissions = user.customPermissions.filter(p => p !== permission);
-    const updatedAt = new Date().toISOString();
-
-    await dbUnified.updateOne(
-      'users',
-      { id: userId },
-      {
-        $set: { customPermissions: updatedPermissions, updatedAt },
-      }
-    );
-
-    // Clear cache for this user
-    permissionCache.clear(userId);
-
-    logger.info('Permission revoked', {
-      userId,
-      permission,
-    });
-  }
-
-  return user;
+async function revokePermission(userId, permission, actorId) {
+  return mutateCustomPermission(userId, permission, actorId, false);
 }
 
 /**

@@ -255,7 +255,7 @@
             ? `<button type="button" class="btn btn-warning btn-xs" style="white-space:nowrap;" data-provision-profile="${userId}" title="Create missing supplier profile">Provision</button>`
             : '';
         return `<tr class="${user.suspended ? 'uc-row--suspended' : ''} ${(user.accountIssues || []).length ? 'uc-row--issues' : ''}">
-          <td class="checkbox-cell"><input type="checkbox" class="uc-user-checkbox table-checkbox" data-user-id="${userId}" ${checked} aria-label="Select ${esc(String(user.name || '').trim() || user.email || 'user')}"></td>
+          <td class="checkbox-cell"><input type="checkbox" class="uc-user-checkbox table-checkbox" data-user-id="${userId}" ${checked} ${isProtectedAccount(user) ? 'disabled' : ''} aria-label="Select ${esc(String(user.name || '').trim() || user.email || 'user')}"></td>
           <td style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:155px;"><a href="/admin-user-detail?id=${userId}" class="uc-user-link" title="${esc(displayName)}">${esc(displayName)}</a>${issueBadges(user.accountIssues)}</td>
           <td style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:195px;"><a href="/admin-user-detail?id=${userId}" class="uc-user-link" title="${esc(user.email || '')}">${esc(user.email || '')}</a></td>
           <td style="white-space:nowrap;">${roleBadge(user.role)}</td>
@@ -269,8 +269,8 @@
           <td class="uc-actions-cell" style="white-space:nowrap;">
             <a href="/admin-user-detail?id=${userId}" class="btn btn-ghost btn-xs">View</a>
             ${supplierLink}
-            <button type="button" class="btn btn-secondary btn-xs" data-manage-subscription="${userId}">Subscription</button>
-            ${canResendVerification(user) ? `<button type="button" class="btn btn-secondary btn-xs" data-resend-verification="${userId}">Resend</button>` : ''}
+            ${!isProtectedAccount(user) ? `<button type="button" class="btn btn-secondary btn-xs" data-manage-subscription="${userId}">Subscription</button>` : ''}
+            ${!isProtectedAccount(user) && canResendVerification(user) ? `<button type="button" class="btn btn-secondary btn-xs" data-resend-verification="${userId}">Resend</button>` : ''}
           </td>
         </tr>`;
       })
@@ -394,7 +394,7 @@
   }
 
   function visibleCheckboxes() {
-    return [...document.querySelectorAll('.uc-user-checkbox')];
+    return [...document.querySelectorAll('.uc-user-checkbox:not(:disabled)')];
   }
 
   function updateSelectAllState() {
@@ -408,9 +408,17 @@
     selectAll.indeterminate = checkedCount > 0 && checkedCount < checkboxes.length;
   }
 
+  function isProtectedAccount(user) {
+    return (
+      user?.isProtectedAccount === true ||
+      user?.isOwner === true ||
+      ['admin', 'owner', 'moderator', 'support'].includes(user?.role)
+    );
+  }
+
   function selectedEligible(ids, predicate) {
     return currentUsers
-      .filter(user => ids.includes(user.id) && predicate(user))
+      .filter(user => ids.includes(user.id) && !isProtectedAccount(user) && predicate(user))
       .map(user => user.id);
   }
 
@@ -433,14 +441,25 @@
     if (!ok) {
       return;
     }
-    await AdminShared.adminFetch('/api/admin/users/bulk-verify', {
+    const result = await AdminShared.adminFetch('/api/admin/users/bulk-verify', {
       method: 'POST',
       body: JSON.stringify({ userIds: safeIds }),
     });
     selectedUserIds.clear();
+    if (!Number.isFinite(result?.verifiedCount)) {
+      AdminShared.showToast(
+        'Could not verify the saved account count. Refresh and retry.',
+        'error'
+      );
+      await loadData();
+      return;
+    }
+    const verified = result.verifiedCount;
+    const failed = Number.isInteger(result.failed) ? result.failed : 0;
+    const skipped = Math.max(0, safeIds.length - verified - failed);
     AdminShared.showToast(
-      `Verified ${safeIds.length} account${safeIds.length !== 1 ? 's' : ''}.`,
-      'success'
+      `Verified ${verified} account${verified !== 1 ? 's' : ''}.${skipped > 0 ? ` ${skipped} already verified or ineligible.` : ''}${failed > 0 ? ` ${failed} not saved; refresh and retry.` : ''}`,
+      verified > 0 && failed === 0 ? 'success' : 'warning'
     );
     await loadData();
   }
@@ -473,13 +492,25 @@
     });
     selectedUserIds.clear();
     // Report what the server actually did, not how many were asked for
-    const updated = Number.isFinite(result?.updated) ? result.updated : safeIds.length;
-    const notChanged = safeIds.length - updated;
+    if (!Number.isFinite(result?.updated)) {
+      AdminShared.showToast(
+        'Could not verify the saved suspension count. Refresh and retry.',
+        'error'
+      );
+      await loadData();
+      return;
+    }
+    const updated = result.updated;
+    const failed = Number.isInteger(result.failed) ? result.failed : 0;
+    const disconnectFailures = Number.isInteger(result.disconnectFailures)
+      ? result.disconnectFailures
+      : 0;
+    const notChanged = Math.max(0, safeIds.length - updated - failed);
     AdminShared.showToast(
       `Suspended ${updated} account${updated !== 1 ? 's' : ''}${
         notChanged > 0 ? ` (${notChanged} already suspended, protected or not found)` : ''
-      }.`,
-      updated > 0 ? 'success' : 'warning'
+      }.${failed > 0 ? ` ${failed} could not be saved. Refresh and retry.` : ''}${disconnectFailures > 0 ? ` ${disconnectFailures} live session(s) could not be disconnected immediately.` : ''}`,
+      updated > 0 && failed === 0 && disconnectFailures === 0 ? 'success' : 'warning'
     );
     await loadData();
   }

@@ -20,6 +20,8 @@
 
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
+const { isOwnerAccount } = require('../middleware/domain-admin');
+const { protectedAccountReason } = require('../utils/adminAccountSafety');
 const verificationProvenance = require('./verificationProvenance.service');
 const userProvenance = require('./userProvenance.service');
 const emailLogService = require('./emailLog.service');
@@ -239,6 +241,8 @@ function projectUser(u, supplier, verificationLogs = []) {
     name: user.name || null,
     email: user.email || null,
     role: user.role || 'customer',
+    isOwner: isOwnerAccount(user),
+    isProtectedAccount: Boolean(protectedAccountReason(user, null)),
     verified: !!(user.verified || user.emailVerified),
     suspended: !!user.suspended,
     marketingOptIn: !!user.marketingOptIn,

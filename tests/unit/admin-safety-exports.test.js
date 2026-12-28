@@ -114,6 +114,14 @@ describe('adminExportSanitizer', () => {
     expect(plan.guests[0].rsvpToken).toBe('tok');
   });
 
+  it('never exposes an uninspected credential subtree at the recursion limit', () => {
+    let record = { passwordHash: 'fixture-secret', token: 'fixture-token' };
+    for (let depth = 0; depth < 20; depth++) {
+      record = { nested: [record] };
+    }
+    expect(JSON.stringify(stripSecretFields(record))).not.toMatch(/fixture-secret|fixture-token/);
+  });
+
   it('withoutPrivateText drops the named private fields as well as credentials', () => {
     const clean = withoutPrivateText(['text'])({
       id: 'n1',

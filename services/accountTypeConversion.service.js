@@ -65,6 +65,7 @@ function roleChangeFilter(user, actor) {
       'passwordHash',
       'passwordChangedAt',
       'twoFactorChangedAt',
+      'accessChangedAt',
       'twoFactorEnabled',
       'passwordResetRequired',
       'lastAccountTypeChangeAt',
