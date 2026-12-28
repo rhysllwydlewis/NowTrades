@@ -296,6 +296,48 @@ describe('GET /api/me/calendar-entries', () => {
     }
   });
 
+  it('never generates reminders from saved events that are no longer public or have been cancelled', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2027-08-19T12:00:00.000Z'));
+    try {
+      const event = (id, extra) => ({
+        id,
+        title: `Sensitive ${id}`,
+        startDate: '2027-08-20T10:30:00.000Z',
+        ...extra,
+      });
+      setupReadMock(
+        [],
+        [],
+        [
+          event('public', { status: 'published' }),
+          event('legacy-valid', {}),
+          event('draft', { status: 'draft' }),
+          event('pending', { status: 'pending_review' }),
+          event('rejected', { status: 'rejected' }),
+          event('cancelled', { status: 'cancelled' }),
+          event('unknown', { status: 'private' }),
+          event('deleted-time', { status: 'published', deletedAt: '2027-08-18T00:00:00Z' }),
+          event('deleted', { deleted: true }),
+          event('soft-deleted', { isDeleted: true }),
+        ]
+      );
+      const response = await withAuth(request(app).get('/api/me/calendar-entries'), USER_A).expect(
+        200
+      );
+      expect(response.body.remindersCreated).toBe(2);
+      const created = dbUnified.insertIfAbsent.mock.calls.map(call => call[2]);
+      expect(created.map(row => row.metadata.calendarEntryId).sort()).toEqual([
+        'legacy-valid',
+        'public',
+      ]);
+      expect(created.map(row => row.title).join(' ')).not.toMatch(
+        /draft|cancelled|deleted|private|pending|rejected/
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('creates reminders for saved public calendar events due in 1 day', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2027-08-19T12:00:00.000Z'));
     const savedPublicEvent = {

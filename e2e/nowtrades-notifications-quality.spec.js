@@ -193,3 +193,47 @@ test('late filtered responses cannot overwrite current view and account switchin
   await expect(page.getByRole('button', { name: 'Delete all notifications' })).toBeDisabled();
   expect(writes).toBe(1);
 });
+
+test('confirmed logout in a second actual tab closes the private confirmation and clears the original inbox without a write', async ({
+  page,
+  baseURL,
+  context,
+}) => {
+  await setup(page, baseURL);
+  let writes = 0;
+  await page.route(
+    url => url.pathname === api || url.pathname.startsWith(api + '/'),
+    route => {
+      const req = route.request();
+      if (!req.headers()['x-notification-account']) {
+        return route.fulfill({ json: { notifications: [], unreadCount: 0, count: 0 } });
+      }
+      if (req.method() !== 'GET') {
+        writes++;
+        return route.fulfill({ json: { success: true } });
+      }
+      return route.fulfill({
+        json: {
+          notifications: [notification('private-old-row', false)],
+          unreadCount: 1,
+          pagination: { hasMore: false },
+        },
+      });
+    }
+  );
+  await page.goto('/notifications');
+  const list = page.locator('#notifications-container');
+  await expect(list.locator('[data-id="private-old-row"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Delete all notifications' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Confirm action' });
+  await expect(dialog).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(baseURL + '/api/health');
+  await other.evaluate(() => localStorage.setItem('eventflow_logout', String(Date.now())));
+  await expect(dialog).toBeHidden();
+  await expect(list.locator('.notification-item')).toHaveCount(0);
+  await expect(page.locator('#notifications-error-message')).toContainText('account changed');
+  await expect(page.getByRole('button', { name: 'Delete all notifications' })).toBeDisabled();
+  expect(writes).toBe(0);
+  await other.close();
+});

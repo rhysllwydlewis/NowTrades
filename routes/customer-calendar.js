@@ -209,7 +209,8 @@ function publicEventReminderItem(event) {
     !event?.startDate ||
     event.deleted === true ||
     event.isDeleted === true ||
-    event.status === 'deleted'
+    event.deletedAt ||
+    ![undefined, null, '', 'published'].includes(event.status)
   ) {
     return null;
   }
@@ -228,14 +229,14 @@ function publicEventReminderItem(event) {
 }
 
 async function getSavedPublicEventReminderItems(userId) {
-  const saves = await dbUnified.read('public_calendar_saves');
+  const saves = await dbUnified.read('public_calendar_saves', { throwOnError: true });
   const savedEventIds = new Set(
     saves.filter(save => save.userId === userId).map(save => save.eventId)
   );
   if (!savedEventIds.size) {
     return [];
   }
-  const publicEvents = await dbUnified.read('public_calendar_events');
+  const publicEvents = await dbUnified.read('public_calendar_events', { throwOnError: true });
   return publicEvents
     .filter(event => savedEventIds.has(event.id))
     .map(publicEventReminderItem)

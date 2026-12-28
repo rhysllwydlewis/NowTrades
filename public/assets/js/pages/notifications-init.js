@@ -55,6 +55,10 @@
 
   function stopForSessionChange() {
     state.sessionChanged = true;
+    const dialog = byId('notifications-confirm');
+    if (dialog.open) {
+      dialog.close('cancel');
+    }
     state.requestVersion++;
     state.controller?.abort();
     state.loading = false;
@@ -267,6 +271,9 @@
           credentials: 'include',
         });
       let response = await send(false);
+      if (state.sessionChanged) {
+        return false;
+      }
       if (response.status === 403) {
         response = await send(true);
       }
@@ -279,15 +286,20 @@
         return false;
       }
       const data = await response.json();
+      if (state.sessionChanged) {
+        return false;
+      }
       if (!response.ok || data.success !== true) {
         throw new Error('Notification change not confirmed');
       }
       tell(data.message || 'Notifications updated.');
       // Refresh the actual filtered page, rather than repairing a stale offset locally.
       await fetchNotifications();
-      return true;
+      return !state.sessionChanged;
     } catch (_) {
-      showError('Could not update notifications. Please retry.');
+      if (!state.sessionChanged) {
+        showError('Could not update notifications. Please retry.');
+      }
       return false;
     } finally {
       state.mutating = false;
@@ -460,6 +472,24 @@
       if (state.sessionChanged) {
         window.location.reload();
       } else {
+        void fetchNotifications();
+      }
+    });
+    // A successful logout in a different tab invalidates the private DOM
+    // immediately. Revalidate the bound account when returning to a cached or
+    // backgrounded page; do not keep stale private rows on screen.
+    window.addEventListener('storage', event => {
+      if (event.key === 'eventflow_logout' && event.newValue) {
+        stopForSessionChange();
+      }
+    });
+    window.addEventListener('pageshow', event => {
+      if (event.persisted && state.accountId && !state.sessionChanged) {
+        void fetchNotifications();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.accountId && !state.sessionChanged) {
         void fetchNotifications();
       }
     });

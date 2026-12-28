@@ -178,7 +178,8 @@ describe('PATCH /api/me/plans/:id event date', () => {
       await patch({ [field]: items }).expect(200);
       expect(plans[0][field]).toEqual(items);
 
-      await patch({ [field]: [] }).expect(200);
+      const version = field === 'timeline' ? { timelineBaseVersion: plans[0].timelineVersion } : {};
+      await patch({ [field]: [], ...version }).expect(200);
       expect(plans[0][field]).toEqual([]);
     }
   );
@@ -206,11 +207,23 @@ describe('PATCH /api/me/plans/:id event date', () => {
     const first = await patch({ timeline: [{ title: 'Old client' }] }).expect(200);
     expect(first.body.plan.timelineVersion).toEqual(expect.any(String));
     await patch({ timeline: [{ title: 'Stale client' }], timelineBaseVersion: '' }).expect(409);
+    await patch({ timeline: [{ title: 'Legacy stale omission' }] }).expect(409);
     await patch({ timeline: [{ title: 'Wrong version' }], timelineBaseVersion: {} }).expect(400);
     await patch({ timeline: [null], timelineBaseVersion: first.body.plan.timelineVersion }).expect(
       400
     );
     expect(plans[0].timeline).toEqual([{ title: 'Old client' }]);
+  });
+
+  test('two older clients racing against a truly unversioned schedule can only write once', async () => {
+    const responses = await Promise.all(
+      ['Old A', 'Old B'].map(title => patch({ timeline: [{ title }] }))
+    );
+    expect(responses.map(response => response.status).sort()).toEqual([200, 409]);
+    const winner = responses.find(response => response.status === 200).body.plan;
+    expect(plans[0].timeline).toEqual(winner.timeline);
+    expect(plans[0].timelineVersion).toBe(winner.timelineVersion);
+    await patch({ timeline: [], timelineBaseVersion: winner.timelineVersion }).expect(200);
   });
 
   test('the update is limited to the signed-in owner as well as the plan id', async () => {

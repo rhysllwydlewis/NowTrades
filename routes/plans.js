@@ -340,7 +340,8 @@ router.patch(
         timelineBaseVersion,
       } = req.body;
       const planUpdates = {};
-      const checkTimelineVersion = timelineBaseVersion !== undefined;
+      const checkTimelineVersion = timeline !== undefined;
+      const suppliedTimelineVersion = timelineBaseVersion !== undefined;
       const savedTimelineVersion = plan.timelineVersion || '';
       const timelineConflict = current =>
         res.status(409).json({
@@ -348,13 +349,19 @@ router.patch(
           error: 'This schedule was changed elsewhere. Reload before saving.',
           timelineVersion: current.timelineVersion || '',
         });
+      if (
+        suppliedTimelineVersion &&
+        (!checkTimelineVersion || typeof timelineBaseVersion !== 'string')
+      ) {
+        return res
+          .status(400)
+          .json({ error: 'A valid timeline version is required for a schedule change' });
+      }
       if (checkTimelineVersion) {
-        if (typeof timelineBaseVersion !== 'string' || timeline === undefined) {
-          return res
-            .status(400)
-            .json({ error: 'A valid timeline version is required for a schedule change' });
-        }
-        if (timelineBaseVersion !== savedTimelineVersion) {
+        // An old client may write a genuinely unversioned schedule once.
+        // Once a version exists, all changes must present it. The actual
+        // update still compares the persisted version, even on that first edit.
+        if ((suppliedTimelineVersion ? timelineBaseVersion : '') !== savedTimelineVersion) {
           return timelineConflict(plan);
         }
       }
