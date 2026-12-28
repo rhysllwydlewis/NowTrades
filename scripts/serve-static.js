@@ -609,6 +609,11 @@ app.get('/api/stats/public', (req, res) => {
   res.json({ suppliers: 500, packages: 1200, events: 3400 });
 });
 
+// A static preview has no authoritative billing or published-service records.
+app.get('/api/v1/public/homepage-featured', (_req, res) =>
+  res.set('Cache-Control', 'no-store').json({ items: [] })
+);
+
 // Stub for homepage stats section (used by home-init.js fetchPublicStats)
 app.get('/api/v1/public/stats', (req, res) => {
   res.json({

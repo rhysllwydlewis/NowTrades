@@ -8,8 +8,12 @@
   );
   function el(tag, text, cls) {
     const node = document.createElement(tag);
-    if (text) node.textContent = text;
-    if (cls) node.className = cls;
+    if (text) {
+      node.textContent = text;
+    }
+    if (cls) {
+      node.className = cls;
+    }
     return node;
   }
   function link(text, href, cls) {
@@ -22,13 +26,17 @@
     const location = String(rawLocation || '')
       .trim()
       .replace(/\s+/g, ' ');
-    if (category) params.set('category', category);
+    if (category) {
+      params.set('category', category);
+    }
     const compact = location.replace(/\s/g, '').toUpperCase();
     if (/^(?:GIR0AA|[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2})$/.test(compact)) {
       params.set('postcode', `${compact.slice(0, -3)} ${compact.slice(-3)}`);
       params.set('maxDistance', '25');
       params.set('sort', 'distance');
-    } else if (location) params.set('location', location);
+    } else if (location) {
+      params.set('location', location);
+    }
     return params.size ? `/suppliers?${params.toString()}` : '/suppliers';
   }
   function empty(message, retry) {
@@ -54,10 +62,15 @@
     }
     featured.replaceChildren(box);
   }
-  function card(s) {
+  function card(s, promotion = null) {
     const href = window.EventFlowSupplierLink?.supplierProfileHref(s);
-    if (!href || href === '/suppliers') return null;
+    if (!href || href === '/suppliers') {
+      return null;
+    }
     const art = el('article', '', 'nt-profile');
+    if (promotion) {
+      art.append(el('small', 'Sponsored service'));
+    }
     const top = el('div', '', 'nt-profile-top');
     const avatar = link(
       String(s.name)
@@ -115,15 +128,18 @@
       rating <= 5 &&
       Number.isInteger(count) &&
       count > 0
-    )
+    ) {
       text.append(
         link(`★ ${rating.toFixed(1)} (${count} reviews)`, `${href}#sp-section-reviews`, 'nt-rating')
       );
-    else text.append(el('small', 'No published reviews yet'));
-    if (s.location)
+    } else {
+      text.append(el('small', 'No published reviews yet'));
+    }
+    if (s.location) {
       text.append(
         link(String(s.location), `/suppliers?location=${encodeURIComponent(s.location)}`)
       );
+    }
     top.append(avatar, text);
     art.append(top);
     if (s.description_short) {
@@ -136,12 +152,18 @@
         )
       );
     }
-    if (s.category)
+    if (promotion) {
+      art.append(
+        link(promotion.title, `/package/${encodeURIComponent(promotion.id)}`, 'nt-text-link')
+      );
+    }
+    if (s.category) {
       art.append(
         link(s.category, `/suppliers?category=${encodeURIComponent(s.category)}`, 'nt-tag')
       );
+    }
     art.append(link('View profile', href, 'nt-button nt-outline'));
-    if (!s.ownerUserId) {
+    if (promotion ? s.canRequestQuote !== true : !s.ownerUserId) {
       return art;
     }
     const quote = el('button', 'Request a quote', 'nt-button');
@@ -167,47 +189,88 @@
     art.append(quote);
     return art;
   }
+  async function fetchList(url, read, timeout) {
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      ...(typeof AbortSignal.timeout === 'function'
+        ? { signal: AbortSignal.timeout(timeout) }
+        : {}),
+    });
+    if (!res.ok) {
+      throw Error('Search failed');
+    }
+    const result = read(await res.json());
+    if (!Array.isArray(result)) {
+      throw Error('Unexpected response');
+    }
+    return result;
+  }
+  function validTrade(s, seen) {
+    return (
+      s?.id &&
+      !seen.has(s.id) &&
+      typeof s.name === 'string' &&
+      s.name.trim() &&
+      s.approved === true &&
+      !s.isTest &&
+      known.has(s.category)
+    );
+  }
+  function validPromotion(promotion) {
+    return (
+      typeof promotion?.id === 'string' &&
+      /^[A-Za-z0-9_-]{1,100}$/.test(promotion.id) &&
+      typeof promotion.title === 'string' &&
+      promotion.title.trim()
+    );
+  }
+  function appendCards(trades, cards, seen, promoted) {
+    for (const supplier of trades) {
+      if (cards.length === 3) {
+        break;
+      }
+      if (!validTrade(supplier, seen)) {
+        continue;
+      }
+      const promotion = promoted ? supplier.promotedService : null;
+      if (promoted && !validPromotion(promotion)) {
+        continue;
+      }
+      const item = card(supplier, promotion);
+      if (!item) {
+        continue;
+      }
+      seen.add(supplier.id);
+      cards.push(item);
+    }
+  }
   async function load() {
-    if (!featured) return;
+    if (!featured) {
+      return;
+    }
     featured.replaceChildren(el('p', 'Loading tradespeople…'));
-    try {
-      const res = await fetch('/api/v2/search/suppliers?limit=20&sortBy=rating', {
-        credentials: 'same-origin',
-        ...(typeof AbortSignal.timeout === 'function'
-          ? { signal: AbortSignal.timeout(12000) }
-          : {}),
-      });
-      if (!res.ok) throw Error('Search failed');
-      const body = await res.json();
-      if (!Array.isArray(body?.data?.results)) throw Error('Unexpected response');
-      const seen = new Set();
-      const cards = [];
-      for (const s of body.data.results) {
-        if (
-          !s?.id ||
-          seen.has(s.id) ||
-          typeof s.name !== 'string' ||
-          !s.name.trim() ||
-          s.approved !== true ||
-          s.isTest ||
-          !known.has(s.category)
-        )
-          continue;
-        const item = card(s);
-        if (!item) continue;
-        seen.add(s.id);
-        cards.push(item);
-        if (cards.length === 3) break;
-      }
-      if (!cards.length) {
-        empty(
-          'No trade profiles are available yet. Be one of the first businesses to join.',
-          false
-        );
-        return;
-      }
+    const [promoted, organic] = await Promise.allSettled([
+      fetchList('/api/v1/public/homepage-featured', body => body?.items, 3500),
+      fetchList(
+        '/api/v2/search/suppliers?limit=20&sortBy=rating',
+        body => body?.data?.results,
+        12000
+      ),
+    ]);
+    const seen = new Set();
+    const cards = [];
+    if (promoted.status === 'fulfilled') {
+      appendCards(promoted.value, cards, seen, true);
+    }
+    if (organic.status === 'fulfilled') {
+      appendCards(organic.value, cards, seen, false);
+    }
+    if (cards.length) {
       featured.replaceChildren(...cards);
-    } catch {
+    } else if (organic.status === 'fulfilled') {
+      empty('No trade profiles are available yet. Be one of the first businesses to join.', false);
+    } else {
       empty('We couldn’t load tradespeople just now.', true);
     }
   }
@@ -232,14 +295,18 @@
   )) {
     a.addEventListener('click', () => {
       const disclosure = document.querySelector(a.getAttribute('href'));
-      if (disclosure) disclosure.open = true;
+      if (disclosure) {
+        disclosure.open = true;
+      }
     });
   }
   function revealHash() {
     const hash = window.location.hash;
     if (hash === '#listing-standards' || hash === '#reviews-info') {
       const target = document.querySelector(hash);
-      if (target) target.open = true;
+      if (target) {
+        target.open = true;
+      }
     }
   }
   window.addEventListener('hashchange', revealHash);

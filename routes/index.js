@@ -14,6 +14,7 @@ const { getSafeBillingStripeKey, billingUnavailableBody } = require('../utils/pr
 // Import route modules
 const systemRoutes = require('./system');
 const publicRoutes = require('./public');
+const { createHomepageFeaturedRouter } = require('./homepage-featured');
 const authRoutes = require('./auth');
 const googleRedirectAuthRoutes = require('./google-redirect-auth');
 const appleRedirectAuthRoutes = require('./apple-redirect-auth');
@@ -159,6 +160,12 @@ const mountRoutes = (app, deps) => {
   app.use('/api/admin/cashout-requests', adminCashoutRequestsRoutes); // Backward compatibility
 
   // Public routes (no auth required) - mount early to avoid auth middleware
+  if (deps && deps.dbUnified) {
+    app.use(
+      '/api/v1/public/homepage-featured',
+      createHomepageFeaturedRouter({ dbUnified: deps.dbUnified, logger: deps.logger || logger })
+    );
+  }
   app.use('/api/v1/public', publicRoutes);
   app.use('/api/public', publicRoutes); // Backward compatibility
 
