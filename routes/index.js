@@ -14,6 +14,7 @@ const { getSafeBillingStripeKey, billingUnavailableBody } = require('../utils/pr
 // Import route modules
 const systemRoutes = require('./system');
 const publicRoutes = require('./public');
+const { createHomepageFeaturedRouter } = require('./homepage-featured');
 const authRoutes = require('./auth');
 const googleRedirectAuthRoutes = require('./google-redirect-auth');
 const appleRedirectAuthRoutes = require('./apple-redirect-auth');
@@ -101,7 +102,7 @@ const categoryDirectoryPageRoutes = require('./category-directory');
 const mountRoutes = (app, deps) => {
   // Public, crawlable supplier profiles with server-rendered metadata.
   // Mounted through the backend router so the existing supplier page body and CSS stay unchanged.
-  if (deps && deps.dbUnified) {
+  if (deps?.dbUnified) {
     const publicSupplierSeoRouter = createPublicSupplierSeoRouter({
       dbUnified: deps.dbUnified,
       logger: deps.logger || logger,
@@ -159,6 +160,12 @@ const mountRoutes = (app, deps) => {
   app.use('/api/admin/cashout-requests', adminCashoutRequestsRoutes); // Backward compatibility
 
   // Public routes (no auth required) - mount early to avoid auth middleware
+  if (deps?.dbUnified) {
+    app.use(
+      '/api/v1/public/homepage-featured',
+      createHomepageFeaturedRouter({ dbUnified: deps.dbUnified, logger: deps.logger || logger })
+    );
+  }
   app.use('/api/v1/public', publicRoutes);
   app.use('/api/public', publicRoutes); // Backward compatibility
 
@@ -307,7 +314,7 @@ const mountRoutes = (app, deps) => {
   // A live key is never used in a Railway PR preview (see utils/previewSafety.js)
   const getBillingStripeKey = () => getSafeBillingStripeKey();
   app.get('/api/v1/billing/config', (_req, res) => {
-    res.json({ enabled: !!getBillingStripeKey() });
+    res.json({ enabled: Boolean(getBillingStripeKey()) });
   });
   app.post('/api/v1/billing/checkout', deps.authRequired, deps.csrfProtection, async (req, res) => {
     try {
@@ -332,11 +339,10 @@ const mountRoutes = (app, deps) => {
         cancel_url: `${baseUrl}/pricing?checkout=cancelled`,
         metadata: { userId: req.user.id, planId: 'pro' },
       });
-      res.json({ url: session.url });
+      return res.json({ url: session.url });
     } catch (err) {
-      const logger = require('../utils/logger');
       logger.error('billing/checkout error:', err.message);
-      res.status(500).json({ error: 'Failed to create checkout session' });
+      return res.status(500).json({ error: 'Failed to create checkout session' });
     }
   });
 

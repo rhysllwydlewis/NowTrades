@@ -11,7 +11,7 @@ const request = require('supertest');
 
 jest.mock('../../middleware/auth', () => ({
   authRequired: (req, _res, next) => {
-    req.user = { id: 'u1' };
+    req.user = { id: req.get('X-Test-User') || 'u1' };
     next();
   },
   requireVerifiedUser: (_req, _res, next) => next(),
@@ -25,6 +25,16 @@ const mockUpdateOne = jest.fn(async (_collection, filter, update) => {
   if (!plan) {
     return false;
   }
+  if (filter.timelineVersion !== undefined) {
+    const expected = filter.timelineVersion;
+    if (
+      typeof expected === 'object'
+        ? !expected.$in.includes(plan.timelineVersion)
+        : plan.timelineVersion !== expected
+    ) {
+      return false;
+    }
+  }
   Object.assign(plan, update.$set);
   return true;
 });
@@ -33,8 +43,8 @@ jest.mock('../../db-unified', () => ({
   insertIfAbsent: jest.fn(async () => ({ document: { _id: 'admission' } })),
   withTransaction: jest.fn(async work => work()),
   find: jest.fn(async (_c, query) => plans.filter(p => p.userId === query.userId)),
-  findOne: jest.fn(
-    async (_c, query) => plans.find(p => p.id === query.id && p.userId === query.userId) || null
+  findOne: jest.fn(async (_c, query) =>
+    structuredClone(plans.find(p => p.id === query.id && p.userId === query.userId) || null)
   ),
   deleteOne: jest.fn(),
   insertOne: jest.fn(async (_collection, plan) => plans.push(plan)),
@@ -168,10 +178,53 @@ describe('PATCH /api/me/plans/:id event date', () => {
       await patch({ [field]: items }).expect(200);
       expect(plans[0][field]).toEqual(items);
 
-      await patch({ [field]: [] }).expect(200);
+      const version = field === 'timeline' ? { timelineBaseVersion: plans[0].timelineVersion } : {};
+      await patch({ [field]: [], ...version }).expect(200);
       expect(plans[0][field]).toEqual([]);
     }
   );
+
+  test('two overlapping schedule edits from the same version cannot overwrite each other', async () => {
+    plans[0].timelineVersion = 'previous';
+    plans[0].timeline = [{ id: 'old', title: 'Existing activity' }];
+    const responses = await Promise.all(
+      ['One', 'Two'].map(title =>
+        patch({ timeline: [{ id: title, title }], timelineBaseVersion: 'previous' })
+      )
+    );
+    expect(responses.map(r => r.status).sort()).toEqual([200, 409]);
+    const winner = responses.find(r => r.status === 200).body.plan;
+    expect(winner.timelineVersion).not.toBe('previous');
+    expect(plans[0].timeline).toEqual(winner.timeline);
+    const recovered = await patch({
+      timeline: [{ id: 'new', title: 'Reviewed changes' }],
+      timelineBaseVersion: winner.timelineVersion,
+    }).expect(200);
+    expect(recovered.body.plan.timelineVersion).not.toBe(winner.timelineVersion);
+    expect(plans[0].timeline[0].title).toBe('Reviewed changes');
+  });
+  test('older schedule clients advance the version too; missing version, invalid rows and bad version types are refused appropriately', async () => {
+    const first = await patch({ timeline: [{ title: 'Old client' }] }).expect(200);
+    expect(first.body.plan.timelineVersion).toEqual(expect.any(String));
+    await patch({ timeline: [{ title: 'Stale client' }], timelineBaseVersion: '' }).expect(409);
+    await patch({ timeline: [{ title: 'Legacy stale omission' }] }).expect(409);
+    await patch({ timeline: [{ title: 'Wrong version' }], timelineBaseVersion: {} }).expect(400);
+    await patch({ timeline: [null], timelineBaseVersion: first.body.plan.timelineVersion }).expect(
+      400
+    );
+    expect(plans[0].timeline).toEqual([{ title: 'Old client' }]);
+  });
+
+  test('two older clients racing against a truly unversioned schedule can only write once', async () => {
+    const responses = await Promise.all(
+      ['Old A', 'Old B'].map(title => patch({ timeline: [{ title }] }))
+    );
+    expect(responses.map(response => response.status).sort()).toEqual([200, 409]);
+    const winner = responses.find(response => response.status === 200).body.plan;
+    expect(plans[0].timeline).toEqual(winner.timeline);
+    expect(plans[0].timelineVersion).toBe(winner.timelineVersion);
+    await patch({ timeline: [], timelineBaseVersion: winner.timelineVersion }).expect(200);
+  });
 
   test('the update is limited to the signed-in owner as well as the plan id', async () => {
     await patch({ location: 'Bristol' });
@@ -235,6 +288,47 @@ describe('project creation admission and read truthfulness', () => {
     expect(list.body.plans.some(p => p.id === 'legacy')).toBe(false);
     await request(app).get('/api/me/plans/legacy').expect(404);
   });
+  test('binds new project writes to the account that the form loaded', async () => {
+    await request(app)
+      .post('/api/me/plans')
+      .set('X-Project-Account', 'old-account')
+      .send({ name: 'Wrong account project' })
+      .expect(409);
+    expect(db.insertOne).not.toHaveBeenCalled();
+    await request(app)
+      .post('/api/me/plans')
+      .set('X-Project-Account', 'u1')
+      .send({ name: 'Correct account project' })
+      .expect(200);
+  });
+  test('a lost response may be retried with the same key even at the cap, but changed details cannot reuse it', async () => {
+    plans.push(
+      { id: 'p1', userId: 'u1', name: 'First' },
+      { id: 'p2', userId: 'u1', name: 'Second' }
+    );
+    const requestId = '0a9f6e08-2fd6-4acf-9c2b-8855b57a9c92';
+    const body = { name: 'Kitchen work', eventType: 'Plumbing', requestId };
+    const first = await request(app).post('/api/me/plans').send(body).expect(200);
+    const retry = await request(app).post('/api/me/plans').send(body).expect(200);
+    expect(retry.body.replayed).toBe(true);
+    expect(retry.body.plan.id).toBe(first.body.plan.id);
+    expect(retry.body.plan).not.toHaveProperty('creationRetryKey');
+    expect(retry.body.plan).not.toHaveProperty('creationFingerprint');
+    expect(db.insertOne).toHaveBeenCalledTimes(1);
+    await request(app)
+      .post('/api/me/plans')
+      .send({ ...body, name: 'Different work' })
+      .expect(409);
+    const list = await request(app).get('/api/me/plans').expect(200);
+    expect(JSON.stringify(list.body)).not.toContain('creationRetryKey');
+    await request(app).post('/api/me/plans').set('X-Test-User', 'u2').send(body).expect(200);
+    expect(db.insertOne).toHaveBeenCalledTimes(2);
+  });
+  test('refuses an invalid retry key without looking up projects', async () => {
+    await request(app).post('/api/me/plans').send({ name: 'Kitchen', requestId: {} }).expect(400);
+    expect(db.insertOne).not.toHaveBeenCalled();
+  });
+
   test('fails closed if the count or lock cannot be obtained instead of creating another project', async () => {
     db.find.mockRejectedValueOnce(new Error('DB unavailable'));
     await create().expect(500);

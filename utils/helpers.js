@@ -18,6 +18,50 @@ function generateUid() {
   return uid();
 }
 
+function hasExplicitActiveGrant(supplier, now) {
+  const grant = supplier.subscription;
+  // Billing also mirrors isPro/subscriptionTier onto suppliers. A paid
+  // placement needs the actual admin grant shape, including intentional
+  // lifetime or finite expiry and an audit record, not a stale billing shadow.
+  if (
+    supplier.isPro !== true ||
+    grant?.status !== 'active' ||
+    !grant.tier ||
+    typeof grant.grantedBy !== 'string' ||
+    !grant.grantedBy.trim() ||
+    !Object.hasOwn(supplier, 'proExpiresAt') ||
+    !Object.hasOwn(grant, 'endDate')
+  ) {
+    return false;
+  }
+  const grantedAt = Date.parse(grant.grantedAt);
+  if (!Number.isFinite(grantedAt) || grantedAt > now) {
+    return false;
+  }
+  if (supplier.proExpiresAt === null && grant.endDate === null) {
+    return true;
+  }
+  const expiry = Date.parse(supplier.proExpiresAt);
+  return Number.isFinite(expiry) && expiry === Date.parse(grant.endDate) && expiry > now;
+}
+
+function hasCurrentSupplierGrant(supplier, strict = false) {
+  if (!supplier?.isPro) {
+    return false;
+  }
+  const now = Date.now();
+  if (strict) {
+    return hasExplicitActiveGrant(supplier, now);
+  }
+  return [supplier.proExpiresAt, supplier.subscription?.endDate].every(expiry => {
+    if (!expiry) {
+      return true;
+    }
+    const timestamp = new Date(expiry).getTime();
+    return !(timestamp < now);
+  });
+}
+
 /**
  * Check if supplier's Pro plan is currently active
  * Uses subscription service for accurate status - no legacy fallbacks
@@ -50,22 +94,7 @@ async function supplierIsProActive(userIdOrSupplier) {
     //    Admin can grant Pro via two routes:
     //    a) /pro endpoint: sets isPro + proExpiresAt directly on the supplier doc.
     //    b) /subscription endpoint: sets isPro + subscription.tier + subscription.endDate.
-    if (isSupplierObj) {
-      const s = userIdOrSupplier;
-      if (s.isPro) {
-        // Check expiry from the /pro endpoint grant
-        if (s.proExpiresAt && new Date(s.proExpiresAt) < new Date()) {
-          return false;
-        }
-        // Check expiry from the /subscription endpoint grant
-        if (s.subscription?.endDate && new Date(s.subscription.endDate) < new Date()) {
-          return false;
-        }
-        return true;
-      }
-    }
-
-    return false;
+    return isSupplierObj && hasCurrentSupplierGrant(userIdOrSupplier);
   } catch (error) {
     logger.error('Error checking Pro status:', error);
     return false;
@@ -80,9 +109,10 @@ async function supplierIsProActive(userIdOrSupplier) {
  * the same liveness rules and returns the tier itself.
  *
  * @param {Object|string} userIdOrSupplier Supplier record or owner user ID.
+ * @param {{throwOnError?: boolean}} [options] Require an authoritative subscription read.
  * @returns {Promise<string>} 'free', 'pro' or 'pro_plus'.
  */
-async function supplierPlanTier(userIdOrSupplier) {
+async function supplierPlanTier(userIdOrSupplier, options = {}) {
   try {
     const isSupplierObj = userIdOrSupplier && typeof userIdOrSupplier === 'object';
     const userId = isSupplierObj ? userIdOrSupplier?.ownerUserId : userIdOrSupplier;
@@ -91,7 +121,9 @@ async function supplierPlanTier(userIdOrSupplier) {
     }
 
     const subscriptionService = require('../services/subscriptionService');
-    const subscription = await subscriptionService.getSubscriptionByUserId(userId);
+    const subscription = options.throwOnError
+      ? await subscriptionService.getSubscriptionByUserId(userId, { throwOnError: true })
+      : await subscriptionService.getSubscriptionByUserId(userId);
     if (subscription) {
       if (!subscriptionService.isLiveEntitlement(subscription)) {
         return 'free';
@@ -103,10 +135,13 @@ async function supplierPlanTier(userIdOrSupplier) {
 
     // Admin-granted tiers live on the supplier document; the same expiry rules
     // apply, otherwise a lapsed grant keeps its benefits forever.
-    if (isSupplierObj && (await supplierIsProActive(userIdOrSupplier))) {
-      const tier = String(
-        userIdOrSupplier.subscriptionTier || userIdOrSupplier.subscription?.tier || ''
-      )
+    if (isSupplierObj && hasCurrentSupplierGrant(userIdOrSupplier, options.throwOnError)) {
+      // A current explicit admin grant takes precedence over a stale mirrored
+      // billing tier when deciding a new commercial placement.
+      const grantTier = options.throwOnError
+        ? userIdOrSupplier.subscription?.tier
+        : userIdOrSupplier.subscriptionTier || userIdOrSupplier.subscription?.tier;
+      const tier = String(grantTier || '')
         .toLowerCase()
         .replace(/[\s-]/g, '_');
       return tier === 'pro_plus' ? 'pro_plus' : 'pro';
@@ -115,6 +150,9 @@ async function supplierPlanTier(userIdOrSupplier) {
     return 'free';
   } catch (error) {
     logger.error('Error resolving supplier plan tier:', error);
+    if (options.throwOnError) {
+      throw error;
+    }
     return 'free';
   }
 }

@@ -81,6 +81,18 @@ function applyAuthRequired(req, res, next) {
   return authRequired(req, res, next);
 }
 
+function assertExpectedAccount(req, res, next) {
+  const expected = req.get('X-Notification-Account');
+  if (expected !== undefined && expected !== req.user.id) {
+    return res.status(409).json({
+      code: 'SESSION_CHANGED',
+      error: 'Your signed-in account changed. Refresh your notifications.',
+    });
+  }
+  res.set('Cache-Control', 'private, no-store');
+  return next();
+}
+
 function applyCsrfProtection(req, res, next) {
   if (!csrfProtection) {
     return res.status(503).json({ error: 'CSRF service not initialized' });
@@ -145,11 +157,14 @@ function handleNotificationError(error, res, logMessage) {
  * GET /api/notifications
  * Get notifications for the current user
  */
-router.get('/', notificationLimiter, applyAuthRequired, async (req, res) => {
+router.get('/', notificationLimiter, applyAuthRequired, assertExpectedAccount, async (req, res) => {
   try {
     const notificationService = await getNotificationService();
     const userId = req.user.id;
-    const { unreadOnly = 'false' } = req.query;
+    const { unreadOnly = 'false', readOnly = 'false' } = req.query;
+    if (unreadOnly === 'true' && readOnly === 'true') {
+      return res.status(400).json({ error: 'Choose either read or unread notifications' });
+    }
     const limit = clampInteger(req.query.limit, 50, 1, MAX_NOTIFICATION_LIMIT);
     const skip = clampInteger(req.query.skip, 0, 0, MAX_NOTIFICATION_SKIP);
     const type = normaliseOptionalEnum(req.query.type, NOTIFICATION_TYPES);
@@ -159,14 +174,15 @@ router.get('/', notificationLimiter, applyAuthRequired, async (req, res) => {
       limit,
       skip,
       unreadOnly: unreadOnly === 'true',
+      readOnly: readOnly === 'true',
       type,
       priority,
       excludeCategories: ADMIN_ONLY_CATEGORIES,
     });
 
-    res.json(result);
+    return res.json(result);
   } catch (error) {
-    handleNotificationError(error, res, 'Error fetching notifications');
+    return handleNotificationError(error, res, 'Error fetching notifications');
   }
 });
 
@@ -174,19 +190,25 @@ router.get('/', notificationLimiter, applyAuthRequired, async (req, res) => {
  * GET /api/notifications/unread-count
  * Get unread notification count for the current user
  */
-router.get('/unread-count', notificationLimiter, applyAuthRequired, async (req, res) => {
-  try {
-    const notificationService = await getNotificationService();
-    const userId = req.user.id;
-    const count = await notificationService.getUnreadCount(userId, {
-      excludeCategories: ADMIN_ONLY_CATEGORIES,
-    });
+router.get(
+  '/unread-count',
+  notificationLimiter,
+  applyAuthRequired,
+  assertExpectedAccount,
+  async (req, res) => {
+    try {
+      const notificationService = await getNotificationService();
+      const userId = req.user.id;
+      const count = await notificationService.getUnreadCount(userId, {
+        excludeCategories: ADMIN_ONLY_CATEGORIES,
+      });
 
-    res.json({ count });
-  } catch (error) {
-    handleNotificationError(error, res, 'Error fetching unread count');
+      res.json({ count });
+    } catch (error) {
+      handleNotificationError(error, res, 'Error fetching unread count');
+    }
   }
-});
+);
 
 /**
  * PUT /api/notifications/:id/read
@@ -196,6 +218,7 @@ router.put(
   '/:id/read',
   notificationLimiter,
   applyAuthRequired,
+  assertExpectedAccount,
   applyCsrfProtection,
   async (req, res) => {
     try {
@@ -203,7 +226,9 @@ router.put(
       const userId = req.user.id;
       const { id } = req.params;
 
-      const success = await notificationService.markAsRead(id, userId);
+      const success = await notificationService.markAsRead(id, userId, {
+        excludeCategories: ADMIN_ONLY_CATEGORIES,
+      });
 
       if (success) {
         res.json({ success: true, message: 'Notification marked as read' });
@@ -224,12 +249,15 @@ router.put(
   '/mark-all-read',
   notificationLimiter,
   applyAuthRequired,
+  assertExpectedAccount,
   applyCsrfProtection,
   async (req, res) => {
     try {
       const notificationService = await getNotificationService();
       const userId = req.user.id;
-      const count = await notificationService.markAllAsRead(userId);
+      const count = await notificationService.markAllAsRead(userId, {
+        excludeCategories: ADMIN_ONLY_CATEGORIES,
+      });
 
       res.json({ success: true, count, message: `${count} notifications marked as read` });
     } catch (error) {
@@ -246,6 +274,7 @@ router.put(
   '/:id/dismiss',
   notificationLimiter,
   applyAuthRequired,
+  assertExpectedAccount,
   applyCsrfProtection,
   async (req, res) => {
     try {
@@ -253,7 +282,9 @@ router.put(
       const userId = req.user.id;
       const { id } = req.params;
 
-      const success = await notificationService.dismiss(id, userId);
+      const success = await notificationService.dismiss(id, userId, {
+        excludeCategories: ADMIN_ONLY_CATEGORIES,
+      });
 
       if (success) {
         res.json({ success: true, message: 'Notification dismissed' });
@@ -274,6 +305,7 @@ router.delete(
   '/:id',
   notificationLimiter,
   applyAuthRequired,
+  assertExpectedAccount,
   applyCsrfProtection,
   async (req, res) => {
     try {
@@ -281,7 +313,9 @@ router.delete(
       const userId = req.user.id;
       const { id } = req.params;
 
-      const success = await notificationService.delete(id, userId);
+      const success = await notificationService.delete(id, userId, {
+        excludeCategories: ADMIN_ONLY_CATEGORIES,
+      });
 
       if (success) {
         res.json({ success: true, message: 'Notification deleted' });
@@ -302,12 +336,15 @@ router.delete(
   '/',
   notificationLimiter,
   applyAuthRequired,
+  assertExpectedAccount,
   applyCsrfProtection,
   async (req, res) => {
     try {
       const notificationService = await getNotificationService();
       const userId = req.user.id;
-      const count = await notificationService.deleteAll(userId);
+      const count = await notificationService.deleteAll(userId, {
+        excludeCategories: ADMIN_ONLY_CATEGORIES,
+      });
 
       res.json({ success: true, count, message: `${count} notifications deleted` });
     } catch (error) {

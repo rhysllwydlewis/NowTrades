@@ -20,6 +20,10 @@
   let currentSupplier = null; // Current supplier's profile document
   let isPublisher = false; // Whether this supplier can publish public events (set from server)
   let calendarInstance = null; // FullCalendar instance
+  let publicAccount = null;
+  let publicAccountChanged = false;
+  let publicEditorVersion = 0;
+  let originalPublicEvent = null;
   const savedEventIds = new Set(); // IDs of public events the supplier has saved
 
   // ── CSRF Token ─────────────────────────────────────────────────────────────
@@ -65,6 +69,124 @@
       /* fall back to cookie/meta */
     }
     return getCsrfToken();
+  }
+
+  function invalidatePublicCalendarAccount() {
+    publicAccountChanged = true;
+    publicAccount = null;
+    publicEditorVersion += 1;
+    originalPublicEvent = null;
+    savedEventIds.clear();
+    currentSupplier = null;
+    isPublisher = false;
+    document.querySelectorAll('.sup-cal-publisher-only').forEach(element => {
+      element.hidden = true;
+    });
+    const events = document.getElementById('sup-my-public-events');
+    if (events) {
+      events.textContent = 'Your account changed. Reload this page before continuing.';
+    }
+    document.getElementById('sup-request-publishing-btn')?.remove();
+    document.getElementById('sdh-publisher-dialog')?.close();
+    const editor = document.getElementById('sup-cal-pub-event-modal');
+    if (editor) {
+      editor.querySelector('form')?.reset();
+      closePublicEventModal(editor);
+    }
+    const confirmation = document.getElementById('sup-public-event-delete-dialog');
+    if (confirmation) {
+      returnFocus(confirmation, 'sup-cal-add-event-btn');
+      confirmation.remove();
+    }
+    document
+      .querySelectorAll('.sup-cal-event-popover, .calendar-tooltip')
+      .forEach(element => element.remove());
+    calendarInstance
+      ?.getEvents?.()
+      .filter(event => event.extendedProps.publicEvent)
+      .forEach(event => event.remove());
+  }
+
+  window.addEventListener('eventflow-logout-confirmed', () => {
+    if (publicAccount) {
+      invalidatePublicCalendarAccount();
+    }
+  });
+
+  async function revalidatePublicAccount() {
+    if (!publicAccount || publicAccountChanged) {
+      return;
+    }
+    try {
+      const response = await fetch('/api/v1/auth/me', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (
+          Object.hasOwn(data, 'user') &&
+          (data.user?.id !== publicAccount || data.user?.role !== 'supplier')
+        ) {
+          invalidatePublicCalendarAccount();
+        }
+      }
+    } catch {
+      // A failed refresh is not a confirmed logout; account-bound writes still fail closed.
+    }
+  }
+
+  window.addEventListener('storage', event => {
+    if (event.key === 'eventflow_logout' || event.key === 'user' || event.key === null) {
+      revalidatePublicAccount();
+    }
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      revalidatePublicAccount();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      revalidatePublicAccount();
+    }
+  });
+
+  async function publicCalendarRequest(path, options = {}, refreshing = false) {
+    const account = publicAccount;
+    if (!account || publicAccountChanged) {
+      throw Error('Your account could not be verified. Reload before continuing.');
+    }
+    const method = options.method || 'GET';
+    const headers = { 'Content-Type': 'application/json', 'X-Public-Calendar-Account': account };
+    if (method !== 'GET') {
+      headers['X-CSRF-Token'] = await ensureCsrfToken();
+    }
+    const response = await fetch(path, { credentials: 'include', ...options, headers });
+    const data = await response.json().catch(() => null);
+    if (publicAccountChanged || account !== publicAccount) {
+      throw Error('Your account changed. Reload before continuing.');
+    }
+    if (
+      response.status === 401 ||
+      (response.status === 409 && data?.code === 'CALENDAR_ACCOUNT_CHANGED') ||
+      (response.status === 403 && ['ACCOUNT_BANNED', 'ACCOUNT_SUSPENDED'].includes(data?.code))
+    ) {
+      invalidatePublicCalendarAccount();
+    }
+    if (
+      !refreshing &&
+      response.status === 403 &&
+      data?.errorType === 'CSRFError' &&
+      data.canRetry === true
+    ) {
+      window.__CSRF_TOKEN__ = '';
+      return publicCalendarRequest(path, options, true);
+    }
+    if (!response.ok || !data || (method !== 'GET' && data.ok !== true)) {
+      throw Error(data?.message || data?.error || 'Request failed. Please try again.');
+    }
+    return data;
   }
 
   // ── Toast ──────────────────────────────────────────────────────────────────
@@ -166,6 +288,17 @@
 
   async function loadSupplierProfile() {
     try {
+      const identity = await fetch('/api/v1/auth/me', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (identity.ok) {
+        const data = await identity.json();
+        const user = data.user || data;
+        if (user?.id && user.role === 'supplier') {
+          publicAccount = String(user.id);
+        }
+      }
       const res = await fetch('/api/me/suppliers', { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
@@ -181,8 +314,14 @@
     }
 
     // Use the server-computed flag (avoids duplicating PUBLISHER_CATEGORIES here).
-    if (currentSupplier) {
+    if (currentSupplier && publicAccount && String(currentSupplier.ownerUserId) === publicAccount) {
       isPublisher = currentSupplier.canPublishPublicCalendar === true;
+    } else if (
+      currentSupplier?.ownerUserId &&
+      publicAccount &&
+      String(currentSupplier.ownerUserId) !== publicAccount
+    ) {
+      invalidatePublicCalendarAccount();
     }
   }
 
@@ -304,10 +443,8 @@
       send.disabled = true;
     }
     try {
-      const res = await fetch('/api/v1/public-calendar/publisher-request', {
+      await publicCalendarRequest('/api/v1/public-calendar/publisher-request', {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
         body: JSON.stringify({
           reason,
           eventTypes: reason,
@@ -315,10 +452,6 @@
           expectedFrequency: 'See reason',
         }),
       });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.message || body.error || 'Request failed');
-      }
       dialog?.close();
       showToast('Request sent. An administrator will review it.', 'success');
     } catch (error) {
@@ -346,11 +479,9 @@
       return;
     }
     try {
-      const res = await fetch(
-        '/api/v1/public-calendar/events?status=all&includePast=true&limit=100',
-        { credentials: 'include' }
+      const data = await publicCalendarRequest(
+        '/api/v1/public-calendar/events?status=all&includePast=true&limit=100'
       );
-      const data = await res.json();
       const ownerUserId = currentSupplier?.ownerUserId;
       const own =
         ownerUserId === undefined || ownerUserId === null
@@ -370,8 +501,10 @@
           openPublicEventModal(null, new Date().toISOString().slice(0, 10))
         );
     } catch {
-      mount.innerHTML =
-        '<h3>My public events</h3><p class="sup-my-public-events__empty">Unable to load your public events.</p>';
+      if (!publicAccountChanged) {
+        mount.innerHTML =
+          '<h3>My public events</h3><p class="sup-my-public-events__empty">Unable to load your public events.</p>';
+      }
     }
   }
 
@@ -745,13 +878,16 @@
       `;
     }
 
-    const startLabel = ev.startStr
-      ? new Date(`${ev.startStr}T00:00:00`).toLocaleDateString('en-GB', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-        })
-      : '';
+    const startValue = ev.startStr || ev.start;
+    const startInstant = startValue ? new Date(startValue) : null;
+    const startLabel =
+      startInstant && Number.isFinite(startInstant.getTime())
+        ? new Intl.DateTimeFormat('en-GB', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+            timeZone: 'Europe/London',
+          }).format(startInstant)
+        : '';
 
     popover.innerHTML = `
       <p class="cal-delete-popover__msg">${escapeHtml(ev.title)}</p>
@@ -817,17 +953,14 @@
   }
 
   async function toggleSavePublicEvent(eventId, isSaved) {
-    const token = await ensureCsrfToken();
     const method = isSaved ? 'DELETE' : 'POST';
     try {
-      const res = await fetch(`/api/v1/public-calendar/events/${eventId}/save`, {
-        method,
-        credentials: 'include',
-        headers: { 'X-CSRF-Token': token },
-      });
-      if (!res.ok) {
-        throw new Error('Request failed');
-      }
+      await publicCalendarRequest(
+        `/api/v1/public-calendar/events/${encodeURIComponent(eventId)}/save`,
+        {
+          method,
+        }
+      );
       if (isSaved) {
         savedEventIds.delete(String(eventId));
         showToast('Event removed from your calendar.', 'success');
@@ -883,12 +1016,12 @@
             <input type="text" id="sup-cal-pub-title" name="title" class="cal-entry-modal__input" maxlength="120" required aria-required="true" placeholder="e.g. Kitchen fitting workshop">
           </div>
           <div class="cal-entry-modal__field">
-            <label for="sup-cal-pub-start" class="cal-entry-modal__label">Start Date <span aria-hidden="true">*</span></label>
-            <input type="date" id="sup-cal-pub-start" name="startDate" class="cal-entry-modal__input" required aria-required="true">
+            <label for="sup-cal-pub-start" class="cal-entry-modal__label">Start date and time (UK) <span aria-hidden="true">*</span></label>
+            <input type="datetime-local" id="sup-cal-pub-start" name="startDate" class="cal-entry-modal__input" required aria-required="true">
           </div>
           <div class="cal-entry-modal__field">
-            <label for="sup-cal-pub-end" class="cal-entry-modal__label">End Date <span class="cal-entry-modal__optional">(optional)</span></label>
-            <input type="date" id="sup-cal-pub-end" name="endDate" class="cal-entry-modal__input">
+            <label for="sup-cal-pub-end" class="cal-entry-modal__label">End date and time (UK) <span class="cal-entry-modal__optional">(optional)</span></label>
+            <input type="datetime-local" id="sup-cal-pub-end" name="endDate" class="cal-entry-modal__input">
           </div>
           <div class="cal-entry-modal__field">
             <label for="sup-cal-pub-location" class="cal-entry-modal__label">Location <span class="cal-entry-modal__optional">(optional)</span></label>
@@ -932,7 +1065,37 @@
     return overlay;
   }
 
-  function openPublicEventModal(eventId, dateStr) {
+  function ukPublicDateTime(value) {
+    if (!value) {
+      return '';
+    }
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) {
+      return '';
+    }
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-GB', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZone: 'Europe/London',
+      })
+        .formatToParts(date)
+        .map(part => [part.type, part.value])
+    );
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  }
+
+  async function openPublicEventModal(eventId, dateStr) {
+    if (!isPublisher || publicAccountChanged) {
+      return;
+    }
+    const version = ++publicEditorVersion;
+    originalPublicEvent = null;
+
     const modal = ensurePublicEventModal();
     const titleEl = modal.querySelector('#sup-cal-pub-event-modal-title');
     const idInput = modal.querySelector('#sup-cal-pub-event-id');
@@ -946,22 +1109,39 @@
 
     if (eventId) {
       // Edit mode
-      const ev = calendarInstance?.getEventById(`pub_${eventId}`);
-      titleEl.textContent = 'Edit Public Event';
-      submitBtn.textContent = 'Save Changes';
-      idInput.value = eventId;
-      titleInput.value = ev ? ev.title : '';
-      startInput.value = ev ? (ev.startStr || '').slice(0, 10) : '';
-      endInput.value = ev?.endStr?.slice(0, 10) ?? '';
-      locationInput.value = ev ? ev.extendedProps.location || '' : '';
-      descInput.value = ev ? ev.extendedProps.description || '' : '';
+      try {
+        const data = await publicCalendarRequest(
+          `/api/v1/public-calendar/events/${encodeURIComponent(eventId)}`
+        );
+        const ev = data.event;
+        if (
+          version !== publicEditorVersion ||
+          !ev ||
+          ev.id !== eventId ||
+          ev.createdByUserId !== publicAccount
+        ) {
+          return;
+        }
+        originalPublicEvent = ev;
+        titleEl.textContent = 'Edit Public Event';
+        submitBtn.textContent = 'Save Changes';
+        idInput.value = eventId;
+        titleInput.value = ev.title;
+        startInput.value = ukPublicDateTime(ev.startDate);
+        endInput.value = ukPublicDateTime(ev.endDate);
+        locationInput.value = ev.location || '';
+        descInput.value = ev.description || '';
+      } catch (error) {
+        showToast(error.message, 'error');
+        return;
+      }
     } else {
       // Create mode
       titleEl.textContent = 'Add Public Event';
       submitBtn.textContent = 'Publish Event';
       idInput.value = '';
       titleInput.value = '';
-      startInput.value = dateStr || new Date().toISOString().slice(0, 10);
+      startInput.value = dateStr ? `${dateStr.slice(0, 10)}T09:00` : ukPublicDateTime(new Date());
       endInput.value = '';
       locationInput.value = '';
       descInput.value = '';
@@ -976,11 +1156,57 @@
   }
 
   function closePublicEventModal(modal) {
+    publicEditorVersion += 1;
+    originalPublicEvent = null;
     returnFocus(modal, 'sup-cal-add-event-btn');
     modal.classList.remove('cal-entry-modal-overlay--visible');
+    const closingVersion = publicEditorVersion;
     setTimeout(() => {
-      modal.style.display = 'none';
+      if (closingVersion === publicEditorVersion) {
+        modal.style.display = 'none';
+      }
     }, 200);
+  }
+
+  function preservePublicInstant(input, original) {
+    return original && input === ukPublicDateTime(original) ? original : input;
+  }
+
+  function reflectPublicEvent(eventId, event) {
+    if (!calendarInstance) {
+      return;
+    }
+    if (eventId) {
+      const existing = calendarInstance.getEventById(`pub_${eventId}`);
+      if (existing) {
+        existing.setProp('title', displayTitle(event.title));
+        existing.setStart(event.startDate);
+        existing.setEnd(event.endDate || null);
+        existing.setExtendedProp('updatedAt', event.updatedAt || null);
+        existing.setExtendedProp('location', event.location || '');
+        existing.setExtendedProp('description', event.description || '');
+      }
+      return;
+    }
+    const colors = getPublicEventColor(event);
+    calendarInstance.addEvent({
+      id: `pub_${event.id}`,
+      title: displayTitle(event.title),
+      start: event.startDate,
+      end: event.endDate || undefined,
+      backgroundColor: colors.bg,
+      classNames: ['sdh-ev--public', 'sdh-ev--own'],
+      borderColor: colors.border,
+      extendedProps: {
+        supplierId: event.supplierId,
+        description: event.description || '',
+        location: event.location || '',
+        publicEvent: true,
+        ownEvent: true,
+        rawId: event.id,
+        updatedAt: event.updatedAt || null,
+      },
+    });
   }
 
   async function submitPublicEventForm(e, modal) {
@@ -1010,81 +1236,48 @@
     submitBtn.textContent = 'Saving…';
     errorEl.hidden = true;
 
-    const token = await ensureCsrfToken();
-    const body = { title, startDate };
-    if (endDate) {
-      body.endDate = endDate;
-    }
-    if (location) {
-      body.location = location;
-    }
-    if (description) {
-      body.description = description;
-    }
+    const version = publicEditorVersion;
+    const original = originalPublicEvent;
+    const body = {
+      title,
+      startDate: preservePublicInstant(startDate, original?.startDate),
+      endDate: preservePublicInstant(endDate, original?.endDate),
+      location,
+      description,
+      ...(eventId ? { expectedUpdatedAt: original?.updatedAt || null } : {}),
+    };
 
     try {
       const url = eventId
-        ? `/api/v1/public-calendar/events/${eventId}`
+        ? `/api/v1/public-calendar/events/${encodeURIComponent(eventId)}`
         : '/api/v1/public-calendar/events';
       const method = eventId ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
-        method,
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': token,
-        },
-        body: JSON.stringify(body),
-      });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.message || `Failed (${res.status})`);
+      const data = await publicCalendarRequest(url, { method, body: JSON.stringify(body) });
+      const ev = data.event;
+      if (!ev?.id || (eventId && ev.id !== eventId)) {
+        throw Error('The event response could not be verified. Refresh before retrying.');
+      }
+      if (version !== publicEditorVersion) {
+        return;
       }
 
-      const data = await res.json();
-      const ev = data.event || data;
-
-      if (calendarInstance) {
-        if (eventId) {
-          // Update existing event on calendar
-          const existing = calendarInstance.getEventById(`pub_${eventId}`);
-          if (existing) {
-            existing.setProp('title', displayTitle(ev.title));
-            existing.setStart(ev.startDate);
-            if (ev.endDate) {
-              existing.setEnd(ev.endDate);
-            }
-            existing.setExtendedProp('location', ev.location || '');
-            existing.setExtendedProp('description', ev.description || '');
-          }
-        } else {
-          // Add new event to calendar
-          const colors = getPublicEventColor(ev);
-          calendarInstance.addEvent({
-            id: `pub_${ev.id}`,
-            title: displayTitle(ev.title),
-            start: ev.startDate,
-            end: ev.endDate || undefined,
-            backgroundColor: colors.bg,
-            classNames: ['sdh-ev--public', 'sdh-ev--own'],
-            borderColor: colors.border,
-            extendedProps: {
-              supplierId: ev.supplierId,
-              description: ev.description || '',
-              location: ev.location || '',
-              publicEvent: true,
-              ownEvent: true,
-              rawId: ev.id,
-            },
-          });
-        }
-      }
+      reflectPublicEvent(eventId, ev);
 
       closePublicEventModal(modal);
-      showToast(eventId ? 'Event updated.' : 'Event published to shared calendar.', 'success');
+      showToast(
+        eventId
+          ? 'Event updated.'
+          : ev.status === 'published'
+            ? 'Event published to shared calendar.'
+            : 'Event submitted for review.',
+        'success'
+      );
+      renderMyPublicEvents();
     } catch (err) {
+      if (version !== publicEditorVersion) {
+        return;
+      }
       submitBtn.disabled = false;
       submitBtn.textContent = eventId ? 'Save Changes' : 'Publish Event';
       showFieldError(errorEl, err.message || 'Failed to save. Please try again.');
@@ -1092,7 +1285,11 @@
   }
 
   function showDeletePublicEventConfirm(ev) {
+    if (publicAccountChanged || !isPublisher) {
+      return;
+    }
     const dialog = document.createElement('div');
+    dialog.id = 'sup-public-event-delete-dialog';
     dialog.className = 'cal-entry-modal-overlay';
     dialog.setAttribute('role', 'alertdialog');
     dialog.setAttribute('aria-modal', 'true');
@@ -1126,7 +1323,7 @@
     dialog.querySelector('#sup-del-pub-cancel').addEventListener('click', closeConfirm);
     dialog.querySelector('#sup-del-pub-confirm').addEventListener('click', async () => {
       closeConfirm();
-      await deletePublicEvent(rawId || ev.id);
+      await deletePublicEvent(rawId || ev.id, ev.extendedProps?.updatedAt || null);
     });
     dialog.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
@@ -1136,17 +1333,12 @@
     dialog.querySelector('#sup-del-pub-cancel').focus();
   }
 
-  async function deletePublicEvent(eventId) {
-    const token = await ensureCsrfToken();
+  async function deletePublicEvent(eventId, expectedUpdatedAt) {
     try {
-      const res = await fetch(`/api/v1/public-calendar/events/${eventId}`, {
+      await publicCalendarRequest(`/api/v1/public-calendar/events/${encodeURIComponent(eventId)}`, {
         method: 'DELETE',
-        credentials: 'include',
-        headers: { 'X-CSRF-Token': token },
+        body: JSON.stringify({ expectedUpdatedAt }),
       });
-      if (!res.ok) {
-        throw new Error('Delete failed');
-      }
       if (calendarInstance) {
         const ev = calendarInstance.getEventById(`pub_${eventId}`);
         if (ev) {
@@ -1154,6 +1346,7 @@
         }
       }
       showToast('Public event deleted.', 'success');
+      renderMyPublicEvents();
     } catch {
       showToast('Could not delete event. Please try again.', 'error');
     }
@@ -1386,25 +1579,19 @@
 
     // 1. Load saved event IDs first (for correct colour coding)
     try {
-      const savedRes = await fetch('/api/v1/public-calendar/events/saved', {
-        credentials: 'include',
-      });
-      if (savedRes.ok) {
-        const savedData = await savedRes.json();
-        (savedData.events || []).forEach(ev => savedEventIds.add(String(ev.id)));
-      }
+      const savedData = await publicCalendarRequest('/api/v1/public-calendar/events/saved');
+      (savedData.events || []).forEach(ev => savedEventIds.add(String(ev.id)));
     } catch {
       /* ignore — saved events are optional */
     }
 
     // 2. Load all public calendar events
     try {
-      const pubRes = await fetch('/api/v1/public-calendar/events', { credentials: 'include' });
-      if (pubRes.ok) {
-        const pubData = await pubRes.json();
+      const pubData = await publicCalendarRequest('/api/v1/public-calendar/events');
+      if (Array.isArray(pubData.events)) {
         const pubEvents = (pubData.events || []).map(ev => {
           const colors = getPublicEventColor(ev);
-          const isOwn = currentSupplier && String(ev.supplierId) === String(currentSupplier.id);
+          const isOwn = ev.createdByUserId === publicAccount;
           return {
             id: `pub_${ev.id}`,
             title: displayTitle(ev.title || 'Public Event'),
@@ -1423,6 +1610,7 @@
               publicEvent: true,
               ownEvent: isOwn,
               rawId: ev.id,
+              updatedAt: ev.updatedAt || null,
             },
           };
         });
@@ -1444,7 +1632,7 @@
       /* ignore — personal entries are optional */
     }
 
-    if (!canRender()) {
+    if (publicAccountChanged || !canRender()) {
       return;
     }
     container.replaceChildren();

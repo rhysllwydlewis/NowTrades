@@ -582,9 +582,7 @@
       ${state.items.length ? legendHtml(figures) : ''}
       ${
         packages
-          ? `<p class="bp-fineprint">Committed here counts budget items only. Your dashboard's Budget card also adds the listed price of the ${packages} supplier package${
-              packages === 1 ? '' : 's'
-            } saved to this plan, so its figure can be higher.</p>`
+          ? '<p class="bp-fineprint">Selected services are not included in committed costs. Add budget items when you have a quote.</p>'
           : ''
       }`;
     applyWidths(host);

@@ -33,6 +33,7 @@ jest.mock('../../db-unified', () => ({
   find: jest.fn().mockResolvedValue([]),
   findOne: jest.fn(),
   insertOne: jest.fn().mockImplementation(async (_col, doc) => doc),
+  insertIfAbsent: jest.fn(),
   updateOne: jest.fn().mockResolvedValue(true),
   deleteOne: jest.fn().mockResolvedValue(true),
   deleteMany: jest.fn().mockResolvedValue(0),
@@ -157,6 +158,17 @@ function setupReadMock({
   public_calendar_event_reports = [],
   settings = {},
 } = {}) {
+  const savedRows = [...saves];
+  dbUnified.insertIfAbsent.mockImplementation((_collection, filter, document) => {
+    const existing = savedRows.find(row =>
+      Object.keys(filter).every(key => row[key] === filter[key])
+    );
+    if (existing) {
+      return Promise.resolve({ inserted: false, document: existing });
+    }
+    savedRows.push(document);
+    return Promise.resolve({ inserted: true, document });
+  });
   // Track current test suppliers so findOne sees the same data as read
   // Include test-supplied suppliers first so they take priority over defaults
   currentTestSuppliers =
@@ -269,6 +281,32 @@ describe('GET /api/public-calendar/events', () => {
     expect(res.body.events[0].id).toBe('pce_event1');
   });
 
+  it('public and unrelated viewers do not receive private creator/storage/moderation fields', async () => {
+    const privateFields = {
+      _id: 'private-storage',
+      internalModerationNote: 'private',
+      creatorEmail: 'private@example.test',
+    };
+    setupReadMock({ events: [{ ...SAMPLE_EVENT, ...privateFields }] });
+    const list = await request(app).get('/api/public-calendar/events');
+    const detail = await withAuth(
+      request(app).get('/api/public-calendar/events/pce_event1'),
+      CUSTOMER_USER
+    );
+    for (const row of [list.body.events[0], detail.body.event]) {
+      expect(row).toMatchObject({ id: SAMPLE_EVENT.id, title: SAMPLE_EVENT.title });
+      for (const key of ['createdByUserId', 'supplierId', ...Object.keys(privateFields)]) {
+        expect(row).not.toHaveProperty(key);
+      }
+    }
+    const own = await withAuth(
+      request(app).get('/api/public-calendar/events/pce_event1'),
+      PUBLISHER_SUPPLIER_USER
+    );
+    expect(own.body.event.createdByUserId).toBe(PUBLISHER_SUPPLIER_USER.id);
+    expect(own.body.event).not.toHaveProperty('_id');
+  });
+
   it('filters by category', async () => {
     setupReadMock({ events: [SAMPLE_EVENT] });
     const res = await request(app).get('/api/public-calendar/events?category=Trade+Show');
@@ -328,6 +366,35 @@ describe('POST /api/public-calendar/events', () => {
     expect(res.body.ok).toBe(true);
     expect(res.body.event.title).toBe('Test Event');
     expect(res.body.event.createdByUserId).toBe('user_pub1');
+  });
+
+  it('converts UK summer wall times and refuses ambiguous or nonexistent DST hours', async () => {
+    const valid = await withAuth(
+      request(app)
+        .post('/api/public-calendar/events')
+        .send({ ...validBody, startDate: '2027-07-12T10:30', endDate: '2027-07-12T12:15' }),
+      ADMIN_USER
+    );
+    expect(valid.status).toBe(201);
+    expect(valid.body.event.startDate).toBe('2027-07-12T09:30:00.000Z');
+    expect(valid.body.event.endDate).toBe('2027-07-12T11:15:00.000Z');
+    for (const time of ['2027-03-28T01:30', '2027-10-31T01:30', '2027-02-30T12:00']) {
+      const invalid = await withAuth(
+        request(app)
+          .post('/api/public-calendar/events')
+          .send({ ...validBody, startDate: time }),
+        ADMIN_USER
+      );
+      expect(invalid.status).toBe(400);
+    }
+    const explicit = await withAuth(
+      request(app)
+        .post('/api/public-calendar/events')
+        .send({ ...validBody, startDate: '2027-10-31T01:30:00+01:00' }),
+      ADMIN_USER
+    );
+    expect(explicit.status).toBe(201);
+    expect(explicit.body.event.startDate).toBe('2027-10-31T00:30:00.000Z');
   });
 
   it('returns 201 for admin', async () => {
@@ -404,7 +471,11 @@ describe('PUT /api/public-calendar/events/:id — ownership', () => {
     const res = await withAuth(
       request(app)
         .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({ title: 'New show', startDate: SAMPLE_EVENT.startDate }),
+        .send({
+          title: 'New show',
+          startDate: SAMPLE_EVENT.startDate,
+          expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+        }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(409);
@@ -413,9 +484,11 @@ describe('PUT /api/public-calendar/events/:id — ownership', () => {
 
   it('allows the owner to update their event', async () => {
     const res = await withAuth(
-      request(app)
-        .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({ title: 'Updated Title', startDate: SAMPLE_EVENT.startDate }),
+      request(app).put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`).send({
+        title: 'Updated Title',
+        startDate: SAMPLE_EVENT.startDate,
+        expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+      }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(200);
@@ -434,9 +507,11 @@ describe('PUT /api/public-calendar/events/:id — ownership', () => {
 
   it('allows admin to update any event', async () => {
     const res = await withAuth(
-      request(app)
-        .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({ title: 'Admin Edit', startDate: SAMPLE_EVENT.startDate }),
+      request(app).put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`).send({
+        title: 'Admin Edit',
+        startDate: SAMPLE_EVENT.startDate,
+        expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+      }),
       ADMIN_USER
     );
     expect(res.status).toBe(200);
@@ -466,7 +541,9 @@ describe('DELETE /api/public-calendar/events/:id — ownership', () => {
 
   it('allows the owner to delete their event', async () => {
     const res = await withAuth(
-      request(app).delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}`),
+      request(app)
+        .delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
+        .send({ expectedUpdatedAt: SAMPLE_EVENT.updatedAt }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(200);
@@ -475,7 +552,9 @@ describe('DELETE /api/public-calendar/events/:id — ownership', () => {
 
   it("returns 403 when a different publisher tries to delete another publisher's event", async () => {
     const res = await withAuth(
-      request(app).delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}`),
+      request(app)
+        .delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
+        .send({ expectedUpdatedAt: SAMPLE_EVENT.updatedAt }),
       OTHER_PUBLISHER_USER
     );
     expect(res.status).toBe(403);
@@ -483,7 +562,9 @@ describe('DELETE /api/public-calendar/events/:id — ownership', () => {
 
   it('allows admin to delete any event', async () => {
     const res = await withAuth(
-      request(app).delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}`),
+      request(app)
+        .delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
+        .send({ expectedUpdatedAt: SAMPLE_EVENT.updatedAt }),
       ADMIN_USER
     );
     expect(res.status).toBe(200);
@@ -516,6 +597,20 @@ describe('POST /api/public-calendar/events/:id/save — customer save', () => {
     expect(res.body.save.eventId).toBe(SAMPLE_EVENT.id);
   });
 
+  it('rejects stale-account writes before the canonical save mutation', async () => {
+    dbUnified.insertIfAbsent.mockClear();
+    const res = await withAuth(
+      request(app)
+        .post(`/api/public-calendar/events/${SAMPLE_EVENT.id}/save`)
+        .set('X-Public-Calendar-Account', 'different-user')
+        .send({}),
+      CUSTOMER_USER
+    );
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('CALENDAR_ACCOUNT_CHANGED');
+    expect(dbUnified.insertIfAbsent).not.toHaveBeenCalled();
+  });
+
   it('does not create duplicate — returns 200 when already saved', async () => {
     const existingSave = {
       id: 'pcs_1',
@@ -534,6 +629,19 @@ describe('POST /api/public-calendar/events/:id/save — customer save', () => {
     expect(res.body.message).toBe('Already saved');
     // Ensure write was not called (no new record)
     expect(dbUnified.write).not.toHaveBeenCalled();
+  });
+
+  it('simultaneous save requests receive one new and one existing record', async () => {
+    const results = await Promise.all(
+      [1, 2].map(() =>
+        withAuth(
+          request(app).post(`/api/public-calendar/events/${SAMPLE_EVENT.id}/save`).send({}),
+          CUSTOMER_USER
+        )
+      )
+    );
+    expect(results.map(result => result.status).sort()).toEqual([200, 201]);
+    expect(results[0].body.save.id).toBe(results[1].body.save.id);
   });
 
   it('returns 404 when event does not exist', async () => {
@@ -558,6 +666,7 @@ describe('DELETE /api/public-calendar/events/:id/save — unsave', () => {
     app = buildApp();
     setupReadMock({ events: [SAMPLE_EVENT], saves: [existingSave] });
     dbUnified.write.mockClear();
+    dbUnified.deleteMany.mockResolvedValue(1);
   });
 
   it('customer can unsave an event', async () => {
@@ -566,14 +675,18 @@ describe('DELETE /api/public-calendar/events/:id/save — unsave', () => {
       CUSTOMER_USER
     );
     expect(res.status).toBe(200);
-    expect(dbUnified.deleteOne).toHaveBeenCalledWith('public_calendar_saves', {
-      userId: CUSTOMER_USER.id,
-      eventId: SAMPLE_EVENT.id,
-    });
+    expect(dbUnified.deleteMany).toHaveBeenCalledWith(
+      'public_calendar_saves',
+      {
+        userId: CUSTOMER_USER.id,
+        eventId: SAMPLE_EVENT.id,
+      },
+      { throwOnError: true }
+    );
   });
 
   it('returns 404 when save does not exist', async () => {
-    dbUnified.deleteOne.mockResolvedValueOnce(false); // no matching save
+    dbUnified.deleteMany.mockResolvedValueOnce(0); // no matching save
     const res = await withAuth(
       request(app).delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}/save`),
       CUSTOMER_USER
@@ -709,6 +822,21 @@ describe('GET /api/public-calendar/events — bare-date filter is timezone-safe'
     expect(res.body.events.map(e => e.id)).toContain('pce_before');
     expect(res.body.events.map(e => e.id)).not.toContain('pce_day');
   });
+
+  it('filters UK calendar days correctly during summer time', async () => {
+    const rows = [
+      { ...SAMPLE_EVENT, id: 'before', startDate: '2027-07-10T22:59:59.000Z' },
+      { ...SAMPLE_EVENT, id: 'midnight', startDate: '2027-07-10T23:00:00.000Z' },
+      { ...SAMPLE_EVENT, id: 'late', startDate: '2027-07-11T22:59:59.000Z' },
+      { ...SAMPLE_EVENT, id: 'next', startDate: '2027-07-11T23:00:00.000Z' },
+    ];
+    setupReadMock({ events: rows });
+    const res = await request(app).get(
+      '/api/public-calendar/events?startDate=2027-07-11&endDate=2027-07-11&includePast=true'
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.events.map(row => row.id)).toEqual(['midnight', 'late']);
+  });
 });
 
 describe('POST /api/public-calendar/events — URL validation', () => {
@@ -838,7 +966,11 @@ describe('PUT /api/public-calendar/events/:id — updatedByUserId', () => {
     const res = await withAuth(
       request(app)
         .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({ title: 'New Title', startDate: SAMPLE_EVENT.startDate }),
+        .send({
+          title: 'New Title',
+          startDate: SAMPLE_EVENT.startDate,
+          expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+        }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(200);
@@ -849,7 +981,11 @@ describe('PUT /api/public-calendar/events/:id — updatedByUserId', () => {
     const res = await withAuth(
       request(app)
         .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({ title: 'Admin Title', startDate: SAMPLE_EVENT.startDate }),
+        .send({
+          title: 'Admin Title',
+          startDate: SAMPLE_EVENT.startDate,
+          expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+        }),
       ADMIN_USER
     );
     expect(res.status).toBe(200);
@@ -1000,10 +1136,14 @@ describe('Public calendar lifecycle, richer fields, export and publishing reques
     const res = await request(app).get(`/api/public-calendar/events/${SAMPLE_EVENT.id}/ics`);
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/calendar');
+    expect(res.headers['cache-control']).toContain('no-store');
+    expect(res.headers.vary).toMatch(/Cookie/i);
     expect(res.text).toContain('BEGIN:VCALENDAR');
     expect(res.text).toContain('SUMMARY:Spring Trade Show');
     expect(res.text).toContain('PRODID:-//NowTrades//Trade Calendar//EN');
-    expect(res.text).toContain('ORGANIZER;CN=NowTrades trade business:mailto:organiser@example.test');
+    expect(res.text).toContain(
+      'ORGANIZER;CN=NowTrades trade business:mailto:organiser@example.test'
+    );
     expect(res.text).toContain(`UID:${SAMPLE_EVENT.id}@event-flow.co.uk`);
   });
 
@@ -1120,7 +1260,7 @@ describe('Public calendar regression fixes', () => {
     const res = await withAuth(
       request(app)
         .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({ startDate: '2027-03-02T10:00:00.000Z' }),
+        .send({ startDate: '2027-03-02T10:00:00.000Z', expectedUpdatedAt: SAMPLE_EVENT.updatedAt }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(400);

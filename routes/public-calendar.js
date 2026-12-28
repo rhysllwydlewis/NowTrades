@@ -54,11 +54,94 @@ const REPORT_STATUSES = ['open', 'reviewed', 'dismissed', 'actioned'];
 function parseFilterDate(str, endOfDay = false) {
   const trimmed = String(str || '').trim();
   const isBareDate = /^\d{4}-\d{2}-\d{2}$/.test(trimmed);
-  const normalized = isBareDate
-    ? `${trimmed}${endOfDay ? 'T23:59:59.999Z' : 'T00:00:00Z'}`
-    : trimmed;
-  const d = new Date(normalized);
-  return isNaN(d.getTime()) ? null : d;
+  if (!isBareDate) {
+    const time = new Date(trimmed);
+    return Number.isFinite(time.getTime()) ? time : null;
+  }
+  const midnight = new Date(`${trimmed}T00:00:00.000Z`);
+  if (!Number.isFinite(midnight.getTime()) || midnight.toISOString().slice(0, 10) !== trimmed) {
+    return null;
+  }
+  if (endOfDay) {
+    midnight.setUTCDate(midnight.getUTCDate() + 1);
+  }
+  // At UK midnight the offset is either GMT or BST. Determine the offset
+  // for the exact calendar day; the next midnight handles 23/25-hour days.
+  const offsetPart = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    timeZoneName: 'longOffset',
+    hour: '2-digit',
+  })
+    .formatToParts(midnight)
+    .find(part => part.type === 'timeZoneName')?.value;
+  const offset = /^GMT([+-])(\d{2}):(\d{2})$/.exec(offsetPart || '');
+  const minutes = offset
+    ? (Number(offset[2]) * 60 + Number(offset[3])) * (offset[1] === '-' ? -1 : 1)
+    : 0;
+  return new Date(midnight.getTime() - minutes * 60000 - (endOfDay ? 1 : 0));
+}
+
+// Browser datetime-local controls carry a calendar wall time, not an instant.
+// Interpret them as UK time, rejecting the skipped or repeated DST hour rather
+// than silently moving an event. Explicit offset/UTC API values stay absolute.
+function parseCalendarEventDate(value) {
+  const raw = String(value || '').trim();
+  const local = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2}))?$/.exec(raw);
+  if (!local) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      return parseFilterDate(raw);
+    }
+    const absolute =
+      /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.exec(raw);
+    if (!absolute) {
+      return null;
+    }
+    const wallTime = `${absolute[1]}T${absolute[2]}:${absolute[3] || '00'}`;
+    const wallCheck = new Date(`${wallTime}Z`);
+    const date = new Date(raw);
+    return Number.isFinite(wallCheck.getTime()) &&
+      wallCheck.toISOString().slice(0, 19) === wallTime &&
+      Number.isFinite(date.getTime())
+      ? date
+      : null;
+  }
+  const expected = `${local[1]}T${local[2]}:${local[3] || '00'}`;
+  const utc = new Date(`${expected}Z`);
+  if (!Number.isFinite(utc.getTime()) || utc.toISOString().slice(0, 19) !== expected) {
+    return null;
+  }
+  const format = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+  const matches = [utc, new Date(utc.getTime() - 3600000)].filter(date => {
+    const parts = Object.fromEntries(
+      format.formatToParts(date).map(part => [part.type, part.value])
+    );
+    return (
+      `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}` ===
+      expected
+    );
+  });
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function requireExpectedCalendarAccount(req, res, next) {
+  const expected = req.get('X-Public-Calendar-Account');
+  const current = req.user?.id || 'guest';
+  if (expected && expected !== current) {
+    return res.status(409).json({
+      code: 'CALENDAR_ACCOUNT_CHANGED',
+      error: 'Your account changed. Reload before continuing.',
+    });
+  }
+  return next();
 }
 
 function isAllowedUrl(str) {
@@ -118,9 +201,64 @@ function isDeletedPublicCalendarEvent(event) {
 }
 
 async function readActivePublicCalendarEvents() {
-  return (await dbUnified.read('public_calendar_events'))
+  return (await dbUnified.read('public_calendar_events', { throwOnError: true }))
     .filter(event => !isDeletedPublicCalendarEvent(event))
     .map(normalizeEvent);
+}
+
+// Public events may contain older storage or moderation fields. Only expose
+// fields intentionally entered for publication; creator account IDs are
+// private except to that creator or an administrator managing their event.
+function projectCalendarEvent(event, user) {
+  if (user?.role === 'admin') {
+    const owned = { ...event };
+    delete owned._id;
+    return owned;
+  }
+  const fields = [
+    'id',
+    'slug',
+    'title',
+    'description',
+    'category',
+    'eventType',
+    'startDate',
+    'endDate',
+    'location',
+    'venueName',
+    'addressLine1',
+    'addressLine2',
+    'townCity',
+    'county',
+    'postcode',
+    'isOnline',
+    'onlineUrl',
+    'priceType',
+    'ticketPrice',
+    'bookingRequired',
+    'capacity',
+    'organiserName',
+    'contactEmail',
+    'contactPhone',
+    'accessibilityNotes',
+    'parkingInfo',
+    'ageSuitability',
+    'imageUrl',
+    'featuredImageUrl',
+    'galleryImageUrls',
+    'externalUrl',
+    'externalBookingUrl',
+    'status',
+    'cancelledReason',
+    'publishedAt',
+    'isFeatured',
+  ];
+  if (user?.id && event.createdByUserId === user.id) {
+    fields.push('createdByUserId', 'supplierId', 'createdAt', 'updatedAt');
+  }
+  return Object.fromEntries(
+    fields.filter(field => Object.hasOwn(event, field)).map(field => [field, event[field]])
+  );
 }
 
 function normalizeEvent(event) {
@@ -260,18 +398,20 @@ function validateEventBody(body, { partial = false, existing = null, user = null
     if (!source.startDate) {
       errors.push('startDate is required');
     } else {
-      const d = new Date(source.startDate);
-      if (isNaN(d.getTime())) {
-        errors.push('startDate must be a valid ISO date');
+      const parsedDate = parseCalendarEventDate(source.startDate);
+      if (!parsedDate) {
+        errors.push(
+          'startDate must be a valid UK date and time outside the repeated or skipped clock-change hour'
+        );
       } else {
-        validatedStartDate = d;
-        data.startDate = d.toISOString();
+        validatedStartDate = parsedDate;
+        data.startDate = parsedDate.toISOString();
       }
     }
   } else if (source.startDate) {
-    const d = new Date(source.startDate);
-    if (!isNaN(d.getTime())) {
-      validatedStartDate = d;
+    const parsedDate = parseCalendarEventDate(source.startDate);
+    if (parsedDate) {
+      validatedStartDate = parsedDate;
     }
   }
 
@@ -283,13 +423,15 @@ function validateEventBody(body, { partial = false, existing = null, user = null
     if (!source.endDate) {
       data.endDate = '';
     } else {
-      const d = new Date(source.endDate);
-      if (isNaN(d.getTime())) {
-        errors.push('endDate must be a valid ISO date');
-      } else if (validatedStartDate && d < validatedStartDate) {
+      const parsedDate = parseCalendarEventDate(source.endDate);
+      if (!parsedDate) {
+        errors.push(
+          'endDate must be a valid UK date and time outside the repeated or skipped clock-change hour'
+        );
+      } else if (validatedStartDate && parsedDate < validatedStartDate) {
         errors.push('endDate must be on or after startDate');
       } else {
-        data.endDate = d.toISOString();
+        data.endDate = parsedDate.toISOString();
       }
     }
   }
@@ -433,143 +575,161 @@ function absoluteEventUrl(req, event) {
 
 // ─── Core event routes ───────────────────────────────────────────────────────
 
-router.get('/events', apiLimiter, userExtractionMiddleware, async (req, res) => {
-  try {
-    let events = await readActivePublicCalendarEvents();
-    const now = new Date();
-    const includePast = String(req.query.includePast || '').toLowerCase() === 'true';
-    const requestedStatus = req.query.status ? String(req.query.status).trim() : '';
+router.get(
+  '/events',
+  apiLimiter,
+  userExtractionMiddleware,
+  requireExpectedCalendarAccount,
+  async (req, res) => {
+    try {
+      res.set('Cache-Control', 'private, no-store');
+      res.vary('Cookie');
+      let events = await readActivePublicCalendarEvents();
+      const now = new Date();
+      const includePast = String(req.query.includePast || '').toLowerCase() === 'true';
+      const requestedStatus = req.query.status ? String(req.query.status).trim() : '';
 
-    if (req.user?.role === 'admin') {
-      if (requestedStatus && requestedStatus !== 'all') {
-        events = events.filter(e => eventStatus(e) === requestedStatus);
-      }
-    } else if (req.user?.role === 'supplier' && requestedStatus) {
-      events = events.filter(e => e.createdByUserId === req.user.id);
-      if (requestedStatus !== 'all') {
-        events = events.filter(e => eventStatus(e) === requestedStatus);
-      }
-    } else {
-      events = events.filter(e => eventStatus(e) === 'published');
-    }
-
-    if (!includePast) {
-      events = events.filter(e => new Date(e.endDate || e.startDate) >= now);
-    }
-    if (req.query.category) {
-      const cat = String(req.query.category).trim().toLowerCase();
-      events = events.filter(e => (e.category || '').toLowerCase() === cat);
-    }
-    if (req.query.eventType) {
-      const type = String(req.query.eventType).trim().toLowerCase();
-      events = events.filter(e => (e.eventType || '').toLowerCase() === type);
-    }
-    // `location` matches the venue, town, county and postcode together.
-    if (req.query.location) {
-      const loc = String(req.query.location).trim().toLowerCase();
-      events = events.filter(e => locationSummary(e).toLowerCase().includes(loc));
-    }
-    if (req.query.q) {
-      const q = String(req.query.q).trim().toLowerCase();
-      events = events.filter(e =>
-        [e.title, e.description, e.organiserName, locationSummary(e)]
-          .join(' ')
-          .toLowerCase()
-          .includes(q)
-      );
-    }
-    if (req.query.startDate) {
-      const from = parseFilterDate(String(req.query.startDate));
-      if (from) {
-        events = events.filter(e => new Date(e.startDate) >= from);
-      }
-    }
-    if (req.query.endDate) {
-      const to = parseFilterDate(String(req.query.endDate), true);
-      if (to) {
-        events = events.filter(e => new Date(e.startDate) <= to);
-      }
-    }
-
-    events.sort((a, b) => {
-      if (a.isFeatured !== b.isFeatured) {
-        return a.isFeatured ? -1 : 1;
-      }
-      return new Date(a.startDate) - new Date(b.startDate);
-    });
-
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
-    const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
-    const total = events.length;
-    const page = events.slice(offset, offset + limit);
-
-    const savedSet = new Set();
-    const saveCountMap = new Map();
-    if (req.user) {
-      const saves = await dbUnified.read('public_calendar_saves');
-      saves.filter(s => s.userId === req.user.id).forEach(s => savedSet.add(s.eventId));
-      if (req.user.role === 'admin') {
-        saves.forEach(save => {
-          saveCountMap.set(save.eventId, (saveCountMap.get(save.eventId) || 0) + 1);
-        });
-      }
-    }
-
-    res.json({
-      ok: true,
-      events: page.map(e => ({
-        ...e,
-        savedByMe: savedSet.has(e.id),
-        ...(req.user?.role === 'admin' ? { savesCount: saveCountMap.get(e.id) || 0 } : {}),
-      })),
-      total,
-      limit,
-      offset,
-    });
-  } catch (err) {
-    logger.error('GET /public-calendar/events error:', err);
-    res.status(500).json({ error: 'Failed to fetch events' });
-  }
-});
-
-router.get('/events/saved', authRequired, apiLimiter, async (req, res) => {
-  try {
-    const saves = await dbUnified.read('public_calendar_saves');
-    const userSaves = saves.filter(s => s.userId === req.user.id);
-    const events = await readActivePublicCalendarEvents();
-    const eventMap = new Map(events.map(e => [e.id, e]));
-    const staleSaveKeys = new Set();
-    const savedEvents = userSaves
-      .map(s => {
-        const ev = eventMap.get(s.eventId);
-        if (!ev || !['published', 'cancelled'].includes(eventStatus(ev))) {
-          staleSaveKeys.add(`${s.userId}:${s.eventId}`);
-          return null;
+      if (req.user?.role === 'admin') {
+        if (requestedStatus && requestedStatus !== 'all') {
+          events = events.filter(e => eventStatus(e) === requestedStatus);
         }
-        return { ...ev, savedAt: s.savedAt, savedByMe: true };
-      })
-      .filter(Boolean);
-
-    if (staleSaveKeys.size > 0) {
-      // Remove stale saves with targeted deleteOne calls — avoids wiping the collection
-      for (const key of staleSaveKeys) {
-        const [userId, eventId] = key.split(':');
-        await dbUnified.deleteMany('public_calendar_saves', { userId, eventId });
+      } else if (req.user?.role === 'supplier' && requestedStatus) {
+        events = events.filter(e => e.createdByUserId === req.user.id);
+        if (requestedStatus !== 'all') {
+          events = events.filter(e => eventStatus(e) === requestedStatus);
+        }
+      } else {
+        events = events.filter(e => eventStatus(e) === 'published');
       }
-      logger.info(
-        `Cleaned ${staleSaveKeys.size} stale public calendar save(s) for user ${req.user.id}`
-      );
-    }
 
-    res.json({ ok: true, events: savedEvents, count: savedEvents.length });
-  } catch (err) {
-    logger.error('GET /public-calendar/events/saved error:', err);
-    res.status(500).json({ error: 'Failed to fetch saved events' });
+      if (!includePast) {
+        events = events.filter(e => new Date(e.endDate || e.startDate) >= now);
+      }
+      if (req.query.category) {
+        const cat = String(req.query.category).trim().toLowerCase();
+        events = events.filter(e => (e.category || '').toLowerCase() === cat);
+      }
+      if (req.query.eventType) {
+        const type = String(req.query.eventType).trim().toLowerCase();
+        events = events.filter(e => (e.eventType || '').toLowerCase() === type);
+      }
+      // `location` matches the venue, town, county and postcode together.
+      if (req.query.location) {
+        const loc = String(req.query.location).trim().toLowerCase();
+        events = events.filter(e => locationSummary(e).toLowerCase().includes(loc));
+      }
+      if (req.query.q) {
+        const queryText = String(req.query.q).trim().toLowerCase();
+        events = events.filter(e =>
+          [e.title, e.description, e.organiserName, locationSummary(e)]
+            .join(' ')
+            .toLowerCase()
+            .includes(queryText)
+        );
+      }
+      if (req.query.startDate) {
+        const from = parseFilterDate(String(req.query.startDate));
+        if (from) {
+          events = events.filter(e => new Date(e.startDate) >= from);
+        }
+      }
+      if (req.query.endDate) {
+        const to = parseFilterDate(String(req.query.endDate), true);
+        if (to) {
+          events = events.filter(e => new Date(e.startDate) <= to);
+        }
+      }
+
+      events.sort((a, b) => {
+        if (a.isFeatured !== b.isFeatured) {
+          return a.isFeatured ? -1 : 1;
+        }
+        return new Date(a.startDate) - new Date(b.startDate);
+      });
+
+      const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+      const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+      const total = events.length;
+      const page = events.slice(offset, offset + limit);
+
+      const savedSet = new Set();
+      const saveCountMap = new Map();
+      if (req.user) {
+        const saves = await dbUnified.read('public_calendar_saves', { throwOnError: true });
+        saves.filter(s => s.userId === req.user.id).forEach(s => savedSet.add(s.eventId));
+        if (req.user.role === 'admin') {
+          saves.forEach(save => {
+            saveCountMap.set(save.eventId, (saveCountMap.get(save.eventId) || 0) + 1);
+          });
+        }
+      }
+
+      res.json({
+        ok: true,
+        events: page.map(e => ({
+          ...projectCalendarEvent(e, req.user),
+          savedByMe: savedSet.has(e.id),
+          ...(req.user?.role === 'admin' ? { savesCount: saveCountMap.get(e.id) || 0 } : {}),
+        })),
+        total,
+        limit,
+        offset,
+      });
+    } catch (err) {
+      logger.error('GET /public-calendar/events error:', err);
+      res.status(500).json({ error: 'Failed to fetch events' });
+    }
   }
-});
+);
+
+router.get(
+  '/events/saved',
+  authRequired,
+  apiLimiter,
+  requireExpectedCalendarAccount,
+  async (req, res) => {
+    try {
+      res.set('Cache-Control', 'private, no-store');
+      res.vary('Cookie');
+      const saves = await dbUnified.read('public_calendar_saves', { throwOnError: true });
+      const userSaves = saves.filter(s => s.userId === req.user.id);
+      const events = await readActivePublicCalendarEvents();
+      const eventMap = new Map(events.map(e => [e.id, e]));
+      const staleSaveKeys = new Set();
+      const savedEvents = userSaves
+        .map(s => {
+          const ev = eventMap.get(s.eventId);
+          if (!ev || !['published', 'cancelled'].includes(eventStatus(ev))) {
+            staleSaveKeys.add(`${s.userId}:${s.eventId}`);
+            return null;
+          }
+          return { ...projectCalendarEvent(ev, req.user), savedAt: s.savedAt, savedByMe: true };
+        })
+        .filter(Boolean);
+
+      if (staleSaveKeys.size > 0) {
+        // Remove stale saves with targeted deleteOne calls — avoids wiping the collection
+        for (const key of staleSaveKeys) {
+          const [userId, eventId] = key.split(':');
+          await dbUnified.deleteMany('public_calendar_saves', { userId, eventId });
+        }
+        logger.info(
+          `Cleaned ${staleSaveKeys.size} stale public calendar save(s) for user ${req.user.id}`
+        );
+      }
+
+      res.json({ ok: true, events: savedEvents, count: savedEvents.length });
+    } catch (err) {
+      logger.error('GET /public-calendar/events/saved error:', err);
+      res.status(500).json({ error: 'Failed to fetch saved events' });
+    }
+  }
+);
 
 router.get('/events/:id/ics', apiLimiter, userExtractionMiddleware, async (req, res) => {
   try {
+    res.set('Cache-Control', 'private, no-store');
+    res.vary('Cookie');
     const events = await readActivePublicCalendarEvents();
     const event = events.find(e => e.id === req.params.id || e.slug === req.params.id);
     if (!event || !canSeeEvent(req.user, event)) {
@@ -611,24 +771,32 @@ router.get('/events/:id/ics', apiLimiter, userExtractionMiddleware, async (req, 
   }
 });
 
-router.get('/events/:id', apiLimiter, userExtractionMiddleware, async (req, res) => {
-  try {
-    const events = await readActivePublicCalendarEvents();
-    const event = events.find(e => e.id === req.params.id || e.slug === req.params.id);
-    if (!event || !canSeeEvent(req.user, event)) {
-      return res.status(404).json({ error: 'Event not found' });
+router.get(
+  '/events/:id',
+  apiLimiter,
+  userExtractionMiddleware,
+  requireExpectedCalendarAccount,
+  async (req, res) => {
+    try {
+      res.set('Cache-Control', 'private, no-store');
+      res.vary('Cookie');
+      const events = await readActivePublicCalendarEvents();
+      const event = events.find(e => e.id === req.params.id || e.slug === req.params.id);
+      if (!event || !canSeeEvent(req.user, event)) {
+        return res.status(404).json({ error: 'Event not found' });
+      }
+      let savedByMe = false;
+      if (req.user) {
+        const saves = await dbUnified.read('public_calendar_saves', { throwOnError: true });
+        savedByMe = saves.some(s => s.userId === req.user.id && s.eventId === event.id);
+      }
+      return res.json({ ok: true, event: { ...projectCalendarEvent(event, req.user), savedByMe } });
+    } catch (err) {
+      logger.error('GET /public-calendar/events/:id error:', err);
+      return res.status(500).json({ error: 'Failed to fetch event' });
     }
-    let savedByMe = false;
-    if (req.user) {
-      const saves = await dbUnified.read('public_calendar_saves');
-      savedByMe = saves.some(s => s.userId === req.user.id && s.eventId === event.id);
-    }
-    res.json({ ok: true, event: { ...event, savedByMe } });
-  } catch (err) {
-    logger.error('GET /public-calendar/events/:id error:', err);
-    res.status(500).json({ error: 'Failed to fetch event' });
   }
-});
+);
 
 router.post(
   '/events',
@@ -637,6 +805,7 @@ router.post(
   requireVerifiedUser,
   requireApprovedSupplier,
   csrfProtection,
+  requireExpectedCalendarAccount,
   requirePublisher,
   async (req, res) => {
     try {
@@ -672,7 +841,7 @@ router.post(
         return res.status(500).json({ error: 'Failed to create event. Please try again.' });
       }
       logger.info(`Public calendar event created: ${event.id} by user ${req.user.id}`);
-      res.status(201).json({
+      return res.status(201).json({
         ok: true,
         event,
         ...(settingUnreadable
@@ -684,7 +853,7 @@ router.post(
       });
     } catch (err) {
       logger.error('POST /public-calendar/events error:', err);
-      res.status(500).json({ error: 'Failed to create event' });
+      return res.status(500).json({ error: 'Failed to create event' });
     }
   }
 );
@@ -696,6 +865,7 @@ router.put(
   requireVerifiedUser,
   requireApprovedSupplier,
   csrfProtection,
+  requireExpectedCalendarAccount,
   requirePublisher,
   async (req, res) => {
     try {
@@ -712,6 +882,11 @@ router.put(
           error: 'Forbidden',
           message: 'You can only edit your own public calendar events.',
         });
+      }
+      const currentVersion = rawEvent.updatedAt || null;
+      const expectedVersion = req.body?.expectedUpdatedAt ?? null;
+      if (expectedVersion !== currentVersion) {
+        return res.status(409).json({ error: 'Calendar event changed. Refresh before editing.' });
       }
       const { data, errors } = validateEventBody(req.body, {
         partial: true,
@@ -745,10 +920,13 @@ router.put(
           });
         }
       }
+      const previousTime = Date.parse(rawEvent.updatedAt);
       const updatedEvent = normalizeEvent({
         ...existing,
         ...data,
-        updatedAt: new Date().toISOString(),
+        updatedAt: new Date(
+          Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)
+        ).toISOString(),
         updatedByUserId: req.user.id,
       });
       if (data.title && data.title !== existing.title && !existing.slug) {
@@ -761,9 +939,9 @@ router.put(
         changes.slug = updatedEvent.slug;
       }
       const filter = { id: existing.id, createdByUserId: existing.createdByUserId };
-      if (rawEvent.updatedAt) {
-        filter.updatedAt = rawEvent.updatedAt;
-      }
+      filter.updatedAt = Object.hasOwn(rawEvent, 'updatedAt')
+        ? rawEvent.updatedAt
+        : { $exists: false };
       const saved = await dbUnified.updateOne(
         'public_calendar_events',
         filter,
@@ -776,10 +954,10 @@ router.put(
       logger.info(
         `Public calendar event updated: ${updatedEvent.id} by user ${req.user.id}${req.user.role === 'admin' ? ' [admin]' : ''}`
       );
-      res.json({ ok: true, event: updatedEvent });
+      return res.json({ ok: true, event: updatedEvent });
     } catch (err) {
       logger.error('PUT /public-calendar/events/:id error:', err);
-      res.status(500).json({ error: 'Failed to update event' });
+      return res.status(500).json({ error: 'Failed to update event' });
     }
   }
 );
@@ -791,6 +969,7 @@ router.delete(
   requireVerifiedUser,
   requireApprovedSupplier,
   csrfProtection,
+  requireExpectedCalendarAccount,
   requirePublisher,
   async (req, res) => {
     try {
@@ -814,14 +993,27 @@ router.delete(
           };
           return;
         }
+        if ((req.body?.expectedUpdatedAt ?? null) !== (existing.updatedAt || null)) {
+          earlyExit = {
+            status: 409,
+            body: { error: 'Calendar event changed. Refresh before deleting.' },
+          };
+          return;
+        }
+        const filter = {
+          id: existing.id,
+          createdByUserId: existing.createdByUserId,
+          updatedAt: Object.hasOwn(existing, 'updatedAt') ? existing.updatedAt : { $exists: false },
+        };
         await dbUnified.withTransaction(async () => {
-          const deleted = await dbUnified.deleteOne(
-            'public_calendar_events',
-            { id: existing.id, createdByUserId: existing.createdByUserId },
-            { throwOnError: true }
-          );
+          const deleted = await dbUnified.deleteOne('public_calendar_events', filter, {
+            throwOnError: true,
+          });
           if (!deleted) {
-            earlyExit = { status: 404, body: { error: 'Event not found' } };
+            earlyExit = {
+              status: 409,
+              body: { error: 'Calendar event changed. Refresh before deleting.' },
+            };
             return;
           }
           cascadeCount = await dbUnified.deleteMany(
@@ -853,6 +1045,7 @@ router.post(
   authRequired,
   requireVerifiedUser,
   csrfProtection,
+  requireExpectedCalendarAccount,
   async (req, res) => {
     try {
       const allEvents = await readActivePublicCalendarEvents();
@@ -860,25 +1053,26 @@ router.post(
       if (!event || eventStatus(event) !== 'published') {
         return res.status(404).json({ error: 'Event not found' });
       }
-      const alreadySaved = await dbUnified.findOne('public_calendar_saves', {
-        userId: req.user.id,
-        eventId: event.id,
-      });
-      if (alreadySaved) {
-        return res.json({ ok: true, message: 'Already saved', save: alreadySaved });
-      }
       const newSave = {
         id: uid('pcs'),
         userId: req.user.id,
         eventId: event.id,
         savedAt: new Date().toISOString(),
       };
-      const saveSaved = await dbUnified.insertOne('public_calendar_saves', newSave);
-      if (!saveSaved) {
+      const saved = await dbUnified.insertIfAbsent(
+        'public_calendar_saves',
+        { userId: req.user.id, eventId: event.id },
+        newSave
+      );
+      if (!saved?.document) {
         logger.error('[PUBLIC-CAL] save insertOne failed');
         return res.status(500).json({ error: 'Failed to save event. Please try again.' });
       }
-      return res.status(201).json({ ok: true, message: 'Saved to your planning calendar', save: newSave });
+      return res.status(saved.inserted ? 201 : 200).json({
+        ok: true,
+        message: saved.inserted ? 'Saved to your planning calendar' : 'Already saved',
+        save: saved.document,
+      });
     } catch (err) {
       logger.error('POST /public-calendar/events/:id/save error:', err);
       return res.status(500).json({ error: 'Failed to save event' });
@@ -892,15 +1086,17 @@ router.delete(
   authRequired,
   requireVerifiedUser,
   csrfProtection,
+  requireExpectedCalendarAccount,
   async (req, res) => {
     try {
       const allEvents = await readActivePublicCalendarEvents();
       const event = allEvents.find(e => e.id === req.params.id || e.slug === req.params.id);
       const eventId = event ? event.id : req.params.id;
-      const deleted = await dbUnified.deleteOne('public_calendar_saves', {
-        userId: req.user.id,
-        eventId,
-      });
+      const deleted = await dbUnified.deleteMany(
+        'public_calendar_saves',
+        { userId: req.user.id, eventId },
+        { throwOnError: true }
+      );
       if (!deleted) {
         return res.status(404).json({ error: 'Save record not found' });
       }
@@ -914,36 +1110,42 @@ router.delete(
 
 // ─── Publishing access request workflow ──────────────────────────────────────
 
-router.get('/publisher-request', apiLimiter, authRequired, async (req, res) => {
-  try {
-    const supplier = await getSupplierForUser(req.user);
-    if (!supplier) {
-      return res.status(403).json({ error: 'Supplier profile required' });
+router.get(
+  '/publisher-request',
+  apiLimiter,
+  authRequired,
+  requireExpectedCalendarAccount,
+  async (req, res) => {
+    try {
+      const supplier = await getSupplierForUser(req.user);
+      if (!supplier) {
+        return res.status(403).json({ error: 'Supplier profile required' });
+      }
+      const requests = await dbUnified.read('public_calendar_publisher_requests');
+      const supplierRequests = requests
+        .filter(r => r.supplierId === supplier.id)
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      return res.json({
+        ok: true,
+        // Only what the publishing screen needs, not the whole supplier document.
+        supplier: {
+          id: supplier.id,
+          name: supplier.name,
+          category: supplier.category,
+          publicCalendarPublisherOverride:
+            typeof supplier.publicCalendarPublisherOverride === 'boolean'
+              ? supplier.publicCalendarPublisherOverride
+              : null,
+        },
+        canPublish: canPublishPublicCalendar(supplier),
+        requests: supplierRequests,
+      });
+    } catch (err) {
+      logger.error('GET /public-calendar/publisher-request error:', err);
+      return res.status(500).json({ error: 'Failed to fetch request status' });
     }
-    const requests = await dbUnified.read('public_calendar_publisher_requests');
-    const supplierRequests = requests
-      .filter(r => r.supplierId === supplier.id)
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    return res.json({
-      ok: true,
-      // Only what the publishing screen needs, not the whole supplier document.
-      supplier: {
-        id: supplier.id,
-        name: supplier.name,
-        category: supplier.category,
-        publicCalendarPublisherOverride:
-          typeof supplier.publicCalendarPublisherOverride === 'boolean'
-            ? supplier.publicCalendarPublisherOverride
-            : null,
-      },
-      canPublish: canPublishPublicCalendar(supplier),
-      requests: supplierRequests,
-    });
-  } catch (err) {
-    logger.error('GET /public-calendar/publisher-request error:', err);
-    return res.status(500).json({ error: 'Failed to fetch request status' });
   }
-});
+);
 
 router.post(
   '/publisher-request',
@@ -952,6 +1154,7 @@ router.post(
   requireVerifiedUser,
   requireApprovedSupplier,
   csrfProtection,
+  requireExpectedCalendarAccount,
   async (req, res) => {
     try {
       const supplier = await getSupplierForUser(req.user);
@@ -1024,22 +1227,28 @@ router.post(
   }
 );
 
-router.get('/publisher-requests', apiLimiter, authRequired, async (req, res) => {
-  if (req.user.role !== 'admin') {
-    return res.status(403).json({ error: 'Admin required' });
-  }
-  try {
-    let requests = await dbUnified.read('public_calendar_publisher_requests');
-    if (req.query.status) {
-      requests = requests.filter(r => r.status === req.query.status);
+router.get(
+  '/publisher-requests',
+  apiLimiter,
+  authRequired,
+  requireExpectedCalendarAccount,
+  async (req, res) => {
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin required' });
     }
-    requests.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    return res.json({ ok: true, requests, total: requests.length });
-  } catch (err) {
-    logger.error('GET /public-calendar/publisher-requests error:', err);
-    return res.status(500).json({ error: 'Failed to fetch publishing requests' });
+    try {
+      let requests = await dbUnified.read('public_calendar_publisher_requests');
+      if (req.query.status) {
+        requests = requests.filter(r => r.status === req.query.status);
+      }
+      requests.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      return res.json({ ok: true, requests, total: requests.length });
+    } catch (err) {
+      logger.error('GET /public-calendar/publisher-requests error:', err);
+      return res.status(500).json({ error: 'Failed to fetch publishing requests' });
+    }
   }
-});
+);
 
 router.post(
   '/publisher-requests/:id/:action',
@@ -1047,6 +1256,7 @@ router.post(
   authRequired,
   requireVerifiedUser,
   csrfProtection,
+  requireExpectedCalendarAccount,
   async (req, res) => {
     if (req.user.role !== 'admin') {
       return res.status(403).json({ error: 'Admin required' });
@@ -1112,6 +1322,7 @@ router.post(
   authRequired,
   requireVerifiedUser,
   csrfProtection,
+  requireExpectedCalendarAccount,
   async (req, res) => {
     try {
       const events = await readActivePublicCalendarEvents();
@@ -1143,8 +1354,7 @@ router.post(
         id: uid(),
         senderId: req.user.id,
         senderType: req.user.role === 'supplier' ? 'supplier' : 'customer',
-        senderName:
-          req.user.name || req.user.firstName || req.user.email || 'NowTrades user',
+        senderName: req.user.name || req.user.firstName || req.user.email || 'NowTrades user',
         senderEmail: req.user.email || '',
         subject: ticketSubject,
         message: ticketMessage,
@@ -1188,29 +1398,35 @@ router.post(
   }
 );
 
-router.get('/reports', apiLimiter, authRequired, async (req, res) => {
-  if (req.user.role !== 'admin') {
-    return res.status(403).json({ error: 'Admin required' });
-  }
-  try {
-    let reports = await dbUnified.read('public_calendar_event_reports');
-    if (req.query.status && REPORT_STATUSES.includes(req.query.status)) {
-      reports = reports.filter(r => r.status === req.query.status);
+router.get(
+  '/reports',
+  apiLimiter,
+  authRequired,
+  requireExpectedCalendarAccount,
+  async (req, res) => {
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin required' });
     }
-    const events = await readActivePublicCalendarEvents();
-    const eventMap = new Map(events.map(event => [event.id, event]));
-    const enrichedReports = reports.map(report => {
-      const event = eventMap.get(report.eventId);
-      return event
-        ? { ...report, eventTitle: event.title, eventSlug: event.slug, eventStatus: event.status }
-        : report;
-    });
-    return res.json({ ok: true, reports: enrichedReports, total: enrichedReports.length });
-  } catch (err) {
-    logger.error('GET /public-calendar/reports error:', err);
-    return res.status(500).json({ error: 'Failed to fetch reports' });
+    try {
+      let reports = await dbUnified.read('public_calendar_event_reports');
+      if (req.query.status && REPORT_STATUSES.includes(req.query.status)) {
+        reports = reports.filter(r => r.status === req.query.status);
+      }
+      const events = await readActivePublicCalendarEvents();
+      const eventMap = new Map(events.map(event => [event.id, event]));
+      const enrichedReports = reports.map(report => {
+        const event = eventMap.get(report.eventId);
+        return event
+          ? { ...report, eventTitle: event.title, eventSlug: event.slug, eventStatus: event.status }
+          : report;
+      });
+      return res.json({ ok: true, reports: enrichedReports, total: enrichedReports.length });
+    } catch (err) {
+      logger.error('GET /public-calendar/reports error:', err);
+      return res.status(500).json({ error: 'Failed to fetch reports' });
+    }
   }
-});
+);
 
 router.put(
   '/reports/:id',
@@ -1218,6 +1434,7 @@ router.put(
   authRequired,
   requireVerifiedUser,
   csrfProtection,
+  requireExpectedCalendarAccount,
   async (req, res) => {
     if (req.user.role !== 'admin') {
       return res.status(403).json({ error: 'Admin required' });

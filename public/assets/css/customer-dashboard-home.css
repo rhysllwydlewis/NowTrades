@@ -328,6 +328,52 @@
   scroll-margin-top: calc(var(--ef-header-height, 72px) + 12px);
 }
 
+.cdh-page .cdh-quote {
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.cdh-page .cdh-quote + .cdh-quote {
+  border-top: 1px solid var(--cdh-line-soft);
+  padding-top: 18px;
+}
+.cdh-page .cdh-quote h3 {
+  color: var(--cdh-ink);
+  font-size: 16px;
+  line-height: 1.4;
+  margin: 0 0 4px;
+}
+.cdh-page .cdh-quote__notes {
+  margin: 6px 0 12px;
+  color: var(--cdh-ink);
+  overflow-wrap: anywhere;
+}
+.cdh-page .cdh-quote__actions,
+.cdh-page .cdh-plan__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cdh-page .cdh-quote__actions .cdh-btn {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: 13px;
+}
+.cdh-page .cdh-plan__tools {
+  margin-top: 4px;
+  gap: 12px;
+}
+.cdh-page .cdh-calendar-status {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--cdh-line);
+  border-radius: 8px;
+  color: var(--cdh-muted);
+  font-size: 13px;
+}
+
 .cdh-page .cdh-hero__actions {
   display: flex;
   flex: none;
