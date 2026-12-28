@@ -314,7 +314,7 @@ const mountRoutes = (app, deps) => {
   // A live key is never used in a Railway PR preview (see utils/previewSafety.js)
   const getBillingStripeKey = () => getSafeBillingStripeKey();
   app.get('/api/v1/billing/config', (_req, res) => {
-    res.json({ enabled: !!getBillingStripeKey() });
+    res.json({ enabled: Boolean(getBillingStripeKey()) });
   });
   app.post('/api/v1/billing/checkout', deps.authRequired, deps.csrfProtection, async (req, res) => {
     try {
@@ -339,11 +339,10 @@ const mountRoutes = (app, deps) => {
         cancel_url: `${baseUrl}/pricing?checkout=cancelled`,
         metadata: { userId: req.user.id, planId: 'pro' },
       });
-      res.json({ url: session.url });
+      return res.json({ url: session.url });
     } catch (err) {
-      const logger = require('../utils/logger');
       logger.error('billing/checkout error:', err.message);
-      res.status(500).json({ error: 'Failed to create checkout session' });
+      return res.status(500).json({ error: 'Failed to create checkout session' });
     }
   });
 
