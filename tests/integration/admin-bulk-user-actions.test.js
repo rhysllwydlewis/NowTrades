@@ -19,7 +19,7 @@ jest.mock('../../middleware/csrf', () => ({
   csrfProtection: (_req, _res, next) => next(),
 }));
 
-const mockAuditLog = jest.fn().mockResolvedValue(undefined);
+const mockAuditLog = jest.fn().mockResolvedValue({ id: 'fixture-audit' });
 jest.mock('../../middleware/audit', () => ({
   auditLog: (...args) => mockAuditLog(...args),
   auditMiddleware: () => (_req, _res, next) => next(),
@@ -34,6 +34,7 @@ jest.mock('../../middleware/domain-admin', () => ({
 }));
 
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(work => work()),
   read: jest.fn(),
   write: jest.fn(),
   updateOne: jest.fn(),

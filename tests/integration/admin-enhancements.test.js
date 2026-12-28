@@ -93,7 +93,12 @@ describe('Admin Enhancements', () => {
         path.join(__dirname, '../../services/adminBulkVerification.service.js'),
         'utf8'
       );
-      expect(shared).toContain("db.read('users', { throwOnError: true })");
+      expect(shared).toContain('applyAccountBatch(ids');
+      const batch = fs.readFileSync(
+        path.join(__dirname, '../../services/adminAccountBatch.service.js'),
+        'utf8'
+      );
+      expect(batch).toContain("db.read('users', { throwOnError: true })");
       expect(shared).toContain('db.updateOne(');
       expect(shared).toContain('accountWriteProof(user');
     });
@@ -350,7 +355,12 @@ describe('Admin Enhancements', () => {
         path.join(__dirname, '../../services/adminBulkSuspension.service.js'),
         'utf8'
       );
-      expect(shared).toContain('protectedAccountReason(user, req.user)');
+      expect(shared).toContain('applyAccountBatch(ids, req.user');
+      const batch = fs.readFileSync(
+        path.join(__dirname, '../../services/adminAccountBatch.service.js'),
+        'utf8'
+      );
+      expect(batch).toContain('protectedAccountReason(row, actor)');
       const { protectedAccountReason } = require('../../utils/adminAccountSafety');
       expect(protectedAccountReason({ id: 'self', role: 'admin' }, { id: 'self' })).toBe('self');
     });

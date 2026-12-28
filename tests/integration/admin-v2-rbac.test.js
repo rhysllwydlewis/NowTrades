@@ -31,7 +31,7 @@ jest.mock('../../middleware/csrf', () => ({
 }));
 
 jest.mock('../../utils/auditTrail', () => ({
-  createAuditLog: jest.fn(async () => undefined),
+  createAuditLog: jest.fn(async () => ({ id: 'fixture-audit' })),
   queryAuditLogs: jest.fn(async () => []),
   getAuditLogById: jest.fn(async () => null),
   getUserAuditLogs: jest.fn(async () => []),
@@ -39,6 +39,7 @@ jest.mock('../../utils/auditTrail', () => ({
 }));
 
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(work => work()),
   read: jest.fn(async collection => {
     if (collection === 'users') {
       return mockUsers;
@@ -612,23 +613,6 @@ describe('Admin v2 API Integration Tests', () => {
       expect(handlerSource).toContain("'verified' in updateData");
       expect(handlerSource).toContain("'approved' in updateData");
     });
-
-    it('PUT /users/:id validates role against an enum before accepting it', () => {
-      const handlerMatch = routeContent.match(/router\.put\(\s*'\/users\/:id'[\s\S]*?\n\);/);
-      expect(handlerMatch).toBeTruthy();
-      const handlerSource = handlerMatch[0];
-
-      expect(handlerSource).toContain('VALID_ROLES');
-      expect(handlerSource).toContain('INVALID_ROLE');
-    });
-
-    it('PUT /users/:id requires USERS_GRANT_ADMIN to grant or revoke admin', () => {
-      const handlerMatch = routeContent.match(/router\.put\(\s*'\/users\/:id'[\s\S]*?\n\);/);
-      const handlerSource = handlerMatch[0];
-
-      expect(handlerSource).toContain('PERMISSIONS.USERS_GRANT_ADMIN');
-      expect(handlerSource).toMatch(/hasPermission\(req\.user, PERMISSIONS\.USERS_GRANT_ADMIN\)/);
-    });
   });
 
   describe('Mass assignment & privilege escalation protections — behavioral', () => {
@@ -723,6 +707,36 @@ describe('Admin v2 API Integration Tests', () => {
 
         expect(res.status).toBe(403);
         expect(res.body.code).toBe('PERMISSION_DENIED');
+        expect(res.body.requiredPermission).toBe('admin:users:grant-admin');
+        expect(mockUpdateOne).not.toHaveBeenCalled();
+      });
+
+      it('rejects a role outside the enum without recording an account write', async () => {
+        const res = await request(buildApp())
+          .put('/api/v2/admin/users/usr-1')
+          .send({ role: 'invalid-role' });
+        expect(res.status).toBe(400);
+        expect(res.body.code).toBe('INVALID_ROLE');
+        expect(mockUpdateOne).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['customer', 'supplier'],
+        ['supplier', 'customer'],
+      ])('keeps the dedicated %s -> %s conversion workflow authoritative', async (from, to) => {
+        mockUsers[0].role = from;
+        const res = await request(buildApp()).put('/api/v2/admin/users/usr-1').send({ role: to });
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe('USE_ACCOUNT_TYPE_CONVERSION');
+        expect(mockUpdateOne).not.toHaveBeenCalled();
+      });
+
+      it('refuses to remove an operational role without the current owner', async () => {
+        mockUsers[0].role = 'admin';
+        const res = await request(buildApp())
+          .put('/api/v2/admin/users/usr-1')
+          .send({ role: 'customer' });
+        expect(res.status).toBe(403);
         expect(res.body.requiredPermission).toBe('admin:users:grant-admin');
         expect(mockUpdateOne).not.toHaveBeenCalled();
       });

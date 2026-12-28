@@ -6,7 +6,7 @@
   function esc(str) {
     const d = document.createElement('div');
     d.textContent = String(str ?? '');
-    return d.innerHTML;
+    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   function fmtDate(dt) {
     if (!dt) {
@@ -47,23 +47,7 @@
   }
 
   function canResendVerification(user) {
-    if (!user || user.verified) {
-      return false;
-    }
-    if (
-      [
-        'google_verified_email',
-        'facebook_verified_email',
-        'admin_created',
-        'owner_account',
-      ].includes(user.verificationMethod)
-    ) {
-      return false;
-    }
-    if (['google', 'facebook', 'admin_created', 'owner_seed'].includes(user.signupMethod)) {
-      return false;
-    }
-    return true;
+    return user?.canResendVerification === true;
   }
 
   function provenancePanel(user) {
@@ -152,14 +136,12 @@
     return isLinked ? `<span class="badge badge-${type}">Yes — ${label}</span>` : '—';
   }
 
-  function renderUserDetails(user) {
-    const container = document.getElementById('userDetailsContainer');
-    const issues = user.accountIssues || [];
+  function accountActionsMarkup(user) {
     const protectedAccount =
       user.isProtectedAccount === true ||
       user.isOwner === true ||
       ['admin', 'owner', 'moderator', 'support'].includes(user.role);
-    const accountActions = protectedAccount
+    return protectedAccount
       ? '<div class="card"><h3>Protected account</h3><p>Staff accounts manage their own profile and password. Administrative roles are managed by the owner.</p></div>'
       : `      <div class="card">
         <h3>Edit User</h3>
@@ -204,7 +186,11 @@
           </div>
         </form>
       </div>`;
+  }
 
+  function renderUserDetails(user) {
+    const container = document.getElementById('userDetailsContainer');
+    const issues = user.accountIssues || [];
     container.innerHTML = `
       <!-- ── Account summary ──────────────────────────────────── -->
       <div class="card ud-card">
@@ -266,7 +252,7 @@
         </div>
       </div>
       ${provenancePanel(user)}
-      ${accountActions}
+      ${accountActionsMarkup(user)}
 
       <!-- ── Activity placeholder ─────────────────────────────── -->
       <div class="card ud-card">

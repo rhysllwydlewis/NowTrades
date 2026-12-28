@@ -3,14 +3,14 @@
 const db = require('../db-unified');
 const { auditLog, AUDIT_ACTIONS } = require('../middleware/audit');
 const { protectedAccountReason, accountWriteProof } = require('../utils/adminAccountSafety');
-const { canResendVerification, inferSignupMethod } = require('./userProvenance.service');
+const { canResendVerification, canCorrectLocalEmail } = require('./userProvenance.service');
 const validator = require('validator');
 const logger = require('../utils/logger');
 
 function eligibleForManualVerification(user) {
   return Boolean(
     user &&
-    ['email_password', 'unknown'].includes(inferSignupMethod(user)) &&
+    canCorrectLocalEmail(user) &&
     typeof user.email === 'string' &&
     validator.isEmail(user.email) &&
     canResendVerification(user)
@@ -19,7 +19,7 @@ function eligibleForManualVerification(user) {
 
 /** Preserve the distinction between administrator-approved verification and an
  * actual email-provider proof, and invalidate obsolete verification links. */
-async function manuallyVerify(user, actor, reason = 'Manually verified by admin') {
+function manuallyVerify(user, actor, reason = 'Manually verified by admin') {
   const now = new Date().toISOString();
   return db.updateOne(
     'users',
@@ -58,86 +58,42 @@ async function manuallyVerify(user, actor, reason = 'Manually verified by admin'
   );
 }
 
-function idFor(user) {
-  return user?.id || (user?._id ? String(user._id) : null);
+const { commitAuditedChange } = require('./adminAuditedChange.service');
+const { accountIds, applyAccountBatch } = require('./adminAccountBatch.service');
+
+function verificationOutcome(user) {
+  if (user.verified === true || user.emailVerified === true) {
+    return ['alreadyDone'];
+  }
+  return eligibleForManualVerification(user) ? null : ['ineligible', 'ineligible_account'];
 }
 
 async function applyBulkVerification(req, res) {
-  const { userIds } = req.body || {};
-  if (
-    !Array.isArray(userIds) ||
-    !userIds.length ||
-    userIds.length > 500 ||
-    userIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 128)
-  ) {
+  const ids = accountIds(req.body?.userIds);
+  if (!ids) {
     return res.status(400).json({ error: 'Supply 1–500 valid user identifiers.' });
   }
-  const ids = [...new Set(userIds)];
   try {
-    const users = await db.read('users', { throwOnError: true });
-    if (!Array.isArray(users)) {
-      return res.status(503).json({ error: 'Unable to verify requested account records.' });
-    }
-    const byId = new Map(users.map(user => [idFor(user), user]));
-    const result = {
-      updated: 0,
-      alreadyDone: 0,
-      skippedProtected: 0,
-      ineligible: 0,
-      notFound: 0,
-      failed: 0,
-      totalRequested: ids.length,
-      skipped: [],
-    };
-    for (const id of ids) {
-      const user = byId.get(id);
-      if (!user) {
-        result.notFound += 1;
-        result.skipped.push({ id, reason: 'not_found' });
-        continue;
-      }
-      if (protectedAccountReason(user, req.user)) {
-        result.skippedProtected += 1;
-        result.skipped.push({ id, reason: 'protected_account' });
-        continue;
-      }
-      if (user.verified === true || user.emailVerified === true) {
-        result.alreadyDone += 1;
-        continue;
-      }
-      if (!eligibleForManualVerification(user)) {
-        result.ineligible += 1;
-        result.skipped.push({ id, reason: 'ineligible_account' });
-        continue;
-      }
-      let saved;
-      try {
-        saved = await manuallyVerify(user, req.user, 'Bulk manually verified by admin');
-      } catch {
-        saved = false;
-      }
-      if (saved !== true) {
-        result.failed += 1;
-        result.skipped.push({ id, reason: 'not_saved' });
-        continue;
-      }
-      result.updated += 1;
-    }
-    await auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: 'BULK_USERS_VERIFIED',
-      targetType: 'users',
-      targetId: 'bulk',
-      details: {
-        ...result,
-        userIds: ids,
-        verifiedCount: result.updated,
-        alreadyVerifiedCount: result.alreadyDone,
-      },
-      ipAddress: req.ip,
-      userAgent: req.get('user-agent'),
-    });
+    const save = user => manuallyVerify(user, req.user, 'Bulk manually verified by admin');
+    const { result } = await commitAuditedChange(
+      () => applyAccountBatch(ids, req.user, verificationOutcome, save, { ineligible: 0 }),
+      ({ result: counts }) =>
+        auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: 'BULK_USERS_VERIFIED',
+          targetType: 'users',
+          targetId: 'bulk',
+          details: {
+            ...counts,
+            userIds: ids,
+            verifiedCount: counts.updated,
+            alreadyVerifiedCount: counts.alreadyDone,
+          },
+          ipAddress: req.ip,
+          userAgent: req.get('user-agent'),
+        })
+    );
     const message = result.failed
       ? `${result.updated} account(s) verified; ${result.failed} could not be saved. Refresh and retry.`
       : `Successfully verified ${result.updated} user(s)`;
@@ -152,7 +108,9 @@ async function applyBulkVerification(req, res) {
     });
   } catch (error) {
     logger.error('Bulk account verification failed:', error.message);
-    return res.status(500).json({ error: 'Failed to verify or update account records.' });
+    return res
+      .status(error.status || 500)
+      .json({ error: 'Failed to verify or update account records.' });
   }
 }
 
@@ -176,24 +134,29 @@ async function applyManualVerification(req, res) {
         .status(400)
         .json({ error: 'Account is not eligible for manual email verification' });
     }
-    if ((await manuallyVerify(user, req.user)) !== true) {
+    const changed = await commitAuditedChange(
+      async () => (await manuallyVerify(user, req.user)) === true,
+      () =>
+        auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: AUDIT_ACTIONS.USER_VERIFIED,
+          targetType: 'user',
+          targetId: user.id,
+          details: {
+            email: user.email,
+            verificationMethod: 'manual_admin',
+            verifiedByType: 'admin',
+            adminActorId: req.user.id,
+          },
+        })
+    );
+    if (!changed) {
       return res
         .status(409)
         .json({ error: 'Account changed or could not be saved. Refresh and retry.' });
     }
-    await auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.USER_VERIFIED,
-      targetType: 'user',
-      targetId: user.id,
-      details: {
-        email: user.email,
-        verificationMethod: 'manual_admin',
-        verifiedByType: 'admin',
-        adminActorId: req.user.id,
-      },
-    });
+
     return res.json({
       success: true,
       message: 'User verified successfully',
@@ -201,7 +164,7 @@ async function applyManualVerification(req, res) {
     });
   } catch (error) {
     logger.error('Manual account verification failed:', error.message);
-    return res.status(500).json({ error: 'Failed to verify account' });
+    return res.status(error.status || 500).json({ error: 'Failed to verify account' });
   }
 }
 

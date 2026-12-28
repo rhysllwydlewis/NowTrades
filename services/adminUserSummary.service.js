@@ -232,7 +232,7 @@ function projectUser(u, supplier, verificationLogs = []) {
         packageCount: Array.isArray(supplier.packages)
           ? supplier.packages.length
           : Number(supplier.packageCount || supplier.listingCount || 0),
-        profileUrl: `/admin-supplier-detail?id=${supplier.id || (supplier._id ? String(supplier._id) : '')}`,
+        profileUrl: `/admin-supplier-detail?id=${encodeURIComponent(String(supplier.id || supplier._id || ''))}`,
       }
     : null;
 
@@ -244,6 +244,7 @@ function projectUser(u, supplier, verificationLogs = []) {
     isOwner: isOwnerAccount(user),
     isProtectedAccount: Boolean(protectedAccountReason(user, null)),
     verified: !!(user.verified || user.emailVerified),
+    canResendVerification: userProvenance.canResendVerification(user),
     suspended: !!user.suspended,
     marketingOptIn: !!user.marketingOptIn,
     emailUnsubscribed: !!user.emailUnsubscribed,

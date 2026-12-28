@@ -17,6 +17,8 @@ const EXTRA_OMITTED_KEYS = new Set([
   'versionHistory',
   'googleSub',
   'facebookSub',
+  'appleSub',
+  'authProviderIds',
   'twoFactorSetupSessionId',
   'twoFactorChangedAt',
 ]);

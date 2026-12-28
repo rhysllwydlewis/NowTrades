@@ -18,6 +18,7 @@ const mockMatch = (record, filter) =>
     return record[key] === value;
   });
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(work => work()),
   findOne: jest.fn(async (collection, query) =>
     collection === 'users'
       ? [...mockRows.values()].find(row => mockMatch(row, query)) || null

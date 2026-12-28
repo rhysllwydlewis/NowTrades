@@ -2,12 +2,13 @@
 
 const db = require('../db-unified');
 const { auditLog } = require('../middleware/audit');
-const { protectedAccountReason, accountWriteProof } = require('../utils/adminAccountSafety');
+const { accountWriteProof } = require('../utils/adminAccountSafety');
 const { dropLiveSessions, suspensionHasExpired } = require('../utils/accountRestriction');
 const logger = require('../utils/logger');
 
 const MAX_DURATION_MS = 365 * 86400000;
-const MAX_ACCOUNTS = 500;
+const { commitAuditedChange } = require('./adminAuditedChange.service');
+const { accountIds, applyAccountBatch } = require('./adminAccountBatch.service');
 
 function parseSuspensionDuration(text) {
   if (text === undefined || text === null || text === '') {
@@ -39,31 +40,23 @@ function parseSuspensionDuration(text) {
   return { duration: clean, expiresAt: new Date(Date.now() + milliseconds).toISOString() };
 }
 
-function identifier(user) {
-  return user?.id || (user?._id ? String(user._id) : null);
-}
-
-function resultSummary(totalRequested) {
-  return {
-    updated: 0,
-    alreadyDone: 0,
-    skippedProtected: 0,
-    notFound: 0,
-    failed: 0,
-    disconnectFailures: 0,
-    totalRequested,
-    skipped: [],
-  };
+function disconnectSuspended(ids) {
+  let failures = 0;
+  for (const id of ids) {
+    try {
+      dropLiveSessions(id);
+    } catch {
+      failures += 1;
+      logger.warn('A saved suspension could not immediately disconnect its live session');
+    }
+  }
+  return failures;
 }
 
 async function applyBulkSuspension(req, res) {
   const { userIds, suspended = true, reason, duration } = req.body || {};
-  if (
-    !Array.isArray(userIds) ||
-    !userIds.length ||
-    userIds.length > MAX_ACCOUNTS ||
-    userIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 128)
-  ) {
+  const ids = accountIds(userIds);
+  if (!ids) {
     return res.status(400).json({ error: 'Supply 1–500 valid user identifiers.' });
   }
   if (
@@ -82,15 +75,9 @@ async function applyBulkSuspension(req, res) {
       .status(400)
       .json({ error: 'Suspension duration must be a valid period up to 365 days.' });
   }
-  const ids = [...new Set(userIds)];
   try {
-    const users = await db.read('users', { throwOnError: true });
-    if (!Array.isArray(users)) {
-      return res.status(503).json({ error: 'Unable to verify requested accounts.' });
-    }
-    const byId = new Map(users.map(user => [identifier(user), user]));
-    const result = resultSummary(ids.length);
-    const now = new Date().toISOString();
+    const timestamp = Date.now();
+    const now = new Date(timestamp).toISOString();
     const changes = {
       suspended,
       suspendedAt: suspended ? now : null,
@@ -102,70 +89,45 @@ async function applyBulkSuspension(req, res) {
       suspendedReason: null,
       updatedAt: now,
     };
-    for (const id of ids) {
-      const user = byId.get(id);
-      if (!user) {
-        result.notFound += 1;
-        result.skipped.push({ id, reason: 'not_found' });
-        continue;
-      }
-      if (protectedAccountReason(user, req.user)) {
-        result.skippedProtected += 1;
-        result.skipped.push({ id, reason: 'protected_account' });
-        continue;
-      }
-      const alreadySuspended = user.suspended === true && !suspensionHasExpired(user);
-      if ((suspended && alreadySuspended) || (!suspended && user.suspended !== true)) {
-        result.alreadyDone += 1;
-        continue;
-      }
-      let saved;
-      try {
-        saved = await db.updateOne(
-          'users',
-          accountWriteProof(user, [
-            'suspended',
-            'suspendedAt',
-            'suspensionExpiresAt',
-            'suspendedUntil',
-          ]),
-          { $set: changes },
-          { throwOnError: true }
-        );
-      } catch {
-        saved = false;
-      }
-      if (saved !== true) {
-        result.failed += 1;
-        result.skipped.push({ id, reason: 'not_saved' });
-        continue;
-      }
-      result.updated += 1;
-      if (suspended && user.id) {
-        try {
-          dropLiveSessions(user.id);
-        } catch {
-          result.disconnectFailures += 1;
-          logger.warn('A saved suspension could not immediately disconnect its live session');
-        }
-      }
-    }
-    await auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: suspended ? 'BULK_USERS_SUSPENDED' : 'BULK_USERS_UNSUSPENDED',
-      targetType: 'users',
-      targetId: 'bulk',
-      details: {
-        ...result,
-        count: result.updated,
-        userIds: ids,
-        reason: changes.suspensionReason,
-        duration: timing.duration,
-      },
-      ipAddress: req.ip,
-      userAgent: req.get('user-agent'),
-    });
+    const classify = user => {
+      const already = suspended
+        ? user.suspended === true && !suspensionHasExpired(user, timestamp)
+        : user.suspended !== true;
+      return already ? ['alreadyDone'] : null;
+    };
+    const save = user =>
+      db.updateOne(
+        'users',
+        accountWriteProof(user, [
+          'suspended',
+          'suspendedAt',
+          'suspensionExpiresAt',
+          'suspendedUntil',
+        ]),
+        { $set: changes },
+        { throwOnError: true }
+      );
+    const { result, savedIds } = await commitAuditedChange(
+      () => applyAccountBatch(ids, req.user, classify, save),
+      ({ result: counts }) =>
+        auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: suspended ? 'BULK_USERS_SUSPENDED' : 'BULK_USERS_UNSUSPENDED',
+          targetType: 'users',
+          targetId: 'bulk',
+          details: {
+            ...counts,
+            count: counts.updated,
+            userIds: ids,
+            reason: changes.suspensionReason,
+            duration: timing.duration,
+          },
+          ipAddress: req.ip,
+          userAgent: req.get('user-agent'),
+        })
+    );
+    result.disconnectFailures = suspended ? disconnectSuspended(savedIds) : 0;
     const verb = suspended ? 'suspended' : 'unsuspended';
     const savedMessage = result.failed
       ? `${result.updated} account(s) ${verb}; ${result.failed} account(s) could not be saved. Refresh and retry.`
@@ -184,7 +146,9 @@ async function applyBulkSuspension(req, res) {
     });
   } catch (error) {
     logger.error('Bulk account suspension failed:', error.message);
-    return res.status(500).json({ error: 'Failed to verify or update account suspension.' });
+    return res
+      .status(error.status || 500)
+      .json({ error: 'Failed to verify or update account suspension.' });
   }
 }
 

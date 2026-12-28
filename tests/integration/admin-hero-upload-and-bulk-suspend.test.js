@@ -22,13 +22,14 @@ jest.mock('../../middleware/csrf', () => ({
   csrfProtection: (_req, _res, next) => next(),
 }));
 jest.mock('../../middleware/audit', () => ({
-  auditLog: jest.fn().mockResolvedValue(undefined),
+  auditLog: jest.fn().mockResolvedValue({ id: 'fixture-audit' }),
   auditMiddleware: () => (_req, _res, next) => next(),
   AUDIT_ACTIONS: { BULK_USERS_SUSPENDED: 'BULK_USERS_SUSPENDED' },
 }));
 
 const mockUpdateOne = jest.fn().mockResolvedValue(true);
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(work => work()),
   count: jest.fn(async () => 0),
   read: jest.fn(async name => (name === 'users' ? [{ id: 'u1' }, { id: 'u2' }] : {})),
   write: jest.fn(async () => undefined),

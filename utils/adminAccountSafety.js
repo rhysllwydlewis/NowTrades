@@ -40,6 +40,20 @@ function accountWriteProof(user, extraFields = []) {
   return filter;
 }
 
+// Both legacy and v2 account editors must fence a provider link that happens
+// after they inspect the current address and before their write.
+const identityProofFields = [
+  'signupMethod',
+  'authProvider',
+  'authProviderIds.google',
+  'authProviderIds.apple',
+  'authProviderIds.facebook',
+  'googleSub',
+  'appleSub',
+  'facebookSub',
+  'passwordHash',
+];
+
 function restrictionDto(user, changes) {
   const merged = { ...user, ...changes };
   return {
@@ -57,4 +71,4 @@ function restrictionDto(user, changes) {
   };
 }
 
-module.exports = { protectedAccountReason, accountWriteProof, restrictionDto };
+module.exports = { protectedAccountReason, accountWriteProof, identityProofFields, restrictionDto };

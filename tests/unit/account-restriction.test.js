@@ -257,9 +257,8 @@ describe('dropLiveSessions', () => {
     );
     // Both bulk aliases delegate to the same durable-write check.
     const shared = source('services/adminBulkSuspension.service.js');
-    expect(shared).toMatch(
-      /if \(saved !== true\)[\s\S]*?continue;[\s\S]*?dropLiveSessions\(user\.id\)/
-    );
+    expect(shared).toMatch(/await commitAuditedChange\([\s\S]*?disconnectSuspended\(savedIds\)/);
+    expect(shared).toContain('dropLiveSessions(id)');
     expect(source('routes/admin.js')).toContain('applyBulkSuspension');
   });
 });

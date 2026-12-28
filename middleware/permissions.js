@@ -11,6 +11,8 @@ const logger = require('../utils/logger');
 // Owner email (cannot be demoted)
 const { isOwnerAccount } = require('./domain-admin');
 const { accountWriteProof, protectedAccountReason } = require('../utils/adminAccountSafety');
+const { commitAuditedChange } = require('../services/adminAuditedChange.service');
+const { createAuditLog } = require('../utils/auditTrail');
 const { dropLiveSessions } = require('../utils/accountRestriction');
 
 /**
@@ -385,7 +387,7 @@ function requireAllPermissions(permissions) {
 
 /** The route also verifies the signed owner's current session. This store-level
  * check prevents direct utility use from bypassing the owner-only policy. */
-async function mutateCustomPermission(userId, permission, actorId, grant) {
+async function mutateCustomPermission(userId, permission, actorId, grant, context = {}) {
   const actor = await dbUnified.findOne('users', { id: actorId }, { throwOnError: true });
   if (!actor || actor.id !== actorId || actor.verified !== true || !isOwnerAccount(actor)) {
     const error = new Error('Only the account owner can manage custom permissions');
@@ -439,11 +441,27 @@ async function mutateCustomPermission(userId, permission, actorId, grant) {
     accessChangedAt: now,
     updatedAt: now,
   };
-  const changed = await dbUnified.updateOne(
-    'users',
-    accountWriteProof(user, ['customPermissionsRevision', 'accessChangedAt']),
-    { $set: changes },
-    { throwOnError: true }
+  const changed = await commitAuditedChange(
+    async () =>
+      (await dbUnified.updateOne(
+        'users',
+        accountWriteProof(user, ['customPermissionsRevision', 'accessChangedAt']),
+        { $set: changes },
+        { throwOnError: true }
+      )) === true,
+    () =>
+      createAuditLog(
+        {
+          actor: { id: actor.id, email: actor.email, role: actor.role },
+          action: grant ? 'PERMISSION_GRANTED' : 'PERMISSION_REVOKED',
+          resource: { type: 'user', id: user.id },
+          changes: { permission },
+          details: { permission },
+          ipAddress: context.ipAddress,
+          userAgent: context.userAgent,
+        },
+        { throwOnError: true }
+      )
   );
   if (changed !== true) {
     const error = new Error(
@@ -458,12 +476,12 @@ async function mutateCustomPermission(userId, permission, actorId, grant) {
 }
 
 /** Grant/revoke an ordinary explicitly named permission, never ownership. */
-async function grantPermission(userId, permission, actorId) {
-  return mutateCustomPermission(userId, permission, actorId, true);
+function grantPermission(userId, permission, actorId, context) {
+  return mutateCustomPermission(userId, permission, actorId, true, context);
 }
 
-async function revokePermission(userId, permission, actorId) {
-  return mutateCustomPermission(userId, permission, actorId, false);
+function revokePermission(userId, permission, actorId, context) {
+  return mutateCustomPermission(userId, permission, actorId, false, context);
 }
 
 /**

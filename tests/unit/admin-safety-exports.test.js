@@ -23,9 +23,10 @@ jest.mock('../../middleware/audit', () => ({
   AUDIT_ACTIONS: { DATA_EXPORT: 'data_export' },
 }));
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(work => work()),
   read: jest.fn(),
   findOne: jest.fn(),
-  updateOne: jest.fn().mockResolvedValue({}),
+  updateOne: jest.fn().mockResolvedValue(true),
   uid: jest.fn(prefix => `${prefix}_1`),
 }));
 jest.mock('../../utils/logger', () => ({

@@ -19,7 +19,7 @@
   function esc(value) {
     const holder = document.createElement('div');
     holder.textContent = String(value ?? '');
-    return holder.innerHTML;
+    return holder.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   // Blocks javascript:/data:/vbscript: hrefs — esc() only HTML-entity-encodes,
@@ -164,12 +164,7 @@
   }
 
   function canResendVerification(user) {
-    return (
-      user &&
-      user.signupMethod === 'email_password' &&
-      user.verified !== true &&
-      user.emailDeliveryStatus !== 'not_required'
-    );
+    return user?.canResendVerification === true;
   }
 
   function renderSummaryCards(data) {
