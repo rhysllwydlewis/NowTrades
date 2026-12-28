@@ -852,7 +852,23 @@ const db = {
   client: {
     startSession() {
       return {
-        withTransaction: fn => transaction(() => fn()),
+        withTransaction: (fn, { lockCollections = [] } = {}) =>
+          transaction(async client => {
+            // Each collection is one JSONB row. Lock the aggregate before its
+            // first read, without rewriting its documents for a no-op mutation.
+            // Acquire in a stable order across related community routes.
+            for (const writeCollection of [...new Set(lockCollections)].sort()) {
+              await client.query(
+                'INSERT INTO nowtrades_collections(name) VALUES($1) ON CONFLICT DO NOTHING',
+                [writeCollection]
+              );
+              await client.query(
+                'SELECT name FROM nowtrades_collections WHERE name=$1 FOR UPDATE',
+                [writeCollection]
+              );
+            }
+            return fn();
+          }),
         endSession: () => Promise.resolve(),
       };
     },

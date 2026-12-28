@@ -47,7 +47,32 @@ function matches(record, filter) {
   });
 }
 
+let transactionTail = Promise.resolve();
 const mockDb = {
+  withTransaction: jest.fn(work => {
+    const result = transactionTail.then(async () => {
+      const snapshot = structuredClone([...store]);
+      try {
+        return await work();
+      } catch (error) {
+        store.clear();
+        for (const [key, value] of snapshot) {
+          store.set(key, value);
+        }
+        throw error;
+      }
+    });
+    transactionTail = result.catch(() => {});
+    return result;
+  }),
+  insertIfAbsent: jest.fn(async (collection, filter, document) => {
+    const existing = mockDb.all(collection).find(row => matches(row, filter));
+    if (existing) {
+      return { inserted: false, document: existing };
+    }
+    await mockDb.insertOne(collection, document);
+    return { inserted: true, document };
+  }),
   reset() {
     store.clear();
   },
@@ -88,8 +113,9 @@ const mockDb = {
     const index = records.findIndex(item => matches(item, filter));
     if (index >= 0) {
       records.splice(index, 1);
+      return true;
     }
-    return true;
+    return false;
   }),
   read: jest.fn(async collection => mockDb.all(collection)),
 };
@@ -699,5 +725,28 @@ describe('reactions and answers, error paths', () => {
       .set('Cookie', cookie(other))
       .send({ handle: 'sam', reason: 'vibes' });
     expect(res.status).toBe(400);
+  });
+});
+
+describe('parent-aware private state', () => {
+  it.each(['quarantined', 'hidden', 'removed'])(
+    'does not expose published child replies of a %s parent via profile',
+    async state => {
+      mockDb.seed('community_discussions', [{ ...discussion, state }]);
+      mockDb.seed('community_replies', [
+        { ...reply, state: 'published', bodyText: 'PRIVATE CHILD CONTENT' },
+      ]);
+      const res = await request(app).get('/api/v1/community/members/sam').expect(404);
+      expect(JSON.stringify(res.body)).not.toContain('PRIVATE CHILD CONTENT');
+    }
+  );
+
+  it('private member data is not cacheable', async () => {
+    const res = await request(app)
+      .get('/api/v1/community/me')
+      .set('Cookie', cookie(member))
+      .expect(200);
+    expect(res.headers['cache-control']).toContain('no-store');
+    expect(res.headers.vary).toContain('Cookie');
   });
 });

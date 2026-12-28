@@ -9,6 +9,7 @@ jest.mock('../../db-unified', () => ({
   find: jest.fn(async () => []),
   findOne: jest.fn(async () => null),
   insertOne: jest.fn(async () => true),
+  insertIfAbsent: jest.fn(async () => ({ inserted: true })),
   updateOne: jest.fn(async () => true),
   deleteOne: jest.fn(async () => true),
   read: jest.fn(async () => []),
@@ -118,6 +119,39 @@ describe('community reputation', () => {
   });
 });
 
+describe('confirmed community writes', () => {
+  const db = require('../../db-unified');
+  it('combines the first stats event and creation into one conditional insert', async () => {
+    await community.bumpUserStats('member-A', { replies: 1 });
+    expect(db.insertIfAbsent).toHaveBeenCalledWith(
+      expect.any(String),
+      { userId: 'member-A' },
+      expect.objectContaining({ userId: 'member-A', replies: 1, discussions: 0 })
+    );
+  });
+  it('does not acknowledge a missing required credit', async () => {
+    db.insertIfAbsent.mockResolvedValueOnce({ inserted: false });
+    db.updateOne.mockResolvedValueOnce(false);
+    db.findOne.mockResolvedValueOnce({ userId: 'member-A', replies: 4 });
+    await expect(community.bumpUserStats('member-A', { replies: 1 })).rejects.toThrow(
+      'could not be changed'
+    );
+  });
+  it('accepts genuine no-change writes and rejects unconfirmed fields', async () => {
+    db.updateOne.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+    db.findOne
+      .mockResolvedValueOnce({ reactions: { helpful: 2 } })
+      .mockResolvedValueOnce({ reactions: { helpful: 1 } });
+    const counts = Object.assign(Object.create(null), { helpful: 2 });
+    await expect(
+      community.setConfirmed('replies', { id: 'r' }, { reactions: counts })
+    ).resolves.toBeUndefined();
+    await expect(
+      community.setConfirmed('replies', { id: 'r' }, { reactions: counts })
+    ).rejects.toThrow('could not be confirmed');
+  });
+});
+
 describe('community ranking', () => {
   const now = new Date('2026-08-01T00:00:00.000Z');
 
@@ -195,6 +229,7 @@ describe('community filters', () => {
   const discussions = [
     {
       id: '1',
+      state: CONTENT_STATES.PUBLISHED,
       categorySlug: 'venues',
       eventType: 'renovation',
       region: 'london',
@@ -206,6 +241,7 @@ describe('community filters', () => {
     },
     {
       id: '2',
+      state: CONTENT_STATES.PUBLISHED,
       categorySlug: 'venues',
       eventType: 'commercial',
       region: 'scotland',
@@ -308,7 +344,9 @@ describe('community filters', () => {
     it('loads every public discussion when called with no query', async () => {
       dbUnified.find.mockResolvedValueOnce(discussions);
       await community.loadPublicDiscussions();
-      const [, filter] = dbUnified.find.mock.calls[dbUnified.find.mock.calls.length - 1];
+      const [, filter] = dbUnified.find.mock.calls
+        .filter(([collection]) => collection === 'community_discussions')
+        .at(-1);
       expect(Object.keys(filter)).toEqual(['state']);
     });
   });

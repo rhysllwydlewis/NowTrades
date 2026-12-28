@@ -52,7 +52,32 @@ function matches(record, filter) {
   });
 }
 
+let transactionTail = Promise.resolve();
 const mockDb = {
+  withTransaction: jest.fn(work => {
+    const result = transactionTail.then(async () => {
+      const snapshot = structuredClone([...store]);
+      try {
+        return await work();
+      } catch (error) {
+        store.clear();
+        for (const [key, value] of snapshot) {
+          store.set(key, value);
+        }
+        throw error;
+      }
+    });
+    transactionTail = result.catch(() => {});
+    return result;
+  }),
+  insertIfAbsent: jest.fn(async (collection, filter, document) => {
+    const existing = mockDb.all(collection).find(row => matches(row, filter));
+    if (existing) {
+      return { inserted: false, document: existing };
+    }
+    await mockDb.insertOne(collection, document);
+    return { inserted: true, document };
+  }),
   reset() {
     store.clear();
   },
@@ -93,8 +118,9 @@ const mockDb = {
     const index = records.findIndex(item => matches(item, filter));
     if (index >= 0) {
       records.splice(index, 1);
+      return true;
     }
-    return true;
+    return false;
   }),
   read: jest.fn(async collection => mockDb.all(collection)),
 };
@@ -1813,5 +1839,277 @@ describe('POST /api/v1/community/attachments', () => {
       .post('/api/v1/community/attachments')
       .set('Cookie', authCookie(users.member));
     expect(res.status).toBe(400);
+  });
+});
+
+describe('overnight community visibility and restriction boundaries', () => {
+  const actor = users.member;
+  const path = '/api/v1/community';
+  const valid = {
+    title: 'A question about a leaking pipe',
+    category: 'venues',
+    body: 'The water supply is isolated. What information should I give the plumber?',
+  };
+
+  it('a self mute cannot mask a concurrent moderator suspension; old posts cannot be edited', async () => {
+    mockDb.seed('community_restrictions', [
+      {
+        id: 'self-mute',
+        userId: actor.id,
+        type: 'muted_user',
+        targetId: users.other.id,
+        selfApplied: true,
+        active: true,
+      },
+      {
+        id: 'moderator-suspension',
+        userId: actor.id,
+        type: 'suspended',
+        active: true,
+        publicReason: 'Synthetic moderation decision',
+      },
+    ]);
+    await request(app)
+      .post(`${path}/discussions`)
+      .set('Cookie', authCookie(actor))
+      .send(valid)
+      .expect(403);
+    await request(app)
+      .patch(`${path}/discussions/d-1`)
+      .set('Cookie', authCookie(actor))
+      .send({ title: 'Changed question' })
+      .expect(403);
+    expect(mockDb.all('community_discussions')[0].title).not.toBe('Changed question');
+  });
+
+  it('fails closed if current posting restriction lookup is unavailable', async () => {
+    const find = mockDb.find.getMockImplementation();
+    mockDb.find.mockImplementation(async (collection, filter) => {
+      if (collection === 'community_restrictions') {
+        throw Error('synthetic unavailable restriction store');
+      }
+      return find(collection, filter);
+    });
+    try {
+      await request(app)
+        .post(`${path}/discussions`)
+        .set('Cookie', authCookie(actor))
+        .send(valid)
+        .expect(503);
+      expect(mockDb.all('community_discussions')).toHaveLength(1);
+    } finally {
+      mockDb.find.mockImplementation(find);
+    }
+  });
+
+  it.each(['quarantined', 'hidden', 'removed', 'draft'])(
+    'cannot publish a reply or alter a poll under a %s thread',
+    async state => {
+      mockDb.seed('community_discussions', [
+        discussionFixture({
+          state,
+          poll: {
+            question: 'Private vote',
+            options: [{ id: 'opt1', label: 'A', votes: 0 }],
+            totalVotes: 0,
+          },
+        }),
+      ]);
+      await request(app)
+        .post(`${path}/discussions/aaaabbbbcccc/replies`)
+        .set('Cookie', authCookie(actor))
+        .send({ body: 'A valid reply under a held discussion.' })
+        .expect(409);
+      await request(app)
+        .post(`${path}/discussions/aaaabbbbcccc/poll-vote`)
+        .set('Cookie', authCookie(users.other))
+        .send({ optionId: 'opt1' })
+        .expect(404);
+      expect(mockDb.all('community_replies')).toHaveLength(0);
+      expect(mockDb.all('community_poll_votes')).toHaveLength(0);
+      expect(mockDb.all('notifications')).toHaveLength(0);
+    }
+  );
+
+  it('does not reveal the title or path of a held superseding discussion in public detail', async () => {
+    mockDb.seed('community_discussions', [
+      discussionFixture({ supersededBy: 'hidden-target' }),
+      discussionFixture({
+        id: 'hidden-target',
+        stableId: 'deadbeefdead',
+        title: 'PRIVATE SUPERSEDING TITLE',
+        slug: 'private-target',
+        state: 'quarantined',
+      }),
+    ]);
+    const response = await request(app)
+      .get(`${path}/discussions/aaaabbbbcccc?trackView=false`)
+      .expect(200);
+    expect(response.body.discussion.canonicalDiscussion).toBeNull();
+    expect(JSON.stringify(response.body)).not.toContain('PRIVATE SUPERSEDING TITLE');
+    expect(response.headers['cache-control']).toContain('no-store');
+  });
+
+  it('a hidden category is private consistently across category, listing, search and thread detail', async () => {
+    mockDb.seed('community_categories', [{ ...category, visible: false }]);
+    await request(app).get(`${path}/categories/venues`).expect(404);
+    await request(app).get(`${path}/discussions/aaaabbbbcccc`).expect(404);
+    const listing = await request(app).get(`${path}/discussions`).expect(200);
+    expect(listing.body.pagination.total).toBe(0);
+    const search = await request(app).get(`${path}/search?q=marquee`).expect(200);
+    expect(search.body.results).toEqual([]);
+    await request(app)
+      .post(`${path}/categories/cat-venues/follow`)
+      .set('Cookie', authCookie(users.other))
+      .expect(404);
+  });
+
+  it('reports cannot discover or resurrect a withdrawn discussion via its ID', async () => {
+    mockDb.seed('community_discussions', [discussionFixture({ state: 'removed' })]);
+    await request(app)
+      .post(`${path}/posts/aaaabbbbcccc/report`)
+      .send({ reason: 'illegal_goods' })
+      .expect(404);
+    expect(mockDb.all('community_discussions')[0].state).toBe('removed');
+    expect(mockDb.all('community_reports')).toHaveLength(0);
+  });
+});
+
+describe('community workspace account expectation', () => {
+  const base = '/api/v1/community';
+  it('binds public and private requests to the expected current browser account', async () => {
+    const current = authCookie(users.member);
+    const wrong = users.other.id;
+    const rejected = await request(app)
+      .get(`${base}/me`)
+      .set('Cookie', current)
+      .set('X-Community-Account', wrong)
+      .expect(409);
+    expect(rejected.body.code).toBe('COMMUNITY_ACCOUNT_CHANGED');
+    expect(rejected.headers['cache-control']).toContain('no-store');
+    await request(app)
+      .get(`${base}/discussions`)
+      .set('Cookie', current)
+      .set('X-Community-Account', 'guest')
+      .expect(409);
+    await request(app).get(`${base}/me`).set('X-Community-Account', users.member.id).expect(409);
+    const guest = await request(app)
+      .get(`${base}/me`)
+      .set('X-Community-Account', 'guest')
+      .expect(200);
+    expect(guest.body.authenticated).toBe(false);
+    const member = await request(app)
+      .get(`${base}/me`)
+      .set('Cookie', current)
+      .set('X-Community-Account', users.member.id)
+      .expect(200);
+    expect(member.body.authenticated).toBe(true);
+  });
+  it('does not persist a stale signed-in draft or a guest report after account change', async () => {
+    const current = authCookie(users.other);
+    const draft = await request(app)
+      .put(`${base}/me/drafts`)
+      .set('Cookie', current)
+      .set('X-Community-Account', users.member.id)
+      .send({ title: 'Private stale draft', body: 'Private stale content' })
+      .expect(409);
+    expect(draft.body.code).toBe('COMMUNITY_ACCOUNT_CHANGED');
+    await request(app)
+      .post(`${base}/posts/aaaabbbbcccc/report`)
+      .set('Cookie', current)
+      .set('X-Community-Account', 'guest')
+      .send({ reason: 'spam' })
+      .expect(409);
+    expect(mockDb.all('community_drafts')).toHaveLength(0);
+    expect(mockDb.all('community_reports')).toHaveLength(0);
+  });
+});
+
+describe('durable community interaction outcomes', () => {
+  const base = '/api/v1/community';
+  const threadUrl = `${base}/discussions/aaaabbbbcccc`;
+  const replyId = 'creply_aabbcc';
+  const post = (address, actor, data) =>
+    request(app)
+      .post(address)
+      .set('Cookie', authCookie(actor))
+      .send(data || {});
+  const stat = () => mockDb.all('community_user_stats').find(row => row.userId === users.other.id);
+  beforeEach(() =>
+    mockDb.seed('community_replies', [
+      {
+        id: replyId,
+        discussionId: 'd-1',
+        authorId: users.other.id,
+        state: 'published',
+        author: { handle: 'alex' },
+        bodyText: 'Fixture reply.',
+        createdAt: '2026-07-19T12:00:00Z',
+      },
+    ])
+  );
+
+  it('does not double-credit retries and reverses reputation when an answer clears', async () => {
+    for (let i = 0; i < 2; i++) {
+      await post(`${threadUrl}/solve`, users.member, { replyId }).expect(200);
+      await post(`${threadUrl}/official-answer`, users.admin, { replyId }).expect(200);
+    }
+    expect(stat()).toMatchObject({ helpfulAnswers: 1, officialAnswers: 1 });
+    expect(
+      mockDb
+        .all('community_moderation_actions')
+        .filter(row => row.reason === 'official_answer_marked')
+    ).toHaveLength(1);
+    await post(`${threadUrl}/solve`, users.member, {}).expect(200);
+    for (let i = 0; i < 2; i++) {
+      await post(`${threadUrl}/official-answer`, users.admin, { replyId, official: false }).expect(
+        200
+      );
+    }
+    expect(stat()).toMatchObject({ helpfulAnswers: 0, officialAnswers: 0 });
+    expect(mockDb.all('notifications')).toHaveLength(1);
+  });
+
+  it('does not acknowledge a moderation outcome when its audit record fails', async () => {
+    const insert = mockDb.insertOne.getMockImplementation();
+    const spy = mockDb.insertOne.mockImplementation(async (table, record) => {
+      if (table === 'community_moderation_actions') {
+        throw Error('fixture: unavailable');
+      }
+      return insert(table, record);
+    });
+    try {
+      await post(`${threadUrl}/official-answer`, users.admin, { replyId }).expect(500);
+      expect(mockDb.all('community_replies')[0].isOfficialAnswer).toBeFalsy();
+      expect(stat()).toBeUndefined();
+    } finally {
+      spy.mockImplementation(insert);
+    }
+  });
+
+  it('loads only the current voter’s actual option', async () => {
+    mockDb.seed('community_discussions', [
+      discussionFixture({ poll: { options: [{ id: 'two' }, { id: 'three' }] } }),
+    ]);
+    await post(`${threadUrl}/poll-vote`, users.member, { optionId: 'three' }).expect(200);
+    const details = actor =>
+      request(app).get(threadUrl).query({ trackView: 'false' }).set('Cookie', authCookie(actor));
+    expect((await details(users.member).expect(200)).body.viewerState.myVote).toBe('three');
+    expect((await details(users.other).expect(200)).body.viewerState.myVote).toBeNull();
+  });
+
+  it('credits a helpful reaction once and reverses it only once on removal', async () => {
+    const url = `${base}/posts/${replyId}/reactions`;
+    for (let i = 0; i < 2; i++) {
+      await post(url, users.member, { reaction: 'helpful' }).expect(200);
+    }
+    expect(stat().helpfulVotesReceived).toBe(1);
+    for (let i = 0; i < 2; i++) {
+      await request(app)
+        .delete(`${url}/helpful`)
+        .set('Cookie', authCookie(users.member))
+        .expect(200);
+    }
+    expect(stat().helpfulVotesReceived).toBe(0);
   });
 });

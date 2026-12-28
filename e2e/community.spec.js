@@ -25,12 +25,61 @@ const COMMUNITY_PAGES = [
   '/community/help',
 ];
 
+test.beforeEach(async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+  await page.route(
+    url => !url.href.startsWith(baseURL),
+    route => route.abort()
+  );
+  await page.route('**/api/v1/auth/me', route => route.fulfill({ json: { user: null } }));
+  await page.route('**/api/v1/community/**', route => {
+    const url = new URL(route.request().url());
+    const endpoint = url.pathname.split('/').at(-1);
+    if (endpoint === 'meta')
+      return route.fulfill({
+        json: {
+          eventTypes: [{ key: 'repair', label: 'Repair' }],
+          regions: [{ key: 'wales', label: 'Wales' }],
+        },
+      });
+    if (endpoint === 'categories')
+      return route.fulfill({
+        json: { categories: [{ id: 'plumbing', slug: 'plumbing', name: 'Plumbing' }] },
+      });
+    if (endpoint === 'me') return route.fulfill({ json: { authenticated: false } });
+    if (endpoint === 'home')
+      return route.fulfill({
+        json: {
+          featured: [],
+          recentDiscussions: [],
+          recentActivity: [],
+          trending: [],
+          popular: [],
+          categories: [],
+          recentReplies: [],
+          helpfulMembers: [],
+          eventTypes: [],
+          regions: [],
+          counts: { discussions: 0, replies: 0, answeredPercentage: 0 },
+          following: null,
+        },
+      });
+    return route.fulfill({
+      json: {
+        discussions: [],
+        pagination: { page: 1, total: 0, totalPages: 1 },
+        query: url.searchParams.get('q') || '',
+      },
+    });
+  });
+});
+
 test.describe('Community — logged-out browsing', () => {
   test('the community homepage loads with its hero, search and primary actions', async ({
     page,
   }) => {
     await page.goto('/community');
-    await expect(page).toHaveTitle(/Event-Flow\.co\.uk Community/);
+    await expect(page).toHaveTitle(/NowTrades Community/);
     await expect(page.locator('h1').first()).toContainText('NowTrades Community');
     await expect(page.getByRole('searchbox', { name: /search the community/i })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Start a discussion' }).first()).toBeVisible();
@@ -50,16 +99,18 @@ test.describe('Community — logged-out browsing', () => {
     page,
   }) => {
     await page.goto('/community/guidelines');
-    await expect(page.getByRole('heading', { name: /supplier code of conduct/i })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: /trade business code of conduct/i })
+    ).toBeVisible();
     await expect(page.getByText(/we do not use silent shadow bans/i)).toBeVisible();
-    await expect(page.getByText(/18\+/).first()).toBeVisible();
+    await expect(page.getByText(/18 and over/).first()).toBeVisible();
   });
 
   test('the help page documents reporting and appeals', async ({ page }) => {
     await page.goto('/community/help');
     await expect(page.locator('#reporting')).toBeVisible();
     await expect(page.locator('#appeals')).toBeVisible();
-    await expect(page.getByText(/official event-flow\.co\.uk answer/i).first()).toBeVisible();
+    await expect(page.getByText(/official NowTrades answer/i).first()).toBeVisible();
   });
 
   test('a search from the hero lands on the search page with the query preserved', async ({
@@ -67,7 +118,7 @@ test.describe('Community — logged-out browsing', () => {
   }) => {
     await page.goto('/community');
     await page.getByRole('searchbox', { name: /search the community/i }).fill('marquee hire');
-    await page.getByRole('button', { name: 'Search' }).click();
+    await page.getByRole('button', { name: 'Search discussions' }).click();
     await expect(page).toHaveURL(/\/community\/search\?q=marquee\+hire/);
   });
 
@@ -100,7 +151,7 @@ test.describe('Community — navigation integration', () => {
     await page.goto('/community');
     const link = page.locator('.ef-nav-desktop a[href="/community"]');
     await expect(link).toBeVisible();
-    await expect(link).toHaveClass(/ef-nav-link--active/);
+    await expect(link).toHaveAttribute('aria-current', 'page');
   });
 
   test('Community appears in the desktop navigation on other pages too', async ({ page }) => {
@@ -214,4 +265,149 @@ test.describe('Community — SEO and console health', () => {
     );
     expect(critical).toEqual([]);
   });
+});
+
+test('latest filter and the browser history keep controls and results in sync', async ({
+  page,
+}) => {
+  let release;
+  const seen = [];
+  await page.route('**/api/v1/community/discussions?**', async route => {
+    const query = new URL(route.request().url()).searchParams;
+    seen.push([
+      query.get('category') || '',
+      query.get('region') || '',
+      route.request().headers()['x-community-account'],
+    ]);
+    const count = query.get('region') === 'wales' ? 2 : 1;
+    if (query.get('category') === 'plumbing' && !query.get('region')) {
+      await new Promise(resolve => {
+        release = resolve;
+      });
+      return route.fulfill({
+        json: { discussions: [], pagination: { page: 1, total: 7, totalPages: 1 } },
+      });
+    }
+    return route.fulfill({
+      json: { discussions: [], pagination: { page: 1, total: count, totalPages: 1 } },
+    });
+  });
+  await page.setViewportSize(VIEWPORTS.desktop);
+  await page.goto('/community/discussions');
+  await expect(page.locator('#efc-results')).toContainText('1 discussion');
+  await page.getByLabel('Category', { exact: true }).selectOption('plumbing');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect.poll(() => Boolean(release)).toBeTruthy();
+  await page.getByLabel('UK region').selectOption('wales');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page.locator('#efc-results')).toContainText('2 discussions');
+  release();
+  await expect(page.locator('#efc-results')).not.toContainText('7 discussions');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByLabel('UK region')).toHaveValue('');
+  await expect(page.locator('#efc-results')).toContainText('1 discussion');
+  await page.goBack();
+  await expect(page.getByLabel('UK region')).toHaveValue('wales');
+  await expect(page.getByLabel('Category', { exact: true })).toHaveValue('plumbing');
+  await expect(page.locator('#efc-results')).toContainText('2 discussions');
+  expect(seen.every(item => item[2] === 'guest')).toBe(true);
+});
+
+test('confirmed account change blocks late private data and only retries explicit CSRF failures', async ({
+  page,
+}) => {
+  await page.unroute('**/api/v1/auth/me');
+  await page.route('**/api/v1/auth/me', route =>
+    route.fulfill({ json: { user: { id: 'member-a', role: 'customer' } } })
+  );
+  await page.route('**/api/v1/csrf-token', route =>
+    route.fulfill({ json: { csrfToken: 'fresh' } })
+  );
+  let release;
+  const tokens = [];
+  await page.route('**/api/v1/community/fixture-mutation', route => {
+    expect(route.request().headers()['x-community-account']).toBe('member-a');
+    tokens.push(route.request().headers()['x-csrf-token']);
+    return tokens.length === 1
+      ? route.fulfill({ status: 403, json: { errorType: 'CSRFError', canRetry: true } })
+      : route.fulfill({ json: { ok: true } });
+  });
+  await page.route('**/api/v1/community/fixture-delayed', async route => {
+    await new Promise(resolve => {
+      release = resolve;
+    });
+    return route.fulfill({ json: { secret: 'old account draft' } });
+  });
+  await page.route('**/api/v1/community/fixture-changed', route =>
+    route.fulfill({ status: 409, json: { code: 'COMMUNITY_ACCOUNT_CHANGED' } })
+  );
+  await page.goto('/community/discussions');
+  await expect(page.locator('#efc-results')).toContainText('No discussions');
+  const result = await page.evaluate(async () => {
+    window.__CSRF_TOKEN__ = 'expired';
+    return window.EFCommunity.api('fixture-mutation', { method: 'POST', body: {} });
+  });
+  expect(result.ok).toBe(true);
+  expect(tokens).toEqual(['expired', 'fresh']);
+  const delayed = page.evaluate(() =>
+    window.EFCommunity.api('fixture-delayed').then(
+      () => 'leaked',
+      error => error.data.code
+    )
+  );
+  await expect.poll(() => Boolean(release)).toBeTruthy();
+  await page.evaluate(() => window.EFCommunity.api('fixture-changed').catch(() => {}));
+  await expect(page.locator('#efc-account-changed')).toBeVisible();
+  release();
+  expect(await delayed).toBe('COMMUNITY_ACCOUNT_CHANGED');
+  await expect(page.locator('#efc-results')).not.toContainText('old account draft');
+});
+
+test('failed account revalidation conceals the previous account until a verified retry', async ({
+  page,
+}) => {
+  await page.unroute('**/api/v1/auth/me');
+  let identity = 'member-a';
+  let fail = false;
+  let releaseIdentity;
+  let identityGate;
+  let holdIdentity = false;
+  await page.route('**/api/v1/auth/me', async route => {
+    if (holdIdentity) {
+      await identityGate;
+    }
+    if (fail) return route.fulfill({ status: 503, json: { error: 'Unavailable' } });
+    return route.fulfill({ json: { user: { id: identity, role: 'customer' } } });
+  });
+  await page.goto('/community/discussions');
+  const results = page.locator('#efc-results');
+  await expect(results).toContainText('No discussions');
+  await expect(results).toBeVisible();
+  identityGate = new Promise(resolve => {
+    releaseIdentity = resolve;
+  });
+  holdIdentity = true;
+  fail = true;
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'eventflow_logout', newValue: 'pending' })
+    )
+  );
+  await expect(results).toBeHidden();
+  const notice = page.locator('#efc-account-check');
+  await expect(notice).toContainText('Checking your account');
+  holdIdentity = false;
+  releaseIdentity();
+  await expect(notice).toContainText('Could not verify');
+  await expect(results).toBeHidden();
+  fail = false;
+  await notice.getByRole('button', { name: 'Try again' }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(results).toBeVisible();
+  identity = 'member-b';
+  await page.evaluate(() =>
+    window.dispatchEvent(new StorageEvent('storage', { key: 'user', newValue: 'changed' }))
+  );
+  await expect(page.locator('#efc-account-changed')).toBeVisible();
+  await expect(results).toBeEmpty();
 });

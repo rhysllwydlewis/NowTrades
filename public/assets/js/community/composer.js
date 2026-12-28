@@ -30,6 +30,15 @@
   let suggestTimer = null;
   let draftTimer = null;
   let draftId = null;
+  let composerGeneration = 0;
+  window.addEventListener('community-account-changed', () => {
+    composerGeneration += 1;
+    clearTimeout(draftTimer);
+    clearTimeout(suggestTimer);
+    draftId = null;
+    attachments = [];
+    viewer = null;
+  });
   let presetSearch = window.location.search;
   /** Uploaded image descriptors ({ kind: 'image', url, alt }) for the draft in progress. */
   let attachments = [];
@@ -53,7 +62,7 @@
       root.innerHTML = `<div class="efc-notice efc-notice--info">
         <${headingTag} id="efc-composer-title">Start a discussion</${headingTag}>
         <p>You need a NowTrades account to post. Anyone can read the community.</p>
-        <p><a class="btn btn-primary" href="/auth?next=/community/new">Log in or join</a></p>
+        <p><a class="btn btn-primary" href="/auth?redirect=/community/new">Log in or join</a></p>
       </div>`;
       return;
     }
@@ -295,20 +304,28 @@
    * @returns {Promise<void>} Resolves when rendered.
    */
   async function suggestDuplicates() {
-    const title = document.getElementById('efc-title').value;
+    const generation = composerGeneration;
+    const field = document.getElementById('efc-title');
     const target = document.getElementById('efc-suggestions');
+    if (!field || !target) {
+      return;
+    }
+    const title = field.value;
     if (!title || title.length < 6) {
       target.innerHTML = '';
       return;
     }
     try {
       const data = await EFC.api(`similar?title=${encodeURIComponent(title)}`);
+      if (generation !== composerGeneration || !field.isConnected || field.value !== title) {
+        return;
+      }
       if (!data.suggestions.length) {
         target.innerHTML = '';
         return;
       }
       target.innerHTML = `<div class="efc-duplicates">
-        <p><strong>Someone may have asked this already.</strong> Reading an existing answer is usually faster.</p>
+        <p><strong>Related discussions.</strong></p>
         <ul class="efc-side__list">${data.suggestions
           .map(
             item =>
@@ -417,6 +434,7 @@
    * @returns {Promise<void>} Resolves when saved.
    */
   async function saveDraft(announce) {
+    const generation = composerGeneration;
     const title = document.getElementById('efc-title');
     const body = document.getElementById('efc-body');
     if (!title || (!title.value && !body.value)) {
@@ -432,13 +450,19 @@
           body: body.value,
         },
       });
+      if (generation !== composerGeneration || !title.isConnected) {
+        return;
+      }
       draftId = result.draft.id;
       document.getElementById('efc-draft-status').textContent = 'Draft saved.';
       if (announce) {
         EFC.announce('Draft saved.');
       }
     } catch (_) {
-      document.getElementById('efc-draft-status').textContent = 'We could not save your draft.';
+      const status = document.getElementById('efc-draft-status');
+      if (status && generation === composerGeneration) {
+        status.textContent = 'We could not save your draft.';
+      }
     }
   }
 
@@ -493,7 +517,7 @@
       window.location.href = result.url;
     } catch (error) {
       if (error.status === 401) {
-        window.location.href = '/auth?next=/community/new';
+        window.location.href = '/auth?redirect=/community/new';
         return;
       }
       const details = error.data && error.data.details ? error.data.details.join(' ') : '';
@@ -507,6 +531,7 @@
    * @returns {Promise<void>} Resolves when ready.
    */
   async function boot() {
+    const generation = ++composerGeneration;
     root.innerHTML = EFC.skeleton(3);
     try {
       const [metaPayload, categoryPayload, viewerPayload] = await Promise.all([
@@ -514,6 +539,9 @@
         EFC.api('categories'),
         EFC.me(),
       ]);
+      if (generation !== composerGeneration) {
+        return;
+      }
       meta = metaPayload;
       categories = categoryPayload.categories;
       viewer = viewerPayload;
@@ -531,8 +559,10 @@
         showCategoryRules();
       }
     } catch (error) {
-      EFC.hideFallback();
-      root.innerHTML = EFC.errorState('We could not open the composer.');
+      if (generation === composerGeneration) {
+        EFC.hideFallback();
+        root.innerHTML = EFC.errorState('We could not open the composer.');
+      }
     }
   }
 
@@ -574,6 +604,7 @@
     // Both timers are armed by typing. Left running they fire against a form
     // that is no longer on screen — and the draft one would save a copy of the
     // very content the member just chose to discard.
+    composerGeneration += 1;
     clearTimeout(draftTimer);
     clearTimeout(suggestTimer);
     dialog.close();

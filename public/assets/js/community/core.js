@@ -9,6 +9,238 @@
 'use strict';
 (function () {
   const API = '/api/v1/community';
+  let accountPromise = null;
+  let currentAccount = null;
+  let accountChanged = false;
+  let identityRefresh = null;
+  let identityUncertain = false;
+  const maskedContent = new Map();
+  const maskIds = [
+    'efc-home',
+    'efc-rail-left',
+    'efc-rail-right',
+    'efc-catstrip',
+    'efc-member',
+    'efc-saved',
+    'efc-following',
+    'efc-composer',
+    'efc-admin',
+    'efc-thread',
+    'efc-results',
+    'efc-category-header',
+    'efc-noscript',
+  ];
+
+  function hideAccountContent() {
+    if (!currentAccount || currentAccount === 'guest') {
+      return;
+    }
+    for (const id of maskIds) {
+      const element = document.getElementById(id);
+      if (element && !maskedContent.has(element)) {
+        maskedContent.set(element, { display: element.style.display, inert: element.inert });
+        element.style.display = 'none';
+        element.inert = true;
+      }
+    }
+    for (const dialog of document.querySelectorAll('.efc-dialog')) {
+      if (dialog.open && !maskedContent.has(dialog)) {
+        maskedContent.set(dialog, {
+          display: dialog.style.display,
+          inert: dialog.inert,
+          reopen: true,
+        });
+        dialog.close();
+        dialog.style.display = 'none';
+        dialog.inert = true;
+      }
+    }
+  }
+
+  function clearAccountMask(restore) {
+    for (const [element, prior] of maskedContent) {
+      if (!element.isConnected) continue;
+      element.style.display = prior.display;
+      element.inert = prior.inert;
+      if (restore && prior.reopen && !element.open) {
+        element.showModal();
+      }
+    }
+    maskedContent.clear();
+    document.getElementById('efc-account-check')?.remove();
+  }
+
+  function accountCheckNotice(failed) {
+    let notice = document.getElementById('efc-account-check');
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.id = 'efc-account-check';
+      notice.className = 'efc-notice efc-notice--info';
+      (document.querySelector('main') || document.body).prepend(notice);
+    }
+    notice.setAttribute('role', failed ? 'alert' : 'status');
+    notice.textContent = failed ? 'Could not verify your account.' : 'Checking your account…';
+    if (failed) {
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'efc-action';
+      retry.textContent = 'Try again';
+      retry.addEventListener('click', recheckCommunityAccount);
+      notice.append(' ', retry);
+    }
+  }
+
+  function invalidateAccount() {
+    if (accountChanged) {
+      return;
+    }
+    accountChanged = true;
+    currentAccount = null;
+    clearAccountMask(false);
+    const main = document.querySelector('main') || document.body;
+    const notice = document.createElement('div');
+    notice.id = 'efc-account-changed';
+    notice.className = 'efc-notice efc-notice--danger';
+    notice.setAttribute('role', 'alert');
+    notice.textContent = 'Your signed-in account changed. Reload the community before continuing.';
+    main.prepend(notice);
+    for (const id of [
+      'efc-home',
+      'efc-rail-left',
+      'efc-rail-right',
+      'efc-catstrip',
+      'efc-member',
+      'efc-saved',
+      'efc-following',
+      'efc-composer',
+      'efc-admin',
+      'efc-thread',
+      'efc-results',
+      'efc-category-header',
+    ]) {
+      document.getElementById(id)?.replaceChildren();
+    }
+    for (const dialog of document.querySelectorAll('.efc-dialog')) {
+      if (dialog.open) {
+        dialog.close();
+      }
+      dialog.replaceChildren();
+    }
+    hideFallback();
+    window.dispatchEvent(new Event('community-account-changed'));
+  }
+
+  function accountError() {
+    return Object.assign(
+      new Error('Your signed-in account changed. Reload the community before continuing.'),
+      {
+        status: 409,
+        data: { code: 'COMMUNITY_ACCOUNT_CHANGED' },
+      }
+    );
+  }
+
+  async function identifyAccount() {
+    if (accountChanged) {
+      throw accountError();
+    }
+    const response = await fetch('/api/v1/auth/me', { credentials: 'include', cache: 'no-store' });
+    if (!response.ok) {
+      throw Error('Could not verify your community session. Try again.');
+    }
+    const data = await response.json();
+    if (!data || !Object.hasOwn(data, 'user')) {
+      throw Error('Could not verify your community session. Try again.');
+    }
+    const account = data.user === null ? 'guest' : data.user?.id;
+    if (typeof account !== 'string' || !account) {
+      throw Error('Could not verify your community session. Try again.');
+    }
+    if (accountChanged || (currentAccount && currentAccount !== account)) {
+      invalidateAccount();
+      throw accountError();
+    }
+    currentAccount = account;
+    return account;
+  }
+
+  function accountMarker() {
+    if (accountChanged) {
+      return Promise.reject(accountError());
+    }
+    if (identityRefresh) {
+      return identityRefresh;
+    }
+    if (identityUncertain) {
+      return revalidateAccount();
+    }
+    if (!accountPromise) {
+      accountPromise = identifyAccount().catch(error => {
+        accountPromise = null;
+        throw error;
+      });
+    }
+    return accountPromise;
+  }
+
+  window.addEventListener('eventflow-logout-confirmed', () => {
+    if (currentAccount && currentAccount !== 'guest') {
+      invalidateAccount();
+    }
+  });
+  // Revalidate on returning to a backgrounded or BFCache-restored tab; a
+  // changed account may have been selected on another page without logging out.
+  function revalidateAccount() {
+    if (!currentAccount || accountChanged) {
+      return accountMarker();
+    }
+    if (!identityRefresh) {
+      identityUncertain = true;
+      hideAccountContent();
+      if (currentAccount !== 'guest') {
+        accountCheckNotice(false);
+      }
+      identityRefresh = identifyAccount()
+        .then(account => {
+          identityUncertain = false;
+          if (!accountChanged) {
+            clearAccountMask(true);
+          }
+          return account;
+        })
+        .catch(error => {
+          if (!accountChanged && currentAccount !== 'guest') {
+            accountCheckNotice(true);
+          }
+          throw error;
+        })
+        .finally(() => {
+          identityRefresh = null;
+        });
+    }
+    return identityRefresh;
+  }
+
+  function recheckCommunityAccount() {
+    if (currentAccount && !accountChanged) {
+      revalidateAccount().catch(() => {});
+    }
+  }
+  window.addEventListener('storage', event => {
+    if (event.key === 'eventflow_logout' || event.key === 'user' || event.key === null) {
+      recheckCommunityAccount();
+    }
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      recheckCommunityAccount();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      recheckCommunityAccount();
+    }
+  });
 
   /** The only query parameters the community reads from the URL. */
   const ALLOWED_QUERY_KEYS = [
@@ -44,8 +276,8 @@
    * Read the CSRF token, fetching one if the navbar has not already.
    * @returns {Promise<string>} CSRF token.
    */
-  async function csrfToken() {
-    if (window.__CSRF_TOKEN__) {
+  async function csrfToken(refresh = false) {
+    if (!refresh && window.__CSRF_TOKEN__) {
       return window.__CSRF_TOKEN__;
     }
     try {
@@ -67,46 +299,75 @@
    * @param {Object} [options] Fetch options; `body` is JSON-encoded.
    * @returns {Promise<Object>} Parsed response body.
    */
-  async function api(path, options = {}) {
+  async function communityRequest(path, init, refreshing = false) {
+    const account = await accountMarker();
+    init.headers['X-Community-Account'] = account;
+    if (init.method !== 'GET') {
+      init.headers['X-CSRF-Token'] = await csrfToken(refreshing);
+    }
+    if (accountChanged) {
+      throw accountError();
+    }
+    // An account check can begin while CSRF acquisition or the network request is pending.
+    await accountMarker();
+    const response = await fetch(path, init);
+    const data = await response.json().catch(() => null);
+    if (identityRefresh || identityUncertain) {
+      await accountMarker();
+    }
+    if (accountChanged || currentAccount !== account) {
+      throw accountError();
+    }
+    if (response.status === 409 && data?.code === 'COMMUNITY_ACCOUNT_CHANGED') {
+      invalidateAccount();
+      throw accountError();
+    }
+    if (
+      init.method !== 'GET' &&
+      !refreshing &&
+      response.status === 403 &&
+      data?.errorType === 'CSRFError' &&
+      data.canRetry === true
+    ) {
+      return communityRequest(path, init, true);
+    }
+    if (
+      !response.ok ||
+      !data ||
+      typeof data !== 'object' ||
+      (init.method !== 'GET' &&
+        (Array.isArray(data) ||
+          !Object.keys(data).length ||
+          data.error ||
+          data.ok === false ||
+          data.success === false))
+    ) {
+      throw Object.assign(
+        new Error(
+          data?.message ||
+            data?.error ||
+            'The community is unavailable right now. Please try again.'
+        ),
+        {
+          status: response.status,
+          data,
+        }
+      );
+    }
+    return data;
+  }
+
+  function api(path, options = {}) {
     const init = {
       method: options.method || 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },
     };
-
     if (options.body !== undefined) {
       init.headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(options.body);
     }
-    if (init.method !== 'GET') {
-      init.headers['X-CSRF-Token'] = await csrfToken();
-    }
-
-    const response = await fetch(path.startsWith('/') ? path : `${API}/${path}`, init);
-    let data = {};
-    let parsed = true;
-    try {
-      data = await response.json();
-    } catch (_) {
-      data = {};
-      parsed = false;
-    }
-    if (!response.ok) {
-      const error = new Error(data.message || data.error || 'Something went wrong.');
-      error.status = response.status;
-      error.data = data;
-      throw error;
-    }
-    // A proxy interstitial, a maintenance page or an SPA fallback answers 200
-    // with HTML. Returning an empty object here read as a successful but empty
-    // payload, and callers then walked properties that were never there, so the
-    // whole view threw instead of showing its error state.
-    if (!parsed) {
-      const error = new Error('The community is unavailable right now. Please try again.');
-      error.status = response.status;
-      throw error;
-    }
-    return data;
+    return communityRequest(path.startsWith('/') ? path : `${API}/${path}`, init);
   }
 
   /**
@@ -612,17 +873,14 @@
   async function uploadAttachment(file) {
     const formData = new FormData();
     formData.append('image', file);
-    const response = await fetch(`${API}/attachments`, {
+    const data = await communityRequest(`${API}/attachments`, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'X-CSRF-Token': await csrfToken() },
+      headers: { Accept: 'application/json' },
       body: formData,
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(data.error || 'Could not upload image.');
-      error.status = response.status;
-      throw error;
+    if (!data.attachment?.url) {
+      throw Error('The uploaded image could not be verified.');
     }
     return data.attachment;
   }
@@ -632,14 +890,10 @@
    * @returns {Promise<Object|null>} Member state.
    */
   async function me() {
-    try {
-      const viewer = await api('me');
-      // The endpoint answers anonymously rather than with 401, so an explicit
-      // `authenticated: false` is the logged-out signal callers expect as null.
-      return viewer && viewer.authenticated === false ? null : viewer;
-    } catch {
-      return null;
-    }
+    const viewer = await api('me');
+    // The endpoint answers anonymously rather than with 401, so only explicit
+    // authenticated:false is the logged-out signal. Failures stay errors.
+    return viewer && viewer.authenticated === false ? null : viewer;
   }
 
   window.EFCommunity = {
