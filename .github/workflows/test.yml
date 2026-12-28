@@ -84,10 +84,45 @@ jobs:
         run: npm ci --prefer-offline --no-audit
 
       - name: Run replica-set and real-service tests (transactions, review replies, photo storage, two-instance sockets)
-        run: npx jest --runInBand --coverage=false tests/unit/messenger-v4.test.js tests/integration/review-reply-real-mongo.test.js tests/integration/photo-storage-real-mongo.test.js tests/integration/websocket-multi-instance.test.js tests/integration/supplier-enquiries-real-mongo.test.js tests/integration/stripe-subscription-lifecycle-real-mongo.test.js
+        run: npx jest --runInBand --coverage=false tests/unit/messenger-v4.test.js tests/integration/review-reply-real-mongo.test.js tests/integration/photo-storage-real-mongo.test.js tests/integration/websocket-multi-instance.test.js tests/integration/supplier-enquiries-real-mongo.test.js
         env:
           MULTI_INSTANCE_REDIS_URL: redis://127.0.0.1:6379
           NODE_ENV: test
           JWT_SECRET: test-secret-for-jest-min-32-characters-long
           MONGO_REPLICA_SET: 'true'
           MONGODB_URI: mongodb://127.0.0.1:27017/eventflow?replicaSet=rs0
+
+  billing-postgres:
+    name: Billing lifecycle (isolated PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nowtrades_ci
+          POSTGRES_PASSWORD: disposable_ci_password
+          POSTGRES_DB: nowtrades_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nowtrades_ci -d nowtrades_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: 'true'
+      E2E_MODE: full
+      NODE_ENV: test
+      DATABASE_URL: postgresql://nowtrades_ci:disposable_ci_password@127.0.0.1:5432/nowtrades_e2e
+      NOWTRADES_LOCAL_ACCEPTANCE: 'true'
+      NOWTRADES_PRIVATE_DEMO: 'true'
+      EMAIL_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit
+      - run: node --test --test-concurrency=1 scripts/neon-adapter/checkout-intent-acceptance.test.cjs scripts/neon-adapter/stripe-webhook-acceptance.test.cjs

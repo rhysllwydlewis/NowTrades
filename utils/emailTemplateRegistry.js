@@ -574,7 +574,7 @@ const PLAIN_TEXT_BODIES = {
   'subscription-payment-failed': m => [
     `We could not collect £${m.amount} for your ${m.planName} trade subscription on ${m.attemptDate}.`,
     '',
-    `Your premium features are paused. Update your payment method to restore them straight away — we'll also automatically retry the charge on ${m.nextRetryDate}.`,
+    `Your premium features are paused. Update your payment method in billing. Next automatic retry: ${m.nextRetryDate}.`,
     '',
     `Manage billing: ${APP_BASE_URL}/supplier/subscription`,
     '',
@@ -591,7 +591,7 @@ const PLAIN_TEXT_BODIES = {
   'subscription-cancelled': m => [
     `Your ${m.planName} trade subscription cancellation has been confirmed.`,
     '',
-    `Access remains available until: ${m.endDate}`,
+    `Access ended: ${m.endDate}`,
     '',
     `Manage subscription: ${APP_BASE_URL}/supplier/subscription`,
   ],

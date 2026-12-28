@@ -1,5 +1,5 @@
 /**
- * Subscription Management for EventFlow Suppliers
+ * Subscription management for NowTrades trade businesses
  *
  * Renders the same plan cards, pricing and billing toggle as /pricing (the
  * canonical presentation data comes from the same /api/v2/subscriptions/plans
@@ -46,7 +46,6 @@ const PLANS = {
     annualMonthlyPrice: 16,
     annualTotal: 192,
     annualSaving: 36,
-    trialDays: 14,
   },
   pro_plus: {
     id: 'pro_plus',
@@ -58,7 +57,6 @@ const PLANS = {
     annualMonthlyPrice: 129,
     annualTotal: 1548,
     annualSaving: 360,
-    trialDays: 14,
   },
 };
 
@@ -74,6 +72,17 @@ const planByTier = tier => Object.values(PLANS).find(p => p.tier === tier);
 let currentUser = null;
 let currentSubscription = null; // from /api/v2/subscriptions/me
 let activeBillingPeriod = BILLING_MONTH;
+let billingStatusLoaded = false;
+let canonicalPlansLoaded = false;
+let billingBusy = false;
+let billingRecoveryRequired = false;
+let billingRecoveryPlan = null;
+let checkoutTrialDays = 0;
+let checkoutIntentLoaded = false;
+let pendingCheckout = null;
+let authStatus = 0;
+let bannerVersion = 0;
+let feedbackTimer = null;
 
 /**
  * Format an amount as pounds sterling, no decimals.
@@ -88,6 +97,8 @@ function money(value) {
  * Initialize subscription page
  */
 async function initSubscriptionPage() {
+  billingBusy = true;
+  renderSubscriptionPlans();
   try {
     if (isDevelopment) {
       console.log('[Subscription] Initializing subscription page...');
@@ -106,8 +117,12 @@ async function initSubscriptionPage() {
     }
 
     if (!user) {
-      const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
-      window.location.href = `/auth?redirect=${returnUrl}`;
+      if (authStatus === 401) {
+        const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.href = `/auth?redirect=${returnUrl}`;
+      } else {
+        showError('Could not verify your account. Reload this page or sign in again.');
+      }
       return;
     }
 
@@ -125,24 +140,46 @@ async function initSubscriptionPage() {
     const isBillingSuccess =
       urlParams.get('billing') === 'success' || urlParams.get('subscribed') === 'true';
 
+    if (isBillingSuccess || urlParams.get('billing') === 'cancelled') {
+      const cleanUrl = new URL(window.location.href);
+      ['billing', 'subscribed', 'session_id'].forEach(key => cleanUrl.searchParams.delete(key));
+      window.history.replaceState({}, '', cleanUrl.toString());
+    }
     if (isBillingSuccess) {
-      // Remove query params from URL without reload
-      const cleanUrl = window.location.pathname;
-      window.history.replaceState({}, '', cleanUrl);
-      // Show a brief success notice and poll for updated tier
-      showSuccess('Payment successful! Updating your plan…');
-      await pollForTierUpdate(user.subscriptionTier || 'free');
-      // Re-fetch user with updated tier
-      const refreshed = await checkAuth();
-      if (refreshed) {
-        currentUser = refreshed;
-      }
+      showNotice('Checking your subscription status…');
+    } else if (urlParams.get('billing') === 'cancelled') {
+      showNotice('Checkout was cancelled. No plan change has been confirmed.');
     }
 
     attachBillingToggle();
 
-    // Load current subscription record and canonical pricing in parallel
-    await Promise.all([loadSubscriptionStatus(), loadCanonicalPlans()]);
+    // Neither the URL nor a stale user-profile field proves that a plan changed.
+    await Promise.all([loadSubscriptionStatus(), loadCanonicalPlans(), loadCheckoutIntent()]);
+    if (
+      isBillingSuccess &&
+      billingStatusLoaded &&
+      currentUser.subscriptionTier === 'free' &&
+      !billingRecoveryRequired
+    ) {
+      await pollForTierUpdate();
+    }
+    if (isBillingSuccess) {
+      const tier = billingStatusLoaded && currentUser.subscriptionTier;
+      showNotice(
+        tier && tier !== 'free'
+          ? `Your ${planByTier(tier)?.name || 'paid'} plan is available.`
+          : 'A plan change has not been confirmed. Check billing before trying checkout again.'
+      );
+    }
+    if (
+      !billingStatusLoaded ||
+      !canonicalPlansLoaded ||
+      (currentUser.subscriptionTier === 'free' && !checkoutIntentLoaded)
+    ) {
+      showError(
+        'Could not confirm your subscription or current plan prices. Reload this page before changing your plan.'
+      );
+    }
 
     // Default the toggle to whatever the supplier is actually billed on,
     // rather than always opening on monthly.
@@ -153,6 +190,7 @@ async function initSubscriptionPage() {
 
     // Render pending downgrade banner (if applicable)
     renderDowngradeBanner();
+    renderPendingCheckout();
 
     if (isDevelopment) {
       console.log('[Subscription] Initialization complete');
@@ -162,37 +200,21 @@ async function initSubscriptionPage() {
     showError(
       'Failed to load subscription information. Please refresh the page or contact support.'
     );
+  } finally {
+    billingBusy = false;
+    renderSubscriptionPlans();
   }
 }
 
-/**
- * Poll /api/v1/auth/me until subscriptionTier changes from the old value (or max attempts).
- * Used after a Stripe checkout redirect to sync the plan without requiring a manual refresh.
- * @param {string} previousTier - The tier before checkout (e.g. 'free')
- * @param {number} [maxAttempts=8] - Maximum polling attempts
- * @param {number} [delayMs=1500] - Milliseconds between each poll
- * @returns {Promise<string>} The new tier, or `previousTier` if it never changed
- */
-async function pollForTierUpdate(previousTier, maxAttempts = 8, delayMs = 1500) {
-  for (let i = 0; i < maxAttempts; i++) {
+/** Wait briefly for the server to reflect checkout, without claiming payment success. */
+async function pollForTierUpdate(maxAttempts = 3, delayMs = 1500) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     await new Promise(resolve => setTimeout(resolve, delayMs));
-    try {
-      const response = await fetch('/api/v1/auth/me', { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        const newTier = data.user?.subscriptionTier || 'free';
-        if (newTier !== previousTier) {
-          if (isDevelopment) {
-            console.log(`[Subscription] Tier updated: ${previousTier} → ${newTier}`);
-          }
-          return newTier;
-        }
-      }
-    } catch (_e) {
-      // ignore and retry
+    const loaded = await loadSubscriptionStatus();
+    if (!loaded || billingRecoveryRequired || currentUser.subscriptionTier !== 'free') {
+      return;
     }
   }
-  return previousTier;
 }
 
 /**
@@ -202,7 +224,9 @@ async function checkAuth() {
   try {
     const response = await fetch('/api/v1/auth/me', {
       credentials: 'include',
+      cache: 'no-store',
     });
+    authStatus = response.status;
 
     if (!response.ok) {
       return null;
@@ -215,6 +239,7 @@ async function checkAuth() {
 
     return data.user;
   } catch (error) {
+    authStatus = 0;
     console.error('[Subscription] Auth check failed:', error);
     return null;
   }
@@ -224,51 +249,93 @@ async function checkAuth() {
  * Load user's current subscription from the canonical v2 endpoint.
  */
 async function loadSubscriptionStatus() {
+  billingStatusLoaded = false;
   try {
     const response = await fetch('/api/v2/subscriptions/me', {
       credentials: 'include',
+      cache: 'no-store',
     });
-
-    if (response.ok) {
-      const data = await response.json();
-      currentSubscription = data.subscription || null;
-
-      // Sync subscriptionTier on currentUser from the canonical source
-      if (currentUser && data.plan) {
-        currentUser.subscriptionTier = data.plan;
-      }
-
-      if (isDevelopment) {
-        console.log('[Subscription] Subscription loaded:', data.plan, currentSubscription?.id);
-      }
-    } else if (isDevelopment) {
-      console.warn('[Subscription] Could not load subscription from v2 endpoint:', response.status);
+    if (!response.ok) {
+      return false;
     }
+    const data = await response.json();
+    if (!currentUser || !PLAN_HIERARCHY.includes(data.plan)) {
+      return false;
+    }
+    currentSubscription = data.subscription || null;
+    currentUser.subscriptionTier = data.plan;
+    billingRecoveryRequired =
+      data.billingRecoveryRequired === true ||
+      Boolean(
+        currentSubscription?.stripeSubscriptionId &&
+        data.plan === 'free' &&
+        !['canceled', 'incomplete_expired'].includes(currentSubscription.status)
+      );
+    billingRecoveryPlan = data.billingRecoveryPlan || currentSubscription?.plan || null;
+    checkoutTrialDays =
+      Number.isInteger(data.checkoutTrialDays) && data.checkoutTrialDays > 0
+        ? data.checkoutTrialDays
+        : 0;
+    billingStatusLoaded = true;
+    return true;
   } catch (error) {
     if (isDevelopment) {
       console.warn('[Subscription] Error loading subscription:', error.message);
     }
-    // Non-fatal — fall back to subscriptionTier from auth/me
+    return false;
   }
 }
 
 /**
  * Refresh PLANS' price/audience/features from the canonical plans API — the
  * same /api/v2/subscriptions/plans "billing" data /pricing hydrates from.
- * Failure is non-fatal: the fallback figures above stay in place.
+ * A failed request keeps the static display but disables plan changes.
  */
 async function loadCanonicalPlans() {
+  canonicalPlansLoaded = false;
   try {
-    const response = await fetch('/api/v2/subscriptions/plans', { credentials: 'include' });
+    const response = await fetch('/api/v2/subscriptions/plans', {
+      credentials: 'include',
+      cache: 'no-store',
+    });
     if (!response.ok) {
       return;
     }
     const data = await response.json();
-    const byTier = new Map((data.billing || []).map(entry => [entry.tier, entry]));
+    const byTier = new Map(
+      (Array.isArray(data.billing) ? data.billing : []).map(entry => [entry.tier, entry])
+    );
+    if (
+      Object.values(PLANS).some(plan => {
+        const entry = byTier.get(plan.tier);
+        const pricing = entry?.presentation?.pricing;
+        return (
+          !entry ||
+          !pricing ||
+          !Number.isFinite(pricing.month?.monthlyEquivalent) ||
+          !Number.isFinite(pricing.year?.monthlyEquivalent) ||
+          !Number.isFinite(pricing.year?.total) ||
+          (plan.tier !== 'free' && (!entry.intervals || typeof entry.checkout !== 'boolean'))
+        );
+      })
+    ) {
+      return;
+    }
     Object.values(PLANS).forEach(plan => {
-      const presentation = byTier.get(plan.tier)?.presentation;
+      const entry = byTier.get(plan.tier);
+      const presentation = entry?.presentation;
       if (!presentation) {
         return;
+      }
+      plan.checkout = entry.checkout === true;
+      plan.intervals = entry.intervals || {};
+      plan.name = presentation.marketingName || plan.name;
+      const card = document.querySelector(`.pricing-card[data-plan="${plan.id}"]`);
+      if (card && presentation.badge) {
+        const badge = card.querySelector('.pricing-early-access-label');
+        if (badge) {
+          badge.textContent = presentation.badge;
+        }
       }
       const monthly = presentation.pricing?.month;
       const yearly = presentation.pricing?.year;
@@ -310,12 +377,171 @@ async function loadCanonicalPlans() {
         }
       }
     });
+    canonicalPlansLoaded = true;
     setBillingPeriod(activeBillingPeriod);
   } catch (error) {
     if (isDevelopment) {
       console.warn('[Subscription] Could not load canonical plan pricing:', error.message);
     }
   }
+}
+
+/** Read the account-scoped pending checkout without exposing any provider identifiers. */
+async function loadCheckoutIntent() {
+  checkoutIntentLoaded = false;
+  try {
+    const response = await fetch('/api/v2/subscriptions/checkout-intent', {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !Object.hasOwn(data, 'intent')) {
+      return false;
+    }
+    const intent = data.intent;
+    if (
+      intent !== null &&
+      (!['reserved', 'creating', 'open', 'completed', 'cancelling'].includes(intent.state) ||
+        !['pro', 'pro_plus'].includes(intent.planId) ||
+        !['month', 'year'].includes(intent.billingInterval) ||
+        typeof intent.attemptId !== 'string' ||
+        !intent.attemptId)
+    ) {
+      return false;
+    }
+    pendingCheckout = intent;
+    checkoutIntentLoaded = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Show explicit resume/cancel controls; a new plan cannot supersede an unresolved checkout. */
+function renderPendingCheckout() {
+  const container = document.getElementById('pending-checkout');
+  if (!container) {
+    return;
+  }
+  container.replaceChildren();
+  if (
+    !billingStatusLoaded ||
+    !checkoutIntentLoaded ||
+    !pendingCheckout ||
+    (currentUser?.subscriptionTier !== 'free' && pendingCheckout.state === 'completed')
+  ) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+  const wrapper = document.createElement('div');
+  wrapper.className = 'pricing-account-banner__body';
+  const heading = document.createElement('h2');
+  heading.className = 'pricing-account-banner__title';
+  const plan = planByTier(pendingCheckout.planId);
+  heading.textContent = `${plan?.name || 'Paid plan'} checkout · ${pendingCheckout.billingInterval === 'year' ? 'Annual' : 'Monthly'}`;
+  const message = document.createElement('p');
+  message.className = 'pricing-account-banner__message';
+  const completed = pendingCheckout.state === 'completed';
+  const cancelling = pendingCheckout.state === 'cancelling';
+  const canResume =
+    currentUser?.subscriptionTier === 'free' &&
+    !billingRecoveryRequired &&
+    !completed &&
+    !cancelling;
+  message.textContent = completed
+    ? 'Checkout completed. Wait for confirmation or check your subscription before trying again.'
+    : cancelling
+      ? 'Cancellation has not yet been confirmed. Check the pending checkout before starting another.'
+      : canResume
+        ? 'Continue this checkout or cancel it before choosing another plan.'
+        : 'Cancel this unused checkout before making another payment.';
+  wrapper.append(heading, message);
+  if (!completed) {
+    const actions = document.createElement('div');
+    actions.className = 'pricing-account-banner__actions';
+    if (canResume) {
+      const resume = document.createElement('button');
+      resume.type = 'button';
+      resume.className = 'pricing-cta';
+      resume.textContent = 'Continue checkout';
+      resume.dataset.action = 'resume-checkout';
+      resume.disabled =
+        billingBusy ||
+        !canonicalPlansLoaded ||
+        plan?.intervals?.[pendingCheckout.billingInterval] !== true;
+      actions.appendChild(resume);
+    }
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'pricing-cta secondary';
+    cancel.textContent = cancelling ? 'Check cancellation' : 'Cancel checkout';
+    cancel.dataset.action = 'cancel-checkout';
+    cancel.disabled = billingBusy;
+    actions.appendChild(cancel);
+    wrapper.appendChild(actions);
+  }
+  container.appendChild(wrapper);
+}
+
+/** User-initiated cancellation is bound to the exact visible account intent. */
+async function cancelPendingCheckout() {
+  if (
+    billingBusy ||
+    !checkoutIntentLoaded ||
+    !pendingCheckout ||
+    pendingCheckout.state === 'completed' ||
+    currentUser?.role !== 'supplier'
+  ) {
+    return;
+  }
+  const attemptId = pendingCheckout.attemptId;
+  let confirmed = false;
+  billingBusy = true;
+  renderSubscriptionPlans();
+  try {
+    const result = await billingRequest('/api/v2/subscriptions/checkout-intent/cancel', {
+      attemptId,
+    });
+    if (result.cancelled !== true) {
+      throw new Error('Cancellation has not been confirmed.');
+    }
+    confirmed = true;
+    showNotice('The pending checkout was cancelled.');
+  } catch (error) {
+    showError(error.message || 'Could not confirm cancellation.');
+  } finally {
+    await refreshSubscriptionView();
+    billingBusy = false;
+    renderSubscriptionPlans();
+    // The pressed button was replaced during refresh. Preserve a meaningful keyboard position.
+    document
+      .getElementById(confirmed ? 'billing-notice' : 'error-message')
+      ?.focus({ preventScroll: true });
+  }
+}
+
+/** Resume the same canonical plan and billing interval, never a newly selected price. */
+function resumePendingCheckout() {
+  if (
+    billingBusy ||
+    !checkoutIntentLoaded ||
+    !pendingCheckout ||
+    !['reserved', 'creating', 'open'].includes(pendingCheckout.state)
+  ) {
+    return;
+  }
+  const plan = planByTier(pendingCheckout.planId);
+  if (
+    !plan ||
+    !canonicalPlansLoaded ||
+    plan.intervals?.[pendingCheckout.billingInterval] !== true
+  ) {
+    showError('The earlier plan is unavailable. Cancel that checkout before choosing another.');
+    return;
+  }
+  setBillingPeriod(pendingCheckout.billingInterval);
+  handleSubscribe(plan.id);
 }
 
 /**
@@ -360,10 +586,15 @@ function setBillingPeriod(period) {
  */
 async function renderDowngradeBanner() {
   const bannerContainer = document.getElementById('current-subscription-status');
+  const version = ++bannerVersion;
   if (!bannerContainer) {
     return;
   }
 
+  if (!billingStatusLoaded) {
+    bannerContainer.textContent = '';
+    return;
+  }
   if (currentSubscription?.status === 'past_due') {
     const planName = planByTier(currentSubscription.plan)?.name || currentSubscription.plan;
     bannerContainer.innerHTML = `
@@ -371,10 +602,16 @@ async function renderDowngradeBanner() {
         <span class="pricing-account-banner__icon" aria-hidden="true">⚠️</span>
         <div class="pricing-account-banner__body">
           <p class="pricing-account-banner__title">Payment failed</p>
-          <p class="pricing-account-banner__message">Your last payment for ${escapeHtml(planName)} didn't go through, so premium features are paused. Update your payment method below to restore them — we'll also retry the charge automatically.</p>
+          <p class="pricing-account-banner__message">Your last payment for ${escapeHtml(planName)} didn't go through, so premium features are paused. Manage your existing billing to resolve the payment before changing plan.</p>
+          <button type="button" class="pricing-cta" data-action="manage-billing">Manage billing</button>
         </div>
       </div>
     `;
+    return;
+  }
+
+  if (billingRecoveryRequired) {
+    bannerContainer.innerHTML = `<div class="pricing-account-banner pricing-account-banner--danger" role="status"><div class="pricing-account-banner__body"><p class="pricing-account-banner__title">Existing billing needs attention</p><p class="pricing-account-banner__message">Resolve your existing subscription before starting a new one.</p><button type="button" class="pricing-cta" data-action="manage-billing">Manage billing</button></div></div>`;
     return;
   }
 
@@ -409,7 +646,7 @@ async function renderDowngradeBanner() {
         const activeCount = (pkgData.items || []).filter(p => !p.paused).length;
         const willPause = Math.max(0, activeCount - targetMax);
         if (willPause > 0) {
-          pauseWarningHtml = `<p class="pricing-account-banner__warning">⚠️ When the downgrade takes effect, ${willPause} active package${willPause === 1 ? '' : 's'} will be automatically paused to stay within the ${escapeHtml(pendingPlanName)} plan limit of ${targetMax} active packages.</p>`;
+          pauseWarningHtml = `<p class="pricing-account-banner__warning">⚠️ When the downgrade takes effect, ${willPause} active service${willPause === 1 ? '' : 's'} will be automatically paused to stay within the ${escapeHtml(pendingPlanName)} plan limit of ${targetMax} active services.</p>`;
         }
       }
     } catch (_) {
@@ -417,6 +654,9 @@ async function renderDowngradeBanner() {
     }
   }
 
+  if (version !== bannerVersion) {
+    return;
+  }
   bannerContainer.innerHTML = `
     <div class="pricing-account-banner" role="status" aria-live="polite">
       <span class="pricing-account-banner__icon" aria-hidden="true">📋</span>
@@ -436,6 +676,15 @@ async function renderDowngradeBanner() {
 function renderSubscriptionPlans() {
   const currentTier = currentUser?.subscriptionTier || 'free';
   const currentIndex = PLAN_HIERARCHY.indexOf(currentTier);
+  const toggle = document.getElementById('pricing-billing-switch');
+  if (toggle) {
+    toggle.disabled = billingBusy;
+  }
+  document
+    .querySelectorAll('#current-subscription-status button[data-action="manage-billing"]')
+    .forEach(button => {
+      button.disabled = billingBusy;
+    });
   const annual = activeBillingPeriod === BILLING_YEAR;
 
   Object.values(PLANS).forEach(plan => {
@@ -476,6 +725,7 @@ function renderSubscriptionPlans() {
 
     applyCardState(card, cta, notice, plan, currentTier, currentIndex);
   });
+  renderPendingCheckout();
 }
 
 /**
@@ -497,6 +747,10 @@ function applyCardState(card, cta, notice, plan, currentTier, currentIndex) {
   // carry over from a previous pass.
   cta.classList.remove('is-inert', 'is-current', 'secondary');
   cta.removeAttribute('aria-disabled');
+  cta.removeAttribute('role');
+  cta.removeAttribute('tabindex');
+  delete cta.dataset.action;
+  delete cta.dataset.planId;
   cta.setAttribute('href', '#');
   if (notice) {
     notice.hidden = true;
@@ -506,13 +760,30 @@ function applyCardState(card, cta, notice, plan, currentTier, currentIndex) {
 
   const planIndex = PLAN_HIERARCHY.indexOf(plan.tier);
   const isCurrent = plan.tier === currentTier;
+  if (billingBusy || !billingStatusLoaded || !currentUser || currentUser.role !== 'supplier') {
+    disablePlanLink(cta, billingBusy ? 'Please wait…' : 'Plan status unavailable');
+    return;
+  }
+  if (
+    billingRecoveryRequired ||
+    (currentSubscription?.status === 'past_due' && currentSubscription.stripeSubscriptionId)
+  ) {
+    if (plan.tier === billingRecoveryPlan && plan.tier !== 'free') {
+      cta.textContent = 'Manage billing';
+      cta.dataset.action = 'manage-billing';
+    } else {
+      disablePlanLink(
+        cta,
+        plan.tier === currentTier ? 'Current access' : 'Resolve existing billing first'
+      );
+    }
+    return;
+  }
 
   if (isCurrent) {
     if (plan.tier === 'free') {
-      cta.textContent = '✓ Current Plan';
-      cta.classList.add('is-inert', 'is-current');
-      cta.setAttribute('aria-disabled', 'true');
-      cta.removeAttribute('href');
+      disablePlanLink(cta, 'Current plan');
+      cta.classList.add('is-current');
     } else {
       cta.textContent = 'Manage Billing';
       cta.dataset.action = 'manage-billing';
@@ -524,10 +795,10 @@ function applyCardState(card, cta, notice, plan, currentTier, currentIndex) {
         });
         const pendingPlan = currentSubscription.pendingPlan;
         if (currentSubscription.cancelAtPeriodEnd && pendingPlan) {
-          notice.textContent = `📋 Downgrades to ${planByTier(pendingPlan)?.name || pendingPlan} on ${dateStr}`;
+          notice.textContent = `Downgrades to ${planByTier(pendingPlan)?.name || pendingPlan} on ${dateStr}`;
           notice.classList.add('pricing-account-notice--warning');
         } else if (currentSubscription.cancelAtPeriodEnd) {
-          notice.textContent = `⚠️ Cancels on ${dateStr}`;
+          notice.textContent = `Cancels on ${dateStr}`;
           notice.classList.add('pricing-account-notice--warning');
         } else {
           notice.textContent = `Renews ${dateStr}`;
@@ -538,12 +809,35 @@ function applyCardState(card, cta, notice, plan, currentTier, currentIndex) {
     return;
   }
 
+  if (currentTier === 'free' && plan.tier !== 'free') {
+    if (!checkoutIntentLoaded) {
+      disablePlanLink(cta, 'Checkout status unavailable');
+      return;
+    }
+    if (
+      pendingCheckout &&
+      (pendingCheckout.planId !== plan.tier ||
+        pendingCheckout.billingInterval !== activeBillingPeriod ||
+        !['reserved', 'creating', 'open'].includes(pendingCheckout.state))
+    ) {
+      disablePlanLink(cta, 'Resolve pending checkout first');
+      return;
+    }
+  }
+  if (
+    !canonicalPlansLoaded ||
+    (plan.tier !== 'free' && (!plan.checkout || plan.intervals?.[activeBillingPeriod] !== true))
+  ) {
+    disablePlanLink(cta, 'Plan unavailable');
+    return;
+  }
   if (planIndex > currentIndex) {
-    // Upgrade target
     cta.textContent =
-      currentTier === 'free' && plan.trialDays && !currentSubscription?.id
-        ? 'Start Free Trial'
-        : `Upgrade to ${plan.name}`;
+      currentTier === 'free' && pendingCheckout
+        ? 'Continue checkout'
+        : currentTier === 'free' && checkoutTrialDays > 0
+          ? `Start ${checkoutTrialDays}-day trial`
+          : `Upgrade to ${plan.name}`;
     cta.dataset.action = 'upgrade';
     cta.dataset.planId = plan.id;
   } else {
@@ -555,17 +849,34 @@ function applyCardState(card, cta, notice, plan, currentTier, currentIndex) {
   }
 }
 
+/** Disable a plan action without leaving an actionable link or stale handler. */
+function disablePlanLink(cta, text) {
+  cta.textContent = text;
+  cta.setAttribute('role', 'link');
+  cta.classList.add('is-inert');
+  cta.setAttribute('aria-disabled', 'true');
+  cta.setAttribute('tabindex', '-1');
+  cta.removeAttribute('href');
+}
+
 // Attach a single delegated click handler once — cards are re-rendered in
 // place (never replaced), so this only needs to run once at load.
 document.addEventListener('click', event => {
   const cta = event.target.closest('.pricing-cta[data-action]');
-  if (!cta || cta.getAttribute('aria-disabled') === 'true') {
+  if (!cta) {
     return;
   }
   event.preventDefault();
+  if (billingBusy || cta.getAttribute('aria-disabled') === 'true') {
+    return;
+  }
   const action = cta.dataset.action;
   if (action === 'manage-billing') {
     openBillingPortal(event);
+  } else if (action === 'resume-checkout') {
+    resumePendingCheckout();
+  } else if (action === 'cancel-checkout') {
+    cancelPendingCheckout();
   } else if (action === 'upgrade' || action === 'downgrade') {
     handleSubscribe(cta.dataset.planId, cta);
   }
@@ -574,48 +885,70 @@ document.addEventListener('click', event => {
 /**
  * Headers for a state-changing request, fetching a CSRF token first if the page has none yet.
  */
-async function buildJsonHeaders() {
-  let csrfToken = window.__CSRF_TOKEN__ || '';
-  if (!csrfToken) {
-    try {
-      const csrfResp = await fetch('/api/v1/csrf-token', { credentials: 'include' });
-      if (csrfResp.ok) {
-        const csrfData = await csrfResp.json();
-        csrfToken = csrfData.csrfToken || csrfData.token || '';
-        window.__CSRF_TOKEN__ = csrfToken;
-      }
-    } catch (csrfErr) {
-      console.warn('[Subscription] Could not fetch CSRF token:', csrfErr);
+async function buildJsonHeaders(force = false) {
+  let token = force ? '' : window.__CSRF_TOKEN__ || '';
+  if (!token) {
+    const response = await fetch('/api/v1/csrf-token', {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    const data = await response.json().catch(() => ({}));
+    token = data.csrfToken || data.token || '';
+    if (!response.ok || !token) {
+      throw new Error('Could not secure the billing request. Please try again.');
     }
+    window.__CSRF_TOKEN__ = token;
   }
-  const headers = { 'Content-Type': 'application/json' };
-  if (csrfToken) {
-    headers['X-CSRF-Token'] = csrfToken;
+  return { 'Content-Type': 'application/json', 'X-CSRF-Token': token };
+}
+
+/** One retry is allowed only for a refusal that confirmed CSRF validation prevented the action. */
+async function billingRequest(path, body, headers) {
+  const send = async requestHeaders => {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: requestHeaders,
+      credentials: 'include',
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    return { response, data };
+  };
+  let result = await send(headers || (await buildJsonHeaders()));
+  if (
+    result.response.status === 403 &&
+    /^(?:Invalid CSRF token|CSRF token missing)$/i.test(result.data.error || '')
+  ) {
+    result = await send(await buildJsonHeaders(true));
   }
-  return headers;
+  if (!result.response.ok) {
+    const error = new Error(
+      result.data.error || result.data.message || 'Billing request failed. Please try again.'
+    );
+    error.code = result.data.code || '';
+    throw error;
+  }
+  return result.data;
 }
 
 /**
  * POST an upgrade or downgrade for the current subscription and return nothing on success.
  */
 async function changeCurrentSubscription(action, newPlan, headers, billingInterval) {
-  const response = await fetch(`/api/v2/subscriptions/${currentSubscription.id}/${action}`, {
-    method: 'POST',
-    headers,
-    credentials: 'include',
-    body: JSON.stringify({ newPlan, billingInterval }),
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    const fallback =
-      action === 'upgrade' ? 'Failed to upgrade subscription' : 'Failed to schedule downgrade';
-    throw new Error(data.message || data.error || fallback);
-  }
+  await billingRequest(
+    `/api/v2/subscriptions/${encodeURIComponent(currentSubscription.id)}/${action}`,
+    { newPlan, billingInterval },
+    headers
+  );
 }
 
+/** Refresh canonical account state after a confirmed change. */
 async function refreshSubscriptionView() {
-  await loadSubscriptionStatus();
-  renderDowngradeBanner();
+  const [loaded] = await Promise.all([loadSubscriptionStatus(), loadCheckoutIntent()]);
+  if (!loaded) {
+    showError('Your account could not be refreshed. Reload before changing your plan again.');
+  }
+  await renderDowngradeBanner();
   renderSubscriptionPlans();
 }
 
@@ -627,10 +960,6 @@ async function changePaidPlan(plan, currentTier, headers, billingInterval) {
   if (isUpgrade) {
     await changeCurrentSubscription('upgrade', plan.tier, headers, billingInterval);
     showSuccess(`Successfully upgraded to ${plan.name}!`);
-    const refreshed = await checkAuth();
-    if (refreshed) {
-      currentUser = refreshed;
-    }
   } else {
     await changeCurrentSubscription('downgrade', plan.tier, headers, billingInterval);
     showSuccess(
@@ -644,21 +973,16 @@ async function changePaidPlan(plan, currentTier, headers, billingInterval) {
  * New subscription (from Starter/free, or no subscription record yet): go to Stripe's page.
  */
 async function startNewSubscription(plan, headers, billingInterval) {
-  const response = await fetch('/api/v2/subscriptions/create-checkout-session', {
-    method: 'POST',
-    headers,
-    credentials: 'include',
-    body: JSON.stringify({
+  const data = await billingRequest(
+    '/api/v2/subscriptions/create-checkout-session',
+    {
       planId: plan.id,
       billingInterval,
       successUrl: `${window.location.origin}/supplier/subscription?billing=success`,
       cancelUrl: `${window.location.origin}/supplier/subscription?billing=cancelled`,
-    }),
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data.message || data.error || 'Failed to create checkout session');
-  }
+    },
+    headers
+  );
   if (!data.url) {
     throw new Error('No checkout URL returned');
   }
@@ -674,37 +998,56 @@ async function startNewSubscription(plan, headers, billingInterval) {
  * @param {string} planId
  * @param {HTMLElement} button
  */
-async function handleSubscribe(planId, button) {
-  if (isDevelopment) {
-    console.log('[Subscription] Handle subscribe clicked for plan:', planId);
+async function handleSubscribe(planId) {
+  if (
+    billingBusy ||
+    !billingStatusLoaded ||
+    !canonicalPlansLoaded ||
+    currentUser?.role !== 'supplier'
+  ) {
+    return;
   }
-
   const plan = PLANS[planId];
-  if (!plan) {
-    showError('Invalid plan selected');
+  if (
+    !plan ||
+    (plan.tier !== 'free' && (!plan.checkout || plan.intervals?.[activeBillingPeriod] !== true))
+  ) {
+    showError('This plan or billing interval is unavailable.');
+    return;
+  }
+  if (
+    billingRecoveryRequired ||
+    (currentSubscription?.status === 'past_due' && currentSubscription.stripeSubscriptionId)
+  ) {
+    showError('Resolve your existing subscription through billing before changing plans.');
     return;
   }
 
-  const currentTier = currentUser?.subscriptionTier || 'free';
+  const currentTier = currentUser.subscriptionTier;
   const billingInterval = activeBillingPeriod;
-
+  if (
+    currentTier === 'free' &&
+    (!checkoutIntentLoaded ||
+      (pendingCheckout &&
+        (pendingCheckout.planId !== plan.tier ||
+          pendingCheckout.billingInterval !== billingInterval ||
+          !['reserved', 'creating', 'open'].includes(pendingCheckout.state))))
+  ) {
+    showError('Resolve the earlier checkout before changing your plan.');
+    return;
+  }
   if (plan.tier === currentTier) {
     showError(`You are already on the ${plan.name} plan.`);
     return;
   }
-
-  const originalText = button?.textContent;
-  if (button) {
-    button.setAttribute('aria-disabled', 'true');
-    button.textContent = 'Processing…';
-  }
-
+  let navigating = false;
+  billingBusy = true;
+  renderSubscriptionPlans();
   try {
     const headers = await buildJsonHeaders();
-
     if (plan.tier === 'free') {
-      // Downgrade to Starter (free)
       if (!currentSubscription?.id) {
+        navigating = true;
         window.location.href = '/dashboard/supplier';
         return;
       }
@@ -717,14 +1060,31 @@ async function handleSubscribe(planId, button) {
       await changePaidPlan(plan, currentTier, headers, billingInterval);
     } else {
       await startNewSubscription(plan, headers, billingInterval);
+      navigating = true;
     }
   } catch (error) {
-    console.error('[Subscription] Subscription error:', error);
     showError(error.message || 'Failed to process subscription request. Please try again.');
-
-    if (button) {
-      button.removeAttribute('aria-disabled');
-      button.textContent = originalText;
+    if (
+      [
+        'SUBSCRIPTION_ALREADY_EXISTS',
+        'BILLING_RECOVERY_REQUIRED',
+        'CHECKOUT_IN_PROGRESS',
+        'CHECKOUT_CHANGED',
+        'CHECKOUT_CONFIRMATION_PENDING',
+        'CHECKOUT_CANCELLATION_PENDING',
+        'CHECKOUT_STATUS_UNAVAILABLE',
+      ].includes(error.code)
+    ) {
+      await refreshSubscriptionView();
+      if (error.code === 'BILLING_RECOVERY_REQUIRED' && currentUser.subscriptionTier === 'free') {
+        billingRecoveryRequired = true;
+        await renderDowngradeBanner();
+      }
+    }
+  } finally {
+    if (!navigating) {
+      billingBusy = false;
+      renderSubscriptionPlans();
     }
   }
 }
@@ -732,63 +1092,29 @@ async function handleSubscribe(planId, button) {
 /**
  * Open Stripe billing portal
  */
-async function openBillingPortal(event) {
-  const button = event?.target?.closest('.pricing-cta');
-  const originalText = button?.textContent;
+async function openBillingPortal() {
+  if (billingBusy || !billingStatusLoaded || currentUser?.role !== 'supplier') {
+    return;
+  }
+  billingBusy = true;
+  renderSubscriptionPlans();
+  let navigating = false;
   try {
-    if (button) {
-      button.setAttribute('aria-disabled', 'true');
-      button.textContent = 'Loading…';
-    }
-
-    let csrfToken = window.__CSRF_TOKEN__ || '';
-    if (!csrfToken) {
-      try {
-        const csrfResp = await fetch('/api/v1/csrf-token', { credentials: 'include' });
-        if (csrfResp.ok) {
-          const csrfData = await csrfResp.json();
-          csrfToken = csrfData.csrfToken || csrfData.token || '';
-          window.__CSRF_TOKEN__ = csrfToken;
-        }
-      } catch (csrfErr) {
-        console.warn('[Subscription] Could not fetch CSRF token:', csrfErr);
-      }
-    }
-
-    const portalHeaders = { 'Content-Type': 'application/json' };
-    if (csrfToken) {
-      portalHeaders['X-CSRF-Token'] = csrfToken;
-    }
-
-    const response = await fetch('/api/payments/create-portal-session', {
-      method: 'POST',
-      headers: portalHeaders,
-      credentials: 'include',
-      body: JSON.stringify({ returnUrl: window.location.href }),
+    const data = await billingRequest('/api/payments/create-portal-session', {
+      returnUrl: window.location.href,
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || 'Failed to open billing portal');
+    const safeUrl = data.url && window.EFCheckoutUrl?.resolve(data.url);
+    if (!safeUrl) {
+      throw new Error('The payment page address was not recognised. Please try again.');
     }
-
-    if (data.url) {
-      const safeUrl = window.EFCheckoutUrl?.resolve(data.url);
-      if (!safeUrl) {
-        throw new Error('The payment page address was not recognised. Please try again.');
-      }
-      window.location.href = safeUrl;
-    } else {
-      throw new Error('No portal URL returned');
-    }
+    window.location.href = safeUrl;
+    navigating = true;
   } catch (error) {
-    console.error('[Subscription] Billing portal error:', error);
     showError(error.message || 'Failed to open billing portal. Please try again.');
-
-    if (button) {
-      button.removeAttribute('aria-disabled');
-      button.textContent = originalText;
+  } finally {
+    if (!navigating) {
+      billingBusy = false;
+      renderSubscriptionPlans();
     }
   }
 }
@@ -797,32 +1123,42 @@ async function openBillingPortal(event) {
  * Show error message
  */
 function showError(message) {
-  const errorContainer = document.getElementById('error-message');
-  if (errorContainer) {
-    errorContainer.textContent = message;
-    errorContainer.hidden = false;
-    errorContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setTimeout(() => {
-      errorContainer.hidden = true;
-    }, ERROR_DISPLAY_TIMEOUT);
-  } else {
-    alert(message);
+  showFeedback('error-message', message);
+}
+
+/** Show confirmation only after an authoritative billing operation. */
+function showSuccess(message) {
+  showFeedback('success-message', message);
+}
+
+/** Neutral, persistent checkout status; a return URL is not evidence of payment. */
+function showNotice(message) {
+  const container = document.getElementById('billing-notice');
+  if (container) {
+    container.textContent = message;
+    container.hidden = !message;
   }
 }
 
-/**
- * Show success message
- */
-function showSuccess(message) {
-  const successContainer = document.getElementById('success-message');
-  if (successContainer) {
-    successContainer.textContent = message;
-    successContainer.hidden = false;
-    successContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setTimeout(() => {
-      successContainer.hidden = true;
-    }, ERROR_DISPLAY_TIMEOUT);
-  }
+/** Replace old feedback without letting an older timer hide a newer message. */
+function showFeedback(id, message) {
+  clearTimeout(feedbackTimer);
+  ['error-message', 'success-message'].forEach(key => {
+    const container = document.getElementById(key);
+    if (container) {
+      container.hidden = key !== id;
+      if (key === id) {
+        container.textContent = message;
+        container.scrollIntoView?.({ behavior: 'instant', block: 'center' });
+      }
+    }
+  });
+  feedbackTimer = setTimeout(() => {
+    const container = document.getElementById(id);
+    if (container) {
+      container.hidden = true;
+    }
+  }, ERROR_DISPLAY_TIMEOUT);
 }
 
 /**

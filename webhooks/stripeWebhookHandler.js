@@ -8,16 +8,17 @@ const logger = require('../utils/logger.js');
 const { logSafe } = require('../utils/logSafe');
 
 const subscriptionService = require('../services/subscriptionService');
-const paymentService = require('../services/paymentService');
 const dbUnified = require('../db-unified');
-const { uid } = require('../store');
 const postmark = require('../utils/postmark');
 const { normalisePlanRequest } = require('../config/billingPlans');
 const { renderDetailRow } = require('../utils/emailComponents');
-
-function timestampToIso(timestamp) {
-  return timestamp ? new Date(timestamp * 1000).toISOString() : null;
-}
+const { stripeWebhookClaims, reference } = require('../services/stripeWebhookClaims');
+const {
+  prepareStripeEvent,
+  reconciledEvent,
+  stripeSubscriptionReconciler,
+  invoiceSubscriptionId,
+} = require('../services/stripeSubscriptionReconciliation');
 
 /**
  * Format an internal plan tier key into a human-readable display name.
@@ -112,473 +113,6 @@ function resolvePlanTier(planName) {
 }
 
 /**
- * Handle invoice.created event
- * @param {Object} invoice - Stripe invoice object
- */
-async function handleInvoiceCreated(invoice) {
-  logger.info('Processing invoice.created:', logSafe(invoice.id));
-
-  const subscription = await subscriptionService.getSubscriptionByStripeId(invoice.subscription);
-
-  if (!subscription) {
-    logger.warn('Subscription not found for invoice:', logSafe(invoice.id));
-    return;
-  }
-
-  // Create invoice record in database
-  const lineItems = invoice.lines.data.map(line => ({
-    name: line.description || 'Subscription',
-    description: line.description || '',
-    quantity: line.quantity || 1,
-    unitPrice: line.amount / 100, // Convert from cents
-    amount: line.amount / 100,
-  }));
-
-  const invoiceRecord = {
-    id: uid('inv'),
-    subscriptionId: subscription.id,
-    userId: subscription.userId,
-    stripeInvoiceId: invoice.id,
-    stripePaymentIntentId: invoice.payment_intent,
-    amount: invoice.total / 100,
-    currency: invoice.currency,
-    status: invoice.status === 'paid' ? 'paid' : 'open',
-    dueDate: invoice.due_date ? new Date(invoice.due_date * 1000).toISOString() : null,
-    lineItems,
-    subtotal: invoice.subtotal / 100,
-    tax: (invoice.tax ?? 0) / 100,
-    discount: (invoice.discount ?? 0) / 100,
-    attemptCount: 0,
-    metadata: {
-      stripeInvoiceNumber: invoice.number || '',
-    },
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-
-  await dbUnified.insertOne('invoices', invoiceRecord);
-}
-
-/**
- * Handle invoice.payment_succeeded event
- * @param {Object} invoice - Stripe invoice object
- */
-async function handleInvoicePaymentSucceeded(invoice) {
-  logger.info('Processing invoice.payment_succeeded:', logSafe(invoice.id));
-
-  const subscription = await subscriptionService.getSubscriptionByStripeId(invoice.subscription);
-
-  if (!subscription) {
-    logger.warn('Subscription not found for invoice:', logSafe(invoice.id));
-    return;
-  }
-
-  // Update invoice status
-  const invoices = await dbUnified.read('invoices');
-  const invoiceRecord = invoices.find(inv => inv.stripeInvoiceId === invoice.id);
-
-  if (invoiceRecord) {
-    await dbUnified.updateOne(
-      'invoices',
-      { stripeInvoiceId: invoice.id },
-      {
-        $set: {
-          status: 'paid',
-          paidAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-      }
-    );
-
-    // Add billing record to subscription
-    await subscriptionService.addBillingRecord(subscription.id, {
-      invoiceId: invoiceRecord.id,
-      amount: invoice.total / 100,
-      currency: invoice.currency,
-      paid: true,
-      date: new Date().toISOString(),
-    });
-  }
-
-  // Update subscription status to active if it was past_due
-  if (subscription.status === 'past_due' || subscription.status === 'trialing') {
-    await subscriptionService.updateSubscription(subscription.id, {
-      status: 'active',
-    });
-  }
-
-  // Update billing dates
-  if (invoice.lines.data.length > 0) {
-    const line = invoice.lines.data[0];
-    if (line.period) {
-      await subscriptionService.updateBillingDates(
-        subscription.id,
-        new Date(line.period.start * 1000),
-        new Date(line.period.end * 1000)
-      );
-    }
-  }
-
-  // Award partner subscription bonus for first successful payment (non-blocking)
-  // Skip trial activations and £0/free invoices — only award on real paid invoices
-  try {
-    const amountPaid =
-      typeof invoice.amount_paid === 'number' ? invoice.amount_paid : invoice.total;
-    if (amountPaid > 0) {
-      const partnerService = require('../services/partnerService');
-      await partnerService.awardSubscriptionBonus(subscription.userId);
-    } else {
-      logger.info(`Partner subscription bonus skipped: zero-amount invoice ${logSafe(invoice.id)}`);
-    }
-  } catch (_pe) {
-    logger.warn('Partner subscription bonus award failed (non-blocking):', _pe.message);
-  }
-}
-
-/**
- * Handle invoice.payment_failed event
- * @param {Object} invoice - Stripe invoice object
- */
-async function handleInvoicePaymentFailed(invoice) {
-  logger.info('Processing invoice.payment_failed:', logSafe(invoice.id));
-
-  const subscription = await subscriptionService.getSubscriptionByStripeId(invoice.subscription);
-
-  if (!subscription) {
-    logger.warn('Subscription not found for invoice:', logSafe(invoice.id));
-    return;
-  }
-
-  // Update invoice status and attempt count
-  const invoices = await dbUnified.read('invoices');
-  const invoiceRecord = invoices.find(inv => inv.stripeInvoiceId === invoice.id);
-
-  if (invoiceRecord) {
-    await dbUnified.updateOne(
-      'invoices',
-      { stripeInvoiceId: invoice.id },
-      {
-        $set: {
-          status: 'open',
-          attemptCount: (invoiceRecord.attemptCount || 0) + 1,
-          nextPaymentAttempt: invoice.next_payment_attempt
-            ? new Date(invoice.next_payment_attempt * 1000).toISOString()
-            : null,
-          updatedAt: new Date().toISOString(),
-        },
-      }
-    );
-  }
-
-  // Update subscription status to past_due
-  await subscriptionService.updateSubscription(subscription.id, {
-    status: 'past_due',
-    metadata: {
-      ...subscription.metadata,
-      lastPaymentFailed: new Date().toISOString(),
-      failedInvoiceId: invoice.id,
-    },
-  });
-
-  // Get user details for notification
-  const users = await dbUnified.read('users');
-  const user = users.find(u => u.id === subscription.userId);
-
-  if (user) {
-    logger.info(
-      `Payment failed for user ${logSafe(user.email)}: Invoice ${logSafe(invoice.id)}, Amount: ${invoice.amount_due / 100} ${logSafe(invoice.currency.toUpperCase())}`
-    );
-
-    // Send payment failed email using the subscription-payment-failed
-    // template. Entitlement is already gone by the time this sends —
-    // subscriptionService.updateSubscription's status:'past_due' write above
-    // makes isLiveEntitlement() false immediately, no grace window. The
-    // "nextRetryDate" below is genuinely informative (Stripe really will
-    // retry then), but must not be framed as a deadline before access is
-    // lost — it's already lost.
-    try {
-      const nextRetryDate = invoice.next_payment_attempt
-        ? new Date(invoice.next_payment_attempt * 1000).toLocaleDateString('en-GB', {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-          })
-        : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString('en-GB', {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-          });
-
-      await postmark.sendMail({
-        to: user.email,
-        subject: 'Action required: your NowTrades payment failed',
-        template: 'subscription-payment-failed',
-        templateData: {
-          name: user.name || 'there',
-          planName: formatPlanName(subscription.plan),
-          amount: (invoice.amount_due / 100).toFixed(2),
-          attemptDate: new Date().toLocaleDateString('en-GB', {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-          }),
-          nextRetryDate,
-        },
-        from: postmark.FROM_BILLING,
-        tags: ['payment-failed', 'transactional'],
-        messageStream: 'outbound',
-      });
-      logger.info(`Payment failed email sent to ${user.email}`);
-    } catch (emailErr) {
-      logger.error('Failed to send payment failed email:', emailErr.message);
-    }
-  }
-
-  // Handle dunning
-  await paymentService.handleFailedPayment(subscription.id, invoice);
-}
-
-/**
- * Handle customer.subscription.created event
- * @param {Object} stripeSubscription - Stripe subscription object
- */
-async function handleSubscriptionCreated(stripeSubscription) {
-  logger.info('Processing customer.subscription.created:', logSafe(stripeSubscription.id));
-
-  // Check if subscription already exists (created by checkout.session.completed)
-  // If it does, enrich it with the billing details available from the Stripe event
-  const existing = await subscriptionService.getSubscriptionByStripeId(stripeSubscription.id);
-  if (existing) {
-    logger.info('Subscription already exists, enriching with Stripe billing data:', existing.id);
-    const enrichItem = stripeSubscription.items?.data?.[0];
-    const enrichInterval = enrichItem?.price?.recurring?.interval || null;
-    const enrichStart = stripeSubscription.current_period_start
-      ? new Date(stripeSubscription.current_period_start * 1000).toISOString()
-      : null;
-    const enrichEnd = stripeSubscription.current_period_end
-      ? new Date(stripeSubscription.current_period_end * 1000).toISOString()
-      : null;
-    const enrichCoupon = stripeSubscription.discount?.coupon || null;
-    const enrichUpdates = {
-      ...(enrichInterval && { billingInterval: enrichInterval }),
-      ...(enrichStart && { currentPeriodStart: enrichStart }),
-      ...(enrichEnd && { currentPeriodEnd: enrichEnd, nextBillingDate: enrichEnd }),
-      discountName: enrichCoupon?.name || enrichCoupon?.id || null,
-      discountPercent: enrichCoupon?.percent_off || null,
-    };
-    await subscriptionService.updateSubscription(existing.id, enrichUpdates);
-    return;
-  }
-
-  // Find user by Stripe customer ID
-  const payments = await dbUnified.read('payments');
-  const payment = payments.find(p => p.stripeCustomerId === stripeSubscription.customer);
-
-  if (!payment) {
-    logger.warn('User not found for Stripe customer:', logSafe(stripeSubscription.customer));
-    return;
-  }
-
-  // Determine plan from metadata.planId (canonical, set by checkout session) first,
-  // then fall back to planName/price nickname for older subscriptions
-  const planId =
-    stripeSubscription.metadata?.planId ||
-    stripeSubscription.metadata?.planName ||
-    stripeSubscription.items?.data?.[0]?.price?.nickname ||
-    '';
-  const plan = resolvePlanTier(planId);
-
-  // Create subscription record
-  const trialEnd = stripeSubscription.trial_end
-    ? new Date(stripeSubscription.trial_end * 1000)
-    : null;
-
-  const priceItem = stripeSubscription.items?.data?.[0];
-  const billingInterval = priceItem?.price?.recurring?.interval || null;
-  const currentPeriodStart = timestampToIso(stripeSubscription.current_period_start);
-  const currentPeriodEnd = timestampToIso(stripeSubscription.current_period_end);
-  const discountCoupon = stripeSubscription.discount?.coupon || null;
-  const discountName = discountCoupon?.name || discountCoupon?.id || null;
-  const discountPercent = discountCoupon?.percent_off || null;
-
-  await subscriptionService.createSubscription({
-    userId: payment.userId,
-    plan,
-    stripeSubscriptionId: stripeSubscription.id,
-    stripeCustomerId: stripeSubscription.customer,
-    trialEnd,
-    billingInterval,
-    currentPeriodStart,
-    currentPeriodEnd,
-    discountName,
-    discountPercent,
-  });
-
-  // Send subscription activated email
-  try {
-    const users = await dbUnified.read('users');
-    const user = users.find(u => u.id === payment.userId);
-    if (user) {
-      const item = stripeSubscription.items?.data?.[0];
-      const unitAmount = item?.price?.unit_amount ?? 0;
-      const emailBillingInterval = item?.price?.recurring?.interval ?? 'month';
-      const amount = (unitAmount / 100).toFixed(2);
-
-      const trialDaysCount = trialEnd
-        ? Math.round((trialEnd - new Date()) / (1000 * 60 * 60 * 24))
-        : 0;
-
-      const renewalDate = trialEnd
-        ? trialEnd.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-        : stripeSubscription.current_period_end
-          ? new Date(stripeSubscription.current_period_end * 1000).toLocaleDateString('en-GB', {
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })
-          : 'N/A';
-
-      const status = trialEnd ? 'Trial' : 'Active';
-      const features = PLAN_EMAIL_FEATURES[plan] || PLAN_EMAIL_FEATURES.free;
-      // Only show a "Trial period" row when there actually was one — showing
-      // "Trial period: 0 days" on a direct paid activation reads as if a
-      // trial existed and already ran out, which is confusing.
-      const trialRow =
-        trialDaysCount > 0 ? renderDetailRow('Trial period', formatDayCount(trialDaysCount)) : '';
-
-      await postmark.sendMail({
-        to: user.email,
-        subject: `Your NowTrades ${formatPlanName(plan)} subscription is active`,
-        template: 'subscription-activated',
-        templateData: {
-          name: user.name || 'there',
-          planName: formatPlanName(plan),
-          status,
-          trialRow,
-          renewalDate,
-          amount,
-          billingCycle: emailBillingInterval,
-          features,
-        },
-        from: postmark.FROM_BILLING,
-        tags: ['subscription-activated', 'transactional'],
-        messageStream: 'outbound',
-      });
-      logger.info(`Subscription activated email sent to ${user.email}`);
-    }
-  } catch (emailErr) {
-    logger.error('Failed to send subscription activated email:', emailErr.message);
-  }
-}
-
-/**
- * Handle customer.subscription.updated event
- * @param {Object} stripeSubscription - Stripe subscription object
- */
-async function handleSubscriptionUpdated(stripeSubscription) {
-  logger.info('Processing customer.subscription.updated:', logSafe(stripeSubscription.id));
-
-  const subscription = await subscriptionService.getSubscriptionByStripeId(stripeSubscription.id);
-
-  if (!subscription) {
-    logger.warn('Subscription not found:', logSafe(stripeSubscription.id));
-    return;
-  }
-
-  // Update subscription status and dates
-  const periodStart = timestampToIso(stripeSubscription.current_period_start);
-  const periodEnd = timestampToIso(stripeSubscription.current_period_end);
-  const updates = { status: stripeSubscription.status };
-  if (periodStart) {
-    updates.currentPeriodStart = periodStart;
-  }
-  if (periodEnd) {
-    updates.currentPeriodEnd = periodEnd;
-    updates.nextBillingDate = periodEnd;
-  }
-
-  // Billing interval
-  const updatedItem = stripeSubscription.items?.data?.[0];
-  const updatedInterval = updatedItem?.price?.recurring?.interval;
-  if (updatedInterval) {
-    updates.billingInterval = updatedInterval;
-  }
-
-  // Discount / coupon
-  const updatedCoupon = stripeSubscription.discount?.coupon || null;
-  updates.discountName = updatedCoupon?.name || updatedCoupon?.id || null;
-  updates.discountPercent = updatedCoupon?.percent_off || null;
-
-  if (stripeSubscription.canceled_at) {
-    updates.canceledAt = timestampToIso(stripeSubscription.canceled_at);
-  }
-
-  // Detect an explicit plan change pushed via Stripe metadata — this is how
-  // both a downgrade Subscription Schedule's second phase (see
-  // routes/subscriptions-v2.js scheduleDowngradeToLowerPaidPlan) and a direct
-  // admin/manual metadata edit surface here. Prefer metadata.planId
-  // (canonical) then planName/nickname as fallback.
-  const planIdentifier =
-    stripeSubscription.metadata?.planId ||
-    stripeSubscription.metadata?.planName ||
-    stripeSubscription.items?.data?.[0]?.price?.nickname ||
-    '';
-  const metadataPlan = planIdentifier ? resolvePlanTier(planIdentifier) : null;
-
-  const hasActiveDowngradeSchedule = Boolean(
-    subscription.pendingPlan && subscription.metadata?.stripeScheduleId
-  );
-
-  if (subscription.pendingPlan && metadataPlan === subscription.pendingPlan) {
-    // The downgrade schedule's second phase has taken effect: Stripe swapped
-    // to the new (lower) price and updated the subscription's metadata to
-    // match. The subscription itself was never cancelled, so billing carries
-    // on uninterrupted at the new price from here.
-    updates.plan = subscription.pendingPlan;
-    updates.pendingPlan = null;
-    updates.cancelAtPeriodEnd = false;
-    updates.metadata = { ...subscription.metadata, stripeScheduleId: null };
-    logger.info(
-      `Applying scheduled downgrade for subscription ${subscription.id}: ` +
-        `${subscription.plan} → ${subscription.pendingPlan}`
-    );
-  } else if (
-    !hasActiveDowngradeSchedule &&
-    subscription.cancelAtPeriodEnd &&
-    !stripeSubscription.cancel_at_period_end &&
-    subscription.pendingPlan
-  ) {
-    // Legacy path: a downgrade-to-free whose cancellation got lifted before
-    // it took effect (e.g. reactivated from the Stripe dashboard). Excluded
-    // whenever a downgrade schedule is active — cancel_at_period_end on the
-    // subscription itself is always false in that flow (the schedule, not a
-    // cancellation, is what's pending), so this branch would otherwise fire
-    // on every update event and apply the downgrade before phase 2 arrives.
-    updates.plan = subscription.pendingPlan;
-    updates.pendingPlan = null;
-    updates.cancelAtPeriodEnd = false;
-    logger.info(
-      `Applying pending downgrade for subscription ${subscription.id}: ` +
-        `${subscription.plan} → ${subscription.pendingPlan}`
-    );
-  } else {
-    // Not a pending downgrade taking effect. Mirror Stripe's cancellation
-    // flag as usual — except while a downgrade schedule is actively pending,
-    // where the underlying subscription's own cancel_at_period_end is always
-    // false (the schedule, not cancellation, is what's pending) and mirroring
-    // it here would blank out the "downgrade scheduled" banner prematurely.
-    if (!hasActiveDowngradeSchedule) {
-      updates.cancelAtPeriodEnd = Boolean(stripeSubscription.cancel_at_period_end);
-    }
-    if (metadataPlan && metadataPlan !== subscription.plan && !subscription.pendingPlan) {
-      updates.plan = metadataPlan;
-    }
-  }
-
-  await subscriptionService.updateSubscription(subscription.id, updates);
-}
-
-/**
  * Handle customer.subscription.trial_will_end event
  * Sent 3 days before trial ends
  * @param {Object} stripeSubscription - Stripe subscription object
@@ -586,7 +120,9 @@ async function handleSubscriptionUpdated(stripeSubscription) {
 async function handleSubscriptionTrialWillEnd(stripeSubscription) {
   logger.info('Processing customer.subscription.trial_will_end:', logSafe(stripeSubscription.id));
 
-  const subscription = await subscriptionService.getSubscriptionByStripeId(stripeSubscription.id);
+  const subscription = await subscriptionService.getSubscriptionByStripeId(
+    reference(stripeSubscription.id)
+  );
 
   if (!subscription) {
     logger.warn('Subscription not found:', logSafe(stripeSubscription.id));
@@ -602,23 +138,46 @@ async function handleSubscriptionTrialWillEnd(stripeSubscription) {
     return;
   }
 
+  if (subscription.status && subscription.status !== 'trialing') {
+    return;
+  }
+  if (
+    stripeSubscription.metadata?.userId &&
+    stripeSubscription.metadata.userId !== subscription.userId
+  ) {
+    return;
+  }
+  if (
+    subscription.stripeCustomerId &&
+    reference(stripeSubscription.customer) !== subscription.stripeCustomerId
+  ) {
+    return;
+  }
   // Calculate days remaining
   const trialEndDate = new Date(stripeSubscription.trial_end * 1000);
   const now = new Date();
+  if (!Number.isFinite(trialEndDate.getTime()) || trialEndDate <= now) {
+    return;
+  }
   const daysRemaining = Math.ceil((trialEndDate - now) / (1000 * 60 * 60 * 24));
 
   logger.info(
-    `Trial ending soon for user ${user.email}: ${daysRemaining} days remaining (ends ${trialEndDate.toISOString()})`
+    `Trial ending soon for user ${logSafe(user.id)}: ${daysRemaining} days remaining (ends ${trialEndDate.toISOString()})`
   );
 
   // Send trial ending reminder email using the subscription-trial-ending template
   try {
     // Calculate total trial days from subscription record if available
-    const trialStart = subscription.trialStart ? new Date(subscription.trialStart) : null;
-    const trialDays =
-      trialStart && trialEndDate > trialStart
-        ? Math.round((trialEndDate - trialStart) / (1000 * 60 * 60 * 24))
-        : 14; // Default to 14-day trial if not recorded
+    const trialStart = stripeSubscription.trial_start
+      ? new Date(stripeSubscription.trial_start * 1000)
+      : subscription.trialStart
+        ? new Date(subscription.trialStart)
+        : null;
+    // Provider trial duration is required; never invent a 14-day promise.
+    if (!trialStart || !Number.isFinite(trialStart.getTime()) || trialEndDate <= trialStart) {
+      return;
+    }
+    const trialDays = Math.round((trialEndDate - trialStart) / 86400000);
 
     // Determine billing amount and cycle from Stripe subscription items
     const item = stripeSubscription.items?.data?.[0];
@@ -650,171 +209,15 @@ async function handleSubscriptionTrialWillEnd(stripeSubscription) {
       tags: ['trial-ending', 'transactional'],
       messageStream: 'outbound',
     });
-    logger.info(`Trial ending email sent to ${user.email}`);
+    logger.info(`Trial ending email sent to ${logSafe(user.id)}`);
   } catch (emailErr) {
     logger.error('Failed to send trial ending email:', emailErr.message);
   }
 
-  // Update subscription metadata to track notification sent
-  await subscriptionService.updateSubscription(subscription.id, {
-    metadata: {
-      ...subscription.metadata,
-      trialEndingNotificationSent: new Date().toISOString(),
-    },
-  });
+  // Reminders must not update a subscription or re-sync entitlement from stale data.
 }
 
-/**
- * Handle customer.subscription.deleted event
- * @param {Object} stripeSubscription - Stripe subscription object
- */
-async function handleSubscriptionDeleted(stripeSubscription) {
-  logger.info('Processing customer.subscription.deleted:', logSafe(stripeSubscription.id));
-
-  const subscription = await subscriptionService.getSubscriptionByStripeId(stripeSubscription.id);
-
-  if (!subscription) {
-    logger.warn('Subscription not found:', logSafe(stripeSubscription.id));
-    return;
-  }
-
-  const hasPendingDowngrade = Boolean(subscription.pendingPlan);
-  const planAfterDeletion = hasPendingDowngrade ? subscription.pendingPlan : 'free';
-
-  if (hasPendingDowngrade) {
-    // Scheduled downgrade: the Stripe subscription is deleted at period end, but the user
-    // should receive lower-tier (not free) entitlements going forward.
-    // Apply the pending plan and keep the subscription active with no Stripe backing.
-    await subscriptionService.updateSubscription(subscription.id, {
-      plan: planAfterDeletion,
-      pendingPlan: null,
-      status: 'active',
-      stripeSubscriptionId: null,
-      cancelAtPeriodEnd: false,
-      currentPeriodEnd: null, // no Stripe billing period — lower-tier access continues indefinitely until user re-subscribes or is manually adjusted
-      canceledAt: null,
-    });
-
-    // Sync user record to the new lower tier
-    await dbUnified.updateOne(
-      'users',
-      { id: subscription.userId },
-      {
-        $set: {
-          subscriptionTier: planAfterDeletion,
-          isPro: planAfterDeletion !== 'free',
-          proExpiresAt: null,
-          updatedAt: new Date().toISOString(),
-        },
-      }
-    );
-
-    logger.info(
-      `Applied pending downgrade for subscription ${subscription.id}: ` +
-        `${subscription.plan} → ${planAfterDeletion} (Stripe subscription deleted)`
-    );
-  } else {
-    // True cancellation: remove all paid entitlements
-    await subscriptionService.updateSubscription(subscription.id, {
-      status: 'canceled',
-      plan: 'free',
-      canceledAt: new Date().toISOString(),
-    });
-
-    // Also clear proExpiresAt on the user record so the gate sees them as free immediately
-    await dbUnified.updateOne(
-      'users',
-      { id: subscription.userId },
-      {
-        $set: {
-          subscriptionTier: 'free',
-          isPro: false,
-          proExpiresAt: null,
-          updatedAt: new Date().toISOString(),
-        },
-      }
-    );
-  }
-
-  const users = await dbUnified.read('users');
-  const user = users.find(u => u.id === subscription.userId);
-  if (user) {
-    // Send subscription cancelled email only for true cancellations (not downgrades)
-    if (!hasPendingDowngrade) {
-      try {
-        const endDate = subscription.currentPeriodEnd
-          ? new Date(subscription.currentPeriodEnd).toLocaleDateString('en-GB', {
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })
-          : new Date().toLocaleDateString('en-GB', {
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            });
-
-        await postmark.sendMail({
-          to: user.email,
-          subject: `Your NowTrades ${formatPlanName(subscription.plan)} subscription has been cancelled`,
-          template: 'subscription-cancelled',
-          templateData: {
-            name: user.name || 'there',
-            planName: formatPlanName(subscription.plan),
-            endDate,
-          },
-          from: postmark.FROM_BILLING,
-          tags: ['subscription-cancelled', 'transactional'],
-          messageStream: 'outbound',
-        });
-        logger.info(`Subscription cancelled email sent to ${user.email}`);
-      } catch (emailErr) {
-        logger.error('Failed to send subscription cancelled email:', emailErr.message);
-      }
-    }
-  }
-}
-
-/**
- * Handle invoice.upcoming event
- * Sent by Stripe 7 days before the next invoice is finalized
- * @param {Object} invoice - Stripe upcoming invoice object
- */
-async function handleInvoiceUpcoming(invoice) {
-  logger.info('Processing invoice.upcoming:', logSafe(invoice.id || '(draft)'));
-
-  const subscription = await subscriptionService.getSubscriptionByStripeId(invoice.subscription);
-
-  if (!subscription) {
-    logger.warn('Subscription not found for upcoming invoice:', logSafe(invoice.subscription));
-    return;
-  }
-
-  const users = await dbUnified.read('users');
-  const user = users.find(u => u.id === subscription.userId);
-
-  if (!user) {
-    logger.warn('User not found for subscription:', subscription.userId);
-    return;
-  }
-
-  // Calculate days until renewal
-  const renewalTimestamp = invoice.next_payment_attempt || invoice.period_end;
-  if (!renewalTimestamp) {
-    logger.warn('No renewal date on upcoming invoice, skipping reminder');
-    return;
-  }
-
-  const renewalDate = new Date(renewalTimestamp * 1000);
-  const now = new Date();
-  const daysUntilRenewal = Math.ceil((renewalDate - now) / (1000 * 60 * 60 * 24));
-
-  const formattedRenewalDate = renewalDate.toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-
+function renewalPresentation(subscription, formattedRenewalDate) {
   // A downgrade to a lower PAID plan (pendingPlan set, not 'free') still bills
   // going forward at the new price — cancelAtPeriodEnd there does not mean the
   // subscription is ending, so it must not trigger the "reactivate" wording.
@@ -841,6 +244,78 @@ async function handleInvoiceUpcoming(invoice) {
     ctaText = 'Manage Subscription';
   }
 
+  return { autoRenew, renewalMessage, ctaText };
+}
+
+/**
+ * Handle invoice.upcoming event
+ * Sent by Stripe 7 days before the next invoice is finalized
+ * @param {Object} invoice - Stripe upcoming invoice object
+ */
+async function handleInvoiceUpcoming(invoice, currentProvider = null) {
+  logger.info('Processing invoice.upcoming:', logSafe(invoice.id || '(draft)'));
+
+  const subscription = await subscriptionService.getSubscriptionByStripeId(
+    invoiceSubscriptionId(invoice)
+  );
+
+  if (!subscription) {
+    logger.warn(
+      'Subscription not found for upcoming invoice:',
+      logSafe(invoiceSubscriptionId(invoice))
+    );
+    return;
+  }
+
+  const users = await dbUnified.read('users');
+  const user = users.find(u => u.id === subscription.userId);
+
+  if (!user) {
+    logger.warn('User not found for subscription:', subscription.userId);
+    return;
+  }
+
+  if (subscription.status && !['active', 'trialing'].includes(subscription.status)) {
+    return;
+  }
+  if (
+    currentProvider?.metadata?.userId &&
+    currentProvider.metadata.userId !== subscription.userId
+  ) {
+    return;
+  }
+  if (
+    currentProvider &&
+    subscription.stripeCustomerId &&
+    reference(currentProvider.customer) !== subscription.stripeCustomerId
+  ) {
+    return;
+  }
+  // Calculate days until renewal
+  const renewalTimestamp = invoice.next_payment_attempt || invoice.period_end;
+  if (!renewalTimestamp) {
+    logger.warn('No renewal date on upcoming invoice, skipping reminder');
+    return;
+  }
+
+  const renewalDate = new Date(renewalTimestamp * 1000);
+  const now = new Date();
+  if (!Number.isFinite(renewalDate.getTime()) || renewalDate <= now) {
+    return;
+  }
+  const daysUntilRenewal = Math.ceil((renewalDate - now) / (1000 * 60 * 60 * 24));
+
+  const formattedRenewalDate = renewalDate.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const { autoRenew, renewalMessage, ctaText } = renewalPresentation(
+    subscription,
+    formattedRenewalDate
+  );
+
   try {
     await postmark.sendMail({
       to: user.email,
@@ -861,296 +336,212 @@ async function handleInvoiceUpcoming(invoice) {
       tags: ['renewal-reminder', 'transactional'],
       messageStream: 'outbound',
     });
-    logger.info(`Renewal reminder email sent to ${user.email}`);
+    logger.info(`Renewal reminder email sent to ${logSafe(user.id)}`);
   } catch (emailErr) {
     logger.error('Failed to send renewal reminder email:', emailErr.message);
   }
 }
 
-/**
- * Handle payment_intent.succeeded event
- * @param {Object} paymentIntent - Stripe payment intent object
- */
-async function handlePaymentIntentSucceeded(paymentIntent) {
-  logger.info('Processing payment_intent.succeeded:', logSafe(paymentIntent.id));
-
-  const payment = await paymentService.getPaymentByStripeId(paymentIntent.id);
-
-  if (payment) {
-    await paymentService.updatePaymentRecord(payment.id, {
-      status: 'succeeded',
-    });
+/** Convert a confirmed provider date into UK customer-facing text. */
+function britishDate(value, fallback = 'Not available') {
+  if (!value) {
+    return fallback;
   }
+  const date = new Date(value);
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+    : fallback;
 }
 
-/**
- * Handle payment_intent.payment_failed event
- * @param {Object} paymentIntent - Stripe payment intent object
- */
-async function handlePaymentIntentFailed(paymentIntent) {
-  logger.info('Processing payment_intent.payment_failed:', logSafe(paymentIntent.id));
-
-  const payment = await paymentService.getPaymentByStripeId(paymentIntent.id);
-
-  if (payment) {
-    await paymentService.updatePaymentRecord(payment.id, {
-      status: 'failed',
-      metadata: {
-        ...payment.metadata,
-        failureMessage: paymentIntent.last_payment_error?.message || 'Payment failed',
-      },
-    });
-  }
-}
-
-/**
- * Handle charge.refunded event
- * @param {Object} charge - Stripe charge object
- */
-async function handleChargeRefunded(charge) {
-  logger.info('Processing charge.refunded:', logSafe(charge.id));
-
-  const payment = await paymentService.getPaymentByStripeId(charge.payment_intent);
-
-  if (payment) {
-    await paymentService.updatePaymentRecord(payment.id, {
-      status: 'refunded',
-      metadata: {
-        ...payment.metadata,
-        refundAmount: charge.amount_refunded / 100,
-      },
-    });
-  }
-}
-
-/**
- * Handle checkout.session.completed event.
- *
- * This is the primary event that provisions a subscription after the user
- * completes Stripe Checkout. It is the most reliable hook for granting access
- * because it fires after payment is confirmed and always carries our metadata.
- *
- * Flow:
- *   1. Read userId + planId from session.metadata (set when we created the session).
- *   2. Ensure a payments record exists that maps userId → stripeCustomerId so that
- *      the customer.subscription.created handler also works if it fires before this.
- *   3. Create (or skip if duplicate) the subscription record and set the user tier.
- *
- * @param {Object} session - Stripe Checkout Session object
- */
-async function handleCheckoutSessionCompleted(session) {
-  logger.info('Processing checkout.session.completed:', logSafe(session.id));
-
-  const userId = session.metadata?.userId || session.client_reference_id;
-  const planId = session.metadata?.planId;
-
-  if (!userId) {
-    logger.error(
-      'checkout.session.completed: no userId in session metadata or client_reference_id'
-    );
+async function sendBillingEffect(effect) {
+  const { user, record } = effect;
+  if (!user?.email) {
     return;
   }
-
-  const plan = planId ? resolvePlanTier(planId) : 'pro';
-  const stripeSubscriptionId = session.subscription;
-  const stripeCustomerId = session.customer;
-
-  // 1. Ensure payment record exists (maps userId → stripeCustomerId for other handlers)
-  if (stripeCustomerId) {
-    const existing = await dbUnified.read('payments');
-    const hasRecord = existing.some(
-      p => p.userId === userId && p.stripeCustomerId === stripeCustomerId
-    );
-    if (!hasRecord) {
-      await dbUnified.insertOne('payments', {
-        id: uid('pay'),
-        userId,
-        stripeCustomerId,
-        stripePaymentId: session.payment_intent || session.id,
-        amount: 0,
-        currency: session.currency || 'gbp',
-        status: 'succeeded',
-        type: 'subscription',
-        metadata: { sessionId: session.id, planId: planId || plan },
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-    } else {
-      // Update existing pending record to succeeded
-      const rec = existing.find(
-        p => p.userId === userId && p.stripeCustomerId === stripeCustomerId
-      );
-      if (rec && rec.status === 'pending') {
-        await dbUnified.updateOne(
-          'payments',
-          { id: rec.id },
-          {
-            $set: {
-              status: 'succeeded',
-              stripePaymentId: session.payment_intent || session.id,
-              updatedAt: new Date().toISOString(),
-            },
-          }
-        );
-      }
-    }
-  }
-
-  // 2. Create subscription record if not already present
-  if (stripeSubscriptionId) {
-    const existing = await subscriptionService.getSubscriptionByStripeId(stripeSubscriptionId);
-    if (!existing) {
-      await subscriptionService.createSubscription({
-        userId,
-        plan,
-        stripeSubscriptionId,
-        stripeCustomerId: stripeCustomerId || null,
-        trialEnd: session.subscription_trial_end
-          ? new Date(session.subscription_trial_end * 1000)
-          : null,
-        billingInterval: session.metadata?.billingInterval || null,
-      });
-      logger.info(
-        `checkout.session.completed: subscription created for user ${logSafe(userId)}, plan=${logSafe(plan)}`
-      );
-    } else {
-      logger.info(
-        `checkout.session.completed: subscription ${logSafe(stripeSubscriptionId)} already exists — skipping`
-      );
-    }
+  let template, subject, data;
+  if (effect.kind === 'activated') {
+    const price = effect.remote.items?.data?.[0]?.price;
+    const trial = record.status === 'trialing';
+    const trialDays =
+      trial && record.trialStart && record.trialEnd
+        ? Math.round((Date.parse(record.trialEnd) - Date.parse(record.trialStart)) / 86400000)
+        : 0;
+    template = 'subscription-activated';
+    subject = `Your NowTrades ${formatPlanName(record.plan)} subscription is active`;
+    data = {
+      planName: formatPlanName(record.plan),
+      status: trial ? 'Trial' : 'Active',
+      trialRow: trialDays > 0 ? renderDetailRow('Trial period', formatDayCount(trialDays)) : '',
+      renewalDate: britishDate(trial ? record.trialEnd : record.nextBillingDate),
+      amount: Number.isFinite(price?.unit_amount)
+        ? (price.unit_amount / 100).toFixed(2)
+        : 'Not available',
+      billingCycle: record.billingInterval,
+      features: PLAN_EMAIL_FEATURES[record.plan] || PLAN_EMAIL_FEATURES.free,
+    };
+  } else if (effect.kind === 'cancelled') {
+    template = 'subscription-cancelled';
+    subject = `Your NowTrades ${formatPlanName(record.plan)} subscription has been cancelled`;
+    data = { planName: formatPlanName(record.plan), endDate: britishDate(effect.endedAt) };
+  } else if (effect.kind === 'paymentFailed') {
+    const invoice = effect.invoice;
+    template = 'subscription-payment-failed';
+    subject = 'Action required: your NowTrades payment failed';
+    data = {
+      planName: formatPlanName(record.plan),
+      amount: Number.isFinite(invoice.amount_due)
+        ? (invoice.amount_due / 100).toFixed(2)
+        : 'Not available',
+      attemptDate: britishDate(effect.attemptedAt),
+      nextRetryDate: britishDate(
+        invoice.next_payment_attempt ? invoice.next_payment_attempt * 1000 : null,
+        'Not scheduled'
+      ),
+    };
   } else {
-    // No Stripe subscription ID yet (unusual but guard gracefully)
-    // Directly update the user tier so they get access immediately
-    await dbUnified.updateOne(
-      'users',
-      { id: userId },
-      {
-        $set: {
-          subscriptionTier: plan,
-          isPro: plan !== 'free',
-          updatedAt: new Date().toISOString(),
-        },
-      }
-    );
-    logger.warn(
-      `checkout.session.completed: no subscription ID in session ${logSafe(session.id)} — updated user tier directly`
-    );
-  }
-}
-
-/**
- * Check and record event idempotency.
- * Returns true if the event was already processed (caller should skip it).
- * Uses the `webhook_events` collection as a lightweight dedupe store.
- *
- * @param {string} eventId - Stripe event ID (e.g. "evt_1abc...")
- * @returns {Promise<boolean>} true → already processed, false → new event
- */
-async function isEventAlreadyProcessed(eventId) {
-  if (!eventId) {
-    return false; // No ID (e.g. test payload) — allow through
-  }
-  const existing = await dbUnified.findOne('webhook_events', { eventId });
-  return existing !== null;
-}
-
-async function markEventProcessed(eventId) {
-  if (!eventId || (await isEventAlreadyProcessed(eventId))) {
     return;
   }
-
-  await dbUnified.insertOne('webhook_events', {
-    eventId,
-    processedAt: new Date().toISOString(),
+  await postmark.sendMail({
+    to: user.email,
+    subject,
+    template,
+    templateData: { name: user.name || 'there', ...data },
+    from: postmark.FROM_BILLING,
+    tags: [template, 'transactional'],
+    messageStream: 'outbound',
   });
 }
 
-/**
- * Process Stripe webhook event
- * @param {Object} event - Stripe event object
- */
-async function processWebhookEvent(event) {
-  // Idempotency: skip events that were fully processed before. We intentionally
-  // mark events only after successful processing so Stripe retries are not lost
-  // if a handler fails midway through.
-  if (await isEventAlreadyProcessed(event.id)) {
-    logger.info(`Skipping already-processed webhook event: ${logSafe(event.id)}`);
+/** Idempotent durable billing effects must complete even on a Stripe retry. Emails are best effort. */
+async function deliverWebhookEffects(eventId, effects, claims) {
+  // Deliver best-effort communication before durable effects, whose failure causes an event retry.
+  const ordered = [
+    ...effects.filter(effect => !effect.key),
+    ...effects.filter(effect => effect.key),
+  ];
+  for (const effect of ordered) {
+    if (effect.kind === 'partnerBonus') {
+      const partnerService = require('../services/partnerService');
+      await partnerService.awardSubscriptionBonus(effect.userId);
+      await claims.completeEffect(eventId, effect.key);
+    } else if (effect.kind === 'enforceLimits') {
+      await Promise.all([
+        subscriptionService.enforceActivePackageLimit(effect.userId, { throwOnError: true }),
+        subscriptionService.enforcePhotoGalleryLimit(effect.userId, { throwOnError: true }),
+      ]);
+      await claims.completeEffect(eventId, effect.key);
+    } else {
+      try {
+        await sendBillingEffect(effect);
+      } catch (error) {
+        logger.error('Could not send Stripe billing notification:', logSafe(error.message));
+      }
+    }
+  }
+}
+
+async function isEventAlreadyProcessed(eventId) {
+  if (!eventId) {
+    return false;
+  }
+  const row = await dbUnified.findOne('webhook_events', { eventId }, { throwOnError: true });
+  return Boolean(row?.processedAt && (!row.state || row.state === 'processed'));
+}
+
+/** Reminder events do not mutate entitlements; stale provider reminders are ignored. */
+async function handleVerifiedReminder(event, stripe) {
+  const object = event.data.object;
+  const trial = event.type === 'customer.subscription.trial_will_end';
+  const subscriptionId = trial ? object.id : invoiceSubscriptionId(object);
+  const customerId = reference(object.customer);
+  if (!subscriptionId || !customerId) {
     return;
   }
-
-  try {
-    switch (event.type) {
-      // Checkout events — primary subscription provisioning path
-      case 'checkout.session.completed':
-        await handleCheckoutSessionCompleted(event.data.object);
-        break;
-
-      // Invoice events
-      case 'invoice.created':
-        await handleInvoiceCreated(event.data.object);
-        break;
-      case 'invoice.payment_succeeded':
-        await handleInvoicePaymentSucceeded(event.data.object);
-        break;
-      case 'invoice.payment_failed':
-        await handleInvoicePaymentFailed(event.data.object);
-        break;
-      case 'invoice.upcoming':
-        await handleInvoiceUpcoming(event.data.object);
-        break;
-
-      // Subscription events
-      case 'customer.subscription.created':
-        await handleSubscriptionCreated(event.data.object);
-        break;
-      case 'customer.subscription.updated':
-        await handleSubscriptionUpdated(event.data.object);
-        break;
-      case 'customer.subscription.deleted':
-        await handleSubscriptionDeleted(event.data.object);
-        break;
-      case 'customer.subscription.trial_will_end':
-        await handleSubscriptionTrialWillEnd(event.data.object);
-        break;
-
-      // Payment events
-      case 'payment_intent.succeeded':
-        await handlePaymentIntentSucceeded(event.data.object);
-        break;
-      case 'payment_intent.payment_failed':
-        await handlePaymentIntentFailed(event.data.object);
-        break;
-      case 'charge.refunded':
-        await handleChargeRefunded(event.data.object);
-        break;
-
-      default:
-        logger.info('Unhandled webhook event type:', logSafe(event.type));
-    }
-
-    await markEventProcessed(event.id);
-  } catch (error) {
-    logger.error(`Error processing webhook event ${logSafe(event.type)}:`, error);
-    throw error;
+  const current = await stripe.subscriptions.retrieve(subscriptionId);
+  if (current.id !== subscriptionId || reference(current.customer) !== customerId) {
+    throw Error('Provider reminder association could not be verified.');
   }
+  if (trial) {
+    if (current.status === 'trialing') {
+      await handleSubscriptionTrialWillEnd(current);
+    }
+  } else if (['active', 'trialing'].includes(current.status)) {
+    await handleInvoiceUpcoming(object, current);
+  }
+}
+
+/** Process a verified Stripe event. Entitlement-changing events require a current provider client
+ * and an authoritative database transaction. Never grant benefits from event snapshot metadata.
+ */
+async function processWebhookEvent(
+  event,
+  {
+    stripe,
+    claims = stripeWebhookClaims,
+    reconciler = stripeSubscriptionReconciler,
+    deliverEffects = deliverWebhookEffects,
+  } = {}
+) {
+  if (!event?.id || typeof event.type !== 'string' || !event.data?.object) {
+    throw new Error('Complete Stripe event identity required.');
+  }
+  if (reconciledEvent(event.type)) {
+    if (!stripe) {
+      throw new Error('Current Stripe provider verification required.');
+    }
+    const result = await claims.run(
+      event,
+      () => prepareStripeEvent(event, stripe),
+      prepared => reconciler.apply(prepared)
+    );
+    if (result.duplicate) {
+      logger.info(`Skipping reconciled webhook event: ${logSafe(event.id)}`);
+    }
+    await deliverEffects(event.id, result.effects, claims);
+    return;
+  }
+  if (event.type === 'invoice.upcoming' || event.type === 'customer.subscription.trial_will_end') {
+    if (!stripe) {
+      throw new Error('Current Stripe provider verification required.');
+    }
+    await claims.runLegacy(event, () => handleVerifiedReminder(event, stripe));
+  } else {
+    logger.info('Unhandled webhook event type:', logSafe(event.type));
+  }
+}
+
+/** Backwards-compatible named entry points still require the verified event identity and provider.
+ * They cannot bypass claims or directly provision a subscription.
+ */
+function requireProviderEvent(type) {
+  return async (object, { eventId, stripe, ...options } = {}) => {
+    if (!eventId || !stripe) {
+      logger.warn('Stripe provider context required:', logSafe(object?.id));
+      throw new Error('Current Stripe provider verification and event identity required.');
+    }
+    return processWebhookEvent({ id: eventId, type, data: { object } }, { stripe, ...options });
+  };
 }
 
 module.exports = {
   processWebhookEvent,
   isEventAlreadyProcessed,
-  markEventProcessed,
   formatPlanName,
   resolvePlanTier,
-  handleCheckoutSessionCompleted,
-  handleInvoiceCreated,
-  handleInvoicePaymentSucceeded,
-  handleInvoicePaymentFailed,
+  handleCheckoutSessionCompleted: requireProviderEvent('checkout.session.completed'),
+  handleInvoiceCreated: requireProviderEvent('invoice.created'),
+  handleInvoicePaymentSucceeded: requireProviderEvent('invoice.payment_succeeded'),
+  handleInvoicePaymentFailed: requireProviderEvent('invoice.payment_failed'),
   handleInvoiceUpcoming,
-  handleSubscriptionCreated,
-  handleSubscriptionUpdated,
-  handleSubscriptionDeleted,
+  handleSubscriptionCreated: requireProviderEvent('customer.subscription.created'),
+  handleSubscriptionUpdated: requireProviderEvent('customer.subscription.updated'),
+  handleSubscriptionDeleted: requireProviderEvent('customer.subscription.deleted'),
   handleSubscriptionTrialWillEnd,
-  handlePaymentIntentSucceeded,
-  handlePaymentIntentFailed,
-  handleChargeRefunded,
+  handlePaymentIntentSucceeded: requireProviderEvent('payment_intent.succeeded'),
+  handlePaymentIntentFailed: requireProviderEvent('payment_intent.payment_failed'),
+  handleChargeRefunded: requireProviderEvent('charge.refunded'),
 };

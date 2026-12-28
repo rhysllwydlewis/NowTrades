@@ -87,34 +87,104 @@ function toPounds(value) {
   return Number.isFinite(number) && number > 0 ? number : 0;
 }
 
-/**
- * Paid invoice totals by the payment intent they settled.
- * @param {Array<Object>} invoices - Invoice records
- * @returns {Map<string, number>} Pounds paid per payment-intent id
- */
+function paidInvoiceAmount(invoice) {
+  return Number.isFinite(invoice.paidAmount)
+    ? toPounds(invoice.paidAmount)
+    : toPounds(invoice.amount);
+}
+
+function distinctPaidInvoices(invoices) {
+  const rows = [];
+  const byProviderId = new Map();
+  for (const invoice of invoices) {
+    if (!invoice || invoice.status !== 'paid') {
+      continue;
+    }
+    if (!invoice.stripeInvoiceId) {
+      rows.push(invoice);
+      continue;
+    }
+    const previous = byProviderId.get(invoice.stripeInvoiceId);
+    const currentTime = Date.parse(invoice.updatedAt || invoice.paidAt || '') || 0;
+    const previousTime = Date.parse(previous?.updatedAt || previous?.paidAt || '') || 0;
+    if (!previous || currentTime > previousTime) {
+      byProviderId.set(invoice.stripeInvoiceId, invoice);
+    }
+  }
+  return [...rows, ...byProviderId.values()];
+}
+
+const ownerKey = (id, owner) => (owner ? `billing-owner:${owner}:${id}` : id);
+const invoiceKey = id => `stripe-invoice:${id}`;
+function addTotal(totals, key, amount) {
+  if (key) {
+    totals.set(key, (totals.get(key) || 0) + amount);
+  }
+}
+
+/** Actual provider-paid totals by exact invoice and payment-intent allocations. */
 function paidInvoiceTotals(invoices) {
   const totals = new Map();
-  for (const invoice of invoices) {
-    if (invoice && invoice.status === 'paid' && invoice.stripePaymentIntentId) {
-      totals.set(
-        invoice.stripePaymentIntentId,
-        (totals.get(invoice.stripePaymentIntentId) || 0) + toPounds(invoice.amount)
-      );
+  for (const invoice of distinctPaidInvoices(invoices)) {
+    const paid = paidInvoiceAmount(invoice);
+    if (invoice.stripeInvoiceId) {
+      totals.set(ownerKey(invoiceKey(invoice.stripeInvoiceId), invoice.userId), paid);
+    }
+    const allocations = Array.isArray(invoice.invoicePaymentAllocations)
+      ? invoice.invoicePaymentAllocations
+      : [];
+    if (allocations.length) {
+      for (const allocation of allocations) {
+        if (allocation.paymentIntentId) {
+          addTotal(
+            totals,
+            ownerKey(allocation.paymentIntentId, invoice.userId),
+            toPounds(allocation.amountPaid)
+          );
+        }
+      }
+    } else {
+      if (invoice.stripePaymentIntentId) {
+        addTotal(totals, ownerKey(invoice.stripePaymentIntentId, invoice.userId), paid);
+      }
     }
   }
   return totals;
 }
 
-/**
- * What a payment is worth in pounds: its own amount, or the paid invoice it settled. Null when
- * neither is known (a subscription payment whose money is only on an invoice we cannot match),
- * so the page can say "see invoice" instead of a misleading £0.00.
- * @param {Object} payment - Payment record
- * @param {Map<string, number>} invoiceTotals - From paidInvoiceTotals()
- * @returns {number|null} Pounds, or null when unknown
- */
+function invoiceCoverage(payment, totals) {
+  const metadata = payment.metadata || {};
+  const ids = Array.isArray(metadata.providerInvoiceIds) ? metadata.providerInvoiceIds : [];
+  const direct = payment.stripePaymentId;
+  const lookup = id => {
+    const scoped = ownerKey(id, payment.userId);
+    return totals.has(scoped) ? scoped : totals.has(id) ? id : null;
+  };
+  const directKey = direct ? lookup(direct) : null;
+  if (directKey) {
+    return { covered: true, amount: totals.get(directKey) };
+  }
+  const keys = [...new Set([metadata.providerInvoiceId, ...ids].filter(Boolean))]
+    .map(id => lookup(invoiceKey(id)))
+    .filter(Boolean);
+  const known = keys.filter(key => totals.has(key));
+  return {
+    covered: known.length > 0,
+    amount: known.reduce((sum, key) => sum + totals.get(key), 0),
+  };
+}
+
+/** Own actual amount first, then the exact paid invoice; known no-payment trial is £0, unknown is null. */
 function paymentAmount(payment, invoiceTotals) {
-  return toPounds(payment.amount) || invoiceTotals.get(payment.stripePaymentId) || null;
+  const own = toPounds(payment.amount);
+  if (own) {
+    return own;
+  }
+  if (payment.metadata?.providerPaymentStatus === 'no_payment_required') {
+    return 0;
+  }
+  const coverage = invoiceCoverage(payment, invoiceTotals);
+  return coverage.covered ? coverage.amount : null;
 }
 
 /**
@@ -129,6 +199,9 @@ function refundedPounds(payment, amount) {
   if (recorded) {
     return amount ? Math.min(recorded, amount) : recorded;
   }
+  if (payment.status === 'partially_refunded') {
+    return 0;
+  } // Unknown partial amount must not become a full refund.
   return amount || 0;
 }
 
@@ -156,20 +229,31 @@ function validDate(value) {
  */
 function moneyMovements(payments, invoices, invoiceTotals) {
   const movements = [];
-  for (const invoice of invoices) {
-    if (invoice && invoice.status === 'paid' && toPounds(invoice.amount)) {
-      movements.push({
-        pounds: toPounds(invoice.amount),
-        date: validDate(invoice.paidAt || invoice.createdAt),
-      });
+  for (const invoice of distinctPaidInvoices(invoices)) {
+    const paid = paidInvoiceAmount(invoice);
+    if (paid) {
+      movements.push({ pounds: paid, date: validDate(invoice.paidAt || invoice.createdAt) });
     }
   }
   for (const payment of payments) {
     const group = statusGroup(payment.status);
     const own = toPounds(payment.amount);
-    const covered = invoiceTotals.has(payment.stripePaymentId);
-    if (own && !covered && (group === GROUPS.PAID || group === GROUPS.REFUNDED)) {
-      movements.push({ pounds: own, date: validDate(payment.createdAt) });
+    const coverage = invoiceCoverage(payment, invoiceTotals);
+    const metadata = payment.metadata || {};
+    // A reconciled subscription Checkout is a session, not a second cash receipt. If its invoice
+    // has not reached the ledger yet, wait for the authoritative paid invoice rather than inventing
+    // duplicate revenue. An actual charge can have multiple allocations; count only the uncovered
+    // amount until the remaining invoice records arrive.
+    const checkout = Boolean(
+      metadata.sessionId &&
+      (coverage.covered ||
+        (payment.type === 'subscription' &&
+          metadata.providerPaymentStatus &&
+          metadata.subscriptionId))
+    );
+    const income = checkout ? 0 : coverage.covered ? Math.max(0, own - coverage.amount) : own;
+    if (income && (group === GROUPS.PAID || group === GROUPS.REFUNDED)) {
+      movements.push({ pounds: income, date: validDate(payment.createdAt) });
     }
     if (group === GROUPS.REFUNDED) {
       const refunded = refundedPounds(payment, paymentAmount(payment, invoiceTotals));

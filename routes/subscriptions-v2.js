@@ -7,7 +7,16 @@ const { authRequired, roleRequired } = require('../middleware/auth');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { csrfProtection } = require('../middleware/csrf');
 const subscriptionService = require('../services/subscriptionService');
+const {
+  checkoutSubscriptionRecords,
+  conflictingSubscription,
+  CONTRACT_CONFLICT_MESSAGE,
+} = require('../services/subscriptionCheckoutGuard');
 const paymentService = require('../services/paymentService');
+const {
+  checkoutIntents,
+  recordCheckoutPayment,
+} = require('../services/subscriptionCheckoutIntent');
 const { processWebhookEvent } = require('../webhooks/stripeWebhookHandler');
 const dbUnified = require('../db-unified');
 const { formatInvoice } = require('../models/Invoice');
@@ -67,10 +76,6 @@ function resolvePlan(body = {}, fallbackInterval) {
   return resolvePriceIdForRequest(planId, body.billingInterval || fallbackInterval);
 }
 
-function period(value) {
-  return value ? new Date(value * 1000).toISOString() : null;
-}
-
 function requirePlanRequest(body) {
   if (!planFromBody(body)) {
     const err = new Error('planId is required');
@@ -93,29 +98,6 @@ function assertDowngrade(currentPlan, newPlan) {
     err.statusCode = 400;
     throw err;
   }
-}
-
-/**
- * True when a user already has a live, paid subscription that a new
- * Checkout Session (or a fresh direct subscription) would duplicate rather
- * than replace. Used to stop an existing subscriber from creating a second,
- * independently-billed Stripe subscription — Checkout has no knowledge of
- * an existing subscription on its own, so nothing else would catch this.
- *
- * Deliberately keys off isLiveEntitlement + plan !== 'free' rather than
- * `status !== 'canceled'`: a subscription record that downgraded to free
- * (see webhooks/stripeWebhookHandler.js handleSubscriptionDeleted) ends up
- * with status 'active' and plan 'free', not 'canceled' — that user has no
- * live paid subscription and must be allowed to check out again.
- * @param {Object|null} existingSub
- * @returns {boolean}
- */
-function hasLiveConflictingSubscription(existingSub) {
-  return !!(
-    existingSub &&
-    existingSub.plan !== 'free' &&
-    subscriptionService.isLiveEntitlement(existingSub)
-  );
 }
 
 /**
@@ -255,10 +237,44 @@ function requirePlanMetadata(event) {
     event.type === 'customer.subscription.updated';
   if (isSubscriptionMutation && !object.metadata?.planId) {
     logger.warn(
-      'Stripe subscription event missing planId metadata; falling back to price nickname'
+      'Stripe subscription event missing planId metadata; exact provider price verification required'
     );
   }
 }
+
+router.get('/checkout-intent', authRequired, async (req, res) => {
+  try {
+    return res.json({ intent: await checkoutIntents.summary(req.user.id) });
+  } catch {
+    return res.status(503).json({
+      error: 'Pending checkout status could not be verified.',
+      code: 'CHECKOUT_STATUS_UNAVAILABLE',
+    });
+  }
+});
+
+router.post(
+  '/checkout-intent/cancel',
+  authRequired,
+  csrfProtection,
+  writeLimiter,
+  ensureStripeEnabled,
+  async (req, res) => {
+    try {
+      const result = await checkoutIntents.cancel({
+        userId: req.user.id,
+        attemptId: req.body?.attemptId,
+        stripe,
+      });
+      return res.json(result);
+    } catch (error) {
+      return res.status(error.checkoutIntentError ? error.statusCode : 503).json({
+        error: error.checkoutIntentError ? error.message : 'Could not verify the pending checkout.',
+        code: error.checkoutIntentError ? error.code : 'CHECKOUT_STATUS_UNAVAILABLE',
+      });
+    }
+  }
+);
 
 router.get('/plans', (_req, res) => {
   res.json({
@@ -272,6 +288,7 @@ router.get('/plans', (_req, res) => {
 router.post(
   '/create-checkout-session',
   authRequired,
+  roleRequired('supplier'),
   csrfProtection,
   writeLimiter,
   ensureStripeEnabled,
@@ -294,16 +311,13 @@ router.post(
         });
       }
 
-      const existingSub = await subscriptionService.getSubscriptionByUserId(req.user.id);
-      if (hasLiveConflictingSubscription(existingSub)) {
-        return res.status(400).json({
-          error:
-            'You already have an active subscription. Use upgrade or downgrade on your subscription page instead of checking out again.',
-          code: 'SUBSCRIPTION_ALREADY_EXISTS',
-        });
+      const billingRecords = await checkoutSubscriptionRecords(req.user.id);
+      if (conflictingSubscription(billingRecords)) {
+        return res
+          .status(400)
+          .json({ error: CONTRACT_CONFLICT_MESSAGE, code: 'SUBSCRIPTION_ALREADY_EXISTS' });
       }
 
-      const customer = await paymentService.getOrCreateStripeCustomer(req.user);
       const successUrl = normaliseReturnUrl(
         req.body?.successUrl,
         '/dashboard/supplier?billing=success&session_id={CHECKOUT_SESSION_ID}'
@@ -321,16 +335,14 @@ router.post(
       // blocking a new card fingerprint that already used a trial on a
       // different account) — worth adding before relying on this at volume.
       const subscriptionData = { metadata };
-      if (ALLOWED_TRIAL_DAYS > 0) {
-        const priorSubscriptions = await subscriptionService.listSubscriptions({
-          userId: req.user.id,
-        });
-        if (priorSubscriptions.length === 0) {
-          subscriptionData.trial_period_days = ALLOWED_TRIAL_DAYS;
-        }
+      if (
+        Number.isInteger(ALLOWED_TRIAL_DAYS) &&
+        ALLOWED_TRIAL_DAYS > 0 &&
+        billingRecords.length === 0
+      ) {
+        subscriptionData.trial_period_days = ALLOWED_TRIAL_DAYS;
       }
       const sessionConfig = {
-        customer: customer.id,
         client_reference_id: req.user.id,
         mode: 'subscription',
         line_items: [{ price: resolved.priceId, quantity: 1 }],
@@ -347,36 +359,18 @@ router.post(
       if (AUTOMATIC_TAX_ENABLED) {
         sessionConfig.automatic_tax = { enabled: true };
       }
-      const session = await stripe.checkout.sessions.create(sessionConfig, {
-        idempotencyKey: `checkout:${req.user.id}:${resolved.planId}:${resolved.billingInterval}`,
+      const selection = {
+        planId: resolved.planId,
+        billingInterval: resolved.billingInterval,
+        priceId: resolved.priceId,
+      };
+      const { session } = await checkoutIntents.createOrResume({
+        user: req.user,
+        selection,
+        stripe,
+        buildConfig: async customerId => ({ ...sessionConfig, customer: customerId }),
       });
-
-      const existingPayments = await dbUnified.read('payments');
-      if (
-        !existingPayments.some(p => p.userId === req.user.id && p.stripeCustomerId === customer.id)
-      ) {
-        const { uid } = require('../store');
-        const stripePaymentInserted = await dbUnified.insertOne('payments', {
-          id: uid('pay'),
-          userId: req.user.id,
-          stripeCustomerId: customer.id,
-          stripePaymentId: session.id,
-          amount: 0,
-          currency: 'gbp',
-          status: 'pending',
-          type: 'subscription',
-          metadata: {
-            planId: resolved.planId,
-            billingInterval: resolved.billingInterval,
-            sessionId: session.id,
-          },
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        });
-        if (!stripePaymentInserted) {
-          logger.error('[SUBSCRIPTIONS] payment insertOne failed');
-        }
-      }
+      await recordCheckoutPayment(req.user.id, session, selection);
 
       return res.json({ success: true, url: session.url, sessionId: session.id });
     } catch (error) {
@@ -384,8 +378,14 @@ router.post(
       return res
         .status(error.statusCode || (error.type === 'StripeInvalidRequestError' ? 400 : 500))
         .json({
-          error: error.statusCode === 400 ? error.message : 'Failed to create checkout session',
-          message: error.message,
+          error:
+            error.checkoutIntentError || error.statusCode === 400
+              ? error.message
+              : 'Failed to create checkout session',
+          message: error.checkoutIntentError
+            ? error.message
+            : 'Could not verify checkout. Please try again.',
+          ...(error.code ? { code: error.code } : {}),
         });
     }
   }
@@ -434,8 +434,19 @@ async function getPaymentMethodSummary(stripeCustomerId, stripeSubscriptionId) {
 }
 
 router.get('/me', authRequired, async (req, res) => {
+  let billingRecords;
+  try {
+    billingRecords = await checkoutSubscriptionRecords(req.user.id);
+  } catch (error) {
+    return res.status(503).json({ error: error.message });
+  }
+  const conflict = conflictingSubscription(billingRecords);
   const subscription = await subscriptionService.getSubscriptionByUserId(req.user.id);
   const entitlementActive = subscriptionService.isLiveEntitlement(subscription);
+  const recoveryRequired = Boolean(
+    conflict &&
+    (!entitlementActive || subscription?.plan === 'free' || conflict.id !== subscription?.id)
+  );
   // The browser needs the viewer's allowances to show the right limits in the
   // gallery and elsewhere. Without this every client hard-codes its own
   // ceiling, which is how the uploader ended up capping paid plans at the
@@ -451,6 +462,12 @@ router.get('/me', authRequired, async (req, res) => {
     success: true,
     subscription,
     plan: entitlementActive ? subscription.plan : 'free',
+    billingRecoveryRequired: recoveryRequired,
+    billingRecoveryPlan: recoveryRequired ? conflict.plan : null,
+    checkoutTrialDays:
+      Number.isInteger(ALLOWED_TRIAL_DAYS) && ALLOWED_TRIAL_DAYS > 0 && billingRecords.length === 0
+        ? ALLOWED_TRIAL_DAYS
+        : 0,
     pendingPlan: subscription?.pendingPlan || null,
     activeUntil: entitlementActive
       ? subscription.currentPeriodEnd || subscription.trialEnd || null
@@ -507,52 +524,19 @@ router.post(
         });
       }
 
-      const existingSub = await subscriptionService.getSubscriptionByUserId(req.user.id);
-      if (hasLiveConflictingSubscription(existingSub)) {
-        return res.status(400).json({ error: 'Subscription already exists' });
+      const billingRecords = await checkoutSubscriptionRecords(req.user.id);
+      if (conflictingSubscription(billingRecords)) {
+        return res
+          .status(400)
+          .json({ error: CONTRACT_CONFLICT_MESSAGE, code: 'SUBSCRIPTION_ALREADY_EXISTS' });
       }
 
-      const customer = await paymentService.getOrCreateStripeCustomer(req.user);
-      const metadata = {
-        userId: req.user.id,
-        planId: resolved.planId,
-        billingInterval: resolved.billingInterval,
-      };
-      const stripeSubscription = await paymentService.createStripeSubscription({
-        customerId: customer.id,
-        priceId: resolved.priceId,
-        metadata,
-        trialPeriodDays: ALLOWED_TRIAL_DAYS > 0 ? ALLOWED_TRIAL_DAYS : null,
-      });
-      const item = stripeSubscription.items?.data?.[0];
-      const subscription = await subscriptionService.createSubscription({
-        userId: req.user.id,
-        plan: resolved.planId,
-        status: stripeSubscription.status,
-        stripeSubscriptionId: stripeSubscription.id,
-        stripeCustomerId: customer.id,
-        trialEnd: stripeSubscription.trial_end
-          ? new Date(stripeSubscription.trial_end * 1000)
-          : null,
-        billingInterval: item?.price?.recurring?.interval || resolved.billingInterval,
-        currentPeriodStart: period(stripeSubscription.current_period_start),
-        currentPeriodEnd: period(stripeSubscription.current_period_end),
-        discountName:
-          stripeSubscription.discount?.coupon?.name ||
-          stripeSubscription.discount?.coupon?.id ||
-          null,
-        discountPercent: stripeSubscription.discount?.coupon?.percent_off || null,
-      });
-
-      await audit(req, 'SUBSCRIPTION_CREATED', subscription, {
-        plan: resolved.planId,
-        stripeSubscriptionId: stripeSubscription.id,
-      });
-
-      return res.json({
-        success: true,
-        subscription,
-        clientSecret: stripeSubscription.latest_invoice?.payment_intent?.client_secret,
+      // The older direct-charge endpoint must not bypass the account's hosted checkout intent.
+      // Clients can start the same plan through the hosted, customer-confirmed payment page.
+      return res.status(409).json({
+        error: 'Complete your subscription through hosted checkout.',
+        code: 'CHECKOUT_REQUIRED',
+        checkoutEndpoint: '/api/v2/subscriptions/create-checkout-session',
       });
     } catch (error) {
       logger.error('Error creating subscription:', error);
@@ -592,7 +576,10 @@ router.post(
         });
       }
 
-      if (!subscription.stripeSubscriptionId || subscription.status === 'canceled') {
+      if (
+        !subscription.stripeSubscriptionId ||
+        ['canceled', 'incomplete_expired'].includes(subscription.status)
+      ) {
         // Nothing is being billed: a record that fell back to a lower plan keeps status 'active' but
         // has no Stripe subscription, and a cancelled one still names a subscription Stripe has
         // ended. Upgrading either here would change the plan with no payment at all, so the only
@@ -604,17 +591,29 @@ router.post(
         });
       }
 
-      // A pending downgrade schedule takes over management of the Stripe
-      // subscription, so it must be released before we can update the
-      // subscription's price directly again.
-      await releaseExistingScheduleIfAny(subscription);
+      if (!subscriptionService.isLiveEntitlement(subscription)) {
+        return res.status(409).json({
+          error: 'Resolve the existing subscription through billing before upgrading.',
+          code: 'BILLING_RECOVERY_REQUIRED',
+        });
+      }
 
       const remote = await stripe.subscriptions.retrieve(subscription.stripeSubscriptionId);
+      if (!['active', 'trialing'].includes(remote?.status)) {
+        return res.status(409).json({
+          error:
+            'The payment provider has not confirmed an active subscription. Resolve it through billing before upgrading.',
+          code: 'BILLING_RECOVERY_REQUIRED',
+        });
+      }
       const itemId = remote.items?.data?.[0]?.id;
       if (!itemId) {
         return res.status(400).json({ error: 'Stripe subscription has no price item' });
       }
-      await stripe.subscriptions.update(
+
+      // Only a confirmed live contract may release a previous downgrade schedule or change price.
+      await releaseExistingScheduleIfAny(subscription);
+      const providerUpdate = await stripe.subscriptions.update(
         subscription.stripeSubscriptionId,
         {
           items: [{ id: itemId, price: resolved.priceId }],
@@ -632,10 +631,27 @@ router.post(
         }
       );
 
+      const confirmedPrice = providerUpdate?.items?.data?.find(item => item.id === itemId)?.price;
+      const confirmedInterval = confirmedPrice?.recurring?.interval;
+      if (
+        !['active', 'trialing'].includes(providerUpdate?.status) ||
+        confirmedPrice?.id !== resolved.priceId ||
+        confirmedInterval !== resolved.billingInterval
+      ) {
+        return res.status(409).json({
+          error:
+            'The payment provider has not confirmed this plan change. Review your existing billing before retrying.',
+          code: 'BILLING_RECOVERY_REQUIRED',
+        });
+      }
       const updated = await subscriptionService.upgradeSubscription(
         subscription.id,
         resolved.planId,
-        { skipStripe: true }
+        {
+          skipStripe: true,
+          providerStatus: providerUpdate.status,
+          billingInterval: confirmedInterval,
+        }
       );
       await audit(req, 'SUBSCRIPTION_UPGRADED', updated, {
         previousPlan: subscription.plan,
@@ -878,11 +894,11 @@ async function stripeWebhookHandler(req, res) {
   }
 
   try {
-    await processWebhookEvent(event);
+    await processWebhookEvent(event, { stripe });
     return res.json({ received: true });
   } catch (error) {
     logger.error('Error processing webhook:', error);
-    return res.status(500).json({ error: 'Webhook processing failed', message: error.message });
+    return res.status(500).json({ error: 'Webhook processing failed' });
   }
 }
 

@@ -8,17 +8,24 @@
 const express = require('express');
 const logger = require('../utils/logger');
 const { getSafeStripeSecretKey, billingUnavailableBody } = require('../utils/previewSafety');
-const { authRequired } = require('../middleware/auth');
+const { authRequired, roleRequired } = require('../middleware/auth');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { csrfProtection } = require('../middleware/csrf');
 const dbUnified = require('../db-unified');
-const { uid } = require('../store');
+const {
+  checkoutSubscriptionRecords,
+  conflictingSubscription,
+  CONTRACT_CONFLICT_MESSAGE,
+} = require('../services/subscriptionCheckoutGuard');
+const {
+  checkoutIntents,
+  recordCheckoutPayment,
+} = require('../services/subscriptionCheckoutIntent');
 const { processWebhookEvent } = require('../webhooks/stripeWebhookHandler');
 const {
   resolvePriceIdForRequest,
   normaliseReturnUrl,
   listPublicPlans,
-  getPlanDefinition,
 } = require('../config/billingPlans');
 
 const router = express.Router();
@@ -83,41 +90,6 @@ function legacyPriceIdFallback(planName, billingInterval = 'month') {
   return priceIds[tier]?.[interval] || null;
 }
 
-async function getOrCreateStripeCustomer(user) {
-  const existingPayments = await dbUnified.find('payments', { userId: user.id });
-  const subscriptions = await dbUnified.find('subscriptions', { userId: user.id });
-  const existingCustomerId =
-    existingPayments.find(p => p.stripeCustomerId)?.stripeCustomerId ||
-    subscriptions.find(s => s.stripeCustomerId)?.stripeCustomerId;
-
-  if (existingCustomerId) {
-    try {
-      return await stripe.customers.retrieve(existingCustomerId);
-    } catch (err) {
-      logger.warn('Failed to retrieve existing Stripe customer:', err.message);
-    }
-  }
-
-  return stripe.customers.create(
-    {
-      email: user.email,
-      name: user.name || '',
-      metadata: { userId: user.id },
-    },
-    { idempotencyKey: `customer:${user.id}` }
-  );
-}
-
-router.get('/health', (req, res) => {
-  res.json({
-    ok: true,
-    STRIPE_ENABLED,
-    configured: STRIPE_ENABLED,
-    webhookConfigured: Boolean(STRIPE_WEBHOOK_SECRET),
-    introPricingEnabled: INTRO_PRICING_ENABLED,
-  });
-});
-
 /**
  * LEGACY — not called by the current UI. Both /pricing and
  * /supplier/subscription use POST /api/v2/subscriptions/create-checkout-session
@@ -131,6 +103,7 @@ router.get('/health', (req, res) => {
 router.post(
   '/create-checkout-session',
   authRequired,
+  roleRequired('supplier'),
   writeLimiter,
   csrfProtection,
   ensureStripeEnabled,
@@ -179,8 +152,12 @@ router.post(
       }
 
       const user = req.user;
-      const customer = await getOrCreateStripeCustomer(user);
-      const plan = getPlanDefinition(resolved.planId);
+      const billingRecords = await checkoutSubscriptionRecords(user.id);
+      if (conflictingSubscription(billingRecords)) {
+        return res
+          .status(400)
+          .json({ error: CONTRACT_CONFLICT_MESSAGE, code: 'SUBSCRIPTION_ALREADY_EXISTS' });
+      }
       const useIntroPricing =
         INTRO_PRICING_ENABLED && resolved.planId === 'pro' && resolved.billingInterval === 'month';
 
@@ -192,7 +169,6 @@ router.post(
       };
 
       const sessionConfig = {
-        customer: customer.id,
         client_reference_id: user.id,
         mode: 'subscription',
         success_url: normaliseReturnUrl(
@@ -214,41 +190,30 @@ router.post(
         sessionConfig.allow_promotion_codes = true;
       }
 
-      const session = await stripe.checkout.sessions.create(sessionConfig, {
-        idempotencyKey: `checkout:${user.id}:${resolved.planId}:${resolved.billingInterval}`,
+      const selection = {
+        planId: resolved.planId,
+        billingInterval: resolved.billingInterval,
+        priceId: stripePriceId,
+      };
+      const { session } = await checkoutIntents.createOrResume({
+        user,
+        selection,
+        stripe,
+        buildConfig: async customerId => ({ ...sessionConfig, customer: customerId }),
       });
-
-      const paymentInserted = await dbUnified.insertOne('payments', {
-        id: uid('pay'),
-        stripePaymentId: session.payment_intent || session.id,
-        stripeCustomerId: customer.id,
-        userId: user.id,
-        amount: 0,
-        currency: 'gbp',
-        status: 'pending',
-        type: 'subscription',
-        metadata: {
-          sessionId: session.id,
-          planId: resolved.planId,
-          billingInterval: resolved.billingInterval,
-          planName: plan?.displayName || resolved.planId,
-        },
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-      if (!paymentInserted) {
-        logger.error('[PAYMENTS] insertOne failed');
-        return res.status(500).json({ error: 'Failed to record payment. Please try again.' });
-      }
+      await recordCheckoutPayment(user.id, session, selection);
 
       res.json({ success: true, sessionId: session.id, url: session.url });
     } catch (error) {
       logger.error('Error creating checkout session:', error);
-      const statusCode = error.type === 'StripeInvalidRequestError' ? 400 : 500;
+      const statusCode =
+        error.statusCode || (error.type === 'StripeInvalidRequestError' ? 400 : 500);
       res.status(statusCode).json({
-        error: 'Failed to create checkout session',
-        message:
-          statusCode === 400 ? 'Invalid payment request. Please contact support.' : error.message,
+        error: error.checkoutIntentError ? error.message : 'Failed to create checkout session',
+        message: error.checkoutIntentError
+          ? error.message
+          : 'Could not verify checkout. Please try again.',
+        ...(error.code ? { code: error.code } : {}),
       });
     }
   }
@@ -323,7 +288,7 @@ router.post('/webhook', express.raw({ type: 'application/json' }), async (req, r
 
   try {
     // processWebhookEvent handles checkout.session.completed and all supported Stripe events.
-    await processWebhookEvent(event);
+    await processWebhookEvent(event, { stripe });
     res.json({ received: true });
   } catch (error) {
     logger.error('Error processing webhook:', error);

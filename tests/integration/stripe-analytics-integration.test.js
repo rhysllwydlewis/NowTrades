@@ -24,28 +24,6 @@ function readSrc(...parts) {
   return fs.readFileSync(path.resolve(__dirname, '..', '..', ...parts), 'utf8');
 }
 
-// ─── Stripe mock factory ──────────────────────────────────────────────────────
-
-function makeStripeMock({ charges = [], subscriptions = [], customers = [], balance = {} } = {}) {
-  return {
-    charges: {
-      list: jest.fn().mockResolvedValue({ data: charges }),
-    },
-    subscriptions: {
-      list: jest.fn().mockResolvedValue({ data: subscriptions }),
-    },
-    customers: {
-      list: jest.fn().mockResolvedValue({ data: customers }),
-    },
-    balance: {
-      retrieve: jest.fn().mockResolvedValue(balance),
-    },
-    webhooks: {
-      constructEvent: jest.fn(),
-    },
-  };
-}
-
 // ─── Mock Stripe charges and subscriptions data ────────────────────────────────
 
 const SECONDS_PER_DAY = 86400;
@@ -58,7 +36,7 @@ const MOCK_CHARGES = [
     currency: 'gbp',
     status: 'succeeded',
     created: Math.floor(Date.now() / 1000) - SECONDS_PER_DAY,
-    description: 'Event-Flow.co.uk Pro subscription',
+    description: 'NowTrades Pro subscription',
     customer: 'cus_001',
   },
   {
@@ -68,7 +46,7 @@ const MOCK_CHARGES = [
     currency: 'gbp',
     status: 'succeeded',
     created: Math.floor(Date.now() / 1000) - 2 * SECONDS_PER_DAY,
-    description: 'Event-Flow.co.uk Pro+ subscription',
+    description: 'NowTrades Pro+ subscription',
     customer: 'cus_002',
   },
   {
@@ -78,7 +56,7 @@ const MOCK_CHARGES = [
     currency: 'gbp',
     status: 'refunded',
     created: Math.floor(Date.now() / 1000) - 3 * SECONDS_PER_DAY,
-    description: 'Event-Flow.co.uk Pro subscription (refunded)',
+    description: 'NowTrades Pro subscription (refunded)',
     customer: 'cus_003',
   },
 ];
@@ -435,7 +413,7 @@ describe('Stripe Analytics — Webhook Handler (mocked)', () => {
     expect(typeof webhookHandler.processWebhookEvent).toBe('function');
   });
 
-  it('processWebhookEvent handles invoice.payment_succeeded event without crashing', async () => {
+  it('processWebhookEvent rejects invoice.payment_succeeded without current provider evidence', async () => {
     const mockEvent = {
       id: 'evt_001',
       type: 'invoice.payment_succeeded',
@@ -453,10 +431,12 @@ describe('Stripe Analytics — Webhook Handler (mocked)', () => {
       },
     };
 
-    await expect(webhookHandler.processWebhookEvent(mockEvent)).resolves.not.toThrow();
+    await expect(webhookHandler.processWebhookEvent(mockEvent)).rejects.toThrow(
+      /provider verification/i
+    );
   });
 
-  it('processWebhookEvent handles customer.subscription.created without crashing', async () => {
+  it('processWebhookEvent rejects customer.subscription.created without current provider evidence', async () => {
     const dbUnified = require('../../db-unified');
     dbUnified.read.mockImplementation(async col => {
       if (col === 'users') {
@@ -490,10 +470,12 @@ describe('Stripe Analytics — Webhook Handler (mocked)', () => {
       },
     };
 
-    await expect(webhookHandler.processWebhookEvent(mockEvent)).resolves.not.toThrow();
+    await expect(webhookHandler.processWebhookEvent(mockEvent)).rejects.toThrow(
+      /provider verification/i
+    );
   });
 
-  it('processWebhookEvent handles customer.subscription.deleted without crashing', async () => {
+  it('processWebhookEvent rejects customer.subscription.deleted without current provider evidence', async () => {
     const mockEvent = {
       id: 'evt_003',
       type: 'customer.subscription.deleted',
@@ -507,7 +489,9 @@ describe('Stripe Analytics — Webhook Handler (mocked)', () => {
       },
     };
 
-    await expect(webhookHandler.processWebhookEvent(mockEvent)).resolves.not.toThrow();
+    await expect(webhookHandler.processWebhookEvent(mockEvent)).rejects.toThrow(
+      /provider verification/i
+    );
   });
 
   it('processWebhookEvent handles unknown event type gracefully', async () => {
@@ -517,7 +501,7 @@ describe('Stripe Analytics — Webhook Handler (mocked)', () => {
       data: { object: {} },
     };
 
-    await expect(webhookHandler.processWebhookEvent(mockEvent)).resolves.not.toThrow();
+    await expect(webhookHandler.processWebhookEvent(mockEvent)).resolves.toBeUndefined();
   });
 
   it('formatPlanName converts stripe plan ids to human-readable names', () => {

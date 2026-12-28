@@ -12,9 +12,22 @@ const express = require('express');
 const request = require('supertest');
 
 const mockCreateCheckout = jest.fn();
+const mockRetrieveCheckout = jest.fn();
+const mockIntents = new Map();
+const mockPayments = new Map();
 const mockStripeFactory = jest.fn(() => ({
-  checkout: { sessions: { create: mockCreateCheckout } },
-  customers: { create: jest.fn(), retrieve: jest.fn() },
+  checkout: {
+    sessions: {
+      create: mockCreateCheckout,
+      retrieve: mockRetrieveCheckout,
+      list: jest.fn(async () => ({ data: [], has_more: false })),
+    },
+  },
+  subscriptions: { list: jest.fn(async () => ({ data: [], has_more: false })) },
+  customers: {
+    create: jest.fn(async params => ({ id: 'cus_1', metadata: params.metadata })),
+    retrieve: jest.fn(),
+  },
 }));
 
 jest.mock('stripe', () => mockStripeFactory);
@@ -32,11 +45,32 @@ jest.mock('../../middleware/rateLimits', () => ({ writeLimiter: (_req, _res, nex
 jest.mock('../../middleware/csrf', () => ({ csrfProtection: (_req, _res, next) => next() }));
 jest.mock('../../utils/auditTrail', () => ({ createAuditLog: jest.fn(async () => {}) }));
 jest.mock('../../db-unified', () => ({
+  initializeDatabase: jest.fn(async () => 'mongodb'),
+  getDatabaseType: jest.fn(() => 'mongodb'),
+  getDatabaseStatus: jest.fn(() => ({ connected: true })),
   read: jest.fn(async () => []),
   find: jest.fn(async () => []),
-  findOne: jest.fn(async () => null),
+  findOne: jest.fn(async (collection, filter) =>
+    collection === 'subscription_checkout_intents' ? mockIntents.get(filter._id) || null : null
+  ),
   insertOne: jest.fn(async () => ({})),
-  updateOne: jest.fn(async () => ({})),
+  insertIfAbsent: jest.fn(async (collection, filter, document) => {
+    const map = collection === 'payments' ? mockPayments : mockIntents;
+    const key = collection === 'payments' ? filter['metadata.sessionId'] : filter._id;
+    if (map.has(key)) {
+      return { inserted: false, document: map.get(key) };
+    }
+    map.set(key, document);
+    return { inserted: true, document };
+  }),
+  updateOne: jest.fn(async (_collection, filter, update) => {
+    const row = mockIntents.get(filter._id);
+    if (!row || row.version !== filter.version || row.attemptId !== filter.attemptId) {
+      return false;
+    }
+    mockIntents.set(filter._id, { ...row, ...update.$set });
+    return true;
+  }),
 }));
 jest.mock('../../services/paymentService', () => ({
   getOrCreateStripeCustomer: jest.fn(async () => ({ id: 'cus_1' })),
@@ -64,6 +98,10 @@ let savedEnv;
 beforeEach(() => {
   jest.resetModules();
   jest.clearAllMocks();
+  mockIntents.clear();
+  mockPayments.clear();
+  mockCreateCheckout.mockReset();
+  mockRetrieveCheckout.mockReset();
   savedEnv = {};
   ENV_KEYS.forEach(key => {
     savedEnv[key] = process.env[key];
@@ -151,6 +189,19 @@ describe('subscriptions-v2 checkout', () => {
       url: 'https://checkout.stripe.com/c/pay/cs_test_fixture',
     };
     mockCreateCheckout.mockResolvedValueOnce(session);
+    mockRetrieveCheckout.mockImplementation(async id => {
+      const config = mockCreateCheckout.mock.calls[0][0];
+      return {
+        ...session,
+        id,
+        status: 'open',
+        mode: config.mode,
+        customer: config.customer,
+        client_reference_id: config.client_reference_id,
+        metadata: config.metadata,
+        line_items: { has_more: false, data: [{ quantity: 1, price: { id: 'price_pro_month' } }] },
+      };
+    });
     const res = await request(appWithSubscriptions())
       .post('/api/v2/subscriptions/create-checkout-session')
       .send({ planId: 'pro', billingInterval: 'month' })
@@ -162,17 +213,19 @@ describe('subscriptions-v2 checkout', () => {
         customer: 'cus_1',
         client_reference_id: 'user_1',
         line_items: [{ price: 'price_pro_month', quantity: 1 }],
-        metadata: {
+        metadata: expect.objectContaining({
           userId: 'user_1',
           type: 'subscription',
           planId: 'pro',
           billingInterval: 'month',
-        },
+          checkoutIntentId: expect.any(String),
+        }),
       }),
-      { idempotencyKey: 'checkout:user_1:pro:month' }
+      { idempotencyKey: expect.stringMatching(/^nt-checkout-/) }
     );
-    expect(require('../../db-unified').insertOne).toHaveBeenCalledWith(
+    expect(require('../../db-unified').insertIfAbsent).toHaveBeenCalledWith(
       'payments',
+      { userId: 'user_1', 'metadata.sessionId': session.id },
       expect.objectContaining({
         userId: 'user_1',
         stripePaymentId: session.id,

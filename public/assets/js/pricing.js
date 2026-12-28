@@ -932,6 +932,14 @@
       if (user.role === 'customer') {
         return updateButtonsForCustomer();
       }
+      if (user.role !== 'supplier') {
+        // Administrative and unknown account roles can inspect prices, but cannot buy trade plans.
+        pricingAuthMode = 'trade-only';
+        document
+          .querySelectorAll('.pricing-cta')
+          .forEach(button => makeInert(button, 'Trade account required'));
+        return;
+      }
       await checkLiveSubscription();
       updateButtonsForAuthenticatedUser(user);
       attachCheckoutHandlers();

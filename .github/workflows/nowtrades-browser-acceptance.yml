@@ -71,8 +71,19 @@ jobs:
             tests/integration/preview-billing-guard.test.js \
             tests/integration/postmark-email-integration.test.js \
             tests/unit/admin-false-saved.test.js
+      - name: Verify synthetic trade billing, ownership and checkout recovery
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/stripe-webhook-entrypoints.test.js
+          tests/integration/subscriptions-v2-checkout-guard.test.js
+          tests/integration/subscriptions-v2-checkout-trial-tax.test.js
+          tests/integration/subscriptions-v2-downgrade-schedule.test.js
+          tests/integration/subscription-entitlements.test.js
+          tests/unit/stripe-webhook-reconciliation.test.js
+          tests/unit/subscription-checkout-intent.test.js
+          tests/unit/supplier-subscription-safety.test.js
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-brand-surface.spec.js e2e/nowtrades-theme.spec.js e2e/nowtrades-listings.spec.js e2e/nowtrades-marketplace-polish.spec.js e2e/suppliers-mobile-polish.spec.js e2e/nowtrades-plan.spec.js e2e/nowtrades-timeline.spec.js e2e/nowtrades-trade-private-calendar.spec.js e2e/nowtrades-cookie-focus.spec.js e2e/nowtrades-contact-verification.spec.js e2e/nowtrades-admin-modal-focus.spec.js e2e/nowtrades-quote.spec.js e2e/nowtrades-dynamic-shells.spec.js e2e/nowtrades-home-art.spec.js e2e/nowtrades-public-info.spec.js e2e/nowtrades-password-recovery-feedback.spec.js e2e/wedding-website-smoke.spec.js e2e/nowtrades-nav-parity.spec.js e2e/nowtrades-bottom-navigation.spec.js e2e/nowtrades-desktop-header-current.spec.js --project=chromium --grep-invert @backend
+      - run: npx playwright test e2e/nowtrades-trade-billing.spec.js e2e/nowtrades-acceptance.spec.js e2e/nowtrades-brand-surface.spec.js e2e/nowtrades-theme.spec.js e2e/nowtrades-listings.spec.js e2e/nowtrades-marketplace-polish.spec.js e2e/suppliers-mobile-polish.spec.js e2e/nowtrades-plan.spec.js e2e/nowtrades-timeline.spec.js e2e/nowtrades-trade-private-calendar.spec.js e2e/nowtrades-cookie-focus.spec.js e2e/nowtrades-contact-verification.spec.js e2e/nowtrades-admin-modal-focus.spec.js e2e/nowtrades-quote.spec.js e2e/nowtrades-dynamic-shells.spec.js e2e/nowtrades-home-art.spec.js e2e/nowtrades-public-info.spec.js e2e/nowtrades-password-recovery-feedback.spec.js e2e/wedding-website-smoke.spec.js e2e/nowtrades-nav-parity.spec.js e2e/nowtrades-bottom-navigation.spec.js e2e/nowtrades-desktop-header-current.spec.js --project=chromium --grep-invert @backend
       - name: Generate source inventory (not runtime coverage)
         run: QA_DIR=nowtrades-inventory node scripts/qa/inventory.cjs
       - name: Inventory served public fixture documents and assets
@@ -139,7 +150,7 @@ jobs:
           node-version-file: '.node-version'
           cache: npm
       - run: npm ci --prefer-offline --no-audit
-      - run: node --test scripts/neon-adapter/acceptance.test.cjs
+      - run: node --test --test-concurrency=1 scripts/neon-adapter/acceptance.test.cjs scripts/neon-adapter/checkout-intent-acceptance.test.cjs scripts/neon-adapter/stripe-webhook-acceptance.test.cjs
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-brand-surface.spec.js e2e/nowtrades-theme.spec.js e2e/nowtrades-signed-in-brand.spec.js e2e/nowtrades-auth-admin.spec.js e2e/nowtrades-admin-journey.spec.js e2e/nowtrades-admin-overview.spec.js e2e/nowtrades-admin-supplier-actions.spec.js e2e/nowtrades-customer-journey.spec.js e2e/nowtrades-quote-project-draft.spec.js e2e/nowtrades-dashboard-budget-link.spec.js e2e/nowtrades-trade-journey.spec.js e2e/nowtrades-dashboard-keyboard.spec.js e2e/nowtrades-live-details.spec.js e2e/nowtrades-messenger-navigation.spec.js e2e/nowtrades-password-recovery.spec.js e2e/nowtrades-signup-verification.spec.js e2e/email-verification-link.spec.js e2e/nowtrades-nav-parity.spec.js --project=chromium --grep @backend
       - name: Verify the enquiry challenge and reply against the isolated server

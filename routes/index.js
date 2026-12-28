@@ -9,7 +9,7 @@ const express = require('express');
 const router = express.Router();
 
 const logger = require('../utils/logger');
-const { getSafeBillingStripeKey, billingUnavailableBody } = require('../utils/previewSafety');
+const { mountLegacyBilling } = require('./legacy-billing');
 
 // Import route modules
 const systemRoutes = require('./system');
@@ -310,41 +310,7 @@ const mountRoutes = (app, deps) => {
   app.use('/api/v1/payments', paymentsRoutes);
   app.use('/api/payments', paymentsRoutes); // Backward compatibility
 
-  // Billing alias routes (used by app.js supplier upgrade flow)
-  // A live key is never used in a Railway PR preview (see utils/previewSafety.js)
-  const getBillingStripeKey = () => getSafeBillingStripeKey();
-  app.get('/api/v1/billing/config', (_req, res) => {
-    res.json({ enabled: Boolean(getBillingStripeKey()) });
-  });
-  app.post('/api/v1/billing/checkout', deps.authRequired, deps.csrfProtection, async (req, res) => {
-    try {
-      const stripeKey = getBillingStripeKey();
-      if (!stripeKey) {
-        return res.status(503).json(billingUnavailableBody({ error: 'Stripe is not configured' }));
-      }
-      const stripeLib = require('stripe');
-      const stripe = stripeLib(stripeKey, { apiVersion: '2025-12-15.clover' });
-      const priceId = process.env.STRIPE_PRO_PRICE_ID;
-      if (!priceId) {
-        return res.status(503).json({ error: 'Stripe price ID is not configured' });
-      }
-      const paymentService = require('../services/paymentService');
-      const customer = await paymentService.getOrCreateStripeCustomer(req.user);
-      const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
-      const session = await stripe.checkout.sessions.create({
-        customer: customer.id,
-        mode: 'subscription',
-        line_items: [{ price: priceId, quantity: 1 }],
-        success_url: `${baseUrl}/dashboard/supplier?billing=success&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${baseUrl}/pricing?checkout=cancelled`,
-        metadata: { userId: req.user.id, planId: 'pro' },
-      });
-      return res.json({ url: session.url });
-    } catch (err) {
-      logger.error('billing/checkout error:', err.message);
-      return res.status(500).json({ error: 'Failed to create checkout session' });
-    }
-  });
+  mountLegacyBilling(app, deps);
 
   // Secure supplier review-request delivery (the only handler for POST .../request-review; the
   // old supplier-router endpoint it used to replace is gone). It stays ahead of the review
