@@ -449,6 +449,17 @@ async function scenarios() {
   }
   {
     const f = createFixture();
+    f.seed('users', { id: 'foreign_owner', stripeCustomerId: 'cus_1', isPro: false });
+    await assert.rejects(
+      f.run(f.event('customer.subscription.created', f.provider.sub)),
+      /conflicting/i
+    );
+    assert.equal(f.getUser().isPro, false);
+    assert.equal(f.getSub(), undefined);
+    checks.userRowOnlyConflictBlocksEntitlement = true;
+  }
+  {
+    const f = createFixture();
     f.provider.sub.items.data[0].price.id = 'price_unknown';
     await f.run(f.event('customer.subscription.created', f.provider.sub));
     assert.equal(f.getUser().isPro, false);
@@ -763,6 +774,25 @@ async function scenarios() {
     assert.equal(f.getPayment().status, 'expired');
     assert.equal(f.getUser().isPro, false);
     checks.expiredCheckoutNoGrant = true;
+  }
+  {
+    const f = createFixture();
+    // This is the precise shape of the retired dashboard-only GET-config/POST-checkout flow.
+    delete f.provider.checkout.client_reference_id;
+    delete f.provider.checkout.metadata.billingInterval;
+    delete f.provider.sub.metadata.userId;
+    await assert.rejects(
+      f.run(f.event('checkout.session.completed', f.provider.checkout)),
+      /not associated/
+    );
+    assert.equal(f.getUser().isPro, false);
+    assert.equal(f.getSub(), undefined);
+    // Separately verified contract-level ownership makes a subsequent signed event actionable;
+    // never mint a new Checkout or grant access from the old unbound return URL.
+    f.provider.sub.metadata.userId = f.provider.customer.metadata.userId;
+    await f.run(f.event('customer.subscription.updated', f.provider.sub));
+    assert.equal(f.getUser().isPro, true);
+    checks.unboundLegacyCheckoutRequiresIndependentContractEvidence = true;
   }
   return checks;
 }

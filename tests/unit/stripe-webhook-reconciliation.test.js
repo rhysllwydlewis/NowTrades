@@ -15,6 +15,7 @@ test('Stripe reconciliation only grants verified active/trialing access; orderin
   expect(JSON.parse(output)).toEqual({
     exactPaidCheckout: true,
     duplicateEvent: true,
+    unboundLegacyCheckoutRequiresIndependentContractEvidence: true,
     asyncCheckoutProof: true,
     missingSubscriptionNoGrant: true,
     incompleteNeverGranted: true,
@@ -23,6 +24,7 @@ test('Stripe reconciliation only grants verified active/trialing access; orderin
     noInventedDates: true,
     wrongOwnerBlocked: true,
     conflictingCustomerBlocked: true,
+    userRowOnlyConflictBlocksEntitlement: true,
     unknownPriceNeverSelfAuthenticates: true,
     invoiceFirstAndLogicalDuplicate: true,
     zeroInvoiceNoReward: true,

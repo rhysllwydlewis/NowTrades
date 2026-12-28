@@ -48,3 +48,9 @@ The provider is synthetic, not a real Stripe client. The test creates unique fal
 - [Checkout Session object (Clover)](https://docs.stripe.com/api/checkout/sessions/object?api-version=2025-12-15.clover)
 - [Invoice object (Clover)](https://docs.stripe.com/api/invoices/object?api-version=2025-12-15.clover)
 - [Invoice Payment object (Clover)](https://docs.stripe.com/api/invoice-payment/object?api-version=2025-12-15.clover)
+
+### Old dashboard checkout with no client reference
+
+The retired dashboard-only billing button created a session without a client reference, billing interval or subscription-owner metadata. The application must not adopt that session, grant access from its return URL, or create another paid session to work around it. Both later hosted checkout routes did include those references.
+
+Read-only support triage: identify the original provider customer, session, contract and invoice in the provider dashboard; compare them with the authenticated NowTrades account, configured GBP price and actual billing period. Check users, subscriptions and payment history for duplicate customer bindings. If ownership or settlement is ambiguous, keep the new checkout blocked and refer it to the billing operator. Do not guess from a matching email, fabricate metadata or mark an invoice paid. Where a separately authorised operator has resolved the association and current provider contract data can verify it, normal signed contract/invoice delivery can synchronise access. The original unbound Checkout event remains untrusted.

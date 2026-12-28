@@ -2,6 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const dbUnified = require('../db-unified');
+const { readBillingOwner, assertCustomerBindings } = require('./billingCustomerBindings');
 const subscriptionService = require('./subscriptionService');
 const { normalisePlanRequest, resolvePriceIdForRequest } = require('../config/billingPlans');
 const { reference } = require('./stripeWebhookClaims');
@@ -556,21 +557,15 @@ function createSubscriptionReconciler({
   const stamp = () => new Date(now()).toISOString();
 
   async function readOwner(customer) {
-    const user = await db.findOne('users', { id: customer.userId }, STRICT);
-    if (
-      !user ||
-      user.id !== customer.userId ||
-      (user.stripeCustomerId && user.stripeCustomerId !== customer.id)
-    ) {
-      throw reconciliationError('The provider customer has no matching NowTrades account.');
+    const missing = () =>
+      reconciliationError('The provider customer has no matching NowTrades account.');
+    const user = await readBillingOwner(db, customer.userId, missing);
+    if (user.stripeCustomerId && user.stripeCustomerId !== customer.id) {
+      throw missing();
     }
-    const [payments, subscriptions] = await Promise.all([
-      db.find('payments', { stripeCustomerId: customer.id }, STRICT),
-      db.find('subscriptions', { stripeCustomerId: customer.id }, STRICT),
-    ]);
-    if ([...payments, ...subscriptions].some(row => row.userId !== user.id)) {
-      throw reconciliationError('The provider customer is linked to conflicting accounts.');
-    }
+    await assertCustomerBindings(db, user, customer.id, () =>
+      reconciliationError('The provider customer is linked to conflicting accounts.')
+    );
     return user;
   }
 

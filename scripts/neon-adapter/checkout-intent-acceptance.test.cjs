@@ -30,6 +30,30 @@ test('isolated PostgreSQL: competing checkout intent instances serialize one acc
   const user = person(`synthetic-checkout-intent-${randomUUID()}`);
   try {
     const fake = fixture(dbUnified);
+    const customerId = 'cus_known_' + user.id;
+    await dbUnified.insertOne(
+      'users',
+      { ...user, role: 'supplier', stripeCustomerId: customerId },
+      { throwOnError: true }
+    );
+    fake.customers.set(customerId, { id: customerId, metadata: { userId: user.id } });
+    await dbUnified.insertOne(
+      'users',
+      { id: user.id + '-duplicate', role: 'supplier', stripeCustomerId: customerId },
+      { throwOnError: true }
+    );
+    await assert.rejects(
+      fake.start(user, pro),
+      error => error.code === 'CHECKOUT_STATUS_UNAVAILABLE'
+    );
+    assert.equal(fake.sessionRows.size, 0);
+    await dbUnified.deleteOne('users', { id: user.id + '-duplicate' }, { throwOnError: true });
+    const blocked = await fake.service.summary(user.id);
+    await fake.service.cancel({
+      userId: user.id,
+      attemptId: blocked.attemptId,
+      stripe: fake.stripe,
+    });
     const outcomes = await Promise.allSettled([
       fake.start(user, pro, undefined, fake.service),
       fake.start(user, plus, undefined, fake.secondService),
@@ -42,6 +66,8 @@ test('isolated PostgreSQL: competing checkout intent instances serialize one acc
       'CHECKOUT_IN_PROGRESS'
     );
     assert.equal(fake.sessionRows.size, 1);
+    assert.equal(winner.value.session.customer, customerId);
+    assert.equal(fake.customers.size, 1);
     const summary = await fake.secondService.summary(user.id);
     const selection = summary.planId === 'pro' ? pro : plus;
     const resumed = await fake.start(user, selection, undefined, fake.secondService);
@@ -66,6 +92,9 @@ test('isolated PostgreSQL: competing checkout intent instances serialize one acc
       { _id: `subscription-checkout:${user.id}`, userId: user.id },
       { throwOnError: true }
     );
+    for (const id of [user.id, user.id + '-duplicate']) {
+      await dbUnified.deleteOne('users', { id }, { throwOnError: true });
+    }
     await dbUnified.deleteMany('payments', { userId: user.id }, { throwOnError: true });
     await db.close();
   }

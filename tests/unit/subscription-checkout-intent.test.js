@@ -14,6 +14,8 @@ test('one durable checkout slot prevents competing contracts, preserves uncertai
     }
   );
   expect(JSON.parse(output)).toEqual({
+    ownerRowCustomerReusedAndResumeFenced: true,
+    duplicateOwnerRowsBlockCreation: true,
     competingPlans: true,
     sameIntent: true,
     lostAckRetried: true,

@@ -120,6 +120,15 @@ test('isolated PostgreSQL: Stripe event claims, stale-worker fences, owner synch
       strict
     );
     const activated = event('customer.subscription.created', sub);
+    await dbUnified.insertOne(
+      'users',
+      { id: userId + '-duplicate', stripeCustomerId: customer.id },
+      strict
+    );
+    await assert.rejects(runEvent(activated), /conflicting accounts/);
+    assert.equal(await getSub(), null);
+    assert.equal((await getUser()).isPro, false);
+    await dbUnified.deleteOne('users', { id: userId + '-duplicate' }, strict);
     const faulty = {
       ...dbUnified,
       updateOne: async (name, ...args) => {
@@ -222,6 +231,7 @@ test('isolated PostgreSQL: Stripe event claims, stale-worker fences, owner synch
     const subscriptionService = require('../../services/subscriptionService');
     assert.equal(await subscriptionService.checkFeatureAccess(userId, 'analytics'), false);
   } finally {
+    await dbUnified.deleteOne('users', { id: userId + '-duplicate' }, strict);
     for (const id of eventIds) {
       await dbUnified.deleteOne('webhook_events', { eventId: id }, strict);
     }

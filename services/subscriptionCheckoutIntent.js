@@ -2,6 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const database = require('../db-unified');
+const { readBillingOwner, assertCustomerBindings } = require('./billingCustomerBindings');
 const {
   checkoutSubscriptionRecords,
   conflictingSubscription,
@@ -223,13 +224,17 @@ function createCheckoutIntentService({
 
   /** Verify all known customer records, not just whichever local record happened to be newest. */
   async function checkedCustomers(record, user, stripe, subscriptions) {
-    const payments = await db.find('payments', { userId: user.id }, STRICT);
-    if (!Array.isArray(payments)) {
+    const [owner, payments] = await Promise.all([
+      readBillingOwner(db, user.id, unavailable),
+      db.find('payments', { userId: user.id }, STRICT),
+    ]);
+    if (!Array.isArray(payments) || payments.some(row => row?.userId !== user.id)) {
       throw unavailable();
     }
     const ids = [
       ...new Set(
         [
+          owner.stripeCustomerId,
           record.customerId,
           ...subscriptions.map(row => row.stripeCustomerId),
           ...payments.filter(row => row.userId === user.id).map(row => row.stripeCustomerId),
@@ -238,8 +243,12 @@ function createCheckoutIntentService({
     ];
     const verified = [];
     for (const id of ids) {
+      await assertCustomerBindings(db, owner, id, unavailable);
       const customer = await stripe.customers.retrieve(id);
       if (customer?.deleted === true) {
+        if (owner.stripeCustomerId === id) {
+          throw unavailable();
+        }
         continue;
       }
       if (customer?.id !== id || customer.metadata?.userId !== user.id) {
@@ -264,7 +273,18 @@ function createCheckoutIntentService({
     if (!customer?.id || customer?.metadata?.userId !== user.id) {
       throw unavailable();
     }
+    await assertCustomerBindings(db, owner, customer.id, unavailable);
     return [customer.id];
+  }
+
+  async function checkReservedOwner(record) {
+    if (record.customerId) {
+      const owner = await readBillingOwner(db, record.userId, unavailable);
+      if (owner.stripeCustomerId && owner.stripeCustomerId !== record.customerId) {
+        throw unavailable();
+      }
+      await assertCustomerBindings(db, owner, record.customerId, unavailable);
+    }
   }
 
   /** Check legacy open sessions and remote contracts for the account before any new session is created. */
@@ -574,6 +594,7 @@ function createCheckoutIntentService({
             'The earlier checkout is being cancelled. Check it again from your subscription page.'
           );
         }
+        await checkReservedOwner(record);
         const same = sameSelection(record, selection);
         if (record.state === 'reserved') {
           if (!same) {
@@ -656,6 +677,7 @@ function createCheckoutIntentService({
           }
           continue;
         }
+        await checkReservedOwner(record);
         if (record.state !== 'completed' && record.state !== 'cancelling') {
           // Fence all prior create/resume requests before asking the provider to expire a session.
           record = await cas(record, { state: 'cancelling' });

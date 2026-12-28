@@ -29,6 +29,7 @@ function fixture(dbOverride = null) {
     failure = null,
     creationGate = null;
   const calls = [],
+    userRows = [person('u1'), person('u2')],
     paymentRows = [],
     localRecords = [];
   const db = {
@@ -52,9 +53,11 @@ function fixture(dbOverride = null) {
       return true;
     },
     find: async (collection, filter) =>
-      collection === 'payments'
-        ? copy(paymentRows.filter(row => row.userId === filter.userId))
-        : [],
+      copy(
+        (
+          { users: userRows, payments: paymentRows, subscriptions: localRecords }[collection] || []
+        ).filter(row => Object.entries(filter).every(([key, value]) => row[key] === value))
+      ),
   };
   const options = {
     db: dbOverride || db,
@@ -237,6 +240,7 @@ function fixture(dbOverride = null) {
     customers,
     remoteSubs,
     localRecords,
+    userRows,
     existingCustomer,
     createFixtureSession,
     complete,
@@ -461,6 +465,30 @@ async function run() {
     );
     assert.equal(rows.size, 1);
     results.paymentReferenceIdempotent = true;
+  }
+  {
+    const f = fixture();
+    f.userRows[0].stripeCustomerId = 'cus_only_owner';
+    f.customers.set('cus_only_owner', { id: 'cus_only_owner', metadata: { userId: 'u1' } });
+    const first = await f.start();
+    assert.equal(first.session.customer, 'cus_only_owner');
+    assert.equal(f.customers.size, 1);
+    f.userRows[1].stripeCustomerId = 'cus_only_owner';
+    await expectCode(f.start(), 'CHECKOUT_STATUS_UNAVAILABLE');
+    await expectCode(f.cancel(), 'CHECKOUT_STATUS_UNAVAILABLE');
+    assert.equal(f.sessionRows.get(first.session.id).status, 'open');
+    results.ownerRowCustomerReusedAndResumeFenced = true;
+  }
+  {
+    const f = fixture();
+    f.userRows.forEach(row => {
+      row.stripeCustomerId = 'cus_shared';
+    });
+    f.customers.set('cus_shared', { id: 'cus_shared', metadata: { userId: 'u1' } });
+    await expectCode(f.start(), 'CHECKOUT_STATUS_UNAVAILABLE');
+    assert.equal(f.customers.size, 1);
+    assert.equal(f.sessionRows.size, 0);
+    results.duplicateOwnerRowsBlockCreation = true;
   }
   return results;
 }
