@@ -225,7 +225,7 @@ class ShortlistManager {
         };
   }
 
-  async addItem(item) {
+  addItem(item) {
     return this.queueMutation(async (generation, accountId) => {
       const type = this.normalizeKey(item.type);
       const id = this.normalizeKey(item.id);
@@ -257,7 +257,7 @@ class ShortlistManager {
     });
   }
 
-  async removeItem(type, id) {
+  removeItem(type, id) {
     return this.queueMutation(async (generation, accountId) => {
       const normalizedType = this.normalizeKey(type);
       const normalizedId = this.normalizeKey(id);
@@ -289,7 +289,7 @@ class ShortlistManager {
     });
   }
 
-  async clearAll() {
+  clearAll() {
     return this.queueMutation(async (generation, accountId) => {
       const result = await this.requestChange(generation, accountId, '/api/v1/shortlist', 'DELETE');
       if (!result.success) {

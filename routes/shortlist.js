@@ -84,11 +84,11 @@ function isValidItemHref(href) {
 router.get('/', authRequired, async (req, res) => {
   try {
     if (!sameAccount(req, res)) {
-      return;
+      return res;
     }
     const userShortlist = await dbUnified.findOne('shortlists', { userId: req.user.id });
 
-    res.json({
+    return res.json({
       success: true,
       data: {
         items: userShortlist?.items || [],
@@ -97,7 +97,7 @@ router.get('/', authRequired, async (req, res) => {
     });
   } catch (error) {
     logger.error('Get shortlist error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: 'Failed to retrieve shortlist',
     });
@@ -225,7 +225,7 @@ function answerChange(res, decision, message, data) {
 router.post('/', writeLimiter, authRequired, csrfProtection, async (req, res) => {
   try {
     if (!sameAccount(req, res)) {
-      return;
+      return res;
     }
     const { type, id, name } = req.body || {};
     if (!['supplier', 'listing', 'package'].includes(type)) {
@@ -264,7 +264,7 @@ router.post('/', writeLimiter, authRequired, csrfProtection, async (req, res) =>
 router.delete('/:type/:id', writeLimiter, authRequired, csrfProtection, async (req, res) => {
   try {
     if (!sameAccount(req, res)) {
-      return;
+      return res;
     }
     const { type, id } = req.params;
     const decision = await changeShortlist(req.user.id, (items, exists) => {
@@ -287,7 +287,7 @@ router.delete('/:type/:id', writeLimiter, authRequired, csrfProtection, async (r
 router.delete('/', writeLimiter, authRequired, csrfProtection, async (req, res) => {
   try {
     if (!sameAccount(req, res)) {
-      return;
+      return res;
     }
     const decision = await changeShortlist(req.user.id, (items, exists) =>
       exists && items.length ? { items: [] } : {}

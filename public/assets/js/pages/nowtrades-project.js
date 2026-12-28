@@ -181,6 +181,7 @@
     source.textContent = 'Loading quote details…';
     try {
       const response = await fetch(`/api/v1/quote-requests/${encodeURIComponent(quoteId)}`, {
+        headers: { 'X-Quote-Account': accountId },
         credentials: 'same-origin',
         cache: 'no-store',
         signal: AbortSignal.timeout(10000),
@@ -301,6 +302,76 @@
   form.addEventListener('input', () => {
     retryRequest = null;
   });
+  async function prepareSaveToken() {
+    const tokenResponse = await fetch('/api/v1/csrf-token', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    const token = (await readJson(tokenResponse)).csrfToken;
+    if (!tokenResponse.ok || !token) {
+      throw new Error('Could not prepare a secure save. Please try again.');
+    }
+    return token;
+  }
+
+  function saveRetryKey(data, user) {
+    const fingerprint = JSON.stringify(data);
+    if (
+      !retryRequest ||
+      retryRequest.ownerId !== user.id ||
+      retryRequest.fingerprint !== fingerprint
+    ) {
+      retryRequest = { id: crypto.randomUUID(), ownerId: user.id, fingerprint };
+    }
+    // Save only the exact submitted draft and retry key, so a lost response
+    // can be retried without creating an additional project.
+    const submittedRequestId = retryRequest.id;
+    saveDraft(data, user.id, submittedRequestId);
+    return submittedRequestId;
+  }
+
+  async function submitCustomerProject(data, user) {
+    const token = await prepareSaveToken();
+    if (accountChanged) {
+      return;
+    }
+    const submittedRequestId = saveRetryKey(data, user);
+    const result = await fetch('/api/v1/me/plans', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': token,
+        'X-Project-Account': user.id,
+      },
+      body: JSON.stringify({ ...data, requestId: submittedRequestId }),
+    });
+    if (result.status === 401) {
+      if (saveDraft(data, user.id, submittedRequestId)) {
+        location.assign(`/auth?redirect=${encodeURIComponent(returnPath())}`);
+      }
+      return;
+    }
+    if (accountChanged) {
+      return;
+    }
+    const payload = await readJson(result);
+    if (result.status === 409 && payload.code === 'SESSION_CHANGED') {
+      discardProtectedPage();
+      return;
+    }
+    if (!result.ok || !payload.plan?.id) {
+      throw new Error(payload.message || payload.error || 'Could not save your project.');
+    }
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      /* Saved on server. */
+    }
+    status.textContent = 'Project saved.';
+    location.assign('/dashboard/customer');
+  }
+
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (button.disabled || !form.reportValidity()) {
@@ -335,63 +406,7 @@
       }
       accountId = user.id;
       accountKnown = true;
-      const tokenResponse = await fetch('/api/v1/csrf-token', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-      });
-      const token = (await readJson(tokenResponse)).csrfToken;
-      if (!tokenResponse.ok || !token) {
-        throw new Error('Could not prepare a secure save. Please try again.');
-      }
-      if (accountChanged) {
-        return;
-      }
-      const fingerprint = JSON.stringify(data);
-      if (
-        !retryRequest ||
-        retryRequest.ownerId !== user.id ||
-        retryRequest.fingerprint !== fingerprint
-      ) {
-        retryRequest = { id: crypto.randomUUID(), ownerId: user.id, fingerprint };
-      }
-      // Save only the exact submitted draft and retry key, so a lost response
-      // can be retried without creating an additional project.
-      const submittedRequestId = retryRequest.id;
-      saveDraft(data, user.id, submittedRequestId);
-      const result = await fetch('/api/v1/me/plans', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': token,
-          'X-Project-Account': user.id,
-        },
-        body: JSON.stringify({ ...data, requestId: submittedRequestId }),
-      });
-      if (result.status === 401) {
-        if (saveDraft(data, user.id, submittedRequestId)) {
-          location.assign(`/auth?redirect=${encodeURIComponent(returnPath())}`);
-        }
-        return;
-      }
-      if (accountChanged) {
-        return;
-      }
-      const payload = await readJson(result);
-      if (result.status === 409 && payload.code === 'SESSION_CHANGED') {
-        discardProtectedPage();
-        return;
-      }
-      if (!result.ok || !payload.plan?.id) {
-        throw new Error(payload.message || payload.error || 'Could not save your project.');
-      }
-      try {
-        sessionStorage.removeItem(key);
-      } catch {
-        /* Saved on server. */
-      }
-      status.textContent = 'Project saved.';
-      location.assign('/dashboard/customer');
+      await submitCustomerProject(data, user);
     } catch (error) {
       if (!accountChanged) {
         status.textContent = error.message || 'Could not save project. Please try again.';

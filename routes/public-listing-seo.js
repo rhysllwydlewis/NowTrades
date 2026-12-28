@@ -17,7 +17,7 @@ const {
   isIndexablePublicEvent,
   renderSeoHtml,
   resolvePublicEvent,
-  resolvePublicPackage,
+  packageLookupMatcher,
 } = require('../services/publicListingSeo.service');
 const {
   isPublishedUnclaimedSupplierBotProfile,
@@ -167,10 +167,10 @@ function createPublicListingSeoRouter(options = {}) {
       dbUnified.read('packages'),
       dbUnified.read('public_calendar_events'),
     ]);
-    const candidates = (packages || []).filter(pkg => pkg && !pkg.demoOnly);
+    // Keep every stable ID reserved, including a nonpublic or demo record.
+    const candidates = (packages || []).filter(Boolean);
     return {
       packages: candidates,
-      allSupplierIds: new Set(candidates.map(pkg => pkg.supplierId)),
       events: events || [],
     };
   }
@@ -178,13 +178,33 @@ function createPublicListingSeoRouter(options = {}) {
   // A cached slug lookup may identify a candidate; only its current stored
   // service, supplier and owner can authorise content or the legacy redirect.
   async function currentPublicPackage(lookup) {
+    // Fresh exact IDs take precedence, including newly created private IDs
+    // that cannot yet be present in an earlier cached catalogue.
+    const strict = { throwOnError: true };
+    const exact = await dbUnified.findOne('packages', { id: lookup }, strict);
+    if (exact?.id === lookup) {
+      return currentPackageRecord(exact);
+    }
     const listings = await readListings();
-    const indexed =
-      listings.packages.find(row => row.id === lookup) ||
-      resolvePublicPackage(listings.packages, lookup, listings.allSupplierIds);
-    if (!indexed) {return null;}
-    const pkg = await dbUnified.findOne('packages', { id: indexed.id }, { throwOnError: true });
-    if (!pkg || pkg.id !== indexed.id || pkg.demoOnly) {return null;}
+    const matches = packageLookupMatcher(lookup);
+    // A cached record deleted since indexing cannot be served; a private
+    // candidate with a matching title must not mask another public trade.
+    for (const candidate of listings.packages.filter(matches)) {
+      const pkg = await dbUnified.findOne('packages', { id: candidate.id }, strict);
+      if (pkg?.id === candidate.id && matches(pkg)) {
+        const live = await currentPackageRecord(pkg);
+        if (live) {
+          return live;
+        }
+      }
+    }
+    return null;
+  }
+
+  async function currentPackageRecord(pkg) {
+    if (pkg.demoOnly) {
+      return null;
+    }
     const supplier = await dbUnified.findOne(
       'suppliers',
       { id: pkg.supplierId },

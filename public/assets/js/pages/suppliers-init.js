@@ -10,7 +10,7 @@ import {
   trackResultClick,
   trackShortlistAdd,
 } from '../utils/analytics.js?v=1.0.1';
-import shortlistManager from '../utils/shortlist-manager.js?v=d1dce627191e';
+import shortlistManager from '../utils/shortlist-manager.js?v=722aee6b9260';
 
 // HTML escaping utility
 function escapeHtml(unsafe) {

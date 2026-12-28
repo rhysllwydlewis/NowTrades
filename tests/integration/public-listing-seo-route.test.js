@@ -53,7 +53,7 @@ function createApp(overrides = {}, options = {}) {
     ...overrides,
   };
   const dbUnified = {
-    read: jest.fn(async collection => data[collection] || []),
+    read: jest.fn(async collection => structuredClone(data[collection] || [])),
     findOne: jest.fn(
       async (collection, filter) =>
         (data[collection] || []).find(row => row.id === filter.id) || null
@@ -74,6 +74,37 @@ function createApp(overrides = {}, options = {}) {
 }
 
 describe('public package and event SEO routes', () => {
+  test('an exact ID created after a slug lookup is warm still takes priority', async () => {
+    const records = [pkg];
+    const { app } = createApp({ packages: records }, { cacheTtlMs: 60000 });
+    await request(app).get(`/package/${pkg.slug}`).expect(200);
+    records.push({ ...pkg, id: pkg.slug, slug: 'private-canonical', approved: false });
+    await request(app).get(`/package/${pkg.slug}`).expect(404);
+    await request(app).get(`/package?slug=${pkg.slug}`).expect(404);
+  });
+
+  test('a hidden same-slug candidate does not mask a public service on either URL', async () => {
+    const hidden = { ...pkg, id: 'hidden-id', supplierId: 'hidden-trade', title: 'Hidden title' };
+    const { app } = createApp({
+      packages: [hidden, pkg],
+      suppliers: [{ ...supplier, id: hidden.supplierId, approved: false }, supplier],
+    });
+    const legacy = await request(app).get(`/package?slug=${pkg.slug}`).expect(301);
+    const canonical = await request(app).get(legacy.headers.location).expect(200);
+    expect(canonical.text).toContain(pkg.title);
+    expect(canonical.text).not.toContain(hidden.title);
+  });
+
+  test.each([{ approved: false }, { demoOnly: true }])(
+    'an unavailable exact ID cannot be shadowed by a public alias (%j)',
+    async hiddenFlags => {
+      const hidden = { ...pkg, id: pkg.slug, slug: 'old-slug', ...hiddenFlags };
+      const { app } = createApp({ packages: [pkg, hidden] });
+      await request(app).get(`/package?slug=${pkg.slug}`).expect(404);
+      await request(app).get(`/package/${pkg.slug}`).expect(404);
+    }
+  );
+
   test('redirects legacy package query URLs to the clean canonical path', async () => {
     const { app } = createApp();
     const response = await request(app)

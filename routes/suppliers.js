@@ -32,13 +32,13 @@ const {
 } = require('../services/servicePreview');
 
 // Dependencies injected by server.js
-let dbUnified;
-let authRequired;
-let roleRequired;
-let getUserFromCookie;
-let supplierIsProActive;
-let logger;
-let resolvePreviewActor;
+let dbUnified = null;
+let authRequired = null;
+let roleRequired = null;
+let getUserFromCookie = null;
+let supplierIsProActive = null;
+let logger = null;
+let resolvePreviewActor = null;
 
 /**
  * Initialize dependencies from server.js
@@ -1017,9 +1017,9 @@ router.get('/packages/:slug', async (req, res) => {
     privatePreviewHeaders(res);
   }
   try {
-    let pkg;
-    let supplierRaw;
-    let users;
+    let pkg = null;
+    let supplierRaw = null;
+    let users = null;
     if (previewRequested) {
       const preview = await resolvePrivateServicePreview(
         req,
@@ -1126,7 +1126,7 @@ router.get('/packages/:slug', async (req, res) => {
       };
     }
 
-    res.json({
+    return res.json({
       package: packageResponse,
       supplier,
       categories: packageCategories,
