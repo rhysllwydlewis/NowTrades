@@ -33,6 +33,7 @@ jest.mock('../../db-unified', () => ({
   find: jest.fn().mockResolvedValue([]),
   findOne: jest.fn(),
   insertOne: jest.fn().mockImplementation(async (_col, doc) => doc),
+  insertIfAbsent: jest.fn(),
   updateOne: jest.fn().mockResolvedValue(true),
   deleteOne: jest.fn().mockResolvedValue(true),
   deleteMany: jest.fn().mockResolvedValue(0),
@@ -157,6 +158,17 @@ function setupReadMock({
   public_calendar_event_reports = [],
   settings = {},
 } = {}) {
+  const savedRows = [...saves];
+  dbUnified.insertIfAbsent.mockImplementation((_collection, filter, document) => {
+    const existing = savedRows.find(row =>
+      Object.keys(filter).every(key => row[key] === filter[key])
+    );
+    if (existing) {
+      return Promise.resolve({ inserted: false, document: existing });
+    }
+    savedRows.push(document);
+    return Promise.resolve({ inserted: true, document });
+  });
   // Track current test suppliers so findOne sees the same data as read
   // Include test-supplied suppliers first so they take priority over defaults
   currentTestSuppliers =
@@ -267,6 +279,32 @@ describe('GET /api/public-calendar/events', () => {
     expect(res.body.ok).toBe(true);
     expect(Array.isArray(res.body.events)).toBe(true);
     expect(res.body.events[0].id).toBe('pce_event1');
+  });
+
+  it('public and unrelated viewers do not receive private creator/storage/moderation fields', async () => {
+    const privateFields = {
+      _id: 'private-storage',
+      internalModerationNote: 'private',
+      creatorEmail: 'private@example.test',
+    };
+    setupReadMock({ events: [{ ...SAMPLE_EVENT, ...privateFields }] });
+    const list = await request(app).get('/api/public-calendar/events');
+    const detail = await withAuth(
+      request(app).get('/api/public-calendar/events/pce_event1'),
+      CUSTOMER_USER
+    );
+    for (const row of [list.body.events[0], detail.body.event]) {
+      expect(row).toMatchObject({ id: SAMPLE_EVENT.id, title: SAMPLE_EVENT.title });
+      for (const key of ['createdByUserId', 'supplierId', ...Object.keys(privateFields)]) {
+        expect(row).not.toHaveProperty(key);
+      }
+    }
+    const own = await withAuth(
+      request(app).get('/api/public-calendar/events/pce_event1'),
+      PUBLISHER_SUPPLIER_USER
+    );
+    expect(own.body.event.createdByUserId).toBe(PUBLISHER_SUPPLIER_USER.id);
+    expect(own.body.event).not.toHaveProperty('_id');
   });
 
   it('filters by category', async () => {
@@ -536,6 +574,19 @@ describe('POST /api/public-calendar/events/:id/save — customer save', () => {
     expect(dbUnified.write).not.toHaveBeenCalled();
   });
 
+  it('simultaneous save requests receive one new and one existing record', async () => {
+    const results = await Promise.all(
+      [1, 2].map(() =>
+        withAuth(
+          request(app).post(`/api/public-calendar/events/${SAMPLE_EVENT.id}/save`).send({}),
+          CUSTOMER_USER
+        )
+      )
+    );
+    expect(results.map(result => result.status).sort()).toEqual([200, 201]);
+    expect(results[0].body.save.id).toBe(results[1].body.save.id);
+  });
+
   it('returns 404 when event does not exist', async () => {
     const res = await withAuth(
       request(app).post('/api/public-calendar/events/pce_missing/save').send({}),
@@ -558,6 +609,7 @@ describe('DELETE /api/public-calendar/events/:id/save — unsave', () => {
     app = buildApp();
     setupReadMock({ events: [SAMPLE_EVENT], saves: [existingSave] });
     dbUnified.write.mockClear();
+    dbUnified.deleteMany.mockResolvedValue(1);
   });
 
   it('customer can unsave an event', async () => {
@@ -566,14 +618,18 @@ describe('DELETE /api/public-calendar/events/:id/save — unsave', () => {
       CUSTOMER_USER
     );
     expect(res.status).toBe(200);
-    expect(dbUnified.deleteOne).toHaveBeenCalledWith('public_calendar_saves', {
-      userId: CUSTOMER_USER.id,
-      eventId: SAMPLE_EVENT.id,
-    });
+    expect(dbUnified.deleteMany).toHaveBeenCalledWith(
+      'public_calendar_saves',
+      {
+        userId: CUSTOMER_USER.id,
+        eventId: SAMPLE_EVENT.id,
+      },
+      { throwOnError: true }
+    );
   });
 
   it('returns 404 when save does not exist', async () => {
-    dbUnified.deleteOne.mockResolvedValueOnce(false); // no matching save
+    dbUnified.deleteMany.mockResolvedValueOnce(0); // no matching save
     const res = await withAuth(
       request(app).delete(`/api/public-calendar/events/${SAMPLE_EVENT.id}/save`),
       CUSTOMER_USER
@@ -708,6 +764,21 @@ describe('GET /api/public-calendar/events — bare-date filter is timezone-safe'
     expect(res.status).toBe(200);
     expect(res.body.events.map(e => e.id)).toContain('pce_before');
     expect(res.body.events.map(e => e.id)).not.toContain('pce_day');
+  });
+
+  it('filters UK calendar days correctly during summer time', async () => {
+    const rows = [
+      { ...SAMPLE_EVENT, id: 'before', startDate: '2027-07-10T22:59:59.000Z' },
+      { ...SAMPLE_EVENT, id: 'midnight', startDate: '2027-07-10T23:00:00.000Z' },
+      { ...SAMPLE_EVENT, id: 'late', startDate: '2027-07-11T22:59:59.000Z' },
+      { ...SAMPLE_EVENT, id: 'next', startDate: '2027-07-11T23:00:00.000Z' },
+    ];
+    setupReadMock({ events: rows });
+    const res = await request(app).get(
+      '/api/public-calendar/events?startDate=2027-07-11&endDate=2027-07-11&includePast=true'
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.events.map(row => row.id)).toEqual(['midnight', 'late']);
   });
 });
 
@@ -1003,7 +1074,9 @@ describe('Public calendar lifecycle, richer fields, export and publishing reques
     expect(res.text).toContain('BEGIN:VCALENDAR');
     expect(res.text).toContain('SUMMARY:Spring Trade Show');
     expect(res.text).toContain('PRODID:-//NowTrades//Trade Calendar//EN');
-    expect(res.text).toContain('ORGANIZER;CN=NowTrades trade business:mailto:organiser@example.test');
+    expect(res.text).toContain(
+      'ORGANIZER;CN=NowTrades trade business:mailto:organiser@example.test'
+    );
     expect(res.text).toContain(`UID:${SAMPLE_EVENT.id}@event-flow.co.uk`);
   });
 
