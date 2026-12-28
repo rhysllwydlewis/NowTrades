@@ -39,7 +39,13 @@ describe('budget page assets', () => {
     for (const asset of ['/assets/css/budget-page.css', '/assets/js/budget-calc.js']) {
       const ref = refs.find(m => m[1] === asset);
       expect(ref).toBeDefined();
-      expect(ref[2]).toMatch(/^\?v=\d+\.\d+\.\d+$/);
+      if (asset.endsWith('.css')) {
+        expect(ref[2]).toBe(
+          `?v=${createHash('sha256').update(read(asset)).digest('hex').slice(0, 12)}`
+        );
+      } else {
+        expect(ref[2]).toMatch(/^\?v=\d+\.\d+\.\d+$/);
+      }
     }
     const pageScript = refs.find(m => m[1] === '/assets/js/pages/budget-page.js');
     expect(pageScript).toBeDefined();

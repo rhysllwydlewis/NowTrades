@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="/assets/css/navbar.css?v=309f35052ab4" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true" />
     <link rel="stylesheet" href="/assets/css/skeleton.css?v=2.1.1" />
 
-    <link rel="stylesheet" href="/assets/css/customer-dashboard-home.css?v=e76c4c04ef7d" />
+    <link rel="stylesheet" href="/assets/css/customer-dashboard-home.css?v=7efe3b1444af" />
     <!-- NOTE: the fullcalendar global bundle injects its own <style> tag at
          runtime — there is no separate CSS file in the package. The <link>
          that previously pointed to index.global.min.css returned a 404 on
@@ -287,6 +287,7 @@
               </div>
               <div class="cdh-card__body cdh-tool-actions">
                 <a id="cdh-manage-budget" class="cdh-btn cdh-btn--secondary" href="/budget">Manage budget</a>
+                <a id="cdh-manage-schedule" class="cdh-btn cdh-btn--secondary" href="/timeline">Open schedule</a>
                 <a class="cdh-btn cdh-btn--secondary" href="/suppliers">Request quotes</a>
               </div>
             </section>
@@ -308,7 +309,7 @@
             <section class="cdh-card cdh-card--calendar" aria-labelledby="cdh-calendar-title">
               <div class="cdh-card__head">
                 <div class="cdh-card__titles">
-                  <h2 id="cdh-calendar-title" class="cdh-card__title">Calendar</h2>
+                  <h2 id="cdh-calendar-title" class="cdh-card__title" tabindex="-1">Calendar</h2>
                   <p class="cdh-card__sub">Meetings, appointments and events you have saved.</p>
                 </div>
                 <div class="cdh-card__actions">
@@ -327,6 +328,7 @@
                   <li class="cal-legend-item"><span class="cal-legend-dot cal-legend-dot--appointment" aria-hidden="true"></span>Appointment</li>
                   <li class="cal-legend-item"><span class="cal-legend-dot cal-legend-dot--public" aria-hidden="true"></span>Public event</li>
                 </ul>
+                <div id="calendar-load-status" class="cdh-calendar-status" role="status" hidden></div>
                 <div id="events-calendar" class="customer-calendar-viewport"></div>
                 <div id="calendar-next-up" class="customer-calendar-next-up" aria-live="polite">
                   <div class="customer-calendar-next-up__eyebrow">Next up</div>
@@ -391,9 +393,9 @@
                 <div id="saved-suppliers-status" aria-live="polite">
                   <div class="cdh-skel cdh-skel--row"></div>
                 </div>
-                <button type="button" class="cdh-btn cdh-btn--secondary cdh-btn--sm cdh-btn--block" id="openPlanBtn">
-                  View saved suppliers
-                </button>
+                <a href="/suppliers?filter=saved" class="cdh-btn cdh-btn--secondary cdh-btn--sm cdh-btn--block" id="openPlanBtn" hidden>
+                  View saved trades
+                </a>
               </div>
             </section>
 
@@ -428,12 +430,12 @@
     <script type="module" src="/assets/js/customer-tickets.js?v=18.3.4"></script>
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js" defer></script>
     <script src="/assets/js/utils/overlay-focus.js?v=1.0.0" defer></script>
-    <script src="/assets/js/calendar-view.js?v=2.0.2" defer></script>
+    <script src="/assets/js/calendar-view.js?v=04d80bcaf4cf" defer></script>
 
     <script src="/assets/js/utils/package-price.js?v=1.0.0" defer></script>
-    <script src="/assets/js/pages/customer-dashboard-home.js?v=1627e22c88ea" defer></script>
+    <script src="/assets/js/pages/customer-dashboard-home.js?v=14c91ea60ad6" defer></script>
     <script src="/assets/js/pages/customer-quote-history.js?v=8094639b1012" defer></script>
-    <script src="/assets/js/pages/dashboard-customer-init.js?v=8cabcf31cfaf" defer></script>
+    <script src="/assets/js/pages/dashboard-customer-init.js?v=24cb146a5f7e" defer></script>
     <!-- BOTTOM NAVBAR - GOLD STANDARD REBUILD (Mobile Only) -->
     <nav aria-label="Mobile bottom navigation" class="ef-bottom-nav" role="navigation">
   <a aria-label="Request quotes" class="ef-bottom-link" data-bottom-tab="quotes" href="/#request-quotes">
