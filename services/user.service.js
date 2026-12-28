@@ -11,7 +11,6 @@ const { NotFoundError, ValidationError, AuthorizationError } = require('../error
 const { passwordOk } = require('../middleware/validation');
 const logger = require('../utils/logger');
 const { paginationHelper } = require('../utils/database');
-const partnerService = require('./partnerService');
 
 class UserService {
   constructor(dbUnified, uid) {
@@ -151,38 +150,6 @@ class UserService {
     );
 
     logger.info(`Password changed for user ${userId}`);
-  }
-
-  /**
-   * Delete user account
-   * @param {string} id - User ID
-   * @param {string} requestUserId - ID of user making the request
-   * @param {string} requestUserRole - Role of user making the request
-   * @returns {Promise<void>}
-   */
-  async deleteUser(id, requestUserId, requestUserRole) {
-    // Only admins or the user themselves can delete
-    if (requestUserRole !== 'admin' && requestUserId !== id) {
-      throw new AuthorizationError('You do not have permission to delete this user');
-    }
-
-    const user = await this.db.findOne('users', { id });
-
-    if (!user) {
-      throw new NotFoundError('User not found');
-    }
-
-    // Remove user
-    await this.db.deleteOne('users', id);
-
-    // Soft-delete any associated partner record to preserve audit trail
-    try {
-      await partnerService.softDeletePartnerByUserId(id);
-    } catch (partnerErr) {
-      logger.warn(`Could not soft-delete partner record for user ${id}:`, partnerErr);
-    }
-
-    logger.info(`User deleted: ${id} by ${requestUserId}`);
   }
 
   /**

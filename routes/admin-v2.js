@@ -2274,7 +2274,15 @@ router.post(
       }
 
       // Validate type
-      const validTypes = ['packages', 'suppliers', 'reviews', 'users'];
+      if (type === 'users') {
+        return res.status(403).json({
+          success: false,
+          error: 'Use the protected account-management actions for user accounts.',
+          code: 'PROTECTED_ACCOUNT_ACTION_REQUIRED',
+          timestamp: new Date().toISOString(),
+        });
+      }
+      const validTypes = ['packages', 'suppliers', 'reviews'];
       if (!validTypes.includes(type)) {
         return res.status(400).json({
           success: false,

@@ -417,10 +417,6 @@ async function batchDelete(params) {
         collection = 'suppliers';
         actionType = 'BATCH_SUPPLIERS_DELETED';
         break;
-      case 'users':
-        collection = 'users';
-        actionType = 'BATCH_USERS_DELETED';
-        break;
       default:
         throw new Error(`Unsupported batch delete type: ${type}`);
     }
