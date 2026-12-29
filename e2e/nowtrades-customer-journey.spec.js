@@ -185,6 +185,331 @@ test.describe('Customer quote, project and planning handoffs @backend', () => {
     }
   });
 
+  test('profile Message distinguishes a signed-out visitor from a temporary session failure', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    const runId = createRunId('profile-message-session');
+    try {
+      const fixture = await seedBackendFixtures(request, runId, { supplierTrade: true });
+      const origin = new URL(baseURL).origin;
+      await page
+        .context()
+        .addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: origin }]);
+      await page.route(
+        url => url.origin !== origin,
+        route => route.abort()
+      );
+      await page.goto(fixture.supplier.path);
+      const message = page.locator('#btn-enquiry');
+      await expect(
+        page.getByRole('heading', { name: fixture.supplier.name, exact: true }).first()
+      ).toBeVisible();
+      await page.route('**/api/v1/auth/me', route =>
+        route.fulfill({ status: 503, json: { error: 'temporarily unavailable' } })
+      );
+      await message.click();
+      await expect(
+        page.getByText('Could not open messages. Please try again.').first()
+      ).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'New Message' })).not.toBeVisible();
+      await page.unroute('**/api/v1/auth/me');
+      await page.route('**/api/v1/auth/me', route => route.fulfill({ json: {} }));
+      await message.click();
+      await expect(
+        page.getByText('Could not open messages. Please try again.').first()
+      ).toBeVisible();
+      await expect(page).toHaveURL(url => url.pathname === fixture.supplier.path);
+      await expect(page.getByRole('dialog', { name: 'New Message' })).not.toBeVisible();
+      await page.unroute('**/api/v1/auth/me');
+      await message.click();
+      await expect(page).toHaveURL(
+        url =>
+          url.pathname === '/auth' &&
+          url.searchParams.get('redirect') === fixture.supplier.path &&
+          url.searchParams.get('intent') === 'message'
+      );
+      await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/auth/me'),
+        page.goto(fixture.supplier.path),
+      ]);
+      await expect(page.locator('#btn-enquiry')).toBeEnabled();
+      await expect(page).toHaveURL(url => url.pathname === fixture.supplier.path);
+    } finally {
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
+  test('profile messaging fallback treats malformed session success as unavailable', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    const runId = createRunId('profile-message-fallback');
+    try {
+      const fixture = await seedBackendFixtures(request, runId, { supplierTrade: true });
+      await privatePage(page, baseURL, fixture.users.customer);
+      // Exercise the actual fallback when the local compose script could not load.
+      await page.route('**/messenger/js/QuickComposeV4.js*', route => route.abort());
+      await page.goto(fixture.supplier.path);
+      const message = page.locator('#btn-enquiry');
+      await expect(message).toBeEnabled();
+      expect(await page.evaluate(() => typeof window.QuickComposeV4)).toBe('undefined');
+      await page.route('**/api/v1/auth/me', route => route.fulfill({ json: { user: {} } }));
+      await message.click();
+      await expect(
+        page
+          .getByRole('alert')
+          .filter({ hasText: 'Could not open messages. Please try again.' })
+          .first()
+      ).toBeVisible();
+      await expect(page).toHaveURL(url => url.pathname === fixture.supplier.path);
+      await page.unroute('**/api/v1/auth/me');
+      await message.click();
+      await expect(page).toHaveURL(
+        url =>
+          url.pathname === '/messenger/' &&
+          url.searchParams.get('recipientId') === fixture.users.supplier.id
+      );
+    } finally {
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
+  test('rapid repeated Message clicks and close-reopen do not discard a live draft', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    const runId = createRunId('message-open-race');
+    try {
+      const fixture = await seedBackendFixtures(request, runId, { supplierTrade: true });
+      await privatePage(page, baseURL, fixture.users.customer);
+      await page.goto(fixture.supplier.path);
+      const message = page.locator('#btn-enquiry');
+      await expect(message).toBeEnabled();
+      // Hold ONLY the compose component's fresh account fetch, not unrelated background
+      // auth/notification requests. Each release performs the original real network request.
+      await page.evaluate(() => {
+        const original = window.fetch.bind(window);
+        const pending = [];
+        window.releaseComposeAuth = pending;
+        window.restoreComposeAuth = () => {
+          window.fetch = original;
+        };
+        window.fetch = (url, opts) =>
+          url === '/api/v1/auth/me' &&
+          opts?.cache === 'no-store' &&
+          opts?.headers?.Accept === 'application/json'
+            ? new Promise(resolve => pending.push(() => resolve(original(url, opts))))
+            : original(url, opts);
+      });
+      await message.click();
+      await expect.poll(() => page.evaluate(() => window.releaseComposeAuth.length)).toBe(1);
+      await message.click();
+      await page.evaluate(() => window.releaseComposeAuth[0]());
+      const composer = page.getByRole('dialog', { name: 'New Message' });
+      const textbox = composer.getByRole('textbox', { name: 'Message' });
+      await expect(composer).toHaveClass(/qcv4-panel--visible/);
+      await textbox.fill('Draft written while resolving duplicate click');
+      await page.evaluate(() => window.releaseComposeAuth.slice(1).forEach(release => release()));
+      await page.waitForTimeout(350);
+      await expect(textbox).toHaveValue('Draft written while resolving duplicate click');
+      await page.evaluate(() => window.restoreComposeAuth());
+
+      // Focus returns to the opener on close. An immediate keyboard re-open must not
+      // be erased by the cleanup timer belonging to the previously closed panel.
+      await composer.getByRole('button', { name: 'Close compose panel' }).click();
+      await page.keyboard.press('Enter');
+      await expect(composer).toHaveClass(/qcv4-panel--visible/);
+      await textbox.fill('Freshly opened draft');
+      await page.waitForTimeout(350);
+      await expect(textbox).toHaveValue('Freshly opened draft');
+
+      let releaseCreation = null;
+      const messageWrites = [];
+      page.on('request', req => {
+        if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/messages')) {
+          messageWrites.push(req);
+        }
+      });
+      await page.route('**/api/v4/messenger/conversations', async route => {
+        if (route.request().method() !== 'POST') {
+          return route.continue();
+        }
+        const response = await route.fetch();
+        expect(response.ok()).toBe(true);
+        await new Promise(resolve => {
+          releaseCreation = resolve;
+        });
+        await route.fulfill({ response });
+      });
+      await composer.getByRole('button', { name: 'Send Message' }).click();
+      await expect.poll(() => Boolean(releaseCreation)).toBe(true);
+      await composer.getByRole('button', { name: 'Close compose panel' }).click();
+      await page.keyboard.press('Enter');
+      await expect(composer).toHaveClass(/qcv4-panel--visible/);
+      await textbox.fill('New draft after closing the pending send');
+      releaseCreation();
+      await page.waitForTimeout(350);
+      await expect(textbox).toHaveValue('New draft after closing the pending send');
+      expect(messageWrites).toHaveLength(0);
+      await expect(page).toHaveURL(url => url.pathname === fixture.supplier.path);
+    } finally {
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
+  test('Message opened under one account never writes after switching accounts', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    const runId = createRunId('composer-account-switch');
+    const nextId = createRunId('composer-next-account');
+    try {
+      const first = await seedBackendFixtures(request, runId, { supplierTrade: true });
+      const second = await seedBackendFixtures(request, nextId);
+      await privatePage(page, baseURL, first.users.customer);
+      await page.goto(first.supplier.path);
+      await page.locator('#btn-enquiry').click();
+      const composer = page.getByRole('dialog', { name: 'New Message' });
+      const textbox = composer.getByRole('textbox', { name: 'Message' });
+      await textbox.fill('Synthetic first account note');
+      const writes = [];
+      page.on('request', req => {
+        if (
+          req.method() === 'POST' &&
+          new URL(req.url()).pathname.startsWith('/api/v4/messenger/conversations')
+        )
+          writes.push(req);
+      });
+      await loginAs(page, second.users.customer);
+      await composer.getByRole('button', { name: 'Send Message' }).click();
+      await expect(composer.getByRole('alert')).toHaveText(
+        'Your account has changed. Close this message and start again.'
+      );
+      expect(writes).toHaveLength(0);
+      await expect(textbox).toHaveValue('');
+      // The service also checks the binding on BOTH writes when a session changes mid-submit.
+      for (const path of [
+        '/api/v4/messenger/conversations',
+        '/api/v4/messenger/conversations/000000000000000000000000/messages',
+      ]) {
+        const response = await page.request.post(path, {
+          headers: {
+            ...E2E_HEADERS,
+            'x-csrf-token': 'backend-e2e-csrf-token',
+            'X-Compose-Account': first.users.customer.id,
+          },
+          data: {},
+        });
+        expect(response.status()).toBe(409);
+        expect((await response.json()).code).toBe('COMPOSE_ACCOUNT_CHANGED');
+      }
+    } finally {
+      await cleanupBackendFixtures(request, nextId);
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
+  test('Message clears the draft when the server detects an account switch during conversation creation', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    const runId = createRunId('composer-create-race');
+    const nextId = createRunId('composer-create-next');
+    try {
+      const first = await seedBackendFixtures(request, runId, { supplierTrade: true });
+      const second = await seedBackendFixtures(request, nextId);
+      await privatePage(page, baseURL, first.users.customer);
+      await page.goto(first.supplier.path);
+      await page.locator('#btn-enquiry').click();
+      const composer = page.getByRole('dialog', { name: 'New Message' });
+      const textbox = composer.getByRole('textbox', { name: 'Message' });
+      await textbox.fill('Synthetic draft for original account');
+      const api = '/api/v4/messenger/conversations';
+      const createPath = url => url.pathname === api;
+      const messageWrites = [];
+      let originalPayload = null;
+      page.on('request', req => {
+        if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/messages')) {
+          messageWrites.push(req);
+        }
+      });
+      await page.route(createPath, async route => {
+        if (route.request().method() !== 'POST') {
+          return route.continue();
+        }
+        // The component passed its fresh account precheck. Hold this fetch while the other
+        // account signs in, then deliver a real response for the same body and stale binding.
+        const account = route.request().headers()['x-compose-account'];
+        expect(account).toBe(first.users.customer.id);
+        originalPayload = route.request().postDataJSON();
+        await loginAs(page, second.users.customer);
+        const response = await page.request.post(api, {
+          headers: {
+            ...E2E_HEADERS,
+            'X-CSRF-Token': 'backend-e2e-csrf-token',
+            'X-Compose-Account': account,
+          },
+          data: originalPayload,
+        });
+        expect(response.status()).toBe(409);
+        expect((await response.json()).code).toBe('COMPOSE_ACCOUNT_CHANGED');
+        await route.fulfill({ response });
+      });
+      await composer.getByRole('button', { name: 'Send Message' }).click();
+      await expect(composer.getByRole('alert')).toHaveText(
+        'Your account has changed. Close this message and start again.'
+      );
+      await expect(textbox).toHaveValue('');
+      await expect(textbox).toBeDisabled();
+      await expect(composer.getByRole('button', { name: 'Send Message' })).toBeDisabled();
+      expect(messageWrites).toHaveLength(0);
+
+      // A genuine existing conversation still works, including the legacy 409 response
+      // carrying its ID. Create a real thread, then exercise the browser's compatibility path.
+      await page.unroute(createPath);
+      await loginAs(page, first.users.customer);
+      expect(originalPayload).toBeTruthy();
+      const existing = await postWithCsrf(page, api, originalPayload);
+      expect(existing.ok()).toBe(true);
+      const { conversation } = await existing.json();
+      const conversationId = conversation._id || conversation.id;
+      await page.goto(first.supplier.path);
+      await page.locator('#btn-enquiry').click();
+      await expect(textbox).not.toHaveValue('Synthetic draft for original account');
+      await textbox.fill('Allowed new message');
+      await page.route(createPath, async route => {
+        if (route.request().method() !== 'POST') {
+          return route.continue();
+        }
+        const response = await route.fetch();
+        expect(response.ok()).toBe(true);
+        const { conversation: duplicate } = await response.json();
+        expect(duplicate._id || duplicate.id).toBe(conversationId);
+        await route.fulfill({ status: 409, json: { conversationId } });
+      });
+      const sent = postedPath(page, /^\/api\/v4\/messenger\/conversations\/[^/]+\/messages$/);
+      await composer.getByRole('button', { name: 'Send Message' }).click();
+      expect((await sent).ok()).toBe(true);
+      await expect(page).toHaveURL(url => url.searchParams.get('conversation') === conversationId);
+      const loaded = await page.request.get(
+        `${api}/${encodeURIComponent(conversationId)}/messages`
+      );
+      expect(loaded.ok()).toBe(true);
+      expect((await loaded.json()).messages.map(message => message.content)).toEqual([
+        'Allowed new message',
+      ]);
+    } finally {
+      await cleanupBackendFixtures(request, nextId);
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
   for (const current of [false, true]) {
     test(`device budget import survives a lost receipt (${current ? 'current' : 'legacy'} format)`, async ({
       page,
