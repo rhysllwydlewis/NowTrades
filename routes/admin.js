@@ -54,6 +54,7 @@ const {
   withoutPrivateText,
 } = require('../utils/adminExportSanitizer');
 const { runActionPrompts, notifyCronChanged } = require('../services/actionPromptScheduler');
+const { boundedCronExpression } = require('../utils/actionPromptCron');
 const locationRegistry = require('../services/locationRegistry.service');
 const locationPageService = require('../services/locationPage.service');
 const { approvalDecision } = require('../services/seoRecordLifecycle.util');
@@ -3693,9 +3694,12 @@ router.get('/settings/email-automation', authRequired, roleRequired('admin'), as
     };
     const emailAutomation = settings.emailAutomation || {};
     const actionPrompts = emailAutomation.actionPrompts || {};
+    const configuredCron = actionPrompts.cron ?? defaults.cron;
+    const validCron = boundedCronExpression(configuredCron);
     const response = {
       enabled: actionPrompts.enabled !== undefined ? actionPrompts.enabled : defaults.enabled,
-      cron: actionPrompts.cron || defaults.cron,
+      cron: validCron ? configuredCron : null,
+      cronInvalid: !validCron,
       promptTypes: {
         missingPackages: actionPrompts.promptTypes?.missingPackages !== false,
         incompleteProfile: actionPrompts.promptTypes?.incompleteProfile !== false,
@@ -3737,6 +3741,14 @@ router.put(
         return res.status(400).json({ error: 'cron must be a string' });
       }
       if (cron !== undefined) {
+        if (!boundedCronExpression(cron)) {
+          return res
+            .status(400)
+            .json({
+              error:
+                'Invalid cron expression. Expected a standard 5-field cron string, e.g. "0 9 * * *".',
+            });
+        }
         // node-schedule silently returns null for an unparseable expression
         // instead of throwing, so validate with a real (never-fired) job.
         // eslint-disable-next-line global-require
@@ -3751,7 +3763,8 @@ router.put(
           probeJob.cancel();
         } else {
           return res.status(400).json({
-            error: `Invalid cron expression: "${cron}". Expected a standard 5-field cron string, e.g. "0 9 * * *".`,
+            error:
+              'Invalid cron expression. Expected a standard 5-field cron string, e.g. "0 9 * * *".',
           });
         }
       }
@@ -3799,16 +3812,20 @@ router.put(
 
       await dbUnified.writeAndVerify('settings', settings);
 
+      const reportedActionPrompts =
+        newActionPrompts.cron !== undefined && !boundedCronExpression(newActionPrompts.cron)
+          ? { ...newActionPrompts, cron: null, cronInvalid: true }
+          : newActionPrompts;
       auditLog({
         adminId: req.user.id,
         adminEmail: req.user.email,
         action: 'EMAIL_AUTOMATION_UPDATED',
         targetType: 'settings',
         targetId: null,
-        details: newActionPrompts,
+        details: reportedActionPrompts,
       });
 
-      const response = res.json({ success: true, actionPrompts: newActionPrompts });
+      const response = res.json({ success: true, actionPrompts: reportedActionPrompts });
 
       // Trigger immediate reschedule if cron changed (fire-and-forget)
       notifyCronChanged().catch(() => undefined);

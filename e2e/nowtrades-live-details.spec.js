@@ -73,7 +73,16 @@ test('@backend real detail pages use canonical routes and preserve synthetic cus
       });
     }
     await page.goto('/supplier/profile-customization');
-    await expect(page).toHaveURL(/\/dashboard\/customer/);
+    await expect(page).toHaveURL(new URL('/auth?reason=forbidden&required=supplier', baseURL).href);
+    const restrictionNotice = page.locator('#auth-intent-notice');
+    await expect(restrictionNotice).toBeVisible();
+    await expect(restrictionNotice).toContainText('Access denied');
+    await expect(restrictionNotice).toContainText('supplier account');
+    await expect(page.locator('#login-status')).toContainText('Sign in with a different account');
+    await expect(page.getByRole('heading', { name: 'Profile customisation' })).toHaveCount(0);
+    await page.goto('/dashboard/customer');
+    await expect(page).toHaveURL(/\/dashboard\/customer$/);
+    await expect(page.locator('#welcome-heading')).toBeVisible();
     expect(exceptions).toEqual([]);
   } finally {
     await cleanupBackendFixtures(request, runId);

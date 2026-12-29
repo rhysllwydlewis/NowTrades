@@ -83,6 +83,10 @@ jobs:
           tests/unit/subscription-checkout-intent.test.js
           tests/unit/supplier-subscription-safety.test.js
       - run: npx playwright install --with-deps chromium
+      - name: Verify directory search results on phone, tablet and desktop
+        run: >-
+          npx playwright test e2e/nowtrades-public-journeys.spec.js --project=chromium
+          --grep 'trade search has one truthful result summary'
       - name: Verify event report settlement and account isolation
         run: >-
           npx playwright test e2e/nowtrades-event-detail.spec.js --project=chromium

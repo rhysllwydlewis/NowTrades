@@ -217,3 +217,48 @@ test('directory names with punctuation remain literal in attributes and quote pa
   await expect(page.locator('#quote-request-modal')).not.toHaveAttribute('inert', '');
   await expect(page.locator('#quote-request-modal')).toContainText(name);
 });
+
+for (const width of [320, 768, 1440]) {
+  test(`trade search has one truthful result summary at ${width}px`, async ({ page, baseURL }) => {
+    await publicPage(page, baseURL);
+    await page.setViewportSize({ width, height: 844 });
+    let total = 0;
+    await page.route('**/api/v2/search/suppliers?*', route =>
+      route.fulfill({
+        json: {
+          data: {
+            results: total ? [publicTrade(1)] : [],
+            pagination: { total, page: 1, totalPages: 1 },
+            appliedSort: 'relevance',
+          },
+        },
+      })
+    );
+    await page.goto('/suppliers');
+    const count = page.locator('#resultCount');
+    await expect(page.getByRole('heading', { name: 'No tradespeople listed yet' })).toBeVisible();
+    await expect(count).toBeEmpty();
+    await expect(
+      page.getByRole('link', { name: 'List your business', exact: true }).last()
+    ).toBeVisible();
+    await expect(page.locator('[data-quick-category="Building"] img')).toHaveAttribute(
+      'src',
+      /icon-building\.svg/
+    );
+    const placeholder = page.locator('.sp-filter-control[placeholder]').first();
+    expect(await placeholder.evaluate(el => getComputedStyle(el, '::placeholder').color)).toBe(
+      'rgb(89, 101, 121)'
+    );
+    await page.locator('[data-quick-category="Building"]').click();
+    await expect(
+      page.getByRole('heading', { name: 'No tradespeople match your search' })
+    ).toBeVisible();
+    total = 1;
+    await page.locator('#clear-filters-btn').click();
+    await expect(count).toHaveText('1 tradesperson found');
+    await expect(page.locator('#results-context')).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    ).toBe(true);
+  });
+}

@@ -202,7 +202,8 @@
 }
 
 .sp-filter-control::placeholder {
-  color: #c4c9d4;
+  color: #596579;
+  opacity: 1;
 }
 
 /* Verified checkbox group */
