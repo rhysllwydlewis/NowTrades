@@ -17,6 +17,7 @@ const {
 const { roleRefreshClaims } = require('../utils/sessionClaims');
 const { getAccountRestriction } = require('../utils/accountRestriction');
 const { csrfProtection } = require('../middleware/csrf');
+const { settingsAccountAuth } = require('../middleware/settingsAccount');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { getFeatureFlags } = require('../middleware/features');
 const dbUnified = require('../db-unified');
@@ -25,6 +26,7 @@ const partnerRegistrationRisk = require('../services/partnerRegistrationRiskServ
 const accountTypeConversion = require('../services/accountTypeConversion.service');
 
 const router = express.Router();
+const accountAuth = settingsAccountAuth(authRequired);
 
 // Resolves role from `targetRole` (this route's body shape), not `role` — the
 // registration route's own guard instance only fires for `{ role: 'supplier' }`
@@ -83,7 +85,7 @@ const ACCOUNT_TYPE_CONVERSION_STATUS_BY_CODE = {
  * GET /api/me/settings
  * Get user notification settings including email preferences
  */
-router.get('/', authRequired, async (req, res) => {
+router.get('/', accountAuth, async (req, res) => {
   try {
     const user = await dbUnified.findOne('users', { id: req.user.id });
     if (!user) {
@@ -145,7 +147,7 @@ router.get('/', authRequired, async (req, res) => {
  * POST /api/me/settings
  * Update user notification settings including email preferences
  */
-router.post('/', writeLimiter, authRequired, csrfProtection, async (req, res) => {
+router.post('/', writeLimiter, accountAuth, csrfProtection, async (req, res) => {
   try {
     const body = req.body || {};
     const updateFields = {};
@@ -218,7 +220,7 @@ router.post('/', writeLimiter, authRequired, csrfProtection, async (req, res) =>
 router.post(
   '/account-type',
   writeLimiter,
-  authRequired,
+  accountAuth,
   csrfProtection,
   (req, res, next) => {
     // The risk guard reads req.body.email directly and hashes/assesses it for
@@ -268,12 +270,10 @@ router.post(
       const signed = getUserFromCookie(req);
       if (getAccountRestriction(user) || !roleRefreshClaims(signed, user, user.role)) {
         clearAuthCookie(res);
-        return res
-          .status(401)
-          .json({
-            error: 'Sign in again before changing your account type.',
-            code: 'AUTH_REQUIRED',
-          });
+        return res.status(401).json({
+          error: 'Sign in again before changing your account type.',
+          code: 'AUTH_REQUIRED',
+        });
       }
 
       const actor = { type: 'self', id: user.id, email: user.email };

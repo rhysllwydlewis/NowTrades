@@ -382,8 +382,8 @@ test.describe('Settings: notification preferences', () => {
   }) => {
     const calls = await openSettings(page, context, baseURL, supplier, { settings: null });
     await expect(page.locator('#settings-status')).toContainText('could not be loaded');
-    await page.click('#save-settings');
-    await expect(page.locator('#settings-status')).toContainText('could not be loaded');
+    await expect(page.locator('#save-settings')).toBeDisabled();
+    await expect(page.locator('#newsletter-toggle-btn')).toBeDisabled();
     expect(settingsPosts(calls)).toHaveLength(0);
   });
 

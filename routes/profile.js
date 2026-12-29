@@ -13,6 +13,7 @@ const validator = require('validator');
 const dbUnified = require('../db-unified');
 const { authRequired } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
+const { settingsAccountAuth } = require('../middleware/settingsAccount');
 const { writeLimiter, uploadLimiter, apiLimiter } = require('../middleware/rateLimits');
 const photoUpload = require('../photo-upload');
 const catalogCache = require('../services/catalogCache');
@@ -22,6 +23,7 @@ const { deleteUserAndOwnedData } = require('../services/adminUserDeletion.servic
 const { SUPPLIER_AVATAR_FIELDS } = require('../utils/supplierProfilePhoto');
 
 const router = express.Router();
+const accountAuth = settingsAccountAuth(authRequired);
 
 // Use shared photo upload configuration for avatars (memory storage)
 // This ensures consistent validation and security across all uploads
@@ -144,7 +146,7 @@ async function syncSupplierBusinessNameForUser(user, companyName) {
  * GET /api/profile
  * Get current user's profile
  */
-router.get('/', apiLimiter, authRequired, async (req, res) => {
+router.get('/', apiLimiter, accountAuth, async (req, res) => {
   if (!req.user || !req.user.id) {
     return res.status(401).json({ error: 'Authentication required' });
   }
@@ -186,7 +188,7 @@ router.get('/', apiLimiter, authRequired, async (req, res) => {
  * PUT /api/profile
  * Update current user's profile
  */
-router.put('/', writeLimiter, authRequired, csrfProtection, async (req, res) => {
+router.put('/', writeLimiter, accountAuth, csrfProtection, async (req, res) => {
   if (!req.user || !req.user.id) {
     return res.status(401).json({ error: 'Authentication required' });
   }
@@ -369,7 +371,7 @@ router.put('/', writeLimiter, authRequired, csrfProtection, async (req, res) => 
  * Upload or replace user avatar
  * Uses hardened upload pipeline with magic-byte validation and metadata stripping
  */
-router.post('/avatar', uploadLimiter, authRequired, csrfProtection, (req, res) => {
+router.post('/avatar', uploadLimiter, accountAuth, csrfProtection, (req, res) => {
   if (!req.user || !req.user.id) {
     return res.status(401).json({ error: 'Authentication required' });
   }
@@ -446,7 +448,7 @@ router.post('/avatar', uploadLimiter, authRequired, csrfProtection, (req, res) =
  * DELETE /api/profile/avatar
  * Delete user avatar
  */
-router.delete('/avatar', writeLimiter, authRequired, csrfProtection, async (req, res) => {
+router.delete('/avatar', writeLimiter, accountAuth, csrfProtection, async (req, res) => {
   if (!req.user || !req.user.id) {
     return res.status(401).json({ error: 'Authentication required' });
   }
@@ -507,7 +509,7 @@ router.delete('/avatar', writeLimiter, authRequired, csrfProtection, async (req,
  * Permanently delete the authenticated user's account.
  * Requires the user to supply their email address for confirmation.
  */
-router.delete('/', writeLimiter, authRequired, csrfProtection, async (req, res) => {
+router.delete('/', writeLimiter, accountAuth, csrfProtection, async (req, res) => {
   if (!req.user || !req.user.id) {
     return res.status(401).json({ error: 'Authentication required' });
   }
