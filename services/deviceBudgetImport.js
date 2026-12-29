@@ -2,6 +2,7 @@
 const { createHash, randomUUID } = require('node:crypto');
 const { ownedProjects, withProjectCreationLock } = require('./customerProjects');
 const { stripHtml } = require('../utils/helpers');
+const { budgetText } = require('./budgetText');
 
 const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const MAX_ROWS = 500;
@@ -35,7 +36,7 @@ function parseSource(body) {
       !text(value.id, 100) ||
       !text(value.category, 100) ||
       !text(value.item, 200) ||
-      !stripHtml(value.item.trim()).trim() ||
+      !budgetText(value.item).trim() ||
       !text(value.notes, 500) ||
       ![value.estimated, value.actual, value.paid].every(amount)
     ) {
@@ -44,9 +45,9 @@ function parseSource(body) {
     const { id, category, item, notes, estimated, actual, paid } = value;
     items.push({
       id: stripHtml(id.trim()),
-      category: stripHtml(category.trim()),
-      item: stripHtml(item.trim()),
-      notes: stripHtml(notes.trim()),
+      category: budgetText(category),
+      item: budgetText(item),
+      notes: budgetText(notes),
       estimated,
       actual,
       paid,
