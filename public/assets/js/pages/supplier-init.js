@@ -24,7 +24,7 @@
       try {
         const url = new URL(raw, window.location.origin);
         return ['https:', 'http:'].includes(url.protocol) ? url.href : '';
-      } catch (_err) {
+      } catch {
         return '';
       }
     };
@@ -37,7 +37,7 @@
       try {
         const url = new URL(raw);
         return ['https:', 'http:'].includes(url.protocol) ? url.href : '';
-      } catch (_err) {
+      } catch {
         return '';
       }
     };
@@ -54,7 +54,7 @@
       try {
         const url = new URL(urlLike, window.location.origin);
         return url.origin === window.location.origin ? url.pathname : '';
-      } catch (_err) {
+      } catch {
         return '';
       }
     };
@@ -71,7 +71,7 @@
         const url = new URL(urlLike, window.location.origin);
         url.searchParams.set('preview', 'true');
         return /^https?:\/\//i.test(urlLike) ? url.href : `${url.pathname}${url.search}${url.hash}`;
-      } catch (_err) {
+      } catch {
         return urlLike;
       }
     };
@@ -180,7 +180,7 @@
         status.setAttribute('role', 'status');
         status.setAttribute('aria-live', 'polite');
         const actions = form.querySelector('.form-actions');
-        if (actions && actions.parentNode) {
+        if (actions?.parentNode) {
           actions.parentNode.insertBefore(status, actions);
         } else {
           form.appendChild(status);
@@ -195,12 +195,11 @@
         return null;
       }
       try {
-        const shadowInput =
-          widget.shadowRoot && widget.shadowRoot.querySelector('input[name="altcha"]');
-        if (shadowInput && shadowInput.value) {
+        const shadowInput = widget.shadowRoot?.querySelector('input[name="altcha"]');
+        if (shadowInput?.value) {
           return shadowInput.value;
         }
-      } catch (_err) {
+      } catch {
         // Shadow DOM access is best-effort only.
       }
       return widget.value || null;
@@ -214,31 +213,29 @@
         return supplierAltchaLoadPromise;
       }
       supplierAltchaLoadPromise = new Promise((resolve, reject) => {
-        let timeoutId;
-        const done = () => {
-          clearTimeout(timeoutId);
-          resolve();
-        };
+        let poll = null;
+        const timeoutId = setTimeout(() => {
+          clearInterval(poll);
+          reject(new Error('ALTCHA load timeout'));
+        }, 10000);
         if (!document.querySelector(`script[src*="${ALTCHA_SCRIPT_SRC}"]`)) {
           const script = document.createElement('script');
           script.src = ALTCHA_SCRIPT_SRC;
           script.defer = true;
           script.onerror = () => {
             clearTimeout(timeoutId);
+            clearInterval(poll);
             reject(new Error('ALTCHA failed to load'));
           };
           document.head.appendChild(script);
         }
-        const poll = setInterval(() => {
+        poll = setInterval(() => {
           if (window.customElements && customElements.get('altcha-widget')) {
             clearInterval(poll);
-            done();
+            clearTimeout(timeoutId);
+            resolve();
           }
         }, 100);
-        timeoutId = setTimeout(() => {
-          clearInterval(poll);
-          reject(new Error('ALTCHA load timeout'));
-        }, 10000);
       });
       return supplierAltchaLoadPromise;
     };
@@ -255,7 +252,7 @@
       container.innerHTML =
         '<p class="small" style="color:#666;margin:0;">Loading verification…</p>';
       const actions = form.querySelector('.form-actions');
-      if (actions && actions.parentNode) {
+      if (actions?.parentNode) {
         actions.parentNode.insertBefore(container, actions);
       } else {
         form.appendChild(container);
@@ -268,7 +265,7 @@
           widget.id = 'supplier-altcha-widget';
           widget.setAttribute('challengeurl', ALTCHA_CHALLENGE_URL);
           widget.addEventListener('statechange', event => {
-            if (event.detail && event.detail.state === 'verified') {
+            if (event.detail?.state === 'verified') {
               supplierContactCaptchaPayload =
                 event.detail.payload || readSupplierAltchaPayload(widget);
               showSupplierCaptchaMessage(form, 'Verification complete.', false);
@@ -299,7 +296,7 @@
       window.__supplierProfileFetchPreflight = true;
       const originalFetch = window.fetch.bind(window);
       window.fetch = async function supplierProfileFetch(input, init) {
-        const originalUrl = typeof input === 'string' ? input : input && input.url;
+        const originalUrl = typeof input === 'string' ? input : input?.url;
         const patchedUrl = appendPreview(originalUrl);
         const path = supplierApiPath(originalUrl);
         let requestInput = input;
@@ -320,10 +317,10 @@
               requestInit.body && typeof requestInit.body === 'string'
                 ? JSON.parse(requestInit.body)
                 : null;
-          } catch (_err) {
+          } catch {
             body = null;
           }
-          const token = (body && body.captchaToken) || supplierCaptchaToken();
+          const token = body?.captchaToken || supplierCaptchaToken();
           if (!token) {
             const message =
               'Please complete the verification challenge before sending your message.';
@@ -371,7 +368,7 @@
       }
       const script = document.createElement('script');
       script.id = 'supplier-profile-public-polish-script';
-      script.src = '/assets/js/pages/supplier-profile-public-polish.js?v=74936911be5d';
+      script.src = '/assets/js/pages/supplier-profile-public-polish.js?v=1aecadd83e71';
       script.defer = true;
       document.body.appendChild(script);
     };
@@ -400,10 +397,10 @@
       fetch('/api/analytics/track', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'profile_view', supplierId: supplierId }),
-      }).catch(() => {});
+        body: JSON.stringify({ type: 'profile_view', supplierId }),
+      }).catch(() => undefined);
     }
-  } catch (e) {
+  } catch {
     /* ignore */
   }
 })();

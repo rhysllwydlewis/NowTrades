@@ -185,7 +185,7 @@ import {
     // page is only ever reached through the canonical URL now that the
     // legacy query form 301-redirects before rendering.
     const canonicalLink = document.querySelector('link[rel="canonical"]');
-    const url = (canonicalLink && canonicalLink.href) || window.location.href;
+    const url = canonicalLink?.href || window.location.href;
 
     document.title = title;
 
@@ -559,10 +559,8 @@ import {
     // Remove loading skeleton
     container.innerHTML = '';
 
-    const hasDescription = !!(
-      supplier.description_long ||
-      supplier.description_short ||
-      supplier.description
+    const hasDescription = Boolean(
+      supplier.description_long || supplier.description_short || supplier.description
     );
     const hasHighlights = Array.isArray(supplier.highlights) && supplier.highlights.length > 0;
     const hasFeaturedServices =
@@ -649,7 +647,7 @@ import {
   }
 
   function _hasStats(supplier) {
-    return !!(supplier.completedEvents || supplier.createdAt || supplier.avgResponseTime);
+    return Boolean(supplier.completedEvents || supplier.createdAt);
   }
 
   function _renderStatsStrip(supplier) {
@@ -665,12 +663,6 @@ import {
     if (yrs) {
       items.push(
         `<div class="sp-stat"><div class="sp-stat__value">${yrs}</div><div class="sp-stat__label">Years Active</div></div>`
-      );
-    }
-
-    if (supplier.avgResponseTime) {
-      items.push(
-        `<div class="sp-stat"><div class="sp-stat__value">${Math.round(supplier.avgResponseTime)}h</div><div class="sp-stat__label">Response</div></div>`
       );
     }
 
@@ -774,7 +766,7 @@ import {
           return `
           <div class="sp-gallery__thumb" role="button" aria-label="Open gallery photo ${idx + 2}" tabindex="0" data-full-url="${escapeHtml(photo.full)}">
             <img loading="lazy" src="${escapeHtml(photo.display)}" alt="${escapeHtml(supplier.name)} — photo ${idx + 2}">
-            ${isLast ? `<div class="sp-gallery__more-overlay">+${extra} more</div>` : `<div class="sp-gallery__overlay" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div>`}
+            ${isLast ? `<div class="sp-gallery__more-overlay">+${extra} more</div>` : '<div class="sp-gallery__overlay" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div>'}
           </div>`;
         })
         .join('');
@@ -947,7 +939,7 @@ import {
       const response = await fetch('/api/v1/auth/me', { credentials: 'include' });
       if (response.ok) {
         const data = await response.json();
-        currentUser = (data && data.user) || null;
+        currentUser = data?.user || null;
       }
     } catch {
       // Network error — proceed with null (guest) user
@@ -1010,7 +1002,6 @@ import {
             Message
           </button>
         </div>
-        <p class="sp-cta-card__note">Usually responds within 24 hours</p>
       </div>
     `;
 
@@ -1038,22 +1029,22 @@ import {
     // verification and must be labelled as such, never folded into "Verified".
     if (supplier.approved || supplier.profileApproved) {
       items.push(
-        `<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Listing approved</span></div>`
+        '<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Listing approved</span></div>'
       );
     }
     if (supplier.emailVerified || supplier.verifications?.email?.verified) {
       items.push(
-        `<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Email verified</span></div>`
+        '<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Email verified</span></div>'
       );
     }
     if (supplier.phoneVerified || supplier.verifications?.phone?.verified) {
       items.push(
-        `<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Phone verified</span></div>`
+        '<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Phone verified</span></div>'
       );
     }
     if (supplier.businessVerified || supplier.verifications?.business?.verified) {
       items.push(
-        `<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Business verified</span></div>`
+        '<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Business verified</span></div>'
       );
     }
     // Deliberately does NOT promote supplier-entered `insurance` / `license` text
@@ -1114,14 +1105,6 @@ import {
       rows.push({ icon: '📅', label: 'Since', value: `${yrs} year${yrs !== 1 ? 's' : ''} active` });
     }
 
-    if (supplier.avgResponseTime) {
-      rows.push({
-        icon: '⚡',
-        label: 'Response',
-        value: `~${Math.round(supplier.avgResponseTime)}h`,
-      });
-    }
-
     if (rows.length === 0) {
       container.style.display = 'none';
       return;
@@ -1175,7 +1158,7 @@ import {
     // business claims them (services/supplierBotClaim.service.js).
     if (supplier.ownershipStatus === 'unclaimed') {
       sections.push(
-        `<p class="sp-badges-group-label">Ownership</p><div class="sp-badges-row"><span class="badge badge-unclaimed" aria-label="Unclaimed listing" title="This listing was added automatically and has not yet been claimed by the business.">Unclaimed</span></div>`
+        '<p class="sp-badges-group-label">Ownership</p><div class="sp-badges-row"><span class="badge badge-unclaimed" aria-label="Unclaimed listing" title="This listing was added automatically and has not yet been claimed by the business.">Unclaimed</span></div>'
       );
     }
 

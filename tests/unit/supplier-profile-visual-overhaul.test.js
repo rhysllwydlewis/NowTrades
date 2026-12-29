@@ -31,7 +31,7 @@ describe('supplier profile visual overhaul contracts', () => {
     expect(resolve({ themeColor: '#ec4899', heroPreset: 'midnight' }).source).toBe('themeColor');
     expect(resolve({ heroPreset: 'midnight' }).source).toBe('heroPreset');
     expect(resolve({ category: 'Venues' }).source).toBe('category');
-    expect(resolve({})).toMatchObject({ accent: '#0B8073', source: 'default' });
+    expect(resolve({})).toMatchObject({ accent: '#10283A', source: 'default' });
     // The profile module lower-cases the shared accent for its own CSS variables.
     expect(themeJs).toContain('accent: theme.accent.toLowerCase()');
   });
@@ -87,9 +87,13 @@ describe('supplier profile visual overhaul contracts', () => {
     expect(themeCss).toMatch(/\.review-summary/);
   });
 
-  test('replaces generic response claims and emoji detail icons with data-aware polish', () => {
-    expect(themeJs).toContain('Send a message to the business through NowTrades.');
-    expect(themeJs).toContain('Typically responds in around');
+  test('does not advertise unproven response times while preserving real detail icons', () => {
+    const profile = read('public/assets/js/supplier-profile.js');
+    expect(profile).not.toContain('Usually responds within 24 hours');
+    expect(profile).not.toContain('avgResponseTime');
+    expect(themeJs).not.toContain('Send a message to the business through NowTrades.');
+    expect(themeJs).not.toContain('Typically responds in around');
+    expect(themeJs).not.toContain('avgResponseTime');
     expect(themeJs).toContain('icon.innerHTML = DETAIL_ICONS[label]');
     expect(themeCss).toMatch(/\.sp-detail-row__icon svg/);
   });
