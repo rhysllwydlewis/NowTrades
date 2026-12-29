@@ -239,7 +239,7 @@ if (errors.length > 0) {
       `\n${red}Refusing to start: ${errors.length} preflight error(s) in production mode.${reset}`
     );
     console.error(`${red}Fix the above, or see docs/PRODUCTION_DEPLOYMENT_CHECKLIST.md${reset}`);
-    process.exit(1);
+    process.exitCode = 1;
   } else {
     console.warn(
       `${yellow}Would fail in production. NODE_ENV=${process.env.NODE_ENV || '(unset)'} — not blocking.${reset}`
@@ -250,5 +250,3 @@ if (errors.length > 0) {
 if (errors.length === 0 && warnings.length === 0) {
   console.log(`${green}✓ Preflight checks passed${reset}`);
 }
-
-process.exit(0);
