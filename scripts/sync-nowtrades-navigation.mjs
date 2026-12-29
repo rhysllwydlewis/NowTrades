@@ -73,7 +73,7 @@ async function renderNotFound() {
   <link rel="icon" href="/assets/nowtrades/tab-9acd1b59e0b0.svg">
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/assets/css/styles.css">
-  <link rel="stylesheet" href="/assets/css/components.css">
+  <link rel="stylesheet" href="${footerAsset('/assets/css/components.css')}">
   <link rel="stylesheet" href="${footerAsset('/assets/css/navbar.css')}">
   ${HEADER_SCRIPTS_MARKUP}
 </head>

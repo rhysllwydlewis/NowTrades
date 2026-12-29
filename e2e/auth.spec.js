@@ -272,7 +272,7 @@ test.describe('Authentication Flow', () => {
     await waitForAuthReady(page);
 
     const rejectCookies = page.getByRole('button', {
-      name: 'Reject non-essential cookies',
+      name: 'Reject all non-essential cookies',
     });
     if (await rejectCookies.isVisible().catch(() => false)) {
       await rejectCookies.click();

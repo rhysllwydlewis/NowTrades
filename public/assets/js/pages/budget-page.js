@@ -1102,7 +1102,7 @@
   function exportCsv() {
     // A leading byte-order mark makes Excel read the file as UTF-8.
     const bom = String.fromCharCode(0xfeff);
-    download(`ef-budget-${today()}.csv`, `${bom}${Calc.toCsv(state.items)}`, 'text/csv');
+    download(`nowtrades-budget-${today()}.csv`, `${bom}${Calc.toCsv(state.items)}`, 'text/csv');
     toast('Budget downloaded as CSV');
   }
 
@@ -1116,18 +1116,20 @@
     try {
       await exportUtility.exportBudgetToPDF(
         {
-          totalBudget: figures.budget,
-          totalSpent: figures.committed,
-          remaining: figures.remaining,
-          percentageUsed: figures.percentCommitted,
+          projectName: state.plan?.name,
+          figures,
+          actual: Calc.sumMoney(state.items.map(item => Calc.toAmount(item.actual))),
           expenses: state.items.map(item => ({
             category: item.category,
             description: item.item,
-            amount: Calc.lineCost(item),
-            status: STATUS_TEXT[Calc.lineStatus(item)] || 'Planned',
+            notes: item.notes,
+            status: STATUS_TEXT[Calc.lineStatus(item)],
+            estimated: Calc.toAmount(item.estimated),
+            actual: Calc.toAmount(item.actual),
+            paid: Math.min(Calc.toAmount(item.paid), Calc.lineCost(item)),
           })),
         },
-        `ef-budget-${today()}.pdf`
+        `nowtrades-budget-${today()}.pdf`
       );
       toast('Budget downloaded as PDF');
     } catch {

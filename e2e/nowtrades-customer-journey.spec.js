@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import {
   cleanupBackendFixtures,
   createRunId,
@@ -476,6 +477,111 @@ test.describe('Customer quote, project and planning handoffs @backend', () => {
       } finally {
         await cleanupBackendFixtures(request, runId);
       }
+    }
+  });
+
+  test('project budget PDF preserves estimates, actual costs, payments and full multi-page descriptions', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    test.setTimeout(65000);
+    const runId = createRunId('customer-budget-pdf');
+    try {
+      const fixture = await seedBackendFixtures(request, runId);
+      await privatePage(page, baseURL, fixture.users.customer);
+      const name = 'Heating replacement report';
+      const project = await makePlan(page, name);
+      const entries = [
+        {
+          id: 'estimate',
+          category: 'Materials',
+          item: 'Inspect the full length of the replacement pipe, including connections, isolation valves, tracing and ventilation. Final item marker.',
+          estimated: 100,
+          actual: 0,
+          paid: 0,
+          notes:
+            'Keep the inspection notes and confirm the work before ordering. Final notes marker.',
+        },
+        {
+          id: 'actual',
+          category: 'Labour',
+          item: 'Fitting and testing',
+          estimated: 200,
+          actual: 220,
+          paid: 80,
+        },
+        ...Array.from({ length: 58 }, (_, index) => ({
+          id: `item-${index}`,
+          item: `Installation item ${index + 1}`,
+          category: 'Materials',
+          estimated: 1,
+          notes: index === 57 ? `${'check\n'.repeat(78)}Final continuation marker.` : '',
+        })),
+      ];
+      const saved = await postWithCsrf(
+        page,
+        `/api/me/plans/${encodeURIComponent(project)}/budget`,
+        {
+          budgetItems: entries,
+        }
+      );
+      expect(saved.ok()).toBe(true);
+      await page.goto(`/budget?plan=${encodeURIComponent(project)}`);
+      await expect(page.getByText('Fitting and testing', { exact: true })).toBeVisible();
+
+      const downloadReport = async label => {
+        await page.locator('#bp-export-menu summary').click();
+        const [download] = await Promise.all([
+          page.waitForEvent('download'),
+          page.getByRole('button', { name: 'Download PDF' }).click(),
+        ]);
+        expect(download.suggestedFilename()).toMatch(/^nowtrades-budget-.*\.pdf$/);
+        const artifactPath = test.info().outputPath(label);
+        await download.saveAs(artifactPath);
+        const bytes = await readFile(artifactPath);
+        expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+        await test.info().attach(label, { path: artifactPath, contentType: 'application/pdf' });
+        return bytes.toString('latin1');
+      };
+      const report = await downloadReport('no-budget.pdf');
+      expect(report).toContain('NowTrades | Project budget');
+      expect(report).toContain(name);
+      expect(report).not.toContain('Total Spent');
+      expect(report).not.toContain('Event Budget Report');
+      expect(report).toContain('(Not set) Tj');
+      expect(report).not.toContain('Remaining budget');
+      expect(report).toContain('(Planned estimates) Tj');
+      expect(report).toContain('(£358.00) Tj');
+      expect(report).toContain('(Known actual costs) Tj');
+      expect(report).toContain('(£220.00) Tj');
+      expect(report).toContain('(Committed costs) Tj');
+      expect(report).toContain('(£378.00) Tj');
+      expect(report).toContain('(Paid) Tj');
+      expect(report).toContain('(£80.00) Tj');
+      expect(report).toContain('(Left to pay) Tj');
+      expect(report).toContain('(£298.00) Tj');
+      expect(report.replace(/\) Tj[^\n]*\n(?:[^\n]*\n){0,2}\(/g, ' ')).toContain(
+        'Final item marker.'
+      );
+      expect(report).toContain('Final notes marker.');
+      expect(report).toContain('Installation item 58');
+      expect(report).toContain('Item continued');
+      expect(report).toContain('Final continuation marker.');
+      expect((report.match(/\(check\) Tj/g) || []).length).toBe(77);
+      expect((report.match(/\/Type\s*\/Page[^s]/g) || []).length).toBeGreaterThan(1);
+      expect((report.match(/\(Item \/ category \/ notes\) Tj/g) || []).length).toBeGreaterThan(1);
+
+      await page.getByRole('button', { name: 'Set budget', exact: true }).click();
+      await page.locator('#bp-f-total').fill('300');
+      await page.getByRole('button', { name: 'Save budget' }).click();
+      await expect(page.locator('#bp-budget-dialog')).not.toBeVisible();
+      const over = await downloadReport('over-budget.pdf');
+      expect(over).toContain('(Over budget by) Tj');
+      expect(over).toContain('(£78.00) Tj');
+      expect(over).not.toContain('Remaining budget');
+    } finally {
+      await cleanupBackendFixtures(request, runId);
     }
   });
 });

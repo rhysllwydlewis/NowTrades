@@ -299,27 +299,25 @@
     const banner = document.createElement('div');
     banner.id = 'cookie-consent-banner';
     banner.className = 'cookie-consent-banner';
-    banner.setAttribute('aria-live', 'polite');
-    banner.setAttribute('role', 'region');
-    banner.setAttribute('aria-label', 'Cookie consent');
     banner.setAttribute('role', 'dialog');
     banner.setAttribute('aria-modal', 'true');
     banner.setAttribute('aria-label', 'Cookie consent');
+    banner.setAttribute('aria-describedby', 'cookie-consent-description');
     banner.setAttribute('aria-live', 'polite');
+    banner.tabIndex = -1;
 
     banner.innerHTML =
       '<div class="cookie-consent-content">' +
       '<div class="cookie-consent-message">' +
-      '<p><strong>We use cookies.</strong> Essential cookies keep the site working. With your consent we also use functional cookies (e.g.\u00a0theme preference), analytics cookies to understand how the site is used, and advertising cookies for Google Ads conversion measurement. \u201cAccept All\u201d agrees to every optional category; \u201cManage Preferences\u201d lets you choose.</p>' +
+      '<p id="cookie-consent-description"><strong>We use cookies.</strong> Essential cookies keep the site working. Optional functional cookies remember preferences, analytics cookies measure site use, and advertising cookies measure Google Ads conversions.</p>' +
       '<p class="cookie-consent-links">' +
       '<a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> \u00b7 ' +
-      '<a href="/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> \u00b7 ' +
       '<a href="/legal#cookies" target="_blank" rel="noopener noreferrer">Cookie Policy</a>' +
       '</p>' +
       '</div>' +
       '<div class="cookie-consent-actions">' +
       '<button id="cookie-consent-accept" class="cookie-consent-btn cookie-consent-accept" aria-label="Accept all cookies">Accept All</button>' +
-      '<button id="cookie-consent-reject" class="cookie-consent-btn cookie-consent-reject" aria-label="Reject non-essential cookies">Reject</button>' +
+      '<button id="cookie-consent-reject" class="cookie-consent-btn cookie-consent-reject" aria-label="Reject all non-essential cookies">Reject All</button>' +
       '<button id="cookie-consent-manage" class="cookie-consent-btn cookie-consent-manage" aria-label="Manage preferences for cookies">Manage Preferences</button>' +
       '</div>' +
       '</div>';
@@ -332,7 +330,8 @@
     const returnTarget = () =>
       opener && opener !== document.body && opener.isConnected
         ? opener
-        : document.querySelector('a.ef-skip-link');
+        : document.querySelector('a.ef-skip-link') ||
+          document.querySelector('main#main-content[tabindex="-1"]');
     const finishChoice = prefs => {
       const ownsFocus = banner.contains(document.activeElement);
       applyConsent(prefs);
@@ -371,10 +370,11 @@
         }
         const style = window.getComputedStyle(banner);
         if (style.visibility === 'visible' && Number(style.opacity) > 0) {
-          const accept = banner.querySelector('#cookie-consent-accept');
-          accept?.focus();
+          // Focus the notice, not a consent decision. Pressing Enter before
+          // choosing a button must not grant or refuse optional cookies.
+          banner.focus({ preventScroll: true });
           // The first visible computed style can precede a focusable rendered frame.
-          if (document.activeElement === accept) {
+          if (document.activeElement === banner) {
             cancelOpeningFocus();
             return;
           }
