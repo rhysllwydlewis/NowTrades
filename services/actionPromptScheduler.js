@@ -17,6 +17,7 @@
 'use strict';
 
 const schedule = require('node-schedule');
+const { boundedCronExpression } = require('../utils/actionPromptCron');
 const crypto = require('crypto');
 const sentry = require('../utils/sentry');
 const { JOB_KEYS } = require('./backgroundJobTelemetry.service');
@@ -571,38 +572,44 @@ function resolveActiveCronExpr(dbSettings) {
 
 /**
  * Reschedule the action-prompt job with a new cron expression.
- * Cancels the existing job first to avoid overlaps.
+ * Keeps the active job unless a replacement is successfully registered.
  * @param {string} newCronExpr
  */
 function _rescheduleJob(newCronExpr) {
   if (schedulingStopped) {
     return;
   }
-  if (_activeJob) {
-    _activeJob.cancel();
-    _activeJob = null;
-    logger.info(`[ActionPrompts] Cancelled previous job (was: "${_activeCronExpr}")`);
+  if (!boundedCronExpression(newCronExpr)) {
+    logger.warn('[ActionPrompts] Invalid or oversized cron expression; retaining the current job');
+    return;
   }
 
-  // Pinned explicitly rather than relying on the container's default timezone.
-  const job = schedule.scheduleJob({ rule: newCronExpr, tz: 'Etc/UTC' }, () =>
-    schedulerLock.withLock(JOB_KEYS.ACTION_PROMPTS, async () => {
-      try {
-        await runActionPrompts();
-      } catch (err) {
-        logger.error('[ActionPrompts] Scheduled run failed:', err.message);
-        sentry.captureException(err, { tags: { scheduledJob: JOB_KEYS.ACTION_PROMPTS } });
-      }
-    })
-  );
+  // Register synchronously before cancelling the prior job. A failed parse
+  // cannot disable the current schedule, and no callback can run between these calls.
+  let job = null;
+  try {
+    job = schedule.scheduleJob({ rule: newCronExpr, tz: 'Etc/UTC' }, () =>
+      schedulerLock.withLock(JOB_KEYS.ACTION_PROMPTS, async () => {
+        try {
+          await runActionPrompts();
+        } catch (err) {
+          logger.error('[ActionPrompts] Scheduled run failed:', err.message);
+          sentry.captureException(err, { tags: { scheduledJob: JOB_KEYS.ACTION_PROMPTS } });
+        }
+      })
+    );
+  } catch {
+    // A malformed bounded expression may still be rejected by the scheduler.
+  }
 
   if (!job) {
     logger.error(
-      `[ActionPrompts] Failed to schedule job — invalid cron expression? "${newCronExpr}"`
+      '[ActionPrompts] Failed to register replacement schedule; retaining the current job'
     );
-    _activeJob = null;
-    _activeCronExpr = null;
     return;
+  }
+  if (_activeJob) {
+    _activeJob.cancel();
   }
 
   _activeJob = job;
@@ -668,7 +675,7 @@ function scheduleActionPrompts() {
   _rescheduleJob(cronExpr);
 
   if (!_activeJob) {
-    return { scheduled: false, cronExpr, nextRun: null };
+    return { scheduled: false, cronExpr: null, nextRun: null };
   }
 
   clearImmediate(catchUpImmediate);
@@ -710,7 +717,7 @@ async function pollCronSettings() {
     const settings = await dbUnified.read('settings');
     const newCron = resolveActiveCronExpr(settings);
     if (!schedulingStopped && newCron !== _activeCronExpr) {
-      logger.info(`[ActionPrompts] Cron changed (${_activeCronExpr} → ${newCron}) — rescheduling`);
+      logger.info('[ActionPrompts] Cron changed — checking replacement');
       _rescheduleJob(newCron);
     }
   } catch (err) {
@@ -741,7 +748,7 @@ async function notifyCronChanged() {
     const settings = await dbUnified.read('settings');
     const newCron = resolveActiveCronExpr(settings);
     if (!schedulingStopped && newCron !== _activeCronExpr) {
-      logger.info(`[ActionPrompts] Admin triggered reschedule: ${_activeCronExpr} → ${newCron}`);
+      logger.info('[ActionPrompts] Admin requested a schedule replacement');
       _rescheduleJob(newCron);
     }
   } catch (err) {
