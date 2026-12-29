@@ -312,7 +312,7 @@ router.get('/meta', (_req, res) => {
   // Set public caching headers (this endpoint is safe to cache)
   res.setHeader('Cache-Control', 'public, max-age=300'); // 5 minutes
 
-  res.json({
+  return res.json({
     ok: true,
     version: APP_VERSION,
     node: process.version,
@@ -324,7 +324,7 @@ router.get('/meta', (_req, res) => {
  * GET /api/health
  * Health check endpoint for monitoring
  * Returns 200 if server is running, with service status details
- * NOTE: Contains internal debug info - should NOT be cached
+ * Public service status must not be cached.
  * Optimized for fast response time (<100ms)
  */
 router.get('/health', applyHealthCheckLimiter, async (_req, res) => {
@@ -396,7 +396,7 @@ router.get('/health', applyHealthCheckLimiter, async (_req, res) => {
         const pexelsCollageSettings = settings?.pexelsCollageSettings;
 
         if (pexelsCollageSettings) {
-          const hasCollectionId = !!(
+          const hasCollectionId = Boolean(
             pexelsCollageSettings.collectionId || pexelsCollageSettings.collectionIds
           );
           response.services.pexelsCollections = hasCollectionId ? 'configured' : 'not_configured';
@@ -424,7 +424,7 @@ router.get('/health', applyHealthCheckLimiter, async (_req, res) => {
   response.responseTime = Date.now() - startTime;
 
   // Return health status (always 200, degraded state is informational)
-  res.status(200).json(response);
+  return res.status(200).json(response);
 });
 
 /**
