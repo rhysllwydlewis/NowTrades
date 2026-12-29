@@ -45,7 +45,7 @@ const checks = [
     url: `${canonicalBaseUrl}/`,
     type: 'text',
     validate: ({ response, body }) =>
-      publicPageContract(body, canonicalBaseUrl + '/', response.headers) &&
+      publicPageContract(body, `${canonicalBaseUrl}/`, response.headers) &&
       !/Join over 500\+ verified suppliers already on EventFlow/i.test(body),
   },
   {
@@ -53,7 +53,7 @@ const checks = [
     url: `${canonicalBaseUrl}/marketplace`,
     type: 'text',
     validate: ({ response, body }) =>
-      publicPageContract(body, canonicalBaseUrl + '/marketplace', response.headers) &&
+      publicPageContract(body, `${canonicalBaseUrl}/marketplace`, response.headers) &&
       !/We're currently building the marketplace platform/i.test(body) &&
       !/<h2[^>]*>\s*Coming Soon\s*<\/h2>/i.test(body),
   },
@@ -62,14 +62,14 @@ const checks = [
     url: `${canonicalBaseUrl}/pricing`,
     type: 'text',
     validate: ({ response, body }) =>
-      publicPageContract(body, canonicalBaseUrl + '/pricing', response.headers),
+      publicPageContract(body, `${canonicalBaseUrl}/pricing`, response.headers),
   },
   {
     name: 'supplier directory',
     url: `${canonicalBaseUrl}/suppliers`,
     type: 'text',
     validate: ({ response, body }) =>
-      publicPageContract(body, canonicalBaseUrl + '/suppliers', response.headers),
+      publicPageContract(body, `${canonicalBaseUrl}/suppliers`, response.headers),
   },
   {
     name: 'robots file',
