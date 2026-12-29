@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -68,6 +69,16 @@ describe('production startup contract', () => {
     const upgradeLine = dockerfile.search(/^RUN apk add --no-cache --upgrade[^\n]*\bmusl-utils\b/m);
     expect(upgradeLine).toBeGreaterThanOrEqual(0);
     expect(upgradeLine).toBeLessThan(dockerfile.indexOf('npm ci'));
+  });
+
+  test('the direct production launcher refuses a non-production NODE_ENV before spawning children', () => {
+    const result = spawnSync(process.execPath, [path.join(root, 'scripts/start-production.js')], {
+      env: { PATH: process.env.PATH, NODE_ENV: 'development' },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('NODE_ENV=production');
   });
 
   test('the worker health server cannot contend with the public web port', () => {

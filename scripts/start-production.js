@@ -114,7 +114,12 @@ function startProduction({
 }
 
 if (require.main === module) {
-  startProduction();
+  if (process.env.NODE_ENV !== 'production') {
+    console.error('[production] Refusing to start without NODE_ENV=production');
+    process.exitCode = 1;
+  } else {
+    startProduction();
+  }
 }
 
 module.exports = { startProduction, workerHealthPort };

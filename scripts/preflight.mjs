@@ -92,6 +92,40 @@ for (const key of REQUIRED_IN_PRODUCTION) {
   }
 }
 
+// A production NowTrades process must not use a demo, legacy or third-party
+// origin for links, cookies, email callbacks or canonical redirects.
+if (IS_PRODUCTION) {
+  const firstParty = /^https:\/\/(?:www\.)?nowtrades\.com\/?$/;
+  const base = process.env.BASE_URL || '';
+  const canonical = process.env.CANONICAL_BASE_URL;
+  if (!firstParty.test(base)) {
+    fail('BASE_URL must be the first-party NowTrades HTTPS origin');
+  }
+  if (
+    canonical &&
+    (!firstParty.test(canonical) || canonical.replace(/\/$/, '') !== base.replace(/\/$/, ''))
+  ) {
+    fail('CANONICAL_BASE_URL must match the first-party BASE_URL');
+  }
+  for (const key of [
+    'NOWTRADES_PRIVATE_DEMO',
+    'NOWTRADES_LOCAL_ACCEPTANCE',
+    'EXCHANGE_HOSTED_PREVIEW',
+    'EXCHANGE_LOCAL_PREVIEW',
+    'ALLOW_DEGRADED_STARTUP',
+  ]) {
+    if (process.env[key] === 'true') {
+      fail(`${key} is not permitted in production`);
+    }
+  }
+  // The current Exchange release is sandbox-only, not a production service.
+  for (const key of ['EXCHANGE_MODE', 'EXCHANGE_SIMULATOR']) {
+    if (process.env[key] && process.env[key] !== 'disabled') {
+      fail(`${key} must be disabled in production`);
+    }
+  }
+}
+
 // Use the same PostgreSQL configuration validator as the application.
 try {
   databaseConfiguration();

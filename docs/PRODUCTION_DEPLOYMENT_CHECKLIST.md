@@ -57,7 +57,9 @@ npm run test:headers
   - [ ] `NODE_ENV=production`
   - [ ] `JWT_SECRET` (minimum 32 characters, cryptographically secure)
   - [ ] `DATABASE_URL` (production PostgreSQL connection string, TLS verified)
-  - [ ] `BASE_URL` (production domain, e.g. `https://nowtrades.com`)
+  - [ ] `BASE_URL` (first-party HTTPS production domain, apex or www)
+  - [ ] `CANONICAL_BASE_URL`, if configured, matches `BASE_URL`
+  - [ ] Demo, Exchange sandbox/simulator and local acceptance flags are disabled; production Exchange requires separate acceptance
   - [ ] `REDIS_URL` (required for BullMQ messenger queue + worker in production)
   - [ ] `EVENTFLOW_QUEUE_NAMESPACE` (unique per deployed environment if Redis is shared)
   - [ ] `POSTMARK_API_KEY` (required for production messenger email delivery)
