@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
 import {
   cleanupBackendFixtures,
   createRunId,
@@ -905,6 +906,102 @@ test.describe('Customer quote, project and planning handoffs @backend', () => {
       expect(over).toContain('(Over budget by) Tj');
       expect(over).toContain('(£78.00) Tj');
       expect(over).not.toContain('Remaining budget');
+    } finally {
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
+  test('saved project PDF uses UK money and dates, readable status, and no footer-only page', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    test.setTimeout(65000);
+    const runId = createRunId('saved-project-pdf');
+    try {
+      const fixture = await seedBackendFixtures(request, runId);
+      await privatePage(page, baseURL, fixture.users.customer);
+      const create = async draft => {
+        const response = await postWithCsrf(page, '/api/v1/me/plans', draft);
+        expect(response.ok()).toBe(true);
+        return (await response.json()).plan.id;
+      };
+      const summary = await create({
+        name: 'Heating replacement overview',
+        eventType: 'Heating and gas',
+        eventDate: '2027-02-01',
+        budget: '300',
+        location: 'Cardiff',
+        guests: 2,
+      });
+      expect(
+        (
+          await postWithCsrf(page, `/api/me/plans/${encodeURIComponent(summary)}/budget`, {
+            budgetItems: [{ item: 'Isolation valve', estimated: 100, actual: 0, paid: 0 }],
+          })
+        ).ok()
+      ).toBe(true);
+      const downloadProject = async (id, artifact) => {
+        await page.goto(`/plan?plan=${encodeURIComponent(id)}`);
+        const link = page.getByRole('link', { name: 'Download saved project PDF' });
+        await expect(link).toHaveAttribute(
+          'href',
+          `/api/me/plans/${encodeURIComponent(id)}/export`
+        );
+        const [file] = await Promise.all([page.waitForEvent('download'), link.click()]);
+        expect(file.suggestedFilename()).toBe(`nowtrades-project-${id}.pdf`);
+        const path = test.info().outputPath(artifact);
+        await file.saveAs(path);
+        await test.info().attach(artifact, { path, contentType: 'application/pdf' });
+        const bytes = await readFile(path);
+        expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+        const raw = bytes.toString('latin1');
+        const pages = (raw.match(/\/Type\s*\/Page\b/g) || []).length;
+        const streams = [
+          ...raw.matchAll(/<<\s*\/Length (\d+)\s*\/Filter \/FlateDecode\s*>>\r?\nstream\r?\n/g),
+        ].map(match => {
+          const start = match.index + match[0].length;
+          return inflateSync(bytes.subarray(start, start + Number(match[1]))).toString('latin1');
+        });
+        // PDFKit's built-in Helvetica uses WinAnsi hex strings split by kerning
+        // offsets within TJ operators. Decode their actual rendered text.
+        const text = streams
+          .flatMap(stream =>
+            [...stream.matchAll(/\[([^\]]*)\]\s*TJ/g)].map(operator =>
+              [...operator[1].matchAll(/<([0-9a-f]+)>/gi)]
+                .map(fragment => Buffer.from(fragment[1], 'hex').toString('latin1'))
+                .join('')
+            )
+          )
+          .join('\n');
+        return { pages, text, raw };
+      };
+      const first = await downloadProject(summary, 'project-summary.pdf');
+      expect(first.text).toContain('NowTrades Project');
+      expect(first.pages).toBe(1);
+      expect(first.raw).toContain('/MediaBox [0 0 595.28 841.89]');
+      expect(first.text).toContain('Budget: £300.00');
+      expect(first.text).toContain('Project Date: 01/02/2027');
+      expect(first.text).toContain('Legacy headcount: 2');
+      expect(first.text).not.toContain('Number of Guests');
+      expect(first.text).toContain('Isolation valve');
+      expect(first.text).toContain('Actual: Not known');
+      expect(first.text).toContain('Page 1 of 1');
+
+      const scheduled = await create({
+        name: 'Scheduled works',
+        eventType: 'Heating',
+        budget: '£1,000–£3,000',
+        timeline: [{ title: 'Inspect valves', time: '2027-02-01T09:30' }],
+        checklist: [{ task: 'Confirm measurements', done: true }],
+      });
+      const second = await downloadProject(scheduled, 'project-schedule.pdf');
+      expect(second.pages).toBe(3);
+      expect(second.text).toContain('Budget: £1,000');
+      expect(second.text).toContain('£3,000');
+      expect(second.text).toContain('[Done] Confirm measurements');
+      expect(second.text).toContain('01/02/2027 09:30 - Inspect valves');
+      expect(second.text).toContain('Page 3 of 3');
     } finally {
       await cleanupBackendFixtures(request, runId);
     }
