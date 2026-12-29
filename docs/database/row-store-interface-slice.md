@@ -70,6 +70,9 @@ module, streaming cursors, full unique-index semantics and automatic TTL
 remain outside this slice. The earlier native query rehearsal separately
 proves independent row-level clients, not this interface's concurrency.
 
+Multi-document inserts prevalidate the entire batch and capacity, and
+updates compute every replacement before the first row write. Caught
+JavaScript validation errors cannot commit a partially executed operation.
 A callback transaction is committed only on an actual COMMIT result.
 The database's native unique constraint may abort a transaction on a
 duplicate, unlike a legacy pre-write in-memory duplicate check caught by

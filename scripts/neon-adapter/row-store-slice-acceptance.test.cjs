@@ -340,6 +340,29 @@ test('transactions, cross-collection rollback, duplicate keys and exact scoped r
     assert.equal(await row.findOne({ _id: 'rolled-back-insert' }), null);
     await equalFind();
 
+    // Preflight failures caught by an outer callback must not leave partial rows.
+    await rowsDb.transaction(async () => {
+      await assert.rejects(
+        row.insertMany([doc('invalid-batch-first'), { _id: 'wrong-scope', ...foreign }]),
+        { code: 'ROW_SLICE_UNSUPPORTED' }
+      );
+      assert.equal(await row.findOne({ _id: 'invalid-batch-first' }), null);
+    });
+    assert.equal(await row.findOne({ _id: 'invalid-batch-first' }), null);
+    const updateCases = [
+      doc('batch-update-first', { counter: 1, batch: true }),
+      doc('batch-update-invalid', { counter: 'not-a-number', batch: true }),
+    ];
+    await row.insertMany(updateCases);
+    await rowsDb.transaction(async () => {
+      await assert.rejects(row.updateMany({ batch: true }, { $inc: { counter: 1 } }), {
+        code: 'ROW_SLICE_UNSUPPORTED',
+      });
+      assert.equal((await row.findOne({ _id: 'batch-update-first' })).counter, 1);
+    });
+    await row.deleteMany({ batch: true });
+    await equalFind();
+
     // Native SQL constraint failure caught inside a fixture callback must not
     // acknowledge an implicit rollback. This is a safety check, not parity
     // with the legacy adapter's pre-write in-memory duplicate validation.
@@ -384,7 +407,7 @@ test('single-connection fixture rejects overlapping calls and expired transactio
 
   let release = null;
   let late = null;
-  await rowsDb.transaction(async () => {
+  await rowsDb.transaction(() => {
     const deferred = new Promise(resolve => {
       release = resolve;
     });
@@ -397,7 +420,8 @@ test('single-connection fixture rejects overlapping calls and expired transactio
 });
 
 test('unsupported semantics fail explicitly before modification', async () => {
-  const before = await row.find().toArray();
+  const scopedRow = row;
+  const before = await scopedRow.find().toArray();
   for (const filter of [
     { status: { $regex: 'open' } },
     { tags: { $elemMatch: { $eq: 'x' } } },
@@ -405,7 +429,7 @@ test('unsupported semantics fail explicitly before modification', async () => {
     { _id: { $text: 'test' } },
     { '__proto__.polluted': 1 },
   ]) {
-    assert.throws(() => row.find(filter), { code: 'ROW_SLICE_UNSUPPORTED' });
+    assert.throws(() => scopedRow.find(filter), { code: 'ROW_SLICE_UNSUPPORTED' });
   }
   for (const [change, opts] of [
     [{ $push: { tags: 'new' } }, {}],

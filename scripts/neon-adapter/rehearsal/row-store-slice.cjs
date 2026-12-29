@@ -315,6 +315,24 @@ class FixtureCursor {
     this.offset = 0;
     this.maximum = 0;
     this.fields = {};
+    for (const method of [
+      'hint',
+      'batchSize',
+      'maxTimeMS',
+      'collation',
+      'allowDiskUse',
+      'next',
+      'hasNext',
+      'forEach',
+      'close',
+    ]) {
+      this[method] = () => {
+        throw unsupported(`cursor ${method}`);
+      };
+    }
+    this[Symbol.asyncIterator] = () => {
+      throw unsupported('async cursor iteration');
+    };
     if (opts.sort !== undefined) {
       this.sort(opts.sort);
     }
@@ -353,36 +371,6 @@ class FixtureCursor {
     return Object.keys(this.fields).length
       ? docs.map(doc => new Query({}).find([doc], this.fields).all()[0])
       : docs;
-  }
-  hint() {
-    throw unsupported('cursor hint');
-  }
-  batchSize() {
-    throw unsupported('cursor batchSize');
-  }
-  maxTimeMS() {
-    throw unsupported('cursor maxTimeMS');
-  }
-  collation() {
-    throw unsupported('cursor collation');
-  }
-  allowDiskUse() {
-    throw unsupported('cursor allowDiskUse');
-  }
-  next() {
-    throw unsupported('cursor next');
-  }
-  hasNext() {
-    throw unsupported('cursor hasNext');
-  }
-  forEach() {
-    throw unsupported('cursor forEach');
-  }
-  close() {
-    throw unsupported('cursor close');
-  }
-  [Symbol.asyncIterator]() {
-    throw unsupported('async cursor iteration');
   }
 }
 
@@ -478,7 +466,7 @@ async function createFixtureRowDatabase(client, schema) {
         .map(row => ({ ...row, doc: decode(row.document) }))
         .filter(row => predicate.test(plain(row.doc)));
     }
-    async function insert(doc) {
+    function prepareInsert(doc) {
       if (!record(doc) || doc.tenantId !== tenant || doc.accountId !== account) {
         throw unsupported('document scope');
       }
@@ -489,14 +477,18 @@ async function createFixtureRowDatabase(client, schema) {
         throw unsupported('ID type or length');
       }
       validateValue(doc);
+    }
+    async function checkCapacity(additions) {
       // The full fixture accepts at most the bounded number of documents per scope.
       const count = await client.query(
         `SELECT count(*)::integer n FROM ${table} WHERE collection_name=$1 AND tenant_id=$2 AND account_id=$3`,
         scoped
       );
-      if (count.rows[0].n >= MAX_SCOPE_ROWS) {
+      if (count.rows[0].n + additions > MAX_SCOPE_ROWS) {
         throw unsupported('bounded scope exceeded');
       }
+    }
+    async function insertPrepared(doc) {
       await client.query(
         `INSERT INTO ${table}(collection_name,tenant_id,account_id,id_key,lookup_id,document)
           VALUES($1,$2,$3,$4::jsonb,$5,$6::jsonb)`,
@@ -504,13 +496,18 @@ async function createFixtureRowDatabase(client, schema) {
       );
       return { acknowledged: true, insertedId: doc._id };
     }
+    async function insert(doc) {
+      prepareInsert(doc);
+      await checkCapacity(1);
+      return insertPrepared(doc);
+    }
     async function mutate(filter, change, opts, many) {
       validateChange(change);
       validateOptions(opts, ['sort']);
       if (opts.sort !== undefined) {
         validateSort(opts.sort);
       }
-      return transaction(async () => {
+      return await transaction(async () => {
         let matches = await rows(filter, true);
         if (opts.sort) {
           matches.sort((a, b) => sortRows(a.doc, b.doc, opts.sort));
@@ -519,8 +516,8 @@ async function createFixtureRowDatabase(client, schema) {
           matches = matches.slice(0, 1);
         }
         let modifiedCount = 0;
-        for (const item of matches) {
-          const next = applyChange(item.doc, change);
+        const prepared = matches.map(item => ({ item, next: applyChange(item.doc, change) }));
+        for (const { item, next } of prepared) {
           if (!same(item.doc, next)) {
             const result = await client.query(
               `UPDATE ${table} SET document=$1::jsonb,revision=revision+1
@@ -543,7 +540,7 @@ async function createFixtureRowDatabase(client, schema) {
       });
     }
     async function remove(filter, many) {
-      return transaction(async () => {
+      return await transaction(async () => {
         const matches = await rows(filter, true);
         // The current adapter scans from the end for deleteOne. Keep this
         // legacy behavior for test comparison, not a new public API promise.
@@ -580,9 +577,12 @@ async function createFixtureRowDatabase(client, schema) {
           throw unsupported('insertMany bound');
         }
         return transaction(async () => {
+          // Validate the entire batch and its capacity before any SQL write.
+          docs.forEach(prepareInsert);
+          await checkCapacity(docs.length);
           const insertedIds = {};
           for (const [i, doc] of docs.entries()) {
-            insertedIds[i] = (await insert(doc)).insertedId;
+            insertedIds[i] = (await insertPrepared(doc)).insertedId;
           }
           return { acknowledged: true, insertedCount: docs.length, insertedIds };
         });
