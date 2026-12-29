@@ -553,6 +553,41 @@ async function createFixtureRowDatabase(client, schema) {
       await checkCapacity(1);
       return insertPrepared(doc);
     }
+    async function insertIfAbsent(filter, document) {
+      validateFilter(filter);
+      // Only nonempty direct equality keys used by the bounded caller shapes.
+      // No inferred insert values, operator expressions or cross-scope lookup.
+      const fields = Object.entries(filter);
+      if (
+        !fields.length ||
+        fields.some(
+          ([field, value]) =>
+            field.includes('.') ||
+            !scalarId(value) ||
+            !lookupId(value).length ||
+            lookupId(value).length > 200
+        )
+      ) {
+        throw unsupported('conditional insert requires direct scalar equality keys');
+      }
+      if (!record(document) || document.tenantId !== tenant || document.accountId !== account) {
+        throw unsupported('document scope');
+      }
+      validateValue(document);
+      if (!new Query(plain(filter), { scriptEnabled: false }).test(plain(document))) {
+        throw unsupported('conditional insert document does not satisfy keys');
+      }
+      return await transaction(async () => {
+        // Same natural-order return contract as legacy. A matching retry is
+        // read-only; it does not replace the original document or revision.
+        const existing = (await rows(filter, true))[0];
+        if (existing) {
+          return { inserted: false, document: existing.doc };
+        }
+        await insert(document);
+        return { inserted: true, document: clone(document) };
+      });
+    }
     async function mutate(filter, change, opts, many, returnDoc = false) {
       validateFilter(filter);
       validateChange(change);
@@ -706,6 +741,7 @@ async function createFixtureRowDatabase(client, schema) {
           return { acknowledged: true, insertedCount: docs.length, insertedIds };
         });
       },
+      insertIfAbsent,
       updateOne(f, c, o = {}) {
         return mutate(f, c, o, false);
       },
@@ -727,7 +763,6 @@ async function createFixtureRowDatabase(client, schema) {
       'distinct',
       'estimatedDocumentCount',
       'replaceAll',
-      'insertIfAbsent',
       'replaceOne',
       'findOneAndReplace',
       'findOneAndDelete',

@@ -676,6 +676,122 @@ test('same-participant messaging filters deny cross-element and cross-scope auth
   await equalFind();
 });
 
+test('bounded conditional insert preserves initial documents, scoped idempotency and rollback', async () => {
+  const initial = doc('conditional-record', {
+    seq: 0,
+    data: { entries: [] },
+    createdAt: new Date('2030-01-01T00:00:00Z'),
+  });
+  const compareConditional = async (filter, document) => {
+    const expected = await legacy.insertIfAbsent({ ...scope, ...filter }, legacyClone(document));
+    const actual = await row.insertIfAbsent(filter, legacyClone(document));
+    assert.deepEqual(actual, expected);
+    await equalFind();
+    return actual;
+  };
+  const first = await compareConditional({ _id: initial._id }, initial);
+  assert.deepEqual(first, { inserted: true, document: initial });
+  const originalRevision = (
+    await client.query(
+      `SELECT revision::text FROM "${schema}".documents WHERE collection_name=$1 AND id_key=$2::jsonb`,
+      [name, JSON.stringify(initial._id)]
+    )
+  ).rows[0].revision;
+  const repeat = await compareConditional(
+    { _id: initial._id },
+    { ...initial, data: { entries: ['another payload'] } }
+  );
+  assert.deepEqual(repeat, { inserted: false, document: initial });
+  const repeatedRevision = (
+    await client.query(
+      `SELECT revision::text FROM "${schema}".documents WHERE collection_name=$1 AND id_key=$2::jsonb`,
+      [name, JSON.stringify(initial._id)]
+    )
+  ).rows[0].revision;
+  assert.equal(repeatedRevision, originalRevision);
+  const cas = await equalUpdate(
+    'updateOne',
+    { _id: initial._id, seq: 0 },
+    { $set: { data: { entries: ['accepted'] } }, $inc: { seq: 1 } }
+  );
+  assert.equal(cas.matchedCount, 1);
+  assert.equal((await compareConditional({ _id: initial._id }, initial)).document.seq, 1);
+  assert.equal(
+    (await equalUpdate('updateOne', { _id: initial._id, seq: 0 }, { $inc: { seq: 1 } }))
+      .matchedCount,
+    0
+  );
+  const compound = { subjectId: 'fixture-subject', resourceId: 'fixture-resource' };
+  const saved = doc('conditional-compound', {
+    ...compound,
+    createdAt: new Date('2030-01-02T00:00:00Z'),
+  });
+  assert.equal((await compareConditional(compound, saved)).inserted, true);
+  const duplicate = await compareConditional(
+    compound,
+    doc('ignored-retry-id', { ...compound, createdAt: new Date('2030-02-01T00:00:00Z') })
+  );
+  assert.equal(duplicate.inserted, false);
+  assert.deepEqual(duplicate.document, saved);
+  assert.equal(await row.findOne({ _id: 'ignored-retry-id' }), null);
+  const anotherScope = rowsDb.collection(name, foreign.tenantId, foreign.accountId);
+  const independent = { _id: 'foreign-conditional', ...foreign, ...compound };
+  await legacy.insertOne(legacyClone(independent));
+  assert.equal(
+    (await anotherScope.insertIfAbsent(compound, legacyClone(independent))).inserted,
+    true
+  );
+  assert.deepEqual(await anotherScope.findOne(compound), independent);
+  assert.deepEqual(await row.findOne(compound), saved);
+  await assert.rejects(
+    anotherScope.insertIfAbsent({ _id: initial._id }, { ...initial, ...foreign }),
+    { code: 11000 }
+  );
+  assert.equal(await anotherScope.findOne({ _id: initial._id }), null);
+  const rolledBack = doc('conditional-rollback', { requestKey: 'rollback-key' });
+  await assert.rejects(
+    rowsDb.transaction(async () => {
+      assert.equal(
+        (await row.insertIfAbsent({ requestKey: rolledBack.requestKey }, rolledBack)).inserted,
+        true
+      );
+      throw Error('abort conditional insert');
+    }),
+    /abort conditional insert/
+  );
+  assert.equal(await row.findOne({ requestKey: rolledBack.requestKey }), null);
+  const generated = { ...scope, requestKey: 'generated-conditional' };
+  const a = await legacy.insertIfAbsent(
+    { ...scope, requestKey: generated.requestKey },
+    legacyClone(generated)
+  );
+  const b = await row.insertIfAbsent({ requestKey: generated.requestKey }, legacyClone(generated));
+  assert.equal(a.inserted, true);
+  assert.equal(b.inserted, true);
+  assert.ok(a.document._id instanceof ObjectId && b.document._id instanceof ObjectId);
+  assert.deepEqual(
+    await row.insertIfAbsent({ requestKey: generated.requestKey }, legacyClone(generated)),
+    { inserted: false, document: b.document }
+  );
+  await legacy.deleteOne({ _id: a.document._id });
+  await row.deleteOne({ _id: b.document._id });
+  await assert.rejects(
+    row.insertIfAbsent(
+      { requestKey: 'wrong-key' },
+      doc('wrong-key', { requestKey: 'another-key' })
+    ),
+    { code: 'ROW_SLICE_UNSUPPORTED' }
+  );
+  await assert.rejects(row.insertIfAbsent({}, doc('empty-filter')), {
+    code: 'ROW_SLICE_UNSUPPORTED',
+  });
+  await assert.rejects(
+    row.insertIfAbsent({ requestKey: { $ne: 'a' } }, doc('range-filter', { requestKey: 'b' })),
+    { code: 'ROW_SLICE_UNSUPPORTED' }
+  );
+  await equalFind();
+});
+
 test('unsupported semantics fail explicitly before modification', async () => {
   const scopedRow = row;
   const before = await scopedRow.find().toArray();
