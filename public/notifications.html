@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/assets/css/styles.css?v=04f19d0f630c">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15">
   <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-  <link rel="stylesheet" href="/assets/css/navbar.css?v=309f35052ab4" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true" />
+  <link rel="stylesheet" href="/assets/css/navbar.css?v=907163142b7f" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true" />
   <link rel='stylesheet' href='/assets/css/eventflow-17.0.0.css?v=18.3.0'>
   <link rel='stylesheet' href='/assets/css/utilities.css?v=18.3.0'>
   <link rel='stylesheet' href='/assets/css/components.css?v=af99bd22603e'>
@@ -28,308 +28,147 @@
     <link rel="manifest" href="/site.webmanifest?v=ac2c41178c47">
     <meta name="msapplication-config" content="/browserconfig.xml">
   <style>
-    /* Page-specific notification list styles */
     .notifications-page {
       max-width: 900px;
       margin: 0 auto;
       padding: 2rem 1rem;
+      color: #10283a;
     }
-
-    .notifications-header {
-      margin-bottom: 2rem;
-    }
-
-    .notifications-header h1 {
-      margin: 0 0 0.5rem 0;
-      font-size: 2rem;
-      color: var(--ef-text-dark);
-    }
-
-    .notifications-subtitle {
-      color: var(--ef-text-gray);
-      font-size: 0.875rem;
-    }
-
+    .notifications-page [hidden] { display: none !important; }
+    .notifications-header { margin-bottom: 1.75rem; }
+    .notifications-header h1 { margin: 0 0 .35rem; font-size: 2rem; color: #10283a; }
+    .notifications-subtitle { color: #465b69; font-size: .95rem; }
     .notifications-toolbar {
       display: flex;
       flex-wrap: wrap;
-      gap: 1rem;
       align-items: center;
       justify-content: space-between;
+      gap: .875rem;
       padding: 1rem;
-      background: var(--ef-glass-surface, rgba(255, 255, 255, 0.72));
-      border: 1px solid var(--ef-glass-border, rgba(255, 255, 255, 0.6));
-      backdrop-filter: blur(var(--ef-glass-blur-sm, 10px));
-      -webkit-backdrop-filter: blur(var(--ef-glass-blur-sm, 10px));
-      box-shadow: var(--ef-glass-shadow, 0 10px 32px rgba(7, 32, 53, 0.12));
-      border-radius: 14px;
-      margin-bottom: 1.5rem;
+      background: #fff;
+      border: 1px solid #dce4ea;
+      border-radius: 8px;
+      margin-bottom: 1rem;
     }
-
-    .notifications-filters {
-      display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-    }
-
-    .notifications-actions {
-      display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-    }
-
-    .filter-btn {
-      padding: 0.5rem 1rem;
-      font-size: 0.875rem;
-      font-weight: 600;
-      color: var(--ef-text-gray);
-      background: rgba(255, 255, 255, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.62);
-      border-radius: 6px;
+    .notifications-filters, .notifications-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .notifications-page button {
+      min-height: 42px;
       cursor: pointer;
-      transition: all 0.2s ease;
+      font-family: inherit;
     }
-
-    .filter-btn:hover {
-      background: rgba(11, 128, 115, 0.05);
-      border-color: var(--ef-primary);
-      color: var(--ef-primary);
-    }
-
-    .filter-btn.active {
-      background: var(--ef-glass-gradient, linear-gradient(135deg, #0B8073, #0c9688));
-      border-color: transparent;
-      color: white;
-      box-shadow: 0 8px 18px rgba(11, 128, 115, 0.22);
-    }
-
-    .action-btn {
-      padding: 0.5rem 1rem;
-      font-size: 0.875rem;
-      font-weight: 600;
+    .notifications-page .filter-btn, .notifications-page .action-btn,
+    .notifications-page .load-more-btn, .notifications-page .notifications-error-btn {
+      padding: .55rem .85rem;
+      font-size: .875rem;
+      font-weight: 650;
+      border: 1px solid #bacbd4;
       border-radius: 6px;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      border: 1px solid;
+      background: #fff;
+      color: #10283a;
+      line-height: 1.3;
     }
-
-    .action-btn-primary {
-      color: var(--ef-primary);
-      background: white;
-      border-color: var(--ef-primary);
+    .notifications-page .filter-btn:hover, .notifications-page .action-btn-primary:hover,
+    .notifications-page .load-more-btn:hover { background: #f3f6f8; border-color: #10283a; }
+    .notifications-page .filter-btn.active {
+      background: #10283a;
+      color: #fff;
+      border-color: #10283a;
     }
-
-    .action-btn-primary:hover {
-      background: rgba(11, 128, 115, 0.1);
+    .notifications-page .action-btn-danger { color: #9b2525; border-color: #bc6e6e; }
+    .notifications-page .action-btn-danger:hover { background: #fff1f0; }
+    .notifications-page button:disabled { opacity: .55; cursor: not-allowed; }
+    .notifications-page button:focus-visible, .notifications-page a:focus-visible {
+      outline: 3px solid #b85d00;
+      outline-offset: 3px;
     }
-
-    .action-btn-danger {
-      color: #ef4444;
-      background: white;
-      border-color: #ef4444;
-    }
-
-    .action-btn-danger:hover {
-      background: rgba(239, 68, 68, 0.1);
-    }
-
-    .action-btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-
     .notifications-full-list {
-      background: var(--ef-glass-surface-strong, rgba(255, 255, 255, 0.82));
-      border: 1px solid var(--ef-glass-border, rgba(255, 255, 255, 0.6));
-      border-radius: 16px;
-      box-shadow: var(--ef-glass-shadow, 0 10px 32px rgba(7, 32, 53, 0.12));
-      backdrop-filter: blur(var(--ef-glass-blur-md, 16px));
-      -webkit-backdrop-filter: blur(var(--ef-glass-blur-md, 16px));
+      background: #fff;
+      border: 1px solid #dce4ea;
+      border-radius: 8px;
       overflow: hidden;
     }
-
-    /* Full-page notification items - reuse dropdown styles but with some modifications */
-    .notifications-full-list .notification-item {
-      border-bottom: 1px solid var(--ef-border);
-    }
-
-    .notifications-full-list .notification-item:last-child {
-      border-bottom: none;
-    }
-
-    .notification-item-actions {
+    .notifications-page .notification-item {
       display: flex;
-      gap: 0.5rem;
-      flex-shrink: 0;
+      gap: .85rem;
+      padding: 1rem 1.125rem;
+      cursor: default;
+      border-bottom: 1px solid #e2eaf0;
+      align-items: flex-start;
     }
-
-    .notifications-empty {
-      padding: 4rem 2rem;
-      text-align: center;
+    .notifications-page .notification-item:last-child { border-bottom: none; }
+    .notifications-page .notification-item--unread { background: #fff8ea; }
+    .notifications-page .notification-item--unread::before { background: #b85d00; }
+    .notifications-page .notification-item-icon {
+      width: 36px;
+      height: 36px;
+      color: #10283a;
+      background: #eef3f6;
+      font-size: 1rem;
     }
-
-    .notifications-empty-icon {
-      font-size: 4rem;
-      margin-bottom: 1rem;
-      opacity: 0.5;
+    .notifications-page .notification-item--unread .notification-item-icon {
+      background: #ffe9b4;
+      color: #814300;
     }
-
-    .notifications-empty-title {
-      font-size: 1.5rem;
-      font-weight: 600;
-      color: var(--ef-text-dark);
-      margin-bottom: 0.5rem;
-    }
-
-    .notifications-empty-text {
-      color: var(--ef-text-gray);
-      font-size: 0.875rem;
-    }
-
-    .notifications-loading {
-      padding: 1.25rem;
-      color: var(--ef-text-gray);
-    }
-
-    .notifications-skeleton-list {
-      display: grid;
-      gap: 0.8rem;
-    }
-
-    .notifications-skeleton {
-      display: grid;
-      grid-template-columns: 42px 1fr;
-      gap: 0.9rem;
-      padding: 0.85rem;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.65);
-      border: 1px solid rgba(255, 255, 255, 0.5);
-    }
-
-    .notifications-skeleton .circle,
-    .notifications-skeleton .line {
-      background: linear-gradient(90deg, rgba(226, 232, 240, 0.8), rgba(248, 250, 252, 0.95), rgba(226, 232, 240, 0.8));
-      background-size: 220% 100%;
-      animation: ef-skeleton-shimmer 1.2s linear infinite;
-    }
-
-    .notifications-skeleton .circle {
-      width: 42px;
-      height: 42px;
-      border-radius: 50%;
-    }
-
-    .notifications-skeleton .line {
-      height: 10px;
-      border-radius: 9999px;
-      margin: 6px 0;
-    }
-
-    .notifications-skeleton .line.short { width: 35%; }
-    .notifications-skeleton .line.long { width: 88%; }
-    .notifications-skeleton .line.mid { width: 64%; }
-
-    @keyframes ef-skeleton-shimmer {
-      0% { background-position: 200% 0; }
-      100% { background-position: -200% 0; }
-    }
-
-    .notifications-loading-spinner {
+    .notifications-page .notification-item-title {
       display: inline-block;
-      width: 40px;
-      height: 40px;
-      border: 4px solid var(--ef-bg-gray);
-      border-top-color: var(--ef-primary);
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-      margin-bottom: 1rem;
+      font-size: 1rem;
+      color: #10283a;
+      white-space: normal;
+      overflow: visible;
+      overflow-wrap: anywhere;
     }
-
-    @keyframes spin {
-      to { transform: rotate(360deg); }
+    .notifications-page a.notification-item-title { text-decoration: underline; text-underline-offset: 3px; }
+    .notifications-page .notification-item-message {
+      display: block;
+      font-size: .9rem;
+      color: #465b69;
+      overflow: visible;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
     }
-
+    .notifications-page .notification-item-time { font-size: .8rem; color: #526a78; }
+    .notifications-page .notification-item-actions { display: flex; gap: .45rem; flex-shrink: 0; }
+    .notifications-page .notification-item-actions button { width: 42px; height: 42px; min-width: 42px; }
+    .notifications-page .notification-item-dismiss { color: #9b2525; }
+    .notifications-empty { padding: 3.5rem 1.5rem; text-align: center; }
+    .notifications-empty-title { font-size: 1.25rem; color: #10283a; margin: 0 0 .45rem; }
+    .notifications-empty-text, .notifications-loading { font-size: .9rem; color: #465b69; }
+    .notifications-loading { padding: 1.5rem; }
     .notifications-error {
-      padding: 1rem 1.1rem;
-      display: grid;
-      gap: 0.65rem;
-      color: #991b1b;
-      background: rgba(254, 226, 226, 0.74);
-      border: 1px solid rgba(248, 113, 113, 0.45);
-      border-radius: 12px;
+      padding: .85rem 1rem;
+      color: #8f2222;
+      background: #fff4f4;
+      border: 1px solid #edc2c2;
+      border-radius: 6px;
       margin-bottom: 1rem;
     }
-    .notifications-error-actions { display: flex; gap: 0.6rem; }
-    .notifications-error-btn {
-      border: 1px solid #ef4444;
-      color: #991b1b;
+    .notifications-error p { margin: 0 0 .55rem; }
+    #notifications-status { color: #465b69; font-size: .875rem; margin: .75rem 0; }
+    #notifications-status:empty { margin: 0; }
+    .load-more { padding: 1rem; text-align: center; }
+    .notifications-page #notifications-confirm {
+      margin: auto;
+      width: min(420px, calc(100% - 32px));
+      max-width: none;
+      border: 1px solid #dce4ea;
       border-radius: 8px;
-      background: rgba(255, 255, 255, 0.8);
-      padding: 0.4rem 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
+      padding: 1.5rem;
+      color: #10283a;
+      background: #fff;
     }
-    .notifications-error-btn:focus-visible,
-    .filter-btn:focus-visible,
-    .action-btn:focus-visible,
-    .load-more-btn:focus-visible {
-      outline: 3px solid rgba(11, 128, 115, 0.35);
-      outline-offset: 2px;
-    }
-
-    .load-more {
-      padding: 1rem;
-      text-align: center;
-      border-top: 1px solid var(--ef-border);
-    }
-
-    .load-more-btn {
-      padding: 0.75rem 2rem;
-      font-size: 0.875rem;
-      font-weight: 600;
-      color: var(--ef-primary);
-      background: white;
-      border: 1px solid var(--ef-primary);
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-
-    .load-more-btn:hover {
-      background: rgba(11, 128, 115, 0.1);
-    }
-
-    .load-more-btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-
-    /* Mobile responsive */
-    @media (max-width: 768px) {
-      .notifications-page {
-        padding: 1rem 0.5rem;
-      }
-
-      .notifications-header h1 {
-        font-size: 1.5rem;
-      }
-
-      .notifications-toolbar {
-        flex-direction: column;
-        align-items: stretch;
-      }
-
-      .notifications-filters,
-      .notifications-actions {
-        width: 100%;
-        justify-content: stretch;
-      }
-
-      .filter-btn,
-      .action-btn {
-        flex: 1;
-        text-align: center;
-      }
+    .notifications-page #notifications-confirm::backdrop { background: rgba(16,40,58,.65); }
+    .notifications-page #notifications-confirm h2 { font-size: 1.25rem; margin-top: 0; }
+    .notifications-confirm-actions { display: flex; gap: .5rem; justify-content: flex-end; }
+    .notifications-page .notifications-confirm-actions button[value="confirm"] { background: #10283a; color: #fff; }
+    @media (max-width: 600px) {
+      .notifications-page { padding: 1rem .75rem; }
+      .notifications-header h1 { font-size: 1.6rem; }
+      .notifications-toolbar { gap: .7rem; padding: .75rem; }
+      .notifications-filters, .notifications-actions { width: 100%; }
+      .notifications-page .filter-btn, .notifications-page .action-btn { flex: 1; }
+      .notifications-page .notification-item { flex-wrap: wrap; gap: .65rem; padding: .875rem; }
+      .notifications-page .notification-item-content { flex: 1 1 calc(100% - 55px); }
+      .notifications-page .notification-item-actions { margin-left: auto; }
     }
   </style>
     <link rel="stylesheet" href="/assets/css/signed-in-mobile-fixes.css?v=1.1.0" />
@@ -462,7 +301,7 @@
 <script src="/assets/js/utils/global-error-handler.js?v=18.8.5" defer></script>
 <script src="/assets/js/utils/sentry-browser-init.js?v=ef2" defer></script>
 <script src="/assets/js/burger-menu.js?v=62d6bd957717" defer></script>
-<script src="/assets/js/navbar.js?v=012a0ab2a58e" defer></script>
+<script src="/assets/js/navbar.js?v=1338b903da62" defer></script>
 <script src="/assets/js/components.js?v=18.7.0" defer></script>
 <script src="/assets/js/animations.js" defer></script>
 <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
@@ -473,69 +312,57 @@
   <div class='notifications-page'>
     <div class="notifications-header">
       <h1>Notifications</h1>
-      <p class="notifications-subtitle">Manage all your notifications in one place</p>
+      <p class="notifications-subtitle">Updates to your projects, quotes and messages.</p>
     </div>
 
     <!-- Toolbar with filters and actions -->
     <div class="notifications-toolbar">
       <div class="notifications-filters">
-        <button class="ef-cta filter-btn active" data-filter="all" aria-label="Show all notifications">
+        <button class="filter-btn active" type="button" data-filter="all" aria-pressed="true" aria-label="Show all notifications">
           All
         </button>
-        <button class="ef-cta filter-btn" data-filter="unread" aria-label="Show unread notifications">
+        <button class="filter-btn" type="button" data-filter="unread" aria-pressed="false" aria-label="Show unread notifications">
           Unread
         </button>
-        <button class="ef-cta filter-btn" data-filter="read" aria-label="Show read notifications">
+        <button class="filter-btn" type="button" data-filter="read" aria-pressed="false" aria-label="Show read notifications">
           Read
         </button>
       </div>
       <div class="notifications-actions">
-        <button class="ef-cta action-btn action-btn-primary" id="mark-all-read-btn" aria-label="Mark all notifications as read">
+        <button class="action-btn action-btn-primary" type="button" disabled id="mark-all-read-btn" aria-label="Mark all notifications as read">
           Mark all as read
         </button>
-        <button class="ef-cta action-btn action-btn-danger" id="delete-all-btn" aria-label="Delete all notifications">
+        <button class="action-btn action-btn-danger" type="button" disabled id="delete-all-btn" aria-label="Delete all notifications">
           Delete all
         </button>
       </div>
     </div>
 
-    <!-- Error message (hidden by default) -->
-    <div id="notifications-error" class="notifications-error" style="display: none;" role="alert">
-      <strong>Error loading notifications.</strong>
-      <span>There was a temporary issue loading your inbox.</span>
-      <div class="notifications-error-actions">
-        <button type="button" id="notifications-retry-btn" class="notifications-error-btn">Retry</button>
+    <p id="notifications-status" role="status" aria-live="polite"></p>
+    <div id="notifications-error" class="notifications-error" hidden role="alert">
+      <p id="notifications-error-message"></p>
+      <button type="button" id="notifications-retry-btn" class="notifications-error-btn">Retry</button>
+    </div>
+    <div id="notifications-container" class="notifications-full-list" aria-busy="true">
+      <div id="notifications-loading" class="notifications-loading" role="status">Loading notifications…</div>
+      <div id="notifications-empty" class="notifications-empty" hidden>
+        <h2 class="notifications-empty-title" id="notifications-empty-title">No notifications yet</h2>
+        <p class="notifications-empty-text" id="notifications-empty-text">Updates will appear here.</p>
       </div>
     </div>
-
-    <!-- Full notification list -->
-    <div id="notifications-container" class="notifications-full-list">
-      <!-- Loading state -->
-      <div id="notifications-loading" class="notifications-loading" role="status" aria-live="polite">
-        <div class="notifications-skeleton-list" aria-hidden="true">
-          <div class="notifications-skeleton"><div class="circle"></div><div><div class="line long"></div><div class="line mid"></div><div class="line short"></div></div></div>
-          <div class="notifications-skeleton"><div class="circle"></div><div><div class="line long"></div><div class="line mid"></div><div class="line short"></div></div></div>
-          <div class="notifications-skeleton"><div class="circle"></div><div><div class="line long"></div><div class="line mid"></div><div class="line short"></div></div></div>
+    <div id="load-more-container" class="load-more" hidden>
+      <button class="load-more-btn" id="load-more-btn" type="button" disabled>Load more</button>
+    </div>
+    <dialog id="notifications-confirm" aria-labelledby="notifications-confirm-title" aria-describedby="notifications-confirm-message">
+      <form method="dialog">
+        <h2 id="notifications-confirm-title">Confirm action</h2>
+        <p id="notifications-confirm-message"></p>
+        <div class="notifications-confirm-actions">
+          <button class="action-btn" value="cancel" autofocus>Cancel</button>
+          <button class="action-btn" value="confirm">Confirm</button>
         </div>
-        <p>Loading notifications...</p>
-      </div>
-
-      <!-- Empty state (hidden by default) -->
-      <div id="notifications-empty" class="notifications-empty" style="display: none;">
-        <div class="notifications-empty-icon">🔔</div>
-        <h2 class="notifications-empty-title">No notifications yet</h2>
-        <p class="notifications-empty-text">You're all caught up! New notifications will appear here.</p>
-      </div>
-
-      <!-- Notification items will be inserted here -->
-    </div>
-
-    <!-- Load more button -->
-    <div id="load-more-container" class="load-more" style="display: none;">
-      <button class="ef-cta load-more-btn" id="load-more-btn">
-        Load more
-      </button>
-    </div>
+      </form>
+    </dialog>
   </div>
 </main>
 
@@ -618,8 +445,9 @@
 </nav>
 
 <!-- Page-specific JavaScript -->
+<script src="/assets/js/utils/csrf-token.js"></script>
 <script src="/assets/js/notification-dispatcher.js"></script>
-<script src="/assets/js/pages/notifications-init.js?v=bbea00d3ef1f"></script>
+<script src="/assets/js/pages/notifications-init.js?v=488b95b8efe7"></script>
 
 <script src="/assets/js/components/footer-nav.js" defer></script>
 <script src="/assets/js/cookie-consent.js?v=1fafd9359f49" defer></script>

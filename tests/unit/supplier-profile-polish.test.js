@@ -96,7 +96,7 @@ describe('supplier profile theme consistency', () => {
   });
 
   test('feeds the existing profile tokens from the resolved supplier accent', () => {
-    expect(profileThemeCss).toContain('--sp-profile-accent: #0b8073');
+    expect(profileThemeCss).toContain('--sp-profile-accent: var(--nt-brand-ink, #10283a)');
     expect(profileThemeCss).toContain('--sp-primary: var(--sp-profile-accent-strong)');
     expect(profileThemeCss).toContain('--sp-card-border: var(--sp-profile-accent-border)');
     const sharedTheme = require('../../public/assets/js/shared/supplier-theme-core');
@@ -148,18 +148,17 @@ describe('supplier profile packages and reviews', () => {
   });
 
   test('offers both add-to-plan and clearly labelled detail actions', () => {
-    expect(packagesJs).toContain("planButton.textContent = 'Add to plan'");
+    expect(packagesJs).toContain("planButton.textContent = 'Add to project'");
     expect(packagesJs).toContain("detailsLink.textContent = 'View details'");
-    expect(packagesJs).toContain("query.set('packageId', item.id)");
+    expect(packagesJs).toContain('new URLSearchParams({ packageId: item.id })');
     expect(packagesJs).toContain("query.set('supplierId', supplierId)");
   });
 
-  test('uses the central auth manager before gating add-to-plan actions', () => {
-    expect(packagesJs).toContain('window.__authState || window.AuthStateManager');
-    expect(packagesJs).toContain('await authManager.init()');
-    expect(packagesJs).toContain('if (!(await isAuthenticated()))');
-    expect(packagesJs).toContain("fetch('/api/v1/auth/me', { credentials: 'include' })");
-    expect(packagesJs).not.toContain('window.__authState__');
+  test('permits planning a public service, but suppresses owner and preview customer actions', () => {
+    expect(packagesJs).toContain('window.AuthStateManager?.getUser?.()');
+    expect(packagesJs).toContain('user.id === window.__supplierData?.ownerUserId');
+    expect(packagesJs).toContain("button.dataset.preview === 'true'");
+    expect(packagesJs).toContain('if (!preview)');
     expect(packagesJs).not.toContain('ef_session=');
   });
 

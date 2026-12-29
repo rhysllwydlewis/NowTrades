@@ -95,4 +95,24 @@ describe('Subscription plan-change confirmation emails', () => {
 
     expect(result.plan).toBe('pro_plus');
   });
+  it('preserves confirmed trial status and the confirmed interval on upgrade', async () => {
+    mockSubscriptions['sub-1'].status = 'trialing';
+    mockSubscriptions['sub-1'].billingInterval = 'month';
+    const result = await subscriptionService.upgradeSubscription('sub-1', 'pro_plus', {
+      skipStripe: true,
+      providerStatus: 'trialing',
+      billingInterval: 'year',
+    });
+    expect(result.status).toBe('trialing');
+    expect(result.billingInterval).toBe('year');
+  });
+
+  it('does not silently promote a past-due record to active through a plan change', async () => {
+    mockSubscriptions['sub-1'].status = 'past_due';
+    await expect(
+      subscriptionService.upgradeSubscription('sub-1', 'pro_plus', { skipStripe: true })
+    ).rejects.toThrow('Existing billing must be resolved');
+    expect(mockSubscriptions['sub-1'].status).toBe('past_due');
+    expect(mockSendMail).not.toHaveBeenCalled();
+  });
 });

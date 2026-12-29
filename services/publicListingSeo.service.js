@@ -256,18 +256,19 @@ function getPackageIndexEligibility(pkg, supplier, validOwnerIds) {
   return seoEligibility.canBeIndexed(pkg, { type: 'package', supplier, validOwnerIds: owners });
 }
 
-function resolvePublicPackage(packages, value, eligibleSupplierIds) {
+function packageLookupMatcher(value) {
   const raw = safeDecodeURIComponent(value).trim();
   const normalized = slugify(raw);
+  return pkg =>
+    packageLookupValues(pkg).some(
+      candidate => candidate === raw || slugify(candidate) === normalized
+    );
+}
+
+function resolvePublicPackage(packages, value, eligibleSupplierIds) {
+  const matches = packageLookupMatcher(value);
   return (
-    (packages || []).find(pkg => {
-      if (!isPublicPackage(pkg, eligibleSupplierIds)) {
-        return false;
-      }
-      return packageLookupValues(pkg).some(
-        candidate => candidate === raw || slugify(candidate) === normalized
-      );
-    }) || null
+    (packages || []).find(pkg => isPublicPackage(pkg, eligibleSupplierIds) && matches(pkg)) || null
   );
 }
 
@@ -796,6 +797,7 @@ module.exports = {
   renderSeoHtml,
   resolvePublicEvent,
   resolvePublicPackage,
+  packageLookupMatcher,
   safeBaseUrl,
   slugify,
   validLastModified,

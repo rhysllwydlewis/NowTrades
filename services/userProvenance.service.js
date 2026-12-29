@@ -324,8 +324,29 @@ function eventflowEmailVerifiedProvenance(nowIso) {
   };
 }
 
+// A signup label describes how the account began, not every identity linked
+// since. Do not change a provider-owned address through a password-only flow.
+function canCorrectLocalEmail(user) {
+  if (!user || hasGoogleLink(user) || hasAppleLink(user) || hasFacebookLink(user)) {
+    return false;
+  }
+  if (user.authProvider && !['local', 'unknown', 'admin'].includes(user.authProvider)) {
+    return false;
+  }
+  const method = inferSignupMethod(user);
+  if (method === 'admin_created' || user.authProvider === 'admin') {
+    return method === 'admin_created' && Boolean(user.passwordHash);
+  }
+  return ['email_password', 'unknown'].includes(method);
+}
+
 function canResendVerification(user) {
-  if (!user || user.verified === true || user.emailVerified === true) {
+  if (
+    !user ||
+    user.verified === true ||
+    user.emailVerified === true ||
+    !canCorrectLocalEmail(user)
+  ) {
     return false;
   }
   if (
@@ -488,6 +509,7 @@ module.exports = {
   adminCreatedProvenance,
   eventflowEmailVerifiedProvenance,
   canResendVerification,
+  canCorrectLocalEmail,
   inferSignupMethod,
   inferAuthProvider,
   inferVerificationMethod,

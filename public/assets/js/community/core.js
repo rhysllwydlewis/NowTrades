@@ -592,7 +592,7 @@
       .join(' ');
 
     const context = [
-      card.category && card.category.name ? esc(card.category.name) : '',
+      card.category?.name ? esc(card.category.name) : '',
       card.eventTypeLabel ? esc(card.eventTypeLabel) : '',
       card.regionLabel ? esc(card.regionLabel) : '',
     ].filter(Boolean);

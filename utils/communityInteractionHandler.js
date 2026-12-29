@@ -5,7 +5,7 @@ const logger = require('./logger');
 module.exports = function interactionHandler(action, work) {
   return async (req, res) => {
     try {
-      res.json(await work(req));
+      return res.json(await work(req));
     } catch (error) {
       if (error.code === 'TRANSACTION_REQUIRED') {
         return res.status(503).json({ error: 'Community updates are temporarily unavailable.' });

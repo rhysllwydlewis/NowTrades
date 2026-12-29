@@ -205,7 +205,7 @@ function renderDiscussionList(cards) {
       const meta = [
         `${card.replyCount} ${card.replyCount === 1 ? 'reply' : 'replies'}`,
         `${card.uniqueViews} views`,
-        card.category && card.category.name ? escapeHtml(card.category.name) : null,
+        card.category?.name ? escapeHtml(card.category.name) : null,
         card.regionLabel ? escapeHtml(card.regionLabel) : null,
         card.eventTypeLabel ? escapeHtml(card.eventTypeLabel) : null,
       ]

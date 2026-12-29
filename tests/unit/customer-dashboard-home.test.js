@@ -341,9 +341,13 @@ describe('customer dashboard home: structure', () => {
     const init = html.indexOf('dashboard-customer-init.js');
     expect(home).toBeGreaterThan(-1);
     expect(init).toBeGreaterThan(home);
-    expect(html).toMatch(/customer-dashboard-home\.js\?v=\d/);
-    expect(html).toMatch(/dashboard-customer-init\.js\?v=\d/);
-    expect(html).toMatch(/calendar-view\.js\?v=\d/);
+    expect(html).toContain(
+      `customer-dashboard-home.js?v=${assetVersion('assets/js/pages/customer-dashboard-home.js')}`
+    );
+    expect(html).toContain(
+      `dashboard-customer-init.js?v=${assetVersion('assets/js/pages/dashboard-customer-init.js')}`
+    );
+    expect(html).toContain(`calendar-view.js?v=${assetVersion('assets/js/calendar-view.js')}`);
     expect(html).toMatch(/recommendations-widget\.js\?v=\d/);
   });
 });
@@ -379,7 +383,7 @@ describe('customer dashboard home: data handling', () => {
   test('the summary and project tools replace guest management with real trade links', () => {
     expect(main).not.toContain('wedding-website-');
     expect(homeJs).not.toMatch(/rsvp-summary|rsvp\.partySizeTotal|\/guests\?/);
-    expect(homeJs).toContain("tile('Find trades'");
+    expect(homeJs).toMatch(/tile\(\s*'Find trades'/);
     expect(homeJs).toContain('href="/suppliers"');
     const tools = main.split('id="nt-project-tools"')[1].split('</section>')[0];
     expect(tools).toContain('href="/budget">Manage budget</a>');
@@ -495,9 +499,9 @@ describe('what the suggestions panel is told about the plan', () => {
     );
   });
   test('blank or unrelated lines cover nothing', () => {
-    expect(needed({ budgetItems: lines('', '  ', 'Other', 'Misc', 'Outdoors', 'Bodybuilding') }).sort()).toEqual(
-      [...trades].sort()
-    );
+    expect(
+      needed({ budgetItems: lines('', '  ', 'Other', 'Misc', 'Outdoors', 'Bodybuilding') }).sort()
+    ).toEqual([...trades].sort());
   });
   test('a fully budgeted project needs no further suggestions', () => {
     expect(needed({ budgetItems: lines(...trades) })).toEqual([]);

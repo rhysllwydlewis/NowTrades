@@ -23,9 +23,10 @@ jest.mock('../../middleware/audit', () => ({
   AUDIT_ACTIONS: { DATA_EXPORT: 'data_export' },
 }));
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(work => work()),
   read: jest.fn(),
   findOne: jest.fn(),
-  updateOne: jest.fn().mockResolvedValue({}),
+  updateOne: jest.fn().mockResolvedValue(true),
   uid: jest.fn(prefix => `${prefix}_1`),
 }));
 jest.mock('../../utils/logger', () => ({
@@ -112,6 +113,14 @@ describe('adminExportSanitizer', () => {
     const clean = stripSecretFields(plan);
     expect(clean).toEqual({ id: 'p1', guests: [{ name: 'Ann' }], owner: { id: 'u1' } });
     expect(plan.guests[0].rsvpToken).toBe('tok');
+  });
+
+  it('never exposes an uninspected credential subtree at the recursion limit', () => {
+    let record = { passwordHash: 'fixture-secret', token: 'fixture-token' };
+    for (let depth = 0; depth < 20; depth++) {
+      record = { nested: [record] };
+    }
+    expect(JSON.stringify(stripSecretFields(record))).not.toMatch(/fixture-secret|fixture-token/);
   });
 
   it('withoutPrivateText drops the named private fields as well as credentials', () => {

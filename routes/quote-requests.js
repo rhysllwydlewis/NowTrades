@@ -16,6 +16,7 @@ const { writeLimiter } = require('../middleware/rateLimits');
 const validator = require('validator');
 const { notifySupplierOfEnquiry } = require('../services/supplierEnquiryNotifier');
 const { getAppWebSocketServer } = require('../utils/appWebSocket');
+const { currentProfilePaths, withCurrentQuoteTargets } = require('../services/customerQuoteProfiles');
 const { VALID_CATEGORIES } = require('../models/Supplier');
 
 /** A quote request names suppliers; only this many are told, so one request cannot fan out widely. */
@@ -287,6 +288,32 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
   }
 });
 
+/** A dashboard request remains bound to the account that opened its private panel. */
+function quoteReadAccountMatches(req, user) {
+  const expected = req.get('X-Quote-Account');
+  return expected === undefined || expected === user.id;
+}
+
+function changedQuoteAccount(res) {
+  return res.status(409).json({
+    success: false,
+    code: 'SESSION_CHANGED',
+    error: 'The signed-in account changed. Reopen your quote history.',
+  });
+}
+
+async function customerQuoteView(records) {
+  let paths = new Map();
+  try {
+    paths = await currentProfilePaths(dbUnified, records);
+  } catch (error) {
+    // Preserve the customer's owned quote history even when the profile lookup
+    // is temporarily unavailable; don't guess at a destination.
+    logger.warn('Quote profile links unavailable:', error.message);
+  }
+  return records.map(quote => withCurrentQuoteTargets(quote, paths));
+}
+
 /**
  * GET /api/quote-requests
  * Get user's quote requests (requires authentication via cookie)
@@ -303,16 +330,19 @@ router.get('/', async (req, res) => {
       });
     }
 
+    if (!quoteReadAccountMatches(req, user)) {
+      return changedQuoteAccount(res);
+    }
+
     const quoteRequests =
       (await dbUnified.find('quoteRequests', { userId: user.id }, { throwOnError: true })) || [];
     const userRequests = quoteRequests
       .filter(qr => qr.userId === user.id)
-      .map(publicQuote)
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     return res.json({
       success: true,
-      data: { requests: userRequests },
+      data: { requests: await customerQuoteView(userRequests) },
     });
   } catch (error) {
     logger.error('Get quote requests error:', error);
@@ -339,6 +369,9 @@ router.get('/:id', async (req, res) => {
       });
     }
 
+    if (!quoteReadAccountMatches(req, user)) {
+      return changedQuoteAccount(res);
+    }
     const { id } = req.params;
     const request = await dbUnified.findOne('quoteRequests', { id }, { throwOnError: true });
 
@@ -357,9 +390,10 @@ router.get('/:id', async (req, res) => {
       });
     }
 
+    const [view] = await customerQuoteView([request]);
     return res.json({
       success: true,
-      data: { request: publicQuote(request) },
+      data: { request: view },
     });
   } catch (error) {
     logger.error('Get quote request error:', error);
@@ -369,12 +403,5 @@ router.get('/:id', async (req, res) => {
     });
   }
 });
-
-function publicQuote(quote) {
-  const result = { ...quote };
-  delete result.retryScope;
-  delete result.retryFingerprint;
-  return result;
-}
 
 module.exports = router;

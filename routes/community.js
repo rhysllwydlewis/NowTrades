@@ -500,11 +500,75 @@ router.get('/discussions', publicReadLimiter, requireCommunityEnabled, async (re
   }
 });
 
+async function loadDiscussionViewerState(discussion, viewerId, visibleReactionIds) {
+  const settings = viewerId ? await community.getSettings() : null;
+  // Null prototype: the keys are record ids, so this object is a plain map and
+  // must never expose or accept prototype members.
+  const myReactions = Object.create(null);
+  let myVote = null;
+  let saved = false;
+  let following = false;
+  if (viewerId) {
+    const [reactions, bookmark, follow, vote] = await Promise.all([
+      dbUnified.find(COLLECTIONS.reactions, { userId: viewerId }),
+      dbUnified.findOne(COLLECTIONS.bookmarks, {
+        userId: viewerId,
+        discussionId: discussion.id,
+      }),
+      dbUnified.findOne(COLLECTIONS.follows, {
+        userId: viewerId,
+        targetType: 'discussion',
+        targetId: discussion.id,
+      }),
+      discussion.poll
+        ? dbUnified.findOne(
+            COLLECTIONS.pollVotes,
+            { discussionId: discussion.id, userId: viewerId },
+            { throwOnError: true }
+          )
+        : null,
+    ]);
+    myVote = vote?.optionId || null;
+    (reactions || []).forEach(item => {
+      // The key is a stored record id and the value a known reaction; both
+      // are shape-checked so nothing outside that vocabulary is written.
+      const target = String(item.targetId || '');
+      if (
+        !visibleReactionIds.has(target) ||
+        !/^[a-z]+_[a-f0-9]{6,64}$/.test(target) ||
+        !REACTION_KEYS.includes(item.reaction)
+      ) {
+        return;
+      }
+      myReactions[target] = myReactions[target] || [];
+      myReactions[target].push(item.reaction);
+    });
+    saved = Boolean(bookmark);
+    following = Boolean(follow);
+  }
+  return { settings, myReactions, myVote, saved, following };
+}
+
+function canReplyToDiscussion(viewer, viewerId, settings, discussion, category) {
+  return (
+    Boolean(
+      viewerId &&
+      viewer.user?.verified &&
+      (settings?.requireAdultDeclaration === false ||
+        viewer.user.adultDeclaration ||
+        viewer.user.isAdult ||
+        viewer.user.ageConfirmed ||
+        viewer.user.communityAdultDeclaredAt)
+    ) &&
+    !['suspended', 'read_only'].includes(viewer.restriction?.type) &&
+    community.canParticipateInThread(discussion, category)
+  );
+}
+
 /**
  * GET /api/v1/community/discussions/:stableId
  * Full discussion with a page of replies.
  */
-// skipcq: JS-R1005 -- The thread payload is assembled once for both the API and SSR.
 router.get(
   '/discussions/:stableId',
   publicReadLimiter,
@@ -548,51 +612,11 @@ router.get(
       );
 
       const viewerId = req.viewer.user ? req.viewer.user.id : null;
-      const settings = viewerId ? await community.getSettings() : null;
-      // Null prototype: the keys are record ids, so this object is a plain map and
-      // must never expose or accept prototype members.
-      const myReactions = Object.create(null);
-      let myVote = null;
-      let saved = false;
-      let following = false;
-      if (viewerId) {
-        const [reactions, bookmark, follow, vote] = await Promise.all([
-          dbUnified.find(COLLECTIONS.reactions, { userId: viewerId }),
-          dbUnified.findOne(COLLECTIONS.bookmarks, {
-            userId: viewerId,
-            discussionId: discussion.id,
-          }),
-          dbUnified.findOne(COLLECTIONS.follows, {
-            userId: viewerId,
-            targetType: 'discussion',
-            targetId: discussion.id,
-          }),
-          discussion.poll
-            ? dbUnified.findOne(
-                COLLECTIONS.pollVotes,
-                { discussionId: discussion.id, userId: viewerId },
-                { throwOnError: true }
-              )
-            : null,
-        ]);
-        myVote = vote?.optionId || null;
-        (reactions || []).forEach(item => {
-          // The key is a stored record id and the value a known reaction; both
-          // are shape-checked so nothing outside that vocabulary is written.
-          const target = String(item.targetId || '');
-          if (
-            !visibleReactionIds.has(target) ||
-            !/^[a-z]+_[a-f0-9]{6,64}$/.test(target) ||
-            !REACTION_KEYS.includes(item.reaction)
-          ) {
-            return;
-          }
-          myReactions[target] = myReactions[target] || [];
-          myReactions[target].push(item.reaction);
-        });
-        saved = Boolean(bookmark);
-        following = Boolean(follow);
-      }
+      const { settings, myReactions, myVote, saved, following } = await loadDiscussionViewerState(
+        discussion,
+        viewerId,
+        visibleReactionIds
+      );
 
       // Views are recorded once per viewer per 24 hours and never store an IP.
       if (req.query.trackView !== 'false' && community.isPublicDiscussion(discussion, category)) {
@@ -613,7 +637,7 @@ router.get(
         .slice(0, 5)
         .map(item => ({ title: item.title, url: community.discussionPath(item) }));
 
-      res.json({
+      return res.json({
         discussion: {
           ...community.toDiscussionCard(discussion, { category, now }),
           supersededBy: canonical?.id || null,
@@ -641,18 +665,7 @@ router.get(
           myVote,
           saved,
           following,
-          canReply:
-            Boolean(
-              viewerId &&
-              req.viewer.user?.verified &&
-              (settings?.requireAdultDeclaration === false ||
-                req.viewer.user.adultDeclaration ||
-                req.viewer.user.isAdult ||
-                req.viewer.user.ageConfirmed ||
-                req.viewer.user.communityAdultDeclaredAt)
-            ) &&
-            !['suspended', 'read_only'].includes(req.viewer.restriction?.type) &&
-            community.canParticipateInThread(discussion, category),
+          canReply: canReplyToDiscussion(req.viewer, viewerId, settings, discussion, category),
           isModerator: community.isModerator(req.viewer.user || {}),
         },
         related,
@@ -665,7 +678,7 @@ router.get(
       });
     } catch (error) {
       logger.error('Could not load community discussion:', error);
-      res.status(500).json({ error: 'Could not load discussion' });
+      return res.status(500).json({ error: 'Could not load discussion' });
     }
   }
 );

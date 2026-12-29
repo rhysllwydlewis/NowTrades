@@ -86,7 +86,12 @@ describe('RBAC Permission System', () => {
 
     it('should have admin role with all permissions', () => {
       const adminRole = ROLES.admin;
-      expect(adminRole.permissions).toEqual(Object.values(PERMISSIONS));
+      expect(adminRole.permissions).toEqual(
+        Object.values(PERMISSIONS).filter(
+          permission =>
+            ![PERMISSIONS.USERS_GRANT_ADMIN, PERMISSIONS.USERS_REVOKE_ADMIN].includes(permission)
+        )
+      );
       expect(adminRole.canBeRevoked).toBe(true);
     });
 
@@ -116,9 +121,11 @@ describe('RBAC Permission System', () => {
       expect(permissions.size).toBe(Object.values(PERMISSIONS).length);
     });
 
-    it('should return all permissions for admin', () => {
+    it('returns ordinary operational permissions for administrators, not owner-only role controls', () => {
       const permissions = getUserPermissions(adminUser);
-      expect(permissions.size).toBe(Object.values(PERMISSIONS).length);
+      expect(permissions.size).toBe(Object.values(PERMISSIONS).length - 2);
+      expect(permissions.has(PERMISSIONS.USERS_GRANT_ADMIN)).toBe(false);
+      expect(permissions.has(PERMISSIONS.USERS_REVOKE_ADMIN)).toBe(false);
     });
 
     it('should return limited permissions for moderator', () => {
@@ -146,6 +153,22 @@ describe('RBAC Permission System', () => {
 
       const permissions = getUserPermissions(userWithCustomPerms);
       expect(permissions.has(PERMISSIONS.REVIEWS_READ)).toBe(true);
+    });
+
+    it('does not accept owner-only permissions as custom grants or a raw owner role', () => {
+      const custom = {
+        ...adminUser,
+        customPermissions: [PERMISSIONS.USERS_GRANT_ADMIN, PERMISSIONS.USERS_REVOKE_ADMIN],
+      };
+      expect(getUserPermissions(custom).has(PERMISSIONS.USERS_GRANT_ADMIN)).toBe(false);
+      expect(hasPermission(custom, PERMISSIONS.USERS_REVOKE_ADMIN)).toBe(false);
+      expect(
+        getUserPermissions({
+          id: 'fake-owner',
+          role: 'owner',
+          customPermissions: [PERMISSIONS.USERS_READ],
+        }).size
+      ).toBe(0);
     });
 
     it('should cache permissions after first call', () => {
@@ -356,8 +379,11 @@ describe('RBAC Permission System', () => {
           );
         });
       } finally {
-        if (original === undefined) {delete process.env.OWNER_EMAIL;}
-        else {process.env.OWNER_EMAIL = original;}
+        if (original === undefined) {
+          delete process.env.OWNER_EMAIL;
+        } else {
+          process.env.OWNER_EMAIL = original;
+        }
       }
     });
   });

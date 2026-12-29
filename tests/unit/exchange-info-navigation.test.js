@@ -186,3 +186,24 @@ test('availability failures are fail-closed and never send the guest to a missin
   expect(app.entry.hidden).toBe(true);
   expect(app.requests).toHaveLength(1);
 });
+
+test('a new sign-in after cross-tab logout requires a fresh account check and grant', async () => {
+  const app = setup(buyer);
+  await app.respond(0, { available: true });
+  app.emit('storage', { key: 'eventflow_logout', newValue: '1' });
+  expect(app.requests[1].options.signal.aborted).toBe(true);
+  app.setUser(null);
+  await app.respond(1, { eligible: true, target: '/exchange' });
+  expect(app.entry.getAttribute('href')).toBeNull();
+
+  app.setUser(reviewer);
+  app.emit('storage', { key: 'ef_auth_hint', newValue: 'admin' });
+  await tick();
+  expect(app.entry.getAttribute('href')).toBeNull();
+  expect(app.requests.at(-1).url).toBe(availability);
+  await app.respond(app.requests.length - 1, { available: true });
+  expect(app.requests.at(-1).url).toBe(navigation);
+  expect(app.entry.getAttribute('href')).toBeNull();
+  await app.respond(app.requests.length - 1, { eligible: true, target: '/exchange-admin' });
+  expect(app.entry.getAttribute('href')).toBe('/exchange-admin');
+});

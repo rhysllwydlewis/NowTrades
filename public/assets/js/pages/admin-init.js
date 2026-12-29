@@ -45,6 +45,8 @@
 
   const API_TIMEOUT_MS = 20000;
   const RECENT_USERS_LIMIT = 20;
+  let actingOwner = false;
+  let actingUserId = null;
 
   function api(url, method, body) {
     const opts = {
@@ -254,19 +256,25 @@
 
   function userActionsHtml(u, isOwner) {
     const id = escapeHtml(String(u.id));
+    const isProtected =
+      isOwner ||
+      u.isProtectedAccount === true ||
+      ['admin', 'owner', 'moderator', 'support'].includes(u.role) ||
+      u.id === actingUserId;
     let actions = '<div class="adh-user__actions">';
-    if (isOwner) {
-      actions += '<button class="ef-cta" disabled title="Owner account is protected">Edit</button>';
+    if (isProtected) {
       actions += '<span class="adh-user__note">Protected account</span>';
+      if (actingOwner && !isOwner && u.role === 'admin' && u.id !== actingUserId) {
+        actions += `<button class="ef-cta" data-action="revokeAdmin" data-id="${id}">Revoke admin</button>`;
+      }
     } else {
       actions += `<button class="ef-cta" data-action="editUser" data-id="${id}">Edit</button>`;
       if (!u.verified) {
         actions += `<button class="ef-cta" data-action="verifyUser" data-id="${id}">Verify email</button>`;
       }
-      actions +=
-        u.role === 'admin'
-          ? `<button class="ef-cta" data-action="revokeAdmin" data-id="${id}">Revoke admin</button>`
-          : `<button class="ef-cta" data-action="grantAdmin" data-id="${id}">Grant admin</button>`;
+      if (actingOwner && u.verified) {
+        actions += `<button class="ef-cta" data-action="grantAdmin" data-id="${id}">Grant admin</button>`;
+      }
       actions += `<button class="ef-cta" data-action="deleteUser" data-id="${id}">Delete</button>`;
     }
     return `${actions}</div>`;
@@ -790,6 +798,8 @@
   }
 
   function fetchDashboard() {
+    actingOwner = false;
+    actingUserId = null;
     const statusEl = document.getElementById('status');
     if (statusEl) {
       statusEl.textContent = 'Checking admin…';
@@ -807,6 +817,8 @@
 
         // Use server-authenticated account flags, not a hard-coded address.
         const isOwner = user.isOwner === true;
+        actingOwner = isOwner && user.role === 'admin';
+        actingUserId = user.id || null;
         const isAdmin = user.role === 'admin' || isOwner;
 
         if (!isAdmin) {
@@ -1360,6 +1372,10 @@
   };
 
   window.grantAdmin = async function (id) {
+    if (!actingOwner) {
+      _adminToast('Only the owner can manage administrator roles.', 'warning');
+      return;
+    }
     if (typeof Modal !== 'undefined') {
       const modal = new Modal({
         title: 'Grant Admin Privileges',
@@ -1404,6 +1420,10 @@
   };
 
   window.revokeAdmin = function (id) {
+    if (!actingOwner) {
+      _adminToast('Only the owner can manage administrator roles.', 'warning');
+      return;
+    }
     // Create modal content with role selection
     const content = document.createElement('div');
     content.innerHTML =
@@ -2008,22 +2028,7 @@
   window.showCreateUserModal = function () {
     // Create modal content with form
     const content = document.createElement('div');
-    content.innerHTML =
-      '<div style="display: grid; gap: 1rem;">' +
-      '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Name *</label>' +
-      '<input type="text" id="create-user-name" required style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>' +
-      '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Email *</label>' +
-      '<input type="email" id="create-user-email" required style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>' +
-      '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Password *</label>' +
-      '<input type="password" id="create-user-password" required style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div>' +
-      '<div><label style="display:block;margin-bottom:4px;font-weight:600;">Role</label>' +
-      '<select id="create-user-role" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;">' +
-      '<option value="customer">Customer</option>' +
-      '<option value="supplier">Supplier</option>' +
-      '<option value="admin">Admin</option>' +
-      '</select></div>' +
-      '<p class="small" style="color:#52525b;margin:0;">Password must be at least 8 characters with uppercase, lowercase, and number.</p>' +
-      '</div>';
+    content.innerHTML = `<div style="display: grid; gap: 1rem;"><div><label style="display:block;margin-bottom:4px;font-weight:600;">Name *</label><input type="text" id="create-user-name" required style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div><div><label style="display:block;margin-bottom:4px;font-weight:600;">Email *</label><input type="email" id="create-user-email" required style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div><div><label style="display:block;margin-bottom:4px;font-weight:600;">Password *</label><input type="password" id="create-user-password" required style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"></div><div><label style="display:block;margin-bottom:4px;font-weight:600;">Role</label><select id="create-user-role" style="width:100%;padding:8px;border:1px solid #d4d4d8;border-radius:4px;"><option value="customer">Customer</option><option value="supplier">Supplier</option>${actingOwner ? '<option value="admin">Admin</option>' : ''}</select></div><p class="small" style="color:#52525b;margin:0;">Password must be at least 8 characters with uppercase, lowercase, and number.</p></div>`;
 
     if (typeof Modal !== 'undefined') {
       const modal = new Modal({

@@ -661,12 +661,60 @@ router.post(
 
 // ─── Reports ─────────────────────────────────────────────────────────────────
 
+function buildPostReport({ reason, detail, target, reply, discussion, reporterId, escalate }) {
+  const definition = REPORT_BY_KEY.get(reason);
+  return {
+    id: community.createRecordId('crept'),
+    targetType: reply ? 'reply' : 'discussion',
+    targetId: target.id,
+    discussionId: discussion ? discussion.id : null,
+    discussionStableId: discussion ? discussion.stableId : null,
+    reportedUserId: target.authorId || null,
+    reporterId,
+    reason,
+    reasonLabel: definition ? definition.label : reason,
+    detail,
+    priority: definition ? definition.priority : 'normal',
+    status: escalate ? 'escalated' : 'open',
+    assignedTo: null,
+    // A snapshot means a decision can still be reviewed after the author edits.
+    snapshot: {
+      title: discussion ? discussion.title : null,
+      body: community.buildExcerpt(target.bodyText, 800),
+      capturedAt: new Date().toISOString(),
+    },
+    decision: null,
+    decisionReason: null,
+    actionTaken: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    resolvedAt: null,
+  };
+}
+
+async function quarantineReportedPost({ reply, target, report, reason }) {
+  const collection = reply ? COLLECTIONS.replies : COLLECTIONS.discussions;
+  await dbUnified.updateOne(
+    collection,
+    { id: target.id, state: target.state },
+    { $set: { state: CONTENT_STATES.QUARANTINED } }
+  );
+  if (reply) {
+    await community.recalculateDiscussionCounters(reply.discussionId);
+  }
+  await community.recordModerationAction({
+    action: 'quarantine',
+    targetType: report.targetType,
+    targetId: target.id,
+    reason: `escalated_report:${reason}`,
+  });
+}
+
 /**
  * POST /api/v1/community/posts/:id/report
  * Report a discussion or reply. Reporting is available from every post and does
  * not require the reporter to be signed in for illegal-content reports.
  */
-// skipcq: JS-R1005 -- Report intake validates, de-duplicates, prioritises and escalates in order.
 router.post(
   '/posts/:id/report',
   writeLimiter,
@@ -712,59 +760,26 @@ router.post(
         }
       }
 
-      const definition = REPORT_BY_KEY.get(reason);
       const escalate = ESCALATION_REASONS.includes(reason);
-      const report = {
-        id: community.createRecordId('crept'),
-        targetType: reply ? 'reply' : 'discussion',
-        targetId: target.id,
-        discussionId: discussion ? discussion.id : null,
-        discussionStableId: discussion ? discussion.stableId : null,
-        reportedUserId: target.authorId || null,
-        reporterId,
+      const report = buildPostReport({
         reason,
-        reasonLabel: definition ? definition.label : reason,
         detail,
-        priority: definition ? definition.priority : 'normal',
-        status: escalate ? 'escalated' : 'open',
-        assignedTo: null,
-        // A snapshot means a decision can still be reviewed after the author edits.
-        snapshot: {
-          title: discussion ? discussion.title : null,
-          body: community.buildExcerpt(target.bodyText, 800),
-          capturedAt: new Date().toISOString(),
-        },
-        decision: null,
-        decisionReason: null,
-        actionTaken: null,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        resolvedAt: null,
-      };
+        target,
+        reply,
+        discussion,
+        reporterId,
+        escalate,
+      });
 
       await dbUnified.insertOne(COLLECTIONS.reports, report);
 
       // Serious categories are quarantined pending human review rather than left
       // in public while the queue is worked through.
       if (escalate) {
-        const collection = reply ? COLLECTIONS.replies : COLLECTIONS.discussions;
-        await dbUnified.updateOne(
-          collection,
-          { id: target.id, state: target.state },
-          { $set: { state: CONTENT_STATES.QUARANTINED } }
-        );
-        if (reply) {
-          await community.recalculateDiscussionCounters(reply.discussionId);
-        }
-        await community.recordModerationAction({
-          action: 'quarantine',
-          targetType: report.targetType,
-          targetId: target.id,
-          reason: `escalated_report:${reason}`,
-        });
+        await quarantineReportedPost({ reply, target, report, reason });
       }
 
-      res.status(201).json({
+      return res.status(201).json({
         reported: true,
         reportId: report.id,
         escalated: escalate,
@@ -774,7 +789,7 @@ router.post(
       });
     } catch (error) {
       logger.error('Could not record community report:', error);
-      res.status(500).json({ error: 'Could not submit report' });
+      return res.status(500).json({ error: 'Could not submit report' });
     }
   }
 );

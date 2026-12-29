@@ -24,14 +24,21 @@ const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
 const { computeProfileCompleteness } = require('../services/supplierProfileCompleteness');
 const { stripPublicSupplierPrivateFields } = require('../utils/supplierPublicProfile');
 const { toPublicPackageCard } = require('../services/publicPackageCard');
+const { publicTradeOwnerIds } = require('../services/publicTradeOwner');
+const { canBeViewedPublicly } = require('../services/seoEligibility.service');
+const {
+  resolvePrivateServicePreview,
+  privatePreviewHeaders,
+} = require('../services/servicePreview');
 
 // Dependencies injected by server.js
-let dbUnified;
-let authRequired;
-let roleRequired;
-let getUserFromCookie;
-let supplierIsProActive;
-let logger;
+let dbUnified = null;
+let authRequired = null;
+let roleRequired = null;
+let getUserFromCookie = null;
+let supplierIsProActive = null;
+let logger = null;
+let resolvePreviewActor = null;
 
 /**
  * Initialize dependencies from server.js
@@ -64,6 +71,7 @@ function initializeDependencies(deps) {
   getUserFromCookie = deps.getUserFromCookie;
   supplierIsProActive = deps.supplierIsProActive;
   logger = deps.logger;
+  resolvePreviewActor = deps.resolvePreviewActor;
 }
 
 /**
@@ -302,7 +310,7 @@ router.get('/suppliers', async (req, res) => {
         return addPublicProfilePath(copy);
       });
 
-    res.json({ items });
+    return res.json({ items });
   } catch (error) {
     logger.error('Error listing suppliers:', error);
     return res.status(500).json({ error: 'Internal server error' });
@@ -341,10 +349,10 @@ router.get('/suppliers/showcase', async (req, res) => {
 
     const users = await dbUnified.read('users');
     const validUserIds = new Set(users.map(u => u.id).filter(Boolean));
-    const usersById = new Map(users.filter(u => u && u.id).map(u => [u.id, u]));
+    const usersById = new Map(users.filter(u => u?.id).map(u => [u.id, u]));
 
     const eligible = (await dbUnified.read('suppliers')).filter(
-      s => s && s.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId))
+      s => s?.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId))
     );
 
     // Partial Fisher-Yates: only shuffles as far as we need, and cannot pick
@@ -369,12 +377,12 @@ router.get('/suppliers/showcase', async (req, res) => {
       });
     });
 
-    res.json({ items, total: eligible.length });
+    return res.json({ items, total: eligible.length });
   } catch (error) {
     logger.error('Error fetching supplier showcase:', error);
     // The hero is decorative social proof: an empty list hides the strip
     // rather than breaking the pricing page.
-    res.status(200).json({ items: [], total: 0 });
+    return res.status(200).json({ items: [], total: 0 });
   }
 });
 
@@ -449,7 +457,7 @@ router.get('/suppliers/:id', async (req, res) => {
       }
     }
 
-    const s = {
+    const enrichedSupplier = {
       ...hydrateSupplierProfilePhoto(sRaw, ownerUser),
       featuredSupplier,
       isPro: isProActive,
@@ -458,14 +466,14 @@ router.get('/suppliers/:id', async (req, res) => {
       badgeDetails,
     };
     // Strip sensitive fields from public response (admins/owners get data via authenticated routes)
-    const publicSupplier = stripPublicSupplierPrivateFields(s);
+    const publicSupplier = stripPublicSupplierPrivateFields(enrichedSupplier);
 
     // Profile views are counted once, by the page's POST /api/analytics/track beacon. Counting
     // here as well would record a second event for the same page load.
-    res.json(addPublicProfilePath(publicSupplier));
+    return res.json(addPublicProfilePath(publicSupplier));
   } catch (error) {
     logger.error('Error fetching supplier:', error);
-    res.status(500).json({ error: 'Failed to fetch supplier' });
+    return res.status(500).json({ error: 'Failed to fetch supplier' });
   }
 });
 
@@ -527,7 +535,7 @@ router.get('/suppliers/:id/packages', async (req, res) => {
       }
       return item;
     });
-    res.json({ items });
+    return res.json({ items });
   } catch (error) {
     logger.error('Error reading supplier packages:', error);
     return res.status(500).json({ error: 'Internal server error' });
@@ -617,7 +625,7 @@ router.get('/me/suppliers', applyAuthRequired, applyRoleRequired('supplier'), as
         });
       })
     );
-    res.json({ items: list });
+    return res.json({ items: list });
   } catch (error) {
     logger.error('Error reading user suppliers:', error);
     return res.status(500).json({ error: 'Internal server error' });
@@ -639,12 +647,12 @@ router.get('/packages/featured', async (_req, res) => {
 
     // Build valid user IDs set once for orphan filtering
     const users = await dbUnified.read('users');
-    const ownerUserById = new Map(users.filter(u => u && u.id).map(u => [u.id, u]));
+    const ownerUserById = new Map(users.filter(u => u?.id).map(u => [u.id, u]));
     const validUserIds = new Set(ownerUserById.keys());
 
     // Use efficient querying for MongoDB
     const dbType = dbUnified.getDatabaseType();
-    let items;
+    let items = [];
 
     if (dbType === 'mongodb') {
       // For MongoDB, try to use findWithOptions for efficient query
@@ -695,7 +703,7 @@ router.get('/packages/featured', async (_req, res) => {
       const suppliersMap = new Map(
         suppliers
           .filter(
-            s => s && s.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId))
+            s => s?.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId))
           )
           .map(s => [s.id, s])
       );
@@ -747,10 +755,10 @@ router.get('/packages/featured', async (_req, res) => {
     featuredPackagesCache = result;
     featuredPackagesCacheTime = now;
 
-    res.json(result);
+    return res.json(result);
   } catch (error) {
     logger.error('Error fetching featured packages:', error);
-    res.status(500).json({ items: [] });
+    return res.status(500).json({ items: [] });
   }
 });
 
@@ -773,12 +781,12 @@ router.get('/packages/spotlight', async (_req, res) => {
 
     // Build valid user IDs set once for orphan filtering
     const users = await dbUnified.read('users');
-    const ownerUserById = new Map(users.filter(u => u && u.id).map(u => [u.id, u]));
+    const ownerUserById = new Map(users.filter(u => u?.id).map(u => [u.id, u]));
     const validUserIds = new Set(ownerUserById.keys());
 
     // Get approved packages
     const dbType = dbUnified.getDatabaseType();
-    let approvedPackages;
+    let approvedPackages = [];
 
     if (dbType === 'mongodb') {
       // For MongoDB, use findWithOptions to get only approved packages
@@ -833,7 +841,7 @@ router.get('/packages/spotlight', async (_req, res) => {
     const selectedPackages = shuffled.slice(0, 6);
     const supplierIds = [...new Set(selectedPackages.map(p => p.supplierId))];
 
-    let suppliersMap;
+    let suppliersMap = new Map();
     if (dbType === 'mongodb') {
       const suppliers = await Promise.all(
         supplierIds.map(id => dbUnified.findOne('suppliers', { id }))
@@ -841,7 +849,7 @@ router.get('/packages/spotlight', async (_req, res) => {
       suppliersMap = new Map(
         suppliers
           .filter(
-            s => s && s.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId))
+            s => s?.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId))
           )
           .map(s => [s.id, s])
       );
@@ -871,10 +879,10 @@ router.get('/packages/spotlight', async (_req, res) => {
     spotlightPackagesCache = result;
     spotlightPackagesCacheTime = now;
 
-    res.json(result);
+    return res.json(result);
   } catch (error) {
     logger.error('Error fetching spotlight packages:', error);
-    res.status(500).json({ items: [] });
+    return res.status(500).json({ items: [] });
   }
 });
 
@@ -884,7 +892,7 @@ router.get('/packages/spotlight', async (_req, res) => {
  */
 router.get('/packages/search', async (req, res) => {
   try {
-    const q = String(req.query.q || '').toLowerCase();
+    const searchText = String(req.query.q || '').toLowerCase();
     const category = String(req.query.category || '').toLowerCase();
     const eventType = String(req.query.eventType || '').toLowerCase();
     const approved = req.query.approved === 'true';
@@ -913,10 +921,10 @@ router.get('/packages/search', async (req, res) => {
 
       // Text search
       if (
-        q &&
+        searchText &&
         !(
-          (p.title || '').toLowerCase().includes(q) ||
-          (p.description || '').toLowerCase().includes(q)
+          (p.title || '').toLowerCase().includes(searchText) ||
+          (p.description || '').toLowerCase().includes(searchText)
         )
       ) {
         return false;
@@ -928,14 +936,10 @@ router.get('/packages/search', async (req, res) => {
       }
 
       // Event type filter
-      if (eventType && p.eventTypes && !p.eventTypes.includes(eventType)) {
-        return false;
-      }
-
-      return true;
+      return !(eventType && p.eventTypes && !p.eventTypes.includes(eventType));
     });
 
-    res.json({
+    return res.json({
       items: items.map(pkg =>
         toPublicPackageCard(pkg, {
           image: resolvePackageImage(pkg),
@@ -991,7 +995,7 @@ router.post('/packages/bulk', apiLimiter, applyAuthRequired, async (req, res) =>
         p.approved && !p.isTest && uniqueIds.includes(p.id) && publicSupplierIds.has(p.supplierId)
     );
 
-    res.json({ packages: matched });
+    return res.json({ packages: matched });
   } catch (error) {
     logger.error('Error fetching bulk packages:', error);
     return res.status(500).json({ error: 'Internal server error' });
@@ -1003,43 +1007,70 @@ router.post('/packages/bulk', apiLimiter, applyAuthRequired, async (req, res) =>
  * Get package details by slug
  */
 router.get('/packages/:slug', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const previewRequested = req.query.preview === 'true';
+  if (previewRequested) {
+    privatePreviewHeaders(res);
+  }
   try {
-    const packages = await dbUnified.read('packages');
-    const suppliers = await dbUnified.read('suppliers');
-    const users = await dbUnified.read('users');
-    const ownerUserById = new Map(users.filter(u => u && u.id).map(u => [u.id, u]));
-    const validUserIds = new Set(ownerUserById.keys());
-    // Only include approved suppliers whose owner account still exists
-    const approvedSupplierIds = new Set(
-      suppliers
-        .filter(s => s.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId)))
-        .map(s => s.id)
-    );
-    const param = decodeURIComponent(req.params.slug || '').trim();
-    const normalisedParam = normalisePackageSlug(param);
-    const pkg = packages.find(p => {
-      if (!p.approved || p.isTest || !approvedSupplierIds.has(p.supplierId)) {
-        return false;
-      }
-      const lookups = getPackageLookupValues(p);
-      return lookups.some(
-        value => value === param || normalisePackageSlug(value) === normalisedParam
+    let pkg = null;
+    let supplierRaw = null;
+    let users = null;
+    if (previewRequested) {
+      const preview = await resolvePrivateServicePreview(
+        req,
+        req.params.slug,
+        dbUnified,
+        resolvePreviewActor
       );
-    });
-
-    if (!pkg) {
-      return res.status(404).json({ error: 'Package not found' });
-    }
-
-    const supplierRaw = suppliers.find(
-      s =>
-        s.id === pkg.supplierId &&
-        s.approved &&
-        !s.isTest &&
-        (!s.ownerUserId || validUserIds.has(s.ownerUserId))
-    );
-    if (!supplierRaw) {
-      return res.status(404).json({ error: 'Package not found' });
+      if (!preview) {
+        return res.status(404).json({ error: 'Service not found' });
+      }
+      pkg = preview.service;
+      supplierRaw = preview.supplier;
+      const owner = supplierRaw.ownerUserId
+        ? await dbUnified.findOne('users', { id: supplierRaw.ownerUserId })
+        : null;
+      users = owner ? [owner] : [];
+    } else {
+      const [packages, suppliers, allUsers] = await Promise.all([
+        dbUnified.read('packages'),
+        dbUnified.read('suppliers'),
+        dbUnified.read('users'),
+      ]);
+      users = allUsers;
+      const validOwnerIds = publicTradeOwnerIds(users);
+      const supplierById = new Map(
+        suppliers
+          .filter(supplier => supplier && !supplier.demoOnly)
+          .map(supplier => [supplier.id, supplier])
+      );
+      const param = String(req.params.slug || '').trim();
+      const normalisedParam = normalisePackageSlug(param);
+      const eligible = packages.filter(
+        service =>
+          service &&
+          !service.demoOnly &&
+          canBeViewedPublicly(service, {
+            type: 'package',
+            supplier: supplierById.get(service.supplierId),
+            validOwnerIds,
+          }).eligible
+      );
+      // An exact stable ID (including a nonpublic record) always wins over a colliding title/slug.
+      const exact = packages.find(service => service?.id === param);
+      pkg = exact
+        ? eligible.find(service => service.id === param)
+        : eligible.find(service => {
+            const lookups = getPackageLookupValues(service);
+            return lookups.some(
+              value => value === param || normalisePackageSlug(value) === normalisedParam
+            );
+          });
+      supplierRaw = pkg && supplierById.get(pkg.supplierId);
+      if (!pkg || !supplierRaw) {
+        return res.status(404).json({ error: 'Service not found' });
+      }
     }
     const supplierOwnerUser = findOwnerUserForSupplier(supplierRaw, users);
     const supplier = addPublicProfilePath(
@@ -1066,7 +1097,7 @@ router.get('/packages/:slug', async (req, res) => {
 
     // ?debugImages=1 — include diagnostic fields in the response.
     // Off by default; intended for development / production troubleshooting only.
-    if (req.query.debugImages === '1') {
+    if (previewRequested && req.query.debugImages === '1') {
       const supplierPackageRecords = await dbUnified.find('packages', {
         supplierId: pkg.supplierId,
       });
@@ -1091,13 +1122,17 @@ router.get('/packages/:slug', async (req, res) => {
       };
     }
 
-    res.json({
+    return res.json({
       package: packageResponse,
       supplier,
       categories: packageCategories,
+      ...(previewRequested ? { preview: true } : {}),
     });
   } catch (error) {
     logger.error('Error reading package:', error);
+    if (previewRequested) {
+      return res.status(404).json({ error: 'Service not found' });
+    }
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -1148,7 +1183,7 @@ router.get(
       const { computeFullReport } = require('../services/actionPromptService');
       const report = computeFullReport(supplier, allPackages, settings || {}, req.user);
 
-      res.json({
+      return res.json({
         outstanding: report.outstanding,
         completed: report.completed,
         ragStatus: report.ragStatus,
@@ -1156,7 +1191,7 @@ router.get(
       });
     } catch (error) {
       logger.error('Error loading action-prompt checklist:', error);
-      res.status(500).json({ error: 'Failed to load checklist' });
+      return res.status(500).json({ error: 'Failed to load checklist' });
     }
   }
 );

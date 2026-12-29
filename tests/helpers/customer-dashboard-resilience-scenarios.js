@@ -513,6 +513,10 @@ async function summaryScenarios() {
   );
   await window.CustomerDashboardHome.render([{ ...plan, packages: [] }]);
   out.budgetItemsOnly = tilesText(window).find(text => text.startsWith('Budget'));
+  await window.CustomerDashboardHome.render([
+    { ...plan, packages: [], budgetItems: [{ estimated: '500', actual: '0' }] },
+  ]);
+  out.budgetStringZero = tilesText(window).find(text => text.startsWith('Budget'));
 
   // The package prices could not be fetched: their cost is unknown, not zero, and the tile says so.
   const budgetTileWhen = async (bulk, thePlan) => {
@@ -529,6 +533,10 @@ async function summaryScenarios() {
     }, plan),
     noBudgetSet: await budgetTileWhen(() => answer(500, {}), { ...plan, budget: 0 }),
     twoPackages: await budgetTileWhen(() => answer(500, {}), { ...plan, packages: ['pk1', 'pk2'] }),
+    partial: await budgetTileWhen(() => answer(200, { packages: [{ id: 'pk1', price: '£400' }] }), {
+      ...plan,
+      packages: ['pk1', 'pk2'],
+    }),
   };
 
   // Quotes in a plan's id or name must not be able to add attributes to the markup around them.
@@ -1250,9 +1258,11 @@ async function fixScenarios() {
   const initialStored = budgetWithoutReplay.window.localStorage.getItem('eventflow_custom_budget');
   const budgetDoc = budgetWithoutReplay.window.document;
   budgetDoc.getElementById('custom-budget-input').value = '4100';
-  budgetDoc.getElementById('budget-settings-form').dispatchEvent(
-    new budgetWithoutReplay.window.Event('submit', { cancelable: true, bubbles: true })
-  );
+  budgetDoc
+    .getElementById('budget-settings-form')
+    .dispatchEvent(
+      new budgetWithoutReplay.window.Event('submit', { cancelable: true, bubbles: true })
+    );
   await waitFor(() => budgetWithoutReplay.text('budget-status'));
   out.budgetWithoutReplay = {
     initialPatches,
@@ -1357,7 +1367,9 @@ async function fixScenarios() {
     milestones: () =>
       milestonesWorking
         ? answer(200, {
-            milestones: [{ id: 'set-date', label: 'Set a project date', done: false, href: '/start' }],
+            milestones: [
+              { id: 'set-date', label: 'Set a project date', done: false, href: '/start' },
+            ],
           })
         : answer(503, { error: 'checklist unavailable' }),
   });
