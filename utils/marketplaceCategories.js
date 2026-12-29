@@ -18,8 +18,7 @@ function isActiveMarketplaceCategory(category) {
 
 function isPublicMarketplaceListing(listing) {
   return Boolean(
-    listing &&
-    listing.id &&
+    listing?.id &&
     listing.approved === true &&
     listing.status === 'active' &&
     isActiveMarketplaceCategory(listing.category)

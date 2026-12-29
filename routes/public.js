@@ -760,7 +760,7 @@ router.get('/auth-photos', apiLimiter, async (req, res) => {
     try {
       res.set('Cache-Control', 'public, max-age=60');
       res.json(buildAuthFallbackResponse());
-    } catch (_) {
+    } catch {
       res.status(500).json({ photos: [] });
     }
   }

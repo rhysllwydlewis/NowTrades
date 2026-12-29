@@ -384,7 +384,7 @@
    */
   function createListingCard(listing) {
     const defaultImage = '/assets/images/marketplace-placeholder.svg';
-    const image = listing.images && listing.images[0] ? listing.images[0] : defaultImage;
+    const image = listing.images?.[0] || defaultImage;
     const timeAgo = getTimeAgo(listing.createdAt);
     const hiddenCategory = !tradeCategories.has(listing.category);
 
@@ -434,7 +434,7 @@
   function createSavedListingCard(savedItem) {
     const listing = savedItem.listing || {};
     const defaultImage = '/assets/images/marketplace-placeholder.svg';
-    const image = listing.images && listing.images[0] ? listing.images[0] : defaultImage;
+    const image = listing.images?.[0] || defaultImage;
     const available = Boolean(listing.id && listing.approved && listing.status === 'active');
     const availability = available
       ? 'Saved Item'
@@ -475,7 +475,13 @@
    * Mark listing as sold
    */
   function markAsSold(id) {
-    return setListingStatus(id, 'sold', 'Mark this listing as sold?', 'Listing marked as sold');
+    return setListingStatus(
+      id,
+      'sold',
+      'Mark this listing as sold?',
+      'Mark as sold',
+      'Listing marked as sold'
+    );
   }
 
   function deactivateListing(id) {
@@ -483,12 +489,38 @@
       id,
       'removed',
       'Deactivate this listing but keep its record?',
+      'Deactivate',
       'Listing deactivated'
     );
   }
 
-  async function setListingStatus(id, status, prompt, successMessage) {
-    if (!confirm(prompt)) {
+  function confirmListingAction(message, actionLabel) {
+    const dialog = document.getElementById('my-listing-confirm-dialog');
+    if (typeof dialog?.showModal !== 'function' || dialog.open) {
+      return Promise.resolve(false);
+    }
+    document.getElementById('my-listing-confirm-title').textContent = actionLabel;
+    document.getElementById('my-listing-confirm-message').textContent = message;
+    document.getElementById('my-listing-confirm-ok').textContent = actionLabel;
+    dialog.returnValue = '';
+    const opener = document.activeElement;
+    return new Promise(resolve => {
+      const onClose = () => {
+        opener?.focus?.();
+        resolve(dialog.returnValue === 'confirmed');
+      };
+      dialog.addEventListener('close', onClose, { once: true });
+      try {
+        dialog.showModal();
+      } catch {
+        dialog.removeEventListener('close', onClose);
+        resolve(false);
+      }
+    });
+  }
+
+  async function setListingStatus(id, status, message, actionLabel, successMessage) {
+    if (!(await confirmListingAction(message, actionLabel))) {
       return;
     }
 
@@ -520,7 +552,12 @@
    * Delete listing
    */
   async function deleteListing(id) {
-    if (!confirm('Are you sure you want to delete this listing? This cannot be undone.')) {
+    if (
+      !(await confirmListingAction(
+        'Are you sure you want to delete this listing? This cannot be undone.',
+        'Delete listing'
+      ))
+    ) {
       return;
     }
 
