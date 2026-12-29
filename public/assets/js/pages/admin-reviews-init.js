@@ -263,15 +263,15 @@
         const reportInfo = reviewReportInfo(review);
 
         card.innerHTML =
-          '<div style="display:flex;align-items:flex-start;gap:12px;">' +
+          '<div class="review-queue-card__layout">' +
           `<input type="checkbox" class="review-checkbox table-checkbox" data-id="${escapeHtml(id)}" aria-label="Select review ${escapeHtml(id)}">` +
-          '<div style="flex:1;">' +
-          '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">' +
+          '<div class="review-queue-card__body">' +
+          '<div class="review-queue-card__header">' +
           `<span class="rating-stars" aria-label="${escapeHtml(String(rating))} out of 5 stars">${escapeHtml(stars)}</span>${
-            title ? `<strong>${escapeHtml(title)}</strong>` : ''
+            title ? `<strong class="review-queue-card__title">${escapeHtml(title)}</strong>` : ''
           }${
             flagged
-          }<span class="badge badge-secondary" style="margin-left:auto;">${escapeHtml(moderationState)}</span>` +
+          }<span class="badge badge-secondary review-queue-card__state">${escapeHtml(moderationState)}</span>` +
           `</div>${
             text ? `<p style="margin:0 0 8px;">${escapeHtml(text)}</p>` : ''
           }<p class="small" style="color:#566176;margin:0 0 4px;">` +
