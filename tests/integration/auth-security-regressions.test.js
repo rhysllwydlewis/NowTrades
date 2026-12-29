@@ -265,15 +265,15 @@ describe('sentry-browser-init.js – SDK load retry loop is bounded', () => {
   });
 
   it('caps Sentry SDK retry attempts', () => {
-    expect(content).toContain('maxAttempts');
+    expect(content).toContain('MAX_ATTEMPTS');
   });
 
   it('passes attempt counter through recursive calls', () => {
-    expect(content).toContain('doInit(config, (attempt || 0) + 1)');
+    expect(content).toContain('bootstrap(attempt + 1)');
   });
 
   it('guards setTimeout with attempt < maxAttempts', () => {
-    expect(content).toContain('(attempt || 0) < maxAttempts');
+    expect(content).toContain('attempt < MAX_ATTEMPTS');
   });
 });
 
