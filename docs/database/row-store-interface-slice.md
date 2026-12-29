@@ -114,6 +114,53 @@ actual service is not redirected to this module. Independent client
 pooling, exact uniqueness for all real lease/counter keys, concurrency
 and rollback under caught SQL errors remain mandatory before deployment.
 
+## Follow-on: correlated messaging predicates and remaining real call sites
+
+Textual inventory on staging base 27c894b (plus the preceding fixture-only
+upsert patch), across `routes/`, `services/` and `db-unified.js`, counted
+469 findOne, 458 find, 368 updateOne, 241 createIndex, 116 insertOne,
+59 deleteOne, 23 deleteMany, 13 aggregate, 10 countDocuments, five
+updateMany and four findOneAndUpdate call occurrences. In routes and
+services, operators include $set (369), $in (63), $ne (51), $gte (32),
+$unset (30), $or (29), $elemMatch (21), $gt (16), $exists (15), $inc (14),
+$regex (13), $type (12), $lte (11), $and (8), $push (7) and $nor (3).
+These textual counts include non-adapter abstractions/comment mentions,
+not execution frequency, and exclude many scripts and test fixtures.
+
+| Workflow                   | Actual source/query shape                                                                                                                                                                                                                                                                                                                     | Compatibility gate                                                                                                                                                                                 |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account                    | [middleware/auth.js](../../middleware/auth.js) finds users by custom `id` (not `_id`); checks current account and restrictions. [db-unified.js](../../db-unified.js) creates unique `id` and `email`, sparse `googleSub`.                                                                                                                     | Existing scoped predicates can compare fields; no native secondary schema/index uniqueness or actual auth service coverage.                                                                        |
+| Public/service marketplace | [routes/marketplace.js](../../routes/marketplace.js) reads approved active listings with price ranges, category, limit/sort and listing `id`; PostgreSQL currently uses compatibility read-and-filter paths rather than Mongo-only optimized branch.                                                                                          | Basic predicate/sort proof only; public directory cross-account authorization and database-native indexed range/text queries remain necessary.                                                     |
+| Messaging                  | [messenger-v4.service.js](../../services/messenger-v4.service.js) `sendMessage` checks `_id` and same participant's `userId/isDeleted`. [messenger-v4-lifecycle-patch.js](../../services/messenger-v4-lifecycle-patch.js) adds unread/pinned/archived/deleted element premises and `$nor` exclusion of any hard-deleted participant in reuse. | New bounded object-array `$elemMatch` and `$nor` proof below. Positional updates, array filters, shared multi-participant authority, aggregate/regex and real service concurrency remain unproved. |
+| Exchange                   | [services/exchange/store.js](../../services/exchange/store.js) reads aggregate `_id`, `insertIfAbsent`, then compares `seq` with `$set`/`$inc` retry.                                                                                                                                                                                         | Existing typed ID and CAS predicate shapes covered in fixture; `insertIfAbsent`, actual aggregate storage transition and multi-client correctness still require independent proof.                 |
+| Index/TTL                  | [db-unified.js](../../db-unified.js) 154 textual createIndex calls including unique/sparse/partial and TTL.                                                                                                                                                                                                                                   | Exact native metadata, `$type` partial criteria, compound/multikey and TTL worker semantics remain required.                                                                                       |
+
+The test-only slice now accepts `$elemMatch` only as a nonempty ordinary
+object-field predicate over a direct array field and `$nor` as a nonempty logical
+list, using the same interpreter as the legacy adapter. Scalar array
+operator syntax, mixed operators on an element expression and unsupported
+nested operators are refused explicitly. No SQL JSONB predicate guesses
+at element correlation: all candidates remain constructor-scoped,
+with exact ID narrowing where supported. Tests establish unread/pinned/
+visible flags are from the correct participant, a different element's
+flags cannot authorize a deleted sender, foreign scopes cannot be read
+or mutated and deleted participants prevent conversation reuse. Absent,
+null and empty participant fields do not satisfy positive predicates.
+Malformed stored values are outside this fixture contract. The bounded
+implementation rejects selected candidates with non-object array fields
+before read or mutation. Audit legacy data shape before migration;
+no existing adapter changes or production behavior claims are made.
+A real ObjectId and its normalized hex string retain typed return values.
+The native suite also compares whole-document updates for matching
+records and rollback, leaving excluded records unchanged. It does not
+redirect the messenger or infer an account owner from shared
+conversation participant fields; that authority design remains a release gate.
+
+The next highest priority is typed native uniqueness for actual account
+and marketplace keys, `insertIfAbsent` and concurrency for Exchange,
+and real compound-key analytics `$push`/`$each`/`$slice` and messaging
+positional/array update semantics; no code selects this fixture at runtime.
+
 ## Executable differential test
 
 The [acceptance test](../../scripts/neon-adapter/row-store-slice-acceptance.test.cjs)

@@ -544,12 +544,149 @@ test('explicit ID upserts reproduce messenger sequence and award-lock caller sha
   await equalFind();
 });
 
+test('same-participant messaging filters deny cross-element and cross-scope authority', async () => {
+  const sender = 'test-messenger-sender';
+  const other = 'test-messenger-other';
+  const common = { kind: 'conversation-proof', status: 'active', counter: 0 };
+  const pending = [
+    doc('msg-visible', {
+      ...common,
+      participants: [
+        { userId: sender, unreadCount: 2, isPinned: true },
+        { userId: other, unreadCount: 0 },
+      ],
+    }),
+    doc('msg-deleted-sender', {
+      ...common,
+      participants: [
+        { userId: sender, isDeleted: true, unreadCount: 0 },
+        { userId: other, isDeleted: false, unreadCount: 3, isPinned: true },
+      ],
+    }),
+    doc('msg-archived-sender', {
+      ...common,
+      participants: [
+        { userId: sender, isArchived: true, unreadCount: 4 },
+        { userId: other, isArchived: false },
+      ],
+    }),
+    doc('msg-other-unread', {
+      ...common,
+      participants: [
+        { userId: sender, unreadCount: 0 },
+        { userId: other, unreadCount: 9, isPinned: true },
+      ],
+    }),
+    doc('msg-deleted-other', {
+      ...common,
+      participants: [
+        { userId: sender, unreadCount: 4, isPinned: true },
+        { userId: other, isDeleted: true },
+      ],
+    }),
+    doc('msg-not-participant', {
+      ...common,
+      participants: [{ userId: other, unreadCount: 5, isPinned: true }],
+    }),
+    doc('msg-missing-participants', { ...common }),
+    doc('msg-null-participants', { ...common, participants: null }),
+    doc('msg-empty-participants', { ...common, participants: [] }),
+  ];
+  const outside = { ...pending[0], _id: 'msg-foreign-scope', ...foreign };
+  await legacy.insertMany(legacyClone([...pending, outside]));
+  await row.insertMany(legacyClone(pending));
+  await rowsDb
+    .collection(name, foreign.tenantId, foreign.accountId)
+    .insertOne(legacyClone(outside));
+  const base = { kind: common.kind, status: 'active', 'participants.userId': sender };
+  const visible = { userId: sender, isDeleted: { $ne: true }, isArchived: { $ne: true } };
+  const unreadPinned = {
+    ...base,
+    $and: [
+      {
+        participants: {
+          $elemMatch: { userId: sender, isDeleted: { $ne: true }, unreadCount: { $gt: 0 } },
+        },
+      },
+      {
+        participants: { $elemMatch: { userId: sender, isDeleted: { $ne: true }, isPinned: true } },
+      },
+      { participants: { $elemMatch: visible } },
+    ],
+  };
+  assert.deepEqual(
+    (await equalFind(unreadPinned, { sort: { _id: 1 }, projection: { _id: 1 } })).map(v => v._id),
+    ['msg-deleted-other', 'msg-visible']
+  );
+  const reusable = {
+    ...base,
+    $and: [{ participants: { $elemMatch: visible } }],
+    $nor: [{ participants: { $elemMatch: { userId: { $in: [sender, other] }, isDeleted: true } } }],
+  };
+  assert.deepEqual(
+    (await equalFind(reusable, { sort: { _id: 1 }, projection: { _id: 1 } })).map(v => v._id),
+    ['msg-other-unread', 'msg-visible']
+  );
+  // sendMessage: the typed ID predicate must match a non-deleted sender in
+  // the same object, never another participant's visible/unread state.
+  const sendable = id => ({
+    _id: id,
+    participants: { $elemMatch: { userId: sender, isDeleted: { $ne: true } } },
+  });
+  for (const [id, allowed] of [
+    ['msg-visible', true],
+    ['msg-deleted-sender', false],
+    ['msg-not-participant', false],
+    ['msg-missing-participants', false],
+    ['msg-null-participants', false],
+    ['msg-empty-participants', false],
+    ['msg-foreign-scope', false],
+  ]) {
+    const filter = sendable(id);
+    assert.equal(Boolean(await row.findOne(filter)), allowed, id);
+    assert.deepEqual(await row.findOne(filter), await legacy.findOne(legacyFilter(filter)));
+  }
+  const typedId = new ObjectId('abcdef1234567890abcdef12');
+  const typedConversation = doc(typedId, { participants: [{ userId: sender, isDeleted: false }] });
+  await legacy.insertOne(legacyClone(typedConversation));
+  await row.insertOne(legacyClone(typedConversation));
+  assert.deepEqual(
+    await row.findOne(sendable(typedId)),
+    await legacy.findOne(legacyFilter(sendable(typedId)))
+  );
+  assert.deepEqual((await row.findOne(sendable(typedId.toHexString())))._id, typedId);
+  const updated = await equalUpdate('updateMany', unreadPinned, { $inc: { counter: 1 } });
+  assert.equal(updated.matchedCount, 2);
+  assert.equal((await row.findOne({ _id: 'msg-deleted-sender' })).counter, 0);
+  assert.deepEqual(
+    await rowsDb
+      .collection(name, foreign.tenantId, foreign.accountId)
+      .findOne({ _id: outside._id }),
+    outside
+  );
+  await assert.rejects(
+    rowsDb.transaction(async () => {
+      const result = await row.updateOne(sendable('msg-visible'), { $inc: { counter: 10 } });
+      assert.equal(result.matchedCount, 1);
+      throw Error('abort scoped message mutation');
+    }),
+    /abort scoped message mutation/
+  );
+  assert.equal((await row.findOne({ _id: 'msg-visible' })).counter, 1);
+  await equalFind();
+});
+
 test('unsupported semantics fail explicitly before modification', async () => {
   const scopedRow = row;
   const before = await scopedRow.find().toArray();
   for (const filter of [
     { status: { $regex: 'open' } },
     { tags: { $elemMatch: { $eq: 'x' } } },
+    { participants: { $elemMatch: {} } },
+    { 'nested.participants': { $elemMatch: { userId: 'test' } } },
+    { participants: { $elemMatch: { userId: { $regex: 'test' } } } },
+    { participants: { $elemMatch: { userId: 'test' }, $exists: true } },
+    { $nor: [] },
     { $expr: { $eq: [1, 1] } },
     { _id: { $text: 'test' } },
     { '__proto__.polluted': 1 },
@@ -579,5 +716,20 @@ test('unsupported semantics fail explicitly before modification', async () => {
     code: 'ROW_SLICE_UNSUPPORTED',
   });
   assert.deepEqual(await row.find().toArray(), before);
+  await equalFind();
+  const generic = doc('malformed-fixture-array', { fixtureItems: [1], counter: 0 });
+  await row.insertOne(generic);
+  const genericFilter = {
+    _id: generic._id,
+    $nor: [{ fixtureItems: { $elemMatch: { flag: true } } }],
+  };
+  await assert.rejects(row.findOne(genericFilter), { code: 'ROW_SLICE_UNSUPPORTED' });
+  await rowsDb.transaction(async () => {
+    await assert.rejects(row.updateOne(genericFilter, { $inc: { counter: 1 } }), {
+      code: 'ROW_SLICE_UNSUPPORTED',
+    });
+  });
+  assert.equal((await row.findOne({ _id: generic._id })).counter, 0);
+  await row.deleteOne({ _id: generic._id });
   await equalFind();
 });
