@@ -17,7 +17,7 @@ describe('Shortlist drawer image fallback', () => {
 
   it('uses marketplace-placeholder.svg as default image', () => {
     expect(shortlistDrawerJs).toContain(
-      "const imageUrl = escapeHtml(item.imageUrl || '/assets/images/marketplace-placeholder.svg');"
+      "const imageUrl = attribute(item.imageUrl || '/assets/images/marketplace-placeholder.svg');"
     );
   });
 
@@ -42,13 +42,15 @@ describe('Shortlist drawer XSS protection (regression for stored XSS in renderIt
     const renderItemSource = renderItemMatch[0];
 
     // Every user-controlled field must be assigned via escapeHtml(...) before use.
-    expect(renderItemSource).toMatch(/const imageUrl = escapeHtml\(/);
+    expect(renderItemSource).toContain('&quot;');
+    expect(renderItemSource).toContain('&#39;');
+    expect(renderItemSource).toMatch(/const imageUrl = attribute\(/);
     expect(renderItemSource).toMatch(/const name = escapeHtml\(item\.name\)/);
     expect(renderItemSource).toMatch(/const category = escapeHtml\(/);
     expect(renderItemSource).toMatch(/const location = escapeHtml\(/);
     expect(renderItemSource).toMatch(/const priceHint = escapeHtml\(/);
-    expect(renderItemSource).toMatch(/const type = escapeHtml\(item\.type\)/);
-    expect(renderItemSource).toMatch(/const id = escapeHtml\(item\.id\)/);
+    expect(renderItemSource).toMatch(/const type = attribute\(item\.type\)/);
+    expect(renderItemSource).toMatch(/const id = attribute\(item\.id\)/);
 
     // The template must use the escaped local variables, not the raw item fields, for
     // every place user-controlled text lands inside an HTML attribute or element body.

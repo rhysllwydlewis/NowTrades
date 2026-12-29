@@ -10,7 +10,7 @@ import {
   trackResultClick,
   trackShortlistAdd,
 } from '../utils/analytics.js?v=1.0.1';
-import shortlistManager from '../utils/shortlist-manager.js';
+import shortlistManager from '../utils/shortlist-manager.js?v=722aee6b9260';
 
 // HTML escaping utility
 function escapeHtml(unsafe) {
@@ -54,6 +54,7 @@ function formatPackagePrice(raw) {
 function showToast(message, type = 'info') {
   const toast = document.createElement('div');
   toast.textContent = message;
+  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
   toast.style.cssText = `
     position: fixed;
     bottom: 80px;
@@ -216,7 +217,7 @@ function createSupplierCard(supplier, position) {
 
   // ── Package horizontal carousel ──────────────────────────────────────────
   const packages = Array.isArray(supplier.topPackages) ? supplier.topPackages : [];
-  let packagesHtml;
+  let packagesHtml = '';
 
   // Approved universal placeholder for packages without a usable image.
   // Served as WebP (9 KB); the PNG master lives alongside it.
@@ -311,8 +312,8 @@ function createSupplierCard(supplier, position) {
                     data-package-title="${escapeHtml(pkg.title)}"
                     data-package-price="${escapeHtml(displayPrice)}"
                     data-supplier-id="${escapeHtml(supplier.id)}"
-                    aria-label="Add ${escapeHtml(pkg.title)} to your plan">
-              Add to plan
+                    aria-label="Add ${escapeHtml(pkg.title)} to your project">
+              Add to project
             </button>
             ${detailBtn}
           </div>
@@ -1043,6 +1044,18 @@ function initSuppliersPage() {
     });
   }
 
+  function syncShortlistButtons() {
+    resultsContainer.querySelectorAll('.btn-shortlist').forEach(btn => {
+      const active = shortlistManager.hasItem('supplier', btn.dataset.supplierId);
+      btn.classList.toggle('sp-btn--shortlist-active', active);
+      btn.classList.toggle('sp-btn--shortlist', !active);
+      btn.textContent = active ? '❤️ Saved' : '♡ Save';
+      btn.setAttribute('aria-label', active ? 'Remove from shortlist' : 'Save to shortlist');
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+  shortlistManager.onChange(syncShortlistButtons);
+
   // Attach handlers to supplier cards
   function attachCardHandlers() {
     resultsContainer.querySelectorAll('.btn-request-trade-quote').forEach(btn => {
@@ -1070,7 +1083,7 @@ function initSuppliersPage() {
         );
       });
     });
-    // Shortlist buttons
+    // Shortlist buttons only change after the server confirms the desired state.
     resultsContainer.querySelectorAll('.btn-shortlist').forEach(btn => {
       if (btn.dataset.shortlistBound) {
         return;
@@ -1078,27 +1091,22 @@ function initSuppliersPage() {
       btn.dataset.shortlistBound = 'true';
       btn.addEventListener('click', async e => {
         e.preventDefault();
-        const supplierId = btn.dataset.supplierId;
-
-        // Gate behind authentication (Option A)
-        if (!shortlistManager.isAuthenticated) {
-          const returnTo = window.location.pathname + window.location.search;
-          showToast('Please log in to save tradespeople to your shortlist.');
-          setTimeout(() => {
-            window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=save`;
-          }, 800);
+        if (btn.disabled) {
           return;
         }
-
-        const isActive = btn.classList.contains('sp-btn--shortlist-active');
-
-        if (isActive) {
-          await shortlistManager.removeItem('supplier', supplierId);
-          btn.classList.remove('sp-btn--shortlist-active');
-          btn.classList.add('sp-btn--shortlist');
-          btn.textContent = '♡ Save';
-          btn.setAttribute('aria-label', 'Save to shortlist');
-        } else {
+        btn.disabled = true;
+        const supplierId = btn.dataset.supplierId;
+        try {
+          await shortlistManager.ready;
+          if (!shortlistManager.isAuthenticated) {
+            const returnTo = window.location.pathname + window.location.search;
+            showToast('Please log in to save tradespeople to your shortlist.');
+            setTimeout(() => {
+              window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=save`;
+            }, 800);
+            return;
+          }
+          const isActive = shortlistManager.hasItem('supplier', supplierId);
           const item = {
             type: 'supplier',
             id: supplierId,
@@ -1110,12 +1118,24 @@ function initSuppliersPage() {
             priceHint: btn.dataset.supplierPrice,
             rating: btn.dataset.supplierRating ? parseFloat(btn.dataset.supplierRating) : null,
           };
-          await shortlistManager.addItem(item);
-          btn.classList.remove('sp-btn--shortlist');
-          btn.classList.add('sp-btn--shortlist-active');
-          btn.textContent = '❤️ Saved';
-          btn.setAttribute('aria-label', 'Remove from shortlist');
-          trackShortlistAdd('supplier', supplierId);
+          const result = isActive
+            ? await shortlistManager.removeItem('supplier', supplierId)
+            : await shortlistManager.addItem(item);
+          if (!result.success) {
+            showToast(
+              result.requiresAuth
+                ? 'Your session changed. Please log in and try again.'
+                : 'Could not update your shortlist. Please try again.',
+              'error'
+            );
+            return;
+          }
+          if (!isActive) {
+            trackShortlistAdd('supplier', supplierId);
+          }
+          syncShortlistButtons();
+        } finally {
+          btn.disabled = false;
         }
       });
     });
@@ -1162,15 +1182,6 @@ function initSuppliersPage() {
       btn.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation(); // keep the click within the button (carousel/card handlers sit above)
-        if (!shortlistManager.isAuthenticated) {
-          const returnTo = window.location.pathname + window.location.search;
-          showToast('Please log in to add services to your project.');
-          setTimeout(() => {
-            window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=plan`;
-          }, 800);
-          return;
-        }
-        // Logged-in: navigate to plan builder with package context
         const packageId = btn.dataset.packageId;
         const supplierId = btn.dataset.supplierId;
         const query = new URLSearchParams();
@@ -1183,6 +1194,8 @@ function initSuppliersPage() {
         window.location.href = `/start?${query.toString()}`;
       });
     });
+
+    syncShortlistButtons();
 
     // Attach QuickComposeV4 to any new compose triggers
     if (window.QuickComposeV4 && typeof window.QuickComposeV4.attachAll === 'function') {
@@ -1264,7 +1277,7 @@ function initSuppliersPage() {
      *   - @media (max-width: 640px) breakpoint in public/assets/css/suppliers-page.css
      */
     const MOBILE_BP = 640;
-    const visibleCount = window.innerWidth <= MOBILE_BP ? 1 : 2;
+    const media = window.matchMedia(`(max-width: ${MOBILE_BP}px)`);
 
     resultsContainer.querySelectorAll('.sp-pkg-carousel').forEach(carousel => {
       if (carousel.dataset.carouselBound) {
@@ -1284,15 +1297,8 @@ function initSuppliersPage() {
       const items = [...track.querySelectorAll('.sp-pkg-mini')];
       const total = items.length;
 
-      if (total <= visibleCount) {
-        // Nothing to scroll — keep both arrows permanently disabled
-        prevBtn.disabled = true;
-        nextBtn.disabled = true;
-        return;
-      }
-
       let idx = 0;
-      const maxIdx = total - visibleCount;
+      const maxIdx = () => Math.max(0, total - (media.matches ? 1 : 2));
 
       function getStepPx() {
         const item = items[0];
@@ -1306,9 +1312,10 @@ function initSuppliersPage() {
       }
 
       function updateCarousel() {
+        idx = Math.min(idx, maxIdx());
         track.style.transform = `translateX(${-idx * getStepPx()}px)`;
         prevBtn.disabled = idx === 0;
-        nextBtn.disabled = idx >= maxIdx;
+        nextBtn.disabled = idx >= maxIdx();
         if (positionEl) {
           // With one visible card this reads "2 of 4"; the indicator is
           // hidden by CSS on desktop where two cards are visible at once.
@@ -1326,7 +1333,7 @@ function initSuppliersPage() {
 
       nextBtn.addEventListener('click', e => {
         e.stopPropagation();
-        if (idx < maxIdx) {
+        if (idx < maxIdx()) {
           idx++;
           updateCarousel();
         }
@@ -1338,9 +1345,20 @@ function initSuppliersPage() {
        * call updateCarousel() here to enable the next button when
        * total > visibleCount (e.g. 2 packages on mobile with visibleCount=1).
        */
+      carousel.addEventListener('sp:carouselResize', updateCarousel);
       updateCarousel();
     }); // end of forEach
   } // end of attachCarousels
+
+  let carouselResizeFrame = null;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(carouselResizeFrame);
+    carouselResizeFrame = requestAnimationFrame(() => {
+      resultsContainer
+        .querySelectorAll('.sp-pkg-carousel')
+        .forEach(carousel => carousel.dispatchEvent(new Event('sp:carouselResize')));
+    });
+  });
 
   function attachEmptyStateHandlers() {
     const clearBtn = document.getElementById('clear-filters-btn');

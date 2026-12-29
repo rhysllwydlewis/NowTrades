@@ -256,6 +256,15 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
     jest.clearAllMocks();
     process.env.STRIPE_SECRET_KEY = 'sk_test_xxx';
     process.env.STRIPE_PRO_PLUS_PRICE_ID = 'price_pro_plus_monthly';
+    mockSubscriptionService.isLiveEntitlement.mockReturnValue(true);
+    mockStripe.subscriptions.update.mockResolvedValue({
+      status: 'active',
+      items: {
+        data: [
+          { id: 'si_1', price: { id: 'price_pro_plus_monthly', recurring: { interval: 'month' } } },
+        ],
+      },
+    });
   });
 
   test('releases the schedule and clears stripeScheduleId before swapping price', async () => {
@@ -269,6 +278,7 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
     });
     mockStripe.subscriptions.retrieve.mockResolvedValue({
       id: 'sub_stripe_1',
+      status: 'active',
       items: { data: [{ id: 'si_1', price: { id: 'price_pro' } }] },
     });
 
@@ -301,6 +311,7 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
     });
     mockStripe.subscriptions.retrieve.mockResolvedValue({
       id: 'sub_stripe_1',
+      status: 'active',
       items: { data: [{ id: 'si_1', price: { id: 'price_pro' } }] },
     });
 
@@ -356,5 +367,112 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
     expect(response.body.code).toBe('CHECKOUT_REQUIRED');
     expect(mockSubscriptionService.upgradeSubscription).not.toHaveBeenCalled();
     expect(mockStripe.subscriptions.update).not.toHaveBeenCalled();
+  });
+  test('does not restore an expired or unpaid local subscription through upgrade', async () => {
+    mockSubscriptionService.getSubscription.mockResolvedValue({
+      id: 'sub_1',
+      userId: 'user_1',
+      plan: 'pro',
+      status: 'past_due',
+      stripeSubscriptionId: 'sub_unpaid',
+      billingInterval: 'month',
+      metadata: {},
+    });
+    mockSubscriptionService.isLiveEntitlement.mockReturnValue(false);
+    const response = await request(buildApp({ id: 'user_1' }))
+      .post('/api/v2/subscriptions/sub_1/upgrade')
+      .send({ planId: 'pro_plus' })
+      .expect(409);
+    expect(response.body.code).toBe('BILLING_RECOVERY_REQUIRED');
+    expect(mockStripe.subscriptions.retrieve).not.toHaveBeenCalled();
+    expect(mockStripe.subscriptions.update).not.toHaveBeenCalled();
+    expect(mockSubscriptionService.upgradeSubscription).not.toHaveBeenCalled();
+  });
+
+  test('refuses a stale local paid state when the provider says past_due', async () => {
+    mockSubscriptionService.getSubscription.mockResolvedValue({
+      id: 'sub_1',
+      userId: 'user_1',
+      plan: 'pro',
+      status: 'active',
+      stripeSubscriptionId: 'sub_stale',
+      billingInterval: 'month',
+      metadata: { stripeScheduleId: 'sched_pending' },
+    });
+    mockStripe.subscriptions.retrieve.mockResolvedValue({
+      status: 'past_due',
+      items: { data: [{ id: 'si_1', price: { id: 'price_pro' } }] },
+    });
+    const response = await request(buildApp({ id: 'user_1' }))
+      .post('/api/v2/subscriptions/sub_1/upgrade')
+      .send({ planId: 'pro_plus' })
+      .expect(409);
+    expect(response.body.code).toBe('BILLING_RECOVERY_REQUIRED');
+    expect(mockStripe.subscriptionSchedules.release).not.toHaveBeenCalled();
+    expect(mockStripe.subscriptions.update).not.toHaveBeenCalled();
+    expect(mockSubscriptionService.upgradeSubscription).not.toHaveBeenCalled();
+  });
+
+  test('does not grant premium access when a provider price change is unconfirmed', async () => {
+    mockSubscriptionService.getSubscription.mockResolvedValue({
+      id: 'sub_1',
+      userId: 'user_1',
+      plan: 'pro',
+      status: 'active',
+      stripeSubscriptionId: 'sub_stale',
+      billingInterval: 'month',
+      metadata: {},
+    });
+    mockStripe.subscriptions.retrieve.mockResolvedValue({
+      status: 'active',
+      items: { data: [{ id: 'si_1', price: { id: 'price_pro' } }] },
+    });
+    mockStripe.subscriptions.update.mockResolvedValue({
+      status: 'past_due',
+      items: {
+        data: [
+          { id: 'si_1', price: { id: 'price_pro_plus_monthly', recurring: { interval: 'month' } } },
+        ],
+      },
+    });
+    const response = await request(buildApp({ id: 'user_1' }))
+      .post('/api/v2/subscriptions/sub_1/upgrade')
+      .send({ planId: 'pro_plus' })
+      .expect(409);
+    expect(response.body.code).toBe('BILLING_RECOVERY_REQUIRED');
+    expect(mockSubscriptionService.upgradeSubscription).not.toHaveBeenCalled();
+  });
+
+  test('a confirmed trialing provider plan preserves trialing state and billing interval', async () => {
+    mockSubscriptionService.getSubscription.mockResolvedValue({
+      id: 'sub_1',
+      userId: 'user_1',
+      plan: 'pro',
+      status: 'trialing',
+      stripeSubscriptionId: 'sub_trial',
+      billingInterval: 'month',
+      metadata: {},
+    });
+    mockStripe.subscriptions.retrieve.mockResolvedValue({
+      status: 'trialing',
+      items: { data: [{ id: 'si_1', price: { id: 'price_pro' } }] },
+    });
+    mockStripe.subscriptions.update.mockResolvedValue({
+      status: 'trialing',
+      items: {
+        data: [
+          { id: 'si_1', price: { id: 'price_pro_plus_monthly', recurring: { interval: 'month' } } },
+        ],
+      },
+    });
+    await request(buildApp({ id: 'user_1' }))
+      .post('/api/v2/subscriptions/sub_1/upgrade')
+      .send({ planId: 'pro_plus' })
+      .expect(200);
+    expect(mockSubscriptionService.upgradeSubscription).toHaveBeenCalledWith('sub_1', 'pro_plus', {
+      skipStripe: true,
+      providerStatus: 'trialing',
+      billingInterval: 'month',
+    });
   });
 });

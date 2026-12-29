@@ -102,10 +102,8 @@ describe('Stripe Webhook Handler — resolvePlanTier', () => {
   });
 });
 
-// ── handleInvoicePaymentSucceeded — partner bonus gating ──────────────────────
-// These tests use module-level mocks to verify the trial/£0 invoice guard added
-// to webhooks/stripeWebhookHandler.js.  The partnerService is required inline
-// inside handleInvoicePaymentSucceeded(), so we mock it at module level.
+// Provider reconciliation and exact positive invoice reward gating are tested by the
+// synthetic production service scenarios. These mocks test durable effect delivery.
 
 // winston is not installed in the test runner; mock logger so the webhook
 // handler module loads successfully.
@@ -139,61 +137,65 @@ jest.mock('../../db-unified', () => ({
 
 jest.mock('../../utils/postmark', () => ({ sendMail: jest.fn().mockResolvedValue({}) }));
 
-describe('Stripe Webhook Handler — partner bonus gating on invoice.payment_succeeded', () => {
-  // Import after mocks are registered
-  // eslint-disable-next-line global-require
-  const { handleInvoicePaymentSucceeded } = require('../../webhooks/stripeWebhookHandler');
-  // eslint-disable-next-line global-require
-  const partnerServiceMock = require('../../services/partnerService');
-  // eslint-disable-next-line global-require
-  const subscriptionServiceMock = require('../../services/subscriptionService');
-
-  const makeInvoice = (overrides = {}) => ({
-    id: 'in_test001',
-    subscription: 'sub_test001',
-    total: 2000,
-    amount_paid: 2000,
-    currency: 'gbp',
-    status: 'paid',
-    lines: { data: [] },
-    ...overrides,
-  });
-
+describe('Stripe Webhook Handler — provider proof and durable partner reward delivery', () => {
+  const {
+    processWebhookEvent,
+    handleInvoicePaymentSucceeded,
+  } = require('../../webhooks/stripeWebhookHandler');
+  const partnerService = require('../../services/partnerService');
+  const event = {
+    id: 'evt_paid',
+    type: 'invoice.payment_succeeded',
+    data: { object: { id: 'in_test001', customer: 'cus_1' } },
+  };
   beforeEach(() => {
     jest.clearAllMocks();
-    // Reset to default resolved value after clearAllMocks
-    subscriptionServiceMock.getSubscriptionByStripeId.mockResolvedValue({
-      id: 'sub_int_001',
-      userId: 'usr_supplier_001',
-      status: 'active',
-    });
-    subscriptionServiceMock.updateSubscription.mockResolvedValue({});
-    subscriptionServiceMock.addBillingRecord.mockResolvedValue({});
-    subscriptionServiceMock.updateBillingDates.mockResolvedValue({});
-    partnerServiceMock.awardSubscriptionBonus.mockResolvedValue({ id: 'ptx_1', amount: 100 });
+    partnerService.awardSubscriptionBonus.mockResolvedValue({ id: 'ptx_1' });
   });
-
-  it('awards subscription bonus for a paid invoice (amount_paid > 0)', async () => {
-    await handleInvoicePaymentSucceeded(makeInvoice({ amount_paid: 2000, total: 2000 }));
-    expect(partnerServiceMock.awardSubscriptionBonus).toHaveBeenCalledWith('usr_supplier_001');
+  it('cannot award a partner bonus from unverified invoice snapshot alone', async () => {
+    await expect(handleInvoicePaymentSucceeded(event.data.object)).rejects.toThrow(/provider/i);
+    expect(partnerService.awardSubscriptionBonus).not.toHaveBeenCalled();
   });
-
-  it('does NOT award subscription bonus for a zero-amount invoice (trial activation)', async () => {
-    await handleInvoicePaymentSucceeded(makeInvoice({ amount_paid: 0, total: 0 }));
-    expect(partnerServiceMock.awardSubscriptionBonus).not.toHaveBeenCalled();
+  it('delivers a qualifying effect only after reconciliation committed, then records its completion', async () => {
+    const claims = {
+      run: jest.fn().mockResolvedValue({
+        effects: [
+          {
+            kind: 'partnerBonus',
+            userId: 'usr_supplier_001',
+            key: 'partnerBonus:usr_supplier_001',
+          },
+        ],
+      }),
+      completeEffect: jest.fn().mockResolvedValue(undefined),
+    };
+    await processWebhookEvent(event, { stripe: {}, claims });
+    expect(partnerService.awardSubscriptionBonus).toHaveBeenCalledWith('usr_supplier_001');
+    expect(claims.completeEffect).toHaveBeenCalledWith(event.id, 'partnerBonus:usr_supplier_001');
   });
-
-  it('does NOT award subscription bonus when amount_paid is absent but total is 0', async () => {
-    const invoice = makeInvoice({ total: 0 });
-    delete invoice.amount_paid;
-    await handleInvoicePaymentSucceeded(invoice);
-    expect(partnerServiceMock.awardSubscriptionBonus).not.toHaveBeenCalled();
+  it('does not mark a durable effect delivered after a failed award attempt', async () => {
+    partnerService.awardSubscriptionBonus.mockRejectedValueOnce(Error('synthetic award failure'));
+    const claims = {
+      run: jest.fn().mockResolvedValue({
+        effects: [
+          {
+            kind: 'partnerBonus',
+            userId: 'usr_supplier_001',
+            key: 'partnerBonus:usr_supplier_001',
+          },
+        ],
+      }),
+      completeEffect: jest.fn(),
+    };
+    await expect(processWebhookEvent(event, { stripe: {}, claims })).rejects.toThrow(
+      'synthetic award failure'
+    );
+    expect(claims.completeEffect).not.toHaveBeenCalled();
   });
-
-  it('skips bonus award gracefully when subscription is not found', async () => {
-    subscriptionServiceMock.getSubscriptionByStripeId.mockResolvedValue(null);
-    await handleInvoicePaymentSucceeded(makeInvoice());
-    expect(partnerServiceMock.awardSubscriptionBonus).not.toHaveBeenCalled();
+  it('no qualifying committed invoice effect means no reward', async () => {
+    const claims = { run: jest.fn().mockResolvedValue({ effects: [] }), completeEffect: jest.fn() };
+    await processWebhookEvent(event, { stripe: {}, claims });
+    expect(partnerService.awardSubscriptionBonus).not.toHaveBeenCalled();
   });
 });
 

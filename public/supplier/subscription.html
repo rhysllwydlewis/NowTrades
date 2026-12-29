@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0" />
     <link rel="stylesheet" href="/assets/css/components.css?v=af99bd22603e" />
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-    <link rel="stylesheet" href="/assets/css/navbar.css?v=309f35052ab4" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true" />
+    <link rel="stylesheet" href="/assets/css/navbar.css?v=907163142b7f" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true" />
     <link id="pricing-redesign-styles" rel="stylesheet" href="/assets/css/pricing-redesign.css?v=25c673a4c239" />
     <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2" />
     <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6" />
@@ -24,7 +24,7 @@
     <link rel="stylesheet" href="/assets/css/p3-features.css?v=18.3.0" />
     <link rel="stylesheet" href="/assets/css/eventflow-footer.css?v=b158a3cdbd01" />
     <link rel="stylesheet" href="/assets/css/public-mobile-compact.css" />
-    <link rel="stylesheet" href="css/subscription-account.css?v=1.0.0" />
+    <link rel="stylesheet" href="css/subscription-account.css?v=6d97a8178c7f" />
     <link rel="stylesheet" href="/assets/css/nowtrades-footer.css?v=c3e54a7216bd">
 </head>
   <body class="pricing-redesign">
@@ -151,7 +151,7 @@
 
     <script src="/assets/js/utils/auth-state.js?v=c9f2a3e6ab87" defer></script>
     <script src="/assets/js/burger-menu.js?v=62d6bd957717" defer></script>
-    <script src="/assets/js/navbar.js?v=012a0ab2a58e" defer></script>
+    <script src="/assets/js/navbar.js?v=1338b903da62" defer></script>
     <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
 
     <!-- Main Content -->
@@ -163,9 +163,7 @@
       <section class="pricing-hero" aria-labelledby="subscription-heading">
         <div class="container is-proofless">
           <div class="pricing-hero-copy">
-            <p class="pricing-eyebrow">Your subscription</p>
-            <h1 id="subscription-heading">Manage your NowTrades plan.</h1>
-            <p class="subtitle">Upgrade, downgrade or manage billing — the same plans and prices as everyone sees on <a href="/pricing">Pricing</a>.</p>
+            <h1 id="subscription-heading">Manage your plan</h1>
           </div>
 
           <div class="pricing-billing-toggle">
@@ -182,10 +180,12 @@
       <div class="pricing-container">
         <!-- Downgrade-pending banner -->
         <div id="current-subscription-status"></div>
+        <section id="pending-checkout" class="pricing-account-banner" aria-label="Pending checkout" hidden></section>
 
         <!-- Error/Success Messages -->
-        <div id="error-message" class="pricing-alert pricing-alert--error" hidden></div>
-        <div id="success-message" class="pricing-alert pricing-alert--success" hidden></div>
+        <p id="billing-notice" tabindex="-1" class="pricing-alert pricing-alert--info" role="status" hidden></p>
+        <div id="error-message" tabindex="-1" class="pricing-alert pricing-alert--error" role="alert" hidden></div>
+        <div id="success-message" class="pricing-alert pricing-alert--success" role="status" hidden></div>
 
         <!-- Subscription Plans -->
         <div class="pricing-grid" id="subscription-plans">
@@ -195,24 +195,26 @@
                 <div class="pricing-name-row">
                   <h2 class="pricing-name">Starter</h2>
                 </div>
-                <span class="pricing-tier-label">For new or occasional tradespeople</span>
+                <span class="pricing-tier-label">For new or part-time tradespeople</span>
                 <div class="pricing-price-block">
                   <div class="pricing-price-row"><span class="pricing-price" data-pricing-price>&pound;0</span><span class="pricing-period">per month</span></div>
                   <p class="pricing-billed-line" data-pricing-billed-line>No card required</p>
                 </div>
               </div>
               <div class="pricing-card-actions">
-                <a href="#" class="pricing-cta secondary" data-pricing-plan="starter">Downgrade to Starter</a>
+                <a class="pricing-cta secondary is-inert" data-pricing-plan="starter" role="link" aria-disabled="true" tabindex="-1">Checking plan…</a>
                 <p class="pricing-account-notice" data-pricing-account-notice hidden></p>
               </div>
               <div class="pricing-card-features">
                 <p class="pricing-inherits">What you get</p>
                 <ul class="pricing-features">
                   <li><span class="pricing-feature-name">Public trade profile</span><span class="pricing-feature-why">A page on NowTrades with your services, photos and contact details.</span></li>
-                  <li><span class="pricing-feature-name">Up to 3 package listings</span><span class="pricing-feature-why">Publish set packages with prices so customers can see what you offer.</span></li>
+                  <li><span class="pricing-feature-name">Up to 3 service listings</span><span class="pricing-feature-why">Show customers what you offer and your listed prices.</span></li>
                   <li><span class="pricing-feature-name">Up to 10 portfolio photos</span><span class="pricing-feature-why">Show your work on your profile.</span></li>
+                  <li><span class="pricing-feature-name">Up to 10 enquiry replies a day</span><span class="pricing-feature-why">Answer the enquiries that come in, at no cost.</span></li>
                   <li><span class="pricing-feature-name">Standard search placement</span><span class="pricing-feature-why">Appear in results when customers browse your category and area.</span></li>
                   <li><span class="pricing-feature-name">Up to 3 areas you serve</span><span class="pricing-feature-why">Add towns or branches beyond your base city so customers further out can find you.</span></li>
+                  <li><span class="pricing-feature-name">7 days of profile analytics</span><span class="pricing-feature-why">See profile view totals for the past week.</span></li>
                 </ul>
               </div>
             </div>
@@ -223,9 +225,9 @@
               <div class="pricing-card-heading">
                 <div class="pricing-name-row">
                   <h2 class="pricing-name">Professional</h2>
-                  <span class="pricing-early-access-label">Most popular</span>
+                  <span class="pricing-early-access-label">Recommended</span>
                 </div>
-                <span class="pricing-tier-label">For growing suppliers taking regular bookings</span>
+                <span class="pricing-tier-label">For growing businesses taking regular jobs</span>
                 <div class="pricing-price-block">
                   <div class="pricing-price-row"><span class="pricing-price" data-pricing-price>&pound;19</span><span class="pricing-period">per month</span></div>
                   <p class="pricing-billed-line" data-pricing-billed-line>&pound;19 billed monthly</p>
@@ -233,18 +235,20 @@
                 </div>
               </div>
               <div class="pricing-card-actions">
-                <a href="#" class="pricing-cta" data-pricing-plan="pro">Start Free Trial</a>
+                <a class="pricing-cta is-inert" data-pricing-plan="pro" role="link" aria-disabled="true" tabindex="-1">Checking plan…</a>
                 <p class="pricing-savings" data-pricing-savings hidden></p>
                 <p class="pricing-account-notice" data-pricing-account-notice hidden></p>
               </div>
               <div class="pricing-card-features">
                 <p class="pricing-inherits">Everything in Starter, plus</p>
                 <ul class="pricing-features">
-                  <li><span class="pricing-feature-name">Higher search placement</span><span class="pricing-feature-why">A ranking boost that lifts you above Starter businesses in your categories and areas.</span></li>
-                  <li><span class="pricing-feature-name">Up to 50 package listings</span><span class="pricing-feature-why">Publish your full range instead of a handful.</span></li>
+                  <li><span class="pricing-feature-name">Higher search placement</span><span class="pricing-feature-why">A ranking boost in your categories and areas.</span></li>
+                  <li><span class="pricing-feature-name">Up to 50 service listings</span><span class="pricing-feature-why">Publish your full range of services.</span></li>
                   <li><span class="pricing-feature-name">Up to 500 portfolio photos</span><span class="pricing-feature-why">Show every side of your work.</span></li>
+                  <li><span class="pricing-feature-name">Unlimited enquiry replies*</span><span class="pricing-feature-why">Never leave an enquiry waiting because you have hit a daily cap.</span></li>
+                  <li><span class="pricing-feature-name">Longer messages</span><span class="pricing-feature-why">Up to 5,000 characters, so a full quote fits in one reply.</span></li>
                   <li><span class="pricing-feature-name">Up to 5 areas you serve</span><span class="pricing-feature-why">Add towns or branches beyond your base city so customers further out can find you.</span></li>
-                  <li><span class="pricing-feature-name">Advanced analytics</span><span class="pricing-feature-why">See what draws interest across a season, not just a week.</span></li>
+                  <li><span class="pricing-feature-name">90 days of profile analytics</span><span class="pricing-feature-why">See what draws interest across a season, not just a week.</span></li>
                   <li><span class="pricing-feature-name">Priority support</span><span class="pricing-feature-why">Your questions go to the front of the queue.</span></li>
                 </ul>
               </div>
@@ -257,7 +261,7 @@
                 <div class="pricing-name-row">
                   <h2 class="pricing-name">Professional Plus</h2>
                 </div>
-                <span class="pricing-tier-label">For established tradespeople with capacity to fill</span>
+                <span class="pricing-tier-label">For established trade businesses</span>
                 <div class="pricing-price-block">
                   <div class="pricing-price-row"><span class="pricing-price" data-pricing-price>&pound;159</span><span class="pricing-period">per month</span></div>
                   <p class="pricing-billed-line" data-pricing-billed-line>&pound;159 billed monthly</p>
@@ -265,18 +269,21 @@
                 </div>
               </div>
               <div class="pricing-card-actions">
-                <a href="#" class="pricing-cta" data-pricing-plan="pro_plus">Start Free Trial</a>
+                <a class="pricing-cta is-inert" data-pricing-plan="pro_plus" role="link" aria-disabled="true" tabindex="-1">Checking plan…</a>
                 <p class="pricing-savings" data-pricing-savings hidden></p>
                 <p class="pricing-account-notice" data-pricing-account-notice hidden></p>
               </div>
               <div class="pricing-card-features">
                 <p class="pricing-inherits">Everything in Professional, plus</p>
                 <ul class="pricing-features">
-                  <li><span class="pricing-feature-name">Homepage featured placement</span><span class="pricing-feature-why">Your packages appear on the NowTrades homepage, in front of customers before they start searching.</span></li>
-                  <li><span class="pricing-feature-name">Unlimited package listings</span><span class="pricing-feature-why">No cap on how much of your range you publish.</span></li>
+                  <li><span class="pricing-feature-name">Homepage featured placement</span><span class="pricing-feature-why">Approved services qualify for featured placement on the NowTrades homepage.</span></li>
+                  <li><span class="pricing-feature-name">Top search placement</span><span class="pricing-feature-why">The strongest ranking boost NowTrades gives.</span></li>
+                  <li><span class="pricing-feature-name">Unlimited service listings</span><span class="pricing-feature-why">No cap on how much of your range you publish.</span></li>
                   <li><span class="pricing-feature-name">Unlimited portfolio photos</span><span class="pricing-feature-why">A complete portfolio, however large it gets.</span></li>
-                  <li><span class="pricing-feature-name">Up to 10 areas you serve</span><span class="pricing-feature-why">Add towns, branches or claim the whole UK, so customers everywhere can find you.</span></li>
-                  <li><span class="pricing-feature-name">Custom branding</span><span class="pricing-feature-why">Carry your own look across your profile.</span></li>
+                  <li><span class="pricing-feature-name">Up to 10 areas you serve</span><span class="pricing-feature-why">Add towns or branches beyond your base city so customers further out can find you.</span></li>
+                  <li><span class="pricing-feature-name">A full year of profile analytics</span><span class="pricing-feature-why">Compare this season against last.</span></li>
+                  <li><span class="pricing-feature-name">Dedicated onboarding call</span><span class="pricing-feature-why">We build your profile with you so it works from day one.</span></li>
+                  <li><span class="pricing-feature-name">Monthly performance review</span><span class="pricing-feature-why">A monthly read on what is working and what to change.</span></li>
                   <li><span class="pricing-feature-name">VIP support</span><span class="pricing-feature-why">A direct line to the team.</span></li>
                 </ul>
               </div>
@@ -287,12 +294,14 @@
         <div class="pricing-security-note">
           <span>No setup fees</span>
           <span aria-hidden="true">•</span>
-          <span>No booking commission</span>
+          <span>No commission on trade work</span>
           <span aria-hidden="true">•</span>
           <span>Cancel anytime</span>
         </div>
 
         <p class="pricing-offer-terms">Early access pricing applies while NowTrades is in development and ends 31 December 2026. Prices shown exclude VAT where applicable.</p>
+
+        <p class="pricing-offer-terms">* Fair-use limits apply to enquiry replies.</p>
 
         <!-- FAQ -->
         <section class="pricing-faq" aria-labelledby="subscription-faq-heading">
@@ -307,7 +316,7 @@
             </details>
             <details>
               <summary>Can I change my plan later?</summary>
-              <p>Yes. You can upgrade or downgrade your plan at any time. Upgrades apply immediately with a pro-rated charge; downgrades take effect at the end of your current billing period, so you keep what you've already paid for.</p>
+              <p>Upgrades apply once Stripe confirms the change. The price difference is prorated and may appear on your next invoice. Downgrades take effect at the end of your current billing period.</p>
             </details>
             <details>
               <summary>How do I cancel my subscription?</summary>
@@ -315,7 +324,7 @@
             </details>
             <details>
               <summary>What payment methods do you accept?</summary>
-              <p>We accept payments through Stripe, which supports all major credit and debit cards, Apple Pay, and more.</p>
+              <p>Available payment methods are shown at Stripe checkout.</p>
             </details>
             <details>
               <summary>Is my payment information secure?</summary>
@@ -394,7 +403,7 @@
     <script src="/assets/js/components/footer-nav.js" defer></script>
     <script src="/assets/js/cookie-consent.js?v=1fafd9359f49" defer></script>
     <script src="/assets/js/utils/checkout-url.js?v=1.0.0"></script>
-    <script src="js/subscription.js?v=1.0.1"></script>
+    <script src="js/subscription.js?v=38f57db4818a"></script>
 
 <!-- JadeAssist Chat Widget -->
 <script src="/assets/js/vendor/jade-widget.js?v=c2c9f40a5dc2" defer></script>

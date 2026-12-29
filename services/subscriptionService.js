@@ -270,6 +270,10 @@ async function getSubscriptionByUserId(userId, options) {
       if (aLive !== bLive) {
         return bLive - aLive;
       }
+      const rank = { free: 0, pro: 1, pro_plus: 2 };
+      if (aLive && bLive && rank[a.plan] !== rank[b.plan]) {
+        return (rank[b.plan] || 0) - (rank[a.plan] || 0);
+      }
       return new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0);
     })[0] || null
   );
@@ -370,7 +374,11 @@ async function processSubscriptionPlanChange(subscription, newPlan) {
   });
 }
 
-async function upgradeSubscription(subscriptionId, newPlan, { skipStripe = false } = {}) {
+async function upgradeSubscription(
+  subscriptionId,
+  newPlan,
+  { skipStripe = false, providerStatus, billingInterval } = {}
+) {
   const subscription = await getSubscription(subscriptionId);
   if (!subscription) {
     throw new Error('Subscription not found');
@@ -386,13 +394,18 @@ async function upgradeSubscription(subscriptionId, newPlan, { skipStripe = false
     throw new Error('New plan must be higher tier than current plan');
   }
 
+  const confirmedStatus = providerStatus || subscription.status;
+  if (!['active', 'trialing'].includes(confirmedStatus)) {
+    throw new Error('Existing billing must be resolved before upgrading');
+  }
   if (!skipStripe) {
     await processSubscriptionPlanChange(subscription, newPlan);
   }
 
   const updated = await updateSubscription(subscriptionId, {
     plan: newPlan,
-    status: 'active',
+    status: confirmedStatus,
+    ...(['month', 'year'].includes(billingInterval) ? { billingInterval } : {}),
     pendingPlan: null,
     cancelAtPeriodEnd: false,
   });
@@ -406,8 +419,12 @@ async function upgradeSubscription(subscriptionId, newPlan, { skipStripe = false
       month: 'long',
       year: 'numeric',
     }),
-    amount: getCanonicalPlanPrice(newPlan, subscription.billingInterval).toFixed(2),
-    billingCycle: subscription.billingInterval === 'year' ? 'year' : 'month',
+    amount: getCanonicalPlanPrice(
+      newPlan,
+      updated.billingInterval || subscription.billingInterval
+    ).toFixed(2),
+    billingCycle:
+      (updated.billingInterval || subscription.billingInterval) === 'year' ? 'year' : 'month',
     features: PLAN_EMAIL_FEATURES[newPlan] || PLAN_EMAIL_FEATURES.free,
   });
 
@@ -569,8 +586,8 @@ async function cancelSubscriptionForAccountDeletion(userId) {
   }
 }
 
-async function getFallbackUserTier(userId) {
-  const user = await dbUnified.findOne('users', { id: userId });
+async function getFallbackUserTier(userId, options) {
+  const user = await dbUnified.findOne('users', { id: userId }, ...(options ? [options] : []));
   if (user?.subscriptionTier && user.subscriptionTier !== 'free' && isFuture(user.proExpiresAt)) {
     return user.subscriptionTier;
   }
@@ -613,12 +630,12 @@ async function checkFeatureAccess(userId, feature) {
   return hasFeature(await getFallbackUserTier(userId), feature);
 }
 
-async function getUserFeatures(userId) {
-  const subscription = await getSubscriptionByUserId(userId);
+async function getUserFeatures(userId, options) {
+  const subscription = await getSubscriptionByUserId(userId, options);
   if (subscription) {
     return getPlanFeatures(isLiveEntitlement(subscription) ? subscription.plan : 'free');
   }
-  return getPlanFeatures(await getFallbackUserTier(userId));
+  return getPlanFeatures(await getFallbackUserTier(userId, options));
 }
 
 /**
@@ -632,8 +649,8 @@ async function getUserFeatures(userId) {
  * @param {number} fallback Value to use when the plan does not define one.
  * @returns {Promise<number>} The allowance, or -1 for unlimited.
  */
-async function getNumericAllowance(userId, feature, fallback) {
-  const features = await getUserFeatures(userId);
+async function getNumericAllowance(userId, feature, fallback, options) {
+  const features = await getUserFeatures(userId, options);
   const limit = features?.features?.[feature];
   return Number.isFinite(limit) ? limit : fallback;
 }
@@ -647,8 +664,8 @@ async function getNumericAllowance(userId, feature, fallback) {
  * @param {string} ownerUserId Supplier's owner.
  * @returns {Promise<number>} Photo allowance, or -1 for unlimited.
  */
-function getPhotoAllowance(ownerUserId) {
-  return getNumericAllowance(ownerUserId, 'maxPhotos', 10);
+function getPhotoAllowance(ownerUserId, options) {
+  return getNumericAllowance(ownerUserId, 'maxPhotos', 10, options);
 }
 
 /**
@@ -674,20 +691,28 @@ function getAnalyticsWindowDays(ownerUserId) {
   return getNumericAllowance(ownerUserId, 'analyticsWindowDays', 7);
 }
 
-async function enforceActivePackageLimit(userId) {
-  const features = await getUserFeatures(userId);
+async function enforceActivePackageLimit(userId, options) {
+  const features = await getUserFeatures(userId, options);
   const maxPackages = features.features.maxPackages;
   if (maxPackages === -1) {
     return [];
   }
 
-  const mySuppliers = await dbUnified.find('suppliers', { ownerUserId: userId });
+  const mySuppliers = await dbUnified.find(
+    'suppliers',
+    { ownerUserId: userId },
+    ...(options ? [options] : [])
+  );
   const supplierIds = mySuppliers.map(s => s.id);
   if (supplierIds.length === 0) {
     return [];
   }
 
-  const allPkgs = await dbUnified.find('packages', { supplierId: { $in: supplierIds } });
+  const allPkgs = await dbUnified.find(
+    'packages',
+    { supplierId: { $in: supplierIds } },
+    ...(options ? [options] : [])
+  );
   const activePkgs = allPkgs.filter(p => p.paused !== true);
   if (activePkgs.length <= maxPackages) {
     return [];
@@ -703,8 +728,9 @@ async function enforceActivePackageLimit(userId) {
   for (const pkg of toPause) {
     await dbUnified.updateOne(
       'packages',
-      { id: pkg.id },
-      { $set: { paused: true, updatedAt: Date.now() } }
+      options ? { id: pkg.id, supplierId: pkg.supplierId, paused: { $ne: true } } : { id: pkg.id },
+      { $set: { paused: true, updatedAt: Date.now() } },
+      ...(options ? [options] : [])
     );
     pausedIds.push(pkg.id);
   }
@@ -732,13 +758,17 @@ async function enforceActivePackageLimit(userId) {
  * @param {string} userId
  * @returns {Promise<string[]>} IDs of suppliers whose gallery was changed.
  */
-async function enforcePhotoGalleryLimit(userId) {
-  const maxPhotos = await getPhotoAllowance(userId);
+async function enforcePhotoGalleryLimit(userId, options) {
+  const maxPhotos = await getPhotoAllowance(userId, options);
   if (maxPhotos === -1) {
     return [];
   }
 
-  const mySuppliers = await dbUnified.find('suppliers', { ownerUserId: userId });
+  const mySuppliers = await dbUnified.find(
+    'suppliers',
+    { ownerUserId: userId },
+    ...(options ? [options] : [])
+  );
   const changedSupplierIds = [];
 
   for (const supplier of mySuppliers) {
@@ -759,11 +789,17 @@ async function enforcePhotoGalleryLimit(userId) {
       toHide.has(photo) ? { ...photo, hiddenByPlanLimit: true } : photo
     );
 
-    await dbUnified.updateOne(
+    const updated = await dbUnified.updateOne(
       'suppliers',
-      { id: supplier.id },
-      { $set: { photosGallery: updatedGallery } }
+      options
+        ? { id: supplier.id, ownerUserId: userId, photosGallery: supplier.photosGallery }
+        : { id: supplier.id },
+      { $set: { photosGallery: updatedGallery } },
+      ...(options ? [options] : [])
     );
+    if (options?.throwOnError && !updated) {
+      throw Error('Gallery changed while applying billing limits; retry required.');
+    }
     changedSupplierIds.push(supplier.id);
   }
 

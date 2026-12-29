@@ -28,7 +28,6 @@ const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
 const {
   COLLECTIONS,
   CONTENT_STATES,
-  COUNTABLE_STATES,
   EVENT_TYPE_LABELS,
   REGION_LABELS,
   SORT_OPTIONS,
@@ -284,15 +283,8 @@ router.get('/members/:handle', publicReadLimiter, requireCommunityEnabled, async
     }
 
     const now = new Date();
-    const [discussions, replies] = await Promise.all([
-      dbUnified.find(COLLECTIONS.discussions, { 'author.handle': handle }),
-      dbUnified.find(COLLECTIONS.replies, { 'author.handle': handle }),
-    ]);
-
-    const publicDiscussions = (discussions || []).filter(item =>
-      COUNTABLE_STATES.includes(item.state)
-    );
-    const publicReplies = (replies || []).filter(item => COUNTABLE_STATES.includes(item.state));
+    const { discussions: publicDiscussions, replies: publicReplies } =
+      await community.publicActivityForHandle(handle);
 
     const sample = publicDiscussions[0] || publicReplies[0];
     if (!sample) {
@@ -384,10 +376,10 @@ router.get('/me', publicReadLimiter, requireCommunityEnabled, async (req, res) =
     // page asks it on load. Answering a logged-out visitor with 401 turned an
     // ordinary anonymous visit into a console error and a wasted round trip, so
     // the endpoint reports the absence of a member rather than refusing.
-    if (!req.user || !req.user.id) {
+    if (!req.viewer?.user) {
       return res.json({ authenticated: false });
     }
-    const user = req.dbUser || (await dbUnified.findOne('users', { id: req.user.id }));
+    const user = req.viewer.user;
     const context = req.viewer;
     const stats = context.stats || (await community.getUserStats(req.user.id));
     const level = community.computeLevel(stats, user || {});
@@ -571,7 +563,7 @@ router.get(
       );
 
       const [categories, discussions] = await Promise.all([
-        community.listCategories({ includeHidden: true }),
+        community.listCategories(),
         community.loadPublicDiscussions(),
       ]);
       const now = new Date();

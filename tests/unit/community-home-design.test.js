@@ -32,8 +32,8 @@ const ROOT = path.join(__dirname, '../..');
 function loadCore() {
   const source = fs.readFileSync(path.join(ROOT, 'public/assets/js/community/core.js'), 'utf8');
   const sandbox = {
-    window: {},
-    document: { dispatchEvent() {} },
+    window: { addEventListener() {} },
+    document: { dispatchEvent() {}, addEventListener() {} },
     CustomEvent: class {
       /**
        * @param {string} type Event name.

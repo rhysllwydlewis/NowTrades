@@ -33,6 +33,8 @@ const {
   requirePostingRights,
 } = require('../middleware/community');
 const community = require('../services/community.service');
+const interactions = require('../services/communityInteractions.service');
+const interactionHandler = require('../utils/communityInteractionHandler');
 const moderation = require('../services/communityModeration.service');
 const { stripHtml } = require('../services/contentSanitizer');
 const {
@@ -149,7 +151,7 @@ router.get('/categories/:slug', publicReadLimiter, requireCommunityEnabled, asyn
   try {
     const slug = String(req.params.slug || '').trim();
     const category = await dbUnified.findOne(COLLECTIONS.categories, { slug });
-    if (!category || category.visible === false) {
+    if (!category || !community.categoryIsPublic(category)) {
       return res.status(404).json({ error: 'Category not found' });
     }
 
@@ -233,41 +235,9 @@ router.post(
   authRequired,
   requireVerifiedUser,
   csrfProtection,
-  async (req, res) => {
-    try {
-      const category = await dbUnified.findOne(COLLECTIONS.categories, { id: req.params.id });
-      if (!category) {
-        return res.status(404).json({ error: 'Category not found' });
-      }
-      const existing = await dbUnified.findOne(COLLECTIONS.follows, {
-        userId: req.user.id,
-        targetType: 'category',
-        targetId: category.id,
-      });
-      if (existing) {
-        return res.json({ following: true, followerCount: Number(category.followerCount || 0) });
-      }
-      await dbUnified.insertOne(COLLECTIONS.follows, {
-        id: community.createRecordId('cfollow'),
-        userId: req.user.id,
-        targetType: 'category',
-        targetId: category.id,
-        createdAt: new Date().toISOString(),
-      });
-      await dbUnified.updateOne(
-        COLLECTIONS.categories,
-        { id: category.id },
-        { $inc: { followerCount: 1 } }
-      );
-      // Read the count back rather than computing it, so the response always
-      // reflects what was actually stored.
-      const updated = await dbUnified.findOne(COLLECTIONS.categories, { id: category.id });
-      res.json({ following: true, followerCount: Number((updated || {}).followerCount || 0) });
-    } catch (error) {
-      logger.error('Could not follow community category:', error);
-      res.status(500).json({ error: 'Could not follow category' });
-    }
-  }
+  interactionHandler('follow category', req =>
+    interactions.categoryFollow(req.params.id, req.user.id, true)
+  )
 );
 
 /**
@@ -280,28 +250,9 @@ router.delete(
   requireCommunityEnabled,
   authRequired,
   csrfProtection,
-  async (req, res) => {
-    try {
-      const existing = await dbUnified.findOne(COLLECTIONS.follows, {
-        userId: req.user.id,
-        targetType: 'category',
-        targetId: req.params.id,
-      });
-      if (!existing) {
-        return res.json({ following: false });
-      }
-      await dbUnified.deleteOne(COLLECTIONS.follows, { id: existing.id });
-      await dbUnified.updateOne(
-        COLLECTIONS.categories,
-        { id: req.params.id },
-        { $inc: { followerCount: -1 } }
-      );
-      res.json({ following: false });
-    } catch (error) {
-      logger.error('Could not unfollow community category:', error);
-      res.status(500).json({ error: 'Could not unfollow category' });
-    }
-  }
+  interactionHandler('unfollow category', req =>
+    interactions.categoryFollow(req.params.id, req.user.id, false)
+  )
 );
 
 // ─── Routes: home ────────────────────────────────────────────────────────────
@@ -327,9 +278,20 @@ router.get('/home', publicReadLimiter, requireCommunityEnabled, async (req, res)
     const byActivity = discussions.slice().sort(community.comparatorFor('latest-activity', now));
     const byCreated = discussions.slice().sort(community.comparatorFor('newest', now));
 
-    const replies =
-      (await dbUnified.find(COLLECTIONS.replies, { state: CONTENT_STATES.PUBLISHED })) || [];
     const discussionsById = new Map(discussions.map(item => [item.id, item]));
+    const replies = (
+      (await dbUnified.find(
+        COLLECTIONS.replies,
+        {
+          state: { $in: [CONTENT_STATES.PUBLISHED, CONTENT_STATES.ARCHIVED] },
+        },
+        { throwOnError: true }
+      )) || []
+    ).filter(
+      reply =>
+        discussionsById.has(reply.discussionId) &&
+        [CONTENT_STATES.PUBLISHED, CONTENT_STATES.ARCHIVED].includes(reply.state)
+    );
     const recentReplies = replies
       .slice()
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
@@ -538,11 +500,75 @@ router.get('/discussions', publicReadLimiter, requireCommunityEnabled, async (re
   }
 });
 
+async function loadDiscussionViewerState(discussion, viewerId, visibleReactionIds) {
+  const settings = viewerId ? await community.getSettings() : null;
+  // Null prototype: the keys are record ids, so this object is a plain map and
+  // must never expose or accept prototype members.
+  const myReactions = Object.create(null);
+  let myVote = null;
+  let saved = false;
+  let following = false;
+  if (viewerId) {
+    const [reactions, bookmark, follow, vote] = await Promise.all([
+      dbUnified.find(COLLECTIONS.reactions, { userId: viewerId }),
+      dbUnified.findOne(COLLECTIONS.bookmarks, {
+        userId: viewerId,
+        discussionId: discussion.id,
+      }),
+      dbUnified.findOne(COLLECTIONS.follows, {
+        userId: viewerId,
+        targetType: 'discussion',
+        targetId: discussion.id,
+      }),
+      discussion.poll
+        ? dbUnified.findOne(
+            COLLECTIONS.pollVotes,
+            { discussionId: discussion.id, userId: viewerId },
+            { throwOnError: true }
+          )
+        : null,
+    ]);
+    myVote = vote?.optionId || null;
+    (reactions || []).forEach(item => {
+      // The key is a stored record id and the value a known reaction; both
+      // are shape-checked so nothing outside that vocabulary is written.
+      const target = String(item.targetId || '');
+      if (
+        !visibleReactionIds.has(target) ||
+        !/^[a-z]+_[a-f0-9]{6,64}$/.test(target) ||
+        !REACTION_KEYS.includes(item.reaction)
+      ) {
+        return;
+      }
+      myReactions[target] = myReactions[target] || [];
+      myReactions[target].push(item.reaction);
+    });
+    saved = Boolean(bookmark);
+    following = Boolean(follow);
+  }
+  return { settings, myReactions, myVote, saved, following };
+}
+
+function canReplyToDiscussion(viewer, viewerId, settings, discussion, category) {
+  return (
+    Boolean(
+      viewerId &&
+      viewer.user?.verified &&
+      (settings?.requireAdultDeclaration === false ||
+        viewer.user.adultDeclaration ||
+        viewer.user.isAdult ||
+        viewer.user.ageConfirmed ||
+        viewer.user.communityAdultDeclaredAt)
+    ) &&
+    !['suspended', 'read_only'].includes(viewer.restriction?.type) &&
+    community.canParticipateInThread(discussion, category)
+  );
+}
+
 /**
  * GET /api/v1/community/discussions/:stableId
  * Full discussion with a page of replies.
  */
-// skipcq: JS-R1005 -- The thread payload is assembled once for both the API and SSR.
 router.get(
   '/discussions/:stableId',
   publicReadLimiter,
@@ -555,14 +581,12 @@ router.get(
       }
 
       const discussion = await dbUnified.findOne(COLLECTIONS.discussions, { stableId });
-      if (!discussion || !community.canView(discussion, req.viewer)) {
+      if (!(await community.canViewDiscussion(discussion, req.viewer))) {
         return res.status(404).json({ error: 'Discussion not found' });
       }
 
       const now = new Date();
-      const category = await dbUnified.findOne(COLLECTIONS.categories, {
-        slug: discussion.categorySlug,
-      });
+      const category = await community.categoryForDiscussion(discussion);
 
       const allReplies =
         (await dbUnified.find(COLLECTIONS.replies, { discussionId: discussion.id })) || [];
@@ -575,48 +599,36 @@ router.get(
       const page = Math.max(1, parseInt(req.query.page, 10) || 1);
       const limit = LIMITS.REPLY_PAGE_SIZE;
       const pageReplies = visible.slice((page - 1) * limit, page * limit);
+      const visibleQuoteIds = new Set(
+        allReplies
+          .filter(
+            reply =>
+              reply.state === CONTENT_STATES.PUBLISHED || reply.state === CONTENT_STATES.ARCHIVED
+          )
+          .map(reply => reply.id)
+      );
+      const visibleReactionIds = new Set(
+        visible.filter(reply => reply.state !== CONTENT_STATES.REMOVED).map(reply => reply.id)
+      );
 
       const viewerId = req.viewer.user ? req.viewer.user.id : null;
-      // Null prototype: the keys are record ids, so this object is a plain map and
-      // must never expose or accept prototype members.
-      const myReactions = Object.create(null);
-      let saved = false;
-      let following = false;
-      if (viewerId) {
-        const [reactions, bookmark, follow] = await Promise.all([
-          dbUnified.find(COLLECTIONS.reactions, { userId: viewerId }),
-          dbUnified.findOne(COLLECTIONS.bookmarks, {
-            userId: viewerId,
-            discussionId: discussion.id,
-          }),
-          dbUnified.findOne(COLLECTIONS.follows, {
-            userId: viewerId,
-            targetType: 'discussion',
-            targetId: discussion.id,
-          }),
-        ]);
-        (reactions || []).forEach(item => {
-          // The key is a stored record id and the value a known reaction; both
-          // are shape-checked so nothing outside that vocabulary is written.
-          const target = String(item.targetId || '');
-          if (!/^[a-z]+_[a-f0-9]{6,64}$/.test(target) || !REACTION_KEYS.includes(item.reaction)) {
-            return;
-          }
-          myReactions[target] = myReactions[target] || [];
-          myReactions[target].push(item.reaction);
-        });
-        saved = Boolean(bookmark);
-        following = Boolean(follow);
-      }
+      const { settings, myReactions, myVote, saved, following } = await loadDiscussionViewerState(
+        discussion,
+        viewerId,
+        visibleReactionIds
+      );
 
       // Views are recorded once per viewer per 24 hours and never store an IP.
-      if (req.query.trackView !== 'false') {
+      if (req.query.trackView !== 'false' && community.isPublicDiscussion(discussion, category)) {
         await community.recordView(discussion.id, req);
       }
 
       const freshness = moderation.assessFreshness(discussion, now);
-      const canonical = discussion.supersededBy
+      const canonicalCandidate = discussion.supersededBy
         ? await dbUnified.findOne(COLLECTIONS.discussions, { id: discussion.supersededBy })
+        : null;
+      const canonical = (await community.isPublicThread(canonicalCandidate))
+        ? canonicalCandidate
         : null;
 
       const related = (await loadPublicDiscussions())
@@ -625,12 +637,13 @@ router.get(
         .slice(0, 5)
         .map(item => ({ title: item.title, url: community.discussionPath(item) }));
 
-      res.json({
+      return res.json({
         discussion: {
           ...community.toDiscussionCard(discussion, { category, now }),
+          supersededBy: canonical?.id || null,
           body: discussion.bodyHtml,
           attachments: discussion.attachments || [],
-          mentions: discussion.mentions || [],
+          mentions: community.publicMentions(discussion.mentions),
           poll: discussion.poll || null,
           editedAt: discussion.editedAt || null,
           archived: discussion.state === CONTENT_STATES.ARCHIVED,
@@ -644,12 +657,15 @@ router.get(
           pendingReview: discussion.state === CONTENT_STATES.QUARANTINED,
         },
         freshness,
-        replies: pageReplies.map(reply => community.toReplyView(reply, { viewerId })),
+        replies: pageReplies.map(reply =>
+          community.toReplyView(reply, { viewerId, visibleQuoteIds })
+        ),
         myReactions,
         viewerState: {
+          myVote,
           saved,
           following,
-          canReply: Boolean(viewerId) && !discussion.locked,
+          canReply: canReplyToDiscussion(req.viewer, viewerId, settings, discussion, category),
           isModerator: community.isModerator(req.viewer.user || {}),
         },
         related,
@@ -662,7 +678,7 @@ router.get(
       });
     } catch (error) {
       logger.error('Could not load community discussion:', error);
-      res.status(500).json({ error: 'Could not load discussion' });
+      return res.status(500).json({ error: 'Could not load discussion' });
     }
   }
 );
@@ -1002,6 +1018,8 @@ router.patch(
   requireCommunityEnabled,
   authRequired,
   requireVerifiedUser,
+  requireAdultDeclaration,
+  requirePostingRights,
   csrfProtection,
   async (req, res) => {
     try {
@@ -1012,7 +1030,12 @@ router.patch(
       if (discussion.authorId !== req.user.id) {
         return res.status(403).json({ error: 'You can only edit your own discussions.' });
       }
-      if (discussion.locked || discussion.state === CONTENT_STATES.REMOVED) {
+      if (
+        discussion.locked ||
+        [CONTENT_STATES.REMOVED, CONTENT_STATES.ARCHIVED, CONTENT_STATES.SUPERSEDED].includes(
+          discussion.state
+        )
+      ) {
         return res.status(409).json({ error: 'This discussion can no longer be edited.' });
       }
 

@@ -163,3 +163,35 @@ body.pricing-redesign .pricing-support .pricing-cta {
   min-width: 12rem;
   margin: 0 auto !important;
 }
+
+/* A checkout return is a neutral status, not a payment-success confirmation. */
+body.pricing-redesign .pricing-alert--info {
+  color: #10283a;
+  background: #f3f6f8;
+  border-color: #c9d4dc;
+}
+body.pricing-redesign .pricing-account-banner__body > .pricing-cta {
+  margin-top: 12px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+body.pricing-redesign #pending-checkout[hidden] {
+  display: none;
+}
+body.pricing-redesign .pricing-account-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+body.pricing-redesign .pricing-account-banner__actions > .pricing-cta {
+  width: auto;
+  min-height: 44px;
+  margin: 0 !important;
+}
+@media (max-width: 400px) {
+  body.pricing-redesign .pricing-account-banner__actions > .pricing-cta {
+    flex: 1 1 100%;
+  }
+}

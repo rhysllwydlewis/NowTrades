@@ -9,6 +9,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { isDeepStrictEqual } = require('node:util');
 
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
@@ -157,12 +158,11 @@ async function getSettings(options = {}) {
   if (!options.fresh && settingsCache && now < settingsCacheExpiry) {
     return settingsCache;
   }
-  let stored = null;
-  try {
-    stored = await dbUnified.findOne(COLLECTIONS.settings, { id: 'system' });
-  } catch (error) {
-    logger.warn('Community settings unavailable, using defaults:', error.message);
-  }
+  const stored = await dbUnified.findOne(
+    COLLECTIONS.settings,
+    { id: 'system' },
+    { throwOnError: true }
+  );
   settingsCache = { ...DEFAULT_SETTINGS, ...(stored || {}) };
   settingsCacheExpiry = now + 30 * 1000;
   return settingsCache;
@@ -183,7 +183,7 @@ async function isCommunityEnabled() {
   if (String(process.env.COMMUNITY_ENABLED || '').toLowerCase() === 'false') {
     return false;
   }
-  const settings = await getSettings();
+  const settings = await getSettings({ fresh: true });
   return settings.enabled !== false;
 }
 
@@ -230,11 +230,39 @@ function computeLevel(stats = {}, user = {}, now = new Date()) {
  * @param {string} userId User id.
  * @returns {Promise<Object>} Stats document.
  */
-async function getUserStats(userId) {
-  const existing = await dbUnified.findOne(COLLECTIONS.userStats, { userId });
-  if (existing) {
-    return existing;
+// Collection updates report "modified", not "matched". An unchanged write is
+// successful only when its requested fields actually exist with those values.
+async function setConfirmed(collection, filter, fields) {
+  const strict = { throwOnError: true };
+  if (await dbUnified.updateOne(collection, filter, { $set: fields }, strict)) {
+    return;
   }
+  const existing = await dbUnified.findOne(collection, filter, strict);
+  // The adapter stores JSON, so normalise null-prototype maps and omit
+  // undefined object fields before comparing nested counters and poll state.
+  const canonical = value => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
+  if (
+    !existing ||
+    !Object.entries(fields).every(
+      ([key, value]) =>
+        Object.hasOwn(existing, key) &&
+        isDeepStrictEqual(canonical(existing[key]), canonical(value))
+    )
+  ) {
+    throw new Error('Community changes could not be confirmed.');
+  }
+}
+
+async function getUserStats(userId) {
+  const existing = await dbUnified.findOne(
+    COLLECTIONS.userStats,
+    { userId },
+    { throwOnError: true }
+  );
+  return existing || emptyStats(userId);
+}
+
+function emptyStats(userId) {
   return {
     id: createRecordId('cstat'),
     userId,
@@ -261,13 +289,16 @@ async function bumpUserStats(userId, increments = {}, set = {}) {
   if (!userId) {
     return;
   }
-  const existing = await dbUnified.findOne(COLLECTIONS.userStats, { userId });
-  if (!existing) {
-    const base = await getUserStats(userId);
-    Object.entries(increments).forEach(([key, value]) => {
-      base[key] = Number(base[key] || 0) + Number(value || 0);
-    });
-    await dbUnified.insertOne(COLLECTIONS.userStats, { ...base, ...set });
+  const initial = emptyStats(userId);
+  for (const [field, delta] of Object.entries(increments)) {
+    initial[field] = Number(initial[field] || 0) + Number(delta || 0);
+  }
+  const persisted = await dbUnified.insertIfAbsent(
+    COLLECTIONS.userStats,
+    { userId },
+    { ...initial, ...set }
+  );
+  if (persisted.inserted) {
     return;
   }
   const update = {};
@@ -280,7 +311,21 @@ async function bumpUserStats(userId, increments = {}, set = {}) {
   if (Object.keys(update).length === 0) {
     return;
   }
-  await dbUnified.updateOne(COLLECTIONS.userStats, { userId }, update);
+  const changed = await dbUnified.updateOne(COLLECTIONS.userStats, { userId }, update, {
+    throwOnError: true,
+  });
+  // A non-zero $inc on a present row must modify it. An idempotent set
+  // may be reported as unchanged, so verify the requested state in that case.
+  if (!changed) {
+    const row = await dbUnified.findOne(COLLECTIONS.userStats, { userId }, { throwOnError: true });
+    if (
+      !row ||
+      Object.values(increments).some(delta => Number(delta) !== 0) ||
+      !Object.entries(set).every(([field, value]) => row[field] === value)
+    ) {
+      throw Error('Community member statistics could not be changed.');
+    }
+  }
 }
 
 // ─── Restrictions and community roles ────────────────────────────────────────
@@ -295,14 +340,22 @@ async function getActiveRestriction(userId, now = new Date()) {
   if (!userId) {
     return null;
   }
-  const restrictions = await dbUnified.find(COLLECTIONS.restrictions, { userId, active: true });
+  const restrictions = await dbUnified.find(
+    COLLECTIONS.restrictions,
+    { userId, active: true },
+    { throwOnError: true }
+  );
+  // Self-applied mutes are notification preferences, never posting sanctions.
+  // Choose the strongest current staff restriction, independent of row order.
+  const severity = ['suspended', 'read_only', 'link_blocked', 'warned'];
   const live = (restrictions || []).filter(item => {
-    if (!item.expiresAt) {
-      return true;
+    if (item.selfApplied === true || !severity.includes(item.type)) {
+      return false;
     }
-    return new Date(item.expiresAt).getTime() > now.getTime();
+    const expiry = item.expiresAt ? Date.parse(item.expiresAt) : NaN;
+    return !Number.isFinite(expiry) || expiry > now.getTime();
   });
-  return live[0] || null;
+  return live.sort((a, b) => severity.indexOf(a.type) - severity.indexOf(b.type))[0] || null;
 }
 
 /**
@@ -715,26 +768,46 @@ async function notifyMentionedUsers({ mentions, postId, title, actionUrl, mentio
  * @param {Object} [options] View options.
  * @returns {Object} Reply view model.
  */
+function publicMentions(mentions) {
+  return (Array.isArray(mentions) ? mentions : [])
+    .filter(item => item && typeof item.handle === 'string')
+    .map(item => ({ handle: item.handle, displayName: item.displayName || item.handle }));
+}
+
+function replyContent(reply, withdrawn, visibleQuoteIds) {
+  const quoteVisible = !withdrawn && (!visibleQuoteIds || visibleQuoteIds.has(reply.quotedReplyId));
+  return {
+    body: withdrawn ? null : reply.bodyHtml || '',
+    mentions: withdrawn ? [] : publicMentions(reply.mentions),
+    withdrawn,
+    withdrawnReason: withdrawn ? reply.moderationPublicReason || 'Removed by moderators' : null,
+    quotedReplyId: quoteVisible ? reply.quotedReplyId || null : null,
+    quotedExcerpt: quoteVisible ? reply.quotedExcerpt || null : null,
+  };
+}
+
+function replySignals(reply, withdrawn) {
+  const reactions = withdrawn ? {} : reply.reactionCounts || {};
+  return {
+    reactions,
+    helpfulVotes: Number(reactions.helpful || 0),
+    isHelpfulAnswer: !withdrawn && Boolean(reply.isHelpfulAnswer),
+    isOfficialAnswer: !withdrawn && Boolean(reply.isOfficialAnswer),
+    officialAnswerVerifiedAt: withdrawn ? null : reply.officialAnswerVerifiedAt || null,
+    supplierDisclosure: withdrawn ? null : reply.supplierDisclosure || null,
+  };
+}
+
 function toReplyView(reply, options = {}) {
-  const { viewerId = null } = options;
+  const { viewerId = null, visibleQuoteIds = null } = options;
   const withdrawn = reply.state === CONTENT_STATES.REMOVED || reply.state === CONTENT_STATES.HIDDEN;
 
   return {
     id: reply.id,
     discussionId: reply.discussionStableId,
     author: publicAuthor(reply.author),
-    body: withdrawn ? null : reply.bodyHtml || '',
-    mentions: withdrawn ? [] : reply.mentions || [],
-    withdrawn,
-    withdrawnReason: withdrawn ? reply.moderationPublicReason || 'Removed by moderators' : null,
-    quotedReplyId: reply.quotedReplyId || null,
-    quotedExcerpt: reply.quotedExcerpt || null,
-    reactions: reply.reactionCounts || {},
-    helpfulVotes: Number((reply.reactionCounts || {}).helpful || 0),
-    isHelpfulAnswer: Boolean(reply.isHelpfulAnswer),
-    isOfficialAnswer: Boolean(reply.isOfficialAnswer),
-    officialAnswerVerifiedAt: reply.officialAnswerVerifiedAt || null,
-    supplierDisclosure: reply.supplierDisclosure || null,
+    ...replyContent(reply, withdrawn, visibleQuoteIds),
+    ...replySignals(reply, withdrawn),
     createdAt: reply.createdAt,
     editedAt: reply.editedAt || null,
     edited: Boolean(reply.editedAt),
@@ -811,7 +884,7 @@ async function seedCategories(options = {}) {
  * @returns {Promise<Object[]>} Categories.
  */
 async function listCategories(options = {}) {
-  const all = (await dbUnified.find(COLLECTIONS.categories, {})) || [];
+  const all = (await dbUnified.find(COLLECTIONS.categories, {}, { throwOnError: true })) || [];
   const filtered = options.includeHidden
     ? all
     : all.filter(item => item.visible !== false && item.archived !== true);
@@ -883,7 +956,8 @@ async function createNotification(input) {
  * @returns {Promise<Object|null>} Updated counter values.
  */
 async function recalculateDiscussionCounters(discussionId) {
-  const replies = (await dbUnified.find(COLLECTIONS.replies, { discussionId })) || [];
+  const replies =
+    (await dbUnified.find(COLLECTIONS.replies, { discussionId }, { throwOnError: true })) || [];
   const countable = replies.filter(reply => COUNTABLE_STATES.includes(reply.state));
 
   const participants = new Set(countable.map(reply => reply.authorId).filter(Boolean));
@@ -911,7 +985,11 @@ async function recalculateDiscussionCounters(discussionId) {
       : null,
   };
 
-  const discussion = await dbUnified.findOne(COLLECTIONS.discussions, { id: discussionId });
+  const discussion = await dbUnified.findOne(
+    COLLECTIONS.discussions,
+    { id: discussionId },
+    { throwOnError: true }
+  );
   if (!discussion) {
     return null;
   }
@@ -928,7 +1006,7 @@ async function recalculateDiscussionCounters(discussionId) {
     }
   }
 
-  await dbUnified.updateOne(COLLECTIONS.discussions, { id: discussionId }, { $set: update });
+  await setConfirmed(COLLECTIONS.discussions, { id: discussionId }, update);
   return update;
 }
 
@@ -958,6 +1036,109 @@ function canView(doc, viewer = null) {
   return doc.authorId === viewer.user.id;
 }
 
+/** Unknown historical category slugs stay accessible; an explicit staff hide
+ * or archive cannot be bypassed by a direct thread URL, member page or search. */
+function categoryIsPublic(category) {
+  return !category || (category.visible !== false && category.archived !== true);
+}
+
+function isPublicDiscussion(discussion, category = null) {
+  return Boolean(
+    discussion && PUBLIC_STATES.includes(discussion.state) && categoryIsPublic(category)
+  );
+}
+
+function categoryForDiscussion(discussion) {
+  return discussion?.categorySlug
+    ? dbUnified.findOne(
+        COLLECTIONS.categories,
+        { slug: discussion.categorySlug },
+        { throwOnError: true }
+      )
+    : null;
+}
+
+async function canViewDiscussion(discussion, viewer = null) {
+  if (!discussion) {
+    return false;
+  }
+  const category = await categoryForDiscussion(discussion);
+  if (isPublicDiscussion(discussion, category)) {
+    return true;
+  }
+  return Boolean(
+    viewer?.user && (isModerator(viewer.user) || discussion.authorId === viewer.user.id)
+  );
+}
+
+async function isPublicThread(discussion) {
+  return isPublicDiscussion(discussion, await categoryForDiscussion(discussion));
+}
+
+async function publicReplyParent(reply) {
+  if (!reply || !COUNTABLE_STATES.includes(reply.state)) {
+    return null;
+  }
+  const discussion = await dbUnified.findOne(
+    COLLECTIONS.discussions,
+    { id: reply.discussionId },
+    { throwOnError: true }
+  );
+  return (await isPublicThread(discussion)) ? discussion : null;
+}
+
+function canParticipateInThread(discussion, category = null) {
+  return (
+    isPublicDiscussion(discussion, category) &&
+    discussion.state === CONTENT_STATES.PUBLISHED &&
+    !discussion.locked
+  );
+}
+
+async function publicActivityForHandle(handle) {
+  const [discussions, replies, categories] = await Promise.all([
+    dbUnified.find(
+      COLLECTIONS.discussions,
+      { 'author.handle': handle, state: { $in: COUNTABLE_STATES } },
+      { throwOnError: true }
+    ),
+    dbUnified.find(
+      COLLECTIONS.replies,
+      { 'author.handle': handle, state: { $in: COUNTABLE_STATES } },
+      { throwOnError: true }
+    ),
+    listCategories({ includeHidden: true }),
+  ]);
+  const bySlug = new Map(categories.map(item => [item.slug, item]));
+  const authorReplies = (replies || []).filter(
+    item => item.author?.handle === handle && COUNTABLE_STATES.includes(item.state)
+  );
+  const parentIds = [...new Set(authorReplies.map(item => item.discussionId).filter(Boolean))];
+  const parents = parentIds.length
+    ? await dbUnified.find(
+        COLLECTIONS.discussions,
+        { id: { $in: parentIds }, state: { $in: PUBLIC_STATES } },
+        { throwOnError: true }
+      )
+    : [];
+  const visibleParents = new Set(
+    (parents || [])
+      .filter(
+        item =>
+          parentIds.includes(item.id) && isPublicDiscussion(item, bySlug.get(item.categorySlug))
+      )
+      .map(item => item.id)
+  );
+  return {
+    discussions: (discussions || []).filter(
+      item =>
+        item.author?.handle === handle &&
+        COUNTABLE_STATES.includes(item.state) &&
+        isPublicDiscussion(item, bySlug.get(item.categorySlug))
+    ),
+    replies: authorReplies.filter(item => visibleParents.has(item.discussionId)),
+  };
+}
 /**
  * Load every discussion the public may see.
  * @returns {Promise<Object[]>} Discussions in publicly visible states.
@@ -1009,7 +1190,7 @@ function discussionQueryFor(query = {}, now = new Date()) {
   }
 
   const days = parseInt(String(query.since || ''), 10);
-  if (Number.isFinite(days) && days > 0) {
+  if (Number.isFinite(days) && days > 0 && days <= 36500) {
     // createdAt is stored as an ISO-8601 string, which orders lexicographically
     // in the same order it orders chronologically.
     filter.createdAt = { $gte: new Date(now.getTime() - days * DAY_MS).toISOString() };
@@ -1030,8 +1211,14 @@ function discussionQueryFor(query = {}, now = new Date()) {
  * @returns {Promise<Object[]>} Discussions.
  */
 async function loadPublicDiscussions(query, now) {
-  const discussions = await dbUnified.find(COLLECTIONS.discussions, discussionQueryFor(query, now));
-  return discussions || [];
+  const [discussions, categories] = await Promise.all([
+    dbUnified.find(COLLECTIONS.discussions, discussionQueryFor(query, now), { throwOnError: true }),
+    listCategories({ includeHidden: true }),
+  ]);
+  const bySlug = new Map(categories.map(item => [item.slug, item]));
+  return (discussions || []).filter(item =>
+    isPublicDiscussion(item, bySlug.get(item.categorySlug))
+  );
 }
 
 /**
@@ -1091,7 +1278,7 @@ function applyFilters(discussions, query = {}, now = new Date()) {
   }
 
   const days = parseInt(String(query.since || ''), 10);
-  if (Number.isFinite(days) && days > 0) {
+  if (Number.isFinite(days) && days > 0 && days <= 36500) {
     const cutoff = now.getTime() - days * DAY_MS;
     results = results.filter(item => new Date(item.createdAt).getTime() >= cutoff);
   }
@@ -1213,21 +1400,31 @@ async function recentPostsFor(userId) {
  * @param {Object} input Action details.
  * @returns {Promise<void>} Resolves when written.
  */
-async function recordModerationAction(input = {}) {
+async function recordModerationAction(input = {}, { required = false } = {}) {
   try {
-    await dbUnified.insertOne(COLLECTIONS.moderationActions, {
-      id: createRecordId('cmod'),
-      action: input.action,
-      targetType: input.targetType,
-      targetId: input.targetId,
-      moderatorId: input.moderatorId || 'system',
-      moderatorHandle: input.moderatorHandle || 'automated',
-      reason: input.reason || null,
-      note: input.note || null,
-      signals: input.signals || [],
-      createdAt: new Date().toISOString(),
-    });
+    const saved = await dbUnified.insertOne(
+      COLLECTIONS.moderationActions,
+      {
+        id: createRecordId('cmod'),
+        action: input.action,
+        targetType: input.targetType,
+        targetId: input.targetId,
+        moderatorId: input.moderatorId || 'system',
+        moderatorHandle: input.moderatorHandle || 'automated',
+        reason: input.reason || null,
+        note: input.note || null,
+        signals: input.signals || [],
+        createdAt: new Date().toISOString(),
+      },
+      { throwOnError: required }
+    );
+    if (required && !saved) {
+      throw new Error('Moderation decision could not be recorded');
+    }
   } catch (error) {
+    if (required) {
+      throw error;
+    }
     logger.warn('Could not record community moderation action:', error.message);
   }
 }
@@ -1257,6 +1454,7 @@ module.exports = {
   computeLevel,
   getUserStats,
   bumpUserStats,
+  setConfirmed,
   getActiveRestriction,
   communityRoleFor,
   isModerator,
@@ -1276,6 +1474,15 @@ module.exports = {
   createNotification,
   recalculateDiscussionCounters,
   canView,
+  categoryIsPublic,
+  categoryForDiscussion,
+  isPublicDiscussion,
+  isPublicThread,
+  canViewDiscussion,
+  canParticipateInThread,
+  publicReplyParent,
+  publicActivityForHandle,
+  publicMentions,
   parsePagination,
   loadPublicDiscussions,
   discussionQueryFor,

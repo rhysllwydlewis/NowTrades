@@ -40,6 +40,23 @@ const mockPaymentService = {
 };
 jest.mock('../../services/paymentService', () => mockPaymentService);
 
+const mockCheckoutIntents = {
+  createOrResume: jest.fn(async ({ selection, stripe, buildConfig }) => {
+    const config = await buildConfig('cus_1');
+    const session = await stripe.checkout.sessions.create(config, {
+      idempotencyKey: 'fixture-checkout',
+    });
+    return { session: { ...session, customer: 'cus_1', metadata: config.metadata }, ...selection };
+  }),
+  summary: jest.fn(async () => null),
+  cancel: jest.fn(async () => ({ cancelled: true })),
+};
+const mockRecordCheckoutPayment = jest.fn(async () => {});
+jest.mock('../../services/subscriptionCheckoutIntent', () => ({
+  checkoutIntents: mockCheckoutIntents,
+  recordCheckoutPayment: mockRecordCheckoutPayment,
+}));
+
 const mockSubscriptionService = {
   getSubscriptionByUserId: jest.fn(async () => null),
   isLiveEntitlement: jest.fn(() => false),
@@ -67,6 +84,7 @@ describe('POST /create-checkout-session — trial and automatic tax', () => {
   beforeEach(() => {
     jest.resetModules();
     jest.clearAllMocks();
+    require('../../db-unified').find.mockResolvedValue([]);
     process.env = { ...ORIGINAL_ENV };
     process.env.STRIPE_SECRET_KEY = 'sk_test_xxx';
     process.env.STRIPE_PRO_PRICE_ID = 'price_pro_month';
@@ -94,7 +112,7 @@ describe('POST /create-checkout-session — trial and automatic tax', () => {
 
   it('applies the trial for a first-time subscriber when STRIPE_SUBSCRIPTION_TRIAL_DAYS is set', async () => {
     process.env.STRIPE_SUBSCRIPTION_TRIAL_DAYS = '14';
-    mockSubscriptionService.listSubscriptions.mockResolvedValue([]);
+    require('../../db-unified').find.mockResolvedValue([]);
 
     const app = buildApp({ id: 'user_1' });
     await request(app)
@@ -108,7 +126,7 @@ describe('POST /create-checkout-session — trial and automatic tax', () => {
 
   it('does not grant a trial to a user who has had a subscription before, even a canceled one', async () => {
     process.env.STRIPE_SUBSCRIPTION_TRIAL_DAYS = '14';
-    mockSubscriptionService.listSubscriptions.mockResolvedValue([
+    require('../../db-unified').find.mockResolvedValue([
       { id: 'sub_old', userId: 'user_1', status: 'canceled' },
     ]);
 
@@ -120,7 +138,11 @@ describe('POST /create-checkout-session — trial and automatic tax', () => {
 
     const sessionArg = mockStripe.checkout.sessions.create.mock.calls[0][0];
     expect(sessionArg.subscription_data.trial_period_days).toBeUndefined();
-    expect(mockSubscriptionService.listSubscriptions).toHaveBeenCalledWith({ userId: 'user_1' });
+    expect(require('../../db-unified').find).toHaveBeenCalledWith(
+      'subscriptions',
+      { userId: 'user_1' },
+      { throwOnError: true }
+    );
   });
 
   it('passes automatic_tax through to Stripe when STRIPE_AUTOMATIC_TAX_ENABLED is true', async () => {

@@ -993,14 +993,20 @@ async function deleteMany(collectionName, filter, options = {}) {
 
 // PostgreSQL binds nested adapter calls to the same client via AsyncLocalStorage.
 // Only the offline JSON development store runs without rollback guarantees.
-async function withTransaction(work) {
+async function withTransaction(work, options = {}) {
   await initializeDatabase();
   if (dbType === 'local') {
+    if (options.requireRollback || options.lockCollections?.length) {
+      throw Object.assign(new Error('This operation requires transactional storage.'), {
+        status: 503,
+        code: 'TRANSACTION_REQUIRED',
+      });
+    }
     return work();
   }
   const session = mongodb.client.startSession();
   try {
-    return await session.withTransaction(work);
+    return await session.withTransaction(work, options);
   } finally {
     await session.endSession();
   }

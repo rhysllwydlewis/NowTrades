@@ -669,7 +669,7 @@ describe('Email preview registry, preheaders and plain text', () => {
     expect(activated).toContain('Next billing date: 12 April 2026');
     expect(activated).toContain('£29.00/month');
     const cancelled = registry.renderPlainTextTemplate('subscription-cancelled', {});
-    expect(cancelled).toContain('Access remains available until: 12 April 2026');
+    expect(cancelled).toContain('Access ended: 12 April 2026');
     const failed = registry.renderPlainTextTemplate('subscription-payment-failed', {});
     expect(failed).toContain('£29.00');
   });

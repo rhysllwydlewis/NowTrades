@@ -205,13 +205,15 @@
    * @returns {string} HTML.
    */
   function renderPoll(poll) {
+    const myVote = payload.viewerState.myVote;
     const options = poll.options
       .map(option => {
         const share = poll.totalVotes ? Math.round((option.votes / poll.totalVotes) * 100) : 0;
+        const selected = myVote === option.id;
         return `<li>
-          <button type="button" class="efc-action" data-poll-option="${EFC.esc(option.id)}">${EFC.esc(
+          <button type="button" class="efc-action" data-poll-option="${EFC.esc(option.id)}" aria-pressed="${selected}"${myVote ? ' disabled' : ''}>${EFC.esc(
             option.label
-          )}</button>
+          )}${selected ? ' — Your vote' : ''}</button>
           <span class="efc-meta">${option.votes} votes (${share}%)</span>
         </li>`;
       })
@@ -342,7 +344,7 @@
       return '<div class="efc-notice" role="note">This discussion has been archived because it is no longer current. <a href="/community/new">Start a new discussion</a> instead.</div>';
     }
     if (!viewer) {
-      return `<div class="efc-notice efc-notice--info"><a href="/auth?next=${encodeURIComponent(
+      return `<div class="efc-notice efc-notice--info"><a href="/auth?redirect=${encodeURIComponent(
         window.location.pathname
       )}">Log in or join NowTrades</a> to reply. Anyone can read the community.</div>`;
     }
@@ -685,6 +687,10 @@
 
     root.querySelectorAll('[data-poll-option]').forEach(button => {
       button.addEventListener('click', async () => {
+        const options = [...root.querySelectorAll('[data-poll-option]')];
+        options.forEach(item => {
+          item.disabled = true;
+        });
         try {
           await EFC.api(`discussions/${stableId}/poll-vote`, {
             method: 'POST',
@@ -692,7 +698,14 @@
           });
           await load();
         } catch (error) {
-          handleAuthError(error);
+          if (error.status === 409 && error.data?.code !== 'COMMUNITY_ACCOUNT_CHANGED') {
+            await load();
+          } else {
+            handleAuthError(error);
+            options.forEach(item => {
+              item.disabled = false;
+            });
+          }
         }
       });
     });
@@ -728,7 +741,7 @@
    */
   function handleAuthError(error) {
     if (error.status === 401) {
-      window.location.href = `/auth?next=${encodeURIComponent(window.location.pathname)}`;
+      window.location.href = `/auth?redirect=${encodeURIComponent(window.location.pathname)}`;
       return;
     }
     EFC.announce(error.message || 'That did not work. Please try again.', 'error');
@@ -846,15 +859,25 @@
    * Load and render the thread.
    * @returns {Promise<void>} Resolves when rendered.
    */
+  let loadVersion = 0;
   async function load() {
+    const version = ++loadVersion;
     try {
-      [payload, viewer] = await Promise.all([
+      const [nextPayload, nextViewer] = await Promise.all([
         EFC.api(`discussions/${stableId}?page=${page}`),
         EFC.me(),
       ]);
+      if (version !== loadVersion) {
+        return;
+      }
+      payload = nextPayload;
+      viewer = nextViewer;
       EFC.hideFallback();
       render();
     } catch {
+      if (version !== loadVersion) {
+        return;
+      }
       EFC.hideFallback();
       root.innerHTML = EFC.errorState('We could not load this discussion.');
       const retry = root.querySelector('[data-efc-retry]');

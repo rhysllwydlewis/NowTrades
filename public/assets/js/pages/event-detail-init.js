@@ -9,6 +9,8 @@
   let cacheSuspended = false;
   const pendingWrites = new Set();
   let reportReceipt = null;
+  const pendingReports = new Set();
+  const confirmedReports = new Set();
 
   function stale() {
     return Object.assign(new Error('Your session changed. Reload this event.'), { stale: true });
@@ -206,6 +208,7 @@
     boundAccount = null;
     draft = null;
     reportReceipt = null;
+    confirmedReports.clear();
     resetEvent();
     message('Session changed', 'Reload to view this event with your current account.', true);
   }
@@ -239,13 +242,45 @@
   }
 
   function trackWrite(promise) {
-    const record = { account: boundAccount, settled: promise.catch(() => {}) };
+    const record = { account: boundAccount, settled: promise.catch(() => null) };
     pendingWrites.add(record);
     record.settled.then(() => pendingWrites.delete(record));
     return promise;
   }
 
-  async function apiFetch(url, version, options = {}, onAcknowledged) {
+  function requireSuccessfulResponse(response, data, account) {
+    if (
+      (response.status === 409 && data?.code === 'CALENDAR_ACCOUNT_CHANGED') ||
+      (response.status === 401 && account !== 'guest') ||
+      (response.status === 403 && ['ACCOUNT_BANNED', 'ACCOUNT_SUSPENDED'].includes(data?.code))
+    ) {
+      invalidate();
+      throw stale();
+    }
+    if (!response.ok || data?.ok !== true) {
+      throw Object.assign(
+        new Error(data?.message || data?.error || 'Unable to complete this request.'),
+        {
+          status: response.status,
+          data,
+        }
+      );
+    }
+  }
+
+  async function verifyAfterMutation(version) {
+    try {
+      await verifyAccount(version);
+    } catch (error) {
+      if (!error.stale && version === generation) {
+        conceal();
+        sessionUnavailable();
+      }
+      throw stale();
+    }
+  }
+
+  async function apiFetch(url, version, { onAcknowledged, ...options } = {}) {
     const mutation = (options.method || 'GET') !== 'GET';
     requireCurrent(version);
     const account = boundAccount;
@@ -282,33 +317,9 @@
       onAcknowledged?.(data);
     }
     requireCurrent(version);
-    if (
-      (response.status === 409 && data?.code === 'CALENDAR_ACCOUNT_CHANGED') ||
-      (response.status === 401 && account !== 'guest') ||
-      (response.status === 403 && ['ACCOUNT_BANNED', 'ACCOUNT_SUSPENDED'].includes(data?.code))
-    ) {
-      invalidate();
-      throw stale();
-    }
-    if (!response.ok || data?.ok !== true) {
-      throw Object.assign(
-        new Error(data?.message || data?.error || 'Unable to complete this request.'),
-        {
-          status: response.status,
-          data,
-        }
-      );
-    }
+    requireSuccessfulResponse(response, data, account);
     if (mutation) {
-      try {
-        await verifyAccount(version);
-      } catch (error) {
-        if (!error.stale && version === generation) {
-          conceal();
-          sessionUnavailable();
-        }
-        throw stale();
-      }
+      await verifyAfterMutation(version);
     }
     return data;
   }
@@ -364,6 +375,29 @@
     document.head.appendChild(script);
   }
 
+  function reportKey(account, eventId) {
+    return JSON.stringify([account, eventId]);
+  }
+
+  function updateReportAction() {
+    if (!currentEvent || !boundAccount) {
+      return;
+    }
+    const button = document.querySelector('[data-event-action="report"]');
+    if (!button) {
+      return;
+    }
+    const key = reportKey(boundAccount, currentEvent.id);
+    const confirmed = confirmedReports.has(key);
+    const pending = pendingReports.has(key);
+    button.disabled = confirmed || pending;
+    button.textContent = confirmed
+      ? 'Report submitted'
+      : pending
+        ? 'Reporting event…'
+        : 'Report this event';
+  }
+
   function renderEvent(event) {
     currentEvent = event;
     const panel = document.getElementById('event-panel');
@@ -408,6 +442,7 @@
           </aside>
         </div>
       </div>`;
+    updateReportAction();
     panel.querySelectorAll('[data-event-action]').forEach(button => {
       button.addEventListener('click', () => handleEventAction(button));
     });
@@ -461,6 +496,15 @@
   }
 
   function reportEvent(version, restoredDraft = null) {
+    if (!currentEvent || !boundAccount || version !== generation) {
+      return;
+    }
+    const eventId = currentEvent.id;
+    const account = boundAccount;
+    const key = reportKey(account, eventId);
+    if (pendingReports.has(key) || confirmedReports.has(key)) {
+      return;
+    }
     activeModal?.();
     const overlay = document.createElement('dialog');
     overlay.className = 'event-report-modal event-report-overlay';
@@ -518,27 +562,36 @@
     submit.parentElement.before(feedback);
     overlay.querySelector('form').addEventListener('submit', async event => {
       event.preventDefault();
-      if (submit.disabled || version !== generation) {
+      if (
+        submit.disabled ||
+        version !== generation ||
+        pendingReports.has(key) ||
+        confirmedReports.has(key)
+      ) {
         return;
       }
       const report = {
         reason: overlay.querySelector('#event-report-reason').value,
         notes: overlay.querySelector('#event-report-notes').value || '',
       };
-      const eventId = currentEvent.id;
-      const account = boundAccount;
+      pendingReports.add(key);
+      updateReportAction();
       submit.disabled = true;
       feedback.hidden = true;
       try {
         const data = await trackWrite(
           apiFetch(
-            `/api/v1/public-calendar/events/${encodeURIComponent(currentEvent.id)}/report`,
+            `/api/v1/public-calendar/events/${encodeURIComponent(eventId)}/report`,
             version,
-            { method: 'POST', body: JSON.stringify(report) },
-            receipt => {
-              if (receipt.ticketId || receipt.report?.id) {
-                reportReceipt = { account, eventId };
-              }
+            {
+              method: 'POST',
+              body: JSON.stringify(report),
+              onAcknowledged: receipt => {
+                if (receipt.ticketId || receipt.report?.id) {
+                  confirmedReports.add(key);
+                  reportReceipt = { account, eventId };
+                }
+              },
             }
           )
         );
@@ -550,16 +603,24 @@
         }
         showReportReceipt(eventId);
       } catch (error) {
-        if (error.stale || version !== generation || !overlay.isConnected) {
+        if (error.stale || version !== generation) {
           return;
         }
-        feedback.textContent =
+        const reason =
           error.data?.details?.[0] ||
           error.data?.error ||
           error.message ||
           'Unable to report event.';
-        feedback.hidden = false;
-        submit.disabled = false;
+        if (overlay.isConnected) {
+          feedback.textContent = reason;
+          feedback.hidden = false;
+          submit.disabled = false;
+        } else {
+          showToast(reason, 'error');
+        }
+      } finally {
+        pendingReports.delete(key);
+        updateReportAction();
       }
     });
     overlay.querySelector('#event-report-reason').focus();

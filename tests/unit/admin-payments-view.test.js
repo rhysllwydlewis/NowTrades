@@ -203,6 +203,91 @@ describe('buildPaymentsView with the records Stripe checkout really creates', ()
   });
 });
 
+describe('provider-linked revenue and refunds', () => {
+  const paid = (overrides = {}) => ({
+    stripeInvoiceId: 'in_1',
+    userId: 'u1',
+    status: 'paid',
+    amount: 29,
+    paidAmount: 29,
+    paidAt: '2026-10-01T00:00:00Z',
+    ...overrides,
+  });
+  const payment = (overrides = {}) => ({
+    id: 'pay_1',
+    userId: 'u1',
+    stripePaymentId: 'cs_1',
+    type: 'subscription',
+    amount: 29,
+    status: 'succeeded',
+    metadata: {
+      sessionId: 'cs_1',
+      providerInvoiceId: 'in_1',
+      providerPaymentStatus: 'paid',
+      subscriptionId: 'sub_1',
+    },
+    createdAt: '2026-10-01T00:00:00Z',
+    ...overrides,
+  });
+  const view = (payments, invoices) =>
+    buildPaymentsView({ payments, users: [], invoices, subscriptions: [], now: NOW });
+  it('counts an invoice once even if checkout has a different provider payment reference and invoices were duplicated', () => {
+    const invoices = [paid(), paid({ updatedAt: '2026-10-02T00:00:00Z' })];
+    expect(view([payment()], invoices).summary.totalRevenue).toBe(29);
+  });
+  it('waits for the authoritative invoice for a subscription checkout, never records checkout total as a second receipt', () => {
+    expect(view([payment()], []).summary.totalRevenue).toBe(0);
+    expect(view([payment()], [paid({ paidAmount: 0 })]).summary.totalRevenue).toBe(0);
+  });
+  it('deducts a verified partial renewal refund once; the renewal payment is not revenue again', () => {
+    const p = payment({
+      stripePaymentId: 'pi_renew',
+      amount: 29,
+      status: 'partially_refunded',
+      metadata: {
+        providerInvoiceIds: ['in_1'],
+        refundAmount: 5,
+        refundedAt: '2026-10-15T00:00:00Z',
+      },
+    });
+    const invoice = paid({
+      invoicePaymentAllocations: [{ paymentIntentId: 'pi_renew', amountPaid: 29 }],
+    });
+    expect(view([p], [invoice]).summary).toMatchObject({
+      totalRevenue: 24,
+      refundedTotal: 5,
+      monthRevenue: 24,
+    });
+  });
+  it('counts only any unmatched part of a charge allocated to multiple invoices', () => {
+    const p = payment({ stripePaymentId: 'pi_split', amount: 40, metadata: {} });
+    const first = paid({
+      amount: 15,
+      paidAmount: 15,
+      invoicePaymentAllocations: [{ paymentIntentId: 'pi_split', amountPaid: 15 }],
+    });
+    const second = paid({
+      stripeInvoiceId: 'in_2',
+      amount: 25,
+      paidAmount: 25,
+      invoicePaymentAllocations: [{ paymentIntentId: 'pi_split', amountPaid: 25 }],
+    });
+    expect(view([p], [first]).summary.totalRevenue).toBe(40);
+    expect(view([p], [first, second]).summary.totalRevenue).toBe(40);
+  });
+  it('does not assign another account’s invoice value to a payment; distinguishes zero trial from unknown', () => {
+    const p = payment({ amount: 0, userId: 'u2' });
+    expect(view([p], [paid()]).items[0].amount).toBeNull();
+    expect(
+      view([payment({ amount: 0, metadata: { providerPaymentStatus: 'no_payment_required' } })], [])
+        .items[0].amount
+    ).toBe(0);
+  });
+  it('does not invent a full refund when a partial refund amount is unavailable', () => {
+    expect(refundedPounds({ status: 'partially_refunded', metadata: {} }, 29)).toBe(0);
+  });
+});
+
 describe('the Payments page', () => {
   const page = source('public/assets/js/pages/admin-payments-init.js');
   // Payments is a tab of the Analytics page (it was /admin-payments)

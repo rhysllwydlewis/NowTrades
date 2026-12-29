@@ -187,6 +187,61 @@ test('report is submitted with bound account and only confirmed on provider ackn
   ]);
 });
 
+test('a dismissed pending report cannot be reopened or submitted twice', async ({ page }) => {
+  const state = await fixture(page, {
+    replies: [{ status: 201, json: { ok: true, ticketId: 'fixture-ticket' } }],
+  });
+  let release;
+  const gate = new Promise(resolve => {
+    release = resolve;
+  });
+  state.beforeWrite = () => gate;
+  try {
+    await page.goto(PATH, { waitUntil: 'domcontentloaded' });
+    const opener = page.getByRole('button', { name: 'Report this event' });
+    await opener.click();
+    await page.getByRole('button', { name: 'Submit report' }).click();
+    await expect.poll(() => state.calls.filter(row => row.path.endsWith('/report')).length).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reporting event…' })).toBeDisabled();
+    release();
+    await expect(page.getByRole('button', { name: 'Report submitted' })).toBeDisabled();
+    await expect(page.locator('.event-detail-toast')).toHaveText('Event reported.');
+    expect(state.calls.filter(row => row.path.endsWith('/report'))).toHaveLength(1);
+  } finally {
+    release();
+  }
+});
+
+test('a dismissed pending report can be retried after a definite failure', async ({ page }) => {
+  const state = await fixture(page, {
+    replies: [{ status: 503, json: { error: 'Try later' } }],
+  });
+  let release;
+  const gate = new Promise(resolve => {
+    release = resolve;
+  });
+  state.beforeWrite = () => gate;
+  try {
+    await page.goto(PATH, { waitUntil: 'domcontentloaded' });
+    const opener = page.getByRole('button', { name: 'Report this event' });
+    await opener.click();
+    await page.getByRole('button', { name: 'Submit report' }).click();
+    await expect.poll(() => state.calls.filter(row => row.path.endsWith('/report')).length).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Reporting event…' })).toBeDisabled();
+    release();
+    await expect(opener).toBeEnabled();
+    await expect(page.locator('.event-detail-toast')).toHaveText('Try later');
+    await opener.click();
+    await expect(page.getByRole('button', { name: 'Submit report' })).toBeEnabled();
+    expect(state.calls.filter(row => row.path.endsWith('/report'))).toHaveLength(1);
+  } finally {
+    release();
+  }
+});
+
 test('confirmed account change clears private content, metadata and open notes', async ({
   page,
 }) => {

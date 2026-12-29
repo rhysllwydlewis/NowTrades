@@ -50,6 +50,7 @@ const absentCredentialSnapshot = {
   passwordHash: { $exists: false },
   passwordChangedAt: { $exists: false },
   twoFactorChangedAt: { $exists: false },
+  accessChangedAt: { $exists: false },
 };
 
 beforeEach(() => {
