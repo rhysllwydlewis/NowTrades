@@ -23,14 +23,17 @@ test.each([
     'Missing/invalid: DATABASE_URL (valid PostgreSQL connection URL)',
   ],
   [
-    'invalid legacy database URI',
-    { NODE_ENV: 'development', MONGODB_URI: 'not-a-database-uri' },
-    'Invalid database connection URI format',
+    'development invalid PostgreSQL URI',
+    { NODE_ENV: 'development', DATABASE_URL: 'not-a-database-uri' },
+    'Invalid PostgreSQL database configuration',
   ],
   [
-    'placeholder legacy database URI',
-    { NODE_ENV: 'development', MONGODB_URI: 'mongodb://username:password@127.0.0.1:1/fixture' },
-    'Database connection URI contains placeholder values',
+    'development placeholder PostgreSQL URI',
+    {
+      NODE_ENV: 'development',
+      DATABASE_URL: 'postgresql://<username>:<password>@127.0.0.1:1/fixture',
+    },
+    'Invalid PostgreSQL database configuration',
   ],
 ])(
   'fails %s before opening HTTP and reports the original reason',
@@ -55,8 +58,45 @@ test.each([
     expect(child.status).toBe(1);
     expect(logs).toContain(reason);
     expect(logs).not.toContain('Server is now accepting requests');
+    if (config.DATABASE_URL) {
+      expect(logs).not.toContain(config.DATABASE_URL);
+    }
   },
   9000
+);
+
+test.each(['legacy-sensitive-value-not-a-uri', 'mongodb://username:password@127.0.0.1:1/unused'])(
+  'valid PostgreSQL startup ignores the unused legacy connection value %s',
+  legacy => {
+    const child = spawnSync(
+      process.execPath,
+      ['--require', './tests/fixtures/server-startup-db-failure.cjs', 'server.js'],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: 15000,
+        env: {
+          PATH: process.env.PATH,
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://synthetic@reserved.example.invalid/fixture',
+          MONGODB_URI: legacy,
+          JWT_SECRET: 'isolated-db-launch-fixture-secret-not-production',
+          BASE_URL: 'https://nowtrades.com',
+          EMAIL_ENABLED: 'false',
+          WEBSOCKET_MODE: 'off',
+          PORT: '0',
+        },
+      }
+    );
+    const logs = child.stdout + child.stderr;
+    expect(child.error).toBeUndefined();
+    expect(child.status).toBe(1);
+    expect(logs).toContain('Server is now accepting requests');
+    expect(logs).toContain('Required PostgreSQL startup failed; closing the server');
+    expect(logs).not.toContain(legacy);
+    expect(logs).not.toContain(`${legacy.substring(0, 10)}...`);
+  },
+  17000
 );
 
 test.each([
