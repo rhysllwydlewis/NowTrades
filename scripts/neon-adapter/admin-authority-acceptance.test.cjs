@@ -229,9 +229,23 @@ test('system health and version details require a current administrator', async 
   for (const route of ['/api/admin/db-status', '/api/admin/settings/system-info']) {
     assert.equal((await request(app).get(route)).status, 401);
     for (const id of ['ordinary', 'banned']) {
-      // A stale role claim must not upgrade the currently stored customer.
-      const token = jwt.sign({ id, role: 'admin' }, secret, { expiresIn: '5m' });
-      assert.equal((await request(app).get(route).set('Cookie', `token=${token}`)).status, 403);
+      // Keep the role claim stale, not the credential proof: the earlier
+      // permission grant changes accessChangedAt. JWT iat alone has only
+      // second precision and can precede that change in a fast CI run.
+      const now = Date.now();
+      const token = jwt.sign(
+        { id, role: 'admin', auth_time_ms: now, auth_time: Math.floor(now / 1000) },
+        secret,
+        { expiresIn: '5m' }
+      );
+      const denied = await request(app).get(route).set('Cookie', `token=${token}`);
+      assert.equal(denied.status, 403, `${id} ${route}`);
+      if (id === 'ordinary') {
+        assert.equal(denied.body.error, 'Forbidden');
+        assert.match(denied.body.message, /Your current role is customer/);
+      } else {
+        assert.equal(denied.body.code, 'ACCOUNT_BANNED');
+      }
     }
     const response = await call('get', route);
     assert.equal(response.status, 200);
