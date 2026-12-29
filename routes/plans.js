@@ -26,6 +26,8 @@ const {
   withProjectCreationLock,
 } = require('../services/customerProjects');
 
+const { parseSource, importDeviceBudget } = require('../services/deviceBudgetImport');
+
 const router = express.Router();
 
 const MAX_BUDGET_ITEMS = 500;
@@ -55,6 +57,7 @@ function assertProjectAccount(req, res, next) {
 
 function publicProject(plan) {
   const result = { ...plan };
+  delete result.deviceBudgetReceipts;
   delete result.creationRetryKey;
   delete result.creationFingerprint;
   // Contacts/checklist belong to the explicit selected-project workspace only.
@@ -799,6 +802,36 @@ router.get('/:id/export', authRequired, async (req, res) => {
     }
   }
 });
+
+router.post(
+  '/:planId/budget-import',
+  authRequired,
+  requireVerifiedUser,
+  bindWorkspaceAccount,
+  csrfProtection,
+  writeLimiter,
+  async (req, res) => {
+    const source = parseSource(req.body);
+    if (!source) {
+      return res
+        .status(400)
+        .json({ error: 'Invalid device budget. Its data has not been changed.' });
+    }
+    try {
+      const result = await importDeviceBudget(dbUnified, req.user.id, req.params.planId, source);
+      if (!result.plan) {
+        return res.status(result.status).json({ error: result.error, code: result.code });
+      }
+      const { id, userId, budget, budgetUpdatedAt, budgetItems } = result.plan;
+      return res.json({ id, userId, budget, budgetUpdatedAt, budgetItems });
+    } catch (error) {
+      logger.error('Error importing device budget:', error.message);
+      return res
+        .status(500)
+        .json({ error: 'Could not confirm the import. Retry in this project.' });
+    }
+  }
+);
 
 /**
  * POST /api/me/plans/:planId/budget

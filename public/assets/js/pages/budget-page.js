@@ -21,6 +21,7 @@
 
   const LEGACY_KEY = 'ef_budget'; // the previous page's data: { total, expenses: [...] }
   const LOCAL_KEY = 'ef_budget_v2'; // device-only budget: { total, items: [...] }
+  const DEVICE_OWNER_KEY = 'eventflow_device_data_owner';
   const IMPORTED_KEY = 'ef_budget_imported'; // set once the legacy data has been moved to a plan
   const DASHBOARD_BUDGET_KEY = 'eventflow_custom_budget'; // read by the dashboard as a fallback
   const PLAN_PICK_KEY = 'ef_customer_plan'; // shared with the guest list so both stay on one event
@@ -174,6 +175,9 @@
     const headers = { Accept: 'application/json' };
     if (method !== 'GET') {
       headers['Content-Type'] = 'application/json';
+      if (options.accountId) {
+        headers['X-Project-Account'] = options.accountId;
+      }
       const token = await ensureCsrfToken();
       if (token) {
         headers['X-CSRF-Token'] = token;
@@ -203,6 +207,7 @@
           : json.error || json.message || 'Something went wrong. Please try again.';
       const err = new Error(message);
       err.status = res.status;
+      err.code = json.code;
       throw err;
     }
     return json;
@@ -290,13 +295,64 @@
     return plans.find(plan => plan.id === wanted) || pickFocusPlan(plans);
   }
 
+  function pendingImport(plan) {
+    const record = readJson(IMPORTED_KEY);
+    return record?.status === 'pending' &&
+      record.planId === plan?.id &&
+      record.account === plan?.userId &&
+      typeof record.requestId === 'string'
+      ? record
+      : null;
+  }
+
+  function availableImport(plan) {
+    const record = readJson(IMPORTED_KEY);
+    return record?.status === 'available' &&
+      record.account === plan?.userId &&
+      typeof record.requestId === 'string'
+      ? record
+      : null;
+  }
+
+  function beginImport(plan) {
+    if (readStorage(DEVICE_OWNER_KEY) !== plan.userId) {
+      throw new Error('Your account changed. Reload before importing.');
+    }
+    const pending = pendingImport(plan);
+    if (pending) {
+      return pending.requestId;
+    }
+    const available = availableImport(plan);
+    if (readStorage(IMPORTED_KEY) && !available) {
+      throw new Error('This device import is already linked to a project.');
+    }
+    const requestId = available?.requestId || window.crypto.randomUUID();
+    const record = { status: 'pending', planId: plan.id, account: plan.userId, requestId };
+    if (!writeStorage(IMPORTED_KEY, JSON.stringify(record))) {
+      throw new Error('Your browser could not save the retry information. Nothing has been moved.');
+    }
+    return requestId;
+  }
+
   /** Reads the old page's device data, converted to budget lines, or null when there is none to import. */
   function readLegacy() {
-    if (readStorage(IMPORTED_KEY)) {
+    if (
+      (readStorage(IMPORTED_KEY) && !pendingImport(state.plan) && !availableImport(state.plan)) ||
+      !state.plan?.userId ||
+      readStorage(DEVICE_OWNER_KEY) !== state.plan.userId
+    ) {
       return null;
     }
+    const stored = readJson(LOCAL_KEY);
+    // The current editor starts from the older tool when first opened. Its saved
+    // snapshot supersedes that legacy copy, including when rows were deleted.
+    if (stored && Array.isArray(stored.items)) {
+      const items = stored.items.map((row, i) => Calc.normaliseItem(row, `item_${i}`));
+      const total = Calc.toAmount(stored.total);
+      return items.length || total ? { kind: 'current', items, total } : null;
+    }
     const converted = Calc.fromLegacy(readJson(LEGACY_KEY));
-    return converted.items.length || converted.total > 0 ? converted : null;
+    return converted.items.length || converted.total > 0 ? { kind: 'legacy', ...converted } : null;
   }
 
   /** Loads a plan's total and budget items into the page state. */
@@ -472,13 +528,11 @@
       !state.importDismissed
     ) {
       const count = state.legacy.items.length;
-      const what = count
-        ? `${count} expense${count === 1 ? '' : 's'} from the old budget tool`
-        : 'a budget total from the old budget tool';
+      const what = count ? `${count} budget item${count === 1 ? '' : 's'}` : 'a budget total';
       parts.push(
-        `<div class="bp-notice"><p><strong>Found ${esc(what)} on this device.</strong> Move ${count === 1 ? 'it' : 'them'} into ${esc(
+        `<div class="bp-notice"><p><strong>Found ${esc(what)} on this device.</strong> Move ${count <= 1 ? 'it' : 'them'} into ${esc(
           state.plan.name || 'this plan'
-        )} to keep ${count === 1 ? 'it' : 'them'} in your account.</p><div class="bp-notice__actions"><button type="button" class="bp-btn bp-btn--primary" data-action="import-legacy">Move to this plan</button><button type="button" class="bp-btn bp-btn--secondary" data-action="dismiss-import">Not now</button></div></div>`
+        )} to keep ${count <= 1 ? 'it' : 'them'} in your account.</p><div class="bp-notice__actions"><button type="button" class="bp-btn bp-btn--primary" data-action="import-legacy">Move to this plan</button><button type="button" class="bp-btn bp-btn--secondary" data-action="dismiss-import">Not now</button></div></div>`
       );
     }
     byId('bp-notices').innerHTML = parts.join('');
@@ -960,24 +1014,69 @@
     if (!state.legacy || state.mode !== 'plan' || state.saving) {
       return;
     }
-    const legacy = state.legacy;
+    const source = state.legacy;
+    const target = state.plan;
+    const account = target.userId;
+    if (!account || readStorage(DEVICE_OWNER_KEY) !== account) {
+      toast('Your account changed. Reload before importing.');
+      return;
+    }
     state.saving = true;
+    let requestId = null;
     try {
-      const existing = new Set(state.items.map(item => item.id));
-      const incoming = legacy.items.map(item =>
-        existing.has(item.id) ? { ...item, id: newId() } : item
+      // Creating the persistent retry key must also be atomic between tabs.
+      if (!navigator.locks?.request) {
+        throw new Error(
+          'This browser cannot safely move a device budget. Nothing has been changed.'
+        );
+      }
+      requestId = await navigator.locks.request('nowtrades-device-budget-import', () =>
+        beginImport(target)
       );
-      if (incoming.length) {
-        await persistItems([...state.items, ...incoming]);
+      const data = await api(planUrl(target, '/budget-import'), {
+        method: 'POST',
+        body: { ...source, requestId },
+        accountId: account,
+      });
+      if (
+        data.id !== target.id ||
+        data.userId !== account ||
+        readStorage(DEVICE_OWNER_KEY) !== account
+      ) {
+        toast('Your account changed. Reload to check your project.');
+        return;
       }
-      if (legacy.total > 0 && !Calc.parsePlanBudget(state.plan.budget)) {
-        await persistTotal(legacy.total);
+      Object.assign(target, {
+        budgetItems: data.budgetItems,
+        budgetUpdatedAt: data.budgetUpdatedAt,
+        budget: data.budget,
+      });
+      // Do not mark newer edits in another tab as imported by this older request.
+      if (JSON.stringify(readLegacy()) === JSON.stringify(source)) {
+        writeStorage(IMPORTED_KEY, target.id);
       }
-      writeStorage(IMPORTED_KEY, state.plan.id);
-      state.legacy = null;
+      if (state.plan === target) {
+        applyPlan(target);
+      } else {
+        state.legacy = readLegacy();
+      }
       render();
       toast('Moved to your plan');
     } catch (err) {
+      if (requestId && err.status === 400 && err.code === 'DEVICE_BUDGET_CAPACITY') {
+        // This specific reply is issued under the server lock before writing. Keep the same
+        // lineage so even a delayed request cannot import the rows into two projects.
+        await navigator.locks.request('nowtrades-device-budget-import', () => {
+          if (
+            pendingImport(target)?.requestId === requestId &&
+            readStorage(DEVICE_OWNER_KEY) === account
+          ) {
+            writeStorage(IMPORTED_KEY, JSON.stringify({ status: 'available', account, requestId }));
+          }
+        });
+        state.legacy = readLegacy();
+        render();
+      }
       toast(err.message);
     } finally {
       state.saving = false;
