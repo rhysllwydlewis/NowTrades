@@ -311,33 +311,33 @@ async function waitForRowLock(db) {
 }
 
 test('independent native clients prove same-ID CAS conflict and concurrent distinct-ID updates', async () => {
-  const a = await connectFixture();
-  let b = null;
+  const firstWriter = await connectFixture();
+  let secondWriter = null;
   try {
-    b = await connectFixture();
+    secondWriter = await connectFixture();
     const one = scope(oid);
     const two = scope(scalarHex);
 
-    await a.query('BEGIN');
-    await b.query('BEGIN');
-    assert.equal((await cas(a, one, 0, 1)).revision, '1');
-    const competing = cas(b, one, 0, 2);
+    await firstWriter.query('BEGIN');
+    await secondWriter.query('BEGIN');
+    assert.equal((await cas(firstWriter, one, 0, 1)).revision, '1');
+    const competing = cas(secondWriter, one, 0, 2);
     // Always observe the promise even if the lock assertion itself fails.
-    competing.catch(() => {});
-    await waitForRowLock(b);
-    await a.query('COMMIT');
+    competing.catch(() => undefined);
+    await waitForRowLock(secondWriter);
+    await firstWriter.query('COMMIT');
     assert.equal(await competing, null, 'Stale revision must not overwrite the committed row');
-    await b.query('COMMIT');
+    await secondWriter.query('COMMIT');
 
-    await a.query('BEGIN');
-    await b.query('BEGIN');
-    await b.query("SET LOCAL lock_timeout='1s'");
-    assert.equal((await cas(a, one, 1, 3)).revision, '2');
-    // B must complete and commit while A is still open. A collection-level lock
-    // would block B here and violate the bounded lock timeout.
-    assert.equal((await cas(b, two, 0, 4)).revision, '1');
-    await b.query('COMMIT');
-    await a.query('COMMIT');
+    await firstWriter.query('BEGIN');
+    await secondWriter.query('BEGIN');
+    await secondWriter.query("SET LOCAL lock_timeout='1s'");
+    assert.equal((await cas(firstWriter, one, 1, 3)).revision, '2');
+    // The second writer must commit while the first is still open. A collection-level
+    // lock would block it here and violate the bounded lock timeout.
+    assert.equal((await cas(secondWriter, two, 0, 4)).revision, '1');
+    await secondWriter.query('COMMIT');
+    await firstWriter.query('COMMIT');
     const changed = await lookup(main, one);
     for (const [id, counter, revision] of [
       [oid, 3, '2'],
@@ -370,7 +370,7 @@ test('independent native clients prove same-ID CAS conflict and concurrent disti
     assert.equal(await cas(main, one, 2, 3), null, 'No-op should not rewrite or increment a row');
     assert.deepEqual(await lookup(main, one), changed);
   } finally {
-    const connections = [a, b].filter(Boolean);
+    const connections = [firstWriter, secondWriter].filter(Boolean);
     await Promise.allSettled(connections.map(db => db.query('ROLLBACK')));
     await Promise.all(connections.map(db => db.end()));
   }
@@ -465,6 +465,7 @@ async function explain(db, sql, params) {
 }
 
 test('bounded 100/1000/5000 row indexed lookups and CAS diagnostic plans', async () => {
+  const benchmarkClient = main;
   for (const size of SIZES) {
     const collection = `bench-${size}`;
     await main.query(
@@ -508,17 +509,17 @@ test('bounded 100/1000/5000 row indexed lookups and CAS diagnostic plans', async
       const id = scope(`s${n}`, collection, TENANT, `account-${n % 50}`);
       reads.push(
         await timed(async () => {
-          assert(await lookup(main, id));
+          assert(await lookup(benchmarkClient, id));
         })
       );
       writes.push(
         await timed(async () => {
-          assert.equal((await cas(main, id, 0, 1)).revision, '1');
+          assert.equal((await cas(benchmarkClient, id, 0, 1)).revision, '1');
         })
       );
       noops.push(
         await timed(async () => {
-          assert.equal(await cas(main, id, 1, 1), null);
+          assert.equal(await cas(benchmarkClient, id, 1, 1), null);
         })
       );
     }
