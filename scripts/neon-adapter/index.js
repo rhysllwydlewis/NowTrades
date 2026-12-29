@@ -293,7 +293,15 @@ async function transaction(fn) {
   try {
     await client.query('BEGIN');
     const result = await txContext.run(client, () => fn(client));
-    await client.query('COMMIT');
+    const completed = await client.query('COMMIT');
+    // PostgreSQL answers COMMIT with ROLLBACK when a previous statement
+    // failed, even if an optional helper caught that error. Never acknowledge
+    // the callback's result unless this connection actually committed it.
+    if (completed.command !== 'COMMIT') {
+      throw Object.assign(new Error('The database transaction was rolled back.'), {
+        code: 'TRANSACTION_ROLLED_BACK',
+      });
+    }
     return result;
   } catch (e) {
     await client.query('ROLLBACK').catch(() => null);
@@ -852,7 +860,23 @@ const db = {
   client: {
     startSession() {
       return {
-        withTransaction: fn => transaction(() => fn()),
+        withTransaction: (fn, { lockCollections = [] } = {}) =>
+          transaction(async client => {
+            // Each collection is one JSONB row. Lock the aggregate before its
+            // first read, without rewriting its documents for a no-op mutation.
+            // Acquire in a stable order across related community routes.
+            for (const writeCollection of [...new Set(lockCollections)].sort()) {
+              await client.query(
+                'INSERT INTO nowtrades_collections(name) VALUES($1) ON CONFLICT DO NOTHING',
+                [writeCollection]
+              );
+              await client.query(
+                'SELECT name FROM nowtrades_collections WHERE name=$1 FOR UPDATE',
+                [writeCollection]
+              );
+            }
+            return fn();
+          }),
         endSession: () => Promise.resolve(),
       };
     },

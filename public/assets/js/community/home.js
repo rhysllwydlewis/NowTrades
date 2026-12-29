@@ -202,7 +202,7 @@
         return EFC.emptyState(
           'Follow what matters to you',
           'Log in and follow categories or discussions to build your own feed.',
-          { href: '/auth?next=/community', label: 'Log in' }
+          { href: '/auth?redirect=/community', label: 'Log in' }
         );
       }
       return `<p class="efc-meta">${EFC.esc(data.following.explanation)}</p>${EFC.discussionList(
@@ -218,7 +218,7 @@
     const empties = {
       unanswered: {
         title: 'Every question has a reply',
-        body: 'There are no unanswered questions right now. That is a good sign.',
+        body: 'No unanswered questions right now.',
         action: { href: '/community/discussions', label: 'Browse all discussions' },
       },
     };
@@ -327,7 +327,7 @@
               <li>${data.counts.replies} replies</li>
               <li>${data.counts.answeredPercentage}% of discussions have at least one reply</li>
             </ul>
-            <p class="efc-meta">We publish what actually helps people, not member or online counts.</p>`,
+            `,
             data.counts.discussions > 0
           )}
           ${sideCard(

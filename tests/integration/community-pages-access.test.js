@@ -369,12 +369,20 @@ describe('server-rendered pages — the rest of the surface', () => {
       expect(res.text).not.toContain('name="robots"');
     });
 
-    it('treats a member with only a public reply as having public activity', async () => {
-      mockDb.seed('community_discussions', []);
+    it('treats a member with only a reply under a public parent as having public activity', async () => {
+      mockDb.seed('community_discussions', [discussion('published')]);
       mockDb.seed('community_replies', [reply('published')]);
       const res = await request(app).get('/community/member/replier');
       expect(res.status).toBe(200);
       expect(res.text).not.toContain('name="robots"');
+    });
+
+    it.each(['quarantined', 'removed'])('noindexes a reply whose parent is %s', async state => {
+      mockDb.seed('community_discussions', [discussion(state)]);
+      mockDb.seed('community_replies', [reply('published')]);
+      const res = await request(app).get('/community/member/replier');
+      expect(res.status).toBe(200);
+      expect(res.text).toContain('<meta name="robots" content="noindex,follow" />');
     });
 
     it('still renders, but noindexed, for a well-formed handle with no activity at all', async () => {
@@ -393,10 +401,20 @@ describe('server-rendered pages — the rest of the surface', () => {
       // the real collection does the per-handle filtering.
       mockDb.find.mockClear();
       await request(app).get('/community/member/sam');
-      expect(mockDb.find).toHaveBeenCalledWith('community_discussions', {
-        'author.handle': 'sam',
-      });
-      expect(mockDb.find).toHaveBeenCalledWith('community_replies', { 'author.handle': 'sam' });
+      expect(mockDb.find).toHaveBeenCalledWith(
+        'community_discussions',
+        expect.objectContaining({
+          'author.handle': 'sam',
+        }),
+        { throwOnError: true }
+      );
+      expect(mockDb.find).toHaveBeenCalledWith(
+        'community_replies',
+        expect.objectContaining({
+          'author.handle': 'sam',
+        }),
+        { throwOnError: true }
+      );
     });
 
     it.each(['quarantined', 'hidden', 'removed', 'draft', 'pending_review'])(

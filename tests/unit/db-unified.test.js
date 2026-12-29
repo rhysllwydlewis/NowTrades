@@ -99,6 +99,18 @@ describe('Database Unified - Status Caching', () => {
     });
   });
 
+  it.each([{ requireRollback: true }, { lockCollections: ['community_discussions'] }])(
+    'refuses transaction guarantees on local JSON storage: %j',
+    async options => {
+      const work = jest.fn();
+      await expect(dbUnified.withTransaction(work, options)).rejects.toMatchObject({
+        code: 'TRANSACTION_REQUIRED',
+        status: 503,
+      });
+      expect(work).not.toHaveBeenCalled();
+    }
+  );
+
   describe('initializeDatabase caching', () => {
     it('should only initialize once on multiple calls', async () => {
       // Call initialize multiple times

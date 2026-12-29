@@ -40,24 +40,40 @@ async function requireCommunityEnabled(req, res, next) {
  * @returns {Promise<void>} Resolves once handled.
  */
 async function attachViewer(req, res, next) {
+  // Member reactions, follows, drafts and moderation state share the same
+  // route families as public data, so never permit a shared or stale cache.
+  res.set('Cache-Control', 'private, no-store');
+  res.vary('Cookie');
   const anonymous = { user: null, role: 'member', trustTier: 'restricted', restriction: null };
+  const expected = req.get('X-Community-Account');
+  const finish = () => {
+    if (expected !== undefined && expected !== (req.viewer?.user?.id || 'guest')) {
+      return res.status(409).json({
+        code: 'COMMUNITY_ACCOUNT_CHANGED',
+        error: 'Your signed-in account changed. Reload the community before continuing.',
+      });
+    }
+    return next();
+  };
   try {
     if (!req.user || !req.user.id) {
       req.viewer = anonymous;
-      return next();
+      return finish();
     }
-    const dbUser = await dbUnified.findOne('users', { id: req.user.id });
+    const dbUser = await dbUnified.findOne('users', { id: req.user.id }, { throwOnError: true });
     if (!dbUser) {
       req.viewer = anonymous;
-      return next();
+      return finish();
     }
     req.viewer = await community.getPostingContext(dbUser);
     req.dbUser = dbUser;
-    return next();
+    return finish();
   } catch (error) {
     logger.error('Could not load community viewer context:', error);
     req.viewer = anonymous;
-    return next();
+    return expected !== undefined
+      ? res.status(503).json({ error: 'Community account could not be verified.' })
+      : next();
   }
 }
 
@@ -110,7 +126,10 @@ async function requireAdultDeclaration(req, res, next) {
  * @returns {void} Nothing.
  */
 function requirePostingRights(req, res, next) {
-  const restriction = req.viewer && req.viewer.restriction;
+  if (!req.viewer?.user || req.viewer.user.id !== req.user?.id) {
+    return res.status(503).json({ error: 'Community posting rights could not be verified.' });
+  }
+  const restriction = req.viewer.restriction;
   if (!restriction) {
     return next();
   }
