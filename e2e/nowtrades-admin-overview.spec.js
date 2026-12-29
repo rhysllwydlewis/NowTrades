@@ -136,4 +136,54 @@ test.describe('Admin overview navigation and queue refresh @backend', () => {
     }
   });
 
+  for (const width of [320, 768]) {
+    test(`service management filters and row actions fit at ${width}px`, async ({
+      page, context, baseURL,
+    }) => {
+      const runId = createRunId('service-narrow-controls');
+      try {
+        const fixture = await actor(page, context, baseURL, runId);
+        await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/admin-packages');
+        const inViewport = async (control) => {
+          await expect(control).toBeVisible();
+          const bounds = await control.boundingBox();
+          expect(bounds.x).toBeGreaterThanOrEqual(0);
+          expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+          expect(bounds.height).toBeGreaterThanOrEqual(44);
+        };
+        for (const name of ['All', 'Real Only', 'Test Only']) {
+          const filter = page.getByRole('button', { name, exact: true });
+          await inViewport(filter);
+          await filter.click();
+          await expect(filter).toHaveAttribute('aria-pressed', 'true');
+        }
+        await page.getByRole('button', { name: 'All', exact: true }).click();
+        await page.getByLabel('Search services', { exact: true }).fill(fixture.package.title);
+        const table = page.getByRole('table', { name: 'Services list' });
+        await expect(table.getByRole('rowgroup')).toHaveCount(2);
+        for (const heading of ['Image', 'Title', 'Price', 'Status', 'Actions']) {
+          await expect(table.getByRole('columnheader', { name: heading, exact: true })).toBeVisible();
+        }
+        const row = table.getByRole('row').filter({ hasText: fixture.package.title });
+        await expect(row.getByRole('cell')).toHaveCount(5);
+        await expect(row.getByRole('cell').filter({ hasText: fixture.package.title })).toBeVisible();
+        await expect(row).toBeVisible();
+        for (const action of ['editPackage', 'toggleApproval', 'toggleFeatured', 'deletePackage']) {
+          await inViewport(row.locator(`button[data-action="${action}"]`));
+        }
+        const edit = row.getByRole('button', { name: 'Edit', exact: true });
+        await edit.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('heading', { name: 'Edit Service' })).toBeVisible();
+        await expect(page.getByLabel('Service Title')).toHaveValue(fixture.package.title);
+        await page.locator('#cancelFormBtn').click();
+        await expect(row).toBeVisible();
+      } finally {
+        await cleanupBackendFixtures(page.request, runId);
+      }
+    });
+  }
+
 });
