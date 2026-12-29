@@ -191,14 +191,12 @@ test.describe('Supplier dashboard: every control works @backend', () => {
     await reloadDashboard(page);
     await openEditor();
     await expect(kept).toHaveCount(before + 1);
-    // ... and it shows its image (the saved list used to lose the address of each photo).
+    // Gallery thumbnails are lazy-loaded, including in the scrollable profile editor.
+    // Bring the saved photo into view as a customer actually would before testing its decode.
+    const savedPhoto = kept.last().locator('img');
+    await savedPhoto.scrollIntoViewIfNeeded();
     await expect
-      .poll(() =>
-        kept
-          .last()
-          .locator('img')
-          .evaluate(img => img.complete && img.naturalWidth > 0)
-      )
+      .poll(() => savedPhoto.evaluate(img => img.complete && img.naturalWidth > 0))
       .toBe(true);
 
     // Removing it asks first, then it is gone for good.
