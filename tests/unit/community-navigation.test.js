@@ -93,15 +93,13 @@ describe('community discoverability', () => {
 
   it('links Community from the public destinations footer', () => {
     // The public destinations footer is the one that lists the site's browsable
-    // areas (it always includes the Events Calendar). Admin, dashboard and
+    // areas (it always includes the Trade Calendar). Admin, dashboard and
     // article footers carry shorter, context-specific link lists and are not in
     // scope here. Match the footer element itself rather than any prose that
     // happens to link to another EventFlow page.
     const footerPages = allHtml.filter(file => {
       const footer = /<footer[\s\S]*?<\/footer>/i.exec(fs.readFileSync(file, 'utf8'));
-      return Boolean(
-        footer && footer[0].includes('<a href="/public-calendar">Events Calendar</a>')
-      );
+      return Boolean(footer && footer[0].includes('<a href="/public-calendar">Trade Calendar</a>'));
     });
     expect(footerPages.length).toBeGreaterThan(0);
     footerPages.forEach(file => {
@@ -112,7 +110,10 @@ describe('community discoverability', () => {
 });
 
 describe('community route registration', () => {
-  const serverSource = fs.readFileSync(path.join(__dirname, '..', '..', 'server-runtime.js'), 'utf8');
+  const serverSource = fs.readFileSync(
+    path.join(__dirname, '..', '..', 'server-runtime.js'),
+    'utf8'
+  );
   const routesSource = fs.readFileSync(
     path.join(__dirname, '..', '..', 'routes', 'index.js'),
     'utf8'

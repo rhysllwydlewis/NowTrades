@@ -65,6 +65,7 @@ function roleChangeFilter(user, actor) {
       'passwordHash',
       'passwordChangedAt',
       'twoFactorChangedAt',
+      'accessChangedAt',
       'twoFactorEnabled',
       'passwordResetRequired',
       'lastAccountTypeChangeAt',
@@ -144,7 +145,7 @@ async function convertToSupplier(user, { supplierInfo = {}, actor } = {}) {
     }
   }
 
-  const company = String((supplierInfo && supplierInfo.company) || user.company || '').trim();
+  const company = String(supplierInfo?.company || user.company || '').trim();
   if (actor.type === 'self' && !company) {
     throw new AccountTypeConversionError('VALIDATION_ERROR', 'Business/company name is required', {
       field: 'company',
@@ -173,7 +174,7 @@ async function convertToSupplier(user, { supplierInfo = {}, actor } = {}) {
   if (company) {
     setFields.company = company.slice(0, 100);
   }
-  if (supplierInfo && supplierInfo.location) {
+  if (supplierInfo?.location) {
     setFields.location = String(supplierInfo.location).slice(0, 200);
   }
 
@@ -190,11 +191,11 @@ async function convertToSupplier(user, { supplierInfo = {}, actor } = {}) {
     );
   }
 
-  let supplierProfile;
+  let supplierProfile = null;
   try {
     supplierProfile = await ensureSupplierProfileForUser(
       { ...user, ...setFields },
-      { category: supplierInfo && supplierInfo.category }
+      { category: supplierInfo?.category }
     );
   } catch (provisionErr) {
     await dbUnified.updateOne(
@@ -225,7 +226,7 @@ async function convertToSupplier(user, { supplierInfo = {}, actor } = {}) {
       adminActorId: actor.type === 'admin' ? actor.id : undefined,
       from: previousRole,
       to: 'supplier',
-      supplierProfileId: supplierProfile && supplierProfile.id,
+      supplierProfileId: supplierProfile?.id,
     },
   });
 
@@ -371,7 +372,7 @@ async function convertToCustomer(user, { actor } = {}) {
       adminActorId: actor.type === 'admin' ? actor.id : undefined,
       from: previousRole,
       to: 'customer',
-      supplierProfileId: supplier && supplier.id,
+      supplierProfileId: supplier?.id,
       supplierSuspended: Boolean(supplier),
       subscriptionCancelled,
     },

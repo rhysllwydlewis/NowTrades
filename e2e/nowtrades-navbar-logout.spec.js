@@ -54,7 +54,7 @@ async function hostedFixture(context, baseURL, options = {}) {
     }
     if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
     const upstream = new URL(`${url.pathname}${url.search}`, baseURL);
-    const response = await route.fetch({ url: upstream.href });
+    const response = await route.fetch({ url: upstream.href, maxRetries: 1 });
     return route.fulfill({ response });
   });
   return state;
@@ -62,7 +62,7 @@ async function hostedFixture(context, baseURL, options = {}) {
 
 async function openAccount(page, path = '/pricing') {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`${HOST}${path}`);
+  await page.goto(`${HOST}${path}`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#ef-account-toggle')).toBeVisible();
   await page.locator('#ef-account-toggle').click();
   return page.locator('#ef-account-logout');

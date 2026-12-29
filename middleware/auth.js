@@ -312,6 +312,11 @@ async function verifyAuthenticatedAccount(req, res, next, htmlResponse) {
       firstName: dbUser.firstName || null,
       displayName: dbUser.displayName || null,
       businessName: dbUser.businessName || dbUser.company || null,
+      // RBAC consumes only current persisted owner and custom grant data.
+      isOwner: dbUser.isOwner === true,
+      customPermissions: Array.isArray(dbUser.customPermissions)
+        ? dbUser.customPermissions.filter(permission => typeof permission === 'string')
+        : [],
     };
     // Also expose userId for routes that rely on it
     req.userId = sessionUser.id;

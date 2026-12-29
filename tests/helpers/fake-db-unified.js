@@ -93,6 +93,8 @@ function operatorsMatch(candidate, condition) {
         return left !== undefined && left !== null && left < right;
       case '$lte':
         return left !== undefined && left !== null && left <= right;
+      case '$exists':
+        return (candidate !== undefined) === operand;
       case '$ne':
         return left !== right;
       case '$in':
@@ -409,6 +411,15 @@ const fake = {
       }
       rows.splice(index, 1);
       return true;
+    })
+  ),
+  deleteMany: jest.fn(
+    realisticWrite(0, async (name, filter) => {
+      const rows = rowsOf(name);
+      const remaining = rows.filter(row => !matches(row, filter));
+      const count = rows.length - remaining.length;
+      store[name] = remaining;
+      return count;
     })
   ),
   aggregate: jest.fn(

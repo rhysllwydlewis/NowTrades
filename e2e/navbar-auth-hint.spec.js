@@ -23,6 +23,10 @@ const PUBLIC_DIR = path.resolve('public');
 const PAGE = '/pricing';
 const AUTH_DELAY_MS = 900;
 
+// These are clean first-load fixtures. Auth and document requests must reach this
+// test's routes rather than a persistent service worker with separate coverage.
+test.use({ serviceWorkers: 'block' });
+
 /** Page markup as a signed-in browser receives it, and the API answers, for one scenario. */
 async function stage(
   page,
@@ -111,6 +115,7 @@ const startSampling = page =>
   });
 
 const samples = page => page.evaluate(() => window.__header);
+const railLayouts = async page => (await samples(page)).map(frame => frame.bottom).filter(Boolean);
 
 test.describe('Header before the server has answered', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -126,7 +131,9 @@ test.describe('Header before the server has answered', () => {
     await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/, { timeout: 5000 });
     // Collect the same minimum evidence on slow CI renderers instead of
     // assuming they can deliver 20 frames in a fixed wall-clock interval.
-    await expect.poll(async () => (await samples(page)).length).toBeGreaterThan(20);
+    await expect
+      .poll(async () => (await samples(page)).filter(frame => frame.navLeft !== null).length)
+      .toBeGreaterThan(20);
 
     const frames = await samples(page);
     expect(frames.length).toBeGreaterThan(20);
@@ -290,8 +297,8 @@ test.describe('Bottom tab bar on a phone', () => {
     await page.goto(PAGE, { waitUntil: 'commit' });
     await expect(page.locator('#ef-bottom-dashboard')).toBeVisible();
     await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/, { timeout: 5000 });
-    await page.waitForTimeout(150);
-    const layouts = (await samples(page)).map(frame => frame.bottom).filter(Boolean);
+    await expect.poll(async () => (await railLayouts(page)).length).toBeGreaterThan(10);
+    const layouts = await railLayouts(page);
     expect(layouts.length).toBeGreaterThan(10);
     expect(new Set(layouts).size).toBe(1);
   });
@@ -303,9 +310,7 @@ test.describe('Bottom tab bar on a phone', () => {
     await startSampling(page);
     await page.goto(PAGE, { waitUntil: 'commit' });
     await expect(page.locator('#ef-bottom-dashboard')).toBeVisible();
-    await page.waitForTimeout(400);
-    const layouts = (await samples(page)).map(frame => frame.bottom).filter(Boolean);
-    expect(new Set(layouts).size).toBeGreaterThan(1);
+    await expect.poll(async () => new Set(await railLayouts(page)).size).toBeGreaterThan(1);
   });
 });
 
@@ -562,6 +567,9 @@ for (const [name, preview] of [
           'aria-label',
           'View notifications'
         );
+        await expect
+          .poll(async () => (await samples(page)).filter(frame => frame.navLeft !== null).length)
+          .toBeGreaterThan(10);
         const frames = await samples(page);
         expect(frames.length).toBeGreaterThan(10);
         expect(frames.filter(frame => frame.loginShown)).toHaveLength(0);
@@ -628,8 +636,8 @@ for (const [name, preview] of [
         await expect(page.locator('#ef-bottom-dashboard')).toBeVisible();
         await expect(page.locator('html')).not.toHaveClass(/ef-hint-in/, { timeout: 8000 });
         await expect(page.locator('#ef-bottom-dashboard .ef-bottom-label')).toHaveText('Dashboard');
-        await page.waitForTimeout(150);
-        const layouts = (await samples(page)).map(frame => frame.bottom).filter(Boolean);
+        await expect.poll(async () => (await railLayouts(page)).length).toBeGreaterThan(10);
+        const layouts = await railLayouts(page);
         expect(layouts.length).toBeGreaterThan(10);
         expect([...new Set(layouts)]).toEqual([layouts.at(-1)]);
       });
@@ -652,4 +660,27 @@ test('a phone never paints a partially parsed shortcut rail', async ({ page }) =
   await expect(rail).toBeHidden();
   await page.evaluate(() => window.finishSyntheticNavbarChunk());
   await expect(rail).toBeVisible();
+});
+
+test('a desktop never paints its link row before the header controls exist', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await stage(page, { delay: 0 });
+  await seedHint(page, 'customer');
+  await page.goto(PAGE);
+  await expect(page.locator('#ef-account-toggle')).toBeVisible();
+  const nav = page.locator('.ef-nav-desktop');
+  const firstLink = nav.locator('a').first();
+  await expect(firstLink).toBeVisible();
+  const original = await firstLink.boundingBox();
+  // Hold the DOM at the same boundary as a response chunk ending before the actions.
+  await nav.evaluate(element => {
+    const controls = element.parentElement.querySelector('.ef-header-actions');
+    const marker = document.createComment('header actions');
+    controls.replaceWith(marker);
+    window.finishSyntheticDesktopHeader = () => marker.replaceWith(controls);
+  });
+  await expect(firstLink).toBeHidden();
+  await page.evaluate(() => window.finishSyntheticDesktopHeader());
+  await expect(firstLink).toBeVisible();
+  expect(Math.abs((await firstLink.boundingBox()).x - original.x)).toBeLessThan(2);
 });

@@ -65,7 +65,11 @@
   }
 }
 @media print {
-  .ef-header, .ef-bottom-nav, footer, .plan-inline-fields, .form-actions,
+  .ef-header,
+  .ef-bottom-nav,
+  footer,
+  .plan-inline-fields,
+  .form-actions,
   #main-content .plan-list-block button {
     display: none;
   }
@@ -101,4 +105,10 @@
 }
 .nt-project-workspace main a:not(.cta):not(.btn) {
   color: var(--nt-brand-link, #934900);
+}
+
+/* A hidden retry button is not an active task. Shared CTA styles must not
+   override the native hidden state anywhere in the project workspace. */
+.nt-project-workspace main [hidden] {
+  display: none !important;
 }

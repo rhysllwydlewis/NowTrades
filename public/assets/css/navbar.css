@@ -1153,6 +1153,12 @@ body.ef-menu-open {
   gap: 4px;
 }
 
+/* Streamed HTML can contain the desktop links before their right-hand controls.
+   Wait for the final burger control before showing the row at its real position. */
+.ef-header-content:not(:has(> .ef-header-actions #ef-mobile-toggle)) .ef-nav-desktop {
+  visibility: hidden;
+}
+
 /* Every unified rail ends in the menu button. Never paint a half-parsed
    row of one or two shortcuts while a streamed page is still arriving. */
 .ef-bottom-nav:not(:has(> #ef-bottom-menu)) {
@@ -1680,6 +1686,23 @@ body {
   html.ef-hint-in .ef-bottom-nav .ef-bottom-link {
     padding: 6px 1px;
     min-width: 44px;
+  }
+}
+
+/* Fixed positions keep the signed-in rail stable when a remembered role
+   changes. Give the two longer captions room even with wider system fonts. */
+@media screen and (max-width: 390px) {
+  :is(.ef-bottom-nav.logged-in, html.ef-hint-in .ef-bottom-nav) > a.ef-bottom-link {
+    max-width: none;
+    padding-inline: 1px;
+  }
+
+  :is(.ef-bottom-nav.logged-in, html.ef-hint-in .ef-bottom-nav) > a:nth-of-type(3) {
+    flex-grow: 1.2;
+  }
+
+  :is(.ef-bottom-nav.logged-in, html.ef-hint-in .ef-bottom-nav) > #ef-bottom-dashboard {
+    flex-grow: 1.35;
   }
 }
 

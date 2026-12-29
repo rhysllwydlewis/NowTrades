@@ -14,6 +14,7 @@
   let paused = document.hidden;
   let logoutObserved = false;
   let logoutPending = false;
+  let sessionCheck = 0;
 
   function show(message, link = null) {
     const restoreFocus = !link && entry === document.activeElement;
@@ -135,14 +136,32 @@
 
   async function recheckSession() {
     clearPreview();
-    if (paused || logoutObserved || logoutPending || document.hidden || !auth?.refresh) {
+    const check = ++sessionCheck;
+    if (paused || logoutPending || document.hidden || !auth?.refresh) {
       return;
     }
     try {
-      await auth.refresh();
+      const verified = await auth.refresh();
+      if (check !== sessionCheck || paused || logoutPending || document.hidden) {
+        return;
+      }
+      if (logoutObserved) {
+        const actor = currentActor();
+        if (
+          verified?.state !== 'authenticated' ||
+          !actor ||
+          actor.id !== String(verified.user?.id) ||
+          actor.role !== verified.user?.role
+        ) {
+          return;
+        }
+        logoutObserved = false;
+      }
       updatePreview();
     } catch {
-      show(unavailable);
+      if (check === sessionCheck && !paused && !logoutPending && !logoutObserved) {
+        show(unavailable);
+      }
     }
   }
 
@@ -203,6 +222,7 @@
     recheckSession();
   });
   window.addEventListener('eventflow-logout-confirmed', () => {
+    ++sessionCheck;
     logoutObserved = true;
     logoutPending = false;
     clearPreview();
