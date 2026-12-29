@@ -116,3 +116,46 @@ test.describe('Admin awaiting verification repaints after a saved decision @back
     });
   }
 });
+
+test.describe('Trade verification controls @backend', () => {
+  test.skip(process.env.E2E_MODE !== 'full', 'Requires isolated backend fixtures');
+
+  for (const width of [320, 768]) {
+    test(`trade badge verification actions fit at ${width}px`, async ({ page, context, request, baseURL }) => {
+      const runId = createRunId('admin-trust-responsive');
+      try {
+        const fixture = await seedBackendFixtures(request, runId, { supplierTrade: true });
+        await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+        await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+        await loginAs(page, fixture.users.admin);
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/admin-supplier-detail?id=' + encodeURIComponent(fixture.supplier.id));
+        const actions = page.locator('button[data-trust-badge]');
+        await expect(actions.first()).toBeVisible();
+        for (const action of await actions.all()) {
+          const geometry = await action.evaluate(button => ({
+            left: button.getBoundingClientRect().left,
+            right: button.getBoundingClientRect().right,
+            height: button.getBoundingClientRect().height,
+            scrollWidth: button.scrollWidth,
+            clientWidth: button.clientWidth,
+          }));
+          expect(geometry.left).toBeGreaterThanOrEqual(0);
+          expect(geometry.right).toBeLessThanOrEqual(width);
+          expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth + 1);
+          expect(geometry.height).toBeGreaterThanOrEqual(44);
+        }
+        const verify = actions.filter({ hasText: 'Confirm verified' }).first();
+        await verify.focus();
+        await page.keyboard.press('Enter');
+        const modal = page.getByRole('dialog');
+        await expect(modal).toBeVisible();
+        await modal.getByRole('button', { name: 'Cancel' }).click();
+        await expect(modal).toHaveCount(0);
+        await expect(verify).toBeVisible();
+      } finally {
+        await cleanupBackendFixtures(request, runId);
+      }
+    });
+  }
+});
