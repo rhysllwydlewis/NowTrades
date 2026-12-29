@@ -650,7 +650,15 @@ router.get('/:id/export', authRequired, async (req, res) => {
     // field and reports it as missing, even though Node resolves it fine.
     // eslint-disable-next-line node/no-missing-require
     const PDFDocument = require('pdfkit');
-    const doc = new PDFDocument({ margin: 50 });
+    const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
+    const currency = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
+    const dateText = value => {
+      const date = new Date(value);
+      return Number.isNaN(date.getTime())
+        ? String(value)
+        : date.toLocaleDateString('en-GB', { timeZone: 'UTC' });
+    };
+    const formatBudgetAmount = value => currency.format(budgetAmount(value));
 
     // Set response headers for PDF download
     res.setHeader('Content-Type', 'application/pdf');
@@ -679,17 +687,25 @@ router.get('/:id/export', authRequired, async (req, res) => {
       doc.text(`Project Type: ${plan.eventType}`, 100, doc.y);
     }
     if (plan.eventDate) {
-      doc.text(`Project Date: ${new Date(plan.eventDate).toLocaleDateString()}`, 100, doc.y + 20);
+      doc.text(`Project Date: ${dateText(plan.eventDate)}`, 100, doc.y + 20);
     }
     if (plan.location) {
       doc.text(`Location: ${plan.location}`, 100, doc.y + 20);
     }
     if (plan.guests) {
-      doc.text(`Number of Guests: ${plan.guests}`, 100, doc.y + 20);
+      doc.text(`Legacy headcount: ${plan.guests}`, 100, doc.y + 20);
     }
     if (plan.budget) {
-      // budget is stored as a display string (e.g. "£1,000–£3,000"); use it directly
-      doc.text(`Budget: ${plan.budget}`, 100, doc.y + 20);
+      // New plans store a numeric amount; historic plans can store a display range.
+      // Do not turn a range into a single amount or remove it from the saved report.
+      const target = String(plan.budget).trim();
+      const numeric = /^\d+(?:\.\d{1,2})?$/.test(target) && Number(target) <= MAX_BUDGET_AMOUNT;
+      const amount = numeric
+        ? Number(target) > 0
+          ? currency.format(Number(target))
+          : 'Not set'
+        : target;
+      doc.text(`Budget: ${amount}`, 100, doc.y + 20);
     }
 
     doc.moveDown(2);
@@ -711,7 +727,7 @@ router.get('/:id/export', authRequired, async (req, res) => {
           doc.y
         );
         doc.text(
-          `   Estimated: £${budgetAmount(item.estimated).toFixed(2)} | Actual: £${budgetAmount(item.actual).toFixed(2)} | Paid: £${budgetAmount(item.paid).toFixed(2)}`,
+          `   Estimated: ${formatBudgetAmount(item.estimated)} | Actual: ${budgetAmount(item.actual) > 0 ? formatBudgetAmount(item.actual) : 'Not known'} | Paid: ${formatBudgetAmount(item.paid)}`,
           100,
           doc.y + 15
         );
@@ -728,9 +744,9 @@ router.get('/:id/export', authRequired, async (req, res) => {
 
       doc.moveDown(1);
       doc.fontSize(12).font('Helvetica-Bold');
-      doc.text(`Total Estimated: £${totalEstimated.toFixed(2)}`, 100, doc.y);
-      doc.text(`Total Actual: £${totalActual.toFixed(2)}`, 100, doc.y + 20);
-      doc.text(`Total Paid: £${totalPaid.toFixed(2)}`, 100, doc.y + 20);
+      doc.text(`Total Estimated: ${currency.format(totalEstimated)}`, 100, doc.y);
+      doc.text(`Known actual costs: ${currency.format(totalActual)}`, 100, doc.y + 20);
+      doc.text(`Total Paid: ${currency.format(totalPaid)}`, 100, doc.y + 20);
     }
 
     // Checklist Section
@@ -745,10 +761,10 @@ router.get('/:id/export', authRequired, async (req, res) => {
         if (doc.y > 700) {
           doc.addPage();
         }
-        const status = item.completed ? '✓' : '☐';
+        const status = item.completed === true || item.done === true ? '[Done]' : '[Open]';
         doc.text(`${status} ${item.task || item.name || `Item ${index + 1}`}`, 100, doc.y);
         if (item.dueDate) {
-          doc.text(`   Due: ${new Date(item.dueDate).toLocaleDateString()}`, 100, doc.y + 15);
+          doc.text(`   Due: ${dateText(item.dueDate)}`, 100, doc.y + 15);
         }
         doc.moveDown(0.5);
       });
@@ -766,8 +782,17 @@ router.get('/:id/export', authRequired, async (req, res) => {
         if (doc.y > 700) {
           doc.addPage();
         }
+        const time = String(item.time || '');
+        // datetime-local values do not have a timezone: preserve the stored wall-clock time.
+        const local = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})(?::\d{2})?$/.exec(time);
+        const readable =
+          local && !Number.isNaN(Date.parse(time))
+            ? `${local[3]}/${local[2]}/${local[1]} ${local[4]}`
+            : time;
         doc.text(
-          `${item.time || ''} - ${item.title || item.activity || item.name || `Activity ${index + 1}`}`,
+          [readable, item.title || item.activity || item.name || `Activity ${index + 1}`]
+            .filter(Boolean)
+            .join(' - '),
           100,
           doc.y
         );
@@ -781,13 +806,25 @@ router.get('/:id/export', authRequired, async (req, res) => {
 
     addWorkspacePdf(doc, workspace);
 
-    // Footer
-    doc
-      .fontSize(8)
-      .font('Helvetica')
-      .text(`Generated by NowTrades on ${new Date().toLocaleString()}`, 100, doc.page.height - 50, {
-        align: 'center',
-      });
+    // The reserved bottom margin is below all document content. PDFKit otherwise
+    // auto-adds a blank page when text is written at page.height - margin.
+    const range = doc.bufferedPageRange();
+    const generated = new Date().toLocaleString('en-GB', { timeZone: 'Europe/London' });
+    for (let page = range.start; page < range.start + range.count; page += 1) {
+      doc.switchToPage(page);
+      const bottomMargin = doc.page.margins.bottom;
+      doc.page.margins.bottom = 0;
+      doc
+        .fontSize(8)
+        .font('Helvetica')
+        .text(
+          `Generated by NowTrades on ${generated} | Page ${page - range.start + 1} of ${range.count}`,
+          50,
+          doc.page.height - 35,
+          { align: 'center', width: doc.page.width - 100, lineBreak: false }
+        );
+      doc.page.margins.bottom = bottomMargin;
+    }
 
     // Finalize PDF
     doc.end();

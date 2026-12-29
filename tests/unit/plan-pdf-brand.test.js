@@ -9,7 +9,8 @@ const mockTexts = [];
 jest.mock('pdfkit', () =>
   jest.fn().mockImplementation(() => {
     const doc = {
-      page: { height: 800 },
+      page: { height: 841.89, width: 595.28, margins: { bottom: 50 } },
+      bufferedPageRange: jest.fn(() => ({ start: 0, count: 1 })),
       y: 100,
       pipe: jest.fn(res => {
         doc.res = res;
@@ -25,6 +26,7 @@ jest.mock('pdfkit', () =>
       'font',
       'moveDown',
       'addPage',
+      'switchToPage',
       'fillColor',
       'moveTo',
       'lineTo',
