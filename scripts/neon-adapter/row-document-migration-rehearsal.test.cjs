@@ -28,7 +28,7 @@ function localConnection(env) {
   ) {
     throw Error('Row migration rehearsal requires an isolated test environment');
   }
-  let url;
+  let url = null;
   try {
     url = new URL(env.NOWTRADES_ROW_REHEARSAL_DATABASE_URL);
   } catch {
@@ -66,12 +66,12 @@ function localConnection(env) {
 
 const config = localConnection(process.env);
 const schema = `rehearsal_${randomUUID().replaceAll('-', '')}`;
-let client;
+let client = null;
 let sandboxCreated = false;
 
 async function assertEmptyDedicatedDatabase(db) {
   const result = await db.query(
-    `SELECT current_database() AS db, current_user AS usr, host(inet_server_addr()) AS host, inet_server_port() AS port, current_setting('server_version_num')::integer AS server_version`
+    "SELECT current_database() AS db, current_user AS usr, host(inet_server_addr()) AS host, inet_server_port() AS port, current_setting('server_version_num')::integer AS server_version"
   );
   const { server_version: version, ...identity } = result.rows[0];
   assert(version >= 160000 && version < 170000, 'PostgreSQL 16 is required for the rehearsal');
