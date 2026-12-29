@@ -495,6 +495,106 @@
     setHidden('profile-load-error', !show);
   }
 
+  async function readProfileAccount(quiet) {
+    // The account comes from /api/profile: /api/v1/auth/me does not return the phone number, so
+    // the field would always load empty and every save would erase the saved number.
+    // Load the profile first, then bind the preferences request to that
+    // account. Two parallel reads could otherwise straddle a session switch
+    // and show one person's preferences alongside another person's profile.
+    const accountResponse = await fetch('/api/profile', {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: quiet && _user?.id ? { 'X-Settings-Account': _user.id } : {},
+    });
+    if (accountResponse.status === 409) {
+      throw new Error('Your account changed. Reload settings before continuing.');
+    }
+    if (accountResponse.status === 401) {
+      window.location.href = `/auth?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+      return null;
+    }
+    if (!accountResponse.ok) {
+      throw new Error('Failed to load profile');
+    }
+    const user = await accountResponse.json();
+    if (!user || !user.id) {
+      throw new Error('Failed to load profile');
+    }
+    if (quiet && _user?.id && user.id !== _user.id) {
+      throw new Error('Your account changed. Reload settings before continuing.');
+    }
+    return user;
+  }
+
+  async function readAccountPreferences(user) {
+    const settingsResponse = await fetch('/api/me/settings', {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { 'X-Settings-Account': user.id },
+    }).catch(() => null);
+    if (settingsResponse?.status === 409) {
+      throw new Error('Your account changed. Reload settings before continuing.');
+    }
+    const settings = settingsResponse?.ok ? await settingsResponse.json().catch(() => null) : null;
+
+    return settings;
+  }
+
+  function renderProfileIdentity(user) {
+    _user = user;
+    _userEmail = (user.email || '').toLowerCase();
+
+    byId('profile-firstName').value = user.firstName || '';
+    byId('profile-lastName').value = user.lastName || '';
+    byId('profile-email').value = user.email || '';
+    byId('profile-phone').value = user.phone || '';
+    byId('profile-location').value = user.location || '';
+    byId('profile-postcode').value = user.postcode || '';
+
+    renderAccountType(user);
+    renderDashboardLink(user);
+    renderEmailChangeLink(user);
+
+    const isSupplier = user.role === 'supplier';
+    setHidden('supplier-profile-callout', !isSupplier);
+    setHidden('supplier-reminder-prefs', !isSupplier);
+  }
+
+  function renderProfilePreferences(settings, user, quiet) {
+    const loadedSettings = isCompleteSettings(settings, user);
+    if (loadedSettings) {
+      // A refresh after saving the profile must not put the saved preferences back over edits
+      // made in the notification card that have not been saved yet.
+      if (!quiet || !_emailPrefsLoaded) {
+        applySettings(settings, user);
+      }
+    } else {
+      // Preferences could not be read: the account form still works, but saving preferences is
+      // refused until they have loaded, so the page's defaults never overwrite the real ones.
+      blockPreferenceSaving();
+      setHidden('browse-nudge-row', user.role !== 'customer');
+      const text = byId('newsletter-status-text');
+      if (text) {
+        text.textContent = 'Could not load your newsletter status';
+      }
+      setStatus(
+        byId('settings-status'),
+        'Your saved preferences could not be loaded. Reload the page to try again.',
+        'error'
+      );
+    }
+
+    renderVerification(loadedSettings && settings.verified === false);
+  }
+
+  function renderProfileAvatar(user) {
+    if (user.avatarUrl) {
+      showAvatarPhoto(user.avatarUrl);
+    } else {
+      showInitialsAvatar(getInitials(user.firstName, user.lastName));
+    }
+  }
+
   /**
    * Loads the account and its preferences. `quiet` refreshes the fields in place (after a save)
    * without hiding the form or losing the scroll position.
@@ -507,93 +607,14 @@
       showLoadError(false);
     }
     try {
-      // The account comes from /api/profile: /api/v1/auth/me does not return the phone number, so
-      // the field would always load empty and every save would erase the saved number.
-      // Load the profile first, then bind the preferences request to that
-      // account. Two parallel reads could otherwise straddle a session switch
-      // and show one person's preferences alongside another person's profile.
-      const accountResponse = await fetch('/api/profile', {
-        credentials: 'include',
-        cache: 'no-store',
-        headers: quiet && _user?.id ? { 'X-Settings-Account': _user.id } : {},
-      });
-      if (accountResponse.status === 409) {
-        throw new Error('Your account changed. Reload settings before continuing.');
-      }
-      if (accountResponse.status === 401) {
-        window.location.href = `/auth?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+      const user = await readProfileAccount(quiet);
+      if (!user) {
         return;
       }
-      if (!accountResponse.ok) {
-        throw new Error('Failed to load profile');
-      }
-      const user = await accountResponse.json();
-      if (!user || !user.id) {
-        throw new Error('Failed to load profile');
-      }
-      if (quiet && _user?.id && user.id !== _user.id) {
-        throw new Error('Your account changed. Reload settings before continuing.');
-      }
-      const settingsResponse = await fetch('/api/me/settings', {
-        credentials: 'include',
-        cache: 'no-store',
-        headers: { 'X-Settings-Account': user.id },
-      }).catch(() => null);
-      if (settingsResponse?.status === 409) {
-        throw new Error('Your account changed. Reload settings before continuing.');
-      }
-      const settings = settingsResponse?.ok
-        ? await settingsResponse.json().catch(() => null)
-        : null;
-
-      _user = user;
-      _userEmail = (user.email || '').toLowerCase();
-
-      byId('profile-firstName').value = user.firstName || '';
-      byId('profile-lastName').value = user.lastName || '';
-      byId('profile-email').value = user.email || '';
-      byId('profile-phone').value = user.phone || '';
-      byId('profile-location').value = user.location || '';
-      byId('profile-postcode').value = user.postcode || '';
-
-      renderAccountType(user);
-      renderDashboardLink(user);
-      renderEmailChangeLink(user);
-
-      const isSupplier = user.role === 'supplier';
-      setHidden('supplier-profile-callout', !isSupplier);
-      setHidden('supplier-reminder-prefs', !isSupplier);
-
-      const loadedSettings = isCompleteSettings(settings, user);
-      if (loadedSettings) {
-        // A refresh after saving the profile must not put the saved preferences back over edits
-        // made in the notification card that have not been saved yet.
-        if (!quiet || !_emailPrefsLoaded) {
-          applySettings(settings, user);
-        }
-      } else {
-        // Preferences could not be read: the account form still works, but saving preferences is
-        // refused until they have loaded, so the page's defaults never overwrite the real ones.
-        blockPreferenceSaving();
-        setHidden('browse-nudge-row', user.role !== 'customer');
-        const text = byId('newsletter-status-text');
-        if (text) {
-          text.textContent = 'Could not load your newsletter status';
-        }
-        setStatus(
-          byId('settings-status'),
-          'Your saved preferences could not be loaded. Reload the page to try again.',
-          'error'
-        );
-      }
-
-      renderVerification(loadedSettings && settings.verified === false);
-
-      if (user.avatarUrl) {
-        showAvatarPhoto(user.avatarUrl);
-      } else {
-        showInitialsAvatar(getInitials(user.firstName, user.lastName));
-      }
+      const settings = await readAccountPreferences(user);
+      renderProfileIdentity(user);
+      renderProfilePreferences(settings, user, quiet);
+      renderProfileAvatar(user);
 
       setHidden('profile-loading', true);
       setHidden('profile-form', false);

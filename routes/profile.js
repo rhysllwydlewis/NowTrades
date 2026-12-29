@@ -159,7 +159,7 @@ router.get('/', apiLimiter, accountAuth, async (req, res) => {
     }
 
     // Return profile without sensitive data
-    res.json({
+    return res.json({
       id: user.id,
       name: user.name,
       firstName: user.firstName,
@@ -180,9 +180,162 @@ router.get('/', apiLimiter, accountAuth, async (req, res) => {
     });
   } catch (err) {
     logger.error('Error fetching profile:', err);
-    res.status(500).json({ error: 'Failed to fetch profile' });
+    return res.status(500).json({ error: 'Failed to fetch profile' });
   }
 });
+
+function validateNameUpdates(body, user) {
+  const { firstName, lastName } = body;
+  const profileUpdates = {};
+  // Validate required fields
+  if (firstName !== undefined) {
+    if (!firstName || !String(firstName).trim()) {
+      return { error: 'First name is required' };
+    }
+    profileUpdates.firstName = String(firstName).trim().slice(0, 40);
+  }
+
+  if (lastName !== undefined) {
+    if (!lastName || !String(lastName).trim()) {
+      return { error: 'Last name is required' };
+    }
+    profileUpdates.lastName = String(lastName).trim().slice(0, 40);
+  }
+
+  // Update full name if first or last name changed
+  if (firstName !== undefined || lastName !== undefined) {
+    const newFirstName = profileUpdates.firstName ?? user.firstName ?? '';
+    const newLastName = profileUpdates.lastName ?? user.lastName ?? '';
+    profileUpdates.name = `${newFirstName} ${newLastName}`.trim().slice(0, 80);
+  }
+
+  return { profileUpdates };
+}
+
+function validateContactUpdates(body, user) {
+  const { location, company, postcode, jobTitle, phone } = body;
+  const profileUpdates = {};
+  if (location !== undefined) {
+    profileUpdates.location = location ? String(location).trim().slice(0, 100) : null;
+  }
+
+  // Role-specific validation
+  if (user.role === 'supplier' && company !== undefined) {
+    if (!company || !String(company).trim()) {
+      return { error: 'Company name is required for suppliers' };
+    }
+    profileUpdates.company = String(company).trim().slice(0, 100);
+  } else if (company !== undefined) {
+    profileUpdates.company = company ? String(company).trim().slice(0, 100) : null;
+  }
+
+  // Optional fields
+  if (postcode !== undefined) {
+    profileUpdates.postcode = postcode ? String(postcode).trim().slice(0, 10) : null;
+  }
+
+  if (jobTitle !== undefined) {
+    profileUpdates.jobTitle = jobTitle ? String(jobTitle).trim().slice(0, 100) : null;
+  }
+
+  const phoneResult = validatePhoneUpdate(phone);
+  if (phoneResult.error) {
+    return phoneResult;
+  }
+  Object.assign(profileUpdates, phoneResult.profileUpdates);
+
+  return { profileUpdates };
+}
+
+function validatePhoneUpdate(phone) {
+  const profileUpdates = {};
+  // Optional phone field
+  if (phone !== undefined) {
+    if (phone && String(phone).trim()) {
+      // People write numbers with spaces, brackets and dashes ("07700 900123"); the validator
+      // accepts only the bare digits, so check, and keep, the number without them.
+      const compactPhone = String(phone)
+        .trim()
+        .replace(/[\s().-]/g, '')
+        .slice(0, 20);
+      if (!validator.isMobilePhone(compactPhone, 'any', { strictMode: false })) {
+        return { error: 'Invalid phone number format' };
+      }
+      profileUpdates.phone = compactPhone;
+    } else {
+      profileUpdates.phone = null;
+    }
+  }
+  return { profileUpdates };
+}
+
+// Allowed hostnames per social platform for validation
+const SOCIAL_PLATFORM_HOSTS = {
+  instagram: ['instagram.com', 'www.instagram.com'],
+  facebook: ['facebook.com', 'www.facebook.com', 'fb.com', 'www.fb.com'],
+  twitter: ['twitter.com', 'www.twitter.com', 'x.com', 'www.x.com'],
+  linkedin: ['linkedin.com', 'www.linkedin.com'],
+};
+
+// Sanitize and validate URLs
+const sanitizeUrl = (url, platform) => {
+  if (!url) {
+    return null;
+  }
+  const trimmed = String(url).trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (!validator.isURL(trimmed, { require_protocol: false })) {
+    throw new Error('Invalid URL format');
+  }
+  // Per-platform hostname validation (optional but enforced when a URL is provided)
+  if (platform && SOCIAL_PLATFORM_HOSTS[platform]) {
+    try {
+      const urlWithProtocol = trimmed.startsWith('http') ? trimmed : `https://${trimmed}`;
+      const parsed = new URL(urlWithProtocol);
+      const hostname = parsed.hostname.toLowerCase();
+      if (!SOCIAL_PLATFORM_HOSTS[platform].includes(hostname)) {
+        throw new Error(
+          `URL must be a valid ${platform} link (e.g. ${SOCIAL_PLATFORM_HOSTS[platform][0]})`
+        );
+      }
+    } catch (parseErr) {
+      if (parseErr.message.includes('must be a valid')) {
+        throw parseErr;
+      }
+      // If URL parsing fails for other reasons, fall through (URL was validated above)
+    }
+  }
+  return trimmed;
+};
+
+function validateLinkUpdates(body) {
+  const { website, socials } = body;
+  const profileUpdates = {};
+  if (website !== undefined) {
+    try {
+      profileUpdates.website = sanitizeUrl(website);
+    } catch {
+      return { error: 'Invalid website URL' };
+    }
+  }
+
+  if (socials !== undefined) {
+    try {
+      profileUpdates.socials = {
+        instagram: sanitizeUrl(socials.instagram, 'instagram'),
+        facebook: sanitizeUrl(socials.facebook, 'facebook'),
+        twitter: sanitizeUrl(socials.twitter, 'twitter'),
+        linkedin: sanitizeUrl(socials.linkedin, 'linkedin'),
+      };
+    } catch (error) {
+      return { error: error.message || 'Invalid social media URL' };
+    }
+  }
+
+  return { profileUpdates };
+}
 
 /**
  * PUT /api/profile
@@ -194,140 +347,30 @@ router.put('/', writeLimiter, accountAuth, csrfProtection, async (req, res) => {
   }
 
   try {
-    const { firstName, lastName, location, postcode, company, jobTitle, website, socials, phone } =
-      req.body || {};
+    const body = req.body || {};
 
     const user = await dbUnified.findOne('users', { id: req.user.id });
 
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
-    const profileUpdates = {};
-
-    // Validate required fields
-    if (firstName !== undefined) {
-      if (!firstName || !String(firstName).trim()) {
-        return res.status(400).json({ error: 'First name is required' });
-      }
-      profileUpdates.firstName = String(firstName).trim().slice(0, 40);
+    const identity = validateNameUpdates(body, user);
+    if (identity.error) {
+      return res.status(400).json({ error: identity.error });
     }
-
-    if (lastName !== undefined) {
-      if (!lastName || !String(lastName).trim()) {
-        return res.status(400).json({ error: 'Last name is required' });
-      }
-      profileUpdates.lastName = String(lastName).trim().slice(0, 40);
+    const contact = validateContactUpdates(body, user);
+    if (contact.error) {
+      return res.status(400).json({ error: contact.error });
     }
-
-    // Update full name if first or last name changed
-    if (firstName !== undefined || lastName !== undefined) {
-      const newFirstName = profileUpdates.firstName ?? user.firstName ?? '';
-      const newLastName = profileUpdates.lastName ?? user.lastName ?? '';
-      profileUpdates.name = `${newFirstName} ${newLastName}`.trim().slice(0, 80);
+    const links = validateLinkUpdates(body);
+    if (links.error) {
+      return res.status(400).json({ error: links.error });
     }
-
-    if (location !== undefined) {
-      profileUpdates.location = location ? String(location).trim().slice(0, 100) : null;
-    }
-
-    // Role-specific validation
-    if (user.role === 'supplier' && company !== undefined) {
-      if (!company || !String(company).trim()) {
-        return res.status(400).json({ error: 'Company name is required for suppliers' });
-      }
-      profileUpdates.company = String(company).trim().slice(0, 100);
-    } else if (company !== undefined) {
-      profileUpdates.company = company ? String(company).trim().slice(0, 100) : null;
-    }
-
-    // Optional fields
-    if (postcode !== undefined) {
-      profileUpdates.postcode = postcode ? String(postcode).trim().slice(0, 10) : null;
-    }
-
-    if (jobTitle !== undefined) {
-      profileUpdates.jobTitle = jobTitle ? String(jobTitle).trim().slice(0, 100) : null;
-    }
-
-    // Optional phone field
-    if (phone !== undefined) {
-      if (phone && String(phone).trim()) {
-        // People write numbers with spaces, brackets and dashes ("07700 900123"); the validator
-        // accepts only the bare digits, so check, and keep, the number without them.
-        const compactPhone = String(phone)
-          .trim()
-          .replace(/[\s().-]/g, '')
-          .slice(0, 20);
-        if (!validator.isMobilePhone(compactPhone, 'any', { strictMode: false })) {
-          return res.status(400).json({ error: 'Invalid phone number format' });
-        }
-        profileUpdates.phone = compactPhone;
-      } else {
-        profileUpdates.phone = null;
-      }
-    }
-
-    // Allowed hostnames per social platform for validation
-    const SOCIAL_PLATFORM_HOSTS = {
-      instagram: ['instagram.com', 'www.instagram.com'],
-      facebook: ['facebook.com', 'www.facebook.com', 'fb.com', 'www.fb.com'],
-      twitter: ['twitter.com', 'www.twitter.com', 'x.com', 'www.x.com'],
-      linkedin: ['linkedin.com', 'www.linkedin.com'],
+    const profileUpdates = {
+      ...identity.profileUpdates,
+      ...contact.profileUpdates,
+      ...links.profileUpdates,
     };
-
-    // Sanitize and validate URLs
-    const sanitizeUrl = (url, platform) => {
-      if (!url) {
-        return null;
-      }
-      const trimmed = String(url).trim();
-      if (!trimmed) {
-        return null;
-      }
-      if (!validator.isURL(trimmed, { require_protocol: false })) {
-        throw new Error('Invalid URL format');
-      }
-      // Per-platform hostname validation (optional but enforced when a URL is provided)
-      if (platform && SOCIAL_PLATFORM_HOSTS[platform]) {
-        try {
-          const urlWithProtocol = trimmed.startsWith('http') ? trimmed : `https://${trimmed}`;
-          const parsed = new URL(urlWithProtocol);
-          const hostname = parsed.hostname.toLowerCase();
-          if (!SOCIAL_PLATFORM_HOSTS[platform].includes(hostname)) {
-            throw new Error(
-              `URL must be a valid ${platform} link (e.g. ${SOCIAL_PLATFORM_HOSTS[platform][0]})`
-            );
-          }
-        } catch (parseErr) {
-          if (parseErr.message.includes('must be a valid')) {
-            throw parseErr;
-          }
-          // If URL parsing fails for other reasons, fall through (URL was validated above)
-        }
-      }
-      return trimmed;
-    };
-
-    if (website !== undefined) {
-      try {
-        profileUpdates.website = sanitizeUrl(website);
-      } catch (error) {
-        return res.status(400).json({ error: 'Invalid website URL' });
-      }
-    }
-
-    if (socials !== undefined) {
-      try {
-        profileUpdates.socials = {
-          instagram: sanitizeUrl(socials.instagram, 'instagram'),
-          facebook: sanitizeUrl(socials.facebook, 'facebook'),
-          twitter: sanitizeUrl(socials.twitter, 'twitter'),
-          linkedin: sanitizeUrl(socials.linkedin, 'linkedin'),
-        };
-      } catch (error) {
-        return res.status(400).json({ error: error.message || 'Invalid social media URL' });
-      }
-    }
 
     profileUpdates.updatedAt = new Date().toISOString();
     await dbUnified.updateOne('users', { id: req.user.id }, { $set: profileUpdates });
@@ -339,7 +382,7 @@ router.put('/', writeLimiter, accountAuth, csrfProtection, async (req, res) => {
 
     // Build the response from merged data
     const updated = { ...user, ...profileUpdates };
-    res.json({
+    return res.json({
       ok: true,
       message: 'Profile saved successfully',
       profile: {
@@ -362,7 +405,7 @@ router.put('/', writeLimiter, accountAuth, csrfProtection, async (req, res) => {
     });
   } catch (err) {
     logger.error('Error updating profile:', err);
-    res.status(500).json({ error: 'Failed to update profile' });
+    return res.status(500).json({ error: 'Failed to update profile' });
   }
 });
 
@@ -376,7 +419,7 @@ router.post('/avatar', uploadLimiter, accountAuth, csrfProtection, (req, res) =>
     return res.status(401).json({ error: 'Authentication required' });
   }
 
-  avatarUpload.single('avatar')(req, res, async err => {
+  return avatarUpload.single('avatar')(req, res, async err => {
     // Handle multer errors with consistent JSON responses
     if (err) {
       if (err instanceof multer.MulterError) {
@@ -424,7 +467,7 @@ router.post('/avatar', uploadLimiter, accountAuth, csrfProtection, (req, res) =>
       await syncSupplierAvatarFieldsForUser(user || req.user, images.optimized);
       await invalidateAvatarDependentCaches(req.app);
 
-      res.json({
+      return res.json({
         ok: true,
         avatarUrl: images.optimized,
       });
@@ -439,7 +482,7 @@ router.post('/avatar', uploadLimiter, accountAuth, csrfProtection, (req, res) =>
         });
       }
 
-      res.status(500).json({ error: 'Failed to save avatar image' });
+      return res.status(500).json({ error: 'Failed to save avatar image' });
     }
   });
 });
@@ -497,10 +540,10 @@ router.delete('/avatar', writeLimiter, accountAuth, csrfProtection, async (req, 
     }
     await invalidateAvatarDependentCaches(req.app);
 
-    res.json({ ok: true });
+    return res.json({ ok: true });
   } catch (err) {
     logger.error('Error deleting avatar:', err);
-    res.status(500).json({ error: 'Failed to delete avatar' });
+    return res.status(500).json({ error: 'Failed to delete avatar' });
   }
 });
 
@@ -577,10 +620,10 @@ router.delete('/', writeLimiter, accountAuth, csrfProtection, async (req, res) =
     }
     res.clearCookie('token');
 
-    res.json({ ok: true, message: 'Account permanently deleted' });
+    return res.json({ ok: true, message: 'Account permanently deleted' });
   } catch (err) {
     logger.error('Error deleting account:', err);
-    res.status(500).json({ error: 'Failed to delete account. Please try again.' });
+    return res.status(500).json({ error: 'Failed to delete account. Please try again.' });
   }
 });
 

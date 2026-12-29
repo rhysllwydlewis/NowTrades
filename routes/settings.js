@@ -108,7 +108,7 @@ router.get('/', accountAuth, async (req, res) => {
       }
     }
 
-    res.json({
+    return res.json({
       // notify_account is the field every actual send-gate checks
       // (utils/postmark.js, services/queue/workers/email.worker.js) — read
       // it here too, not the deprecated `notify` field, so a value set via
@@ -139,7 +139,7 @@ router.get('/', accountAuth, async (req, res) => {
     });
   } catch (error) {
     logger.error('Error fetching user settings:', error);
-    res.status(500).json({ error: 'Failed to fetch settings' });
+    return res.status(500).json({ error: 'Failed to fetch settings' });
   }
 });
 
@@ -162,9 +162,8 @@ router.post('/', writeLimiter, accountAuth, csrfProtection, async (req, res) => 
     // unconditionally, so any caller posting a partial payload (e.g. just
     // `{ browseNudgeOptOut: true }`) silently disabled the user's account
     // notifications as a side effect of a request that never mentioned them.
-    let notify;
+    const notify = body.notify === undefined ? undefined : Boolean(body.notify);
     if (body.notify !== undefined) {
-      notify = !!body.notify;
       updateFields.notify = notify;
       updateFields.notify_account = notify;
     }
@@ -205,10 +204,10 @@ router.post('/', writeLimiter, accountAuth, csrfProtection, async (req, res) => 
     if (!updated) {
       return res.status(404).json({ error: 'Not found' });
     }
-    res.json({ ok: true, notify });
+    return res.json({ ok: true, notify });
   } catch (error) {
     logger.error('Error updating user settings:', error);
-    res.status(500).json({ error: 'Failed to update settings' });
+    return res.status(500).json({ error: 'Failed to update settings' });
   }
 });
 
@@ -231,7 +230,7 @@ router.post(
     // that identity is supposed to be scored against.
     req.body = req.body || {};
     req.body.email = req.user.email;
-    next();
+    return next();
   },
   async (req, res, next) => {
     // Mirrors routes/auth.js's inline supplierApplications check — only applies
@@ -246,7 +245,7 @@ router.post(
         });
       }
     }
-    next();
+    return next();
   },
   accountTypeConversionRiskGuard,
   async (req, res) => {
@@ -334,7 +333,7 @@ router.post(
         });
       }
       logger.error('Error converting account type:', error);
-      res.status(500).json({ error: 'Failed to convert account type' });
+      return res.status(500).json({ error: 'Failed to convert account type' });
     }
   }
 );
