@@ -13,6 +13,8 @@
   let activeRequest = null;
   let paused = document.hidden;
   let logoutObserved = false;
+  let logoutPending = false;
+  let sessionCheck = 0;
 
   function show(message, link = null) {
     const restoreFocus = !link && entry === document.activeElement;
@@ -39,7 +41,9 @@
   }
 
   function isCurrent(request) {
-    return activeRequest === request && !paused && !logoutObserved && !document.hidden;
+    return (
+      activeRequest === request && !paused && !logoutObserved && !logoutPending && !document.hidden
+    );
   }
 
   function currentActor() {
@@ -60,7 +64,7 @@
 
   async function updatePreview() {
     clearPreview();
-    if (paused || logoutObserved || document.hidden) {
+    if (paused || logoutObserved || logoutPending || document.hidden) {
       return;
     }
     const request = new AbortController();
@@ -132,14 +136,32 @@
 
   async function recheckSession() {
     clearPreview();
-    if (paused || logoutObserved || document.hidden || !auth?.refresh) {
+    const check = ++sessionCheck;
+    if (paused || logoutPending || document.hidden || !auth?.refresh) {
       return;
     }
     try {
-      await auth.refresh();
+      const verified = await auth.refresh();
+      if (check !== sessionCheck || paused || logoutPending || document.hidden) {
+        return;
+      }
+      if (logoutObserved) {
+        const actor = currentActor();
+        if (
+          verified?.state !== 'authenticated' ||
+          !actor ||
+          actor.id !== String(verified.user?.id) ||
+          actor.role !== verified.user?.role
+        ) {
+          return;
+        }
+        logoutObserved = false;
+      }
       updatePreview();
     } catch {
-      show(unavailable);
+      if (check === sessionCheck && !paused && !logoutPending && !logoutObserved) {
+        show(unavailable);
+      }
     }
   }
 
@@ -175,14 +197,34 @@
         event.key
       )
     ) {
-      if (event.key === 'eventflow_logout') {
+      if (event.key === 'eventflow_logout' && event.newValue !== null) {
         logoutObserved = true;
       }
       recheckSession();
     }
   });
   window.addEventListener('logout-requested', () => {
+    clearPreview();
+    // Request intent alone does not prove that the session ended. The shared
+    // navbar signals an actual in-flight request and its confirmed outcome.
+    queueMicrotask(() => {
+      if (!logoutPending) {
+        recheckSession();
+      }
+    });
+  });
+  window.addEventListener('eventflow-logout-started', () => {
+    logoutPending = true;
+    clearPreview();
+  });
+  window.addEventListener('eventflow-logout-unconfirmed', () => {
+    logoutPending = false;
+    recheckSession();
+  });
+  window.addEventListener('eventflow-logout-confirmed', () => {
+    ++sessionCheck;
     logoutObserved = true;
+    logoutPending = false;
     clearPreview();
   });
 })();

@@ -27,6 +27,7 @@ function makeDbUnified(seed = {}) {
   let idCounter = 0;
   return {
     data,
+    withTransaction: jest.fn(work => work()),
     uid: jest.fn(prefix => `${prefix}_${++idCounter}`),
     read: jest.fn(async collection => data[collection] || []),
     find: jest.fn(async (collection, filter = {}) =>

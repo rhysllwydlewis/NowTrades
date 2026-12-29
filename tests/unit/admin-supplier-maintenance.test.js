@@ -99,7 +99,8 @@ describe('admin supplier maintenance hardening', () => {
 
   test('admin creation routes provision supplier profiles', () => {
     const adminV2 = fs.readFileSync(path.join(__dirname, '../../routes/admin-v2.js'), 'utf8');
-    expect(adminV2).toContain("adminUpdates.role === 'supplier'");
+    expect(adminV2).toContain("adminUpdates.role !== 'supplier'");
+    expect(adminV2).toContain('await ensureSupplierProfileForUser({ ...user, ...adminUpdates })');
     expect(adminV2).toContain('SUPPLIER_PROFILE_PROVISIONING_FAILED');
   });
 
@@ -118,7 +119,9 @@ describe('admin supplier maintenance hardening', () => {
     expect(adminUsers).toContain('accountTypeConversion.convertToSupplier');
     expect(adminUsers).toContain('accountTypeConversion.convertToCustomer');
     // Regression guard: the generic endpoint must not read or apply a role field.
-    expect(adminUsers).toContain('const { name, email, verified, marketingOptIn } = req.body;');
+    expect(adminUsers).toContain(
+      'const { name, email, verified, marketingOptIn } = req.body || {};'
+    );
     expect(adminUsers).not.toContain('setFields.role');
   });
 

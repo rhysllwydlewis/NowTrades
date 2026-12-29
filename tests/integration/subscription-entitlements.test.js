@@ -20,6 +20,9 @@
 
 'use strict';
 
+process.env.STRIPE_PRO_PRICE_ID = 'price_pro_test';
+process.env.STRIPE_PRO_PLUS_PRICE_ID = 'price_plus_test';
+
 jest.mock('../../db-unified');
 jest.mock('../../utils/logger', () => ({
   info: jest.fn(),
@@ -36,12 +39,11 @@ const dbUnified = require('../../db-unified');
 const subscriptionService = require('../../services/subscriptionService');
 const { resolveEffectiveTier, requireSubscription } = require('../../middleware/subscriptionGate');
 const {
-  handleSubscriptionDeleted,
-  handleSubscriptionUpdated,
-  handleInvoicePaymentFailed,
   processWebhookEvent,
   isEventAlreadyProcessed,
 } = require('../../webhooks/stripeWebhookHandler');
+const { createWebhookClaims } = require('../../services/stripeWebhookClaims');
+const { createSubscriptionReconciler } = require('../../services/stripeSubscriptionReconciliation');
 
 // ── Shared mock state ─────────────────────────────────────────────────────────
 
@@ -49,77 +51,122 @@ let mockSubscriptions = [];
 let mockUsers = [];
 let mockWebhookEvents = [];
 
+let otherCollections = new Map();
+let webhookCounter = 0;
+function rowsFor(name) {
+  if (name === 'subscriptions') {
+    return mockSubscriptions;
+  }
+  if (name === 'users') {
+    return mockUsers;
+  }
+  if (name === 'webhook_events') {
+    return mockWebhookEvents;
+  }
+  if (!otherCollections.has(name)) {
+    otherCollections.set(name, []);
+  }
+  return otherCollections.get(name);
+}
+function matchRecord(row, filter) {
+  if (typeof filter === 'function') {
+    return filter(row);
+  }
+  if (typeof filter === 'string') {
+    return row.id === filter;
+  }
+  return Object.entries(filter || {}).every(([key, expected]) => {
+    if (key === '$or') {
+      return expected.some(candidate => matchRecord(row, candidate));
+    }
+    const value = key.split('.').reduce((parent, part) => parent?.[part], row);
+    if (expected && typeof expected === 'object') {
+      if ('$ne' in expected) {
+        return value !== expected.$ne;
+      }
+      if ('$in' in expected) {
+        return expected.$in.includes(value);
+      }
+    }
+    return value === expected;
+  });
+}
 function setupMocks() {
-  dbUnified.read.mockImplementation(async collection => {
-    if (collection === 'subscriptions') {
-      return [...mockSubscriptions];
-    }
-    if (collection === 'users') {
-      return [...mockUsers];
-    }
-    if (collection === 'webhook_events') {
-      return [...mockWebhookEvents];
-    }
-    return [];
+  dbUnified.initializeDatabase.mockResolvedValue(undefined);
+  dbUnified.getDatabaseType.mockReturnValue('mongodb');
+  dbUnified.getDatabaseStatus.mockReturnValue({ connected: true });
+  dbUnified.read.mockImplementation(async name => [...rowsFor(name)]);
+  dbUnified.insertOne.mockImplementation(async (name, data) => {
+    rowsFor(name).push(data);
+    return data;
   });
-  dbUnified.insertOne.mockImplementation(async (collection, data) => {
-    if (collection === 'subscriptions') {
-      mockSubscriptions.push(data);
+  dbUnified.insertIfAbsent.mockImplementation(async (name, filter, data) => {
+    const existing = rowsFor(name).find(row => matchRecord(row, filter));
+    if (existing) {
+      return { inserted: false, document: existing };
     }
-    if (collection === 'webhook_events') {
-      mockWebhookEvents.push(data);
-    }
-    return data; // return truthy so insertOne null-checks pass
+    rowsFor(name).push(data);
+    return { inserted: true, document: data };
   });
-  dbUnified.updateOne.mockImplementation(async (collection, filter, update) => {
-    const applySet = arr => {
-      const idx = arr.findIndex(item => Object.keys(filter).every(k => item[k] === filter[k]));
-      if (idx >= 0) {
-        arr[idx] = { ...arr[idx], ...update.$set };
-      }
-    };
-    if (update.$set) {
-      if (collection === 'subscriptions') {
-        applySet(mockSubscriptions, 'subscriptions');
-      }
-      if (collection === 'users') {
-        applySet(mockUsers, 'users');
-      }
+  dbUnified.updateOne.mockImplementation(async (name, filter, update) => {
+    const rows = rowsFor(name);
+    const index = rows.findIndex(row => matchRecord(row, filter));
+    if (index < 0) {
+      return false;
     }
+    const current = rows[index];
+    const next = { ...current, ...(update.$set || {}) };
+    for (const [key, val] of Object.entries(update.$addToSet || {})) {
+      next[key] = [...new Set([...(current[key] || []), val])];
+    }
+    rows[index] = next;
+    return true;
   });
-  dbUnified.write.mockImplementation(async () => {});
-  dbUnified.findOne.mockImplementation(async (collection, filter) => {
-    if (collection === 'webhook_events') {
-      // Check mockWebhookEvents for idempotency lookups
-      return mockWebhookEvents.find(e => e.eventId === filter.eventId) || null;
-    }
-    const arr =
-      collection === 'subscriptions' ? mockSubscriptions : collection === 'users' ? mockUsers : [];
-    if (typeof filter === 'function') {
-      return arr.find(filter) || null;
-    }
-    return arr.find(item => Object.keys(filter).every(k => item[k] === filter[k])) || null;
-  });
+  dbUnified.write.mockResolvedValue(undefined);
+  dbUnified.findOne.mockImplementation(
+    async (name, filter) => rowsFor(name).find(row => matchRecord(row, filter)) || null
+  );
+  dbUnified.find.mockImplementation(async (name, filter) =>
+    rowsFor(name).filter(row => matchRecord(row, filter))
+  );
+}
 
-  dbUnified.find.mockImplementation(async (collection, filter) => {
-    const arr =
-      collection === 'subscriptions' ? mockSubscriptions : collection === 'users' ? mockUsers : [];
-    if (typeof filter === 'function') {
-      return arr.filter(filter);
-    }
-    return arr.filter(item =>
-      Object.keys(filter).every(k => {
-        const val = filter[k];
-        if (val && typeof val === 'object' && val.$ne !== undefined) {
-          return item[k] !== val.$ne;
-        }
-        if (val && typeof val === 'object' && val.$in !== undefined) {
-          return Array.isArray(val.$in) && val.$in.includes(item[k]);
-        }
-        return item[k] === val;
-      })
-    );
-  });
+const claims = createWebhookClaims({
+  db: dbUnified,
+  getClient: () => ({
+    startSession: () => ({ withTransaction: work => work(), endSession: async () => {} }),
+  }),
+});
+const reconciler = createSubscriptionReconciler({ db: dbUnified });
+function verifiedEvent(type, object, { remote = object, invoice, eventId } = {}) {
+  const currentInvoice = invoice || {
+    id: remote.latest_invoice,
+    customer: remote.customer,
+    subscription: remote.id,
+    status: 'paid',
+    amount_paid: 2999,
+    amount_remaining: 0,
+    total: 2999,
+    currency: 'gbp',
+    lines: { data: [] },
+  };
+  const stripe = {
+    customers: { retrieve: async id => ({ id, metadata: { userId: 'usr-1' } }) },
+    subscriptions: {
+      retrieve: async id => {
+        expect(id).toBe(remote.id);
+        return remote;
+      },
+    },
+    invoices: {
+      retrieve: async id => {
+        expect(id).toBe(currentInvoice.id);
+        return currentInvoice;
+      },
+    },
+  };
+  const event = { id: eventId || `evt_verified_${++webhookCounter}`, type, data: { object } };
+  return processWebhookEvent(event, { stripe, claims, reconciler });
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -138,17 +185,34 @@ function makeUser(id = 'usr-1') {
 
 function makeStripeSubscription(overrides = {}) {
   const now = Math.floor(Date.now() / 1000);
+  const id = overrides.id || 'sub_stripe_1';
+  const plan = overrides.metadata?.planId || 'pro';
+  const priceId = plan === 'pro_plus' ? 'price_plus_test' : 'price_pro_test';
   return {
-    id: 'sub_stripe_1',
+    id,
     customer: 'cus_1',
     status: 'active',
     current_period_start: now,
-    current_period_end: now + 30 * 86_400,
+    current_period_end: now + 30 * 86400,
     cancel_at_period_end: false,
     canceled_at: null,
     trial_end: null,
-    items: { data: [{ price: { nickname: 'pro', unit_amount: 2999 } }] },
-    metadata: { planId: 'pro' },
+    latest_invoice: `in_${id}`,
+    items: {
+      data: [
+        {
+          quantity: 1,
+          price: {
+            id: priceId,
+            nickname: plan,
+            unit_amount: 2999,
+            currency: 'gbp',
+            recurring: { interval: 'month' },
+          },
+        },
+      ],
+    },
+    metadata: { planId: plan, userId: 'usr-1' },
     ...overrides,
   };
 }
@@ -175,6 +239,8 @@ beforeEach(() => {
   mockSubscriptions = [];
   mockUsers = [makeUser('usr-1')];
   mockWebhookEvents = [];
+  otherCollections = new Map();
+  webhookCounter = 0;
   jest.clearAllMocks();
   setupMocks();
 });
@@ -361,7 +427,7 @@ describe('3. Downgrade — current entitlements preserved until period end', () 
       current_period_end: now + 30 * 86_400,
       metadata: {},
     });
-    await handleSubscriptionUpdated(stripeEvent);
+    await verifiedEvent('customer.subscription.updated', stripeEvent);
 
     const sub = mockSubscriptions.find(s => s.id === subId);
     expect(sub.plan).toBe('pro');
@@ -384,7 +450,7 @@ describe('3. Downgrade — current entitlements preserved until period end', () 
       cancel_at_period_end: false,
       metadata: { planId: 'pro' }, // phase 2 has taken over
     });
-    await handleSubscriptionUpdated(stripeEvent);
+    await verifiedEvent('customer.subscription.updated', stripeEvent);
 
     const sub = mockSubscriptions.find(s => s.id === subId);
     expect(sub.plan).toBe('pro');
@@ -408,7 +474,7 @@ describe('3. Downgrade — current entitlements preserved until period end', () 
       cancel_at_period_end: false,
       metadata: { planId: 'pro_plus' },
     });
-    await handleSubscriptionUpdated(stripeEvent);
+    await verifiedEvent('customer.subscription.updated', stripeEvent);
 
     const sub = mockSubscriptions.find(s => s.id === subId);
     expect(sub.plan).toBe('pro_plus');
@@ -570,7 +636,16 @@ describe('6. Expired / past_due / payment_failed — entitlements removed', () =
       lines: { data: [] },
     };
 
-    await handleInvoicePaymentFailed(invoice);
+    invoice.customer = 'cus_1';
+    invoice.status = 'open';
+    invoice.attempt_count = 1;
+    invoice.amount_remaining = 2999;
+    const remote = makeStripeSubscription({
+      id: 'sub_e',
+      status: 'past_due',
+      latest_invoice: invoice.id,
+    });
+    await verifiedEvent('invoice.payment_failed', invoice, { remote, invoice });
 
     const sub = mockSubscriptions.find(s => s.id === subId);
     expect(sub.status).toBe('past_due');
@@ -604,7 +679,16 @@ describe('6. Expired / past_due / payment_failed — entitlements removed', () =
       lines: { data: [] },
     };
 
-    await handleInvoicePaymentFailed(invoice);
+    invoice.customer = 'cus_1';
+    invoice.status = 'open';
+    invoice.attempt_count = 1;
+    invoice.amount_remaining = 2999;
+    const remote = makeStripeSubscription({
+      id: 'sub_e',
+      status: 'past_due',
+      latest_invoice: invoice.id,
+    });
+    await verifiedEvent('invoice.payment_failed', invoice, { remote, invoice });
 
     // Entitlement is gone immediately — no grace window before this happens.
     const { tier } = await resolveEffectiveTier('usr-1');
@@ -628,96 +712,50 @@ describe('6. Expired / past_due / payment_failed — entitlements removed', () =
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('7. Webhook idempotency', () => {
-  it('isEventAlreadyProcessed returns false for a new event ID without recording it early', async () => {
-    const result = await isEventAlreadyProcessed('evt_new_001');
-    expect(result).toBe(false);
-    expect(mockWebhookEvents.some(e => e.eventId === 'evt_new_001')).toBe(false);
+  it('isEventAlreadyProcessed does not record a new event early', async () => {
+    expect(await isEventAlreadyProcessed('evt_new')).toBe(false);
+    expect(mockWebhookEvents).toEqual([]);
   });
-
-  it('isEventAlreadyProcessed returns true for an already-recorded event ID', async () => {
-    mockWebhookEvents.push({ eventId: 'evt_dup_001', processedAt: new Date().toISOString() });
-    const result = await isEventAlreadyProcessed('evt_dup_001');
-    expect(result).toBe(true);
+  it('recognises old fully processed event rows', async () => {
+    mockWebhookEvents.push({ eventId: 'evt_old', processedAt: new Date().toISOString() });
+    expect(await isEventAlreadyProcessed('evt_old')).toBe(true);
   });
-
-  it('isEventAlreadyProcessed returns false when event.id is absent (allows dev payloads)', async () => {
-    const result = await isEventAlreadyProcessed(undefined);
-    expect(result).toBe(false);
+  it('requires an event identity to process Stripe mutations', async () => {
+    expect(await isEventAlreadyProcessed(undefined)).toBe(false);
+    await expect(
+      processWebhookEvent({ type: 'customer.subscription.created', data: { object: {} } })
+    ).rejects.toThrow(/identity/i);
   });
-
-  it('processWebhookEvent records the event only after successful processing', async () => {
-    const event = { id: 'evt_unknown_success', type: 'unknown.event', data: { object: {} } };
-
-    await processWebhookEvent(event);
-
-    expect(mockWebhookEvents.some(e => e.eventId === 'evt_unknown_success')).toBe(true);
+  it('records a supported event as processed only after successful reconciliation', async () => {
+    const remote = makeStripeSubscription();
+    await verifiedEvent('customer.subscription.created', remote, { eventId: 'evt_success' });
+    expect(await isEventAlreadyProcessed('evt_success')).toBe(true);
+    expect(mockSubscriptions).toHaveLength(1);
   });
-
-  it('processWebhookEvent does not record failed events before Stripe can retry them', async () => {
-    // isEventAlreadyProcessed uses findOne('webhook_events') — return null (not yet processed).
-    // Then make the next findOne call (subscriptions lookup in handler) throw to simulate
-    // a mid-processing DB failure, ensuring markEventProcessed is never reached.
-    dbUnified.findOne
-      .mockImplementationOnce(async () => null) // webhook_events: not yet processed
-      .mockImplementationOnce(async () => {
-        throw new Error('database unavailable'); // subscriptions lookup throws
-      });
-    const failingEvent = {
-      id: 'evt_failed_read',
-      type: 'invoice.created',
-      data: { object: { subscription: 'sub_test' } },
-    };
-    await expect(processWebhookEvent(failingEvent)).rejects.toThrow('database unavailable');
-    expect(mockWebhookEvents.some(e => e.eventId === 'evt_failed_read')).toBe(false);
+  it('keeps the failed claim retryable when storage fails before completing', async () => {
+    dbUnified.find.mockRejectedValueOnce(Error('database unavailable'));
+    const remote = makeStripeSubscription();
+    await expect(
+      verifiedEvent('customer.subscription.created', remote, { eventId: 'evt_retry' })
+    ).rejects.toThrow('database unavailable');
+    expect(await isEventAlreadyProcessed('evt_retry')).toBe(false);
+    expect(mockWebhookEvents.find(e => e.eventId === 'evt_retry').state).toBe('retryable');
+    await verifiedEvent('customer.subscription.created', remote, { eventId: 'evt_retry' });
+    expect(await isEventAlreadyProcessed('evt_retry')).toBe(true);
   });
-
-  it('processWebhookEvent skips already-processed event', async () => {
-    // Pre-record the event ID
-    mockWebhookEvents.push({ eventId: 'evt_skip_1', processedAt: new Date().toISOString() });
-
-    const logger = require('../../utils/logger');
-    const event = { id: 'evt_skip_1', type: 'customer.subscription.updated', data: { object: {} } };
-    await processWebhookEvent(event);
-
-    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('evt_skip_1'));
-    // No subscription updates should have been called
-    const updates = dbUnified.updateOne.mock.calls.filter(c => c[0] === 'subscriptions');
-    expect(updates).toHaveLength(0);
-  });
-
-  it('processWebhookEvent processes the same logical event only once on retry', async () => {
-    const sub = await subscriptionService.createSubscription({
-      userId: 'usr-1',
-      plan: 'pro',
-      stripeSubscriptionId: 'sub_idem',
-      stripeCustomerId: 'cus_1',
+  it('skips a fully processed event without subscription mutations', async () => {
+    mockWebhookEvents.push({ eventId: 'evt_skip', processedAt: new Date().toISOString() });
+    await verifiedEvent('customer.subscription.updated', makeStripeSubscription(), {
+      eventId: 'evt_skip',
     });
-    mockSubscriptions.find(s => s.id === sub.id).currentPeriodEnd = futureDate(30);
-
-    const now = Math.floor(Date.now() / 1000);
-    const event = {
-      id: 'evt_retry_1',
-      type: 'customer.subscription.updated',
-      data: {
-        object: makeStripeSubscription({
-          id: 'sub_idem',
-          status: 'active',
-          cancel_at_period_end: false,
-          current_period_start: now,
-          current_period_end: now + 30 * 86_400,
-          metadata: { planId: 'pro' },
-        }),
-      },
-    };
-
-    await processWebhookEvent(event);
-    const callsAfterFirst = dbUnified.updateOne.mock.calls.length;
-
-    // Retry the exact same event
-    await processWebhookEvent(event);
-    const callsAfterRetry = dbUnified.updateOne.mock.calls.length;
-
-    expect(callsAfterRetry).toBe(callsAfterFirst); // no extra DB calls
+    expect(dbUnified.updateOne.mock.calls.filter(c => c[0] === 'subscriptions')).toHaveLength(0);
+  });
+  it('same actual verified event only mutates once', async () => {
+    const remote = makeStripeSubscription();
+    await verifiedEvent('customer.subscription.updated', remote, { eventId: 'evt_once' });
+    const count = dbUnified.updateOne.mock.calls.length;
+    await verifiedEvent('customer.subscription.updated', remote, { eventId: 'evt_once' });
+    expect(dbUnified.updateOne.mock.calls.length).toBe(count);
   });
 });
 
@@ -725,11 +763,9 @@ describe('7. Webhook idempotency', () => {
 // 8. handleSubscriptionDeleted — pending downgrade applied correctly
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('8. handleSubscriptionDeleted — pending downgrade applied', () => {
+describe('8. Provider-confirmed subscription deletion', () => {
   let subId;
-
   beforeEach(async () => {
-    mockUsers = [makeUser('usr-1')];
     const sub = await subscriptionService.createSubscription({
       userId: 'usr-1',
       plan: 'pro_plus',
@@ -738,61 +774,56 @@ describe('8. handleSubscriptionDeleted — pending downgrade applied', () => {
     });
     subId = sub.id;
     mockSubscriptions.find(s => s.id === subId).currentPeriodEnd = futureDate(30);
-    // Schedule a downgrade
     await subscriptionService.downgradeSubscription(subId, 'pro');
   });
-
-  it('applies the pending plan (pro) when subscription is deleted — NOT free', async () => {
-    const stripeEvent = makeStripeSubscription({
+  it('does not manufacture free indefinite paid access from a pending paid downgrade when Stripe ends the contract', async () => {
+    const remote = makeStripeSubscription({
       id: 'sub_del',
       status: 'canceled',
       cancel_at_period_end: true,
     });
-    await handleSubscriptionDeleted(stripeEvent);
-
+    await verifiedEvent('customer.subscription.deleted', remote);
     const sub = mockSubscriptions.find(s => s.id === subId);
-    expect(sub.plan).toBe('pro');
-    expect(sub.status).toBe('active');
-    expect(sub.pendingPlan).toBeNull();
-    expect(sub.cancelAtPeriodEnd).toBe(false);
+    expect(sub).toMatchObject({
+      plan: 'free',
+      status: 'canceled',
+      stripeSubscriptionId: 'sub_del',
+      pendingPlan: null,
+      cancelAtPeriodEnd: false,
+    });
+    expect(await subscriptionService.checkFeatureAccess('usr-1', 'analytics')).toBe(false);
+    expect(await subscriptionService.checkFeatureAccess('usr-1', 'customBranding')).toBe(false);
+    expect(mockUsers[0]).toMatchObject({
+      subscriptionTier: 'free',
+      isPro: false,
+      proExpiresAt: null,
+    });
   });
-
-  it('user retains pro (not free) entitlements after deletion with pending downgrade', async () => {
-    const stripeEvent = makeStripeSubscription({ id: 'sub_del' });
-    await handleSubscriptionDeleted(stripeEvent);
-
-    // currentPeriodEnd is cleared — null means indefinite access on lower tier
-    const access = await subscriptionService.checkFeatureAccess('usr-1', 'analytics');
-    expect(access).toBe(true);
-
-    const brandingAccess = await subscriptionService.checkFeatureAccess('usr-1', 'customBranding');
-    expect(brandingAccess).toBe(false); // pro_plus-only feature
-  });
-
-  it('syncs user record to the lower tier', async () => {
-    const stripeEvent = makeStripeSubscription({ id: 'sub_del' });
-    await handleSubscriptionDeleted(stripeEvent);
-
-    expect(dbUnified.updateOne).toHaveBeenCalledWith(
-      'users',
-      { id: 'usr-1' },
-      expect.objectContaining({
-        $set: expect.objectContaining({ subscriptionTier: 'pro', isPro: true }),
-      })
+  it('true cancellation with no pending downgrade still removes paid access', async () => {
+    const sub = mockSubscriptions.find(s => s.id === subId);
+    sub.pendingPlan = null;
+    sub.cancelAtPeriodEnd = false;
+    await verifiedEvent(
+      'customer.subscription.deleted',
+      makeStripeSubscription({ id: 'sub_del', status: 'canceled' })
     );
+    expect(mockSubscriptions.find(s => s.id === subId)).toMatchObject({
+      plan: 'free',
+      status: 'canceled',
+    });
   });
-
-  it('true cancellation (no pendingPlan) still results in free tier', async () => {
-    // Clear the pending plan to simulate a true cancellation
-    const idx = mockSubscriptions.findIndex(s => s.id === subId);
-    mockSubscriptions[idx].pendingPlan = null;
-    mockSubscriptions[idx].cancelAtPeriodEnd = false;
-
-    const stripeEvent = makeStripeSubscription({ id: 'sub_del' });
-    await handleSubscriptionDeleted(stripeEvent);
-
-    const sub = mockSubscriptions.find(s => s.id === subId);
-    expect(sub.plan).toBe('free');
-    expect(sub.status).toBe('canceled');
+  it('a delayed deletion snapshot cannot revoke a currently verified active contract', async () => {
+    const old = makeStripeSubscription({ id: 'sub_del', status: 'canceled' });
+    const current = makeStripeSubscription({
+      id: 'sub_del',
+      status: 'active',
+      metadata: { planId: 'pro_plus', userId: 'usr-1' },
+    });
+    await verifiedEvent('customer.subscription.deleted', old, { remote: current });
+    expect(mockSubscriptions.find(s => s.id === subId)).toMatchObject({
+      plan: 'pro_plus',
+      status: 'active',
+    });
+    expect(await subscriptionService.checkFeatureAccess('usr-1', 'customBranding')).toBe(true);
   });
 });

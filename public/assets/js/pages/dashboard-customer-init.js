@@ -140,7 +140,7 @@ function drawCustomerPlans(plans) {
             : '',
           plan.location,
           eventDate ? formatPlanDate(eventDate) || eventDate : '',
-          packageCount ? `${packageCount} package${packageCount === 1 ? '' : 's'}` : '',
+          packageCount ? `${packageCount} selected service${packageCount === 1 ? '' : 's'}` : '',
         ]
           .filter(Boolean)
           .map(escapeHtml)
@@ -154,6 +154,10 @@ function drawCustomerPlans(plans) {
           <div class="cdh-plan__main">
             <h3 class="cdh-plan__name">${escapeHtml(displayName)} ${inSummary}</h3>
             ${meta ? `<p class="cdh-plan__meta">${meta}</p>` : '<p class="cdh-plan__meta">No details yet</p>'}
+            <div class="cdh-plan__tools">
+              <a class="cdh-link" href="/budget?plan=${encodeURIComponent(plan.id)}" aria-label="Budget for ${escapeHtml(displayName)}">Budget</a>
+              <a class="cdh-link" href="/timeline?plan=${encodeURIComponent(plan.id)}" aria-label="Schedule for ${escapeHtml(displayName)}">Schedule</a>
+            </div>
           </div>
           <div class="cdh-plan__actions">
             <button type="button" class="cdh-link plan-edit-btn" data-plan-id="${escapeHtml(plan.id)}" aria-label="Edit ${escapeHtml(displayName)}">Edit</button>
@@ -677,13 +681,22 @@ async function initDashboard() {
     if (plansResponse.ok) {
       const plansData = await plansResponse.json();
       rememberPlanLimit(plansData);
-      sharedPlans = plansData.plans || [];
-      plansLoaded = true;
+      sharedPlans = Array.isArray(plansData.plans) ? plansData.plans : null;
+      plansLoaded = sharedPlans !== null;
     }
   } catch (err) {
     console.error('Error pre-fetching plans:', err);
   }
   dashboardPlans = sharedPlans || [];
+  // Existing projects demonstrate the customer is using the right account.
+  // Keep the wrong-account recovery prominent for new users, not repeat it
+  // above the work of an established customer.
+  if (Array.isArray(sharedPlans) && sharedPlans.length) {
+    const accountNotice = document.getElementById('account-type-notice');
+    if (accountNotice) {
+      accountNotice.hidden = true;
+    }
+  }
 
   document.addEventListener('cdh:reload', reloadDashboard);
   document.addEventListener('cdh:edit-plan', event => {
@@ -764,46 +777,37 @@ function savedSupplierHref(item) {
 
 /**
  * Populate the saved suppliers card from the server shortlist API.
- * The count is also written back to localStorage so other parts of the UI stay
- * in sync with the authoritative shortlist data.
+ * A failed private inbox read must never use an unverified browser copy.
  */
 async function populateSavedSupplierStatus() {
   const MAX_LISTED = 4;
   let savedItems = [];
-  let savedSupplierIds = [];
-  let loaded = false;
   let refused = false;
   try {
     const response = await fetch('/api/v1/shortlist', { credentials: 'include' });
     refused = !response.ok;
     if (response.ok) {
       const payload = await response.json();
-      const items = payload.data?.items || [];
+      const items = payload.data?.items;
+      if (!Array.isArray(items)) {
+        throw Error('Invalid saved-trades response');
+      }
       // Count only supplier-type items
       savedItems = items.filter(item => {
-        const kind = item.type || item.itemType;
-        return kind === 'supplier' || !kind;
+        const kind = item?.type || item?.itemType;
+        return (
+          item &&
+          typeof item === 'object' &&
+          (kind === 'supplier' || !kind) &&
+          Boolean(item.supplierId || item.id || item.itemId)
+        );
       });
-      savedSupplierIds = savedItems
-        .map(item => item.supplierId || item.id || item.itemId)
-        .filter(Boolean);
-      loaded = true;
-      // Keep legacy localStorage key in sync so redirect logic still works
-      writeStored('eventflow_saved_suppliers', JSON.stringify(savedSupplierIds));
     }
   } catch {
-    // The request itself failed. The copy kept in this browser (when the visitor allows one) may
-    // stand in, clearly labelled; with nothing there, a failed request says nothing about whether
-    // anyone is saved, so it is an error with a retry, never "No saved suppliers yet".
-    try {
-      const copy = JSON.parse(readStored('eventflow_saved_suppliers') || '[]');
-      savedSupplierIds = Array.isArray(copy) ? copy : [];
-    } catch {
-      /* ignore */
-    }
-    refused = savedSupplierIds.length === 0;
+    // An unowned or out-of-date device list is not evidence of this account's saved trades.
+    refused = true;
   }
-  const savedCount = savedSupplierIds.length;
+  const savedCount = savedItems.length;
 
   const savedStatusEl = document.getElementById('saved-suppliers-status');
   const openPlanBtn = document.getElementById('openPlanBtn');
@@ -814,7 +818,7 @@ async function populateSavedSupplierStatus() {
   if (refused) {
     // A server error says nothing about whether anyone is saved, so do not call the list empty.
     savedStatusEl.innerHTML =
-      '<div class="cdh-empty"><p class="cdh-empty__title">Your saved suppliers could not be loaded</p><p class="cdh-empty__text">Check your connection and try again.</p><button type="button" class="cdh-btn cdh-btn--secondary cdh-btn--sm" data-retry-saved>Try again</button></div>';
+      '<div class="cdh-empty"><p class="cdh-empty__title">Your saved trades could not be loaded</p><p class="cdh-empty__text">Check your connection and try again.</p><button type="button" class="cdh-btn cdh-btn--secondary cdh-btn--sm" data-retry-saved>Try again</button></div>';
     wireSavedRetry(savedStatusEl);
     if (openPlanBtn) {
       openPlanBtn.hidden = true;
@@ -824,7 +828,7 @@ async function populateSavedSupplierStatus() {
 
   if (savedCount === 0) {
     savedStatusEl.innerHTML =
-      '<div class="cdh-empty"><p class="cdh-empty__title">No saved suppliers yet</p><p class="cdh-empty__text">Save suppliers while you browse and they will be kept here for you to compare.</p><a href="/suppliers" class="cdh-btn cdh-btn--primary cdh-btn--sm">Browse suppliers</a></div>';
+      '<div class="cdh-empty"><p class="cdh-empty__title">No saved trades yet</p><p class="cdh-empty__text">Save tradespeople as you browse to compare them later.</p><a href="/suppliers" class="cdh-btn cdh-btn--primary cdh-btn--sm">Find trades</a></div>';
     // The empty state's own action replaces the "View saved suppliers" button
     if (openPlanBtn) {
       openPlanBtn.hidden = true;
@@ -839,22 +843,15 @@ async function populateSavedSupplierStatus() {
     .slice(0, MAX_LISTED)
     .map(item => {
       const href = escapeHtml(savedSupplierHref(item));
-      const name = escapeHtml(decodeEntities(item.name || 'Supplier'));
+      const name = escapeHtml(decodeEntities(item.name || 'Trade business'));
       const category = item.category ? escapeHtml(decodeEntities(item.category)) : '';
       return `<li><a class="cdh-list__link" href="${href}"><span class="cdh-list__name">${name}</span>${category ? `<span class="cdh-list__meta">${category}</span>` : ''}</a></li>`;
     })
     .join('');
   const more =
     savedCount > MAX_LISTED ? `<p class="cdh-note">and ${savedCount - MAX_LISTED} more</p>` : '';
-  const heading = `${savedCount} saved supplier${savedCount === 1 ? '' : 's'}`;
+  const heading = `${savedCount} saved trade${savedCount === 1 ? '' : 's'}`;
   savedStatusEl.innerHTML = `<p class="cdh-note cdh-note--lead">${heading}</p>${rows ? `<ul class="cdh-list">${rows}</ul>` : ''}${rows ? more : ''}`;
-  if (!loaded) {
-    savedStatusEl.insertAdjacentHTML(
-      'beforeend',
-      '<p class="cdh-note">Showing your last saved list while we reconnect. <button type="button" class="cdh-link" data-retry-saved>Try again</button></p>'
-    );
-    wireSavedRetry(savedStatusEl);
-  }
 }
 
 /** Makes the "Try again" button in the saved-suppliers card reload it once per click. */
@@ -868,29 +865,28 @@ function wireSavedRetry(container) {
 }
 
 /** Starts the events calendar, resolving once it has been set up (or its fallback message shown). */
-function initCalendar() {
-  return new Promise(resolve => {
-    const calendarEl = document.getElementById('events-calendar');
-    if (window.CalendarView && calendarEl) {
-      try {
-        window.CalendarView.init('events-calendar', {
-          initialView: 'dayGridMonth',
-          height: 'auto',
-        });
-        dbg('✅ Calendar initialized');
-      } catch (err) {
-        console.error('Calendar init failed:', err);
-        if (calendarEl) {
-          calendarEl.innerHTML =
-            '<p class="cdh-note customer-calendar-empty">Calendar could not be loaded. <a href="/start">Create a project</a> to see it here.</p>';
-        }
-      }
-    } else if (calendarEl) {
-      calendarEl.innerHTML =
-        '<p class="cdh-note customer-calendar-empty">No events scheduled yet. <a href="/start">Create a plan</a> to see your calendar.</p>';
+async function initCalendar() {
+  const calendarEl = document.getElementById('events-calendar');
+  if (!calendarEl) {
+    return;
+  }
+  try {
+    if (!window.CalendarView) {
+      throw Error('Calendar renderer unavailable');
     }
-    resolve();
-  });
+    await window.CalendarView.init('events-calendar', {
+      initialView: 'dayGridMonth',
+      height: 'auto',
+    });
+    dbg('✅ Calendar initialized');
+  } catch (err) {
+    console.error('Calendar init failed:', err);
+    calendarEl.innerHTML =
+      '<p class="cdh-note customer-calendar-empty" role="status">Calendar could not be loaded. <button type="button" class="cdh-link" data-calendar-retry>Try again</button></p>';
+    calendarEl
+      .querySelector('[data-calendar-retry]')
+      ?.addEventListener('click', initCalendar, { once: true });
+  }
 }
 
 /**
@@ -952,49 +948,8 @@ function setupEventHandlers() {
   const focusPlan = () =>
     window.CustomerDashboardHome?.pickFocusPlan(dashboardPlans) || dashboardPlans[0] || null;
 
-  // Setup Open My Plan button with auth-aware navigation
-  document.getElementById('openPlanBtn')?.addEventListener('click', event => {
-    event.preventDefault();
-
-    // Collect ONLY supplier IDs (not package IDs) for the /suppliers?filter=saved redirect.
-    // plan.suppliers holds supplier IDs; localStorage eventflow_saved_suppliers also holds
-    // supplier IDs. plan.packages holds package IDs and must NOT be mixed in here.
-    const savedSupplierIdSet = new Set();
-    try {
-      dashboardPlans.forEach(plan => {
-        if (Array.isArray(plan.suppliers)) {
-          plan.suppliers.forEach(id => savedSupplierIdSet.add(id));
-        }
-      });
-    } catch (err) {
-      console.error('Error reading supplier IDs from plans:', err);
-    }
-
-    // Fallback: localStorage saved suppliers
-    if (savedSupplierIdSet.size === 0) {
-      try {
-        const lsSaved = JSON.parse(readStored('eventflow_saved_suppliers') || '[]');
-        lsSaved.forEach(id => savedSupplierIdSet.add(id));
-      } catch (err) {
-        console.error('Error reading saved suppliers from localStorage:', err);
-      }
-    }
-
-    if (savedSupplierIdSet.size === 0) {
-      const notice = showPageNotice(
-        'No saved suppliers',
-        "You haven't saved any suppliers yet. Taking you to browse suppliers."
-      );
-      // Remove notification after 3 seconds and redirect
-      setTimeout(() => {
-        notice.remove();
-        window.location.href = '/suppliers';
-      }, 3000);
-    } else {
-      // Redirect to suppliers page with saved filter
-      window.location.href = '/suppliers?filter=saved';
-    }
-  });
+  // The saved-trades action is a normal link. Its destination reloads the
+  // authoritative shortlist; cookie consent or old plans must not alter it.
 
   // Budget settings handler
   let savingBudget = false;

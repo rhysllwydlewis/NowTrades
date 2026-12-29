@@ -33,6 +33,10 @@ const NotificationPriority = Object.freeze({
   NORMAL: 'normal',
   HIGH: 'high',
 });
+const categoryScope = ({ excludeCategories } = {}) =>
+  Array.isArray(excludeCategories) && excludeCategories.length
+    ? { category: { $nin: excludeCategories } }
+    : {};
 
 /**
  * Validate notification payload against shared schema enums.
@@ -174,6 +178,7 @@ class NotificationService {
       limit = 50,
       skip = 0,
       unreadOnly = false,
+      readOnly = false,
       type = null,
       priority = null,
       excludeCategories = null,
@@ -187,6 +192,8 @@ class NotificationService {
 
     if (unreadOnly) {
       conditions.push({ isRead: false });
+    } else if (readOnly) {
+      conditions.push({ isRead: true });
     }
 
     if (type) {
@@ -216,7 +223,7 @@ class NotificationService {
     };
 
     const [notifications, total, unreadCount] = await Promise.all([
-      this.collection.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+      this.collection.find(query).sort({ createdAt: -1, id: -1 }).skip(skip).limit(limit).toArray(),
       this.collection.countDocuments(query),
       this.collection.countDocuments(unreadQuery),
     ]);
@@ -239,9 +246,9 @@ class NotificationService {
    * @param {string} userId - User ID (for verification)
    * @returns {Promise<boolean>} Success status
    */
-  async markAsRead(notificationId, userId) {
+  async markAsRead(notificationId, userId, options = {}) {
     const result = await this.collection.updateOne(
-      { id: notificationId, userId },
+      { id: notificationId, userId, ...categoryScope(options) },
       {
         $set: {
           isRead: true,
@@ -259,9 +266,9 @@ class NotificationService {
    * @param {string} userId - User ID
    * @returns {Promise<number>} Number of notifications marked as read
    */
-  async markAllAsRead(userId) {
+  async markAllAsRead(userId, options = {}) {
     const result = await this.collection.updateMany(
-      { userId, isRead: false },
+      { userId, isRead: false, ...categoryScope(options) },
       {
         $set: {
           isRead: true,
@@ -280,9 +287,9 @@ class NotificationService {
    * @param {string} userId - User ID (for verification)
    * @returns {Promise<boolean>} Success status
    */
-  async dismiss(notificationId, userId) {
+  async dismiss(notificationId, userId, options = {}) {
     const result = await this.collection.updateOne(
-      { id: notificationId, userId },
+      { id: notificationId, userId, ...categoryScope(options) },
       {
         $set: {
           isDismissed: true,
@@ -301,10 +308,11 @@ class NotificationService {
    * @param {string} userId - User ID (for verification)
    * @returns {Promise<boolean>} Success status
    */
-  async delete(notificationId, userId) {
+  async delete(notificationId, userId, options = {}) {
     const result = await this.collection.deleteOne({
       id: notificationId,
       userId,
+      ...categoryScope(options),
     });
 
     return result.deletedCount > 0;
@@ -315,8 +323,8 @@ class NotificationService {
    * @param {string} userId - User ID
    * @returns {Promise<number>} Number of notifications deleted
    */
-  async deleteAll(userId) {
-    const result = await this.collection.deleteMany({ userId });
+  async deleteAll(userId, options = {}) {
+    const result = await this.collection.deleteMany({ userId, ...categoryScope(options) });
     return result.deletedCount;
   }
 

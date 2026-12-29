@@ -40,6 +40,7 @@ function setup({ host = 'localhost:3000', user = participant, pendingAuth = fals
   }
   const requests = [];
   const authRequests = [];
+  const logoutRequests = [];
   let holdAuth = pendingAuth;
   window.fetch = (url, options) => {
     if (url === '/api/v1/auth/me') {
@@ -53,7 +54,7 @@ function setup({ host = 'localhost:3000', user = participant, pendingAuth = fals
       return new Promise(resolve => requests.push({ options, resolve }));
     }
     if (url === '/api/v1/auth/logout') {
-      return new Promise(() => {});
+      return new Promise(resolve => logoutRequests.push(resolve));
     }
     return Promise.resolve(response({ csrfToken: 'synthetic-test-token' }));
   };
@@ -66,6 +67,7 @@ function setup({ host = 'localhost:3000', user = participant, pendingAuth = fals
     document,
     requests,
     authRequests,
+    logoutRequests,
     find,
     holdAuth: () => {
       holdAuth = true;
@@ -211,7 +213,7 @@ test('closing the drawer and pagehide scrub in-flight or visible private links',
   assert.equal(app.requests.length, 2);
 });
 
-test('cross-tab session changes and an explicit logout remove the link synchronously', async () => {
+test('cross-tab account changes and sign-out remove the old link; only confirmed sign-out clears drafts', async () => {
   const app = setup();
   await tick();
   app.openMobile();
@@ -219,16 +221,24 @@ test('cross-tab session changes and an explicit logout remove the link synchrono
   app.window.dispatchEvent(new app.window.StorageEvent('storage', { key: 'user', newValue: null }));
   assert.equal(app.find(mobileLink), null);
   await tick();
-  app.openMobile();
-  app.openMobile();
-  await app.finish(1, eligible('/exchange'));
+  // The still-open drawer revalidates without another click. Use the newest
+  // request rather than approving one from a previous disclosure epoch.
+  const fresh = app.requests.length - 1;
+  assert.ok(fresh > 0);
+  await app.finish(fresh, eligible('/exchange'));
   assert.ok(app.find(mobileLink));
-  app.window.__eventflow_logout();
+  app.window.sessionStorage.setItem('nowtrades-project-draft-v1', 'synthetic draft');
+  const pending = app.window.__eventflow_logout();
   assert.equal(app.find(mobileLink), null);
-  assert.ok(app.window.localStorage.getItem('eventflow_logout'));
-  app.openMobile();
-  app.openMobile();
-  assert.equal(app.requests.length, 2);
+  assert.equal(app.window.localStorage.getItem('eventflow_logout'), null);
+  assert.equal(app.window.sessionStorage.getItem('nowtrades-project-draft-v1'), 'synthetic draft');
+  await tick();
+  assert.equal(app.logoutRequests.length, 1);
+  app.logoutRequests[0](response({ ok: true }));
+  await pending;
+  assert.match(app.window.localStorage.getItem('eventflow_logout'), /^\d+$/);
+  assert.equal(app.window.sessionStorage.getItem('nowtrades-project-draft-v1'), null);
+  assert.equal(app.find(mobileLink), null);
 });
 
 test('a slower older auth refresh cannot resurrect an old account or overwrite newer storage', async () => {
@@ -477,20 +487,46 @@ test('a BFCache restore of an authorised session still requires a fresh preview 
   assert.equal(app.find(mobileLink).getAttribute('href'), '/exchange');
 });
 
-test('legacy cross-tab logout signal invalidates an in-flight preview, even without a saved user', async () => {
+test('the legacy logout marker invalidates an in-flight grant and a verified guest cannot restore it', async () => {
   const app = setup({ user: admin });
   await tick();
   assert.equal(app.window.localStorage.getItem('user'), null);
   app.openMobile();
+  app.holdAuth();
   app.window.dispatchEvent(
     new app.window.StorageEvent('storage', { key: 'eventflow_logout', newValue: '1' })
   );
   assert.equal(app.requests[0].options.signal.aborted, true);
   await app.finish(0, eligible('/exchange-admin'));
   assert.equal(app.find(mobileLink), null);
+  assert.equal(app.requests.length, 1);
+  app.finishAuth(0, null);
+  await tick();
   app.openMobile();
   app.openMobile();
   assert.equal(app.requests.length, 1);
+  assert.equal(app.find(mobileLink), null);
+});
+
+test('a still-authenticated legacy marker needs a new identity check and a new grant', async () => {
+  const app = setup({ user: admin });
+  await tick();
+  app.openMobile();
+  await app.finish(0, eligible('/exchange-admin'));
+  assert.ok(app.find(mobileLink));
+  app.holdAuth();
+  app.window.dispatchEvent(
+    new app.window.StorageEvent('storage', { key: 'eventflow_logout', newValue: '1' })
+  );
+  assert.equal(app.find(mobileLink), null);
+  assert.equal(app.requests.length, 1);
+  app.finishAuth(0, admin);
+  await tick();
+  assert.equal(app.find(mobileLink), null);
+  const fresh = app.requests.length - 1;
+  assert.ok(fresh > 0);
+  await app.finish(fresh, { eligible: false }, 404);
+  assert.equal(app.find(mobileLink), null);
 });
 
 test('a role change for the same account revokes the old menu link and requires a fresh grant', async () => {

@@ -34,6 +34,7 @@ jest.mock('../../middleware/audit', () => ({
 
 jest.mock('../../middleware/domain-admin', () => ({
   isOwnerEmail: () => false,
+  isOwnerAccount: user => user?.role === 'admin' && user.isOwner === true,
 }));
 
 jest.mock('../../db-unified', () => ({

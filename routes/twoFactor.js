@@ -47,7 +47,7 @@ function verifyBackupCode(backupCode, hashedCodes) {
 // persisted revision, including races with password changes or resets.
 function unchangedCredentialFields(user) {
   return Object.fromEntries(
-    ['passwordHash', 'passwordChangedAt', 'twoFactorChangedAt'].map(key => [
+    ['passwordHash', 'passwordChangedAt', 'twoFactorChangedAt', 'accessChangedAt'].map(key => [
       key,
       user[key] === undefined ? { $exists: false } : user[key],
     ])

@@ -13,6 +13,9 @@ function makeCollection() {
     })),
     countDocuments: jest.fn(async () => 0),
     deleteMany: jest.fn(async () => ({ deletedCount: 4 })),
+    deleteOne: jest.fn(async () => ({ deletedCount: 1 })),
+    updateOne: jest.fn(async () => ({ modifiedCount: 1 })),
+    updateMany: jest.fn(async () => ({ modifiedCount: 3 })),
   };
 }
 
@@ -44,6 +47,35 @@ describe('NotificationService — category exclusion', () => {
 
     const [listQuery] = collection.countDocuments.mock.calls[0];
     expect(listQuery.$and.some(cond => 'category' in cond)).toBe(false);
+  });
+
+  it('read-only filtering uses the read rows for pagination while unread count stays global', async () => {
+    const { svc, collection } = makeService();
+    await svc.getForUser('user-1', {
+      readOnly: true,
+      skip: 50,
+      limit: 25,
+      excludeCategories: ['admin'],
+    });
+    const [listQuery] = collection.countDocuments.mock.calls[0];
+    const [unreadQuery] = collection.countDocuments.mock.calls[1];
+    expect(listQuery.$and).toContainEqual({ isRead: true });
+    expect(unreadQuery.$and).toContainEqual({ isRead: false });
+  });
+
+  it('all ordinary mutation shapes can exclude admin-only notifications, not only reads', async () => {
+    const { svc, collection } = makeService();
+    const options = { excludeCategories: ['admin'] };
+    await svc.markAsRead('n1', 'user-1', options);
+    await svc.dismiss('n1', 'user-1', options);
+    await svc.markAllAsRead('user-1', options);
+    await svc.delete('n1', 'user-1', options);
+    await svc.deleteAll('user-1', options);
+    for (const method of ['updateOne', 'updateMany', 'deleteOne', 'deleteMany']) {
+      for (const [filter] of collection[method].mock.calls) {
+        expect(filter).toMatchObject({ userId: 'user-1', category: { $nin: ['admin'] } });
+      }
+    }
   });
 
   it('getUnreadCount excludes the given categories', async () => {

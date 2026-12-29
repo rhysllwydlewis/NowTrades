@@ -20,6 +20,8 @@
 
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
+const { isOwnerAccount } = require('../middleware/domain-admin');
+const { protectedAccountReason } = require('../utils/adminAccountSafety');
 const verificationProvenance = require('./verificationProvenance.service');
 const userProvenance = require('./userProvenance.service');
 const emailLogService = require('./emailLog.service');
@@ -182,7 +184,7 @@ async function safeRead(collection, stage) {
     logger.warn('[adminUserSummary] Optional collection read failed', {
       collection,
       stage,
-      message: err && err.message,
+      message: err?.message,
     });
     return [];
   }
@@ -230,7 +232,7 @@ function projectUser(u, supplier, verificationLogs = []) {
         packageCount: Array.isArray(supplier.packages)
           ? supplier.packages.length
           : Number(supplier.packageCount || supplier.listingCount || 0),
-        profileUrl: `/admin-supplier-detail?id=${supplier.id || (supplier._id ? String(supplier._id) : '')}`,
+        profileUrl: `/admin-supplier-detail?id=${encodeURIComponent(String(supplier.id || supplier._id || ''))}`,
       }
     : null;
 
@@ -239,7 +241,10 @@ function projectUser(u, supplier, verificationLogs = []) {
     name: user.name || null,
     email: user.email || null,
     role: user.role || 'customer',
+    isOwner: isOwnerAccount(user),
+    isProtectedAccount: Boolean(protectedAccountReason(user, null)),
     verified: !!(user.verified || user.emailVerified),
+    canResendVerification: userProvenance.canResendVerification(user),
     suspended: !!user.suspended,
     marketingOptIn: !!user.marketingOptIn,
     emailUnsubscribed: !!user.emailUnsubscribed,
@@ -680,8 +685,8 @@ async function buildUserSummary() {
     err.stage = err.stage || stage.name;
     logger.error('[adminUserSummary] Failed to build summary', {
       stage: stage.name,
-      message: err && err.message,
-      stack: err && err.stack,
+      message: err?.message,
+      stack: err?.stack,
     });
     throw err;
   }

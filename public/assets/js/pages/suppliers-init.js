@@ -217,7 +217,7 @@ function createSupplierCard(supplier, position) {
 
   // ── Package horizontal carousel ──────────────────────────────────────────
   const packages = Array.isArray(supplier.topPackages) ? supplier.topPackages : [];
-  let packagesHtml;
+  let packagesHtml = '';
 
   // Approved universal placeholder for packages without a usable image.
   // Served as WebP (9 KB); the PNG master lives alongside it.

@@ -152,13 +152,13 @@ describe('the saved suppliers card', () => {
   test('says it could not load, with a retry, when the request fails, not that nothing is saved', () => {
     const { shortlistFails } = results.cards;
     expect(shortlistFails.saved).toContain('could not be loaded');
-    expect(shortlistFails.saved).not.toContain('No saved suppliers yet');
+    expect(shortlistFails.saved).not.toContain('No saved trades yet');
     expect(shortlistFails.retryButton).toBe(true);
     expect(shortlistFails.viewSavedHidden).toBe(true);
   });
 
   test('still says nothing is saved when the request works and the list is empty', () => {
-    expect(results.cards.underLimit.saved).toContain('No saved suppliers yet');
+    expect(results.cards.underLimit.saved).toContain('No saved trades yet');
     expect(results.cards.underLimit.retryButton).toBe(false);
   });
 });

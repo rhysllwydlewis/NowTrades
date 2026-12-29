@@ -44,7 +44,7 @@ class TimelineBuilder {
     this.container = containerEl;
     this.render();
     this.attachEventListeners();
-    this.injectStyles();
+    TimelineBuilder.injectStyles();
   }
 
   render() {
@@ -100,27 +100,27 @@ class TimelineBuilder {
   }
 
   renderEvent(event, index) {
-    const time = this.formatTime(event.time || event.date);
+    const time = TimelineBuilder.formatTime(event.time || event.date);
     const duration = event.duration || '';
     const category = event.category || 'general';
-    const color = this.getCategoryColor(category);
+    const color = TimelineBuilder.getCategoryColor(category);
 
     return `
       <div class="timeline-event ${this.options.editable ? 'draggable' : ''}" 
-           data-id="${this.escapeHtml(event.id ?? index)}"
-           data-category="${this.escapeHtml(category)}"
+           data-id="${TimelineBuilder.escapeHtml(event.id ?? index)}"
+           data-category="${TimelineBuilder.escapeHtml(category)}"
            draggable="${this.options.editable}"
            style="border-left-color: ${color}">
         <div class="timeline-event-time">${time}</div>
         <div class="timeline-event-content">
           <div class="timeline-event-header">
-            <h3 class="timeline-event-title">${this.escapeHtml(event.title)}</h3>
-            <span class="timeline-event-duration">${this.escapeHtml(duration)}</span>
+            <h3 class="timeline-event-title">${TimelineBuilder.escapeHtml(event.title)}</h3>
+            <span class="timeline-event-duration">${TimelineBuilder.escapeHtml(duration)}</span>
           </div>
           ${
             event.description
               ? `
-            <p class="timeline-event-description">${this.escapeHtml(event.description)}</p>
+            <p class="timeline-event-description">${TimelineBuilder.escapeHtml(event.description)}</p>
           `
               : ''
           }
@@ -128,7 +128,7 @@ class TimelineBuilder {
             event.supplier
               ? `
             <div class="timeline-event-supplier">
-              <span class="supplier-badge">${this.escapeHtml(event.supplier)}</span>
+              <span class="supplier-badge">${TimelineBuilder.escapeHtml(event.supplier)}</span>
             </div>
           `
               : ''
@@ -138,10 +138,10 @@ class TimelineBuilder {
           this.options.editable
             ? `
           <div class="timeline-event-actions">
-            <button class="btn-icon" data-action="edit" data-id="${this.escapeHtml(event.id ?? index)}" title="Edit" aria-label="Edit ${this.escapeHtml(event.title || 'event')}">
+            <button class="btn-icon" data-action="edit" data-id="${TimelineBuilder.escapeHtml(event.id ?? index)}" title="Edit" aria-label="Edit ${TimelineBuilder.escapeHtml(event.title || 'event')}">
               ✏️
             </button>
-            <button class="btn-icon" data-action="delete" data-id="${this.escapeHtml(event.id ?? index)}" title="Delete" aria-label="Delete ${this.escapeHtml(event.title || 'event')}">
+            <button class="btn-icon" data-action="delete" data-id="${TimelineBuilder.escapeHtml(event.id ?? index)}" title="Delete" aria-label="Delete ${TimelineBuilder.escapeHtml(event.title || 'event')}">
               🗑️
             </button>
           </div>
@@ -227,10 +227,9 @@ class TimelineBuilder {
         const offset = y - box.top - box.height / 2;
 
         if (offset < 0 && offset > closest.offset) {
-          return { offset: offset, element: child };
-        } else {
-          return closest;
+          return { offset, element: child };
         }
+        return closest;
       },
       { offset: Number.NEGATIVE_INFINITY }
     ).element;
@@ -254,7 +253,7 @@ class TimelineBuilder {
   }
 
   showEventModal(event = null) {
-    const isEdit = !!event;
+    const isEdit = Boolean(event);
     const modal = document.createElement('div');
     modal.className = 'modal-overlay active schedule-editor';
     modal.innerHTML = `
@@ -266,15 +265,15 @@ class TimelineBuilder {
         <form id="event-form" class="modal-body">
           <div class="form-group">
             <label for="event-title">Activity title *</label>
-            <input type="text" id="event-title" name="title" required value="${event ? this.escapeHtml(event.title) : ''}">
+            <input type="text" id="event-title" name="title" required value="${event ? TimelineBuilder.escapeHtml(event.title) : ''}">
           </div>
           <div class="form-group">
             <label for="event-time">Time *</label>
-            <input type="datetime-local" id="event-time" name="time" required value="${event ? this.formatDateTimeLocal(event.time) : ''}">
+            <input type="datetime-local" id="event-time" name="time" required value="${event ? TimelineBuilder.formatDateTimeLocal(event.time || event.date) : ''}">
           </div>
           <div class="form-group">
             <label for="event-duration">Duration</label>
-            <input type="text" id="event-duration" name="duration" placeholder="e.g., 2h, 30min" value="${this.escapeHtml(event?.duration || '')}">
+            <input type="text" id="event-duration" name="duration" placeholder="e.g., 2h, 30min" value="${TimelineBuilder.escapeHtml(event?.duration || '')}">
           </div>
           <div class="form-group">
             <label for="event-category">Category</label>
@@ -290,11 +289,11 @@ class TimelineBuilder {
           </div>
           <div class="form-group">
             <label for="event-description">Description</label>
-            <textarea id="event-description" name="description" rows="3">${event ? this.escapeHtml(event.description || '') : ''}</textarea>
+            <textarea id="event-description" name="description" rows="3">${event ? TimelineBuilder.escapeHtml(event.description || '') : ''}</textarea>
           </div>
           <div class="form-group">
             <label for="event-supplier">Tradesperson (optional)</label>
-            <input type="text" id="event-supplier" name="supplier" value="${event ? this.escapeHtml(event.supplier || '') : ''}">
+            <input type="text" id="event-supplier" name="supplier" value="${event ? TimelineBuilder.escapeHtml(event.supplier || '') : ''}">
           </div>
           <div class="modal-footer">
             <button type="button" class="ef-cta btn btn-secondary" data-close-schedule>Cancel</button>
@@ -414,7 +413,7 @@ class TimelineBuilder {
     dialog.showModal();
   }
 
-  formatTime(dateStr) {
+  static formatTime(dateStr) {
     // Legacy/partial timeline items may carry no time at all. Without a
     // guard, new Date(undefined).toLocaleTimeString() renders the literal
     // string "Invalid Date" straight into the UI.
@@ -428,8 +427,11 @@ class TimelineBuilder {
     return date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
   }
 
-  formatDateTimeLocal(dateStr) {
+  static formatDateTimeLocal(dateStr) {
     const date = new Date(dateStr);
+    if (!dateStr || !Number.isFinite(date.getTime())) {
+      return '';
+    }
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
@@ -438,11 +440,11 @@ class TimelineBuilder {
     return `${year}-${month}-${day}T${hours}:${minutes}`;
   }
 
-  getCategoryColor(category) {
+  static getCategoryColor(category) {
     const colors = {
       general: '#94A3B8',
-      survey: '#0B8073',
-      delivery: '#13B6A2',
+      survey: '#10283A',
+      delivery: '#3b82f6',
       installation: '#F59E0B',
       inspection: '#8B5CF6',
       handover: '#EC4899',
@@ -451,13 +453,13 @@ class TimelineBuilder {
     return colors[category] || colors.general;
   }
 
-  escapeHtml(text) {
+  static escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
-  injectStyles() {
+  static injectStyles() {
     if (document.getElementById('timeline-builder-styles')) {
       return;
     }

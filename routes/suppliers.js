@@ -310,7 +310,7 @@ router.get('/suppliers', async (req, res) => {
         return addPublicProfilePath(copy);
       });
 
-    res.json({ items });
+    return res.json({ items });
   } catch (error) {
     logger.error('Error listing suppliers:', error);
     return res.status(500).json({ error: 'Internal server error' });
@@ -349,10 +349,10 @@ router.get('/suppliers/showcase', async (req, res) => {
 
     const users = await dbUnified.read('users');
     const validUserIds = new Set(users.map(u => u.id).filter(Boolean));
-    const usersById = new Map(users.filter(u => u && u.id).map(u => [u.id, u]));
+    const usersById = new Map(users.filter(u => u?.id).map(u => [u.id, u]));
 
     const eligible = (await dbUnified.read('suppliers')).filter(
-      s => s && s.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId))
+      s => s?.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId))
     );
 
     // Partial Fisher-Yates: only shuffles as far as we need, and cannot pick
@@ -377,12 +377,12 @@ router.get('/suppliers/showcase', async (req, res) => {
       });
     });
 
-    res.json({ items, total: eligible.length });
+    return res.json({ items, total: eligible.length });
   } catch (error) {
     logger.error('Error fetching supplier showcase:', error);
     // The hero is decorative social proof: an empty list hides the strip
     // rather than breaking the pricing page.
-    res.status(200).json({ items: [], total: 0 });
+    return res.status(200).json({ items: [], total: 0 });
   }
 });
 
@@ -457,7 +457,7 @@ router.get('/suppliers/:id', async (req, res) => {
       }
     }
 
-    const s = {
+    const enrichedSupplier = {
       ...hydrateSupplierProfilePhoto(sRaw, ownerUser),
       featuredSupplier,
       isPro: isProActive,
@@ -466,14 +466,14 @@ router.get('/suppliers/:id', async (req, res) => {
       badgeDetails,
     };
     // Strip sensitive fields from public response (admins/owners get data via authenticated routes)
-    const publicSupplier = stripPublicSupplierPrivateFields(s);
+    const publicSupplier = stripPublicSupplierPrivateFields(enrichedSupplier);
 
     // Profile views are counted once, by the page's POST /api/analytics/track beacon. Counting
     // here as well would record a second event for the same page load.
-    res.json(addPublicProfilePath(publicSupplier));
+    return res.json(addPublicProfilePath(publicSupplier));
   } catch (error) {
     logger.error('Error fetching supplier:', error);
-    res.status(500).json({ error: 'Failed to fetch supplier' });
+    return res.status(500).json({ error: 'Failed to fetch supplier' });
   }
 });
 
@@ -535,7 +535,7 @@ router.get('/suppliers/:id/packages', async (req, res) => {
       }
       return item;
     });
-    res.json({ items });
+    return res.json({ items });
   } catch (error) {
     logger.error('Error reading supplier packages:', error);
     return res.status(500).json({ error: 'Internal server error' });
@@ -625,7 +625,7 @@ router.get('/me/suppliers', applyAuthRequired, applyRoleRequired('supplier'), as
         });
       })
     );
-    res.json({ items: list });
+    return res.json({ items: list });
   } catch (error) {
     logger.error('Error reading user suppliers:', error);
     return res.status(500).json({ error: 'Internal server error' });
@@ -647,12 +647,12 @@ router.get('/packages/featured', async (_req, res) => {
 
     // Build valid user IDs set once for orphan filtering
     const users = await dbUnified.read('users');
-    const ownerUserById = new Map(users.filter(u => u && u.id).map(u => [u.id, u]));
+    const ownerUserById = new Map(users.filter(u => u?.id).map(u => [u.id, u]));
     const validUserIds = new Set(ownerUserById.keys());
 
     // Use efficient querying for MongoDB
     const dbType = dbUnified.getDatabaseType();
-    let items;
+    let items = [];
 
     if (dbType === 'mongodb') {
       // For MongoDB, try to use findWithOptions for efficient query
@@ -703,7 +703,7 @@ router.get('/packages/featured', async (_req, res) => {
       const suppliersMap = new Map(
         suppliers
           .filter(
-            s => s && s.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId))
+            s => s?.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId))
           )
           .map(s => [s.id, s])
       );
@@ -755,10 +755,10 @@ router.get('/packages/featured', async (_req, res) => {
     featuredPackagesCache = result;
     featuredPackagesCacheTime = now;
 
-    res.json(result);
+    return res.json(result);
   } catch (error) {
     logger.error('Error fetching featured packages:', error);
-    res.status(500).json({ items: [] });
+    return res.status(500).json({ items: [] });
   }
 });
 
@@ -781,12 +781,12 @@ router.get('/packages/spotlight', async (_req, res) => {
 
     // Build valid user IDs set once for orphan filtering
     const users = await dbUnified.read('users');
-    const ownerUserById = new Map(users.filter(u => u && u.id).map(u => [u.id, u]));
+    const ownerUserById = new Map(users.filter(u => u?.id).map(u => [u.id, u]));
     const validUserIds = new Set(ownerUserById.keys());
 
     // Get approved packages
     const dbType = dbUnified.getDatabaseType();
-    let approvedPackages;
+    let approvedPackages = [];
 
     if (dbType === 'mongodb') {
       // For MongoDB, use findWithOptions to get only approved packages
@@ -849,7 +849,7 @@ router.get('/packages/spotlight', async (_req, res) => {
       suppliersMap = new Map(
         suppliers
           .filter(
-            s => s && s.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId))
+            s => s?.approved && !s.isTest && (!s.ownerUserId || validUserIds.has(s.ownerUserId))
           )
           .map(s => [s.id, s])
       );
@@ -879,10 +879,10 @@ router.get('/packages/spotlight', async (_req, res) => {
     spotlightPackagesCache = result;
     spotlightPackagesCacheTime = now;
 
-    res.json(result);
+    return res.json(result);
   } catch (error) {
     logger.error('Error fetching spotlight packages:', error);
-    res.status(500).json({ items: [] });
+    return res.status(500).json({ items: [] });
   }
 });
 

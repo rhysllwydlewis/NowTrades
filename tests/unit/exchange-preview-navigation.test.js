@@ -13,8 +13,8 @@ test('private local Exchange menu and account-switch regression scenarios', () =
       '--test-reporter=tap',
       path.join(__dirname, '../helpers/exchange-preview-navigation-scenarios.cjs'),
     ],
-    { encoding: 'utf8', timeout: 30000 }
+    { encoding: 'utf8', timeout: 60000 }
   );
   expect(output).toMatch(/# fail 0/);
-  expect(output).toMatch(/# pass 22/);
-}, 35000);
+  expect(output).toMatch(/# pass 23/);
+}, 65000);

@@ -49,6 +49,9 @@
     isInitialized: false,
     isMobileMenuOpen: false,
     csrfToken: null,
+    csrfRequest: null,
+    logoutPending: false,
+    logoutAttempt: 0,
     user: null,
     lastScrollY: 0,
     scrollThreshold: 10,
@@ -173,19 +176,43 @@
   // CSRF TOKEN
   // ==========================================
 
-  async function initCsrfToken() {
+  async function readAuthResponse(url, options = {}) {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
     try {
-      const response = await fetch('/api/v1/csrf-token', { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        state.csrfToken = data.csrfToken;
-        window.__CSRF_TOKEN__ = data.csrfToken;
-      }
-    } catch (error) {
-      if (DEBUG) {
-        console.warn('Failed to fetch CSRF token:', error);
-      }
+      const response = await fetch(url, {
+        credentials: 'include',
+        cache: 'no-store',
+        redirect: 'error',
+        ...options,
+        signal: controller.signal,
+      });
+      const body = await response.json().catch(() => null);
+      return { ok: response.ok, status: response.status, body };
+    } finally {
+      window.clearTimeout(timeout);
     }
+  }
+
+  function initCsrfToken() {
+    if (!state.csrfRequest) {
+      state.csrfRequest = readAuthResponse('/api/v1/csrf-token')
+        .then(({ ok, body }) => {
+          if (ok && typeof body?.csrfToken === 'string' && body.csrfToken) {
+            state.csrfToken = body.csrfToken;
+            window.__CSRF_TOKEN__ = body.csrfToken;
+          }
+        })
+        .catch(error => {
+          if (DEBUG) {
+            console.warn('Failed to fetch CSRF token:', error);
+          }
+        })
+        .finally(() => {
+          state.csrfRequest = null;
+        });
+    }
+    return state.csrfRequest;
   }
 
   // ==========================================
@@ -529,57 +556,151 @@
     return window.__authState || window.AuthStateManager;
   }
 
-  async function logout() {
-    // Clear even before the logout request completes or the account changes.
-    exchangePreviewLogout = true;
-    clearExchangePreview();
-    // Clear local storage
+  function forgetLogoutHints() {
     try {
-      localStorage.removeItem('user');
       localStorage.removeItem(AUTH_HINT_KEY);
       localStorage.removeItem(AUTH_HINT_WIDTH_KEY);
-      localStorage.removeItem('eventflow_onboarding_new');
-      sessionStorage.clear();
-      if (isLocalPreviewHost()) {
-        // Also invalidate other local preview tabs even if they had no saved
-        // user or role hint (for example, an administrator).
-        localStorage.setItem('eventflow_logout', Date.now().toString());
-      }
     } catch (error) {
       if (DEBUG) {
-        console.warn('Failed to clear storage:', error);
+        console.warn('Failed to clear auth hints:', error);
       }
     }
+  }
 
-    // Call logout API. A click that lands before the page's own token fetch has
-    // finished must not skip the request and redirect as if signed out: the
-    // session cookie would survive and the next page would still be signed in.
+  function clearConfirmedLogoutStorage() {
+    try {
+      localStorage.removeItem('user');
+      localStorage.removeItem('eventflow_onboarding_new');
+      // Same-origin tabs can have private workspaces open without a saved user
+      // or role hint. Mark confirmed logout on every host, not just loopback.
+      const previous = localStorage.getItem('eventflow_logout');
+      const timestamp = Date.now();
+      localStorage.setItem(
+        'eventflow_logout',
+        String(previous === String(timestamp) ? timestamp + 1 : timestamp)
+      );
+    } catch (error) {
+      if (DEBUG) {
+        console.warn('Failed to clear logout storage:', error);
+      }
+    }
+    try {
+      sessionStorage.clear();
+    } catch (error) {
+      if (DEBUG) {
+        console.warn('Failed to clear tab storage:', error);
+      }
+    }
+  }
+
+  async function postLogout() {
     if (!state.csrfToken) {
       await initCsrfToken();
     }
-    if (state.csrfToken) {
-      try {
-        await fetch('/api/v1/auth/logout', {
-          method: 'POST',
-          headers: {
-            'X-CSRF-Token': state.csrfToken,
-          },
-          credentials: 'include',
-        });
-      } catch (error) {
-        if (DEBUG) {
-          console.warn('Logout API failed:', error);
-        }
+    if (!state.csrfToken) {
+      return { confirmed: false, retryCsrf: false };
+    }
+    const { ok, status, body } = await readAuthResponse('/api/v1/auth/logout', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': state.csrfToken, Accept: 'application/json' },
+    });
+    return {
+      confirmed: ok && body?.ok === true,
+      retryCsrf: status === 403 && body?.errorType === 'CSRFError' && body.canRetry === true,
+    };
+  }
+
+  async function confirmLogout() {
+    try {
+      const result = await postLogout();
+      if (!result.retryCsrf) {
+        return result.confirmed;
       }
+      // Only an explicit retryable CSRF rejection is safe to retry automatically.
+      state.csrfToken = null;
+      return (await postLogout()).confirmed;
+    } catch (error) {
+      if (DEBUG) {
+        console.warn('Logout API failed:', error);
+      }
+      return false;
     }
+  }
 
-    // Update centralized auth state
-    const authState = getAuthState();
-    if (authState) {
-      authState.logout();
+  function removeLogoutNotice(restoreFocus = false) {
+    const notice = document.getElementById('ef-logout-notice');
+    const hadFocus = notice?.contains(document.activeElement);
+    notice?.remove();
+    if (restoreFocus && hadFocus) {
+      const target = [elements.accountToggle, elements.mobileToggle, elements.authLink].find(
+        element => element?.getClientRects().length
+      );
+      target?.focus();
     }
+  }
 
-    // Redirect to home
+  function showLogoutFailure() {
+    removeLogoutNotice();
+    const notice = document.createElement('div');
+    notice.id = 'ef-logout-notice';
+    notice.className = 'ef-logout-notice';
+    const status = document.createElement('p');
+    status.setAttribute('role', 'alert');
+    status.textContent = 'We couldn’t confirm sign-out. Please try again.';
+    const actions = document.createElement('div');
+    actions.className = 'ef-logout-notice-actions';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'ef-btn ef-btn-primary';
+    retry.textContent = 'Try again';
+    retry.addEventListener('click', logout);
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.className = 'ef-btn ef-btn-secondary';
+    dismiss.textContent = 'Dismiss';
+    dismiss.addEventListener('click', () => removeLogoutNotice(true));
+    actions.append(retry, dismiss);
+    notice.append(status, actions);
+    document.body.append(notice);
+    retry.focus();
+  }
+
+  async function logout() {
+    if (state.logoutPending) {
+      return;
+    }
+    state.logoutPending = true;
+    const attempt = ++state.logoutAttempt;
+    removeLogoutNotice();
+    if (elements.mobileMenu?.classList.contains('open')) {
+      // Close through the actual drawer controller, including its focus trap.
+      elements.mobileToggle?.click();
+    }
+    exchangePreviewLogout = true;
+    clearExchangePreview();
+    window.dispatchEvent(new Event('eventflow-logout-started'));
+    // Stop presenting the remembered role immediately, but keep tab drafts
+    // and other session data until the server confirms the actual sign-out.
+    forgetLogoutHints();
+    if (!(await confirmLogout())) {
+      state.logoutPending = false;
+      showLogoutFailure();
+      window.dispatchEvent(new Event('eventflow-logout-unconfirmed'));
+      try {
+        const current = await getAuthState()?.refresh();
+        if (attempt !== state.logoutAttempt) {
+          return;
+        }
+        exchangePreviewLogout = false;
+        updateAuthUI(current?.user || null);
+      } catch {
+        // Unconfirmed remains unconfirmed. The retry control stays available.
+      }
+      return;
+    }
+    clearConfirmedLogoutStorage();
+    getAuthState()?.logout();
+    window.dispatchEvent(new Event('eventflow-logout-confirmed'));
     window.location.href = `/?t=${Date.now()}`;
   }
 
@@ -623,7 +744,11 @@
     const [, visibleLabel, label, path] = bottomShortcuts[key];
     link.href = href;
     link.setAttribute('aria-label', accessibleLabel || label);
-    if (link.dataset.bottomTab === key) {
+    if (
+      link.dataset.bottomTab === key &&
+      link.querySelector('.ef-bottom-label')?.textContent === visibleLabel &&
+      link.querySelector('.ef-bottom-icon')
+    ) {
       return;
     }
     link.dataset.bottomTab = key;
@@ -656,7 +781,7 @@
     }
   }
 
-  function syncBottomNavigation(role, dashboardUrl = '/dashboard') {
+  function syncBottomNavigation(role, dashboardUrl = '/dashboard', hinted = false) {
     const bar = document.querySelector('.ef-bottom-nav');
     const menu = bar?.querySelector('#ef-bottom-menu');
     if (!menu) {
@@ -674,10 +799,13 @@
         bar.insertBefore(link, menu);
       }
       const isTradeQuotes = key === 'quotes' && role === 'supplier';
+      const destination = isTradeQuotes
+        ? (hinted ? '/dashboard' : '/dashboard/supplier#sdh-enquiries')
+        : bottomShortcuts[key][0];
       drawBottomTab(
         link,
         key,
-        isTradeQuotes ? '/dashboard/supplier#sdh-enquiries' : bottomShortcuts[key][0],
+        destination,
         isTradeQuotes ? 'Quotes and enquiries' : undefined
       );
     });
@@ -701,6 +829,16 @@
     dashboard.style.display = role ? 'flex' : 'none';
     bar.classList.toggle('logged-in', Boolean(role));
     updateBottomCurrent();
+  }
+
+  function dashboardDestination(user) {
+    if (!user || hintedUsers.has(user)) {
+      return '/dashboard';
+    }
+    if (user.role === 'admin') {
+      return '/admin';
+    }
+    return user.role === 'supplier' ? '/dashboard/supplier' : '/dashboard/customer';
   }
 
   function updateBottomCurrent() {
@@ -751,14 +889,12 @@
 
     if (user) {
       // User is logged in
-      const dashboardUrl =
-        user.role === 'admin'
-          ? '/admin'
-          : user.role === 'supplier'
-            ? '/dashboard/supplier'
-            : '/dashboard/customer';
+      // A remembered role shapes only the header. Until the server confirms
+      // it, the role-resolving dashboard is the safe protected destination.
+      const hinted = hintedUsers.has(user);
+      const dashboardUrl = dashboardDestination(user);
 
-      syncBottomNavigation(user.role || 'customer', dashboardUrl);
+      syncBottomNavigation(user.role || 'customer', dashboardUrl, hinted);
 
       // Update desktop auth link to logout
       if (elements.authLink) {
@@ -778,6 +914,9 @@
 
       // Show dashboard link
       if (elements.dashboardLink) {
+        // The server's anonymous SEO sanitizer removes hidden auth labels.
+        // Restore them here when this page has a remembered/confirmed account.
+        elements.dashboardLink.textContent = 'Dashboard';
         elements.dashboardLink.href = dashboardUrl;
         elements.dashboardLink.style.display = '';
       }
@@ -790,6 +929,7 @@
 
       // Show mobile dashboard
       if (elements.mobileDashboard) {
+        elements.mobileDashboard.textContent = 'Dashboard';
         elements.mobileDashboard.href = dashboardUrl;
         elements.mobileDashboard.style.display = '';
       }
@@ -801,6 +941,8 @@
 
       // Show mobile logout
       if (elements.mobileLogout) {
+        elements.mobileLogout.textContent = 'Log out';
+        elements.mobileLogout.href = '#';
         elements.mobileLogout.style.display = '';
         // Remove old click handlers and add new one
         const newMobileLogout = elements.mobileLogout.cloneNode(true);
@@ -819,6 +961,7 @@
       // Re-query DOM to ensure fresh reference
       const btn = document.getElementById('ef-notification-btn');
       if (btn) {
+        btn.setAttribute('aria-label', 'View notifications');
         btn.style.display = 'flex';
       }
     } else {
@@ -1057,13 +1200,7 @@
         if (state.user) {
           e.preventDefault();
           markNavigationInProgress();
-          const dashboardUrl =
-            state.user.role === 'admin'
-              ? '/admin'
-              : state.user.role === 'supplier'
-                ? '/dashboard/supplier'
-                : '/dashboard/customer';
-          window.location.href = dashboardUrl;
+          window.location.href = dashboardDestination(state.user);
         }
       });
     }
@@ -1105,7 +1242,8 @@
     try {
       // Initialize DOM references
       labelHomeLinks();
-      syncBottomNavigation(null);
+      const hintedRole = readAuthHint();
+      syncBottomNavigation(hintedRole || null, '/dashboard', Boolean(hintedRole));
       initElements();
       initAccountMenu();
       initExchangePreviewNavigation();
@@ -1125,7 +1263,6 @@
       // Draw the signed-in header straight away when this browser was signed in on the last page,
       // rather than showing "Log in" until the server answers. It is replaced by the real answer
       // below, and by "Log in" if the session has ended.
-      const hintedRole = readAuthHint();
       if (hintedRole) {
         const hintedUser = { role: hintedRole };
         hintedUsers.add(hintedUser);
@@ -1159,6 +1296,7 @@
 
       // Watch for auth changes in other tabs
       window.addEventListener('storage', async event => {
+        const confirmedLogout = event.key === 'eventflow_logout' && event.newValue !== null;
         const previewInvalidation =
           isLocalPreviewHost() &&
           ['user', AUTH_HINT_KEY, 'eventflow_logout', 'eventflow_device_data_owner', null].includes(
@@ -1166,18 +1304,29 @@
           );
         if (previewInvalidation) {
           clearExchangePreview();
-          if (event.key === 'eventflow_logout') {
+          if (confirmedLogout) {
             exchangePreviewLogout = true;
           }
           exchangePreviewSessionChecks += 1;
         }
+        if (confirmedLogout) {
+          // The marker is a redaction/revalidation signal, never proof of a
+          // current authenticated identity. Hide old account controls now.
+          removeLogoutNotice();
+          updateAuthUI(null);
+        }
         try {
-          if ((event.key === 'user' || previewInvalidation) && authState) {
-            await authState.refresh();
+          if ((event.key === 'user' || previewInvalidation || confirmedLogout) && authState) {
+            const current = await authState.refresh();
+            if (confirmedLogout && !state.logoutPending) {
+              exchangePreviewLogout = false;
+              updateAuthUI(current?.user || null);
+            }
           }
         } finally {
           if (previewInvalidation) {
             exchangePreviewSessionChecks -= 1;
+            refreshExchangePreview();
           }
         }
       });

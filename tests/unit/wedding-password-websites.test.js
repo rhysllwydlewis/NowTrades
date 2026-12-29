@@ -133,6 +133,7 @@ jest.mock('../../db-unified', () => ({
 jest.mock('../../store', () => ({ uid: p => `${p}_testid` }));
 
 const router = require('../../routes/wedding-websites');
+const themeMediaRouter = require('../../routes/wedding-theme-media');
 
 describe('password protected wedding websites', () => {
   let app;
@@ -143,6 +144,7 @@ describe('password protected wedding websites', () => {
     app.use(cookieParser());
     app.use('/api/me/plans', router);
     app.use('/api', router);
+    app.use('/api', themeMediaRouter);
   });
 
   test('customer can enable password visibility and stores only a hash', async () => {
@@ -195,6 +197,24 @@ describe('password protected wedding websites', () => {
     expect(res.body.passwordRequired).toBe(true);
     expect(res.body.website).toBeUndefined();
   });
+
+  test.each(['', '/theme-media'])(
+    'protected page and theme stay private before and after access: %s',
+    async suffix => {
+      const url = `/api/public/wedding-websites/protected-wedding${suffix}`;
+      await request(app)
+        .patch('/api/me/plans/password-plan/wedding-website')
+        .send({ visibility: 'password', password: 'guest-secret' })
+        .expect(200);
+      await request(app).get(url).expect(401).expect('Cache-Control', 'private, no-store');
+      const agent = request.agent(app);
+      await agent
+        .post('/api/public/wedding-websites/protected-wedding/access')
+        .send({ password: 'guest-secret' })
+        .expect(200);
+      await agent.get(url).expect(200).expect('Cache-Control', 'private, no-store');
+    }
+  );
 
   test('incorrect password is rejected and correct password grants access', async () => {
     await request(app)
