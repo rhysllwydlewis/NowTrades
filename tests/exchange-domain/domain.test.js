@@ -566,6 +566,73 @@ test('only exact independent seller payout and subsequent broker remittance prod
   assert.equal(y.D().status, 'RECONCILIATION_REQUIRED');
   assert.equal(y.D().settlement.commissionReceivedPence, 0);
 });
+test('a remittance reference cannot settle two deals through whitespace or case variants', () => {
+  const x = fx();
+  x.end();
+  const dealId = x.match();
+  const f = { dealId, termsVersion: 1 };
+  const deal = () => x.S().deals[dealId];
+  for (const actor of [buyer, seller]) {
+    x.run(actor, 'ACCEPT_TERMS', f);
+  }
+  for (const actor of [buyer, seller]) {
+    x.run(actor, 'CONSENT_INTRO', f);
+  }
+  for (const signatory of [bs, ss]) {
+    x.run(signatory, 'SIGN_CONTRACT', { ...f, contractHash: deal().contract.documentHash });
+  }
+  for (const signatory of [bs, ss]) {
+    x.run(signatory, 'ACCEPT_QUOTE', f);
+  }
+  x.run(checker, 'OPEN_ESCROW', f);
+  let seq = 0;
+  const event = (type, fields = {}) =>
+    x.run(provider, type, {
+      mode: 'sandbox',
+      idempotencyKey: `second-deal-${++seq}`,
+      dealId,
+      providerRef: deal().escrow.reference,
+      ...fields,
+    });
+  event('PROVIDER_ACCEPTED');
+  event('PROVIDER_FUNDED', {
+    amountPence: 31348,
+    currency: 'GBP',
+    cleared: true,
+    protected: true,
+    payerRegistryId: 'regB',
+  });
+  x.run(cert, 'RECHECK_HOLDING', {
+    dealId,
+    reference: 'fresh-second-holding',
+    quantityHalfUnits: 8,
+  });
+  const transfer = { ...x.ev, dealId, registryReference: 'second-transfer' };
+  x.run(seller, 'SUBMIT_EVIDENCE', { ...transfer, evidenceRef: 'second-seller-doc' });
+  x.run(buyer, 'SUBMIT_EVIDENCE', { ...transfer, evidenceRef: 'second-buyer-doc' });
+  x.run(checker, 'REVIEW_TRANSFER', { dealId, reference: 'second-official-review-1' });
+  x.run(second, 'REVIEW_TRANSFER', { dealId, reference: 'second-official-review-2' });
+  event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'BOTH_PARTIES' });
+  event('PROVIDER_SELLER_PAID', {
+    currency: 'GBP',
+    sellerPaidPence: 29250,
+    sellerRegistryId: 'regS',
+  });
+  event('PROVIDER_SETTLED', {
+    currency: 'GBP',
+    commissionReceivedPence: 1500,
+    escrowFeePence: 598,
+    remittanceRef: '  SIM-PAYOUT  ',
+  });
+  assert.equal(deal().status, 'RECONCILIATION_REQUIRED');
+  assert.equal(deal().settlement.commissionReceivedPence, 0);
+  assert.equal(deal().settlement.remittanceRef, undefined);
+  assert.equal(deal().settlement.sellerPaidPence, 29250);
+  assert.equal(deal().reservation.status, 'CONSUMED');
+  assert.equal(x.D().status, 'SETTLED');
+  assert.equal(x.D().settlement.commissionReceivedPence, 1500);
+  assert.equal(x.D().settlement.remittanceRef, 'sim-payout');
+});
 test('separate finance-only ledger excludes legal identities, document IDs, holdings and negotiation roles', () => {
   const x = fx();
   x.end();
