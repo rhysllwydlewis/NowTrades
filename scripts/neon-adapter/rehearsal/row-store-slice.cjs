@@ -12,7 +12,7 @@ const DB = 'nowtrades_e2e'; // Existing adapter accepts only this disposable dat
 const USER = 'nt_row_slice_rehearsal';
 const MAX_SCOPE_ROWS = 500;
 const FILTER_OPS = new Set(['$eq', '$ne', '$in', '$nin', '$gt', '$gte', '$lt', '$lte', '$exists']);
-const MUTATORS = new Set(['$set', '$unset', '$inc']);
+const MUTATORS = new Set(['$set', '$unset', '$inc', '$setOnInsert']);
 const BLOCKED_FIELDS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function unsupported(reason) {
@@ -273,11 +273,16 @@ function validateChange(change) {
     }
   }
 }
-function applyChange(doc, change) {
+function applyChange(doc, change, inserting = false) {
   // Mingo's updater accepts only one operator at a time. Apply fields in
   // the existing adapter's order, validating against the evolving document.
   const next = clone(doc);
-  for (const [op, fields] of Object.entries(change)) {
+  const { $setOnInsert: onInsert, ...ops } = change;
+  // Match the legacy modifier order and precedence.
+  if (inserting && onInsert) {
+    ops.$set = { ...onInsert, ...(ops.$set || {}) };
+  }
+  for (const [op, fields] of Object.entries(ops)) {
     for (const [field, value] of Object.entries(fields)) {
       let parent = next;
       for (const segment of field.split('.').slice(0, -1)) {
@@ -501,9 +506,46 @@ async function createFixtureRowDatabase(client, schema) {
       await checkCapacity(1);
       return insertPrepared(doc);
     }
-    async function mutate(filter, change, opts, many) {
+    async function mutate(filter, change, opts, many, returnDoc = false) {
+      validateFilter(filter);
       validateChange(change);
-      validateOptions(opts, ['sort']);
+      validateOptions(
+        opts,
+        returnDoc
+          ? [
+              'sort',
+              'upsert',
+              'returnDocument',
+              'returnOriginal',
+              'includeResultMetadata',
+              'projection',
+            ]
+          : ['sort', 'upsert']
+      );
+      if (opts.upsert !== undefined && typeof opts.upsert !== 'boolean') {
+        throw unsupported('upsert option');
+      }
+      if (opts.returnDocument !== undefined && !['before', 'after'].includes(opts.returnDocument)) {
+        throw unsupported('returnDocument');
+      }
+      for (const key of ['returnOriginal', 'includeResultMetadata']) {
+        if (opts[key] !== undefined && typeof opts[key] !== 'boolean') {
+          throw unsupported(key);
+        }
+      }
+      if (opts.projection !== undefined) {
+        validateProjection(opts.projection);
+      }
+      // Initial bounded slice: explicit scalar ID plus optional logical lease
+      // predicate. Reject other field seeds rather than invent initial values.
+      const upsertId = scalarId(filter._id) ? filter._id : filter._id?.$eq;
+      if (
+        opts.upsert &&
+        (normalizedLookup(filter) === null ||
+          Object.keys(filter).some(key => !['_id', '$and', '$or'].includes(key)))
+      ) {
+        throw unsupported('upsert requires explicit ID and optional logical predicates');
+      }
       if (opts.sort !== undefined) {
         validateSort(opts.sort);
       }
@@ -516,8 +558,15 @@ async function createFixtureRowDatabase(client, schema) {
           matches = matches.slice(0, 1);
         }
         let modifiedCount = 0;
+        let before = null;
+        let after = null;
+        let upsertedId = null;
         const prepared = matches.map(item => ({ item, next: applyChange(item.doc, change) }));
         for (const { item, next } of prepared) {
+          if (before === null) {
+            before = item.doc;
+            after = next;
+          }
           if (!same(item.doc, next)) {
             const result = await client.query(
               `UPDATE ${table} SET document=$1::jsonb,revision=revision+1
@@ -530,12 +579,35 @@ async function createFixtureRowDatabase(client, schema) {
             modifiedCount++;
           }
         }
+        if (!matches.length && opts.upsert) {
+          after = applyChange(
+            { _id: upsertId, tenantId: tenant, accountId: account },
+            change,
+            true
+          );
+          upsertedId = (await insert(after)).insertedId;
+        }
+        if (returnDoc) {
+          const document =
+            opts.returnDocument === 'after' || opts.returnOriginal === false ? after : before;
+          const value =
+            document && opts.projection && Object.keys(opts.projection).length
+              ? new Query({}).find([document], opts.projection).all()[0] || null
+              : document;
+          return opts.includeResultMetadata
+            ? {
+                value,
+                ok: 1,
+                lastErrorObject: { updatedExisting: matches.length > 0, upserted: upsertedId },
+              }
+            : value;
+        }
         return {
           acknowledged: true,
           matchedCount: matches.length,
           modifiedCount,
-          upsertedId: null,
-          upsertedCount: 0,
+          upsertedId,
+          upsertedCount: upsertedId ? 1 : 0,
         };
       });
     }
@@ -593,6 +665,9 @@ async function createFixtureRowDatabase(client, schema) {
       updateMany(f, c, o = {}) {
         return mutate(f, c, o, true);
       },
+      findOneAndUpdate(f, c, o = {}) {
+        return mutate(f, c, o, false, true);
+      },
       deleteOne(f = {}) {
         return remove(f, false);
       },
@@ -607,7 +682,6 @@ async function createFixtureRowDatabase(client, schema) {
       'replaceAll',
       'insertIfAbsent',
       'replaceOne',
-      'findOneAndUpdate',
       'findOneAndReplace',
       'findOneAndDelete',
       'createIndex',
