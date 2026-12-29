@@ -766,7 +766,7 @@ import {
           return `
           <div class="sp-gallery__thumb" role="button" aria-label="Open gallery photo ${idx + 2}" tabindex="0" data-full-url="${escapeHtml(photo.full)}">
             <img loading="lazy" src="${escapeHtml(photo.display)}" alt="${escapeHtml(supplier.name)} — photo ${idx + 2}">
-            ${isLast ? `<div class="sp-gallery__more-overlay">+${extra} more</div>` : `<div class="sp-gallery__overlay" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div>`}
+            ${isLast ? `<div class="sp-gallery__more-overlay">+${extra} more</div>` : '<div class="sp-gallery__overlay" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div>'}
           </div>`;
         })
         .join('');
@@ -1029,22 +1029,22 @@ import {
     // verification and must be labelled as such, never folded into "Verified".
     if (supplier.approved || supplier.profileApproved) {
       items.push(
-        `<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Listing approved</span></div>`
+        '<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Listing approved</span></div>'
       );
     }
     if (supplier.emailVerified || supplier.verifications?.email?.verified) {
       items.push(
-        `<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Email verified</span></div>`
+        '<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Email verified</span></div>'
       );
     }
     if (supplier.phoneVerified || supplier.verifications?.phone?.verified) {
       items.push(
-        `<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Phone verified</span></div>`
+        '<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Phone verified</span></div>'
       );
     }
     if (supplier.businessVerified || supplier.verifications?.business?.verified) {
       items.push(
-        `<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Business verified</span></div>`
+        '<div class="sp-trust-item"><span class="sp-trust-icon" aria-hidden="true">✓</span><span>Business verified</span></div>'
       );
     }
     // Deliberately does NOT promote supplier-entered `insurance` / `license` text
@@ -1158,7 +1158,7 @@ import {
     // business claims them (services/supplierBotClaim.service.js).
     if (supplier.ownershipStatus === 'unclaimed') {
       sections.push(
-        `<p class="sp-badges-group-label">Ownership</p><div class="sp-badges-row"><span class="badge badge-unclaimed" aria-label="Unclaimed listing" title="This listing was added automatically and has not yet been claimed by the business.">Unclaimed</span></div>`
+        '<p class="sp-badges-group-label">Ownership</p><div class="sp-badges-row"><span class="badge badge-unclaimed" aria-label="Unclaimed listing" title="This listing was added automatically and has not yet been claimed by the business.">Unclaimed</span></div>'
       );
     }
 
