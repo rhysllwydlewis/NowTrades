@@ -60,13 +60,14 @@ jest.mock('../../services/actionPromptService', () => ({
 
 let mockStoredSettings = {};
 jest.mock('../../db-unified', () => ({
-  read: jest.fn(async collection =>
-    ({
-      settings: mockStoredSettings,
-      users: [{ id: 'supplier-test', email: 'supplier@example.test', name: 'Alex' }],
-      suppliers: [{ ownerUserId: 'supplier-test' }],
-      packages: [],
-    })[collection] || {}
+  read: jest.fn(
+    async collection =>
+      ({
+        settings: mockStoredSettings,
+        users: [{ id: 'supplier-test', email: 'supplier@example.test', name: 'Alex' }],
+        suppliers: [{ ownerUserId: 'supplier-test' }],
+        packages: [],
+      })[collection] || {}
   ),
   writeAndVerify: jest.fn(async (collection, data) => {
     if (collection === 'settings') {
@@ -213,7 +214,6 @@ describe('GET /api/admin/settings/email-automation — lastForceRunAt', () => {
   });
 });
 
-
 it('keeps the branded unsubscribe link in both admin-generated action prompt previews', async () => {
   const app = buildApp();
   const preview = await request(app)
@@ -235,4 +235,71 @@ it('keeps the branded unsubscribe link in both admin-generated action prompt pre
   const { renderPlainTextTemplate } = require('../../utils/emailTemplateRegistry');
   expect(loadEmailTemplate(template, templateData)).toBe(preview.body.html);
   expect(renderPlainTextTemplate(template, templateData)).toMatch(/^NowTrades\n/);
+});
+
+describe('bounded admin cron inputs', () => {
+  const route = '/api/admin/settings/email-automation';
+  let probe;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockStoredSettings = { emailAutomation: { actionPrompts: { cron: '0 9 * * *' } } };
+    probe = jest.spyOn(require('node-schedule'), 'scheduleJob');
+  });
+  afterEach(() => probe.mockRestore());
+
+  test.each([`0 9 * * ${'x'.repeat(257)}`, '*/0 * * * *', '0 0 9 * * *'])(
+    'rejects malformed cron before parser or mutation',
+    async cron => {
+      const response = await request(buildApp()).put(route).send({ cron, enabled: true });
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe(
+        'Invalid cron expression. Expected a standard 5-field cron string, e.g. "0 9 * * *".'
+      );
+      expect(probe).not.toHaveBeenCalled();
+      expect(require('../../db-unified').writeAndVerify).not.toHaveBeenCalled();
+      expect(
+        require('../../services/actionPromptScheduler').notifyCronChanged
+      ).not.toHaveBeenCalled();
+      expect(mockStoredSettings.emailAutomation.actionPrompts.cron).toBe('0 9 * * *');
+    }
+  );
+
+  test('valid ordinary schedule still uses parser and persists only after validation', async () => {
+    const cancel = jest.fn();
+    probe.mockReturnValueOnce({ cancel });
+    const response = await request(buildApp()).put(route).send({ cron: '30 8 * * MON-FRI' });
+    expect(response.status).toBe(200);
+    expect(probe).toHaveBeenCalledWith('30 8 * * MON-FRI', expect.any(Function));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(mockStoredSettings.emailAutomation.actionPrompts.cron).toBe('30 8 * * MON-FRI');
+    expect(require('../../services/actionPromptScheduler').notifyCronChanged).toHaveBeenCalledTimes(
+      1
+    );
+  });
+
+  test('parser-rejected bounded cron does not persist or expose input', async () => {
+    probe.mockReturnValueOnce(null);
+    const response = await request(buildApp()).put(route).send({ cron: '0 99 * * *' });
+    expect(response.status).toBe(400);
+    expect(response.body.error).not.toContain('0 99 * * *');
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(require('../../db-unified').writeAndVerify).not.toHaveBeenCalled();
+  });
+
+  test('pre-existing unbounded setting is not echoed when viewing or disabling automation', async () => {
+    const badCron = `0 9 * * ${'x'.repeat(257)}`;
+    mockStoredSettings.emailAutomation.actionPrompts.cron = badCron;
+    const read = await request(buildApp()).get(route);
+    expect(read.body.cronInvalid).toBe(true);
+    expect(read.body.cron).toBeNull();
+    expect(JSON.stringify(read.body)).not.toContain(badCron);
+    const disabled = await request(buildApp()).put(route).send({ enabled: false });
+    expect(disabled.status).toBe(200);
+    expect(disabled.body.actionPrompts.cronInvalid).toBe(true);
+    expect(JSON.stringify(disabled.body)).not.toContain(badCron);
+    expect(JSON.stringify(require('../../middleware/audit').auditLog.mock.calls)).not.toContain(
+      badCron
+    );
+    expect(probe).not.toHaveBeenCalled();
+  });
 });
