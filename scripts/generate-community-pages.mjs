@@ -269,7 +269,7 @@ ${
     <script src="/assets/js/navbar.js?v=${version('/assets/js/navbar.js')}" defer></script>
     <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
 `
-  }    <script src="/assets/js/cookie-consent.js?v=1fafd9359f49" defer></script>
+  }    <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 ${
   page.adminGuard
     ? ''

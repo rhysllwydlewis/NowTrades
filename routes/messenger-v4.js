@@ -1050,14 +1050,14 @@ router.get(
         sinceSeq: parsedSinceSeq,
       });
 
-      res.json({
+      return res.json({
         success: true,
         ...result,
       });
     } catch (error) {
       logger.error('Error fetching messages:', error);
       const msg = error.message || '';
-      res.status(messengerErrorStatus(msg)).json({
+      return res.status(messengerErrorStatus(msg)).json({
         error: msg || 'Failed to fetch messages',
       });
     }
@@ -1101,7 +1101,7 @@ router.patch(
         editedAt: message.editedAt,
       });
 
-      res.json({
+      return res.json({
         success: true,
         message,
       });
@@ -1109,7 +1109,7 @@ router.patch(
       logger.error('Error editing message:', error);
       const msg = error.message || '';
       const editStatus = msg.includes('cannot be empty') ? 400 : messengerErrorStatus(msg);
-      res.status(editStatus).json({
+      return res.status(editStatus).json({
         error: msg || 'Failed to edit message',
       });
     }
@@ -1153,7 +1153,7 @@ router.delete(
         messageId: id,
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: 'Message deleted',
       });
@@ -1164,7 +1164,7 @@ router.delete(
       // Only forward the message for recognised, user-facing error statuses —
       // an unexpected (500) failure keeps the generic message so a raw
       // exception (e.g. a DB error) is never exposed to the client.
-      res.status(status).json({
+      return res.status(status).json({
         error: status === 500 ? 'Failed to delete message' : msg || 'Failed to delete message',
       });
     }
@@ -1215,14 +1215,14 @@ router.post(
         reactions: message.reactions,
       });
 
-      res.json({
+      return res.json({
         success: true,
         message,
       });
     } catch (error) {
       logger.error('Error toggling reaction:', error);
       const msg = error.message || '';
-      res.status(messengerErrorStatus(msg)).json({
+      return res.status(messengerErrorStatus(msg)).json({
         error: msg || 'Failed to toggle reaction',
       });
     }
@@ -1278,7 +1278,7 @@ router.get('/contacts', applyAuthRequired, messengerReadLimiter, async (req, res
       await getMessengerService()
     ).searchContacts(
       userId,
-      query && query.substring(0, 200),
+      query?.substring(0, 200),
       { role: validRole, mode: supplierOnlyMode ? 'supplier_search' : undefined },
       Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100)
     );
@@ -1328,11 +1328,14 @@ router.post('/block', applyAuthRequired, applyCsrfProtection, writeLimiter, asyn
     }
 
     const block = await (await getMessengerService()).blockUser(userId, blockedUserId, reason);
-    res.json({ success: true, block: { userId: block.blockedUserId, reason: block.reason } });
+    return res.json({
+      success: true,
+      block: { userId: block.blockedUserId, reason: block.reason },
+    });
   } catch (error) {
     logger.error('Error blocking user:', error);
     const msg = error.message || '';
-    res.status(msg.includes('Validation failed') ? 400 : 500).json({
+    return res.status(msg.includes('Validation failed') ? 400 : 500).json({
       error: msg.includes('Validation failed') ? msg : 'Failed to block user',
     });
   }
@@ -1403,14 +1406,14 @@ router.get('/search', applyAuthRequired, messengerReadLimiter, async (req, res) 
       conversationId || null
     );
 
-    res.json({
+    return res.json({
       success: true,
       results,
       count: results.length,
     });
   } catch (error) {
     logger.error('Error searching messages:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to search messages',
     });
   }
@@ -1451,13 +1454,13 @@ router.post(
         }
       });
 
-      res.json({
+      return res.json({
         success: true,
       });
     } catch (error) {
       logger.error('Error sending typing indicator:', error);
       const msg = error.message || '';
-      res.status(messengerErrorStatus(msg)).json({
+      return res.status(messengerErrorStatus(msg)).json({
         error: msg || 'Failed to send typing indicator',
       });
     }
@@ -1514,7 +1517,7 @@ router.post(
       // conversation as this user now sees it.
       emitToUser(userId, 'messenger:v4:conversation-updated', { conversationId, conversation });
 
-      res.json({
+      return res.json({
         success: true,
         readAt: readResult?.readAt,
         upToSeq: readResult?.upToSeq ?? null,
@@ -1523,7 +1526,7 @@ router.post(
     } catch (error) {
       logger.error('Error marking as read:', error);
       const msg = error.message || '';
-      res.status(messengerErrorStatus(msg)).json({
+      return res.status(messengerErrorStatus(msg)).json({
         error: msg || 'Failed to mark as read',
       });
     }
@@ -1579,7 +1582,7 @@ router.post(
         });
       }
 
-      res.json({
+      return res.json({
         success: true,
         modifiedCount: result.modifiedCount,
         deliveredAt: result.deliveredAt,
@@ -1587,7 +1590,7 @@ router.post(
     } catch (error) {
       logger.error('Error recording delivery:', error);
       const msg = error.message || '';
-      res.status(messengerErrorStatus(msg)).json({
+      return res.status(messengerErrorStatus(msg)).json({
         error: msg || 'Failed to record delivery',
       });
     }
