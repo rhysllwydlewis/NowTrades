@@ -157,6 +157,10 @@ test.describe('Admin overview to moderation @backend', () => {
       await loginAs(page, fixtures.users.customer);
       await page.goto('/admin-moderation?tab=reviews');
       await expect(page).toHaveURL(new URL('/auth?reason=forbidden&required=admin', baseURL).href);
+      await expect(page.locator('#auth-intent-notice')).toContainText('Access denied');
+      await expect(page.locator('#auth-intent-notice')).toContainText('admin account');
+      await expect(page.locator('#login-status')).toContainText('Sign in with a different account');
+      await expect(page).toHaveURL(new URL('/auth?reason=forbidden&required=admin', baseURL).href);
       await expect(page.getByRole('heading', { name: 'Moderation', exact: true })).toHaveCount(0);
     } finally {
       await cleanupBackendFixtures(request, runId);

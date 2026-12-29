@@ -4671,10 +4671,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (existing && loginStatus) {
           const label = existing.name || existing.email || existing.role || 'your account';
+          const urlParams = new URLSearchParams(window.location.search);
+          // A denied navigation must explain the restriction, not silently bounce
+          // the signed-in visitor away. This does not authorize the requested page.
+          if (urlParams.get('reason') === 'forbidden') {
+            loginStatus.textContent = `You are already signed in as ${label}. Sign in with a different account to continue.`;
+            return;
+          }
           loginStatus.textContent = `You are already signed in as ${label}. Redirecting…`;
 
           // Honour a valid redirect param (e.g. coming from the pricing page)
-          const urlParams = new URLSearchParams(window.location.search);
           const redirectParam = requestedReturn(urlParams);
           const destination =
             safeRedirectTarget(redirectParam, existing.role, urlParams.get('plan')) ||
