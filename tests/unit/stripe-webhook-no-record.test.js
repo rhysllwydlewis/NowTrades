@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Each Stripe webhook handler logs the id it was given on one line, and stops cleanly when the
- * matching record is not in the database (Stripe can send events for things we never stored).
+ * A raw event snapshot is not provider proof. Mutating handlers reject it without storage writes,
+ * and notification-only handlers tolerate missing records. Untrusted IDs cannot forge log lines.
  */
 
 jest.mock('../../utils/logger', () => ({
@@ -43,61 +43,32 @@ beforeEach(() => {
 });
 
 describe.each([
+  ['handleInvoiceUpcoming', { id: FORGED, subscription: 'sub_x' }],
+  ['handleSubscriptionTrialWillEnd', { id: FORGED, customer: 'cus_x' }],
+])('%s', (name, event) => {
+  test('reminder stops cleanly when no matching subscription exists', async () => {
+    await expect(handlers[name](event)).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalled();
+    expect(allLogged().every(line => !/[\r\n]/.test(line))).toBe(true);
+  });
+});
+describe.each([
   ['handleInvoiceCreated', { id: FORGED, subscription: 'sub_x' }],
   ['handleInvoicePaymentSucceeded', { id: FORGED, subscription: 'sub_x' }],
   ['handleInvoicePaymentFailed', { id: FORGED, subscription: 'sub_x' }],
-  ['handleInvoiceUpcoming', { id: FORGED, subscription: 'sub_x' }],
-  ['handleSubscriptionTrialWillEnd', { id: FORGED, customer: 'cus_x' }],
   ['handleSubscriptionUpdated', { id: FORGED, customer: 'cus_x' }],
   ['handleSubscriptionCreated', { id: FORGED, customer: 'cus_x' }],
+  ['handleSubscriptionDeleted', { id: FORGED, customer: 'cus_x' }],
+  ['handleCheckoutSessionCompleted', { id: FORGED }],
+  ['handlePaymentIntentSucceeded', { id: FORGED }],
+  ['handlePaymentIntentFailed', { id: FORGED }],
+  ['handleChargeRefunded', { id: FORGED, payment_intent: 'pi_1' }],
 ])('%s', (name, event) => {
-  test('stops without error when nothing matches, logging one clean line per message', async () => {
-    await expect(handlers[name](event)).resolves.toBeUndefined();
+  test('requires verified provider context; logs safely and cannot mutate from raw snapshot', async () => {
+    await expect(handlers[name](event)).rejects.toThrow(/provider/i);
     expect(logger.warn).toHaveBeenCalled();
-    for (const line of allLogged()) {
-      expect(line).not.toMatch(/[\r\n]/);
-    }
-  });
-});
-
-describe('payment and charge handlers', () => {
-  test('payment_intent.succeeded and payment_failed log the id and tolerate no payment', async () => {
-    await handlers.handlePaymentIntentSucceeded({ id: FORGED });
-    await handlers.handlePaymentIntentFailed({ id: FORGED });
+    expect(require('../../db-unified').updateOne).not.toHaveBeenCalled();
     expect(paymentService.updatePaymentRecord).not.toHaveBeenCalled();
-    expect(logger.info.mock.calls.flat().some(a => String(a).includes('FORGED'))).toBe(true);
-    for (const line of allLogged()) {
-      expect(line).not.toMatch(/[\r\n]/);
-    }
-  });
-
-  test('charge.refunded marks a known payment refunded', async () => {
-    paymentService.getPaymentByStripeId.mockResolvedValueOnce({ id: 'p1', metadata: {} });
-    await handlers.handleChargeRefunded({
-      id: FORGED,
-      payment_intent: 'pi_1',
-      amount_refunded: 500,
-    });
-    expect(paymentService.updatePaymentRecord).toHaveBeenCalledWith('p1', {
-      status: 'refunded',
-      metadata: { refundAmount: 5 },
-    });
-  });
-
-  test('charge.refunded with no stored payment changes nothing', async () => {
-    await handlers.handleChargeRefunded({
-      id: FORGED,
-      payment_intent: 'pi_1',
-      amount_refunded: 500,
-    });
-    expect(paymentService.updatePaymentRecord).not.toHaveBeenCalled();
-  });
-
-  test('checkout.session.completed without a user id logs an error and stops', async () => {
-    await expect(handlers.handleCheckoutSessionCompleted({ id: FORGED })).resolves.toBeUndefined();
-    expect(logger.error).toHaveBeenCalled();
-    for (const line of allLogged()) {
-      expect(line).not.toMatch(/[\r\n]/);
-    }
+    expect(allLogged().every(line => !/[\r\n]/.test(line))).toBe(true);
   });
 });

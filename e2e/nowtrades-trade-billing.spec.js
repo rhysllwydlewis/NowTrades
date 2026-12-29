@@ -1,0 +1,132 @@
+'use strict';
+
+const { test, expect } = require('@playwright/test');
+const { PLAN_PRESENTATION } = require('../config/billingPlans');
+
+// Real account-page scripts and CSS; only the billing/account APIs are replaced.
+// Block non-site requests. No provider or external account is used in this run.
+async function openAccount(
+  page,
+  context,
+  baseURL,
+  { role = 'supplier', status = 200, state = 'open' } = {}
+) {
+  let pending = {
+    attemptId: 'synthetic-attempt',
+    planId: 'pro',
+    billingInterval: 'year',
+    state,
+  };
+  const posts = [];
+  await context.addCookies([
+    { name: 'test_auth', value: 'owner', url: baseURL },
+    { name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL },
+  ]);
+  const origin = new URL(baseURL).origin;
+  await page.route(
+    url => url.origin !== origin,
+    route => route.abort()
+  );
+  await page.route('**/api/**', async route => {
+    const req = route.request();
+    const pathname = new URL(req.url()).pathname;
+    const json = (body, code = 200) => route.fulfill({ status: code, json: body });
+    if (req.method() === 'POST')
+      posts.push({ pathname, body: req.postDataJSON(), token: req.headers()['x-csrf-token'] });
+    if (pathname.endsWith('/auth/me')) return json({ user: { id: 'fixture', role } });
+    if (pathname.includes('csrf-token')) return json({ csrfToken: 'synthetic-token' });
+    if (pathname === '/api/v2/subscriptions/me')
+      return json({ plan: 'free', subscription: null }, status);
+    if (pathname === '/api/v2/subscriptions/checkout-intent') return json({ intent: pending });
+    if (pathname === '/api/v2/subscriptions/checkout-intent/recheck') {
+      pending = null;
+      return json({ closed: true });
+    }
+    if (pathname === '/api/v2/subscriptions/checkout-intent/cancel') {
+      pending = null;
+      return json({ cancelled: true });
+    }
+    if (pathname === '/api/v2/subscriptions/plans') {
+      return json({
+        billing: Object.entries(PLAN_PRESENTATION).map(([tier, presentation]) => ({
+          tier,
+          presentation,
+          checkout: tier !== 'free',
+          intervals: { month: tier !== 'free', year: tier !== 'free' },
+        })),
+      });
+    }
+    return json({}, 404);
+  });
+  await page.goto('/supplier/subscription.html', { waitUntil: 'domcontentloaded' });
+  return posts;
+}
+
+for (const width of [320, 390, 768, 1440]) {
+  test(
+    'pending trade checkout can be cancelled without another purchase at ' + width + 'px',
+    async ({ page, context, baseURL }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      const posts = await openAccount(page, context, baseURL);
+      const banner = page.getByRole('region', { name: 'Pending checkout' });
+      await expect(banner).toContainText('Professional checkout', { timeout: 15000 });
+      await expect(banner).toContainText('Annual');
+      await expect(banner.getByRole('button', { name: 'Continue checkout' })).toBeEnabled();
+      const otherPlan = page.locator('[data-pricing-plan="pro_plus"]');
+      await expect(otherPlan).toBeDisabled();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+      ).toBe(true);
+      await banner.scrollIntoViewIfNeeded();
+      if (process.env.BILLING_VISUAL_EVIDENCE === 'true') {
+        const image = testInfo.outputPath('pending-checkout-' + width + '.png');
+        await page.screenshot({ path: image, animations: 'disabled', timeout: 45000 });
+        await testInfo.attach('pending-checkout-' + width, {
+          path: image,
+          contentType: 'image/png',
+        });
+      }
+      const cancel = banner.getByRole('button', { name: 'Cancel checkout' });
+      await cancel.focus();
+      await page.keyboard.press('Enter');
+      await expect(banner).toBeHidden();
+      await expect(otherPlan).toBeEnabled();
+      await expect(page.locator('#billing-notice')).toBeFocused();
+      expect(posts).toEqual([
+        {
+          pathname: '/api/v2/subscriptions/checkout-intent/cancel',
+          body: { attemptId: 'synthetic-attempt' },
+          token: 'synthetic-token',
+        },
+      ]);
+    }
+  );
+}
+
+test('unverified billing status never makes a paid plan actionable', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const posts = await openAccount(page, context, baseURL, { status: 503 });
+  await expect(page.locator('#error-message')).toBeVisible();
+  await expect(page.locator('[data-pricing-plan="pro"]')).toBeDisabled();
+  await expect(page.getByRole('region', { name: 'Pending checkout' })).toBeHidden();
+  expect(posts).toEqual([]);
+});
+
+test('ended completed checkout can be rechecked without creating a new purchase', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const posts = await openAccount(page, context, baseURL, { state: 'completed' });
+  const banner = page.getByRole('region', { name: 'Pending checkout' });
+  const recheck = banner.getByRole('button', { name: 'Check subscription' });
+  await expect(recheck).toBeEnabled();
+  await expect(page.locator('[data-pricing-plan="pro"]')).toBeDisabled();
+  await recheck.click();
+  await expect(banner).toBeHidden();
+  await expect(page.locator('[data-pricing-plan="pro"]')).not.toBeDisabled();
+  expect(posts.map(p => p.pathname)).toEqual(['/api/v2/subscriptions/checkout-intent/recheck']);
+});

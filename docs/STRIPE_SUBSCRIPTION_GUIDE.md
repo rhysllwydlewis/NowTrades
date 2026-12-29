@@ -1,58 +1,20 @@
-# EventFlow Stripe Subscription System Guide
+# NowTrades Stripe Subscription System Guide
 
 ## Overview
 
-EventFlow uses Stripe for all payment processing. Google Pay integration has been removed in favor of a streamlined Stripe-only approach for better reliability and maintenance.
+NowTrades uses Stripe for all payment processing. Google Pay integration has been removed in favor of a streamlined Stripe-only approach.
 
 ## Current Pricing Structure
 
-### Free
+Plan names, limits and displayed amounts are sourced from `config/billingPlans.js` and `models/Subscription.js` (not separate hard-coded figures in this guide). At this revision:
 
-- **Price**: £0/month
-- **Features**:
-  - Up to 3 packages
-  - Up to 10 event bookings per month
-  - Messaging enabled
-  - No analytics
-  - Email support
+| Plan | Monthly | Annual | Active service listings | Portfolio photos | Service areas |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Starter | £0 | £0 | 3 | 10 | 3 |
+| Professional | £19 | £192 (£16/month equivalent) | 50 | 500 | 5 |
+| Professional Plus | £159 | £1,548 (£129/month equivalent) | Unlimited | Unlimited | 10 |
 
-### Pro Monthly
-
-- **Price**: £39/month for first 3 months, then £59/month
-- **Trial**: 14 days free
-- **Features**:
-  - Pro supplier badge on profile
-  - Priority listing in search results
-  - Up to 50 event bookings per month
-  - Up to 50 packages
-  - Email support
-  - Analytics dashboard
-
-### Pro+ Monthly
-
-- **Price**: £199/month
-- **Trial**: 14 days free
-- **Features**:
-  - Premium Pro+ badge on profile
-  - All Pro features
-  - Unlimited bookings
-  - Unlimited packages
-  - Advanced analytics dashboard
-  - Priority phone support
-  - Custom branding options
-  - Featured in homepage carousel
-
-### Pro Yearly
-
-- **Price**: £468/year (save £240 vs monthly)
-- **Trial**: 28 days free
-- Same features as Pro Monthly
-
-### Pro+ Yearly
-
-- **Price**: £2,388/year
-- **Trial**: 28 days free
-- Same features as Pro+ Monthly
+A trial is offered only when the server has configured a positive `STRIPE_SUBSCRIPTION_TRIAL_DAYS` and the account has no prior subscription record. The default is no trial. Current availability, tax and any eligible promotion are confirmed by the configured hosted payment page. The trade marketplace's private enquiry/calendar functions must not be described as an enabled booking/payment service while commercial booking flags are disabled.
 
 ## Architecture
 
@@ -95,14 +57,15 @@ EventFlow uses Stripe for all payment processing. Google Pay integration has bee
 
 ### Subscription Flow
 
-1. **User selects plan** → Click "Subscribe" on `/supplier/subscription.html`
-2. **Frontend calls** `POST /api/v2/subscriptions` with plan details
-3. **Backend creates** Stripe subscription with trial period
-4. **Stripe redirects** to hosted checkout page
-5. **User completes** payment setup
-6. **Stripe webhook** notifies backend of subscription creation
-7. **Backend activates** subscription and updates user record
-8. **User redirected** to dashboard with active subscription
+1. The authenticated trade business selects the canonical plan and billing interval.
+2. It calls `POST /api/v2/subscriptions/create-checkout-session` (legacy `POST /api/payments/create-checkout-session` uses the same coordinator).
+3. The application reserves one durable account checkout intent. It resumes the same confirmed open session or creates a single Stripe-hosted checkout under a stored UUID and exact request parameters.
+4. The user reviews and confirms any charge on Stripe's hosted payment page. A returned URL alone does not prove payment.
+5. Stripe's signed webhook and authoritative subscription state govern access. A checkout outstanding, incomplete, or unpaid is not a premium entitlement.
+6. A competing plan is blocked until the existing checkout is explicitly cancelled or its terminal provider state is verified. The subscription page can resume/cancel the exact pending attempt; payment failures use the existing billing portal.
+7. The old direct `POST /api/v2/subscriptions` returns `CHECKOUT_REQUIRED` with the hosted checkout endpoint rather than independently charging an account.
+
+See [Durable subscription checkout intents](SUBSCRIPTION_CHECKOUT_INTENTS.md) for concurrency, recovery and release checks.
 
 ## Feature Gating
 
@@ -122,7 +85,7 @@ const maxPackages = features.features.maxPackages;
 
 // Check subscription tier
 const subscription = await subscriptionService.getSubscriptionByUserId(userId);
-const isPro = ['pro', 'pro_plus'].includes(subscription?.plan);
+const isPro = subscriptionService.isLiveEntitlement(subscription) && subscription.plan !== 'free';
 ```
 
 ### Middleware
@@ -191,7 +154,7 @@ const FEATURE_TIERS = {
 Configure your Stripe webhook destination to:
 
 ```
-POST https://event-flow.co.uk/api/v2/webhooks/stripe
+POST https://nowtrades.com/api/v2/webhooks/stripe
 ```
 
 > **Deprecated endpoint:** `POST /api/payments/webhook` (also reachable as
@@ -206,7 +169,7 @@ POST https://event-flow.co.uk/api/v2/webhooks/stripe
 A compatibility alias is also supported at:
 
 ```
-POST https://event-flow.co.uk/api/v2/subscriptions/webhooks/stripe
+POST https://nowtrades.com/api/v2/subscriptions/webhooks/stripe
 ```
 
 Both `/api/v2/webhooks/stripe` and its compat alias invoke the same handler —
@@ -244,7 +207,7 @@ stripe listen --forward-to localhost:3000/api/v2/webhooks/stripe
 Set `STRIPE_WEBHOOK_SECRET` in your environment to the `whsec_...` value shown
 by `stripe listen` (or the secret from your Stripe dashboard destination).
 
-To fire test events manually:
+To fire test events manually in an explicitly isolated Stripe TEST-mode account (never with live keys):
 
 ```bash
 stripe trigger customer.subscription.created
@@ -258,8 +221,7 @@ stripe trigger invoice.payment_succeeded
 Stripe Checkout shows an **"Add promotion code"** link when the session is
 created with `allow_promotion_codes: true`.
 
-EventFlow enables this automatically for all subscription checkout sessions
-**unless** introductory pricing is active (`STRIPE_PRO_INTRO_COUPON_ID` is
+NowTrades enables promotion codes on canonical checkout sessions. The legacy checkout route may instead apply configured introductory pricing (`STRIPE_PRO_INTRO_COUPON_ID` is
 set), because Stripe does not allow both a pre-applied discount and an
 open-entry promotion code on the same session.
 
@@ -277,12 +239,12 @@ To create a testable promotion code:
 ### Manual Testing Checklist
 
 - [ ] Subscribe to Pro Monthly plan
-- [ ] Verify trial period applied (14 days)
-- [ ] Create packages up to limit (50)
+- [ ] Verify trial is absent by default, or matches explicit test configuration for an eligible first-time account
+- [ ] Create services up to limit (50)
 - [ ] Verify limit enforcement (51st package fails)
 - [ ] Cancel subscription
 - [ ] Verify downgrade to Free tier
-- [ ] Verify Free tier limit (3 packages)
+- [ ] Verify Starter tier limit (3 services)
 - [ ] Subscribe to Pro+ plan
 - [ ] Create 100+ packages (unlimited)
 - [ ] Test payment failure scenario
@@ -350,7 +312,7 @@ User errors (invalid card, authentication failures) are not retried.
 | `Authentication required`       | 401    | User not logged in           |
 | `Subscription upgrade required` | 403    | Feature requires higher tier |
 | `Payment failed`                | 402    | Payment processing error     |
-| `Stripe not configured`         | 500    | Missing Stripe credentials   |
+| `Stripe not configured`         | 503    | Missing Stripe credentials   |
 
 ## Environment Variables
 
@@ -370,18 +332,18 @@ STRIPE_PRO_YEARLY_PRICE_ID=price_xxxxx
 STRIPE_PRO_PLUS_YEARLY_PRICE_ID=price_xxxxx
 
 # Optional: Introductory Pricing
-STRIPE_PRO_INTRO_COUPON_ID=coup_xxxxx # £20 off for 3 months
+STRIPE_PRO_INTRO_COUPON_ID=coup_xxxxx # Optional previously configured legacy discount; check actual Stripe terms
 ```
 
 ## Production Checklist
 
 Before deploying to production:
 
-- [ ] Update Stripe keys from test to live mode
+- [ ] Obtain explicit launch approval before changing to live keys; verify test-mode results first
 - [ ] **Set `STRIPE_WEBHOOK_SECRET`** (required — missing secret causes all webhook requests to be rejected in production)
-- [ ] Configure Stripe webhook endpoint in dashboard to `POST https://event-flow.co.uk/api/v2/webhooks/stripe`
-- [ ] **Remove any old webhook destination** pointing at `/api/payments/webhook` (now deprecated / 308 redirect)
-- [ ] Test all payment scenarios in production
+- [ ] Configure Stripe webhook endpoint in dashboard to `POST https://nowtrades.com/api/v2/webhooks/stripe`
+- [ ] **Remove any old webhook destination** pointing at `/api/payments/webhook` (deprecated; still processes signed deliveries without redirect)
+- [ ] Test all scenarios with isolated fixtures and Stripe test-mode only. Do not use real charges as a deployment check.
 - [ ] Set up monitoring and alerts for failed payments
 - [ ] Configure email notifications for trial endings
 - [ ] Set up dunning management for failed payments
