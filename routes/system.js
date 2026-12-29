@@ -10,6 +10,7 @@ const { apiLimiter } = require('../middleware/rateLimits');
 const { getStripeKeyMode } = require('../utils/config');
 const { getSafeStripeSecretKey } = require('../utils/previewSafety');
 const { getQueueHealth } = require('../services/queue');
+const databaseConfiguration = require('../scripts/neon-adapter/config');
 const router = express.Router();
 
 // These will be injected by server.js during route mounting
@@ -104,6 +105,51 @@ function getPublicFacebookAppId() {
   return process.env.FACEBOOK_APP_ID || '';
 }
 
+function hasValidDatabaseConfiguration() {
+  try {
+    databaseConfiguration();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The document adapter retains Mongo-style methods internally, but PostgreSQL
+// is the actual database engine. Public probes must never echo driver errors.
+function publicDatabaseStatus() {
+  const configured = hasValidDatabaseConfiguration();
+  let database = 'unknown';
+  let activeBackend = 'unknown';
+  let databaseInitialized = false;
+  try {
+    const status = dbUnified.getDatabaseStatus?.();
+    if (status?.type === 'mongodb') {
+      activeBackend = 'postgresql';
+    } else if (status?.type === 'local') {
+      activeBackend = 'local';
+    }
+    databaseInitialized = status?.state === 'completed' && status.connected === true;
+    const connected = mongoDb.isConnected?.() === true;
+    const state = mongoDb.getConnectionState?.();
+    if (configured && activeBackend === 'postgresql' && databaseInitialized && connected) {
+      database = 'connected';
+    } else if (configured && state === 'connecting') {
+      database = 'connecting';
+    } else {
+      database = 'disconnected';
+    }
+  } catch {
+    // Unexpected failures never expose connection or initialization diagnostics.
+  }
+  return {
+    database,
+    // Deprecated connection-state alias for existing probe clients, not an engine name.
+    mongodb: database,
+    activeBackend,
+    databaseInitialized,
+  };
+}
+
 function getIntegrationStatus() {
   let redisAdapterInstalled = false;
   try {
@@ -119,7 +165,7 @@ function getIntegrationStatus() {
   const stripeMode = getStripeKeyMode();
   const openAIEnabled = !!process.env.OPENAI_API_KEY;
   const redisConfigured = !!process.env.REDIS_URL;
-  const mongoConfigured = !!process.env.MONGODB_URI;
+  const databaseConfigured = hasValidDatabaseConfiguration();
   const jwtConfigured = !!process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 32;
   const baseUrlConfigured = !!process.env.BASE_URL && !process.env.BASE_URL.includes('localhost');
 
@@ -130,7 +176,7 @@ function getIntegrationStatus() {
     openai: openAIEnabled ? 'configured' : 'disabled',
     redis: redisConfigured ? 'configured' : 'disabled',
     redisAdapter: redisAdapterInstalled ? 'installed' : 'not_installed',
-    mongodbConfig: mongoConfigured ? 'configured' : 'missing',
+    databaseConfig: databaseConfigured ? 'configured' : 'missing_or_invalid',
     jwtSecret: jwtConfigured ? 'configured' : 'weak_or_missing',
     baseUrl: baseUrlConfigured ? 'configured' : 'invalid_or_missing',
   };
@@ -143,8 +189,8 @@ function getProductionGuardrails() {
   }
 
   const missingCritical = [];
-  if (!process.env.MONGODB_URI) {
-    missingCritical.push('MONGODB_URI');
+  if (!hasValidDatabaseConfiguration()) {
+    missingCritical.push('DATABASE_URL');
   }
 
   const jwtSecret = process.env.JWT_SECRET || '';
@@ -161,11 +207,14 @@ function getProductionGuardrails() {
   }
 
   const baseUrl = process.env.BASE_URL || '';
-  if (!baseUrl || baseUrl.includes('localhost')) {
+  if (!/^https:\/\/(?:www\.)?nowtrades\.com\/?$/.test(baseUrl)) {
     missingCritical.push('BASE_URL');
   }
   if (!process.env.REDIS_URL) {
     missingCritical.push('REDIS_URL');
+  }
+  if (!process.env.POSTMARK_API_KEY) {
+    missingCritical.push('POSTMARK_API_KEY');
   }
 
   return {
@@ -263,7 +312,7 @@ router.get('/meta', (_req, res) => {
   // Set public caching headers (this endpoint is safe to cache)
   res.setHeader('Cache-Control', 'public, max-age=300'); // 5 minutes
 
-  res.json({
+  return res.json({
     ok: true,
     version: APP_VERSION,
     node: process.version,
@@ -275,11 +324,12 @@ router.get('/meta', (_req, res) => {
  * GET /api/health
  * Health check endpoint for monitoring
  * Returns 200 if server is running, with service status details
- * NOTE: Contains internal debug info - should NOT be cached
+ * Public service status must not be cached.
  * Optimized for fast response time (<100ms)
  */
 router.get('/health', applyHealthCheckLimiter, async (_req, res) => {
   const startTime = Date.now();
+  res.setHeader('Cache-Control', 'no-store, private');
 
   // During server startup, DI-injected dependencies (mongoDb, dbUnified, postmark)
   // may not be available yet because the server begins listening before database
@@ -303,9 +353,6 @@ router.get('/health', applyHealthCheckLimiter, async (_req, res) => {
     });
   }
 
-  // Do NOT cache - contains internal debug information
-  res.setHeader('Cache-Control', 'no-store, private');
-
   // Server is always "ok" if it's running and accepting requests
   // Database status is reported as a service status, not overall health
   const timestamp = new Date().toISOString();
@@ -325,65 +372,10 @@ router.get('/health', applyHealthCheckLimiter, async (_req, res) => {
     },
   };
 
-  // Check MongoDB connection status (non-blocking, uses cached state)
-  try {
-    const mongoState = mongoDb.getConnectionState ? mongoDb.getConnectionState() : null;
-    const mongoError = mongoDb.getConnectionError ? mongoDb.getConnectionError() : null;
-
-    if (mongoState) {
-      // Map MongoDB states to service status
-      if (mongoState === 'connected') {
-        response.services.mongodb = 'connected';
-      } else if (mongoState === 'connecting') {
-        response.services.mongodb = 'connecting';
-        response.status = 'degraded'; // Server is degraded while DB is connecting
-      } else if (mongoState === 'error') {
-        response.services.mongodb = 'disconnected';
-        response.status = 'degraded';
-        if (mongoError) {
-          // Sanitize error message in production to avoid leaking connection details
-          if (process.env.NODE_ENV === 'production') {
-            response.services.mongodbError = 'Database connection error';
-          } else {
-            response.services.mongodbError = mongoError;
-          }
-        }
-      } else {
-        response.services.mongodb = 'disconnected';
-      }
-    } else {
-      // Fallback for older db.js without state tracking
-      response.services.mongodb = mongoDb.isConnected() ? 'connected' : 'disconnected';
-    }
-  } catch (error) {
-    // If MongoDB check fails, report it but still return healthy
-    response.services.mongodb = 'unknown';
-    // Sanitize error in production
-    if (process.env.NODE_ENV === 'production') {
-      response.services.mongodbError = 'Database status check failed';
-    } else {
-      response.services.mongodbError = error.message;
-    }
-    response.status = 'degraded';
-  }
-
-  // Check database status from unified layer (fast, uses cached state)
-  try {
-    const dbStatus = dbUnified.getDatabaseStatus ? dbUnified.getDatabaseStatus() : null;
-
-    if (dbStatus) {
-      response.services.activeBackend = dbStatus.type; // 'mongodb' or 'local'
-      response.services.databaseInitialized = dbStatus.initialized;
-
-      // If initialization failed, report degraded status
-      if (dbStatus.initializationState === 'failed' && dbStatus.initializationError) {
-        response.status = 'degraded';
-        response.services.databaseInitializationError = dbStatus.initializationError;
-      }
-    }
-  } catch (error) {
-    // If status check fails, report it but still return healthy
-    response.services.databaseStatusError = error.message;
+  // Cached driver and initialization state, without leaking any error details.
+  const databaseStatus = publicDatabaseStatus();
+  Object.assign(response.services, databaseStatus);
+  if (databaseStatus.database !== 'connected') {
     response.status = 'degraded';
   }
 
@@ -404,7 +396,7 @@ router.get('/health', applyHealthCheckLimiter, async (_req, res) => {
         const pexelsCollageSettings = settings?.pexelsCollageSettings;
 
         if (pexelsCollageSettings) {
-          const hasCollectionId = !!(
+          const hasCollectionId = Boolean(
             pexelsCollageSettings.collectionId || pexelsCollageSettings.collectionIds
           );
           response.services.pexelsCollections = hasCollectionId ? 'configured' : 'not_configured';
@@ -432,14 +424,14 @@ router.get('/health', applyHealthCheckLimiter, async (_req, res) => {
   response.responseTime = Date.now() - startTime;
 
   // Return health status (always 200, degraded state is informational)
-  res.status(200).json(response);
+  return res.status(200).json(response);
 });
 
 /**
  * GET /api/ready
  * Readiness probe for Kubernetes/Railway
- * Returns 200 only if MongoDB and the required messaging queue/worker are ready
- * NOTE: Contains internal debug info - should NOT be cached
+ * Returns 200 only if PostgreSQL and the required messaging queue/worker are ready
+ * Public status contains no internal diagnostics and must not be cached.
  */
 function isRuntimeReady(req) {
   const readiness = req.app.locals.isNowTradesRuntimeReady;
@@ -450,6 +442,15 @@ function isRuntimeReady(req) {
 
 function sendRuntimeNotReady(res) {
   return res.status(503).json({ status: 'not_ready', reason: 'Startup or shutdown in progress' });
+}
+
+function sendDatabaseNotReady(res, timestamp, databaseStatus) {
+  return res.status(503).json({
+    status: 'not_ready',
+    timestamp,
+    reason: 'Database not connected',
+    services: { server: 'running', ...databaseStatus },
+  });
 }
 
 router.get('/ready', applyHealthCheckLimiter, async (req, res) => {
@@ -469,39 +470,16 @@ router.get('/ready', applyHealthCheckLimiter, async (req, res) => {
 
   const timestamp = new Date().toISOString();
 
-  // Check if MongoDB is actually connected
-  const isMongoConnected = mongoDb.isConnected && mongoDb.isConnected();
-  const mongoState = mongoDb.getConnectionState ? mongoDb.getConnectionState() : 'disconnected';
-  const mongoError = mongoDb.getConnectionError ? mongoDb.getConnectionError() : null;
-
-  // Get active backend from unified database layer
-  let activeBackend = 'unknown';
-  try {
-    const dbStatus = dbUnified.getDatabaseStatus ? dbUnified.getDatabaseStatus() : null;
-    if (dbStatus) {
-      activeBackend = dbStatus.type; // 'mongodb' or 'local'
-    }
-  } catch {
-    // Ignore errors in determining backend
+  let databaseStatus = publicDatabaseStatus();
+  if (databaseStatus.database !== 'connected') {
+    return sendDatabaseNotReady(res, timestamp, databaseStatus);
   }
-
-  if (!isMongoConnected) {
+  if (getProductionGuardrails().missingCritical.length > 0) {
     return res.status(503).json({
       status: 'not_ready',
       timestamp,
-      reason: 'Database not connected',
-      details: mongoError || 'MongoDB connection is not established',
-      services: {
-        server: 'running',
-        mongodb: mongoState,
-        activeBackend: activeBackend,
-      },
-      debug: {
-        mongoState: mongoState,
-        lastConnectionError: mongoError,
-        message:
-          'Server is operational but MongoDB is not connected. Using fallback storage if configured.',
-      },
+      reason: 'Production configuration incomplete',
+      services: { server: 'running', ...databaseStatus },
     });
   }
 
@@ -517,6 +495,10 @@ router.get('/ready', applyHealthCheckLimiter, async (req, res) => {
   if (!isRuntimeReady(req)) {
     return sendRuntimeNotReady(res);
   }
+  databaseStatus = publicDatabaseStatus();
+  if (databaseStatus.database !== 'connected') {
+    return sendDatabaseNotReady(res, timestamp, databaseStatus);
+  }
   if (!queueHealth.ready) {
     return res.status(503).json({
       status: 'not_ready',
@@ -524,21 +506,19 @@ router.get('/ready', applyHealthCheckLimiter, async (req, res) => {
       reason: 'Messaging delivery unavailable',
       services: {
         server: 'running',
-        mongodb: 'connected',
-        activeBackend: 'mongodb',
+        ...databaseStatus,
         messagingQueue: publicQueueHealth(queueHealth),
       },
     });
   }
 
-  // MongoDB, queue producer and queue worker are ready.
+  // PostgreSQL, queue producer and queue worker are ready.
   return res.status(200).json({
     status: 'ready',
     timestamp,
     services: {
       server: 'running',
-      mongodb: 'connected',
-      activeBackend: 'mongodb',
+      ...databaseStatus,
       messagingQueue: publicQueueHealth(queueHealth),
     },
     message: 'All systems operational',

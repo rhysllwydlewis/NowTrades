@@ -19,9 +19,10 @@ describe('system messaging queue readiness', () => {
       ...originalEnv,
       NODE_ENV: 'production',
       REDIS_URL: 'redis://redis.internal:6379',
-      MONGODB_URI: 'mongodb://mongo.internal/eventflow',
+      DATABASE_URL: 'postgresql://fixture:fixture-password@fixture.example/nowtrades',
+      POSTMARK_API_KEY: 'fixture-not-a-real-provider-key',
       JWT_SECRET: 'test-secret-that-is-longer-than-thirty-two-characters',
-      BASE_URL: 'https://event-flow.co.uk',
+      BASE_URL: 'https://nowtrades.com',
     };
     jest.clearAllMocks();
     const mongoDb = {
@@ -30,7 +31,7 @@ describe('system messaging queue readiness', () => {
       getConnectionError: jest.fn(() => null),
     };
     const dbUnified = {
-      getDatabaseStatus: jest.fn(() => ({ type: 'mongodb', initialized: true })),
+      getDatabaseStatus: jest.fn(() => ({ type: 'mongodb', state: 'completed', connected: true })),
       read: jest.fn(async () => ({})),
     };
     systemRoutes.initializeDependencies({
@@ -51,7 +52,7 @@ describe('system messaging queue readiness', () => {
     process.env = originalEnv;
   });
 
-  it('returns 503 when MongoDB is ready but the messaging worker is unavailable', async () => {
+  it('returns 503 when PostgreSQL is ready but the messaging worker is unavailable', async () => {
     getQueueHealth.mockResolvedValue({
       ready: false,
       mode: 'redis',
