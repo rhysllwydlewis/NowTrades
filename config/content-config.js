@@ -45,7 +45,7 @@ const contentConfig = {
   // ─────────────────────────────────────────────────────────────────────────────
   company: {
     // Not a registered company: the site is operated by VEXI, a sole trader.
-    name: 'Event-Flow.co.uk',
+    name: 'NowTrades',
     nameLegal: 'VEXI (sole trader)',
     legalName: 'VEXI (sole trader)',
 
@@ -61,7 +61,7 @@ const contentConfig = {
     vatNumber: '[Not currently VAT registered]', // Update if/when VAT registered
 
     placeOfRegistration: 'England and Wales',
-    tradingName: 'Event-Flow.co.uk',
+    tradingName: 'NowTrades',
   },
 
   // Contact Information
@@ -70,12 +70,15 @@ const contentConfig = {
   // that MUST be replaced before production launch via environment variables.
   // ─────────────────────────────────────────────────────────────────────────────
   contact: {
-    supportEmail: 'support@event-flow.co.uk',
-    adminEmail: 'admin@event-flow.co.uk',
-    abuseEmail: 'abuse@event-flow.co.uk',
-    salesEmail: 'sales@event-flow.co.uk',
-    privacyEmail: 'privacy@event-flow.co.uk',
-    securityEmail: 'security@event-flow.co.uk',
+    // Dedicated public display metadata only; never reuse private operational addresses.
+    // Active public privacy and security enquiries use the
+    // contact form. Do not invent role-specific mailboxes or route them to support.
+    supportEmail: process.env.PUBLIC_SUPPORT_EMAIL || 'support@nowtrades.com',
+    adminEmail: process.env.PUBLIC_ADMIN_EMAIL || '',
+    abuseEmail: process.env.PUBLIC_ABUSE_EMAIL || '',
+    salesEmail: process.env.PUBLIC_SALES_EMAIL || '',
+    privacyEmail: process.env.PUBLIC_PRIVACY_EMAIL || '',
+    securityEmail: process.env.PUBLIC_SECURITY_EMAIL || '',
 
     // Business phone number
     phone: process.env.BUSINESS_PHONE || 'REPLACE_ME_BUSINESS_PHONE',
@@ -92,11 +95,11 @@ const contentConfig = {
 
   // Website URLs
   urls: {
-    domain: 'event-flow.co.uk',
-    websiteUrl: 'https://event-flow.co.uk',
-    legalHub: 'https://event-flow.co.uk/legal.html',
-    termsUrl: 'https://event-flow.co.uk/terms.html',
-    privacyUrl: 'https://event-flow.co.uk/privacy.html',
+    domain: 'nowtrades.com',
+    websiteUrl: 'https://nowtrades.com',
+    legalHub: 'https://nowtrades.com/legal',
+    termsUrl: 'https://nowtrades.com/terms',
+    privacyUrl: 'https://nowtrades.com/privacy',
   },
 
   // Feature Flags (for progressive rollout)

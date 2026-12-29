@@ -80,8 +80,14 @@ describe('reviewed policy metadata', () => {
 
   it('keeps every Legal Hub navigation fragment connected to a section', () => {
     const source = fs.readFileSync(path.join(ROOT, 'public/legal.html'), 'utf8');
-    const fragments = [...source.matchAll(/<a href="#([a-z0-9-]+)"/g)].map(match => match[1]);
+    // Scope this section-link contract to the contents navigation. The shared
+    // footer uses HTML's special #top fragment, which does not need an element ID.
+    const navStart = source.indexOf('<nav class="legal-toc"');
+    expect(navStart).toBeGreaterThanOrEqual(0);
+    const nav = source.slice(navStart, source.indexOf('</nav>', navStart));
+    const fragments = [...nav.matchAll(/<a href="#([a-z0-9-]+)"/g)].map(match => match[1]);
     expect(fragments.length).toBeGreaterThan(10);
+    expect(source).toContain('href="#top" class="nt-site-footer-top"');
     fragments.forEach(fragment => {
       expect(source).toContain(`id="${fragment}"`);
     });
@@ -92,11 +98,106 @@ describe('reviewed policy metadata', () => {
     const privacy = fs.readFileSync(path.join(ROOT, 'public/privacy.html'), 'utf8');
 
     expect(privacy).toContain('<strong>Postmark:</strong>');
-    expect(privacy).toContain('<strong>MongoDB:</strong>');
+    expect(privacy).toContain('<strong>PostgreSQL database hosting:</strong>');
+    expect(privacy).not.toContain('MongoDB');
+    expect(privacy).toContain('production application requires a configured PostgreSQL database');
+    expect(privacy).toContain('Where configured, transactional email delivery');
+    expect(privacy).toContain('Where enabled, processes supplier subscription checkout');
+    expect(privacy).toContain('/contact?subject=Privacy%20enquiry#contact-form');
+    expect(privacy).not.toContain('Data Protection Officer:');
+    expect(privacy).toContain('Legacy Planning Records:');
+    expect(privacy).not.toMatch(
+      /customers planning events|event-related services|Packages offered/
+    );
+    // The implementation remains PostgreSQL-only despite historical Mongo-style API names.
+    const db = fs.readFileSync(path.join(ROOT, 'db.js'), 'utf8');
+    expect(db).toContain("engine: 'postgresql'");
+    expect(db).toContain('only the PostgreSQL compatibility interface is available');
     expect(privacy).toContain('<strong>Google Identity Services:</strong>');
     expect(privacy).toContain('<strong>Sign in with Apple:</strong>');
     expect(privacy).toContain('<strong>Facebook Login:</strong>');
     expect(privacy).not.toMatch(/AWS S3|AWS SES|SendGrid|Custom SMTP Servers/);
     expect(privacy).not.toContain('TLS 1.3');
+  });
+});
+
+describe('runtime NowTrades branding and contact metadata', () => {
+  const emailKeys = [
+    'SUPPORT_EMAIL',
+    'ADMIN_EMAIL',
+    'ABUSE_EMAIL',
+    'SALES_EMAIL',
+    'PRIVACY_EMAIL',
+    'SECURITY_EMAIL',
+  ];
+
+  function withContactEnv(overrides, check) {
+    const envKeys = [...emailKeys, ...emailKeys.map(key => `PUBLIC_${key}`)];
+    const original = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
+    try {
+      for (const key of envKeys) {
+        delete process.env[key];
+      }
+      Object.assign(process.env, overrides);
+      jest.isolateModules(() => {
+        const { getPlaceholders: placeholders } = require('../../config/content-config');
+        check(placeholders());
+      });
+    } finally {
+      for (const key of envKeys) {
+        if (original[key] === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = original[key];
+        }
+      }
+    }
+  }
+
+  it('updates public branding and canonical URLs without altering legal identity or VAT', () => {
+    const values = getPlaceholders();
+    expect(values.COMPANY_NAME).toBe('NowTrades');
+    expect(values.TRADING_NAME).toBe('NowTrades');
+    expect(values.DOMAIN).toBe('nowtrades.com');
+    expect(values.WEBSITE_URL).toBe('https://nowtrades.com');
+    expect(values.LEGAL_HUB_URL).toBe('https://nowtrades.com/legal');
+    expect(values.TERMS_URL).toBe('https://nowtrades.com/terms');
+    expect(values.PRIVACY_URL).toBe('https://nowtrades.com/privacy');
+    expect(values.COMPANY_NAME_LEGAL).toBe('VEXI (sole trader)');
+    expect(values.COMPANY_LEGAL_NAME).toBe('VEXI (sole trader)');
+    expect(values.VAT_NUMBER).toBe('[Not currently VAT registered]');
+  });
+
+  it('does not invent or reroute unconfigured role-specific mailboxes', () => {
+    withContactEnv({}, values => {
+      expect(values.SUPPORT_EMAIL).toBe('support@nowtrades.com');
+      for (const key of emailKeys.slice(1)) {
+        expect(values[key]).toBe('');
+      }
+    });
+    withContactEnv(
+      {
+        PUBLIC_SUPPORT_EMAIL: 'support@example.test',
+        PUBLIC_PRIVACY_EMAIL: 'privacy@example.test',
+        ADMIN_EMAIL: 'private-admin@example.test',
+        SUPPORT_EMAIL: 'private-support@example.test',
+        PRIVACY_EMAIL: 'private-privacy@example.test',
+      },
+      values => {
+        expect(values.SUPPORT_EMAIL).toBe('support@example.test');
+        expect(values.PRIVACY_EMAIL).toBe('privacy@example.test');
+        expect(values.ABUSE_EMAIL).toBe('');
+        expect(values.SECURITY_EMAIL).toBe('');
+        expect(values.ADMIN_EMAIL).toBe('');
+        expect(values.SALES_EMAIL).toBe('');
+      }
+    );
+    // The old marketplace article is archived, not an active mailto link.
+    expect(
+      fs.readFileSync(path.join(ROOT, 'middleware/nowtradesArchivedArticles.js'), 'utf8')
+    ).toMatch(/["']marketplace-guide["']/);
+    expect(fs.readFileSync(path.join(ROOT, 'public/.well-known/security.txt'), 'utf8')).toContain(
+      '/contact?subject=Security%20Issue#contact-form'
+    );
   });
 });
