@@ -185,7 +185,7 @@ import {
     // page is only ever reached through the canonical URL now that the
     // legacy query form 301-redirects before rendering.
     const canonicalLink = document.querySelector('link[rel="canonical"]');
-    const url = (canonicalLink && canonicalLink.href) || window.location.href;
+    const url = canonicalLink?.href || window.location.href;
 
     document.title = title;
 
@@ -559,10 +559,8 @@ import {
     // Remove loading skeleton
     container.innerHTML = '';
 
-    const hasDescription = !!(
-      supplier.description_long ||
-      supplier.description_short ||
-      supplier.description
+    const hasDescription = Boolean(
+      supplier.description_long || supplier.description_short || supplier.description
     );
     const hasHighlights = Array.isArray(supplier.highlights) && supplier.highlights.length > 0;
     const hasFeaturedServices =
@@ -649,7 +647,7 @@ import {
   }
 
   function _hasStats(supplier) {
-    return !!(supplier.completedEvents || supplier.createdAt);
+    return Boolean(supplier.completedEvents || supplier.createdAt);
   }
 
   function _renderStatsStrip(supplier) {
@@ -941,7 +939,7 @@ import {
       const response = await fetch('/api/v1/auth/me', { credentials: 'include' });
       if (response.ok) {
         const data = await response.json();
-        currentUser = (data && data.user) || null;
+        currentUser = data?.user || null;
       }
     } catch {
       // Network error — proceed with null (guest) user
