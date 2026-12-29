@@ -194,8 +194,8 @@ jobs:
         env:
           NODE_ENV: production
           JWT_SECRET: ci-preflight-secret-padding-not-for-runtime-use
-          MONGODB_URI: mongodb://127.0.0.1:27017/eventflow_preflight
-          BASE_URL: https://event-flow.co.uk
+          DATABASE_URL: postgresql://ci_user:ci_pass@db.example.invalid/nowtrades_preflight
+          BASE_URL: https://nowtrades.com
           REDIS_URL: redis://127.0.0.1:6379
           POSTMARK_API_KEY: ci-preflight-postmark-token-not-for-runtime-use
           COMPANY_NUMBER: '12345678'

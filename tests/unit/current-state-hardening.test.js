@@ -26,7 +26,7 @@ describe('current-state hardening contracts', () => {
     const workflow = read('.github/workflows/production-synthetics.yml');
     const script = read('scripts/production-synthetic-check.mjs');
 
-    expect(workflow).toMatch(/SYNTHETIC_ALTERNATE_URL: https:\/\/www\.event-flow\.co\.uk/);
+    expect(workflow).toMatch(/SYNTHETIC_ALTERNATE_URL: https:\/\/www\.nowtrades\.com/);
     expect(script).toMatch(/alternate homepage host redirect/);
     expect(script).toMatch(/alternate marketplace host redirect/);
     expect(script).toMatch(/Join over 500\\\+ verified suppliers/);

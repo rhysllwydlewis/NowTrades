@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SYNTHETIC_BASE_URL: https://event-flow.co.uk
-  SYNTHETIC_ALTERNATE_URL: https://www.event-flow.co.uk
+  SYNTHETIC_BASE_URL: https://nowtrades.com
+  SYNTHETIC_ALTERNATE_URL: https://www.nowtrades.com
   SYNTHETIC_TIMEOUT_MS: '10000'
 
 jobs:
