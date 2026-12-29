@@ -124,14 +124,14 @@ describe('Admin Database Status Endpoint', () => {
       expect(adminSettingsContent).toContain("'/api/admin/db-status'");
     });
 
-    it('should check initialized and state fields in frontend', () => {
+    it('should check connected and state fields in frontend', () => {
       const adminSettingsContent = fs.readFileSync(
         'public/assets/js/pages/admin-settings-init.js',
         'utf8'
       );
 
       // Verify frontend checks the correct fields
-      expect(adminSettingsContent).toContain('status.initialized');
+      expect(adminSettingsContent).toContain('status.connected === true');
       expect(adminSettingsContent).toContain("status.state === 'completed'");
     });
 

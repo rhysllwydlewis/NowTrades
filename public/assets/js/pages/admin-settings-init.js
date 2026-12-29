@@ -760,12 +760,15 @@
       const info = await AdminShared.adminFetch('/api/admin/settings/system-info', {
         method: 'GET',
       });
-      document.getElementById('systemVersion').textContent = info.version || 'v17.0.0';
-      document.getElementById('systemEnv').textContent = info.environment || 'Production';
-      document.getElementById('systemDB').textContent = info.database || 'Unknown';
-      document.getElementById('systemUptime').textContent = info.uptime || '-';
+      document.getElementById('systemVersion').textContent = info.version || 'Unavailable';
+      document.getElementById('systemEnv').textContent = info.environment || 'Unavailable';
+      document.getElementById('systemDB').textContent = info.database || 'Unavailable';
+      document.getElementById('systemUptime').textContent = info.uptime || 'Unavailable';
     } catch (err) {
       AdminShared.debugError('Failed to load system info:', err);
+      for (const id of ['systemVersion', 'systemEnv', 'systemDB', 'systemUptime']) {
+        document.getElementById(id).textContent = 'Unavailable';
+      }
     }
   }
 
@@ -866,8 +869,8 @@
         return;
       }
 
-      // Check if database is connected (initialized or state is completed)
-      if (status.initialized || status.state === 'completed') {
+      // A completed initialization alone does not establish a current connection.
+      if (status.connected === true && status.state === 'completed') {
         statusEl.textContent = 'Connected';
         indicatorEl.style.background = '#27ae60';
       } else if (status.state === 'initializing') {
@@ -884,7 +887,11 @@
       backendEl.textContent =
         status.engine === 'postgresql'
           ? 'PostgreSQL (compatibility adapter)'
-          : status.dbType === 'mongodb' ? 'MongoDB (Primary)' : status.dbType === 'local' ? 'Local Files (Fallback)' : 'Unknown';
+          : status.dbType === 'mongodb'
+            ? 'MongoDB (Primary)'
+            : status.dbType === 'local'
+              ? 'Local Files (Fallback)'
+              : 'Unknown';
 
       const metrics = status.queryMetrics;
       if (metrics && metrics.totalQueries > 0) {
@@ -897,6 +904,14 @@
       AdminShared.debugError('Failed to load database health:', err);
       const statusEl = document.getElementById('dbConnectionStatus');
       const indicatorEl = document.getElementById('dbStatusIndicator');
+      const backendEl = document.getElementById('dbBackendType');
+      const lastOpEl = document.getElementById('dbLastOperation');
+      if (backendEl) {
+        backendEl.textContent = 'Unavailable';
+      }
+      if (lastOpEl) {
+        lastOpEl.textContent = 'Unavailable';
+      }
       if (statusEl) {
         statusEl.textContent = 'Error checking status';
       }
@@ -922,16 +937,16 @@
       const exportData = {
         exported: new Date().toISOString(),
         site: settings,
-        features: features,
-        maintenance: maintenance,
+        features,
+        maintenance,
       };
 
       const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `ef-settings-${new Date().toISOString().split('T')[0]}.json`;
-      a.click();
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = `ef-settings-${new Date().toISOString().split('T')[0]}.json`;
+      download.click();
       URL.revokeObjectURL(url);
 
       AdminShared.showToast('Settings exported successfully', 'success');
@@ -956,7 +971,7 @@
       const text = await file.text();
       const data = JSON.parse(text);
 
-      const importsMaintenanceOn = Boolean(data.maintenance && data.maintenance.enabled);
+      const importsMaintenanceOn = Boolean(data.maintenance?.enabled);
       const confirmed = await AdminShared.showConfirmModal({
         title: 'Import Settings?',
         message: importsMaintenanceOn
@@ -1383,10 +1398,10 @@
           '/api/admin/email-automation/action-prompts/run',
           { method: 'POST', body: { dryRun: true, force: true } }
         );
-        const s = result.summary || {};
+        const summary = result.summary || {};
         updateEmailAutoStatus(
           'saved',
-          `Dry run: scanned ${s.scanned ?? 0}, would-send ${s.sent ?? 0}, skipped ${s.skippedCadence ?? 0}`
+          `Dry run: scanned ${summary.scanned ?? 0}, would-send ${summary.sent ?? 0}, skipped ${summary.skippedCadence ?? 0}`
         );
         setTimeout(() => updateEmailAutoStatus('hidden'), 6000);
         return result;
@@ -1474,10 +1489,10 @@
             '/api/admin/email-automation/action-prompts/run',
             { method: 'POST', body: { dryRun: false, confirm: true, force: true } }
           );
-          const s = result.summary || {};
+          const summary = result.summary || {};
           updateEmailAutoStatus(
             'saved',
-            `Run complete: scanned ${s.scanned ?? 0}, sent ${s.sent ?? 0}, errors ${s.errors ?? 0}`
+            `Run complete: scanned ${summary.scanned ?? 0}, sent ${summary.sent ?? 0}, errors ${summary.errors ?? 0}`
           );
           setTimeout(() => updateEmailAutoStatus('hidden'), 6000);
           await loadEmailAutoSettings();
@@ -1489,11 +1504,11 @@
           errorMessage: 'Email run failed',
         }
       );
-    } catch (_err) {
+    } catch {
       // safeAction already surfaced a toast — refresh so a stale local
       // cooldown state (e.g. a 429 because another admin just used Send
       // Now) is reflected on the button immediately.
-      await loadEmailAutoSettings().catch(() => {});
+      await loadEmailAutoSettings().catch(() => null);
     }
   });
 
@@ -1670,13 +1685,13 @@
       }
 
       if (eligEl) {
-        const e = data.eligibility || {};
+        const eligibility = data.eligibility || {};
         const items = [
-          `Global enabled: ${e.globalEnabled ? '✓' : '✗'}`,
-          `Verified: ${e.userVerified ? '✓' : '✗'}`,
-          `Prefs enabled: ${e.userPrefsEnabled ? '✓' : '✗'}`,
-          `Has outstanding actions: ${e.hasOutstandingActions ? '✓' : '✗'}`,
-          `Would send now: ${e.wouldSendNow ? '✓' : '✗'}`,
+          `Global enabled: ${eligibility.globalEnabled ? '✓' : '✗'}`,
+          `Verified: ${eligibility.userVerified ? '✓' : '✗'}`,
+          `Prefs enabled: ${eligibility.userPrefsEnabled ? '✓' : '✗'}`,
+          `Has outstanding actions: ${eligibility.hasOutstandingActions ? '✓' : '✗'}`,
+          `Would send now: ${eligibility.wouldSendNow ? '✓' : '✗'}`,
         ].join(' &nbsp;|&nbsp; ');
         eligEl.innerHTML = `<strong>Eligibility:</strong> ${items}`;
         eligEl.style.display = 'block';
@@ -1704,7 +1719,8 @@
       return;
     }
     if (msgEl) {
-      msgEl.textContent = `This will send the action-prompt preview email to your admin email address. The supplier will NOT receive anything.`;
+      msgEl.textContent =
+        'This will send the action-prompt preview email to your admin email address. The supplier will NOT receive anything.';
     }
     modal.style.display = 'flex';
   });
