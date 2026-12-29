@@ -226,6 +226,50 @@ test('pure command: failed command does not mutate source; duplicate retry retur
     'STALE_REVISION'
   );
 });
+test('replays and rejected stale commands do not clone or mutate the exchange aggregate', () => {
+  const cmd = {
+    type: 'APPLY_ORG',
+    eligibility: 'participant',
+    registryId: 'ref',
+    legalName: 'Limited',
+    idempotencyKey: 'retry-clone',
+  };
+  const first = applyCommand(createState(), buyer, cmd, { now: START });
+  const original = first.state;
+  const before = JSON.stringify(original);
+  const realClone = globalThis.structuredClone;
+  let fullClones = 0;
+  globalThis.structuredClone = value => {
+    if (value === original) {
+      fullClones += 1;
+    }
+    return realClone(value);
+  };
+  try {
+    const replay = applyCommand(original, buyer, cmd, { now: START });
+    assert.equal(replay.state, original);
+    assert.notEqual(replay.result, first.result);
+    assert.equal(JSON.stringify(replay.result), JSON.stringify(first.result));
+    errors(
+      () => applyCommand(original, buyer, { ...cmd, legalName: 'Changed' }, { now: START }),
+      'IDEMPOTENCY_CONFLICT'
+    );
+    errors(
+      () =>
+        applyCommand(
+          original,
+          buyer,
+          { ...cmd, expectedRevision: 0, idempotencyKey: 'stale-clone' },
+          { now: START }
+        ),
+      'STALE_REVISION'
+    );
+    assert.equal(fullClones, 0);
+    assert.equal(JSON.stringify(original), before);
+  } finally {
+    globalThis.structuredClone = realClone;
+  }
+});
 test('privacy: pre-consent counterparties receive only anonymous matched terms, no global order book', () => {
   const x = fx();
   x.provisional();
