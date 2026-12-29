@@ -49,6 +49,14 @@ function matches(record, filter) {
 }
 
 const mockDb = {
+  insertIfAbsent: jest.fn(async (collection, filter, document) => {
+    const existing = await mockDb.findOne(collection, filter);
+    if (existing) {
+      return { inserted: false, document: existing };
+    }
+    await mockDb.insertOne(collection, document);
+    return { inserted: true, document };
+  }),
   reset() {
     store.clear();
   },

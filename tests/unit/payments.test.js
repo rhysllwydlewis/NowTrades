@@ -329,7 +329,7 @@ describe('Payment Routes — hardened checkout and portal source checks', () => 
   it('keeps the legacy webhook endpoint in-process and points operators to the v2 webhook', () => {
     expect(paymentsSource).toContain("router.post('/webhook'");
     expect(paymentsSource).toContain('/api/v2/webhooks/stripe');
-    expect(paymentsSource).toContain('processWebhookEvent(event)');
+    expect(paymentsSource).toContain('processWebhookEvent(event, { stripe })');
     expect(paymentsSource).not.toContain('redirect(');
   });
 });

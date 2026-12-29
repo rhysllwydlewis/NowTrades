@@ -106,7 +106,7 @@
       return btoa(unescape(encodeURIComponent(json)))
         .replace(/\+/g, '-')
         .replace(/\//g, '_')
-        .replace(/=+$/g, '');
+        .replace(/[=]+$/g, '');
     } catch {
       return '';
     }

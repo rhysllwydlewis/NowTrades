@@ -22,13 +22,14 @@ jest.mock('../../middleware/csrf', () => ({
   csrfProtection: (_req, _res, next) => next(),
 }));
 jest.mock('../../middleware/audit', () => ({
-  auditLog: jest.fn().mockResolvedValue(undefined),
+  auditLog: jest.fn().mockResolvedValue({ id: 'fixture-audit' }),
   auditMiddleware: () => (_req, _res, next) => next(),
   AUDIT_ACTIONS: { BULK_USERS_SUSPENDED: 'BULK_USERS_SUSPENDED' },
 }));
 
-const mockUpdateOne = jest.fn().mockResolvedValue({ modifiedCount: 1 });
+const mockUpdateOne = jest.fn().mockResolvedValue(true);
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(work => work()),
   count: jest.fn(async () => 0),
   read: jest.fn(async name => (name === 'users' ? [{ id: 'u1' }, { id: 'u2' }] : {})),
   write: jest.fn(async () => undefined),
@@ -113,8 +114,11 @@ describe('POST /api/admin/users/bulk-suspend duration', () => {
     expect(mockUpdateOne.mock.calls[0][2].$set.suspendedUntil).toBeNull();
   });
 
-  test('text with no number counts as no time at all', async () => {
-    const { until, before } = await suspendedUntil('soon');
-    expect(new Date(until).getTime() - before).toBeLessThan(5000);
+  test('unrecognized duration is rejected instead of silently expiring immediately', async () => {
+    await request(app)
+      .post('/api/admin/users/bulk-suspend')
+      .send({ userIds: ['u1'], duration: 'soon' })
+      .expect(400);
+    expect(mockUpdateOne).not.toHaveBeenCalled();
   });
 });

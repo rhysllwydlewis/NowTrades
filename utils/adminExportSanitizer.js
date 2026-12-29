@@ -17,8 +17,14 @@ const EXTRA_OMITTED_KEYS = new Set([
   'versionHistory',
   'googleSub',
   'facebookSub',
+  'appleSub',
+  'authProviderIds',
   'twoFactorSetupSessionId',
   'twoFactorChangedAt',
+  // The selected project workspace is private, not general admin export data.
+  'projectContacts',
+  'projectChecklist',
+  'detailsVersion',
 ]);
 
 // Message records keep only who, when and where; the text itself stays private.
@@ -53,10 +59,14 @@ function isPlainObject(value) {
 
 function stripAtDepth(value, depth) {
   if (Array.isArray(value)) {
-    return depth >= MAX_DEPTH ? value : value.map(item => stripAtDepth(item, depth + 1));
+    return depth >= MAX_DEPTH ? null : value.map(item => stripAtDepth(item, depth + 1));
   }
-  if (!isPlainObject(value) || depth >= MAX_DEPTH) {
+  if (!isPlainObject(value)) {
     return value;
+  }
+  // Never emit an uninspected nested object at the recursion bound.
+  if (depth >= MAX_DEPTH) {
+    return null;
   }
   const clean = {};
   for (const key of Object.keys(value)) {

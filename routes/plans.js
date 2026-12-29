@@ -8,6 +8,12 @@
 const express = require('express');
 const { createHash, randomUUID } = require('node:crypto');
 const logger = require('../utils/logger');
+const {
+  validateWorkspaceInput,
+  getWorkspace,
+  saveWorkspace,
+  addWorkspacePdf,
+} = require('../services/projectWorkspace');
 const { authRequired, requireVerifiedUser } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter } = require('../middleware/rateLimits');
@@ -41,7 +47,7 @@ function assertProjectAccount(req, res, next) {
   if (claimed !== undefined && claimed !== req.user.id) {
     return res.status(409).json({
       code: 'SESSION_CHANGED',
-      error: 'The signed-in account changed. Reopen your project before saving.',
+      error: 'The signed-in account changed. Reopen your project before continuing.',
     });
   }
   return next();
@@ -51,6 +57,10 @@ function publicProject(plan) {
   const result = { ...plan };
   delete result.creationRetryKey;
   delete result.creationFingerprint;
+  // Contacts/checklist belong to the explicit selected-project workspace only.
+  delete result.projectContacts;
+  delete result.projectChecklist;
+  delete result.detailsVersion;
   return result;
 }
 
@@ -107,7 +117,8 @@ const budgetTotal = (items, field) =>
  * GET /api/me/plans
  * Get all plans for the current user
  */
-router.get('/', authRequired, async (req, res) => {
+router.get('/', authRequired, assertProjectAccount, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   try {
     const userId = req.user.id;
     const userPlans = await ownedProjects(dbUnified, userId);
@@ -132,7 +143,8 @@ router.get('/', authRequired, async (req, res) => {
  * GET /api/me/plans/:id
  * Get a specific plan by ID
  */
-router.get('/:id', authRequired, async (req, res) => {
+router.get('/:id', authRequired, assertProjectAccount, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   try {
     const userId = req.user.id;
     const { id } = req.params;
@@ -151,6 +163,58 @@ router.get('/:id', authRequired, async (req, res) => {
     });
   }
 });
+
+function bindWorkspaceAccount(req, res, next) {
+  const expected = req.get('X-Project-Account');
+  if (!expected) {
+    return res.status(400).json({ error: 'The selected project account is required' });
+  }
+  res.set('Cache-Control', 'private, no-store');
+  if (expected !== req.user.id) {
+    return assertProjectAccount(req, res, next);
+  }
+  if (req.user.role !== 'customer') {
+    return res.status(403).json({ error: 'Customer accounts only' });
+  }
+  return next();
+}
+
+router.get('/:planId/workspace', authRequired, bindWorkspaceAccount, async (req, res) => {
+  try {
+    const plan = await ownedProject(dbUnified, req.user.id, req.params.planId);
+    if (!plan) {
+      return res.status(404).json({ error: 'Project not found' });
+    }
+    return res.json({ ok: true, workspace: getWorkspace(plan) });
+  } catch (error) {
+    logger.error('Error reading project workspace:', error.message);
+    return res.status(500).json({ error: 'Could not load project contacts and checklist' });
+  }
+});
+
+router.put(
+  '/:planId/workspace',
+  authRequired,
+  bindWorkspaceAccount,
+  requireVerifiedUser,
+  csrfProtection,
+  writeLimiter,
+  async (req, res) => {
+    let desired = null;
+    try {
+      desired = validateWorkspaceInput(req.body);
+    } catch (error) {
+      return res.status(400).json({ error: error.message });
+    }
+    try {
+      const result = await saveWorkspace(dbUnified, req.user.id, req.params.planId, desired);
+      return res.status(result.status).json(result.body);
+    } catch (error) {
+      logger.error('Error saving project workspace:', error.message);
+      return res.status(500).json({ error: 'Could not save project contacts and checklist' });
+    }
+  }
+);
 
 /** Preserve the old wizard's sanitization for all ordinary project fields. */
 const optionalProjectText = (value, max) =>
@@ -564,6 +628,7 @@ router.get('/:planId/budget', authRequired, async (req, res) => {
  * Export plan as PDF (P3-20: PDF Export for Plans)
  */
 router.get('/:id/export', authRequired, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   try {
     const userId = req.user.id;
     const { id } = req.params;
@@ -573,6 +638,8 @@ router.get('/:id/export', authRequired, async (req, res) => {
       res.status(404).json({ error: 'Plan not found' });
       return;
     }
+
+    const workspace = getWorkspace(plan);
 
     // Import PDFKit
     // eslint-plugin-node 11.x (unmaintained, predates nested conditional
@@ -584,7 +651,11 @@ router.get('/:id/export', authRequired, async (req, res) => {
 
     // Set response headers for PDF download
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="ef-plan-${plan.id}.pdf"`);
+    const filename = String(plan.id).replace(/[^a-zA-Z0-9_-]/g, '-');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="nowtrades-project-${filename}.pdf"`
+    );
 
     // Pipe PDF to response
     doc.pipe(res);
@@ -704,6 +775,8 @@ router.get('/:id/export', authRequired, async (req, res) => {
         doc.moveDown(0.5);
       });
     }
+
+    addWorkspacePdf(doc, workspace);
 
     // Footer
     doc

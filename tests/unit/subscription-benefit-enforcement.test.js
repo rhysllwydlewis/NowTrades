@@ -607,8 +607,8 @@ describe('resolveEffectiveTier', () => {
     expect(tier).toBe('pro');
   });
 
-  it('honours indefinite lower-tier access after a downgrade schedule deleted the Stripe subscription', async () => {
-    // handleSubscriptionDeleted's pending-downgrade branch leaves the local
+  it('honours an explicitly granted local paid entitlement without a provider contract', async () => {
+    // An explicitly granted local paid plan without a provider-backed contract leaves the local
     // record with status:'active', no stripeSubscriptionId, no
     // currentPeriodEnd — subscriptionService.isLiveEntitlement treats that
     // as live. This middleware used to hand-roll its own liveness check that

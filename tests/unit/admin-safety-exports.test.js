@@ -23,9 +23,10 @@ jest.mock('../../middleware/audit', () => ({
   AUDIT_ACTIONS: { DATA_EXPORT: 'data_export' },
 }));
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(work => work()),
   read: jest.fn(),
   findOne: jest.fn(),
-  updateOne: jest.fn().mockResolvedValue({}),
+  updateOne: jest.fn().mockResolvedValue(true),
   uid: jest.fn(prefix => `${prefix}_1`),
 }));
 jest.mock('../../utils/logger', () => ({
@@ -63,7 +64,16 @@ const collections = {
   ],
   suppliers: [{ id: 's1', name: 'Venue' }],
   packages: [],
-  plans: [{ id: 'p1', guestToken: 'guest_live', title: 'Plan' }],
+  plans: [
+    {
+      id: 'p1',
+      guestToken: 'guest_live',
+      title: 'Plan',
+      projectContacts: [{ name: 'private project contact', notes: 'internal contact note' }],
+      projectChecklist: [{ label: 'private project checklist task' }],
+      detailsVersion: 'private workspace version',
+    },
+  ],
   notes: [{ id: 'n1', userId: 'u1', text: 'my private note' }],
   events: [],
   threads: [{ id: 't1', subject: 'Enquiry', lastMessage: { content: 'thread preview text' } }],
@@ -112,6 +122,14 @@ describe('adminExportSanitizer', () => {
     const clean = stripSecretFields(plan);
     expect(clean).toEqual({ id: 'p1', guests: [{ name: 'Ann' }], owner: { id: 'u1' } });
     expect(plan.guests[0].rsvpToken).toBe('tok');
+  });
+
+  it('never exposes an uninspected credential subtree at the recursion limit', () => {
+    let record = { passwordHash: 'fixture-secret', token: 'fixture-token' };
+    for (let depth = 0; depth < 20; depth++) {
+      record = { nested: [record] };
+    }
+    expect(JSON.stringify(stripSecretFields(record))).not.toMatch(/fixture-secret|fixture-token/);
   });
 
   it('withoutPrivateText drops the named private fields as well as credentials', () => {
@@ -164,6 +182,10 @@ describe('GET /export/all', () => {
     expect(res.text).not.toMatch(/private words|more|my private note|thread preview text/);
     const body = JSON.parse(res.text);
     expect(body.users[0].email).toBe('ada@example.test');
+    expect(body.plans[0]).toEqual({ id: 'p1', title: 'Plan' });
+    expect(res.text).not.toMatch(
+      /private project contact|internal contact note|private project checklist task|private workspace version/
+    );
     expect(body.threads[0]).toEqual({ id: 't1', subject: 'Enquiry' });
     expect(body.notes[0]).toEqual({ id: 'n1', userId: 'u1' });
     expect(body.messages[0]).toEqual({ id: 'm1', threadId: 't1', fromUserId: 'u1' });

@@ -84,8 +84,8 @@
     notice.innerHTML =
       `<strong class="auth-intent-title">${safeTitle}</strong>` +
       `<p class="auth-intent-body">${safeBody}</p>` +
-      `<button class="ef-cta auth-intent-dismiss" type="button" aria-label="Dismiss this message">` +
-      `<span aria-hidden="true">\u00d7</span></button>`;
+      '<button class="ef-cta auth-intent-dismiss" type="button" aria-label="Dismiss this message">' +
+      '<span aria-hidden="true">\u00d7</span></button>';
 
     // Wire up dismiss button
     const btn = notice.querySelector('.auth-intent-dismiss');

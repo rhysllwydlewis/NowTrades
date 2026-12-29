@@ -792,26 +792,23 @@ const TEMPLATES = {
       heroSpec: {
         pill: ['Subscription cancelled', 'warn'],
         h1: 'Your subscription has been cancelled',
-        sub: 'Hi {{name}}, we’re sorry to see you go. Your {{planName}} subscription has been cancelled as requested.',
+        sub: 'Hi {{name}}, we’re sorry to see you go. Your {{planName}} subscription has ended.',
       },
       body: [
-        panel(
-          'amber',
-          '<strong>You’ll retain access to premium features until {{endDate}}.</strong>'
-        ),
+        panel('amber', '<strong>Premium subscription access ended on {{endDate}}.</strong>'),
         detailsCard(
           'What happens next',
           rows([
             ['Plan', '{{planName}}'],
-            ['Access until', '{{endDate}}'],
+            ['Access ended', '{{endDate}}'],
             ['Next billing', 'None, cancelled'],
           ])
         ),
         para(
-          'We’d love to have you back. You can reactivate your subscription at any time to continue without interruption.',
+          'We’d love to have you back. You can start a new subscription whenever you’re ready.',
           { mb: 24 }
         ),
-        buttonBlock('{{baseUrl}}/supplier/subscription', 'Reactivate subscription', { mb: 28 }),
+        buttonBlock('{{baseUrl}}/supplier/subscription', 'Choose a subscription', { mb: 28 }),
         supportLine(
           `Want to share feedback? ${link('{{baseUrl}}/contact?subject=Subscription%20Feedback', 'Let us know')}`
         ),
@@ -887,7 +884,7 @@ const TEMPLATES = {
       body: [
         panel(
           'red',
-          '<strong>Update your payment method.</strong> Your premium features are paused right now. Update your card to restore {{planName}} straight away. We’ll also automatically retry the charge on {{nextRetryDate}}, so updating first means you won’t need to do anything else.'
+          '<strong>Update your payment method.</strong> Your premium features are paused right now. Update your payment method in billing. Any next automatic retry is shown below.'
         ),
         detailsCard(
           'Payment details',

@@ -23,7 +23,8 @@ describe('supplier profile packages v2 renderer contract', () => {
     expect(renderer).toContain(
       '/api/supplier-profile/${encodeURIComponent(supplierId)}/package-cards'
     );
-    expect(renderer).toContain('?debugImages=1');
+    expect(renderer).toContain("params.set('debugImages', '1')");
+    expect(renderer).toContain("params.set('preview', 'true')");
     expect(renderer).toContain("credentials: 'include'");
   });
 

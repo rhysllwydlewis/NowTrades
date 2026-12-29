@@ -181,11 +181,12 @@ async function viewerFor(req) {
  */
 function send(res, html, options = {}) {
   res.set('Content-Type', 'text/html; charset=utf-8');
+  res.vary('Cookie');
   // Anything a signed-in viewer can see but the public cannot must never reach a
   // shared cache.
   res.set(
     'Cache-Control',
-    options.private ? 'private, no-store' : 'public, max-age=60, stale-while-revalidate=300'
+    options.private ? 'private, no-store' : 'public, no-cache, must-revalidate'
   );
   res.send(html);
 }
@@ -204,7 +205,7 @@ function renderDiscussionList(cards) {
       const meta = [
         `${card.replyCount} ${card.replyCount === 1 ? 'reply' : 'replies'}`,
         `${card.uniqueViews} views`,
-        card.category && card.category.name ? escapeHtml(card.category.name) : null,
+        card.category?.name ? escapeHtml(card.category.name) : null,
         card.regionLabel ? escapeHtml(card.regionLabel) : null,
         card.eventTypeLabel ? escapeHtml(card.eventTypeLabel) : null,
       ]
@@ -552,7 +553,7 @@ router.get('/community/category/:slug', publicReadLimiter, async (req, res, next
       return next();
     }
     const category = await dbUnified.findOne(COLLECTIONS.categories, { slug });
-    if (!category || category.visible === false) {
+    if (!category || !community.categoryIsPublic(category)) {
       return next();
     }
     const shell = await readShell('community-category.html');
@@ -717,15 +718,21 @@ router.get(
       // otherwise anyone holding the stable id could read content moderation has
       // taken down. `noindex` metadata alone is not an access control.
       const viewer = await viewerFor(req);
-      if (!community.canView(discussion, viewer)) {
+      if (!(await community.canViewDiscussion(discussion, viewer))) {
         return next();
       }
 
+      const publicThread = await community.isPublicThread(discussion);
       const expectedSlug = discussion.slug || community.slugify(discussion.title);
       if (req.params.slug !== expectedSlug) {
         // The stable id is the identity; the slug is decoration, so an old or
         // missing slug redirects rather than 404s.
-        return res.redirect(301, `/community/discussion/${stableId}/${expectedSlug}`);
+        res.set('Cache-Control', 'private, no-store');
+        res.vary('Cookie');
+        return res.redirect(
+          publicThread ? 301 : 302,
+          `/community/discussion/${stableId}/${expectedSlug}`
+        );
       }
 
       const shell = await readShell('community-discussion.html');
@@ -734,7 +741,7 @@ router.get(
       }
 
       const now = new Date();
-      const isPublic = !NOINDEX_STATES.includes(discussion.state);
+      const isPublic = publicThread && !NOINDEX_STATES.includes(discussion.state);
       const replies = (
         (await dbUnified.find(COLLECTIONS.replies, { discussionId: discussion.id })) || []
       )
@@ -839,13 +846,8 @@ router.get(
  * @returns {Promise<boolean>} True when the member has public activity.
  */
 async function memberHasPublicActivity(handle) {
-  const [discussions, replies] = await Promise.all([
-    dbUnified.find(COLLECTIONS.discussions, { 'author.handle': handle }),
-    dbUnified.find(COLLECTIONS.replies, { 'author.handle': handle }),
-  ]);
-  return [...(discussions || []), ...(replies || [])].some(item =>
-    COUNTABLE_STATES.includes(item.state)
-  );
+  const { discussions, replies } = await community.publicActivityForHandle(handle);
+  return discussions.length > 0 || replies.length > 0;
 }
 
 router.get('/community/member/:handle', publicReadLimiter, async (req, res, next) => {

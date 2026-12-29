@@ -37,7 +37,7 @@ function sessionCredentialsCurrent(claims, user, allowLegacy = false) {
     // An explicit password-only session can never satisfy an enabled factor.
     return false;
   }
-  const changes = [user.passwordChangedAt, user.twoFactorChangedAt].filter(
+  const changes = [user.passwordChangedAt, user.twoFactorChangedAt, user.accessChangedAt].filter(
     value => value !== undefined && value !== null
   );
   if (!changes.length) {
@@ -104,7 +104,7 @@ function freshPasswordEnrollmentId(claims, user, now = Date.now()) {
   if (
     !user ||
     user.verified !== true ||
-    sessionUserId(claims) !== user.id ||
+    !sessionCredentialsCurrent(claims, user) ||
     !Array.isArray(claims.amr) ||
     !claims.amr.includes('pwd') ||
     typeof claims.jti !== 'string' ||

@@ -6,7 +6,7 @@
   function esc(str) {
     const d = document.createElement('div');
     d.textContent = String(str ?? '');
-    return d.innerHTML;
+    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   function fmtDate(dt) {
     if (!dt) {
@@ -47,23 +47,7 @@
   }
 
   function canResendVerification(user) {
-    if (!user || user.verified) {
-      return false;
-    }
-    if (
-      [
-        'google_verified_email',
-        'facebook_verified_email',
-        'admin_created',
-        'owner_account',
-      ].includes(user.verificationMethod)
-    ) {
-      return false;
-    }
-    if (['google', 'facebook', 'admin_created', 'owner_seed'].includes(user.signupMethod)) {
-      return false;
-    }
-    return true;
+    return user?.canResendVerification === true;
   }
 
   function provenancePanel(user) {
@@ -152,10 +136,61 @@
     return isLinked ? `<span class="badge badge-${type}">Yes — ${label}</span>` : '—';
   }
 
+  function accountActionsMarkup(user) {
+    const protectedAccount =
+      user.isProtectedAccount === true ||
+      user.isOwner === true ||
+      ['admin', 'owner', 'moderator', 'support'].includes(user.role);
+    return protectedAccount
+      ? '<div class="card"><h3>Protected account</h3><p>Staff accounts manage their own profile and password. Administrative roles are managed by the owner.</p></div>'
+      : `      <div class="card">
+        <h3>Edit User</h3>
+        <form id="editUserForm">
+          <div class="form-row">
+            <label for="userName">Name</label>
+            <input type="text" id="userName" value="${esc(user.name || '')}" required maxlength="80">
+          </div>
+          <div class="form-row">
+            <label for="userEmail">Email</label>
+            <input type="email" id="userEmail" value="${esc(user.email || '')}" required>
+          </div>
+          <div class="form-row">
+            <label>Account Type</label>
+            <div style="display:flex;align-items:center;gap:0.75rem;">
+              ${roleBadge(user.role)}
+              ${
+                ['customer', 'supplier'].includes(user.role)
+                  ? '<button type="button" class="ef-cta btn btn-secondary btn-sm" id="changeAccountTypeBtn">Change Account Type…</button>'
+                  : ''
+              }
+            </div>
+          </div>
+          <div class="form-row">
+            <label>
+              <input type="checkbox" id="userVerified" ${user.verified ? 'checked' : ''}>
+              Verified
+            </label>
+          </div>
+          <div class="form-row">
+            <label>
+              <input type="checkbox" id="userMarketingOptIn" ${user.marketingOptIn ? 'checked' : ''}>
+              Marketing opt-in
+            </label>
+          </div>
+          <div class="action-buttons">
+            <button type="submit" class="ef-cta btn btn-primary">Save Changes</button>
+            <button type="button" class="ef-cta btn btn-secondary" id="resetPasswordBtn">Reset Password</button>
+            ${canResendVerification(user) ? '<button type="button" class="ef-cta btn btn-secondary" id="resendVerificationBtn">Resend Verification Email</button>' : ''}
+            <button type="button" class="ef-cta btn btn-danger" id="suspendUserBtn">${user.suspended ? 'Unsuspend' : 'Suspend'} User</button>
+            <button type="button" class="ef-cta btn btn-danger" id="deleteUserBtn">Delete User</button>
+          </div>
+        </form>
+      </div>`;
+  }
+
   function renderUserDetails(user) {
     const container = document.getElementById('userDetailsContainer');
     const issues = user.accountIssues || [];
-
     container.innerHTML = `
       <!-- ── Account summary ──────────────────────────────────── -->
       <div class="card ud-card">
@@ -217,49 +252,7 @@
         </div>
       </div>
       ${provenancePanel(user)}
-      <div class="card">
-        <h3>Edit User</h3>
-        <form id="editUserForm">
-          <div class="form-row">
-            <label for="userName">Name</label>
-            <input type="text" id="userName" value="${esc(user.name || '')}" required maxlength="80">
-          </div>
-          <div class="form-row">
-            <label for="userEmail">Email</label>
-            <input type="email" id="userEmail" value="${esc(user.email || '')}" required>
-          </div>
-          <div class="form-row">
-            <label>Account Type</label>
-            <div style="display:flex;align-items:center;gap:0.75rem;">
-              ${roleBadge(user.role)}
-              ${
-                user.role === 'admin'
-                  ? ''
-                  : '<button type="button" class="ef-cta btn btn-secondary btn-sm" id="changeAccountTypeBtn">Change Account Type…</button>'
-              }
-            </div>
-          </div>
-          <div class="form-row">
-            <label>
-              <input type="checkbox" id="userVerified" ${user.verified ? 'checked' : ''}>
-              Verified
-            </label>
-          </div>
-          <div class="form-row">
-            <label>
-              <input type="checkbox" id="userMarketingOptIn" ${user.marketingOptIn ? 'checked' : ''}>
-              Marketing opt-in
-            </label>
-          </div>
-          <div class="action-buttons">
-            <button type="submit" class="ef-cta btn btn-primary">Save Changes</button>
-            <button type="button" class="ef-cta btn btn-secondary" id="resetPasswordBtn">Reset Password</button>
-            ${canResendVerification(user) ? '<button type="button" class="ef-cta btn btn-secondary" id="resendVerificationBtn">Resend Verification Email</button>' : ''}
-            <button type="button" class="ef-cta btn btn-danger" id="suspendUserBtn">${user.suspended ? 'Unsuspend' : 'Suspend'} User</button>
-            <button type="button" class="ef-cta btn btn-danger" id="deleteUserBtn">Delete User</button>
-          </div>
-        </form>
-      </div>
+      ${accountActionsMarkup(user)}
 
       <!-- ── Activity placeholder ─────────────────────────────── -->
       <div class="card ud-card">
@@ -277,14 +270,14 @@
     `;
 
     // Wire form handlers
-    document.getElementById('editUserForm').addEventListener('submit', async e => {
+    document.getElementById('editUserForm')?.addEventListener('submit', async e => {
       e.preventDefault();
       await saveUserChanges(userId);
     });
 
     document
       .getElementById('resetPasswordBtn')
-      .addEventListener('click', () => resetPassword(userId));
+      ?.addEventListener('click', () => resetPassword(userId));
 
     const resendBtn = document.getElementById('resendVerificationBtn');
     if (resendBtn) {
@@ -293,8 +286,8 @@
 
     document
       .getElementById('suspendUserBtn')
-      .addEventListener('click', () => toggleSuspend(userId, user.suspended));
-    document.getElementById('deleteUserBtn').addEventListener('click', () => deleteUser(user));
+      ?.addEventListener('click', () => toggleSuspend(userId, user.suspended));
+    document.getElementById('deleteUserBtn')?.addEventListener('click', () => deleteUser(user));
 
     const changeAccountTypeBtn = document.getElementById('changeAccountTypeBtn');
     if (changeAccountTypeBtn) {
@@ -312,8 +305,8 @@
         marketingOptIn: document.getElementById('userMarketingOptIn').checked,
       };
 
-      await AdminShared.api(`/api/admin/users/${encodedUserId}`, 'PUT', data);
-      AdminShared.showToast('User updated successfully', 'success');
+      const saved = await AdminShared.api(`/api/admin/users/${encodedUserId}`, 'PUT', data);
+      AdminShared.showToast(saved?.message || 'User updated successfully', 'success');
       await loadUserDetails();
     } catch (err) {
       AdminShared.showToast(`Failed to update: ${err.message}`, 'error');

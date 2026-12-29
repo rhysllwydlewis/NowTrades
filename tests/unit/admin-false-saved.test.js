@@ -120,7 +120,13 @@ function resetStore() {
       approved: true,
       description_short: 'Indoor lighting',
     },
-    { id: 's2', name: 'Other', category: 'Electrical', approved: true, description_short: 'garden' },
+    {
+      id: 's2',
+      name: 'Other',
+      category: 'Electrical',
+      approved: true,
+      description_short: 'garden',
+    },
   ];
   mockStore.reviews = [];
   mockStore.audit_logs = [];
@@ -177,6 +183,7 @@ describe('F2 saving a user', () => {
 
   it('saving other changes is not blocked by an existing address that fails the strict check', async () => {
     mockStore.users[0].email = 'ada@localhost';
+    mockStore.users[0].verified = true;
     const response = await request(app())
       .put('/api/admin/users/u1')
       .send({ name: 'Ada Renamed', email: 'ada@localhost', verified: true });
@@ -385,7 +392,8 @@ describe('F7 Community admin', () => {
     // admin.js was bumped again for the paged Audit and Appeals tabs (18.6.2)
     expect(generator).toMatch(/'\/assets\/js\/community\/admin\.js': '18\.6\.2'/);
     const page = source('public/admin-community.html');
-    const coreHash = crypto.createHash('sha256')
+    const coreHash = crypto
+      .createHash('sha256')
       .update(fs.readFileSync(path.join(__dirname, '../../public/assets/js/community/core.js')))
       .digest('hex')
       .slice(0, 12);

@@ -20,6 +20,9 @@
     root.dataset.category || decodeURIComponent(window.location.pathname.split('/').pop() || '');
   let meta = null;
   let state = EFC.queryState();
+  let loadVersion = 0;
+  const narrowScreen = window.matchMedia('(max-width: 767px)');
+  let mobileFiltersOpen = false;
   // `queryState` already returns a null-prototype object; keep that property
   // when the state is reset.
 
@@ -173,12 +176,23 @@
    * @returns {Promise<void>} Resolves when rendered.
    */
   async function load() {
+    const version = ++loadVersion;
     const list = document.getElementById('efc-results');
     if (list) {
       list.innerHTML = EFC.skeleton(4);
     }
     try {
       const payload = await EFC.api(endpoint());
+      if (version !== loadVersion) {
+        return;
+      }
+      if (
+        !payload?.pagination ||
+        !Number.isFinite(payload.pagination.total) ||
+        !Array.isArray(payload.discussions || payload.results)
+      ) {
+        throw Error('Invalid community results');
+      }
       EFC.hideFallback();
       if (mode === 'category' && payload.category) {
         const header = document.getElementById('efc-category-header');
@@ -210,7 +224,10 @@
         }
       }
       renderResults(payload);
-    } catch (error) {
+    } catch {
+      if (version !== loadVersion) {
+        return;
+      }
       EFC.hideFallback();
       if (list) {
         list.innerHTML = EFC.errorState('We could not load these discussions.');
@@ -233,12 +250,16 @@
     }
     button.addEventListener('click', async () => {
       const following = button.getAttribute('aria-pressed') === 'true';
+      button.disabled = true;
       try {
-        await EFC.api(`categories/${button.dataset.followCategory}/follow`, {
+        const result = await EFC.api(`categories/${button.dataset.followCategory}/follow`, {
           method: following ? 'DELETE' : 'POST',
         });
-        button.setAttribute('aria-pressed', String(!following));
-        button.textContent = following ? 'Follow this category' : 'Following';
+        if (typeof result.following !== 'boolean') {
+          throw Error('Could not verify your following preference.');
+        }
+        button.setAttribute('aria-pressed', String(result.following));
+        button.textContent = result.following ? 'Following' : 'Follow this category';
         EFC.announce(
           following
             ? 'You are no longer following this category.'
@@ -246,10 +267,12 @@
         );
       } catch (error) {
         if (error.status === 401) {
-          window.location.href = `/auth?next=${encodeURIComponent(window.location.pathname)}`;
+          window.location.href = `/auth?redirect=${encodeURIComponent(window.location.pathname)}`;
           return;
         }
         EFC.announce(error.message, 'error');
+      } finally {
+        button.disabled = false;
       }
     });
   }
@@ -283,25 +306,41 @@
       clear.addEventListener('click', () => {
         state = Object.assign(Object.create(null), state.q ? { q: state.q } : {});
         EFC.setQueryState(state);
-        window.location.reload();
+        renderFilterPanel();
+        document.querySelector('[data-clear]')?.focus();
+        load();
       });
     }
 
     const toggle = document.querySelector('[data-filters-toggle]');
     if (toggle) {
       toggle.addEventListener('click', () => {
-        const hidden = form.hasAttribute('hidden');
-        if (hidden) {
-          form.removeAttribute('hidden');
-        } else {
-          form.setAttribute('hidden', '');
-        }
-        toggle.setAttribute('aria-expanded', String(hidden));
+        mobileFiltersOpen = !mobileFiltersOpen;
+        syncFilterVisibility();
       });
-      if (window.matchMedia('(max-width: 767px)').matches) {
-        form.setAttribute('hidden', '');
-        toggle.setAttribute('aria-expanded', 'false');
-      }
+    }
+    syncFilterVisibility();
+  }
+
+  function syncFilterVisibility() {
+    const form = document.getElementById('efc-filters');
+    const toggle = document.querySelector('[data-filters-toggle]');
+    if (form && toggle) {
+      const visible = !narrowScreen.matches || mobileFiltersOpen;
+      form.hidden = !visible;
+      toggle.setAttribute('aria-expanded', String(visible));
+    }
+  }
+
+  function renderFilterPanel() {
+    const panel = document.getElementById('efc-filters-slot');
+    if (panel && meta) {
+      panel.innerHTML = filters();
+      wireFilters();
+    }
+    const searchInput = document.getElementById('efc-search-input');
+    if (searchInput) {
+      searchInput.value = state.q || '';
     }
   }
 
@@ -317,25 +356,16 @@
       meta = { eventTypes: [], regions: [], categories: [] };
     }
 
-    const panel = document.getElementById('efc-filters-slot');
-    if (panel) {
-      panel.innerHTML = filters();
-      wireFilters();
-    }
-    // Put the query back in the box. Arriving from a link or a shared URL, a
-    // reader could see "2 results for marquee" above an empty search field and
-    // had to retype the term before they could narrow it.
-    const searchInput = document.getElementById('efc-search-input');
-    if (searchInput && state.q) {
-      searchInput.value = state.q;
-    }
+    renderFilterPanel();
     await load();
   }
 
   window.addEventListener('popstate', () => {
     state = EFC.queryState();
+    renderFilterPanel();
     load();
   });
+  narrowScreen.addEventListener('change', syncFilterVisibility);
 
   boot();
 })();

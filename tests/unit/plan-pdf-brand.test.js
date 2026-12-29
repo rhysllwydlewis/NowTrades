@@ -76,7 +76,7 @@ describe('GET /api/me/plans/:id/export', () => {
   const app = express();
   app.use('/api/me/plans', router);
 
-  test('names the download ef-plan-<id>.pdf and signs the page NowTrades', async () => {
+  test('names the download nowtrades-project-<id>.pdf and signs the page NowTrades', async () => {
     mockFindOne.mockResolvedValue({
       id: 'p9',
       userId: 'u1',
@@ -84,15 +84,39 @@ describe('GET /api/me/plans/:id/export', () => {
       budgetItems: [null, { item: 'Worktop', estimated: '125.15' }],
       checklist: [{ task: 'Confirm measurements' }],
       timeline: [{ title: 'Fit worktop', time: '10:00', description: 'Use side entrance' }],
+      projectContacts: [
+        {
+          id: 'eae054b8-be04-4d93-9009-1ecbfb0e9d5e',
+          name: 'Fixture contact',
+          role: 'Electrician',
+          notes: 'Contact note',
+        },
+      ],
+      projectChecklist: [
+        {
+          id: 'c49ec244-4c4c-4a60-bc3f-f3cae602c6ea',
+          label: 'Confirm safety',
+          dueDate: '2027-07-01',
+          done: true,
+        },
+      ],
     });
     const res = await request(app).get('/api/me/plans/p9/export');
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toMatch(/application\/pdf/);
-    expect(res.headers['content-disposition']).toBe('attachment; filename="ef-plan-p9.pdf"');
+    expect(res.headers['cache-control']).toBe('private, no-store');
+    expect(res.headers['content-disposition']).toBe(
+      'attachment; filename="nowtrades-project-p9.pdf"'
+    );
     expect(mockTexts).toEqual(
       expect.arrayContaining([
         'NowTrades Project',
         'Project Schedule',
+        'Project contacts',
+        'Fixture contact — Electrician',
+        'Contact note',
+        'Account project checklist',
+        '[Done] Confirm safety',
         'Project Checklist',
         '10:00 - Fit worktop',
         '   Use side entrance',
