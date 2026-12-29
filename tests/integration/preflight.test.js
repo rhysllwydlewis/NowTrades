@@ -29,7 +29,7 @@ describe('scripts/preflight.mjs', () => {
     NODE_ENV: 'production',
     JWT_SECRET: 'a'.repeat(40),
     DATABASE_URL: 'postgresql://ci_user:ci_pass@db.example.invalid/nowtrades',
-    BASE_URL: 'https://example.com',
+    BASE_URL: 'https://nowtrades.com',
     REDIS_URL: 'redis://127.0.0.1:6379',
     POSTMARK_API_KEY: 'test-postmark-token',
     REGISTERED_OFFICE: '123 Example Street, London',
@@ -50,7 +50,7 @@ describe('scripts/preflight.mjs', () => {
     const result = runPreflight({
       NODE_ENV: 'production',
       DATABASE_URL: 'postgresql://ci_user:ci_pass@db.example.invalid/nowtrades',
-      BASE_URL: 'https://example.com',
+      BASE_URL: 'https://nowtrades.com',
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/JWT_SECRET/);
@@ -62,7 +62,7 @@ describe('scripts/preflight.mjs', () => {
       NODE_ENV: 'production',
       JWT_SECRET: 'a'.repeat(40),
       DATABASE_URL: 'postgresql://ci_user:ci_pass@db.example.invalid/nowtrades',
-      BASE_URL: 'https://example.com',
+      BASE_URL: 'https://nowtrades.com',
       STRIPE_SECRET_KEY: 'REPLACE_ME_stripe_key',
     });
     expect(result.status).toBe(1);
@@ -75,7 +75,7 @@ describe('scripts/preflight.mjs', () => {
       NODE_ENV: 'production',
       JWT_SECRET: 'short',
       DATABASE_URL: 'postgresql://ci_user:ci_pass@db.example.invalid/nowtrades',
-      BASE_URL: 'https://example.com',
+      BASE_URL: 'https://nowtrades.com',
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/at least 32 characters/);
@@ -86,7 +86,7 @@ describe('scripts/preflight.mjs', () => {
       NODE_ENV: 'production',
       JWT_SECRET: 'change-me-in-production',
       DATABASE_URL: 'postgresql://ci_user:ci_pass@db.example.invalid/nowtrades',
-      BASE_URL: 'https://example.com',
+      BASE_URL: 'https://nowtrades.com',
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/forbidden default/);
@@ -151,6 +151,49 @@ describe('scripts/preflight.mjs', () => {
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/POSTMARK_API_KEY/);
+  });
+
+  it.each([
+    'https://event-flow.co.uk',
+    'https://nowtrades-demo.onrender.com',
+    'http://nowtrades.com',
+    'https://nowtrades.com.invalid',
+    'https://someone@nowtrades.com',
+    'https://nowtrades.com/path',
+  ])('rejects a non-production origin without printing the value', BASE_URL => {
+    const result = runPreflight({ ...baseProductionEnv, COMPANY_NUMBER: '12345678', BASE_URL });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/BASE_URL/);
+    expect(result.stderr).not.toContain(BASE_URL);
+  });
+
+  it('permits either first-party HTTPS origin and requires the same canonical origin', () => {
+    const base = { ...baseProductionEnv, COMPANY_NUMBER: '12345678' };
+    expect(
+      runPreflight({
+        ...base,
+        BASE_URL: 'https://www.nowtrades.com/',
+        CANONICAL_BASE_URL: 'https://www.nowtrades.com',
+      }).status
+    ).toBe(0);
+    expect(runPreflight({ ...base, CANONICAL_BASE_URL: 'https://www.nowtrades.com' }).status).toBe(
+      1
+    );
+  });
+
+  it.each([
+    ['NOWTRADES_PRIVATE_DEMO', 'true'],
+    ['NOWTRADES_LOCAL_ACCEPTANCE', 'true'],
+    ['EXCHANGE_HOSTED_PREVIEW', 'true'],
+    ['EXCHANGE_LOCAL_PREVIEW', 'true'],
+    ['EXCHANGE_MODE', 'sandbox'],
+    ['EXCHANGE_MODE', 'live'],
+    ['EXCHANGE_SIMULATOR', 'enabled'],
+    ['ALLOW_DEGRADED_STARTUP', 'true'],
+  ])('fails production preflight for isolated preview or bypass configuration %s', (key, value) => {
+    const result = runPreflight({ ...baseProductionEnv, COMPANY_NUMBER: '12345678', [key]: value });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(key);
   });
 
   it('rejects an unsafe production queue namespace', () => {
