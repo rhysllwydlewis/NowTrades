@@ -8,7 +8,7 @@
 const express = require('express');
 const path = require('path');
 const logger = require('../utils/logger');
-const { authRequired } = require('../middleware/auth');
+const { authRequired, authRequiredForHtml } = require('../middleware/auth');
 const { apiLimiter } = require('../middleware/rateLimits');
 
 const router = express.Router();
@@ -19,7 +19,7 @@ const router = express.Router();
  * Performs a server-side redirect to the role-specific dashboard so
  * unauthenticated users cannot access any dashboard content.
  */
-router.get('/dashboard', apiLimiter, authRequired, (req, res) => {
+router.get('/dashboard', apiLimiter, authRequiredForHtml, (req, res) => {
   try {
     const role = req.user?.role;
     if (role === 'customer') {
@@ -31,8 +31,11 @@ router.get('/dashboard', apiLimiter, authRequired, (req, res) => {
     if (role === 'admin') {
       return res.redirect('/admin');
     }
-    // Authenticated but unknown role — fall back to the generic redirect page
-    res.sendFile(path.join(__dirname, '..', 'public', 'dashboard.html'));
+    if (role === 'partner') {
+      return res.redirect('/partner/dashboard');
+    }
+    // A role without a dashboard must not enter a redirect loop.
+    return res.status(403).send('No dashboard is available for this account.');
   } catch (error) {
     logger.error('Error serving dashboard redirect:', error);
     return res.status(500).send('Internal server error');

@@ -166,4 +166,40 @@ test.describe('Admin overview to moderation @backend', () => {
       await cleanupBackendFixtures(request, runId);
     }
   });
+  test('dashboard entry redirects each current role before rendering any shell', async ({
+    browser, request, baseURL,
+  }) => {
+    const runId = createRunId('dashboard-entry-roles');
+    try {
+      const fixtures = await seedBackendFixtures(request, runId);
+      const legacyGuest = await request.get('/dashboard.html', { maxRedirects: 0 });
+      expect(legacyGuest.status()).toBe(301);
+      expect(legacyGuest.headers().location).toBe('/dashboard');
+      const guest = await request.get('/dashboard', { maxRedirects: 0 });
+      expect(guest.status()).toBe(302);
+      expect(guest.headers().location).toBe('/auth?reason=unauthenticated&next=%2Fdashboard');
+      for (const [role, destination] of [
+        ['customer', '/dashboard/customer'],
+        ['supplier', '/dashboard/supplier'],
+        ['admin', '/admin'],
+      ]) {
+        const context = await browser.newContext({ baseURL });
+        try {
+          const page = await context.newPage();
+          await loginAs(page, fixtures.users[role]);
+          const legacy = await context.request.get('/dashboard.html', { maxRedirects: 0 });
+          expect(legacy.status()).toBe(301);
+          expect(legacy.headers().location).toBe('/dashboard');
+          const response = await context.request.get('/dashboard', { maxRedirects: 0 });
+          expect(response.status()).toBe(302);
+          expect(response.headers().location).toBe(destination);
+        } finally {
+          await context.close();
+        }
+      }
+    } finally {
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
 });

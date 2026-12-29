@@ -977,6 +977,11 @@ app.use(require('./routes/category-directory'));
 // through so templateMiddleware still serves the normal static shell.
 app.use(require('./routes/public-index-gate'));
 
+// The dashboard entry is a role-based redirect, not a renderable public shell.
+// Register this exact path before the generic template/static middleware.
+const dashboardRoutes = require('./routes/dashboard');
+app.get('/dashboard', dashboardRoutes);
+
 // ---------- Template Rendering Middleware ----------
 // CRITICAL: Must come before express.static() to process HTML files with placeholders
 // Replaces {{PLACEHOLDER}} values in HTML files with dynamic content
@@ -1062,7 +1067,6 @@ mountDeprecatedApiAlias(
 );
 
 // Dashboard routes (protected HTML routes)
-const dashboardRoutes = require('./routes/dashboard');
 app.use('/', dashboardRoutes);
 
 // ==================== IMAGE STORAGE ====================
