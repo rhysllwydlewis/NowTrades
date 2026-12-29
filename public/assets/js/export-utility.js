@@ -229,17 +229,18 @@ class ExportUtility {
         doc.setFontSize(9);
         const capacity = Math.floor((bottom - y - 6) / lineHeight);
         const chunk = lines.slice(offset, offset + capacity);
-        chunk.forEach((line, index) => {
+        for (const [index, line] of chunk.entries()) {
           doc.text(line, left + 2, y + index * lineHeight);
-        });
+        }
         if (offset === 0) {
-          [
+          const amounts = [
             money(expense.estimated),
             expense.actual > 0 ? money(expense.actual) : '-',
             money(expense.paid),
-          ].forEach((value, index) => {
+          ];
+          for (const [index, value] of amounts.entries()) {
             doc.text(value, columns[index] - 2, y, { align: 'right' });
-          });
+          }
         }
         offset += chunk.length;
         y += chunk.length * lineHeight + 6;
