@@ -239,7 +239,7 @@
     const rows = TRUST_BADGES.map(item => {
       const verified = isTrustedBadge(item);
       return `
-        <div style="display:grid;grid-template-columns:minmax(180px,1fr) auto;gap:1rem;align-items:center;padding:0.85rem 0;border-top:1px solid #eef2f7;">
+        <div class="trust-badge-row">
           <div>
             <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
               <strong>${AdminShared.escapeHtml(item.label)}</strong>
