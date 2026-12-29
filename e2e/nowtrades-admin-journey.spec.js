@@ -202,4 +202,48 @@ test.describe('Admin overview to moderation @backend', () => {
     }
   });
 
+  for (const width of [320, 768]) {
+    test(`review moderation cards keep readable content and reachable decisions at ${width}px`, async ({
+      page, context, request, baseURL,
+    }) => {
+      const runId = createRunId('review-card-narrow');
+      try {
+        const fixture = await seedBackendFixtures(request, runId, { supplierTrade: true });
+        await prepareBrowser(page, context, baseURL);
+        await page.setViewportSize({ width, height: 844 });
+        await loginAs(page, fixture.users.admin);
+        await page.goto('/admin-moderation?tab=reviews');
+        const card = page.locator(`#reviewQueue [data-review-id="${fixture.reviews.pendingId}"]`);
+        await expect(card).toBeVisible();
+        const title = card.getByText('Pending moderation fixture', { exact: true });
+        await expect(title).toBeVisible();
+        const geometry = await title.evaluate(node => ({
+          width: node.getBoundingClientRect().width,
+          height: node.getBoundingClientRect().height,
+        }));
+        expect(geometry.width).toBeGreaterThan(100);
+        expect(geometry.height).toBeLessThan(100);
+        for (const label of ['Remove Review', /Dismiss Report/]) {
+          const action = card.getByRole('button', { name: label });
+          await expect(action).toBeVisible();
+          const bounds = await action.boundingBox();
+          expect(bounds.x).toBeGreaterThanOrEqual(0);
+          expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+          expect(bounds.height).toBeGreaterThanOrEqual(44);
+        }
+        const dismiss = card.getByRole('button', { name: /Dismiss Report/ });
+        await dismiss.focus();
+        await expect(dismiss).toBeFocused();
+        await page.keyboard.press('Enter');
+        const dialog = page.getByRole('dialog', { name: 'Dismiss Report' });
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await expect(dialog).toBeHidden();
+        await expect(card).toBeVisible();
+      } finally {
+        await cleanupBackendFixtures(request, runId);
+      }
+    });
+  }
+
 });

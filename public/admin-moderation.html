@@ -42,6 +42,34 @@
   <style>
     /* admin.css styles the pending, resolved and dismissed badges but not this status */
     .badge-reviewing { background: #dbeafe; color: #1e40af; }
+    .review-queue-card__layout {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: start;
+      gap: 12px;
+    }
+    .review-queue-card__body { min-width: 0; overflow-wrap: anywhere; }
+    .review-queue-card__header {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .review-queue-card__title { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+    .review-queue-card__state { margin-left: auto; }
+    .review-queue-card__body .review-action-btns > button { min-width: 0; max-width: 100%; }
+
+    @media (max-width: 768px) {
+      .review-queue-card__body .review-action-btns > button { min-height: 44px; white-space: normal; }
+    }
+    @media (max-width: 600px) {
+      .review-queue-card__layout { grid-template-columns: 20px minmax(0, 1fr); gap: 8px; }
+      .review-queue-card__title { order: -1; flex-basis: 100%; }
+      .review-queue-card__state { margin-left: 0; }
+      .review-queue-card__body .review-action-btns > button { flex: 1 1 100%; }
+    }
+
   </style>
 </head>
 <body class="has-admin-navbar admin">
@@ -216,7 +244,7 @@
 
 <script src="/assets/js/utils/modal-a11y.js?v=18.8.1" defer></script>
 <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
-<script src="/assets/js/pages/admin-reviews-init.js?v=18.7.0" defer></script>
+<script src="/assets/js/pages/admin-reviews-init.js?v=18efd47cd316" defer></script>
 <script src="/assets/js/pages/admin-photos-init.js?v=18.7.0" defer></script>
 <script src="/assets/js/pages/admin-reports-init.js?v=18.7.0" defer></script>
 <script src="/assets/js/pages/admin-moderation-init.js?v=18.7.0" defer></script>
