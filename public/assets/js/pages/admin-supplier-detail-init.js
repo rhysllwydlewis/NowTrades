@@ -441,7 +441,7 @@
 
       if (packages.length === 0) {
         document.getElementById('packageList').innerHTML =
-          '<div class="empty-state-card"><p>No packages yet</p></div>';
+          '<div class="empty-state-card"><p>No services yet</p></div>';
         return;
       }
 
@@ -464,9 +464,9 @@
         .join('');
       document.getElementById('packageList').innerHTML = html;
     } catch (err) {
-      console.error('Failed to load packages:', err);
+      console.error('Failed to load services:', err);
       document.getElementById('packageList').innerHTML =
-        '<div class="empty-state-card"><span class="empty-icon">⚠︎</span><p>Failed to load packages</p></div>';
+        '<div class="empty-state-card"><span class="empty-icon">⚠︎</span><p>Failed to load services</p></div>';
     }
   }
 
@@ -861,8 +861,8 @@
     } else if (action === 'approvePackage') {
       if (
         !(await AdminShared.showConfirmModal({
-          title: 'Approve Package',
-          message: 'Approve this package so it becomes publicly visible?',
+          title: 'Approve Service',
+          message: 'Approve this service so it becomes publicly visible?',
           confirmText: 'Approve',
         }))
       ) {
@@ -870,11 +870,11 @@
       }
       try {
         await AdminShared.api(`/api/admin/packages/${id}/approve`, 'POST', { approved: true });
-        AdminShared.showToast('Package approved', 'success');
+        AdminShared.showToast('Service approved', 'success');
         loadPackages();
       } catch (err) {
         AdminShared.showToast(
-          `Failed to approve package: ${err.message || 'Unknown error'}`,
+          `Failed to approve service: ${err.message || 'Unknown error'}`,
           'error'
         );
       }
@@ -1209,11 +1209,11 @@
           <div style="font-weight:600;margin-bottom:0.625rem;font-size:0.9rem;">Global Settings</div>
           <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
             <tr><td style="padding:0.3rem 0;color:#566176;">Master enabled</td><td style="padding:0.3rem 0;">${apBool(g.enabled)}</td></tr>
-            <tr><td style="padding:0.3rem 0;color:#566176;">Missing packages</td><td>${apBool(g.promptTypes.missingPackages)}</td></tr>
+            <tr><td style="padding:0.3rem 0;color:#566176;">Missing services</td><td>${apBool(g.promptTypes.missingPackages)}</td></tr>
             <tr><td style="padding:0.3rem 0;color:#566176;">Incomplete profile</td><td>${apBool(g.promptTypes.incompleteProfile)}</td></tr>
             <tr><td style="padding:0.3rem 0;color:#566176;">Missing photos</td><td>${apBool(g.promptTypes.missingPhotos)}</td></tr>
             <tr><td style="padding:0.3rem 0;color:#566176;">Uncategorized</td><td>${apBool(g.promptTypes.uncategorized)}</td></tr>
-            <tr><td style="padding:0.3rem 0;color:#566176;">Package photos missing</td><td>${apBool(g.promptTypes.packagesMissingPhotos)}</td></tr>
+            <tr><td style="padding:0.3rem 0;color:#566176;">Service photos missing</td><td>${apBool(g.promptTypes.packagesMissingPhotos)}</td></tr>
           </table>
         </div>
         <!-- User / Supplier settings -->
@@ -1226,11 +1226,11 @@
             <tr><td style="padding:0.3rem 0;color:#566176;">Verified</td><td>${apBool(user.verified)}</td></tr>
             <tr><td style="padding:0.3rem 0;color:#566176;">User account</td><td style="padding:0.3rem 0;"><a href="/admin-user-detail?id=${escapeHtml(user.id || '')}" style="color:#0a7569;text-decoration:none;font-weight:600;">View User Detail →</a></td></tr>
             <tr><td style="padding:0.3rem 0;color:#566176;">Prefs enabled</td><td>${apBool(user.emailPrefsEnabled)}</td></tr>
-            <tr><td style="padding:0.3rem 0;color:#566176;">Pref: packages</td><td>${apBool(user.emailPrefsPerType.missingPackages)}</td></tr>
+            <tr><td style="padding:0.3rem 0;color:#566176;">Pref: services</td><td>${apBool(user.emailPrefsPerType.missingPackages)}</td></tr>
             <tr><td style="padding:0.3rem 0;color:#566176;">Pref: profile</td><td>${apBool(user.emailPrefsPerType.incompleteProfile)}</td></tr>
             <tr><td style="padding:0.3rem 0;color:#566176;">Pref: photos</td><td>${apBool(user.emailPrefsPerType.missingPhotos)}</td></tr>
             <tr><td style="padding:0.3rem 0;color:#566176;">Pref: category</td><td>${apBool(user.emailPrefsPerType.uncategorized)}</td></tr>
-            <tr><td style="padding:0.3rem 0;color:#566176;">Pref: package photos</td><td>${apBool(user.emailPrefsPerType.packagesMissingPhotos)}</td></tr>
+            <tr><td style="padding:0.3rem 0;color:#566176;">Pref: service photos</td><td>${apBool(user.emailPrefsPerType.packagesMissingPhotos)}</td></tr>
           </table>`
               : `<p style="color:#dc2626;font-size:0.875rem;margin:0;">⚠ No user account linked to this supplier.</p>`
           }

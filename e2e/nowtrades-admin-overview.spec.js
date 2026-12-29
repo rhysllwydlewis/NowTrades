@@ -87,4 +87,53 @@ test.describe('Admin overview navigation and queue refresh @backend', () => {
       await cleanupBackendFixtures(page.request, runId);
     }
   });
+  test('service management labels and existing listing actions stay aligned', async ({
+    page, context, baseURL,
+  }) => {
+    const runId = createRunId('admin-service-copy');
+    try {
+      const fixture = await actor(page, context, baseURL, runId);
+      await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+      await page.goto('/admin');
+      await expect(page.locator('#packageManagementBtn')).toHaveText('Services');
+      await page.goto('/admin-packages');
+      await expect(page.getByRole('heading', { name: 'Service Management' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'All Services' })).toBeVisible();
+      await expect(page.getByRole('search', { name: 'Search and filter services' })).toBeVisible();
+      const row = page.locator('#packagesContainer tbody tr', { hasText: fixture.package.title });
+      await expect(row).toBeVisible();
+      await row.getByRole('button', { name: 'Edit', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Edit Service' })).toBeVisible();
+      await expect(page.getByLabel('Service Title')).toHaveValue(fixture.package.title);
+      await expect(page.getByRole('button', { name: 'Save Service' })).toBeVisible();
+      await page.locator('#cancelFormBtn').click();
+      await page.getByRole('button', { name: '+ Add Service' }).click();
+      await expect(page.getByRole('heading', { name: 'Add Service' })).toBeVisible();
+      await page.locator('#cancelFormBtn').click();
+      await page.getByLabel('Search services', { exact: true }).fill('no-such-service-zzzz');
+      await expect(page.locator('#packagesContainer')).toContainText('No services found.');
+      await page.getByLabel('Search services', { exact: true }).fill('');
+      await expect(row).toBeVisible();
+      await page.goto('/admin-supplier-detail?id=' + encodeURIComponent(fixture.supplier.id));
+      await page.getByRole('button', { name: 'Services', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Services', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Add New Service' })).toBeVisible();
+      await page.goto('/admin-content');
+      await expect(page.getByRole('link', { name: 'Manage services' })).toBeVisible();
+      await page.getByRole('button', { name: 'Featured Services' }).click();
+      await expect(page.getByRole('heading', { name: 'Featured Services' })).toBeVisible();
+      await page.goto('/admin-search');
+      await expect(page.getByRole('button', { name: 'Services', exact: true })).toBeVisible();
+      await page.goto('/admin-settings');
+      await expect(page.getByText('Require Service Approval', { exact: true })).toBeVisible();
+      await expect(page.getByRole('checkbox', { name: /^Require Service Approval/ })).toHaveCount(1);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto('/admin-packages');
+      await expect(page.getByRole('heading', { name: 'Service Management' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    } finally {
+      await cleanupBackendFixtures(page.request, runId);
+    }
+  });
+
 });

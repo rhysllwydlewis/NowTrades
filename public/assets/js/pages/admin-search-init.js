@@ -164,7 +164,7 @@
     if (results.packages && results.packages.length > 0) {
       sections.push(`
         <div class="card search-results-section">
-          <h3>Packages (${countLabel('packages')})</h3>
+          <h3>Services (${countLabel('packages')})</h3>
           ${results.packages
             .map(
               p => `

@@ -4,7 +4,7 @@
   <script src="/assets/js/dashboard-guard.js?v=916ef03bc7e9"></script>
 <meta charset='utf-8'>
 <meta name='viewport' content='width=device-width,initial-scale=1'>
-<title>Package Management — NowTrades Admin</title>
+<title>Service Management — NowTrades Admin</title>
 <meta name="robots" content="noindex,nofollow">
 <link rel="stylesheet" href="/assets/css/tokens.css?v=4ee8a720bfcf">
 <link rel="stylesheet" href="/assets/css/admin-tokens.css?v=dbca4463e25f">
@@ -19,7 +19,7 @@
 <link rel='stylesheet' href='/assets/css/admin-cards.css?v=ce7f951fbc3c'>
 <link rel='stylesheet' href='/assets/css/admin-packages-enhanced.css?v=91920ef7756a'><script src="/assets/js/admin-shared.js?v=57db8e12ec01"></script>
 <script src="/assets/js/components.js?v=18.7.0" defer></script>
-<script src="/assets/js/admin-navbar.js?v=de1eeff21ad2" defer></script>
+<script src="/assets/js/admin-navbar.js?v=50bd3da47ae3" defer></script>
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=e5bbe9f12f9c">
@@ -42,8 +42,8 @@
   <div class="dashboard-header">
     <div class="header-content">
       <div>
-        <h1 class="dashboard-title">Package Management</h1>
-        <p class="dashboard-subtitle">Manage event packages and offerings</p>
+        <h1 class="dashboard-title">Service Management</h1>
+        <p class="dashboard-subtitle">Manage trade services and approvals</p>
       </div>
       <div class="header-actions">
         <button class="ef-cta btn-secondary" id="backToDashboard">← Back to Dashboard</button>
@@ -53,22 +53,18 @@
 
   <div class='container'>
     <div class="section-actions">
-      <button class="ef-cta btn btn-primary" id="addPackageBtn">+ Add Package</button>
-    </div>
-
-    <div class="card info-card">
-      <p class="info-card-text"><strong>Note:</strong> Admins can create packages directly or edit packages created via the Trade business Dashboard.</p>
+      <button class="ef-cta btn btn-primary" id="addPackageBtn">+ Add Service</button>
     </div>
 
     <div id="packageFormSection" class="card">
-      <h2 id="formTitle">Add Package</h2>
+      <h2 id="formTitle">Add Service</h2>
       <form id="packageForm" action="#" aria-labelledby="formTitle">
         <input type="hidden" id="packageId" name="id">
         
         <div class="form-row">
           <label for="packageSupplierId">Trade business <abbr title="required">*</abbr></label>
           <select id="packageSupplierId" name="supplierId" required aria-required="true">
-            <option value="">Select a supplier...</option>
+            <option value="">Select a trade business...</option>
           </select>
           <!-- Read-only supplier display for editing existing packages -->
           <div id="supplierReadOnly" class="hidden" style="padding: 0.75rem; background: #f4f4f5; border: 1px solid #d4d4d8; border-radius: 4px;">
@@ -78,7 +74,7 @@
         </div>
         
         <div class="form-row">
-          <label for="packageTitle">Package Title <abbr title="required">*</abbr></label>
+          <label for="packageTitle">Service Title <abbr title="required">*</abbr></label>
           <input type="text" id="packageTitle" name="title" required aria-required="true">
         </div>
 
@@ -93,7 +89,7 @@
         </div>
 
         <div class="form-row">
-          <label id="packageImageLabel">Package Image <abbr title="required">*</abbr></label>
+          <label id="packageImageLabel">Service Image <abbr title="required">*</abbr></label>
           <div id="imageUploadZone" role="button" tabindex="0" aria-labelledby="packageImageLabel" style="border:2px dashed #d4d4d8;border-radius:8px;padding:2rem;text-align:center;cursor:pointer;transition:all 0.2s;background:#fafafa;">
             <div id="uploadPlaceholder">
               <svg style="width:48px;height:48px;margin:0 auto 1rem;fill:#9ca3af;" viewBox="0 0 24 24" aria-hidden="true">
@@ -103,13 +99,13 @@
               <p style="margin:0;font-size:12px;color:#566176;">Supports: JPG, PNG, GIF (max 5MB)</p>
             </div>
             <div id="imagePreview" class="hidden">
-              <img id="previewImage" alt="Package preview image" style="max-width:200px;max-height:200px;border-radius:4px;margin-bottom:1rem;">
+              <img id="previewImage" alt="Service preview image" style="max-width:200px;max-height:200px;border-radius:4px;margin-bottom:1rem;">
               <div>
                 <button type="button" class="ef-cta btn btn-secondary btn-small" id="changeImageBtn">Change Image</button>
               </div>
             </div>
           </div>
-          <input type="file" id="imageFileInput" accept="image/*" class="hidden" aria-label="Upload package image">
+          <input type="file" id="imageFileInput" accept="image/*" class="hidden" aria-label="Upload service image">
           <input type="hidden" id="packageImage" name="image">
           <div id="uploadProgress" style="display:none;margin-top:1rem;" role="status" aria-live="polite">
             <div style="background:#e4e4e7;border-radius:4px;height:8px;overflow:hidden;" role="progressbar" aria-label="Upload progress" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
@@ -134,17 +130,17 @@
         </div>
 
         <div class="form-actions">
-          <button type="submit" class="ef-cta btn btn-primary" id="savePackageBtn">Save Package</button>
+          <button type="submit" class="ef-cta btn btn-primary" id="savePackageBtn">Save Service</button>
           <button type="button" class="ef-cta btn btn-secondary" id="cancelFormBtn">Cancel</button>
         </div>
       </form>
     </div>
 
     <div class="card">
-      <h2>All Packages</h2>
-      <div class="mb-1 packages-toolbar" role="search" aria-label="Search and filter packages">
-        <label for="searchInput" class="sr-only">Search packages</label>
-        <input type="text" id="searchInput" placeholder="Search packages..." class="packages-search-input" aria-label="Search packages">
+      <h2>All Services</h2>
+      <div class="mb-1 packages-toolbar" role="search" aria-label="Search and filter services">
+        <label for="searchInput" class="sr-only">Search services</label>
+        <input type="text" id="searchInput" placeholder="Search services..." class="packages-search-input" aria-label="Search services">
         <div class="test-data-filter packages-filter-group" role="group" aria-label="Filter by data type">
           <span class="packages-filter-label" aria-hidden="true">Show:</span>
           <button class="ef-cta filter-btn active" data-filter="all" aria-pressed="true">All</button>
@@ -154,7 +150,7 @@
       </div>
       <p id="supplierFilterNote" class="small" role="status" hidden>
         <span id="supplierFilterText"></span>
-        <button type="button" class="ef-cta btn btn-secondary btn-sm" id="supplierFilterClear">Show all packages</button>
+        <button type="button" class="ef-cta btn btn-secondary btn-sm" id="supplierFilterClear">Show all services</button>
       </p>
       <div id="packagesContainer" aria-live="polite"></div>
     </div>
@@ -171,7 +167,7 @@
 
 <script src="/assets/js/image-fallback.js?v=18.5.14"></script>
 <script src="/assets/js/utils/admin-pager.js?v=18.5.13" defer></script>
-<script type="module" src="/assets/js/pages/admin-packages-init.js?v=18.5.14"></script>
+<script type="module" src="/assets/js/pages/admin-packages-init.js?v=d26b96374366"></script>
 <script src="/assets/js/cookie-consent.js?v=1fafd9359f49" defer></script>
 </body>
 </html>

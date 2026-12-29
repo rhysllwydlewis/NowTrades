@@ -75,7 +75,7 @@ test.describe('Admin Dashboard — Quick Action Buttons', () => {
   // Map of button ID → expected canonical URL the button should navigate to
   const quickActions = [
     { id: 'userManagementBtn', label: 'User Management', href: '/admin-users' },
-    { id: 'packageManagementBtn', label: 'Packages', href: '/admin-packages' },
+    { id: 'packageManagementBtn', label: 'Services', href: '/admin-packages' },
     { id: 'homepageChangesBtn', label: 'Homepage', href: '/admin-homepage' },
     { id: 'supportTicketsBtn', label: 'Enquiries', href: '/admin-tickets' },
     { id: 'paymentsAnalyticsBtn', label: 'Payments', href: '/admin-analytics' },
@@ -211,7 +211,7 @@ test.describe('Admin Dashboard — Navbar Links', () => {
     { text: 'Dashboard', href: '/admin' },
     { text: 'Users', href: '/admin-users' },
     { text: 'Suppliers', href: '/admin-suppliers' },
-    { text: 'Packages', href: '/admin-packages' },
+    { text: 'Services', href: '/admin-packages' },
     { text: 'Moderation', href: '/admin-moderation' },
     { text: 'Tickets', href: '/admin-tickets' },
     { text: 'Audit', href: '/admin-audit' },

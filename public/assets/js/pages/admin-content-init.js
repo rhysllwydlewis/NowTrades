@@ -510,7 +510,7 @@
 
       if (!packages || !packages.items || packages.items.length === 0) {
         container.innerHTML =
-          '<p class="small">No featured packages. Go to Package Management to feature packages.</p>';
+          '<p class="small">No featured services. Select services in Service Management.</p>';
         return;
       }
 
@@ -541,7 +541,7 @@
       });
     } catch (err) {
       document.getElementById('featuredPackagesList').innerHTML =
-        '<p class="small" style="color:#dc2626;">Failed to load featured packages</p>';
+        '<p class="small" style="color:#dc2626;">Failed to load featured services</p>';
     }
   }
 
@@ -608,7 +608,7 @@
     if (
       !(await AdminShared.showConfirmModal({
         title: 'Remove Featured',
-        message: 'Remove this package from featured?',
+        message: 'Remove this service from featured?',
         confirmText: 'Remove',
       }))
     ) {
@@ -617,7 +617,7 @@
 
     try {
       await AdminShared.api(`/api/admin/packages/${id}/feature`, 'POST', { featured: false });
-      AdminShared.showToast('Package unfeatured', 'success');
+      AdminShared.showToast('Service unfeatured', 'success');
       loadFeaturedPackages();
     } catch (err) {
       AdminShared.showToast(`Failed to update: ${err.message}`, 'error');

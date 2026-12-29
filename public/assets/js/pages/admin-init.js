@@ -624,7 +624,7 @@
       `<p><strong>Total Users:</strong> ${counts.usersTotal || 0}</p>` +
       `<p><strong>Users by role:</strong> ${roleParts}</p>` +
       `<p><strong>Total trade businesses:</strong> ${counts.suppliersTotal || 0}</p>` +
-      `<p><strong>Total Packages:</strong> ${counts.packagesTotal || 0}</p>` +
+      `<p><strong>Total Services:</strong> ${counts.packagesTotal || 0}</p>` +
       `<p><strong>Signups last 7 days:</strong> ${last7}</p>` +
       `<p><strong>Signups last 30 days:</strong> ${last30}</p>` +
       `<p class="small">Plans: ${counts.plansTotal || 0} · Threads: ${counts.threadsTotal || 0} · Messages: ${counts.messagesTotal || 0}</p>` +
@@ -1171,18 +1171,18 @@
       api(`/api/admin/packages/${id}/approve`, 'POST', { approved })
         .then(() => {
           if (typeof Toast !== 'undefined') {
-            Toast.success(`Package ${action}d successfully.`);
+            Toast.success(`Service ${action}d successfully.`);
           } else {
-            _adminToast(`Package ${action}d successfully.`, 'success');
+            _adminToast(`Service ${action}d successfully.`, 'success');
           }
           loadAll();
         })
         .catch(err => {
           console.error('approvePkg failed', err);
           if (typeof Toast !== 'undefined') {
-            Toast.error(`Failed to ${action} package: ${err.message}`);
+            Toast.error(`Failed to ${action} service: ${err.message}`);
           } else {
-            _adminToast(`Failed to ${action} package: ${err.message}`, 'error');
+            _adminToast(`Failed to ${action} service: ${err.message}`, 'error');
           }
         });
     });
@@ -1194,18 +1194,18 @@
       api(`/api/admin/packages/${id}/feature`, 'POST', { featured })
         .then(() => {
           if (typeof Toast !== 'undefined') {
-            Toast.success(`Package ${action}d successfully.`);
+            Toast.success(`Service ${action}d successfully.`);
           } else {
-            _adminToast(`Package ${action}d successfully.`, 'success');
+            _adminToast(`Service ${action}d successfully.`, 'success');
           }
           loadAll();
         })
         .catch(err => {
           console.error('featurePkg failed', err);
           if (typeof Toast !== 'undefined') {
-            Toast.error(`Failed to ${action} package: ${err.message}`);
+            Toast.error(`Failed to ${action} service: ${err.message}`);
           } else {
-            _adminToast(`Failed to ${action} package: ${err.message}`, 'error');
+            _adminToast(`Failed to ${action} service: ${err.message}`, 'error');
           }
         });
     });
@@ -1613,7 +1613,7 @@
         const modal = new Modal({
           title: 'Delete Supplier',
           content:
-            '<p>Are you sure you want to delete this supplier and all associated packages? This action cannot be undone.</p>',
+            '<p>Are you sure you want to delete this supplier and all associated services? This action cannot be undone.</p>',
           confirmText: 'Delete',
           cancelText: 'Cancel',
           onConfirm() {
@@ -1640,7 +1640,7 @@
       } else {
         if (
           !(await _adminConfirm(
-            'Are you sure you want to delete this supplier and all associated packages? This action cannot be undone.'
+            'Are you sure you want to delete this supplier and all associated services? This action cannot be undone.'
           ))
         ) {
           return;
@@ -1782,27 +1782,27 @@
     return safeExecute(async () => {
       if (typeof Modal !== 'undefined') {
         const modal = new Modal({
-          title: 'Delete Package',
+          title: 'Delete Service',
           content:
-            '<p>Are you sure you want to delete this package? This action cannot be undone.</p>',
+            '<p>Are you sure you want to delete this service? This action cannot be undone.</p>',
           confirmText: 'Delete',
           cancelText: 'Cancel',
           onConfirm() {
             api(`/api/admin/packages/${id}`, 'DELETE')
               .then(() => {
                 if (typeof Toast !== 'undefined') {
-                  Toast.success('Package deleted successfully.');
+                  Toast.success('Service deleted successfully.');
                 } else {
-                  _adminToast('Package deleted successfully.', 'success');
+                  _adminToast('Service deleted successfully.', 'success');
                 }
                 loadAll();
               })
               .catch(err => {
                 console.error('deletePackage failed', err);
                 if (typeof Toast !== 'undefined') {
-                  Toast.error(`Failed to delete package: ${err.message}`);
+                  Toast.error(`Failed to delete service: ${err.message}`);
                 } else {
-                  _adminToast(`Failed to delete package: ${err.message}`, 'error');
+                  _adminToast(`Failed to delete service: ${err.message}`, 'error');
                 }
               });
           },
@@ -1811,19 +1811,19 @@
       } else {
         if (
           !(await _adminConfirm(
-            'Are you sure you want to delete this package? This action cannot be undone.'
+            'Are you sure you want to delete this service? This action cannot be undone.'
           ))
         ) {
           return;
         }
         api(`/api/admin/packages/${id}`, 'DELETE')
           .then(() => {
-            _adminToast('Package deleted successfully.', 'success');
+            _adminToast('Service deleted successfully.', 'success');
             loadAll();
           })
           .catch(err => {
             console.error('deletePackage failed', err);
-            _adminToast(`Failed to delete package: ${err.message}`, 'error');
+            _adminToast(`Failed to delete service: ${err.message}`, 'error');
           });
       }
     });
@@ -1846,9 +1846,9 @@
 
         if (!pkg) {
           if (typeof Toast !== 'undefined') {
-            Toast.error('Package not found');
+            Toast.error('Service not found');
           } else {
-            _adminToast('Package not found', 'error');
+            _adminToast('Service not found', 'error');
           }
           return;
         }
@@ -1896,7 +1896,7 @@
         // Create modal
         if (typeof Modal !== 'undefined') {
           const modal = new Modal({
-            title: `Edit Package: ${escapeHtml(pkg.title)}`,
+            title: `Edit Service: ${escapeHtml(pkg.title)}`,
             content,
             confirmText: 'Save Changes',
             cancelText: 'Cancel',
@@ -1913,18 +1913,18 @@
               api(`/api/admin/packages/${id}`, 'PUT', updateData)
                 .then(() => {
                   if (typeof Toast !== 'undefined') {
-                    Toast.success('Package updated successfully.');
+                    Toast.success('Service updated successfully.');
                   } else {
-                    _adminToast('Package updated successfully.', 'success');
+                    _adminToast('Service updated successfully.', 'success');
                   }
                   loadAll();
                 })
                 .catch(err => {
                   console.error('editPackage failed', err);
                   if (typeof Toast !== 'undefined') {
-                    Toast.error(`Failed to update package: ${err.message}`);
+                    Toast.error(`Failed to update service: ${err.message}`);
                   } else {
-                    _adminToast(`Failed to update package: ${err.message}`, 'error');
+                    _adminToast(`Failed to update service: ${err.message}`, 'error');
                   }
                 });
             },
@@ -1933,7 +1933,7 @@
         } else {
           // Fallback if Modal is not available
           _adminToast(
-            'Package editing requires the Modal component. Please reload the page.',
+            'Service editing requires the Modal component. Please reload the page.',
             'error'
           );
         }
@@ -1941,9 +1941,9 @@
       .catch(err => {
         console.error('Failed to load package', err);
         if (typeof Toast !== 'undefined') {
-          Toast.error('Failed to load package data');
+          Toast.error('Failed to load service data');
         } else {
-          _adminToast('Failed to load package data', 'error');
+          _adminToast('Failed to load service data', 'error');
         }
       });
   };
