@@ -178,9 +178,8 @@ test.describe('Supplier profile visual overhaul', () => {
       Math.abs(avatar.y + avatar.height / 2 - (identity.y + identity.height / 2))
     ).toBeLessThan(70);
 
-    await expect(page.locator('.sp-cta-card__note')).toHaveText(
-      'Typically responds in around 6 hours.'
-    );
+    await expect(page.locator('.sp-cta-card__note')).toHaveCount(0);
+    await expect(page.locator('.sp-contact-summary__label')).toHaveText(['Location']);
     const detailIcons = page.locator('.sp-detail-row__icon svg');
     expect(await detailIcons.count()).toBeGreaterThanOrEqual(2);
   });
@@ -247,6 +246,7 @@ test.describe('Supplier profile visual overhaul', () => {
         avatarBottom: avatar.bottom,
         badgesParent: document.getElementById('hero-badges').parentElement.className,
         heroButtonImage: heroButton.backgroundImage,
+        heroButtonBackground: heroButton.backgroundColor,
         sidebarBackground: sidebarCard.backgroundColor,
         sidebarButtonImage: sidebarButton.backgroundImage,
       };
@@ -256,12 +256,14 @@ test.describe('Supplier profile visual overhaul', () => {
     expect(layout.avatarTop).toBeLessThan(layout.heroBottom);
     expect(layout.avatarBottom).toBeGreaterThan(layout.heroBottom);
     expect(layout.badgesParent).toContain('hero-identity');
-    expect(layout.heroButtonImage).not.toBe('none');
+    // The approved NowTrades CTA is deliberately solid amber, not the old gradient.
+    expect(layout.heroButtonImage).toBe('none');
+    expect(layout.heroButtonBackground).toBe('rgb(255, 176, 32)');
     expect(layout.sidebarBackground).toBe('rgb(255, 255, 255)');
     expect(layout.sidebarButtonImage).toBe('none');
     await expect(page.locator('.sp-cta-card__name')).toHaveText('Contact & availability');
     await expect(page.locator('.sp-cta-card__title')).toHaveText('Plan with Alex Example');
-    await expect(page.locator('.sp-contact-summary__row')).toHaveCount(2);
+    await expect(page.locator('.sp-contact-summary__row')).toHaveCount(1);
   });
 
   test('keeps uploaded-banner profiles at the full hero height', async ({ page }) => {

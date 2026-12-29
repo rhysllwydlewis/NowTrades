@@ -20,8 +20,6 @@ const DETAIL_ICONS = Object.freeze({
     '<svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="18" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="17" font-weight="600" fill="currentColor">£</text></svg>',
   since:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
-  response:
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>',
 });
 
 function ensureStylesheet(id, href) {
@@ -102,27 +100,7 @@ function updateHeroThemeState(supplier, theme) {
   heroMedia?.classList.toggle('sp-hero-use-accent', heroMode === 'theme');
 }
 
-function formatResponseMessage(value) {
-  const hours = Number(value);
-  if (!Number.isFinite(hours) || hours <= 0) {
-    return 'Send a message to the business through NowTrades.';
-  }
-  if (hours < 1) {
-    return 'Typically responds in under an hour.';
-  }
-  if (hours < 24) {
-    return `Typically responds in around ${Math.round(hours)} hour${Math.round(hours) === 1 ? '' : 's'}.`;
-  }
-  const days = Math.max(1, Math.round(hours / 24));
-  return `Typically responds in around ${days} day${days === 1 ? '' : 's'}.`;
-}
-
-function polishSidebarDetails(supplier = {}) {
-  const note = document.querySelector('.sp-cta-card__note');
-  if (note) {
-    note.textContent = formatResponseMessage(supplier.avgResponseTime);
-  }
-
+function polishSidebarDetails() {
   document.querySelectorAll('.sp-detail-row').forEach(row => {
     const label = String(row.querySelector('.sp-detail-row__label')?.textContent || '')
       .trim()
@@ -136,8 +114,6 @@ function polishSidebarDetails(supplier = {}) {
 }
 
 const CONTACT_ICONS = Object.freeze({
-  response:
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   location:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5.5-8 11-8 11S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>',
   price:
@@ -210,32 +186,33 @@ function polishContactHierarchy(supplier = {}) {
   if (title) {
     title.textContent = supplier.name ? `Plan with ${supplier.name}` : 'Plan your enquiry';
   }
-  let summary = card.querySelector('.sp-contact-summary');
-  if (!summary) {
-    summary = document.createElement('div');
-    summary.className = 'sp-contact-summary';
-    card.querySelector('.sp-cta-card__actions')?.before(summary);
-  }
-  summary.replaceChildren();
-  summary.append(
-    createContactSummaryRow('Response', formatResponseMessage(supplier.avgResponseTime), 'response')
-  );
+  // There is no provenance for the legacy public response metric. Keep the
+  // genuine location and price facts without inventing a response-time promise.
+  const rows = [];
   if (supplier.location) {
-    summary.append(createContactSummaryRow('Location', String(supplier.location), 'location'));
+    rows.push(createContactSummaryRow('Location', String(supplier.location), 'location'));
   }
   const startingPrice = formatStartingPrice(supplier);
   if (startingPrice) {
-    summary.append(createContactSummaryRow('Starting from', startingPrice, 'price'));
+    rows.push(createContactSummaryRow('Starting from', startingPrice, 'price'));
+  }
+  let summary = card.querySelector('.sp-contact-summary');
+  if (rows.length) {
+    if (!summary) {
+      summary = document.createElement('div');
+      summary.className = 'sp-contact-summary';
+      card.querySelector('.sp-cta-card__actions')?.before(summary);
+    }
+    summary.replaceChildren(...rows);
+  } else {
+    summary?.remove();
   }
   const button = card.querySelector('#sidebar-btn-enquiry');
   if (button) {
     button.innerHTML =
       '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Send a message</span>';
   }
-  const note = card.querySelector('.sp-cta-card__note');
-  if (note) {
-    note.hidden = true;
-  }
+  card.querySelector('.sp-cta-card__note')?.remove();
 }
 
 function applySupplierProfileTheme(supplier = window.__supplierData) {
@@ -248,7 +225,7 @@ function applySupplierProfileTheme(supplier = window.__supplierData) {
   setThemeVariables(document.documentElement, palette);
   applyAvatarTheme(theme.accent);
   updateHeroThemeState(supplier, theme);
-  polishSidebarDetails(supplier);
+  polishSidebarDetails();
   polishContactHierarchy(supplier);
   document.documentElement.dataset.spThemeReady = 'true';
   return { ...theme, palette, heroMode: resolveHeroMode(supplier) };
@@ -264,7 +241,6 @@ function initSupplierProfileTheme() {
 
 window.SupplierProfileTheme = {
   applySupplierProfileTheme,
-  formatResponseMessage,
   normaliseHex,
   normaliseThemeMode,
   resolveHeroMode,
@@ -279,7 +255,6 @@ if (document.readyState === 'loading') {
 
 export {
   applySupplierProfileTheme,
-  formatResponseMessage,
   normaliseHex,
   normaliseThemeMode,
   resolveHeroMode,

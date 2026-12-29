@@ -649,7 +649,7 @@ import {
   }
 
   function _hasStats(supplier) {
-    return !!(supplier.completedEvents || supplier.createdAt || supplier.avgResponseTime);
+    return !!(supplier.completedEvents || supplier.createdAt);
   }
 
   function _renderStatsStrip(supplier) {
@@ -665,12 +665,6 @@ import {
     if (yrs) {
       items.push(
         `<div class="sp-stat"><div class="sp-stat__value">${yrs}</div><div class="sp-stat__label">Years Active</div></div>`
-      );
-    }
-
-    if (supplier.avgResponseTime) {
-      items.push(
-        `<div class="sp-stat"><div class="sp-stat__value">${Math.round(supplier.avgResponseTime)}h</div><div class="sp-stat__label">Response</div></div>`
       );
     }
 
@@ -1010,7 +1004,6 @@ import {
             Message
           </button>
         </div>
-        <p class="sp-cta-card__note">Usually responds within 24 hours</p>
       </div>
     `;
 
@@ -1112,14 +1105,6 @@ import {
     const yrs = yearsActive(supplier.createdAt);
     if (yrs) {
       rows.push({ icon: '📅', label: 'Since', value: `${yrs} year${yrs !== 1 ? 's' : ''} active` });
-    }
-
-    if (supplier.avgResponseTime) {
-      rows.push({
-        icon: '⚡',
-        label: 'Response',
-        value: `~${Math.round(supplier.avgResponseTime)}h`,
-      });
     }
 
     if (rows.length === 0) {

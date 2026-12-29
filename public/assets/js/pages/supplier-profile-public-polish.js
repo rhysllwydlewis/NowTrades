@@ -58,11 +58,6 @@
         display: none !important;
       }
 
-      .sp-cta-card__note[data-derived='true'] {
-        color: var(--sp-primary, var(--nt-brand-ink, #10283a));
-        font-weight: 750;
-      }
-
       .sp-social-link[href=''],
       .sp-social-link:not([href]) {
         display: none !important;
@@ -116,40 +111,26 @@
     gallerySection.style.display = 'none';
   }
 
-  function updateResponseNote(note, text, derived) {
-    if (note.textContent !== text) {
-      note.textContent = text;
+  function removeUnprovenResponseClaims() {
+    // Also remove claims if an older cached profile renderer is still present.
+    // Public data has no verified provenance for these legacy response values.
+    document.querySelectorAll('.sp-cta-card__note').forEach(note => note.remove());
+    for (const [selector, label] of [
+      ['.sp-detail-row', '.sp-detail-row__label'],
+      ['.sp-stat', '.sp-stat__label'],
+      ['.sp-contact-summary__row', '.sp-contact-summary__label'],
+    ]) {
+      document.querySelectorAll(selector).forEach(row => {
+        if (row.querySelector(label)?.textContent?.trim().toLowerCase() === 'response') {
+          row.remove();
+        }
+      });
     }
-    if (note.dataset.derived !== derived) {
-      note.dataset.derived = derived;
-    }
-  }
-
-  function deriveResponseCopy() {
-    const details = document.querySelectorAll('.sp-detail-row');
-    let responseText = '';
-    details.forEach(row => {
-      const label = row.querySelector('.sp-detail-row__label')?.textContent?.trim().toLowerCase();
-      const value = row.querySelector('.sp-detail-row__value')?.textContent?.trim();
-      if (label === 'response' && value) {
-        responseText = `Typical response time: ${value.replace(/^~/, 'about ')}`;
+    document.querySelectorAll('.sp-contact-summary').forEach(summary => {
+      if (!summary.children.length) {
+        summary.remove();
       }
     });
-    const note = document.querySelector('.sp-cta-card__note');
-    if (!note) {
-      return;
-    }
-    if (responseText) {
-      const currentText = String(note.textContent || '').trim();
-      const nextText = /^typically responds\b/i.test(currentText) ? currentText : responseText;
-      updateResponseNote(note, nextText, 'true');
-    } else if (/usually responds/i.test(note.textContent || '')) {
-      updateResponseNote(
-        note,
-        'Send a message to the business through NowTrades.',
-        'false'
-      );
-    }
   }
 
   function tidyUnsafeRenderedLinks() {
@@ -377,7 +358,7 @@
       injectStyles();
       updatePreviewState();
       hidePublicEmptyGallery();
-      deriveResponseCopy();
+      removeUnprovenResponseClaims();
       tidyUnsafeRenderedLinks();
       tidyImages();
       syncHeroVerificationBadge();

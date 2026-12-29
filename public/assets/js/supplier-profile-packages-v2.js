@@ -1,4 +1,4 @@
-import './supplier-profile-polish.js?v=4257f867a444';
+import './supplier-profile-polish.js?v=00a0a3ab93aa';
 
 const PACKAGE_PLACEHOLDER_URL = '/assets/images/package-placeholder.webp';
 const ROOT_ID = 'supplier-package-cards-root';

@@ -66,10 +66,13 @@ describe('supplier profile information polish', () => {
     expect(profileJs).toContain("container.classList.toggle('is-empty', !shouldShow)");
   });
 
-  test('keeps mutation-driven response copy idempotent and preserves canonical wording', () => {
-    expect(publicPolishJs).toContain('if (note.textContent !== text)');
-    expect(publicPolishJs).toContain('if (note.dataset.derived !== derived)');
-    expect(publicPolishJs).toContain('/^typically responds\\b/i.test(currentText)');
+  test('removes unproven response claims from older renderers without adding replacement filler', () => {
+    expect(publicPolishJs).toContain('removeUnprovenResponseClaims()');
+    expect(publicPolishJs).toContain(
+      "querySelectorAll('.sp-cta-card__note').forEach(note => note.remove())"
+    );
+    expect(publicPolishJs).not.toContain('Typical response time:');
+    expect(publicPolishJs).not.toContain('Send a message to the business through NowTrades.');
   });
 });
 

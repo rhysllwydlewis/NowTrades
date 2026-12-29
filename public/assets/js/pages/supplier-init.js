@@ -214,7 +214,6 @@
         return supplierAltchaLoadPromise;
       }
       supplierAltchaLoadPromise = new Promise((resolve, reject) => {
-        let timeoutId;
         const done = () => {
           clearTimeout(timeoutId);
           resolve();
@@ -235,7 +234,7 @@
             done();
           }
         }, 100);
-        timeoutId = setTimeout(() => {
+        const timeoutId = setTimeout(() => {
           clearInterval(poll);
           reject(new Error('ALTCHA load timeout'));
         }, 10000);
@@ -371,7 +370,7 @@
       }
       const script = document.createElement('script');
       script.id = 'supplier-profile-public-polish-script';
-      script.src = '/assets/js/pages/supplier-profile-public-polish.js?v=74936911be5d';
+      script.src = '/assets/js/pages/supplier-profile-public-polish.js?v=1aecadd83e71';
       script.defer = true;
       document.body.appendChild(script);
     };

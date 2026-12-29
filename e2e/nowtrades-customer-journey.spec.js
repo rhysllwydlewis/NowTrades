@@ -185,6 +185,78 @@ test.describe('Customer quote, project and planning handoffs @backend', () => {
     }
   });
 
+  test('public trade profile does not claim an unproven response time even without polish', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    test.setTimeout(65000);
+    const runId = createRunId('profile-response-truth');
+    try {
+      const fixture = await seedBackendFixtures(request, runId, { supplierTrade: true });
+      await privatePage(page, baseURL, fixture.users.customer, 1440);
+      let legacyResponse = null;
+      await page.route(
+        url => url.pathname === `/api/suppliers/${fixture.supplier.id}`,
+        async route => {
+          const response = await route.fetch();
+          expect(response.ok()).toBe(true);
+          const profile = await response.json();
+          await route.fulfill({
+            status: response.status(),
+            json: {
+              ...profile,
+              avgResponseTime: legacyResponse,
+              location: 'Cardiff',
+              priceRange: '£100–£300',
+            },
+          });
+        }
+      );
+
+      const noClaim = async polished => {
+        const card = page.locator('.sp-cta-card');
+        await expect(page.locator('#btn-enquiry')).toBeEnabled();
+        await expect(card.getByRole('button', { name: /message/i })).toBeVisible();
+        if (polished) {
+          await expect(page.locator('html')).toHaveAttribute('data-sp-theme-ready', 'true');
+          await expect(card.locator('.sp-contact-summary')).toContainText('Cardiff');
+          await expect(card.locator('.sp-contact-summary')).toContainText('£100–£300');
+        } else {
+          await expect(page.locator('html')).not.toHaveAttribute('data-sp-theme-ready', 'true');
+          await expect(page.locator('#sp-sidebar-details')).toContainText('Cardiff');
+          await expect(page.locator('#sp-sidebar-details')).toContainText('£100–£300');
+        }
+        await expect(card.getByText('Response', { exact: true })).toHaveCount(0);
+        await expect(card.locator('.sp-cta-card__note')).toHaveCount(0);
+        await expect(
+          page.locator('.sp-detail-row__label').filter({ hasText: /^Response$/ })
+        ).toHaveCount(0);
+        await expect(page.locator('.sp-stat__label').filter({ hasText: /^Response$/ })).toHaveCount(
+          0
+        );
+        await expect(card).not.toContainText(
+          /responds within|typically responds|send a message to the business through/i
+        );
+      };
+      await page.goto(fixture.supplier.path);
+      await noClaim(true);
+      legacyResponse = 6;
+      await page.reload();
+      await noClaim(true);
+
+      // The base renderer must be truthful even if both cosmetic scripts fail.
+      await page.route('**/assets/js/supplier-profile-packages-v2.js*', route => route.abort());
+      await page.route('**/assets/js/pages/supplier-profile-public-polish.js*', route =>
+        route.abort()
+      );
+      await page.reload();
+      await noClaim(false);
+    } finally {
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
   test('profile Message distinguishes a signed-out visitor from a temporary session failure', async ({
     page,
     baseURL,
