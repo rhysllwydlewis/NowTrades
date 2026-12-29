@@ -27,7 +27,14 @@ jest.mock('../../services/notificationFanout.service', () => ({
   startNotificationFanoutReconciler: jest.fn(),
 }));
 
-const { assertWorkerEnv, startHealthServer, stopHealthServer } = require('../../scripts/worker');
+const {
+  assertWorkerEnv,
+  startHealthServer,
+  stopHealthServer,
+  start,
+} = require('../../scripts/worker');
+const dbUnified = require('../../db-unified');
+const queue = require('../../services/queue');
 
 describe('worker readiness endpoint', () => {
   afterEach(async () => {
@@ -74,22 +81,77 @@ describe('worker production configuration', () => {
 
   beforeEach(() => {
     process.env = {
-      ...originalEnv,
       NODE_ENV: 'production',
-      MONGODB_URI: 'mongodb://database.internal/eventflow',
+      PORT: '0',
+      DATABASE_URL: 'postgresql://fixture:fixture@database.example.test/nowtrades',
       REDIS_URL: 'redis://redis.internal:6379',
-      BASE_URL: 'https://event-flow.co.uk',
+      BASE_URL: 'https://nowtrades.com',
       POSTMARK_API_KEY: 'postmark-token',
     };
     mockIsPostmarkEnabled.mockReturnValue(true);
   });
 
-  afterAll(() => {
+  afterEach(async () => {
     process.env = originalEnv;
+    await stopHealthServer();
+    jest.clearAllMocks();
   });
 
   it('accepts the complete production delivery configuration', () => {
     expect(() => assertWorkerEnv()).not.toThrow();
+  });
+
+  it('rejects a legacy Mongo-only or invalid/loopback PostgreSQL configuration', () => {
+    delete process.env.DATABASE_URL;
+    process.env.MONGODB_URI = 'mongodb://database.internal/eventflow';
+    expect(() => assertWorkerEnv()).toThrow(/DATABASE_URL/);
+    for (const invalid of [
+      'mongodb://database.internal/eventflow',
+      'postgresql://fixture:fixture@127.0.0.1/nowtrades',
+    ]) {
+      process.env.DATABASE_URL = invalid;
+      expect(() => assertWorkerEnv()).toThrow(/PostgreSQL/);
+    }
+  });
+
+  it('requires a connected PostgreSQL compatibility backend before starting workers', async () => {
+    for (const status of [
+      { backend: 'local', engine: 'postgresql', connected: true },
+      { backend: 'mongodb', engine: 'mongodb', connected: true },
+      { backend: 'mongodb', engine: 'postgresql', connected: false },
+    ]) {
+      dbUnified.getStatus.mockResolvedValue(status);
+      await expect(start()).rejects.toThrow(/PostgreSQL/);
+      expect(queue.setQueueContext).not.toHaveBeenCalled();
+    }
+    dbUnified.getStatus.mockResolvedValue({
+      backend: 'mongodb',
+      engine: 'postgresql',
+      connected: true,
+    });
+    let heartbeatReady;
+    let enteredHeartbeat;
+    const heartbeatEntered = new Promise(resolve => {
+      enteredHeartbeat = resolve;
+    });
+    const heartbeatBarrier = new Promise(resolve => {
+      heartbeatReady = resolve;
+    });
+    queue.startWorkerHeartbeat.mockImplementationOnce(() => {
+      enteredHeartbeat();
+      return heartbeatBarrier;
+    });
+    let started = false;
+    const startup = start().then(() => {
+      started = true;
+    });
+    await heartbeatEntered;
+    expect(started).toBe(false);
+    heartbeatReady();
+    await startup;
+    expect(started).toBe(true);
+    expect(queue.setQueueContext).toHaveBeenCalledTimes(1);
+    expect(queue.startWorkerHeartbeat).toHaveBeenCalledTimes(1);
   });
 
   it('fails closed for missing delivery dependencies, non-HTTPS links, or provider failure', () => {
@@ -101,6 +163,9 @@ describe('worker production configuration', () => {
     expect(() => assertWorkerEnv()).toThrow(/HTTPS/);
 
     process.env.BASE_URL = 'https://event-flow.co.uk';
+    expect(() => assertWorkerEnv()).toThrow(/NowTrades/);
+
+    process.env.BASE_URL = 'https://nowtrades.com';
     mockIsPostmarkEnabled.mockReturnValue(false);
     expect(() => assertWorkerEnv()).toThrow(/Postmark failed to initialize/);
   });

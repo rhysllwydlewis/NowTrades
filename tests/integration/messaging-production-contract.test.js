@@ -36,6 +36,9 @@ describe('messaging production delivery contract', () => {
     expect(worker).toContain("'POSTMARK_API_KEY'");
     expect(worker).toContain('BASE_URL must use HTTPS');
     expect(worker).toContain('await startHealthServer()');
+    expect(read('railway.worker.json')).toContain(
+      'node scripts/preflight.mjs && exec node scripts/worker.js'
+    );
     expect(read('railway.worker.json')).toContain('"EVENTFLOW_PROCESS_TYPE": "worker"');
     expect(read('railway.worker.json')).toContain('"healthcheckPath": "/api/ready"');
   });

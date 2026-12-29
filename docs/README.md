@@ -3,7 +3,7 @@
 ## Quick Links
 
 - **[MongoDB Verification Guide](./MONGODB_VERIFICATION.md)** - Verify your deployment is properly using MongoDB
-- **[Railway Setup Guide](./guides/RAILWAY_SETUP_GUIDE.md)** - Current Railway production variables and MongoDB setup
+- **[Railway Setup Guide](./guides/RAILWAY_SETUP_GUIDE.md)** - Current Railway PostgreSQL production and worker setup
 - **[Production Deployment Checklist](./PRODUCTION_DEPLOYMENT_CHECKLIST.md)** - Pre-go-live checks
 - **[MongoDB Setup (External/Atlas)](../.github/docs/MONGODB_SETUP_SIMPLE.md)** - External MongoDB setup for non-Railway databases
 - **[Deployment Guide](../.github/docs/DEPLOYMENT_GUIDE.md)** - General deployment notes
