@@ -433,8 +433,8 @@ function createSkeletonCards(count = 3) {
 }
 
 // Empty state
-function createEmptyState(filters) {
-  const hasFilters =
+function hasSearchFilters(filters) {
+  return (
     filters.q ||
     filters.category ||
     filters.location ||
@@ -443,83 +443,30 @@ function createEmptyState(filters) {
     filters.verifiedOnly ||
     filters.eventType ||
     filters.postcode ||
-    filters.maxDistance;
+    filters.maxDistance
+  );
+}
 
-  const POPULAR_CATEGORIES = [
-    {
-      label: 'Plumbing',
-      value: 'Plumbing',
-    },
-    {
-      label: 'Electrical',
-      value: 'Electrical',
-    },
-    {
-      label: 'Roofing',
-      value: 'Roofing',
-    },
-    {
-      label: 'Carpentry',
-      value: 'Carpentry',
-    },
-    {
-      label: 'Decorating',
-      value: 'Decorating',
-    },
-  ];
-
-  const categoryChips = POPULAR_CATEGORIES.map(
-    cat => `
-    <a href="/suppliers?category=${encodeURIComponent(cat.value)}"
-       class="sp-empty-category-chip"
-       aria-label="Browse ${escapeHtml(cat.label)} suppliers">
-      ${escapeHtml(cat.label)}
-    </a>`
-  ).join('');
-
-  const tips = hasFilters
-    ? `
-    <div class="sp-empty-tips">
-      <p class="sp-empty-tips-label">Try:</p>
-      <ul class="sp-empty-tips-list">
-        <li>Removing the location filter to search further afield</li>
-        <li>Using a broader category (e.g. "Plumbing" instead of a specific style)</li>
-        <li>Searching by business name or service keyword</li>
-      </ul>
-    </div>`
-    : '';
-
+function createEmptyState(filters) {
+  const filtered = hasSearchFilters(filters);
   return `
     <div class="sp-empty-state" role="status">
-      <span class="sp-empty-icon" aria-hidden="true">🔍</span>
-      <h2 class="sp-empty-title">${hasFilters ? 'No tradespeople match your search' : 'No tradespeople found'}</h2>
-      <p class="sp-empty-text">${
-        hasFilters
-          ? 'No tradespeople match your current filters.'
-          : 'No tradespeople are listed at the moment.'
-      }</p>
-      ${tips}
+      <h2 class="sp-empty-title">${filtered ? 'No tradespeople match your search' : 'No tradespeople listed yet'}</h2>
       <div class="sp-empty-actions">
-        ${hasFilters ? '<button class="ef-cta sp-btn sp-btn--secondary" id="clear-filters-btn">Clear all filters</button>' : ''}
-        ${hasFilters ? '<a href="/suppliers" class="sp-btn sp-btn--outline">Browse all tradespeople</a>' : '<a href="/start" class="sp-btn sp-btn--outline">Plan a project</a> <a href="/for-suppliers" class="sp-btn sp-btn--outline">List your business</a>'}
+        ${
+          filtered
+            ? '<button type="button" class="ef-cta sp-btn sp-btn--secondary" id="clear-filters-btn">Clear filters</button>'
+            : '<a href="/start" class="sp-btn sp-btn--outline">Plan a project</a> <a href="/for-suppliers" class="sp-btn sp-btn--outline">List your business</a>'
+        }
       </div>
-      ${
-        hasFilters
-          ? `<div class="sp-empty-categories">
-        <p class="sp-empty-categories-label">Popular categories</p>
-        <div class="sp-empty-categories-chips">${categoryChips}</div>
-      </div>`
-          : ''
-      }
     </div>
   `;
 }
 
 // Phase 3: fallback state — zero results but with alternative suggestions from the API
 function createFallbackState(filters, fallback) {
-  const { suggestions = [], message = '', relaxedFilters = [] } = fallback;
-  const hasFilters =
-    filters.q || filters.category || filters.location || filters.priceLevel || filters.minRating;
+  const { suggestions = [], relaxedFilters = [] } = fallback;
+  const hasFilters = hasSearchFilters(filters);
 
   const suggestionCards = suggestions
     // Position 0 signals unranked fallback to the card's analytics tracking
@@ -534,19 +481,16 @@ function createFallbackState(filters, fallback) {
   return `
     <div>
       <div class="sp-fallback-header" role="status">
-        <span class="sp-empty-icon" aria-hidden="true">🔍</span>
         <h2 class="sp-empty-title">No exact matches</h2>
-        <p class="sp-empty-text">${escapeHtml(message || 'No tradespeople matched your search. Here are some alternatives.')}</p>
         ${relaxedNote}
         <div class="sp-empty-actions">
           ${hasFilters ? '<button class="ef-cta sp-btn sp-btn--secondary" id="clear-filters-btn">Clear filters</button>' : ''}
-          <a href="/suppliers" class="sp-btn sp-btn--primary">Browse all suppliers</a>
         </div>
       </div>
       ${
         suggestionCards
           ? `<div>
-               <h3 class="sp-fallback-suggestions-title">You might also like</h3>
+               <h3 class="sp-fallback-suggestions-title">Other tradespeople</h3>
                ${suggestionCards}
              </div>`
           : ''
@@ -741,27 +685,6 @@ function initSuppliersPage() {
     }
   }
 
-  // Update the human-readable context summary ("Showing N Photography suppliers near London")
-  function updateResultsContext(total, filters) {
-    const ctxEl = document.getElementById('results-context');
-    if (!ctxEl) {
-      return;
-    }
-    const parts = [];
-    if (filters.category) {
-      parts.push(filters.category);
-    }
-    const noun = total === 1 ? 'supplier' : 'suppliers';
-    const base = parts.length ? `${total} ${parts.join(' ')} ${noun}` : `${total} ${noun}`;
-    const locationSuffix = filters.postcode
-      ? ` near ${filters.postcode}`
-      : filters.location
-        ? ` in ${filters.location}`
-        : '';
-    const querySuffix = filters.q ? ` for "${filters.q}"` : '';
-    ctxEl.textContent = `Showing ${base}${locationSuffix}${querySuffix}`;
-  }
-
   // Render active filter chips below the result count
   function renderActiveFilterChips(filters) {
     if (!activeFiltersChipsEl) {
@@ -911,6 +834,10 @@ function initSuppliersPage() {
 
     // Show skeleton loading for fresh searches (not for load-more appends)
     if (!append) {
+      if (resultCountEl) {
+        resultCountEl.textContent = '';
+      }
+      updateAppliedSortIndicator();
       resultsContainer.innerHTML = createSkeletonCards();
     } else {
       resultsContainer.querySelector('.sp-load-more-error')?.remove();
@@ -932,11 +859,11 @@ function initSuppliersPage() {
       // Update result count
       if (resultCountEl) {
         const total = pagination.total;
-        resultCountEl.innerHTML = `<strong>${total.toLocaleString()}</strong> supplier${total !== 1 ? 's' : ''} found`;
+        resultCountEl.textContent =
+          total > 0
+            ? `${total.toLocaleString('en-GB')} ${total === 1 ? 'tradesperson' : 'tradespeople'} found`
+            : '';
       }
-
-      // Update human-readable context summary
-      updateResultsContext(pagination.total, currentFilters);
 
       // Show which sort the API actually applied
       updateAppliedSortIndicator(appliedSort);
