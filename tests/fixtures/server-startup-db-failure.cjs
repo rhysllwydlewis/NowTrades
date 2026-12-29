@@ -8,6 +8,10 @@ db.connect = () =>
       100
     )
   );
+// The historic aliases close over the original connect function. Mock them as
+// well so import-time index/queue probes cannot reach a database or DNS.
+db.getDb = db.connect;
+db.getCollection = db.connect;
 db.close = async () => {
   if (process.env.FIXTURE_SIGNAL_DURING_ROLLBACK) {
     process.stdout.write('Synthetic database cleanup started\n');

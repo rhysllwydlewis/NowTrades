@@ -2284,51 +2284,21 @@ function startServer() {
     logger.info('');
     logger.info('🔌 Validating database configuration...');
 
-    // Check if MongoDB is configured and validate the URI format
-    if (process.env.MONGODB_URI) {
-      logger.info('   MongoDB URI detected - validating format...');
-
-      // The validation will happen in db.js getConnectionUri(), but we can provide
-      // early feedback here if we detect obvious issues
-      const uri = process.env.MONGODB_URI;
-
-      if (!uri.startsWith('mongodb://') && !uri.startsWith('mongodb+srv://')) {
-        logger.error('');
-        logger.error('❌ INVALID MONGODB_URI FORMAT');
-        logger.error('   Your connection string must start with:');
-        logger.error('   • mongodb:// or mongodb+srv://');
-        logger.error('');
-        logger.error('   Current value starts with:', `${uri.substring(0, 10)}...`);
-        logger.error('');
-        logger.error('📚 Setup guide: See MONGODB_SETUP_SIMPLE.md');
-        logger.error('');
-        throw new Error('Invalid database connection URI format');
+    // Only the current PostgreSQL adapter is used. A legacy MongoDB URI
+    // must neither block an otherwise valid configuration nor appear in logs.
+    if (
+      isProduction ||
+      process.env.DATABASE_URL ||
+      process.env.NOWTRADES_PRIVATE_DEMO === 'true' ||
+      process.env.NOWTRADES_LOCAL_ACCEPTANCE === 'true'
+    ) {
+      try {
+        require('./scripts/neon-adapter/config')();
+      } catch {
+        logger.error('Invalid PostgreSQL database configuration; check DATABASE_URL');
+        throw new Error('Invalid PostgreSQL database configuration');
       }
-
-      // Basic check for obvious placeholder values (detailed validation in db.js)
-      const uriHasPlaceholder =
-        uri.includes('username:password') ||
-        uri.includes('your-') ||
-        uri.includes('YourCluster') ||
-        uri.includes('<password>') ||
-        uri.includes('<username>');
-
-      if (uriHasPlaceholder) {
-        logger.error('');
-        logger.error('❌ MONGODB_URI CONTAINS PLACEHOLDER VALUES');
-        logger.error(
-          '   You must replace the example values with your actual MongoDB credentials.'
-        );
-        logger.error('');
-        logger.error('   Current MONGODB_URI contains placeholder text that needs to be replaced.');
-        logger.error('');
-        logger.error('📚 Step-by-step setup guide: MONGODB_SETUP_SIMPLE.md');
-        logger.error('   Get your real connection string from: https://cloud.mongodb.com/');
-        logger.error('');
-        throw new Error('Database connection URI contains placeholder values');
-      }
-
-      logger.info('   ✅ MongoDB URI format looks valid');
+      logger.info('   PostgreSQL configuration validated');
     }
 
     // 3. Start the server IMMEDIATELY (before database initialization)
