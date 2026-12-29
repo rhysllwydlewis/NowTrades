@@ -841,7 +841,7 @@ router.get('/packages/spotlight', async (_req, res) => {
     const selectedPackages = shuffled.slice(0, 6);
     const supplierIds = [...new Set(selectedPackages.map(p => p.supplierId))];
 
-    let suppliersMap;
+    let suppliersMap = new Map();
     if (dbType === 'mongodb') {
       const suppliers = await Promise.all(
         supplierIds.map(id => dbUnified.findOne('suppliers', { id }))
@@ -892,7 +892,7 @@ router.get('/packages/spotlight', async (_req, res) => {
  */
 router.get('/packages/search', async (req, res) => {
   try {
-    const q = String(req.query.q || '').toLowerCase();
+    const searchText = String(req.query.q || '').toLowerCase();
     const category = String(req.query.category || '').toLowerCase();
     const eventType = String(req.query.eventType || '').toLowerCase();
     const approved = req.query.approved === 'true';
@@ -921,10 +921,10 @@ router.get('/packages/search', async (req, res) => {
 
       // Text search
       if (
-        q &&
+        searchText &&
         !(
-          (p.title || '').toLowerCase().includes(q) ||
-          (p.description || '').toLowerCase().includes(q)
+          (p.title || '').toLowerCase().includes(searchText) ||
+          (p.description || '').toLowerCase().includes(searchText)
         )
       ) {
         return false;
@@ -936,14 +936,10 @@ router.get('/packages/search', async (req, res) => {
       }
 
       // Event type filter
-      if (eventType && p.eventTypes && !p.eventTypes.includes(eventType)) {
-        return false;
-      }
-
-      return true;
+      return !(eventType && p.eventTypes && !p.eventTypes.includes(eventType));
     });
 
-    res.json({
+    return res.json({
       items: items.map(pkg =>
         toPublicPackageCard(pkg, {
           image: resolvePackageImage(pkg),
@@ -999,7 +995,7 @@ router.post('/packages/bulk', apiLimiter, applyAuthRequired, async (req, res) =>
         p.approved && !p.isTest && uniqueIds.includes(p.id) && publicSupplierIds.has(p.supplierId)
     );
 
-    res.json({ packages: matched });
+    return res.json({ packages: matched });
   } catch (error) {
     logger.error('Error fetching bulk packages:', error);
     return res.status(500).json({ error: 'Internal server error' });
@@ -1187,7 +1183,7 @@ router.get(
       const { computeFullReport } = require('../services/actionPromptService');
       const report = computeFullReport(supplier, allPackages, settings || {}, req.user);
 
-      res.json({
+      return res.json({
         outstanding: report.outstanding,
         completed: report.completed,
         ragStatus: report.ragStatus,
@@ -1195,7 +1191,7 @@ router.get(
       });
     } catch (error) {
       logger.error('Error loading action-prompt checklist:', error);
-      res.status(500).json({ error: 'Failed to load checklist' });
+      return res.status(500).json({ error: 'Failed to load checklist' });
     }
   }
 );
