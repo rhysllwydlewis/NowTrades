@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const { createHash } = require('crypto');
 const path = require('path');
 
 const read = relative => fs.readFileSync(path.join(__dirname, '../..', relative), 'utf8');
@@ -11,7 +12,8 @@ const componentsCss = read('public/assets/css/components.css');
 
 describe('supplier profile commercial polish contracts', () => {
   test('loads the shared component styles and final supplier polish layer', () => {
-    expect(supplierHtml).toContain('/assets/css/components.css?v=18.4.5');
+    const version = createHash('sha256').update(componentsCss).digest('hex').slice(0, 12);
+    expect(supplierHtml).toContain(`/assets/css/components.css?v=${version}`);
     expect(supplierHtml).toContain('/assets/css/supplier-profile-commercial-polish.css?v=20.2.0');
   });
 

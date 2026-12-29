@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const { createHash } = require('crypto');
 const path = require('path');
 const { injectGlobalAnalyticsScripts } = require('../../utils/template-renderer');
 const behaviourAnalyticsRoutes = require('../../routes/behaviour-analytics');
@@ -61,7 +62,7 @@ describe('analytics consent and privacy wiring', () => {
 
     const banner = read('public/assets/js/cookie-consent.js');
     expect(banner).toContain('analytics cookies');
-    expect(banner).toContain('advertising cookies for Google Ads conversion measurement');
+    expect(banner).toContain('advertising cookies measure Google Ads conversions');
   });
 
   test('cache-busts the consent module everywhere it is referenced', () => {
@@ -71,24 +72,26 @@ describe('analytics consent and privacy wiring', () => {
     // leaves returning visitors running the previous consent script for a week —
     // with the current analytics bridge, which no longer compensates for its
     // "Accept All" bug. The two references have to move together.
+    const version = createHash('sha256')
+      .update(read('public/assets/js/cookie-consent.js'))
+      .digest('hex')
+      .slice(0, 12);
     const injected = read('utils/template-renderer.js').match(
-      /assets\/js\/cookie-consent\.js\?v=([\d.]+)/
+      /assets\/js\/cookie-consent\.js\?v=([a-f0-9]{12})/
     );
-    expect(injected).not.toBeNull();
+    expect(injected?.[1]).toBe(version);
 
-    const pages = fs.readdirSync(path.join(ROOT, 'public')).filter(file => file.endsWith('.html'));
+    const pages = fs
+      .readdirSync(path.join(ROOT, 'public'), { recursive: true })
+      .filter(file => file.endsWith('.html') && !file.startsWith('assets/'));
     const versions = new Set();
     pages.forEach(file => {
       const source = read(path.join('public', file));
-      for (const match of source.matchAll(/assets\/js\/cookie-consent\.js\?v=([\d.]+)/g)) {
+      for (const match of source.matchAll(/assets\/js\/cookie-consent\.js(?:\?v=([\w.-]+))?/g)) {
         versions.add(match[1]);
       }
     });
-
-    expect(versions.size).toBeLessThanOrEqual(1);
-    if (versions.size === 1) {
-      expect([...versions][0]).toBe(injected[1]);
-    }
+    expect([...versions]).toEqual([version]);
   });
 
   test('keeps the consent module as the single writer of the consent cookie', () => {
