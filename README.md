@@ -61,7 +61,7 @@ A private `/partner` portal for referrers (community partners, creators, group a
 
 ### Subscriptions & Billing
 
-Stripe-only supplier billing (no Google Pay) across three tiers — **Starter** (free), **Professional**, and **Professional Plus** — each available monthly or yearly, with feature gating enforced server-side (e.g. package-listing limits unwind automatically on downgrade). Upgrades apply an immediate prorated charge; downgrades are scheduled at period end. Supports free trials and an introductory-pricing coupon flow for the Professional plan, with the full subscription lifecycle (activated/renewal-reminder/trial-ending/payment-failed/cancelled) wired to Postmark emails. See [docs/STRIPE_SUBSCRIPTION_GUIDE.md](docs/STRIPE_SUBSCRIPTION_GUIDE.md) and [docs/SUBSCRIPTION-TIERS.md](docs/SUBSCRIPTION-TIERS.md).
+Stripe-only supplier billing (no Google Pay) across three tiers — **Starter** (free), **Professional**, and **Professional Plus** — each available monthly or yearly, with feature gating enforced server-side (e.g. package-listing limits unwind automatically on downgrade). Confirmed paid-plan upgrades use prorations, which may appear on the next invoice; downgrades are scheduled at period end. Supports free trials and an introductory-pricing coupon flow for the Professional plan, with the full subscription lifecycle (activated/renewal-reminder/trial-ending/payment-failed/cancelled) wired to Postmark emails. See [docs/STRIPE_SUBSCRIPTION_GUIDE.md](docs/STRIPE_SUBSCRIPTION_GUIDE.md) and [docs/SUBSCRIPTION-TIERS.md](docs/SUBSCRIPTION-TIERS.md).
 
 ### Wedding Planning Tools
 

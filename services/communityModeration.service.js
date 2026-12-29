@@ -529,12 +529,12 @@ function fingerprint(text) {
 function computeTrustTier(input = {}) {
   const { user = {}, stats = {}, restriction = null, isStaff = false, now = new Date() } = input;
 
-  if (isStaff) {
-    return TRUST_TIERS.STAFF;
-  }
-
   if (restriction && restriction.active) {
     return TRUST_TIERS.RESTRICTED;
+  }
+
+  if (isStaff) {
+    return TRUST_TIERS.STAFF;
   }
 
   if (!user.verified) {

@@ -160,46 +160,25 @@ describe('the pieces agree with each other', () => {
   });
 });
 
-describe('the version 2 homepage, which has its own header', () => {
-  const html = read('public/home-v2.html');
-  const parityCss = read('public/assets/css/home-v2-parity.css');
-  const navbarParityCss = read('public/assets/css/home-v2-navbar-parity.css');
-  const scripts = [
-    read('public/assets/js/pages/home-v2-parity.js'),
-    read('public/assets/js/pages/home-v2-navbar-parity.js'),
-  ];
-
-  test('loads auth-hint.js from <head>, synchronously', () => {
-    const head = html.slice(0, html.search(/<\/head>/i));
-    const tag = head.match(/<script\b[^>]*\/assets\/js\/utils\/auth-hint\.js[^>]*>/);
-    expect(tag).not.toBeNull();
-    expect(tag[0]).not.toMatch(/\b(defer|async)\b/);
-  });
-
-  test('draws the signed-in header from the early state, mirroring the authenticated rules', () => {
-    expect(parityCss).toContain('html.ef-hint-in .home-v2-page .hv2-auth-link');
-    expect(parityCss).toContain('html.ef-hint-in .home-v2-page .hv2-dashboard-link');
-    expect(parityCss).toContain('html.ef-hint-in .home-v2-page .hv2-bottom-dashboard');
-    expect(navbarParityCss).toContain('html.ef-hint-in .home-v2-page .hv2-header .hv2-auth-link');
-  });
-
-  test.each(scripts.map((source, index) => [index, source]))(
-    'script %i sends an unknown user to the role-resolving /dashboard, not the customer route',
-    (_index, source) => {
-      expect(source).toMatch(
-        /function getDashboardUrl\(user\) \{[\s\S]*?if \(!user\) \{\s*return '\/dashboard';/
+describe('current unified homepage previews', () => {
+  const {
+    buildHomepageV2Preview,
+    buildHomepageV3Preview,
+  } = require('../../utils/template-renderer');
+  for (const [version, build] of [
+    ['v2', buildHomepageV2Preview],
+    ['v3', buildHomepageV3Preview],
+  ]) {
+    test(`${version} renders the current shared navbar and never injects retired preview chrome`, () => {
+      const html = read(`public/home-${version}.html`);
+      const rendered = build(html);
+      expect(rendered).toBe(html);
+      expect(rendered).toContain('class="ef-header"');
+      expect(rendered).not.toContain('class="hv2-header');
+      expect(rendered).toMatch(/<script\b[^>]*\/assets\/js\/utils\/auth-hint\.js[^>]*>/);
+      expect(versionOf(rendered, '/assets/js/navbar.js')).toBe(
+        versionOf(read('public/index.html'), '/assets/js/navbar.js')
       );
-    }
-  );
-
-  test.each(scripts.map((source, index) => [index, source]))(
-    'script %i drops the early state and saves or forgets the hint once the server answers',
-    (_index, source) => {
-      expect(source).toContain("document.documentElement.classList.remove('ef-hint-in')");
-      expect(source).toContain("window.localStorage.setItem('ef_auth_hint', user.role)");
-      expect(source).toContain("window.localStorage.removeItem('ef_auth_hint')");
-      expect(source).toMatch(/settleAuthHint\(result\?\.user \|\| null\)/);
-      expect(source).toMatch(/settleAuthHint\(null\)/);
-    }
-  );
+    });
+  }
 });

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The EventFlow subscription system provides a complete payment and subscription management solution for supplier accounts using Stripe integration. Google Pay has been removed in favor of Stripe's comprehensive payment solution.
+NowTrades provides trade-business subscription management using Stripe's hosted checkout and billing portal. Payment methods depend on the configured Stripe account and customer eligibility.
 
 ## Architecture
 
@@ -28,180 +28,35 @@ The EventFlow subscription system provides a complete payment and subscription m
 
 ## Subscription Plans
 
-### Available Plans
+Plan names, limits and displayed amounts are sourced from `config/billingPlans.js` and `models/Subscription.js` (not separate hard-coded figures in this guide). At this revision:
 
-#### Free
+| Plan | Monthly | Annual | Active service listings | Portfolio photos | Service areas |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Starter | £0 | £0 | 3 | 10 | 3 |
+| Professional | £19 | £192 (£16/month equivalent) | 50 | 500 | 5 |
+| Professional Plus | £159 | £1,548 (£129/month equivalent) | Unlimited | Unlimited | 10 |
 
-- **Price**: £0/month
-- **Features**:
-  - Up to 3 packages
-  - Up to 10 event bookings per month
-  - Messaging enabled
-  - No analytics
-
-#### Pro Monthly
-
-- **Price**: £39/month for first 3 months, then £59/month
-- **Trial**: 14 days free
-- **Features**:
-  - Pro supplier badge on profile
-  - Priority listing in search results
-  - Up to 50 packages
-  - Up to 50 event bookings per month
-  - Messaging enabled
-  - Advanced analytics dashboard
-  - Priority email support
-
-#### Pro+ Monthly
-
-- **Price**: £199/month
-- **Trial**: 14 days free
-- **Features**:
-  - Premium Pro+ badge on profile
-  - All Pro features
-  - Unlimited packages
-  - Unlimited bookings
-  - Advanced analytics dashboard
-  - Priority phone support
-  - Custom branding options
-  - Featured in homepage carousel
-
-#### Pro Yearly
-
-- **Price**: £468/year (save £240 vs monthly)
-- **Trial**: 28 days free
-- Same features as Pro Monthly
-
-#### Pro+ Yearly
-
-- **Price**: £2,388/year
-- **Trial**: 28 days free
-- Same features as Pro+ Monthly
+A trial is offered only when the server has configured a positive `STRIPE_SUBSCRIPTION_TRIAL_DAYS` and the account has no prior subscription record. The default is no trial. Current availability, tax and any eligible promotion are confirmed by the configured hosted payment page. The trade marketplace's private enquiry/calendar functions must not be described as an enabled booking/payment service while commercial booking flags are disabled.
 
 ## Payment Flow
 
 ### Stripe Integration
 
-1. **User selects plan** → `subscription.html`
-2. **Clicks Subscribe button** → `POST /api/v2/subscriptions`
-3. **Backend creates Stripe subscription** → Returns checkout URL
-4. **Stripe redirects** → Hosted checkout page
-5. **User completes payment** → Stripe processes
-6. **Stripe webhook** → `customer.subscription.created` event
-7. **Backend activates** → Subscription record created/updated
-8. **User redirected** → Dashboard with active subscription
+1. The authenticated trade business selects the canonical plan and billing interval.
+2. It calls `POST /api/v2/subscriptions/create-checkout-session` (legacy `POST /api/payments/create-checkout-session` uses the same coordinator).
+3. The application reserves one durable account checkout intent. It resumes the same confirmed open session or creates a single Stripe-hosted checkout under a stored UUID and exact request parameters.
+4. The user reviews and confirms any charge on Stripe's hosted payment page. A returned URL alone does not prove payment.
+5. Stripe's signed webhook and authoritative subscription state govern access. A checkout outstanding, incomplete, or unpaid is not a premium entitlement.
+6. A competing plan is blocked until the existing checkout is explicitly cancelled or its terminal provider state is verified. The subscription page can resume/cancel the exact pending attempt; payment failures use the existing billing portal.
+7. The old direct `POST /api/v2/subscriptions` returns `CHECKOUT_REQUIRED` with the hosted checkout endpoint rather than independently charging an account.
 
-## Subscription Lifecycle
+See [Durable subscription checkout intents](../SUBSCRIPTION_CHECKOUT_INTENTS.md) for concurrency, recovery and release checks.
 
-### Status Flow
+## Changes, records and notifications
 
-```
-New → Trial → Active → (Expired/Cancelled)
-```
+Stripe confirms a subscription's current status, price, account and term; a scheduled upgrade, invoice, email, local user flag or checkout return URL is not sufficient by itself. The configured database is PostgreSQL. The document compatibility layer uses the historical collection names `subscriptions`, `invoices`, `payments`, `webhook_events` and `subscription_checkout_intents`; Cloud Functions and Firestore do not control this trade billing flow.
 
-### Subscription Document Structure
-
-```javascript
-{
-  id: 'sub_xxx',
-  userId: 'user123',
-  plan: 'pro' | 'pro_plus' | 'free',
-  status: 'active' | 'trialing' | 'past_due' | 'canceled',
-  stripeSubscriptionId: 'sub_stripe_xxx',
-  stripeCustomerId: 'cus_stripe_xxx',
-  currentPeriodStart: '2024-01-01T00:00:00.000Z',
-  currentPeriodEnd: '2024-02-01T00:00:00.000Z',
-  trialEnd: '2024-01-15T00:00:00.000Z',
-  cancelAtPeriodEnd: false,
-  createdAt: '2024-01-01T00:00:00.000Z',
-  updatedAt: '2024-01-01T00:00:00.000Z'
-}
-```
-
-## Automated Processes
-
-### Stripe Webhooks
-
-Webhook events processed automatically:
-
-1. **Check trial expiration** → Move from 'trial' to 'active'
-2. **Check subscription expiration** → Expire if past end date
-3. **Send renewal reminders** → 7 days before expiry
-4. **Send trial ending reminders** → 3 days before trial ends
-5. **Handle auto-renewal** → Process renewal (manual intervention required for now)
-
-### Email Notifications
-
-| Event                  | Timing        | Template                      |
-| ---------------------- | ------------- | ----------------------------- |
-| Subscription activated | Immediate     | subscription-activated        |
-| Trial ending           | 3 days before | subscription-trial-ending     |
-| Renewal reminder       | 7 days before | subscription-renewal-reminder |
-| Payment failed         | Immediate     | subscription-payment-failed   |
-| Cancellation           | Immediate     | subscription-cancelled        |
-
-## Cloud Functions
-
-### `onPaymentSuccess`
-
-**Trigger**: Firestore document update on `payments/{paymentId}`
-
-**Actions**:
-
-1. Validate payment status
-2. Calculate dates (trial, renewal)
-3. Update supplier document with subscription
-4. Send confirmation email
-5. Mark payment as processed
-
-### `checkSubscriptionStatus`
-
-**Trigger**: Scheduled (daily at midnight)
-
-**Actions**:
-
-1. Query active/trial subscriptions
-2. Check expiration dates
-3. Update statuses
-4. Send reminder emails
-
-### `cancelSubscription`
-
-**Trigger**: HTTPS callable function
-
-**Actions**:
-
-1. Verify user authentication
-2. Verify user owns supplier
-3. Disable auto-renewal
-4. Set cancellation date
-5. Send confirmation email
-
-### `updateSubscription`
-
-**Trigger**: HTTPS callable function
-
-**Actions**:
-
-1. Verify user authentication
-2. Calculate pro-rated amount
-3. Update subscription plan
-4. (TODO: Process payment difference)
-
-## Configuration
-
-### Environment Variables
-
-```env
-# Stripe Configuration
-STRIPE_SECRET_KEY=sk_test_...
-STRIPE_PUBLISHABLE_KEY=pk_test_...
-STRIPE_WEBHOOK_SECRET=whsec_...
-
-# Stripe Price IDs
-STRIPE_PRO_PRICE_ID=price_xxxxx
-STRIPE_PRO_PLUS_PRICE_ID=price_xxxxx
-```
+See [webhook reconciliation](../STRIPE_WEBHOOK_RECONCILIATION.md) for event handling, retries, account synchronization, refund attribution and release checks. Emails are notifications, not entitlement grants. Upcoming invoice and trial reminders follow actual provider events rather than hard-coded date promises.
 
 ## Feature Gating
 
@@ -229,8 +84,4 @@ router.post('/advanced-feature', requireSubscription('pro'), async (req, res) =>
 
 ## Testing
 
-### Test Cards
-
-- Success: 4242 4242 4242 4242
-- Decline: 4000 0000 0000 0002
-- 3D Secure: 4000 0025 0000 3155
+Use the [synthetic scenario and isolated PostgreSQL acceptance](../STRIPE_WEBHOOK_RECONCILIATION.md#tests). Do not transact against a live Stripe account to verify staging.

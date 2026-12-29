@@ -14,7 +14,7 @@ jest.mock('../../utils/logger', () => ({
 
 const mockDb = {
   findOne: jest.fn().mockResolvedValue(null),
-  insertOne: jest.fn().mockResolvedValue({}),
+  insertIfAbsent: jest.fn().mockResolvedValue({ inserted: true }),
   updateOne: jest.fn().mockResolvedValue({ modified: 1 }),
 };
 jest.mock('../../db-unified', () => mockDb);

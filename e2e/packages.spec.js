@@ -89,14 +89,7 @@ test.describe('Packages against the real backend @backend', () => {
     const apiResponse = await request.get(
       `/api/packages/${encodeURIComponent(fixtures.pausedPackage.slug)}`
     );
-    expect(apiResponse.ok()).toBe(true);
-    await expect(apiResponse.json()).resolves.toMatchObject({
-      package: expect.objectContaining({
-        id: fixtures.pausedPackage.id,
-        approved: true,
-        paused: true,
-      }),
-    });
+    expect(apiResponse.status()).toBe(404);
   });
 
   test('keeps unapproved and missing packages out of both public surfaces', async ({ request }) => {
@@ -110,7 +103,7 @@ test.describe('Packages against the real backend @backend', () => {
     }
   });
 
-  test('sends a logged-out Add to Plan action through the intent-aware auth gate', async ({
+  test('carries a public service into the project form before guest sign-in', async ({
     page,
     context,
   }) => {
@@ -118,10 +111,13 @@ test.describe('Packages against the real backend @backend', () => {
     await page.goto(fixtures.package.path);
     await expect(page.locator('#pkg-add-to-plan-btn')).toBeVisible();
     await page.locator('#pkg-add-to-plan-btn').click();
-    await page.waitForURL(/\/auth\?/);
+    await page.waitForURL(/\/start\?/);
 
     const url = new URL(page.url());
-    expect(url.searchParams.get('intent')).toBe('plan');
-    expect(url.searchParams.get('redirect')).toBe(fixtures.package.path);
+    expect(url.searchParams.get('packageId')).toBe(fixtures.package.id);
+    await expect(page.locator('#nt-project-service')).toBeVisible();
+    await expect(page.locator('#nt-project-service-status')).toContainText(
+      'not booked or paid for'
+    );
   });
 });

@@ -8,6 +8,9 @@
  */
 
 // Never let a unit test reach a real database, whatever the shell environment holds.
+delete process.env.DATABASE_URL;
+delete process.env.NOWTRADES_LOCAL_ACCEPTANCE;
+delete process.env.NOWTRADES_PRIVATE_DEMO;
 delete process.env.MONGODB_URI;
 delete process.env.MONGODB_LOCAL_URI;
 
@@ -38,6 +41,14 @@ describe('db-unified throwOnError', () => {
 
   it('is running against local storage, not a real database', () => {
     expect(dbUnified.getDatabaseType()).toBe('local');
+  });
+
+  it('refuses to start privileged writes when the adapter cannot roll back', async () => {
+    const mutation = jest.fn();
+    await expect(
+      dbUnified.withTransaction(mutation, { requireRollback: true })
+    ).rejects.toMatchObject({ status: 503, code: 'TRANSACTION_REQUIRED' });
+    expect(mutation).not.toHaveBeenCalled();
   });
 
   it('swallows failures by default, as before', async () => {

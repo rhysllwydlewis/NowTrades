@@ -1233,7 +1233,7 @@ function twoFactorChallengeCurrent(decoded, user, authenticatedAt) {
     return false;
   }
   // Credentials changed while this login challenge was outstanding: start over.
-  return ['passwordChangedAt', 'twoFactorChangedAt'].every(key => {
+  return ['passwordChangedAt', 'twoFactorChangedAt', 'accessChangedAt'].every(key => {
     const changedAt = user[key];
     if (changedAt === null || changedAt === undefined) {
       return true;

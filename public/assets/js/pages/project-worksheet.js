@@ -512,7 +512,7 @@
       byId('worksheet-sign-in').hidden = false;
       return;
     }
-    let workspace;
+    let workspace = null;
     try {
       workspace = createWorkspace(user);
     } catch {

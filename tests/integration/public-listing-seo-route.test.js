@@ -48,12 +48,16 @@ function createApp(overrides = {}, options = {}) {
   const data = {
     packages: [pkg],
     suppliers: [supplier],
-    users: [{ id: 'user-1' }],
+    users: [{ id: 'user-1', role: 'supplier' }],
     public_calendar_events: [futureEvent],
     ...overrides,
   };
   const dbUnified = {
-    read: jest.fn(async collection => data[collection] || []),
+    read: jest.fn(async collection => structuredClone(data[collection] || [])),
+    findOne: jest.fn(
+      async (collection, filter) =>
+        (data[collection] || []).find(row => row.id === filter.id) || null
+    ),
   };
   const logger = { error: jest.fn() };
   const app = express();
@@ -70,6 +74,37 @@ function createApp(overrides = {}, options = {}) {
 }
 
 describe('public package and event SEO routes', () => {
+  test('an exact ID created after a slug lookup is warm still takes priority', async () => {
+    const records = [pkg];
+    const { app } = createApp({ packages: records }, { cacheTtlMs: 60000 });
+    await request(app).get(`/package/${pkg.slug}`).expect(200);
+    records.push({ ...pkg, id: pkg.slug, slug: 'private-canonical', approved: false });
+    await request(app).get(`/package/${pkg.slug}`).expect(404);
+    await request(app).get(`/package?slug=${pkg.slug}`).expect(404);
+  });
+
+  test('a hidden same-slug candidate does not mask a public service on either URL', async () => {
+    const hidden = { ...pkg, id: 'hidden-id', supplierId: 'hidden-trade', title: 'Hidden title' };
+    const { app } = createApp({
+      packages: [hidden, pkg],
+      suppliers: [{ ...supplier, id: hidden.supplierId, approved: false }, supplier],
+    });
+    const legacy = await request(app).get(`/package?slug=${pkg.slug}`).expect(301);
+    const canonical = await request(app).get(legacy.headers.location).expect(200);
+    expect(canonical.text).toContain(pkg.title);
+    expect(canonical.text).not.toContain(hidden.title);
+  });
+
+  test.each([{ approved: false }, { demoOnly: true }])(
+    'an unavailable exact ID cannot be shadowed by a public alias (%j)',
+    async hiddenFlags => {
+      const hidden = { ...pkg, id: pkg.slug, slug: 'old-slug', ...hiddenFlags };
+      const { app } = createApp({ packages: [pkg, hidden] });
+      await request(app).get(`/package?slug=${pkg.slug}`).expect(404);
+      await request(app).get(`/package/${pkg.slug}`).expect(404);
+    }
+  );
+
   test('redirects legacy package query URLs to the clean canonical path', async () => {
     const { app } = createApp();
     const response = await request(app)
@@ -87,7 +122,7 @@ describe('public package and event SEO routes', () => {
     const response = await request(app).get(`/package/${slug}`).expect(200);
 
     expect(response.headers['x-robots-tag']).toBe('index, follow, max-image-preview:large');
-    expect(response.headers['cache-control']).toContain('s-maxage=300');
+    expect(response.headers['cache-control']).toContain('no-store');
     expect(response.text).toContain(
       `<link rel="canonical" href="https://nowtrades.com/package/${slug}">`
     );
@@ -121,7 +156,7 @@ describe('public package and event SEO routes', () => {
     // Serves the real package page shell (with its existing "Package not
     // found" panel and navigation) rather than a bare, unstyled body.
     expect(response.text).toContain('id="package-error"');
-    expect(response.text).toContain('Package not found');
+    expect(response.text).toContain('Service not found');
     expect(response.text).not.toContain('id="package-structured-data"');
   });
 
@@ -221,11 +256,20 @@ describe('public package and event SEO routes', () => {
     const packageSlug = buildPublicPackageSlug(pkg);
     const eventSlug = buildPublicEventSlug(futureEvent);
 
-    for (let index = 0; index < 105; index += 1) {
-      await request(app).get(`/package/${packageSlug}`).expect(200);
-      await request(app).get(`/events/${eventSlug}`).expect(200);
+    // Keep a single disposable listener for the 210 real requests; opening and
+    // closing a new socket server for every route made this test CPU-sensitive.
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve, reject) => server.once('listening', resolve).once('error', reject));
+    try {
+      const client = request.agent(server);
+      for (let index = 0; index < 105; index += 1) {
+        await client.get(`/package/${packageSlug}`).expect(200);
+        await client.get(`/events/${eventSlug}`).expect(200);
+      }
+      expect(dbUnified.read).toHaveBeenCalledTimes(2);
+    } finally {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
     }
-
-    expect(dbUnified.read).toHaveBeenCalledTimes(4);
-  });
+  }, 60000);
 });

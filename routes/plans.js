@@ -200,7 +200,7 @@ router.put(
   csrfProtection,
   writeLimiter,
   async (req, res) => {
-    let desired;
+    let desired = null;
     try {
       desired = validateWorkspaceInput(req.body);
     } catch (error) {

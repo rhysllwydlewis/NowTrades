@@ -119,7 +119,7 @@
       })}`;
     } catch (error) {
       if (error.status === 401) {
-        window.location.href = '/auth?next=/community/saved';
+        window.location.href = '/auth?redirect=/community/saved';
         return;
       }
       EFC.hideFallback();
@@ -167,7 +167,7 @@
         </section>`;
     } catch (error) {
       if (error.status === 401) {
-        window.location.href = '/auth?next=/community/following';
+        window.location.href = '/auth?redirect=/community/following';
         return;
       }
       EFC.hideFallback();

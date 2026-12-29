@@ -1004,7 +1004,7 @@
 
   async function start(worksheet) {
     const message = byId('worksheet-access-message');
-    let user;
+    let user = null;
     try {
       user = await currentCustomer();
     } catch {
