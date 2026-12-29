@@ -1,14 +1,14 @@
 import { mkdir, writeFile, appendFile } from 'node:fs/promises';
 import path from 'node:path';
 import seoAudit from '../utils/seoAudit.js';
+import syntheticContract from '../utils/productionSyntheticContract.js';
 
 const { selectAuditEntries, validateIndexableHtml, validateSitemapXml } = seoAudit;
-const canonicalBaseUrl = String(
-  process.env.SYNTHETIC_BASE_URL || 'https://event-flow.co.uk'
-).replace(/\/$/, '');
-const alternateBaseUrl = String(
-  process.env.SYNTHETIC_ALTERNATE_URL || 'https://www.event-flow.co.uk'
-).replace(/\/$/, '');
+const { productionTargets, publicPageContract } = syntheticContract;
+const { canonicalBaseUrl, alternateBaseUrl } = productionTargets(
+  process.env.SYNTHETIC_BASE_URL,
+  process.env.SYNTHETIC_ALTERNATE_URL
+);
 const timeoutMs = Number(process.env.SYNTHETIC_TIMEOUT_MS || 10000);
 const outputDirectory = path.join(process.cwd(), 'reports', 'synthetics');
 const outputPath = path.join(outputDirectory, 'production-synthetics.json');
@@ -44,15 +44,16 @@ const checks = [
     name: 'homepage content contract',
     url: `${canonicalBaseUrl}/`,
     type: 'text',
-    validate: ({ body }) =>
-      /<html/i.test(body) && !/Join over 500\+ verified suppliers already on EventFlow/i.test(body),
+    validate: ({ response, body }) =>
+      publicPageContract(body, canonicalBaseUrl + '/', response.headers) &&
+      !/Join over 500\+ verified suppliers already on EventFlow/i.test(body),
   },
   {
     name: 'marketplace content contract',
     url: `${canonicalBaseUrl}/marketplace`,
     type: 'text',
-    validate: ({ body }) =>
-      /<html/i.test(body) &&
+    validate: ({ response, body }) =>
+      publicPageContract(body, canonicalBaseUrl + '/marketplace', response.headers) &&
       !/We're currently building the marketplace platform/i.test(body) &&
       !/<h2[^>]*>\s*Coming Soon\s*<\/h2>/i.test(body),
   },
@@ -60,13 +61,15 @@ const checks = [
     name: 'pricing page',
     url: `${canonicalBaseUrl}/pricing`,
     type: 'text',
-    validate: ({ body }) => /<html/i.test(body),
+    validate: ({ response, body }) =>
+      publicPageContract(body, canonicalBaseUrl + '/pricing', response.headers),
   },
   {
     name: 'supplier directory',
     url: `${canonicalBaseUrl}/suppliers`,
     type: 'text',
-    validate: ({ body }) => /<html/i.test(body),
+    validate: ({ response, body }) =>
+      publicPageContract(body, canonicalBaseUrl + '/suppliers', response.headers),
   },
   {
     name: 'robots file',
@@ -117,11 +120,12 @@ async function fetchWithTimeout(url, options = {}) {
 
   try {
     return await fetch(url, {
+      redirect: 'manual',
       ...options,
       signal: controller.signal,
       headers: {
         'Cache-Control': 'no-cache',
-        'User-Agent': 'EventFlow-Production-Synthetic/2.2',
+        'User-Agent': 'NowTrades-Production-Synthetic/2.3',
         ...(options.headers || {}),
       },
     });
@@ -139,7 +143,7 @@ async function runCheck(check) {
         ? check.url
         : `${check.url}${check.url.includes('?') ? '&' : '?'}synthetic=${Date.now()}`;
     const response = await fetchWithTimeout(requestUrl, {
-      redirect: check.redirect || 'follow',
+      redirect: check.redirect || 'manual',
       headers: {
         Accept: check.type === 'json' ? 'application/json' : 'text/html,text/plain,application/xml',
       },
@@ -221,7 +225,7 @@ async function runSupplierProfileChecks() {
 
     profileCheck.url = profileUrl;
     const profileResponse = await fetchWithTimeout(profileUrl, {
-      redirect: 'follow',
+      redirect: 'manual',
       headers: { Accept: 'text/html' },
     });
     if (profileResponse.status !== 200 || profileResponse.url !== profileUrl) {
@@ -316,7 +320,7 @@ async function runTechnicalSeoAudit() {
     for (const entry of entries) {
       try {
         const response = await fetchWithTimeout(entry.url, {
-          redirect: 'follow',
+          redirect: 'manual',
           headers: { Accept: 'text/html,application/xhtml+xml' },
         });
         if (response.status !== 200) {
