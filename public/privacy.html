@@ -208,7 +208,7 @@
 
           <p>
             This Privacy Notice applies to all users of our Services, including website visitors,
-            customers planning events, suppliers offering event-related services, and marketplace
+            customers planning property projects, tradespeople offering services, and marketplace
             users buying or selling trade goods.
           </p>
 
@@ -221,7 +221,8 @@
             ><br />
             <strong>Online:</strong> <a href="/contact#contact-form">the contact form</a>
             <br />
-            <strong>Data Protection Officer:</strong> <a href="/contact#contact-form">the contact form</a>
+            <strong>Privacy enquiries:</strong>
+            <a href="/contact?subject=Privacy%20enquiry#contact-form">the contact form</a>
           </p>
 
           <p>
@@ -267,7 +268,7 @@
               city or coordinates, service areas, travel radius and geographic coverage
             </li>
             <li>
-              <strong>Commercial Data:</strong> Packages offered, pricing information, availability
+              <strong>Commercial Data:</strong> Services offered, pricing information, availability
             </li>
             <li>
               <strong>Performance Metrics:</strong> Reviews, ratings, health scores, approval status
@@ -278,11 +279,12 @@
           </ul>
 
           <h3 class="h5">2.3 Customer Planning Data</h3>
-          <p>When you use NowTrades to plan events, we collect:</p>
+          <p>When you use NowTrades to plan property projects, we collect:</p>
           <ul>
-            <li><strong>Event Plans:</strong> Event details, budgets, timelines, notes</li>
+            <li><strong>Project Plans:</strong> Project details, budgets, schedules, notes</li>
             <li>
-              <strong>Guest Information:</strong> Guest lists, invitation details (where provided)
+              <strong>Legacy Planning Records:</strong> Older account records may include guest lists
+              or invitation details where previously provided
             </li>
             <li>
               <strong>Communication Data:</strong> Messages sent through our platform, conversation
@@ -371,7 +373,7 @@
             </li>
             <li>
               <strong>Item Photos:</strong> Images you upload for marketplace listings (stored in
-              dedicated MongoDB collections alongside the listing records)
+              dedicated document collections in the same database as listing records)
             </li>
             <li>
               <strong>Transaction Data:</strong> Listing status (active, sold, removed, expired),
@@ -645,13 +647,13 @@
 
           <h3 class="h5">5.1 Storage Infrastructure</h3>
           <p>
-            The application is designed to use a configured MongoDB deployment for persistent
-            production data:
+            The production application requires a configured PostgreSQL database for persistent
+            data. Document collections are stored through a compatibility interface on PostgreSQL:
           </p>
           <ul>
-            <li><strong>Application Data:</strong> Accounts, listings, messages and service records are stored in MongoDB.</li>
-            <li><strong>Uploaded Media:</strong> Processed supplier, profile and marketplace images are stored in MongoDB collections.</li>
-            <li><strong>Hosting Region:</strong> The operator selects the production provider and region. The live region must be confirmed against the deployment configuration and provider agreement.</li>
+            <li><strong>Application Data:</strong> Accounts, listings, messages and service records are stored in the application database.</li>
+            <li><strong>Uploaded Media:</strong> Processed supplier, profile and marketplace images are stored in database document collections.</li>
+            <li><strong>Hosting Region:</strong> The hosting region depends on the production provider selected by the operator.</li>
           </ul>
 
           <h3 class="h5">5.2 Security Measures</h3>
@@ -692,19 +694,19 @@
           <h3 class="h5">5.3 Payment Security</h3>
           <p><strong>Subscription & Service Payments:</strong></p>
           <ul>
-            <li><strong>Payment Processor:</strong> Stripe</li>
+            <li><strong>Payment Processor:</strong> Stripe when subscription billing is enabled.</li>
             <li>
               <strong>Data Handling:</strong> NowTrades does NOT store or process payment card
               details directly
             </li>
             <li>
-              <strong>Platform Records:</strong> We store Stripe customer, subscription, checkout
+              <strong>Platform Records:</strong> Where Stripe billing is enabled, we store customer, subscription, checkout
               and invoice references needed to administer the subscription, rather than full card
               details
             </li>
             <li>
-              <strong>Transmission:</strong> Payment information is sent to Stripe over an encrypted
-              connection
+              <strong>Transmission:</strong> When Stripe billing is enabled, payment information is sent to Stripe over an
+              encrypted connection
             </li>
             <li>
               <strong>Authentication:</strong> Stripe may apply 3D Secure or Strong Customer
@@ -852,8 +854,8 @@
           <h3 class="h5">7.1 Email Delivery</h3>
           <ul>
             <li>
-              <strong>Postmark:</strong> Transactional email delivery for verification, password
-              resets, service notifications and support messages. Marketing messages are sent only
+              <strong>Postmark:</strong> Where configured, transactional email delivery for verification,
+              password resets, service notifications and support messages. Marketing messages are sent only
               where the applicable permission or other lawful basis exists.
             </li>
           </ul>
@@ -866,9 +868,8 @@
           <h3 class="h5">7.2 Database and Uploaded Media</h3>
           <ul>
             <li>
-              <strong>MongoDB:</strong> The production database stores application records and
-              processed image data. The specific MongoDB hosting arrangement and region depend on
-              the live deployment.
+              <strong>PostgreSQL database hosting:</strong> The application database stores document
+              records and processed image data. The hosting provider and region are selected in the deployment configuration.
             </li>
           </ul>
           <p>
@@ -880,8 +881,8 @@
           <h3 class="h5">7.3 Payments and Sign-in</h3>
           <ul>
             <li>
-              <strong>Stripe:</strong> Processes supplier subscription checkout, billing and
-              payment events. NowTrades receives the account and transaction references needed to
+              <strong>Stripe:</strong> Where enabled, processes supplier subscription checkout, billing
+              and payment events. NowTrades receives the account and transaction references needed to
               manage the subscription.
             </li>
             <li>
@@ -921,8 +922,8 @@
               and not against you, for up to 24 hours.
             </li>
             <li>
-              <strong>Google Maps:</strong> The venue map on the supplier search page is an embedded
-              Google map, so your browser loads it from Google. If you type a postcode into the
+              <strong>Google Maps:</strong> The tradesperson search map on the supplier search page is
+              an embedded Google map, so your browser loads it from Google. If you type a postcode into the
               map's own box, or use its location button, that postcode or your coordinates are
               included in the Google Maps address your browser requests, and Google receives them
               directly from your browser along with ordinary web-request data such as your IP
@@ -1013,7 +1014,7 @@
               <th style="padding: 12px; text-align: left; border: 1px solid #e7eaf0">Safeguards</th>
             </tr>
             <tr>
-              <td style="padding: 12px; border: 1px solid #e7eaf0">MongoDB (Database & Media)</td>
+              <td style="padding: 12px; border: 1px solid #e7eaf0">PostgreSQL database hosting</td>
               <td style="padding: 12px; border: 1px solid #e7eaf0">Operator-selected hosting region</td>
               <td style="padding: 12px; border: 1px solid #e7eaf0">Provider agreement and applicable transfer mechanism</td>
             </tr>
@@ -1048,7 +1049,7 @@
               <td style="padding: 12px; border: 1px solid #e7eaf0">Postcode text only, sent from our server (not your browser) for supplier, venue, marketplace and distance-search lookups; no account or browser details; provider terms</td>
             </tr>
             <tr style="background: #f9fafb">
-              <td style="padding: 12px; border: 1px solid #e7eaf0">Google Maps (Venue Map)</td>
+              <td style="padding: 12px; border: 1px solid #e7eaf0">Google Maps (Tradesperson Search Map)</td>
               <td style="padding: 12px; border: 1px solid #e7eaf0">Provider infrastructure and support locations</td>
               <td style="padding: 12px; border: 1px solid #e7eaf0">Loaded by your browser; what you type into the map box goes directly to Google; provider terms</td>
             </tr>
@@ -1360,7 +1361,8 @@
           <p>
             <strong>Online:</strong>
             <a href="/contact#contact-form">the contact form</a><br />
-            <strong>Data Protection Officer:</strong> <a href="/contact#contact-form">the contact form</a><br />
+            <strong>Privacy enquiries:</strong>
+            <a href="/contact?subject=Privacy%20enquiry#contact-form">the contact form</a><br />
             <strong>Company:</strong> VEXI (sole trader trading as 'VEXI'), United Kingdom
           </p>
 
