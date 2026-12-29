@@ -1,8 +1,32 @@
 /**
  * Shortlist Manager
- * Manages shortlist state with server sync.
- * Guest/unauthenticated mode is intentionally disabled — shortlist requires login.
+ * Account-scoped shortlist with confirmed server persistence.
+ * Guest/unauthenticated mode is intentionally disabled.
  */
+
+const escapedText = Object.freeze({
+  '&amp;': '&',
+  '&quot;': '"',
+  '&#x27;': "'",
+  '&lt;': '<',
+  '&gt;': '>',
+  '&#x2F;': '/',
+  '&#x5C;': '\\',
+  '&#x60;': '`',
+});
+
+function decodeItem(item) {
+  const result = { ...item };
+  for (const key of ['name', 'category', 'location', 'priceHint']) {
+    if (typeof result[key] === 'string') {
+      result[key] = result[key].replace(
+        /&(?:amp|quot|lt|gt|#x27|#x2F|#x5C|#x60);/g,
+        entity => escapedText[entity]
+      );
+    }
+  }
+  return result;
+}
 
 class ShortlistManager {
   constructor() {
@@ -10,19 +34,26 @@ class ShortlistManager {
     this.listeners = [];
     this.isAuthenticated = false;
     this.isSyncing = false;
-    this.init();
+    this.accountId = null;
+    this.authEventId = undefined;
+    this.generation = 0;
+    this.mutations = Promise.resolve();
+    this.ready = this.init();
+    window.addEventListener('__auth-state-updated', event => {
+      const id = event.detail?.user?.id || null;
+      if (id !== this.authEventId || (!this.isSyncing && id !== this.accountId)) {
+        this.authEventId = id;
+        this.ready = this.init();
+      }
+    });
   }
 
   normalizeKey(value) {
     return String(value);
   }
 
-  /**
-   * Get CSRF token from cookie
-   */
   getCsrfToken() {
-    const cookies = document.cookie.split(';');
-    for (const cookie of cookies) {
+    for (const cookie of document.cookie.split(';')) {
       const [name, value] = cookie.trim().split('=');
       if (name === 'csrf') {
         return value;
@@ -31,250 +62,268 @@ class ShortlistManager {
     return null;
   }
 
-  /**
-   * Add CSRF token to fetch options
-   */
-  addCsrfHeaders(headers = {}) {
-    const token = this.getCsrfToken();
-    return token ? { ...headers, 'X-CSRF-Token': token } : headers;
+  async secureHeaders(accountId) {
+    let token = this.getCsrfToken();
+    if (!token) {
+      const response = await fetch('/api/v1/csrf-token', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      token = response.ok ? (await response.json()).csrfToken : null;
+    }
+    if (!token) {
+      throw new Error('Could not prepare a secure save. Please try again.');
+    }
+    return {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': token,
+      'X-Shortlist-Account': accountId,
+    };
   }
 
-  /**
-   * Initialize shortlist manager
-   */
+  /** Initialize using the actual account; clear the previous account immediately. */
   async init() {
-    // Check authentication
-    this.isAuthenticated = await this.checkAuth();
-
+    const generation = ++this.generation;
+    this.items = [];
+    this.accountId = null;
+    this.isAuthenticated = false;
+    this.isSyncing = true;
+    this._clearLocalStorage();
+    this.notifyListeners();
+    const user = await this.checkAuth();
+    if (generation !== this.generation) {
+      return;
+    }
+    this.accountId = user?.id || null;
+    this.isAuthenticated = Boolean(this.accountId);
     if (this.isAuthenticated) {
-      // Load from server
-      await this.loadFromServer();
-    } else {
-      // Guest mode is disabled: clear any stale localStorage data and start empty
-      this._clearLocalStorage();
-      this.items = [];
+      await this.loadFromServer(generation);
+    }
+    if (generation === this.generation) {
+      this.isSyncing = false;
       this.notifyListeners();
     }
   }
 
-  /**
-   * Check if user is authenticated
-   */
   async checkAuth() {
     try {
       const response = await fetch('/api/v1/auth/me', {
-        credentials: 'include',
+        credentials: 'same-origin',
+        cache: 'no-store',
       });
-      // GET /api/auth/me always answers 200, even for a logged-out visitor —
-      // it responds `{ user: null }` rather than 401 (see routes/auth.js).
-      // response.ok is therefore true for every visitor, authenticated or
-      // not; the actual signal is the `user` field in the body. Using
-      // response.ok alone made every anonymous page load call
-      // loadFromServer(), which correctly 401s against /api/v1/shortlist —
-      // a real, needless console error on every anonymous visit.
+      if (!response.ok) {
+        return null;
+      }
+      const data = await response.json();
+      return typeof data?.user?.id === 'string' ? data.user : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async loadFromServer(generation = this.generation) {
+    if (!this.accountId || generation !== this.generation) {
+      return false;
+    }
+    try {
+      const response = await fetch('/api/v1/shortlist', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'X-Shortlist-Account': this.accountId },
+      });
+      if (generation !== this.generation) {
+        return false;
+      }
+      if (response.status === 401 || response.status === 409) {
+        this.expire();
+        return false;
+      }
       if (!response.ok) {
         return false;
       }
       const data = await response.json();
-      return Boolean(data?.user);
+      if (generation !== this.generation || !Array.isArray(data.data?.items)) {
+        return false;
+      }
+      this.items = data.data.items.map(decodeItem);
+      this.notifyListeners();
+      return true;
     } catch (error) {
+      console.error('Failed to load shortlist from server:', error);
       return false;
     }
   }
 
-  /**
-   * Load shortlist from server
-   */
-  async loadFromServer() {
-    try {
-      const response = await fetch('/api/v1/shortlist', {
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        this.items = data.data.items || [];
-
-        this.notifyListeners();
-      } else if (response.status === 401) {
-        // Session expired or revoked — treat as unauthenticated
-        this.isAuthenticated = false;
-        this.items = [];
-        this._clearLocalStorage();
-        this.notifyListeners();
-      }
-    } catch (error) {
-      console.error('Failed to load shortlist from server:', error);
-      this.items = [];
-      this.notifyListeners();
-    }
+  expire() {
+    ++this.generation;
+    this.isAuthenticated = false;
+    this.isSyncing = false;
+    this.accountId = null;
+    this.items = [];
+    this._clearLocalStorage();
+    this.notifyListeners();
   }
 
-  /**
-   * Clear stale localStorage shortlist keys (backward-compatibility cleanup).
-   * @private
-   */
   _clearLocalStorage() {
     try {
       localStorage.removeItem('eventflow_shortlist');
       localStorage.removeItem('eventflow_shortlist_merged');
-    } catch (_e) {
-      // Ignore storage errors
+    } catch {
+      // Storage is optional.
     }
   }
 
-  /**
-   * Add item to shortlist
-   */
-  async addItem(item) {
-    if (!this.isAuthenticated) {
-      return { success: false, requiresAuth: true };
-    }
-
-    const normalizedType = this.normalizeKey(item.type);
-    const normalizedId = this.normalizeKey(item.id);
-
-    // Check if already exists
-    const exists = this.items.some(
-      i => this.normalizeKey(i.type) === normalizedType && this.normalizeKey(i.id) === normalizedId
-    );
-    if (exists) {
-      return { success: false, error: 'Item already in shortlist' };
-    }
-
-    // Add to local state
-    this.items.push({
-      ...item,
-      type: normalizedType,
-      id: normalizedId,
-      addedAt: new Date().toISOString(),
-    });
-
-    // Sync to server
-    try {
-      const response = await fetch('/api/v1/shortlist', {
-        method: 'POST',
-        headers: this.addCsrfHeaders({
-          'Content-Type': 'application/json',
-        }),
-        credentials: 'include',
-        body: JSON.stringify(item),
-      });
-
-      if (!response.ok) {
-        // Rollback on server error
-        this.items = this.items.filter(
-          i =>
-            !(
-              this.normalizeKey(i.type) === normalizedType &&
-              this.normalizeKey(i.id) === normalizedId
-            )
-        );
-        return { success: false, error: 'Failed to sync to server' };
+  /** Serialize mutations so one page never issues competing shortlist writes. */
+  async queueMutation(operation) {
+    await this.ready;
+    const generation = this.generation;
+    const accountId = this.accountId;
+    const pending = this.mutations.then(async () => {
+      if (!accountId || generation !== this.generation) {
+        return { success: false, requiresAuth: true };
       }
-    } catch (error) {
-      console.error('Failed to sync shortlist add to server:', error);
-    }
-
-    this.notifyListeners();
-    return { success: true };
-  }
-
-  /**
-   * Remove item from shortlist
-   */
-  async removeItem(type, id) {
-    if (!this.isAuthenticated) {
-      return { success: false, requiresAuth: true };
-    }
-
-    const normalizedType = this.normalizeKey(type);
-    const normalizedId = this.normalizeKey(id);
-
-    // Remove from local state
-    this.items = this.items.filter(
-      i =>
-        !(this.normalizeKey(i.type) === normalizedType && this.normalizeKey(i.id) === normalizedId)
-    );
-
-    // Sync to server
-    try {
-      await fetch(`/api/v1/shortlist/${type}/${id}`, {
-        method: 'DELETE',
-        headers: this.addCsrfHeaders({}),
-        credentials: 'include',
-      });
-    } catch (error) {
-      console.error('Failed to sync shortlist remove to server:', error);
-    }
-
-    this.notifyListeners();
-    return { success: true };
-  }
-
-  /**
-   * Clear entire shortlist
-   */
-  async clearAll() {
-    this.items = [];
-
-    if (this.isAuthenticated) {
       try {
-        await fetch('/api/v1/shortlist', {
-          method: 'DELETE',
-          headers: this.addCsrfHeaders({}),
-          credentials: 'include',
-        });
+        return await operation(generation, accountId);
       } catch (error) {
-        console.error('Failed to sync shortlist clear to server:', error);
+        console.error('Could not update shortlist:', error);
+        return { success: false, error: 'Could not update your shortlist. Please try again.' };
       }
-    }
-
-    this.notifyListeners();
-    return { success: true };
+    });
+    this.mutations = pending;
+    return pending;
   }
 
-  /**
-   * Check if item is in shortlist
-   */
-  hasItem(type, id) {
-    if (!this.isAuthenticated) {
-      return false;
+  async requestChange(generation, accountId, path, method, body) {
+    const headers = await this.secureHeaders(accountId);
+    if (generation !== this.generation) {
+      return { success: false, requiresAuth: true };
     }
-    const normalizedType = this.normalizeKey(type);
-    const normalizedId = this.normalizeKey(id);
-    return this.items.some(
-      i => this.normalizeKey(i.type) === normalizedType && this.normalizeKey(i.id) === normalizedId
+    const response = await fetch(path, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (generation !== this.generation) {
+      return { success: false, requiresAuth: true };
+    }
+    if (response.status === 401) {
+      this.expire();
+      return { success: false, requiresAuth: true };
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (generation !== this.generation) {
+      return { success: false, requiresAuth: true };
+    }
+    return response.ok && payload.success === true
+      ? { success: true, payload }
+      : {
+          success: false,
+          status: response.status,
+          error: 'Could not update your shortlist. Please try again.',
+        };
+  }
+
+  addItem(item) {
+    return this.queueMutation(async (generation, accountId) => {
+      const type = this.normalizeKey(item.type);
+      const id = this.normalizeKey(item.id);
+      if (this.hasItem(type, id)) {
+        return { success: true };
+      }
+      const result = await this.requestChange(generation, accountId, '/api/v1/shortlist', 'POST', {
+        ...item,
+        type,
+        id,
+      });
+      if (!result.success) {
+        if (
+          result.status === 409 &&
+          (await this.loadFromServer(generation)) &&
+          this.hasItem(type, id)
+        ) {
+          return { success: true };
+        }
+        return result;
+      }
+      this.items.push(
+        decodeItem(
+          result.payload.data?.item || { ...item, type, id, addedAt: new Date().toISOString() }
+        )
+      );
+      this.notifyListeners();
+      return { success: true };
+    });
+  }
+
+  removeItem(type, id) {
+    return this.queueMutation(async (generation, accountId) => {
+      const normalizedType = this.normalizeKey(type);
+      const normalizedId = this.normalizeKey(id);
+      const result = await this.requestChange(
+        generation,
+        accountId,
+        `/api/v1/shortlist/${encodeURIComponent(normalizedType)}/${encodeURIComponent(normalizedId)}`,
+        'DELETE'
+      );
+      if (!result.success) {
+        if (
+          result.status === 404 &&
+          (await this.loadFromServer(generation)) &&
+          !this.hasItem(normalizedType, normalizedId)
+        ) {
+          return { success: true };
+        }
+        return result;
+      }
+      this.items = this.items.filter(
+        item =>
+          !(
+            this.normalizeKey(item.type) === normalizedType &&
+            this.normalizeKey(item.id) === normalizedId
+          )
+      );
+      this.notifyListeners();
+      return { success: true };
+    });
+  }
+
+  clearAll() {
+    return this.queueMutation(async (generation, accountId) => {
+      const result = await this.requestChange(generation, accountId, '/api/v1/shortlist', 'DELETE');
+      if (!result.success) {
+        return result;
+      }
+      this.items = [];
+      this.notifyListeners();
+      return { success: true };
+    });
+  }
+
+  hasItem(type, id) {
+    return (
+      this.isAuthenticated &&
+      this.items.some(
+        item =>
+          this.normalizeKey(item.type) === this.normalizeKey(type) &&
+          this.normalizeKey(item.id) === this.normalizeKey(id)
+      )
     );
   }
 
-  /**
-   * Get all items
-   */
   getItems() {
     return [...this.items];
   }
-
-  /**
-   * Get items count
-   */
   getCount() {
     return this.items.length;
   }
-
-  /**
-   * Register change listener
-   */
   onChange(callback) {
     this.listeners.push(callback);
     return () => {
-      this.listeners = this.listeners.filter(l => l !== callback);
+      this.listeners = this.listeners.filter(listener => listener !== callback);
     };
   }
-
-  /**
-   * Notify all listeners of changes
-   */
   notifyListeners() {
     this.listeners.forEach(callback => {
       try {
@@ -286,7 +335,6 @@ class ShortlistManager {
   }
 }
 
-// Export singleton instance
 const shortlistManager = new ShortlistManager();
 if (typeof window !== 'undefined') {
   window.shortlistManager = shortlistManager;

@@ -42,6 +42,21 @@
   color: #10283a;
   box-sizing: border-box;
 }
+#nt-project-service {
+  padding: 1rem;
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #ffb020;
+  border-radius: 8px;
+  background: #f8fafc;
+  min-width: 0;
+}
+#nt-project-service-title {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+#nt-project-service-status {
+  margin: 0;
+}
 .nt-project-form button {
   margin-top: 0.5rem;
   min-height: 44px;
