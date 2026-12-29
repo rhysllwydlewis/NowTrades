@@ -43,15 +43,25 @@
     const params = new URLSearchParams();
     params.set('new', 'true');
     const recipientId = button.getAttribute('data-recipient-id');
-    if (recipientId) params.set('recipientId', recipientId);
+    if (recipientId) {
+      params.set('recipientId', recipientId);
+    }
     const contextType = button.getAttribute('data-context-type');
-    if (contextType) params.set('contextType', contextType);
+    if (contextType) {
+      params.set('contextType', contextType);
+    }
     const contextId = button.getAttribute('data-context-id');
-    if (contextId) params.set('contextId', contextId);
+    if (contextId) {
+      params.set('contextId', contextId);
+    }
     const contextTitle = button.getAttribute('data-context-title');
-    if (contextTitle) params.set('contextTitle', contextTitle);
+    if (contextTitle) {
+      params.set('contextTitle', contextTitle);
+    }
     const prefill = button.getAttribute('data-prefill');
-    if (prefill) params.set('prefill', prefill);
+    if (prefill) {
+      params.set('prefill', prefill);
+    }
     window.location.href = `/messenger/?${params.toString()}`;
   }
 
@@ -72,7 +82,9 @@
   }
 
   function attachHandler(button) {
-    if (button.hasAttribute('data-messenger-initialized')) return;
+    if (button.hasAttribute('data-messenger-initialized')) {
+      return;
+    }
     button.setAttribute('data-messenger-initialized', 'true');
     const action = button.getAttribute('data-messenger-action');
 
@@ -93,7 +105,9 @@
   }
 
   function resolveSupplierRecipientId(supplier) {
-    if (!supplier || typeof supplier !== 'object') return '';
+    if (!supplier || typeof supplier !== 'object') {
+      return '';
+    }
     return String(
       supplier.messagingRecipientId ||
         supplier.ownerUserId ||
@@ -127,14 +141,12 @@
     button.dataset.contextId = options.contextId;
     button.dataset.contextTitle = options.contextTitle;
     button.dataset.prefill = options.prefill;
-    button.onclick = async event => {
+    button.onclick = event => {
       event?.preventDefault();
-      if (!(await checkAuth())) {
-        window.location.href = `/auth?redirect=${encodeURIComponent(window.location.href)}`;
-        return;
-      }
+      // QuickCompose checks the actual session and retains the draft before sign-in.
       window.QuickComposeV4.open(options);
     };
+    button.disabled = false;
     button.setAttribute('data-supplier-compose-ready', 'true');
     return true;
   }
@@ -147,7 +159,9 @@
     const observer = new MutationObserver(mutations => {
       mutations.forEach(mutation => {
         mutation.addedNodes.forEach(node => {
-          if (node.nodeType !== Node.ELEMENT_NODE) return;
+          if (node.nodeType !== Node.ELEMENT_NODE) {
+            return;
+          }
           if (node.hasAttribute && node.hasAttribute('data-messenger-action')) {
             attachHandler(node);
           }

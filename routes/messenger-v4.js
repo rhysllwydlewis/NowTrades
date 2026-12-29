@@ -612,6 +612,19 @@ async function emitMessageEvents({
 // CONVERSATION ENDPOINTS
 // ============================================================================
 
+// Compose requests can bind their write to the session that opened the editor.
+// This supplements authentication; it never selects or authorizes a user.
+function requireComposeAccount(req, res, next) {
+  const expected = req.get('X-Compose-Account');
+  if (expected !== undefined && expected !== String(req.user.id)) {
+    return res.status(409).json({
+      code: 'COMPOSE_ACCOUNT_CHANGED',
+      error: 'Your account has changed. Close this message and start again.',
+    });
+  }
+  return next();
+}
+
 /**
  * POST /api/v4/messenger/conversations
  * Create a new conversation
@@ -619,6 +632,7 @@ async function emitMessageEvents({
 router.post(
   '/conversations',
   applyAuthRequired,
+  requireComposeAccount,
   applyRequireVerifiedUser,
   applyRequireApprovedSupplier,
   applyCsrfProtection,
@@ -885,6 +899,7 @@ router.delete(
 router.post(
   '/conversations/:id/messages',
   applyAuthRequired,
+  requireComposeAccount,
   applyRequireVerifiedUser,
   applyRequireApprovedSupplier,
   applyCsrfProtection,
