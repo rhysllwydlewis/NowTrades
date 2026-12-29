@@ -258,7 +258,6 @@ function moneyMovements(payments, invoices, invoiceTotals) {
     if (group === GROUPS.REFUNDED) {
       const refunded = refundedPounds(payment, paymentAmount(payment, invoiceTotals));
       if (refunded) {
-        const metadata = payment.metadata || {};
         movements.push({
           pounds: -refunded,
           date: validDate(metadata.refundedAt || payment.updatedAt || payment.createdAt),

@@ -230,8 +230,8 @@ function renewalPresentation(subscription, formattedRenewalDate) {
     subscription.pendingPlan !== 'free';
 
   const autoRenew = isEndingCompletely ? 'Disabled' : 'Enabled';
-  let renewalMessage;
-  let ctaText;
+  let renewalMessage = '';
+  let ctaText = '';
   if (isEndingCompletely) {
     renewalMessage =
       'Your subscription is set to cancel at the end of the current period. Reactivate to keep your premium access.';
@@ -362,7 +362,9 @@ async function sendBillingEffect(effect) {
   if (!user?.email) {
     return;
   }
-  let template, subject, data;
+  let template = '';
+  let subject = '';
+  let data = {};
   if (effect.kind === 'activated') {
     const price = effect.remote.items?.data?.[0]?.price;
     const trial = record.status === 'trialing';
@@ -523,7 +525,10 @@ function requireProviderEvent(type) {
       logger.warn('Stripe provider context required:', logSafe(object?.id));
       throw new Error('Current Stripe provider verification and event identity required.');
     }
-    return processWebhookEvent({ id: eventId, type, data: { object } }, { stripe, ...options });
+    return await processWebhookEvent(
+      { id: eventId, type, data: { object } },
+      { stripe, ...options }
+    );
   };
 }
 

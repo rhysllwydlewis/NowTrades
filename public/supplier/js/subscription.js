@@ -159,7 +159,9 @@ async function initSubscriptionPage() {
       console.log('[Subscription] Initializing subscription page...');
     }
 
-    if (!(await loadSupplierAccount())) {return;}
+    if (!(await loadSupplierAccount())) {
+      return;
+    }
     const isBillingSuccess = readBillingReturn();
     attachBillingToggle();
 
@@ -511,8 +513,9 @@ async function recheckPendingCheckout() {
     !checkoutIntentLoaded ||
     pendingCheckout?.state !== 'completed' ||
     currentUser?.role !== 'supplier'
-  )
-    {return;}
+  ) {
+    return;
+  }
   const { attemptId } = pendingCheckout;
   billingBusy = true;
   renderSubscriptionPlans();
@@ -521,7 +524,9 @@ async function recheckPendingCheckout() {
     const result = await billingRequest('/api/v2/subscriptions/checkout-intent/recheck', {
       attemptId,
     });
-    if (typeof result.closed !== 'boolean') {throw new Error('Subscription status is unavailable.');}
+    if (typeof result.closed !== 'boolean') {
+      throw new Error('Subscription status is unavailable.');
+    }
     showNotice(
       result.closed
         ? 'The earlier subscription has ended.'
@@ -778,7 +783,7 @@ function renderSubscriptionPlans() {
       savingsLine.textContent = show ? `Save ${money(plan.annualSaving)} a year` : '';
     }
 
-    applyCardState(card, cta, notice, plan, currentTier, currentIndex);
+    applyCardState(cta, notice, plan, currentTier, currentIndex);
   });
   renderPendingCheckout();
 }
@@ -786,14 +791,13 @@ function renderSubscriptionPlans() {
 /**
  * Set a card's call-to-action label, click behaviour and account notice,
  * based on how this plan relates to the supplier's current tier.
- * @param {HTMLElement} card
  * @param {HTMLElement|null} cta
  * @param {HTMLElement|null} notice
  * @param {Object} plan
  * @param {string} currentTier
  * @param {number} currentIndex
  */
-function applyCardState(card, cta, notice, plan, currentTier, currentIndex) {
+function applyCardState(cta, notice, plan, currentTier, currentIndex) {
   if (!cta) {
     return;
   }
@@ -815,75 +819,16 @@ function applyCardState(card, cta, notice, plan, currentTier, currentIndex) {
 
   const planIndex = PLAN_HIERARCHY.indexOf(plan.tier);
   const isCurrent = plan.tier === currentTier;
-  if (billingBusy || !billingStatusLoaded || !currentUser || currentUser.role !== 'supplier') {
-    disablePlanLink(cta, billingBusy ? 'Please wait…' : 'Plan status unavailable');
-    return;
-  }
-  if (
-    billingRecoveryRequired ||
-    (currentSubscription?.status === 'past_due' && currentSubscription.stripeSubscriptionId)
-  ) {
-    if (plan.tier === billingRecoveryPlan && plan.tier !== 'free') {
-      cta.textContent = 'Manage billing';
-      cta.dataset.action = 'manage-billing';
-    } else {
-      disablePlanLink(
-        cta,
-        plan.tier === currentTier ? 'Current access' : 'Resolve existing billing first'
-      );
-    }
+  if (!showAvailableBillingAction(cta, plan, currentTier)) {
     return;
   }
 
   if (isCurrent) {
-    if (plan.tier === 'free') {
-      disablePlanLink(cta, 'Current plan');
-      cta.classList.add('is-current');
-    } else {
-      cta.textContent = 'Manage Billing';
-      cta.dataset.action = 'manage-billing';
-      if (notice && currentSubscription?.currentPeriodEnd) {
-        const dateStr = new Date(currentSubscription.currentPeriodEnd).toLocaleDateString('en-GB', {
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        });
-        const pendingPlan = currentSubscription.pendingPlan;
-        if (currentSubscription.cancelAtPeriodEnd && pendingPlan) {
-          notice.textContent = `Downgrades to ${planByTier(pendingPlan)?.name || pendingPlan} on ${dateStr}`;
-          notice.classList.add('pricing-account-notice--warning');
-        } else if (currentSubscription.cancelAtPeriodEnd) {
-          notice.textContent = `Cancels on ${dateStr}`;
-          notice.classList.add('pricing-account-notice--warning');
-        } else {
-          notice.textContent = `Renews ${dateStr}`;
-        }
-        notice.hidden = false;
-      }
-    }
+    renderCurrentPlanAction(cta, notice, plan);
     return;
   }
 
-  if (currentTier === 'free' && plan.tier !== 'free') {
-    if (!checkoutIntentLoaded) {
-      disablePlanLink(cta, 'Checkout status unavailable');
-      return;
-    }
-    if (
-      pendingCheckout &&
-      (pendingCheckout.planId !== plan.tier ||
-        pendingCheckout.billingInterval !== activeBillingPeriod ||
-        !['reserved', 'creating', 'open'].includes(pendingCheckout.state))
-    ) {
-      disablePlanLink(cta, 'Resolve pending checkout first');
-      return;
-    }
-  }
-  if (
-    !canonicalPlansLoaded ||
-    (plan.tier !== 'free' && (!plan.checkout || plan.intervals?.[activeBillingPeriod] !== true))
-  ) {
-    disablePlanLink(cta, 'Plan unavailable');
+  if (!canSelectPlan(cta, plan, currentTier)) {
     return;
   }
   if (planIndex > currentIndex) {
@@ -902,6 +847,85 @@ function applyCardState(card, cta, notice, plan, currentTier, currentIndex) {
     cta.dataset.action = 'downgrade';
     cta.dataset.planId = plan.id;
   }
+}
+
+// A disabled or recovery-only account must not reach any plan change action.
+function showAvailableBillingAction(cta, plan, currentTier) {
+  if (billingBusy || !billingStatusLoaded || !currentUser || currentUser.role !== 'supplier') {
+    disablePlanLink(cta, billingBusy ? 'Please wait…' : 'Plan status unavailable');
+    return false;
+  }
+  if (
+    billingRecoveryRequired ||
+    (currentSubscription?.status === 'past_due' && currentSubscription.stripeSubscriptionId)
+  ) {
+    if (plan.tier === billingRecoveryPlan && plan.tier !== 'free') {
+      cta.textContent = 'Manage billing';
+      cta.dataset.action = 'manage-billing';
+    } else {
+      disablePlanLink(
+        cta,
+        plan.tier === currentTier ? 'Current access' : 'Resolve existing billing first'
+      );
+    }
+    return false;
+  }
+
+  return true;
+}
+
+function renderCurrentPlanAction(cta, notice, plan) {
+  if (plan.tier === 'free') {
+    disablePlanLink(cta, 'Current plan');
+    cta.classList.add('is-current');
+  } else {
+    cta.textContent = 'Manage Billing';
+    cta.dataset.action = 'manage-billing';
+    if (notice && currentSubscription?.currentPeriodEnd) {
+      const dateStr = new Date(currentSubscription.currentPeriodEnd).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      });
+      const pendingPlan = currentSubscription.pendingPlan;
+      if (currentSubscription.cancelAtPeriodEnd && pendingPlan) {
+        notice.textContent = `Downgrades to ${planByTier(pendingPlan)?.name || pendingPlan} on ${dateStr}`;
+        notice.classList.add('pricing-account-notice--warning');
+      } else if (currentSubscription.cancelAtPeriodEnd) {
+        notice.textContent = `Cancels on ${dateStr}`;
+        notice.classList.add('pricing-account-notice--warning');
+      } else {
+        notice.textContent = `Renews ${dateStr}`;
+      }
+      notice.hidden = false;
+    }
+  }
+}
+
+function canSelectPlan(cta, plan, currentTier) {
+  if (currentTier === 'free' && plan.tier !== 'free') {
+    if (!checkoutIntentLoaded) {
+      disablePlanLink(cta, 'Checkout status unavailable');
+      return false;
+    }
+    if (
+      pendingCheckout &&
+      (pendingCheckout.planId !== plan.tier ||
+        pendingCheckout.billingInterval !== activeBillingPeriod ||
+        !['reserved', 'creating', 'open'].includes(pendingCheckout.state))
+    ) {
+      disablePlanLink(cta, 'Resolve pending checkout first');
+      return false;
+    }
+  }
+  if (
+    !canonicalPlansLoaded ||
+    (plan.tier !== 'free' && (!plan.checkout || plan.intervals?.[activeBillingPeriod] !== true))
+  ) {
+    disablePlanLink(cta, 'Plan unavailable');
+    return false;
+  }
+  return true;
 }
 
 /** Disable a plan action without leaving an actionable link or stale handler. */
@@ -1101,7 +1125,9 @@ function subscriptionChangeRequest(planId) {
  */
 async function handleSubscribe(planId) {
   const result = subscriptionChangeRequest(planId);
-  if (!result) {return;}
+  if (!result) {
+    return;
+  }
   const { plan, currentTier, billingInterval } = result;
   let navigating = false;
   billingBusy = true;
