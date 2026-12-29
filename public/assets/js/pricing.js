@@ -911,7 +911,7 @@
    *
    * A failure falls back to the signed-out presentation, which is the view
    * that works for everyone.
-   * @returns {Promise<void>} Resolves once the buttons reflect the viewer.
+   * @returns {Promise<null>} Resolves once the buttons reflect the viewer.
    */
   async function checkAuthAndUpdateButtons() {
     try {
@@ -928,11 +928,11 @@
       }
       if (!user) {
         updateButtonsForUnauthenticatedUser();
-        return;
+        return null;
       }
       if (user.role === 'customer') {
         updateButtonsForCustomer();
-        return;
+        return null;
       }
       if (user.role !== 'supplier') {
         // Administrative and unknown account roles can inspect prices, but cannot buy trade plans.
@@ -940,7 +940,7 @@
         document
           .querySelectorAll('.pricing-cta')
           .forEach(button => makeInert(button, 'Trade account required'));
-        return;
+        return null;
       }
       await checkLiveSubscription();
       updateButtonsForAuthenticatedUser(user);
@@ -948,6 +948,7 @@
     } catch {
       updateButtonsForUnauthenticatedUser();
     }
+    return null;
   }
 
   /**

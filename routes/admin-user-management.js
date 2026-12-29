@@ -4,6 +4,7 @@
  */
 
 'use strict';
+const { commitAuditedChange } = require('../services/adminAuditedChange.service');
 
 const express = require('express');
 const logger = require('../utils/logger');
@@ -21,7 +22,23 @@ const { passwordOk } = require('../utils/validators');
 const { serializeCsv } = require('../utils/csv');
 const { stripSecretFields } = require('../utils/adminExportSanitizer');
 const domainAdmin = require('../middleware/domain-admin');
-const { dropLiveSessions } = require('../utils/accountRestriction');
+const { dropLiveSessions, getAccountRestriction } = require('../utils/accountRestriction');
+const { currentOwner, requireCurrentOwner } = require('../middleware/ownerAuthority');
+const {
+  applyBulkSuspension,
+  parseSuspensionDuration,
+} = require('../services/adminBulkSuspension.service');
+const {
+  applyBulkVerification,
+  applyManualVerification,
+  eligibleForManualVerification,
+} = require('../services/adminBulkVerification.service');
+const {
+  protectedAccountReason,
+  accountWriteProof,
+  identityProofFields,
+  restrictionDto,
+} = require('../utils/adminAccountSafety');
 const verificationProvenance = require('../services/verificationProvenance.service');
 const userProvenance = require('../services/userProvenance.service');
 const adminUserSummary = require('../services/adminUserSummary.service');
@@ -52,6 +69,9 @@ function sanitizeAdminUser(u, verificationLogs) {
     name: u.name,
     email: u.email,
     role: u.role,
+    isOwner: domainAdmin.isOwnerAccount(u),
+    isProtectedAccount: Boolean(protectedAccountReason(u, null)),
+    canResendVerification: userProvenance.canResendVerification(u),
     verified: !!u.verified,
     suspended: !!u.suspended,
     marketingOptIn: !!u.marketingOptIn,
@@ -64,13 +84,6 @@ function sanitizeAdminUser(u, verificationLogs) {
 
 function getUserIdentifier(user) {
   return user && (user.id || (user._id ? String(user._id) : undefined));
-}
-
-function getUserWriteFilter(user) {
-  if (user && user.id) {
-    return { id: user.id };
-  }
-  return user && user._id ? { _id: user._id } : { id: undefined };
 }
 
 function safeAuditUser(user, reason) {
@@ -98,10 +111,10 @@ function isProtectedUser(user, actor, action = 'destructive') {
   ) {
     return true;
   }
-  if (action === 'destructive' && user.role === 'admin') {
+  if (action === 'destructive' && ['admin', 'moderator', 'support'].includes(user.role)) {
     return true;
   }
-  if (action === 'verify' && user.role === 'admin') {
+  if (action === 'verify' && ['admin', 'moderator', 'support'].includes(user.role)) {
     return true;
   }
   return false;
@@ -143,28 +156,6 @@ function buildBulkResult(userIds, users, actor, action) {
   return result;
 }
 
-// Helper function to parse duration strings like "7d", "1h", "30m"
-function parseDuration(duration) {
-  const match = duration.match(/^(\d+)([dhm])$/);
-  if (!match) {
-    return 0;
-  }
-
-  const value = parseInt(match[1], 10);
-  const unit = match[2];
-
-  switch (unit) {
-    case 'd':
-      return value * 24 * 60 * 60 * 1000; // days
-    case 'h':
-      return value * 60 * 60 * 1000; // hours
-    case 'm':
-      return value * 60 * 1000; // minutes
-    default:
-      return 0;
-  }
-}
-
 // Helper function to generate URL-friendly slugs from titles
 function generateSlug(title) {
   if (!title) {
@@ -175,39 +166,6 @@ function generateSlug(title) {
     .trim()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-}
-
-/**
- * Check if JWT secret is valid for impersonation
- * @returns {Object|null} Error object if invalid, null if valid
- */
-function validateJWTSecret() {
-  const JWT_SECRET = process.env.JWT_SECRET;
-  const weakSecrets = ['change_me', 'your-secret-key', 'secret', 'password'];
-
-  if (!JWT_SECRET) {
-    return {
-      error: 'JWT secret not configured',
-      message: 'A secure JWT_SECRET environment variable is required',
-    };
-  }
-
-  if (JWT_SECRET.length < 32) {
-    return {
-      error: 'JWT secret too short',
-      message: 'JWT_SECRET must be at least 32 characters long for security',
-    };
-  }
-
-  if (weakSecrets.some(weak => JWT_SECRET.toLowerCase().includes(weak))) {
-    return {
-      error: 'JWT secret contains weak or placeholder values',
-      message:
-        'JWT_SECRET must not contain common weak values. Generate a secure secret using: openssl rand -base64 32',
-    };
-  }
-
-  return null;
 }
 
 /**
@@ -348,12 +306,25 @@ router.post('/users', authRequired, roleRequired('admin'), csrfProtection, async
       });
     }
 
-    // Validate role
-    const roleFinal = VALID_USER_ROLES.includes(role) ? role : 'customer';
+    // Admin-created administrators are privilege grants too. No alternate route
+    // may let ordinary administrators mint another administrator account.
+    if (!VALID_USER_ROLES.includes(role)) {
+      return res.status(400).json({ error: 'Invalid account role' });
+    }
+    const roleFinal = role;
+    if (roleFinal === 'admin' && !(await currentOwner(req))) {
+      return res.status(403).json({
+        error: 'Only the owner can create administrator accounts',
+        code: 'OWNER_REQUIRED',
+      });
+    }
 
-    // Check if user already exists
-    const emailNormalized = String(email).toLowerCase();
-    if (await dbUnified.findOne('users', { email: emailNormalized })) {
+    // The configured owner address is reserved, even if the seed user is absent.
+    const emailNormalized = String(email).trim().toLowerCase();
+    if (
+      domainAdmin.isOwnerEmail(emailNormalized) ||
+      (await dbUnified.findOne('users', { email: emailNormalized }))
+    ) {
       return res.status(409).json({ error: 'A user with this email already exists' });
     }
 
@@ -361,7 +332,7 @@ router.post('/users', authRequired, roleRequired('admin'), csrfProtection, async
     const user = {
       id: uid('usr'),
       name: String(name).trim().slice(0, MAX_NAME_LENGTH),
-      email: String(email).toLowerCase(),
+      email: emailNormalized,
       role: roleFinal,
       passwordHash: await bcrypt.hash(password, 10),
       notify: true,
@@ -372,48 +343,43 @@ router.post('/users', authRequired, roleRequired('admin'), csrfProtection, async
       ...userProvenance.adminCreatedProvenance(req.user.id, new Date().toISOString()),
     };
 
-    const adminCreatedUser = await dbUnified.insertOne('users', user);
-    if (!adminCreatedUser) {
-      logger.error('[ADMIN] insertOne failed for user creation', { email: user.email });
-      return res.status(500).json({ error: 'Failed to create user. Please try again.' });
-    }
-
-    let supplierProfile = null;
-    if (roleFinal === 'supplier') {
-      try {
-        supplierProfile = await ensureSupplierProfileForUser(user);
-      } catch (provisionErr) {
-        await dbUnified.deleteOne('users', { id: user.id });
-        logger.error('[ADMIN] supplier profile provisioning failed for admin-created user', {
-          userId: user.id,
-          email: user.email,
-          error: provisionErr.message,
-        });
-        return res.status(500).json({
-          error: 'Failed to provision supplier profile for admin-created supplier user.',
-          code: 'SUPPLIER_PROFILE_PROVISIONING_FAILED',
-        });
-      }
-    }
-
-    // Create audit log
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.USER_CREATED,
-      targetType: 'user',
-      targetId: user.id,
-      details: {
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        signupMethod: user.signupMethod,
-        verificationMethod: user.verificationMethod,
-        verifiedByType: user.verifiedBy && user.verifiedBy.type,
-        adminActorId: req.user.id,
-        supplierProfileId: supplierProfile && supplierProfile.id,
+    const supplierProfile = await commitAuditedChange(
+      async () => {
+        const created = await dbUnified.insertOne('users', user, { throwOnError: true });
+        if (!created) {
+          throw new Error('User was not created');
+        }
+        if (roleFinal !== 'supplier') {
+          return null;
+        }
+        try {
+          return await ensureSupplierProfileForUser(user);
+        } catch (error) {
+          throw Object.assign(
+            new Error('Failed to provision supplier profile for admin-created supplier user.'),
+            { code: 'SUPPLIER_PROFILE_PROVISIONING_FAILED', cause: error }
+          );
+        }
       },
-    });
+      profile =>
+        auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: AUDIT_ACTIONS.USER_CREATED,
+          targetType: 'user',
+          targetId: user.id,
+          details: {
+            email: user.email,
+            name: user.name,
+            role: user.role,
+            signupMethod: user.signupMethod,
+            verificationMethod: user.verificationMethod,
+            verifiedByType: user.verifiedBy?.type,
+            adminActorId: req.user.id,
+            supplierProfileId: profile?.id || null,
+          },
+        })
+    );
 
     res.json({
       success: true,
@@ -429,7 +395,13 @@ router.post('/users', authRequired, roleRequired('admin'), csrfProtection, async
     });
   } catch (error) {
     logger.error('Error creating user:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    return res.status(error.status || 500).json({
+      error:
+        error.code === 'SUPPLIER_PROFILE_PROVISIONING_FAILED'
+          ? error.message
+          : 'Failed to create user. Please try again.',
+      ...(error.code ? { code: error.code } : {}),
+    });
   }
 });
 
@@ -690,90 +662,126 @@ router.get('/users/export', authRequired, roleRequired('admin'), sendUsersCsv);
 
 // ---------- User Management ----------
 
+function protectedAccountResponse(res, user, actor) {
+  const reason = protectedAccountReason(user, actor);
+  if (!reason) {
+    return null;
+  }
+  return res.status(reason === 'self' ? 400 : 403).json({
+    error:
+      reason === 'self'
+        ? 'Your own account is protected'
+        : 'This administrator account is protected',
+    code: reason === 'owner' ? 'OWNER_ACCOUNT_PROTECTED' : 'PROTECTED_ACCOUNT',
+  });
+}
+
+function validRestrictionReason(reason) {
+  return (
+    reason === undefined || reason === null || (typeof reason === 'string' && reason.length <= 500)
+  );
+}
+
+async function applySuspension(req, res, suspended, reason, duration) {
+  if (typeof suspended !== 'boolean' || !validRestrictionReason(reason)) {
+    return res
+      .status(400)
+      .json({ error: 'Supply a boolean suspension state and a reason of at most 500 characters.' });
+  }
+  const timing = suspended
+    ? parseSuspensionDuration(duration)
+    : { duration: null, expiresAt: null };
+  if (!timing) {
+    return res
+      .status(400)
+      .json({ error: 'Suspension duration must be a valid period up to 365 days.' });
+  }
+  try {
+    const user = await dbUnified.findOne('users', { id: req.params.id }, { throwOnError: true });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    const refusal = protectedAccountResponse(res, user, req.user);
+    if (refusal) {
+      return refusal;
+    }
+    const now = new Date().toISOString();
+    const setFields = {
+      suspended,
+      suspendedAt: suspended ? now : null,
+      suspendedBy: suspended ? req.user.id : null,
+      suspensionReason: suspended ? reason?.trim() || 'No reason provided' : null,
+      suspensionDuration: timing.duration,
+      suspensionExpiresAt: timing.expiresAt,
+      // Remove stale legacy flags that can otherwise revive an old restriction.
+      suspendedReason: null,
+      suspendedUntil: null,
+      updatedAt: now,
+    };
+    const changed = await commitAuditedChange(
+      async () =>
+        (await dbUnified.updateOne(
+          'users',
+          accountWriteProof(user, [
+            'suspended',
+            'suspendedAt',
+            'suspensionExpiresAt',
+            'suspendedUntil',
+          ]),
+          { $set: setFields },
+          { throwOnError: true }
+        )) === true,
+      () =>
+        auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: suspended ? AUDIT_ACTIONS.USER_SUSPENDED : AUDIT_ACTIONS.USER_UNSUSPENDED,
+          targetType: 'user',
+          targetId: user.id,
+          details: {
+            reason: setFields.suspensionReason,
+            duration: timing.duration,
+            email: user.email,
+          },
+        })
+    );
+    if (!changed) {
+      return res
+        .status(409)
+        .json({ error: 'Account changed or was not saved. Refresh and retry.' });
+    }
+    if (suspended) {
+      dropLiveSessions(user.id);
+    }
+    return res.json({
+      success: true,
+      message: suspended ? 'User suspended successfully' : 'User unsuspended successfully',
+      user: restrictionDto(user, setFields),
+    });
+  } catch (error) {
+    logger.error('Failed to update account suspension:', error.message);
+    return res.status(error.status || 500).json({ error: 'Failed to save account suspension' });
+  }
+}
+
 /**
  * POST /api/admin/users/:id/suspend
- * Suspend or unsuspend a user account
- * Body: { suspended: boolean, reason: string, duration: string }
+ * Suspend or unsuspend a user account.
  */
 router.post(
   '/users/:id/suspend',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    const { suspended, reason, duration } = req.body;
-    const user = await dbUnified.findOne('users', { id: req.params.id });
-
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    const now = new Date().toISOString();
-
-    // Prevent admins from suspending themselves
-    if (user.id === req.user.id) {
-      return res.status(400).json({ error: 'You cannot suspend your own account' });
-    }
-
-    // ⚠️ SECURITY: Prevent suspension of the owner account
-    const isOwner = domainAdmin.isOwnerEmail(user.email) || user.isOwner;
-    if (isOwner) {
-      return res.status(403).json({
-        error: 'Cannot suspend owner account',
-        message: 'The owner account is protected and cannot be suspended.',
-        code: 'OWNER_ACCOUNT_PROTECTED',
-      });
-    }
-
-    const setFields = {
-      suspended: !!suspended,
-      suspendedAt: suspended ? now : null,
-      suspendedBy: suspended ? req.user.id : null,
-      suspensionReason: suspended ? reason || 'No reason provided' : null,
-      suspensionDuration: suspended ? duration : null,
-      suspensionExpiresAt: null,
-      updatedAt: now,
-    };
-
-    // Calculate expiry if duration is provided
-    if (suspended && duration) {
-      const durationMs = parseDuration(duration);
-      if (durationMs > 0) {
-        setFields.suspensionExpiresAt = new Date(Date.now() + durationMs).toISOString();
-      }
-    }
-
-    await dbUnified.updateOne('users', { id: user.id }, { $set: setFields });
-    if (setFields.suspended) {
-      dropLiveSessions(user.id);
-    }
-
-    // Create audit log (requiring audit.js)
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: suspended ? AUDIT_ACTIONS.USER_SUSPENDED : AUDIT_ACTIONS.USER_UNSUSPENDED,
-      targetType: 'user',
-      targetId: user.id,
-      details: { reason, duration, email: user.email },
-    });
-
-    res.json({
-      message: suspended ? 'User suspended successfully' : 'User unsuspended successfully',
-      user: {
-        id: user.id,
-        email: user.email,
-        suspended: setFields.suspended,
-        suspensionReason: setFields.suspensionReason,
-      },
-    });
+  (req, res) => {
+    const { suspended, reason, duration } = req.body || {};
+    return applySuspension(req, res, suspended, reason, duration);
   }
 );
 
 /**
  * POST /api/admin/users/:id/ban
- * Ban or unban a user permanently
- * Body: { banned: boolean, reason: string }
+ * Ban or unban a user account.
  */
 router.post(
   '/users/:id/ban',
@@ -781,127 +789,77 @@ router.post(
   roleRequired('admin'),
   csrfProtection,
   async (req, res) => {
-    const { banned, reason } = req.body;
-    const user = await dbUnified.findOne('users', { id: req.params.id });
-
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
+    const { banned, reason } = req.body || {};
+    if (typeof banned !== 'boolean' || !validRestrictionReason(reason)) {
+      return res
+        .status(400)
+        .json({ error: 'Supply a boolean ban state and a reason of at most 500 characters.' });
     }
-
-    const now = new Date().toISOString();
-
-    // Prevent admins from banning themselves
-    if (user.id === req.user.id) {
-      return res.status(400).json({ error: 'You cannot ban your own account' });
-    }
-
-    // ⚠️ SECURITY: Prevent banning of the owner account
-    const isOwner = domainAdmin.isOwnerEmail(user.email) || user.isOwner;
-    if (isOwner) {
-      return res.status(403).json({
-        error: 'Cannot ban owner account',
-        message: 'The owner account is protected and cannot be banned.',
-        code: 'OWNER_ACCOUNT_PROTECTED',
+    try {
+      const user = await dbUnified.findOne('users', { id: req.params.id }, { throwOnError: true });
+      if (!user) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+      const refusal = protectedAccountResponse(res, user, req.user);
+      if (refusal) {
+        return refusal;
+      }
+      const now = new Date().toISOString();
+      const setFields = {
+        banned,
+        bannedAt: banned ? now : null,
+        bannedBy: banned ? req.user.id : null,
+        banReason: banned ? reason?.trim() || 'No reason provided' : null,
+        updatedAt: now,
+      };
+      const changed = await commitAuditedChange(
+        async () =>
+          (await dbUnified.updateOne(
+            'users',
+            accountWriteProof(user, ['banned', 'bannedAt']),
+            { $set: setFields },
+            { throwOnError: true }
+          )) === true,
+        () =>
+          auditLog({
+            adminId: req.user.id,
+            adminEmail: req.user.email,
+            action: banned ? AUDIT_ACTIONS.USER_BANNED : AUDIT_ACTIONS.USER_UNBANNED,
+            targetType: 'user',
+            targetId: user.id,
+            details: { reason: setFields.banReason, email: user.email },
+          })
+      );
+      if (!changed) {
+        return res
+          .status(409)
+          .json({ error: 'Account changed or was not saved. Refresh and retry.' });
+      }
+      if (banned) {
+        dropLiveSessions(user.id);
+      }
+      return res.json({
+        success: true,
+        message: banned ? 'User banned successfully' : 'User unbanned successfully',
+        user: restrictionDto(user, setFields),
       });
+    } catch (error) {
+      logger.error('Failed to update account ban:', error.message);
+      return res.status(error.status || 500).json({ error: 'Failed to save account ban' });
     }
-
-    const setFields = {
-      banned: !!banned,
-      bannedAt: banned ? now : null,
-      bannedBy: banned ? req.user.id : null,
-      banReason: banned ? reason || 'No reason provided' : null,
-      updatedAt: now,
-    };
-
-    await dbUnified.updateOne('users', { id: user.id }, { $set: setFields });
-    if (setFields.banned) {
-      dropLiveSessions(user.id);
-    }
-
-    // Create audit log
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: banned ? AUDIT_ACTIONS.USER_BANNED : AUDIT_ACTIONS.USER_UNBANNED,
-      targetType: 'user',
-      targetId: user.id,
-      details: { reason, email: user.email },
-    });
-
-    res.json({
-      message: banned ? 'User banned successfully' : 'User unbanned successfully',
-      user: {
-        id: user.id,
-        email: user.email,
-        banned: setFields.banned,
-        banReason: setFields.banReason,
-      },
-    });
   }
 );
 
 /**
  * POST /api/admin/users/:id/verify
- * Manually verify a user's email
+ * Manually verify an eligible nonprotected email account.
  */
 router.post(
   '/users/:id/verify',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    const user = await dbUnified.findOne('users', { id: req.params.id });
-
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    const now = new Date().toISOString();
-
-    if (user.verified) {
-      return res.status(400).json({ error: 'User is already verified' });
-    }
-
-    await dbUnified.updateOne(
-      'users',
-      { id: user.id },
-      {
-        $set: {
-          verified: true,
-          verifiedAt: now,
-          verificationMethod: 'manual_admin',
-          verifiedBy: { type: 'admin', userId: req.user.id, reason: 'Manually verified by admin' },
-          emailDeliveryStatus: 'not_required',
-          verificationToken: null,
-          updatedAt: now,
-        },
-      }
-    );
-
-    // Create audit log
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.USER_VERIFIED,
-      targetType: 'user',
-      targetId: user.id,
-      details: {
-        email: user.email,
-        verificationMethod: 'manual_admin',
-        verifiedByType: 'admin',
-        adminActorId: req.user.id,
-      },
-    });
-
-    res.json({
-      message: 'User verified successfully',
-      user: {
-        id: user.id,
-        email: user.email,
-        verified: true,
-      },
-    });
-  }
+  applyManualVerification
 );
 
 /**
@@ -978,194 +936,26 @@ router.post(
 
 /**
  * POST /api/admin/users/bulk-verify
- * Bulk verify user emails
- * Body: { userIds: string[] }
+ * Both admin router aliases share protected, provenance-aware verification.
  */
 router.post(
   '/users/bulk-verify',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    try {
-      const { userIds } = req.body;
-
-      if (!Array.isArray(userIds) || userIds.length === 0) {
-        return res.status(400).json({ error: 'userIds must be a non-empty array' });
-      }
-
-      const users = await dbUnified.read('users');
-      const now = new Date().toISOString();
-      const bulk = buildBulkResult(userIds, users, req.user, 'verify');
-      const updatePromises = [];
-
-      bulk.targets.forEach(user => {
-        if (user.verified || user.emailVerified) {
-          bulk.alreadyDone += 1;
-          return;
-        }
-        updatePromises.push(
-          dbUnified.updateOne('users', getUserWriteFilter(user), {
-            $set: {
-              verified: true,
-              emailVerified: true,
-              verifiedAt: now,
-              verificationMethod: 'manual_admin',
-              verifiedBy: {
-                type: 'admin',
-                userId: req.user.id,
-                reason: 'Bulk manually verified by admin',
-              },
-              emailDeliveryStatus: 'not_required',
-              verificationToken: null,
-              emailVerificationToken: null,
-              updatedAt: now,
-            },
-          })
-        );
-        bulk.updated += 1;
-      });
-
-      await Promise.all(updatePromises);
-
-      await auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'BULK_USERS_VERIFIED',
-        targetType: 'users',
-        targetId: 'bulk',
-        details: {
-          userIds,
-          updated: bulk.updated,
-          alreadyDone: bulk.alreadyDone,
-          skippedProtected: bulk.skippedProtected,
-          notFound: bulk.notFound,
-          totalRequested: bulk.totalRequested,
-          skipped: bulk.skipped,
-          verifiedCount: bulk.updated,
-          alreadyVerifiedCount: bulk.alreadyDone,
-        },
-        ipAddress: req.ip || req.connection.remoteAddress,
-        userAgent: req.get('user-agent'),
-      });
-
-      res.json({
-        success: true,
-        message: `Successfully verified ${bulk.updated} user(s)`,
-        updated: bulk.updated,
-        alreadyDone: bulk.alreadyDone,
-        skippedProtected: bulk.skippedProtected,
-        notFound: bulk.notFound,
-        totalRequested: bulk.totalRequested,
-        skipped: bulk.skipped,
-        verifiedCount: bulk.updated,
-        alreadyVerifiedCount: bulk.alreadyDone,
-      });
-    } catch (error) {
-      logger.error('Error bulk verifying users:', error);
-      res.status(500).json({ error: 'Failed to bulk verify users' });
-    }
-  }
+  applyBulkVerification
 );
 
 /**
  * POST /api/admin/users/bulk-suspend
- * Bulk suspend users
- * Body: { userIds: string[], suspended: boolean, reason: string, duration: string }
+ * Both legacy and current admin routers share the same safe mutation.
  */
 router.post(
   '/users/bulk-suspend',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    try {
-      const { userIds, suspended = true, reason, duration } = req.body;
-
-      if (!Array.isArray(userIds) || userIds.length === 0) {
-        return res.status(400).json({ error: 'userIds must be a non-empty array' });
-      }
-
-      const users = await dbUnified.read('users');
-      const now = new Date().toISOString();
-      const bulk = buildBulkResult(userIds, users, req.user, 'destructive');
-      const suspendPromises = [];
-      const suspendedIds = [];
-
-      bulk.targets.forEach(user => {
-        if (!!user.suspended === !!suspended) {
-          bulk.alreadyDone += 1;
-          return;
-        }
-        const suspendUpdates = {
-          suspended: !!suspended,
-          suspendedAt: suspended ? now : null,
-          suspendedBy: suspended ? req.user.id : null,
-          suspensionReason: suspended ? reason || 'Bulk suspension' : null,
-          suspensionDuration: suspended ? duration : null,
-          suspensionExpiresAt: null,
-          updatedAt: now,
-        };
-
-        if (suspended && duration) {
-          const durationMs = parseDuration(duration);
-          if (durationMs > 0) {
-            suspendUpdates.suspensionExpiresAt = new Date(Date.now() + durationMs).toISOString();
-          }
-        }
-
-        suspendPromises.push(
-          dbUnified.updateOne('users', getUserWriteFilter(user), { $set: suspendUpdates })
-        );
-        if (suspended) {
-          suspendedIds.push(user.id);
-        }
-        bulk.updated += 1;
-      });
-
-      await Promise.all(suspendPromises);
-      // Close live connections only once the suspension is saved, so a quick reconnect cannot
-      // slip in while the old record is still stored
-      suspendedIds.forEach(dropLiveSessions);
-
-      await auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: suspended ? 'BULK_USERS_SUSPENDED' : 'BULK_USERS_UNSUSPENDED',
-        targetType: 'users',
-        targetId: 'bulk',
-        details: {
-          userIds,
-          updated: bulk.updated,
-          alreadyDone: bulk.alreadyDone,
-          skippedProtected: bulk.skippedProtected,
-          notFound: bulk.notFound,
-          totalRequested: bulk.totalRequested,
-          skipped: bulk.skipped,
-          count: bulk.updated,
-          reason,
-          duration,
-        },
-        ipAddress: req.ip || req.connection.remoteAddress,
-        userAgent: req.get('user-agent'),
-      });
-
-      res.json({
-        success: true,
-        message: `Successfully ${suspended ? 'suspended' : 'unsuspended'} ${bulk.updated} user(s)`,
-        updated: bulk.updated,
-        alreadyDone: bulk.alreadyDone,
-        skippedProtected: bulk.skippedProtected,
-        notFound: bulk.notFound,
-        totalRequested: bulk.totalRequested,
-        skipped: bulk.skipped,
-        updatedCount: bulk.updated,
-      });
-    } catch (error) {
-      logger.error('Error bulk suspending users:', error);
-      res.status(500).json({ error: 'Failed to bulk suspend users' });
-    }
-  }
+  applyBulkSuspension
 );
 
 /**
@@ -2035,7 +1825,7 @@ router.put(
  * @returns {Object} Fields to set
  */
 function verificationChange(user, verified, adminId) {
-  const fields = { verified };
+  const fields = { verified, emailVerified: verified };
   if (verified === true && user.verified !== true) {
     fields.verifiedAt = new Date().toISOString();
     fields.verificationMethod = 'manual_admin';
@@ -2060,16 +1850,19 @@ async function checkUserEmailChange(user, email) {
   if (email === undefined) {
     return { email: undefined };
   }
-  const normalized = String(email).trim().toLowerCase();
+  if (typeof email !== 'string') {
+    return { status: 400, error: 'Please enter a valid email address' };
+  }
+  const normalized = email.trim().toLowerCase();
   // The edit page sends the current email with every save, so an address that is already on the
   // account is left alone: it must not block saving a name or a verified flag.
   if (normalized === String(user.email || '').toLowerCase()) {
     return { email: normalized };
   }
-  if (!validator.isEmail(normalized)) {
-    return { status: 400, error: 'Please enter a valid email address' };
+  if (!validator.isEmail(normalized) || domainAdmin.isOwnerEmail(normalized)) {
+    return { status: 400, error: 'Email address is invalid or reserved' };
   }
-  const existing = await dbUnified.findOne('users', { email: normalized });
+  const existing = await dbUnified.findOne('users', { email: normalized }, { throwOnError: true });
   if (existing && existing.id !== user.id) {
     return { status: 409, error: 'A user with this email already exists' };
   }
@@ -2078,28 +1871,126 @@ async function checkUserEmailChange(user, email) {
 
 /**
  * Writes a user edit and says plainly when it did not save.
- * @param {string} id - User id
+ * @param {Object} user - Current persisted account
  * @param {Object} setFields - Fields to set
+ * @param {Object} unsetFields - Obsolete credential fields to clear
  * @returns {Promise<{status: number, error: string}|null>} A failure, or null when saved
  */
-async function saveUserChanges(id, setFields) {
+async function saveUserChanges(user, setFields, unsetFields) {
   try {
     const saved = await dbUnified.updateOne(
       'users',
-      { id },
-      { $set: setFields },
+      accountWriteProof(user, [
+        ...identityProofFields,
+        'verified',
+        'emailVerified',
+        'updatedAt',
+        'accessChangedAt',
+        'resetToken',
+        'verificationToken',
+      ]),
+      { $set: setFields, ...(Object.keys(unsetFields).length ? { $unset: unsetFields } : {}) },
       { throwOnError: true }
     );
-    if (saved) {
+    if (saved === true) {
       return null;
     }
   } catch (error) {
     if (error?.code === 11000) {
       return { status: 409, error: 'A user with this email already exists' };
     }
-    logger.error('[ADMIN] user edit failed', { userId: id, error: error.message });
+    logger.error('[ADMIN] user edit failed', { userId: user.id, error: error.message });
   }
   return { status: 500, error: 'The changes could not be saved. Please try again.' };
+}
+
+function userEditFields(user, actor, fields, normalizedEmail, emailChanging) {
+  const { name, email, verified, marketingOptIn } = fields;
+  const now = new Date().toISOString();
+  const versionHistory = [
+    ...(Array.isArray(user.versionHistory) ? user.versionHistory.slice(-19) : []),
+    { timestamp: now, editedBy: actor.id, previousState: stripSecretFields(user) },
+  ];
+  const setFields = { updatedAt: now, lastEditedBy: actor.id, versionHistory };
+  const unsetFields = {};
+  const changedFields = [];
+  if (name !== undefined) {
+    setFields.name = name.trim();
+    if (setFields.name !== user.name) {
+      changedFields.push('name');
+    }
+  }
+  if (email !== undefined) {
+    setFields.email = normalizedEmail;
+  }
+  if (emailChanging) {
+    changedFields.push('email');
+    Object.assign(setFields, {
+      email: normalizedEmail,
+      verified: false,
+      emailVerified: false,
+      verifiedAt: null,
+      verifiedBy: null,
+      verificationMethod: 'pending',
+      emailDeliveryStatus: 'pending',
+      accessChangedAt: now,
+    });
+    Object.assign(unsetFields, {
+      resetToken: '',
+      resetTokenExpiresAt: '',
+      resetTokenEmail: '',
+      verificationToken: '',
+      verificationTokenExpiresAt: '',
+      emailVerificationToken: '',
+      emailVerificationTokenExpiresAt: '',
+    });
+  } else if (verified !== undefined) {
+    Object.assign(setFields, verificationChange(user, verified, actor.id));
+    if (verified !== user.verified) {
+      changedFields.push('verified');
+      Object.assign(unsetFields, {
+        verificationToken: '',
+        verificationTokenExpiresAt: '',
+        emailVerificationToken: '',
+        emailVerificationTokenExpiresAt: '',
+      });
+      if (!verified) {
+        setFields.accessChangedAt = now;
+      }
+    }
+  }
+  if (marketingOptIn !== undefined) {
+    setFields.marketingOptIn = marketingOptIn;
+    if (marketingOptIn !== user.marketingOptIn) {
+      changedFields.push('marketingOptIn');
+    }
+  }
+
+  return { setFields, unsetFields, changedFields };
+}
+
+function validEditFields(name, verified, marketingOptIn) {
+  return !(
+    (name !== undefined &&
+      (typeof name !== 'string' || !name.trim() || name.length > MAX_NAME_LENGTH)) ||
+    (verified !== undefined && typeof verified !== 'boolean') ||
+    (marketingOptIn !== undefined && typeof marketingOptIn !== 'boolean')
+  );
+}
+
+function accountEditEligibilityError(user, verified, emailChanging) {
+  if (emailChanging && !userProvenance.canCorrectLocalEmail(user)) {
+    return 'Provider-linked accounts must update their own email address.';
+  }
+  if (
+    !emailChanging &&
+    verified === true &&
+    user.verified !== true &&
+    !eligibleForManualVerification(user)
+  ) {
+    return 'Account is not eligible for manual email verification.';
+  }
+  return null;
 }
 
 /**
@@ -2108,94 +1999,82 @@ async function saveUserChanges(id, setFields) {
  */
 router.put('/users/:id', authRequired, roleRequired('admin'), csrfProtection, async (req, res) => {
   const { id } = req.params;
-  const { name, email, verified, marketingOptIn } = req.body;
-  // Note: `role` is deliberately not accepted here. Account-type changes go
-  // through POST /users/:id/account-type (the shared accountTypeConversion
-  // service), which handles supplier-profile provisioning/suspension and audit
-  // logging correctly for both directions — this generic endpoint used to
-  // accept a raw `role` field but only ever handled customer->supplier
-  // correctly, silently leaving a live listing behind on supplier->customer.
-
-  const user = await dbUnified.findOne('users', { id });
-
-  if (!user) {
-    return res.status(404).json({ error: 'User not found' });
+  const { name, email, verified, marketingOptIn } = req.body || {};
+  if (!validEditFields(name, verified, marketingOptIn)) {
+    return res.status(400).json({ error: 'Check the submitted account fields.' });
   }
+  try {
+    const user = await dbUnified.findOne('users', { id }, { throwOnError: true });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    // Role changes have their own owner-controlled/service-backed endpoints.
+    // Never change the identity or verification of a protected staff account here.
+    const refusal = protectedAccountResponse(res, user, req.user);
+    if (refusal) {
+      return refusal;
+    }
+    const emailCheck = await checkUserEmailChange(user, email);
+    if (emailCheck.error) {
+      return res.status(emailCheck.status).json({ error: emailCheck.error });
+    }
+    const normalizedEmail = emailCheck.email;
+    const emailChanging =
+      normalizedEmail !== undefined && normalizedEmail !== String(user.email || '').toLowerCase();
+    const eligibilityError = accountEditEligibilityError(user, verified, emailChanging);
+    if (eligibilityError) {
+      return res.status(400).json({ error: eligibilityError });
+    }
 
-  // ⚠️ SECURITY: Protect owner account from modifications
-  const isOwner = domainAdmin.isOwnerEmail(user.email) || user.isOwner;
-  if (isOwner) {
-    // Owner account cannot be modified through this endpoint
-    // Only specific fields can be updated by owner themselves in profile settings
-    return res.status(403).json({
-      error: 'Cannot modify owner account',
-      message:
-        'The owner account is protected from administrative changes. Owner can update their own profile through account settings.',
-      code: 'OWNER_ACCOUNT_PROTECTED',
+    const { setFields, unsetFields, changedFields } = userEditFields(
+      user,
+      req.user,
+      req.body || {},
+      normalizedEmail,
+      emailChanging
+    );
+    await commitAuditedChange(
+      async () => {
+        const failure = await saveUserChanges(user, setFields, unsetFields);
+        if (failure) {
+          throw Object.assign(new Error(failure.error), {
+            status: failure.status,
+            code: 'EDIT_FAILED',
+          });
+        }
+        return true;
+      },
+      () =>
+        auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: 'user_edited',
+          targetType: 'user',
+          targetId: user.id,
+          details: {
+            email: user.email,
+            changedFields,
+            verificationMethod: setFields.verificationMethod || user.verificationMethod || null,
+            adminActorId: req.user.id,
+          },
+        })
+    );
+    if (setFields.accessChangedAt) {
+      dropLiveSessions(user.id);
+    }
+    return res.json({
+      success: true,
+      message: emailChanging
+        ? 'Email updated. Verification and sign-in are required again.'
+        : 'User updated successfully',
+      user: stripSecretFields({ ...user, ...setFields }),
+    });
+  } catch (error) {
+    logger.error('Admin account edit failed:', error.message);
+    return res.status(error.status || 500).json({
+      error: error.code === 'EDIT_FAILED' ? error.message : 'Failed to save account changes.',
     });
   }
-
-  // Check the email before anything is written. The database layer swallows a duplicate-key
-  // failure and reports "no change", which used to come back as a 200 with nothing saved.
-  const emailCheck = await checkUserEmailChange(user, email);
-  if (emailCheck.error) {
-    return res.status(emailCheck.status).json({ error: emailCheck.error });
-  }
-  const emailNormalized = emailCheck.email;
-
-  // Store previous version for history (excluding sensitive data)
-  const safeState = stripSecretFields(user);
-  const versionHistory = [
-    ...(user.versionHistory || []),
-    {
-      timestamp: new Date().toISOString(),
-      editedBy: req.user.id,
-      previousState: safeState,
-    },
-  ];
-
-  const setFields = {
-    updatedAt: new Date().toISOString(),
-    lastEditedBy: req.user.id,
-    versionHistory,
-  };
-  if (name !== undefined) {
-    setFields.name = name;
-  }
-  if (email !== undefined) {
-    setFields.email = emailNormalized;
-  }
-  if (verified !== undefined) {
-    Object.assign(setFields, verificationChange(user, verified, req.user.id));
-  }
-  if (marketingOptIn !== undefined) {
-    setFields.marketingOptIn = marketingOptIn;
-  }
-
-  const failure = await saveUserChanges(id, setFields);
-  if (failure) {
-    return res.status(failure.status).json({ error: failure.error });
-  }
-
-  // Create audit log
-  auditLog({
-    adminId: req.user.id,
-    adminEmail: req.user.email,
-    action: 'user_edited',
-    targetType: 'user',
-    targetId: user.id,
-    details: {
-      email: user.email,
-      changes: req.body,
-      verificationMethod: setFields.verificationMethod || user.verificationMethod || null,
-      verifiedByType: setFields.verifiedBy
-        ? setFields.verifiedBy.type
-        : user.verifiedBy?.type || null,
-      adminActorId: req.user.id,
-    },
-  });
-
-  res.json({ success: true, user: stripSecretFields({ ...user, ...setFields }) });
 });
 
 /**
@@ -2228,12 +2107,9 @@ router.post(
       return res.status(404).json({ error: 'User not found' });
     }
 
-    const isOwner = domainAdmin.isOwnerEmail(user.email) || user.isOwner;
-    if (isOwner) {
-      return res.status(403).json({
-        error: 'Cannot modify owner account',
-        code: 'OWNER_ACCOUNT_PROTECTED',
-      });
+    const refusal = protectedAccountResponse(res, user, req.user);
+    if (refusal) {
+      return refusal;
     }
 
     try {
@@ -2307,9 +2183,13 @@ router.delete(
       });
     }
 
-    let cascadeSummary;
+    let cascadeSummary = null;
     try {
-      cascadeSummary = await deleteUserAndOwnedData(user, req.user);
+      const refusal = protectedAccountResponse(res, user, req.user);
+      if (refusal) {
+        return refusal;
+      }
+      cascadeSummary = await deleteUserAndOwnedData(user, req.user, { protectAdmins: true });
     } catch (deleteErr) {
       logger.error('Error deleting user with owned data:', deleteErr);
       return res.status(deleteErr.status || 500).json({
@@ -2335,7 +2215,7 @@ router.delete(
       },
     });
 
-    res.json({ success: true, message: 'User deleted successfully', cascadeSummary });
+    return res.json({ success: true, message: 'User deleted successfully', cascadeSummary });
   }
 );
 
@@ -2381,10 +2261,13 @@ router.delete(
         details: { name: supplier.name },
       });
 
-      res.json({ success: true, message: 'Supplier and associated packages deleted successfully' });
+      return res.json({
+        success: true,
+        message: 'Supplier and associated packages deleted successfully',
+      });
     } catch (error) {
       logger.error('Error deleting supplier:', error);
-      res.status(500).json({ error: 'Failed to delete supplier' });
+      return res.status(500).json({ error: 'Failed to delete supplier' });
     }
   }
 );
@@ -2419,7 +2302,7 @@ router.delete(
       details: { title: pkg.title },
     });
 
-    res.json({ success: true, message: 'Package deleted successfully' });
+    return res.json({ success: true, message: 'Package deleted successfully' });
   }
 );
 
@@ -2476,8 +2359,8 @@ router.patch(
 
       await dbUnified.updateOne(
         'packages',
-        { id: id },
-        { $set: { seasonalTags: updatedSeasonalTags, updatedAt: updatedAt } }
+        { id },
+        { $set: { seasonalTags: updatedSeasonalTags, updatedAt } }
       );
 
       // Log the action
@@ -2490,13 +2373,13 @@ router.patch(
         details: { field: 'seasonalTags', value: seasonalTags },
       });
 
-      res.json({
+      return res.json({
         success: true,
-        package: { ...packages[pkgIndex], seasonalTags: updatedSeasonalTags, updatedAt: updatedAt },
+        package: { ...packages[pkgIndex], seasonalTags: updatedSeasonalTags, updatedAt },
       });
     } catch (error) {
       logger.error('Error updating seasonal tags:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to update seasonal tags',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -2506,178 +2389,181 @@ router.patch(
 
 /**
  * POST /api/admin/users/:id/grant-admin
- * Grant admin privileges to a user
+ * Grant admin privileges to an existing verified account. Owner only.
  */
 router.post(
   '/users/:id/grant-admin',
   authRequired,
   roleRequired('admin'),
+  requireCurrentOwner,
   csrfProtection,
   async (req, res) => {
-    const { id } = req.params;
-    const user = await dbUnified.findOne('users', { id });
-
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    const now = new Date().toISOString();
-
-    // Check if user already has admin role
-    if (user.role === 'admin') {
-      return res.status(400).json({ error: 'User already has admin privileges' });
-    }
-
-    await dbUnified.updateOne(
-      'users',
-      { id },
-      {
-        $set: {
-          previousRole: user.role,
-          role: 'admin',
-          adminGrantedAt: now,
-          adminGrantedBy: req.user.id,
-          updatedAt: now,
-        },
+    try {
+      const user = await dbUnified.findOne('users', { id: req.params.id }, { throwOnError: true });
+      if (!user) {
+        return res.status(404).json({ error: 'User not found' });
       }
-    );
-
-    // Create audit log
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.USER_ROLE_CHANGED,
-      targetType: 'user',
-      targetId: user.id,
-      details: {
-        email: user.email,
-        previousRole: user.previousRole,
-        newRole: 'admin',
-      },
-    });
-
-    res.json({
-      success: true,
-      message: 'Admin privileges granted successfully',
-      user: {
-        id: user.id,
-        email: user.email,
-        role: 'admin',
-      },
-    });
+      if (user.role === 'admin') {
+        return res.status(400).json({ error: 'User already has admin privileges' });
+      }
+      if (
+        ['owner', 'self', 'admin'].includes(protectedAccountReason(user, req.user)) ||
+        user.verified !== true ||
+        getAccountRestriction(user) ||
+        !['customer', 'supplier', 'partner', 'moderator', 'support'].includes(user.role)
+      ) {
+        return res
+          .status(403)
+          .json({ error: 'User is not eligible for administrative privileges' });
+      }
+      const now = new Date().toISOString();
+      const changed = await commitAuditedChange(
+        async () =>
+          (await dbUnified.updateOne(
+            'users',
+            accountWriteProof(user, ['verified', 'suspended', 'banned', 'accessChangedAt']),
+            {
+              $set: {
+                previousRole: user.role,
+                role: 'admin',
+                adminGrantedAt: now,
+                adminGrantedBy: req.user.id,
+                accessChangedAt: now,
+                updatedAt: now,
+              },
+            },
+            { throwOnError: true }
+          )) === true,
+        () =>
+          auditLog({
+            adminId: req.user.id,
+            adminEmail: req.user.email,
+            action: AUDIT_ACTIONS.USER_ROLE_CHANGED,
+            targetType: 'user',
+            targetId: user.id,
+            details: { email: user.email, previousRole: user.role, newRole: 'admin' },
+          })
+      );
+      if (changed !== true) {
+        return res
+          .status(409)
+          .json({ error: 'Account changed or was not saved. Refresh and retry.' });
+      }
+      dropLiveSessions(user.id);
+      return res.json({
+        success: true,
+        message: 'Admin privileges granted. The user must sign in again.',
+        user: { id: user.id, email: user.email, role: 'admin' },
+      });
+    } catch (error) {
+      logger.error('Admin privilege grant failed:', error.message);
+      return res
+        .status(error.status || 500)
+        .json({ error: 'Failed to grant administrative privileges' });
+    }
   }
 );
 
 /**
  * POST /api/admin/users/:id/revoke-admin
- * Revoke admin privileges from a user
+ * Revoke peer admin privileges. Owner only; never revoke the owner.
  */
 router.post(
   '/users/:id/revoke-admin',
   authRequired,
   roleRequired('admin'),
+  requireCurrentOwner,
   csrfProtection,
   async (req, res) => {
-    const { id } = req.params;
-    const { newRole = 'customer' } = req.body;
-    const user = await dbUnified.findOne('users', { id });
-
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    const now = new Date().toISOString();
-
-    // Check if user has admin role
-    if (user.role !== 'admin') {
-      return res.status(400).json({ error: 'User does not have admin privileges' });
-    }
-
-    // Prevent revoking own admin privileges
-    if (user.id === req.user.id) {
-      return res.status(400).json({ error: 'You cannot revoke your own admin privileges' });
-    }
-
-    // Prevent revoking owner's admin privileges
-    if (domainAdmin.isOwnerEmail(user.email) || user.isOwner) {
-      return res
-        .status(403)
-        .json({ error: 'Cannot revoke admin privileges from the owner account' });
-    }
-
-    // Validate newRole
+    const { newRole = 'customer' } = req.body || {};
     if (!['customer', 'supplier'].includes(newRole)) {
       return res.status(400).json({ error: 'Invalid role. Must be customer or supplier' });
     }
-
-    await dbUnified.updateOne(
-      'users',
-      { id },
-      {
-        $set: {
-          previousRole: user.role,
-          role: newRole,
-          adminRevokedAt: now,
-          adminRevokedBy: req.user.id,
-          updatedAt: now,
-        },
+    try {
+      const user = await dbUnified.findOne('users', { id: req.params.id }, { throwOnError: true });
+      if (!user) {
+        return res.status(404).json({ error: 'User not found' });
       }
-    );
-
-    let supplierProfile = null;
-    if (newRole === 'supplier') {
-      try {
-        supplierProfile = await ensureSupplierProfileForUser({
-          ...user,
-          role: newRole,
-          updatedAt: now,
-        });
-      } catch (provisionErr) {
-        await dbUnified.updateOne(
-          'users',
-          { id },
-          { $set: { role: user.role, updatedAt: new Date().toISOString() } }
-        );
-        logger.error(
-          '[ADMIN] supplier profile provisioning failed after admin revoke role change',
-          {
-            userId: user.id,
-            previousRole: user.role,
-            newRole,
-            error: provisionErr.message,
+      if (user.role !== 'admin') {
+        return res.status(400).json({ error: 'User does not have admin privileges' });
+      }
+      if (protectedAccountReason(user, req.user) !== 'admin') {
+        return res
+          .status(403)
+          .json({ error: 'Cannot revoke privileges from the protected owner account' });
+      }
+      const now = new Date().toISOString();
+      const changed = await commitAuditedChange(
+        async () => {
+          if (
+            (await dbUnified.updateOne(
+              'users',
+              accountWriteProof(user, ['accessChangedAt']),
+              {
+                $set: {
+                  previousRole: user.role,
+                  role: newRole,
+                  adminRevokedAt: now,
+                  adminRevokedBy: req.user.id,
+                  accessChangedAt: now,
+                  updatedAt: now,
+                },
+              },
+              { throwOnError: true }
+            )) !== true
+          ) {
+            return false;
           }
-        );
-        return res.status(500).json({
-          error: 'Failed to provision supplier profile for role change to supplier.',
-          code: 'SUPPLIER_PROFILE_PROVISIONING_FAILED',
-        });
+          if (newRole !== 'supplier') {
+            return null;
+          }
+          try {
+            return await ensureSupplierProfileForUser({ ...user, role: newRole, updatedAt: now });
+          } catch (error) {
+            throw Object.assign(
+              new Error(
+                'Supplier profile could not be provisioned. The original role was not changed.'
+              ),
+              { code: 'SUPPLIER_PROFILE_PROVISIONING_FAILED', cause: error }
+            );
+          }
+        },
+        supplierProfile =>
+          auditLog({
+            adminId: req.user.id,
+            adminEmail: req.user.email,
+            action: AUDIT_ACTIONS.USER_ROLE_CHANGED,
+            targetType: 'user',
+            targetId: user.id,
+            details: {
+              email: user.email,
+              previousRole: 'admin',
+              newRole,
+              supplierProfileId: supplierProfile?.id || null,
+            },
+          })
+      );
+      if (changed === false) {
+        return res
+          .status(409)
+          .json({ error: 'Account changed or was not saved. Refresh and retry.' });
       }
+      dropLiveSessions(user.id);
+      return res.json({
+        success: true,
+        message: 'Admin privileges revoked. The user must sign in again.',
+        user: { id: user.id, email: user.email, role: newRole },
+      });
+    } catch (error) {
+      logger.error('Admin privilege revocation failed:', error.message);
+      return res.status(error.status || 500).json({
+        error:
+          error.code === 'SUPPLIER_PROFILE_PROVISIONING_FAILED'
+            ? error.message
+            : 'Failed to revoke administrative privileges',
+        ...(error.code ? { code: error.code } : {}),
+      });
     }
-
-    // Create audit log
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.USER_ROLE_CHANGED,
-      targetType: 'user',
-      targetId: user.id,
-      details: {
-        email: user.email,
-        previousRole: 'admin',
-        newRole: newRole,
-        supplierProfileId: supplierProfile && supplierProfile.id,
-      },
-    });
-
-    res.json({
-      success: true,
-      message: 'Admin privileges revoked successfully',
-      user: {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-      },
-    });
   }
 );
 
@@ -2838,10 +2724,17 @@ router.get('/users/:id', authRequired, roleRequired('admin'), async (req, res) =
   // the User Detail page can't tell whether a supplier-role user already has a
   // linked profile and always shows "Provision Profile", even when one exists.
   if (user.role === 'supplier') {
-    sanitized.supplierProfile = await dbUnified.findOne('suppliers', { ownerUserId: user.id });
+    const supplier = await dbUnified.findOne('suppliers', { ownerUserId: user.id });
+    sanitized.supplierProfile = supplier ? stripSecretFields(supplier) : null;
+    if (sanitized.supplierProfile) {
+      const supplierId = supplier.id || supplier._id;
+      sanitized.supplierProfile.profileUrl = supplierId
+        ? `/admin-supplier-detail?id=${encodeURIComponent(String(supplierId))}`
+        : null;
+    }
   }
 
-  res.json(sanitized);
+  return res.json(sanitized);
 });
 
 /**
@@ -2873,15 +2766,15 @@ router.post(
         action: 'SUPPLIER_PROFILE_PROVISIONED',
         targetType: 'user',
         targetId: user.id,
-        details: { supplierId: profile && profile.id, userEmail: user.email },
+        details: { supplierId: profile?.id, userEmail: user.email },
       });
       logger.info(
         `[admin] Supplier profile provisioned for user ${user.id} by admin ${req.user.email}`
       );
-      res.json({ ok: true, supplierId: profile && profile.id });
+      return res.json({ ok: true, supplierId: profile?.id });
     } catch (err) {
       logger.error('[admin] provision-supplier-profile error:', err.message);
-      res.status(500).json({ error: 'Failed to provision supplier profile' });
+      return res.status(500).json({ error: 'Failed to provision supplier profile' });
     }
   }
 );
@@ -3002,7 +2895,7 @@ router.post(
       details: { userEmail: user.email, emailSent: true },
     });
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Password reset email sent successfully',
     });
@@ -3011,47 +2904,14 @@ router.post(
 
 /**
  * POST /api/admin/users/:id/unsuspend
- * Unsuspend a user
+ * Backward-compatible alias of the canonical suspension change.
  */
 router.post(
   '/users/:id/unsuspend',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    const user = await dbUnified.findOne('users', { id: req.params.id });
-
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    await dbUnified.updateOne(
-      'users',
-      { id: req.params.id },
-      {
-        $set: {
-          suspended: false,
-          suspendedAt: null,
-          suspendedBy: null,
-          suspensionReason: null,
-          suspensionDuration: null,
-          suspensionExpiresAt: null,
-          updatedAt: new Date().toISOString(),
-        },
-      }
-    );
-
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: 'USER_UNSUSPENDED',
-      targetType: 'user',
-      targetId: req.params.id,
-      details: { userEmail: user.email },
-    });
-
-    res.json({ success: true, message: 'User unsuspended', user: { ...user, suspended: false } });
-  }
+  (req, res) => applySuspension(req, res, false)
 );
 
 /**
@@ -3080,6 +2940,11 @@ router.post(
       return res.status(404).json({ error: 'User not found' });
     }
 
+    const refusal = protectedAccountResponse(res, user, req.user);
+    if (refusal) {
+      return refusal;
+    }
+
     if (!userProvenance.canResendVerification(user)) {
       return res.status(400).json({
         error:
@@ -3094,7 +2959,7 @@ router.post(
     const tokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
     // Send verification email via Postmark BEFORE saving token
-    let sendResult;
+    let sendResult = null;
     try {
       logger.info(`📧 Admin ${req.user.email} resending verification email to ${user.email}`);
       sendResult = await postmark.sendVerificationEmail(user, verificationToken);
@@ -3120,7 +2985,7 @@ router.post(
       }
     );
 
-    res.json({
+    return res.json({
       ok: true,
       message: `Verification email sent to ${user.email}`,
     });
@@ -3245,14 +3110,14 @@ router.post(
         details: { tier, duration, reason, endDate },
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: 'Subscription granted successfully',
         subscription: user.subscription,
       });
     } catch (error) {
       logger.error('Error granting subscription:', error);
-      res.status(500).json({ error: 'Failed to grant subscription' });
+      return res.status(500).json({ error: 'Failed to grant subscription' });
     }
   }
 );
@@ -3334,13 +3199,13 @@ router.delete(
         details: { previousTier, reason },
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: 'Subscription removed successfully',
       });
     } catch (error) {
       logger.error('Error removing subscription:', error);
-      res.status(500).json({ error: 'Failed to remove subscription' });
+      return res.status(500).json({ error: 'Failed to remove subscription' });
     }
   }
 );
@@ -3373,14 +3238,14 @@ router.get(
         .sort((a, b) => b.t - a.t)
         .map(({ h }) => h);
 
-      res.json({
+      return res.json({
         success: true,
         history: sortedHistory,
         currentSubscription: user.subscription || null,
       });
     } catch (error) {
       logger.error('Error fetching subscription history:', error);
-      res.status(500).json({ error: 'Failed to fetch subscription history' });
+      return res.status(500).json({ error: 'Failed to fetch subscription history' });
     }
   }
 );
@@ -3513,7 +3378,7 @@ router.post(
         },
       });
 
-      res.json({
+      return res.json({
         success: true,
         message: `Successfully granted subscriptions to ${successfulUserIds.length} user(s)`,
         successCount: successfulUserIds.length,
@@ -3523,208 +3388,43 @@ router.post(
       });
     } catch (error) {
       logger.error('Error granting bulk subscriptions:', error);
-      res.status(500).json({ error: 'Failed to grant bulk subscriptions' });
+      return res.status(500).json({ error: 'Failed to grant bulk subscriptions' });
     }
   }
 );
 
 /**
- * POST /api/admin/users/:id/impersonate
- * Start impersonating a user
+ * Retired legacy impersonation routes. The application uses JWT sessions, not
+ * express-session; never mint another person's token or restore unchecked
+ * administrator claims from an obsolete session object.
  */
+function impersonationUnavailable(_req, res) {
+  return res.status(410).json({
+    error: 'User impersonation is not available. Use the authorised account management tools.',
+    code: 'IMPERSONATION_UNAVAILABLE',
+  });
+}
 router.post(
   '/users/:id/impersonate',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    try {
-      // Validate JWT secret is properly configured
-      const jwtError = validateJWTSecret();
-      if (jwtError) {
-        return res.status(500).json({
-          error: `Impersonation disabled: ${jwtError.error}`,
-          message: jwtError.message,
-        });
-      }
-
-      const { id } = req.params;
-
-      // Prevent impersonating if already impersonating
-      if (req.session.originalUser) {
-        return res
-          .status(400)
-          .json({ error: 'Already impersonating a user. Stop current session first.' });
-      }
-
-      const users = await dbUnified.read('users');
-      const targetUser = users.find(u => u.id === id);
-
-      if (!targetUser) {
-        return res.status(404).json({ error: 'User not found' });
-      }
-
-      // Don't allow impersonating other admins
-      if (targetUser.role === 'admin') {
-        return res.status(403).json({ error: 'Cannot impersonate admin users' });
-      }
-
-      // Store original user in session
-      req.session.originalUser = {
-        id: req.user.id,
-        email: req.user.email,
-        role: req.user.role,
-      };
-
-      // Audit log
-      await auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'USER_IMPERSONATION_START',
-        targetType: 'user',
-        targetId: id,
-        details: { targetEmail: targetUser.email, targetRole: targetUser.role },
-        ipAddress: req.ip,
-        userAgent: req.get('user-agent'),
-      });
-
-      // Update user in JWT token
-      const jwt = require('jsonwebtoken');
-      const { setAuthCookie } = require('../middleware/auth');
-      const JWT_SECRET = process.env.JWT_SECRET;
-
-      const token = jwt.sign(
-        { id: targetUser.id, email: targetUser.email, role: targetUser.role },
-        JWT_SECRET,
-        { expiresIn: '7d' }
-      );
-
-      // Set new auth cookie
-      setAuthCookie(res, token);
-
-      res.json({
-        success: true,
-        message: `Now impersonating ${targetUser.email}`,
-        user: {
-          id: targetUser.id,
-          email: targetUser.email,
-          role: targetUser.role,
-        },
-        originalUser: req.session.originalUser,
-      });
-    } catch (error) {
-      logger.error('Error starting impersonation:', error);
-      res.status(500).json({
-        error: 'Failed to start impersonation',
-        details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
-      });
-    }
-  }
+  impersonationUnavailable
 );
-
-/**
- * POST /api/admin/users/stop-impersonate
- * Stop impersonating and return to original admin user
- */
-router.post('/users/stop-impersonate', authRequired, csrfProtection, async (req, res) => {
-  try {
-    // Validate JWT secret is properly configured
-    const jwtError = validateJWTSecret();
-    if (jwtError) {
-      return res.status(500).json({
-        error: `Stop impersonation disabled: ${jwtError.error}`,
-        message: jwtError.message,
-      });
-    }
-
-    if (!req.session.originalUser) {
-      return res.status(400).json({ error: 'Not currently impersonating' });
-    }
-
-    const originalUser = req.session.originalUser;
-
-    // Audit log
-    await auditLog({
-      adminId: originalUser.id,
-      adminEmail: originalUser.email,
-      action: 'USER_IMPERSONATION_STOP',
-      targetType: 'user',
-      targetId: req.user.id,
-      details: { impersonatedEmail: req.user.email },
-      ipAddress: req.ip,
-      userAgent: req.get('user-agent'),
-    });
-
-    // Clear impersonation from session
-    delete req.session.originalUser;
-
-    // Restore original admin JWT
-    const jwt = require('jsonwebtoken');
-    const { setAuthCookie } = require('../middleware/auth');
-    const JWT_SECRET = process.env.JWT_SECRET;
-
-    const token = jwt.sign(
-      { id: originalUser.id, email: originalUser.email, role: originalUser.role },
-      JWT_SECRET,
-      { expiresIn: '7d' }
-    );
-
-    setAuthCookie(res, token);
-
-    res.json({
-      success: true,
-      message: 'Stopped impersonation',
-      user: originalUser,
-    });
-  } catch (error) {
-    logger.error('Error stopping impersonation:', error);
-    res.status(500).json({
-      error: 'Failed to stop impersonation',
-      details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
-    });
-  }
-});
-
-/**
- * POST /api/admin/users/:id/disable
- * Backward-compatibility alias for suspend.
- * Sets suspended=true with reason "Disabled by admin".
- */
 router.post(
-  '/users/:id/disable',
+  '/users/stop-impersonate',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    const user = await dbUnified.findOne('users', { id: req.params.id });
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-    const now = new Date().toISOString();
-    await dbUnified.updateOne(
-      'users',
-      { id: req.params.id },
-      {
-        $set: {
-          suspended: true,
-          suspendedAt: now,
-          suspendedBy: req.user.id,
-          suspendedReason: req.body.reason || 'Disabled by admin',
-          updatedAt: now,
-        },
-      }
-    );
-    dropLiveSessions(req.params.id);
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: 'USER_SUSPENDED',
-      targetType: 'user',
-      targetId: req.params.id,
-      details: { userEmail: user.email, reason: 'Disabled by admin' },
-    });
-    res.json({ success: true, message: 'User disabled', user: { ...user, suspended: true } });
-  }
+  impersonationUnavailable
+);
+
+/**
+ * POST /api/admin/users/:id/disable
+ * Backward-compatible alias of the canonical suspension change.
+ */
+router.post('/users/:id/disable', authRequired, roleRequired('admin'), csrfProtection, (req, res) =>
+  applySuspension(req, res, true, req.body?.reason || 'Disabled by admin')
 );
 
 module.exports = router;

@@ -223,8 +223,10 @@ describe('the bulk-suspend expiry field', () => {
   });
 
   it('the old bulk-suspend route also writes the field the admin screens use', () => {
-    expect(source('routes/admin.js')).toMatch(
-      /suspendedUntil: suspendUntil \? suspendUntil\.toISOString\(\) : null,\s*suspensionExpiresAt: suspendUntil/
+    expect(source('routes/admin.js')).toContain('applyBulkSuspension');
+    expect(source('routes/admin-user-management.js')).toContain('applyBulkSuspension');
+    expect(source('services/adminBulkSuspension.service.js')).toMatch(
+      /suspensionExpiresAt: timing\.expiresAt,\s*suspendedUntil: timing\.expiresAt/
     );
   });
 });
@@ -249,13 +251,15 @@ describe('dropLiveSessions', () => {
 
   it('is called when an admin suspends, disables, bans or bulk-suspends accounts', () => {
     const management = source('routes/admin-user-management.js');
-    expect(management.match(/dropLiveSessions\(user\.id\)/g)).toHaveLength(2);
-    expect(management).toContain('dropLiveSessions(req.params.id)');
-    // bulk: only after the suspensions are saved
-    expect(management).toMatch(
-      /await Promise\.all\(suspendPromises\);[\s\S]*?suspendedIds\.forEach\(dropLiveSessions\)/
+    expect(management.match(/dropLiveSessions\(user\.id\)/g).length).toBeGreaterThanOrEqual(2);
+    expect(management).toContain(
+      "applySuspension(req, res, true, req.body?.reason || 'Disabled by admin')"
     );
-    expect(source('routes/admin.js')).toContain('dropLiveSessions(userId)');
+    // Both bulk aliases delegate to the same durable-write check.
+    const shared = source('services/adminBulkSuspension.service.js');
+    expect(shared).toMatch(/await commitAuditedChange\([\s\S]*?disconnectSuspended\(savedIds\)/);
+    expect(shared).toContain('dropLiveSessions(id)');
+    expect(source('routes/admin.js')).toContain('applyBulkSuspension');
   });
 });
 

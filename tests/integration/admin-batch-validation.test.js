@@ -143,6 +143,29 @@ describe('Admin Batch Operations - Validation (contract tests)', () => {
       expect(res.body.error).toMatch(/action must be approve or reject/i);
     });
 
+    it.each(['approve', 'reject', 'delete'])(
+      'requires the dedicated account-management flow before a generic %s can read or write users',
+      async action => {
+        const result = await request(app)
+          .post('/api/v2/admin/bulk-actions')
+          .send({ action, type: 'users', ids: ['synthetic-account'] });
+        expect(result.status).toBe(403);
+        expect(result.body.code).toBe('PROTECTED_ACCOUNT_ACTION_REQUIRED');
+        expect(mockRead).not.toHaveBeenCalled();
+        expect(mockUpdateOne).not.toHaveBeenCalled();
+      }
+    );
+
+    it('does not expose generic user deletion to internal callers either', async () => {
+      const { batchDelete } = require('../../services/adminService');
+      const UserService = require('../../services/user.service');
+      expect(UserService.prototype.deleteUser).toBeUndefined();
+      await expect(
+        batchDelete({ type: 'users', ids: ['synthetic-account'], actor: { id: 'fixture' } })
+      ).rejects.toThrow('Unsupported batch delete type');
+      expect(mockRead).not.toHaveBeenCalled();
+    });
+
     it('POST /bulk-actions validates type whitelist with structured error', async () => {
       const res = await request(app)
         .post('/api/v2/admin/bulk-actions')

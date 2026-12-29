@@ -11,7 +11,8 @@ const { logSafe } = require('../utils/logSafe');
 const { resolveInside } = require('../utils/safePath');
 const { getSafeStripeSecretKey } = require('../utils/previewSafety');
 const { priceFields, packagePriceText } = require('../utils/packagePrice');
-const { dropLiveSessions } = require('../utils/accountRestriction');
+const { applyBulkSuspension } = require('../services/adminBulkSuspension.service');
+const { applyBulkVerification } = require('../services/adminBulkVerification.service');
 const fs = require('fs');
 const crypto = require('crypto');
 const validator = require('validator');
@@ -422,22 +423,6 @@ router.get('/dashboard/recent-activity', authRequired, roleRequired('admin'), as
     res.status(500).json({ error: 'Failed to fetch recent activity' });
   }
 });
-
-// Helper function to parse duration strings into milliseconds
-// Supports: '1d', '2h', '30m', '7days', '24hours', '60minutes'
-function parseDuration(str) {
-  if (!str) {
-    return 0;
-  }
-  const days = str.match(/(\d{1,9})\s{0,10}d(ay)?s?/i);
-  const hours = str.match(/(\d{1,9})\s{0,10}h(our)?s?/i);
-  const minutes = str.match(/(\d{1,9})\s{0,10}m(in(ute)?)?s?/i);
-  return (
-    (days ? Number(days[1]) * 86400000 : 0) +
-    (hours ? Number(hours[1]) * 3600000 : 0) +
-    (minutes ? Number(minutes[1]) * 60000 : 0)
-  );
-}
 
 // Helper function to format action descriptions
 function formatActionDescription(log) {
@@ -1920,108 +1905,26 @@ router.post('/suppliers/bulk-delete', authRequired, roleRequired('admin'), csrfP
 
 /**
  * POST /api/admin/users/bulk-verify
- * Bulk verify users
+ * Both admin router aliases share protected, provenance-aware verification.
  */
 router.post(
   '/users/bulk-verify',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    try {
-      const { userIds } = req.body;
-      if (!Array.isArray(userIds) || userIds.length === 0) {
-        return res.status(400).json({ error: 'userIds must be a non-empty array' });
-      }
-      const all = await dbUnified.read('users');
-      let count = 0;
-      const now = new Date().toISOString();
-      const verifyPromises = userIds.map(userId => {
-        const user = all.find(u => u.id === userId);
-        if (user) {
-          count++;
-          return dbUnified.updateOne(
-            'users',
-            { id: userId },
-            {
-              $set: { verified: true, verifiedAt: now },
-            }
-          );
-        }
-        return Promise.resolve();
-      });
-      await Promise.all(verifyPromises);
-      await auditLog({
-        action: AUDIT_ACTIONS.BULK_USERS_VERIFIED,
-        userId: req.user.id,
-        meta: { count },
-      });
-      return res.json({ success: true, count, BULK_USERS_VERIFIED: AUDIT_ACTIONS.BULK_USERS_VERIFIED });
-    } catch (error) {
-      logger.error('Bulk verify users error:', error);
-      return res.status(500).json({ error: 'Failed to bulk verify users' });
-    }
-  }
+  applyBulkVerification
 );
 
 /**
  * POST /api/admin/users/bulk-suspend
- * Bulk suspend users (cannot suspend self)
+ * Both legacy and current admin routers share the same safe mutation.
  */
 router.post(
   '/users/bulk-suspend',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    try {
-      const { userIds, duration } = req.body;
-      if (!Array.isArray(userIds) || userIds.length === 0) {
-        return res.status(400).json({ error: 'userIds must be a non-empty array' });
-      }
-      // Prevent self-suspension
-      const filteredIds = userIds.filter(id => id !== req.user.id);
-      if (filteredIds.length === 0 && userIds.length > 0) {
-        return res.status(400).json({ error: 'Cannot suspend your own account' });
-      }
-      const suspendUntil = duration ? new Date(Date.now() + parseDuration(duration)) : null;
-      const all = await dbUnified.read('users');
-      let count = 0;
-      const suspendedAt = new Date().toISOString();
-      const suspendPromises = filteredIds
-        .filter(id => id !== req.user.id && all.find(u => u.id === id))
-        .map(userId => {
-          count++;
-          return dbUnified
-            .updateOne(
-              'users',
-              { id: userId },
-              {
-                $set: {
-                  suspended: true,
-                  suspendedAt,
-                  suspendedUntil: suspendUntil ? suspendUntil.toISOString() : null,
-                  suspensionExpiresAt: suspendUntil ? suspendUntil.toISOString() : null,
-                },
-              }
-            )
-            .then(result => {
-              dropLiveSessions(userId);
-              return result;
-            });
-        });
-      await Promise.all(suspendPromises);
-      await auditLog({
-        action: AUDIT_ACTIONS.BULK_USERS_SUSPENDED,
-        userId: req.user.id,
-        meta: { count },
-      });
-      return res.json({ success: true, count, BULK_USERS_SUSPENDED: AUDIT_ACTIONS.BULK_USERS_SUSPENDED });
-    } catch (error) {
-      logger.error('Bulk suspend users error:', error);
-      return res.status(500).json({ error: 'Failed to bulk suspend users' });
-    }
-  }
+  applyBulkSuspension
 );
 
 // ---------- User Search ----------
