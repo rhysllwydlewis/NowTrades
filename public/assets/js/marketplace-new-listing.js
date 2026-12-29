@@ -9,6 +9,8 @@
     window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 
   let selectedImages = [];
+  const pendingImageReads = new Set();
+  let submissionInProgress = false;
   let initialImageUrls = [];
   let isEditMode = false;
   let editingListingId = null;
@@ -249,8 +251,11 @@
    * Process selected files
    */
   function handleFiles(files) {
-    // Limit to 5 images total
-    const remaining = 5 - selectedImages.length;
+    if (submissionInProgress) {
+      return;
+    }
+    // Reserve space for pending reads as well as completed previews.
+    const remaining = 5 - selectedImages.length - pendingImageReads.size;
     if (remaining <= 0) {
       showToast('Maximum 5 images allowed', 'error');
       return;
@@ -296,40 +301,47 @@
         continue;
       }
 
-      // Show loading state
-      showToast(`Processing ${file.name}...`, 'info');
+      readImagePreview(file);
+    }
+  }
 
-      // Create preview (read as base64 for preview only)
-      try {
-        const reader = new FileReader();
-        reader.onload = e => {
-          // **NEW: Double-check file integrity before adding**
-          if (!file || !file.name) {
-            console.error('File became invalid during processing');
-            showToast('File became invalid. Please try again.', 'error');
-            return;
-          }
-
-          selectedImages.push({
-            file: file, // Store actual File object
-            preview: e.target.result, // Base64 preview only
-            new: true,
-          });
-          renderImagePreviews();
-          showToast(`${file.name} ready to upload`, 'success');
-        };
-        reader.onerror = () => {
+  function readImagePreview(file) {
+    const reservation = {};
+    pendingImageReads.add(reservation);
+    const finish = () => pendingImageReads.delete(reservation);
+    showToast(`Processing ${file.name}...`, 'info');
+    try {
+      const reader = new FileReader();
+      reader.onload = event => {
+        if (!finish()) {
+          return;
+        }
+        if (!file?.name || typeof event.target?.result !== 'string') {
+          showToast('File became invalid. Please try again.', 'error');
+          return;
+        }
+        if (submissionInProgress || selectedImages.length >= 5) {
+          return;
+        }
+        selectedImages.push({ file, preview: event.target.result, new: true });
+        renderImagePreviews();
+        showToast(`${file.name} ready to upload`, 'success');
+      };
+      reader.onerror = () => {
+        if (finish()) {
           console.error('Error reading file:', file.name);
           showToast(
             `Could not read ${file.name}. The file may be corrupted or in an unsupported format.`,
             'error'
           );
-        };
-        reader.readAsDataURL(file);
-      } catch (error) {
-        console.error('Error processing image:', error);
-        showToast(`Failed to process ${file.name}`, 'error');
-      }
+        }
+      };
+      reader.onabort = () => finish();
+      reader.readAsDataURL(file);
+    } catch (error) {
+      finish();
+      console.error('Error processing image:', error);
+      showToast(`Failed to process ${file.name}`, 'error');
     }
   }
 
@@ -383,6 +395,9 @@
    * Remove an image
    */
   function removeImage(index) {
+    if (submissionInProgress) {
+      return;
+    }
     selectedImages.splice(index, 1);
     renderImagePreviews();
   }
@@ -628,6 +643,14 @@
 
     form.addEventListener('submit', async e => {
       e.preventDefault();
+      if (submissionInProgress) {
+        return;
+      }
+      if (pendingImageReads.size) {
+        showToast('Wait for the selected photos to finish processing before submitting.', 'info');
+        return;
+      }
+      submissionInProgress = true;
 
       // Disable submit button to prevent double submission
       const submitBtn = form.querySelector('button[type="submit"]');
@@ -682,7 +705,7 @@
         const method = isEditMode ? 'PUT' : 'POST';
 
         const res = await fetch(url, {
-          method: method,
+          method,
           headers: {
             'Content-Type': 'application/json',
             'X-CSRF-Token': csrfToken,
@@ -734,7 +757,8 @@
         console.error('Error submitting listing:', error);
         showToast(error.message || 'Failed to submit listing', 'error');
 
-        // Re-enable submit button
+        // Re-enable submit button and photo editing after a failed save.
+        submissionInProgress = false;
         submitBtn.disabled = false;
         submitBtn.textContent = originalText;
       }

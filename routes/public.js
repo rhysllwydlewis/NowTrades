@@ -723,11 +723,11 @@ router.get('/auth-photos', apiLimiter, async (req, res) => {
 
     const query = AUTH_PHOTO_QUERIES[Math.floor(Math.random() * AUTH_PHOTO_QUERIES.length)];
 
-    let results;
+    let results = { photos: [] };
     try {
       results = await pexels.searchPhotos(query, 8, 1, { orientation: 'portrait', size: 'large' });
-    } catch (_) {
-      results = { photos: [] };
+    } catch {
+      // Keep the empty provider result so the original local artwork fallback is used.
     }
 
     const photos = (results.photos || [])
@@ -754,14 +754,14 @@ router.get('/auth-photos', apiLimiter, async (req, res) => {
       return res.json(buildAuthFallbackResponse());
     }
 
-    res.json({ source: 'pexels', photos });
+    return res.json({ source: 'pexels', photos });
   } catch (error) {
     logger.error('Auth photos error:', error);
     try {
       res.set('Cache-Control', 'public, max-age=60');
-      res.json(buildAuthFallbackResponse());
+      return res.json(buildAuthFallbackResponse());
     } catch {
-      res.status(500).json({ photos: [] });
+      return res.status(500).json({ photos: [] });
     }
   }
 });

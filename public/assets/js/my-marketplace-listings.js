@@ -161,7 +161,6 @@
         </button>
       `;
     } else if (state === 'not-supplier') {
-      className += '';
       message = `
         <p><strong>Supplier account required</strong></p>
         <p class="small" style="margin-top: 8px;">

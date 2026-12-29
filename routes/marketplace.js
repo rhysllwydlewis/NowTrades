@@ -155,143 +155,122 @@ router.get('/geocode-postcode', async (req, res) => {
 
 // ---------- Marketplace Listings ----------
 
+function publicListingFilter({ category, condition, minPrice, maxPrice }) {
+  const filter = {
+    approved: true,
+    status: 'active',
+    category: category || { $in: ACTIVE_MARKETPLACE_CATEGORIES },
+  };
+  if (condition) {
+    filter.condition = condition;
+  }
+  if (minPrice || maxPrice) {
+    filter.price = {};
+    if (minPrice) {
+      filter.price.$gte = parseFloat(minPrice);
+    }
+    if (maxPrice) {
+      filter.price.$lte = parseFloat(maxPrice);
+    }
+  }
+  return filter;
+}
+
+function listingSort(sort) {
+  if (sort === 'price-low') {
+    return { price: 1 };
+  }
+  if (sort === 'price-high') {
+    return { price: -1 };
+  }
+  return { createdAt: -1 };
+}
+
+function listingLimit(limit) {
+  const parsed = parseInt(limit, 10);
+  return !isNaN(parsed) && parsed > 0 ? Math.min(parsed, 500) : 500;
+}
+
+function filterLocalListings(
+  listings,
+  { category, condition, minPrice, maxPrice, search, sort },
+  resultLimit
+) {
+  let filtered = listings.filter(isPublicMarketplaceListing);
+  if (category) {
+    filtered = filtered.filter(l => l.category === category);
+  }
+  if (condition) {
+    filtered = filtered.filter(l => l.condition === condition);
+  }
+  if (minPrice) {
+    filtered = filtered.filter(l => l.price >= parseFloat(minPrice));
+  }
+  if (maxPrice) {
+    filtered = filtered.filter(l => l.price <= parseFloat(maxPrice));
+  }
+  if (search) {
+    const searchLower = search.toLowerCase();
+    filtered = filtered.filter(
+      l =>
+        l.title.toLowerCase().includes(searchLower) ||
+        l.description.toLowerCase().includes(searchLower)
+    );
+  }
+  if (sort === 'price-low') {
+    filtered.sort((a, b) => a.price - b.price);
+  } else if (sort === 'price-high') {
+    filtered.sort((a, b) => b.price - a.price);
+  } else {
+    filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
+  return filtered.slice(0, resultLimit);
+}
+
+function filterListingsByDistance(listings, { lat, lng, radius }) {
+  if (!lat || !lng || !radius) {
+    return listings;
+  }
+  const userLat = parseFloat(lat);
+  const userLng = parseFloat(lng);
+  const radiusMiles = parseFloat(radius);
+  if (isNaN(userLat) || isNaN(userLng) || isNaN(radiusMiles) || radiusMiles <= 0) {
+    return listings;
+  }
+  return listings.filter(listing => {
+    const coordinates = listing.locationCoordinates;
+    if (typeof coordinates?.lat === 'number' && typeof coordinates.lng === 'number') {
+      return calculateDistance(userLat, userLng, coordinates.lat, coordinates.lng) <= radiusMiles;
+    }
+    // Listings without stored coordinates remain visible for compatibility.
+    return true;
+  });
+}
+
 // Get all marketplace listings (public)
 router.get('/listings', async (req, res) => {
   try {
     const { category, condition, minPrice, maxPrice, search, sort, limit, lat, lng, radius } =
       req.query;
-
-    // Build MongoDB-style filter
     if (category && !isActiveMarketplaceCategory(category)) {
       return res.json({ listings: [] });
     }
-    const filter = {
-      approved: true,
-      status: 'active',
-      category: category || { $in: ACTIVE_MARKETPLACE_CATEGORIES },
-    };
-
-    // Apply condition filter
-    if (condition) {
-      filter.condition = condition;
-    }
-
-    // Apply price filters
-    if (minPrice || maxPrice) {
-      filter.price = {};
-      if (minPrice) {
-        filter.price.$gte = parseFloat(minPrice);
-      }
-      if (maxPrice) {
-        filter.price.$lte = parseFloat(maxPrice);
-      }
-    }
-
-    // Determine sort order
-    let sortOption = { createdAt: -1 }; // Default: most recent
-    if (sort === 'price-low') {
-      sortOption = { price: 1 };
-    } else if (sort === 'price-high') {
-      sortOption = { price: -1 };
-    }
-
-    // Apply limit parameter (default 500, cap at 500 — client paginates with Load More)
-    let resultLimit = 500;
-    if (limit) {
-      const parsedLimit = parseInt(limit, 10);
-      if (!isNaN(parsedLimit) && parsedLimit > 0) {
-        resultLimit = Math.min(parsedLimit, 500);
-      }
-    }
-
-    const dbType = dbUnified.getDatabaseType();
-    let listings;
-
-    if (dbType === 'mongodb' && !search) {
-      // For MongoDB without search, use efficient findWithOptions
-      // Note: When search is present, we fall back to loading all data because:
-      // 1. MongoDB text search requires text indexes which may not be configured
-      // 2. The current implementation uses case-insensitive substring matching (not full-text search)
-      // 3. This ensures consistent behavior across MongoDB and local storage
-      listings = await dbUnified.findWithOptions('marketplace_listings', filter, {
-        limit: resultLimit,
-        sort: sortOption,
-      });
-    } else {
-      // For local storage or when search is needed, load and filter
-      let allListings = await dbUnified.read('marketplace_listings');
-
-      // Apply filters
-      allListings = allListings.filter(isPublicMarketplaceListing);
-
-      if (category) {
-        allListings = allListings.filter(l => l.category === category);
-      }
-      if (condition) {
-        allListings = allListings.filter(l => l.condition === condition);
-      }
-      if (minPrice) {
-        allListings = allListings.filter(l => l.price >= parseFloat(minPrice));
-      }
-      if (maxPrice) {
-        allListings = allListings.filter(l => l.price <= parseFloat(maxPrice));
-      }
-      if (search) {
-        const searchLower = search.toLowerCase();
-        allListings = allListings.filter(
-          l =>
-            l.title.toLowerCase().includes(searchLower) ||
-            l.description.toLowerCase().includes(searchLower)
-        );
-      }
-
-      // Sort listings
-      if (sort === 'price-low') {
-        allListings.sort((a, b) => a.price - b.price);
-      } else if (sort === 'price-high') {
-        allListings.sort((a, b) => b.price - a.price);
-      } else {
-        // Default: most recent
-        allListings.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-      }
-
-      // Apply limit
-      listings = allListings.slice(0, resultLimit);
-    }
-
-    // Keep the same public category/status boundary even for optimized query results.
-    listings = listings.filter(isPublicMarketplaceListing);
-
-    // Apply geo filter when lat/lng/radius are provided
-    if (lat && lng && radius) {
-      const userLat = parseFloat(lat);
-      const userLng = parseFloat(lng);
-      const radiusMiles = parseFloat(radius);
-
-      if (!isNaN(userLat) && !isNaN(userLng) && !isNaN(radiusMiles) && radiusMiles > 0) {
-        listings = listings.filter(listing => {
-          // Use stored GeoJSON coordinates if available: { type: 'Point', coordinates: [lng, lat] }
-          if (
-            listing.locationCoordinates &&
-            typeof listing.locationCoordinates.lat === 'number' &&
-            typeof listing.locationCoordinates.lng === 'number'
-          ) {
-            const dist = calculateDistance(
-              userLat,
-              userLng,
-              listing.locationCoordinates.lat,
-              listing.locationCoordinates.lng
-            );
-            return dist <= radiusMiles;
-          }
-          // Listings without stored coordinates are included (graceful degradation for legacy data)
-          return true;
-        });
-      }
-    }
-
-    listings = await attachSellerSupplierIds(listings);
-
+    // Search retains the existing case-insensitive substring path rather than
+    // relying on optional database text indexes; browse otherwise uses its
+    // existing optimized query and sort/limit behavior when available.
+    const resultLimit = listingLimit(limit);
+    const usedOptimizedQuery = dbUnified.getDatabaseType() === 'mongodb' && !search;
+    const candidates = usedOptimizedQuery
+      ? await dbUnified.findWithOptions('marketplace_listings', publicListingFilter(req.query), {
+          limit: resultLimit,
+          sort: listingSort(sort),
+        })
+      : filterLocalListings(await dbUnified.read('marketplace_listings'), req.query, resultLimit);
+    const nearby = filterListingsByDistance(
+      candidates.filter(isPublicMarketplaceListing),
+      req.query
+    );
+    const listings = await attachSellerSupplierIds(nearby);
     logger.info('Marketplace listings fetched', {
       count: listings.length,
       filters: {
@@ -306,17 +285,18 @@ router.get('/listings', async (req, res) => {
         lng,
         radius,
       },
-      usedOptimizedQuery: dbType === 'mongodb' && !search,
+      usedOptimizedQuery,
     });
-
-    res.json({ listings });
+    return res.json({ listings });
   } catch (error) {
     logger.error('Error fetching marketplace listings:', error);
     sentry.captureException(error);
-    res.status(500).json({
-      error: 'Failed to fetch marketplace listings',
-      message: 'Unable to load listings at this time. Please try again later.',
-    });
+    return res
+      .status(500)
+      .json({
+        error: 'Failed to fetch marketplace listings',
+        message: 'Unable to load listings at this time. Please try again later.',
+      });
   }
 });
 

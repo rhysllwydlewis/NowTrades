@@ -182,3 +182,65 @@ test('staff management lists trade filters and permits only current archived cat
     { value: 'attire', label: 'Retain existing category (attire)' },
   ]);
 });
+
+test('pending photo previews reserve their slots and a late cancelled read cannot add a sixth image', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.fixtureReaders = [];
+    window.FileReader = class {
+      readAsDataURL(file) {
+        this.file = file;
+        window.fixtureReaders.push(this);
+      }
+    };
+  });
+  await serveFixture(page);
+  await page.goto(`${origin}/supplier/marketplace-new-listing`);
+  await expect(page.locator('#new-listing-form button[type="submit"]')).toBeEnabled();
+  const input = page.locator('#listing-images');
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO3fOJUAAAAASUVORK5CYII=',
+    'base64'
+  );
+  const files = prefix =>
+    Array.from({ length: 4 }, (_, i) => ({
+      name: `${prefix}-${i}.png`,
+      mimeType: 'image/png',
+      buffer: png,
+    }));
+  await input.setInputFiles(files('first'));
+  await input.setInputFiles(files('second'));
+  await expect.poll(() => page.evaluate(() => window.fixtureReaders.length)).toBe(5);
+  await page
+    .locator('#new-listing-form')
+    .evaluate(form => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  await expect(
+    page.getByText('Wait for the selected photos to finish processing before submitting.')
+  ).toBeVisible();
+  await expect(page.locator('#new-listing-form button[type="submit"]')).toBeEnabled();
+  await page.evaluate(() => window.fixtureReaders[0].onabort());
+  await input.setInputFiles(files('replacement'));
+  await expect.poll(() => page.evaluate(() => window.fixtureReaders.length)).toBe(6);
+  await page.evaluate(
+    dataUrl => {
+      // The first reader was cancelled. Even if an old callback arrives, it
+      // must not occupy a slot or change the current selection.
+      for (const reader of window.fixtureReaders) {
+        reader.onload({ target: { result: dataUrl } });
+      }
+    },
+    `data:image/png;base64,${png.toString('base64')}`
+  );
+  await expect(page.locator('#image-preview-grid .image-preview-item')).toHaveCount(5);
+  await expect(page.locator('#listing-images-status')).toHaveText('5 of 5 photos selected.');
+  await page.locator('[data-remove-image="0"]').click();
+  await expect(page.locator('#listing-images-status')).toHaveText('4 of 5 photos selected.');
+  await input.setInputFiles(files('last'));
+  await expect.poll(() => page.evaluate(() => window.fixtureReaders.length)).toBe(7);
+  await page.evaluate(
+    dataUrl => window.fixtureReaders.at(-1).onload({ target: { result: dataUrl } }),
+    `data:image/png;base64,${png.toString('base64')}`
+  );
+  await expect(page.locator('#listing-images-status')).toHaveText('5 of 5 photos selected.');
+});
