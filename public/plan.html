@@ -5,7 +5,7 @@
   <meta name="ef-page" content="plan">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes">
   <meta name="theme-color" content="#10283A">
-  <title>My project plan — NowTrades</title>
+  <title>Project planning — NowTrades</title>
 <meta name="robots" content="noindex,nofollow">
   <link rel="stylesheet" href="/assets/css/styles.css?v=04f19d0f630c">
   <link rel="stylesheet" href="/assets/css/eventflow-17.0.0.css?v=18.3.0">
@@ -28,10 +28,10 @@
     <meta name="msapplication-config" content="/browserconfig.xml">
     <link rel="stylesheet" href="/assets/css/signed-in-mobile-fixes.css?v=1.1.0" />
   <link rel="stylesheet" href="/assets/css/eventflow-footer.css?v=b158a3cdbd01">
-  <link rel="stylesheet" href="/assets/css/project-plan.css?v=f81aca736871">
+  <link rel="stylesheet" href="/assets/css/project-plan.css?v=daf9d7b0cfb9">
   <link rel="stylesheet" href="/assets/css/nowtrades-footer.css?v=c3e54a7216bd">
 </head>
-<body class="nt-project-workspace">
+<body class="nt-project-workspace nt-worksheet">
 <!-- TOP NAVBAR - GOLD STANDARD REBUILD -->
 <header class="ef-header" role="banner">
   <div class="ef-container">
@@ -161,120 +161,210 @@
 <script src="/assets/js/search.js?v=fe8f28af5e1e" defer></script>
 <script src="/assets/js/websocket-client.js?v=bb3800a7b9f0" defer></script>
 
-<main id="main-content" class="section" tabindex="-1">
-  <div class="container">
-    <h1>My project plan</h1>
-    <p class="small">Your shortlist is linked to your account. Budget lines, contacts, tasks, schedule and notes are saved only in this browser. Export a copy before clearing site data.</p>
-    <div id="cloud-status" class="small" role="status"></div>
-    <div class="section" id="plan-progress-wrap">
-      <div class="card plan-progress">
-        <div class="plan-progress-visual">
-          <svg viewBox="0 0 120 120" class="plan-ring" aria-hidden="true">
-            <circle class="plan-ring-bg" cx="60" cy="60" r="48"></circle>
-            <circle class="plan-ring-value" cx="60" cy="60" r="48"></circle>
-          </svg>
-          <div class="plan-ring-label">
-            <div class="small">Plan completeness</div>
-            <div id="plan-progress-percent">0%</div>
+<main id="main-content" class="pw-main" tabindex="-1">
+  <div class="pw-wrap">
+    <header class="pw-header">
+      <div>
+        <h1>Project planning</h1>
+      </div>
+      <a class="cta" href="/dashboard/customer">Open my projects</a>
+    </header>
+
+    <section class="pw-panel" aria-labelledby="plan-guidance-heading">
+      <h2 id="plan-guidance-heading">Help planning your project</h2>
+      <div class="pw-actions">
+        <a class="cta" href="/start">Start a project</a>
+        <a class="cta secondary" href="/guides">Browse project guides</a>
+      </div>
+    </section>
+
+    <section class="pw-panel pw-account-workspace" id="account-workspace" hidden aria-labelledby="account-workspace-title">
+      <header class="pw-panel-head">
+        <div><h2 id="account-workspace-title">Account project contacts and checklist</h2><p class="pw-help">Changes are saved to the selected project only when you choose Save.</p></div>
+      </header>
+      <label for="account-project-select" class="pw-note-label">Project</label>
+      <select id="account-project-select" disabled><option value="">Choose a project</option></select>
+      <p id="account-workspace-status" class="pw-storage-status" role="status" aria-live="polite"></p>
+      <button type="button" class="cta secondary" id="account-project-retry" hidden>Try again</button>
+      <button type="button" class="cta secondary" id="account-auth-retry" hidden>Retry account check</button>
+      <a class="cta secondary" id="account-project-create" href="/start" hidden>Create a project</a>
+      <div id="account-workspace-editor" hidden>
+        <section class="pw-account-section" aria-labelledby="account-contact-title">
+          <h3 id="account-contact-title">Contacts</h3>
+          <ul class="pw-account-list" id="account-contact-list"></ul>
+          <form class="pw-fields" id="account-contact-form">
+            <label>Name <input name="name" id="account-contact-name" required maxlength="150" placeholder="Contact name"></label>
+            <label>Role <input name="role" id="account-contact-role" maxlength="100" placeholder="Electrician"></label>
+            <label class="pw-field-wide">Notes <textarea name="notes" id="account-contact-notes" maxlength="1000" rows="2" placeholder="Optional"></textarea></label>
+            <div class="pw-actions">
+              <button type="submit" class="cta secondary">Add contact</button>
+              <button type="button" class="cta secondary" data-account-cancel hidden>Cancel edit</button>
+            </div>
+          </form>
+        </section>
+        <section class="pw-account-section" aria-labelledby="account-task-title">
+          <header class="pw-panel-head"><h3 id="account-task-title">Checklist</h3><span class="pw-help" id="account-task-count" aria-live="polite"></span></header>
+          <ul class="pw-account-list" id="account-task-list"></ul>
+          <form class="pw-fields" id="account-task-form">
+            <label>Task <input name="label" id="account-task-label" required maxlength="180" placeholder="Confirm site access"></label>
+            <label>Due date <input name="dueDate" id="account-task-due" type="date"></label>
+            <label class="pw-checkfield"><input name="done" id="account-task-done" type="checkbox"> Complete</label>
+            <div class="pw-actions">
+              <button type="submit" class="cta secondary">Add task</button>
+              <button type="button" class="cta secondary" data-account-cancel hidden>Cancel edit</button>
+            </div>
+          </form>
+        </section>
+        <section class="pw-account-section">
+          <h3>Copy from the device worksheet</h3>
+          <p class="pw-help">Review contacts and tasks saved in this browser before copying them into the account project. Nothing is copied automatically.</p>
+          <button type="button" class="cta secondary" id="account-import-open">Review device items</button>
+          <div id="account-import-preview" class="pw-import-preview" hidden>
+            <div id="account-import-rows"></div>
+            <p class="pw-help">Copy adds these items to the draft only. Save to persist them. Your device worksheet is not changed.</p>
+            <div class="pw-actions">
+              <button type="button" class="cta secondary" id="account-import-copy">Copy into draft</button>
+              <button type="button" class="cta secondary" id="account-import-cancel">Cancel</button>
+            </div>
           </div>
-        </div>
-        <div class="plan-progress-text">
-          <p class="small">
-            Shortlist a tradesperson, add a contact, start your schedule and finish your checklist to complete your plan.
-          </p>
-          <div class="small" id="plan-progress-breakdown"></div>
+        </section>
+        <div class="pw-actions pw-account-save">
+          <button type="button" class="cta" id="account-workspace-save" disabled>Save to project</button>
+          <button type="button" class="cta secondary" id="account-workspace-discard" disabled>Discard unsaved edits</button>
+          <button type="button" class="cta secondary" id="account-workspace-export" disabled>Export unsaved draft</button>
+          <button type="button" class="cta secondary" id="account-workspace-reload" hidden>Reload latest project</button>
+          <a class="cta secondary" id="account-project-pdf" href="/dashboard/customer">Download saved project PDF</a>
         </div>
       </div>
+      <dialog id="account-workspace-confirm" class="pw-confirm" aria-labelledby="account-confirm-title">
+        <form method="dialog">
+          <h2 id="account-confirm-title">Confirm discard</h2>
+          <p id="account-workspace-confirm-message"></p>
+          <div class="pw-actions">
+            <button type="submit" class="cta secondary" value="cancel" autofocus>Cancel</button>
+            <button type="submit" class="cta secondary" value="confirm">Discard draft</button>
+          </div>
+        </form>
+      </dialog>
+    </section>
+    <details id="device-worksheet-panel" class="pw-device-details" open>
+      <summary>Device worksheet <span>(not synced)</span></summary>
+    <section class="pw-panel" id="worksheet-access" aria-live="polite">
+      <p id="worksheet-access-message">Checking your account…</p>
+      <a class="cta" id="worksheet-sign-in" href="/auth?redirect=%2Fplan" hidden>Sign in as a customer</a>
+      <button type="button" class="cta secondary" id="worksheet-raw-backup" hidden>Download original worksheet</button>
+    </section>
+
+    <div id="worksheet-content" hidden>
+      <div id="cloud-status" class="pw-storage-status" role="status"></div>
+      <section class="pw-panel pw-setup" id="plan-progress-wrap">
+        <div class="pw-setup-summary">
+          <h2>Worksheet setup</h2>
+          <p id="plan-progress-percent" class="pw-progress" aria-live="polite">Checking…</p>
+          <p class="pw-help">Four preparation checks, not overall project completion.</p>
+        </div>
+        <ul id="plan-progress-breakdown" class="pw-checklist"></ul>
+      </section>
+
+      <section class="pw-panel">
+        <header class="pw-panel-head">
+          <div><h2>Saved trades</h2><p class="pw-help">This list is linked to your account.</p></div>
+          <a class="cta secondary" href="/suppliers?filter=saved">Manage saved trades</a>
+        </header>
+        <div id="plan-list" aria-live="polite"></div>
+        <button class="cta secondary" id="worksheet-saved-retry" type="button" hidden>Try again</button>
+        <details class="pw-older">
+          <summary>Older saved trades</summary>
+          <p class="pw-help">Earlier versions used a separate list. Nothing from that list is automatically restored to your saved trades.</p>
+          <button class="cta secondary" id="older-plan-load" type="button">Load older list</button>
+          <div id="older-plan-list" aria-live="polite"></div>
+        </details>
+      </section>
+
+      <section class="pw-panel">
+        <header class="pw-panel-head">
+          <div><h2>Budget notes</h2><p class="pw-help">Estimates in this browser only.</p></div>
+          <a class="cta secondary" href="/budget">Open project budget</a>
+        </header>
+        <div id="plan-budget"></div>
+        <form id="worksheet-budgetItems-form" class="pw-fields plan-inline-fields">
+          <label>Item <input id="budget-label" name="label" placeholder="Materials" maxlength="150" required></label>
+          <label>Estimate <input id="budget-estimate" name="estimate" placeholder="£2,000" maxlength="50"></label>
+          <label>Actual <input id="budget-actual" name="actual" placeholder="Optional" maxlength="50"></label>
+          <label>Notes <input id="budget-notes" name="notes" placeholder="Optional" maxlength="500"></label>
+          <button class="cta secondary" id="add-budget" type="submit">Add line</button>
+        </form>
+      </section>
+
+      <section class="pw-panel">
+        <h2 id="project-contacts" tabindex="-1">Project contacts</h2>
+        <p class="pw-help">Names and responsibilities saved on this device.</p>
+        <div id="plan-guests"></div>
+        <form id="worksheet-guests-form" class="pw-fields plan-inline-fields">
+          <label>Contact name <input id="guest-name" name="name" placeholder="Name" maxlength="150" required></label>
+          <label>Role <input id="guest-side" name="role" placeholder="Electrician" maxlength="100"></label>
+          <label>Notes <input id="guest-notes" name="notes" placeholder="Optional" maxlength="500"></label>
+          <button class="cta secondary" id="add-guest" type="submit">Add contact</button>
+        </form>
+      </section>
+
+      <section class="pw-panel">
+        <h2>Checklist</h2>
+        <p class="pw-help">Keep track of actions on this device.</p>
+        <div id="plan-tasks"></div>
+        <form id="worksheet-tasks-form" class="pw-fields plan-inline-fields">
+          <label>Task <input id="task-label" name="label" placeholder="Confirm site access" maxlength="180" required></label>
+          <label>Due <input id="task-due" name="due" placeholder="Optional" maxlength="80"></label>
+          <button class="cta secondary" id="add-task" type="submit">Add task</button>
+        </form>
+      </section>
+
+      <section class="pw-panel">
+        <header class="pw-panel-head">
+          <div><h2>Schedule notes</h2><p class="pw-help">A worksheet schedule saved on this device, separate from your account project.</p></div>
+          <a class="cta secondary" href="/timeline">Open project timeline</a>
+        </header>
+        <div id="plan-timeline"></div>
+        <form id="worksheet-timeline-form" class="pw-fields plan-inline-fields">
+          <label>Date or time <input id="timeline-time" name="time" placeholder="Optional" maxlength="80"></label>
+          <label>Activity <input id="timeline-item" name="item" placeholder="Site visit" maxlength="180" required></label>
+          <label>Responsible person <input id="timeline-owner" name="owner" placeholder="Optional" maxlength="150"></label>
+          <button class="cta secondary" id="add-timeline" type="submit">Add activity</button>
+        </form>
+      </section>
+
+      <section class="pw-panel">
+        <h2>Notes</h2>
+        <p class="pw-help">This note is saved on this device. Use your project timeline for account-based notes.</p>
+        <label class="pw-note-label" for="plan-notes">Worksheet notes</label>
+        <textarea id="plan-notes" rows="5" maxlength="10000" placeholder="Your notes…"></textarea>
+        <div class="pw-actions">
+          <button type="button" class="cta secondary" id="save-notes">Save notes</button>
+          <span id="notes-status" role="status"></span>
+        </div>
+      </section>
+
+      <section class="pw-panel pw-export">
+        <div>
+          <h2>Take a copy</h2>
+          <p class="pw-help">Export your worksheet before clearing site data or changing devices.</p>
+        </div>
+        <div class="pw-actions">
+          <button class="cta" id="export-csv" type="button">Export CSV</button>
+          <button class="cta secondary" id="print-plan" type="button">Print</button>
+          <a class="cta secondary" href="/messenger/">Open messages</a>
+        </div>
+      </section>
     </div>
-
-    <section id="plan-list" class="section">
-      <div class="card"><p>Your plan is currently empty. Add tradespeople to build it.</p></div>
-    </section>
-
-    <section class="section">
-      <div class="card">
-        <h3>Budget overview</h3>
-        <div id="plan-budget" class="small">Add tradespeople to see a rough budget summary.</div>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="card">
-        <h3 id="project-contacts" tabindex="-1">Project contacts</h3>
-        <p class="small">Keep a record of who is responsible for each part of the project.</p>
-        <div id="plan-guests" class="plan-list-block"></div>
-        <div class="form-row plan-inline-fields">
-          <input id="guest-name" type="text" aria-label="Contact name" placeholder="Contact name">
-          <input id="guest-side" type="text" aria-label="Role, e.g. electrician" placeholder="Role, e.g. electrician">
-          <input id="guest-notes" type="text" aria-label="Contact notes" placeholder="Contact notes">
-          <button class="cta secondary" id="add-guest" type="button">Add contact</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="card">
-        <h3>Checklist</h3>
-        <p class="small">Track key planning tasks and tick them off as you go.</p>
-        <div id="plan-tasks" class="plan-list-block"></div>
-        <div class="form-row plan-inline-fields">
-          <input id="task-label" type="text" aria-label="New task, e.g. ‘Confirm site access’" placeholder="New task, e.g. ‘Confirm site access’">
-          <input id="task-due" type="text" aria-label="Due (optional)" placeholder="Due (optional)">
-          <button class="cta secondary" id="add-task" type="button">Add task</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="card">
-        <h3>Project schedule</h3>
-        <p class="small">List key dates, site visits and who will carry out each job.</p>
-        <div id="plan-timeline" class="plan-list-block"></div>
-        <div class="form-row plan-inline-fields">
-          <input id="timeline-time" type="text" aria-label="Date or time" placeholder="Date or time">
-          <input id="timeline-item" type="text" aria-label="What happens?" placeholder="What happens?">
-          <input id="timeline-owner" type="text" aria-label="Who’s responsible?" placeholder="Who’s responsible?">
-          <button class="cta secondary" id="add-timeline" type="button">Add item</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="card">
-      <h3>Notes in this browser</h3>
-      <p class="small">To save notes to a specific project and access them on other devices, open the <a href="/timeline">Project Timeline</a>.</p>
-      <textarea id="plan-notes" aria-label="Project notes" rows="5" placeholder="Your notes…"></textarea>
-      <div class="form-actions">
-        <button class="cta" id="save-notes">Save notes</button>
-        <span id="notes-status" class="small"></span>
-      </div>
-    </section>
-
-    <section class="section" aria-labelledby="plan-guidance-heading">
-      <div class="card">
-        <h2 id="plan-guidance-heading">Help planning your project</h2>
-        <p>Use the step-by-step planner to set up a project, or browse guides on budgeting and hiring tradespeople.</p>
-        <div class="form-actions">
-          <a class="cta" href="/start">Start a project</a>
-          <a class="cta secondary" href="/guides">Browse project guides</a>
-        </div>
-      </div>
-    </section>
-
-    <div class="section dash-space-between">
-      <div class="small">Ready to move forward?</div>
-      <div class="form-actions">
-        <a class="cta" href="/messenger/">Open messages</a>
-        <button class="cta secondary" id="export-csv">Export CSV</button>
-        <button class="cta secondary" id="print-plan" type="button">Print plan</button>
-      </div>
-    </div>
-
+    </details>
   </div>
 </main>
     <script src="/assets/js/utils/pexels-client.js" defer></script>
 <script src="/assets/js/config/page-init.js?v=048fff0fc7d3" defer></script>
 <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
-<script src="/assets/js/app.js?v=2408ed323d12" defer></script>
+<script src="/assets/js/pages/project-account-workspace.js?v=c54855d4b240" defer></script>
+<script src="/assets/js/pages/project-worksheet.js?v=d800d6403139" defer></script>
+<script src="/assets/js/app.js?v=8bf9be21b8af" defer></script>
 <script src="/assets/js/utils/supplier-link.js" defer></script>
 
 <footer class="nt-site-footer" role="contentinfo" data-nowtrades-footer>

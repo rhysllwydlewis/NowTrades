@@ -21,6 +21,10 @@ const EXTRA_OMITTED_KEYS = new Set([
   'authProviderIds',
   'twoFactorSetupSessionId',
   'twoFactorChangedAt',
+  // The selected project workspace is private, not general admin export data.
+  'projectContacts',
+  'projectChecklist',
+  'detailsVersion',
 ]);
 
 // Message records keep only who, when and where; the text itself stays private.

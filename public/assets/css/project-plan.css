@@ -112,3 +112,371 @@
 .nt-project-workspace main [hidden] {
   display: none !important;
 }
+
+/* The legacy worksheet is deliberately a separate, device-only workspace.
+   These rules are confined to /plan and do not change the account timeline. */
+.nt-worksheet .pw-main {
+  padding: clamp(1rem, 3vw, 2.5rem) 1rem 3rem;
+  color: #10283a;
+  background: #f5f8fa;
+}
+.nt-worksheet .pw-wrap {
+  max-width: 1050px;
+  margin-inline: auto;
+}
+.nt-worksheet .pw-header,
+.nt-worksheet .pw-panel-head,
+.nt-worksheet .pw-export {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.nt-worksheet .pw-header {
+  margin-bottom: 1.5rem;
+}
+.nt-worksheet .pw-header h1 {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  margin: 0 0 0.4rem;
+  color: #10283a;
+}
+.nt-worksheet .pw-header p,
+.nt-worksheet .pw-help {
+  color: #465c6c;
+  margin: 0.25rem 0 0.65rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.nt-worksheet .pw-panel {
+  background: #fff;
+  border: 1px solid #dce4ea;
+  border-radius: 8px;
+  padding: clamp(0.9rem, 2vw, 1.4rem);
+  margin: 0 0 1rem;
+  min-width: 0;
+}
+.nt-worksheet .pw-panel h2 {
+  font-size: 1.15rem;
+  color: #10283a;
+  line-height: 1.3;
+  margin: 0;
+}
+.nt-worksheet .pw-storage-status {
+  border: 1px solid #c8d7e1;
+  border-left: 4px solid #10283a;
+  border-radius: 6px;
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 1rem;
+  background: #fff;
+  color: #344f60;
+  font-size: 0.9rem;
+}
+.nt-worksheet .pw-storage-status.pw-status--warning {
+  border-left-color: #b85d00;
+  background: #fff9eb;
+  color: #68410b;
+}
+.nt-worksheet .pw-setup {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+.nt-worksheet .pw-progress {
+  font-weight: 700;
+  font-size: 1.5rem;
+  color: #10283a;
+  margin: 0.5rem 0;
+}
+.nt-worksheet .pw-checklist,
+.nt-worksheet .pw-trade-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.nt-worksheet .pw-checklist li {
+  padding: 0.4rem 0;
+  color: #526978;
+  font-size: 0.875rem;
+}
+.nt-worksheet .pw-checklist li::before {
+  content: '○';
+  margin-right: 0.55rem;
+  font-weight: 700;
+}
+.nt-worksheet .pw-checklist .pw-check-done {
+  color: #10283a;
+}
+.nt-worksheet .pw-checklist .pw-check-done::before {
+  content: '✓';
+  color: #946000;
+}
+.nt-worksheet .pw-trade-list li {
+  padding: 0.7rem 0;
+  border-bottom: 1px solid #e0e8ee;
+  overflow-wrap: anywhere;
+}
+.nt-worksheet .pw-trade-list li:last-child {
+  border: 0;
+}
+.nt-worksheet .pw-trade-list a {
+  font-size: 1rem;
+  font-weight: 650;
+}
+.nt-worksheet .pw-trade-list p {
+  color: #526978;
+  font-size: 0.85rem;
+  margin: 0.2rem 0 0;
+}
+.nt-worksheet .pw-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.7rem;
+  margin-top: 1rem;
+}
+.nt-worksheet .pw-fields label {
+  display: flex;
+  flex: 1 1 9rem;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.3rem;
+  color: #10283a;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.nt-worksheet .pw-fields input,
+.nt-worksheet #plan-notes {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  min-height: 44px;
+  border: 1px solid #b9cbd5;
+  border-radius: 6px;
+  padding: 0.55rem 0.65rem;
+  color: #10283a;
+  background: #fff;
+}
+.nt-worksheet .pw-fields input {
+  font-weight: 400;
+}
+.nt-worksheet #plan-notes {
+  resize: vertical;
+  margin-bottom: 0.7rem;
+}
+.nt-worksheet .pw-note-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  display: block;
+  margin: 0.7rem 0 0.3rem;
+}
+.nt-worksheet .pw-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+.nt-worksheet .pw-panel .plan-list-empty {
+  color: #526978;
+  font-size: 0.9rem;
+  margin: 0.55rem 0;
+}
+.nt-worksheet .pw-older {
+  margin-top: 0.7rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid #e0e8ee;
+}
+.nt-worksheet .pw-older summary {
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nt-worksheet .pw-load-error {
+  color: #982e27;
+  font-size: 0.9rem;
+}
+.nt-worksheet .pw-panel .pw-remove {
+  font-size: 0.85rem;
+}
+.nt-worksheet .pw-panel .plan-list-block {
+  overflow: visible;
+}
+.nt-worksheet .pw-panel .plan-list-block tbody tr {
+  background: #fff;
+}
+.nt-worksheet main .cta {
+  min-height: 44px;
+  white-space: normal;
+  max-width: 100%;
+}
+.nt-worksheet #notes-status {
+  font-size: 0.875rem;
+  color: #465c6c;
+}
+@media (max-width: 600px) {
+  .nt-worksheet .pw-main {
+    padding-inline: 0.75rem;
+  }
+  .nt-worksheet .pw-setup {
+    grid-template-columns: 1fr;
+  }
+  .nt-worksheet .pw-fields label {
+    flex-basis: 100%;
+  }
+  .nt-worksheet .pw-fields button {
+    width: 100%;
+  }
+}
+@media print {
+  .nt-worksheet .pw-main {
+    background: #fff;
+    padding: 0;
+  }
+  .nt-worksheet .pw-main :is(button, .cta, .pw-fields, .pw-older, .pw-export) {
+    display: none;
+  }
+  .nt-worksheet .pw-panel {
+    border: 0;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+}
+
+.nt-worksheet .pw-account-workspace select,
+.nt-worksheet .pw-account-workspace textarea {
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #b9cbd5;
+  border-radius: 6px;
+  font: inherit;
+  color: #10283a;
+  background: #fff;
+}
+.nt-worksheet #account-project-select {
+  display: block;
+  width: min(100%, 440px);
+  margin: 0 0 0.75rem;
+}
+.nt-worksheet .pw-account-section {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e0e8ee;
+}
+.nt-worksheet .pw-account-section h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+  color: #10283a;
+}
+.nt-worksheet .pw-account-list {
+  padding: 0;
+  margin: 0.5rem 0;
+  list-style: none;
+}
+.nt-worksheet .pw-account-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid #e0e8ee;
+}
+.nt-worksheet .pw-account-row-detail {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.3rem;
+  overflow-wrap: anywhere;
+}
+.nt-worksheet .pw-account-notes {
+  color: #465c6c;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  margin: 0;
+}
+.nt-worksheet .pw-account-row-detail .pw-help {
+  margin: 0;
+}
+.nt-worksheet .pw-account-actions {
+  flex-shrink: 0;
+}
+.nt-worksheet .pw-account-task-title {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  font-weight: 600;
+}
+.nt-worksheet .pw-account-task-title input[type='checkbox'],
+.nt-worksheet .pw-fields .pw-checkfield input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  flex-shrink: 0;
+  accent-color: #10283a;
+}
+.nt-worksheet .pw-fields label.pw-checkfield {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 44px;
+}
+.nt-worksheet .pw-fields .pw-field-wide {
+  flex: 1 1 100%;
+}
+.nt-worksheet .pw-account-save {
+  margin: 1.25rem 0 0;
+}
+.nt-worksheet .pw-import-preview {
+  border: 1px solid #dce4ea;
+  border-radius: 6px;
+  background: #f8fafb;
+  padding: 0.9rem;
+  margin-top: 0.75rem;
+}
+.nt-worksheet .pw-import-preview li {
+  overflow-wrap: anywhere;
+  margin: 0.3rem 0;
+  font-size: 0.9rem;
+}
+.nt-worksheet .pw-device-details > summary {
+  font-weight: 700;
+  font-size: 1.2rem;
+  cursor: pointer;
+  padding: 0.85rem 0.25rem;
+  color: #10283a;
+}
+.nt-worksheet .pw-device-details > summary span {
+  color: #526978;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.nt-worksheet .pw-confirm {
+  width: min(440px, calc(100vw - 32px));
+  padding: 1.3rem;
+  margin: auto;
+  border: 1px solid #dce4ea;
+  border-radius: 8px;
+  background: #fff;
+  color: #10283a;
+}
+.nt-worksheet .pw-confirm::backdrop {
+  background: rgba(16, 40, 58, 0.65);
+}
+.nt-worksheet .pw-confirm h2 {
+  font-size: 1.2rem;
+  margin: 0 0 0.6rem;
+}
+.nt-worksheet .pw-confirm .pw-actions {
+  justify-content: flex-end;
+}
+@media (max-width: 600px) {
+  .nt-worksheet .pw-account-row {
+    flex-direction: column;
+  }
+  .nt-worksheet .pw-account-actions {
+    width: 100%;
+  }
+  .nt-worksheet .pw-account-actions button {
+    flex: 1;
+  }
+}

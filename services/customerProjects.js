@@ -2,10 +2,45 @@
 
 const { withLock } = require('../utils/asyncMutex');
 
-// The deprecated /api/plan shortlist stored one supplierId-only record per
-// saved trade in the same collection. These are not named customer projects.
+// Only a supplierId-only row belongs to the deprecated shortlist. Rows with
+// meaningful project data must never be deleted or excluded from the cap.
+const NAME_FIELDS = ['name', 'eventName', 'eventType'];
+const PROJECT_FIELDS = [
+  'eventDate',
+  'date',
+  'location',
+  'guests',
+  'budget',
+  'budgetItems',
+  'notes',
+  'timeline',
+  'checklist',
+  'packages',
+  'isGuestPlan',
+  'guestToken',
+  'projectContacts',
+  'projectChecklist',
+  'detailsVersion',
+];
+const emptyLegacyName = value => value === undefined || value === null || value === '';
+
 function isLegacyShortlistRow(plan) {
-  return Boolean(plan?.supplierId && !plan.name && !plan.eventName && !plan.eventType);
+  return Boolean(
+    plan &&
+    typeof plan.supplierId === 'string' &&
+    plan.supplierId &&
+    NAME_FIELDS.every(field => emptyLegacyName(plan[field])) &&
+    PROJECT_FIELDS.every(field => !Object.hasOwn(plan, field))
+  );
+}
+
+function legacyShortlistFilter(userId, supplierId) {
+  return {
+    userId,
+    supplierId,
+    ...Object.fromEntries(NAME_FIELDS.map(field => [field, { $in: [null, '', undefined] }])),
+    ...Object.fromEntries(PROJECT_FIELDS.map(field => [field, { $exists: false }])),
+  };
 }
 
 async function ownedProjects(db, userId) {
@@ -47,4 +82,10 @@ async function withProjectCreationLock(db, work) {
   });
 }
 
-module.exports = { ownedProjects, ownedProject, withProjectCreationLock };
+module.exports = {
+  ownedProjects,
+  ownedProject,
+  withProjectCreationLock,
+  isLegacyShortlistRow,
+  legacyShortlistFilter,
+};
