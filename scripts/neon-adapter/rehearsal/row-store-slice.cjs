@@ -161,7 +161,7 @@ function validateFilter(filter) {
     throw unsupported('filter must be an object');
   }
   for (const [field, condition] of Object.entries(filter)) {
-    if (field === '$and' || field === '$or') {
+    if (field === '$and' || field === '$or' || field === '$nor') {
       if (!Array.isArray(condition) || !condition.length) {
         throw unsupported('empty logical operator');
       }
@@ -171,6 +171,22 @@ function validateFilter(filter) {
     safeField(field);
     if (record(condition) && Object.keys(condition).some(key => key.startsWith('$'))) {
       for (const [op, value] of Object.entries(condition)) {
+        if (op === '$elemMatch') {
+          // Bounded object-array predicate only; delegate correlation to the
+          // same query interpreter as the legacy adapter. Never split into
+          // independent field matches, which could authorise another element.
+          if (
+            field.includes('.') ||
+            Object.keys(condition).length !== 1 ||
+            !record(value) ||
+            !Object.keys(value).length ||
+            Object.keys(value).some(key => key.startsWith('$'))
+          ) {
+            throw unsupported('object-array $elemMatch predicate');
+          }
+          validateFilter(value);
+          continue;
+        }
         if (!FILTER_OPS.has(op)) {
           throw unsupported(op);
         }
@@ -184,6 +200,31 @@ function validateFilter(filter) {
       }
     } else {
       validateValue(condition);
+    }
+  }
+}
+function assertObjectElementArrays(doc, filter) {
+  for (const [field, condition] of Object.entries(filter)) {
+    if (['$and', '$or', '$nor'].includes(field)) {
+      for (const clause of condition) {
+        assertObjectElementArrays(doc, clause);
+      }
+      continue;
+    }
+    if (!record(condition) || !Object.hasOwn(condition, '$elemMatch')) {
+      continue;
+    }
+    const values = doc[field];
+    if (values === undefined || values === null) {
+      continue;
+    }
+    // This fixture supports only arrays of ordinary objects. Reject a
+    // selected candidate outside that shape before returning or mutating it.
+    if (!Array.isArray(values) || !values.every(record)) {
+      throw unsupported('malformed stored object-array candidate');
+    }
+    for (const value of values) {
+      assertObjectElementArrays(value, condition.$elemMatch);
     }
   }
 }
@@ -469,7 +510,13 @@ async function createFixtureRowDatabase(client, schema) {
       const predicate = new Query(plain(filter), { scriptEnabled: false });
       return result.rows
         .map(row => ({ ...row, doc: decode(row.document) }))
-        .filter(row => predicate.test(plain(row.doc)));
+        .filter(row => {
+          if (!predicate.test(plain(row.doc))) {
+            return false;
+          }
+          assertObjectElementArrays(row.doc, filter);
+          return true;
+        });
     }
     function prepareInsert(doc) {
       if (!record(doc) || doc.tenantId !== tenant || doc.accountId !== account) {
