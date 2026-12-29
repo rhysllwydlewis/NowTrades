@@ -281,3 +281,53 @@ test('keeps new-document defaults separate from ordinary field modifiers', async
   );
   assert.ok((await collection.findOne(fixture))._id.equals(current._id));
 });
+
+test('no-op mutations avoid row rewrites but still physically remove expired records', async () => {
+  const { Client } = require('pg');
+  const fixtureName = `adapter_noop_${randomUUID()}`;
+  const fixture = db.collection(fixtureName);
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    await fixture.createIndex({ expires: 1 }, { expireAfterSeconds: 0 });
+    await fixture.insertOne({ key: 'retained', count: 1 });
+    const current = async () =>
+      (
+        await client.query(
+          'SELECT xmin::text, ctid::text, jsonb_array_length(documents) AS count FROM nowtrades_collections WHERE name=$1',
+          [fixtureName]
+        )
+      ).rows[0];
+    const before = await current();
+    const unchanged = await fixture.updateOne({ key: 'retained' }, { $set: { count: 1 } });
+    assert.equal(unchanged.matchedCount, 1);
+    assert.equal(unchanged.modifiedCount, 0);
+    assert.equal((await fixture.deleteOne({ key: 'missing' })).deletedCount, 0);
+    assert.equal(
+      (await fixture.insertIfAbsent({ key: 'retained' }, { key: 'retained' })).inserted,
+      false
+    );
+    await fixture.createIndex({ expires: 1 }, { expireAfterSeconds: 0 });
+    assert.deepEqual(
+      await current(),
+      before,
+      'unchanged mutations must not rewrite the collection'
+    );
+    await fixture.updateOne({ key: 'retained' }, { $inc: { count: 1 } });
+    assert.notEqual((await current()).xmin, before.xmin);
+    assert.equal((await fixture.findOne({ key: 'retained' })).count, 2);
+    await fixture.insertOne({ key: 'expired', expires: new Date(0) });
+    const withExpired = await current();
+    assert.equal(withExpired.count, 2);
+    assert.equal(await fixture.countDocuments({ key: 'expired' }), 0);
+    await fixture.deleteOne({ key: 'missing' });
+    const cleaned = await current();
+    assert.notEqual(cleaned.xmin, withExpired.xmin, 'TTL cleanup requires a physical write');
+    assert.equal(cleaned.count, 1);
+    await fixture.deleteOne({ key: 'missing' });
+    assert.deepEqual(await current(), cleaned);
+  } finally {
+    await fixture.drop();
+    await client.end();
+  }
+});
