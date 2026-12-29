@@ -1218,6 +1218,12 @@ test('browser: enter through public fees and complete the three-step application
   const actor = await exchange.client('buyer');
   await exchange.signInPage(context, 'buyer');
   await openPrivate(page, exchange, 'landing');
+  await expect(page.getByRole('main')).toContainText('No real money or credits change hands.');
+  const feesLink = page
+    .getByRole('navigation', { name: 'Site navigation' })
+    .locator('[href="#fees"]');
+  await expect(feesLink).toHaveCount(1);
+  await expect(feesLink).toHaveAccessibleName('How it works & fees');
   await page.getByRole('main').getByRole('link', { name: 'How it works' }).click();
   const main = page.getByRole('main');
   await expect(main).toContainText('2.5%');
@@ -1818,6 +1824,9 @@ test('browser: focused Exchange password recovery posts to shared authentication
   await expect(page.locator('html')).toHaveClass(/exchange-auth-mode/);
   await expect(page.locator('#login-form')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in to Exchange' })).toBeVisible();
+  const feesLink = page.locator('.exchange-auth-navigation a[href="/exchange#fees"]');
+  await expect(feesLink).toHaveCount(1);
+  await expect(feesLink).toHaveAccessibleName('How it works & fees');
   await page.locator('#login-form [data-exchange-reset-link]').click();
   await expect(page).toHaveURL(origin + '/auth?redirect=%2Fexchange-admin&reset=exchange');
   const reset = page.locator('#exchange-reset-form');
@@ -1857,7 +1866,7 @@ test('automated accessibility smoke on active member, financial and restricted s
     [
       'buyer',
       [
-        ['/exchange#landing', 'Trade heat pump credits with confidence.'],
+        ['/exchange#landing', 'Heat pump credit exchange'],
         ['/exchange#buy', 'Request credits'],
         ['/exchange#matches', 'Find the credits you need.'],
         ['/exchange#preferences', 'Notification preferences'],

@@ -820,7 +820,7 @@ router.post(
     try {
       const result = await importDeviceBudget(dbUnified, req.user.id, req.params.planId, source);
       if (!result.plan) {
-        return res.status(result.status).json({ error: result.error });
+        return res.status(result.status).json({ error: result.error, code: result.code });
       }
       const { id, userId, budget, budgetUpdatedAt, budgetItems } = result.plan;
       return res.json({ id, userId, budget, budgetUpdatedAt, budgetItems });

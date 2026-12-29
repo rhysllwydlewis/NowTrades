@@ -207,6 +207,7 @@
           : json.error || json.message || 'Something went wrong. Please try again.';
       const err = new Error(message);
       err.status = res.status;
+      err.code = json.code;
       throw err;
     }
     return json;
@@ -304,6 +305,15 @@
       : null;
   }
 
+  function availableImport(plan) {
+    const record = readJson(IMPORTED_KEY);
+    return record?.status === 'available' &&
+      record.account === plan?.userId &&
+      typeof record.requestId === 'string'
+      ? record
+      : null;
+  }
+
   function beginImport(plan) {
     if (readStorage(DEVICE_OWNER_KEY) !== plan.userId) {
       throw new Error('Your account changed. Reload before importing.');
@@ -312,10 +322,11 @@
     if (pending) {
       return pending.requestId;
     }
-    if (readStorage(IMPORTED_KEY)) {
+    const available = availableImport(plan);
+    if (readStorage(IMPORTED_KEY) && !available) {
       throw new Error('This device import is already linked to a project.');
     }
-    const requestId = window.crypto.randomUUID();
+    const requestId = available?.requestId || window.crypto.randomUUID();
     const record = { status: 'pending', planId: plan.id, account: plan.userId, requestId };
     if (!writeStorage(IMPORTED_KEY, JSON.stringify(record))) {
       throw new Error('Your browser could not save the retry information. Nothing has been moved.');
@@ -326,7 +337,7 @@
   /** Reads the old page's device data, converted to budget lines, or null when there is none to import. */
   function readLegacy() {
     if (
-      (readStorage(IMPORTED_KEY) && !pendingImport(state.plan)) ||
+      (readStorage(IMPORTED_KEY) && !pendingImport(state.plan) && !availableImport(state.plan)) ||
       !state.plan?.userId ||
       readStorage(DEVICE_OWNER_KEY) !== state.plan.userId
     ) {
@@ -1011,6 +1022,7 @@
       return;
     }
     state.saving = true;
+    let requestId;
     try {
       // Creating the persistent retry key must also be atomic between tabs.
       if (!navigator.locks?.request) {
@@ -1018,7 +1030,7 @@
           'This browser cannot safely move a device budget. Nothing has been changed.'
         );
       }
-      const requestId = await navigator.locks.request('nowtrades-device-budget-import', () =>
+      requestId = await navigator.locks.request('nowtrades-device-budget-import', () =>
         beginImport(target)
       );
       const data = await api(planUrl(target, '/budget-import'), {
@@ -1051,6 +1063,20 @@
       render();
       toast('Moved to your plan');
     } catch (err) {
+      if (requestId && err.status === 400 && err.code === 'DEVICE_BUDGET_CAPACITY') {
+        // This specific reply is issued under the server lock before writing. Keep the same
+        // lineage so even a delayed request cannot import the rows into two projects.
+        await navigator.locks.request('nowtrades-device-budget-import', () => {
+          if (
+            pendingImport(target)?.requestId === requestId &&
+            readStorage(DEVICE_OWNER_KEY) === account
+          ) {
+            writeStorage(IMPORTED_KEY, JSON.stringify({ status: 'available', account, requestId }));
+          }
+        });
+        state.legacy = readLegacy();
+        render();
+      }
       toast(err.message);
     } finally {
       state.saving = false;

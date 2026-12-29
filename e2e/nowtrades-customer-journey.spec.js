@@ -321,6 +321,80 @@ test.describe('Customer quote, project and planning handoffs @backend', () => {
     });
   }
 
+  test('device budget can retarget a confirmed full-project rejection without losing its retry identity', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    test.setTimeout(60000);
+    const runId = createRunId('device-full-project');
+    try {
+      const fixture = await seedBackendFixtures(request, runId);
+      await privatePage(page, baseURL, fixture.users.customer);
+      const full = await makePlan(page, 'Full');
+      const available = await makePlan(page, 'Available');
+      const items = Array.from({ length: 500 }, (_, i) => ({
+        id: 'item-' + i,
+        item: 'Existing ' + i,
+        estimated: 1,
+      }));
+      expect(
+        (await postWithCsrf(page, '/api/me/plans/' + full + '/budget', { budgetItems: items })).ok()
+      ).toBe(true);
+      const local = {
+        total: 300,
+        items: [
+          {
+            id: 'pipe',
+            item: 'Pipe length > 5 metres',
+            category: '<b>Pipework</b>',
+            notes: 'Price < 100',
+            estimated: 200,
+          },
+        ],
+      };
+      await page.goto('/budget?plan=' + full);
+      await expect(page.locator('#bp-loaded')).toContainText('loaded');
+      await page.evaluate(
+        value => localStorage.setItem('ef_budget_v2', JSON.stringify(value)),
+        local
+      );
+      const route = '/budget?plan=';
+      const move = page.getByRole('button', { name: 'Move to this plan' });
+      await page.goto(route + full);
+      const refused = postedPath(page, /\/budget-import$/);
+      await move.click();
+      const rejection = await refused;
+      expect(rejection.status()).toBe(400);
+      expect((await rejection.json()).code).toBe('DEVICE_BUDGET_CAPACITY');
+      const originalKey = rejection.request().postDataJSON().requestId;
+      await expect
+        .poll(() =>
+          page.evaluate(() => JSON.parse(localStorage.getItem('ef_budget_imported')).status)
+        )
+        .toBe('available');
+      await page.goto(route + available);
+      const completed = postedPath(page, /\/budget-import$/);
+      await move.click();
+      const moved = await completed;
+      expect(moved.status()).toBe(200);
+      expect(moved.request().postDataJSON().requestId).toBe(originalKey);
+      const plan = (await loadPlans(page)).find(row => row.id === available);
+      expect(plan.budgetItems).toHaveLength(1);
+      expect(plan.budgetItems[0]).toMatchObject({
+        item: 'Pipe length  5 metres',
+        category: 'Pipework',
+        notes: 'Price  100',
+        estimated: 200,
+      });
+      expect(JSON.parse(await page.evaluate(() => localStorage.getItem('ef_budget_v2')))).toEqual(
+        local
+      );
+    } finally {
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
   test('mobile project budget and schedule retry safely and reopen independently of another project', async ({
     page,
     browser,

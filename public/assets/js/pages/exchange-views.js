@@ -219,7 +219,7 @@
   const cmdButton = (d, k, label, cls = '', action = k) =>
     actionable(d, k) ? click(label, action, d.id, cls) : '';
   function landing() {
-    return `<div class="hero"><section><div class="kicker">CHMM credit exchange</div><h1>Trade heat pump credits with confidence.</h1><p class="sub">Private matching for eligible manufacturers. Find verified counterparties, agree a price and complete the credit transfer securely.</p><div class="actions">${link('Request access', '#application', 'primary')}${link('How it works', '#fees')}</div></section>${panel(
+    return `<div class="hero"><section><h1>Heat pump credit exchange</h1><p class="sub">This preview uses simulated transactions. No real money or credits change hands.</p><div class="actions">${link('Request access', '#application', 'primary')}${link('How it works', '#fees')}</div></section>${panel(
       'Your transaction',
       `<ol class="road">${[
         ['Verify organisation', 'Company and scheme checks', 'shield'],
@@ -231,8 +231,7 @@
           ([title, description, stageIcon], index) =>
             `<li><span class="iconbox">${icon(stageIcon)}</span><div><strong>${index + 1}. ${title}</strong><small>${description}</small></div></li>`
         )
-        .join('')}</ol>`,
-      'From listing to settlement'
+        .join('')}</ol>`
     )}</div><h2>What you can do</h2><div class="cards">${[
       [
         'request',
@@ -240,11 +239,7 @@
         'Tell us what you need and match privately with eligible sellers.',
       ],
       ['match', 'Offer credits', 'Find eligible buyers for transferable credits.'],
-      [
-        'shield',
-        'Complete securely',
-        'Every deal uses independent escrow and an official credit transfer.',
-      ],
+      ['shield', 'Review a deal', 'Follow a simulated deal from agreement to settlement.'],
     ]
       .map(
         ([i, t, d]) =>
@@ -282,7 +277,7 @@
     return `<details class="calc"><summary>Try a fee example</summary><div id="calculator" class="form"><div class="fields">${inputField('Credits', 'quantity', '1', 'number', 'min=".5" step=".5"')}${inputField('Price per credit (£)', 'price', '300.00', 'number', 'min=".01" step=".01"')}${inputField('Estimated escrow charge (£)', 'escrow', '5.98', 'number', 'min="0" step=".01"')}</div><div id="calc-result" aria-live="polite">${calculation(2, 30000, 598)}</div><p class="hint">Illustration only, before tax. Enter your own assumed price and escrow charge.</p></div></details>`;
   }
   function fees() {
-    return `${head('How it works & fees', 'Clear terms at every stage of the transaction.')}<div class="split">${panel(
+    return `${head('How it works & fees', 'Proposed terms for live trading. No money or credits move in this preview.')}<div class="split">${panel(
       'How a transaction works',
       list([
         ['Verify', 'Confirm organisation, eligibility and authorised staff.'],
@@ -2089,7 +2084,7 @@
       .slice(0, 2)
       .map(v => v.charAt(0).toUpperCase())
       .join('');
-    const top = `${(app ? `<button type="button" class="icon-btn mobile-nav" aria-label="Open workspace menu" aria-controls="rail" aria-expanded="false" data-act="menu">${icon('menu')}</button>` : '') + br}<nav class="top-nav" aria-label="Site navigation"><a href="/suppliers">Find trades</a><a href="#fees">How it works</a><a class="active" href="${now ? '#overview' : '#landing'}">Exchange</a><a href="${app ? '#verification' : '#fees'}">${app ? 'For manufacturers' : 'Fees'}</a></nav><div class="top-acts">${now ? `<button type="button" class="icon-btn" data-act="notifications" aria-label="Notifications">${icon('bell')}</button><a class="avatar" href="#profile" aria-label="${esc(initial)}, organisation profile">${esc(initial)}</a>` : link('Sign in', '/auth?redirect=%2Fexchange') + link('Request access', '#application', 'primary')}</div>`;
+    const top = `${(app ? `<button type="button" class="icon-btn mobile-nav" aria-label="Open workspace menu" aria-controls="rail" aria-expanded="false" data-act="menu">${icon('menu')}</button>` : '') + br}<nav class="top-nav" aria-label="Site navigation"><a href="/suppliers">Find trades</a><a href="#fees">How it works &amp; fees</a><a class="active" href="${now ? '#overview' : '#landing'}">Exchange</a>${app ? '<a href="#verification">For manufacturers</a>' : ''}</nav><div class="top-acts">${now ? `<button type="button" class="icon-btn" data-act="notifications" aria-label="Notifications">${icon('bell')}</button><a class="avatar" href="#profile" aria-label="${esc(initial)}, organisation profile">${esc(initial)}</a>` : link('Sign in', '/auth?redirect=%2Fexchange') + link('Request access', '#application', 'primary')}</div>`;
     const group = [
       ['overview', 'Overview', 'grid'],
       ['matches', 'Find matches', 'match'],

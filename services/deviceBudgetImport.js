@@ -7,8 +7,7 @@ const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 const MAX_ROWS = 500;
 const MAX_TOTAL = 1000000000;
 const rows = value => (Array.isArray(value) ? value : []);
-const text = (value, limit) =>
-  typeof value === 'string' && value.length <= limit && stripHtml(value) === value;
+const text = (value, limit) => typeof value === 'string' && value.length <= limit;
 const amount = value =>
   Number.isFinite(value) &&
   value >= 0 &&
@@ -36,19 +35,27 @@ function parseSource(body) {
       !text(value.id, 100) ||
       !text(value.category, 100) ||
       !text(value.item, 200) ||
-      !value.item.trim() ||
+      !stripHtml(value.item.trim()).trim() ||
       !text(value.notes, 500) ||
       ![value.estimated, value.actual, value.paid].every(amount)
     ) {
       return null;
     }
     const { id, category, item, notes, estimated, actual, paid } = value;
-    items.push({ id, category, item, notes, estimated, actual, paid });
+    items.push({
+      id: stripHtml(id.trim()),
+      category: stripHtml(category.trim()),
+      item: stripHtml(item.trim()),
+      notes: stripHtml(notes.trim()),
+      estimated,
+      actual,
+      paid,
+    });
   }
   return { requestId: body.requestId.toLowerCase(), kind: body.kind, total: body.total, items };
 }
 
-async function importDeviceBudget(db, userId, id, source) {
+function importDeviceBudget(db, userId, id, source) {
   const receipt = createHash('sha256').update(JSON.stringify(source)).digest('hex');
   return withProjectCreationLock(db, async () => {
     const plans = await ownedProjects(db, userId);
@@ -84,7 +91,9 @@ async function importDeviceBudget(db, userId, id, source) {
     if (existing.length + source.items.length > MAX_ROWS || receipts.length >= MAX_ROWS) {
       return {
         status: 400,
-        error: 'This import exceeds the project budget limits. Your device budget has not changed.',
+        code: 'DEVICE_BUDGET_CAPACITY',
+        error:
+          'This project has no room for this import. Choose another project or remove budget lines. Your device budget is unchanged.',
       };
     }
     const now = new Date().toISOString();

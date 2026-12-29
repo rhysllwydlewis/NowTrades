@@ -1,6 +1,6 @@
 # Content and policy metadata guide
 
-EventFlow replaces server-side `{{PLACEHOLDER}}` values before returning public
+NowTrades replaces server-side `{{PLACEHOLDER}}` values before returning public
 HTML. General site values live in `config/content-config.js`; reviewed policy
 dates and versions live in `config/policyMetadata.js`.
 
@@ -72,6 +72,17 @@ information, including:
 - `{{COMPANY_NAME}}`, `{{COMPANY_NUMBER}}` and `{{REGISTERED_OFFICE}}`;
 - `{{SUPPORT_EMAIL}}`, `{{PRIVACY_EMAIL}}`, `{{ABUSE_EMAIL}}` and
   `{{ADMIN_EMAIL}}`.
+
+Legacy email placeholders provide display metadata only; no outbound email routing
+uses them. The support address is the configured label used by existing NowTrades
+templates. Only dedicated `PUBLIC_*_EMAIL` variables may supply public labels; private
+operational addresses are not reused. Role-specific addresses are blank until
+explicitly configured and verified by the operator. Publish only verified contact routes before launch, and do not
+infer mailboxes from the domain. Active public privacy and security enquiries use
+the contact form. The legal operator, VAT status, processor agreements and
+production region still require confirmation before launch. The staged policy
+version and effective date likewise require verification before actual public
+release; the repository correction is not legal approval.
 
 `{{LEGAL_LAST_UPDATED}}` and `{{LEGAL_EFFECTIVE_DATE}}` remain as compatibility
 aliases for the Legal Hub only. New or edited policy pages must use their own
