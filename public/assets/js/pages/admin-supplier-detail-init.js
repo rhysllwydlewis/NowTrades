@@ -241,7 +241,7 @@
     // Pro plan info — support both new subscription schema and legacy fields
     const sub = supplierData.subscription;
     const hasActiveSub =
-      (sub && sub.tier && sub.tier !== 'free' && sub.status === 'active') ||
+      (sub?.tier && sub.tier !== 'free' && sub.status === 'active') ||
       (supplierData.proPlan && supplierData.proPlanExpiry) ||
       supplierData.isPro; // simple isPro boolean set by /pro endpoint
 
@@ -1079,8 +1079,8 @@
 
       try {
         await AdminShared.api(`/api/admin/suppliers/${supplierId}/subscription`, 'POST', {
-          tier: tier,
-          days: days,
+          tier,
+          days,
         });
 
         AdminShared.showToast(`${tierName} subscription granted for ${days} days`, 'success');
@@ -1195,11 +1195,11 @@
           <tr><td style="padding:0.35rem 0.5rem;color:#566176;">First outstanding</td><td style="padding:0.35rem 0.5rem;">${cs.firstOutstandingAt ? new Date(cs.firstOutstandingAt).toLocaleString() : '—'}</td></tr>
           <tr style="background:#f8fafc;"><td style="padding:0.35rem 0.5rem;color:#566176;">Would send now?</td><td style="padding:0.35rem 0.5rem;">${cadence.wouldSendNow ? apBadge('Yes', 'green') : apBadge('No', 'grey')}</td></tr>
         </table>`
-      : `<p style="color:#566176;margin:0;">No cadence state — this supplier has not been queued yet.</p>`;
+      : '<p style="color:#566176;margin:0;">No cadence state — this supplier has not been queued yet.</p>';
 
     const lastRunHtml = lastRun
       ? `<span style="font-size:0.85rem;">Last global run: <strong>${new Date(lastRun.finishedAt).toLocaleString()}</strong> — scanned ${lastRun.scanned}, sent ${lastRun.sent}, errors ${lastRun.errors}</span>`
-      : `<span style="color:#566176;font-size:0.85rem;">No global run recorded yet.</span>`;
+      : '<span style="color:#566176;font-size:0.85rem;">No global run recorded yet.</span>';
 
     panel.innerHTML = `
       ${warningHtml}
@@ -1232,7 +1232,7 @@
             <tr><td style="padding:0.3rem 0;color:#566176;">Pref: category</td><td>${apBool(user.emailPrefsPerType.uncategorized)}</td></tr>
             <tr><td style="padding:0.3rem 0;color:#566176;">Pref: service photos</td><td>${apBool(user.emailPrefsPerType.packagesMissingPhotos)}</td></tr>
           </table>`
-              : `<p style="color:#dc2626;font-size:0.875rem;margin:0;">⚠ No user account linked to this supplier.</p>`
+              : '<p style="color:#dc2626;font-size:0.875rem;margin:0;">⚠ No user account linked to this supplier.</p>'
           }
         </div>
       </div>
