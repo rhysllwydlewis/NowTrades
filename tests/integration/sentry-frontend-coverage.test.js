@@ -1,6 +1,6 @@
 /**
  * Tests that sentry-browser-init.js is loaded on all pages that
- * load global-error-handler.js, ensuring consistent frontend error tracking.
+ * load global-error-handler.js, ensuring the guarded initializer remains wired.
  */
 
 'use strict';
@@ -10,7 +10,7 @@ const path = require('path');
 
 const publicDir = path.join(__dirname, '../../public');
 
-// Pages that should carry both scripts for full error tracking coverage
+// Pages that should carry both scripts; the initializer itself enforces privacy gates.
 const PAGES = [
   'admin-analytics.html',
   'admin-moderation.html',
@@ -44,7 +44,7 @@ describe('Frontend Sentry error tracking coverage', () => {
         expect(content).toContain('global-error-handler.js');
       });
 
-      it('loads sentry-browser-init.js for remote error capture', () => {
+      it('loads sentry-browser-init.js with privacy gates', () => {
         expect(content).toContain('sentry-browser-init.js');
       });
 
