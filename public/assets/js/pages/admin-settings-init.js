@@ -760,12 +760,15 @@
       const info = await AdminShared.adminFetch('/api/admin/settings/system-info', {
         method: 'GET',
       });
-      document.getElementById('systemVersion').textContent = info.version || 'v17.0.0';
-      document.getElementById('systemEnv').textContent = info.environment || 'Production';
-      document.getElementById('systemDB').textContent = info.database || 'Unknown';
-      document.getElementById('systemUptime').textContent = info.uptime || '-';
+      document.getElementById('systemVersion').textContent = info.version || 'Unavailable';
+      document.getElementById('systemEnv').textContent = info.environment || 'Unavailable';
+      document.getElementById('systemDB').textContent = info.database || 'Unavailable';
+      document.getElementById('systemUptime').textContent = info.uptime || 'Unavailable';
     } catch (err) {
       AdminShared.debugError('Failed to load system info:', err);
+      for (const id of ['systemVersion', 'systemEnv', 'systemDB', 'systemUptime']) {
+        document.getElementById(id).textContent = 'Unavailable';
+      }
     }
   }
 
@@ -866,8 +869,8 @@
         return;
       }
 
-      // Check if database is connected (initialized or state is completed)
-      if (status.initialized || status.state === 'completed') {
+      // A completed initialization alone does not establish a current connection.
+      if (status.connected === true && status.state === 'completed') {
         statusEl.textContent = 'Connected';
         indicatorEl.style.background = '#27ae60';
       } else if (status.state === 'initializing') {
@@ -884,7 +887,11 @@
       backendEl.textContent =
         status.engine === 'postgresql'
           ? 'PostgreSQL (compatibility adapter)'
-          : status.dbType === 'mongodb' ? 'MongoDB (Primary)' : status.dbType === 'local' ? 'Local Files (Fallback)' : 'Unknown';
+          : status.dbType === 'mongodb'
+            ? 'MongoDB (Primary)'
+            : status.dbType === 'local'
+              ? 'Local Files (Fallback)'
+              : 'Unknown';
 
       const metrics = status.queryMetrics;
       if (metrics && metrics.totalQueries > 0) {
@@ -897,6 +904,14 @@
       AdminShared.debugError('Failed to load database health:', err);
       const statusEl = document.getElementById('dbConnectionStatus');
       const indicatorEl = document.getElementById('dbStatusIndicator');
+      const backendEl = document.getElementById('dbBackendType');
+      const lastOpEl = document.getElementById('dbLastOperation');
+      if (backendEl) {
+        backendEl.textContent = 'Unavailable';
+      }
+      if (lastOpEl) {
+        lastOpEl.textContent = 'Unavailable';
+      }
       if (statusEl) {
         statusEl.textContent = 'Error checking status';
       }

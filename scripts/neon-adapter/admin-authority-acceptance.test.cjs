@@ -94,6 +94,7 @@ test.before(async () => {
     .use(express.json())
     .use(cookieParser())
     .use('/api/admin', require('../../routes/admin-user-management'))
+    .use('/api/admin', require('../../routes/admin'))
     .use('/api/v2/admin', require('../../routes/admin-v2'));
   for (const row of [
     account(actorId, 'admin', { isOwner: true }),
@@ -222,4 +223,24 @@ test('expiry, provider safeguards, local address correction and committed change
   assert.ok(
     audits.some(row => row.action === 'PERMISSION_GRANTED' && row.resource.id === 'ordinary')
   );
+});
+
+test('system health and version details require a current administrator', async () => {
+  for (const route of ['/api/admin/db-status', '/api/admin/settings/system-info']) {
+    assert.equal((await request(app).get(route)).status, 401);
+    for (const id of ['ordinary', 'banned']) {
+      // A stale role claim must not upgrade the currently stored customer.
+      const token = jwt.sign({ id, role: 'admin' }, secret, { expiresIn: '5m' });
+      assert.equal((await request(app).get(route).set('Cookie', `token=${token}`)).status, 403);
+    }
+    const response = await call('get', route);
+    assert.equal(response.status, 200);
+    if (route.endsWith('/db-status')) {
+      assert.equal(response.body.engine, 'postgresql');
+      assert.equal(response.body.connected, true);
+    } else {
+      assert.equal(response.body.database, 'PostgreSQL');
+      assert.equal(response.body.environment, 'test');
+    }
+  }
 });
