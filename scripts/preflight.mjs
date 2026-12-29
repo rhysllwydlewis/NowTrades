@@ -23,6 +23,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import databaseConfiguration from './neon-adapter/config.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,7 +35,6 @@ const PLACEHOLDER_RE = /REPLACE_ME_|change_me|changeme|your[-_ ]?(secret|key|tok
 // Required env vars — missing any of these in production is a hard fail.
 const REQUIRED_IN_PRODUCTION = [
   'JWT_SECRET',
-  'MONGODB_URI',
   // BASE_URL is used in email templates, canonical URLs, webhooks
   'BASE_URL',
 ];
@@ -92,6 +92,15 @@ for (const key of REQUIRED_IN_PRODUCTION) {
   }
 }
 
+// Use the same PostgreSQL configuration validator as the application.
+try {
+  databaseConfiguration();
+} catch {
+  (IS_PRODUCTION ? fail : warn)(
+    'DATABASE_URL must be a valid PostgreSQL connection URL for this environment'
+  );
+}
+
 for (const { key, reason } of REQUIRED_IN_PRODUCTION_SUBSYSTEMS) {
   const val = process.env[key];
   if (!val || val.trim() === '') {
@@ -126,7 +135,7 @@ for (const [key, val] of Object.entries(process.env)) {
     continue;
   }
   if (PLACEHOLDER_RE.test(val)) {
-    (IS_PRODUCTION ? fail : warn)(`Env var ${key} contains a placeholder value: ${val}`);
+    (IS_PRODUCTION ? fail : warn)(`Env var ${key} contains a placeholder value`);
   }
   if (FORBIDDEN_SECRETS.has(val.toLowerCase())) {
     (IS_PRODUCTION ? fail : warn)(`Env var ${key} uses a forbidden default value`);

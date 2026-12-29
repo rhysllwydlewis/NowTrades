@@ -1,6 +1,6 @@
 # Production Deployment Checklist
 
-This checklist ensures EventFlow is ready for production deployment with all necessary configurations, security measures, and monitoring in place.
+This checklist ensures NowTrades is ready for production deployment with all necessary configurations, security measures, and monitoring in place.
 
 ## 🔒 Go-Live Security Audit — March 2026
 
@@ -56,9 +56,8 @@ npm run test:headers
 - [ ] **Environment Variables Set**
   - [ ] `NODE_ENV=production`
   - [ ] `JWT_SECRET` (minimum 32 characters, cryptographically secure)
-  - [ ] `MONGODB_URI` (production database connection string)
-  - [ ] `MONGODB_DB_NAME=eventflow`
-  - [ ] `BASE_URL` (production domain, e.g. `https://event-flow.co.uk`)
+  - [ ] `DATABASE_URL` (production PostgreSQL connection string, TLS verified)
+  - [ ] `BASE_URL` (production domain, e.g. `https://nowtrades.com`)
   - [ ] `REDIS_URL` (required for BullMQ messenger queue + worker in production)
   - [ ] `EVENTFLOW_QUEUE_NAMESPACE` (unique per deployed environment if Redis is shared)
   - [ ] `POSTMARK_API_KEY` (required for production messenger email delivery)
@@ -79,10 +78,9 @@ npm run test:headers
 
 ### Database Configuration
 
-- [ ] **MongoDB Setup**
+- [ ] **PostgreSQL Setup**
   - [ ] Production database created
-  - [ ] `MONGODB_URI` points to Railway MongoDB `MONGO_URL` or another production MongoDB host
-  - [ ] `MONGODB_DB_NAME` matches the URI database path (`eventflow`)
+  - [ ] `DATABASE_URL` points to the confirmed production PostgreSQL database, never a staging or local preview database
   - [ ] Database user with appropriate permissions
   - [ ] Connection string tested
   - [ ] Indexes created for optimal performance
