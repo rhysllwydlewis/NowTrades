@@ -5,6 +5,17 @@
   let currentFilter = 'all';
   const selectedListings = new Set();
 
+  const tradeCategories = {
+    tools: 'Tools & equipment',
+    materials: 'Building materials',
+    plumbing: 'Plumbing & heating',
+    electrical: 'Electrical supplies',
+    garden: 'Garden & landscaping',
+    fixtures: 'Fixtures & fittings',
+    workwear: 'Workwear & accessories',
+  };
+  const isTradeCategory = category => Object.hasOwn(tradeCategories, category);
+
   function formatDateTime(dateLike) {
     const date = new Date(dateLike);
     if (Number.isNaN(date.getTime())) {
@@ -95,7 +106,7 @@
     document.getElementById('stat-pending-footnote').textContent =
       pendingCount > 0 ? `${pendingCount} awaiting review` : 'Queue clear';
     document.getElementById('stat-active-footnote').textContent =
-      activeCount > 0 ? `${activeCount} currently live` : 'No active inventory';
+      activeCount > 0 ? `${activeCount} active records` : 'No active inventory';
     document.getElementById('stat-sold-footnote').textContent =
       soldCount > 0 ? `${soldCount} marked sold` : 'No completed sales yet';
   }
@@ -153,7 +164,8 @@
           <div class="listing-meta">
             <span><strong>£${listing.price.toFixed(2)}</strong></span>
             <span>${escapeHtml(listing.location || 'No location')}</span>
-            <span>Category: ${escapeHtml(listing.category)}</span>
+            <span>Category: ${escapeHtml(isTradeCategory(listing.category) ? tradeCategories[listing.category] : listing.category)}</span>
+            ${!isTradeCategory(listing.category) ? '<span>Hidden from public marketplace</span>' : ''}
             <span>Condition: ${escapeHtml(listing.condition)}</span>
           </div>
           <div class="listing-meta" style="margin-top:8px">
@@ -167,7 +179,7 @@
           ${
             listing.status === 'pending'
               ? `
-            <button class="cta" data-listing-action="approve" data-listing-id="${escapeHtml(listing.id)}">Approve</button>
+            ${isTradeCategory(listing.category) ? `<button class="cta" data-listing-action="approve" data-listing-id="${escapeHtml(listing.id)}">Approve</button>` : ''}
             <button class="cta secondary" data-listing-action="reject" data-listing-id="${escapeHtml(listing.id)}">Reject</button>
           `
               : ''
@@ -323,12 +335,13 @@
           <div>
             <label style="display: block; margin-bottom: 4px; font-weight: 500;">Category</label>
             <select id="editCategory" required style="width: 100%; padding: 8px; border: 1px solid #d6d2c8; border-radius: 6px;">
-              <option value="attire" ${listing.category === 'attire' ? 'selected' : ''}>Attire</option>
-              <option value="decor" ${listing.category === 'decor' ? 'selected' : ''}>Décor</option>
-              <option value="av-equipment" ${listing.category === 'av-equipment' ? 'selected' : ''}>AV Equipment</option>
-              <option value="photography" ${listing.category === 'photography' ? 'selected' : ''}>Photography</option>
-              <option value="party-supplies" ${listing.category === 'party-supplies' ? 'selected' : ''}>Party Supplies</option>
-              <option value="florals" ${listing.category === 'florals' ? 'selected' : ''}>Florals</option>
+              ${Object.entries(tradeCategories)
+                .map(
+                  ([key, label]) =>
+                    `<option value="${key}" ${listing.category === key ? 'selected' : ''}>${escapeHtml(label)}</option>`
+                )
+                .join('')}
+              ${!isTradeCategory(listing.category) ? `<option value="${escapeHtml(listing.category)}" selected>Retain existing category (${escapeHtml(listing.category)})</option>` : ''}
             </select>
           </div>
           <div>
@@ -489,6 +502,14 @@
       return;
     }
     if (
+      allListings.some(
+        listing => selectedListings.has(listing.id) && !isTradeCategory(listing.category)
+      )
+    ) {
+      showToast('Choose a trade category for retired listings before approving.', 'error');
+      return;
+    }
+    if (
       !(await AdminShared.showConfirmModal({
         title: 'Bulk Approve',
         message: `Approve ${selectedListings.size} listing(s)?`,
@@ -510,7 +531,10 @@
           body: JSON.stringify({ approved: true }),
         })
       );
-      await Promise.all(promises);
+      const responses = await Promise.all(promises);
+      if (responses.some(response => !response.ok)) {
+        throw new Error('Some listings could not be approved');
+      }
       showToast(`Approved ${selectedListings.size} listing(s)`);
       await loadListings();
     } catch (error) {

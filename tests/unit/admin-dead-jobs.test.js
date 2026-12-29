@@ -171,7 +171,9 @@ describe('Marketplace reject route', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    dbUnified.read.mockResolvedValue([{ id: 'lst1', title: 'Dress', status: 'pending' }]);
+    dbUnified.read.mockResolvedValue([
+      { id: 'lst1', title: 'Drill', category: 'tools', status: 'pending' },
+    ]);
   });
 
   it('moves a rejected listing to removed so it leaves the pending queue', async () => {
@@ -186,6 +188,16 @@ describe('Marketplace reject route', () => {
     });
   });
 
+  it('does not reactivate a retired category by approving it', async () => {
+    dbUnified.read.mockResolvedValue([
+      { id: 'lst1', title: 'Retired listing', category: 'attire', status: 'pending' },
+    ]);
+    const res = await request(app)
+      .post('/api/admin/marketplace/listings/lst1/approve')
+      .send({ approved: true });
+    expect(res.status).toBe(400);
+    expect(dbUnified.updateOne).not.toHaveBeenCalled();
+  });
   it('still makes an approved listing active', async () => {
     const res = await request(app)
       .post('/api/admin/marketplace/listings/lst1/approve')
@@ -236,10 +248,19 @@ describe('script versions are bumped on every page that loads a changed script',
   ])('%s loads %s as v=%s or later', (page, script, version) => {
     const versionAfter = (text, script) => {
       const at = text.indexOf(`${script}?v=`);
-      return at < 0 ? null : (text.slice(at + script.length + 3).match(/^[\d.]+/) || [null])[0];
+      return at < 0 ? null : (text.slice(at + script.length + 3).match(/^[a-f0-9.]+/) || [null])[0];
     };
     const loaded = versionAfter(read(`public/${page}`), script);
     expect(loaded).not.toBeNull();
+    if (/^[a-f0-9]{12}$/.test(loaded)) {
+      expect(loaded).toBe(
+        createHash('sha256')
+          .update(read(`${PAGES}${script}`))
+          .digest('hex')
+          .slice(0, 12)
+      );
+      return;
+    }
     const asNumber = text =>
       text.split('.').reduce((total, part) => total * 1000 + Number(part), 0);
     expect(asNumber(loaded)).toBeGreaterThanOrEqual(asNumber(version));

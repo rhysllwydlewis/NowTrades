@@ -22,7 +22,7 @@ const LISTINGS = [
     title: 'Wedding Arch Cardiff',
     description: 'Beautiful arch',
     price: 100,
-    category: 'decor',
+    category: 'tools',
     condition: 'good',
     location: 'Cardiff',
     locationCoordinates: { lat: 51.4816, lng: -3.1791 },
@@ -36,7 +36,7 @@ const LISTINGS = [
     title: 'Floral Centrepieces London',
     description: 'Set of 10',
     price: 250,
-    category: 'florals',
+    category: 'garden',
     condition: 'like-new',
     location: 'London',
     locationCoordinates: { lat: 51.5074, lng: -0.1278 },
@@ -50,7 +50,7 @@ const LISTINGS = [
     title: 'Vintage Candleholders Edinburgh',
     description: 'Set of 20',
     price: 50,
-    category: 'decor',
+    category: 'tools',
     condition: 'fair',
     location: 'Edinburgh',
     locationCoordinates: { lat: 55.9533, lng: -3.1883 },
@@ -64,7 +64,7 @@ const LISTINGS = [
     title: 'No-location item',
     description: 'Has no stored coordinates',
     price: 30,
-    category: 'party-supplies',
+    category: 'materials',
     condition: 'new',
     location: '',
     approved: true,
@@ -217,7 +217,7 @@ describe('GET /api/v1/marketplace/listings — geo/distance filter', () => {
   it('geo filter still works alongside category filter', async () => {
     const res = await request(app)
       .get('/api/v1/marketplace/listings')
-      .query({ lat: 51.4816, lng: -3.1791, radius: 50, category: 'decor' });
+      .query({ lat: 51.4816, lng: -3.1791, radius: 50, category: 'tools' });
 
     expect(res.status).toBe(200);
     const ids = res.body.listings.map(l => l.id);

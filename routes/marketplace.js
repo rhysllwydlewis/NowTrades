@@ -10,6 +10,11 @@ const router = express.Router();
 const photoUpload = require('../photo-upload');
 const { geocodeLocation, calculateDistance } = require('../utils/geocoding');
 const marketplaceListingLocation = require('../services/marketplaceListingLocation.service');
+const {
+  ACTIVE_MARKETPLACE_CATEGORIES,
+  isActiveMarketplaceCategory,
+  isPublicMarketplaceListing,
+} = require('../utils/marketplaceCategories');
 
 // These will be injected by server.js during route mounting
 let dbUnified;
@@ -157,12 +162,14 @@ router.get('/listings', async (req, res) => {
       req.query;
 
     // Build MongoDB-style filter
-    const filter = { approved: true, status: 'active' };
-
-    // Apply category filter
-    if (category) {
-      filter.category = category;
+    if (category && !isActiveMarketplaceCategory(category)) {
+      return res.json({ listings: [] });
     }
+    const filter = {
+      approved: true,
+      status: 'active',
+      category: category || { $in: ACTIVE_MARKETPLACE_CATEGORIES },
+    };
 
     // Apply condition filter
     if (condition) {
@@ -215,7 +222,7 @@ router.get('/listings', async (req, res) => {
       let allListings = await dbUnified.read('marketplace_listings');
 
       // Apply filters
-      allListings = allListings.filter(l => l.approved && l.status === 'active');
+      allListings = allListings.filter(isPublicMarketplaceListing);
 
       if (category) {
         allListings = allListings.filter(l => l.category === category);
@@ -251,6 +258,9 @@ router.get('/listings', async (req, res) => {
       // Apply limit
       listings = allListings.slice(0, resultLimit);
     }
+
+    // Keep the same public category/status boundary even for optimized query results.
+    listings = listings.filter(isPublicMarketplaceListing);
 
     // Apply geo filter when lat/lng/radius are provided
     if (lat && lng && radius) {
@@ -323,7 +333,7 @@ router.get('/listings/:id', async (req, res) => {
       });
     }
 
-    if (!listing.approved || listing.status !== 'active') {
+    if (!isPublicMarketplaceListing(listing)) {
       logger.warn('Marketplace listing not available', {
         listingId: req.params.id,
         approved: listing.approved,
@@ -410,21 +420,6 @@ function listingMutationFilter(listing) {
   return filter;
 }
 
-const LISTING_CATEGORIES = new Set([
-  'tools',
-  'materials',
-  'plumbing',
-  'electrical',
-  'garden',
-  'fixtures',
-  'workwear',
-  'attire',
-  'decor',
-  'av-equipment',
-  'photography',
-  'party-supplies',
-  'florals',
-]);
 const LISTING_CONDITIONS = new Set(['new', 'like-new', 'good', 'fair']);
 
 function listingFieldPresence({ title, description, price, category, condition }) {
@@ -460,7 +455,7 @@ function validateListingCreation({ title, description, price, category, conditio
       },
     };
   }
-  if (!LISTING_CATEGORIES.has(category)) {
+  if (!isActiveMarketplaceCategory(category)) {
     return {
       invalid: {
         error: 'Invalid category',
@@ -517,7 +512,7 @@ function applyListingOptions(listing, { price, category, condition }) {
     listing.price = priceNum;
   }
   if (category !== undefined) {
-    if (!LISTING_CATEGORIES.has(category)) {
+    if (!isActiveMarketplaceCategory(category) && category !== listing.category) {
       return 'Invalid category';
     }
     listing.category = category;
@@ -713,10 +708,9 @@ router.get('/saved', applyAuthRequired, async (req, res) => {
         return {
           id: item.listingId,
           savedAt: item.savedAt,
-          listing: listing || null,
+          listing: isPublicMarketplaceListing(listing) ? listing : null,
         };
-      })
-      .filter(item => item.listing);
+      });
 
     res.json({ savedItems: userSaved });
   } catch (error) {
@@ -747,7 +741,7 @@ router.post(
       ]);
 
       const listing = listings.find(l => l.id === listingId);
-      if (!listing || !listing.approved || listing.status !== 'active') {
+      if (!isPublicMarketplaceListing(listing)) {
         return res.status(404).json({ error: 'Listing not available' });
       }
 
@@ -851,8 +845,20 @@ router.put(
         return res.status(400).json({ error: invalid });
       }
       if (status !== undefined) {
-        if (!['active', 'sold', 'removed'].includes(status)) {
+        if (
+          !['active', 'sold', 'removed'].includes(status) &&
+          !(status === 'pending' && previous.status === 'pending')
+        ) {
           return res.status(400).json({ error: 'Invalid status' });
+        }
+        if (
+          status === 'active' &&
+          previous.status !== 'active' &&
+          !isActiveMarketplaceCategory(listing.category)
+        ) {
+          return res
+            .status(400)
+            .json({ error: 'Choose a trade category before reactivating this listing.' });
         }
         listing.status = status;
       }

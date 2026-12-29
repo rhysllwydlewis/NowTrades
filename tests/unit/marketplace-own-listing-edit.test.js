@@ -34,7 +34,7 @@ describe('Marketplace own listing CSS styling', () => {
 
   it('has proper styling for listing-own-notice', () => {
     expect(marketplaceCSS).toContain('.listing-own-notice');
-    expect(marketplaceCSS).toContain('background: #f6faf9');
+    expect(marketplaceCSS).toContain('background: var(--nt-brand-cream, #fff6e6)');
     expect(marketplaceCSS).toContain('border-radius: 8px');
   });
 

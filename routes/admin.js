@@ -11,6 +11,7 @@ const { logSafe } = require('../utils/logSafe');
 const { resolveInside } = require('../utils/safePath');
 const { getSafeStripeSecretKey } = require('../utils/previewSafety');
 const { priceFields, packagePriceText } = require('../utils/packagePrice');
+const { isActiveMarketplaceCategory } = require('../utils/marketplaceCategories');
 const { applyBulkSuspension } = require('../services/adminBulkSuspension.service');
 const { applyBulkVerification } = require('../services/adminBulkVerification.service');
 const fs = require('fs');
@@ -5247,6 +5248,11 @@ router.post(
         return res.status(404).json({ error: 'Listing not found' });
       }
 
+      if (approved && !isActiveMarketplaceCategory(listing.category)) {
+        return res
+          .status(400)
+          .json({ error: 'Choose a trade category before approving this listing.' });
+      }
       listing.approved = Boolean(approved);
       // A rejected listing leaves the pending queue (the admin page has a Removed filter for it)
       listing.status = approved ? 'active' : 'removed';

@@ -19,6 +19,7 @@
 'use strict';
 
 const registry = require('./locationRegistry.service');
+const { isPublicMarketplaceListing } = require('../utils/marketplaceCategories');
 const supplierLocation = require('./supplierLocation.service');
 const { AUDIT_STATUSES, MAPPING_SOURCES, CONFIDENCE } = require('../models/LocationContent');
 
@@ -102,7 +103,7 @@ function normaliseListingCitySlug(listing) {
  * @returns {boolean} True when the listing is a live, approved listing.
  */
 function isEligibleForLocationPages(listing) {
-  return Boolean(listing && listing.id && listing.approved === true && listing.status === 'active');
+  return isPublicMarketplaceListing(listing);
 }
 
 /**

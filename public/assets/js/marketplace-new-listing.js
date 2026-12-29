@@ -40,7 +40,8 @@
     if (editingListingId) {
       isEditMode = true;
       if (!(await loadListingForEdit(editingListingId))) {
-        status.textContent = 'Unable to load this listing. You can retry or return to your listings.';
+        status.textContent =
+          'Unable to load this listing. You can retry or return to your listings.';
         retry.hidden = false;
         return;
       }
@@ -126,7 +127,21 @@
       document.getElementById('listing-description').value = listing.description || '';
       document.getElementById('listing-price').value = listing.price ?? '';
       document.getElementById('listing-location').value = listing.location || '';
-      document.getElementById('listing-category').value = listing.category || '';
+      const category = document.getElementById('listing-category');
+      const originalCategory = typeof listing.category === 'string' ? listing.category : '';
+      const existingOption = Array.from(category.options).find(
+        option => option.value === originalCategory
+      );
+      if (!existingOption || !originalCategory) {
+        document.getElementById('legacy-category-note').hidden = false;
+        if (originalCategory) {
+          const retained = document.createElement('option');
+          retained.value = originalCategory;
+          retained.textContent = `Retain existing category (${originalCategory})`;
+          category.appendChild(retained);
+        }
+      }
+      category.value = originalCategory;
       document.getElementById('listing-condition').value = listing.condition || '';
 
       // Load images
@@ -143,7 +158,8 @@
 
       // Update page title
       document.querySelector('.form-header h1').textContent = 'Edit Listing';
-      document.querySelector('#new-listing-form button[type="submit"]').textContent = 'Update Listing';
+      document.querySelector('#new-listing-form button[type="submit"]').textContent =
+        'Update Listing';
       return true;
     } catch (error) {
       console.error('Error loading listing:', error);

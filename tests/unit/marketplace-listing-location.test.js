@@ -22,6 +22,7 @@ function listing(id, overrides = {}) {
     id,
     userId: 'user-1',
     title: `Listing ${id}`,
+    category: 'tools',
     approved: true,
     status: 'active',
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -86,6 +87,13 @@ describe('isEligibleForLocationPages', () => {
     expect(marketplaceListingLocation.isEligibleForLocationPages(listing('l1'))).toBe(true);
   });
 
+  it('rejects retired and unknown categories from public city discovery', () => {
+    for (const category of ['decor', 'attire', 'unknown', undefined]) {
+      expect(
+        marketplaceListingLocation.isEligibleForLocationPages(listing('l1', { category }))
+      ).toBe(false);
+    }
+  });
   it('rejects an unapproved listing', () => {
     expect(
       marketplaceListingLocation.isEligibleForLocationPages(listing('l1', { approved: false }))

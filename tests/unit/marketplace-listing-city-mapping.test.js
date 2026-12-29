@@ -96,6 +96,109 @@ beforeEach(() => {
   LISTINGS.clear();
 });
 
+test('new listings cannot use retired marketplace categories', async () => {
+  const response = await request(createTestApp()).post('/api/v1/marketplace/listings').send({
+    title: 'Synthetic legacy item',
+    description: 'Old category',
+    price: 10,
+    category: 'attire',
+    condition: 'good',
+  });
+  expect(response.status).toBe(400);
+  expect(LISTINGS.size).toBe(0);
+});
+
+test('retired and unknown categories stay owner-managed but not publicly accessible', async () => {
+  const app = createTestApp();
+  const active = {
+    id: 'active-tool',
+    userId: 'user-1',
+    title: 'Drill',
+    description: 'Tool',
+    price: 10,
+    category: 'tools',
+    condition: 'good',
+    approved: true,
+    status: 'active',
+    createdAt: '2026-01-01T00:00:00Z',
+  };
+  LISTINGS.set(active.id, active);
+  LISTINGS.set('retired-item', { ...active, id: 'retired-item', category: 'attire' });
+  LISTINGS.set('unknown-item', { ...active, id: 'unknown-item', category: 'unknown' });
+  expect(
+    (await request(app).get('/api/v1/marketplace/listings')).body.listings.map(item => item.id)
+  ).toEqual(['active-tool']);
+  expect(
+    (await request(app).get('/api/v1/marketplace/listings?category=attire')).body.listings
+  ).toEqual([]);
+  expect((await request(app).get('/api/v1/marketplace/listings/retired-item')).status).toBe(404);
+  expect(
+    (await request(app).get('/api/v1/marketplace/my-listings/retired-item')).body.listing.category
+  ).toBe('attire');
+  expect(
+    (
+      await request(app)
+        .put('/api/v1/marketplace/listings/retired-item')
+        .send({ category: 'decor' })
+    ).status
+  ).toBe(400);
+  expect(
+    (
+      await request(app)
+        .put('/api/v1/marketplace/listings/retired-item')
+        .send({ category: 'attire', status: 'removed' })
+    ).status
+  ).toBe(200);
+  expect(
+    (await request(app).put('/api/v1/marketplace/listings/retired-item').send({ status: 'active' }))
+      .status
+  ).toBe(400);
+  expect(
+    (
+      await request(app)
+        .put('/api/v1/marketplace/listings/retired-item')
+        .send({ category: 'materials', status: 'active' })
+    ).status
+  ).toBe(200);
+  expect(
+    (await request(app).get('/api/v1/marketplace/listings/retired-item')).body.listing.category
+  ).toBe('materials');
+  expect(LISTINGS.get('unknown-item').category).toBe('unknown');
+});
+
+test('retired pending listing can be recategorized without an unintended publication or status change', async () => {
+  const app = createTestApp();
+  LISTINGS.set('pending-old', {
+    id: 'pending-old',
+    userId: 'user-1',
+    title: 'Old item',
+    description: 'Pending item',
+    price: 10,
+    category: 'attire',
+    condition: 'good',
+    approved: false,
+    status: 'pending',
+  });
+  const response = await request(app)
+    .put('/api/v1/marketplace/listings/pending-old')
+    .send({ category: 'tools', status: 'pending' });
+  expect(response.status).toBe(200);
+  expect(response.body.listing).toMatchObject({
+    category: 'tools',
+    status: 'pending',
+    approved: false,
+  });
+  expect((await request(app).get('/api/v1/marketplace/listings/pending-old')).status).toBe(404);
+  expect(
+    (await request(app).put('/api/v1/marketplace/listings/pending-old').send({ status: 'removed' }))
+      .status
+  ).toBe(200);
+  expect(
+    (await request(app).put('/api/v1/marketplace/listings/pending-old').send({ status: 'pending' }))
+      .status
+  ).toBe(400);
+});
+
 describe('POST /listings — city mapping on create', () => {
   it('derives a citySlug from a geocodable location', async () => {
     const app = createTestApp();
@@ -103,7 +206,7 @@ describe('POST /listings — city mapping on create', () => {
       title: 'Wedding arch',
       description: 'Lightly used',
       price: 50,
-      category: 'decor',
+      category: 'tools',
       condition: 'good',
       location: 'Cardiff',
     });
@@ -167,7 +270,7 @@ describe('POST /listings — city mapping on create', () => {
       title: 'Wedding arch',
       description: 'Lightly used',
       price: 50,
-      category: 'decor',
+      category: 'tools',
       condition: 'good',
     });
 
@@ -181,7 +284,7 @@ describe('POST /listings — city mapping on create', () => {
       title: 'Wedding arch',
       description: 'Lightly used',
       price: 50,
-      category: 'decor',
+      category: 'tools',
       condition: 'good',
       location: 'Somewhere lovely',
     });
@@ -197,7 +300,7 @@ describe('PUT /listings/:id — city mapping stays in step with edits', () => {
       title: 'Wedding arch',
       description: 'Lightly used',
       price: 50,
-      category: 'decor',
+      category: 'tools',
       condition: 'good',
       location,
     });
