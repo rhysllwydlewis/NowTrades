@@ -99,11 +99,11 @@ const REGISTRY = [
   {
     route: '/admin-packages',
     htmlFile: 'admin-packages',
-    label: 'Packages',
+    label: 'Services',
     icon: '📦',
     category: 'catalogue',
     inNav: true,
-    desc: 'Package approvals & listings',
+    desc: 'Service approvals & listings',
     badgeId: 'navBadgePackages',
   },
   {

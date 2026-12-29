@@ -18,7 +18,7 @@
 <link rel='stylesheet' href='/assets/css/utilities.css?v=18.3.0'>
 <link rel='stylesheet' href='/assets/css/components.css?v=a75563c37402'>
 <link rel='stylesheet' href='/assets/css/animations.css?v=18.3.2'><script src="/assets/js/components.js?v=18.7.0" defer></script>
-<script src="/assets/js/admin-navbar.js?v=de1eeff21ad2" defer></script>
+<script src="/assets/js/admin-navbar.js?v=50bd3da47ae3" defer></script>
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=e5bbe9f12f9c">
@@ -105,11 +105,11 @@
         
         <div class="feature-item">
           <div>
-            <strong>Package Reviews</strong>
+            <strong>Service Reviews</strong>
             <div class="small">Always on &mdash; allow customers to leave reviews</div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="featureReviews" data-locked-on checked disabled aria-label="Package Reviews — Always on">
+            <input type="checkbox" id="featureReviews" data-locked-on checked disabled aria-label="Service Reviews — Always on">
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -138,11 +138,11 @@
         
         <div class="feature-item">
           <div>
-            <strong>Require Package Approval</strong>
-            <div class="small">When enabled, new packages require admin approval before being visible</div>
+            <strong>Require Service Approval</strong>
+            <div class="small">When enabled, new services require admin approval before being visible</div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="featureRequirePackageApproval" aria-label="Require Package Approval — New packages require admin approval before being visible">
+            <input type="checkbox" id="featureRequirePackageApproval" aria-label="Require Service Approval — New services require admin approval before being visible">
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -250,7 +250,7 @@
         </div>
         <h2 style="margin:0;">Email Automation — Trade business Action Prompts</h2>
       </div>
-      <p class="small">Automatically remind trade businesses of outstanding actions (missing packages, incomplete profile, missing photos). Only trade businesses with a verified email address and the setting enabled will receive these emails. The system is <strong>disabled by default</strong> to prevent accidental bulk sends.</p>
+      <p class="small">Automatically remind trade businesses of outstanding actions (missing services, incomplete profile, missing photos). Only trade businesses with a verified email address and the setting enabled will receive these emails. The system is <strong>disabled by default</strong> to prevent accidental bulk sends.</p>
 
       <div id="emailAutoSchedulerHealth" style="margin-bottom:0.75rem;padding:0.6rem 0.875rem;border-radius:8px;font-size:0.82rem;display:none;"></div>
 
@@ -273,11 +273,11 @@
         <div style="margin-left:0.5rem;border-left:3px solid #e2e8f0;padding-left:0.875rem;display:flex;flex-direction:column;gap:0.375rem;margin-bottom:0.75rem;">
           <div class="feature-item">
             <div>
-              <strong>Remind: Missing Packages</strong>
-              <div class="small">Email trade businesses who have not created any packages</div>
+              <strong>Remind: Missing Services</strong>
+              <div class="small">Email trade businesses who have not created any services</div>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" id="emailAutoMissingPackages" aria-label="Remind: Missing Packages — Email suppliers who have not created any packages">
+              <input type="checkbox" id="emailAutoMissingPackages" aria-label="Remind: Missing Services — Email suppliers who have not created any services">
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -317,11 +317,11 @@
 
           <div class="feature-item">
             <div>
-              <strong>Remind: Package Photos Missing</strong>
-              <div class="small">Email trade businesses who have at least one package with no photo of its own (profile photos don't count)</div>
+              <strong>Remind: Service Photos Missing</strong>
+              <div class="small">Email trade businesses who have at least one service with no photo of its own (profile photos don't count)</div>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" id="emailAutoPackagesMissingPhotos" aria-label="Remind: Package Photos Missing — Email suppliers who have a package with no photo">
+              <input type="checkbox" id="emailAutoPackagesMissingPhotos" aria-label="Remind: Service Photos Missing — Email suppliers who have a service with no photo">
               <span class="toggle-slider"></span>
             </label>
           </div>

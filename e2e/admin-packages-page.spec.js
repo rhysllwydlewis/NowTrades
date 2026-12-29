@@ -51,7 +51,7 @@ test.describe('Admin packages page @backend', () => {
     }
 
     await page.locator('#searchInput').fill('zzz-no-such-package-zzz');
-    await expect(page.locator('#packagesContainer')).toContainText('No packages found');
+    await expect(page.locator('#packagesContainer')).toContainText('No services found');
     await page.locator('#searchInput').fill('');
     await expect(mine).toBeVisible();
   });

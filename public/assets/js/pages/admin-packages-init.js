@@ -40,9 +40,9 @@
       allPackages = data.items || [];
       applyFiltersAndRender();
     } catch (err) {
-      console.error('Failed to load packages:', err);
+      console.error('Failed to load services:', err);
       if (typeof Toast !== 'undefined') {
-        Toast.error(`Failed to load packages: ${err.message}`);
+        Toast.error(`Failed to load services: ${err.message}`);
       }
     }
   }
@@ -89,7 +89,7 @@
     if (supplierFilterId) {
       const supplier = allSuppliers.find(item => item.id === supplierFilterId);
       document.getElementById('supplierFilterText').textContent =
-        `Showing only the packages of ${supplier ? supplier.name : 'this supplier'}. `;
+        `Showing only the services of ${supplier ? supplier.name : 'this trade business'}. `;
     }
   }
 
@@ -134,11 +134,11 @@
       return;
     }
 
-    select.innerHTML = '<option value="">Select a supplier...</option>';
+    select.innerHTML = '<option value="">Select a trade business...</option>';
     allSuppliers.forEach(supplier => {
       const option = document.createElement('option');
       option.value = supplier.id;
-      option.textContent = supplier.name || 'Unnamed Supplier';
+      option.textContent = supplier.name || 'Unnamed trade business';
       select.appendChild(option);
     });
   }
@@ -160,8 +160,8 @@
       });
 
     if (!packages.length) {
-      container.innerHTML = '<p class="small">No packages found.</p>';
-      packagePager.update({ page: 1, size: PACKAGE_PAGE_SIZE, total: 0, noun: 'packages' });
+      container.innerHTML = '<p class="small">No services found.</p>';
+      packagePager.update({ page: 1, size: PACKAGE_PAGE_SIZE, total: 0, noun: 'services' });
       return;
     }
     const total = packages.length;
@@ -176,7 +176,7 @@
       html += '<tr>';
       html += `<td><img src="${escapeHtml(
         pkg.image || PLACEHOLDER_IMAGE
-      )}" class="package-image" alt="Package image" data-fallback-src="${PLACEHOLDER_IMAGE}"></td>`;
+      )}" class="package-image" alt="Service image" data-fallback-src="${PLACEHOLDER_IMAGE}"></td>`;
       html += `<td><strong>${escapeHtml(
         pkg.title || ''
       )}</strong><br><span class="small">${escapeHtml((pkg.description || '').substring(0, 100))}${
@@ -221,7 +221,7 @@
       page: packagePage,
       size: PACKAGE_PAGE_SIZE,
       total,
-      noun: total === allPackages.length ? 'packages' : 'matching packages',
+      noun: total === allPackages.length ? 'services' : 'matching services',
     });
   }
 
@@ -360,12 +360,12 @@
     const pkg = allPackages.find(p => p.id === id);
     if (!pkg) {
       if (typeof Toast !== 'undefined') {
-        Toast.error('Package not found');
+        Toast.error('Service not found');
       }
       return;
     }
 
-    document.getElementById('formTitle').textContent = 'Edit Package';
+    document.getElementById('formTitle').textContent = 'Edit Service';
     document.getElementById('packageId').value = pkg.id;
 
     // Hide the dropdown and show read-only supplier name
@@ -379,7 +379,7 @@
 
     // Find the supplier name from allSuppliers
     const supplier = allSuppliers.find(s => s.id === pkg.supplierId);
-    const supplierName = supplier ? supplier.name : 'Unknown Supplier';
+    const supplierName = supplier ? supplier.name : 'Unknown trade business';
 
     supplierReadOnlyName.textContent = supplierName;
     supplierReadOnlyId.value = pkg.supplierId || '';
@@ -412,12 +412,12 @@
     try {
       await api(`/api/admin/packages/${id}/approve`, 'POST', { approved });
       if (typeof Toast !== 'undefined') {
-        Toast.success(approved ? 'Package approved' : 'Package unapproved');
+        Toast.success(approved ? 'Service approved' : 'Service unapproved');
       }
       await loadPackages();
     } catch (err) {
       if (typeof Toast !== 'undefined') {
-        Toast.error(`Failed to update package: ${err.message}`);
+        Toast.error(`Failed to update service: ${err.message}`);
       }
     }
   };
@@ -426,12 +426,12 @@
     try {
       await api(`/api/admin/packages/${id}/feature`, 'POST', { featured });
       if (typeof Toast !== 'undefined') {
-        Toast.success(featured ? 'Package featured' : 'Package unfeatured');
+        Toast.success(featured ? 'Service featured' : 'Service unfeatured');
       }
       await loadPackages();
     } catch (err) {
       if (typeof Toast !== 'undefined') {
-        Toast.error(`Failed to update package: ${err.message}`);
+        Toast.error(`Failed to update service: ${err.message}`);
       }
     }
   };
@@ -439,21 +439,21 @@
   window.deletePackage = async function (id) {
     if (typeof Modal !== 'undefined') {
       const modal = new Modal({
-        title: 'Delete Package',
+        title: 'Delete Service',
         content:
-          '<p>Are you sure you want to delete this package? This action cannot be undone.</p>',
+          '<p>Are you sure you want to delete this service? This action cannot be undone.</p>',
         confirmText: 'Delete',
         cancelText: 'Cancel',
         async onConfirm() {
           try {
             await api(`/api/admin/packages/${id}`, 'DELETE');
             if (typeof Toast !== 'undefined') {
-              Toast.success('Package deleted successfully');
+              Toast.success('Service deleted successfully');
             }
             await loadPackages();
           } catch (err) {
             if (typeof Toast !== 'undefined') {
-              Toast.error(`Failed to delete package: ${err.message}`);
+              Toast.error(`Failed to delete service: ${err.message}`);
             }
           }
         },
@@ -462,8 +462,8 @@
     } else {
       const confirmed = await (window.AdminShared?.showConfirmModal
         ? window.AdminShared.showConfirmModal({
-            title: 'Delete Package',
-            message: 'Are you sure you want to delete this package? This action cannot be undone.',
+            title: 'Delete Service',
+            message: 'Are you sure you want to delete this service? This action cannot be undone.',
             confirmText: 'Delete',
           })
         : Promise.resolve(true));
@@ -473,13 +473,13 @@
       api(`/api/admin/packages/${id}`, 'DELETE')
         .then(() => {
           if (window.AdminShared?.showToast) {
-            window.AdminShared.showToast('Package deleted successfully', 'success');
+            window.AdminShared.showToast('Service deleted successfully', 'success');
           }
           return loadPackages();
         })
         .catch(err => {
           if (window.AdminShared?.showToast) {
-            window.AdminShared.showToast(`Failed to delete package: ${err.message}`, 'error');
+            window.AdminShared.showToast(`Failed to delete service: ${err.message}`, 'error');
           }
         });
     }
@@ -487,7 +487,7 @@
 
   // Add Package Button
   document.getElementById('addPackageBtn').addEventListener('click', () => {
-    document.getElementById('formTitle').textContent = 'Add Package';
+    document.getElementById('formTitle').textContent = 'Add Service';
     document.getElementById('packageForm').reset();
     document.getElementById('packageId').value = '';
     currentImageFile = null;
@@ -652,7 +652,7 @@
     const supplierId = readSupplierId(isEditing);
     if (!supplierId) {
       if (typeof Toast !== 'undefined') {
-        Toast.error('Please select a supplier');
+        Toast.error('Please select a trade business');
       }
       return;
     }
@@ -671,7 +671,7 @@
       }
 
       if (typeof Toast !== 'undefined') {
-        Toast.success(isEditing ? 'Package updated successfully' : 'Package created successfully');
+        Toast.success(isEditing ? 'Service updated successfully' : 'Service created successfully');
       }
 
       document.getElementById('packageFormSection').style.display = 'none';
@@ -680,11 +680,11 @@
       currentImageUrl = null;
       await loadPackages();
     } catch (err) {
-      notifyError(`Failed to save package: ${err.message}`);
+      notifyError(`Failed to save service: ${err.message}`);
     } finally {
       const saveBtn = document.getElementById('savePackageBtn');
       saveBtn.disabled = false;
-      saveBtn.textContent = 'Save Package';
+      saveBtn.textContent = 'Save Service';
     }
   });
 

@@ -94,9 +94,9 @@
     {
       href: '/admin-packages',
       icon: 'packages',
-      label: 'Packages',
+      label: 'Services',
       group: 'catalogue',
-      desc: 'Package approvals & listings',
+      desc: 'Service approvals & listings',
       badgeId: 'navBadgePackages',
     },
     {

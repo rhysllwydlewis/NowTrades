@@ -46,8 +46,7 @@
     content: {
       kicker: 'Content operations',
       title: 'Content command centre',
-      subtitle:
-        'Track hero copy, announcements, FAQs and featured package coverage from one place before editing.',
+      subtitle: 'Manage homepage copy, announcements, FAQs and featured services.',
       stats: overview => [
         {
           value: overview.content.heroComplete ? 'Ready' : 'Needs copy',
@@ -63,13 +62,13 @@
         },
         {
           value: overview.content.featuredPackages.approved,
-          label: `${overview.content.featuredPackages.total} featured packages`,
+          label: `${overview.content.featuredPackages.total} featured services`,
         },
       ],
       links: [
         { label: 'Tune homepage versions', meta: 'Homepage manager', href: '/admin-homepage' },
         { label: 'Find fresh media', meta: 'Photos and videos', href: '/admin-media' },
-        { label: 'Open package admin', meta: 'Feature controls', href: '/admin-packages' },
+        { label: 'Manage services', meta: 'Feature controls', href: '/admin-packages' },
       ],
     },
     media: {
