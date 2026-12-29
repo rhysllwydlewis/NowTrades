@@ -1,5 +1,5 @@
 /**
- * EventFlow Export Utilities
+ * NowTrades Export Utilities
  * Export data to PDF, CSV, and generate QR codes
  */
 
@@ -108,97 +108,156 @@ class ExportUtility {
     URL.revokeObjectURL(url);
   }
 
-  // Export budget data to PDF
-  async exportBudgetToPDF(budgetData, filename = 'budget.pdf') {
+  // Export the same reconciled costs and payments shown on the project budget page.
+  async exportBudgetToPDF(budgetData, filename = 'nowtrades-budget.pdf') {
     await this.loadPDFLib();
 
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF();
+    const currency = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
+    const money = value => currency.format(value);
+    const figures = budgetData.figures;
+    const left = 12;
+    const right = 198;
+    const bottom = 277;
+    const lineHeight = 4;
+    const navy = [20, 39, 65];
+    let y = 17;
 
-    // Title
+    doc.setProperties({ title: 'NowTrades | Project budget', creator: 'NowTrades' });
+    doc.setTextColor(...navy);
+    doc.setFont('helvetica', 'bold');
     doc.setFontSize(20);
-    doc.text('Event Budget Report', 20, 20);
+    doc.text('NowTrades | Project budget', left, y);
+    y += 9;
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
+    const projectLines = doc.splitTextToSize(
+      budgetData.projectName || 'Device budget',
+      right - left
+    );
+    doc.text(projectLines, left, y);
+    y += projectLines.length * 5;
+    doc.setFontSize(9);
+    doc.text(new Date().toLocaleDateString('en-GB'), left, y);
+    y += 12;
 
-    // Date
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Budget summary', left, y);
+    y += 7;
+    doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
-    doc.text(`Generated: ${new Date().toLocaleDateString()}`, 20, 30);
 
-    // Budget Summary
-    doc.setFontSize(14);
-    doc.text('Budget Summary', 20, 45);
-
-    doc.setFontSize(10);
-    let y = 55;
-
-    doc.text(`Total Budget: £${budgetData.totalBudget.toLocaleString()}`, 20, y);
-    y += 8;
-    doc.text(`Total Spent: £${budgetData.totalSpent.toLocaleString()}`, 20, y);
-    y += 8;
-    doc.text(`Remaining: £${budgetData.remaining.toLocaleString()}`, 20, y);
-    y += 8;
-    doc.text(`Percentage Used: ${budgetData.percentageUsed}%`, 20, y);
-
-    // Expenses Table
-    if (budgetData.expenses && budgetData.expenses.length > 0) {
-      y += 15;
-      doc.setFontSize(14);
-      doc.text('Expenses', 20, y);
-
-      y += 10;
-      doc.setFontSize(9);
-
-      // Table headers
-      doc.text('Category', 20, y);
-      doc.text('Description', 60, y);
-      doc.text('Amount', 130, y);
-      doc.text('Status', 160, y);
-
-      y += 7;
-      doc.line(20, y, 190, y);
-      y += 5;
-
-      // Table rows
-      budgetData.expenses.forEach(expense => {
-        if (y > 270) {
-          doc.addPage();
-          y = 20;
-        }
-
-        doc.text(expense.category || '', 20, y);
-        doc.text(this.truncate(expense.description || '', 30), 60, y);
-        doc.text(`£${expense.amount.toLocaleString()}`, 130, y);
-        doc.text(expense.status || 'Pending', 160, y);
-
-        y += 7;
-      });
+    const summary = [
+      ['Budget', figures.hasBudget ? money(figures.budget) : 'Not set'],
+      ['Planned estimates', money(figures.planned)],
+      ['Known actual costs', money(budgetData.actual)],
+      ['Committed costs', money(figures.committed)],
+      ['Paid', money(figures.paid)],
+      ['Left to pay', money(figures.toPay)],
+    ];
+    if (figures.hasBudget) {
+      summary.push([
+        figures.isOver ? 'Over budget by' : 'Remaining budget',
+        money(figures.isOver ? figures.overBy : figures.remaining),
+      ]);
     }
+    for (const [label, value] of summary) {
+      doc.text(label, left, y);
+      doc.text(value, 105, y, { align: 'right' });
+      y += 6;
+    }
+    doc.setFontSize(9);
+    doc.text('Committed costs use the actual cost where known, otherwise the estimate.', left, y);
+    y += 12;
 
-    // Category Breakdown
-    if (budgetData.categoryBreakdown && budgetData.categoryBreakdown.length > 0) {
-      y += 15;
-      if (y > 250) {
-        doc.addPage();
-        y = 20;
+    // A single table keeps each description with its own amounts, even across pages.
+    // Notes and long categories are wrapped rather than discarded or clipped.
+    const columns = [124, 161, right];
+    const descriptionWidth = 76;
+    const tableHeader = () => {
+      doc.setFillColor(236, 239, 244);
+      doc.rect(left, y - 4, right - left, 9, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(...navy);
+      doc.setFontSize(9);
+      doc.text('Item / category / notes', left + 2, y + 1);
+      ['Estimate', 'Actual', 'Paid'].forEach((label, index) => {
+        doc.text(label, columns[index] - 2, y + 1, { align: 'right' });
+      });
+      doc.setFont('helvetica', 'normal');
+      y += 10;
+    };
+    const newTablePage = () => {
+      doc.addPage();
+      y = 19;
+      tableHeader();
+    };
+    const expenses = budgetData.expenses || [];
+    if (expenses.length) {
+      tableHeader();
+    } else {
+      doc.text('No budget items', left, y);
+    }
+    for (const expense of expenses) {
+      const description = doc.splitTextToSize(expense.description || '', descriptionWidth);
+      const details = doc.splitTextToSize(
+        [expense.category, expense.status, expense.notes].filter(Boolean).join(' | '),
+        descriptionWidth
+      );
+      const lines = [...description, ...details];
+      if (!lines.length) {
+        lines.push('');
+      }
+      const rowHeight = Math.max(lines.length, 1) * lineHeight + 6;
+      if (y + rowHeight > bottom) {
+        newTablePage();
       }
 
-      doc.setFontSize(14);
-      doc.text('Category Breakdown', 20, y);
-
-      y += 10;
-      doc.setFontSize(9);
-
-      budgetData.categoryBreakdown.forEach(item => {
-        if (y > 270) {
-          doc.addPage();
-          y = 20;
+      // A note can contain hundreds of short lines. Continue it onto another page
+      // rather than printing past the footer; do not repeat its monetary amounts.
+      let offset = 0;
+      while (offset < lines.length) {
+        if (offset > 0) {
+          newTablePage();
+          doc.setFontSize(9);
+          doc.text('Item continued', left + 2, y);
+          y += lineHeight;
         }
-
-        doc.text(`${item.category}: £${item.amount.toLocaleString()} (${item.percentage}%)`, 20, y);
-        y += 7;
-      });
+        doc.setTextColor(...navy);
+        doc.setFontSize(9);
+        const capacity = Math.floor((bottom - y - 6) / lineHeight);
+        const chunk = lines.slice(offset, offset + capacity);
+        for (const [index, line] of chunk.entries()) {
+          doc.text(line, left + 2, y + index * lineHeight);
+        }
+        if (offset === 0) {
+          const amounts = [
+            money(expense.estimated),
+            expense.actual > 0 ? money(expense.actual) : '-',
+            money(expense.paid),
+          ];
+          for (const [index, value] of amounts.entries()) {
+            doc.text(value, columns[index] - 2, y, { align: 'right' });
+          }
+        }
+        offset += chunk.length;
+        y += chunk.length * lineHeight + 6;
+        doc.setDrawColor(217, 223, 231);
+        doc.line(left, y - 4, right, y - 4);
+      }
     }
 
-    // Save PDF
+    const pageCount = doc.getNumberOfPages();
+    for (let page = 1; page <= pageCount; page += 1) {
+      doc.setPage(page);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(...navy);
+      doc.text(`Page ${page} of ${pageCount}`, right, 287, { align: 'right' });
+    }
+
     doc.save(filename);
   }
 
