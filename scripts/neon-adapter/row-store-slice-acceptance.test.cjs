@@ -507,7 +507,7 @@ test('explicit ID upserts reproduce messenger sequence and award-lock caller sha
     { projection: { _id: 0, label: 1 } }
   );
   assert.deepEqual(before, { label: 'explicit' });
-  assert.equal((await row.findOne({ _id: 'new-upsert' })).insertedOnly, undefined);
+  assert.equal(Object.hasOwn(await row.findOne({ _id: 'new-upsert' }), 'insertedOnly'), false);
   await assert.rejects(
     row.updateOne(
       { _id: 'cross-scope' },
