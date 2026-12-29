@@ -74,10 +74,16 @@ test('@backend first-visit cookie dialog can be rejected before resuming keyboar
     });
     await page.goto('/dashboard/customer');
     const banner = page.getByRole('dialog', { name: 'Cookie consent' });
+    await expect(banner).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(banner.getByRole('link', { name: 'Privacy Policy' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(banner.getByRole('link', { name: 'Cookie Policy' })).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(banner.getByRole('button', { name: 'Accept all cookies' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(
-      banner.getByRole('button', { name: 'Reject non-essential cookies' })
+      banner.getByRole('button', { name: 'Reject all non-essential cookies' })
     ).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(banner).toBeHidden();

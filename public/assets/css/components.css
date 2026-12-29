@@ -1643,8 +1643,8 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
   margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 1rem 1.5rem;
-  align-items: end;
+  gap: 0.7rem 1.25rem;
+  align-items: center;
   padding: 1rem 1.25rem;
 }
 
@@ -1688,9 +1688,8 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 }
 
 .cookie-consent-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   gap: 0.55rem;
 }
 
@@ -1742,6 +1741,42 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
   outline-offset: 2px;
 }
 
+/* Equal first-layer consent choices; the preference dialog retains its own
+   save/customise controls. Neither decision has a larger or brighter button. */
+.cookie-consent-banner .cookie-consent-accept,
+.cookie-consent-banner .cookie-consent-reject {
+  min-height: 44px;
+  min-width: 0;
+  background: #10283a;
+  color: #fff;
+  border-color: #10283a;
+}
+
+.cookie-consent-banner .cookie-consent-accept:hover,
+.cookie-consent-banner .cookie-consent-reject:hover {
+  background: #263e50;
+  border-color: #263e50;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Global keyboard navigation makes focused tabindex=-1 elements relative.
+   Keep this viewport overlay fixed when the notice receives neutral focus. */
+.cookie-consent-banner[tabindex="-1"]:focus {
+  position: fixed;
+}
+
+.cookie-consent-banner:focus-visible,
+.cookie-consent-banner .cookie-consent-accept:focus,
+.cookie-consent-banner .cookie-consent-reject:focus {
+  outline: 2px solid var(--nt-brand-focus, #b56a08);
+  outline-offset: 2px;
+}
+
+.cookie-consent-banner .cookie-consent-manage {
+  min-height: 44px;
+}
+
 /* Responsive design */
 @media (max-width: 767px) {
   .cookie-consent-banner {
@@ -1760,7 +1795,8 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
   .cookie-consent-content {
     grid-template-columns: 1fr;
     align-items: stretch;
-    padding: 1rem;
+    padding: 0.75rem;
+    gap: 0.625rem;
   }
 
   .cookie-consent-message p {
@@ -1769,7 +1805,7 @@ body.ef-cookie-banner-open #ef-pwa-install-banner {
 
   .cookie-consent-actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     justify-content: stretch;
   }
 

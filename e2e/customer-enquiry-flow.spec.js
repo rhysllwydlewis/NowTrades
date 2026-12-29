@@ -7,7 +7,7 @@ import {
 } from './helpers/backend-fixtures.js';
 
 async function dismissCookieConsent(page) {
-  const reject = page.getByRole('button', { name: 'Reject non-essential cookies' });
+  const reject = page.getByRole('button', { name: 'Reject all non-essential cookies' });
   if (await reject.isVisible().catch(() => false)) {
     await reject.click();
   }

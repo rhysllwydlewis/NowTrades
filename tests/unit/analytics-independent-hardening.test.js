@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const { createHash } = require('crypto');
 const path = require('path');
 const vm = require('vm');
 const { injectGlobalAnalyticsScripts } = require('../../utils/template-renderer');
@@ -181,7 +182,11 @@ describe('independent analytics privacy hardening', () => {
 
     // A cached copy of the pre-advertising consent module would keep writing
     // records with no marketing decision, so its URL moves too.
-    expect(html).toContain('/assets/js/cookie-consent.js?v=3.0.2');
+    const version = createHash('sha256')
+      .update(fs.readFileSync(path.join(ROOT, 'public/assets/js/cookie-consent.js')))
+      .digest('hex')
+      .slice(0, 12);
+    expect(html).toContain(`/assets/js/cookie-consent.js?v=${version}`);
     expect(html).not.toContain('/assets/js/cookie-consent.js?v=2.1.1');
   });
 });
