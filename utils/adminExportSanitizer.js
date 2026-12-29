@@ -25,6 +25,7 @@ const EXTRA_OMITTED_KEYS = new Set([
   'projectContacts',
   'projectChecklist',
   'detailsVersion',
+  'deviceBudgetReceipts',
 ]);
 
 // Message records keep only who, when and where; the text itself stays private.

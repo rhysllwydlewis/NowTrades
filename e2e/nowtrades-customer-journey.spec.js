@@ -184,6 +184,143 @@ test.describe('Customer quote, project and planning handoffs @backend', () => {
     }
   });
 
+  for (const current of [false, true]) {
+    test(`device budget import survives a lost receipt (${current ? 'current' : 'legacy'} format)`, async ({
+      page,
+      baseURL,
+      request,
+    }) => {
+      test.setTimeout(60000);
+      const runId = createRunId('budget-import');
+      try {
+        const fixture = await seedBackendFixtures(request, runId);
+        await privatePage(page, baseURL, fixture.users.customer);
+        const id = await makePlan(page, 'Import into this project');
+        const other = await makePlan(page, 'Do not change this project');
+        if (current) {
+          expect(
+            (
+              await postWithCsrf(page, '/api/me/plans/' + id + '/budget', {
+                budgetItems: [
+                  { id: 'tap', item: 'Existing project item', category: 'Plumbing', estimated: 9 },
+                ],
+              })
+            ).ok()
+          ).toBe(true);
+          expect(
+            (
+              await page.request.patch('/api/me/plans/' + id, {
+                headers: { ...E2E_HEADERS, 'x-csrf-token': 'backend-e2e-csrf-token' },
+                data: { budget: '2500' },
+              })
+            ).ok()
+          ).toBe(true);
+        }
+        const path = '/budget?plan=' + encodeURIComponent(id);
+        await page.goto(path);
+        await expect(page.locator('#bp-loaded')).toContainText('loaded');
+        await page.evaluate(isCurrent => {
+          const expense = { id: 'tap', name: 'Tap replacement', amount: 120 };
+          localStorage.setItem('ef_budget', JSON.stringify({ total: 900, expenses: [expense] }));
+          if (isCurrent)
+            localStorage.setItem(
+              'ef_budget_v2',
+              JSON.stringify({
+                total: 1000,
+                items: [
+                  {
+                    id: 'tap',
+                    item: 'Updated tap replacement',
+                    estimated: 130,
+                    actual: 120,
+                    paid: 30,
+                  },
+                ],
+              })
+            );
+        }, current);
+        await page.reload();
+        let dropped = false;
+        let payload;
+        await page.route('**/api/me/plans/' + id + '/budget*', async route => {
+          if (dropped || route.request().method() !== 'POST') return route.continue();
+          payload = route.request().postDataJSON();
+          const committed = await route.fetch();
+          expect(committed.ok()).toBe(true);
+          dropped = true;
+          return route.fulfill({ status: 503, json: { error: 'Synthetic lost receipt' } });
+        });
+        const move = page.getByRole('button', { name: 'Move to this plan' });
+        await move.click();
+        await expect.poll(() => dropped).toBe(true);
+        // A second tab changes device data while the response for the original
+        // import was lost. Retrying cannot append either the old or new rows.
+        if (current) {
+          const second = await page.context().newPage();
+          await second.goto(path);
+          const original = await second.evaluate(() => localStorage.getItem('ef_budget_v2'));
+          await second.evaluate(() => {
+            const draft = JSON.parse(localStorage.getItem('ef_budget_v2'));
+            draft.items.push({ ...draft.items[0], id: 'second', item: 'Later device edit' });
+            localStorage.setItem('ef_budget_v2', JSON.stringify(draft));
+          });
+          await second.reload();
+          const changed = second.waitForResponse(
+            r => r.url().endsWith('/budget-import') && r.request().method() === 'POST'
+          );
+          await second.getByRole('button', { name: 'Move to this plan' }).click();
+          expect((await changed).status()).toBe(409);
+          expect(await second.evaluate(() => localStorage.getItem('ef_budget_v2'))).toContain(
+            'Later device edit'
+          );
+          expect((await loadPlans(page)).find(plan => plan.id === id).budgetItems).toHaveLength(2);
+          await second.goto('/budget?plan=' + encodeURIComponent(other));
+          await expect(second.locator('#bp-loaded')).toContainText('loaded');
+          await expect(second.getByRole('button', { name: 'Move to this plan' })).toHaveCount(0);
+          // Restore the fixture's original snapshot and replay its lost acknowledgement.
+          await second.evaluate(data => localStorage.setItem('ef_budget_v2', data), original);
+          await second.close();
+        }
+        await page.reload();
+        await move.click();
+        await expect(move).toHaveCount(0);
+        const submit = (planId, account, data) =>
+          page.request.post('/api/me/plans/' + planId + '/budget-import', {
+            headers: {
+              ...E2E_HEADERS,
+              'X-Project-Account': account,
+              'x-csrf-token': 'backend-e2e-csrf-token',
+            },
+            data,
+          });
+        const account = fixture.users.customer.id;
+        expect((await submit(other, account, payload)).status()).toBe(409);
+        expect((await submit(id, account + '-stale', payload)).status()).toBe(409);
+        const parallel = await Promise.all([
+          submit(id, account, payload),
+          submit(id, account, payload),
+        ]);
+        expect(parallel.map(r => r.status())).toEqual([200, 200]);
+        const plans = await loadPlans(page);
+        const saved = plans.find(plan => plan.id === id);
+        expect(saved.budgetItems).toHaveLength(current ? 2 : 1);
+        if (current)
+          expect(saved.budgetItems[0]).toMatchObject({
+            id: 'tap',
+            item: 'Existing project item',
+            estimated: 9,
+          });
+        expect(saved.budgetItems.at(-1).item).toBe(
+          current ? 'Updated tap replacement' : 'Tap replacement'
+        );
+        expect(Number(saved.budget)).toBe(current ? 2500 : 900);
+        expect(plans.find(plan => plan.id === other).budgetItems || []).toHaveLength(0);
+      } finally {
+        await cleanupBackendFixtures(request, runId);
+      }
+    });
+  }
+
   test('mobile project budget and schedule retry safely and reopen independently of another project', async ({
     page,
     browser,

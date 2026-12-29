@@ -72,6 +72,9 @@ const collections = {
       projectContacts: [{ name: 'private project contact', notes: 'internal contact note' }],
       projectChecklist: [{ label: 'private project checklist task' }],
       detailsVersion: 'private workspace version',
+      deviceBudgetReceipts: [
+        { requestId: 'private import id', receipt: 'private import fingerprint' },
+      ],
     },
   ],
   notes: [{ id: 'n1', userId: 'u1', text: 'my private note' }],
@@ -90,6 +93,11 @@ describe('adminExportSanitizer', () => {
       role: 'customer',
       marketingOptIn: true,
     });
+  });
+
+  it('keeps device import lineage out of plan exports', () => {
+    expect(JSON.stringify(stripSecretFields(collections.plans[0]))).not.toContain('private import');
+    expect(stripSecretFields(collections.plans[0])).not.toHaveProperty('deviceBudgetReceipts');
   });
 
   it('cleans every record when used directly with Array.map (index is not treated as depth)', () => {
