@@ -168,22 +168,24 @@
     packagePage = window.AdminPager.range(packagePage, PACKAGE_PAGE_SIZE, total).page;
     const pageRows = window.AdminPager.slice(packages, packagePage, PACKAGE_PAGE_SIZE);
 
-    let html = '<table class="table"><thead><tr>';
-    html += '<th>Image</th><th>Title</th><th>Price</th><th>Status</th><th>Actions</th>';
-    html += '</tr></thead><tbody>';
+    let html =
+      '<table class="table" role="table" aria-label="Services list"><thead role="rowgroup"><tr role="row">';
+    html +=
+      '<th role="columnheader" scope="col">Image</th><th role="columnheader" scope="col">Title</th><th role="columnheader" scope="col">Price</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Actions</th>';
+    html += '</tr></thead><tbody role="rowgroup">';
 
     pageRows.forEach(pkg => {
-      html += '<tr>';
-      html += `<td><img src="${escapeHtml(
+      html += '<tr role="row">';
+      html += `<td role="cell"><img src="${escapeHtml(
         pkg.image || PLACEHOLDER_IMAGE
       )}" class="package-image" alt="Service image" data-fallback-src="${PLACEHOLDER_IMAGE}"></td>`;
-      html += `<td><strong>${escapeHtml(
+      html += `<td role="cell"><strong>${escapeHtml(
         pkg.title || ''
       )}</strong><br><span class="small">${escapeHtml((pkg.description || '').substring(0, 100))}${
         pkg.description && pkg.description.length > 100 ? '...' : ''
       }</span></td>`;
-      html += `<td>${escapeHtml(pkg.price_display || pkg.price || '')}</td>`;
-      html += '<td>';
+      html += `<td role="cell">${escapeHtml(pkg.price_display || pkg.price || '')}</td>`;
+      html += '<td role="cell">';
       html += `<span class="badge ${pkg.approved ? 'badge-yes' : 'badge-no'}">${
         pkg.approved ? 'Approved' : 'Pending'
       }</span> `;
@@ -194,7 +196,7 @@
         html += '<span class="badge badge-test-data">Test data</span>';
       }
       html += '</td>';
-      html += '<td>';
+      html += '<td role="cell">';
       html += `<button class="ef-cta btn btn-primary btn-small" data-action="editPackage" data-id="${
         pkg.id
       }">Edit</button> `;
