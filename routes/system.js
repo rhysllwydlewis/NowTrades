@@ -224,8 +224,8 @@ router.get('/csrf-token', applyAuthLimiter, (req, res) => {
  * GET /api/config
  * Client config endpoint - provides public configuration values
  * Uses general apiLimiter (100 req/15 min) rather than authLimiter (10 req/15 min)
- * because this public read-only endpoint supports multiple client configuration
- * consumers, not an authentication operation.
+ * because this endpoint is called on every page load by sentry-browser-init.js
+ * and is a public read-only endpoint, not an authentication operation.
  * The endpoint is also cached for 5 minutes to reduce server load.
  */
 router.get('/config', apiLimiter, (req, res) => {

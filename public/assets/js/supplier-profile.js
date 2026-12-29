@@ -399,7 +399,8 @@ import {
     // Enquiry
     const btnEnquiry = document.getElementById('btn-enquiry');
     if (btnEnquiry) {
-      btnEnquiry.onclick = () => {
+      btnEnquiry.disabled = false;
+      btnEnquiry.onclick = async () => {
         // The public profile API strips ownerUserId for non-owner visitors
         // and exposes messagingRecipientId instead — fall back to it.
         const recipientId = supplier.messagingRecipientId || supplier.ownerUserId;
@@ -407,21 +408,6 @@ import {
           window.NotificationDispatcher?.info(
             'This supplier cannot receive messages at this time.'
           );
-          return;
-        }
-
-        // Gate behind auth — QuickComposeV4 checks internally but we also
-        // guard here so logged-out users get the intent-aware redirect.
-        const authState = window.EFAuth || window.__authState__;
-        const isLoggedIn = authState
-          ? authState.isAuthenticated || authState.loggedIn || authState.user
-          : !!document.cookie.includes('ef_session');
-        if (!isLoggedIn && !window.QuickComposeV4) {
-          const returnTo = window.location.pathname + window.location.search;
-          window.NotificationDispatcher?.info('Please log in to message this supplier');
-          setTimeout(() => {
-            window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=message`;
-          }, 700);
           return;
         }
 
@@ -435,6 +421,39 @@ import {
             prefill: `Hi ${safeName}! I'd like to enquire about your services.`,
           });
         } else {
+          // If the dialog script fails, ask the server. Session cookies are HTTP-only.
+          btnEnquiry.disabled = true;
+          document.getElementById('sp-message-session-status')?.remove();
+          try {
+            const session = await fetch('/api/v1/auth/me', {
+              credentials: 'same-origin',
+              cache: 'no-store',
+              headers: { Accept: 'application/json' },
+            });
+            if (!session.ok && session.status !== 401) {
+              throw new Error('Session check unavailable');
+            }
+            const user = session.status === 401 ? null : (await session.json())?.user;
+            if (user === null) {
+              const returnTo = window.location.pathname + window.location.search;
+              window.location.assign(
+                `/auth?redirect=${encodeURIComponent(returnTo)}&intent=message`
+              );
+              return;
+            }
+            if (typeof user?.id !== 'string' || !user.id.trim()) {
+              throw new Error('Session check unavailable');
+            }
+          } catch {
+            const status = document.createElement('p');
+            status.id = 'sp-message-session-status';
+            status.setAttribute('role', 'alert');
+            status.textContent = 'Could not open messages. Please try again.';
+            btnEnquiry.insertAdjacentElement('afterend', status);
+            return;
+          } finally {
+            btnEnquiry.disabled = false;
+          }
           const params = new URLSearchParams({
             new: 'true',
             recipientId,

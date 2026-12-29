@@ -91,22 +91,27 @@
     }
   }
 
-  async function checkAuth() {
-    // AuthStateManager (primary global in EventFlow)
-    if (window.AuthStateManager && typeof window.AuthStateManager.isAuthenticated === 'function') {
-      if (window.AuthStateManager.isAuthenticated()) {
-        return true;
-      }
+  async function currentAccount() {
+    const res = await fetch('/api/v1/auth/me', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    });
+    if (res.status === 401) {
+      return null;
     }
-    try {
-      const res = await fetch('/api/v1/auth/me', {
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-      });
-      return res.ok;
-    } catch (_) {
-      return false;
+    if (!res.ok) {
+      throw new Error('Session check unavailable');
     }
+    const data = await res.json();
+    if (data?.user === null) {
+      return null;
+    }
+    const id = data?.user?.id;
+    if (typeof id !== 'string' || !id.trim()) {
+      throw new Error('Session check unavailable');
+    }
+    return id;
   }
 
   function resolveRecipientIdFromSupplier(supplier) {
@@ -167,6 +172,7 @@
   let _panel = null;
   let _backdrop = null;
   let _isOpen = false;
+  let _opening = false;
   let _opener = null;
 
   function _ensurePanel() {
@@ -484,7 +490,7 @@
     document.getElementById('qcv4-submit-btn').addEventListener('click', () => _handleSubmit(opts));
 
     // Keyboard close
-    _panel.addEventListener('keydown', e => {
+    _panel.onkeydown = e => {
       if (e.key === 'Escape') {
         // Stop global Escape shortcuts (keyboard-nav.js blurs the active element)
         e.stopPropagation();
@@ -508,7 +514,7 @@
           first.focus();
         }
       }
-    });
+    };
   }
 
   // ─── Open / Close ────────────────────────────────────────────────────────────
@@ -517,13 +523,45 @@
    * Open the compose panel.
    * @param {Object} opts
    */
-  async function open(opts = {}) {
+  async function open(opts = {}, restoring = false) {
+    // Repeated clicks must not replace a draft while the first session check is pending.
+    if (_opening || _isOpen) {
+      return;
+    }
+    _opening = true;
+    try {
+      await openPanel(opts, restoring);
+    } finally {
+      _opening = false;
+    }
+  }
+
+  async function openPanel(opts, restoring) {
     const opener = document.activeElement;
+    document.getElementById('qcv4-session-status')?.remove();
     _ensurePanel();
 
     // Auth gate
-    const authed = await checkAuth();
-    if (!authed) {
+    let accountId = null;
+    try {
+      accountId = await currentAccount();
+    } catch {
+      const status = document.createElement('p');
+      status.id = 'qcv4-session-status';
+      status.setAttribute('role', 'alert');
+      status.textContent = 'Could not open messages. Please try again.';
+      if (opener && opener !== document.body) {
+        opener.insertAdjacentElement('afterend', status);
+      } else {
+        document.body.prepend(status);
+      }
+      return;
+    }
+    if (!accountId) {
+      // Back from sign-in is not a completed login. Keep the draft without trapping the visitor.
+      if (restoring) {
+        return;
+      }
       const draft = {
         recipientId: opts.recipientId || '',
         recipientName: opts.recipientName || '',
@@ -535,12 +573,16 @@
         returnUrl: window.location.href,
       };
       saveDraft(draft);
-      window.location.href = `/auth?redirect=${encodeURIComponent(window.location.href)}`;
+      const returnTo = window.location.pathname + window.location.search + window.location.hash;
+      window.location.assign(`/auth?redirect=${encodeURIComponent(returnTo)}&intent=message`);
       return;
     }
 
+    if (restoring) {
+      clearDraft();
+    }
     const hydratedOpts = await hydrateSupplierRecipient(opts);
-    _buildPanelContent(hydratedOpts);
+    _buildPanelContent({ ...hydratedOpts, accountId });
     _opener = opener;
     _isOpen = true;
 
@@ -574,8 +616,9 @@
       _opener.focus();
     }
     _opener = null;
+    const closedContent = _panel.firstElementChild;
     setTimeout(() => {
-      if (_panel) {
+      if (!_isOpen && _panel.firstElementChild === closedContent) {
         _panel.innerHTML = '';
       }
     }, 300);
@@ -608,6 +651,8 @@
     };
   }
 
+  class ComposeAccountChanged extends Error {}
+
   async function findOrCreateConversation(opts, recipientId) {
     const response = await fetch('/api/v4/messenger/conversations', {
       method: 'POST',
@@ -615,18 +660,22 @@
       headers: {
         'Content-Type': 'application/json',
         'X-CSRF-Token': getCsrfToken(),
+        'X-Compose-Account': opts.accountId,
       },
       body: JSON.stringify(conversationPayload(opts, recipientId)),
     });
 
     const existing = response.status === 409;
+    const data = (await response.json().catch(() => ({}))) || {};
+    // A session-change conflict must never be interpreted as an existing thread.
+    if (existing && data.code === 'COMPOSE_ACCOUNT_CHANGED') {
+      throw new ComposeAccountChanged();
+    }
     if (!response.ok && !existing) {
-      const error = await response.json().catch(() => ({}));
       throw new Error(
-        `Failed to create conversation (${response.status}): ${error.error || error.message || 'Unknown error'}`
+        `Failed to create conversation (${response.status}): ${data.error || data.message || 'Unknown error'}`
       );
     }
-    const data = await response.json();
     const conversationId =
       data.conversation?._id ||
       data.conversation?.id ||
@@ -637,7 +686,7 @@
     return conversationId;
   }
 
-  async function sendInitialMessage(submitBtn, conversationId, messageText) {
+  async function sendInitialMessage(submitBtn, conversationId, messageText, accountId) {
     // Match the server's conversation-scoped retry key after a lost response.
     const previous = pendingSends.get(submitBtn);
     const clientMessageId =
@@ -654,12 +703,16 @@
         headers: {
           'Content-Type': 'application/json',
           'X-CSRF-Token': getCsrfToken(),
+          'X-Compose-Account': accountId,
         },
         body: JSON.stringify({ content: messageText, clientMessageId }),
       }
     );
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
+      if (response.status === 409 && error.code === 'COMPOSE_ACCOUNT_CHANGED') {
+        throw new ComposeAccountChanged();
+      }
       throw new Error(
         `Failed to send message (${response.status}): ${error.error || error.message || 'Unknown error'}`
       );
@@ -667,7 +720,8 @@
   }
 
   async function _handleSubmit(opts) {
-    const messageText = document.getElementById('qcv4-message')?.value.trim();
+    const textbox = document.getElementById('qcv4-message');
+    const messageText = textbox?.value.trim();
     const errorEl = document.getElementById('qcv4-error');
     const submitBtn = document.getElementById('qcv4-submit-btn');
     if (!messageText || !submitBtn || submitBtn.disabled) {
@@ -689,13 +743,41 @@
     submitBtn.textContent = 'Sending…';
     _hideError(errorEl);
 
+    // A delayed operation belongs only to the panel which started it. Closing it
+    // cancels any not-yet-sent message; a later completion cannot affect a new draft.
+    const isCurrent = () => _isOpen && _panel._opts === opts && document.contains(submitBtn);
     try {
+      const accountId = await currentAccount();
+      if (!isCurrent()) {
+        return;
+      }
+      if (accountId !== opts.accountId) {
+        throw new ComposeAccountChanged();
+      }
       const conversationId = await findOrCreateConversation(opts, recipientId);
-      await sendInitialMessage(submitBtn, conversationId, messageText);
+      if (!isCurrent()) {
+        return;
+      }
+      await sendInitialMessage(submitBtn, conversationId, messageText, opts.accountId);
+      if (!isCurrent()) {
+        return;
+      }
       clearDraft();
       _close();
       window.location.href = `/messenger/?conversation=${encodeURIComponent(conversationId)}`;
     } catch (err) {
+      if (!isCurrent()) {
+        return;
+      }
+      if (err instanceof ComposeAccountChanged) {
+        textbox.value = '';
+        textbox.disabled = true;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Send Message';
+        clearDraft();
+        _showError(errorEl, 'Your account has changed. Close this message and start again.');
+        return;
+      }
       console.error('QuickComposeV4: submit failed', err);
       _showError(errorEl, 'Failed to send message. Please try again.');
       submitBtn.disabled = false;
@@ -759,18 +841,13 @@
     }
 
     // Only restore if we just returned from a login redirect
-    const returnUrl = draft.returnUrl || '';
-    const currentUrl = window.location.href;
-    const onReturnPage = currentUrl === returnUrl || currentUrl.startsWith(returnUrl.split('?')[0]);
-
-    if (!onReturnPage) {
+    if (window.location.href !== draft.returnUrl) {
       return;
     }
 
-    clearDraft();
     // Delay to let page settle
     setTimeout(() => {
-      open(draft);
+      open(draft, true);
     }, 600);
   }
 

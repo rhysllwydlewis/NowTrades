@@ -2,7 +2,8 @@
 
 const http = require('http');
 const dbUnified = require('../db-unified');
-const mongoDb = require('../db');
+const mongoDb = require('../db'); // Historical API name; the runtime adapter is PostgreSQL.
+const databaseConfiguration = require('./neon-adapter/config');
 const postmark = require('../utils/postmark');
 const {
   setQueueContext,
@@ -23,13 +24,18 @@ function assertWorkerEnv() {
   if (process.env.NODE_ENV !== 'production') {
     return;
   }
-  const required = ['MONGODB_URI', 'REDIS_URL', 'BASE_URL', 'POSTMARK_API_KEY'];
+  const required = ['DATABASE_URL', 'REDIS_URL', 'BASE_URL', 'POSTMARK_API_KEY'];
   const missing = required.filter(key => !String(process.env[key] || '').trim());
   if (missing.length > 0) {
     throw new Error(`[queue] production worker configuration missing: ${missing.join(', ')}`);
   }
-  if (!/^https:\/\//i.test(process.env.BASE_URL)) {
-    throw new Error('[queue] BASE_URL must use HTTPS for production message email links');
+  try {
+    databaseConfiguration();
+  } catch {
+    throw new Error('[queue] DATABASE_URL must be a valid production PostgreSQL connection URL');
+  }
+  if (!/^https:\/\/(?:www\.)?nowtrades\.com\/?$/.test(process.env.BASE_URL)) {
+    throw new Error('[queue] BASE_URL must use HTTPS on the first-party NowTrades domain');
   }
   if (!postmark.isPostmarkEnabled()) {
     throw new Error('[queue] Postmark failed to initialize for production message delivery');
@@ -87,9 +93,9 @@ async function start() {
   const status = await dbUnified.getStatus();
   if (
     process.env.NODE_ENV === 'production' &&
-    (status.backend !== 'mongodb' || !status.connected)
+    (status.backend !== 'mongodb' || status.engine !== 'postgresql' || !status.connected)
   ) {
-    throw new Error('[queue] MongoDB is required for production workers');
+    throw new Error('[queue] Connected PostgreSQL is required for production workers');
   }
   const db = await mongoDb.getDb();
   setQueueContext({ db, postmark, logger: console });

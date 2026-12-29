@@ -85,6 +85,16 @@ describe('messenger-v4 audit fixes — route layer', () => {
       expect(res.body.contacts.some(c => c.userId === 'supplier1')).toBe(true);
     });
 
+    it('treats omitted and explicitly empty contact queries identically without exposing admin accounts', async () => {
+      const app = buildApp(db, 'user1');
+      const omitted = await request(app).get('/api/v4/messenger/contacts');
+      const empty = await request(app).get('/api/v4/messenger/contacts').query({ q: '' });
+      expect(omitted.status).toBe(200);
+      expect(empty.status).toBe(200);
+      expect(empty.body.contacts).toEqual(omitted.body.contacts);
+      expect(empty.body.contacts.some(c => c.role === 'admin')).toBe(false);
+    });
+
     it('still supports an explicit allowed role filter', async () => {
       const app = buildApp(db, 'user1');
       const res = await request(app)
