@@ -1022,7 +1022,7 @@
       return;
     }
     state.saving = true;
-    let requestId;
+    let requestId = null;
     try {
       // Creating the persistent retry key must also be atomic between tabs.
       if (!navigator.locks?.request) {

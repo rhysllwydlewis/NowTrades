@@ -74,4 +74,47 @@ describe('action prompt scheduling shutdown', () => {
     expect(cancel).not.toHaveBeenCalled();
     expect(jest.getTimerCount()).toBe(0);
   });
+
+  test('rejects an invalid environment schedule before calling the parser', () => {
+    process.env.ACTION_PROMPTS_CRON = `0 9 * * ${'x'.repeat(257)}`;
+    expect(scheduler.scheduleActionPrompts()).toEqual({
+      scheduled: false,
+      cronExpr: null,
+      nextRun: null,
+    });
+    expect(scheduleJob).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  test('invalid persisted or parser-rejected replacement cannot cancel the working job', async () => {
+    expect(scheduler.scheduleActionPrompts().scheduled).toBe(true);
+    expect(scheduleJob).toHaveBeenCalledTimes(1);
+    const badCron = `0 9 * * ${'x'.repeat(257)}`;
+    read.mockResolvedValue({ emailAutomation: { actionPrompts: { cron: badCron } } });
+    await scheduler.notifyCronChanged();
+    await jest.advanceTimersByTimeAsync(300000);
+    expect(scheduleJob).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    const rejectedCron = '0 99 * * *';
+    read.mockResolvedValue({ emailAutomation: { actionPrompts: { cron: rejectedCron } } });
+    scheduleJob.mockReturnValueOnce(null);
+    await scheduler.notifyCronChanged();
+    expect(scheduleJob).toHaveBeenCalledTimes(2);
+    expect(cancel).not.toHaveBeenCalled();
+    scheduleJob.mockImplementationOnce(() => {
+      throw Error('invalid fixture schedule');
+    });
+    await scheduler.notifyCronChanged();
+    expect(cancel).not.toHaveBeenCalled();
+    read.mockResolvedValue({ emailAutomation: { actionPrompts: { cron: '30 8 * * MON-FRI' } } });
+    await scheduler.notifyCronChanged();
+    expect(scheduleJob).toHaveBeenCalledTimes(4);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(scheduler.scheduleActionPrompts().cronExpr).toBe('30 8 * * MON-FRI');
+    const logger = require('../../utils/logger');
+    expect(JSON.stringify([...logger.info.mock.calls, ...logger.warn.mock.calls])).not.toContain(
+      badCron
+    );
+    await scheduler.stopActionPromptScheduling();
+  });
 });
