@@ -2,6 +2,9 @@
 
 const express = require('express');
 const request = require('supertest');
+const { createHash } = require('node:crypto');
+const { stripHtml } = require('../../utils/helpers');
+const { parseSource, importDeviceBudget } = require('../../services/deviceBudgetImport');
 
 jest.mock('../../middleware/auth', () => ({
   authRequired: (req, _res, next) => {
@@ -168,6 +171,85 @@ describe('POST /api/me/plans/:id/budget', () => {
       'tagged',
       'z'.repeat(100),
     ]);
+  });
+
+  const comparisonRow = {
+    id: '<5',
+    item: 'Pipe gap > 5 mm and < 10 mm',
+    category: 'Materials <= 4',
+    notes: 'Price < £100, length >= 3 metres',
+    estimated: 100,
+    actual: 0,
+    paid: 0,
+  };
+  const unsafeMarkup = {
+    id: 'markup',
+    item: '<b>Valve</b>',
+    category: '<i>Plumbing</i>',
+    notes: '<script>synthetic-marker</script><img src="x" onerror="synthetic-marker">',
+    estimated: 1,
+    actual: 0,
+    paid: 0,
+  };
+  const expectedRows = [
+    { ...comparisonRow, id: '5' },
+    { ...unsafeMarkup, item: 'Valve', category: 'Plumbing', notes: 'synthetic-marker' },
+  ];
+
+  test('regular budget saves preserve numeric comparisons without preserving HTML tags or changing ID policy', async () => {
+    const response = await save({ budgetItems: [comparisonRow, unsafeMarkup] });
+    expect(response.status).toBe(200);
+    expect(response.body.budgetItems).toMatchObject(expectedRows);
+    expect(plan.budgetItems).toMatchObject(expectedRows);
+  });
+
+  test('device imports use the same safe plain-text comparison rules as a normal save', () => {
+    const source = parseSource({
+      requestId: '11111111-1111-4111-8111-111111111111',
+      kind: 'current',
+      total: 1000,
+      items: [comparisonRow, unsafeMarkup],
+    });
+    expect(source.items).toEqual(expectedRows);
+  });
+
+  test('an old device receipt remains immutable and fails closed instead of importing a changed comparison again', async () => {
+    const source = parseSource({
+      requestId: '11111111-1111-4111-8111-111111111111',
+      kind: 'current',
+      total: 1000,
+      items: [comparisonRow],
+    });
+    const oldSource = {
+      ...source,
+      items: source.items.map(row => ({
+        ...row,
+        item: stripHtml(row.item),
+        category: stripHtml(row.category),
+        notes: stripHtml(row.notes),
+      })),
+    };
+    const receipt = {
+      requestId: source.requestId,
+      receipt: createHash('sha256').update(JSON.stringify(oldSource)).digest('hex'),
+    };
+    const stored = {
+      id: 'p1',
+      userId: 'u1',
+      name: 'Inspection',
+      budgetItems: oldSource.items,
+      deviceBudgetReceipts: [receipt],
+    };
+    const db = {
+      initializeDatabase: jest.fn(async () => 'local'),
+      find: jest.fn(async () => [stored]),
+      updateOne: jest.fn(),
+    };
+    const snapshot = JSON.stringify(stored);
+    const result = await importDeviceBudget(db, 'u1', 'p1', source);
+    expect(result.status).toBe(409);
+    expect(db.updateOne).not.toHaveBeenCalled();
+    expect(JSON.stringify(stored)).toBe(snapshot);
   });
 
   test('a failed database write is a 500, not a misleading version conflict', async () => {

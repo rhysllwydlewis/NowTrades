@@ -20,6 +20,7 @@ const { writeLimiter } = require('../middleware/rateLimits');
 const dbUnified = require('../db-unified');
 const { uid } = require('../store');
 const { stripHtml } = require('../utils/helpers');
+const { budgetText } = require('../services/budgetText');
 const {
   ownedProjects,
   ownedProject,
@@ -901,12 +902,12 @@ router.post(
           typeof item.id === 'string' && stripHtml(item.id).trim()
             ? stripHtml(item.id).trim().slice(0, 100)
             : uid('budget'),
-        category: item.category ? stripHtml(String(item.category).trim()).slice(0, 100) : '',
-        item: item.item ? stripHtml(String(item.item).trim()).slice(0, 200) : '',
+        category: item.category ? budgetText(item.category).slice(0, 100) : '',
+        item: item.item ? budgetText(item.item).slice(0, 200) : '',
         estimated: budgetAmount(item.estimated),
         actual: budgetAmount(item.actual),
         paid: budgetAmount(item.paid),
-        notes: item.notes ? stripHtml(String(item.notes).trim()).slice(0, 500) : '',
+        notes: item.notes ? budgetText(item.notes).slice(0, 500) : '',
         updatedAt: now,
       }));
 

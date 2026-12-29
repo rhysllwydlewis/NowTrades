@@ -708,14 +708,103 @@ test.describe('Customer quote, project and planning handoffs @backend', () => {
       const plan = (await loadPlans(page)).find(row => row.id === available);
       expect(plan.budgetItems).toHaveLength(1);
       expect(plan.budgetItems[0]).toMatchObject({
-        item: 'Pipe length  5 metres',
+        item: 'Pipe length > 5 metres',
         category: 'Pipework',
-        notes: 'Price  100',
+        notes: 'Price < 100',
         estimated: 200,
       });
+      await page.reload();
+      await expect(page.locator('#bp-items')).toContainText('Pipe length > 5 metres');
+      await expect(page.locator('#bp-items')).toContainText('Price < 100');
+      await expect(page.locator('#bp-items .bp-cell-cat > b')).toHaveCount(0);
       expect(JSON.parse(await page.evaluate(() => localStorage.getItem('ef_budget_v2')))).toEqual(
         local
       );
+    } finally {
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
+  test('budget saves numeric comparisons as plain text in the rendered page and downloaded reports', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    test.setTimeout(65000);
+    const runId = createRunId('budget-comparison-text');
+    try {
+      const fixture = await seedBackendFixtures(request, runId);
+      await privatePage(page, baseURL, fixture.users.customer);
+      const project = await makePlan(page, 'Pipework inspection');
+      const budgetPath = `/budget?plan=${encodeURIComponent(project)}`;
+      await page.goto(budgetPath);
+      await page.getByRole('button', { name: 'Add your first item' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Add item' });
+      await dialog
+        .getByRole('textbox', { name: 'Item', exact: true })
+        .fill('Pipe length > 5 metres');
+      await dialog.locator('#bp-f-estimated').fill('100');
+      await dialog.locator('#bp-f-notes').fill('Price < 100');
+      await dialog.getByRole('button', { name: 'Save item' }).click();
+      await expect(dialog).not.toBeVisible();
+      const plan = (await loadPlans(page)).find(row => row.id === project);
+      expect(plan.budgetItems[0]).toMatchObject({
+        item: 'Pipe length > 5 metres',
+        notes: 'Price < 100',
+      });
+
+      const saved = await postWithCsrf(
+        page,
+        `/api/me/plans/${encodeURIComponent(project)}/budget`,
+        {
+          baseVersion: plan.budgetUpdatedAt,
+          budgetItems: [
+            ...plan.budgetItems,
+            {
+              id: 'markup',
+              item: '<b>Valve</b>',
+              category: '<i>Plumbing</i>',
+              notes: '<img src="x" onerror="window.budgetMarkupMarker=true">Safe inspection note',
+              estimated: 1,
+            },
+          ],
+        }
+      );
+      expect(saved.ok()).toBe(true);
+      const result = await saved.json();
+      expect(result.budgetItems[1]).toMatchObject({
+        item: 'Valve',
+        category: 'Plumbing',
+        notes: 'Safe inspection note',
+      });
+      await page.reload();
+      const items = page.locator('#bp-items');
+      await expect(items).toContainText('Pipe length > 5 metres');
+      await expect(items).toContainText('Price < 100');
+      await expect(items).toContainText('Safe inspection note');
+      await expect(items.locator('b, i, img, script')).toHaveCount(0);
+      expect(await page.evaluate(() => window.budgetMarkupMarker)).toBeUndefined();
+
+      // Validate the actual files produced by the UI rather than mocking the report.
+      const download = async name => {
+        await page.locator('#bp-export-menu summary').click();
+        const [file] = await Promise.all([
+          page.waitForEvent('download'),
+          page.getByRole('button', { name }).click(),
+        ]);
+        return readFile(await file.path());
+      };
+      const csv = (await download('Download CSV')).toString('utf8');
+      expect(csv).toContain('Pipe length > 5 metres');
+      expect(csv).toContain('Price < 100');
+      expect(csv).toContain('Safe inspection note');
+      expect(csv).not.toContain('<img');
+      const pdf = (await download('Download PDF')).toString('latin1');
+      expect(pdf).toContain('Pipe length > 5 metres');
+      expect(pdf).toContain('Price < 100');
+      expect(pdf).toContain('Safe inspection note');
+      expect(pdf).toContain('Valve');
+      expect(pdf).not.toContain('<img');
     } finally {
       await cleanupBackendFixtures(request, runId);
     }
