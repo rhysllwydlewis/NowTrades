@@ -131,7 +131,49 @@
       line-height: 1.5;
     }
 
-    /* Credit rates mini-table */
+    .ap-programme-info {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.5rem;
+      padding: 0 1.5rem 1.5rem;
+    }
+    @media (max-width: 900px) {
+      .ap-programme-info {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem;
+        padding: 0 1rem 1rem;
+      }
+      .ap-programme-info > .ap-section {
+        min-width: 0;
+        padding: 1rem;
+      }
+      .ap-programme-info .ap-rates-table {
+        display: table;
+        min-width: 0;
+        table-layout: fixed;
+        white-space: normal;
+      }
+      .ap-programme-info .ap-rates-table th,
+      .ap-programme-info .ap-rates-table td,
+      .ap-programme-info .ap-rates-table td:first-child {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .ap-programme-info .ap-rates-table th:first-child { width: 42%; }
+      .ap-programme-info .ap-rates-table th:nth-child(2) { width: 26%; }
+      .ap-programme-info .ap-credit-pill {
+        padding-inline: 0.3rem;
+        white-space: normal;
+      }
+    }
+    @media (max-width: 480px) {
+      .ap-programme-info { padding: 0 0.75rem 1rem; }
+      .ap-programme-info > .ap-section { padding: 0.75rem; }
+      .ap-programme-info .ap-rates-table th,
+      .ap-programme-info .ap-rates-table td { padding-inline: 0.2rem; }
+    }
+
+
     .ap-rates-table {
       width: 100%;
       border-collapse: collapse;
@@ -604,7 +646,7 @@
     </div>
 
     <!-- Two-column info cards -->
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.5rem;padding:0 1.5rem 1.5rem;">
+    <div class="ap-programme-info">
 
       <!-- How it works -->
       <div class="ap-section" style="margin:0;">
@@ -636,9 +678,9 @@
       <!-- Credit rates + programme details -->
       <div class="ap-section" style="margin:0;">
         <div class="ap-section-title">Credit Rates</div>
-        <table class="ap-rates-table" style="margin-bottom:1.25rem;">
+        <table class="ap-rates-table" aria-label="Partner credit rates" style="margin-bottom:1.25rem;">
           <thead>
-            <tr><th>Trigger event</th><th>Award</th><th>Limit</th></tr>
+            <tr><th scope="col">Trigger event</th><th scope="col">Award</th><th scope="col">Limit</th></tr>
           </thead>
           <tbody>
             <tr>

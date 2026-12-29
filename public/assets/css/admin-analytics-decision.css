@@ -225,6 +225,18 @@
   }
 }
 
+@media (min-width: 641px) and (max-width: 980px) {
+  .analytics-decision-header > div {
+    min-width: 0;
+  }
+
+  #analyticsExportCsv {
+    flex: 0 0 auto;
+    min-height: 44px;
+    white-space: normal;
+  }
+}
+
 @media (max-width: 640px) {
   .analytics-decision-header,
   .analytics-decision-card__header {

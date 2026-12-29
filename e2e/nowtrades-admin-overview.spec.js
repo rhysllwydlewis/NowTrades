@@ -187,3 +187,69 @@ test.describe('Admin overview navigation and queue refresh @backend', () => {
   }
 
 });
+
+test.describe('Partner programme and analytics responsive layout @backend', () => {
+  test.skip(process.env.E2E_MODE !== 'full', 'Requires isolated backend fixtures');
+
+  for (const width of [320, 768]) {
+    test(`partner award table remains readable at ${width}px`, async ({ page, context, baseURL }) => {
+      const runId = createRunId('admin-partner-rates-width');
+      try {
+        const fixture = await seedBackendFixtures(page.request, runId, { supplierTrade: true });
+        await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+        await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+        await loginAs(page, fixture.users.admin);
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/admin-partners');
+        const table = page.getByRole('table', { name: 'Partner credit rates' });
+        await expect(table).toBeVisible();
+        const bounds = await table.boundingBox();
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+        const tableLayout = await table.evaluate(node => ({
+          clientWidth: node.clientWidth, scrollWidth: node.scrollWidth,
+          children: [...node.querySelectorAll('th, td, span')].map(cell => ({
+            text: cell.textContent, width: cell.clientWidth, scroll: cell.scrollWidth,
+            right: cell.getBoundingClientRect().right, whiteSpace: getComputedStyle(cell).whiteSpace,
+            minWidth: getComputedStyle(cell).minWidth, display: getComputedStyle(cell).display,
+          })),
+        }));
+        expect(tableLayout.scrollWidth, JSON.stringify(tableLayout)).toBeLessThanOrEqual(tableLayout.clientWidth + 1);
+        for (const cell of tableLayout.children) {
+          expect(cell.scroll, cell.text).toBeLessThanOrEqual(cell.width + 1);
+        }
+        for (const heading of ['Trigger event', 'Award', 'Limit']) {
+          await expect(table.getByRole('columnheader', { name: heading, exact: true })).toBeVisible();
+        }
+        for (const award of ['+10 cr', '+100 cr', '+110 cr']) {
+          await expect(table.getByText(award, { exact: true })).toBeVisible();
+        }
+      } finally {
+        await cleanupBackendFixtures(page.request, runId);
+      }
+    });
+
+    test(`analytics CSV export label remains readable at ${width}px`, async ({ page, context, baseURL }) => {
+      const runId = createRunId('admin-analytics-export-width');
+      try {
+        const fixture = await seedBackendFixtures(page.request, runId);
+        await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+        await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+        await loginAs(page, fixture.users.admin);
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/admin-analytics');
+        const button = page.getByRole('button', { name: 'Export current period CSV' });
+        await expect(button).toBeVisible();
+        const bounds = await button.boundingBox();
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+        expect(await button.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+        expect(bounds.height).toBeGreaterThanOrEqual(44);
+        await button.focus();
+        await expect(button).toBeFocused();
+      } finally {
+        await cleanupBackendFixtures(page.request, runId);
+      }
+    });
+  }
+});
