@@ -325,146 +325,6 @@ function generateSupplierGradient(supplierOrName) {
 }
 
 /**
- * The pages each kind of account may be sent to after signing in or registering, by `redirect`
- * parameter. Anything not listed here is never a redirect target.
- */
-const REDIRECT_ALLOWED_PATHS = {
-  admin: [
-    '/exchange',
-    '/exchange-info',
-    '/exchange-admin',
-    '/admin',
-    '/admin.html',
-    '/admin-audit',
-    '/admin-audit.html',
-    '/admin-content',
-    '/admin-content.html',
-    '/admin-homepage',
-    '/admin-homepage.html',
-    '/admin-marketplace',
-    '/admin-marketplace.html',
-    '/admin-packages',
-    '/admin-packages.html',
-    '/admin-media',
-    '/admin-media.html',
-    '/admin-moderation',
-    '/admin-moderation.html',
-    '/admin-messenger-view',
-    '/admin-messenger-view.html',
-    '/admin-pexels',
-    '/admin-pexels.html',
-    '/admin-settings',
-    '/admin-settings.html',
-    '/admin-supplier-detail',
-    '/admin-supplier-detail.html',
-    '/admin-suppliers',
-    '/admin-suppliers.html',
-    '/admin-tickets',
-    '/admin-tickets.html',
-    '/admin-user-detail',
-    '/admin-user-detail.html',
-    '/admin-users',
-    '/admin-users.html',
-    '/admin-search',
-    '/admin-search.html',
-  ],
-  supplier: [
-    '/exchange',
-    '/exchange-info',
-    '/dashboard/supplier',
-    '/dashboard-supplier.html',
-    '/dashboard',
-    '/dashboard.html',
-    '/settings',
-    '/settings.html',
-    '/plan',
-    '/plan.html',
-    '/pricing',
-    '/pricing.html',
-    '/checkout',
-    '/checkout.html',
-    '/supplier/subscription',
-    '/supplier/subscription.html',
-    '/supplier/profile-customization',
-    '/supplier/profile-customization.html',
-    '/my-marketplace-listings',
-    '/my-marketplace-listings.html',
-    '/supplier/marketplace-new-listing',
-    '/supplier/marketplace-new-listing.html',
-    '/marketplace',
-    '/marketplace.html',
-    '/suppliers',
-    '/suppliers.html',
-    '/supplier',
-    '/supplier.html',
-    '/messenger/',
-    '/messages',
-    '/messages.html',
-    '/conversation',
-    '/conversation.html',
-    '/notifications',
-    '/notifications.html',
-    '/timeline',
-    '/timeline.html',
-    '/budget',
-    '/budget.html',
-  ],
-  customer: [
-    '/exchange',
-    '/exchange-info',
-    '/dashboard/customer',
-    '/dashboard-customer.html',
-    '/dashboard',
-    '/dashboard.html',
-    '/settings',
-    '/settings.html',
-    '/plan',
-    '/plan.html',
-    '/pricing',
-    '/pricing.html',
-    '/checkout',
-    '/checkout.html',
-    '/my-marketplace-listings',
-    '/my-marketplace-listings.html',
-    '/marketplace',
-    '/marketplace.html',
-    '/suppliers',
-    '/suppliers.html',
-    '/supplier',
-    '/supplier.html',
-    '/messenger/',
-    '/messages',
-    '/messages.html',
-    '/conversation',
-    '/conversation.html',
-    '/notifications',
-    '/notifications.html',
-    '/timeline',
-    '/timeline.html',
-    '/budget',
-    '/budget.html',
-    '/guests',
-    '/guests.html',
-    '/start',
-    '/start.html',
-  ],
-};
-
-/**
- * Reads an address, or null when it cannot be read (it is never trusted as it stands).
- * @param {string} text - The address.
- * @param {string} base - What a relative address is relative to.
- * @returns {URL|null} The parsed address, or null.
- */
-function parseUrlOrNull(text, base) {
-  try {
-    return new URL(text, base);
-  } catch {
-    return null;
-  }
-}
-
-/**
  * The address a checkout response may send the visitor to: Stripe's hosted pages over https, or a
  * page on this site. Anything else is refused (null). Keep the host list in step with
  * utils/checkout-url.js, which the pricing, checkout and subscription pages use.
@@ -494,51 +354,13 @@ function resolveCheckoutUrl(value) {
   return isStripe ? parsed.href : null;
 }
 
-/**
- * Where to send a signed-in person for a `redirect` (or `return`) parameter, or null when it must be
- * ignored (SECURITY).
- *
- * The parameter is only ever used to pick an entry from REDIRECT_ALLOWED_PATHS: the address returned
- * is built from that entry (a constant), plus the query string and fragment, never from the raw
- * text. So the visitor-supplied value cannot choose the host, the scheme or the path. Anything that
- * is not a plain path on this site is refused outright, and a value that cannot be parsed is
- * refused (it never falls back to being trusted as it stands).
- *
- * @param {string} redirectUrl - The raw `redirect` parameter.
- * @param {string} userRole - The signed-in account's role.
- * @param {string} [plan] - A plan to carry along as `?plan=`, unless the address already names one.
- * @returns {string|null} A same-site address, or null.
- */
+// Role and page policy is shared with Google, Apple and Facebook callback handlers.
 function safeRedirectTarget(redirectUrl, userRole, plan) {
-  if (typeof redirectUrl !== 'string') {
-    return null;
-  }
-  const text = redirectUrl.trim();
-  // A path on this site only. A browser drops tabs and newlines and reads a backslash as a slash, so
-  // "/\t/evil.example" and "/\\evil.example" would otherwise turn into "//evil.example".
-  if (
-    !text.startsWith('/') ||
-    text.startsWith('//') ||
-    Array.from(text).some(
-      char => char === '\\' || char.charCodeAt(0) <= 31 || char.charCodeAt(0) === 127
-    )
-  ) {
-    return null;
-  }
-  const parsed = parseUrlOrNull(text, window.location.origin);
-  if (!parsed || parsed.origin !== window.location.origin) {
-    return null;
-  }
-  const page = (REDIRECT_ALLOWED_PATHS[userRole] || []).find(path => path === parsed.pathname);
-  if (!page) {
-    return null;
-  }
-  const query = new URLSearchParams(parsed.search);
-  if (plan && !query.has('plan')) {
-    query.set('plan', String(plan));
-  }
-  const search = query.toString();
-  return `${page}${search ? `?${search}` : ''}${parsed.hash}`;
+  return window.NowTradesAuthDestinations?.safeTarget(redirectUrl, userRole, plan) || null;
+}
+
+function requestedReturn(params) {
+  return window.NowTradesAuthDestinations?.readReturn(params) || '';
 }
 
 /**
@@ -548,7 +370,7 @@ function safeRedirectTarget(redirectUrl, userRole, plan) {
  */
 function exchangeSignInRequested(search, requireExplicitReauth = false) {
   const params = new URLSearchParams(search);
-  const destination = params.get('redirect') || params.get('return');
+  const destination = requestedReturn(params);
   if (!['/exchange', '/exchange-admin'].includes(destination)) {
     return false;
   }
@@ -4600,14 +4422,9 @@ function loginFailureMessage(status, serverError) {
  * @returns {string} A same-site address.
  */
 function postLoginDestination(role, search) {
-  let destination = '/dashboard/customer';
-  if (role === 'admin') {
-    destination = '/admin';
-  } else if (role === 'supplier') {
-    destination = '/dashboard/supplier';
-  }
+  const destination = window.NowTradesAuthDestinations?.defaultFor(role) || '/dashboard/customer';
   const urlParams = new URLSearchParams(search);
-  const redirect = urlParams.get('redirect') || urlParams.get('return');
+  const redirect = requestedReturn(urlParams);
   if (!redirect) {
     return destination;
   }
@@ -4773,7 +4590,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const forgotLink = document.getElementById('forgot-password-link');
     const setupExchangeAuthMode = () => {
       if (exchangeSignIn) {
-        const target = authParams.get('redirect') || authParams.get('return');
+        const target = requestedReturn(authParams);
         const signInPath = `/auth?redirect=${encodeURIComponent(target)}`;
         document.querySelectorAll('[data-exchange-login-link]').forEach(link => {
           link.href = `${signInPath}&reauth=exchange`;
@@ -4858,18 +4675,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
           // Honour a valid redirect param (e.g. coming from the pricing page)
           const urlParams = new URLSearchParams(window.location.search);
-          const redirectParam = urlParams.get('redirect');
-          let destination = safeRedirectTarget(redirectParam, existing.role);
-
-          if (destination) {
-            // An allowed page was asked for: go there.
-          } else if (existing.role === 'admin') {
-            destination = '/admin';
-          } else if (existing.role === 'supplier') {
-            destination = '/dashboard/supplier';
-          } else {
-            destination = '/dashboard/customer';
-          }
+          const redirectParam = requestedReturn(urlParams);
+          const destination =
+            safeRedirectTarget(redirectParam, existing.role, urlParams.get('plan')) ||
+            window.NowTradesAuthDestinations?.defaultFor(existing.role) ||
+            '/dashboard/customer';
 
           setTimeout(() => {
             location.href = destination;
@@ -6031,7 +5841,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Check if there's a redirect parameter
             const urlParams = new URLSearchParams(window.location.search);
-            const redirect = urlParams.get('redirect');
+            const redirect = requestedReturn(urlParams);
             const plan = urlParams.get('plan');
 
             if (redirect) {

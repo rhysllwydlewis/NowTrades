@@ -176,8 +176,11 @@ describe('Google auth route', () => {
       expect(response.headers.location).toContain('google_409');
       expect(inserted).toHaveLength(0);
     } finally {
-      if (previous === undefined) {delete process.env.OWNER_EMAIL;}
-      else {process.env.OWNER_EMAIL = previous;}
+      if (previous === undefined) {
+        delete process.env.OWNER_EMAIL;
+      } else {
+        process.env.OWNER_EMAIL = previous;
+      }
     }
   });
 
@@ -425,6 +428,29 @@ describe('Google auth route', () => {
       .expect(303);
 
     expect(response.headers.location).toBe('/dashboard/customer?plan=pro');
+  });
+
+  it.each([
+    ['/start?restore=true#project', '/start?restore=true&plan=pro#project'],
+    ['/support', '/support?plan=pro'],
+    ['/supplier/subscription', '/dashboard/customer?plan=pro'],
+    ['/admin-audit', '/dashboard/customer?plan=pro'],
+  ])('uses the signed-in customer’s destination policy for %s', async (returnTo, expected) => {
+    const { app } = buildAuthApp();
+    const state = encodeState({ returnTo, plan: 'pro' });
+
+    const response = await request(app)
+      .post('/api/v1/auth/callback/google')
+      .set('Cookie', ['g_csrf_token=csrf-token-123'])
+      .type('form')
+      .send({
+        credential: 'valid-google-id-token',
+        g_csrf_token: 'csrf-token-123',
+        state,
+      })
+      .expect(303);
+
+    expect(response.headers.location).toBe(expected);
   });
 
   it('creates a user and sets the app auth cookie for a valid GIS JSON credential', async () => {

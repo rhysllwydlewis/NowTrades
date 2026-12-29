@@ -45,7 +45,7 @@
       return btoa(unescape(encodeURIComponent(json)))
         .replace(/\+/g, '-')
         .replace(/\//g, '_')
-        .replace(/=+$/g, '');
+        .replace(/[=]+$/g, '');
     } catch {
       return '';
     }
@@ -63,10 +63,9 @@
 
   function getSafeReturnPath() {
     const params = new URLSearchParams(window.location.search);
-    const redirect = params.get('redirect') || params.get('return') || '';
+    const redirect = params.get('redirect') || params.get('return') || params.get('returnTo') || '';
     if (
-      redirect &&
-      redirect.startsWith('/') &&
+      redirect?.startsWith('/') &&
       !redirect.startsWith('//') &&
       !redirect.includes('\\') &&
       !hasControlCharacter(redirect)

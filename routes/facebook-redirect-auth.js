@@ -46,75 +46,7 @@ function redirectWithError(res, reason) {
   return res.redirect(303, `/auth?facebook=error&reason=${safeReason}`);
 }
 
-function defaultDestinationForRole(role) {
-  if (role === 'admin') {
-    return '/admin';
-  }
-  if (role === 'supplier') {
-    return '/dashboard/supplier';
-  }
-  return '/dashboard/customer';
-}
-
-/** True if `value` contains an ASCII control character (tab, CR, LF, NUL, ...). */
-function hasControlCharacter(value) {
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Only same-origin relative paths are ever redirected to. Beyond the `//`
- * (protocol-relative) and backslash checks, this also rejects any control
- * character: browsers strip *raw* control characters from a URL before
- * parsing it, so a value like "/\t/evil.com" would otherwise slip past the
- * "//" check here and later resolve to "//evil.com". Express's
- * Location-header encoding already neutralises this for res.redirect()
- * specifically, but this check must not depend on that.
- */
-function isSafeRelativePath(value) {
-  return Boolean(
-    typeof value === 'string' &&
-    value.startsWith('/') &&
-    !value.startsWith('//') &&
-    !value.includes('\\') &&
-    !hasControlCharacter(value)
-  );
-}
-
-function getPathname(value) {
-  try {
-    return new URL(value, PRODUCTION_ORIGIN).pathname;
-  } catch (_) {
-    return String(value || '')
-      .split('?')[0]
-      .split('#')[0];
-  }
-}
-
-function isDestinationAllowedForRole(role, destination) {
-  const pathname = getPathname(destination);
-
-  if (role === 'admin') {
-    return true;
-  }
-
-  if (role === 'supplier') {
-    return !pathname.startsWith('/admin') && pathname !== '/dashboard/customer';
-  }
-
-  return ![
-    '/admin',
-    '/dashboard/supplier',
-    '/supplier/subscription',
-    '/supplier/marketplace-new-listing',
-    '/my-marketplace-listings',
-  ].some(blockedPath => pathname === blockedPath || pathname.startsWith(`${blockedPath}/`));
-}
+const authDestinations = require('../public/assets/js/utils/auth-destinations');
 
 function decodeState(state) {
   if (!state || typeof state !== 'string') {
@@ -133,17 +65,8 @@ function decodeState(state) {
 }
 
 function destinationFromState(user, state) {
-  const requestedDestination = isSafeRelativePath(state.returnTo) ? state.returnTo : '';
-  const destination =
-    requestedDestination && isDestinationAllowedForRole(user.role, requestedDestination)
-      ? requestedDestination
-      : defaultDestinationForRole(user.role);
   const plan = typeof state.plan === 'string' ? state.plan.trim() : '';
-
-  if (plan && !destination.includes('plan=')) {
-    return `${destination}${destination.includes('?') ? '&' : '?'}plan=${encodeURIComponent(plan)}`;
-  }
-  return destination;
+  return authDestinations.destination(user.role, state.returnTo, plan);
 }
 
 /**

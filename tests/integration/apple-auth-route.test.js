@@ -332,6 +332,28 @@ describe('Apple auth route', () => {
     expect(response.headers.location).toBe('/dashboard/customer?plan=pro');
   });
 
+  it.each([
+    ['/start?restore=true#project', '/start?restore=true&plan=pro#project'],
+    ['/supplier/subscription', '/dashboard/customer?plan=pro'],
+    ['/admin-audit', '/dashboard/customer?plan=pro'],
+  ])('uses the signed-in customer’s destination policy for %s', async (returnTo, expected) => {
+    const { app } = buildAuthApp();
+    const state = encodeState({
+      csrf: 'nonce-abc',
+      returnTo,
+      plan: 'pro',
+    });
+
+    const response = await request(app)
+      .post('/api/v1/auth/callback/apple')
+      .set('Cookie', ['apple_auth_nonce=nonce-abc'])
+      .type('form')
+      .send({ id_token: 'valid-apple-id-token', state })
+      .expect(303);
+
+    expect(response.headers.location).toBe(expected);
+  });
+
   it('reports Apple verification failures with a mapped error redirect', async () => {
     const err = new Error('Invalid Apple credential');
     err.statusCode = 401;

@@ -84,8 +84,8 @@
     notice.innerHTML =
       `<strong class="auth-intent-title">${safeTitle}</strong>` +
       `<p class="auth-intent-body">${safeBody}</p>` +
-      `<button class="ef-cta auth-intent-dismiss" type="button" aria-label="Dismiss this message">` +
-      `<span aria-hidden="true">\u00d7</span></button>`;
+      '<button class="ef-cta auth-intent-dismiss" type="button" aria-label="Dismiss this message">' +
+      '<span aria-hidden="true">\u00d7</span></button>';
 
     // Wire up dismiss button
     const btn = notice.querySelector('.auth-intent-dismiss');
@@ -124,7 +124,7 @@
 
     // --- intent-based soft-auth prompt ---
     const intent = params.get('intent');
-    const redirect = params.get('redirect');
+    const redirect = params.get('redirect') || params.get('return') || params.get('returnTo');
 
     // Only show when both intent and redirect are present and redirect is relative
     if (!intent || !redirect || !redirect.startsWith('/')) {
