@@ -408,8 +408,11 @@ function mutate(name, fn) {
       docs = retain(decode(locked.rows[0].documents), indexes);
     const result = await fn(docs, indexes);
     validate(docs, indexes);
+    // Compare against the locked persisted JSONB row, not the TTL-filtered input.
+    // This skips redundant physical rewrites without skipping validation or
+    // the physical removal of expired documents during an otherwise unchanged call.
     await client.query(
-      'UPDATE nowtrades_collections SET documents=$2::jsonb,indexes=$3::jsonb,updated_at=now() WHERE name=$1',
+      'UPDATE nowtrades_collections SET documents=$2::jsonb,indexes=$3::jsonb,updated_at=now() WHERE name=$1 AND (documents IS DISTINCT FROM $2::jsonb OR indexes IS DISTINCT FROM $3::jsonb)',
       [name, encode(docs), encode(indexes)]
     );
     return result;

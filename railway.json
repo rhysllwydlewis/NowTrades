@@ -15,9 +15,9 @@
     "production": {
       "variables": {
         "NODE_ENV": "production",
-        "BASE_URL": "https://event-flow.co.uk",
-        "CANONICAL_BASE_URL": "https://event-flow.co.uk",
-        "RAILWAY_STATIC_URL": "https://event-flow.co.uk",
+        "BASE_URL": "https://nowtrades.com",
+        "CANONICAL_BASE_URL": "https://nowtrades.com",
+        "RAILWAY_STATIC_URL": "https://nowtrades.com",
         "RAILWAY_TELEMETRY_BOOTSTRAP_CONTRACT": "node -r ./services/backgroundJobTelemetryBridge.js server.js"
       }
     }

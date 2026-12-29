@@ -123,11 +123,7 @@ function createSupplierCard(supplier, position) {
   const badges = [];
 
   // Founding supplier badge
-  if (
-    supplier.isFounding ||
-    supplier.founding ||
-    (supplier.badges && supplier.badges.includes('founding'))
-  ) {
+  if (supplier.isFounding || supplier.founding || supplier.badges?.includes('founding')) {
     const yearLabel = supplier.foundingYear
       ? ` (${escapeHtml(String(supplier.foundingYear))})`
       : '';
@@ -166,13 +162,13 @@ function createSupplierCard(supplier, position) {
   }
   // Verification badges from verifications object
   if (supplier.verifications) {
-    if (supplier.verifications.email && supplier.verifications.email.verified) {
+    if (supplier.verifications.email?.verified) {
       badges.push('<span class="sp-badge sp-badge--email badge-email-verified">Email</span>');
     }
-    if (supplier.verifications.phone && supplier.verifications.phone.verified) {
+    if (supplier.verifications.phone?.verified) {
       badges.push('<span class="sp-badge sp-badge--phone badge-phone-verified">Phone</span>');
     }
-    if (supplier.verifications.business && supplier.verifications.business.verified) {
+    if (supplier.verifications.business?.verified) {
       badges.push(
         '<span class="sp-badge sp-badge--business badge-business-verified">Business</span>'
       );

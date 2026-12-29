@@ -28,7 +28,7 @@ describe('scripts/preflight.mjs', () => {
   const baseProductionEnv = {
     NODE_ENV: 'production',
     JWT_SECRET: 'a'.repeat(40),
-    MONGODB_URI: 'mongodb://localhost/test',
+    DATABASE_URL: 'postgresql://ci_user:ci_pass@db.example.invalid/nowtrades',
     BASE_URL: 'https://example.com',
     REDIS_URL: 'redis://127.0.0.1:6379',
     POSTMARK_API_KEY: 'test-postmark-token',
@@ -49,7 +49,7 @@ describe('scripts/preflight.mjs', () => {
   it('exits 1 in production when JWT_SECRET is missing', () => {
     const result = runPreflight({
       NODE_ENV: 'production',
-      MONGODB_URI: 'mongodb://localhost/test',
+      DATABASE_URL: 'postgresql://ci_user:ci_pass@db.example.invalid/nowtrades',
       BASE_URL: 'https://example.com',
     });
     expect(result.status).toBe(1);
@@ -61,7 +61,7 @@ describe('scripts/preflight.mjs', () => {
     const result = runPreflight({
       NODE_ENV: 'production',
       JWT_SECRET: 'a'.repeat(40),
-      MONGODB_URI: 'mongodb://localhost/test',
+      DATABASE_URL: 'postgresql://ci_user:ci_pass@db.example.invalid/nowtrades',
       BASE_URL: 'https://example.com',
       STRIPE_SECRET_KEY: 'REPLACE_ME_stripe_key',
     });
@@ -74,7 +74,7 @@ describe('scripts/preflight.mjs', () => {
     const result = runPreflight({
       NODE_ENV: 'production',
       JWT_SECRET: 'short',
-      MONGODB_URI: 'mongodb://localhost/test',
+      DATABASE_URL: 'postgresql://ci_user:ci_pass@db.example.invalid/nowtrades',
       BASE_URL: 'https://example.com',
     });
     expect(result.status).toBe(1);
@@ -85,7 +85,7 @@ describe('scripts/preflight.mjs', () => {
     const result = runPreflight({
       NODE_ENV: 'production',
       JWT_SECRET: 'change-me-in-production',
-      MONGODB_URI: 'mongodb://localhost/test',
+      DATABASE_URL: 'postgresql://ci_user:ci_pass@db.example.invalid/nowtrades',
       BASE_URL: 'https://example.com',
     });
     expect(result.status).toBe(1);
@@ -105,6 +105,32 @@ describe('scripts/preflight.mjs', () => {
       COMPANY_NUMBER: '12345678',
     });
     expect(result.status).toBe(0);
+  });
+
+  it.each([
+    '',
+    'mongodb://db.example.invalid/nowtrades',
+    'postgresql://localhost/nowtrades',
+    'postgresql://ci_user:%3Cpassword%3E@db.example.invalid/nowtrades',
+  ])('rejects a missing or invalid production PostgreSQL URL', DATABASE_URL => {
+    const result = runPreflight({ ...baseProductionEnv, COMPANY_NUMBER: '12345678', DATABASE_URL });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/DATABASE_URL/);
+    if (DATABASE_URL) {
+      expect(result.stderr).not.toContain(DATABASE_URL);
+    }
+  });
+
+  it('does not print a configuration value even if it matches a placeholder pattern', () => {
+    const value = 'REPLACE_ME_sensitive_test_value_42';
+    const result = runPreflight({
+      ...baseProductionEnv,
+      COMPANY_NUMBER: '12345678',
+      STRIPE_SECRET_KEY: value,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/STRIPE_SECRET_KEY contains a placeholder/);
+    expect(result.stderr).not.toContain(value);
   });
 
   it('exits 1 in production when REDIS_URL is missing', () => {
