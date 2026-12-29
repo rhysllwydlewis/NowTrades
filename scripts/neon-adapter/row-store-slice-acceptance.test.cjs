@@ -419,6 +419,131 @@ test('single-connection fixture rejects overlapping calls and expired transactio
   await equalFind();
 });
 
+test('explicit ID upserts reproduce messenger sequence and award-lock caller shapes', async () => {
+  const id = new ObjectId('1234567890abcdef12345678');
+  // The harness adds scope outside the application-shaped filter. Legacy
+  // initial(filter) uses only top-level equality, not $and subexpressions.
+  const update = async (method, filter, change, opts) => {
+    const expected = await legacy[method]({ ...scope, ...filter }, legacyClone(change), opts);
+    const actual = await row[method](filter, legacyClone(change), opts);
+    assert.deepEqual(actual, expected);
+    await equalFind();
+    return actual;
+  };
+  for (const seq of [1, 2, 3]) {
+    const result = await update(
+      'findOneAndUpdate',
+      { _id: id },
+      { $inc: { seq: 1 } },
+      { upsert: true, returnDocument: 'after' }
+    );
+    assert.equal(result.seq, seq);
+    assert.deepEqual(result._id, id);
+  }
+  const now = new Date('2030-01-01T00:00:00Z');
+  const expires = new Date('2030-01-01T00:01:00Z');
+  const lock = {
+    _id: 'partner-lock-upsert',
+    $or: [{ expiresAt: { $lte: now } }, { owner: 'owner-a' }],
+  };
+  const change = {
+    $set: { owner: 'owner-a', expiresAt: expires, acquiredAt: now },
+    $setOnInsert: { createdAt: now },
+  };
+  for (const attempt of [1, 2]) {
+    const result = await update('findOneAndUpdate', lock, change, {
+      upsert: true,
+      returnDocument: 'after',
+      includeResultMetadata: true,
+    });
+    assert.equal(result.lastErrorObject.updatedExisting, attempt === 2);
+    assert.deepEqual(result.value.createdAt, now);
+  }
+  const competing = { ...lock, $or: [{ expiresAt: { $lte: now } }, { owner: 'owner-b' }] };
+  const contention = { $set: { owner: 'owner-b', expiresAt: expires } };
+  await assert.rejects(
+    legacy.findOneAndUpdate({ ...scope, ...competing }, contention, {
+      upsert: true,
+      returnDocument: 'after',
+    }),
+    { code: 11000 }
+  );
+  await assert.rejects(
+    row.findOneAndUpdate(competing, contention, { upsert: true, returnDocument: 'after' }),
+    { code: 11000 }
+  );
+  await equalFind();
+  assert.equal((await row.findOne({ _id: lock._id })).owner, 'owner-a');
+  const later = new Date('2030-01-01T00:02:00Z');
+  const expired = { ...lock, $or: [{ expiresAt: { $lte: later } }, { owner: 'owner-b' }] };
+  const result = await update(
+    'findOneAndUpdate',
+    expired,
+    { $set: { owner: 'owner-b', acquiredAt: later }, $setOnInsert: { createdAt: later } },
+    { upsert: true, returnDocument: 'after' }
+  );
+  assert.equal(result.owner, 'owner-b');
+  assert.deepEqual(result.createdAt, now);
+  assert.deepEqual(
+    await update(
+      'updateOne',
+      { _id: 'new-upsert' },
+      { $setOnInsert: { label: 'inserted' }, $set: { label: 'explicit' } },
+      { upsert: true }
+    ),
+    {
+      acknowledged: true,
+      matchedCount: 0,
+      modifiedCount: 0,
+      upsertedId: 'new-upsert',
+      upsertedCount: 1,
+    }
+  );
+  assert.equal((await row.findOne({ _id: 'new-upsert' })).label, 'explicit');
+  const before = await update(
+    'findOneAndUpdate',
+    { _id: 'new-upsert' },
+    { $set: { label: 'updated' }, $setOnInsert: { insertedOnly: true } },
+    { projection: { _id: 0, label: 1 } }
+  );
+  assert.deepEqual(before, { label: 'explicit' });
+  assert.equal((await row.findOne({ _id: 'new-upsert' })).insertedOnly, undefined);
+  await assert.rejects(
+    row.updateOne(
+      { _id: 'cross-scope' },
+      { $setOnInsert: { tenantId: 'foreign' } },
+      { upsert: true }
+    ),
+    { code: 'ROW_SLICE_UNSUPPORTED' }
+  );
+  await assert.rejects(
+    row.updateOne(
+      { supplierId: 's1', date: '2030-01-01' },
+      { $inc: { views: 1 } },
+      { upsert: true }
+    ),
+    { code: 'ROW_SLICE_UNSUPPORTED' }
+  );
+  const crossTenant = rowsDb.collection(name, otherTenant.tenantId, otherTenant.accountId);
+  await assert.rejects(crossTenant.updateOne({ _id: id }, { $inc: { seq: 1 } }, { upsert: true }), {
+    code: 11000,
+  });
+  assert.equal(await crossTenant.findOne({ _id: id }), null);
+  const rolledBack = { _id: 'rolled-back-upsert' };
+  await assert.rejects(
+    rowsDb.transaction(async () => {
+      await row.updateOne(rolledBack, { $inc: { count: 1 } }, { upsert: true });
+      throw Error('abort upsert');
+    }),
+    /abort upsert/
+  );
+  assert.equal(await row.findOne(rolledBack), null);
+  await assert.rejects(row.updateOne(null, { $inc: { count: 1 } }, { upsert: true }), {
+    code: 'ROW_SLICE_UNSUPPORTED',
+  });
+  await equalFind();
+});
+
 test('unsupported semantics fail explicitly before modification', async () => {
   const scopedRow = row;
   const before = await scopedRow.find().toArray();

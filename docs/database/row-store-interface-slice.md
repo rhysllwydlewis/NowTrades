@@ -61,7 +61,7 @@ separately reviewed compatibility decision.
 
 Supported filters are ordinary field conditions using $eq, $ne, $in,
 $nin, $gt, $gte, $lt, $lte, $exists and $and/$or. Unsupported operators,
-replacement/upsert/positional or pipeline updates, aggregate, index
+replacement/general upsert/positional or pipeline updates, aggregate, index
 operations, unsupported cursor operations, unusual paths or unrecognised
 options fail explicitly. Bounds are 500 records per scope/read and 50
 documents per insertMany. Other BSON ID types, non-object parent updates,
@@ -80,6 +80,39 @@ a caller. The fixture explicitly refuses to acknowledge a silent rollback;
 caught-error parity requires a later design for savepoints/error handling.
 One fixture connection rejects parallel or expired transaction contexts
 rather than let work accidentally enter a different transaction.
+
+## Follow-on: exact-ID upsert and returned document slice
+
+This bounded fixture extension supports explicit scalar `_id` equality
+(string or ObjectId, also `$eq`) upsert with optional logical lease
+predicates, `updateOne`/`updateMany` and `findOneAndUpdate` with
+before/after, projection and optional result metadata. It applies
+`$setOnInsert` only to newly created records with the current
+adapter's `$set` precedence. The constructor scope is fixed and
+immutable; new rows inherit it, never a user-supplied scope. Other
+filter-generated insert values and compound-key upserts are refused.
+
+The differential tests follow the actual query/update shapes (with
+synthetic fixed scope added by the harness) of
+[`messenger-v4.service.js` `_nextSeq`](../../services/messenger-v4.service.js)
+(ObjectId, `$inc`, after-return) and
+[`partnerRewardAwardLockService.js` `acquire`](../../services/partnerRewardAwardLockService.js)
+(explicit ID plus expiry/owner `$or`, `$set` and `$setOnInsert`,
+active lease duplicate 11000, expired lease reacquisition). They compare
+typed returned documents, metadata, immutable creation dates,
+transaction rollback and rejected cross-scope duplicate IDs. These
+are sequential differential tests, not actual service integration or
+proof of atomic allocation from concurrent row clients. The existing
+legacy adapter's initial filter does not derive equality from `$and`,
+so the comparator adds fixture scope at top level rather than nesting it.
+
+The real [`analyticsService.js`](../../services/analyticsService.js)
+uses `(supplierId,date)` compound-key upserts and `$push` with
+`$each/$slice`; that remains explicitly unsupported, as do arbitrary
+upsert seeds, application session objects and savepoint parity. The
+actual service is not redirected to this module. Independent client
+pooling, exact uniqueness for all real lease/counter keys, concurrency
+and rollback under caught SQL errors remain mandatory before deployment.
 
 ## Executable differential test
 
