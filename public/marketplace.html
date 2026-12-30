@@ -69,7 +69,7 @@
     <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15" />
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
     <link rel="stylesheet" href="/assets/css/navbar.css?v=b4356ceafd14" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true" />
-    <link rel="stylesheet" href="/assets/css/marketplace.css?v=7ec92066f82c" />
+    <link rel="stylesheet" href="/assets/css/marketplace.css?v=7f5fcf414622" />
     <link rel="stylesheet" href="/assets/css/skeleton.css?v=2.1.1" />
     <!-- Issue 2 Fix: Marketplace skeleton loading CSS -->
     <link rel="stylesheet" href="/assets/css/marketplace-skeleton.css?v=2.1.0" />
@@ -308,8 +308,9 @@
 
       <section class="section">
         <div class="container marketplace-container">
-          <!-- Left Sidebar: Filters -->
-          <aside class="marketplace-sidebar" role="search" aria-label="Search and filter listings">
+          <details class="marketplace-filter-panel" id="marketplace-filter-panel" open>
+            <summary class="mobile-filter-toggle" id="mobile-filter-toggle">Filters</summary>
+            <aside class="marketplace-sidebar" role="search" aria-label="Search and filter listings">
             <div class="card">
               <h2 style="margin-top: 0;">Filters</h2>
               
@@ -388,7 +389,9 @@
                 <button type="button" class="ef-cta btn-quick-search" data-marketplace-search="timber">Timber</button>
               </div>
             </div>
-          </aside>
+              <button type="button" class="marketplace-filters-done" id="marketplace-filters-done" hidden>Done</button>
+            </aside>
+          </details>
 
           <!-- Main Content: Listings -->
           <section class="marketplace-main" aria-labelledby="marketplace-heading">
@@ -422,11 +425,6 @@
           </section>
         </div>
       </section>
-
-      <!-- Mobile Filter Toggle Button -->
-      <button class="ef-cta mobile-filter-toggle" id="mobile-filter-toggle" aria-label="Toggle filters">
-        <span>Filters</span>
-      </button>
 
       <section class="section section--muted" aria-labelledby="marketplace-buying-heading">
         <div class="container marketplace-buying-info">
@@ -535,7 +533,7 @@
     <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
     <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
     <script src="/assets/js/utils/modal-a11y.js?v=18.8.1" defer></script>
-    <script src="/assets/js/marketplace.js?v=955a15918282" defer></script>
+    <script src="/assets/js/marketplace.js?v=d1400aef6a25" defer></script>
     <script src="/messenger/js/QuickComposeV4.js?v=1af4a5d42e35" defer></script>
     
     <script src="/assets/js/pages/marketplace-dom-init.js" defer></script>

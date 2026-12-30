@@ -75,7 +75,8 @@
 }
 
 /* Sidebar */
-.marketplace-sidebar {
+.marketplace-filter-panel {
+  min-width: 0;
   position: sticky;
   top: 80px;
   height: fit-content;
@@ -312,27 +313,10 @@
   box-shadow: 0 2px 4px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.2);
 }
 
-/* Mobile Filter Toggle */
-.mobile-filter-toggle {
+/* The same filter fields serve the desktop sidebar and the mobile disclosure. */
+.mobile-filter-toggle,
+.marketplace-filters-done[hidden] {
   display: none;
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  padding: 12px 20px;
-  background: var(--ink, var(--nt-brand-ink, #10283a));
-  color: white;
-  border: none;
-  border-radius: 24px;
-  font-size: 14px;
-  font-weight: 600;
-  box-shadow: 0 4px 12px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.3);
-  cursor: pointer;
-  z-index: 100;
-  transition: transform 0.2s ease;
-}
-
-.mobile-filter-toggle:hover {
-  transform: translateY(-2px);
 }
 
 /* Marketplace Grid - 2 columns wide */
@@ -580,30 +564,36 @@
     gap: 0;
   }
 
-  .marketplace-sidebar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
+  .marketplace-filter-panel {
+    position: static;
+    margin-bottom: 12px;
+  }
+
+  .mobile-filter-toggle,
+  .marketplace-filters-done:not([hidden]) {
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 10px 16px;
+    border: 1px solid var(--border, #e7eaf0);
+    border-radius: 8px;
     background: white;
-    z-index: 1000;
-    overflow-y: auto;
-    padding: 20px;
-    transform: translateX(-100%);
-    transition: transform 0.3s ease;
-  }
-
-  .marketplace-sidebar.active {
-    transform: translateX(0);
-  }
-
-  .marketplace-sidebar .card:first-child {
-    margin-top: 0;
+    color: var(--ink, #10283a);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
   }
 
   .mobile-filter-toggle {
-    display: block;
+    display: list-item;
+    list-style-position: inside;
+  }
+
+  .marketplace-filter-panel[open] > .mobile-filter-toggle {
+    margin-bottom: 8px;
+  }
+
+  .marketplace-sidebar h2:first-child {
+    display: none;
   }
 
   .marketplace-header {
