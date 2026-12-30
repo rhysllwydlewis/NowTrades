@@ -1,0 +1,116 @@
+.nt-compare {
+  min-width: 0;
+  color: #10283a;
+}
+.nt-compare-tools,
+.nt-compare-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.nt-compare-tools {
+  justify-content: space-between;
+  margin-block: 0.75rem;
+}
+.nt-compare-tools h2 {
+  margin: 0;
+}
+.nt-compare-button,
+.nt-compare-actions a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.8rem;
+  border-radius: 0.45rem;
+  font: inherit;
+}
+.nt-compare-button {
+  cursor: pointer;
+  background: white;
+  color: #10283a;
+  border: 1px solid #a6b1b8;
+}
+.nt-compare-button:disabled {
+  cursor: default;
+  color: #526575;
+  background: #f4f6f7;
+}
+.nt-compare-tools .nt-compare-button:not(:disabled) {
+  color: white;
+  background: #10283a;
+}
+.nt-compare-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.nt-compare table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1rem;
+}
+.nt-compare th,
+.nt-compare td {
+  min-width: 9rem;
+  padding: 0.75rem;
+  border-bottom: 1px solid #dae0e3;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.nt-compare tr > :first-child {
+  min-width: 5.5rem;
+}
+.nt-compare thead th {
+  background: #edf1f3;
+}
+.nt-compare-status:empty {
+  display: none;
+}
+.nt-compare-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100% - 3rem);
+  padding: 1.25rem;
+  border: 1px solid #a6b1b8;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #10283a;
+  overflow: auto;
+}
+.nt-compare-dialog::backdrop {
+  background: #10283a88;
+}
+.nt-compare-dialog h2 {
+  margin: 0 0 0.75rem;
+}
+.nt-compare-dialog label,
+.nt-compare-dialog input {
+  display: block;
+  width: 100%;
+}
+.nt-compare-dialog input {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0.5rem;
+  margin: 0.25rem 0 0.75rem;
+  font: inherit;
+}
+.nt-compare-results {
+  display: grid;
+  gap: 0.35rem;
+}
+.nt-compare-results:not(:empty) {
+  margin-block: 0.75rem;
+}
+.nt-compare-results button {
+  display: block;
+  text-align: left;
+}
+.nt-compare-results small {
+  display: block;
+  color: #526575;
+}
