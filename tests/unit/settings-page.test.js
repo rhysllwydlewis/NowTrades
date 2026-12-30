@@ -46,6 +46,13 @@ describe('the markup', () => {
     expect(html).not.toMatch(/<style[\s>]/);
   });
 
+  test('deletion describes anonymisation and requests provider cancellation without guarantees', () => {
+    expect(html).toContain('Remove or anonymise account data; some records may be retained');
+    expect(html).toContain('Request cancellation of active subscriptions');
+    expect(html).not.toContain('Permanently remove your messages and reviews');
+    expect(html).not.toContain('Cancel all active subscriptions');
+  });
+
   test('the photo upload is a button, not a label for a display:none input', () => {
     expect(html).toContain('<button type="button" id="avatar-upload-btn"');
     expect(html).not.toMatch(/<label[^>]*for="avatar-upload-input"/);

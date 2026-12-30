@@ -30,7 +30,7 @@ const accountAuth = settingsAccountAuth(authRequired);
 const avatarUpload = photoUpload.upload;
 
 async function invalidateAvatarDependentCaches(app) {
-  const seoRouter = app && app.locals && app.locals.publicSupplierSeoRouter;
+  const seoRouter = app?.locals?.publicSupplierSeoRouter;
   if (seoRouter && typeof seoRouter.invalidateSupplierCache === 'function') {
     seoRouter.invalidateSupplierCache();
   }
@@ -577,15 +577,6 @@ router.delete('/', writeLimiter, accountAuth, csrfProtection, async (req, res) =
 
     const userId = user.id;
 
-    // Delete avatar if present — a stored file, not covered by the cascade below.
-    if (user.avatarUrl) {
-      try {
-        await photoUpload.deleteImage(user.avatarUrl);
-      } catch (avatarErr) {
-        logger.warn('Could not delete avatar during account deletion:', avatarErr);
-      }
-    }
-
     // Reuse the same cascade the admin "delete user" flow uses, so
     // self-service deletion cancels any live Stripe subscription, removes
     // or anonymises everything the account owns on the supplier side
@@ -601,7 +592,7 @@ router.delete('/', writeLimiter, accountAuth, csrfProtection, async (req, res) =
     // orphaning everything else.
     // Pass no actor (self-service, not admin-initiated) so the "cannot
     // delete your own account" admin guard doesn't apply here.
-    let cascadeSummary;
+    let cascadeSummary = null;
     try {
       cascadeSummary = await deleteUserAndOwnedData(user, null);
     } catch (deleteErr) {
@@ -612,11 +603,25 @@ router.delete('/', writeLimiter, accountAuth, csrfProtection, async (req, res) =
       });
     }
 
+    // Only clean up the avatar after the account deletion succeeds. A failed
+    // deletion must not remove an image that the surviving account still uses.
+    if (user.avatarUrl) {
+      try {
+        await photoUpload.deleteImage(user.avatarUrl);
+      } catch (avatarErr) {
+        logger.warn('Could not delete avatar during account deletion:', avatarErr);
+      }
+    }
+
     logger.info(`Account permanently deleted (self-service): ${userId}`, { cascadeSummary });
 
     // Clear session / cookie
     if (req.session && typeof req.session.destroy === 'function') {
-      req.session.destroy(() => {});
+      req.session.destroy(error => {
+        if (error) {
+          logger.warn('Could not clear the deleted account session');
+        }
+      });
     }
     res.clearCookie('token');
 
