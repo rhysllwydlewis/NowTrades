@@ -134,6 +134,148 @@ test.describe('Admin packages page @backend', () => {
     ).toHaveText(approvedLabel);
   });
 
+  test('retrying an image after creating a service updates the same service', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await openPage(page, context, baseURL);
+    const title = `Image retry ${runId}`;
+    const renamed = `${title} revised`;
+    const paths = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === 'POST' && path === '/api/admin/packages') {
+        paths.push(path);
+      }
+    });
+    try {
+      await page.locator('#addPackageBtn').click();
+      await page.locator('#packageSupplierId').selectOption(fixtures.supplier.id);
+      await page.locator('#packageTitle').fill(title);
+      await page.locator('#packageDescription').fill('Synthetic service image retry.');
+      await page.locator('#packagePrice').fill('£125');
+      await page.locator('#imageFileInput').setInputFiles('public/favicon-96x96.png');
+      await page.route(
+        '**/api/v1/admin/packages/*/image',
+        route =>
+          route.fulfill({
+            status: 503,
+            json: { error: 'Image storage unavailable' },
+          }),
+        { times: 1 }
+      );
+      const created = page.waitForResponse(
+        res =>
+          res.request().method() === 'POST' && new URL(res.url()).pathname === '/api/admin/packages'
+      );
+      await page.locator('#savePackageBtn').click();
+      const response = await created;
+      expect(response.status()).toBe(201);
+      const { package: saved } = await response.json();
+      await expect(page.locator('#savePackageBtn')).toBeEnabled();
+
+      await page.locator('#packageTitle').fill(renamed);
+      const updatePath = `/api/admin/packages/${saved.id}`;
+      const imagePath = `/api/v1/admin/packages/${saved.id}/image`;
+      await page.route(
+        `**${updatePath}`,
+        route => route.fulfill({ status: 503, json: { error: 'Service update unavailable' } }),
+        { times: 1 }
+      );
+      const imageStored = page.waitForResponse(
+        res =>
+          new URL(res.url()).pathname === imagePath && res.request().method() === 'POST' && res.ok()
+      );
+      const updateRefused = page.waitForResponse(
+        res =>
+          new URL(res.url()).pathname === updatePath &&
+          res.request().method() === 'PUT' &&
+          res.status() === 503
+      );
+      await page.locator('#savePackageBtn').click();
+      const { imageUrl } = await (await imageStored).json();
+      await updateRefused;
+      await expect(page.locator('#savePackageBtn')).toBeEnabled();
+
+      await page.locator('#savePackageBtn').click();
+      await expect(rowFor(page, renamed)).toBeVisible();
+      const services = await (await page.request.get('/api/admin/packages')).json();
+      const matches = services.items.filter(item => [title, renamed].includes(item.title));
+      expect(matches).toHaveLength(1);
+      expect(matches[0]).toMatchObject({
+        id: saved.id,
+        supplierId: fixtures.supplier.id,
+        title: renamed,
+      });
+      expect(imageUrl).not.toBe(saved.image);
+      expect(matches[0].image).toBe(imageUrl);
+      expect(matches[0].gallery).toHaveLength(1);
+      expect(paths).toHaveLength(1);
+    } finally {
+      const { items } = await (await page.request.get('/api/admin/packages')).json();
+      for (const item of items.filter(
+        record =>
+          record.supplierId === fixtures.supplier.id && [title, renamed].includes(record.title)
+      )) {
+        await page.request.delete(`/api/admin/packages/${encodeURIComponent(item.id)}`);
+      }
+    }
+  });
+
+  test('switching service editors does not upload another service’s unsaved photo', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await openPage(page, context, baseURL);
+    await page.locator(`[data-action="editPackage"][data-id="${fixtures.package.id}"]`).click();
+    await page.locator('#imageFileInput').setInputFiles('public/favicon-96x96.png');
+    await expect(page.locator('#previewImage')).toHaveAttribute('src', /^data:image/);
+
+    const otherId = fixtures.pausedPackage.id;
+    await page.locator(`[data-action="editPackage"][data-id="${otherId}"]`).click();
+    await expect(page.locator('#packageId')).toHaveValue(otherId);
+    const attemptedUploads = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/image')) {
+        attemptedUploads.push(request.url());
+      }
+    });
+    await page.locator('#packagePrice').fill('£190');
+    await page.locator('#savePackageBtn').click();
+    await expect(page.locator('#packageFormSection')).toBeHidden();
+    const services = await (await page.request.get('/api/admin/packages')).json();
+    expect(services.items.find(item => item.id === otherId)).toMatchObject({
+      price_display: '£190',
+      image: '/assets/images/placeholders/package-event.svg',
+    });
+    expect(attemptedUploads).toEqual([]);
+  });
+
+  test('the service image picker opens once with Enter or Space', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await openPage(page, context, baseURL);
+    await page.locator('#addPackageBtn').click();
+    const zone = page.locator('#imageUploadZone');
+    let openings = 0;
+    page.on('filechooser', () => {
+      openings += 1;
+    });
+    for (const key of ['Enter', 'Space']) {
+      await zone.focus();
+      const [chooser] = await Promise.all([
+        page.waitForEvent('filechooser', { timeout: 5000 }),
+        page.keyboard.press(key),
+      ]);
+      await chooser.setFiles([]);
+    }
+    expect(openings).toBe(2);
+  });
+
   test('a package can be added for a supplier and deleted again', async ({
     page,
     context,

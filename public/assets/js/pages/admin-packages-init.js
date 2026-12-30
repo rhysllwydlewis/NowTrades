@@ -2,8 +2,8 @@
 (function () {
   let allPackages = [];
   let allSuppliers = [];
-  let currentImageFile = null;
-  let currentImageUrl = null;
+  // Keep pending files and asynchronous callbacks tied to the editor that owns them.
+  let activeDraft = {};
   let currentFilter = 'all'; // Track current filter state
   // 221 packages used to be drawn at once; now 50 a page, with Previous / Next under the table
   const PACKAGE_PAGE_SIZE = 50;
@@ -227,21 +227,6 @@
     });
   }
 
-  /**
-   * Image Upload Functionality
-   *
-   * This section handles package image uploads through a drag-and-drop UI.
-   * Flow:
-   * 1. User selects/drops an image file
-   * 2. handleImageFile() validates and creates a preview
-   * 3. File is stored in currentImageFile, preview URL in currentImageUrl
-   * 4. On form submit, if currentImageFile exists:
-   *    a. For new packages: create package with placeholder, then upload image
-   *    b. For existing packages: upload image, then update package with new URL
-   * 5. Image is uploaded to /api/admin/packages/:id/image endpoint
-   * 6. Backend processes image using Sharp and saves to filesystem
-   * 7. Package document in MongoDB is updated with the image URL
-   */
   function setupImageUpload() {
     const uploadZone = document.getElementById('imageUploadZone');
     const fileInput = document.getElementById('imageFileInput');
@@ -250,6 +235,16 @@
     // Click to upload
     uploadZone.addEventListener('click', e => {
       if (e.target !== changeBtn && !changeBtn.contains(e.target)) {
+        fileInput.click();
+      }
+    });
+
+    uploadZone.addEventListener('keydown', event => {
+      if (event.target !== uploadZone || !['Enter', ' '].includes(event.key)) {
+        return;
+      }
+      event.preventDefault();
+      if (!event.repeat) {
         fileInput.click();
       }
     });
@@ -306,9 +301,8 @@
    * - File size must be under 5MB (aligns with backend 10MB limit)
    *
    * On success:
-   * - Sets currentImageFile for later upload
+   * - Keeps the file with the editor that selected it
    * - Creates and displays a preview using FileReader
-   * - Stores preview data URL in currentImageUrl
    */
   function handleImageFile(file) {
     // Validate file size (5MB)
@@ -327,46 +321,27 @@
       return;
     }
 
-    currentImageFile = file;
+    const draft = activeDraft;
+    draft.file = file;
 
     // Show preview
     const reader = new FileReader();
     reader.addEventListener('load', e => {
+      if (draft !== activeDraft || file !== draft.file) {
+        return;
+      }
       const placeholder = document.getElementById('uploadPlaceholder');
       const preview = document.getElementById('imagePreview');
       const previewImage = document.getElementById('previewImage');
 
       previewImage.src = e.target.result;
-      // Store the preview URL for use when upload is disabled
-      currentImageUrl = e.target.result;
       placeholder.style.display = 'none';
-      preview.style.display = 'block';
+      preview.hidden = false;
     });
     reader.readAsDataURL(file);
   }
 
-  /**
-   * Load package data into the edit form
-   * @param {string} id - Package ID
-   *
-   * Populates form fields with package data including:
-   * - All text fields (title, description, price, etc.)
-   * - Image preview if package has an existing image
-   * - Sets currentImageUrl to existing image for preservation
-   * - Shows supplier name as read-only (not editable)
-   *
-   * Note: When editing, if user doesn't upload a new image,
-   * the existing currentImageUrl will be used to preserve the image.
-   */
-  window.editPackage = function (id) {
-    const pkg = allPackages.find(p => p.id === id);
-    if (!pkg) {
-      if (typeof Toast !== 'undefined') {
-        Toast.error('Service not found');
-      }
-      return;
-    }
-
+  function setEditingIdentity(pkg) {
     document.getElementById('formTitle').textContent = 'Edit Service';
     document.getElementById('packageId').value = pkg.id;
 
@@ -386,7 +361,32 @@
     supplierReadOnlyName.textContent = supplierName;
     supplierReadOnlyId.value = pkg.supplierId || '';
     supplierReadOnly.classList.remove('hidden');
+  }
 
+  /**
+   * Load package data into the edit form
+   * @param {string} id - Package ID
+   *
+   * Populates form fields with package data including:
+   * - All text fields (title, description, price, etc.)
+   * - Image preview if package has an existing image
+   * - Shows supplier name as read-only (not editable)
+   *
+   * Note: When editing, if user doesn't upload a new image,
+   * the existing URL will be used to preserve the image.
+   */
+  window.editPackage = function (id) {
+    const pkg = allPackages.find(p => p.id === id);
+    if (!pkg) {
+      if (typeof Toast !== 'undefined') {
+        Toast.error('Service not found');
+      }
+      return;
+    }
+
+    activeDraft = { imageUrl: pkg.image };
+    document.getElementById('imageFileInput').value = '';
+    setEditingIdentity(pkg);
     document.getElementById('packageTitle').value = pkg.title || '';
     document.getElementById('packageDescription').value = pkg.description || '';
     document.getElementById('packagePrice').value = pkg.price_display || pkg.price || '';
@@ -394,16 +394,14 @@
     document.getElementById('packageApproved').checked = Boolean(pkg.approved);
     document.getElementById('packageFeatured').checked = Boolean(pkg.featured);
 
-    // Show image preview if exists
+    const preview = document.getElementById('imagePreview');
+    const previewImage = document.getElementById('previewImage');
+    preview.hidden = !pkg.image;
+    document.getElementById('uploadPlaceholder').style.display = pkg.image ? 'none' : 'block';
     if (pkg.image) {
-      const placeholder = document.getElementById('uploadPlaceholder');
-      const preview = document.getElementById('imagePreview');
-      const previewImage = document.getElementById('previewImage');
-
       previewImage.src = pkg.image;
-      placeholder.style.display = 'none';
-      preview.style.display = 'block';
-      currentImageUrl = pkg.image;
+    } else {
+      previewImage.removeAttribute('src');
     }
 
     document.getElementById('packageFormSection').style.display = 'block';
@@ -492,8 +490,7 @@
     document.getElementById('formTitle').textContent = 'Add Service';
     document.getElementById('packageForm').reset();
     document.getElementById('packageId').value = '';
-    currentImageFile = null;
-    currentImageUrl = null;
+    activeDraft = {};
 
     // Show the dropdown and hide read-only supplier display
     const supplierSelect = document.getElementById('packageSupplierId');
@@ -507,7 +504,7 @@
     const placeholder = document.getElementById('uploadPlaceholder');
     const preview = document.getElementById('imagePreview');
     placeholder.style.display = 'block';
-    preview.style.display = 'none';
+    preview.hidden = true;
 
     document.getElementById('packageFormSection').style.display = 'block';
     scrollToForm();
@@ -517,29 +514,9 @@
   document.getElementById('cancelFormBtn').addEventListener('click', () => {
     document.getElementById('packageFormSection').style.display = 'none';
     document.getElementById('packageForm').reset();
-    currentImageFile = null;
-    currentImageUrl = null;
+    activeDraft = {};
   });
 
-  /**
-   * Package Form Submit Handler
-   *
-   * Handles both creating new packages and updating existing ones.
-   *
-   * Image Upload Strategy:
-   * - If currentImageFile exists (user selected a new image):
-   *   * For NEW packages: Create package with placeholder → Upload image → Image URL auto-saved by backend
-   *   * For EDIT: Upload image first → Get URL → Update package with new URL
-   * - If NO currentImageFile (no new image selected):
-   *   * Use currentImageUrl (preserves existing image on edit)
-   *   * Or use placeholder for new packages without images
-   *
-   * This ensures:
-   * 1. Images are properly uploaded via /api/admin/packages/:id/image
-   * 2. Package documents in MongoDB have correct image URLs
-   * 3. Existing images are preserved when editing without changing image
-   */
-  // Package Form Submit
   /** The supplier a package belongs to: the hidden input when editing, the dropdown when creating. */
   function readSupplierId(isEditing) {
     return document.getElementById(isEditing ? 'supplierReadOnlyId' : 'packageSupplierId').value;
@@ -600,9 +577,9 @@
   }
 
   /** Uploads the chosen file for a package and returns its stored URL. Throws what the server said. */
-  async function uploadPackageImage(packageId) {
+  async function uploadPackageImage(packageId, file) {
     const formData = new FormData();
-    formData.append('image', currentImageFile);
+    formData.append('image', file);
     const uploadResponse = await fetch(`/api/v1/admin/packages/${packageId}/image`, {
       method: 'POST',
       headers: { 'X-CSRF-Token': window.__CSRF_TOKEN__ },
@@ -617,7 +594,8 @@
   }
 
   /** Saves a package whose image is a file the admin chose, which can only be uploaded once it exists. */
-  async function saveWithUploadedFile(id, isEditing, packageData) {
+  async function saveWithUploadedFile(id, isEditing, packageData, draft) {
+    const file = draft.file;
     await ensureCsrfToken();
     let packageId = id;
     // A new package is created first, with the placeholder, so the upload has somewhere to go.
@@ -625,8 +603,18 @@
       packageData.image = PLACEHOLDER_IMAGE;
       const createResponse = await api('/api/admin/packages', 'POST', packageData);
       packageId = createResponse.package.id;
+      draft.createdId = packageId;
+      if (activeDraft === draft) {
+        setEditingIdentity(createResponse.package);
+      }
     }
-    const imageUrl = await uploadPackageImage(packageId);
+    const imageUrl = await uploadPackageImage(packageId, file);
+    // The upload endpoint has already stored this image. If the metadata PUT fails,
+    // retry that PUT with the confirmed URL rather than uploading a second gallery item.
+    draft.imageUrl = imageUrl;
+    if (draft.file === file) {
+      delete draft.file;
+    }
     // An edited package is updated with the new image URL; a new one already has it from the upload.
     if (isEditing) {
       packageData.image = imageUrl;
@@ -637,7 +625,7 @@
   /** Saves a package whose image is a URL, the one already on it, or the placeholder. */
   async function saveWithImageUrl(id, isEditing, packageData) {
     const typedUrl = document.getElementById('packageImage').value;
-    packageData.image = currentImageUrl || typedUrl || PLACEHOLDER_IMAGE;
+    packageData.image = activeDraft.imageUrl || typedUrl || PLACEHOLDER_IMAGE;
     if (isEditing) {
       await api(`/api/admin/packages/${id}`, 'PUT', packageData);
     } else {
@@ -648,6 +636,11 @@
   document.getElementById('packageForm').addEventListener('submit', async e => {
     e.preventDefault();
 
+    const saveBtn = document.getElementById('savePackageBtn');
+    if (saveBtn.disabled) {
+      return;
+    }
+    const draft = activeDraft;
     const id = document.getElementById('packageId').value;
     const isEditing = Boolean(id);
 
@@ -662,12 +655,11 @@
     const packageData = readPackageData(supplierId);
 
     try {
-      const saveBtn = document.getElementById('savePackageBtn');
       saveBtn.disabled = true;
       saveBtn.textContent = 'Saving...';
 
-      if (currentImageFile) {
-        await saveWithUploadedFile(id, isEditing, packageData);
+      if (draft.file) {
+        await saveWithUploadedFile(id, isEditing, packageData, draft);
       } else {
         await saveWithImageUrl(id, isEditing, packageData);
       }
@@ -676,15 +668,20 @@
         Toast.success(isEditing ? 'Service updated successfully' : 'Service created successfully');
       }
 
-      document.getElementById('packageFormSection').style.display = 'none';
-      document.getElementById('packageForm').reset();
-      currentImageFile = null;
-      currentImageUrl = null;
+      if (draft === activeDraft) {
+        document.getElementById('packageFormSection').style.display = 'none';
+        document.getElementById('packageForm').reset();
+        activeDraft = {};
+      }
       await loadPackages();
     } catch (err) {
-      notifyError(`Failed to save service: ${err.message}`);
+      if (!isEditing && draft.createdId) {
+        notifyError(`Service created, but the image upload was not confirmed. ${err.message}`);
+        await loadPackages();
+      } else {
+        notifyError(`Failed to save service: ${err.message}`);
+      }
     } finally {
-      const saveBtn = document.getElementById('savePackageBtn');
       saveBtn.disabled = false;
       saveBtn.textContent = 'Save Service';
     }
