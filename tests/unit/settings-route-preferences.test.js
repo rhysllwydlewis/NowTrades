@@ -48,13 +48,14 @@ function buildApp(db) {
 }
 
 describe('GET /api/me/settings — preference fields', () => {
-  it('reports not-subscribed when no newsletter row exists', async () => {
+  it('does not look up newsletter membership for an unverified email', async () => {
     const db = buildDb({ users: [{ id: 'user_1', email: 'u@example.com' }] });
     const app = buildApp(db);
 
     const res = await request(app).get('/api/me/settings').expect(200);
 
-    expect(res.body.newsletterStatus).toBe('not-subscribed');
+    expect(res.body.newsletterStatus).toBe('email-unverified');
+    expect(db.findOne).not.toHaveBeenCalledWith('newsletterSubscribers', expect.anything());
     expect(res.body.communityDigestCadence).toBe('weekly');
     expect(res.body.browseNudgeOptOut).toBe(false);
     expect(res.body.verificationReminderOptOut).toBe(false);
