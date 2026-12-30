@@ -130,3 +130,34 @@ test('ended completed checkout can be rechecked without creating a new purchase'
   await expect(page.locator('[data-pricing-plan="pro"]')).not.toBeDisabled();
   expect(posts.map(p => p.pathname)).toEqual(['/api/v2/subscriptions/checkout-intent/recheck']);
 });
+
+
+for (const width of [320, 1440]) {
+  test('checkout return directs users to their actual billing status at ' + width + 'px', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await context.addCookies([
+      { name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL },
+    ]);
+    await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+    await page.route('**/api/**', route => route.fulfill({ status: 503, json: {} }));
+    const target = width === 320 ? '/payment-success?session_id=fixture-return' : '/payment-success';
+    await page.goto(target, { waitUntil: 'domcontentloaded' });
+    const main = page.locator('main');
+    await expect(main.getByRole('heading', { name: 'Check your payment' })).toBeVisible();
+    await expect(
+      main.getByText('We cannot confirm your payment here.', { exact: false })
+    ).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Manage subscription' })).toHaveAttribute(
+      'href',
+      '/supplier/subscription'
+    );
+    await expect(main).not.toContainText(/payment successful|transaction has been completed/i);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+    ).toBe(true);
+  });
+}
