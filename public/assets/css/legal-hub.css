@@ -705,8 +705,11 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 0 18px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 14px;
+  white-space: normal;
+  text-align: center;
   border: 1px solid var(--lh-accent);
   border-radius: var(--lh-radius-sm);
   background: var(--lh-accent);
@@ -715,7 +718,7 @@
   font: inherit;
   font-size: 14px;
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.3;
   text-decoration: none;
   cursor: pointer;
   transition:

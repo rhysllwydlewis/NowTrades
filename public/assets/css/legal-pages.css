@@ -80,6 +80,8 @@ body {
 .legal-doc-layout > .card {
   /* The document card centres itself on the unenhanced page; inside the grid
      it should fill its column instead. */
+  width: 100%;
+  box-sizing: border-box;
   max-width: none;
   margin: 0;
   min-width: 0;
