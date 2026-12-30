@@ -465,15 +465,15 @@
     if (window.__CSRF_TOKEN__) {
       return window.__CSRF_TOKEN__;
     }
-    const meta = document.querySelector('meta[name="csrf-token"]');
-    if (meta && meta.getAttribute('content')) {
-      return meta.getAttribute('content');
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    if (token) {
+      return token;
     }
     const match = document.cookie.match(/(?:^|;\s*)(?:csrf|csrfToken)=([^;]+)/);
     if (match) {
       try {
         return decodeURIComponent(match[1]);
-      } catch (_) {
+      } catch {
         return match[1];
       }
     }
@@ -1100,7 +1100,7 @@
         year: 'numeric',
         timeZone: 'UTC',
       });
-    } catch (_) {
+    } catch {
       return dateStr;
     }
   }
