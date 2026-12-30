@@ -2129,3 +2129,95 @@ test('browser: a disputed deal retains its reservation and shows a support pathw
   await expect(main.getByRole('button', { name: 'Review and accept' })).toHaveCount(0);
   await viewportMatrix(page, 'disputed-deal');
 });
+
+test('browser: compact member table actions remain one line and tablet matches do not stretch empty panels', async ({
+  browser,
+  exchange,
+}) => {
+  await matched(exchange, 2000, 59232);
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  try {
+    await context.route(
+      url => url.origin !== exchange.origin,
+      route => route.abort()
+    );
+    await exchange.signInPage(context, 'buyer');
+    const page = await context.newPage();
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const route of ['overview', 'deals', 'documents']) {
+        const main = await openPrivate(page, exchange, route);
+        const actions = main.locator('table .btn.tiny');
+        expect(await actions.count()).toBeGreaterThan(0);
+        for (const action of await actions.all()) {
+          const layout = await action.evaluate(node => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return {
+              text: node.textContent.trim(),
+              lines: [...range.getClientRects()].filter(rect => rect.width > 1).length,
+              height: node.getBoundingClientRect().height,
+            };
+          });
+          expect(layout.lines, layout.text).toBe(1);
+          expect(layout.height, layout.text).toBeGreaterThanOrEqual(44);
+          await action.scrollIntoViewIfNeeded();
+          await expect(action).toBeInViewport();
+        }
+        await assertNoHorizontalOverflow(page, route);
+      }
+    }
+    await page.setViewportSize({ width: 768, height: 900 });
+    const matches = await openPrivate(page, exchange, 'matches');
+    const panels = matches.locator('.split > .panel');
+    const first = await panels.first().boundingBox();
+    const last = await panels.last().boundingBox();
+    expect(first.height).toBeLessThan(last.height);
+    await assertNoHorizontalOverflow(page, 'matches tablet');
+  } finally {
+    await context.close();
+  }
+});
+
+test('browser: tablet admin shows compact priority work and unbroken rule versions', async ({
+  browser,
+  exchange,
+}) => {
+  await matched(exchange);
+  const context = await browser.newContext({
+    viewport: { width: 768, height: 900 },
+    serviceWorkers: 'block',
+  });
+  try {
+    await context.route(
+      url => url.origin !== exchange.origin,
+      route => route.abort()
+    );
+    await exchange.signInPage(context, 'reviewer-a');
+    const page = await context.newPage();
+    await page.goto(exchange.origin + '/exchange-admin#overview');
+    const main = page.getByRole('main');
+    await expect(main.locator('h1')).toHaveText('Exchange administration');
+    const priority = main
+      .locator('.panel')
+      .filter({ has: page.getByRole('heading', { name: 'Priority work' }) });
+    await expect(priority).toBeVisible();
+    expect((await priority.boundingBox()).height).toBeLessThan(250);
+    await page.goto(exchange.origin + '/exchange-admin#rules');
+    await expect(main.locator('h1')).toHaveText('Scheme rules');
+    const version = main.locator('table a[href="#rules"]');
+    await expect(version).toBeVisible();
+    const rects = await version.evaluate(node => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].filter(rect => rect.width > 1).length;
+    });
+    expect(rects).toBe(1);
+    await assertNoHorizontalOverflow(page, 'admin rules tablet');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await assertNoHorizontalOverflow(page, 'admin rules desktop');
+    await expect(version).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

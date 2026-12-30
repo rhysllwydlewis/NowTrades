@@ -2105,3 +2105,22 @@ dialog .panel-title:has(.dialog-status-icon) > .icon-btn {
     font-size: clamp(18px, 5.8vw, 25px);
   }
 }
+
+/* Table controls can use the existing horizontal scroll area without breaking
+   short action labels into two lines. Retain a full touch target on phones. */
+.table-wrap .btn.tiny {
+  white-space: nowrap;
+}
+
+@media (max-width: 620px) {
+  .table-wrap .btn.tiny {
+    min-height: 44px;
+  }
+}
+
+/* At tablet widths a short list need not stretch to the height of its detail. */
+@media (min-width: 621px) and (max-width: 800px) {
+  main:is([data-view='matches'], [data-view='saved']) .split {
+    align-items: start;
+  }
+}
