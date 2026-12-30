@@ -96,7 +96,12 @@ describe('autonomous quality workflow contracts', () => {
       expect(workflow).toMatch(/schedule:/);
       expect(workflow).toMatch(/issues: write/);
       expect(workflow).toMatch(/actions\/github-script@/);
-      expect(workflow).toMatch(/state: 'closed'/);
+      if (file.endsWith('/production-synthetics.yml')) {
+        expect(workflow).toContain("require('./scripts/production-synthetic-incident.js')");
+        expect(read('scripts/production-synthetic-incident.js')).toMatch(/state: 'closed'/);
+      } else {
+        expect(workflow).toMatch(/state: 'closed'/);
+      }
     }
   });
 
