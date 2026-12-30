@@ -1530,10 +1530,12 @@
 
       if (isGridView) {
         resultsContainer.className = 'marketplace-grid';
-        toggleBtn.innerHTML = '<span id="view-icon">⊞</span> Grid';
+        toggleBtn.innerHTML = '<span id="view-icon" aria-hidden="true">⊞</span> Grid';
+        toggleBtn.setAttribute('aria-label', 'Grid view; switch to list view');
       } else {
         resultsContainer.className = 'marketplace-list';
-        toggleBtn.innerHTML = '<span id="view-icon">☰</span> List';
+        toggleBtn.innerHTML = '<span id="view-icon" aria-hidden="true">☰</span> List';
+        toggleBtn.setAttribute('aria-label', 'List view; switch to grid view');
       }
     });
   }
