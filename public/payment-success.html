@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Payment Successful — NowTrades</title>
+    <title>Check your payment — NowTrades</title>
 <meta name="robots" content="noindex,nofollow">
-    <meta name="description" content="Your NowTrades payment was successful. A confirmation email is on its way with your order details and what happens next." />
+    <meta name="description" content="Check your NowTrades subscription and payment status." />
     
     <!-- Stylesheets -->
     <link rel="stylesheet" href="/assets/css/styles.css?v=04f19d0f630c" />
@@ -160,9 +160,13 @@
     <!-- Main Content -->
     <main id="main-content" class="section">
       <div class="success-container">
-        <div id="content" class="loading">
-          <div class="spinner"></div>
-          <p>Verifying your payment...</p>
+        <div id="content" class="cancel-content">
+          <h1>Check your payment</h1>
+          <p>We cannot confirm your payment here. Check your subscription for the latest status before trying again.</p>
+          <div class="action-buttons">
+            <a href="/supplier/subscription" class="btn btn-primary">Manage subscription</a>
+            <a href="/contact" class="btn btn-secondary">Contact support</a>
+          </div>
         </div>
       </div>
     </main>
@@ -245,7 +249,6 @@
 </nav>
 <script src="/assets/js/components/eventflow-footer.js?v=4f7049c357e2" defer></script>
 
-    <script src="/assets/js/pages/payment-success-init.js" defer></script>
   
 <!-- JadeAssist Chat Widget -->
 <script src="/assets/js/vendor/jade-widget.js?v=c2c9f40a5dc2" defer></script>
