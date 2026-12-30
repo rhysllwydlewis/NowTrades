@@ -27,7 +27,7 @@ const dbUnified = require('../../db-unified');
 const { generateSitemap, generateRobotsTxt } = require('../../sitemap');
 const { buildPublicSupplierSlug } = require('../../services/publicSupplierSeo.service');
 
-const BASE_URL = 'https://event-flow.co.uk';
+const BASE_URL = 'https://nowtrades.com';
 
 // Load guides.json once to derive expected article slugs
 const guidesData = JSON.parse(
