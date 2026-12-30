@@ -159,3 +159,63 @@ for (const signedIn of [false, true]) {
     }
   });
 }
+
+test('marketplace requests retain the selected trade filters and each price band', async ({
+  page,
+  baseURL,
+}) => {
+  await rejectCookies(page, baseURL);
+  const origin = new URL(baseURL).origin;
+  await page.route('**/*', route =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort()
+  );
+  await page.route('**/api/v1/auth/me', route =>
+    route.fulfill({ json: { id: 'fixture-trade', name: 'Fixture trade', role: 'supplier' } })
+  );
+  await page.route('**/api/v1/marketplace/saved', route =>
+    route.fulfill({ json: { savedItems: [] } })
+  );
+  await page.route('**/api/v1/marketplace/listings?*', route =>
+    route.fulfill({ json: { listings: [listing] } })
+  );
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'marketplaceLocation',
+      JSON.stringify({
+        postcode: 'CF10 1AA',
+        lat: 51.48,
+        lng: -3.18,
+        radius: 10,
+      })
+    );
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const initialRequest = page.waitForRequest('**/api/v1/marketplace/listings?*');
+  await page.goto(
+    '/marketplace?category=tools&condition=good&search=drill&sort=price-low&minPrice=0&maxPrice=50'
+  );
+  const baseParams = {
+    category: 'tools',
+    condition: 'good',
+    search: 'drill',
+    sort: 'price-low',
+    lat: '51.48',
+    lng: '-3.18',
+    radius: '10',
+  };
+  const paramsOf = req => Object.fromEntries(new URL(req.url()).searchParams);
+  expect(paramsOf(await initialRequest)).toEqual({ ...baseParams, minPrice: '0', maxPrice: '50' });
+  await expect(page.locator('#marketplace-list-btn')).toBeVisible();
+  const price = page.locator('#marketplace-filter-price');
+  for (const [choice, bounds] of [
+    ['50-100', { minPrice: '50', maxPrice: '100' }],
+    ['100-250', { minPrice: '100', maxPrice: '250' }],
+    ['250-500', { minPrice: '250', maxPrice: '500' }],
+    ['500-plus', { minPrice: '500' }],
+    ['', {}],
+  ]) {
+    const next = page.waitForRequest('**/api/v1/marketplace/listings?*');
+    await price.selectOption(choice);
+    expect(paramsOf(await next)).toEqual({ ...baseParams, ...bounds });
+  }
+});

@@ -65,7 +65,7 @@
           Object.prototype.hasOwnProperty.call(data, 'user')
         ) {
           currentUser = data.user;
-        } else if (data && data.id) {
+        } else if (data?.id) {
           currentUser = data;
         } else {
           currentUser = null;
@@ -146,6 +146,54 @@
     }
   }
 
+  function appendListingPrice(params, priceRange) {
+    if (priceRange === '0-50') {
+      params.append('minPrice', '0');
+      params.append('maxPrice', '50');
+    } else if (priceRange === '50-100') {
+      params.append('minPrice', '50');
+      params.append('maxPrice', '100');
+    } else if (priceRange === '100-250') {
+      params.append('minPrice', '100');
+      params.append('maxPrice', '250');
+    } else if (priceRange === '250-500') {
+      params.append('minPrice', '250');
+      params.append('maxPrice', '500');
+    } else if (priceRange === '500-plus') {
+      params.append('minPrice', '500');
+    }
+  }
+
+  function listingRequestParams() {
+    const params = new URLSearchParams();
+    const category = document.getElementById('marketplace-filter-category')?.value;
+    const condition = document.getElementById('marketplace-filter-condition')?.value;
+    const search = document.getElementById('marketplace-filter-query')?.value;
+    const sort = document.getElementById('marketplace-sort')?.value;
+    if (category) {
+      params.append('category', category);
+    }
+    if (condition) {
+      params.append('condition', condition);
+    }
+    if (search) {
+      params.append('search', search);
+    }
+    if (sort) {
+      params.append('sort', normalizeSortValue(sort));
+    }
+    appendListingPrice(params, document.getElementById('marketplace-filter-price')?.value);
+
+    // Apply location/distance filter if postcode and radius are set.
+    const savedLocation = JSON.parse(localStorage.getItem('marketplaceLocation') || '{}');
+    if (savedLocation.lat && savedLocation.lng && savedLocation.radius) {
+      params.append('lat', savedLocation.lat);
+      params.append('lng', savedLocation.lng);
+      params.append('radius', savedLocation.radius);
+    }
+    return params;
+  }
+
   // Load marketplace listings
   async function loadListings() {
     // Ignore late responses so the results always reflect the current controls.
@@ -155,54 +203,7 @@
       // Issue 2 Fix: Show loading skeleton immediately
       showLoadingSkeleton();
 
-      const params = new URLSearchParams();
-      const categoryFilter = document.getElementById('marketplace-filter-category');
-      const priceFilter = document.getElementById('marketplace-filter-price');
-      const conditionFilter = document.getElementById('marketplace-filter-condition');
-      const queryInput = document.getElementById('marketplace-filter-query');
-      const sortSelect = document.getElementById('marketplace-sort');
-
-      if (categoryFilter && categoryFilter.value) {
-        params.append('category', categoryFilter.value);
-      }
-      if (conditionFilter && conditionFilter.value) {
-        params.append('condition', conditionFilter.value);
-      }
-      if (queryInput && queryInput.value) {
-        params.append('search', queryInput.value);
-      }
-      if (sortSelect && sortSelect.value) {
-        params.append('sort', normalizeSortValue(sortSelect.value));
-      }
-
-      // Handle price filter
-      if (priceFilter && priceFilter.value) {
-        const priceRange = priceFilter.value;
-        if (priceRange === '0-50') {
-          params.append('minPrice', '0');
-          params.append('maxPrice', '50');
-        } else if (priceRange === '50-100') {
-          params.append('minPrice', '50');
-          params.append('maxPrice', '100');
-        } else if (priceRange === '100-250') {
-          params.append('minPrice', '100');
-          params.append('maxPrice', '250');
-        } else if (priceRange === '250-500') {
-          params.append('minPrice', '250');
-          params.append('maxPrice', '500');
-        } else if (priceRange === '500-plus') {
-          params.append('minPrice', '500');
-        }
-      }
-
-      // Apply location/distance filter if postcode and radius are set
-      const savedLocation = JSON.parse(localStorage.getItem('marketplaceLocation') || '{}');
-      if (savedLocation.lat && savedLocation.lng && savedLocation.radius) {
-        params.append('lat', savedLocation.lat);
-        params.append('lng', savedLocation.lng);
-        params.append('radius', savedLocation.radius);
-      }
-
+      const params = listingRequestParams();
       const res = await fetch(`/api/v1/marketplace/listings?${params.toString()}`);
       if (!res.ok) {
         throw new Error('Failed to fetch listings');
@@ -210,7 +211,7 @@
 
       // Check content type before parsing JSON
       const contentType = res.headers.get('content-type');
-      if (!contentType || !contentType.includes('application/json')) {
+      if (!contentType?.includes('application/json')) {
         console.warn('Response is not JSON:', contentType);
         throw new Error('Invalid response format');
       }
