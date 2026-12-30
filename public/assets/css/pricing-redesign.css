@@ -1185,10 +1185,20 @@ body.pricing-redesign .pricing-notice-banner--error {
     min-height: 0;
   }
 
+  /* Once the plans stack, hidden discount rows no longer align columns. */
+  body.pricing-redesign .pricing-normally[hidden],
+  body.pricing-redesign .pricing-savings[hidden] {
+    display: none !important;
+  }
+
   body.pricing-redesign .pricing-promise {
     grid-template-columns: 1fr;
     gap: 1.5rem;
   }
+}
+
+body.pricing-redesign .comparison-scroll-hint {
+  display: none;
 }
 
 @media (max-width: 640px) {
@@ -1258,6 +1268,39 @@ body.pricing-redesign .pricing-notice-banner--error {
   body.pricing-redesign .pricing-billing-switch {
     width: 100%;
     max-width: 20rem;
+  }
+
+  /* Fit the feature and one full plan column on a small screen. Other
+     plans stay in the existing, focusable horizontal scrolling region. */
+  body.pricing-redesign .comparison-scroll-hint {
+    display: inline;
+  }
+
+  body.pricing-redesign .comparison-table {
+    display: table;
+    min-width: 31rem;
+    table-layout: fixed;
+    white-space: normal;
+  }
+
+  body.pricing-redesign .comparison-table th,
+  body.pricing-redesign .comparison-table td {
+    padding: 0.625rem 0.5rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  body.pricing-redesign .comparison-table th:first-child,
+  body.pricing-redesign .comparison-table td:first-child {
+    width: 25%;
+  }
+
+  body.pricing-redesign .comparison-table thead th:first-child,
+  body.pricing-redesign .comparison-table th[scope='row'] {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--p-surface);
   }
 
   body.pricing-redesign .pricing-card-heading {
