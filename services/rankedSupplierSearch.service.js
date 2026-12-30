@@ -185,6 +185,16 @@ function sortResults(results, sortBy, hasDistance) {
   return sortRankedSuppliers(results, sortBy, hasDistance);
 }
 
+function mergeSearchProjection(raw, projected) {
+  // Only this request's computed distances are eligible for the public response.
+  return {
+    ...raw,
+    ...projected,
+    distanceMiles: projected.distanceMiles,
+    distanceBasis: projected.distanceBasis,
+  };
+}
+
 function projectRankedSupplier(supplier) {
   const safe = baseSearchService.projectPublicSupplierFields(supplier);
   return {
@@ -204,6 +214,9 @@ function projectRankedSupplier(supplier) {
     // approval flag prevents the card from confusing approval with verification.
     approved: undefined,
     ...(Number.isFinite(supplier.distanceMiles) ? { distanceMiles: supplier.distanceMiles } : {}),
+    ...(Number.isFinite(supplier.distanceMiles) && supplier.distanceBasis === 'city-centre'
+      ? { distanceBasis: 'city-centre' }
+      : {}),
     ...(Array.isArray(supplier.topPackages) ? { topPackages: supplier.topPackages } : {}),
     ...(supplier.match ? { match: supplier.match } : {}),
     qualityScore: supplier.qualityScore,
@@ -261,7 +274,7 @@ function buildSafeFallback(fallback, suppliersById, packagesBySupplier, validOwn
   const suggestions = fallback.suggestions
     .map(projected => {
       const raw = suppliersById.get(String(projected.id)) || {};
-      return { ...raw, ...projected };
+      return mergeSearchProjection(raw, projected);
     })
     .filter(supplier => isDirectoryEligibleSupplier(supplier, validOwnerIds))
     .map(supplier =>
@@ -299,7 +312,7 @@ async function searchSuppliers(rawQuery = {}) {
   let ranked = filteredResults
     .map(projected => {
       const raw = suppliersById.get(String(projected.id || projected._id)) || {};
-      return { ...raw, ...projected };
+      return mergeSearchProjection(raw, projected);
     })
     .filter(supplier => isDirectoryEligibleSupplier(supplier, validOwnerIds))
     .filter(

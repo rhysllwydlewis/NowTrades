@@ -7,6 +7,9 @@
 
 const dbUnified = require('../db-unified');
 const catalogCache = require('./catalogCache');
+const { resolveCity, distanceToCity } = require('./locationRegistry.service');
+// Computed per query, never sourced from a stored supplier field.
+const SEARCH_DISTANCE = Symbol('publicSearchDistance');
 const { cleanPrice, packagePriceAmount, packagePriceText } = require('../utils/packagePrice');
 const { canonicalCategoryValue } = require('../public/assets/js/utils/category-link.js');
 const isPublicTrade = s =>
@@ -378,9 +381,7 @@ async function searchSuppliers(query) {
       // Attach pre-calculated distance if available
       return {
         ...publicSupplier,
-        ...(supplier._distanceMiles !== undefined
-          ? { distanceMiles: supplier._distanceMiles }
-          : {}),
+        ...supplier[SEARCH_DISTANCE],
         relevanceScore: score,
         rankingReason: getRankingReason(supplier, normalizedQuery.q),
         match: {
@@ -399,7 +400,7 @@ async function searchSuppliers(query) {
     // rather than the order being determined by DB insertion order.
     results = results.map(supplier => ({
       ...projectPublicSupplierFields(supplier),
-      ...(supplier._distanceMiles !== undefined ? { distanceMiles: supplier._distanceMiles } : {}),
+      ...supplier[SEARCH_DISTANCE],
       relevanceScore: calculateQualityScore(supplier),
       rankingReason: getRankingReason(supplier, ''),
     }));
@@ -612,6 +613,19 @@ async function advancedSearch(criteria) {
   return results;
 }
 
+// Only a town already visible on the listing can supply a public estimate.
+// Never infer a trader's location from their private base postcode or point.
+function publicCityEstimate(supplier, userCoords) {
+  const city = typeof supplier.location === 'string' && resolveCity(supplier.location)?.city;
+  const miles = city ? distanceToCity(city, userCoords) : null;
+  return Number.isFinite(miles)
+    ? {
+        ...supplier,
+        [SEARCH_DISTANCE]: { distanceMiles: Math.round(miles), distanceBasis: 'city-centre' },
+      }
+    : supplier;
+}
+
 /**
  * Apply filters to supplier results
  * @param {Array} suppliers - Supplier array
@@ -624,7 +638,7 @@ function applyFilters(suppliers, query, userCoords) {
 
   // Distance filter: annotate each supplier with distanceMiles if userCoords available
   if (userCoords) {
-    const maxDistance = query.maxDistance ? Number(query.maxDistance) : null;
+    const maxDistance = query.maxDistance ?? null;
     results = results.reduce((acc, s) => {
       // Support GeoJSON Point: { type: 'Point', coordinates: [lng, lat] }
       // or flat lat/lng fields
@@ -649,12 +663,10 @@ function applyFilters(suppliers, query, userCoords) {
           return acc;
         }
         // Attach distance for sorting (using temporary private field)
-        acc.push({ ...s, _distanceMiles: dist });
-      } else {
-        // No coordinates — include unless strict distance filter is active
-        if (!maxDistance) {
-          acc.push(s);
-        }
+        acc.push({ ...s, [SEARCH_DISTANCE]: { distanceMiles: dist } });
+      } else if (maxDistance === null) {
+        // A city-centre estimate is useful for ordering, not proof of being inside a radius.
+        acc.push(publicCityEstimate(s, userCoords));
       }
       return acc;
     }, []);
