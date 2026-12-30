@@ -76,7 +76,7 @@ for (const width of [320, 390, 768, 1440]) {
       expect(box.x).toBeGreaterThanOrEqual(brand.x + brand.width - 1);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
       await login.click();
-      await expect(page).toHaveURL(url => url.pathname === '/auth' && !url.search);
+      await expect.poll(() => page.url()).toBe(new URL('/auth', baseURL).href);
       await expect(page.locator('#login-form')).toBeVisible();
     }
   });
