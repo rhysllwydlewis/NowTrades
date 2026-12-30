@@ -94,6 +94,17 @@ function getSupplierProfileImage(supplier) {
   return typeof imageUrl === 'string' ? imageUrl.trim() : '';
 }
 
+function formatPublicDistance(supplier) {
+  const miles = supplier.distanceMiles;
+  if (!Number.isFinite(miles) || miles < 0) {
+    return '';
+  }
+  if (supplier.distanceBasis === 'city-centre') {
+    return miles < 1 ? 'Under 1 mi to city centre' : `About ${Math.round(miles)} mi to city centre`;
+  }
+  return `${miles < 1 ? '&lt; 1' : miles.toFixed(1)} mi`;
+}
+
 // Enhanced supplier card with shortlist and quote features
 // skipcq: JS-R1005 -- Supplier-card rendering intentionally centralises badge
 // priority and compatibility rules (mirrors verification-badges.js); the
@@ -201,11 +212,10 @@ function createSupplierCard(supplier, position) {
 
   const priceDisplay = supplier.price_display || '';
 
-  // Distance badge
-  const distanceBadge =
-    typeof supplier.distanceMiles === 'number'
-      ? `<span class="sp-badge sp-badge--distance">📍 ${supplier.distanceMiles < 1 ? '< 1' : supplier.distanceMiles.toFixed(1)} mi</span>`
-      : '';
+  const distanceLabel = formatPublicDistance(supplier);
+  const distanceBadge = distanceLabel
+    ? `<span class="sp-badge sp-badge--distance"><span aria-hidden="true">📍</span> ${distanceLabel}</span>`
+    : '';
 
   // Card tier class for avatar ring
   const tierCardClass =
