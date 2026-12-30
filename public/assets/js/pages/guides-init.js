@@ -2,6 +2,7 @@ window.__EF_PAGE__ = 'guides';
 
 document.addEventListener('DOMContentLoaded', () => {
   let articles = [];
+  let catalogueReady = false;
 
   const categoryEmoji = {
     Hiring: '🛠️',
@@ -31,12 +32,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const guidesGrid = document.getElementById('guides-grid');
   const guidesLoading = document.getElementById('guides-loading');
   const guidesEmpty = document.getElementById('guides-empty');
-  const emptyMsg = document.getElementById('guides-empty-msg');
   const chipsWrap = document.getElementById('guides-chips');
   const sortSelect = document.getElementById('guides-sort');
   const guidesNoJsList = document.getElementById('guides-nojs-list');
   const clearAllBtn = document.getElementById('guides-clear-all');
-  const resetBtn = document.getElementById('guides-reset-btn');
   const resultsCount = document.getElementById('guides-results-count');
 
   function formatGuideDate(value) {
@@ -251,8 +250,32 @@ document.addEventListener('DOMContentLoaded', () => {
     return list;
   }
 
+  function showNotice(title, allowReset = false) {
+    if (!guidesEmpty) {
+      return;
+    }
+    const heading = document.createElement('h3');
+    heading.className = 'guides-empty__title';
+    heading.textContent = title;
+    guidesEmpty.replaceChildren(heading);
+    if (allowReset) {
+      const reset = document.createElement('button');
+      reset.type = 'button';
+      reset.id = 'guides-reset-btn';
+      reset.className = 'ef-cta guides-empty__reset';
+      reset.textContent = 'Reset filters';
+      reset.addEventListener('click', () => {
+        resetAll();
+        searchInput?.focus();
+      });
+      guidesEmpty.appendChild(reset);
+    }
+    guidesEmpty.hidden = false;
+    guidesEmpty.classList.add('visible');
+  }
+
   function renderGrid() {
-    if (!guidesGrid) {
+    if (!guidesGrid || !catalogueReady) {
       return;
     }
     const list = getFiltered();
@@ -262,18 +285,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (!list.length) {
-      if (guidesEmpty) {
-        guidesEmpty.classList.add('visible');
-      }
-      if (emptyMsg) {
-        if (searchQuery && activeFilter) {
-          emptyMsg.textContent = `No guides match "${searchInput ? searchInput.value : ''}" in ${activeFilter}. Try clearing a filter.`;
-        } else if (searchQuery) {
-          emptyMsg.textContent = `No guides match "${searchInput ? searchInput.value : ''}". Try a different search term.`;
-        } else {
-          emptyMsg.textContent = 'No guides in this category yet. More coming soon!';
-        }
-      }
+      showNotice(
+        articles.length ? 'No matching guides' : 'No guides available',
+        articles.length > 0
+      );
       if (resultsCount) {
         resultsCount.innerHTML = '';
       }
@@ -282,6 +297,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (guidesEmpty) {
       guidesEmpty.classList.remove('visible');
+      guidesEmpty.hidden = true;
     }
     const totalLabel = list.length === 1 ? '1 guide' : `${list.length} guides`;
     const filterLabel = activeFilter ? ` in <strong>${escHtml(activeFilter)}</strong>` : '';
@@ -316,7 +332,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           <div class="guide-card__cta-row">
             <a href="${escHtml(article.link)}" class="guide-card__cta" data-analytics-event="guide_card_click" data-guide-slug="${escHtml(article.slug)}" data-guide-title="${escHtml(article.title)}" aria-label="Read guide: ${escHtml(article.title)}">Read guide <span class="guide-card__cta-arrow" aria-hidden="true">→</span></a>
-            ${article.tool ? `<a href="${escHtml(article.tool.href)}" class="article-end-cta__tool guide-card__tool-link" aria-label="${escHtml(article.tool.label)}">${escHtml(article.tool.label)}</a>` : ''}
+            ${article.tool ? `<a href="${escHtml(article.tool.href)}" class="guide-card__tool-link" aria-label="${escHtml(article.tool.label)}">${escHtml(article.tool.label)}</a>` : ''}
           </div>
         </div>`;
       // Whole-card click-through: the image, title, description and meta row
@@ -432,23 +448,22 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       });
       articles = Array.from(byHref.values()).map(normaliseGuide);
+      if (!articles.length && guidesNoJsList?.querySelector('a')) {
+        throw new Error('Guide index is empty');
+      }
       initHeroCarousel();
       buildChips();
+      catalogueReady = true;
       renderGrid();
       if (guidesNoJsList) {
-        guidesNoJsList.hidden = true;
+        guidesNoJsList.hidden = articles.length > 0;
       }
     } catch {
       if (guidesLoading) {
         guidesLoading.style.display = 'none';
       }
-      if (guidesEmpty) {
-        guidesEmpty.classList.add('visible');
-        if (emptyMsg) {
-          emptyMsg.textContent =
-            'Unable to load guides. Please check your connection or try refreshing the page.';
-        }
-      }
+      catalogueReady = false;
+      showNotice('Guide search is unavailable');
     }
   }
 
@@ -484,9 +499,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (clearAllBtn) {
     clearAllBtn.addEventListener('click', resetAll);
-  }
-  if (resetBtn) {
-    resetBtn.addEventListener('click', resetAll);
   }
 
   document.addEventListener('click', event => {
