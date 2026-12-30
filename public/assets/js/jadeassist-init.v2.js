@@ -166,7 +166,7 @@
       dismissTeaser();
       try {
         localStorage.setItem(TEASER_STORAGE_KEY, Date.now().toString());
-      } catch (_) {
+      } catch {
         // The native widget is still hidden for the current page when storage is unavailable.
       }
     });
@@ -239,7 +239,7 @@
     try {
       const override = localStorage.getItem('jadeassist-teaser-variant');
       return override && TEASER_VARIANTS[override] ? override : 'A';
-    } catch (_) {
+    } catch {
       return 'A';
     }
   }
@@ -258,19 +258,19 @@
         return false;
       }
       return true;
-    } catch (_) {
+    } catch {
       return false;
     }
   }
 
   /** Animates the teaser out, removes it from the DOM, and persists dismissal. */
   function dismissTeaser() {
-    if (teaserElement && teaserElement.dataset.autoDismissTimeout) {
+    if (teaserElement?.dataset.autoDismissTimeout) {
       clearTimeout(parseInt(teaserElement.dataset.autoDismissTimeout, 10));
     }
     try {
       localStorage.setItem(TEASER_STORAGE_KEY, Date.now().toString());
-    } catch (_) {
+    } catch {
       // localStorage unavailable — dismissal won't persist, which is acceptable
     }
     if (teaserElement) {
@@ -278,7 +278,7 @@
       teaserElement.style.transform = 'translateY(10px)';
       const el = teaserElement;
       setTimeout(() => {
-        if (el && el.parentNode) {
+        if (el?.parentNode) {
           el.parentNode.removeChild(el);
         }
       }, 300);
@@ -609,7 +609,7 @@
 
     const avatarHtml = widgetAvatarUrl
       ? `<img class="jade-teaser-avatar" src="${widgetAvatarUrl}" alt="" aria-hidden="true" />`
-      : `<span class="jade-teaser-avatar-fallback" aria-hidden="true">🪷</span>`;
+      : '<span class="jade-teaser-avatar-fallback" aria-hidden="true">🪷</span>';
 
     teaserElement.innerHTML = `
       <div class="jade-teaser-content">
@@ -685,7 +685,7 @@
 
     // Auto-dismiss after TEASER_AUTO_DISMISS_MS (10 s)
     const autoDismissTimeoutId = setTimeout(() => {
-      if (teaserElement && teaserElement.parentNode) {
+      if (teaserElement?.parentNode) {
         window.dispatchEvent(
           new CustomEvent('jadeassist:teaser-dismissed', {
             detail: { timestamp: Date.now(), method: 'auto-dismiss' },
@@ -726,13 +726,13 @@
       // Fallback: inspect the widget root's shadow DOM using precise ARIA/state selectors
       try {
         const root = document.querySelector('.jade-widget-root');
-        if (root && root.shadowRoot) {
+        if (root?.shadowRoot) {
           const panel = root.shadowRoot.querySelector(
             '[aria-expanded="true"], [role="dialog"][aria-hidden="false"], [data-state="open"]'
           );
-          return !!panel;
+          return Boolean(panel);
         }
-      } catch (_) {
+      } catch {
         // shadowRoot access denied — ignore
       }
       return false;
@@ -872,30 +872,26 @@
       // Show teaser after TEASER_DELAY ms OR at 25% page scroll, whichever comes first
       let teaserScheduled = false;
 
-      const showTeaserOnce = source => {
+      const showTeaserOnce = function handleTeaserTrigger(event) {
         if (teaserScheduled) {
           return;
         }
-        teaserScheduled = true;
-        window.removeEventListener('scroll', onScrollEngagement);
-        showTeaser();
-        if (debug) {
-          console.log('[JadeAssist] Teaser triggered by:', source);
-        }
-      };
-
-      const onScrollEngagement = () => {
-        const scrollable = document.documentElement.scrollHeight - window.innerHeight;
-        if (scrollable > 0) {
-          const pct = (window.scrollY / scrollable) * 100;
-          if (pct >= 25) {
-            showTeaserOnce('scroll-25%');
+        if (event) {
+          const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+          if (scrollable <= 0 || (window.scrollY / scrollable) * 100 < 25) {
+            return;
           }
         }
+        teaserScheduled = true;
+        window.removeEventListener('scroll', handleTeaserTrigger);
+        showTeaser();
+        if (debug) {
+          console.log('[JadeAssist] Teaser triggered by:', event ? 'scroll-25%' : 'delay');
+        }
       };
 
-      setTimeout(() => showTeaserOnce('delay'), TEASER_DELAY);
-      window.addEventListener('scroll', onScrollEngagement, { passive: true });
+      setTimeout(showTeaserOnce, TEASER_DELAY);
+      window.addEventListener('scroll', showTeaserOnce, { passive: true });
     } catch (error) {
       console.error('[JadeAssist] Failed to initialize widget:', error);
     }
