@@ -14,6 +14,7 @@ const { priceFields, packagePriceText } = require('../utils/packagePrice');
 const { isActiveMarketplaceCategory } = require('../utils/marketplaceCategories');
 const { applyBulkSuspension } = require('../services/adminBulkSuspension.service');
 const { applyBulkVerification } = require('../services/adminBulkVerification.service');
+const adminHomepageHero = require('../services/adminHomepageHero.service');
 const fs = require('fs');
 const crypto = require('crypto');
 const validator = require('validator');
@@ -2653,16 +2654,13 @@ router.put(
   async (req, res) => {
     const { title, subtitle, ctaText } = req.body;
 
-    const content = (await dbUnified.read('content')) || {};
-    content.homepage = {
+    const homepage = await adminHomepageHero.updateHomepage({
       title: title || 'Plan Your Perfect Event',
       subtitle: subtitle || 'Discover amazing suppliers and packages for your special day',
       ctaText: ctaText || 'Start Planning',
       updatedAt: new Date().toISOString(),
       updatedBy: req.user.email,
-    };
-
-    await dbUnified.write('content', content);
+    });
 
     auditLog({
       adminId: req.user.id,
@@ -2673,7 +2671,7 @@ router.put(
       details: { title, subtitle, ctaText },
     });
 
-    res.json({ success: true, content: content.homepage });
+    res.json({ success: true, content: homepage });
   }
 );
 
@@ -2681,24 +2679,8 @@ router.put(
  * POST /api/admin/homepage/hero-image
  * Upload hero image for homepage
  */
-const heroImageUploadDir = path.join(__dirname, '../public/uploads/hero');
-
-// Ensure upload directory exists
-if (!fs.existsSync(heroImageUploadDir)) {
-  fs.mkdirSync(heroImageUploadDir, { recursive: true });
-}
-
 const heroImageUpload = multer({
-  storage: multer.diskStorage({
-    destination(req, file, cb) {
-      cb(null, heroImageUploadDir);
-    },
-    filename(req, file, cb) {
-      const uniqueSuffix = `${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
-      const ext = path.extname(file.originalname);
-      cb(null, `hero-${uniqueSuffix}${ext}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: {
     fileSize: 10 * 1024 * 1024, // 10MB limit
   },
@@ -2725,36 +2707,10 @@ router.post(
         return res.status(400).json({ error: 'No image file provided' });
       }
 
-      const imageUrl = `/uploads/hero/${req.file.filename}`;
-
-      // Optionally resize image using sharp if available
-      try {
-        const sharp = require('sharp');
-        const outputPath = resolveInside(heroImageUploadDir, req.file.filename);
-        if (!outputPath) {
-          throw new Error('Upload path is outside the hero image folder');
-        }
-        await sharp(outputPath)
-          .resize(1920, 1080, { fit: 'cover', position: 'center' })
-          .jpeg({ quality: 85 })
-          .toFile(`${outputPath}.optimized`);
-
-        // Replace original with optimized
-        fs.renameSync(`${outputPath}.optimized`, outputPath);
-      } catch (sharpError) {
-        // Sharp not available or error, use original image
-        logger.info('Sharp not available for image optimization:', sharpError.message);
-      }
-
-      // Save to homepage settings
-      const content = (await dbUnified.read('content')) || {};
-      if (!content.homepage) {
-        content.homepage = {};
-      }
-      content.homepage.heroImage = imageUrl;
-      content.homepage.heroImageUpdatedAt = new Date().toISOString();
-      content.homepage.heroImageUpdatedBy = req.user.email;
-      await dbUnified.write('content', content);
+      const { imageUrl, filename } = await adminHomepageHero.saveHeroImage(
+        req.file.buffer,
+        req.user
+      );
 
       // Audit log
       auditLog({
@@ -2769,13 +2725,15 @@ router.post(
       return res.json({
         success: true,
         imageUrl,
-        filename: req.file.filename,
+        filename,
       });
     } catch (error) {
+      if (error.status === 400) {
+        return res.status(400).json({ error: error.message });
+      }
       logger.error('Hero image upload error:', error);
       return res.status(500).json({
         error: 'Failed to upload hero image',
-        message: error.message,
       });
     }
   }

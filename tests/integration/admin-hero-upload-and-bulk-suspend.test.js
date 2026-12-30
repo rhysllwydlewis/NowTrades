@@ -1,14 +1,11 @@
 /**
- * Two admin routes that take user input: the homepage hero upload (the file is resized in place,
- * inside the hero folder) and bulk suspend (the duration text turns into an end date).
+ * Two admin routes that take user input: the homepage hero upload (cropped and stored transactionally) and bulk suspend (the duration text turns into an end date).
  */
 
 'use strict';
 
 const request = require('supertest');
 const express = require('express');
-const fs = require('fs');
-const path = require('path');
 const sharp = require('sharp');
 
 jest.mock('../../middleware/auth', () => ({
@@ -28,11 +25,17 @@ jest.mock('../../middleware/audit', () => ({
 }));
 
 const mockUpdateOne = jest.fn().mockResolvedValue(true);
+const mockInsert = jest.fn(async photo => ({ acknowledged: true, insertedId: photo._id }));
+const mockWrite = jest.fn(async () => true);
+const mockRead = jest.fn(async name => (name === 'users' ? [{ id: 'u1' }, { id: 'u2' }] : {}));
+jest.mock('../../db', () => ({
+  getDb: jest.fn(async () => ({ collection: () => ({ insertOne: mockInsert }) })),
+}));
 jest.mock('../../db-unified', () => ({
   withTransaction: jest.fn(work => work()),
   count: jest.fn(async () => 0),
-  read: jest.fn(async name => (name === 'users' ? [{ id: 'u1' }, { id: 'u2' }] : {})),
-  write: jest.fn(async () => undefined),
+  read: (...args) => mockRead(...args),
+  write: (...args) => mockWrite(...args),
   updateOne: (...args) => mockUpdateOne(...args),
   findWithOptions: jest.fn(async () => []),
   getDatabaseType: jest.fn(() => 'local'),
@@ -45,15 +48,7 @@ app.use(express.json());
 app.use('/api/admin', adminRoutes);
 
 describe('POST /api/admin/homepage/hero-image', () => {
-  const uploaded = [];
-
-  afterAll(() => {
-    for (const file of uploaded) {
-      fs.rmSync(path.join(__dirname, '../../public/uploads/hero', file), { force: true });
-    }
-  });
-
-  test('resizes the uploaded image in place and records it', async () => {
+  test('stores and records the cropped image with a stable public photo URL', async () => {
     const png = await sharp({
       create: { width: 40, height: 30, channels: 3, background: '#336699' },
     })
@@ -65,13 +60,44 @@ describe('POST /api/admin/homepage/hero-image', () => {
       .attach('image', png, { filename: 'hero.png', contentType: 'image/png' });
 
     expect(res.status).toBe(200);
-    uploaded.push(res.body.filename);
-    expect(res.body.imageUrl).toBe(`/uploads/hero/${res.body.filename}`);
-    const saved = path.join(__dirname, '../../public/uploads/hero', res.body.filename);
-    const meta = await sharp(saved).metadata();
+    const photo = mockInsert.mock.calls.at(-1)[0];
+    expect(res.body.imageUrl).toBe(`/api/photos/${photo.id}`);
+    expect(res.body.filename).toBe(`${photo.id}.jpg`);
+    expect(photo.mimeType).toBe('image/jpeg');
+    const meta = await sharp(Buffer.from(photo.data, 'base64')).metadata();
     expect(meta.width).toBe(1920);
     expect(meta.height).toBe(1080);
-    expect(fs.existsSync(`${saved}.optimized`)).toBe(false);
+    expect(mockWrite).toHaveBeenLastCalledWith('content', {
+      homepage: expect.objectContaining({ heroImage: res.body.imageUrl }),
+    });
+  });
+
+  test('invalid content leaves the previous image untouched', async () => {
+    mockInsert.mockClear();
+    mockWrite.mockClear();
+    const res = await request(app)
+      .post('/api/admin/homepage/hero-image')
+      .attach('image', Buffer.from('not an image'), {
+        filename: 'hero.png',
+        contentType: 'image/png',
+      });
+    expect(res.status).toBe(400);
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockWrite).not.toHaveBeenCalled();
+  });
+
+  test('editing homepage words preserves the uploaded image and legacy URL', async () => {
+    for (const heroImage of ['/api/photos/photo_fixture', '/uploads/hero/legacy.jpg']) {
+      mockRead.mockResolvedValueOnce({
+        homepage: { heroImage, heroImageUpdatedAt: 'fixture-date' },
+      });
+      const res = await request(app)
+        .put('/api/admin/content/homepage')
+        .send({ title: 'Find local trades', subtitle: 'Search', ctaText: 'Get started' });
+      expect(res.status).toBe(200);
+      expect(res.body.content.heroImage).toBe(heroImage);
+      expect(res.body.content.heroImageUpdatedAt).toBe('fixture-date');
+    }
   });
 
   test('refuses a request with no image', async () => {
