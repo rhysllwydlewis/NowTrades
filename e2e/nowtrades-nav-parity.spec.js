@@ -302,10 +302,24 @@ for (const width of [320, 390, 768]) {
     await expect(newsletter.getByRole('textbox', { name: 'Email address' })).toBeVisible();
     for (const scale of [1, 2]) {
       if (scale === 2) {
-        await page.evaluate(() => {
+        const immediate = await page.evaluate(() => {
           const root = document.documentElement;
+          const subscribe = document.querySelector('.nt-site-newsletter .ef-nl-btn');
+          const before = parseFloat(getComputedStyle(subscribe).fontSize);
           root.style.setProperty('font-size', (parseFloat(getComputedStyle(root).fontSize) * 2) + 'px', 'important');
+          const style = getComputedStyle(subscribe);
+          return {
+            before,
+            root: parseFloat(getComputedStyle(root).fontSize),
+            font: parseFloat(style.fontSize),
+            properties: style.transitionProperty.split(',').map(property => property.trim()),
+          };
         });
+        // Text scaling must not be delayed by the global visual transition.
+        expect(immediate.font).toBeGreaterThan(immediate.before);
+        expect(immediate.font).toBeGreaterThanOrEqual(immediate.root);
+        expect(immediate.properties).not.toContain('all');
+        expect(immediate.properties).not.toContain('font-size');
       }
       const expectedColumns = width === 768 ? (scale === 1 ? 4 : 2) : (scale === 1 ? 2 : 1);
       await expect
