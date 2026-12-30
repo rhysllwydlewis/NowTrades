@@ -205,6 +205,7 @@ describe('legal brand and request channels', () => {
     expect(dataRights).toContain('Delete your account in <a href="/settings">Settings</a>');
     expect(dataRights).toContain('/contact?subject=Account%20Deletion%20Request#contact-form');
     expect(dataRights).toContain('may be anonymised rather than erased');
+    expect(dataRights).toContain('contact us if media remains after deletion');
     expect(dataRights).not.toContain('A complete export of your data in JSON or CSV format');
     expect(legal).toContain(
       'Delete your account in <a href="/settings" rel="nofollow">Settings</a>'
