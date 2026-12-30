@@ -695,7 +695,7 @@ async function renderDowngradeBanner() {
           pauseWarningHtml = `<p class="pricing-account-banner__warning">⚠️ When the downgrade takes effect, ${willPause} active service${willPause === 1 ? '' : 's'} will be automatically paused to stay within the ${escapeHtml(pendingPlanName)} plan limit of ${targetMax} active services.</p>`;
         }
       }
-    } catch (_) {
+    } catch {
       // Non-fatal — omit the warning if packages can't be fetched
     }
   }

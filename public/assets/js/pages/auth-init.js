@@ -36,7 +36,7 @@
   });
 
   function isDisabledTab(tab) {
-    return !!(tab && (tab.disabled || tab.getAttribute('aria-disabled') === 'true'));
+    return Boolean(tab && (tab.disabled || tab.getAttribute('aria-disabled') === 'true'));
   }
 
   function activateTab(activeTab, activePanel, inactiveTab, inactivePanel, moveFocus) {

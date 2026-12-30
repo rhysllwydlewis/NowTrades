@@ -201,7 +201,7 @@ function normaliseReturnUrl(url, fallbackPath) {
     const parsed = new URL(url, BASE_URL);
     const base = new URL(BASE_URL);
     return parsed.origin === base.origin ? parsed.toString() : fallback;
-  } catch (_err) {
+  } catch {
     return fallback;
   }
 }

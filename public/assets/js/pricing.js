@@ -1024,7 +1024,7 @@
           if (window.showNotification) {
             window.showNotification(message, 'error');
           } else {
-            window.alert(message);
+            showBanner(message, 'red');
           }
           this.removeAttribute('aria-disabled');
           this.textContent = originalText;
@@ -1048,7 +1048,7 @@
     document.getElementById('pricing-status-banner')?.remove();
     const banner = document.createElement('div');
     banner.id = 'pricing-status-banner';
-    banner.setAttribute('role', 'status');
+    banner.setAttribute('role', variant === 'red' ? 'alert' : 'status');
     banner.className = `pricing-notice-banner ${classNames[variant] || classNames.amber}`;
 
     const text = document.createElement('span');
