@@ -76,6 +76,85 @@
   let widgetAvatarUrl = ''; // Set once on init, used by showTeaser() for avatar display
   let widgetLifecycleEventsBound = false;
 
+  let compactLauncher = false;
+
+  // At enlarged text sizes a fixed launcher can cover the entire newsletter action.
+  // Observe a rem-sized box: text-only zoom need not emit a window resize.
+  function bindCompactLauncher(host) {
+    const anchor =
+      document.querySelector('.nt-site-newsletter') ||
+      document.querySelector('footer[data-nowtrades-footer]') ||
+      document.querySelector('footer');
+    if (!host.shadowRoot) {
+      return;
+    }
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.className = 'nt-jade-inline';
+    link.textContent = 'Ask Jade';
+    link.hidden = true;
+    link.setAttribute('aria-haspopup', 'dialog');
+    if (anchor) {
+      anchor.before(link);
+    } else {
+      document.body.appendChild(link);
+    }
+
+    const gauge = document.createElement('span');
+    gauge.className = 'nt-jade-rem-gauge';
+    gauge.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(gauge);
+    let wasOpen = false;
+    function sync() {
+      const open = window.JadeWidget.isOpen();
+      const visible = window.JadeWidget.isVisible();
+      const compact = window.innerWidth <= 600 && gauge.getBoundingClientRect().width >= 24;
+      if (compact && !compactLauncher && teaserElement) {
+        clearTimeout(Number(teaserElement.dataset.autoDismissTimeout));
+        teaserElement.remove();
+        teaserElement = null;
+      }
+      compactLauncher = compact;
+      link.hidden = !compact || !visible;
+      link.setAttribute('aria-expanded', String(open));
+      host.toggleAttribute('data-jade-inline-closed', compact && !open);
+      if (wasOpen && !open && !link.hidden) {
+        link.focus();
+      }
+      wasOpen = open;
+    }
+    link.addEventListener('click', () => {
+      window.JadeWidget.open();
+      sync();
+    });
+    new MutationObserver(sync).observe(host.shadowRoot, { childList: true, subtree: true });
+    new MutationObserver(sync).observe(host, { attributes: true, attributeFilter: ['hidden'] });
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(sync).observe(gauge);
+    }
+    window.addEventListener('resize', sync, { passive: true });
+    sync();
+  }
+
+  function watchForCompactLauncher() {
+    const bind = () => {
+      const host = document.querySelector('.jade-widget-root');
+      if (!host) {
+        return false;
+      }
+      bindCompactLauncher(host);
+      return true;
+    };
+    if (!bind()) {
+      const observer = new MutationObserver(() => {
+        if (bind()) {
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.body, { childList: true });
+    }
+  }
+
   /** Keeps EventFlow's teaser lifecycle aligned with the native JadeAssist launcher. */
   function bindWidgetLifecycleEvents() {
     if (widgetLifecycleEventsBound) {
@@ -240,6 +319,16 @@
     style.id = 'jade-custom-styles';
     style.textContent = `
       /* ── Teaser bubble ── */
+      .nt-jade-rem-gauge {
+        position: absolute; inline-size: 1rem; block-size: 0; visibility: hidden; pointer-events: none;
+      }
+      .nt-jade-inline {
+        display: block; margin: .5rem auto; max-width: 100%; min-height: 44px;
+        padding: .35em .85em; border: 1px solid var(--nt-brand-ink, #10283a); border-radius: .4em;
+        background: #fff; color: var(--nt-brand-ink, #10283a); font: inherit; cursor: pointer;
+      }
+      .nt-jade-inline:focus-visible { outline: 3px solid #b85d00; outline-offset: 2px; }
+      .nt-jade-inline[hidden], .jade-widget-root[data-jade-inline-closed] { display: none !important; }
       .jade-teaser {
         position: fixed;
         bottom: 8rem; /* widget (5rem) + 3rem gap */
@@ -483,6 +572,7 @@
    */
   function showTeaser() {
     if (
+      compactLauncher ||
       isTeaserDismissed() ||
       (window.JadeWidget &&
         typeof window.JadeWidget.isVisible === 'function' &&
@@ -730,7 +820,8 @@
 
         // Assistant identity
         assistantName: 'Jade',
-        greetingText: "Hi, I'm Jade, a local NowTrades guide. I can explain how to find a trade, compare quotes or set a budget. No live chat is connected.",
+        greetingText:
+          "Hi, I'm Jade, a local NowTrades guide. I can explain how to find a trade, compare quotes or set a budget. No live chat is connected.",
         // Native tooltip disabled — custom teaser bubble is used instead
         greetingTooltipText: '',
 
@@ -766,6 +857,7 @@
 
       // Keep the custom teaser in sync with native launcher dismissal events.
       bindWidgetLifecycleEvents();
+      watchForCompactLauncher();
 
       // Ensure chat is closed on page load (defensive guard against auto-open)
       setTimeout(() => {
