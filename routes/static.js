@@ -166,7 +166,8 @@ function unavailablePreviewDiscovery(res) {
  */
 router.get('/sitemap.xml', async (req, res) => {
   if (isIsolatedPreview()) {
-    return unavailablePreviewDiscovery(res);
+    unavailablePreviewDiscovery(res);
+    return;
   }
   try {
     const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
@@ -178,11 +179,11 @@ router.get('/sitemap.xml', async (req, res) => {
     }
     res.header('Content-Type', 'application/xml');
     res.header('Cache-Control', SITEMAP_CACHE_CONTROL);
-    return res.send(sitemapCache);
+    res.send(sitemapCache);
   } catch (error) {
     logger.error('Error generating sitemap:', error);
     sentry.captureException(error);
-    return res.status(500).send('Error generating sitemap');
+    res.status(500).send('Error generating sitemap');
   }
 });
 
@@ -214,17 +215,18 @@ router.get('/robots.txt', (req, res) => {
  */
 router.get('/llms.txt', (req, res) => {
   if (isIsolatedPreview()) {
-    return unavailablePreviewDiscovery(res);
+    unavailablePreviewDiscovery(res);
+    return;
   }
   try {
     const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
     const llmsTxt = generateLlmsTxt(baseUrl);
     res.header('Content-Type', 'text/plain');
-    return res.send(llmsTxt);
+    res.send(llmsTxt);
   } catch (error) {
     logger.error('Error generating llms.txt:', error);
     sentry.captureException(error);
-    return res.status(500).send('Error generating llms.txt');
+    res.status(500).send('Error generating llms.txt');
   }
 });
 
