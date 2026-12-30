@@ -252,6 +252,7 @@
 
 .marketplace-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
 }
@@ -559,8 +560,13 @@
 /* View Toggle Button */
 #marketplace-view-toggle {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
+  width: auto;
+  min-width: 90px;
+  min-height: 44px;
+  white-space: nowrap;
 }
 
 #view-icon {
