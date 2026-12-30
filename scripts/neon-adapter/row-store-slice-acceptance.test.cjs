@@ -761,20 +761,26 @@ test('bounded conditional insert preserves initial documents, scoped idempotency
   );
   assert.equal(await row.findOne({ requestKey: rolledBack.requestKey }), null);
   const generated = { ...scope, requestKey: 'generated-conditional' };
-  const a = await legacy.insertIfAbsent(
+  const legacyGenerated = await legacy.insertIfAbsent(
     { ...scope, requestKey: generated.requestKey },
     legacyClone(generated)
   );
-  const b = await row.insertIfAbsent({ requestKey: generated.requestKey }, legacyClone(generated));
-  assert.equal(a.inserted, true);
-  assert.equal(b.inserted, true);
-  assert.ok(a.document._id instanceof ObjectId && b.document._id instanceof ObjectId);
+  const rowGenerated = await row.insertIfAbsent(
+    { requestKey: generated.requestKey },
+    legacyClone(generated)
+  );
+  assert.equal(legacyGenerated.inserted, true);
+  assert.equal(rowGenerated.inserted, true);
+  assert.ok(
+    legacyGenerated.document._id instanceof ObjectId &&
+      rowGenerated.document._id instanceof ObjectId
+  );
   assert.deepEqual(
     await row.insertIfAbsent({ requestKey: generated.requestKey }, legacyClone(generated)),
-    { inserted: false, document: b.document }
+    { inserted: false, document: rowGenerated.document }
   );
-  await legacy.deleteOne({ _id: a.document._id });
-  await row.deleteOne({ _id: b.document._id });
+  await legacy.deleteOne({ _id: legacyGenerated.document._id });
+  await row.deleteOne({ _id: rowGenerated.document._id });
   await assert.rejects(
     row.insertIfAbsent(
       { requestKey: 'wrong-key' },
