@@ -1217,13 +1217,13 @@ class PexelsService {
    */
   static getCategorySuggestions() {
     return [
-      { category: 'Venues', query: 'wedding venue elegant hall', icon: '🏛️' },
-      { category: 'Catering', query: 'catering food buffet elegant', icon: '🍽️' },
-      { category: 'Photography', query: 'wedding photography camera professional', icon: '📸' },
-      { category: 'Entertainment', query: 'live band music event entertainment', icon: '🎵' },
-      { category: 'Flowers & décor', query: 'wedding flowers decoration elegant', icon: '💐' },
-      { category: 'Transport', query: 'luxury car wedding transport', icon: '🚗' },
-      { category: 'Extras & add-ons', query: 'event planning decoration details', icon: '✨' },
+      { category: 'Building work', query: 'UK house renovation builders', icon: '🧱' },
+      { category: 'Plumbing', query: 'plumber installing pipework', icon: '🔧' },
+      { category: 'Electrical work', query: 'electrician installing light fixture', icon: '⚡' },
+      { category: 'Kitchen fitting', query: 'kitchen installation carpentry', icon: '🪛' },
+      { category: 'Roofing', query: 'roofer installing roof tiles', icon: '🏠' },
+      { category: 'Carpentry', query: 'carpenter working timber tools', icon: '🪚' },
+      { category: 'Finished projects', query: 'finished home renovation interior', icon: '🛠️' },
     ];
   }
 
