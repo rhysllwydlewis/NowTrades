@@ -16,13 +16,15 @@
 | Content breaks the guidelines         | Report button on every post                                         | `POST /api/v1/community/posts/:id/report` |
 | An account is running a spam campaign | Bulk account report                                                 | `POST /api/v1/community/reports/bulk`     |
 | Content may be illegal                | The report flow, plus the platform's existing illegal-content route | `/legal`                                  |
-| A moderation decision seems wrong     | Appeal                                                              | `POST /api/v1/community/me/appeals`       |
+| A moderation decision seems wrong     | Appeal request via contact form                                     | `/community/help#appeals`                 |
 | Something else                        | Existing support channels                                           | `/support`, `/contact`                    |
 
-Reporting content does not require an account. Appealing does, because an appeal
-concerns a decision about that account's own content.
+The public illegal-content and support contact routes do not require an account.
+The dedicated appeal API requires an authenticated, verified account. Moderation
+notifications link to Community Help; this currently offers a support enquiry,
+not a direct submission to the appeals queue.
 
-## 2. Appeal handling
+## 2. Intended appeal handling
 
 1. The member submits an appeal explaining why the decision was wrong (minimum
    20 characters, maximum 1,500).
@@ -51,3 +53,12 @@ are not told which specific sanction was applied to another member.
 3. Decide whether appeal outcomes are reportable in transparency records, and in
    what form.
 4. Confirm the wording members see on `/community/help#appeals`.
+5. Assign a support-inbox owner to identify appeal requests, verify the member
+   and decision, and log the request and outcome. Staff an independent senior
+   reviewer and decide the escalation route when one is unavailable.
+6. Complete and test a member appeal submission and staff resolution workflow.
+   The API can create and resolve appeal records; the current admin Appeals tab
+   lists records only. Independently verify that an overturned decision actually
+   restores the affected content or restriction where appropriate, and that the
+   member receives the outcome and reason. Until then, do not represent the full
+   self-service appeal workflow or independent staffing as operational.
