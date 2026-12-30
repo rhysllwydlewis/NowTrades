@@ -49,14 +49,7 @@ const contentConfig = {
     nameLegal: 'VEXI (sole trader)',
     legalName: 'VEXI (sole trader)',
 
-    // Company registration details
-    // Set via environment variables in production
-    registrationNumber: process.env.COMPANY_NUMBER || 'REPLACE_ME_COMPANY_NUMBER',
-    companyNumber: process.env.COMPANY_NUMBER || 'REPLACE_ME_COMPANY_NUMBER',
-
-    // Registered office address
-    registeredOffice: process.env.REGISTERED_OFFICE || 'REPLACE_ME_REGISTERED_OFFICE',
-
+    // VEXI is a sole trader, not an incorporated operator.
     // VAT registration
     vatNumber: '[Not currently VAT registered]', // Update if/when VAT registered
 
@@ -83,14 +76,7 @@ const contentConfig = {
     // Business phone number
     phone: process.env.BUSINESS_PHONE || 'REPLACE_ME_BUSINESS_PHONE',
 
-    // Business address (for legal/contact pages)
-    address: {
-      line1: process.env.BUSINESS_ADDRESS_LINE1 || 'REPLACE_ME_ADDRESS_LINE1',
-      line2: process.env.BUSINESS_ADDRESS_LINE2 || '',
-      city: process.env.BUSINESS_CITY || 'REPLACE_ME_CITY',
-      postcode: process.env.BUSINESS_POSTCODE || 'REPLACE_ME_POSTCODE',
-      country: 'United Kingdom',
-    },
+    // Public operator details are rendered only by publicOperator.js after approval.
   },
 
   // Website URLs
@@ -134,9 +120,6 @@ function getPlaceholders() {
     COMPANY_NAME: contentConfig.company.name,
     COMPANY_NAME_LEGAL: contentConfig.company.nameLegal,
     COMPANY_LEGAL_NAME: contentConfig.company.legalName,
-    COMPANY_REGISTRATION: contentConfig.company.registrationNumber,
-    COMPANY_NUMBER: contentConfig.company.companyNumber,
-    REGISTERED_OFFICE: contentConfig.company.registeredOffice,
     VAT_NUMBER: contentConfig.company.vatNumber,
     PLACE_OF_REGISTRATION: contentConfig.company.placeOfRegistration,
     TRADING_NAME: contentConfig.company.tradingName,
@@ -149,11 +132,6 @@ function getPlaceholders() {
     PRIVACY_EMAIL: contentConfig.contact.privacyEmail,
     SECURITY_EMAIL: contentConfig.contact.securityEmail,
     BUSINESS_PHONE: contentConfig.contact.phone,
-    COMPANY_ADDRESS_LINE1: contentConfig.contact.address.line1,
-    COMPANY_ADDRESS_LINE2: contentConfig.contact.address.line2,
-    COMPANY_ADDRESS_CITY: contentConfig.contact.address.city,
-    COMPANY_ADDRESS_POSTCODE: contentConfig.contact.address.postcode,
-    COMPANY_ADDRESS_COUNTRY: contentConfig.contact.address.country,
 
     // URL placeholders
     DOMAIN: contentConfig.urls.domain,

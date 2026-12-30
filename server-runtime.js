@@ -88,6 +88,7 @@ const databaseConfig = require('./config/database');
 const emailConfig = require('./config/email');
 const stripeConfig = require('./config/stripe');
 const storageConfig = require('./config/storage');
+const { operatorProblems } = require('./config/publicOperator');
 const { addDatabaseIndexes } = require('./utils/database');
 
 // Middleware modules
@@ -304,7 +305,7 @@ function getMissingCriticalProductionConfig(baseUrl) {
     missing.push('BASE_URL');
   }
 
-  return missing;
+  return [...missing, ...operatorProblems(process.env)];
 }
 
 // Email configuration and wrapper

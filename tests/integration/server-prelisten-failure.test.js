@@ -5,8 +5,20 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const root = path.join(__dirname, '../..');
+const fixtureOperator = require('../fixtures/operator-publication.cjs');
 
 test.each([
+  [
+    'production sole trader without permission to disclose',
+    {
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://synthetic@reserved.example.invalid/fixture',
+      BASE_URL: 'https://nowtrades.com',
+      ...fixtureOperator,
+      PUBLIC_OPERATOR_DETAILS_APPROVED: 'false',
+    },
+    'Missing/invalid: PUBLIC_OPERATOR_DETAILS_APPROVED',
+  ],
   [
     'production degraded startup',
     { NODE_ENV: 'production', ALLOW_DEGRADED_STARTUP: 'true' },
@@ -77,6 +89,7 @@ test.each(['legacy-sensitive-value-not-a-uri', 'mongodb://username:password@127.
         timeout: 15000,
         env: {
           PATH: process.env.PATH,
+          ...fixtureOperator,
           NODE_ENV: 'production',
           DATABASE_URL: 'postgresql://synthetic@reserved.example.invalid/fixture',
           MONGODB_URI: legacy,
@@ -116,11 +129,12 @@ test.each([
         timeout: 15000,
         env: {
           PATH: process.env.PATH,
+          ...fixtureOperator,
           NODE_ENV,
           FIXTURE_SIGNAL_DURING_ROLLBACK: signal,
           DATABASE_URL: 'postgresql://synthetic@reserved.example.invalid/fixture',
           JWT_SECRET: 'isolated-db-launch-fixture-secret-not-production',
-          BASE_URL: 'https://nowtrades.example.invalid',
+          BASE_URL: 'https://nowtrades.com',
           EMAIL_ENABLED: 'false',
           WEBSOCKET_MODE: 'off',
           PORT: '0',
@@ -154,10 +168,11 @@ test('a signal after database verification but before traffic admission cancels 
       timeout: 7000,
       env: {
         PATH: process.env.PATH,
+        ...fixtureOperator,
         NODE_ENV: 'production',
         DATABASE_URL: 'postgresql://synthetic@reserved.example.invalid/fixture',
         JWT_SECRET: 'isolated-db-launch-fixture-secret-not-production',
-        BASE_URL: 'https://nowtrades.example.invalid',
+        BASE_URL: 'https://nowtrades.com',
         EMAIL_ENABLED: 'false',
         WEBSOCKET_MODE: 'v2',
         PORT: '0',
@@ -190,10 +205,11 @@ test.each([
         timeout: 9000,
         env: {
           PATH: process.env.PATH,
+          ...fixtureOperator,
           NODE_ENV: 'production',
           DATABASE_URL: 'postgresql://synthetic@reserved.example.invalid/fixture',
           JWT_SECRET: 'isolated-db-launch-fixture-secret-not-production',
-          BASE_URL: 'https://nowtrades.example.invalid',
+          BASE_URL: 'https://nowtrades.com',
           EMAIL_ENABLED: 'false',
           WEBSOCKET_MODE: 'off',
           PORT: '0',

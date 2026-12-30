@@ -50,18 +50,14 @@ This document provides a comprehensive checklist for maintaining legal complianc
 - [ ] Plan legal document updates for new year
 - [ ] Schedule year-end legal consultation
 
-## Company Information Checklist
+## Operator details before commercial launch
 
-When company registration is completed:
-
-- [ ] Update {{COMPANY_NUMBER}} placeholder in content-config.js
-- [ ] Update {{REGISTERED_OFFICE}} placeholder with registered office address
-- [ ] Update {{VAT_NUMBER}} if VAT registered
-- [ ] Verify {{PLACE_OF_REGISTRATION}} is correct
-- [ ] Update Companies House registration link in footer
-- [ ] Add company registration number to footer (required by law)
-- [ ] Update invoices and receipts with company details
-- [ ] Register with ICO as data controller (if not already done)
+- Preview: VEXI is the sole-trader trading name. Publish no proprietor address or invented company details.
+- Keep the commercial launch blocked until the proprietor confirms the legal name and an appropriate, non-home geographical business address and monitored business email for public disclosure.
+- After a review independent of configuration entry, set only the dedicated `PUBLIC_OPERATOR_*` values listed in `.env.example`. Use `sole-trader` for the type. Set `PUBLIC_OPERATOR_DETAILS_APPROVED=true` **only after explicit approval to publish the exact details**. The flag records a deployment decision; it does not verify identity or the legal sufficiency of an address.
+- Open the rendered `/legal#company-info` as a signed-out visitor and follow the operator details links from Terms and Privacy. Check the details against the approved record before taking commercial traffic. The raw static file and isolated previews show no address, even if a preview environment incorrectly contains these variables.
+- Never substitute a home address, arbitrary PO box, invented address, private account details, or test fixtures. Old business-address and registered-office variables are not publication sources.
+- Revisit the disclosures, data-controller details, VAT status, invoices and receipts if the operator incorporates or its circumstances change. This release does not support a company operator.
 
 ## UK Legal Requirements Checklist
 

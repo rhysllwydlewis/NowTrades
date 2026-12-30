@@ -69,7 +69,7 @@ General placeholders remain available for company, contact and copyright-year
 information, including:
 
 - `{{CURRENT_YEAR}}` and `{{COPYRIGHT_YEAR}}`;
-- `{{COMPANY_NAME}}`, `{{COMPANY_NUMBER}}` and `{{REGISTERED_OFFICE}}`;
+- `{{COMPANY_NAME}}` and `{{TRADING_NAME}}`;
 - `{{SUPPORT_EMAIL}}`, `{{PRIVACY_EMAIL}}`, `{{ABUSE_EMAIL}}` and
   `{{ADMIN_EMAIL}}`.
 

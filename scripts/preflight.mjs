@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import databaseConfiguration from './neon-adapter/config.js';
+import publicOperator from '../config/publicOperator.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -95,6 +96,9 @@ for (const key of REQUIRED_IN_PRODUCTION) {
 // A production NowTrades process must not use a demo, legacy or third-party
 // origin for links, cookies, email callbacks or canonical redirects.
 if (IS_PRODUCTION) {
+  for (const problem of publicOperator.operatorProblems(process.env)) {
+    fail(`Missing or invalid operator publication setting: ${problem}`);
+  }
   const firstParty = /^https:\/\/(?:www\.)?nowtrades\.com\/?$/;
   const base = process.env.BASE_URL || '';
   const canonical = process.env.CANONICAL_BASE_URL;
@@ -184,7 +188,7 @@ if (fs.existsSync(contentConfigPath)) {
     const raw = fs.readFileSync(contentConfigPath, 'utf8');
 
     // Detect env-backed fallback placeholders in patterns like:
-    // process.env.COMPANY_NUMBER || 'REPLACE_ME_COMPANY_NUMBER'
+    // process.env.BUSINESS_PHONE || 'REPLACE_ME_BUSINESS_PHONE'
     const fallbackRegex =
       /process\.env\.([A-Z0-9_]+)\s*\|\|\s*(?:'(REPLACE_ME_[^']+)'|"(REPLACE_ME_[^"]+)"|`(REPLACE_ME_[^`]+)`)/g;
     const matches = [...raw.matchAll(fallbackRegex)];
