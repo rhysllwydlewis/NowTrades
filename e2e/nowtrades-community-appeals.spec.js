@@ -80,6 +80,7 @@ test('member submission, explicit restriction review and outcome in the two appe
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto('/admin-community.html#appeals');
   await page.getByRole('button', { name: 'Open case' }).click();
+  await expect(page.locator('[data-review-form] [data-lift-control]')).toBeHidden();
   await page.getByLabel('Outcome', { exact: true }).selectOption('overturned');
   const lift = page.getByRole('checkbox', { name: /lift this restriction/i });
   await expect(lift).not.toBeChecked();

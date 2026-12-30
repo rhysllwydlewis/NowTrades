@@ -29,7 +29,7 @@ handling. Sending a support enquiry does not itself create an appeal record.
 
 1. A member chooses their moderation notice and explains the appeal (20–1,500
    characters). Staff restriction notices and linked content actions (hide,
-   remove, quarantine, mark as spam, archive or lock) can be handled in-app.
+   remove, quarantine, archive or lock) can be handled in-app.
    Submitting again must not create a second case for the same notice.
 2. A senior moderator opens the case in Community centre → Appeals. Open cases
    come first, oldest first. The review shows the member's message and public
@@ -43,8 +43,11 @@ handling. Sending a support enquiry does not itself create an appeal record.
 4. The decision, any explicit lift, the member's in-app notification and the
    moderator audit record commit together. The member can read their decision
    and the written reason in the appeal history without relying on the bell.
-5. Older unlinked cases, redactions and records that cannot be verified require
-   manual handling. Never reconstruct redacted content. A successful appeal of
+   The general staff audit identifies the case, reviewer, outcome and remedy;
+   it does not duplicate the member's message or the written reason.
+5. Older unlinked cases, redactions, spam marks and records that cannot be
+   verified require manual handling. Republishing a spam-marked item does not
+   itself reverse its ranking penalty. Never reconstruct redacted content. A successful appeal of
    one decision does not remove later or unrelated restrictions.
 
 ## 3. Reporter feedback

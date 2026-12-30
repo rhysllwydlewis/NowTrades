@@ -8,7 +8,7 @@ const { COLLECTIONS: C, LIMITS } = require('../models/CommunityContent');
 const strict = { throwOnError: true };
 const find = (collection, filter) => db.findOne(collection, filter, strict);
 const all = (collection, filter) => db.find(collection, filter, strict);
-const states = new Set(['hide', 'remove', 'quarantine', 'mark_spam', 'archive']);
+const states = new Set(['hide', 'remove', 'quarantine', 'archive']);
 const restrictionPrefix = 'cnotif_restrict_';
 const historyLimit = 50;
 
@@ -57,11 +57,23 @@ async function memberView(userId) {
     all(C.appeals, { userId }),
   ]);
   const used = new Set(appeals.map(item => item.notice?.id));
+  const recent = notices
+    .filter(item => isLinkedNotice(item) && !used.has(item.id))
+    .sort(byDate)
+    .slice(0, historyLimit);
+  const actionIds = recent.map(item => item.metadata?.appealActionId).filter(Boolean);
+  const decisions = actionIds.length
+    ? await all(C.moderationActions, { id: { $in: actionIds } })
+    : [];
+  const supported = new Set(
+    decisions.filter(item => canLinkAction(item.action)).map(item => item.id)
+  );
   return {
-    notices: notices
-      .filter(item => isLinkedNotice(item) && !used.has(item.id))
-      .sort(byDate)
-      .slice(0, historyLimit)
+    notices: recent
+      .filter(
+        item =>
+          item.id.startsWith(restrictionPrefix) || supported.has(item.metadata?.appealActionId)
+      )
       .map(noticeView),
     appeals: appeals.sort(byDate).slice(0, historyLimit).map(ownAppeal),
   };
@@ -89,7 +101,7 @@ async function originalDecision(notice, userId) {
     if (
       entry &&
       ['discussion', 'reply'].includes(entry.targetType) &&
-      (states.has(entry.action) || entry.action === 'lock') &&
+      canLinkAction(entry.action) &&
       entry.moderatorId
     ) {
       const source = {
@@ -111,7 +123,7 @@ function sourceRecord(source, userId) {
   if (source?.kind === 'restriction') {
     return find(C.restrictions, { id: source.id, userId, selfApplied: false });
   }
-  if (!source || !['discussion', 'reply'].includes(source.kind)) {
+  if (!source || !['discussion', 'reply'].includes(source.kind) || !canLinkAction(source.action)) {
     return null;
   }
   return find(source.kind === 'discussion' ? C.discussions : C.replies, {
@@ -310,8 +322,8 @@ async function resolve(id, reviewer, body) {
         targetId: id,
         moderatorId: reviewer.id,
         moderatorHandle: reviewer.handle,
-        reason,
-        note: `${source.kind} ${source.id}; ${result}`,
+        // Ordinary moderators can read this audit, but not the senior case or member-facing reason.
+        note: result,
       },
       { required: true }
     );

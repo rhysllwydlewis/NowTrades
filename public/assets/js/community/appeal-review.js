@@ -21,11 +21,11 @@
       <p>${E.esc(appeal.notice?.reason || '')}</p>
       <p class="efc-meta">${E.esc(context.kind)} · ${E.esc(context.id)} · Original action: ${E.esc(context.action)} · Current state: ${E.esc(context.state)}</p>
       <p class="efc-meta">Original moderator: ${E.esc(context.originalReviewer)}</p>
-      ${context.text ? `<p>${E.esc(context.text)}</p>` : ''}
+      ${context.text && context.text !== appeal.notice?.reason ? `<p>${E.esc(context.text)}</p>` : ''}
       <div class="efc-field"><label for="appeal-outcome-${E.esc(appeal.id)}">Outcome</label><select id="appeal-outcome-${E.esc(appeal.id)}" name="status" required><option value="">Choose an outcome</option>
       <option value="upheld">Keep the original decision</option>
       <option value="overturned"${!lift && !context.reversed ? ' disabled' : ''}>Reverse the decision</option></select></div>
-      ${lift ? '<label data-lift-control hidden><input type="checkbox" name="lift"> Lift this restriction on the member’s account</label>' : ''}
+      ${lift ? '<div data-lift-control hidden><label><input type="checkbox" name="lift" disabled> Lift this restriction on the member’s account</label></div>' : ''}
       ${!lift && !context.reversed ? '<p class="efc-meta">To reverse a content decision, review and correct the original item first, then reopen this case.</p>' : ''}
       <div class="efc-field"><label for="appeal-review-reason-${E.esc(appeal.id)}">Reason shown to the member (10 to 1,000 characters)</label>
       <textarea id="appeal-review-reason-${E.esc(appeal.id)}" name="reason" required minlength="10" maxlength="1000"></textarea></div>
@@ -51,6 +51,7 @@
         status.addEventListener('change', () => {
           const enabled = status.value === 'overturned';
           form.querySelector('[data-lift-control]').hidden = !enabled;
+          lift.disabled = !enabled;
           lift.required = enabled;
           if (!enabled) {
             lift.checked = false;
