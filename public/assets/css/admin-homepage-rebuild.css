@@ -576,10 +576,8 @@ button:disabled,
 }
 
 @media (max-width: 1180px) {
-  .homepage-version-grid,
-  .homepage-manager-layout,
-  .homepage-form-grid {
-    grid-template-columns: 1fr;
+  .homepage-version-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .homepage-version-sidebar {
@@ -746,7 +744,7 @@ button:disabled,
 
 .homepage-category-grid,
 .homepage-hero-image-grid {
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 20px;
 }
 
@@ -778,6 +776,11 @@ button:disabled,
 }
 
 @media (max-width: 1180px) {
+  .homepage-manager-layout,
+  .homepage-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .homepage-form-grid fieldset:first-child,
   .homepage-form-grid fieldset:nth-child(4) {
     grid-column: auto;
