@@ -154,3 +154,59 @@ test('preferences remain a separate choice with optional categories off by defau
       marketing: false,
     });
 });
+
+test('enlarged mobile consent text reflows without clipping either choice', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openFixture(page);
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  const dialog = page.getByRole('dialog', { name: 'Cookie consent' });
+  await expect(dialog).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('enlarged-cookie-banner.png') });
+  const box = await dialog.boundingBox();
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(568);
+
+  async function measure(button) {
+    return button.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const text = Array.from(range.getClientRects());
+      const css = getComputedStyle(el);
+      return {
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        background: css.backgroundColor,
+        color: css.color,
+        fits: text.every(part => part.left >= rect.left && part.right <= rect.right),
+      };
+    });
+  }
+
+  const accept = dialog.getByRole('button', { name: 'Accept all cookies' });
+  const reject = dialog.getByRole('button', { name: 'Reject all non-essential cookies' });
+  const acceptance = await measure(accept);
+  expect(acceptance.fits).toBe(true);
+  expect(acceptance.height).toBeGreaterThanOrEqual(44);
+  expect(await measure(reject)).toEqual(acceptance);
+  const manage = dialog.getByRole('button', { name: 'Manage preferences for cookies' });
+  expect((await measure(manage)).fits).toBe(true);
+  await manage.click();
+  const preferences = page.getByRole('dialog', { name: 'Cookie Preferences' });
+  const save = preferences.getByRole('button', { name: 'Save Preferences' });
+  await expect(preferences).toBeVisible();
+  expect((await measure(save)).fits).toBe(true);
+  expect((await measure(preferences.getByRole('button', { name: 'Accept All' }))).fits).toBe(true);
+  await expect(preferences.locator('#cookie-pref-analytics')).not.toBeChecked();
+  await save.click();
+  await expect(preferences).toBeHidden();
+  await expect
+    .poll(() => page.evaluate(() => window.CookieConsent.getConsent()))
+    .toEqual({
+      essential: true,
+      functional: false,
+      analytics: false,
+      marketing: false,
+    });
+});
