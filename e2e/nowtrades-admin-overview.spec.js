@@ -317,3 +317,54 @@ test.describe('NowTrades media configuration labels @backend', () => {
     }
   });
 });
+
+test.describe('Compact admin navigation and recent user identity @backend', () => {
+  test.skip(process.env.E2E_MODE !== 'full', 'Requires isolated backend fixtures');
+  for (const width of [320, 390, 412]) {
+    test(`all admin header controls and recent user names remain readable at ${width}px`, async ({ page, context, baseURL }) => {
+      const runId = createRunId('admin-compact-header');
+      try {
+        const fixture = await seedBackendFixtures(page.request, runId, { supplierTrade: true });
+        await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+        await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+        await loginAs(page, fixture.users.admin);
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('/admin');
+        const nav = page.getByRole('navigation', { name: 'Admin navigation' });
+        for (const id of ['adminQuickNavBtn', 'adminNotifBellBtn', 'navRefreshBtn', 'adminUserBtn']) {
+          const button = nav.locator('#' + id);
+          await expect(button).toBeVisible();
+          const b = await button.boundingBox();
+          expect(b.x, id).toBeGreaterThanOrEqual(0);
+          expect(b.x + b.width, id).toBeLessThanOrEqual(width);
+          expect(b.width, id).toBeGreaterThanOrEqual(44);
+          expect(b.height, id).toBeGreaterThanOrEqual(44);
+        }
+        const identity = page.locator('#users .adh-user__email').filter({ hasText: fixture.users.customer.email });
+        await expect(identity).toBeVisible();
+        const row = identity.locator('..');
+        for (const item of await row.locator('.adh-user__name, .adh-user__email').all()) {
+          const metrics = await item.evaluate(node => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return {
+              text: node.textContent,
+              scroll: node.scrollWidth,
+              client: node.clientWidth,
+              right: Math.max(...[...range.getClientRects()].map(rect => rect.right)),
+            };
+          });
+          expect(metrics.scroll, metrics.text).toBeLessThanOrEqual(metrics.client + 1);
+          expect(metrics.right, metrics.text).toBeLessThanOrEqual(width);
+        }
+        await nav.locator('#adminQuickNavBtn').focus();
+        await page.keyboard.press('Enter');
+        await expect(nav.locator('#adminQuickNavBtn')).toHaveAttribute('aria-expanded', 'true');
+        await page.keyboard.press('Escape');
+        await expect(nav.locator('#adminQuickNavBtn')).toHaveAttribute('aria-expanded', 'false');
+      } finally {
+        await cleanupBackendFixtures(page.request, runId);
+      }
+    });
+  }
+});
