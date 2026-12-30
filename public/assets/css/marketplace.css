@@ -1617,3 +1617,21 @@
   gap: 0.75rem;
   justify-content: center;
 }
+
+/* One illustration, not mock listings or inactive category controls. */
+.mkt-hero__photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.marketplace-buying-info {
+  max-width: 60rem;
+}
+@media (max-width: 820px) {
+  .mkt-hero__photo {
+    display: none;
+  }
+}

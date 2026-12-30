@@ -69,7 +69,7 @@
     <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15" />
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
     <link rel="stylesheet" href="/assets/css/navbar.css?v=907163142b7f" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true" />
-    <link rel="stylesheet" href="/assets/css/marketplace.css?v=4577c27aebf6" />
+    <link rel="stylesheet" href="/assets/css/marketplace.css?v=7ec92066f82c" />
     <link rel="stylesheet" href="/assets/css/skeleton.css?v=2.1.1" />
     <!-- Issue 2 Fix: Marketplace skeleton loading CSS -->
     <link rel="stylesheet" href="/assets/css/marketplace-skeleton.css?v=2.1.0" />
@@ -281,12 +281,12 @@
             </nav>
 
             <h1 class="mkt-hero__title mkt-hero__animate mkt-hero__animate--2">
-              <span class="mkt-hero__title-line">Buy &amp; sell pre&#8209;loved</span>
+              <span class="mkt-hero__title-line">Buy &amp; sell</span>
               <span class="mkt-hero__title-accent">tools &amp; materials</span>
             </h1>
 
             <p class="mkt-hero__sub mkt-hero__animate mkt-hero__animate--3">
-              Zero fees. Direct sales. A trusted community of UK buyers and sellers — no middleman, no commission.
+              No listing fees or commission. Arrange payment and collection directly with the seller.
             </p>
 
             <div class="mkt-hero__actions mkt-hero__animate mkt-hero__animate--4">
@@ -301,129 +301,15 @@
               </a>
             </div>
 
-            <div class="mkt-hero__stats mkt-hero__animate mkt-hero__animate--5" aria-label="Marketplace highlights">
-              <div class="mkt-hero__stat">
-                <strong>£0</strong>
-                <span>Listing fees</span>
-              </div>
-              <div class="mkt-hero__stat-divider" aria-hidden="true"></div>
-              <div class="mkt-hero__stat">
-                <strong>UK-wide</strong>
-                <span>Community</span>
-              </div>
-              <div class="mkt-hero__stat-divider" aria-hidden="true"></div>
-              <div class="mkt-hero__stat">
-                <strong>Direct</strong>
-                <span class="mkt-hero__stat-label-row">
-                  No middleman
-                  <span class="mkt-hero__arrow-cue" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg>
-                  </span>
-                </span>
-              </div>
-            </div>
           </div>
-
-          <!-- Right: Floating illustrative item cards (decorative) -->
-          <div class="mkt-hero__cards" aria-hidden="true" id="mkt-hero-cards">
-            <div class="mkt-hero__card mkt-hero__card--1">
-              <div class="mkt-hero__card-img mkt-hero__card-img--dress">
-                <!-- aria-hidden on parent container means alt="" is correct here -->
-                <img src="/assets/nowtrades/carpentry.webp" alt="" loading="lazy" width="216" height="84">
-              </div>
-              <div class="mkt-hero__card-body">
-                <span class="mkt-hero__card-cat">Tools &amp; equipment</span>
-                <p class="mkt-hero__card-title">Workshop and trade tools</p>
-                <div class="mkt-hero__card-footer">
-                  <strong class="mkt-hero__card-price">Browse</strong>
-                  <span class="mkt-hero__card-loc">Category</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="mkt-hero__card mkt-hero__card--2">
-              <div class="mkt-hero__card-img mkt-hero__card-img--decor">
-                <!-- aria-hidden on parent container means alt="" is correct here -->
-                <img src="/assets/nowtrades/tiling.webp" alt="" loading="lazy" width="216" height="84">
-              </div>
-              <div class="mkt-hero__card-body">
-                <span class="mkt-hero__card-cat">Building materials</span>
-                <p class="mkt-hero__card-title">Surplus project materials</p>
-                <div class="mkt-hero__card-footer">
-                  <strong class="mkt-hero__card-price">Browse</strong>
-                  <span class="mkt-hero__card-loc">Category</span>
-                </div>
-              </div>
-              <!-- New listing badge sits on card 2 -->
-              <div class="mkt-hero__new-badge">Explore categories</div>
-            </div>
-
-            <div class="mkt-hero__card mkt-hero__card--3">
-              <div class="mkt-hero__card-img mkt-hero__card-img--av">
-                <!-- aria-hidden on parent container means alt="" is correct here -->
-                <img src="/assets/nowtrades/plumbing.webp" alt="" loading="lazy" width="216" height="84">
-              </div>
-              <div class="mkt-hero__card-body">
-                <span class="mkt-hero__card-cat">Plumbing &amp; heating</span>
-                <p class="mkt-hero__card-title">Fixtures and fittings</p>
-                <div class="mkt-hero__card-footer">
-                  <strong class="mkt-hero__card-price">Browse</strong>
-                  <span class="mkt-hero__card-loc">Category</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Scrolling category ticker with gradient fade masks -->
-        <div class="mkt-hero__ticker" aria-hidden="true">
-          <div class="mkt-hero__ticker-fade mkt-hero__ticker-fade--left" aria-hidden="true"></div>
-          <div class="mkt-hero__ticker-fade mkt-hero__ticker-fade--right" aria-hidden="true"></div>
-          <div class="mkt-hero__ticker-track">
-            <span>🔧 Tools</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>🧱 Materials</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>Plumbing &amp; heating</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>🚪 Fixtures</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>🌿 Garden</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>💡 Electrical supplies</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>🥾 Workwear</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>🚰 Plumbing</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <!-- Duplicate for seamless loop -->
-            <span>🔧 Tools</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>🧱 Materials</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>Plumbing &amp; heating</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>🚪 Fixtures</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>🌿 Garden</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>💡 Electrical supplies</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>🥾 Workwear</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-            <span>🚰 Plumbing</span>
-            <span class="mkt-hero__ticker-dot">•</span>
-          </div>
+          <img class="mkt-hero__photo" src="/assets/nowtrades/carpentry.webp" width="640" height="360" alt="">
         </div>
       </section>
-
-      <!-- Marketplace hero mouse-parallax -->
-      <script src="/assets/js/pages/marketplace-hero-init.js"></script>
 
       <section class="section">
         <div class="container marketplace-container">
           <!-- Left Sidebar: Filters -->
-          <aside class="marketplace-sidebar" role="search" aria-label="Search and filter suppliers">
+          <aside class="marketplace-sidebar" role="search" aria-label="Search and filter listings">
             <div class="card">
               <h2 style="margin-top: 0;">Filters</h2>
               
@@ -495,7 +381,7 @@
 
             <!-- Quick Search Tips -->
             <div class="card" id="marketplace-quick-tips">
-              <p class="small marketplace-list-title">Popular searches:</p>
+              <p class="small marketplace-list-title">Quick searches</p>
               <div class="marketplace-list-links">
                 <button type="button" class="ef-cta btn-quick-search" data-marketplace-search="drill">Drills</button>
                 <button type="button" class="ef-cta btn-quick-search" data-marketplace-search="tiles">Tiles</button>
@@ -505,10 +391,10 @@
           </aside>
 
           <!-- Main Content: Listings -->
-          <main class="marketplace-main">
+          <section class="marketplace-main" aria-labelledby="marketplace-heading">
             <div class="marketplace-header">
               <div>
-                <h2 style="margin: 0 0 0.5rem 0;">Browse marketplace listings</h2>
+                <h2 id="marketplace-heading" style="margin: 0 0 0.5rem 0;">Listings</h2>
                 <div id="marketplace-result-count" class="small"></div>
               </div>
               <div class="marketplace-actions">
@@ -533,7 +419,7 @@
             <div id="marketplace-load-more-container">
               <button class="ef-cta" type="button" id="marketplace-load-more-btn" aria-label="Load more listings">Load More</button>
             </div>
-          </main>
+          </section>
         </div>
       </section>
 
@@ -542,65 +428,12 @@
         <span>Filters</span>
       </button>
 
-      <section class="section section--muted">
-        <div class="container">
-          <div class="card" id="marketplace-results-tips" style="text-align: center;">
-            <h3 class="h4">Browse local listings</h3>
-            <p class="small">
-              Filter by category, price, or condition to narrow your search. Save items to your favourites by creating a free account.
-            </p>
-          </div>
-
-          <div class="card" id="marketplace-cta-section">
-            <h3 style="text-align: center;">Ready to buy or sell?</h3>
-            <p class="small marketplace-text-center">
-              Create a free account to list items for sale or message sellers about listings you're interested in.
-            </p>
-            <div class="marketplace-cta-row">
-              <a href="/auth" class="cta" id="auth-cta">Create Free Account</a>
-              <button class="cta secondary" id="sell-item-btn">Create new listing</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="container" style="max-width: 900px">
-          <h2>How It Works</h2>
-          <div class="cards">
-            <div class="card">
-              <h3>Physical Items Only</h3>
-              <p class="small">
-                Our marketplace is for physical tools, surplus materials and home improvement supplies. Find trade services separately in the trades directory. Only list lawful goods in safe condition.</p>
-            </div>
-            <div class="card">
-              <h3>Free to Use</h3>
-              <p class="small">
-                NowTrades charges no listing fees and no commission. List your items for free, and keep 100% of what you sell. Buyers pay no extra fees either — just the price you agree.
-              </p>
-            </div>
-            <div class="card">
-              <h3>Direct Payment & Collection</h3>
-              <p class="small">
-                Payments and collection are arranged directly between buyer and seller. We recommend meeting in a safe public place or using secure payment methods like PayPal Goods & Services for buyer protection.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="section section--muted">
-        <div class="container" style="max-width: 900px">
-          <h2>What You Can Buy & Sell</h2>
-          <div class="cards">
-<div class="card"><h3>🔧 Tools &amp; equipment</h3><p class="small">Hand tools, power tools and workshop equipment</p></div>
-<div class="card"><h3>🧱 Building materials</h3><p class="small">Surplus timber, bricks, boards and other building materials</p></div>
-<div class="card"><h3>🚰 Plumbing &amp; heating</h3><p class="small">Fittings, fixtures and unused plumbing supplies</p></div>
-<div class="card"><h3>💡 Electrical supplies</h3><p class="small">Unused accessories, lighting and electrical materials</p></div>
-<div class="card"><h3>🌿 Garden &amp; landscaping</h3><p class="small">Garden tools, paving and landscaping materials</p></div>
-<div class="card"><h3>🚪 Fixtures &amp; fittings</h3><p class="small">Doors, hardware, tiles and home improvement fittings</p></div>
-<div class="card"><h3>🥾 Workwear &amp; accessories</h3><p class="small">Work clothing and non-safety-critical accessories</p></div>
-</div>
+      <section class="section section--muted" aria-labelledby="marketplace-buying-heading">
+        <div class="container marketplace-buying-info">
+          <h2 id="marketplace-buying-heading">Buying and selling</h2>
+          <p>List only lawful goods in safe condition, including non-safety-critical workwear accessories. For services, <a href="/suppliers">find a trade</a>.</p>
+          <p>Meet in a safe public place for collection. For delivery, choose a payment method with buyer protection.</p>
+          <p id="marketplace-cta-section"><a href="/auth?tab=create">Create an account</a> to save items, message sellers or list an item.</p>
         </div>
       </section>
     </main>
@@ -702,7 +535,7 @@
     <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
     <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
     <script src="/assets/js/utils/modal-a11y.js?v=18.8.1" defer></script>
-    <script src="/assets/js/marketplace.js?v=6bd8a1cd83c1" defer></script>
+    <script src="/assets/js/marketplace.js?v=552ce0fed620" defer></script>
     <script src="/messenger/js/QuickComposeV4.js?v=1af4a5d42e35" defer></script>
     
     <script src="/assets/js/pages/marketplace-dom-init.js" defer></script>

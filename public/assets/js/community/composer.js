@@ -137,9 +137,8 @@
           <div class="efc-field">
             <label for="efc-title">Title</label>
             <input id="efc-title" type="text" required minlength="8" maxlength="${meta.limits.titleMax}"
-              aria-describedby="efc-title-help" autocomplete="off"
-              placeholder="e.g. Marquee hire in Kent for 120 guests — what should I budget?" />
-            <p class="efc-meta" id="efc-title-help">Ask the question you actually want answered.</p>
+              autocomplete="off"
+              placeholder="e.g. Which fixings suit a plasterboard wall?" />
           </div>
 
           <div id="efc-suggestions" aria-live="polite"></div>
@@ -147,11 +146,9 @@
           <div class="efc-field">
             <label for="efc-body">Your message</label>
             <textarea id="efc-body" required minlength="20" maxlength="${meta.limits.bodyMax}"
-              aria-describedby="efc-body-help"
-              placeholder="Give people the detail they need to answer well: what you are planning, when, roughly where, and what you have tried already."></textarea>
+              aria-describedby="efc-body-help"></textarea>
             <div class="efc-field__foot">
-              <p class="efc-meta" id="efc-body-help">Plain text and simple formatting. Links are allowed
-                but are never followed by search engines.</p>
+              <p class="efc-meta" id="efc-body-help">At least 20 characters.</p>
               <p class="efc-charcount" id="efc-body-count" aria-live="polite"></p>
             </div>
           </div>
@@ -172,7 +169,7 @@
         </div>
 
         <div class="efc-composer-card">
-          <p class="efc-composer-legend">Help the right people find it</p>
+          <p class="efc-composer-legend">Project details</p>
 
           <div class="efc-composer__row">
             <div class="efc-field">
@@ -198,8 +195,7 @@
           <div class="efc-field">
             <label for="efc-tags">Tags (optional, comma separated)</label>
             <input id="efc-tags" type="text" maxlength="200"
-              aria-describedby="efc-tags-help" placeholder="marquee, budget, kent" />
-            <p class="efc-meta" id="efc-tags-help">A few words other members might search for.</p>
+              placeholder="e.g. plasterboard, shelving" />
           </div>
         </div>
 
@@ -286,7 +282,7 @@
     }
     if (category.marketplaceSafetyNotice) {
       parts.push(
-        '<p><strong>Buying or selling?</strong> List it on the <a href="/marketplace">NowTrades marketplace</a> so you keep its protections. Do not arrange private sales in a thread.</p>'
+        '<p><strong>Buying or selling?</strong> Use the <a href="/marketplace">marketplace</a> for items. Do not arrange private sales in a thread.</p>'
       );
     }
     if (category.officialSupport) {

@@ -29,7 +29,8 @@ describe('supplier workspace visual and interaction consistency', () => {
   });
 
   it('uses the NowTrades workspace heading treatment without decorative title emoji', () => {
-    expect(listingHtml).toContain('supplier-page-eyebrow');
+    expect(listingHtml).toContain('<h1>List an Item</h1>');
+    expect(listingHtml).not.toContain('>Supplier workspace</p>');
     expect(profileHtml).toContain('supplier-page-eyebrow');
     expect(profileHtml).toContain('>Profile customisation</h1>');
     expect(profileHtml).not.toContain('>✨ Profile Customization</h1>');
