@@ -278,3 +278,61 @@ test('late previous-account list response cannot repaint after an explicit accou
   await expect(page.locator('#pc-pagination')).toBeEmpty();
   await expect(page.locator('#pc-results-count')).toBeEmpty();
 });
+
+test('calendar filter controls remain inside the card on phones and with enlarged text', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/public-calendar/events?**', route => {
+    const q = new URL(route.request().url()).searchParams.get('q');
+    return route.fulfill({
+      json: { total: q ? 1 : 0, events: q ? [event('fixture', 'Matching trade show')] : [] },
+    });
+  });
+  await page.goto('/public-calendar');
+  const filters = page.locator('.pc-filters');
+  const search = page.locator('#pc-filter-q');
+  for (const fontSize of ['', '200%']) {
+    await page.evaluate(size => {
+      document.documentElement.style.fontSize = size;
+    }, fontSize);
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(
+          async () =>
+            filters.evaluate(card => {
+              const bounds = card.getBoundingClientRect();
+              const fields = Array.from(
+                card.querySelectorAll('input:not([type=checkbox]), select, button')
+              );
+              return fields
+                .filter(field => field.getBoundingClientRect().width > 0)
+                .every(field => {
+                  const r = field.getBoundingClientRect();
+                  return (
+                    r.left >= bounds.left - 1 &&
+                    r.right <= bounds.right + 1 &&
+                    r.left >= 0 &&
+                    r.right <= innerWidth + 1 &&
+                    r.height >= 44
+                  );
+                });
+            }),
+          { message: `Calendar controls fit at ${width}px and ${fontSize || 'default'} text` }
+        )
+        .toBe(true);
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '';
+  });
+  await search.fill('trade');
+  await page.locator('#pc-filter-btn').click();
+  await expect(page.getByText('Matching trade show', { exact: true })).toBeVisible();
+  await page.locator('#pc-filter-clear-btn').click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByText('Matching trade show', { exact: true })).toHaveCount(0);
+  await page.locator('#pc-calendar-view-btn').click();
+  await expect(page.getByText('No public events this month.', { exact: true })).toBeVisible();
+});

@@ -59,18 +59,6 @@
         margin: 0 auto;
         padding: 0 1.5rem;
       }
-      .pc-hero__eyebrow {
-        display: inline-block;
-        background: rgba(255,255,255,0.15);
-        border: 1px solid rgba(255,255,255,0.25);
-        border-radius: 999px;
-        padding: 0.25rem 1rem;
-        font-size: 0.8125rem;
-        font-weight: 600;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        margin-bottom: 1rem;
-      }
       .pc-hero h1 {
         font-size: clamp(1.75rem, 4vw, 2.5rem);
         font-weight: 800;
@@ -81,16 +69,6 @@
         font-size: 1rem;
         opacity: 0.9;
         margin: 0 0 1rem;
-      }
-      .pc-hero__explainer {
-        display: inline-block;
-        max-width: 760px;
-        margin-bottom: 1.5rem !important;
-        padding: 0.7rem 1rem;
-        border: 1px solid rgba(255,255,255,0.25);
-        border-radius: 999px;
-        background: rgba(255,255,255,0.12);
-        font-size: 0.875rem !important;
       }
       .pc-hero__actions {
         display: flex;
@@ -134,13 +112,13 @@
         z-index: 10;
         max-width: 900px;
       }
-      .pc-filters__intro { margin: 0 0 1rem; color:#4b5563; font-size: 0.875rem; }
       .pc-filters__grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
         gap: 0.75rem;
         align-items: end;
       }
+      .pc-filters__field { min-width: 0; }
       .pc-filters__field label {
         display: block;
         font-size: 0.75rem;
@@ -153,6 +131,7 @@
       .pc-filters__field input,
       .pc-filters__field select {
         width: 100%;
+        min-width: 0;
         padding: 0.55rem 0.75rem;
         border: 1px solid #d1d5db;
         border-radius: 0.5rem;
@@ -172,8 +151,11 @@
         flex-wrap: wrap;
         gap: 0.5rem;
         align-items: end;
-        min-width: max-content;
+        min-width: 0;
+        grid-column: 1 / -1;
+        justify-content: flex-end;
       }
+      .pc-filters__actions .pc-btn { min-width: 0; max-width: 100%; white-space: normal; }
       .pc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-width: max-content; white-space: nowrap; font-weight: 600; border-radius: 0.5rem; padding: 0.55rem 1.1rem; font-size: 0.875rem; line-height: 1.2; cursor: pointer; border: 1px solid transparent; transition: all 140ms; text-decoration: none; }
       .pc-btn-primary { background: var(--nt-brand-amber, #ffb020); color: var(--nt-brand-ink, #10283a); }
       .pc-btn-primary:hover { background: var(--nt-brand-hover, #e99c25); }
@@ -448,14 +430,16 @@
       .pc-events-grid { align-items: stretch; }
 
       @media (max-width: 600px) {
-        .pc-hero { padding: 3rem 0 2rem; }
+        .pc-hero { padding: 1.75rem 0 1.75rem; }
         .pc-filters { margin: -1rem auto 1.5rem; border-radius: 0.75rem; }
-        .pc-filters__grid { grid-template-columns: 1fr 1fr; }
         .pc-events-grid { grid-template-columns: 1fr; }
         .pc-filters__actions { grid-column: 1 / -1; min-width: 0; }
         .pc-filters__actions .pc-btn { width: auto; margin-top: 0; flex: 1 1 120px; }
         .pc-calendar-day { min-height: 64px; }
         .pc-calendar-event { display: none; }
+      }
+      @media (max-width: 380px) {
+        .pc-filters { padding: 1rem; }
       }
     </style>
       <link rel="stylesheet" href="/assets/css/public-mobile-compact.css" />
@@ -550,14 +534,12 @@
     <!-- Hero -->
     <section class="pc-hero" aria-label="Public Events Calendar hero">
       <div class="pc-hero__inner">
-        <span class="pc-hero__eyebrow">📅 Events Calendar</span>
-        <h1>Trade Shows &amp; Upcoming Events</h1>
-        <p>Discover trade shows, training, product demonstrations and business events near you.</p>
-        <p class="pc-hero__explainer">Anyone can browse public events. Approved suppliers can publish events. Customers can save events to their planning calendar.</p>
+        <h1>Trade events calendar</h1>
+        <p>Browse trade shows, training and demonstrations. Customers can save events; approved trades can publish them.</p>
         <div class="pc-hero__actions">
           <a href="/suppliers" class="pc-hero__cta pc-hero__cta--outline">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-            Browse Suppliers
+            Browse trades
           </a>
         </div>
       </div>
@@ -568,7 +550,6 @@
 
         <!-- Filters card (overlaps hero) -->
         <div class="pc-filters" role="search" aria-label="Filter events">
-          <p class="pc-filters__intro">Search upcoming trade shows, open days, training courses and workshops.</p>
           <div class="pc-filters__grid">
             <div class="pc-filters__field">
               <label for="pc-filter-q">Search</label>
