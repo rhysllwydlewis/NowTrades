@@ -258,6 +258,145 @@ test.describe('Customer quote, project and planning handoffs @backend', () => {
     }
   });
 
+  test('profile favourite persists, reopens from saved trades, removes and refuses failed writes', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    const runId = createRunId('profile-favourite');
+    try {
+      const fixture = await seedBackendFixtures(request, runId, { supplierTrade: true });
+      await privatePage(page, baseURL, fixture.users.customer, 320);
+      await page.goto(fixture.supplier.path);
+      await expect(
+        page.getByRole('heading', { name: fixture.supplier.name, exact: true }).first()
+      ).toBeVisible();
+      const save = page.locator('#btn-save');
+      await expect(save).toBeEnabled();
+      const added = postedPath(page, /\/api\/(v1\/)?shortlist$/);
+      await save.click();
+      const response = await added;
+      expect(response.ok()).toBe(true);
+      await expect(save).toHaveAttribute('aria-pressed', 'true');
+      const saved = await (await page.request.get('/api/v1/shortlist')).json();
+      expect(saved.data.items).toContainEqual(
+        expect.objectContaining({ id: fixture.supplier.id, href: fixture.supplier.path })
+      );
+
+      await page.goto('/dashboard/customer');
+      const link = page
+        .locator('#saved-suppliers-status')
+        .getByRole('link', { name: fixture.supplier.name });
+      await expect(link).toHaveAttribute('href', fixture.supplier.path);
+      await link.click();
+      await expect(page).toHaveURL(url => url.pathname === fixture.supplier.path);
+      await expect(save).toHaveAttribute('aria-pressed', 'true');
+      await page.setViewportSize({ width: 768, height: 844 });
+
+      const removed = page.waitForResponse(
+        res =>
+          res.request().method() === 'DELETE' &&
+          new URL(res.url()).pathname.endsWith('/shortlist/supplier/' + fixture.supplier.id)
+      );
+      await save.click();
+      expect((await removed).ok()).toBe(true);
+      await expect(save).toHaveAttribute('aria-pressed', 'false');
+      expect((await (await page.request.get('/api/v1/shortlist')).json()).data.items).toEqual([]);
+
+      await page.route('**/api/v1/shortlist', route =>
+        route.request().method() === 'POST'
+          ? route.fulfill({ status: 200, json: {} })
+          : route.continue()
+      );
+      await save.click();
+      await expect(
+        page.getByText('Could not update your shortlist. Please try again.').first()
+      ).toBeVisible();
+      await expect(save).toHaveAttribute('aria-pressed', 'false');
+      expect((await (await page.request.get('/api/v1/shortlist')).json()).data.items).toEqual([]);
+
+      // Another tab can save the same item while this one still says Save.
+      // Pressing Save must never reverse the action into a removal.
+      await page.unroute('**/api/v1/shortlist');
+      expect(
+        (
+          await postWithCsrf(page, '/api/v1/shortlist', {
+            type: 'supplier',
+            id: fixture.supplier.id,
+            name: fixture.supplier.name,
+            href: fixture.supplier.path,
+          })
+        ).ok()
+      ).toBe(true);
+      await save.click();
+      await expect(save).toHaveAttribute('aria-pressed', 'true');
+      expect((await (await page.request.get('/api/v1/shortlist')).json()).data.items).toHaveLength(
+        1
+      );
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        768
+      );
+    } finally {
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
+  test('profile favourite never saves against a different account after the profile was opened', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    const runId = createRunId('profile-favourite-stale');
+    const otherId = createRunId('profile-favourite-next');
+    try {
+      const first = await seedBackendFixtures(request, runId, { supplierTrade: true });
+      const second = await seedBackendFixtures(request, otherId);
+      await privatePage(page, baseURL, first.users.customer, 320);
+      await page.goto(first.supplier.path);
+      const save = page.locator('#btn-save');
+      await expect(
+        page.getByRole('heading', { name: first.supplier.name, exact: true }).first()
+      ).toBeVisible();
+      await expect(save).toBeEnabled();
+      await loginAs(page, second.users.customer);
+      await save.click();
+      await expect(save).toBeEnabled();
+      await expect(
+        page.getByText('Your account changed. Reload this profile and try again.').first()
+      ).toBeVisible();
+      expect((await (await page.request.get('/api/v1/shortlist')).json()).data.items).toEqual([]);
+      await expect(save).not.toHaveAttribute('aria-pressed', 'true');
+
+      // Switch after a fresh account read and a successful shortlist read,
+      // before the write. The server must still reject the expected account.
+      await loginAs(page, first.users.customer);
+      await page.reload();
+      await expect(save).toBeEnabled();
+      let switched = false;
+      await page.route('**/api/v1/shortlist', async route => {
+        if (route.request().method() === 'GET' && !switched) {
+          const oldList = await route.fetch();
+          expect(oldList.ok()).toBe(true);
+          await loginAs(page, second.users.customer);
+          switched = true;
+          return route.fulfill({ response: oldList });
+        }
+        return route.continue();
+      });
+      const refused = postedPath(page, /\/api\/v1\/shortlist$/);
+      await save.click();
+      expect((await refused).status()).toBe(409);
+      await expect(
+        page.getByText('Your account changed. Reload this profile and try again.').first()
+      ).toBeVisible();
+      expect((await (await page.request.get('/api/v1/shortlist')).json()).data.items).toEqual([]);
+      await expect(save).not.toHaveAttribute('aria-pressed', 'true');
+    } finally {
+      await cleanupBackendFixtures(request, otherId);
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
   test('profile Message distinguishes a signed-out visitor from a temporary session failure', async ({
     page,
     baseURL,

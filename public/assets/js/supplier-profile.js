@@ -20,6 +20,7 @@ import {
   renderVerificationBadges,
   renderTierIcon,
 } from '/assets/js/utils/verification-badges.js?v=1.0.2';
+import shortlistManager from '/assets/js/utils/shortlist-manager.js?v=801b2c0baf00';
 
 (function () {
   let supplierId = null;
@@ -476,51 +477,9 @@ import {
       btnCall.style.display = 'none';
     }
 
-    // Save
     const btnSave = document.getElementById('btn-save');
     if (btnSave) {
-      btnSave.onclick = async () => {
-        try {
-          const response = await fetch('/api/shortlist', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
-            },
-            credentials: 'include',
-            body: JSON.stringify({
-              type: 'supplier',
-              id: supplier.id,
-              name: supplier.name,
-              imageUrl: supplier.profileImage || supplier.coverImage || null,
-              category: supplier.category || null,
-              location: supplier.location || null,
-              priceHint: supplier.priceHint || supplier.price_display || null,
-              rating: supplier.rating || null,
-            }),
-          });
-          await response.json();
-          if (response.ok) {
-            window.NotificationDispatcher?.success('Saved to your shortlist!');
-            btnSave.setAttribute('aria-pressed', 'true');
-            btnSave.title = 'Saved to shortlist';
-          } else if (response.status === 409) {
-            window.NotificationDispatcher?.info('Already in your shortlist');
-          } else if (response.status === 401 || response.status === 403) {
-            // Not authenticated — redirect to auth with intent so user
-            // is returned here after login
-            window.NotificationDispatcher?.info('Please log in to save suppliers');
-            const returnTo = window.location.pathname + window.location.search;
-            setTimeout(() => {
-              window.location.href = `/auth?redirect=${encodeURIComponent(returnTo)}&intent=save`;
-            }, 700);
-          } else {
-            window.NotificationDispatcher?.error('Could not save — please try again');
-          }
-        } catch {
-          window.NotificationDispatcher?.error('Could not save — please try again');
-        }
-      };
+      wireFavourite(btnSave, supplier);
     }
 
     // Share
@@ -546,6 +505,163 @@ import {
         }
       };
     }
+  }
+
+  // The profile uses the same confirmed, account-scoped favourite operations
+  // as search results and service cards. Never infer state from local storage.
+  function wireFavourite(button, supplier) {
+    const saveError = 'Could not update your shortlist. Please try again.';
+    const accountError = 'Your account changed. Reload this profile and try again.';
+    let accountId = null;
+    const status = document.getElementById('sp-favourite-status');
+
+    function renderState(confirmed) {
+      const active = confirmed && shortlistManager.hasItem('supplier', supplier.id);
+      if (confirmed) {
+        button.setAttribute('aria-pressed', String(active));
+      } else {
+        button.removeAttribute('aria-pressed');
+      }
+      const label = active ? 'Remove trade from favourites' : 'Save trade to favourites';
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.querySelector('svg')?.setAttribute('fill', active ? 'currentColor' : 'none');
+    }
+
+    function showError(message) {
+      if (status) {
+        status.hidden = false;
+        status.textContent = message;
+      }
+    }
+
+    button.disabled = true;
+    shortlistManager.ready
+      .then(async () => {
+        accountId = shortlistManager.accountId;
+        const confirmed = accountId ? await shortlistManager.loadFromServer() : true;
+        renderState(confirmed);
+      })
+      .catch(() => renderState(false))
+      .finally(() => {
+        button.disabled = false;
+      });
+
+    async function prepareFavouriteAccount() {
+      // A shared browser session may have changed since this public profile
+      // loaded. Do not direct a previous account's visible action to a new one.
+      const session = await fetch('/api/v1/auth/me', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      if (!session.ok && session.status !== 401) {
+        throw new Error(saveError);
+      }
+      const user = session.status === 401 ? null : (await session.json())?.user;
+      if (user === null) {
+        if (accountId) {
+          renderState(false);
+          throw new Error(accountError);
+        }
+        const returnTo = window.location.pathname + window.location.search;
+        window.location.assign(`/auth?redirect=${encodeURIComponent(returnTo)}&intent=save`);
+        return false;
+      }
+      if (typeof user?.id !== 'string' || !user.id.trim()) {
+        throw new Error(saveError);
+      }
+      if (accountId && accountId !== user.id) {
+        renderState(false);
+        throw new Error(accountError);
+      }
+      accountId = user.id;
+      if (shortlistManager.accountId !== accountId) {
+        await shortlistManager.init();
+      }
+      if (shortlistManager.accountId !== accountId) {
+        renderState(false);
+        throw new Error(accountError);
+      }
+      return true;
+    }
+
+    function addFavourite() {
+      const canonicalPath = /^\/supplier\/[a-z0-9-]+--[a-f0-9]{16}$/.test(window.location.pathname)
+        ? window.location.pathname
+        : supplier.publicProfilePath;
+      return shortlistManager.addItem(
+        {
+          type: 'supplier',
+          id: supplier.id,
+          name: supplier.name,
+          imageUrl: supplier.profileImage || supplier.coverImage || null,
+          category: supplier.category || null,
+          location: supplier.location || null,
+          priceHint: supplier.priceHint || supplier.price_display || null,
+          rating: supplier.rating || null,
+          href: canonicalPath,
+        },
+        accountId
+      );
+    }
+
+    async function rejectFailedFavourite(result) {
+      const changed = result.requiresAuth || shortlistManager.accountId !== accountId;
+      if (result.status === 409 && !changed) {
+        // A concurrent account change may have reached the server before
+        // a local auth event. Refresh with the expected account to verify it.
+        await shortlistManager.loadFromServer();
+      }
+      const accountChanged = changed || shortlistManager.accountId !== accountId;
+      renderState(!accountChanged);
+      throw new Error(accountChanged ? accountError : saveError);
+    }
+
+    async function applyFavouriteState(desired) {
+      if (!(await shortlistManager.loadFromServer())) {
+        renderState(false);
+        throw new Error(shortlistManager.accountId !== accountId ? accountError : saveError);
+      }
+      const active = shortlistManager.hasItem('supplier', supplier.id);
+      if (active === desired) {
+        renderState(true);
+        return;
+      }
+      const result = active
+        ? await shortlistManager.removeItem('supplier', supplier.id, accountId)
+        : await addFavourite();
+      if (!result.success) {
+        await rejectFailedFavourite(result);
+      }
+      renderState(true);
+      window.NotificationDispatcher?.success(
+        active ? 'Removed from your shortlist' : 'Saved to your shortlist!'
+      );
+    }
+
+    button.onclick = async () => {
+      if (button.disabled) {
+        return;
+      }
+      button.disabled = true;
+      // Capture the action the user actually saw. Another tab may have
+      // already achieved it; a fresh read must not invert that intention.
+      const desired = button.getAttribute('aria-pressed') !== 'true';
+      if (status) {
+        status.hidden = true;
+        status.textContent = '';
+      }
+      try {
+        if (await prepareFavouriteAccount()) {
+          await applyFavouriteState(desired);
+        }
+      } catch (error) {
+        showError(error.message === accountError ? accountError : saveError);
+      } finally {
+        button.disabled = false;
+      }
+    };
   }
 
   // ─── About Section ───────────────────────────────────────────────────────────
