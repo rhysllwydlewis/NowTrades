@@ -119,7 +119,7 @@ describe('Postmark — sendMail with mocked client', () => {
     });
 
     // Simulate Postmark being configured
-    process.env.POSTMARK_API_KEY = 'test-postmark-key';
+    process.env.POSTMARK_API_KEY = 'SAMPLE01-fixture-SAMPLE02';
 
     jest.mock('postmark', () => ({
       ServerClient: jest.fn().mockImplementation(() => ({
@@ -156,6 +156,15 @@ describe('Postmark — sendMail with mocked client', () => {
 
   afterEach(() => {
     delete process.env.POSTMARK_API_KEY;
+  });
+
+  it('initializes the client without logging any part of its credential', () => {
+    expect(postmark.isPostmarkEnabled()).toBe(true);
+    expect(require('postmark').ServerClient).toHaveBeenCalledWith('SAMPLE01-fixture-SAMPLE02');
+    expect(mockSendEmail).not.toHaveBeenCalled();
+    const loggers = Object.values(require('../../utils/logger'));
+    const output = JSON.stringify(loggers.map(method => method.mock.calls));
+    expect(output).not.toMatch(/SAMPLE01|SAMPLE02/);
   });
 
   it('returns MessageID on successful send', async () => {

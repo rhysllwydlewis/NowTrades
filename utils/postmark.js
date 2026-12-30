@@ -107,10 +107,6 @@ function initializePostmark() {
     logger.info('✅ Postmark configured successfully');
     logger.info(`   From: ${POSTMARK_FROM}`);
     logger.info(`   Base URL: ${APP_BASE_URL}`);
-    // Only log API key preview in development for debugging
-    if (process.env.NODE_ENV !== 'production') {
-      logger.info(`   API key: ${POSTMARK_API_KEY.substring(0, 8)}...`);
-    }
     return true;
   } catch (err) {
     logger.error('❌ Failed to initialize Postmark:', err.message);
