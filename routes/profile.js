@@ -30,7 +30,7 @@ const accountAuth = settingsAccountAuth(authRequired);
 const avatarUpload = photoUpload.upload;
 
 async function invalidateAvatarDependentCaches(app) {
-  const seoRouter = app && app.locals && app.locals.publicSupplierSeoRouter;
+  const seoRouter = app?.locals?.publicSupplierSeoRouter;
   if (seoRouter && typeof seoRouter.invalidateSupplierCache === 'function') {
     seoRouter.invalidateSupplierCache();
   }
@@ -592,7 +592,7 @@ router.delete('/', writeLimiter, accountAuth, csrfProtection, async (req, res) =
     // orphaning everything else.
     // Pass no actor (self-service, not admin-initiated) so the "cannot
     // delete your own account" admin guard doesn't apply here.
-    let cascadeSummary;
+    let cascadeSummary = null;
     try {
       cascadeSummary = await deleteUserAndOwnedData(user, null);
     } catch (deleteErr) {
@@ -617,7 +617,11 @@ router.delete('/', writeLimiter, accountAuth, csrfProtection, async (req, res) =
 
     // Clear session / cookie
     if (req.session && typeof req.session.destroy === 'function') {
-      req.session.destroy(() => {});
+      req.session.destroy(error => {
+        if (error) {
+          logger.warn('Could not clear the deleted account session');
+        }
+      });
     }
     res.clearCookie('token');
 
