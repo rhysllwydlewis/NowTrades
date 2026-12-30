@@ -1063,134 +1063,104 @@
   // Refresh database health every 30 seconds
   setInterval(loadDatabaseHealth, 30000);
 
-  // Backup & Restore functionality
-  // Backup & Restore functionality
-  document.getElementById('createBackupBtn')?.addEventListener('click', async () => {
-    if (
-      !(await AdminShared.showConfirmModal({
-        title: 'Create Backup',
-        message: 'Create a full database backup? This may take a moment.',
-        confirmText: 'Create',
-      }))
-    ) {
-      return;
-    }
+  // Local selected-data snapshots
+  const createSnapshot = document.getElementById('createBackupBtn');
+  const listSnapshots = document.getElementById('listBackupsBtn');
+  const snapshotContainer = document.getElementById('backupsListContainer');
+  const snapshotList = document.getElementById('backupsList');
 
+  async function restoreSnapshot(filename, button) {
+    button.disabled = true;
     try {
-      const response = await fetch('/api/admin/backup/create', {
+      if (
+        !(await AdminShared.showConfirmModal({
+          title: 'Replace selected test data?',
+          message: `Replace all 21 selected collections in this isolated test database with "${filename}"?`,
+          confirmText: 'Restore',
+        }))
+      ) {
+        return;
+      }
+      await AdminShared.adminFetch('/api/admin/backup/restore', {
         method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
-        },
+        body: { filename, confirmedFilename: filename },
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        AdminShared.showToast(`Backup created successfully: ${data.filename}`, 'success');
-        // Refresh backup list if visible
-        if (document.getElementById('backupsListContainer').style.display !== 'none') {
-          document.getElementById('listBackupsBtn').click();
-        }
-      } else {
-        const error = await response.json();
-        AdminShared.showToast(
-          `Failed to create backup: ${error.error || 'Unknown error'}`,
-          'error'
-        );
-      }
+      AdminShared.showToast('Selected collections restored', 'success');
+      window.location.reload();
     } catch (error) {
-      console.error('Backup error:', error);
-      AdminShared.showToast('Failed to create backup', 'error');
+      AdminShared.showToast(error.message || 'Could not restore snapshot', 'error');
+    } finally {
+      button.disabled = false;
     }
-  });
+  }
 
-  document.getElementById('listBackupsBtn')?.addEventListener('click', async () => {
-    const container = document.getElementById('backupsListContainer');
-    const list = document.getElementById('backupsList');
+  function snapshotRow(snapshot) {
+    const row = document.createElement('li');
+    const date = new Date(snapshot.createdAt).toLocaleString();
+    const detail = document.createElement('span');
+    detail.textContent = `${date} · ${(snapshot.size / 1024).toFixed(1)} KB`;
+    row.append(detail);
+    if (snapshot.restorable === true) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ef-cta btn btn-sm btn-secondary';
+      button.textContent = 'Restore';
+      button.setAttribute('aria-label', `Restore snapshot from ${date}`);
+      button.addEventListener('click', () => restoreSnapshot(snapshot.filename, button));
+      row.append(' ', button);
+    } else {
+      row.append(
+        snapshot.legacy ? ' · Legacy (cannot verify)' : ' · Restore restricted to local tests'
+      );
+    }
+    return row;
+  }
 
+  async function refreshSnapshots() {
+    listSnapshots.disabled = true;
+    snapshotList.replaceChildren();
+    snapshotContainer.style.display = 'block';
     try {
-      const response = await fetch('/api/admin/backup/list', {
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-
-        if (!data.backups || data.backups.length === 0) {
-          list.innerHTML = '<p class="small">No backups found</p>';
-        } else {
-          let html = '<div style="display: flex; flex-direction: column; gap: 0.5rem;">';
-          data.backups.forEach(backup => {
-            const safeFilename = AdminShared.escapeHtml(backup.filename);
-            html += `
-                <div style="padding: 0.75rem; border: 1px solid #e8e5de; border-radius: 6px; display: flex; justify-content: space-between; align-items: center;">
-                  <div>
-                    <strong>${safeFilename}</strong>
-                    <div class="small" style="color: #566176;">
-                      ${new Date(backup.createdAt).toLocaleString()} • ${(backup.size / 1024).toFixed(2)} KB
-                    </div>
-                  </div>
-                  <button class="ef-cta btn btn-sm btn-secondary restore-backup-btn" data-filename="${safeFilename}">
-                    Restore
-                  </button>
-                </div>
-              `;
-          });
-          html += '</div>';
-          list.innerHTML = html;
-
-          // Add restore handlers
-          list.querySelectorAll('.restore-backup-btn').forEach(btn => {
-            btn.addEventListener('click', async e => {
-              const filename = e.target.getAttribute('data-filename');
-              if (
-                !(await AdminShared.showConfirmModal({
-                  title: 'Restore Backup',
-                  message: `Restore from backup "${filename}"? This will overwrite current data!`,
-                  confirmText: 'Restore',
-                }))
-              ) {
-                return;
-              }
-
-              try {
-                const restoreResponse = await fetch('/api/admin/backup/restore', {
-                  method: 'POST',
-                  credentials: 'include',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
-                  },
-                  body: JSON.stringify({ filename }),
-                });
-
-                if (restoreResponse.ok) {
-                  AdminShared.showToast('Backup restored successfully', 'success');
-                  window.location.reload();
-                } else {
-                  const error = await restoreResponse.json();
-                  AdminShared.showToast(
-                    `Failed to restore: ${error.error || 'Unknown error'}`,
-                    'error'
-                  );
-                }
-              } catch (error) {
-                console.error('Restore error:', error);
-                AdminShared.showToast('Failed to restore backup', 'error');
-              }
-            });
-          });
-        }
-
-        container.style.display = 'block';
-      } else {
-        AdminShared.showToast('Failed to load backups', 'error');
+      const { backups } = await AdminShared.adminFetch('/api/admin/backup/list', { method: 'GET' });
+      if (!Array.isArray(backups)) {
+        throw new Error('Could not load snapshots');
+      }
+      if (!backups.length) {
+        snapshotList.textContent = 'No local snapshots yet';
+        return;
+      }
+      const records = document.createElement('ul');
+      records.append(...backups.map(snapshotRow));
+      snapshotList.replaceChildren(records);
+    } catch (error) {
+      snapshotList.textContent = 'Snapshots unavailable';
+      AdminShared.showToast(error.message || 'Could not load snapshots', 'error');
+    } finally {
+      listSnapshots.disabled = false;
+    }
+  }
+  listSnapshots?.addEventListener('click', refreshSnapshots);
+  createSnapshot?.addEventListener('click', async () => {
+    createSnapshot.disabled = true;
+    try {
+      if (
+        !(await AdminShared.showConfirmModal({
+          title: 'Create local snapshot',
+          message: 'Save the 21 selected collections on this server?',
+          confirmText: 'Create',
+        }))
+      ) {
+        return;
+      }
+      await AdminShared.adminFetch('/api/admin/backup/create', { method: 'POST' });
+      AdminShared.showToast('Local snapshot saved', 'success');
+      if (snapshotContainer.style.display !== 'none') {
+        await refreshSnapshots();
       }
     } catch (error) {
-      console.error('List backups error:', error);
-      AdminShared.showToast('Failed to load backups', 'error');
+      AdminShared.showToast(error.message || 'Could not save snapshot', 'error');
+    } finally {
+      createSnapshot.disabled = false;
     }
   });
 })();

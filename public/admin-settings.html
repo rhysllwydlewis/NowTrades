@@ -488,18 +488,21 @@
       </div>
     </div>
     
-    <!-- Database Backup & Restore -->
+    <!-- Local snapshots -->
     <div class="card">
-      <h2>Database Backup & Restore</h2>
-      <p class="small">Create full database backups or restore from previous backups.</p>
+      <h2>Local data snapshots</h2>
+      <p class="small">Saves 21 selected collections on this server. Site content, files on disk and other collections are excluded. A redeploy can remove these snapshots.</p>
       
+      <details><summary>Included collections</summary>
+        <p class="small">Users, suppliers, services, categories, plans, notes, messages, threads, events, reviews, reports, audit logs, search history, photos, payments, settings, badges, marketplace listings, tickets, newsletter subscribers and saved items.</p>
+      </details>
       <div style="margin: 1.5rem 0;">
-        <button class="ef-cta btn btn-primary" id="createBackupBtn">Create Backup</button>
-        <button class="ef-cta btn btn-secondary" id="listBackupsBtn" style="margin-left: 0.5rem;">View Backups</button>
+        <button class="ef-cta btn btn-primary" id="createBackupBtn">Create snapshot</button>
+        <button class="ef-cta btn btn-secondary" id="listBackupsBtn" style="margin-left: 0.5rem;">View snapshots</button>
       </div>
       
       <div id="backupsListContainer" style="display: none; margin-top: 1rem;">
-        <h3 style="font-size: 1.1rem; margin-bottom: 0.75rem;">Available Backups</h3>
+        <h3 style="font-size: 1.1rem; margin-bottom: 0.75rem;">Saved on this server</h3>
         <div id="backupsList"></div>
       </div>
     </div>
@@ -763,7 +766,7 @@
   </footer>
 
 <script src="/assets/js/admin-shared.js?v=57db8e12ec01"></script>
-<script src="/assets/js/pages/admin-settings-init.js?v=b5b4dc26a487" defer></script>
+<script src="/assets/js/pages/admin-settings-init.js?v=77e90a29f3bd" defer></script>
 <script src="/assets/js/pages/admin-signup-popup-init.js?v=1.0.0" defer></script>
 <script src="/assets/js/pages/admin-seasonal-theme-init.js?v=1.0.0" defer></script>
 <script src="/assets/js/pages/admin-ops-assistant-init.js?v=1.0.0" defer></script>
