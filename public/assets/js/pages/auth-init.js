@@ -61,17 +61,10 @@
       })
     );
 
-    // Sync page heading and subtitle with the active tab
+    // Keep the heading in sync with the active tab.
     const heading = document.querySelector('.auth-heading');
     if (heading) {
-      heading.textContent = activeTab.id === 'tab-create' ? 'Create your account' : 'Welcome back';
-    }
-    const subtitle = document.querySelector('.auth-subtitle');
-    if (subtitle) {
-      subtitle.textContent =
-        activeTab.id === 'tab-create'
-          ? 'Free to join \u2014 plan an event or list your business.'
-          : 'Log in to pick up your plans, shortlists and messages.';
+      heading.textContent = activeTab.id === 'tab-create' ? 'Create your free account' : 'Welcome back';
     }
   }
 

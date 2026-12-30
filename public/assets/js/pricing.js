@@ -533,15 +533,6 @@
     plan.cta = presentation.cta || plan.cta;
 
     setText(card.querySelector('.pricing-name'), plan.name);
-    setText(card.querySelector('.pricing-description'), presentation.description);
-    setText(card.querySelector('.pricing-tier-label'), presentation.audience);
-    setText(card.querySelector('.pricing-early-access-label'), presentation.badge);
-    // `valueStatement` is the one line that says what the plan does for the
-    // supplier rather than what it contains, so it is worth showing even
-    // though the feature list already lists the contents.
-    setText(card.querySelector('.pricing-value-statement'), presentation.valueStatement);
-    // Only the plans that have somewhere to upgrade to carry this element.
-    setText(card.querySelector('.pricing-upsell'), presentation.upgradePrompt);
 
     const features = card.querySelector('.pricing-features');
     if (features && Array.isArray(presentation.highlights) && presentation.highlights.length) {

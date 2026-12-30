@@ -344,13 +344,6 @@ async function loadCanonicalPlans() {
       plan.checkout = entry.checkout === true;
       plan.intervals = entry.intervals || {};
       plan.name = presentation.marketingName || plan.name;
-      const card = document.querySelector(`.pricing-card[data-plan="${plan.id}"]`);
-      if (card && presentation.badge) {
-        const badge = card.querySelector('.pricing-early-access-label');
-        if (badge) {
-          badge.textContent = presentation.badge;
-        }
-      }
       const monthly = presentation.pricing?.month;
       const yearly = presentation.pricing?.year;
       if (monthly && Number.isFinite(monthly.monthlyEquivalent)) {
@@ -367,14 +360,6 @@ async function loadCanonicalPlans() {
           plan.annualSaving = yearly.saving;
         }
       }
-      if (presentation.audience) {
-        const el = document.querySelector(
-          `.pricing-card[data-plan="${plan.id}"] .pricing-tier-label`
-        );
-        if (el) {
-          el.textContent = presentation.audience;
-        }
-      }
       if (Array.isArray(presentation.highlights) && presentation.highlights.length) {
         const list = document.querySelector(
           `.pricing-card[data-plan="${plan.id}"] .pricing-features`
@@ -385,7 +370,8 @@ async function loadCanonicalPlans() {
               const match = String(highlight).match(/^(.*?)\s+[—–]\s+(.*)$/);
               const name = match ? match[1].trim() : highlight;
               const why = match ? match[2].trim() : '';
-              return `<li><span class="pricing-feature-name">${escapeHtml(name)}</span>${why ? `<span class="pricing-feature-why">${escapeHtml(why.charAt(0).toUpperCase() + why.slice(1).replace(/\.?$/, '.'))}</span>` : ''}</li>`;
+              const footnote = name.endsWith('*') ? ' aria-describedby="pricing-unlimited-footnote"' : '';
+              return `<li${footnote}><span class="pricing-feature-name">${escapeHtml(name)}</span>${why ? `<span class="pricing-feature-why">${escapeHtml(why.charAt(0).toUpperCase() + why.slice(1).replace(/\.?$/, '.'))}</span>` : ''}</li>`;
             })
             .join('');
         }

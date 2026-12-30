@@ -99,25 +99,23 @@ describe('pricing page rebuild', () => {
     expect(pricingStyles).not.toMatch(/box-shadow:[^;]*rgba[^;]*,[^;]*rgba/);
   });
 
-  it('says what each feature does, not just what it is called', () => {
-    // A feature name on its own does not tell a supplier whether a plan is
-    // worth paying for, which is the only question this page has to answer.
-    expect(pricingPage).toContain('pricing-feature-name');
-    expect(pricingPage).toContain('pricing-feature-why');
-    expect(pricingScript).toContain('function splitHighlight(highlight)');
-    Object.values(PLAN_PRESENTATION).forEach(plan => {
-      plan.highlights.forEach(highlight => {
-        expect(highlight).toMatch(/\s—\s/);
-      });
-    });
-  });
-
-  it('renders the upgrade prompt the registry has always served', () => {
-    expect(pricingPage).toContain('pricing-upsell');
-    expect(pricingScript).toContain("card.querySelector('.pricing-upsell')");
-    // The top plan has nowhere to upgrade to, so it carries no prompt.
-    const plusCard = pricingPage.split('data-plan="pro_plus"')[1].split('</article>')[0];
-    expect(plusCard).not.toContain('pricing-upsell');
+  it('keeps both plan lists compact while retaining every priced feature and useful qualification', () => {
+    const supplierPage = readAsset('public/supplier/subscription.html');
+    for (const page of [pricingPage, supplierPage]) {
+      expect(page).not.toMatch(/pricing-early-access-label|pricing-upsell|31 December 2026/);
+      expect(page).toContain('No commission on trade work');
+      expect(page).toContain('pricing-unlimited-footnote');
+      for (const plan of Object.values(PLAN_PRESENTATION)) {
+        for (const highlight of plan.highlights) {
+          const [feature, qualifier] = highlight.split(' — ');
+          expect(page).toContain(`class="pricing-feature-name">${feature}</span>`);
+          if (qualifier) {
+            expect(page.toLowerCase()).toContain(`class="pricing-feature-why">${qualifier}.</span>`);
+          }
+        }
+      }
+      expect(page).toContain('>Up to 500 portfolio photos</span></li>');
+    }
   });
 
   it('groups the comparison table by what a supplier is actually buying', () => {
@@ -145,7 +143,7 @@ describe('pricing page rebuild', () => {
     expect(pricingPage).not.toMatch(
       /Most popular|Early access pricing applies|31 December 2026|package listings/i
     );
-    expect(PLAN_PRESENTATION.pro.badge).toBe('Recommended');
+    expect(pricingPage).not.toContain('>Recommended</span>');
     expect(PLAN_PRESENTATION.free.highlights.join(' ')).toContain('profile view totals');
     expect(pricingPage).toContain('Your billing interval and total are shown before checkout.');
     expect(pricingPage).toContain('No commission on trade work');
