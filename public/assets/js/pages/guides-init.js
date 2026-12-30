@@ -229,6 +229,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const matchSearch =
         !searchQuery ||
         a.title.toLowerCase().includes(searchQuery) ||
+        a.summary.toLowerCase().includes(searchQuery) ||
+        a.primaryTag.toLowerCase().includes(searchQuery) ||
         a.excerpt.toLowerCase().includes(searchQuery) ||
         a.category.toLowerCase().includes(searchQuery) ||
         a.tags.some(t => t.toLowerCase().includes(searchQuery));
@@ -303,16 +305,12 @@ document.addEventListener('DOMContentLoaded', () => {
           <img src="${escHtml(article.image)}" alt="" class="guide-card__image" loading="${i < 4 ? 'eager' : 'lazy'}" width="640" height="360">
         </div>
         <div class="guide-card__body">
-          <div class="guide-card__badges">
-            <span class="guide-card__category">${categoryEmoji[article.category] || ''} ${escHtml(article.category)}</span>
-            <span class="guide-card__tag">#${escHtml(article.primaryTag)}</span>
-          </div>
+          <span class="guide-card__category">${escHtml(article.category)}</span>
           <h3 class="guide-card__title">${escHtml(article.title)}</h3>
-          <p class="guide-card__summary"><strong>At a glance:</strong> ${escHtml(article.summary)}</p>
-          <p class="guide-card__excerpt">${escHtml(article.excerpt)}</p>
+          <p class="guide-card__excerpt">${escHtml(article.summary)}</p>
           <div class="guide-card__meta" aria-label="Guide details">
             <span class="guide-card__meta-item"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>${article.readTime} min read</span>
-            <span class="guide-card__meta-item guide-card__difficulty">${escHtml(article.difficulty)}</span>
+            ${article.difficulty && article.difficulty !== 'Beginner' ? `<span class="guide-card__meta-item">${escHtml(article.difficulty)}</span>` : ''}
             <span class="guide-card__meta-item">${escHtml(formatGuideDate(article.lastUpdated))}</span>
             ${article.affiliate ? '<span class="guide-card__partner-badge">Partner</span>' : ''}
           </div>
@@ -321,8 +319,8 @@ document.addEventListener('DOMContentLoaded', () => {
             ${article.tool ? `<a href="${escHtml(article.tool.href)}" class="article-end-cta__tool guide-card__tool-link" aria-label="${escHtml(article.tool.label)}">${escHtml(article.tool.label)}</a>` : ''}
           </div>
         </div>`;
-      // Whole-card click-through: the image, badges, title, summary, excerpt
-      // and meta row have no link of their own. The "Read guide"/tool links
+      // Whole-card click-through: the image, title, description and meta row
+      // have no link of their own. The "Read guide"/tool links
       // keep their own click behavior (excluded below) — including their
       // own guide_card_click tracking via the delegated listener below, so
       // fire the same event here too or a whole-card click would go

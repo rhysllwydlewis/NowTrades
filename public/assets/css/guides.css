@@ -922,20 +922,10 @@
 }
 
 .guide-card__category {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  padding: 7px 10px;
-  border: var(--guide-card-template-pill-border);
-  border-radius: 999px;
-  background: var(--guide-card-template-pill-bg);
   color: var(--guides-accent);
-  font-size: 0.6875rem;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  line-height: 1;
-  text-transform: uppercase;
-  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 700;
+  margin-bottom: 4px;
 }
 
 .guide-card__title {
@@ -975,6 +965,7 @@
 .guide-card__cta-row {
   margin-top: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
@@ -2926,38 +2917,10 @@ article .card table tr:last-child td {
   }
 }
 
-/* Guide SEO/UX enhancement components */
-.guide-card__badges {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.guide-card__tag,
-.guide-card__difficulty {
-  background: var(--guide-card-template-pill-bg);
-  border: var(--guide-card-template-pill-border);
-  border-radius: 999px;
-  color: var(--guide-card-template-accent);
-  display: inline-flex;
-  font-size: 0.75rem;
-  font-weight: 850;
-  line-height: 1;
-  padding: 7px 10px;
-  white-space: nowrap;
-}
-
-.guide-card__summary {
-  background: var(--nt-brand-cream, #fff6e6);
-  border-left: 3px solid var(--nt-brand-focus, #b56a08);
-  border-radius: 10px;
-  color: var(--nt-brand-ink, #10283a);
-  font-size: 0.875rem;
-  line-height: 1.5;
-  margin: 0 0 12px;
-  padding: 10px 12px;
+/* Keep a guide's single preview readable when users enlarge their text. */
+.guide-card .guide-card__excerpt {
+  display: block;
+  overflow: visible;
 }
 
 .guide-feedback {
