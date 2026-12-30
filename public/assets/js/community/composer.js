@@ -261,7 +261,7 @@
   function hasUnsavedContent() {
     const title = document.getElementById('efc-title');
     const body = document.getElementById('efc-body');
-    return Boolean((title && title.value.trim()) || (body && body.value.trim()));
+    return Boolean(title?.value.trim() || body?.value.trim());
   }
 
   /**
@@ -333,7 +333,7 @@
           )
           .join('')}</ul>
       </div>`;
-    } catch (_) {
+    } catch {
       target.innerHTML = '';
     }
   }
@@ -454,7 +454,7 @@
       if (announce) {
         EFC.announce('Draft saved.');
       }
-    } catch (_) {
+    } catch {
       const status = document.getElementById('efc-draft-status');
       if (status && generation === composerGeneration) {
         status.textContent = 'We could not save your draft.';
@@ -481,7 +481,7 @@
 
     submitButton.disabled = true;
     try {
-      if (adultCheckbox && adultCheckbox.checked) {
+      if (adultCheckbox?.checked) {
         await EFC.api('me/adult-declaration', { method: 'POST', body: { confirmed: true } });
       }
 
@@ -505,18 +505,25 @@
         },
       });
 
+      let notice = result.message;
       if (draftId) {
-        await EFC.api(`me/drafts/${draftId}`, { method: 'DELETE' }).catch(() => {});
+        try {
+          await EFC.api(`me/drafts/${draftId}`, { method: 'DELETE' });
+        } catch {
+          // Posting succeeded; do not offer to post it twice just because the
+          // separate draft cleanup failed.
+          notice += ' The saved draft may still be in your drafts.';
+        }
       }
       attachments = [];
-      EFC.announce(result.message);
+      EFC.announce(notice);
       window.location.href = result.url;
     } catch (error) {
       if (error.status === 401) {
         window.location.href = '/auth?redirect=/community/new';
         return;
       }
-      const details = error.data && error.data.details ? error.data.details.join(' ') : '';
+      const details = Array.isArray(error.data?.details) ? error.data.details.join(' ') : '';
       EFC.announce(`${error.message} ${details}`.trim(), 'error');
       submitButton.disabled = false;
     }
@@ -554,7 +561,7 @@
         select.value = preselect;
         showCategoryRules();
       }
-    } catch (error) {
+    } catch {
       if (generation === composerGeneration) {
         EFC.hideFallback();
         root.innerHTML = EFC.errorState('We could not open the composer.');
@@ -621,9 +628,36 @@
     if (!hasUnsavedContent()) {
       return true;
     }
-    return window.confirm(
-      'Close the composer? Anything you have not saved as a draft will be lost.'
+    if (document.getElementById('efc-discard-dialog')) {
+      return false;
+    }
+    const generation = composerGeneration;
+    const prompt = document.createElement('dialog');
+    prompt.id = 'efc-discard-dialog';
+    prompt.className = 'efc-dialog';
+    prompt.setAttribute('aria-labelledby', 'efc-discard-title');
+    prompt.innerHTML = `
+      <form method="dialog" class="efc-dialog__body">
+        <h2 id="efc-discard-title">Discard unsaved changes?</h2>
+        <div class="efc-dialog__actions">
+          <button type="submit" value="keep" class="efc-action">Keep editing</button>
+          <button type="submit" value="discard" class="efc-action">Discard changes</button>
+        </div>
+      </form>`;
+    prompt.addEventListener(
+      'close',
+      () => {
+        prompt.remove();
+        if (prompt.returnValue === 'discard' && generation === composerGeneration && dialog?.open) {
+          closeDialog();
+        }
+      },
+      { once: true }
     );
+    document.body.appendChild(prompt);
+    prompt.showModal();
+    prompt.querySelector('button[value="keep"]').focus();
+    return false;
   }
 
   /**
