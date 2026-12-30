@@ -8,7 +8,7 @@
 const path = require('path');
 const logger = require('../utils/logger');
 const { logSafe } = require('../utils/logSafe');
-const { resolveInside } = require('../utils/safePath');
+const adminSnapshots = require('../services/adminSnapshots.service');
 const { getSafeStripeSecretKey } = require('../utils/previewSafety');
 const { priceFields, packagePriceText } = require('../utils/packagePrice');
 const { isActiveMarketplaceCategory } = require('../utils/marketplaceCategories');
@@ -6295,10 +6295,17 @@ router.get('/audit/export', authRequired, roleRequired('admin'), async (req, res
   }
 });
 
-/**
- * POST /api/admin/backup/create
- * Create a full database backup
- */
+function snapshotResponseError(res, error, fallback) {
+  if (error instanceof adminSnapshots.SnapshotError) {
+    return res.status(error.status).json({ error: error.message });
+  }
+  if (error.code === 'TRANSACTION_REQUIRED') {
+    return res.status(503).json({ error: 'Transactional storage is required for snapshots.' });
+  }
+  logger.error(fallback);
+  return res.status(500).json({ error: fallback });
+}
+
 router.post(
   '/backup/create',
   authRequired,
@@ -6307,130 +6314,32 @@ router.post(
   writeLimiter,
   async (req, res) => {
     try {
-      const backupsDir = path.join(__dirname, '..', 'backups');
-
-      // Ensure backups directory exists
-      if (!fs.existsSync(backupsDir)) {
-        fs.mkdirSync(backupsDir, { recursive: true });
-      }
-
-      // Read all collections
-      const collections = [
-        'users',
-        'suppliers',
-        'packages',
-        'categories',
-        'plans',
-        'notes',
-        'messages',
-        'threads',
-        'events',
-        'reviews',
-        'reports',
-        'audit_logs',
-        'search_history',
-        'photos',
-        'payments',
-        'settings',
-        'badges',
-        'marketplace_listings',
-        'tickets',
-        'newsletterSubscribers',
-        'savedItems',
-      ];
-
-      const backup = {
-        createdAt: new Date().toISOString(),
-        createdBy: req.user.email,
-        version: '1.0',
-        data: {},
-      };
-
-      // Read all collections
-      for (const collection of collections) {
-        try {
-          backup.data[collection] = await dbUnified.read(collection);
-        } catch (error) {
-          logger.warn(`Warning: Could not backup collection ${collection}:`, error.message);
-          backup.data[collection] = [];
-        }
-      }
-
-      // Save backup with timestamp
-      const timestamp = new Date().toISOString().replace(/:/g, '-').replace(/\..+/, '');
-      const filename = `backup-${timestamp}.json`;
-      const filepath = path.join(backupsDir, filename);
-
-      fs.writeFileSync(filepath, JSON.stringify(backup, null, 2), 'utf8');
-
-      // Audit log
-      await auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'BACKUP_CREATED',
-        targetType: 'backup',
-        targetId: filename,
-        details: { collections: collections.length, filename },
+      const snapshot = await adminSnapshots.create({
+        audit: details =>
+          auditLog({
+            adminId: req.user.id,
+            adminEmail: req.user.email,
+            action: 'BACKUP_CREATED',
+            targetType: 'backup',
+            targetId: details.filename,
+            details,
+          }),
       });
-
-      res.json({
-        success: true,
-        message: 'Backup created successfully',
-        filename,
-        size: fs.statSync(filepath).size,
-        createdAt: backup.createdAt,
-      });
+      return res.json({ success: true, ...snapshot });
     } catch (error) {
-      logger.error('Error creating backup:', error);
-      res.status(500).json({
-        error: 'Failed to create backup',
-        details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
-      });
+      return snapshotResponseError(res, error, 'Failed to create local snapshot');
     }
   }
 );
 
-/**
- * GET /api/admin/backup/list
- * List all available backups
- */
-router.get('/backup/list', authRequired, roleRequired('admin'), writeLimiter, (req, res) => {
+router.get('/backup/list', authRequired, roleRequired('admin'), writeLimiter, async (_req, res) => {
   try {
-    const backupsDir = path.join(__dirname, '..', 'backups');
-
-    if (!fs.existsSync(backupsDir)) {
-      return res.json({ backups: [] });
-    }
-
-    const files = fs
-      .readdirSync(backupsDir)
-      .filter(f => f.endsWith('.json') && f.startsWith('backup-'))
-      .map(filename => {
-        const filepath = path.join(backupsDir, filename);
-        const stats = fs.statSync(filepath);
-        return {
-          filename,
-          size: stats.size,
-          createdAt: stats.mtime.toISOString(),
-        };
-      })
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-
-    return res.json({ backups: files });
+    return res.json({ backups: await adminSnapshots.list() });
   } catch (error) {
-    logger.error('Error listing backups:', error);
-    return res.status(500).json({
-      error: 'Failed to list backups',
-      details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
-    });
+    return snapshotResponseError(res, error, 'Failed to list local snapshots');
   }
 });
 
-/**
- * POST /api/admin/backup/restore
- * Restore database from backup
- * Body: { filename }
- */
 router.post(
   '/backup/restore',
   authRequired,
@@ -6439,66 +6348,26 @@ router.post(
   writeLimiter,
   async (req, res) => {
     try {
-      const { filename } = req.body;
-
-      if (!filename) {
-        return res.status(400).json({ error: 'Filename is required' });
-      }
-
-      // Security: only accept filenames this endpoint itself would have
-      // generated (backup-<timestamp>.json) — rejects path traversal
-      // (e.g. "../../.env") and any other attempt to read arbitrary files.
-      if (typeof filename !== 'string' || !/^backup-[\w-]+\.json$/.test(filename)) {
-        return res.status(400).json({ error: 'Invalid filename' });
-      }
-
-      const backupsDir = path.join(__dirname, '..', 'backups');
-      const filepath = resolveInside(backupsDir, filename);
-
-      if (!filepath || !fs.existsSync(filepath)) {
+      const { filename, confirmedFilename } = req.body || {};
+      const result = await adminSnapshots.restore({
+        filename,
+        confirmedFilename,
+        audit: details =>
+          auditLog({
+            adminId: req.user.id,
+            adminEmail: req.user.email,
+            action: 'BACKUP_RESTORED',
+            targetType: 'backup',
+            targetId: filename,
+            details,
+          }),
+      });
+      return res.json({ success: true, ...result });
+    } catch (error) {
+      if (error.code === 'ENOENT') {
         return res.status(404).json({ error: 'Backup file not found' });
       }
-
-      // Read backup file
-      const backupData = JSON.parse(fs.readFileSync(filepath, 'utf8'));
-
-      if (!backupData.data || typeof backupData.data !== 'object') {
-        return res.status(400).json({ error: 'Invalid backup file format' });
-      }
-
-      // Restore all collections
-      let restoredCount = 0;
-      for (const [collection, data] of Object.entries(backupData.data)) {
-        try {
-          await dbUnified.write(collection, data);
-          restoredCount++;
-        } catch (error) {
-          logger.warn(`Warning: Could not restore collection ${collection}:`, error.message);
-        }
-      }
-
-      // Audit log
-      await auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'BACKUP_RESTORED',
-        targetType: 'backup',
-        targetId: filename,
-        details: { filename, collectionsRestored: restoredCount },
-      });
-
-      return res.json({
-        success: true,
-        message: 'Backup restored successfully',
-        collectionsRestored: restoredCount,
-        backupDate: backupData.createdAt,
-      });
-    } catch (error) {
-      logger.error('Error restoring backup:', error);
-      return res.status(500).json({
-        error: 'Failed to restore backup',
-        details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
-      });
+      return snapshotResponseError(res, error, 'Failed to restore local snapshot');
     }
   }
 );

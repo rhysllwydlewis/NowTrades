@@ -140,6 +140,7 @@ test-mailgun.js
 test-integration.js
 
 # Database backups
+/backups/
 *.db
 *.sqlite
 *.sqlite3
