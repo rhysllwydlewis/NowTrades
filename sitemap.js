@@ -517,7 +517,7 @@ async function generateSitemap(baseUrl) {
   }
 
   const eligibleCategories = communityCategories.filter(
-    category => category && category.slug && category.visible !== false && !category.archived
+    category => category?.slug && category.visible !== false && !category.archived
   );
   let categoriesIncluded = 0;
   eligibleCategories
@@ -539,8 +539,7 @@ async function generateSitemap(baseUrl) {
 
   const eligibleDiscussions = communityDiscussions.filter(
     discussion =>
-      discussion &&
-      discussion.stableId &&
+      discussion?.stableId &&
       (discussion.state === 'published' || discussion.state === 'archived')
   );
   eligibleDiscussions
