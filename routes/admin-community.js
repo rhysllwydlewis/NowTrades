@@ -22,6 +22,7 @@ const {
   requireSeniorModerator,
 } = require('../middleware/community');
 const community = require('../services/community.service');
+const appealsService = require('../services/communityAppeals.service');
 const { stripHtml } = require('../services/contentSanitizer');
 const {
   COLLECTIONS,
@@ -31,7 +32,6 @@ const {
   REPORT_STATUSES,
   MODERATION_ACTIONS,
   RESTRICTION_TYPES,
-  APPEAL_STATUSES,
   LIMITS,
 } = require('../models/CommunityContent');
 
@@ -71,7 +71,7 @@ function paginate(items, query, matcher) {
  * @returns {Promise<void>} Resolves when written.
  */
 async function audit(req, input) {
-  await community.recordModerationAction({
+  return community.recordModerationAction({
     ...input,
     moderatorId: req.user.id,
     moderatorHandle: (req.dbUser && req.dbUser.communityHandle) || req.user.email || req.user.id,
@@ -470,7 +470,7 @@ router.post(
 
       const discussionId = type === 'reply' ? record.discussionId : record.id;
       await community.recalculateDiscussionCounters(discussionId);
-      await audit(req, {
+      const auditId = await audit(req, {
         action,
         targetType: type,
         targetId: record.id,
@@ -480,12 +480,15 @@ router.post(
 
       if (record.authorId) {
         await community.createNotification({
-          id: `cnotif_mod_${action}_${record.id}`,
+          id: auditId ? `cnotif_mod_${auditId}` : `cnotif_mod_${action}_${record.id}`,
+          metadata:
+            auditId && appealsService.canLinkAction(action) ? { appealActionId: auditId } : {},
           userId: record.authorId,
           type: 'community_moderation',
           title: moderationNoticeTitle(action),
           message: publicReason || 'You can appeal this decision from the community help page.',
           actionUrl: '/community/help#appeals',
+          actionText: 'Review decision',
           icon: '🛡️',
           priority: 'high',
         });
@@ -743,6 +746,7 @@ router.post('/restrictions', writeLimiter, requireModerator, csrfProtection, asy
       message:
         restriction.publicReason || 'You can appeal this decision from the community help page.',
       actionUrl: '/community/help#appeals',
+      actionText: 'Review decision',
       icon: '🛡️',
       priority: 'high',
     });
@@ -795,9 +799,14 @@ router.delete(
  */
 router.get('/appeals', apiLimiter, requireSeniorModerator, async (req, res) => {
   try {
-    const appeals = (await dbUnified.find(COLLECTIONS.appeals, {})) || [];
+    res.set('Cache-Control', 'private, no-store');
+    const appeals = await dbUnified.find(COLLECTIONS.appeals, {}, { throwOnError: true });
     const page = paginate(
-      appeals.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)),
+      appeals.sort(
+        (a, b) =>
+          Number(b.status === 'open') - Number(a.status === 'open') ||
+          new Date(a.createdAt) - new Date(b.createdAt)
+      ),
       req.query,
       (item, search) =>
         String(item.message || '')
@@ -814,58 +823,37 @@ router.get('/appeals', apiLimiter, requireSeniorModerator, async (req, res) => {
   }
 });
 
-/**
- * PATCH /api/v1/admin/community/appeals/:id
- * Resolve an appeal and tell the member the outcome.
- */
+router.get('/appeals/:id', apiLimiter, requireSeniorModerator, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    res.json(await appealsService.review(req.params.id, req.user.id));
+  } catch (error) {
+    if (error.appealStatus) {
+      return res.status(error.appealStatus).json({ error: error.message });
+    }
+    logger.error('Could not load community appeal:', error);
+    res.status(503).json({ error: 'Could not load this case.' });
+  }
+});
+
 router.patch(
   '/appeals/:id',
   writeLimiter,
   requireSeniorModerator,
   csrfProtection,
   async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
-      const appeal = await dbUnified.findOne(COLLECTIONS.appeals, { id: req.params.id });
-      if (!appeal) {
-        return res.status(404).json({ error: 'Appeal not found' });
-      }
-      const status = String(req.body.status || '').trim();
-      if (!APPEAL_STATUSES.includes(status)) {
-        return res.status(400).json({ error: 'Unknown appeal status' });
-      }
-
-      const update = {
-        status,
-        decision: stripHtml(String(req.body.decision || '')).slice(0, 200),
-        decisionReason: stripHtml(String(req.body.decisionReason || '')).slice(0, 1000),
-        resolvedBy: req.user.id,
-        resolvedAt: new Date().toISOString(),
-      };
-      await dbUnified.updateOne(COLLECTIONS.appeals, { id: appeal.id }, { $set: update });
-
-      await community.createNotification({
-        id: `cnotif_appeal_${appeal.id}`,
-        userId: appeal.userId,
-        type: 'community_appeal_outcome',
-        title:
-          status === 'overturned' ? 'Your appeal was successful' : 'We have reviewed your appeal',
-        message: update.decisionReason || 'Thank you for taking the time to appeal.',
-        actionUrl: '/community/help#appeals',
-        icon: '⚖️',
-        priority: 'high',
-      });
-
-      await audit(req, {
-        action: status === 'overturned' ? 'restore' : 'approve',
-        targetType: 'appeal',
-        targetId: appeal.id,
-        reason: update.decision,
-      });
-
-      res.json({ appeal: { ...community.stripInternalFields(appeal), ...update } });
+      const reviewer = { id: req.user.id, handle: req.viewer.user?.communityHandle || req.user.id };
+      res.json({ appeal: await appealsService.resolve(req.params.id, reviewer, req.body) });
     } catch (error) {
+      if (error.appealStatus) {
+        return res.status(error.appealStatus).json({ error: error.message });
+      }
       logger.error('Could not resolve community appeal:', error);
-      res.status(500).json({ error: 'Could not resolve appeal' });
+      res
+        .status(503)
+        .json({ error: 'Could not confirm the decision. Reload the case before retrying.' });
     }
   }
 );

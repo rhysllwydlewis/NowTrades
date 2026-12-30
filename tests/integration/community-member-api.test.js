@@ -576,12 +576,47 @@ describe('mutes and appeals', () => {
     expect(mockDb.all('community_restrictions')).toHaveLength(1);
   });
 
-  it('submits an appeal', async () => {
-    const res = await request(app)
-      .post('/api/v1/community/me/appeals')
-      .set('Cookie', cookie(member))
-      .send({ targetType: 'content', targetId: 'd-1', message: 'This was on topic and useful.' });
-    expect(res.status).toBe(201);
+  it('offers the member their actual decision and records one appeal across a repeated submit', async () => {
+    const notice = {
+      id: 'cnotif_restrict_case-a',
+      userId: member.id,
+      type: 'community_moderation',
+      title: 'Community restriction',
+      message: 'A moderator restricted posting.',
+      createdAt: new Date().toISOString(),
+    };
+    mockDb.seed('notifications', [notice]);
+    mockDb.seed('community_restrictions', [
+      {
+        id: 'case-a',
+        userId: member.id,
+        type: 'read_only',
+        selfApplied: false,
+        active: true,
+        createdBy: 'mod-a',
+        note: 'Private staff note',
+      },
+    ]);
+    const list = () =>
+      request(app).get('/api/v1/community/me/appeals').set('Cookie', cookie(member));
+    const initial = await list().expect(200);
+    expect(initial.body.notices.map(item => item.id)).toEqual([notice.id]);
+    const submit = () =>
+      request(app)
+        .post('/api/v1/community/me/appeals')
+        .set('Cookie', cookie(member))
+        .send({ noticeId: notice.id, message: 'This was on topic and useful.' });
+    const first = await submit().expect(201);
+    const retry = await submit().expect(200);
+    expect(retry.body).toEqual(first.body);
+    const after = await list().expect(200);
+    expect(after.headers['cache-control']).toContain('no-store');
+    expect(after.body.notices).toEqual([]);
+    expect(after.body.appeals).toEqual([
+      expect.objectContaining({ status: 'open', id: first.body.appealId }),
+    ]);
+    expect(after.body.appeals[0]).not.toHaveProperty('source');
+    expect(JSON.stringify(after.body)).not.toContain('Private staff note');
     expect(mockDb.all('community_appeals')).toHaveLength(1);
   });
 

@@ -48,7 +48,24 @@ function matches(record, filter) {
   });
 }
 
+let transactionTail = Promise.resolve();
 const mockDb = {
+  withTransaction: jest.fn(work => {
+    const result = transactionTail.then(async () => {
+      const snapshot = structuredClone([...store]);
+      try {
+        return await work();
+      } catch (error) {
+        store.clear();
+        for (const [key, value] of snapshot) {
+          store.set(key, value);
+        }
+        throw error;
+      }
+    });
+    transactionTail = result.catch(() => {});
+    return result;
+  }),
   insertIfAbsent: jest.fn(async (collection, filter, document) => {
     const existing = await mockDb.findOne(collection, filter);
     if (existing) {
@@ -221,6 +238,7 @@ beforeEach(() => {
   app.use(express.json());
   app.use(cookieParser());
   app.use('/api/v1/admin/community', require('../../routes/admin-community'));
+  app.use('/api/v1/community', require('../../routes/community-discovery'));
 });
 
 describe('admin dashboard', () => {
@@ -699,23 +717,179 @@ describe('admin appeals', () => {
     expect(res.status).toBe(403);
   });
 
-  it('overturns an appeal and tells the member', async () => {
-    const res = await request(app)
-      .patch('/api/v1/admin/community/appeals/app-1')
-      .set('Cookie', cookie(users.admin))
-      .send({ status: 'overturned', decision: 'Reinstated', decisionReason: 'On reflection' });
-    expect(res.status).toBe(200);
-    const notification = mockDb.all('notifications').find(item => item.userId === users.member.id);
-    expect(notification.title).toContain('successful');
+  const memberAppeal = async () => {
+    const notice = mockDb.all('notifications').at(-1);
+    const submitted = await request(app)
+      .post('/api/v1/community/me/appeals')
+      .set('Cookie', cookie(users.member))
+      .send({ noticeId: notice.id, message: 'Please review the context of this decision.' })
+      .expect(201);
+    return `/api/v1/admin/community/appeals/${submitted.body.appealId}`;
+  };
+  const staffPatch = (url, body) =>
+    request(app).patch(url).set('Cookie', cookie(users.admin)).send(body);
+  const restrict = () =>
+    request(app)
+      .post('/api/v1/admin/community/restrictions')
+      .set('Cookie', cookie(users.moderator))
+      .send({ userId: users.member.id, type: 'read_only', publicReason: 'Original public reason' })
+      .expect(201);
+
+  it('connects the member notice to a senior review, deliberate single restriction lift, outcome and audit', async () => {
+    await restrict();
+    const url = await memberAppeal();
+    await restrict();
+    const detail = await request(app).get(url).set('Cookie', cookie(users.admin)).expect(200);
+    expect(detail.body.context).toMatchObject({
+      kind: 'restriction',
+      state: 'Active',
+      originalReviewer: users.moderator.id,
+      reversed: false,
+    });
+    const outcome = {
+      status: 'overturned',
+      decisionReason: 'The original restriction was applied in error.',
+    };
+    await staffPatch(url, outcome).expect(409);
+    const response = await staffPatch(url, { ...outcome, liftRestriction: true }).expect(200);
+    expect(response.body.appeal.status).toBe('overturned');
+    await staffPatch(url, { ...outcome, liftRestriction: true }).expect(200);
+    expect(mockDb.all('community_restrictions').map(item => item.active)).toEqual([false, true]);
+    const notices = mockDb.all('notifications').filter(n => n.type === 'community_appeal_outcome');
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ userId: users.member.id, message: outcome.decisionReason });
+    const audit = await request(app)
+      .get('/api/v1/admin/community/audit')
+      .set('Cookie', cookie(users.moderator))
+      .expect(200);
+    const decisions = audit.body.actions.filter(a => a.action === 'appeal_overturned');
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0]).toMatchObject({
+      targetId: response.body.appeal.id,
+      moderatorId: users.admin.id,
+      note: 'restriction_lifted',
+    });
+    expect(JSON.stringify(decisions)).not.toContain(outcome.decisionReason);
+    expect(JSON.stringify(decisions)).not.toContain('Please review the context');
+    expect(response.body.appeal.decisionReason).toBe(outcome.decisionReason);
   });
 
-  it('upholds an appeal', async () => {
+  it('keeps content untouched; overturn confirms only after a separate human restoration', async () => {
+    const original = '/api/v1/admin/community/content/discussion/d-1/action';
+    const moderate = action =>
+      request(app)
+        .post(original)
+        .set('Cookie', cookie(users.moderator))
+        .send({ action, publicReason: 'A review of this discussion was requested.' })
+        .expect(200);
+    await moderate('hide');
+    const url = await memberAppeal();
+    const outcome = {
+      status: 'overturned',
+      decisionReason: 'The original post has been separately restored.',
+    };
+    await staffPatch(url, outcome).expect(409);
+    expect(mockDb.all('community_discussions')[0].state).toBe('hidden');
+    await moderate('restore');
+    await staffPatch(url, outcome).expect(200);
+    expect(mockDb.all('community_discussions')[0].state).toBe('published');
+  });
+
+  it('keeps a spam mark manual after publication since its ranking penalty still applies', async () => {
+    const path = '/api/v1/admin/community/content/discussion/d-1/action';
     await request(app)
-      .patch('/api/v1/admin/community/appeals/app-1')
-      .set('Cookie', cookie(users.admin))
-      .send({ status: 'upheld', decision: 'Decision stands' });
-    const notification = mockDb.all('notifications').find(item => item.userId === users.member.id);
-    expect(notification.title).toContain('reviewed your appeal');
+      .post(path)
+      .set('Cookie', cookie(users.moderator))
+      .send({ action: 'mark_spam' })
+      .expect(200);
+    const entry = mockDb
+      .all('community_moderation_actions')
+      .find(item => item.action === 'mark_spam');
+    const notice = mockDb.all('notifications').at(-1);
+    expect(notice.metadata.appealActionId).toBeUndefined();
+    await request(app)
+      .post(path)
+      .set('Cookie', cookie(users.moderator))
+      .send({ action: 'restore' })
+      .expect(200);
+    const record = mockDb.all('community_discussions')[0];
+    expect(record).toMatchObject({ state: 'published', moderationPenalty: 1 });
+
+    // A briefly linked or historic manual record must not be offered as a new
+    // automatic remedy or closed as successfully reversed based on publication alone.
+    notice.metadata = { appealActionId: entry.id };
+    const own = await request(app)
+      .get('/api/v1/community/me/appeals')
+      .set('Cookie', cookie(users.member))
+      .expect(200);
+    expect(own.body.notices).toEqual([]);
+    mockDb.seed('community_appeals', [
+      {
+        id: 'manual-spam',
+        userId: users.member.id,
+        status: 'open',
+        source: {
+          kind: 'discussion',
+          id: record.id,
+          action: 'mark_spam',
+          actor: users.moderator.id,
+          auditId: entry.id,
+        },
+        notice: { id: notice.id, title: notice.title },
+        message: 'Please reconsider the original mark.',
+      },
+    ]);
+    const url = '/api/v1/admin/community/appeals/manual-spam';
+    const detail = await request(app).get(url).set('Cookie', cookie(users.admin)).expect(200);
+    expect(detail.body.context).toBeNull();
+    await staffPatch(url, {
+      status: 'overturned',
+      decisionReason: 'This item is published again.',
+    }).expect(409);
+    expect(mockDb.all('community_appeals')[0].status).toBe('open');
+    expect(record.moderationPenalty).toBe(1);
+  });
+
+  it('upholds a linked decision with the reason and leaves the restriction in place', async () => {
+    await restrict();
+    const url = await memberAppeal();
+    const reason = 'The original restriction remains appropriate.';
+    await staffPatch(url, { status: 'upheld', decisionReason: reason }).expect(200);
+    expect(mockDb.all('community_restrictions')[0].active).toBe(true);
+    const own = await request(app)
+      .get('/api/v1/community/me/appeals')
+      .set('Cookie', cookie(users.member))
+      .expect(200);
+    expect(own.body.appeals).toContainEqual(
+      expect.objectContaining({ status: 'upheld', decisionReason: reason })
+    );
+  });
+
+  it('rolls the entire resolution back if its outcome notice cannot be stored', async () => {
+    await restrict();
+    const url = await memberAppeal();
+    const insert = mockDb.insertOne.getMockImplementation();
+    const failed = jest
+      .spyOn(mockDb, 'insertOne')
+      .mockImplementation((collection, document, options) =>
+        collection === 'notifications'
+          ? Promise.reject(new Error('Synthetic receipt failure'))
+          : insert(collection, document, options)
+      );
+    try {
+      await staffPatch(url, {
+        status: 'overturned',
+        decisionReason: 'Our review found an error.',
+        liftRestriction: true,
+      }).expect(503);
+    } finally {
+      failed.mockImplementation(insert);
+    }
+    expect(mockDb.all('community_restrictions')[0].active).toBe(true);
+    expect(mockDb.all('community_appeals').at(-1).status).toBe('open');
+    expect(
+      mockDb.all('community_moderation_actions').some(item => item.action === 'appeal_overturned')
+    ).toBe(false);
   });
 
   it('rejects an unknown appeal status', async () => {
