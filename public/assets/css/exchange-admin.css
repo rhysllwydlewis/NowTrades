@@ -998,3 +998,24 @@ dialog {
     grid-template-columns: minmax(0, 1.75fr) minmax(270px, 1fr);
   }
 }
+
+/* With the tablet sidebar present, narrow split panels compress rule versions
+   and leave large empty priority cards. Stack the panels within the workspace
+   and let their actual contents determine the height. */
+@media (min-width: 761px) and (max-width: 900px) {
+  .cols,
+  .cols:has(.panel.mid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cols > .panel.mid,
+  .cols > .panel.tall {
+    min-height: 0;
+  }
+}
+
+/* Keep exact rule identifiers intact; the table already scrolls if required. */
+.table-wrap td:first-child a[href^='#rules'] {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
