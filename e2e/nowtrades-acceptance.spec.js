@@ -545,15 +545,15 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
       expect((await edited.json()).listing).toMatchObject({
         price: 0, description: 'Oak offcuts, including two long boards.',
       });
-      page.once('dialog', dialog => dialog.accept());
       await action('markAsSold').click();
+      await page.getByRole('dialog', { name: 'Mark as sold' }).getByRole('button', { name: 'Mark as sold' }).click();
       await expect(action('markAsSold')).toHaveCount(0);
       await page.getByRole('button', { name: 'Sold', exact: true }).click();
       await expect(action('editListing')).toBeVisible();
       const sold = await page.request.get(listingURL);
       expect((await sold.json()).listing.status).toBe('sold');
-      page.once('dialog', dialog => dialog.accept());
       await action('deleteListing').click();
+      await page.getByRole('dialog', { name: 'Delete listing' }).getByRole('button', { name: 'Delete listing' }).click();
       await expect(action('deleteListing')).toHaveCount(0);
       expect((await page.request.get(listingURL)).status()).toBe(404);
     } finally {
@@ -592,6 +592,10 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
       await page.goto('/my-marketplace-listings');
       await page.getByRole('button', { name: 'Saved Items' }).click();
       await expect(savedCard.getByText('Sold', { exact: true })).toBeVisible();
+      const savedResult = await page.request.get('/api/v1/marketplace/saved');
+      expect((await savedResult.json()).savedItems.find(item => item.id === id).listing).toEqual({
+        title: 'Workbench for collection', status: 'sold',
+      });
       await expect(savedCard.getByRole('link', { name: 'View in Marketplace' })).toHaveCount(0);
       await savedCard.getByRole('button', { name: 'Remove Saved' }).click();
       await expect(savedCard).toHaveCount(0);

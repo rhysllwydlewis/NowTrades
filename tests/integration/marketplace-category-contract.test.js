@@ -153,12 +153,36 @@ t(
       expect(saved.body.savedItems.find(item => item.id === activeCategorySold.id)).toEqual({
         id: activeCategorySold.id,
         savedAt: soldSave.savedAt,
-        listing: null,
+        listing: { title: activeCategorySold.title, status: 'sold' },
       });
       expect(
         (await dbUnified.findOne('marketplace_saved_items', { id: soldSave.id })).listingId
       ).toBe(activeCategorySold.id);
       expect(saved.body.savedItems.find(item => item.id === tool).listing.id).toBe(tool);
+      expect((await request(app).get(`${base}/listings/${activeCategorySold.id}`)).status).toBe(
+        404
+      );
+      const retiredSoldSave = {
+        id: `${id}-retired-sold-save`,
+        userId: ids.buyer,
+        listingId: sold.id,
+        savedAt: soldSave.savedAt,
+      };
+      expect(await dbUnified.insertOne('marketplace_saved_items', retiredSoldSave)).toBeTruthy();
+      expect(
+        await dbUnified.updateOne(
+          'marketplace_listings',
+          { id: activeCategorySold.id },
+          { $set: { approved: false } }
+        )
+      ).toBeTruthy();
+      const unavailable = (await sessions.buyer.get(`${base}/saved`)).body.savedItems;
+      expect(unavailable.find(item => item.id === sold.id).listing).toBeNull();
+      expect(unavailable.find(item => item.id === activeCategorySold.id).listing).toBeNull();
+      expect(
+        (await write('buyer', 'delete', `${base}/saved/${activeCategorySold.id}`, {})).status
+      ).toBe(200);
+
       expect((await sessions.buyer.get(`${base}/my-listings/${legacy.id}`)).status).toBe(403);
       const pendingEdit = await write('admin', 'put', `${base}/listings/${pendingLegacy.id}`, {
         category: 'garden',

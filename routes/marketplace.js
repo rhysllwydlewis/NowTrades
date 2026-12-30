@@ -673,6 +673,21 @@ router.get('/my-listings', applyAuthRequired, async (req, res) => {
   }
 });
 
+// A sold, still-approved trade listing retains only its title/status in saved history.
+function savedListingSummary(listing) {
+  if (isPublicMarketplaceListing(listing)) {
+    return listing;
+  }
+  if (
+    listing?.approved === true &&
+    listing.status === 'sold' &&
+    isActiveMarketplaceCategory(listing.category)
+  ) {
+    return { title: listing.title, status: 'sold' };
+  }
+  return null;
+}
+
 // Get authenticated user's saved marketplace items
 router.get('/saved', applyAuthRequired, async (req, res) => {
   try {
@@ -688,7 +703,7 @@ router.get('/saved', applyAuthRequired, async (req, res) => {
         return {
           id: item.listingId,
           savedAt: item.savedAt,
-          listing: isPublicMarketplaceListing(listing) ? listing : null,
+          listing: savedListingSummary(listing),
         };
       });
 

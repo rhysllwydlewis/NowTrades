@@ -453,7 +453,7 @@
           <h3>${escapeHtml(listing.title || 'Listing unavailable')}</h3>
           <p class="small">${escapeHtml((listing.description || 'This listing is no longer available publicly.').slice(0, 150))}</p>
           <div class="listing-card-meta">
-            <span><strong>${Number.isFinite(Number(listing.price)) ? `£${Number(listing.price).toFixed(2)}` : 'Price on request'}</strong></span>
+            ${available ? `<span><strong>${Number.isFinite(Number(listing.price)) ? `£${Number(listing.price).toFixed(2)}` : 'Price on request'}</strong></span>` : ''}
             <span>Saved on ${savedAt}</span>
             ${listing.location ? `<span>📍 ${escapeHtml(listing.location)}</span>` : ''}
           </div>
