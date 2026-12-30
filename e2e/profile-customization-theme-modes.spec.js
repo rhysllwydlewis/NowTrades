@@ -14,12 +14,14 @@ async function openPage(page, supplier) {
   await page.route(`**${PAGE_URL}`, route =>
     route.fulfill({ status: 200, contentType: 'text/html', body: pageHtml })
   );
-  await page.route('**/api/v1/auth/me', route =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ user: { id: 'u1', role: 'supplier', email: 's@example.com' } }),
-    })
+  await page.route(
+    url => url.pathname === '/api/v1/auth/me',
+    route =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ user: { id: 'u1', role: 'supplier', email: 's@example.com' } }),
+      })
   );
   for (const pattern of ['**/api/csrf-token', '**/api/v1/csrf-token']) {
     await page.route(pattern, route =>
@@ -62,6 +64,29 @@ async function openPage(page, supplier) {
 }
 
 test.describe('Profile customisation theme modes', () => {
+  test('a phone user can click Save now without hitting the bottom navigation', async ({
+    page,
+  }) => {
+    const patches = await openPage(page);
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page
+      .getByRole('textbox', { name: 'Tagline (optional)', exact: true })
+      .fill('Boiler servicing');
+    const save = page.getByRole('button', { name: 'Save now', exact: true });
+    await expect(save).toBeVisible();
+    const rail = page.getByRole('navigation', { name: 'Mobile bottom navigation', exact: true });
+    await expect(rail).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [button, nav] = await Promise.all([save.boundingBox(), rail.boundingBox()]);
+        return button && nav && button.y + button.height <= nav.y;
+      })
+      .toBe(true);
+    await save.click();
+    await expect.poll(() => patches.length).toBe(1);
+    expect(patches[0].tagline).toBe('Boiler servicing');
+  });
+
   test('a preset supplier opens as its preset and the preview shows its artwork', async ({
     page,
   }) => {
