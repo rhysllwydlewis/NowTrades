@@ -54,6 +54,41 @@ test('preserves typed project data across separate Node processes', async () => 
   assert.deepEqual(await collection.findOne({ _id }), { _id, due, budget: 75 });
 });
 
+test('empty-predicate reads preserve typed data, expiry, ordering and cursor options', async () => {
+  const fixture = db.collection(`empty_predicate_${randomUUID()}`);
+  const id = new ObjectId();
+  const due = new Date('2035-03-15T12:00:00Z');
+  const first = { _id: id, score: 1, profile: { due, tags: ['oak', null, 3] } };
+  const second = { _id: 'second', score: 3 };
+  const third = { _id: 'third', score: 2, kind: 'temporary', expires: '2000-01-01' };
+  try {
+    await fixture.createIndex(
+      { expires: 1 },
+      { expireAfterSeconds: 0, partialFilterExpression: { kind: 'temporary' } }
+    );
+    await fixture.insertMany([
+      first,
+      { _id: 'expired', kind: 'temporary', expires: new Date(0) },
+      second,
+      third,
+    ]);
+    assert.deepEqual(await fixture.find({}).toArray(), [first, second, third]);
+    assert.deepEqual(await fixture.find().toArray(), [first, second, third]);
+    assert.equal(await fixture.countDocuments({}), 3);
+    assert.deepEqual(
+      await fixture.find({}).sort({ score: -1 }).skip(1).limit(1).project({ _id: 1 }).toArray(),
+      [{ _id: 'third' }]
+    );
+    const result = await fixture.findOne({});
+    result.profile.tags.push('local change');
+    assert.deepEqual(await fixture.findOne({ _id: id.toHexString() }), first);
+    assert.deepEqual(await fixture.findOne({}), first);
+    await assert.rejects(fixture.find(null).toArray());
+  } finally {
+    await fixture.drop();
+  }
+});
+
 test('concurrent updates survive row locking; a failed transaction rolls back', async () => {
   const _id = new ObjectId();
   await collection.insertOne({ _id, count: 0 });
