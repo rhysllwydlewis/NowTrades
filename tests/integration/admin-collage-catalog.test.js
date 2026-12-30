@@ -130,34 +130,17 @@ test('an unreadable catalogue is not reported as zero media in either admin scre
         severity: 'warning',
       })
     );
-    const { JSDOM } = require('jsdom');
-    const { Script } = require('node:vm');
-    const dom = new JSDOM(
-      '<main id="adminManagementOverview" data-management-surface="media"></main>',
-      {
-        runScripts: 'outside-only',
-        url: 'https://fixture.invalid/admin-media',
-      }
+    const { execFileSync } = require('node:child_process');
+    const cards = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [path.join(__dirname, '../helpers/admin-collage-overview.cjs')],
+        { input: JSON.stringify(report), encoding: 'utf8', timeout: 25000 }
+      )
     );
-    try {
-      dom.window.AdminShared = { api: async () => ({ overview: report }) };
-      const js = await fs.readFile(
-        path.join(__dirname, '../../public/assets/js/pages/admin-management-overhaul.js'),
-        'utf8'
-      );
-      new Script(js).runInContext(dom.getInternalVMContext());
-      await new Promise(resolve => setImmediate(resolve));
-      const document = dom.window.document;
-      const cards = Array.from(
-        document.querySelectorAll('.admin-ops-stat'),
-        node => node.textContent
-      );
-      expect(cards).toContainEqual(expect.stringMatching(/Unavailable\s+Homepage uploads/));
-      expect(cards).toContainEqual(expect.stringContaining('Pexels API configuration'));
-      expect(document.body.textContent).not.toContain('null uploaded videos');
-    } finally {
-      dom.window.close();
-    }
+    expect(cards).toContainEqual(expect.stringMatching(/Unavailable\s+Homepage uploads/));
+    expect(cards).toContainEqual(expect.stringContaining('Pexels API configuration'));
+    expect(cards.join(' ')).not.toContain('null uploaded videos');
   } finally {
     mockDirectory = original;
   }
