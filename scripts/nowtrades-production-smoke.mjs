@@ -23,6 +23,18 @@ function must(value, reason) {
   if (!value) throw new Error(reason);
 }
 
+// Match the public /api/ready contract, not just its summary label. Never
+// expose the response, credentials or service diagnostics in failure messages.
+export function productionServicesReady(response) {
+  const services = response?.services;
+  const queue = services?.messagingQueue;
+  return response?.status === 'ready' && !response.mode &&
+    services?.activeBackend === 'postgresql' && services.database === 'connected' &&
+    services.databaseInitialized === true && queue?.ready === true && queue.mode === 'redis' &&
+    queue.producer === 'ready' && queue.worker === 'healthy' &&
+    Number.isFinite(queue.workerHeartbeatAgeMs) && queue.workerHeartbeatAgeMs >= 0;
+}
+
 export async function smoke(origin, sha, request = fetch) {
   const { origin: base } = releaseTarget(origin, sha);
   const get = url => request(url, {
@@ -43,7 +55,7 @@ export async function smoke(origin, sha, request = fetch) {
   must((await identity.json()).commit === sha, 'Running deployment SHA does not match the release');
   const ready = await content('/api/ready', 'application/json');
   const readiness = await ready.json();
-  must(readiness.status === 'ready' && !readiness.mode, 'Production readiness did not report ready');
+  must(productionServicesReady(readiness), 'Production readiness did not report ready');
   const health = await content('/api/health', 'application/json');
   must((await health.json()).status === 'ok', 'Application health is not ok');
 

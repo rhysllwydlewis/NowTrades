@@ -3,6 +3,16 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { approvedTarget, verifyRelease } from './verify-nowtrades-release.mjs';
 
+const ready = {
+  status: 'ready',
+  services: {
+    activeBackend: 'postgresql', database: 'connected', databaseInitialized: true,
+    messagingQueue: {
+      ready: true, mode: 'redis', producer: 'ready', worker: 'healthy', workerHeartbeatAgeMs: 0,
+    },
+  },
+};
+
 const origin = 'https://nowtrades.com';
 const staging = 'https://nowtrades-demo.onrender.com';
 const sha = 'a'.repeat(40);
@@ -15,7 +25,7 @@ function productionFixture(overrides = {}) {
   const requests = [];
   const paths = {
     '/deployment.json': () => responseJson({ commit: sha }),
-    '/api/ready': () => responseJson({ status: 'ready' }),
+    '/api/ready': () => responseJson(ready),
     '/api/health': () => responseJson({ status: 'ok' }),
     '/api/config': () => responseJson({}),
     '/': () => responseHtml(html),
@@ -79,7 +89,7 @@ test('retries exact identity and readiness, then performs full production smoke 
   let readiness = 0;
   const fixture = productionFixture({
     '/deployment.json': () => responseJson({ commit: ++identity === 1 ? 'b'.repeat(40) : sha }),
-    '/api/ready': () => responseJson({ status: ++readiness === 1 ? 'not_ready' : 'ready' }),
+    '/api/ready': () => responseJson(++readiness === 1 ? { status: 'ready' } : ready),
   });
   await verifyRelease('production', origin, sha, fixture);
   assert.equal(identity, 4);

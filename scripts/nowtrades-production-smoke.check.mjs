@@ -2,6 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { releaseTarget, smoke } from './nowtrades-production-smoke.mjs';
 
+const ready = {
+  status: 'ready',
+  services: {
+    activeBackend: 'postgresql', database: 'connected', databaseInitialized: true,
+    messagingQueue: {
+      ready: true, mode: 'redis', producer: 'ready', worker: 'healthy', workerHeartbeatAgeMs: 0,
+    },
+  },
+};
+
 const origin = 'https://nowtrades.com';
 const sha = 'a'.repeat(40);
 const css = '/assets/css/nowtrades-home.css?v=1234';
@@ -15,7 +25,7 @@ const redirect = (path, status) => new Response(null, { status, headers: { locat
 function fixture(overrides = {}) {
   const paths = {
     '/deployment.json': () => json({ commit: sha }),
-    '/api/ready': () => json({ status: 'ready' }),
+    '/api/ready': () => json(ready),
     '/api/health': () => json({ status: 'ok' }),
     '/': () => html(homepage),
     '/assets/css/nowtrades-home.css': () =>
@@ -65,6 +75,27 @@ test('fails stale deployments, demo readiness, and unhealthy apps', async () => 
     ['/api/health', { status: 'degraded' }, /Application health/],
   ]) {
     await assert.rejects(smoke(origin, sha, fixture({ [path]: () => json(value) }).request), reason);
+  }
+});
+
+test('rejects status-only, fallback storage, missing Redis and absent worker evidence', async () => {
+  const services = ready.services;
+  const queue = services.messagingQueue;
+  const incomplete = [
+    {},
+    { ...services, database: 'disconnected' },
+    { ...services, databaseInitialized: false },
+    { ...services, activeBackend: 'local' },
+    { ...services, messagingQueue: null },
+    ...[
+      { ready: false }, { mode: 'in_process' }, { producer: 'unavailable' },
+      { worker: 'missing' }, { worker: 'stale' }, { workerHeartbeatAgeMs: null },
+      { workerHeartbeatAgeMs: -1 },
+    ].map(change => ({ ...services, messagingQueue: { ...queue, ...change } })),
+  ];
+  for (const value of incomplete) {
+    const { request } = fixture({ '/api/ready': () => json({ status: 'ready', services: value }) });
+    await assert.rejects(smoke(origin, sha, request), /Production readiness/);
   }
 });
 
