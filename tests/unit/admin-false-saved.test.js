@@ -138,6 +138,13 @@ beforeEach(() => {
 });
 
 describe('F1 Suspend User', () => {
+  // Build the real router once. The test clock should cover the request, not Jest's
+  // first transformation of the router's dependencies. beforeEach still resets the data.
+  let app;
+  beforeAll(() => {
+    app = appWith('../../routes/admin-user-management');
+  });
+
   it('the page sends suspended:true and shows the server message', () => {
     const page = source('public/assets/js/pages/admin-user-detail-init.js');
     expect(page).toMatch(/\{ suspended: true, reason \}/);
@@ -145,7 +152,7 @@ describe('F1 Suspend User', () => {
   });
 
   it('the endpoint suspends when it receives the flag', async () => {
-    const response = await request(appWith('../../routes/admin-user-management'))
+    const response = await request(app)
       .post('/api/admin/users/u1/suspend')
       .send({ suspended: true, reason: 'Spam' });
     expect(response.status).toBe(200);
@@ -154,7 +161,6 @@ describe('F1 Suspend User', () => {
   });
 
   it('unsuspend clears every suspension field, including the reason the suspend route wrote', async () => {
-    const app = appWith('../../routes/admin-user-management');
     await request(app)
       .post('/api/admin/users/u1/suspend')
       .send({ suspended: true, reason: 'Spam', duration: '7d' });
@@ -524,10 +530,13 @@ describe('F8 Reviews', () => {
 });
 
 describe('F9 Suppliers page', () => {
-  const app = () => appWith('../../routes/admin');
+  let app;
+  beforeAll(() => {
+    app = appWith('../../routes/admin');
+  });
 
   it('Smart Tag only touches the selected suppliers', async () => {
-    const response = await request(app())
+    const response = await request(app)
       .post('/api/admin/suppliers/smart-tags')
       .send({ supplierIds: ['s1'] });
     expect(response.status).toBe(200);
@@ -538,7 +547,7 @@ describe('F9 Suppliers page', () => {
 
   it('Smart Tag only tags approved suppliers, and the page says how many were really tagged', async () => {
     mockStore.suppliers[0].approved = false;
-    const response = await request(app())
+    const response = await request(app)
       .post('/api/admin/suppliers/smart-tags')
       .send({ supplierIds: ['s1'] });
     expect(response.body.taggedCount).toBe(0);
@@ -548,7 +557,7 @@ describe('F9 Suppliers page', () => {
   });
 
   it('Smart Tag refuses an empty selection instead of tagging everyone', async () => {
-    const response = await request(app())
+    const response = await request(app)
       .post('/api/admin/suppliers/smart-tags')
       .send({ supplierIds: [] });
     expect(response.status).toBe(400);
@@ -567,7 +576,7 @@ describe('F9 Suppliers page', () => {
       { id: 'changes', name: 'Changes', approved: false, verificationStatus: 'needs_changes' },
       { id: 'suspended', name: 'Suspended', approved: false, verificationStatus: 'suspended' },
     ];
-    const response = await request(app())
+    const response = await request(app)
       .put('/api/admin/settings/features')
       .send({ autoApproveSupplierVerification: true });
     expect(response.status).toBe(200);
