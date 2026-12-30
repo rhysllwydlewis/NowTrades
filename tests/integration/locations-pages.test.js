@@ -131,6 +131,39 @@ beforeEach(() => {
   mockDb.seed('location_pages', [pageRecord('cardiff'), pageRecord('newport')]);
 });
 
+describe('location hub search handoff', () => {
+  it('uses the server-side place search when JavaScript is unavailable', async () => {
+    const response = await request(buildApp()).get('/locations');
+    const form = response.text.match(
+      /<form [^>]*class="efl-search efl-search--hub"[^>]*>[\s\S]*?<\/form>/
+    )?.[0];
+    expect(form).toBeDefined();
+    expect(form).toContain('action="/locations"');
+    expect(form).toContain('method="GET"');
+    expect(form).toContain('name="place"');
+  });
+
+  it.each([
+    [' sw1a1aa ', { postcode: 'SW1A 1AA', sort: 'distance' }],
+    ['CF10  3NP', { postcode: 'CF10 3NP', sort: 'distance' }],
+    [' Kingston upon Hull ', { location: 'Kingston upon Hull' }],
+    ["King's Lynn", { location: "King's Lynn" }],
+    ['', {}],
+  ])(
+    'submits %j to the corresponding directory filter without JavaScript',
+    async (place, expected) => {
+      const result = await request(buildApp()).get('/locations').query({ place });
+      expect(result.status).toBe(302);
+      expect(result.headers['cache-control']).toContain('no-store');
+      expect(result.headers['referrer-policy']).toBe('no-referrer');
+      const destination = new URL(result.headers.location, 'https://nowtrades.test');
+      expect(destination.origin).toBe('https://nowtrades.test');
+      expect(destination.pathname).toBe('/suppliers');
+      expect(Object.fromEntries(destination.searchParams)).toEqual(expected);
+    }
+  );
+});
+
 describe('GET /locations', () => {
   it('returns 200 with server-rendered, crawlable city links', async () => {
     const response = await request(buildApp()).get('/locations');

@@ -21,6 +21,7 @@ const { settingsAccountAuth } = require('../middleware/settingsAccount');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { getFeatureFlags } = require('../middleware/features');
 const dbUnified = require('../db-unified');
+const { readAccountSettings, buildSettingsCopy } = require('../services/accountSettingsRead');
 const logger = require('../utils/logger');
 const partnerRegistrationRisk = require('../services/partnerRegistrationRiskService');
 const accountTypeConversion = require('../services/accountTypeConversion.service');
@@ -87,61 +88,39 @@ const ACCOUNT_TYPE_CONVERSION_STATUS_BY_CODE = {
  */
 router.get('/', accountAuth, async (req, res) => {
   try {
-    const user = await dbUnified.findOne('users', { id: req.user.id });
-    if (!user) {
+    const snapshot = await readAccountSettings(dbUnified, req.user.id);
+    if (!snapshot) {
       return res.status(404).json({ error: 'Not found' });
     }
-    // Default ON when field is absent (backward compatible)
-    const actionPrompts = user.emailPrefs?.actionPrompts || {};
-
-    // Newsletter status is read-only here — subscribing/unsubscribing goes
-    // through routes/newsletter.js's own endpoints (double opt-in confirm
-    // flow on subscribe), not this endpoint, so there's one source of truth
-    // for that consent state.
-    let newsletterStatus = 'not-subscribed';
-    if (user.email) {
-      const subscriber = await dbUnified.findOne('newsletterSubscribers', {
-        email: String(user.email).toLowerCase().trim(),
-      });
-      if (subscriber) {
-        newsletterStatus = subscriber.status || 'not-subscribed';
-      }
-    }
-
-    return res.json({
-      // notify_account is the field every actual send-gate checks
-      // (utils/postmark.js, services/queue/workers/email.worker.js) — read
-      // it here too, not the deprecated `notify` field, so a value set via
-      // this endpoint or via PUT /api/auth/preferences reads back the same
-      // either way. Fall back to the legacy `notify` field only when
-      // notify_account was never explicitly set: a user who unchecked this
-      // toggle before notify_account existed already expressed their real
-      // preference via `notify: false`, and this endpoint now also writes
-      // notify_account going forward — without this fallback, re-reading
-      // their settings would silently show the toggle as back on.
-      notify:
-        user.notify_account !== undefined ? user.notify_account !== false : user.notify !== false,
-      emailPrefs: {
-        actionPrompts: {
-          enabled: actionPrompts.enabled !== false,
-          missingPackages: actionPrompts.missingPackages !== false,
-          incompleteProfile: actionPrompts.incompleteProfile !== false,
-          missingPhotos: actionPrompts.missingPhotos !== false,
-          uncategorized: actionPrompts.uncategorized !== false,
-          packagesMissingPhotos: actionPrompts.packagesMissingPhotos !== false,
-        },
-      },
-      newsletterStatus,
-      communityDigestCadence: user.communityNotificationPreferences?.email || 'weekly',
-      browseNudgeOptOut: user.browseNudgeOptOut === true,
-      verificationReminderOptOut: user.verificationReminderOptOut === true,
-      verified: user.verified === true || user.emailVerified === true,
-    });
+    return res.json(snapshot.preferences);
   } catch (error) {
     logger.error('Error fetching user settings:', error);
     return res.status(500).json({ error: 'Failed to fetch settings' });
   }
 });
+
+// The copy contains only selected account details and notification settings.
+// The current session determines the owner. Never cache success or error responses.
+router.get(
+  '/download',
+  (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  },
+  accountAuth,
+  async (req, res) => {
+    try {
+      const snapshot = await readAccountSettings(dbUnified, req.user.id);
+      if (!snapshot) {
+        return res.status(404).json({ error: 'Account not found' });
+      }
+      return res.attachment('nowtrades-account-settings.json').json(buildSettingsCopy(snapshot));
+    } catch {
+      logger.error('Could not prepare account settings download');
+      return res.status(503).json({ error: 'Could not prepare your download. Please try again.' });
+    }
+  }
+);
 
 /**
  * POST /api/me/settings

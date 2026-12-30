@@ -346,10 +346,15 @@
                 appeal => `<li class="efc-discussion efc-discussion--stacked">
                   <p class="efc-meta">${EFC.esc(appeal.status)} · ${EFC.esc(EFC.timeAgo(appeal.createdAt))}</p>
                   <p class="efc-discussion__excerpt">${EFC.esc(appeal.message)}</p>
+                  <button type="button" class="efc-action" data-open-appeal="${EFC.esc(appeal.id)}">Open case</button>
+                  <div data-case-detail></div>
                 </li>`
               )
               .join('')}</ul>`
           : EFC.emptyState('No appeals', 'Nobody has appealed a moderation decision.');
+        panel.querySelectorAll('[data-open-appeal]').forEach(button => {
+          button.addEventListener('click', () => window.EFOpenAppealReview(button, load));
+        });
         panel.insertAdjacentHTML('beforeend', listPagerHtml('appeals', data.pagination, 'appeals'));
         wireListPager();
         return;

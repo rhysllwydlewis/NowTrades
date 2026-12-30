@@ -262,3 +262,45 @@ for (const width of [320, 768, 1440]) {
     ).toBe(true);
   });
 }
+
+test('directory labels city-centre estimates separately from actual distances', async ({
+  page,
+  baseURL,
+}) => {
+  await publicPage(page, baseURL);
+  await page.route('**/api/v2/search/suppliers?*', route =>
+    route.fulfill({
+      json: searchResult([
+        publicTrade(1, { distanceMiles: 124, distanceBasis: 'city-centre' }),
+        publicTrade(2, { distanceMiles: 0, distanceBasis: 'city-centre' }),
+        publicTrade(3, { distanceMiles: 2.35 }),
+        publicTrade(4),
+      ]),
+    })
+  );
+  await page.goto('/suppliers');
+  const cards = page.locator('.sp-card');
+  await expect(cards).toHaveCount(4);
+  await expect(cards.nth(0)).toContainText('About 124 mi to city centre');
+  await expect(cards.nth(1)).toContainText('Under 1 mi to city centre');
+  await expect(cards.nth(2)).toContainText('2.4 mi');
+  await expect(cards.nth(2)).not.toContainText('city centre');
+  await expect(cards.nth(3).locator('.sp-badge--distance')).toHaveCount(0);
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const fits = await cards.first().evaluate(card => {
+      const badge = card.querySelector('.sp-badge--distance');
+      const box = card.getBoundingClientRect();
+      const tag = badge.getBoundingClientRect();
+      const profile = badge.closest('.sp-card-badges').getBoundingClientRect();
+      return (
+        tag.width > 0 &&
+        tag.left >= profile.left - 1 &&
+        tag.right <= profile.right + 1 &&
+        tag.right <= box.right + 1 &&
+        document.documentElement.scrollWidth <= innerWidth + 1
+      );
+    });
+    expect(fits, `city-centre label fits the card at ${width}px`).toBe(true);
+  }
+});

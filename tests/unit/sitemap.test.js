@@ -24,10 +24,10 @@ jest.mock('../../utils/logger', () => ({
 }));
 
 const dbUnified = require('../../db-unified');
-const { generateSitemap } = require('../../sitemap');
+const { generateSitemap, generateRobotsTxt } = require('../../sitemap');
 const { buildPublicSupplierSlug } = require('../../services/publicSupplierSeo.service');
 
-const BASE_URL = 'https://event-flow.co.uk';
+const BASE_URL = 'https://nowtrades.com';
 
 // Load guides.json once to derive expected article slugs
 const guidesData = JSON.parse(
@@ -54,6 +54,21 @@ describe('generateSitemap', () => {
     expect(xml).toContain(`<loc>${BASE_URL}/suppliers</loc>`);
     expect(xml).toContain(`<loc>${BASE_URL}/marketplace</loc>`);
     expect(xml).toContain(`<loc>${BASE_URL}/pricing</loc>`);
+  });
+
+  test('contains only canonical public destinations in an empty database', () => {
+    const locations = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => new URL(match[1]));
+    const middleware = require('../../middleware/seo').noindexMiddleware();
+    expect(new Set(locations.map(url => url.href)).size).toBe(locations.length);
+    expect(locations.length).toBeGreaterThan(0);
+    for (const url of locations) {
+      expect(url.origin).toBe(BASE_URL);
+      expect(url.search).toBe('');
+      expect(url.hash).toBe('');
+      const setHeader = jest.fn();
+      middleware({ path: url.pathname }, { setHeader }, () => {});
+      expect(setHeader).not.toHaveBeenCalled();
+    }
   });
 
   test('includes /guides page exactly once', () => {
@@ -127,5 +142,19 @@ describe('generateSitemap', () => {
     expect(supplierXml).not.toContain('/supplier.html?id=');
     expect(supplierXml).not.toContain(buildPublicSupplierSlug(orphan));
     expect(supplierXml).not.toContain(buildPublicSupplierSlug(unapproved));
+  });
+});
+
+
+describe('robots directives agree with the indexing mode', () => {
+  const origin = 'https://nowtrades.com';
+  test.each([false, true])('leaves HTML crawlable whether preview=%s', preview => {
+    const robots = generateRobotsTxt(origin + '/', { preview });
+    expect(robots.match(/^User-agent:/gm)).toHaveLength(1);
+    expect(robots).toContain('Allow: /');
+    expect(robots).toContain('Disallow: /api/');
+    expect(robots).not.toMatch(/^Disallow: \/(?:dashboard|auth|settings|support)/m);
+    if (preview) expect(robots).not.toMatch(/^Sitemap:/m);
+    else expect(robots).toContain(`Sitemap: ${origin}/sitemap.xml`);
   });
 });

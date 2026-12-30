@@ -740,6 +740,10 @@
 }
 
 .sp-badge--distance {
+  box-sizing: border-box;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   background: #e0f2fe;
   color: #0369a1;
   border-color: #bae6fd;

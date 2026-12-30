@@ -20,7 +20,7 @@ This document records the behaviour introduced by PR #1321 and the minimum regre
 - Uploaded media can be assigned to Homepage 1, 2 or 3 as hero, collage or general media.
 - Assignment records keep `selectedUploads`, the hero order and the legacy `uploadGallery` contract aligned.
 - Homepage assignment badges show where an uploaded file is currently used.
-- A physical upload cannot be deleted while it remains assigned to a homepage, preventing broken media references.
+- The Media Centre blocks a delete when its current view shows that file assigned to a homepage. This is a client check, not an atomic cross-version deletion guarantee. Do not clean up files on the basis of an unassigned badge. See the [collage storage proof and outstanding hosted-storage gates](../nowtrades-collage-storage-proof.md).
 
 ## V3 playback compatibility
 

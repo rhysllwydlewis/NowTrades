@@ -138,6 +138,13 @@ beforeEach(() => {
 });
 
 describe('F1 Suspend User', () => {
+  // Build the real router once. The test clock should cover the request, not Jest's
+  // first transformation of the router's dependencies. beforeEach still resets the data.
+  let app;
+  beforeAll(() => {
+    app = appWith('../../routes/admin-user-management');
+  });
+
   it('the page sends suspended:true and shows the server message', () => {
     const page = source('public/assets/js/pages/admin-user-detail-init.js');
     expect(page).toMatch(/\{ suspended: true, reason \}/);
@@ -145,7 +152,7 @@ describe('F1 Suspend User', () => {
   });
 
   it('the endpoint suspends when it receives the flag', async () => {
-    const response = await request(appWith('../../routes/admin-user-management'))
+    const response = await request(app)
       .post('/api/admin/users/u1/suspend')
       .send({ suspended: true, reason: 'Spam' });
     expect(response.status).toBe(200);
@@ -154,7 +161,6 @@ describe('F1 Suspend User', () => {
   });
 
   it('unsuspend clears every suspension field, including the reason the suspend route wrote', async () => {
-    const app = appWith('../../routes/admin-user-management');
     await request(app)
       .post('/api/admin/users/u1/suspend')
       .send({ suspended: true, reason: 'Spam', duration: '7d' });
@@ -389,8 +395,6 @@ describe('F7 Community admin', () => {
   it('the generator bumps the scripts it changed and the generated admin page carries them', () => {
     const generator = source('scripts/generate-community-pages.mjs');
     expect(generator).toMatch(/'\/assets\/js\/community\/core\.js': '18\.6\.2'/);
-    // admin.js was bumped again for the paged Audit and Appeals tabs (18.6.2)
-    expect(generator).toMatch(/'\/assets\/js\/community\/admin\.js': '18\.6\.2'/);
     const page = source('public/admin-community.html');
     const coreHash = crypto
       .createHash('sha256')
@@ -398,7 +402,12 @@ describe('F7 Community admin', () => {
       .digest('hex')
       .slice(0, 12);
     expect(page).toContain(`community/core.js?v=${coreHash}"`);
-    expect(page).toMatch(/community\/admin\.js\?v=18\.6\.2/);
+    const adminHash = crypto
+      .createHash('sha256')
+      .update(source('public/assets/js/community/admin.js'))
+      .digest('hex')
+      .slice(0, 12);
+    expect(page).toContain(`community/admin.js?v=${adminHash}`);
   });
 });
 
@@ -521,10 +530,13 @@ describe('F8 Reviews', () => {
 });
 
 describe('F9 Suppliers page', () => {
-  const app = () => appWith('../../routes/admin');
+  let app;
+  beforeAll(() => {
+    app = appWith('../../routes/admin');
+  });
 
   it('Smart Tag only touches the selected suppliers', async () => {
-    const response = await request(app())
+    const response = await request(app)
       .post('/api/admin/suppliers/smart-tags')
       .send({ supplierIds: ['s1'] });
     expect(response.status).toBe(200);
@@ -535,7 +547,7 @@ describe('F9 Suppliers page', () => {
 
   it('Smart Tag only tags approved suppliers, and the page says how many were really tagged', async () => {
     mockStore.suppliers[0].approved = false;
-    const response = await request(app())
+    const response = await request(app)
       .post('/api/admin/suppliers/smart-tags')
       .send({ supplierIds: ['s1'] });
     expect(response.body.taggedCount).toBe(0);
@@ -545,7 +557,7 @@ describe('F9 Suppliers page', () => {
   });
 
   it('Smart Tag refuses an empty selection instead of tagging everyone', async () => {
-    const response = await request(app())
+    const response = await request(app)
       .post('/api/admin/suppliers/smart-tags')
       .send({ supplierIds: [] });
     expect(response.status).toBe(400);
@@ -564,7 +576,7 @@ describe('F9 Suppliers page', () => {
       { id: 'changes', name: 'Changes', approved: false, verificationStatus: 'needs_changes' },
       { id: 'suspended', name: 'Suspended', approved: false, verificationStatus: 'suspended' },
     ];
-    const response = await request(app())
+    const response = await request(app)
       .put('/api/admin/settings/features')
       .send({ autoApproveSupplierVerification: true });
     expect(response.status).toBe(200);

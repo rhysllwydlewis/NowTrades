@@ -22,6 +22,7 @@ const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter, searchLimiter, publicReadLimiter } = require('../middleware/rateLimits');
 const { requireCommunityEnabled, attachViewer } = require('../middleware/community');
 const community = require('../services/community.service');
+const appeals = require('../services/communityAppeals.service');
 const moderation = require('../services/communityModeration.service');
 const { stripHtml } = require('../services/contentSanitizer');
 const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
@@ -787,10 +788,23 @@ router.get(
   }
 );
 
-/**
- * POST /api/v1/community/me/appeals
- * Appeal a moderation decision.
- */
+router.get(
+  '/me/appeals',
+  publicReadLimiter,
+  requireCommunityEnabled,
+  authRequired,
+  requireVerifiedUser,
+  async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      res.json(await appeals.memberView(req.user.id));
+    } catch (error) {
+      logger.error('Could not load community appeals:', error);
+      res.status(503).json({ error: 'Could not load your appeals.' });
+    }
+  }
+);
+
 router.post(
   '/me/appeals',
   writeLimiter,
@@ -799,36 +813,18 @@ router.post(
   requireVerifiedUser,
   csrfProtection,
   async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
-      const message = stripHtml(String(req.body.message || ''))
-        .trim()
-        .slice(0, LIMITS.APPEAL_MAX);
-      if (message.length < 20) {
-        return res.status(400).json({ error: 'Tell us why you think the decision was wrong.' });
-      }
-
-      const appeal = {
-        id: community.createRecordId('cappeal'),
-        userId: req.user.id,
-        targetType: String(req.body.targetType || 'content').slice(0, 20),
-        targetId: String(req.body.targetId || '').slice(0, 80) || null,
-        message,
-        status: 'open',
-        decision: null,
-        decisionReason: null,
-        createdAt: new Date().toISOString(),
-        resolvedAt: null,
-      };
-      await dbUnified.insertOne(COLLECTIONS.appeals, appeal);
-      res.status(201).json({
-        appealId: appeal.id,
-        status: 'open',
-        message:
-          'Thank you. A senior moderator will review your appeal and let you know the outcome.',
-      });
+      const { appeal, created } = await appeals.submit(req.user.id, req.body);
+      res.status(created ? 201 : 200).json({ appealId: appeal.id, status: appeal.status });
     } catch (error) {
+      if (error.appealStatus) {
+        return res.status(error.appealStatus).json({ error: error.message });
+      }
       logger.error('Could not record community appeal:', error);
-      res.status(500).json({ error: 'Could not submit your appeal' });
+      res.status(503).json({
+        error: 'Could not confirm your submission. Please check your appeals before retrying.',
+      });
     }
   }
 );

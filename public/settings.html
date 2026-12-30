@@ -283,6 +283,15 @@
       <button class="settings-btn settings-btn--primary" type="submit" id="profile-save-btn">Save changes</button>
       <span id="profile-status" class="settings-status" role="status" aria-live="polite"></span>
     </div>
+
+    <div class="settings-field">
+      <h3 class="settings-label">Your data</h3>
+      <div class="settings-actions">
+        <button type="button" id="download-settings-btn" class="settings-btn settings-btn--secondary">Download profile and preferences</button>
+        <span id="download-settings-status" class="settings-status" role="status"></span>
+      </div>
+      <p class="settings-hint">JSON file. For messages, projects or other personal data, <a href="/contact?subject=Data%20Access%20Request#contact-form">request a copy</a>.</p>
+    </div>
   </form>
   </div>
 </section>
@@ -636,10 +645,9 @@
           <p><strong>This action is permanent and cannot be reversed.</strong></p>
           <p>Deleting your account will:</p>
           <ul class="settings-dialog__list">
-            <li>Remove your personal data from NowTrades</li>
-            <li>Delete any trade profiles you've created</li>
-            <li>Cancel all active subscriptions</li>
-            <li>Permanently remove your messages and reviews</li>
+            <li>Remove your account and any trade profiles you own</li>
+            <li>Request cancellation of active subscriptions</li>
+            <li>Remove or anonymise account data; some records may be retained</li>
           </ul>
         </div>
       </div>
@@ -689,8 +697,8 @@
 </dialog>
     <script src="/assets/js/config/page-init.js?v=048fff0fc7d3" defer></script>
 <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
-<script src="/assets/js/app.js?v=2a792664f9e0" defer></script>
-<script src="/assets/js/pages/settings-init.js?v=463477ac2373" defer></script>
+<script src="/assets/js/app.js?v=3f14d290f434" defer></script>
+<script src="/assets/js/pages/settings-init.js?v=6ca84ad05f96" defer></script>
 <footer class="nt-site-footer" role="contentinfo" data-nowtrades-footer>
   <div class="nt-site-footer-inner">
     <div class="nt-site-footer-brand">

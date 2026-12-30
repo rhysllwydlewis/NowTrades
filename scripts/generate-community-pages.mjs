@@ -85,7 +85,6 @@ const ASSET_VERSIONS = {
   // replies. Without a bump a returning moderator keeps the old copies.
   '/assets/js/community/core.js': '18.6.2',
   '/assets/js/community/discussions.js': '18.3.1',
-  '/assets/js/community/admin.js': '18.6.2',
   '/assets/js/community/home.js': '18.6.1',
   '/assets/js/community/thread.js': '18.6.1',
   '/assets/js/community/member.js': '18.6.0',
@@ -111,6 +110,9 @@ const CONTENT_VERSIONED = new Set([
   '/assets/js/burger-menu.js',
   '/assets/js/navbar.js',
   '/assets/js/utils/auth-state.js',
+  '/assets/js/community/admin.js',
+  '/assets/js/community/appeals.js',
+  '/assets/js/community/appeal-review.js',
   '/assets/js/community/composer.js',
   '/assets/js/community/core.js',
   '/assets/js/community/discussions.js',
@@ -474,7 +476,7 @@ ${listBody}
     // admin-*.html file, so an unauthenticated request never sees the shell.
     adminGuard: true,
     body: '        <div id="efc-admin" class="efc-section"></div>',
-    scripts: ['/assets/js/community/admin.js'],
+    scripts: ['/assets/js/community/appeal-review.js', '/assets/js/community/admin.js'],
   },
 ];
 
@@ -583,10 +585,10 @@ const help = `        <article class="efc-card efc-section">
             platform, the other is what actually solved someone's problem.</p>
 
           <h2 id="appeals">Appealing a decision</h2>
-          <p>Moderation notifications normally explain the action taken and link to this page.
-            To request an appeal,
-            <a href="/contact?subject=Community%20moderation%20appeal#contact-form">contact our
-            support team</a> with the details of the decision and why you think it was wrong.</p>
+          <div id="efc-member" data-own-appeals></div>
+          <p>Can't find your decision or access your account?
+            <a href="/contact?subject=Community%20moderation%20appeal#contact-form">Contact support</a>
+            with the date and reason for your appeal.</p>
 
           <h2 id="privacy">Your privacy</h2>
           <p>Your community profile shows only what you choose to publish: a public handle, an
@@ -599,7 +601,7 @@ const help = `        <article class="efc-card efc-section">
 
 pages.push(
   { file: 'community-guidelines.html', body: guidelines, scripts: [] },
-  { file: 'community-help.html', body: help, scripts: [] }
+  { file: 'community-help.html', body: help, scripts: ['/assets/js/community/appeals.js'] }
 );
 
 /**

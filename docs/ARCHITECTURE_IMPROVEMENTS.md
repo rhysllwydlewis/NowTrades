@@ -207,7 +207,8 @@ const settingsService = new SettingsService(dbUnified);
 - `updateNotificationSettings(userId, settings)` - Update notifications
 - `updateProfileSettings(userId, profile)` - Update profile
 - `updatePreferences(userId, preferences)` - Update preferences
-- `exportUserData(userId)` - Export user data (GDPR)
+
+The authenticated Settings download at `/api/me/settings/download` is a limited account-settings copy, not a full access response. See [account data requests](compliance/account-data-requests.md).
 
 ---
 

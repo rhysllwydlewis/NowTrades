@@ -954,3 +954,89 @@ test('Settings uses the shared CTA palette and keeps distinct high-contrast chec
   expect(thumbColor).toBe('rgb(255, 255, 255)');
   await expect(page.locator('#notification-volume')).toHaveCSS('accent-color', 'rgb(147, 73, 0)');
 });
+
+test('Downloads a fresh settings copy and keeps the wider request accessible', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { readFile } = await import('node:fs/promises');
+  const payload = {
+    format: 'nowtrades.account-settings.v1',
+    exportedAt: '2026-01-01T00:00:00.000Z',
+    profile: { id: customer.id, firstName: 'Saved fixture' },
+    preferences: { notify: false },
+  };
+  let boundId;
+  const handler = async (route, { pathname }) => {
+    if (pathname !== '/api/me/settings/download') return false;
+    boundId = route.request().headers()['x-settings-account'];
+    await json(route, payload);
+    return true;
+  };
+  await openSettings(page, context, baseURL, customer, { handlers: [handler] });
+  await page.locator('#profile-firstName').fill('Unsaved edit');
+  const button = page.getByRole('button', { name: 'Download profile and preferences' });
+  const promise = page.waitForEvent('download');
+  await button.click();
+  const download = await promise;
+  expect(download.suggestedFilename()).toBe('nowtrades-account-settings.json');
+  expect(JSON.parse(await readFile(await download.path(), 'utf8'))).toEqual(payload);
+  expect(boundId).toBe(customer.id);
+  await expect(page.getByRole('link', { name: 'request a copy' })).toHaveAttribute(
+    'href',
+    '/contact?subject=Data%20Access%20Request#contact-form'
+  );
+  await expect(page.locator('#download-settings-status')).toHaveText('Download started.');
+});
+
+test('An unconfirmed settings download shows an error and can be retried', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  let attempt = 0;
+  const handler = async (route, { pathname }) => {
+    if (pathname !== '/api/me/settings/download') return false;
+    attempt += 1;
+    if (attempt === 1) {
+      await json(route, { error: 'Your account changed. Reload settings before continuing.' }, 409);
+    } else {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<p>Temporary error</p>',
+      });
+    }
+    return true;
+  };
+  await openSettings(page, context, baseURL, customer, { handlers: [handler] });
+  const files = [];
+  page.on('download', file => files.push(file));
+  const button = page.getByRole('button', { name: 'Download profile and preferences' });
+  await button.click();
+  await expect(page.locator('#download-settings-status')).toHaveText(/account changed/);
+  await button.click();
+  await expect(page.locator('#download-settings-status')).toHaveText(/Could not confirm/);
+  await expect(button).toBeEnabled();
+  expect(files).toEqual([]);
+});
+
+test('An unverified email does not block account preferences or claim a newsletter subscription', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await openSettings(
+    page,
+    context,
+    baseURL,
+    { ...customer, verified: false },
+    { settings: settingsFor({ newsletterStatus: 'email-unverified', verified: false }) }
+  );
+  await expect(page.locator('#newsletter-status-text')).toHaveText(
+    'Verify your email to manage your newsletter subscription.'
+  );
+  await expect(page.locator('#newsletter-toggle-btn')).toBeHidden();
+  await expect(page.locator('#save-settings')).toBeEnabled();
+});

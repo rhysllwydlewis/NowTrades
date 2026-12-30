@@ -899,7 +899,7 @@ async function listCategories(options = {}) {
  * @param {Object} input Notification input.
  * @returns {Promise<Object|null>} The created notification, or null when skipped.
  */
-async function createNotification(input) {
+async function createNotification(input, { required = false } = {}) {
   const {
     id,
     userId,
@@ -920,7 +920,11 @@ async function createNotification(input) {
   const notificationId = id || createRecordId('cnotif');
 
   try {
-    const existing = await dbUnified.findOne('notifications', { id: notificationId });
+    const existing = await dbUnified.findOne(
+      'notifications',
+      { id: notificationId },
+      { throwOnError: required }
+    );
     if (existing) {
       return null;
     }
@@ -939,9 +943,12 @@ async function createNotification(input) {
       read: false,
       createdAt: new Date().toISOString(),
     };
-    await dbUnified.insertOne('notifications', notification);
-    return notification;
+    const saved = await dbUnified.insertOne('notifications', notification, {
+      throwOnError: required,
+    });
+    return saved ? notification : null;
   } catch (error) {
+    if (required) {throw error;}
     logger.warn('Could not create community notification:', error.message);
     return null;
   }
@@ -1402,10 +1409,11 @@ async function recentPostsFor(userId) {
  */
 async function recordModerationAction(input = {}, { required = false } = {}) {
   try {
+    const id = createRecordId('cmod');
     const saved = await dbUnified.insertOne(
       COLLECTIONS.moderationActions,
       {
-        id: createRecordId('cmod'),
+        id,
         action: input.action,
         targetType: input.targetType,
         targetId: input.targetId,
@@ -1421,11 +1429,13 @@ async function recordModerationAction(input = {}, { required = false } = {}) {
     if (required && !saved) {
       throw new Error('Moderation decision could not be recorded');
     }
+    return saved ? id : null;
   } catch (error) {
     if (required) {
       throw error;
     }
     logger.warn('Could not record community moderation action:', error.message);
+    return null;
   }
 }
 

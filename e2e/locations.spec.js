@@ -1,5 +1,5 @@
 /**
- * Event-Flow.co.uk locations — browser suite.
+ * NowTrades locations browser suite.
  *
  * These pages are server-rendered from database state: a city page only exists
  * once an editor has published it. The static E2E server has no database, so
@@ -17,7 +17,7 @@ test.describe('UK locations', () => {
   test('the hub renders its heading, search and crawlable city links', async ({ page }) => {
     const response = await page.goto('/locations');
     expect(response.status()).toBe(200);
-    await expect(page.locator('h1')).toHaveText('Event suppliers across the UK');
+    await expect(page.locator('h1')).toHaveText('Tradespeople across the UK');
     await expect(page.getByRole('searchbox', { name: /city or postcode/i })).toBeVisible();
     await expect(page.locator('#main-content')).toHaveCount(1);
     await expect(page.locator('header[role="banner"]')).toHaveCount(1);
