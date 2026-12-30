@@ -66,3 +66,84 @@ test('About page body links look interactive without relying on hover', async ({
   await expect(textLink).toHaveCSS('text-decoration-line', 'underline');
   await expect(textLink).toHaveAttribute('href', '/suppliers');
 });
+
+for (const width of [320, 390, 767, 768, 1024, 1440]) {
+  test(`legal documents stay within their reading column at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of ['/privacy', '/terms', '/data-rights']) {
+      await page.goto(path);
+      await expect(page.locator('.legal-doc-layout > .card')).toBeVisible();
+      const geometry = await page.locator('.legal-doc-layout > .card').evaluate(card => {
+        const cardRect = card.getBoundingClientRect();
+        const layout = card.parentElement.getBoundingClientRect();
+        const headings = Array.from(card.querySelectorAll('h2, h3'), heading => {
+          const bounds = heading.getBoundingClientRect();
+          return bounds.left >= cardRect.left && bounds.right <= cardRect.right + 1;
+        });
+        const tables = Array.from(card.querySelectorAll('.legal-table-wrap'), table => {
+          const bounds = table.getBoundingClientRect();
+          return bounds.right <= cardRect.right + 1 && table.tabIndex === 0;
+        });
+        return { cardRight: cardRect.right, layoutRight: layout.right, headings, tables };
+      });
+      expect(geometry.cardRight, path).toBeLessThanOrEqual(geometry.layoutRight + 1);
+      expect(geometry.cardRight, path).toBeLessThanOrEqual(width + 1);
+      expect(geometry.headings.every(Boolean), path).toBe(true);
+      expect(geometry.tables.every(Boolean), path).toBe(true);
+    }
+  });
+}
+
+test('legal hub data rights link fits neatly at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/legal');
+  const link = page.getByRole('link', { name: 'GDPR rights guide →', exact: true });
+  await expect(link).toHaveAttribute('href', '/data-rights');
+  const dimensions = await link.evaluate(el => ({
+    client: el.clientWidth,
+    scroll: el.scrollWidth,
+    height: el.getBoundingClientRect().height,
+  }));
+  expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client + 1);
+  expect(dimensions.height).toBeGreaterThanOrEqual(44);
+});
+
+for (const width of [320, 768]) {
+  test(`legal reading column accepts enlarged text at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/privacy');
+    const card = page.locator('.legal-doc-layout > .card');
+    await expect(card).toBeVisible();
+    const normal = await page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+    );
+    await page.evaluate(() =>
+      document.documentElement.style.setProperty('font-size', '200%', 'important')
+    );
+    await expect
+      .poll(() =>
+        page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize))
+      )
+      .toBeCloseTo(normal * 2);
+    await page.evaluate(
+      () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    );
+    const geometry = await card.evaluate(el => ({
+      right: el.getBoundingClientRect().right,
+      parentRight: el.parentElement.getBoundingClientRect().right,
+      widths: Array.from(el.querySelectorAll('.legal-table-wrap'), wrapper => ({
+        width: wrapper.clientWidth,
+        scroll: wrapper.scrollWidth,
+        focusable: wrapper.tabIndex === 0,
+        scrolling: getComputedStyle(wrapper).overflowX === 'auto',
+      })),
+    }));
+    expect(geometry.right).toBeLessThanOrEqual(geometry.parentRight + 1);
+    expect(geometry.right).toBeLessThanOrEqual(width + 1);
+    expect(geometry.widths.length).toBe(2);
+    for (const table of geometry.widths) {
+      expect(table.width).toBeGreaterThan(0);
+      expect(table.focusable && table.scrolling).toBe(true);
+    }
+  });
+}

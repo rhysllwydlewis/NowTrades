@@ -938,6 +938,24 @@ body.adh-page.has-admin-navbar.admin {
     flex: 1 1 100%;
   }
 
+  /* User names follow ordinary word breaks; long identifiers may wrap
+     within a card rather than silently disappear past its edge. */
+  .adh-page .adh-table--users,
+  .adh-page .adh-table--users tr,
+  .adh-page .adh-table--users td {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    white-space: normal;
+  }
+
+  .adh-page .adh-table--users .adh-user__name,
+  .adh-page .adh-table--users .adh-user__email,
+  .adh-page .adh-table--users .adh-user__note {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   /* Rows become small cards so nothing needs a sideways scroll. */
   .adh-page .adh-table--users thead,
   .adh-page #msgModerationTable thead {

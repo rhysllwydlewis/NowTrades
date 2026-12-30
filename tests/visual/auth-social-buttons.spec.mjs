@@ -253,7 +253,7 @@ test.describe('auth provider geometry', () => {
     });
 
     if (panel.name === 'signup') {
-      await page.getByRole('tab', { name: 'Create a free account' }).click();
+      await page.getByRole('tab', { name: 'Create account' }).click();
     }
 
     const panelRoot = page.locator(`#${panel.panelId}`);

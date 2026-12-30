@@ -1598,6 +1598,16 @@
     padding-bottom: 0;
   }
 
+  /* The last filter has no adjacent partner; use the full remaining row so
+   * the approval label stays readable without shrinking its tap target. */
+  .sp-advanced-filters .sp-filter-group--verified {
+    grid-column: 1 / -1;
+  }
+
+  .sp-advanced-filters .sp-filter-checkbox-label {
+    min-height: 44px;
+  }
+
   /* Smooth expand/collapse animation — class added by JS */
   .sp-advanced-filters.sp-advanced-filters--animate {
     transition: max-height 0.35s ease, padding-bottom 0.35s ease;

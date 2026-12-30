@@ -1405,3 +1405,52 @@ body.admin {
 .admin-qnav-tile:hover { transform: none; }
 @media (max-width: 768px) { .admin-qnav-btn { border-radius: 8px; } }
 @media (prefers-reduced-motion: reduce) { .admin-qnav-tile, .admin-qnav-btn { transition: none; animation: none; } }
+
+
+/* Keep every admin header control reachable without shrinking touch targets. */
+@media (max-width: 480px) {
+  .admin-top-navbar {
+    padding-inline: 8px;
+  }
+
+  .admin-navbar-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px auto;
+    gap: 4px;
+  }
+
+  .admin-navbar-brand {
+    min-width: 0;
+    gap: 0;
+  }
+
+  .admin-navbar-logo {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .admin-navbar-logo img {
+    display: block;
+    width: 100%;
+    max-width: 152px;
+    height: auto;
+  }
+
+  .admin-navbar-spacer {
+    display: none;
+  }
+
+  .admin-navbar-actions {
+    gap: 4px;
+  }
+
+  .admin-navbar-content .admin-qnav-btn,
+  .admin-navbar-content .navbar-icon-btn,
+  .admin-navbar-content .admin-user-btn {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    margin: 0;
+  }
+}
