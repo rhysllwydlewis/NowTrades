@@ -728,3 +728,42 @@ test.describe('NowTrades real backend acceptance @backend',()=>{
     }
   });
 });
+
+test.describe('Compact directory search and pricing comparison @backend', () => {
+  test.skip(!backend, 'Requires isolated backend server');
+  for (const width of [320, 390, 412, 768, 1440]) {
+    test(`directory guidance and pricing comparison are legible at ${width}px`, async ({ page, context, baseURL }) => {
+      await consent(context, baseURL);
+      await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/suppliers');
+      const query = page.getByRole('combobox', { name: 'Search tradespeople' });
+      await expect(query).toBeVisible();
+      const input = await query.evaluate(node => {
+        const css = getComputedStyle(node);
+        const canvas = document.createElement('canvas').getContext('2d');
+        canvas.font = css.font;
+        return { text: canvas.measureText(node.placeholder).width, available: node.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) };
+      });
+      expect(input.text).toBeLessThanOrEqual(input.available + 1);
+
+      await page.goto('/pricing');
+      const wrap = page.locator('.comparison-table-wrapper');
+      await expect(wrap).toBeVisible();
+      const starter = wrap.getByRole('columnheader', { name: 'Starter', exact: true });
+      const bounds = await wrap.boundingBox();
+      const starterBounds = await starter.boundingBox();
+      expect(starterBounds.x + starterBounds.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+      await expect(wrap.getByRole('columnheader', { name: 'Professional Plus', exact: true })).toBeVisible();
+      if (width <= 640) {
+        await expect(page.locator('.pricing-card').first().locator('.pricing-normally[hidden]')).toHaveCSS('display', 'none');
+        await expect(page.locator('.pricing-card').first().locator('.pricing-savings[hidden]')).toHaveCSS('display', 'none');
+        await wrap.focus();
+        await page.keyboard.press('End');
+        await wrap.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+        const right = await wrap.getByRole('columnheader', { name: 'Professional Plus', exact: true }).boundingBox();
+        expect(right.x + right.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+      }
+    });
+  }
+});
