@@ -17,6 +17,7 @@ const {
 const { roleRefreshClaims } = require('../utils/sessionClaims');
 const { getAccountRestriction } = require('../utils/accountRestriction');
 const { csrfProtection } = require('../middleware/csrf');
+const { settingsAccountAuth } = require('../middleware/settingsAccount');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { getFeatureFlags } = require('../middleware/features');
 const dbUnified = require('../db-unified');
@@ -25,6 +26,7 @@ const partnerRegistrationRisk = require('../services/partnerRegistrationRiskServ
 const accountTypeConversion = require('../services/accountTypeConversion.service');
 
 const router = express.Router();
+const accountAuth = settingsAccountAuth(authRequired);
 
 // Resolves role from `targetRole` (this route's body shape), not `role` — the
 // registration route's own guard instance only fires for `{ role: 'supplier' }`
@@ -83,7 +85,7 @@ const ACCOUNT_TYPE_CONVERSION_STATUS_BY_CODE = {
  * GET /api/me/settings
  * Get user notification settings including email preferences
  */
-router.get('/', authRequired, async (req, res) => {
+router.get('/', accountAuth, async (req, res) => {
   try {
     const user = await dbUnified.findOne('users', { id: req.user.id });
     if (!user) {
@@ -106,7 +108,7 @@ router.get('/', authRequired, async (req, res) => {
       }
     }
 
-    res.json({
+    return res.json({
       // notify_account is the field every actual send-gate checks
       // (utils/postmark.js, services/queue/workers/email.worker.js) — read
       // it here too, not the deprecated `notify` field, so a value set via
@@ -137,7 +139,7 @@ router.get('/', authRequired, async (req, res) => {
     });
   } catch (error) {
     logger.error('Error fetching user settings:', error);
-    res.status(500).json({ error: 'Failed to fetch settings' });
+    return res.status(500).json({ error: 'Failed to fetch settings' });
   }
 });
 
@@ -145,7 +147,7 @@ router.get('/', authRequired, async (req, res) => {
  * POST /api/me/settings
  * Update user notification settings including email preferences
  */
-router.post('/', writeLimiter, authRequired, csrfProtection, async (req, res) => {
+router.post('/', writeLimiter, accountAuth, csrfProtection, async (req, res) => {
   try {
     const body = req.body || {};
     const updateFields = {};
@@ -160,9 +162,8 @@ router.post('/', writeLimiter, authRequired, csrfProtection, async (req, res) =>
     // unconditionally, so any caller posting a partial payload (e.g. just
     // `{ browseNudgeOptOut: true }`) silently disabled the user's account
     // notifications as a side effect of a request that never mentioned them.
-    let notify;
+    const notify = body.notify === undefined ? undefined : Boolean(body.notify);
     if (body.notify !== undefined) {
-      notify = !!body.notify;
       updateFields.notify = notify;
       updateFields.notify_account = notify;
     }
@@ -203,10 +204,10 @@ router.post('/', writeLimiter, authRequired, csrfProtection, async (req, res) =>
     if (!updated) {
       return res.status(404).json({ error: 'Not found' });
     }
-    res.json({ ok: true, notify });
+    return res.json({ ok: true, notify });
   } catch (error) {
     logger.error('Error updating user settings:', error);
-    res.status(500).json({ error: 'Failed to update settings' });
+    return res.status(500).json({ error: 'Failed to update settings' });
   }
 });
 
@@ -218,7 +219,7 @@ router.post('/', writeLimiter, authRequired, csrfProtection, async (req, res) =>
 router.post(
   '/account-type',
   writeLimiter,
-  authRequired,
+  accountAuth,
   csrfProtection,
   (req, res, next) => {
     // The risk guard reads req.body.email directly and hashes/assesses it for
@@ -229,7 +230,7 @@ router.post(
     // that identity is supposed to be scored against.
     req.body = req.body || {};
     req.body.email = req.user.email;
-    next();
+    return next();
   },
   async (req, res, next) => {
     // Mirrors routes/auth.js's inline supplierApplications check — only applies
@@ -244,7 +245,7 @@ router.post(
         });
       }
     }
-    next();
+    return next();
   },
   accountTypeConversionRiskGuard,
   async (req, res) => {
@@ -268,12 +269,10 @@ router.post(
       const signed = getUserFromCookie(req);
       if (getAccountRestriction(user) || !roleRefreshClaims(signed, user, user.role)) {
         clearAuthCookie(res);
-        return res
-          .status(401)
-          .json({
-            error: 'Sign in again before changing your account type.',
-            code: 'AUTH_REQUIRED',
-          });
+        return res.status(401).json({
+          error: 'Sign in again before changing your account type.',
+          code: 'AUTH_REQUIRED',
+        });
       }
 
       const actor = { type: 'self', id: user.id, email: user.email };
@@ -334,7 +333,7 @@ router.post(
         });
       }
       logger.error('Error converting account type:', error);
-      res.status(500).json({ error: 'Failed to convert account type' });
+      return res.status(500).json({ error: 'Failed to convert account type' });
     }
   }
 );

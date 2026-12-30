@@ -44,7 +44,32 @@
 
   /** A request to our own API with the session cookie and CSRF token; never throws on HTTP errors. */
   async function api(url, { method = 'GET', body } = {}) {
-    const headers = { 'X-CSRF-Token': window.__CSRF_TOKEN__ || '' };
+    if (!_user?.id) {
+      throw new Error('Reload settings before making changes.');
+    }
+    const headers = {
+      'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
+      'X-Settings-Account': _user.id,
+    };
+    // These public email-only endpoints use the saved address. Check the
+    // current account first; account-backed mutations have a server guard.
+    if (url.startsWith('/api/newsletter/') || url === '/api/v1/auth/resend-verification') {
+      const current = await fetch('/api/profile', {
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { 'X-Settings-Account': _user.id },
+      });
+      if (!current.ok) {
+        return {
+          ok: false,
+          status: current.status,
+          data: {
+            error:
+              'Your account changed or could not be verified. Reload settings before continuing.',
+          },
+        };
+      }
+    }
     const isJson = body !== undefined && !(body instanceof FormData);
     if (isJson) {
       headers['Content-Type'] = 'application/json';
@@ -62,6 +87,28 @@
       if (text && text.length <= 200 && !text.includes('<')) {
         data = { error: text };
       }
+    }
+    // A gateway or truncated/malformed response may have status 200 without
+    // confirming a mutation. Do not clear data or claim a successful save.
+    const requiresAcknowledgement =
+      method !== 'GET' &&
+      [
+        '/api/profile',
+        '/api/profile/avatar',
+        '/api/me/settings',
+        '/api/v1/me/settings/account-type',
+        '/api/auth/change-password',
+      ].includes(url);
+    if (response.ok && requiresAcknowledgement && data?.ok !== true) {
+      return {
+        ok: false,
+        status: response.status,
+        data: {
+          code: 'UNCONFIRMED',
+          error:
+            'Could not confirm whether the change completed. Reload settings before trying again.',
+        },
+      };
     }
     return { ok: response.ok, status: response.status, data };
   }
@@ -232,7 +279,7 @@
     if (!text || !btn) {
       return;
     }
-    btn.disabled = false;
+    btn.disabled = !_emailPrefsLoaded;
     if (_newsletterStatus === 'active') {
       text.textContent = "You're subscribed to our newsletter";
       btn.textContent = 'Unsubscribe';
@@ -252,8 +299,42 @@
     }
   }
 
+  function isCompleteSettings(settings, user) {
+    if (
+      typeof settings?.notify !== 'boolean' ||
+      typeof settings.verified !== 'boolean' ||
+      typeof settings.browseNudgeOptOut !== 'boolean' ||
+      typeof settings.verificationReminderOptOut !== 'boolean' ||
+      !['immediate', 'daily', 'weekly', 'none'].includes(settings.communityDigestCadence) ||
+      !['active', 'pending-confirmation', 'unsubscribed', 'not-subscribed'].includes(
+        settings.newsletterStatus
+      )
+    ) {
+      return false;
+    }
+    const prompts = settings.emailPrefs?.actionPrompts;
+    return (
+      user.role !== 'supplier' ||
+      [
+        'enabled',
+        'missingPackages',
+        'incompleteProfile',
+        'missingPhotos',
+        'uncategorized',
+        'packagesMissingPhotos',
+      ].every(key => typeof prompts?.[key] === 'boolean')
+    );
+  }
+
+  function blockPreferenceSaving() {
+    _emailPrefsLoaded = false;
+    byId('save-settings').disabled = true;
+    byId('newsletter-toggle-btn').disabled = true;
+  }
+
   /** Fills every preference control from the /api/me/settings answer. */
   function applySettings(settings, user) {
+    _emailPrefsLoaded = true;
     setChecked('notify', settings.notify !== false);
 
     _newsletterStatus = settings.newsletterStatus || 'not-subscribed';
@@ -281,7 +362,8 @@
     if (settings.verified === false) {
       setChecked('verification-reminder-enabled', settings.verificationReminderOptOut !== true);
     }
-    _emailPrefsLoaded = true;
+    byId('save-settings').disabled = false;
+    setStatus(byId('settings-status'), '');
   }
 
   /** Shows the verification notice and its reminder toggle for an account that is not verified. */
@@ -413,84 +495,126 @@
     setHidden('profile-load-error', !show);
   }
 
+  async function readProfileAccount(quiet) {
+    // The account comes from /api/profile: /api/v1/auth/me does not return the phone number, so
+    // the field would always load empty and every save would erase the saved number.
+    // Load the profile first, then bind the preferences request to that
+    // account. Two parallel reads could otherwise straddle a session switch
+    // and show one person's preferences alongside another person's profile.
+    const accountResponse = await fetch('/api/profile', {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: quiet && _user?.id ? { 'X-Settings-Account': _user.id } : {},
+    });
+    if (accountResponse.status === 409) {
+      throw new Error('Your account changed. Reload settings before continuing.');
+    }
+    if (accountResponse.status === 401) {
+      window.location.href = `/auth?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+      return null;
+    }
+    if (!accountResponse.ok) {
+      throw new Error('Failed to load profile');
+    }
+    const user = await accountResponse.json();
+    if (!user || !user.id) {
+      throw new Error('Failed to load profile');
+    }
+    if (quiet && _user?.id && user.id !== _user.id) {
+      throw new Error('Your account changed. Reload settings before continuing.');
+    }
+    return user;
+  }
+
+  async function readAccountPreferences(user) {
+    const settingsResponse = await fetch('/api/me/settings', {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { 'X-Settings-Account': user.id },
+    }).catch(() => null);
+    if (settingsResponse?.status === 409) {
+      throw new Error('Your account changed. Reload settings before continuing.');
+    }
+    const settings = settingsResponse?.ok ? await settingsResponse.json().catch(() => null) : null;
+
+    return settings;
+  }
+
+  function renderProfileIdentity(user) {
+    _user = user;
+    _userEmail = (user.email || '').toLowerCase();
+
+    byId('profile-firstName').value = user.firstName || '';
+    byId('profile-lastName').value = user.lastName || '';
+    byId('profile-email').value = user.email || '';
+    byId('profile-phone').value = user.phone || '';
+    byId('profile-location').value = user.location || '';
+    byId('profile-postcode').value = user.postcode || '';
+
+    renderAccountType(user);
+    renderDashboardLink(user);
+    renderEmailChangeLink(user);
+
+    const isSupplier = user.role === 'supplier';
+    setHidden('supplier-profile-callout', !isSupplier);
+    setHidden('supplier-reminder-prefs', !isSupplier);
+  }
+
+  function renderProfilePreferences(settings, user, quiet) {
+    const loadedSettings = isCompleteSettings(settings, user);
+    if (loadedSettings) {
+      // A refresh after saving the profile must not put the saved preferences back over edits
+      // made in the notification card that have not been saved yet.
+      if (!quiet || !_emailPrefsLoaded) {
+        applySettings(settings, user);
+      }
+    } else {
+      // Preferences could not be read: the account form still works, but saving preferences is
+      // refused until they have loaded, so the page's defaults never overwrite the real ones.
+      blockPreferenceSaving();
+      setHidden('browse-nudge-row', user.role !== 'customer');
+      const text = byId('newsletter-status-text');
+      if (text) {
+        text.textContent = 'Could not load your newsletter status';
+      }
+      setStatus(
+        byId('settings-status'),
+        'Your saved preferences could not be loaded. Reload the page to try again.',
+        'error'
+      );
+    }
+
+    renderVerification(loadedSettings && settings.verified === false);
+  }
+
+  function renderProfileAvatar(user) {
+    if (user.avatarUrl) {
+      showAvatarPhoto(user.avatarUrl);
+    } else {
+      showInitialsAvatar(getInitials(user.firstName, user.lastName));
+    }
+  }
+
   /**
    * Loads the account and its preferences. `quiet` refreshes the fields in place (after a save)
    * without hiding the form or losing the scroll position.
    */
   async function loadProfile({ quiet = false } = {}) {
     if (!quiet) {
+      blockPreferenceSaving();
       setHidden('profile-loading', false);
       setHidden('profile-form', true);
       showLoadError(false);
     }
     try {
-      // The account comes from /api/profile: /api/v1/auth/me does not return the phone number, so
-      // the field would always load empty and every save would erase the saved number.
-      const [accountResponse, settingsResponse] = await Promise.all([
-        fetch('/api/profile', { credentials: 'include' }),
-        fetch('/api/me/settings', { credentials: 'include' }).catch(() => null),
-      ]);
-      if (accountResponse.status === 401) {
-        window.location.href = `/auth?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+      const user = await readProfileAccount(quiet);
+      if (!user) {
         return;
       }
-      if (!accountResponse.ok) {
-        throw new Error('Failed to load profile');
-      }
-      const user = await accountResponse.json();
-      if (!user || !user.id) {
-        throw new Error('Failed to load profile');
-      }
-      const settings = settingsResponse?.ok
-        ? await settingsResponse.json().catch(() => null)
-        : null;
-
-      _user = user;
-      _userEmail = (user.email || '').toLowerCase();
-
-      byId('profile-firstName').value = user.firstName || '';
-      byId('profile-lastName').value = user.lastName || '';
-      byId('profile-email').value = user.email || '';
-      byId('profile-phone').value = user.phone || '';
-      byId('profile-location').value = user.location || '';
-      byId('profile-postcode').value = user.postcode || '';
-
-      renderAccountType(user);
-      renderDashboardLink(user);
-      renderEmailChangeLink(user);
-
-      const isSupplier = user.role === 'supplier';
-      setHidden('supplier-profile-callout', !isSupplier);
-      setHidden('supplier-reminder-prefs', !isSupplier);
-
-      if (settings) {
-        // A refresh after saving the profile must not put the saved preferences back over edits
-        // made in the notification card that have not been saved yet.
-        if (!quiet || !_emailPrefsLoaded) {
-          applySettings(settings, user);
-        }
-      } else {
-        // Preferences could not be read: the account form still works, but saving preferences is
-        // refused until they have loaded, so the page's defaults never overwrite the real ones.
-        setHidden('browse-nudge-row', user.role !== 'customer');
-        const text = byId('newsletter-status-text');
-        if (text) {
-          text.textContent = 'Could not load your newsletter status';
-        }
-        setStatus(
-          byId('settings-status'),
-          'Your saved preferences could not be loaded. Reload the page to try again.',
-          'error'
-        );
-      }
-
-      renderVerification(Boolean(settings) && settings.verified === false);
-
-      if (user.avatarUrl) {
-        showAvatarPhoto(user.avatarUrl);
-      } else {
-        showInitialsAvatar(getInitials(user.firstName, user.lastName));
-      }
+      const settings = await readAccountPreferences(user);
+      renderProfileIdentity(user);
+      renderProfilePreferences(settings, user, quiet);
+      renderProfileAvatar(user);
 
       setHidden('profile-loading', true);
       setHidden('profile-form', false);
@@ -501,6 +625,13 @@
       _firstRender = false;
     } catch (error) {
       console.error('Error loading profile:', error);
+      if (quiet) {
+        setStatus(
+          byId('profile-status'),
+          error.message || 'Could not refresh account details.',
+          'error'
+        );
+      }
       if (!quiet) {
         // Show a retry, not a blank form: saving blank fields would wipe the person's details.
         setHidden('profile-loading', true);
@@ -572,6 +703,9 @@
   byId('newsletter-toggle-btn')?.addEventListener('click', async function () {
     const btn = this;
     const text = byId('newsletter-status-text');
+    if (!_emailPrefsLoaded) {
+      return;
+    }
     btn.disabled = true;
     let failure = '';
     try {
@@ -595,7 +729,7 @@
       text.textContent =
         failure || 'Could not update your newsletter subscription. Please try again.';
     }
-    btn.disabled = false;
+    btn.disabled = !_emailPrefsLoaded;
   });
 
   // ===== Notification sound (kept on this device) =====
@@ -700,9 +834,12 @@
     btn.textContent = 'Saving…';
     setStatus(status, '');
     try {
-      const { ok } = await api('/api/me/settings', { method: 'POST', body: payload });
+      const { ok, data } = await api('/api/me/settings', { method: 'POST', body: payload });
       if (!ok) {
-        throw new Error('Failed to save');
+        const needsReload = ['SESSION_CHANGED', 'UNCONFIRMED'].includes(data.code);
+        throw new Error(
+          needsReload ? data.error : 'Could not save your preferences. Please try again.'
+        );
       }
       // The sound settings live on this device; they are kept only once the rest has saved too, so
       // a failed save never leaves the page half-changed.
@@ -710,10 +847,14 @@
       localStorage.setItem('ef_notification_volume', volume);
       setStatus(status, 'Preferences saved', 'success');
       clearStatusLater(status, 'Preferences saved', 3000);
-    } catch {
-      setStatus(status, 'Could not save your preferences. Please try again.', 'error');
+    } catch (error) {
+      setStatus(
+        status,
+        error.message || 'Could not save your preferences. Please try again.',
+        'error'
+      );
     } finally {
-      btn.disabled = false;
+      btn.disabled = !_emailPrefsLoaded;
       btn.textContent = 'Save preferences';
     }
   });
@@ -956,8 +1097,10 @@
           method: 'POST',
           body: { targetRole, supplierInfo },
         });
-        if (!ok) {
-          let message = data.error || 'Failed to change account type';
+        if (!ok || data.ok !== true || data.role !== targetRole) {
+          let message =
+            data.error ||
+            'Could not confirm account type change. Reload settings before trying again.';
           if (data.code === 'COOLDOWN_ACTIVE' && data.retryAfterDays) {
             message = `You can change your account type again in ${data.retryAfterDays} day(s).`;
           }

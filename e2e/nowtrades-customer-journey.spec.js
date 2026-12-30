@@ -1167,4 +1167,359 @@ test.describe('Customer quote, project and planning handoffs @backend', () => {
       await cleanupBackendFixtures(request, runId);
     }
   });
+
+  test('malformed preferences reads cannot overwrite saved values and a reload restores editing', async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const runId = createRunId('settings-malformed-read');
+    try {
+      const fixture = await seedBackendFixtures(request, runId);
+      await privatePage(page, baseURL, fixture.users.customer);
+      const saved = await postWithCsrf(page, '/api/me/settings', {
+        notify: false,
+        communityDigestCadence: 'daily',
+        browseNudgeOptOut: true,
+      });
+      expect(saved.ok()).toBe(true);
+
+      let writes = 0;
+      page.on('request', outgoing => {
+        if (
+          outgoing.method() === 'POST' &&
+          new URL(outgoing.url()).pathname === '/api/me/settings'
+        ) {
+          writes += 1;
+        }
+      });
+      await page.route('**/api/me/settings', async route => {
+        if (route.request().method() === 'GET') {
+          return route.fulfill({ status: 200, json: {} });
+        }
+        return route.continue();
+      });
+      await page.goto('/settings');
+      await expect(page.locator('#profile-email')).toHaveValue(fixture.users.customer.email);
+      const save = page.locator('#save-settings');
+      // Even if a stale UI permits a save, the actual stored preferences must
+      // not be overwritten by the default values represented by the empty body.
+      if (await save.isEnabled()) {
+        await save.click();
+        await expect(page.locator('#settings-status')).not.toHaveText('');
+      }
+      const unchanged = await (await page.request.get('/api/me/settings')).json();
+      expect(unchanged).toMatchObject({
+        notify: false,
+        communityDigestCadence: 'daily',
+        browseNudgeOptOut: true,
+      });
+      expect(writes).toBe(0);
+      await expect(save).toBeDisabled();
+      await expect(page.locator('#newsletter-toggle-btn')).toBeDisabled();
+      await expect(page.locator('#settings-status')).toContainText('could not be loaded');
+
+      await page.unroute('**/api/me/settings');
+      await page.reload();
+      await expect(save).toBeEnabled();
+      await expect(page.locator('#notify')).not.toBeChecked();
+      await expect(page.locator('#community-digest-cadence')).toHaveValue('daily');
+      await expect(page.locator('#browse-nudge-enabled')).not.toBeChecked();
+      await page.locator('#community-digest-cadence').selectOption('none');
+      await save.click();
+      await expect(page.locator('#settings-status')).toHaveText('Preferences saved');
+      expect(
+        (await (await page.request.get('/api/me/settings')).json()).communityDigestCadence
+      ).toBe('none');
+
+      // A failed quiet refresh must also stop further writes, while leaving
+      // any edits the user was making visible until they reload.
+      await page.locator('#community-digest-cadence').selectOption('immediate');
+      await page.route('**/api/me/settings', route =>
+        route.request().method() === 'GET'
+          ? route.fulfill({ status: 503, json: { error: 'temporarily unavailable' } })
+          : route.continue()
+      );
+      await page.locator('#profile-firstName').fill('Synthetic updated name');
+      await page.locator('#profile-save-btn').click();
+      await expect(page.locator('#profile-status')).toHaveText('Changes saved');
+      await expect(save).toBeDisabled();
+      await expect(page.locator('#community-digest-cadence')).toHaveValue('immediate');
+      await expect(page.locator('#newsletter-toggle-btn')).toBeDisabled();
+      await expect(page.locator('#settings-status')).toContainText('could not be loaded');
+      expect(writes).toBe(1);
+      expect(
+        (await (await page.request.get('/api/me/settings')).json()).communityDigestCadence
+      ).toBe('none');
+      await page.unroute('**/api/me/settings');
+      await page.reload();
+      await expect(save).toBeEnabled();
+      await expect(page.locator('#community-digest-cadence')).toHaveValue('none');
+    } finally {
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
+  test('stale account settings cannot change the newly signed-in account profile or preferences', async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    test.setTimeout(60000);
+    const runId = createRunId('settings-stale-first');
+    const secondId = createRunId('settings-stale-next');
+    try {
+      const first = await seedBackendFixtures(request, runId);
+      const second = await seedBackendFixtures(request, secondId);
+      await privatePage(page, baseURL, second.users.customer);
+      const original = await (await page.request.get('/api/profile')).json();
+      const originalSettings = await (await page.request.get('/api/me/settings')).json();
+      await loginAs(page, first.users.customer);
+      // Hold the first actual profile response while the session changes.
+      // The second settings read must be bound to that first account.
+      await page.route('**/api/profile', async route => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const oldProfile = await route.fetch();
+        expect(oldProfile.ok()).toBe(true);
+        await loginAs(page, second.users.customer);
+        await route.fulfill({ response: oldProfile });
+      });
+      await page.goto('/settings');
+      await expect(page.locator('#profile-load-error')).toBeVisible();
+      await expect(page.locator('#profile-form')).toBeHidden();
+      await page.unroute('**/api/profile');
+      await loginAs(page, first.users.customer);
+      await page.reload();
+      await expect(page.locator('#profile-email')).toHaveValue(first.users.customer.email);
+      await page.locator('#profile-firstName').fill('Stale synthetic name');
+      await loginAs(page, second.users.customer);
+      const attempted = page.waitForResponse(
+        res => res.request().method() === 'PUT' && new URL(res.url()).pathname === '/api/profile'
+      );
+      await page.locator('#profile-save-btn').click();
+      const rejected = await attempted;
+      expect(rejected.status()).toBe(409);
+      await expect(page.locator('#profile-status')).toContainText(/account.*changed/i);
+      const unchanged = await (await page.request.get('/api/profile')).json();
+      expect(unchanged.id).toBe(original.id);
+      expect(unchanged.firstName).toBe(original.firstName);
+      await expect(page.locator('#profile-email')).toHaveValue(first.users.customer.email);
+      await page.locator('#save-settings').click();
+      await expect(page.locator('#settings-status')).toContainText(/account.*changed/i);
+
+      const settingsRejected = await page.request.post('/api/me/settings', {
+        headers: {
+          ...E2E_HEADERS,
+          'x-csrf-token': 'backend-e2e-csrf-token',
+          'X-Settings-Account': first.users.customer.id,
+        },
+        data: { notify: !originalSettings.notify },
+      });
+      expect(settingsRejected.status()).toBe(409);
+      expect((await (await page.request.get('/api/me/settings')).json()).notify).toBe(
+        originalSettings.notify
+      );
+
+      // These disposable accounts have the same fixture password, so password
+      // verification alone is not an account identity check for a stale form.
+      expect(first.users.customer.password).toBe(second.users.customer.password);
+      const passwordRejected = await page.request.post('/api/auth/change-password', {
+        headers: {
+          ...E2E_HEADERS,
+          'x-csrf-token': 'backend-e2e-csrf-token',
+          'X-Settings-Account': first.users.customer.id,
+        },
+        data: {
+          currentPassword: first.users.customer.password,
+          newPassword: 'SyntheticPassword42!safe',
+        },
+      });
+      expect(passwordRejected.status()).toBe(409);
+      await loginAs(page, second.users.customer);
+
+      const staleAvatar = await page.request.post('/api/profile/avatar', {
+        headers: {
+          ...E2E_HEADERS,
+          'x-csrf-token': 'backend-e2e-csrf-token',
+          'X-Settings-Account': first.users.customer.id,
+        },
+        multipart: {
+          avatar: {
+            name: 'fixture.txt',
+            mimeType: 'text/plain',
+            buffer: Buffer.from('Synthetic nonimage'),
+          },
+        },
+      });
+      expect(staleAvatar.status()).toBe(409);
+      const staleRemoval = await page.request.delete('/api/profile/avatar', {
+        headers: {
+          ...E2E_HEADERS,
+          'x-csrf-token': 'backend-e2e-csrf-token',
+          'X-Settings-Account': first.users.customer.id,
+        },
+      });
+      expect(staleRemoval.status()).toBe(409);
+
+      await page.reload();
+      await expect(page.locator('#profile-email')).toHaveValue(second.users.customer.email);
+      await page.locator('#profile-firstName').fill('Updated synthetic name');
+      await page.locator('#profile-save-btn').click();
+      await expect(page.locator('#profile-status')).toContainText('Changes saved');
+      expect((await (await page.request.get('/api/profile')).json()).firstName).toBe(
+        'Updated synthetic name'
+      );
+
+      const currentHeaders = {
+        ...E2E_HEADERS,
+        'x-csrf-token': 'backend-e2e-csrf-token',
+        'X-Settings-Account': second.users.customer.id,
+      };
+      const syntheticPassword = 'SyntheticPassword42!safe';
+      const updated = await page.request.post('/api/auth/change-password', {
+        headers: currentHeaders,
+        data: { currentPassword: second.users.customer.password, newPassword: syntheticPassword },
+      });
+      expect(updated.ok()).toBe(true);
+      expect((await updated.json()).reauthRequired).toBe(true);
+      await loginAs(page, { ...second.users.customer, password: syntheticPassword });
+      const restored = await page.request.post('/api/auth/change-password', {
+        headers: currentHeaders,
+        data: { currentPassword: syntheticPassword, newPassword: second.users.customer.password },
+      });
+      expect(restored.ok()).toBe(true);
+      await loginAs(page, second.users.customer);
+      expect((await (await page.request.get('/api/profile')).json()).id).toBe(
+        second.users.customer.id
+      );
+    } finally {
+      await cleanupBackendFixtures(request, secondId);
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
+  test('self-service role conversion rejects a stale customer form and upgrades only the current account', async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    test.setTimeout(65000);
+    const runId = createRunId('settings-convert-first');
+    const secondId = createRunId('settings-convert-next');
+    try {
+      const first = await seedBackendFixtures(request, runId);
+      const second = await seedBackendFixtures(request, secondId);
+      await privatePage(page, baseURL, first.users.customer);
+      await page.goto('/settings');
+      await expect(page.locator('#profile-email')).toHaveValue(first.users.customer.email);
+      await page.locator('#account-type-pill-supplier').click();
+      await page.locator('#at-company').fill('Synthetic trade business');
+      await page.locator('#at-category').selectOption('Plumbing');
+      await page.locator('#at-location').fill('Cardiff');
+      await loginAs(page, second.users.customer);
+      const attempted = page.waitForResponse(
+        res =>
+          new URL(res.url()).pathname.endsWith('/settings/account-type') &&
+          res.request().method() === 'POST'
+      );
+      await page.locator('#account-type-supplier-submit').click();
+      expect((await attempted).status()).toBe(409);
+      await expect(page.locator('#account-type-supplier-status')).toContainText(
+        /account.*changed/i
+      );
+      expect((await (await page.request.get('/api/v1/auth/me')).json()).user.role).toBe('customer');
+
+      await page.reload();
+      await expect(page.locator('#profile-email')).toHaveValue(second.users.customer.email);
+      await page.locator('#account-type-pill-supplier').click();
+      await page.locator('#at-company').fill('Synthetic approved fixture trade');
+      await page.locator('#at-category').selectOption('Plumbing');
+      await page.locator('#at-location').fill('Cardiff');
+      const converted = page.waitForResponse(
+        res =>
+          new URL(res.url()).pathname.endsWith('/settings/account-type') &&
+          res.request().method() === 'POST'
+      );
+      await page.locator('#account-type-supplier-submit').click();
+      const result = await converted;
+      expect(result.ok(), await result.text()).toBe(true);
+      await expect
+        .poll(async () => (await (await page.request.get('/api/v1/auth/me')).json()).user?.role)
+        .toBe('supplier');
+      await loginAs(page, first.users.customer);
+      expect((await (await page.request.get('/api/v1/auth/me')).json()).user.role).toBe('customer');
+    } finally {
+      await cleanupBackendFixtures(request, secondId);
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
+  test('customer account deletion is tied to the confirmed email, and the data access request is reachable', async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    test.setTimeout(65000);
+    const runId = createRunId('settings-delete-first');
+    const secondId = createRunId('settings-delete-next');
+    try {
+      const first = await seedBackendFixtures(request, runId);
+      const second = await seedBackendFixtures(request, secondId);
+      await privatePage(page, baseURL, first.users.customer);
+      await page.goto('/data-rights');
+      await page.locator('a[href*="Data%20Access%20Request"]').click();
+      await expect(page.locator('#contact-subject')).toHaveValue('Data Access Request');
+      // Do not submit an external request. Continue with the two synthetic accounts only.
+      await page.goto('/settings');
+      const openConfirm = async email => {
+        await expect(page.locator('#profile-email')).toHaveValue(email);
+        await page.locator('#delete-account-btn').click();
+        await page.locator('#delete-step1-next').click();
+        await page.locator('#delete-email-input').fill(email);
+        await page.locator('#delete-step2-next').click();
+        await expect(page.locator('#delete-step-3')).toBeVisible();
+      };
+      await openConfirm(first.users.customer.email);
+      await loginAs(page, second.users.customer);
+      const stale = page.waitForResponse(
+        res => res.request().method() === 'DELETE' && new URL(res.url()).pathname === '/api/profile'
+      );
+      await page.locator('#delete-step3-confirm').click();
+      expect([400, 409]).toContain((await stale).status());
+      expect((await (await page.request.get('/api/profile')).json()).id).toBe(
+        second.users.customer.id
+      );
+      await loginAs(page, first.users.customer);
+      await page.reload();
+      await openConfirm(first.users.customer.email);
+      // A successful proxy response without a real API acknowledgement is not
+      // evidence that deletion happened. Never clear the device or claim success.
+      await page.route('**/api/profile', route =>
+        route.request().method() === 'DELETE'
+          ? route.fulfill({ status: 200, json: {} })
+          : route.continue()
+      );
+      await page.locator('#delete-step3-confirm').click();
+      await expect(page.locator('#delete-step3-error')).toContainText(/could not confirm/i);
+      expect((await (await page.request.get('/api/profile')).json()).id).toBe(
+        first.users.customer.id
+      );
+      await page.unroute('**/api/profile');
+      const removed = page.waitForResponse(
+        res => res.request().method() === 'DELETE' && new URL(res.url()).pathname === '/api/profile'
+      );
+      await page.locator('#delete-step3-confirm').click();
+      expect((await removed).ok()).toBe(true);
+      await expect(page).toHaveURL(/deleted=1/);
+      const noLongerSignedIn = await page.request.get('/api/profile');
+      expect(noLongerSignedIn.ok()).toBe(false);
+      await loginAs(page, second.users.customer);
+      expect((await (await page.request.get('/api/profile')).json()).id).toBe(
+        second.users.customer.id
+      );
+    } finally {
+      await cleanupBackendFixtures(request, secondId);
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
 });

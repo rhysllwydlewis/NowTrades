@@ -39,6 +39,7 @@ const {
 } = require('../middleware/rateLimits');
 const { createLocalPreviewAwareLoginLimiter } = require('../middleware/exchangeLocalLoginLimit');
 const { csrfProtection } = require('../middleware/csrf');
+const { settingsAccountAuth } = require('../middleware/settingsAccount');
 const { featureRequired, getFeatureFlags } = require('../middleware/features');
 const postmark = require('../utils/postmark');
 const tokenUtils = require('../utils/token');
@@ -52,6 +53,7 @@ const { getFounderSignupBadges } = require('../utils/founderBadge');
 const { sleep } = require('../utils/helpers');
 
 const router = express.Router();
+const accountAuth = settingsAccountAuth(authRequired);
 const loginLimiter = createLocalPreviewAwareLoginLimiter(strictAuthLimiter);
 const supplierRegistrationRiskGuard = partnerRegistrationRisk.registrationRiskGuard({
   roleResolver: req => (req.body?.role === 'supplier' ? 'supplier' : null),
@@ -2482,7 +2484,7 @@ router.put('/profile', authRequired, csrfProtection, async (req, res) => {
  * POST /api/auth/change-password
  * Change the authenticated user's password (requires current password verification).
  */
-router.post('/change-password', authRequired, csrfProtection, authLimiter, async (req, res) => {
+router.post('/change-password', accountAuth, csrfProtection, authLimiter, async (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
 
   if (
