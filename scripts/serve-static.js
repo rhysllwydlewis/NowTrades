@@ -969,6 +969,7 @@ const canonicalPages = [
   'terms',
   'payment-success',
   'payment-cancel',
+  'compare',
   'my-marketplace-listings',
   'budget',
   'plan',

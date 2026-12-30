@@ -1,47 +1,43 @@
 window.__EF_PAGE__ = 'compare';
 
 document.addEventListener('DOMContentLoaded', () => {
-  // Load saved comparison from localStorage
-  const savedComparison = localStorage.getItem('supplier-comparison');
-  const suppliers = savedComparison ? JSON.parse(savedComparison) : [];
-
-  // Initialize comparison tool
+  const key = 'supplier-comparison';
+  const canRemember = () => window.CookieConsent?.getConsent?.().functional === true;
+  let suppliers = [];
+  try {
+    if (canRemember()) {
+      suppliers = JSON.parse(localStorage.getItem(key) || '[]');
+    } else {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    /* Unavailable storage or an old damaged selection; start in memory. */
+  }
+  const save = selection => {
+    try {
+      if (canRemember() && selection.length) {
+        localStorage.setItem(key, JSON.stringify(selection));
+      } else {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      /* The comparison still works without persistence. */
+    }
+  };
   const comparison = new SupplierComparison({
-    // the page already renders <h1>Compare Suppliers</h1>
     showTitle: false,
     container: '#supplier-comparison',
-    suppliers: suppliers,
+    suppliers,
     maxSuppliers: 3,
-    onSupplierAdd: supplier => {
-      console.log('Supplier added to comparison:', supplier);
-      saveComparison();
-    },
-    onSupplierRemove: supplier => {
-      console.log('Supplier removed from comparison:', supplier);
-      saveComparison();
-    },
+    onSupplierAdd: save,
+    onSupplierRemove: save,
   });
-
-  function saveComparison() {
-    const suppliers = comparison.getSuppliers();
-    localStorage.setItem('supplier-comparison', JSON.stringify(suppliers));
-  }
-
-  // Show notification bell for logged-in users
+  window.addEventListener('cookieConsentChanged', () => save(comparison.getSuppliers()));
   const authState = window.__authState || window.AuthStateManager;
-  if (authState) {
-    authState.onchange(user => {
-      const notificationBell =
-        document.getElementById('ef-notification-btn') ||
-        document.getElementById('notification-bell');
-      if (notificationBell) {
-        // Use classList instead of inline style.display
-        if (user) {
-          notificationBell.classList.remove('is-hidden');
-        } else {
-          notificationBell.classList.add('is-hidden');
-        }
-      }
-    });
-  }
+  authState?.onchange?.(user => {
+    const bell =
+      document.getElementById('ef-notification-btn') ||
+      document.getElementById('notification-bell');
+    bell?.classList.toggle('is-hidden', !user);
+  });
 });
