@@ -771,3 +771,60 @@ test.describe('Compact directory search and pricing comparison @backend', () => 
     });
   }
 });
+
+test.describe('Short, legible authentication and trade directory controls @backend', () => {
+  test.skip(!backend, 'Requires isolated backend server');
+  for (const width of [320, 390, 768, 1440]) {
+    test(`auth, approved filter and trade support labels fit at ${width}px`, async ({ page, context, baseURL }) => {
+      await consent(context, baseURL);
+      await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+      await page.setViewportSize({ width, height: 900 });
+      async function expectSingleLine(locator) {
+        await expect(locator).toBeVisible();
+        const layout = await locator.evaluate(node => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rects = [...range.getClientRects()].filter(rect => rect.width > 1);
+          return {
+            text: node.textContent.trim(), lines: new Set(rects.map(rect => Math.round(rect.top))).size,
+            left: Math.min(...rects.map(rect => rect.left)), right: Math.max(...rects.map(rect => rect.right)),
+          };
+        });
+        expect(layout.lines, layout.text).toBe(1);
+        expect(layout.left, layout.text).toBeGreaterThanOrEqual(0);
+        expect(layout.right, layout.text).toBeLessThanOrEqual(width + 1);
+      }
+      await page.goto('/auth');
+      const create = page.locator('#tab-create');
+      await expectSingleLine(create);
+      await expect(create).toHaveText('Create account');
+      expect((await create.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await create.click();
+      await expect(create).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByText('Always free to join', { exact: true }).filter({ visible: true })).toBeVisible();
+
+      await page.goto('/suppliers');
+      if (width <= 640) {
+        await page.locator('#sp-adv-toggle').click();
+        await expect(page.locator('#sp-adv-toggle')).toHaveAttribute('aria-expanded', 'true');
+      }
+      const approved = page.getByRole('checkbox', { name: 'Show approved listings only' });
+      const label = page.locator('label[for="filterVerified"]');
+      await expectSingleLine(label.locator('span'));
+      await expect(label.locator('span')).toHaveText('Approved only');
+      if (width <= 640) {
+        expect((await label.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      }
+      await approved.focus();
+      await page.keyboard.press('Space');
+      await expect(approved).toBeChecked();
+      await page.keyboard.press('Space');
+      await expect(approved).not.toBeChecked();
+
+      await page.goto('/for-suppliers');
+      const support = page.getByRole('link', { name: 'Contact trade support', exact: true });
+      await expectSingleLine(support);
+      await expect(support).toHaveAttribute('href', '/contact');
+    });
+  }
+});
