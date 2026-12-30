@@ -57,6 +57,31 @@ async function expectNoOverflow(page) {
   expect(content).toBeLessThanOrEqual(width + 1);
 }
 
+for (const width of [320, 390, 768, 1440]) {
+  test('guests can log in directly from the header at ' + width + ' pixels', async ({
+    page, context, baseURL,
+  }) => {
+    await arrange(page, context, baseURL, width);
+    // Use both the image wordmark and the shared text wordmark.
+    for (const path of ['/', '/pricing']) {
+      await openPage(page, path);
+      const header = page.getByRole('banner');
+      const login = header.getByRole('link', { name: 'Log in', exact: true });
+      await expect(login).toHaveCount(1);
+      await expect(login).toBeInViewport();
+      await expect(login).toHaveAttribute('href', '/auth');
+      const box = await login.boundingBox();
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      const brand = await header.locator('.ef-brand').boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(brand.x + brand.width - 1);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      await login.click();
+      await expect(page).toHaveURL(url => url.pathname === '/auth' && !url.search);
+      await expect(page.locator('#login-form')).toBeVisible();
+    }
+  });
+}
+
 test('canonical desktop menu and footer stay in the same order across public templates', async ({
   page, context, baseURL,
 }) => {
@@ -221,6 +246,7 @@ for (const role of Object.keys(roleBottom)) {
       const expected = roleBottom[role];
       for (const path of ['/', '/pricing']) {
         await openPage(page, path);
+        await expect(page.locator('.ef-header-actions #ef-auth-link')).toBeHidden();
         const rail = bottomNav(page);
         await expect(rail).toBeVisible();
         await expect(rail.locator('a.ef-bottom-link:visible')).toHaveCount(expected.publicLinks.length + 1);
