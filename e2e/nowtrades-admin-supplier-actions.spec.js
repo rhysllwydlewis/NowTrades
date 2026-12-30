@@ -159,3 +159,52 @@ test.describe('Trade verification controls @backend', () => {
     });
   }
 });
+
+test.describe('Trade detail tab and metadata typography @backend', () => {
+  test.skip(process.env.E2E_MODE !== 'full', 'Requires isolated backend fixtures');
+  for (const width of [320, 390, 412, 768, 1440]) {
+    test(`trade detail labels and navigation remain legible at ${width}px`, async ({ page, context, baseURL }) => {
+      const runId = createRunId('supplier-detail-typography');
+      try {
+        const fixture = await seedBackendFixtures(page.request, runId, { supplierTrade: true });
+        await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+        await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+        await loginAs(page, fixture.users.admin);
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('/admin-supplier-detail?id=' + encodeURIComponent(fixture.supplier.id));
+        await expect(page.locator('#supplierName')).toHaveText(fixture.supplier.name);
+        const tabs = page.locator('.supplier-tabs button');
+        await expect(tabs).toHaveCount(7);
+        for (const tab of await tabs.all()) {
+          const geometry = await tab.evaluate(button => ({
+            text: button.textContent,
+            ...button.getBoundingClientRect().toJSON(),
+            scroll: button.scrollWidth,
+            client: button.clientWidth,
+          }));
+          expect(geometry.left, geometry.text).toBeGreaterThanOrEqual(0);
+          expect(geometry.right, geometry.text).toBeLessThanOrEqual(width);
+          expect(geometry.scroll, geometry.text).toBeLessThanOrEqual(geometry.client + 1);
+          if (width <= 768) {
+            expect(geometry.height, geometry.text).toBeGreaterThanOrEqual(44);
+          }
+        }
+        for (const label of await page.locator('.supplier-meta-item strong').all()) {
+          const layout = await label.evaluate(node => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return { text: node.textContent, lines: new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size };
+          });
+          expect(layout.lines, layout.text).toBe(1);
+        }
+        await page.locator('.supplier-tabs').getByRole('button', { name: 'Analytics', exact: true }).focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('heading', { name: 'Performance Metrics' })).toBeVisible();
+        await page.locator('.supplier-tabs').getByRole('button', { name: 'Overview', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Business Information' })).toBeVisible();
+      } finally {
+        await cleanupBackendFixtures(page.request, runId);
+      }
+    });
+  }
+});
