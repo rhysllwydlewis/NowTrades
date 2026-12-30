@@ -47,10 +47,53 @@ for (const width of [320, 390]) {
     await expect(category).toBeHidden();
     await trigger.tap();
     await expect(category).toBeVisible();
+    const search = panel.getByRole('textbox', { name: 'Search', exact: true });
+    const searchButton = panel.getByRole('button', { name: 'Search', exact: true });
+    for (const fontSize of ['', '200%']) {
+      await page.evaluate(size => {
+        document.documentElement.style.fontSize = size;
+      }, fontSize);
+      await expect
+        .poll(async () =>
+          search.evaluate((input, enlarged) => {
+            const row = input.closest('.marketplace-search-row').getBoundingClientRect();
+            const button = document
+              .getElementById('marketplace-search-btn')
+              .getBoundingClientRect();
+            const field = input.getBoundingClientRect();
+            return (
+              field.width >= 120 &&
+              field.height >= 44 &&
+              button.height >= 44 &&
+              field.left >= row.left - 1 &&
+              field.right <= row.right + 1 &&
+              button.left >= row.left - 1 &&
+              button.right <= row.right + 1 &&
+              button.right <= innerWidth + 1 &&
+              (enlarged || Math.abs(field.top - button.top) <= 1)
+            );
+          }, Boolean(fontSize))
+        )
+        .toBe(true);
+    }
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '';
+    });
+    await search.fill('cordless drill');
+    await searchButton.tap();
+    await expect.poll(() => queries.some(q => q.get('search') === 'cordless drill')).toBe(true);
+    await expect(page).toHaveURL(/search=cordless\+drill/);
     await category.selectOption('tools');
     await page.getByLabel('Condition', { exact: true }).selectOption('good');
     await expect
-      .poll(() => queries.some(q => q.get('category') === 'tools' && q.get('condition') === 'good'))
+      .poll(() =>
+        queries.some(
+          q =>
+            q.get('category') === 'tools' &&
+            q.get('condition') === 'good' &&
+            q.get('search') === 'cordless drill'
+        )
+      )
       .toBe(true);
     await expect(page).toHaveURL(/category=tools/);
     const done = panel.getByRole('button', { name: 'Done', exact: true });
