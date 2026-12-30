@@ -2631,9 +2631,9 @@ router.get('/content/homepage', authRequired, roleRequired('admin'), async (req,
   try {
     const content = (await dbUnified.read('content')) || {};
     const homepage = content.homepage || {
-      title: 'Plan Your Perfect Event',
-      subtitle: 'Discover amazing suppliers and packages for your special day',
-      ctaText: 'Start Planning',
+      title: 'Find Local Trades, Now.',
+      subtitle: 'Compare local tradespeople and request quotes.',
+      ctaText: 'Find trades',
     };
     res.json(homepage);
   } catch (error) {
@@ -2655,9 +2655,9 @@ router.put(
     const { title, subtitle, ctaText } = req.body;
 
     const homepage = await adminHomepageHero.updateHomepage({
-      title: title || 'Plan Your Perfect Event',
-      subtitle: subtitle || 'Discover amazing suppliers and packages for your special day',
-      ctaText: ctaText || 'Start Planning',
+      title: title || 'Find Local Trades, Now.',
+      subtitle: subtitle || 'Compare local tradespeople and request quotes.',
+      ctaText: ctaText || 'Find trades',
       updatedAt: new Date().toISOString(),
       updatedBy: req.user.email,
     });

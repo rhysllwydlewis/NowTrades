@@ -100,6 +100,22 @@ describe('POST /api/admin/homepage/hero-image', () => {
     }
   });
 
+  test('an empty homepage gets the current NowTrades default copy', async () => {
+    mockRead.mockResolvedValueOnce({});
+    const defaults = {
+      title: 'Find Local Trades, Now.',
+      subtitle: 'Compare local tradespeople and request quotes.',
+      ctaText: 'Find trades',
+    };
+    const get = await request(app).get('/api/admin/content/homepage');
+    expect(get.status).toBe(200);
+    expect(get.body).toMatchObject(defaults);
+    mockRead.mockResolvedValueOnce({});
+    const put = await request(app).put('/api/admin/content/homepage').send({});
+    expect(put.status).toBe(200);
+    expect(put.body.content).toMatchObject(defaults);
+  });
+
   test('refuses a request with no image', async () => {
     const res = await request(app).post('/api/admin/homepage/hero-image');
     expect(res.status).toBe(400);

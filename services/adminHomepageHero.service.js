@@ -6,7 +6,7 @@ const db = require('../db');
 const { uid } = require('../store');
 const { MAX_PIXEL_COUNT } = require('../utils/uploadValidation');
 
-async function updateHomepage(patch, photo) {
+function updateHomepage(patch, photo) {
   return dbUnified.withTransaction(
     async () => {
       const content = await dbUnified.read('content', { throwOnError: true });
@@ -28,7 +28,7 @@ async function updateHomepage(patch, photo) {
 }
 
 async function saveHeroImage(buffer, user) {
-  let cropped;
+  let cropped = null;
   try {
     const image = sharp(buffer, { limitInputPixels: MAX_PIXEL_COUNT });
     const metadata = await image.metadata();
