@@ -71,12 +71,12 @@ test('generic CI sources keep their existing precedence', async () => {
 });
 
 test('invalid authoritative revisions fail closed and are not published or logged', async () => {
-  for (const value of ['private-secret-commit', render + '\n', 'abc', 'A'.repeat(40)]) {
+  for (const value of ['private-secret-commit', `${render}\n`, 'abc', 'A'.repeat(40)]) {
     await verifyFixture(
       { RENDER_GIT_COMMIT: value, GIT_COMMIT_SHA: generic },
       'unknown',
       'unknown',
-      value === render + '\n' ? [] : [value]
+      value === `${render}\n` ? [] : [value]
     );
   }
 });

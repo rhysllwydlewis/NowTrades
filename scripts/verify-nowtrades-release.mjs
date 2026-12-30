@@ -13,7 +13,7 @@ export function approvedTarget(environment, origin, sha) {
     throw new Error('TLS verification must be enabled');
   }
   if (environment === 'staging') {
-    if (origin !== previewOrigin && origin !== previewOrigin + '/') {
+    if (origin !== previewOrigin && origin !== `${previewOrigin}/`) {
       throw new Error('Expected the approved isolated NowTrades staging origin');
     }
     return { origin: previewOrigin, sha, environment };

@@ -26,7 +26,7 @@ function productionFixture(overrides = {}) {
     '/admin': () => new Response(null, { status: 302, headers: { location: '/auth' } }),
     ...overrides,
   };
-  const request = async (url, options) => {
+  const request = (url, options) => {
     assert.equal(options.method, 'GET');
     assert.ok(['error', 'manual'].includes(options.redirect));
     assert.ok(options.signal instanceof AbortSignal);
@@ -40,7 +40,8 @@ function productionFixture(overrides = {}) {
     }
     return paths[url.pathname]();
   };
-  return { requests, request, pause: async () => {}, log: () => {} };
+  const logs = [];
+  return { requests, request, pause: () => Promise.resolve(), log: message => logs.push(message) };
 }
 
 test('rejects invalid destinations and revisions before any requests', async () => {
@@ -48,12 +49,12 @@ test('rejects invalid destinations and revisions before any requests', async () 
     ['production', 'https://example.invalid', sha],
     ['production', 'http://nowtrades.com', sha],
     ['production', 'https://nowtrades.com@example.invalid', sha],
-    ['production', origin + '/?secret=private', sha],
-    ['production', origin + '\n', sha],
-    ['production', origin, sha + '\n'],
+    ['production', `${origin}/?secret=private`, sha],
+    ['production', `${origin}\n`, sha],
+    ['production', origin, `${sha}\n`],
     ['production', staging, sha],
     ['staging', origin, sha],
-    ['staging', staging + '/anything', sha],
+    ['staging', `${staging}/anything`, sha],
     ['unknown', origin, sha],
   ]) {
     let sent = false;
@@ -70,7 +71,7 @@ test('rejects invalid destinations and revisions before any requests', async () 
     approvedTarget('production', 'https://www.nowtrades.com/', sha).origin,
     'https://www.nowtrades.com'
   );
-  assert.equal(approvedTarget('staging', staging + '/', sha).origin, staging);
+  assert.equal(approvedTarget('staging', `${staging}/`, sha).origin, staging);
 });
 
 test('retries exact identity and readiness, then performs full production smoke and final identity recheck', async () => {
@@ -134,7 +135,7 @@ test('does not accept a changed release, malformed config or preview as producti
 test('isolated staging uses its distinct exact revision and isolation header proof', async () => {
   let calls = 0;
   const request = (url, options) => {
-    assert.equal(url, staging + '/api/ready');
+    assert.equal(url, `${staging}/api/ready`);
     assert.equal(options.redirect, 'error');
     assert.equal(options.credentials, 'omit');
     const response = Response.json(
@@ -156,8 +157,14 @@ test('isolated staging uses its distinct exact revision and isolation header pro
     Object.defineProperty(response, 'url', { value: url });
     return response;
   };
-  await verifyRelease('staging', staging, sha, { request, pause: async () => {}, log: () => {} });
+  const logs = [];
+  await verifyRelease('staging', staging, sha, {
+    request,
+    pause: () => Promise.resolve(),
+    log: message => logs.push(message),
+  });
   assert.equal(calls, 2);
+  assert.equal(logs.length, 1);
 });
 
 test('workflow uses the verifier rather than arbitrary URL curl or a deploy token', () => {
