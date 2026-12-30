@@ -382,7 +382,7 @@
     const next = steps.milestones.find(milestone => !milestone.done);
     const sub = next
       ? `Next: <a class="cdh-link" href="${esc(next.href)}"${stepAttrs(next)}>${esc(next.label)}</a>`
-      : 'Everything on the checklist is done.';
+      : 'Checklist complete.';
     return tile(
       'Planning progress',
       `<p class="cdh-tile__value">${steps.completed}<span class="cdh-tile__unit"> of ${steps.total} steps</span></p>
@@ -423,7 +423,7 @@
   /** The one-line greeting under the page heading for the focus plan. */
   function ledeFor(plan, atLimit) {
     if (!plan) {
-      return 'Start with a project and NowTrades will keep your budget and next steps together.';
+      return 'No projects yet.';
     }
     const name = planName(plan);
     const date = planDate(plan);
@@ -439,9 +439,7 @@
     }
     // Offering a new plan to someone who has the most plans allowed would send them to the wizard
     // to be refused at its last step.
-    return atLimit
-      ? `${name} has passed.`
-      : `${name} has passed. Start a new plan whenever you are ready.`;
+    return atLimit ? `${name} has passed.` : `${name} has passed. You can start a new project.`;
   }
 
   /** Sets the greeting line and points the primary action at the most useful next step. */
@@ -508,7 +506,7 @@
         sub.textContent = 'We could not load your checklist.';
       }
       body.innerHTML =
-        '<p class="cdh-note">Something went wrong while loading your next steps.</p><button type="button" class="cdh-btn cdh-btn--secondary cdh-btn--sm" data-retry-steps>Try again</button>';
+        '<button type="button" class="cdh-btn cdh-btn--secondary cdh-btn--sm" data-retry-steps>Try again</button>';
       return;
     }
 
@@ -516,8 +514,8 @@
     const done = steps.milestones.filter(milestone => milestone.done);
     if (sub) {
       sub.textContent = todo.length
-        ? `${steps.completed} of ${steps.total} done. Start with the first one.`
-        : 'Everything on the checklist is done.';
+        ? `${steps.completed} of ${steps.total} done.`
+        : 'Checklist complete.';
     }
 
     const todoList = todo.length
@@ -527,7 +525,7 @@
               `<li><a class="cdh-step" href="${esc(milestone.href)}"${stepAttrs(milestone)}><span class="cdh-step__mark" aria-hidden="true"></span><span class="cdh-step__label">${esc(milestone.label)}</span>${CHEVRON}</a></li>`
           )
           .join('')}</ul>`
-      : '<p class="cdh-note">Nicely done. You can still change any of these from your plan.</p>';
+      : '';
 
     const doneList = done.length
       ? `<details class="cdh-done"><summary>${done.length} completed</summary><ul class="cdh-steps cdh-steps--done">${done

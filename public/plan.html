@@ -167,7 +167,7 @@
       <div>
         <h1>Project planning</h1>
       </div>
-      <a class="cta" href="/dashboard/customer">Open my projects</a>
+      <a class="cta" href="/dashboard/customer">My projects</a>
     </header>
 
     <section class="pw-panel" aria-labelledby="plan-guidance-heading">
@@ -180,7 +180,7 @@
 
     <section class="pw-panel pw-account-workspace" id="account-workspace" hidden aria-labelledby="account-workspace-title">
       <header class="pw-panel-head">
-        <div><h2 id="account-workspace-title">Account project contacts and checklist</h2><p class="pw-help">Changes are saved to the selected project only when you choose Save.</p></div>
+        <div><h2 id="account-workspace-title">Project contacts and checklist</h2><p class="pw-help">Choose “Save to project” to keep your changes in your account.</p></div>
       </header>
       <label for="account-project-select" class="pw-note-label">Project</label>
       <select id="account-project-select" disabled><option value="">Choose a project</option></select>
@@ -217,11 +217,11 @@
         </section>
         <section class="pw-account-section">
           <h3>Copy from the device worksheet</h3>
-          <p class="pw-help">Review contacts and tasks saved in this browser before copying them into the account project. Nothing is copied automatically.</p>
+          <p class="pw-help">Choose which contacts and tasks to copy from this browser.</p>
           <button type="button" class="cta secondary" id="account-import-open">Review device items</button>
           <div id="account-import-preview" class="pw-import-preview" hidden>
             <div id="account-import-rows"></div>
-            <p class="pw-help">Copy adds these items to the draft only. Save to persist them. Your device worksheet is not changed.</p>
+            <p class="pw-help">Copy adds items to your draft. Save to keep them. The worksheet stays unchanged.</p>
             <div class="pw-actions">
               <button type="button" class="cta secondary" id="account-import-copy">Copy into draft</button>
               <button type="button" class="cta secondary" id="account-import-cancel">Cancel</button>
@@ -261,7 +261,7 @@
         <div class="pw-setup-summary">
           <h2>Worksheet setup</h2>
           <p id="plan-progress-percent" class="pw-progress" aria-live="polite">Checking…</p>
-          <p class="pw-help">Four preparation checks, not overall project completion.</p>
+          <p class="pw-help">Preparation checks, not overall project progress.</p>
         </div>
         <ul id="plan-progress-breakdown" class="pw-checklist"></ul>
       </section>
@@ -275,7 +275,7 @@
         <button class="cta secondary" id="worksheet-saved-retry" type="button" hidden>Try again</button>
         <details class="pw-older">
           <summary>Older saved trades</summary>
-          <p class="pw-help">Earlier versions used a separate list. Nothing from that list is automatically restored to your saved trades.</p>
+          <p class="pw-help">The older list is separate from your saved trades.</p>
           <button class="cta secondary" id="older-plan-load" type="button">Load older list</button>
           <div id="older-plan-list" aria-live="polite"></div>
         </details>
@@ -298,7 +298,7 @@
 
       <section class="pw-panel">
         <h2 id="project-contacts" tabindex="-1">Project contacts</h2>
-        <p class="pw-help">Names and responsibilities saved on this device.</p>
+        <p class="pw-help">Saved on this device only.</p>
         <div id="plan-guests"></div>
         <form id="worksheet-guests-form" class="pw-fields plan-inline-fields">
           <label>Contact name <input id="guest-name" name="name" placeholder="Name" maxlength="150" required></label>
@@ -310,7 +310,6 @@
 
       <section class="pw-panel">
         <h2>Checklist</h2>
-        <p class="pw-help">Keep track of actions on this device.</p>
         <div id="plan-tasks"></div>
         <form id="worksheet-tasks-form" class="pw-fields plan-inline-fields">
           <label>Task <input id="task-label" name="label" placeholder="Confirm site access" maxlength="180" required></label>
@@ -321,7 +320,7 @@
 
       <section class="pw-panel">
         <header class="pw-panel-head">
-          <div><h2>Schedule notes</h2><p class="pw-help">A worksheet schedule saved on this device, separate from your account project.</p></div>
+          <div><h2>Schedule notes</h2><p class="pw-help">Device only. Your project timeline is separate.</p></div>
           <a class="cta secondary" href="/timeline">Open project timeline</a>
         </header>
         <div id="plan-timeline"></div>
@@ -335,7 +334,7 @@
 
       <section class="pw-panel">
         <h2>Notes</h2>
-        <p class="pw-help">This note is saved on this device. Use your project timeline for account-based notes.</p>
+        <p class="pw-help">Device only. For account notes, use your project timeline.</p>
         <label class="pw-note-label" for="plan-notes">Worksheet notes</label>
         <textarea id="plan-notes" rows="5" maxlength="10000" placeholder="Your notes…"></textarea>
         <div class="pw-actions">

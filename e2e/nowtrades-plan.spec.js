@@ -220,3 +220,31 @@ test('malformed local worksheet is preserved byte-for-byte and offers a local ba
     raw
   );
 });
+
+test('the project form starts in view on phones and keeps its project fields on desktop', async ({
+  page,
+  baseURL,
+}) => {
+  await page
+    .context()
+    .addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+  await page.route(
+    url => url.origin !== new URL(baseURL).origin,
+    route => route.abort()
+  );
+  await page.route('**/api/**', route => route.fulfill({ json: { user: null } }));
+  await page.goto('/start');
+  const name = page.getByLabel('Project name', { exact: true });
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(name).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width
+    );
+  }
+  await name.fill('Kitchen renovation');
+  await page.getByLabel('Project type').selectOption('Handyman');
+  await expect(name).toHaveValue('Kitchen renovation');
+  await expect(page.getByRole('button', { name: 'Save project' })).toBeEnabled();
+});

@@ -416,12 +416,6 @@
     byId('notifications-empty').hidden = state.notifications.length > 0;
     byId('notifications-empty-title').textContent =
       state.filter === 'all' ? 'No notifications yet' : `No ${state.filter} notifications`;
-    byId('notifications-empty-text').textContent =
-      state.filter === 'read'
-        ? 'Notifications you have read will appear here.'
-        : state.filter === 'unread'
-          ? 'You are all caught up.'
-          : 'Updates to your projects and messages will appear here.';
     byId('load-more-container').hidden = !state.hasMore;
   }
 
