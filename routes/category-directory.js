@@ -175,7 +175,7 @@ async function loadCategoryData() {
     dbUnified.read('users'),
     dbUnified.read('packages'),
   ]);
-  const validOwnerIds = new Set((users || []).map(user => user && user.id).filter(Boolean));
+  const validOwnerIds = new Set((users || []).map(user => user?.id).filter(Boolean));
   return {
     suppliers: (suppliers || []).filter(supplier => isPublicSupplier(supplier, validOwnerIds)),
     validOwnerIds,
