@@ -127,13 +127,13 @@ $regex (13), $type (12), $lte (11), $and (8), $push (7) and $nor (3).
 These textual counts include non-adapter abstractions/comment mentions,
 not execution frequency, and exclude many scripts and test fixtures.
 
-| Workflow                   | Actual source/query shape                                                                                                                                                                                                                                                                                                                     | Compatibility gate                                                                                                                                                                                 |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Account                    | [middleware/auth.js](../../middleware/auth.js) finds users by custom `id` (not `_id`); checks current account and restrictions. [db-unified.js](../../db-unified.js) creates unique `id` and `email`, sparse `googleSub`.                                                                                                                     | Existing scoped predicates can compare fields; no native secondary schema/index uniqueness or actual auth service coverage.                                                                        |
-| Public/service marketplace | [routes/marketplace.js](../../routes/marketplace.js) reads approved active listings with price ranges, category, limit/sort and listing `id`; PostgreSQL currently uses compatibility read-and-filter paths rather than Mongo-only optimized branch.                                                                                          | Basic predicate/sort proof only; public directory cross-account authorization and database-native indexed range/text queries remain necessary.                                                     |
-| Messaging                  | [messenger-v4.service.js](../../services/messenger-v4.service.js) `sendMessage` checks `_id` and same participant's `userId/isDeleted`. [messenger-v4-lifecycle-patch.js](../../services/messenger-v4-lifecycle-patch.js) adds unread/pinned/archived/deleted element premises and `$nor` exclusion of any hard-deleted participant in reuse. | New bounded object-array `$elemMatch` and `$nor` proof below. Positional updates, array filters, shared multi-participant authority, aggregate/regex and real service concurrency remain unproved. |
-| Exchange                   | [services/exchange/store.js](../../services/exchange/store.js) reads aggregate `_id`, `insertIfAbsent`, then compares `seq` with `$set`/`$inc` retry.                                                                                                                                                                                         | Existing typed ID and CAS predicate shapes covered in fixture; `insertIfAbsent`, actual aggregate storage transition and multi-client correctness still require independent proof.                 |
-| Index/TTL                  | [db-unified.js](../../db-unified.js) 154 textual createIndex calls including unique/sparse/partial and TTL.                                                                                                                                                                                                                                   | Exact native metadata, `$type` partial criteria, compound/multikey and TTL worker semantics remain required.                                                                                       |
+| Workflow                   | Actual source/query shape                                                                                                                                                                                                                                                                                                                     | Compatibility gate                                                                                                                                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account                    | [middleware/auth.js](../../middleware/auth.js) finds users by custom `id` (not `_id`); checks current account and restrictions. [db-unified.js](../../db-unified.js) creates unique `id` and `email`, sparse `googleSub`.                                                                                                                     | Existing scoped predicates can compare fields; no native secondary schema/index uniqueness or actual auth service coverage.                                                                               |
+| Public/service marketplace | [routes/marketplace.js](../../routes/marketplace.js) reads approved active listings with price ranges, category, limit/sort and listing `id`; PostgreSQL currently uses compatibility read-and-filter paths rather than Mongo-only optimized branch.                                                                                          | Basic predicate/sort proof only; public directory cross-account authorization and database-native indexed range/text queries remain necessary.                                                            |
+| Messaging                  | [messenger-v4.service.js](../../services/messenger-v4.service.js) `sendMessage` checks `_id` and same participant's `userId/isDeleted`. [messenger-v4-lifecycle-patch.js](../../services/messenger-v4-lifecycle-patch.js) adds unread/pinned/archived/deleted element premises and `$nor` exclusion of any hard-deleted participant in reuse. | New bounded object-array `$elemMatch` and `$nor` proof below. Positional updates, array filters, shared multi-participant authority, aggregate/regex and real service concurrency remain unproved.        |
+| Exchange                   | [services/exchange/store.js](../../services/exchange/store.js) reads aggregate `_id`, `insertIfAbsent`, then compares `seq` with `$set`/`$inc` retry.                                                                                                                                                                                         | Existing typed ID and CAS predicate shapes covered in fixture; Bounded conditional insert proved below; actual aggregate storage transition and multi-client correctness still require independent proof. |
+| Index/TTL                  | [db-unified.js](../../db-unified.js) 154 textual createIndex calls including unique/sparse/partial and TTL.                                                                                                                                                                                                                                   | Exact native metadata, `$type` partial criteria, compound/multikey and TTL worker semantics remain required.                                                                                              |
 
 The test-only slice now accepts `$elemMatch` only as a nonempty ordinary
 object-field predicate over a direct array field and `$nor` as a nonempty logical
@@ -157,9 +157,44 @@ redirect the messenger or infer an account owner from shared
 conversation participant fields; that authority design remains a release gate.
 
 The next highest priority is typed native uniqueness for actual account
-and marketplace keys, `insertIfAbsent` and concurrency for Exchange,
+and marketplace keys, concurrent conditional inserts for Exchange,
 and real compound-key analytics `$push`/`$each`/`$slice` and messaging
 positional/array update semantics; no code selects this fixture at runtime.
+
+## Follow-on: scoped conditional inserts and idempotent row initialization
+
+`insertIfAbsent` is used by [shortlists](../../routes/shortlist.js),
+[calendar saves](../../routes/public-calendar.js), [quote request retry
+keys](../../routes/quote-requests.js), [community interactions](../../services/communityInteractions.service.js)
+and [Exchange aggregate initialization](../../services/exchange/store.js),
+among other callers. These shapes commonly use one direct string ID or a
+compound equality tuple. The fixture extends only that bounded subset:
+nonempty direct string/ObjectId equality keys, a matching valid document,
+and the constructor's immutable scope. It refuses empty, operator or
+nested key filters, mismatching documents and unsupported values. The
+legacy helper accepts a wider surface, so this is deliberately not full
+API parity. No real service is wired into this test module.
+
+A first conditional insert returns `{ inserted: true, document }` with
+legacy-compatible generated ObjectId behavior; a repeated matching request
+returns the first stored document with `inserted: false` and does not
+replace data, creation timestamp, generated ID or row revision. The native
+differential compares generic singleton initialization followed by a
+revision-checked update and stale retry, compound equality-key saves,
+unchanged existing payloads, ordinary typed values, two independent scopes,
+rejected duplicate exact IDs across scopes and an explicitly rolled-back
+transaction. All data is synthetic.
+
+This fixture is still deliberately single-connection. Conditional insert
+requires a safe database-level uniqueness or locking design for every
+business key before a multi-client implementation. A read followed by
+insert, even under a transaction, does not guarantee compound-key
+idempotency if two live connections can both find no row. No cross-client
+atomicity, throughput, external service processing, or complete business-key
+index semantics are claimed. Native concurrency with exact scoped unique
+keys, conflict resolution, deadlock handling and rollback remains a
+release gate. Compound-key upsert and array push modifiers remain
+separate, unsupported surfaces.
 
 ## Executable differential test
 
