@@ -105,10 +105,6 @@
       if (listBtn) {
         listBtn.style.display = 'inline-flex';
       }
-      // Logged-in: hero CTA goes directly to create listing
-      if (heroCreateBtn) {
-        heroCreateBtn.href = '/supplier/marketplace-new-listing';
-      }
     } else {
       // Show CTA section for logged-out users
       if (ctaSection) {
@@ -120,10 +116,9 @@
       if (listBtn) {
         listBtn.style.display = 'none';
       }
-      // Logged-out: hero CTA goes to auth with redirect back to create listing
-      if (heroCreateBtn) {
-        heroCreateBtn.href = `/auth?redirect=${encodeURIComponent('/supplier/marketplace-new-listing')}`;
-      }
+    }
+    if (heroCreateBtn) {
+      heroCreateBtn.href = getNewListingHref();
     }
   }
 

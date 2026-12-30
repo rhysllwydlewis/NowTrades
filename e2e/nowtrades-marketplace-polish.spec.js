@@ -122,9 +122,14 @@ for (const signedIn of [false, true]) {
     }
     await expect(page.locator('#hero-create-listing-btn')).toHaveAttribute(
       'href',
-      signedIn ? '/supplier/marketplace-new-listing' : '/auth?redirect=%2Fsupplier%2Fmarketplace-new-listing'
+      signedIn
+        ? '/supplier/marketplace-new-listing'
+        : '/auth?redirect=%2Fsupplier%2Fmarketplace-new-listing&intent=listing'
     );
-    await expect(main.getByRole('link', { name: 'find a trade' })).toHaveAttribute('href', '/suppliers');
+    await expect(main.getByRole('link', { name: 'find a trade' })).toHaveAttribute(
+      'href',
+      '/suppliers'
+    );
     const control = page.locator('#marketplace-view-toggle');
     const assertFits = async width => {
       const metrics = await control.evaluate(element => {
