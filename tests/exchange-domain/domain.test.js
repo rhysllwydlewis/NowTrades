@@ -566,6 +566,34 @@ test('only exact independent seller payout and subsequent broker remittance prod
   assert.equal(y.D().status, 'RECONCILIATION_REQUIRED');
   assert.equal(y.D().settlement.commissionReceivedPence, 0);
 });
+test('a batch total, net-of-surcharge amount or incorrect escrow charge is not a deal remittance', () => {
+  const cases = [
+    { commissionReceivedPence: 3000, escrowFeePence: 598 },
+    { commissionReceivedPence: 1499, escrowFeePence: 598 },
+    { commissionReceivedPence: 1500, escrowFeePence: 599 },
+  ];
+  for (const remittance of cases) {
+    const x = fx();
+    x.confirm();
+    x.event('PROVIDER_RELEASE_PENDING', { releaseAuthority: 'BOTH_PARTIES' });
+    x.event('PROVIDER_SELLER_PAID', {
+      currency: 'GBP',
+      sellerPaidPence: 29250,
+      sellerRegistryId: 'regS',
+    });
+    x.event('PROVIDER_SETTLED', {
+      ...remittance,
+      currency: 'GBP',
+      remittanceRef: 'bank-batch',
+    });
+    const deal = x.D();
+    assert.equal(deal.status, 'RECONCILIATION_REQUIRED');
+    assert.equal(deal.settlement.commissionReceivedPence, 0);
+    assert.equal(deal.settlement.remittanceRef, undefined);
+    assert.equal(deal.settlement.sellerPaidPence, 29250);
+    assert.equal(deal.reservation.status, 'CONSUMED');
+  }
+});
 test('a remittance reference cannot settle two deals through whitespace or case variants', () => {
   const x = fx();
   x.end();

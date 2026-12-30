@@ -65,6 +65,24 @@ state that provider acceptance is discretionary, and platform commission receipt
 are paid in batches, not necessarily immediately. Reconcile earned commission
 separately from cash remitted and any provider surcharge.
 
+### Batch remittance acceptance test
+
+Ask for a sanitised remittance statement and its matching bank entry. The
+provider's [partner terms](https://www.transpact.com/Service-Terms-3rdParty.aspx)
+provide for bulk commission payments, potentially net of surcharges. A single
+bank reference does not identify the fee for a particular deal.
+
+Use two completed £300 test trades: each earns £15 commission. Require the
+provider to identify both £15 lines by stable transaction or allocation IDs,
+reconcile the £30 gross total against any separately itemised deductions and the
+net cash paid, and show refunds, reversals or missing lines explicitly. Replaying
+the statement must not credit either deal twice. An unitemised £30 deposit, a
+£14.99 net receipt asserted to be the £15 fee, or a provider charge that differs
+from the agreed quote must leave reconciliation open. Do not undo a confirmed
+seller payout or make transferred credits available again. A batch reference
+must never be repurposed as a per-deal remittance ID. This is an acceptance
+requirement, not support for importing real statements.
+
 ## Required evidence and security requirements
 
 1. Written confirmation of CHMM eligibility, accepted transaction nature,
