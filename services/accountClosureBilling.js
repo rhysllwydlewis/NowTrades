@@ -290,44 +290,66 @@ function createClosureBilling(db, getStripe) {
     } catch {
       throw unavailable();
     }
-    let local = 0;
-    for (const sub of subscriptions) {
-      if (!sub.stripeSubscriptionId && !ENDED.has(sub.status)) {
-        // A manual/free entitlement has no remote contract. Never update a replacement paid row with the same ID.
-        const scope = {
-          id: sub.id,
-          userId,
-          stripeSubscriptionId: sub.stripeSubscriptionId ?? { $exists: false },
-        };
-        if (sub.stripeSubscriptionId === null) {
-          scope.stripeSubscriptionId = null;
-        }
-        const now = new Date().toISOString();
-        const changed = await db.updateOne(
-          'subscriptions',
-          scope,
-          {
-            $set: {
-              status: 'canceled',
-              plan: 'free',
-              canceledAt: now,
-              cancelReason: 'Account closure',
-              currentPeriodEnd: now,
-              updatedAt: now,
-            },
+    const grants = subscriptions
+      .filter(sub => !sub.stripeSubscriptionId && !ENDED.has(sub.status))
+      .map(sub => ({
+        id: sub.id,
+        userId,
+        stripeSubscriptionId: sub.stripeSubscriptionId === null ? null : { $exists: false },
+      }));
+    // A deletion with live unbilled grants must commit its last two local writes atomically.
+    if (!roleChange && grants.length && db.getDatabaseType?.() === 'local') {
+      throw unavailable();
+    }
+    const local = roleChange ? await endLocalGrants(grants) : 0;
+    return { cases, local, grants: roleChange ? [] : grants };
+  }
+
+  async function endLocalGrants(grants) {
+    for (const scope of grants) {
+      // Match only the snapshotted manual row, never a replacement provider-linked contract.
+      const now = new Date().toISOString();
+      const changed = await db.updateOne(
+        'subscriptions',
+        scope,
+        {
+          $set: {
+            status: 'canceled',
+            plan: 'free',
+            canceledAt: now,
+            cancelReason: 'Account closure',
+            currentPeriodEnd: now,
+            updatedAt: now,
           },
-          STRICT
-        );
-        if (
-          !changed &&
-          !(await db.findOne('subscriptions', { ...scope, status: 'canceled' }, STRICT))
-        ) {
-          throw unavailable();
-        }
-        local++;
+        },
+        STRICT
+      );
+      if (
+        !changed &&
+        !(await db.findOne('subscriptions', { ...scope, status: 'canceled', plan: 'free' }, STRICT))
+      ) {
+        throw unavailable();
       }
     }
-    return { cases, local };
+    return grants.length;
+  }
+
+  async function commitAccountRemoval(userId, handoff, removeUser) {
+    const commit = async () => {
+      const removed = await removeUser();
+      if (!removed) {
+        throw new Error(`Failed to delete user ${userId}`);
+      }
+      const local = await endLocalGrants(handoff.grants);
+      return { removed, local };
+    };
+    // No provider requests inside a transaction. A failed removal leaves every local grant
+    // usable; if closing a changed grant fails, PostgreSQL rolls the account removal back.
+    const result = handoff.grants.length
+      ? await db.withTransaction(commit, { requireRollback: true })
+      : await commit();
+    handoff.local = result.local;
+    return result.removed;
   }
 
   async function journal(userId, roleChange = false) {
@@ -370,7 +392,7 @@ function createClosureBilling(db, getStripe) {
     return ownerView(await reconcile(row)); // Owner rechecks only READ the provider; never cancel or refund.
   }
 
-  return { journal, finish, list, recheck };
+  return { journal, commitAccountRemoval, finish, list, recheck };
 }
 
 function runtime() {

@@ -20,7 +20,7 @@ function createClosureBilling(db, provider) {
     ...service,
     prepare: async id => {
       const handoff = await service.journal(id);
-      db.removeFixtureUser(id);
+      await service.commitAccountRemoval(id, handoff, () => db.removeFixtureUser(id));
       return service.finish(handoff);
     },
   };
@@ -62,8 +62,10 @@ function useFixture(records = [sub()]) {
       return Boolean(row);
     }),
   };
+  db.withTransaction = jest.fn(work => work());
   db.removeFixtureUser = id => {
     rows.users = rows.users.filter(row => row.id !== id);
+    return true;
   };
   let status = 'active';
   const remote = {
@@ -276,9 +278,17 @@ test('malformed stored provider references cause a safe status, never a cancella
   expect(f.remote.customers.retrieve).not.toHaveBeenCalled();
 });
 
-test('a failed local removal neither calls the provider nor consumes the one cancellation attempt', async () => {
-  const f = useFixture();
+test('failed removal retains both manual Pro and paid Pro, including the one provider attempt', async () => {
+  const f = useFixture([sub(), { id: 'manual', userId: owner, plan: 'pro', status: 'active' }]);
   const staged = await f.service.journal(owner);
+  await expect(f.service.commitAccountRemoval(owner, staged, async () => false)).rejects.toThrow(
+    'Failed to delete user'
+  );
+  expect(f.rows.users[0].id).toBe(owner);
+  expect(f.rows.subscriptions.map(({ plan, status }) => [plan, status])).toEqual([
+    ['pro', 'active'],
+    ['pro', 'active'],
+  ]);
   expect((await f.service.finish(staged)).pending).toBe(1);
   expect(await f.service.recheck(f.rows[CASES][0].id)).toMatchObject({
     reason: 'awaiting_local_closure',
@@ -286,8 +296,9 @@ test('a failed local removal neither calls the provider nor consumes the one can
   expect(f.remote.customers.retrieve).not.toHaveBeenCalled();
   expect(f.rows[CASES][0].cancellationDispatched).toBe(false);
   const retry = await f.service.journal(owner);
-  f.db.removeFixtureUser(owner);
-  expect(await f.service.finish(retry)).toMatchObject({ confirmed: 1 });
+  await f.service.commitAccountRemoval(owner, retry, () => f.db.removeFixtureUser(owner));
+  expect(await f.service.finish(retry)).toMatchObject({ confirmed: 1, local: 1 });
+  expect(f.rows.subscriptions[1]).toMatchObject({ plan: 'free', status: 'canceled' });
   expect(f.remote.subscriptions.cancel).toHaveBeenCalledTimes(1);
   expect(f.rows[CASES]).toHaveLength(1);
 });

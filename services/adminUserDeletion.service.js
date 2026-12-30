@@ -444,7 +444,8 @@ async function deleteUserAndOwnedData(userOrUserId, actor, options = {}) {
   try {
     // Record every known obligation before touching owned data, but do not cancel a
     // provider contract while a failed deletion could still leave the account usable.
-    const handoff = await require('./accountClosureBilling').runtime().journal(targetId);
+    const billingClosure = require('./accountClosureBilling').runtime();
+    const handoff = await billingClosure.journal(targetId);
 
     mergeSummaries(summary, await cleanupSupplierOwnedDataForUser(user, options));
     mergeSummaries(summary, await cleanupCustomerOwnedDataForUser(user, options));
@@ -490,10 +491,9 @@ async function deleteUserAndOwnedData(userOrUserId, actor, options = {}) {
       logger.warn(`Could not remove analytics events for user ${targetId}:`, eventsErr);
     }
 
-    summary.deletedUser = await dbUnified.deleteOne('users', userDeleteTarget(user));
-    if (!summary.deletedUser) {
-      throw new Error(`Failed to delete user ${targetId}`);
-    }
+    summary.deletedUser = await billingClosure.commitAccountRemoval(targetId, handoff, () =>
+      dbUnified.deleteOne('users', userDeleteTarget(user))
+    );
     try {
       const billing = await require('./subscriptionService').cancelSubscriptionForAccountDeletion(
         targetId,
