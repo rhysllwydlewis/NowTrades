@@ -198,12 +198,15 @@ jobs:
           BASE_URL: https://nowtrades.com
           REDIS_URL: redis://127.0.0.1:6379
           POSTMARK_API_KEY: ci-preflight-postmark-token-not-for-runtime-use
-          COMPANY_NUMBER: '12345678'
-          REGISTERED_OFFICE: 123 Preflight Street, London
+          # Synthetic configuration used only by this preflight contract test.
+          PUBLIC_OPERATOR_TYPE: sole-trader
+          PUBLIC_OPERATOR_DETAILS_APPROVED: 'true'
+          PUBLIC_OPERATOR_LEGAL_NAME: Example Operator
+          PUBLIC_OPERATOR_BUSINESS_EMAIL: operator@no-mail-ci.nowtrades.com
           BUSINESS_PHONE: +44 20 0000 0000
-          BUSINESS_ADDRESS_LINE1: 123 Preflight Street
-          BUSINESS_CITY: London
-          BUSINESS_POSTCODE: SW1A 1AA
+          PUBLIC_OPERATOR_BUSINESS_ADDRESS_LINE1: 123 Preflight Street
+          PUBLIC_OPERATOR_BUSINESS_CITY: London
+          PUBLIC_OPERATOR_BUSINESS_POSTCODE: SW1A 1AA
 
       - name: Wait for the intended commit to reach Railway
         shell: bash

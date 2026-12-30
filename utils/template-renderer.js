@@ -10,6 +10,7 @@ const logger = require('./logger');
 const fs = require('fs').promises;
 const { resolveInside } = require('./safePath');
 const { getPlaceholders } = require('../config/content-config');
+const { renderPublicOperator } = require('../config/publicOperator');
 const {
   getActiveHomepageVersion,
   getHomepageToggles,
@@ -599,6 +600,11 @@ function templateMiddleware() {
         originalRequestPath === '/auth' && process.env.NOWTRADES_PRIVATE_DEMO === 'true'
           ? renderPreviewLoginRoles(content, req.nowTradesDemoLoginRoles)
           : content;
+      // Apply approved disclosure after the template cache. Removing approval
+      // must take effect even if the production template was already cached.
+      if (requestPath === '/legal.html') {
+        responseContent = renderPublicOperator(responseContent);
+      }
       const articleMatch = originalRequestPath.match(/^\/articles\/([^/?#]+)(?:\.html)?$/);
       if (articleMatch) {
         responseContent = renderArticleDates(responseContent, articleMatch[1]);
