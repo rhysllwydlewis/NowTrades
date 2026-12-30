@@ -314,7 +314,7 @@ test('calendar filter controls remain inside the card on phones and with enlarge
                     r.right <= bounds.right + 1 &&
                     r.left >= 0 &&
                     r.right <= innerWidth + 1 &&
-                    r.height >= 40
+                    r.height >= 44
                   );
                 });
             }),
