@@ -3,7 +3,7 @@
 (() => {
   const endpoint = '/api/v2/admin/billing/closure-cases';
   const reasons = {
-    awaiting_check: 'Not checked yet',
+    awaiting_local_closure: 'Awaiting the account change; do not cancel manually',
     ownership_review: 'Check the account and provider references',
     provider_unavailable: 'Provider check unavailable',
     provider_still_open: 'Subscription is still open at the provider',

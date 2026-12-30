@@ -197,7 +197,7 @@ describe('admin supplier maintenance hardening', () => {
     expect(db.data.events.map(e => e.id)).toEqual(['e3', 'e4']);
   });
 
-  test('admin-driven deletion cancels the user Stripe subscription before deleting the user', async () => {
+  test('admin-driven deletion finishes the billing handoff only after removing the user', async () => {
     const db = buildDb({
       users: [{ id: 'usr_supplier', role: 'supplier', email: 'supplier@example.com' }],
       suppliers: [{ id: 'sup_1', ownerUserId: 'usr_supplier', approved: true }],
@@ -212,7 +212,15 @@ describe('admin supplier maintenance hardening', () => {
 
     const summary = await deleteUserAndOwnedData('usr_supplier', { id: 'admin_1', role: 'admin' });
 
-    expect(cancelSubscriptionForAccountDeletion).toHaveBeenCalledWith('usr_supplier');
+    expect(cancelSubscriptionForAccountDeletion).toHaveBeenCalledWith(
+      'usr_supplier',
+      expect.objectContaining({ cases: [] })
+    );
+    const userDelete = db.deleteOne.mock.calls.findIndex(([name]) => name === 'users');
+    expect(userDelete).toBeGreaterThanOrEqual(0);
+    expect(db.deleteOne.mock.invocationCallOrder[userDelete]).toBeLessThan(
+      cancelSubscriptionForAccountDeletion.mock.invocationCallOrder[0]
+    );
     expect(summary.deletedUser).toBe(true);
     expect(db.data.users).toHaveLength(0);
   });
@@ -254,6 +262,41 @@ describe('admin supplier maintenance hardening', () => {
     expect(db.data.suppliers).toHaveLength(1);
     expect(db.deleteOne).not.toHaveBeenCalled();
     expect(db.deleteMany).not.toHaveBeenCalled();
+  });
+
+  test('a failed final account removal keeps its durable case unclaimed and never attempts provider cancellation', async () => {
+    const db = buildDb({
+      users: [{ id: 'usr_customer', role: 'customer', email: 'fixture@example.invalid' }],
+      subscriptions: [
+        {
+          id: 'paid',
+          userId: 'usr_customer',
+          stripeSubscriptionId: 'sub_fixture',
+          stripeCustomerId: 'cus_fixture',
+        },
+      ],
+    });
+    db.insertIfAbsent = jest.fn(async (name, _key, document) => {
+      db.data[name] = [document];
+      return { inserted: true, document };
+    });
+    db.deleteOne.mockResolvedValue(false);
+    const cancelSubscriptionForAccountDeletion = jest.fn();
+    jest.doMock('../../db-unified', () => db);
+    jest.doMock('../../services/subscriptionService', () => ({
+      cancelSubscriptionForAccountDeletion,
+    }));
+    const { deleteUserAndOwnedData } = require('../../services/adminUserDeletion.service');
+    await expect(deleteUserAndOwnedData('usr_customer', null)).rejects.toThrow(
+      'Failed to delete user'
+    );
+    expect(db.data.users).toHaveLength(1);
+    expect(db.data.account_closure_billing[0]).toMatchObject({
+      state: 'pending',
+      reason: 'awaiting_local_closure',
+      cancellationDispatched: false,
+    });
+    expect(cancelSubscriptionForAccountDeletion).not.toHaveBeenCalled();
   });
 
   test('orphan audit dry-run detects orphan supplier/package and preserves legacy unowned suppliers', async () => {

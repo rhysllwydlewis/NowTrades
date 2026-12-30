@@ -539,20 +539,12 @@ async function cancelSubscription(subscriptionId, reason = null, immediately = f
   return updated;
 }
 
-/** Reconcile every known provider contract for an account closure. Provider failure
- * leaves a durable, owner-reviewable pending case rather than a false cancellation. */
-async function cancelSubscriptionForAccountDeletion(userId) {
-  const closure = require('./accountClosureBilling').runtime();
-  const result = await closure.prepare(userId);
-  if (result.confirmed || result.local) {
-    // The ordinary, confirmed cancellation path must also remove stale fallback paid badges.
-    await persistUserSubscriptionState(userId, {
-      subscriptionTier: 'free',
-      isPro: false,
-      proExpiresAt: null,
-    });
+/** Finish only the durable cases prepared for this account's successful deletion. */
+function cancelSubscriptionForAccountDeletion(userId, handoff) {
+  if (!handoff || handoff.cases.some(row => row.userId !== userId)) {
+    throw new Error('Billing handoff does not match the account.');
   }
-  return result;
+  return require('./accountClosureBilling').runtime().finish(handoff);
 }
 
 async function getFallbackUserTier(userId, options) {

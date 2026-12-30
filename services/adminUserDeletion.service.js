@@ -442,13 +442,9 @@ async function deleteUserAndOwnedData(userOrUserId, actor, options = {}) {
   const targetId = userIdOf(user);
 
   try {
-    // An unavailable provider is safe to follow up only after the billing case is durable.
-    // An unreadable inventory or unsaved case must stop the destructive cascade.
-    const subscriptionService = require('./subscriptionService');
-    const billing = await subscriptionService.cancelSubscriptionForAccountDeletion(targetId);
-    if (billing?.pending) {
-      summary.billingReconciliationPending = billing.pending;
-    }
+    // Record every known obligation before touching owned data, but do not cancel a
+    // provider contract while a failed deletion could still leave the account usable.
+    const handoff = await require('./accountClosureBilling').runtime().journal(targetId);
 
     mergeSummaries(summary, await cleanupSupplierOwnedDataForUser(user, options));
     mergeSummaries(summary, await cleanupCustomerOwnedDataForUser(user, options));
@@ -497,6 +493,21 @@ async function deleteUserAndOwnedData(userOrUserId, actor, options = {}) {
     summary.deletedUser = await dbUnified.deleteOne('users', userDeleteTarget(user));
     if (!summary.deletedUser) {
       throw new Error(`Failed to delete user ${targetId}`);
+    }
+    try {
+      const billing = await require('./subscriptionService').cancelSubscriptionForAccountDeletion(
+        targetId,
+        handoff
+      );
+      if (billing?.pending) {
+        summary.billingReconciliationPending = billing.pending;
+      }
+    } catch {
+      // Account removal itself already succeeded; the durable cases are still available to the owner.
+      if (handoff.cases.length) {
+        summary.billingReconciliationPending = handoff.cases.length;
+      }
+      logger.warn('Account removed; billing follow-up could not be completed.');
     }
     return summary;
   } catch (err) {

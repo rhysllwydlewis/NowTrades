@@ -1,6 +1,6 @@
 'use strict';
 
-const { createClosureBilling } = require('../../services/accountClosureBilling');
+const { createClosureBilling: makeBilling } = require('../../services/accountClosureBilling');
 
 const CASES = 'account_closure_billing';
 const owner = 'closing-user';
@@ -12,6 +12,19 @@ const sub = (id = 'sub-fixture') => ({
   status: 'active',
   plan: 'pro',
 });
+
+// Exercise successful account removal between the durable journal and settlement.
+function createClosureBilling(db, provider) {
+  const service = makeBilling(db, provider);
+  return {
+    ...service,
+    prepare: async id => {
+      const handoff = await service.journal(id);
+      db.removeFixtureUser(id);
+      return service.finish(handoff);
+    },
+  };
+}
 
 function useFixture(records = [sub()]) {
   const rows = {
@@ -30,7 +43,7 @@ function useFixture(records = [sub()]) {
     find: jest.fn(async (name, filter) =>
       rows[name].filter(r => match(r, filter)).map(r => ({ ...r }))
     ),
-    findOne: jest.fn(async (name, filter) => rows[name].find(r => match(r, filter))),
+    findOne: jest.fn(async (name, filter) => rows[name].find(r => match(r, filter)) || null),
     findWithOptions: jest.fn(async (name, filter, { skip, limit }) =>
       rows[name].filter(r => match(r, filter)).slice(skip, skip + limit)
     ),
@@ -48,6 +61,9 @@ function useFixture(records = [sub()]) {
       }
       return Boolean(row);
     }),
+  };
+  db.removeFixtureUser = id => {
+    rows.users = rows.users.filter(row => row.id !== id);
   };
   let status = 'active';
   const remote = {
@@ -258,4 +274,20 @@ test('malformed stored provider references cause a safe status, never a cancella
   });
   expect(f.db.insertIfAbsent).not.toHaveBeenCalled();
   expect(f.remote.customers.retrieve).not.toHaveBeenCalled();
+});
+
+test('a failed local removal neither calls the provider nor consumes the one cancellation attempt', async () => {
+  const f = useFixture();
+  const staged = await f.service.journal(owner);
+  expect((await f.service.finish(staged)).pending).toBe(1);
+  expect(await f.service.recheck(f.rows[CASES][0].id)).toMatchObject({
+    reason: 'awaiting_local_closure',
+  });
+  expect(f.remote.customers.retrieve).not.toHaveBeenCalled();
+  expect(f.rows[CASES][0].cancellationDispatched).toBe(false);
+  const retry = await f.service.journal(owner);
+  f.db.removeFixtureUser(owner);
+  expect(await f.service.finish(retry)).toMatchObject({ confirmed: 1 });
+  expect(f.remote.subscriptions.cancel).toHaveBeenCalledTimes(1);
+  expect(f.rows[CASES]).toHaveLength(1);
 });

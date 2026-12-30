@@ -78,7 +78,33 @@ function createClosureBilling(db, getStripe) {
     );
   }
 
+  async function accountChangeCommitted(row) {
+    const user = await db.findOne('users', { id: row.userId }, STRICT);
+    if (user === null) {
+      return true;
+    }
+    if (!user || user.role !== 'customer') {
+      return false;
+    }
+    // A completed trade-to-customer conversion explicitly ends this exact contract's local access
+    // in the same transaction as the role change. An ordinary surviving customer is not sufficient.
+    return Boolean(
+      await db.findOne(
+        'subscriptions',
+        {
+          ...rowScope(row),
+          stripeCustomerId: row.stripeCustomerId,
+          accessEndedForStripeSubscription: row.stripeSubscriptionId,
+        },
+        STRICT
+      )
+    );
+  }
+
   async function providerState(row, cancelIfOpen) {
+    if (!(await accountChangeCommitted(row))) {
+      return { reason: 'awaiting_local_closure' };
+    }
     if (!present(row.stripeCustomerId) || !(await scopedSubscription(row))) {
       return { reason: 'ownership_review' };
     }
@@ -115,6 +141,15 @@ function createClosureBilling(db, getStripe) {
     }
     // Existing account-closure cancellation, only against an exact, independently bound contract.
     // A successful call or timeout is not final evidence. Always read current provider status.
+    const claimed = await db.updateOne(
+      CASES,
+      { id: row.id, state: 'pending', cancellationDispatched: false },
+      { $set: { cancellationDispatched: true } },
+      STRICT
+    );
+    if (!claimed) {
+      return { reason: 'provider_unconfirmed' };
+    }
     await stripe.subscriptions.cancel(row.stripeSubscriptionId);
     const current = await stripe.subscriptions.retrieve(row.stripeSubscriptionId);
     return sameProvider(current, row) && ENDED.has(current.status)
@@ -192,7 +227,8 @@ function createClosureBilling(db, getStripe) {
       ...key,
       id: randomUUID(),
       state: 'pending',
-      reason: 'awaiting_check',
+      reason: 'awaiting_local_closure',
+      cancellationDispatched: false,
       requestedAt: new Date().toISOString(),
     });
     const saved = result?.document;
@@ -203,7 +239,7 @@ function createClosureBilling(db, getStripe) {
     ) {
       throw unavailable();
     }
-    return { row: saved, fresh: result.inserted === true };
+    return saved;
   }
 
   async function journalAccount(userId, roleChange) {
@@ -304,10 +340,10 @@ function createClosureBilling(db, getStripe) {
 
   async function finish({ cases, local }) {
     const result = { pending: 0, confirmed: 0, local };
-    for (const { row, fresh } of cases) {
+    for (const row of cases) {
       try {
-        // Only the successful atomic registrar may send the immediate cancellation. Every replay is a read-only recheck.
-        const reconciled = await reconcile(row, fresh);
+        // A request can claim the provider action only after its local account change commits.
+        const reconciled = await reconcile(row, true);
         result[reconciled.state === 'confirmed' ? 'confirmed' : 'pending']++;
       } catch {
         // The obligation was saved before the attempt. Never report cancellation from a timeout or failed write.
@@ -315,10 +351,6 @@ function createClosureBilling(db, getStripe) {
       }
     }
     return result;
-  }
-
-  async function prepare(userId) {
-    return finish(await journal(userId));
   }
 
   async function list(skip = 0) {
@@ -338,7 +370,7 @@ function createClosureBilling(db, getStripe) {
     return ownerView(await reconcile(row)); // Owner rechecks only READ the provider; never cancel or refund.
   }
 
-  return { prepare, journal, finish, list, recheck };
+  return { journal, finish, list, recheck };
 }
 
 function runtime() {
