@@ -219,3 +219,33 @@ test('marketplace requests retain the selected trade filters and each price band
     expect(paramsOf(await next)).toEqual({ ...baseParams, ...bounds });
   }
 });
+
+for (const storedLocation of ['{', 'null']) {
+  test(`unreadable saved location does not hide listings or block location changes (${storedLocation})`, async ({
+    page,
+    baseURL,
+  }) => {
+    await rejectCookies(page, baseURL);
+    const origin = new URL(baseURL).origin;
+    await page.route('**/*', route =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort()
+    );
+    await page.addInitScript(
+      value => localStorage.setItem('marketplaceLocation', value),
+      storedLocation
+    );
+    await page.route('**/api/v1/marketplace/listings?*', route => {
+      const filters = new URL(route.request().url()).searchParams;
+      expect(filters.get('category')).toBe('tools');
+      for (const key of ['lat', 'lng', 'radius']) {
+        expect(filters.has(key)).toBe(false);
+      }
+      return route.fulfill({ json: { listings: [listing] } });
+    });
+    await page.goto('/marketplace?category=tools');
+    await expect(page.locator('#marketplace-results')).toContainText(listing.title);
+    await page.locator('#btn-change-location').click();
+    await expect(page.locator('#location-postcode')).toBeVisible();
+    await expect(page.locator('#location-postcode')).toHaveValue('');
+  });
+}

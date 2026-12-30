@@ -164,6 +164,15 @@
     }
   }
 
+  function readSavedLocation() {
+    try {
+      return JSON.parse(localStorage.getItem('marketplaceLocation')) ?? {};
+    } catch {
+      // A stale preference must not prevent browsing or choosing a new location.
+      return {};
+    }
+  }
+
   function listingRequestParams() {
     const params = new URLSearchParams();
     const category = document.getElementById('marketplace-filter-category')?.value;
@@ -185,7 +194,7 @@
     appendListingPrice(params, document.getElementById('marketplace-filter-price')?.value);
 
     // Apply location/distance filter if postcode and radius are set.
-    const savedLocation = JSON.parse(localStorage.getItem('marketplaceLocation') || '{}');
+    const savedLocation = readSavedLocation();
     if (savedLocation.lat && savedLocation.lng && savedLocation.radius) {
       params.append('lat', savedLocation.lat);
       params.append('lng', savedLocation.lng);
@@ -1131,7 +1140,7 @@
     overlay.className = 'location-modal-overlay';
     overlay.inert = true;
 
-    const savedLocation = JSON.parse(localStorage.getItem('marketplaceLocation') || '{}');
+    const savedLocation = readSavedLocation();
     // Escape user-controlled values before embedding in HTML
     const escapedPostcode = escapeHtml(savedLocation.postcode || '');
 
@@ -1311,7 +1320,7 @@
   }
 
   function loadSavedLocation() {
-    const saved = JSON.parse(localStorage.getItem('marketplaceLocation') || '{}');
+    const saved = readSavedLocation();
     if (saved.postcode || saved.radius) {
       updateLocationSummary(saved.postcode, saved.radius);
     }
