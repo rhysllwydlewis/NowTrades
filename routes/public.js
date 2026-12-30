@@ -12,6 +12,7 @@ const { logSafe } = require('../utils/logSafe');
 const router = express.Router();
 const crypto = require('crypto');
 const dbUnified = require('../db-unified');
+const { isPublicMarketplaceListing } = require('../utils/marketplaceCategories');
 const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter, apiLimiter } = require('../middleware/rateLimits');
 const { enforceCoreFeatureFlags } = require('../middleware/features');
@@ -459,9 +460,7 @@ router.get('/stats', async (req, res) => {
     const stats = {
       suppliersVerified: suppliers.filter(s => s.approved === true || s.verified === true).length,
       packagesApproved: packages.filter(p => p.approved === true).length,
-      marketplaceListingsActive: marketplaceListings.filter(
-        m => m.approved === true && m.status === 'active'
-      ).length,
+      marketplaceListingsActive: marketplaceListings.filter(isPublicMarketplaceListing).length,
       reviewsApproved: reviews.filter(r => r.approved === true).length,
     };
     statsCache = stats;
@@ -724,11 +723,11 @@ router.get('/auth-photos', apiLimiter, async (req, res) => {
 
     const query = AUTH_PHOTO_QUERIES[Math.floor(Math.random() * AUTH_PHOTO_QUERIES.length)];
 
-    let results;
+    let results = { photos: [] };
     try {
       results = await pexels.searchPhotos(query, 8, 1, { orientation: 'portrait', size: 'large' });
-    } catch (_) {
-      results = { photos: [] };
+    } catch {
+      // Keep the empty provider result so the original local artwork fallback is used.
     }
 
     const photos = (results.photos || [])
@@ -755,14 +754,14 @@ router.get('/auth-photos', apiLimiter, async (req, res) => {
       return res.json(buildAuthFallbackResponse());
     }
 
-    res.json({ source: 'pexels', photos });
+    return res.json({ source: 'pexels', photos });
   } catch (error) {
     logger.error('Auth photos error:', error);
     try {
-        res.set('Cache-Control', 'public, max-age=60');
-      res.json(buildAuthFallbackResponse());
-    } catch (_) {
-      res.status(500).json({ photos: [] });
+      res.set('Cache-Control', 'public, max-age=60');
+      return res.json(buildAuthFallbackResponse());
+    } catch {
+      return res.status(500).json({ photos: [] });
     }
   }
 });

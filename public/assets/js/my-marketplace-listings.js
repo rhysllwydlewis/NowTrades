@@ -5,6 +5,15 @@
 
 'use strict';
 (function () {
+  const tradeCategories = new Set([
+    'tools',
+    'materials',
+    'plumbing',
+    'electrical',
+    'garden',
+    'fixtures',
+    'workwear',
+  ]);
   let allListings = [];
   let savedListings = [];
   let savedFailed = false;
@@ -29,7 +38,7 @@
       return;
     }
     const { listingAction, listingId } = button.dataset;
-    const actions = { markAsSold, editListing, deleteListing, unsaveListing };
+    const actions = { markAsSold, deactivateListing, editListing, deleteListing, unsaveListing };
     if (listingAction === 'retry') {
       window.location.reload();
     } else if (listingId && Object.hasOwn(actions, listingAction)) {
@@ -152,7 +161,6 @@
         </button>
       `;
     } else if (state === 'not-supplier') {
-      className += '';
       message = `
         <p><strong>Supplier account required</strong></p>
         <p class="small" style="margin-top: 8px;">
@@ -375,8 +383,9 @@
    */
   function createListingCard(listing) {
     const defaultImage = '/assets/images/marketplace-placeholder.svg';
-    const image = listing.images && listing.images[0] ? listing.images[0] : defaultImage;
+    const image = listing.images?.[0] || defaultImage;
     const timeAgo = getTimeAgo(listing.createdAt);
+    const hiddenCategory = !tradeCategories.has(listing.category);
 
     // Generate tags
     const tags = [];
@@ -396,6 +405,7 @@
         <div class="listing-card-info">
           <span class="status-badge status-${listing.status}">${formatStatus(listing.status)}</span>
           <h3>${escapeHtml(listing.title)}</h3>
+          ${hiddenCategory ? '<p class="small">Archived category · hidden publicly</p>' : ''}
           <p class="small">${escapeHtml(listing.description.slice(0, 150))}${listing.description.length > 150 ? '...' : ''}</p>
           <div class="listing-card-meta">
             <span><strong>£${listing.price.toFixed(2)}</strong></span>
@@ -412,6 +422,7 @@
           `
               : ''
           }
+          ${hiddenCategory && ['active', 'pending'].includes(listing.status) ? `<button class="cta secondary" data-listing-action="deactivateListing" data-listing-id="${escapeHtml(listing.id)}">Deactivate</button>` : ''}
           <button class="cta ghost" data-listing-action="editListing" data-listing-id="${escapeHtml(listing.id)}">Edit</button>
           <button class="cta ghost" data-listing-action="deleteListing" data-listing-id="${escapeHtml(listing.id)}" style="color: #dc2626;">Delete</button>
         </div>
@@ -422,9 +433,13 @@
   function createSavedListingCard(savedItem) {
     const listing = savedItem.listing || {};
     const defaultImage = '/assets/images/marketplace-placeholder.svg';
-    const image = listing.images && listing.images[0] ? listing.images[0] : defaultImage;
+    const image = listing.images?.[0] || defaultImage;
     const available = Boolean(listing.id && listing.approved && listing.status === 'active');
-    const availability = available ? 'Saved Item' : listing.status === 'sold' ? 'Sold' : 'Unavailable';
+    const availability = available
+      ? 'Saved Item'
+      : listing.status === 'sold'
+        ? 'Sold'
+        : 'Unavailable';
     const statusClass = available ? 'active' : listing.status === 'sold' ? 'sold' : 'removed';
     const savedAt = savedItem.savedAt
       ? new Date(savedItem.savedAt).toLocaleDateString('en-GB')
@@ -436,17 +451,19 @@
         <div class="listing-card-info">
           <span class="status-badge status-${statusClass}">${availability}</span>
           <h3>${escapeHtml(listing.title || 'Listing unavailable')}</h3>
-          <p class="small">${escapeHtml((listing.description || 'This listing may have been removed.').slice(0, 150))}</p>
+          <p class="small">${escapeHtml((listing.description || 'This listing is no longer available publicly.').slice(0, 150))}</p>
           <div class="listing-card-meta">
-            <span><strong>${Number.isFinite(Number(listing.price)) ? `£${Number(listing.price).toFixed(2)}` : 'Price on request'}</strong></span>
+            ${available ? `<span><strong>${Number.isFinite(Number(listing.price)) ? `£${Number(listing.price).toFixed(2)}` : 'Price on request'}</strong></span>` : ''}
             <span>Saved on ${savedAt}</span>
             ${listing.location ? `<span>📍 ${escapeHtml(listing.location)}</span>` : ''}
           </div>
         </div>
         <div class="listing-card-actions">
-          ${available
-            ? `<a class="cta secondary" href="/marketplace?listing=${encodeURIComponent(listing.id)}">View in Marketplace</a>`
-            : ''}
+          ${
+            available
+              ? `<a class="cta secondary" href="/marketplace?listing=${encodeURIComponent(listing.id)}">View in Marketplace</a>`
+              : ''
+          }
           <button class="cta ghost" data-listing-action="unsaveListing" data-listing-id="${escapeHtml(savedItem.id)}">Remove Saved</button>
         </div>
       </div>
@@ -456,8 +473,53 @@
   /**
    * Mark listing as sold
    */
-  async function markAsSold(id) {
-    if (!confirm('Mark this listing as sold?')) {
+  function markAsSold(id) {
+    return setListingStatus(
+      id,
+      'sold',
+      'Mark this listing as sold?',
+      'Mark as sold',
+      'Listing marked as sold'
+    );
+  }
+
+  function deactivateListing(id) {
+    return setListingStatus(
+      id,
+      'removed',
+      'Deactivate this listing but keep its record?',
+      'Deactivate',
+      'Listing deactivated'
+    );
+  }
+
+  function confirmListingAction(message, actionLabel) {
+    const dialog = document.getElementById('my-listing-confirm-dialog');
+    if (typeof dialog?.showModal !== 'function' || dialog.open) {
+      return Promise.resolve(false);
+    }
+    document.getElementById('my-listing-confirm-title').textContent = actionLabel;
+    document.getElementById('my-listing-confirm-message').textContent = message;
+    document.getElementById('my-listing-confirm-ok').textContent = actionLabel;
+    dialog.returnValue = '';
+    const opener = document.activeElement;
+    return new Promise(resolve => {
+      const onClose = () => {
+        opener?.focus?.();
+        resolve(dialog.returnValue === 'confirmed');
+      };
+      dialog.addEventListener('close', onClose, { once: true });
+      try {
+        dialog.showModal();
+      } catch {
+        dialog.removeEventListener('close', onClose);
+        resolve(false);
+      }
+    });
+  }
+
+  async function setListingStatus(id, status, message, actionLabel, successMessage) {
+    if (!(await confirmListingAction(message, actionLabel))) {
       return;
     }
 
@@ -469,7 +531,7 @@
           'X-CSRF-Token': await csrfToken(),
         },
         credentials: 'include',
-        body: JSON.stringify({ status: 'sold' }),
+        body: JSON.stringify({ status }),
       });
 
       if (!res.ok) {
@@ -477,7 +539,7 @@
         throw new Error(errorData.error || 'Failed to update listing');
       }
 
-      showToast('Listing marked as sold');
+      showToast(successMessage);
       await loadListings();
     } catch (error) {
       console.error('Error updating listing:', error);
@@ -489,7 +551,12 @@
    * Delete listing
    */
   async function deleteListing(id) {
-    if (!confirm('Are you sure you want to delete this listing? This cannot be undone.')) {
+    if (
+      !(await confirmListingAction(
+        'Are you sure you want to delete this listing? This cannot be undone.',
+        'Delete listing'
+      ))
+    ) {
       return;
     }
 
@@ -598,13 +665,13 @@
 
   function formatCategory(category) {
     const map = {
-      'tools': 'Tools & equipment',
-      'materials': 'Building materials',
-      'plumbing': 'Plumbing & heating',
-      'electrical': 'Electrical supplies',
-      'garden': 'Garden & landscaping',
-      'fixtures': 'Fixtures & fittings',
-      'workwear': 'Workwear & accessories',
+      tools: 'Tools & equipment',
+      materials: 'Building materials',
+      plumbing: 'Plumbing & heating',
+      electrical: 'Electrical supplies',
+      garden: 'Garden & landscaping',
+      fixtures: 'Fixtures & fittings',
+      workwear: 'Workwear & accessories',
       attire: 'Attire',
       decor: 'Décor',
       'av-equipment': 'AV Equipment',
@@ -612,7 +679,7 @@
       'party-supplies': 'Party Supplies',
       florals: 'Florals',
     };
-    return map[category] || category;
+    return Object.hasOwn(map, category) ? escapeHtml(map[category]) : escapeHtml(category);
   }
 
   function formatStatus(status) {
@@ -645,6 +712,7 @@
   // Expose functions that need to be called from HTML onclick handlers
   window.MyListings = {
     markAsSold,
+    deactivateListing,
     deleteListing,
     editListing,
     unsaveListing,

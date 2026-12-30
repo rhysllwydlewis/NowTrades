@@ -18,6 +18,7 @@ function loadMarketplaceHandlers(source) {
       },
     },
     '../services/marketplaceListingLocation.service': { deriveListingCitySlug: () => null },
+    '../utils/marketplaceCategories': require('../utils/marketplaceCategories'),
   };
   const module = { exports: {} };
   vm.runInNewContext(
@@ -130,10 +131,13 @@ async function checkMarketplaceCategoryContract(source, keys) {
 
   const existing = records.get(original).category;
   const count = writes.length;
+  const retired = ['attire', 'decor', 'av-equipment', 'photography', 'party-supplies', 'florals'];
   const unknown = 'unknown-fixture-category';
-  for (const result of [await writeListing(unknown), await changeCategory(original, unknown)]) {
-    assert.equal(result.statusCode, 400, 'Unknown categories must be rejected');
-    assert.equal(result.body.error, 'Invalid category');
+  for (const invalid of [...retired, unknown]) {
+    for (const result of [await writeListing(invalid), await changeCategory(original, invalid)]) {
+      assert.equal(result.statusCode, 400, 'Unknown categories must be rejected');
+      assert.equal(result.body.error, 'Invalid category');
+    }
   }
   assert.equal(writes.length, count, 'Rejected requests must not write any records');
   assert.equal(

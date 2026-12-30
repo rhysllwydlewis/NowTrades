@@ -28,6 +28,18 @@
     <link rel="manifest" href="/site.webmanifest?v=ac2c41178c47">
     <meta name="msapplication-config" content="/browserconfig.xml">
     <style>
+      .my-listing-confirm-dialog {
+        width: min(420px, calc(100% - 32px));
+        color: var(--nt-brand-navy, #10283a);
+        background: white;
+        border: 1px solid #d1d5db;
+        border-radius: 12px;
+        padding: 24px;
+        margin: auto;
+      }
+      .my-listing-confirm-dialog::backdrop { background: rgba(16, 40, 58, 0.5); }
+      .my-listing-confirm-dialog form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 20px; }
+      .my-listing-confirm-dialog h2 { margin: 0 0 8px; }
       .my-listings-container {
         max-width: 1200px;
         margin: 0 auto;
@@ -401,10 +413,19 @@
 </nav>
 <script src="/assets/js/components/eventflow-footer.js?v=144727a8b587" defer></script>
 
+    <dialog id="my-listing-confirm-dialog" class="my-listing-confirm-dialog" aria-labelledby="my-listing-confirm-title" aria-describedby="my-listing-confirm-message">
+      <h2 id="my-listing-confirm-title">Confirm change</h2>
+      <p id="my-listing-confirm-message"></p>
+      <form method="dialog">
+        <button class="cta secondary" type="submit" value="cancel" autofocus>Cancel</button>
+        <button id="my-listing-confirm-ok" class="cta" type="submit" value="confirmed">Confirm</button>
+      </form>
+    </dialog>
+
     <!-- Core scripts -->
     <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
     <script src="/assets/js/app.js?v=2a792664f9e0" defer></script>
-    <script src="/assets/js/my-marketplace-listings.js?v=9b1a6a93e1ff" defer></script>
+    <script src="/assets/js/my-marketplace-listings.js?v=9c81cfed3537" defer></script>
     <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
     <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
     <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>

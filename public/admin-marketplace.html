@@ -268,12 +268,21 @@
         <input type="text" id="searchInput" placeholder="Search listings..." style="flex:1;min-width:200px">
         <select id="categoryFilter" aria-label="Filter by category">
           <option value="">All Categories</option>
+          <option value="tools">Tools &amp; equipment</option>
+          <option value="materials">Building materials</option>
+          <option value="plumbing">Plumbing &amp; heating</option>
+          <option value="electrical">Electrical supplies</option>
+          <option value="garden">Garden &amp; landscaping</option>
+          <option value="fixtures">Fixtures &amp; fittings</option>
+          <option value="workwear">Workwear &amp; accessories</option>
+          <optgroup label="Retired categories (management only)">
           <option value="attire">Attire</option>
           <option value="decor">Décor</option>
           <option value="av-equipment">AV Equipment</option>
           <option value="photography">Photography</option>
           <option value="party-supplies">Party Supplies</option>
           <option value="florals">Florals</option>
+          </optgroup>
         </select>
         <button class="cta secondary" id="exportListingsBtn" title="Export listings to CSV">
           Export
@@ -309,7 +318,7 @@
   </div>
   </footer>
 
-<script src="/assets/js/pages/admin-marketplace-init.js?v=18.7.0" defer></script>
+<script src="/assets/js/pages/admin-marketplace-init.js?v=d920ff082769" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 <script src="/assets/js/pages/admin-marketplace-dom-init.js?v=18.5.14"></script>
 </body>

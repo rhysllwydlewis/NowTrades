@@ -88,7 +88,7 @@ function listing(id, overrides = {}) {
     title: `Listing ${id}`,
     description: 'A marketplace item.',
     price: 20,
-    category: 'decor',
+    category: 'tools',
     condition: 'good',
     approved: true,
     status: 'active',
@@ -127,19 +127,19 @@ beforeEach(() => {
 describe('GET /locations/:citySlug — marketplace module', () => {
   it('shows an in-city listing, linking to its listing page', async () => {
     mockDb.seed('marketplace_listings', [
-      listing('mkt_1', { citySlug: 'cardiff', title: 'Wedding arch' }),
+      listing('mkt_1', { citySlug: 'cardiff', title: 'Cordless drill' }),
     ]);
     const response = await request(buildApp()).get('/locations/cardiff');
     expect(response.status).toBe(200);
     expect(response.text).toContain('id="efl-marketplace"');
     expect(response.text).toContain('Marketplace finds in Cardiff');
-    expect(response.text).toContain('Wedding arch');
+    expect(response.text).toContain('Cordless drill');
     expect(response.text).toContain('href="/marketplace?listing=mkt_1"');
     expect(response.text).toContain('Listed in Cardiff');
     // The description/price/relationship text below the title isn't a link
     // itself; .efl-card__stretched-link extends the title link to the whole card.
     expect(response.text).toContain(
-      '<a class="efl-card__stretched-link" href="/marketplace?listing=mkt_1">Wedding arch</a>'
+      '<a class="efl-card__stretched-link" href="/marketplace?listing=mkt_1">Cordless drill</a>'
     );
   });
 
@@ -148,6 +148,7 @@ describe('GET /locations/:citySlug — marketplace module', () => {
       listing('mkt_unapproved', { citySlug: 'cardiff', approved: false }),
       listing('mkt_sold', { citySlug: 'cardiff', status: 'sold' }),
       listing('mkt_elsewhere', { citySlug: 'edinburgh' }),
+      listing('mkt_legacy', { citySlug: 'cardiff', category: 'attire' }),
     ]);
     const response = await request(buildApp()).get('/locations/cardiff');
     expect(response.text).not.toContain('id="efl-marketplace"');
@@ -160,11 +161,11 @@ describe('GET /locations/:citySlug — marketplace module', () => {
       listing('mkt_near', {
         location: 'Newport',
         locationCoordinates: { lat: 51.5877, lng: -2.9984 },
-        title: 'Vintage candelabra',
+        title: 'Box of tiles',
       }),
     ]);
     const response = await request(buildApp()).get('/locations/cardiff');
-    expect(response.text).toContain('Vintage candelabra');
+    expect(response.text).toContain('Box of tiles');
     expect(response.text).toMatch(/\d+ miles from Cardiff/);
   });
 
