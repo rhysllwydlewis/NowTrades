@@ -24,7 +24,19 @@ function noindexMiddleware() {
   // already does this correctly for the E2E preview server.
   const noindexPages = [
     'auth',
+    'forgot-password',
     'reset-password',
+    'verify',
+    'payment-success',
+    'payment-cancel',
+    'data-rights',
+    'notifications',
+    'settings',
+    'plan',
+    'timeline',
+    'support',
+    'newsletter/confirmed',
+    'newsletter/expired',
     'dashboard',
     'dashboard-customer',
     'dashboard-supplier',
@@ -58,15 +70,15 @@ function noindexMiddleware() {
   // Root prefixes for non-public SPA directories.
   // A path is matched if it equals the prefix exactly, equals it with a trailing slash,
   // or starts with the prefix followed by a slash (sub-paths like /messenger/index.html).
-  const noindexPrefixes = ['/messenger', '/chat', '/partner'];
+  const noindexPrefixes = ['/messenger', '/chat', '/partner', '/dashboard'];
 
   return (req, res, next) => {
     const p = req.path;
-    const bare = p.endsWith('.html') ? p.slice(0, -'.html'.length) : p;
+    const bare = p.toLowerCase().replace(/\/+$/, '').replace(/\.html$/, '');
 
     const isLegacyPage = noindexPages.includes(bare.replace(/^\//, ''));
     const isSpaPath = noindexPrefixes.some(
-      prefix => p === prefix || p === `${prefix}/` || p.startsWith(`${prefix}/`)
+      prefix => bare === prefix || bare.startsWith(`${prefix}/`)
     );
     const isAdminPage = bare.startsWith('/admin');
 

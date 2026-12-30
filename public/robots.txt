@@ -5,8 +5,8 @@
 # and that route is mounted ahead of express.static(), so it always wins. This
 # static file is only actually served by the E2E "static mode" preview server
 # (scripts/serve-static.js, used by CI), which falls through to express.static()
-# for anything without an explicit route. Keep it in sync with the private
-# page list below (protectedHtmlPages in server.js) so the two never diverge.
+# for anything without an explicit route. Keep crawler access in sync
+# with the generated rules; noindex response headers exclude private pages.
 User-agent: *
 Allow: /
 
@@ -32,34 +32,11 @@ Allow: /icon-512.png
 Allow: /icon-maskable-512.png
 Allow: /site.webmanifest
 
-# Disallow admin/private areas
-Disallow: /admin
-Disallow: /auth
-Disallow: /settings
-Disallow: /dashboard
-Disallow: /dashboard-customer
-Disallow: /dashboard-supplier
-Disallow: /checkout
-Disallow: /payment-success
-Disallow: /payment-cancel
-Disallow: /reset-password
-Disallow: /verify
-Disallow: /data-rights
-Disallow: /notifications
-Disallow: /messages
-Disallow: /guests
-Disallow: /plan
-Disallow: /timeline
-Disallow: /budget
-Disallow: /gallery
-Disallow: /my-marketplace-listings
-Disallow: /support
+# Keep HTML crawlable so crawlers can observe noindex response headers.
+# Do not disallow private pages in robots.txt; auth is enforced separately.
 Disallow: /api/
-Disallow: /uploads/
-
-# Demo/test pages (/messaging-demo, /demo-loading-spinner, /test-notifications)
-# are deliberately NOT disallowed: they send X-Robots-Tag: noindex (middleware/seo.js)
-# and a crawler can only see that header if it is allowed to fetch the page.
+Disallow: /uploads/temp/
+Disallow: /*.json$
 
 # Sitemap
 Sitemap: https://nowtrades.com/sitemap.xml
