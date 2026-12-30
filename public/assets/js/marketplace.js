@@ -89,8 +89,6 @@
 
   // Update UI based on auth status
   function updateAuthUI() {
-    const authCta = document.getElementById('auth-cta');
-    const sellBtn = document.getElementById('sell-item-btn');
     const myListingsLink = document.getElementById('my-listings-link');
     const ctaSection = document.getElementById('marketplace-cta-section');
     const listBtn = document.getElementById('marketplace-list-btn');
@@ -101,37 +99,16 @@
       if (ctaSection) {
         ctaSection.style.display = 'none';
       }
-      if (authCta) {
-        authCta.style.display = 'none';
-      }
-      if (sellBtn) {
-        sellBtn.textContent = 'Create new listing';
-        sellBtn.onclick = () => {
-          window.location.href = '/supplier/marketplace-new-listing';
-        };
-      }
       if (myListingsLink) {
         myListingsLink.style.display = 'flex';
       }
       if (listBtn) {
         listBtn.style.display = 'inline-flex';
       }
-      // Logged-in: hero CTA goes directly to create listing
-      if (heroCreateBtn) {
-        heroCreateBtn.href = '/supplier/marketplace-new-listing';
-      }
     } else {
       // Show CTA section for logged-out users
       if (ctaSection) {
         ctaSection.style.display = 'block';
-      }
-      if (authCta) {
-        authCta.style.display = 'inline-flex';
-      }
-      if (sellBtn) {
-        sellBtn.onclick = () => {
-          window.location.href = `/auth?redirect=${encodeURIComponent('/supplier/marketplace-new-listing')}&intent=listing`;
-        };
       }
       if (myListingsLink) {
         myListingsLink.style.display = 'none';
@@ -139,10 +116,9 @@
       if (listBtn) {
         listBtn.style.display = 'none';
       }
-      // Logged-out: hero CTA goes to auth with redirect back to create listing
-      if (heroCreateBtn) {
-        heroCreateBtn.href = `/auth?redirect=${encodeURIComponent('/supplier/marketplace-new-listing')}`;
-      }
+    }
+    if (heroCreateBtn) {
+      heroCreateBtn.href = getNewListingHref();
     }
   }
 
@@ -1407,23 +1383,6 @@
       syncFiltersToUrl();
       // Reload listings with new filters
       loadListings();
-
-      // Show filtering feedback
-      const tips = document.getElementById('marketplace-results-tips');
-      if (tips && hasActiveFilters()) {
-        tips.style.display = 'none';
-      } else if (tips) {
-        tips.style.display = 'block';
-      }
-    }
-
-    function hasActiveFilters() {
-      return (
-        categoryFilter?.value ||
-        priceFilter?.value ||
-        conditionFilter?.value ||
-        queryInput?.value.trim()
-      );
     }
   }
 
