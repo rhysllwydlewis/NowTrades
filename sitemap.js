@@ -517,7 +517,7 @@ async function generateSitemap(baseUrl) {
   }
 
   const eligibleCategories = communityCategories.filter(
-    category => category && category.slug && category.visible !== false && !category.archived
+    category => category?.slug && category.visible !== false && !category.archived
   );
   let categoriesIncluded = 0;
   eligibleCategories
@@ -539,8 +539,7 @@ async function generateSitemap(baseUrl) {
 
   const eligibleDiscussions = communityDiscussions.filter(
     discussion =>
-      discussion &&
-      discussion.stableId &&
+      discussion?.stableId &&
       (discussion.state === 'published' || discussion.state === 'archived')
   );
   eligibleDiscussions
@@ -574,9 +573,14 @@ async function generateSitemap(baseUrl) {
 /**
  * Generate robots.txt content
  * @param {string} baseUrl - Base URL of the site
+ * @param {Object} [options] - Whether this is the isolated preview
  * @returns {string} Robots.txt content
  */
-function generateRobotsTxt(baseUrl) {
+function generateRobotsTxt(baseUrl, { preview = false } = {}) {
+  const sitemapDirective = preview
+    ? '# No sitemap is published by the isolated demo.'
+    : `# Sitemap
+Sitemap: ${String(baseUrl).replace(/\/+$/, '')}/sitemap.xml`;
   return `# NowTrades Robots.txt
 User-agent: *
 Allow: /
@@ -590,15 +594,7 @@ Disallow: /api/
 Disallow: /uploads/temp/
 Disallow: /*.json$
 
-# Sitemap
-Sitemap: ${baseUrl}/sitemap.xml
-
-# Crawl-delay for specific bots
-User-agent: Googlebot
-Crawl-delay: 0
-
-User-agent: Bingbot
-Crawl-delay: 1
+${sitemapDirective}
 `;
 }
 
