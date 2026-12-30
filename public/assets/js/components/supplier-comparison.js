@@ -216,7 +216,7 @@ class SupplierComparison {
     const results = el('div', null, 'nt-compare-results'),
       close = SupplierComparison.button('Close', () => dialog.close());
     dialog.append(title, label, input, message, results, close);
-    let timer,
+    let timer = null,
       version = 0;
     const search = async (query, current) => {
       if (version !== current || !dialog.open) {
