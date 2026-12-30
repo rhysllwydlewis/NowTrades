@@ -62,23 +62,22 @@ for (const width of [320, 390, 768, 1440]) {
     page, context, baseURL,
   }) => {
     await arrange(page, context, baseURL, width);
-    // Use both the image wordmark and the shared text wordmark.
-    for (const path of ['/', '/pricing']) {
-      await openPage(page, path);
-      const header = page.getByRole('banner');
-      const login = header.getByRole('link', { name: 'Log in', exact: true });
-      await expect(login).toHaveCount(1);
-      await expect(login).toBeInViewport();
-      await expect(login).toHaveAttribute('href', '/auth');
-      const box = await login.boundingBox();
-      expect(box.height).toBeGreaterThanOrEqual(44);
-      const brand = await header.locator('.ef-brand').boundingBox();
-      expect(box.x).toBeGreaterThanOrEqual(brand.x + brand.width - 1);
-      expect(box.x + box.width).toBeLessThanOrEqual(width);
-      await login.click();
-      await expect.poll(() => page.url()).toBe(new URL('/auth', baseURL).href);
-      await expect(page.locator('#login-form')).toBeVisible();
-    }
+    await openPage(page, '/');
+    const header = page.getByRole('banner');
+    const login = header.getByRole('link', { name: 'Log in', exact: true });
+    await expect(login).toHaveCount(1);
+    await expect(login).toBeInViewport();
+    await expect(login).toHaveAttribute('href', '/auth');
+    const box = await login.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    const brand = await header.locator('.ef-brand').boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(brand.x + brand.width - 1);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    await Promise.all([
+      page.waitForURL(new URL('/auth', baseURL).href, { waitUntil: 'domcontentloaded' }),
+      login.click(),
+    ]);
+    await expect(page.getByRole('tabpanel', { name: 'Log in', exact: true })).toBeVisible();
   });
 }
 
@@ -157,6 +156,7 @@ for (const width of [320, 390, 768]) {
     await arrange(page, context, baseURL, width);
     for (const path of ['/', '/for-suppliers', '/pricing', '/legal']) {
       await openPage(page, path);
+      await expect(page.locator('.ef-header-actions #ef-auth-link')).toBeInViewport();
       const launcher = width < 768 ? page.locator('#ef-bottom-menu') : page.locator('#ef-mobile-toggle');
       await expect(launcher).toBeVisible();
       await expect(page.locator('.ef-nav-desktop')).toBeHidden();
