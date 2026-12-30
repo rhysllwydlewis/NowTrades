@@ -367,11 +367,11 @@ async function loadCanonicalPlans() {
         if (list) {
           list.innerHTML = presentation.highlights
             .map(highlight => {
-              const match = String(highlight).match(/^(.*?)\s+[—–]\s+(.*)$/);
+              const match = String(highlight).match(/^(.*?)\s+[—–]\s+(.*)$/u);
               const name = match ? match[1].trim() : highlight;
               const why = match ? match[2].trim() : '';
               const footnote = name.endsWith('*') ? ' aria-describedby="pricing-unlimited-footnote"' : '';
-              return `<li${footnote}><span class="pricing-feature-name">${escapeHtml(name)}</span>${why ? `<span class="pricing-feature-why">${escapeHtml(why.charAt(0).toUpperCase() + why.slice(1).replace(/\.?$/, '.'))}</span>` : ''}</li>`;
+              return `<li${footnote}><span class="pricing-feature-name">${escapeHtml(name)}</span>${why ? `<span class="pricing-feature-why">${escapeHtml(why.charAt(0).toUpperCase() + why.slice(1).replace(/\.?$/u, '.'))}</span>` : ''}</li>`;
             })
             .join('');
         }

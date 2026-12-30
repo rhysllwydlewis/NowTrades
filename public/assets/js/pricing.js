@@ -451,7 +451,7 @@
   /**
    * Split a merchandising highlight into its feature and its benefit.
    *
-   * The registry writes highlights as "Feature — what it does for you". The
+   * The registry accepts either a feature name or "Feature — qualification". The
    * card sets the first half as the feature and the second beneath it, because
    * a feature name on its own does not tell a supplier whether the plan is
    * worth paying for.
@@ -460,7 +460,7 @@
    */
   function splitHighlight(highlight) {
     const text = String(highlight);
-    const match = text.match(/^(.*?)\s+[—–]\s+(.*)$/);
+    const match = text.match(/^(.*?)\s+[—–]\s+(.*)$/u);
     if (!match) {
       return { name: text.trim(), why: '' };
     }
@@ -469,7 +469,7 @@
       name: match[1].trim(),
       // The registry writes the benefit as a lower-case clause; on the card it
       // is set as its own sentence.
-      why: why ? why.charAt(0).toUpperCase() + why.slice(1).replace(/\.?$/, '.') : '',
+      why: why ? why.charAt(0).toUpperCase() + why.slice(1).replace(/\.?$/u, '.') : '',
     };
   }
 
