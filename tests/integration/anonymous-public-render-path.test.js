@@ -14,7 +14,7 @@ describe('anonymous public HTML render path', () => {
     expect(res.text).toContain('eventflow-anonymous-sanitizer: active');
     expect(res.text).toContain('<h1>Find Local Trades, <em>Now.</em></h1>');
     expect(res.text).toMatch(/Browse all trades/i);
-    expect(res.text).toMatch(/Popular trades and services/i);
+    expect(res.text).toMatch(/<h2>Popular trades<\/h2>/i);
     expect(res.text).toContain('id="ef-dashboard-link"');
     expect(res.text).toContain('id="ef-bottom-dashboard"');
     expect(res.text).not.toMatch(
@@ -25,7 +25,7 @@ describe('anonymous public HTML render path', () => {
       /Mark all as read|View all|>\s*Dashboard\s*<|Log out|Notifications/
     );
     expect(res.text).not.toMatch(/Verified Suppliers|Packages Available|What Our Customers Say/i);
-    expect(res.text).toContain("Customer reviews<small>Where available</small>");
+    expect(res.text).toContain('Customer reviews<small>Where available</small>');
     expect(res.text).not.toMatch(/View All Marketplace Items/i);
   });
 
@@ -36,15 +36,17 @@ describe('anonymous public HTML render path', () => {
       expect(alias.headers.location).toBe(route);
       for (const url of [route]) {
         const res = await request(app).get(url).set('Accept', 'text/html').expect(302);
-        expect(new URL(res.headers.location, 'https://nowtrades.com').searchParams.get('redirect')).toBe(url);
+        expect(
+          new URL(res.headers.location, 'https://nowtrades.com').searchParams.get('redirect')
+        ).toBe(url);
         expect(res.headers['cache-control']).toBe('private, no-store');
       }
     }
   );
 
   test.each(['/pricing', '/privacy', '/terms'])('%s remains publicly readable', async route => {
-      const alias = await request(app).get(`${route}.html`).set('Accept', 'text/html').expect(301);
-      expect(alias.headers.location).toBe(route);
+    const alias = await request(app).get(`${route}.html`).set('Accept', 'text/html').expect(301);
+    expect(alias.headers.location).toBe(route);
     await request(app).get(route).set('Accept', 'text/html').expect(200);
   });
 

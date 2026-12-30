@@ -169,3 +169,164 @@ for (const width of [320, 390, 1440]) {
     }
   });
 }
+
+for (const width of [320, 375, 390, 412, 768, 1024, 1440]) {
+  test(`homepage headline and trade names fit one line at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await expect(page.locator('.nt-hero h1')).toHaveText('Find Local Trades, Now.');
+    await expect(page.locator('#trade-categories h2')).toHaveText('Popular trades');
+    await page.evaluate(() => document.fonts.ready);
+    const geometry = await page.evaluate(() => {
+      function measureText(element) {
+        const rect = element.getBoundingClientRect();
+        const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        const parts = [];
+        while (walker.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(walker.currentNode);
+          parts.push(...Array.from(range.getClientRects()).filter(box => box.width > 0));
+        }
+        return {
+          text: element.textContent.trim(),
+          lines: Math.round(rect.height / lineHeight),
+          left: Math.min(...parts.map(box => box.left)),
+          right: Math.max(...parts.map(box => box.right)),
+        };
+      }
+      const headline = document.querySelector('.nt-hero h1');
+      const headlineColumn = headline.parentElement.getBoundingClientRect();
+      return {
+        headline: {
+          ...measureText(headline),
+          min: headlineColumn.left,
+          max: headlineColumn.right,
+        },
+        categories: Array.from(
+          document.querySelectorAll('#trade-categories .nt-category'),
+          card => {
+            const rect = card.getBoundingClientRect();
+            const label = card.querySelector('span:nth-child(2)');
+            const icon = card.querySelector('.nt-category-icon').getBoundingClientRect();
+            return {
+              ...measureText(label),
+              min: rect.left,
+              max: rect.right,
+              iconRight: icon.right,
+              height: rect.height,
+            };
+          }
+        ),
+        searchHeight: document.querySelector('.nt-search').getBoundingClientRect().height,
+        searchControls: Array.from(
+          document.querySelectorAll('.nt-search select, .nt-search input, .nt-search button'),
+          control => control.getBoundingClientRect().height
+        ),
+        sectionHeaderHeight: document
+          .querySelector('#trade-categories .nt-section-head')
+          .getBoundingClientRect().height,
+        documentWidth: document.documentElement.scrollWidth,
+      };
+    });
+    expect(geometry.headline.lines).toBe(1);
+    expect(geometry.headline.left).toBeGreaterThanOrEqual(geometry.headline.min - 1);
+    expect(geometry.headline.right).toBeLessThanOrEqual(geometry.headline.max + 1);
+    expect(geometry.categories).toHaveLength(9);
+    for (const card of geometry.categories) {
+      expect(card.lines, card.text).toBe(1);
+      expect(card.left, card.text).toBeGreaterThanOrEqual(card.iconRight - 1);
+      expect(card.right, card.text).toBeLessThanOrEqual(card.max - 4);
+      expect(card.height, card.text).toBeGreaterThanOrEqual(44);
+    }
+    if (width <= 412) {
+      expect(geometry.searchHeight).toBeLessThanOrEqual(245);
+      expect(geometry.searchControls.every(height => height >= 44)).toBe(true);
+      expect(geometry.sectionHeaderHeight).toBeLessThanOrEqual(56);
+    }
+    expect(geometry.documentWidth).toBeLessThanOrEqual(width + 1);
+  });
+}
+
+for (const width of [320, 390, 768]) {
+  test(`home hero and categories remain readable at 200% text size and ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const reject = page.locator('#cookie-consent-reject');
+    await reject.waitFor({ state: 'visible', timeout: 6000 }).catch(() => undefined);
+    if (await reject.isVisible()) {
+      await reject.click();
+      await expect(reject).toBeHidden();
+    }
+    const normal = await page.evaluate(() => ({
+      root: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+      headline: Number.parseFloat(getComputedStyle(document.querySelector('.nt-hero h1')).fontSize),
+      categoryFonts: Array.from(
+        document.querySelectorAll('#trade-categories .nt-category > span:nth-child(2)'),
+        label => Number.parseFloat(getComputedStyle(label).fontSize)
+      ),
+    }));
+    // Simulate the user's text-only sizing override rather than a value that
+    // can be superseded by the author's mobile styles. Wait for actual root
+    // font size and container-query layout, not just assignment to CSSOM.
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('font-size', '200%', 'important');
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize))
+      )
+      .toBeCloseTo(normal.root * 2);
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(
+      () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    );
+    await expect
+      .poll(() =>
+        page.locator('.nt-hero h1').evaluate(el => Number.parseFloat(getComputedStyle(el).fontSize))
+      )
+      .toBeGreaterThan(normal.headline);
+    const result = await page.evaluate(() => {
+      function isContained(element, container) {
+        const bounds = container.getBoundingClientRect();
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(walker.currentNode);
+          for (const rect of range.getClientRects()) {
+            if (rect.width > 0 && (rect.left < bounds.left - 1 || rect.right > bounds.right + 1)) {
+              return false;
+            }
+          }
+        }
+        return true;
+      }
+      const headline = document.querySelector('.nt-hero h1');
+      return {
+        headline: isContained(headline, headline.parentElement),
+        headlineFont: Number.parseFloat(getComputedStyle(headline).fontSize),
+        categories: Array.from(
+          document.querySelectorAll('#trade-categories .nt-category'),
+          card => ({
+            label: card.querySelector('span:nth-child(2)').textContent.trim(),
+            contained: isContained(card.querySelector('span:nth-child(2)'), card),
+            font: Number.parseFloat(
+              getComputedStyle(card.querySelector('span:nth-child(2)')).fontSize
+            ),
+          })
+        ),
+      };
+    });
+    expect(result.headline).toBe(true);
+    expect(result.headlineFont).toBeGreaterThanOrEqual(40);
+    for (const [index, category] of result.categories.entries()) {
+      expect(category.contained, category.label).toBe(true);
+      expect(category.font, category.label).toBeGreaterThanOrEqual(24);
+      expect(category.font, category.label).toBeGreaterThan(normal.categoryFonts[index]);
+    }
+  });
+}
