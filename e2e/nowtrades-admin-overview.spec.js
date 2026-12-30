@@ -273,6 +273,20 @@ test.describe('NowTrades media configuration labels @backend', () => {
       await expect(page.getByLabel('Video search: kitchens')).toHaveValue('kitchen fitting carpentry');
       await expect(page.getByLabel('Video search: electrical work')).toHaveValue('electrician wiring installation');
       await expect(page.getByLabel('Video search: finished projects')).toHaveValue('finished home refurbishment');
+      for (const width of [320, 390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const geometry = await page.locator('.homepage-manager-layout').evaluate(grid => ({
+          width: document.documentElement.scrollWidth,
+          tracks: getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length,
+        }));
+        expect(geometry, `workspace at ${width}px`).toEqual({ width, tracks: width > 1180 ? 2 : 1 });
+        const source = page.getByLabel('Media source', { exact: true });
+        await source.focus();
+        await expect(source).toBeFocused();
+        const bounds = await source.boundingBox();
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+      }
     } finally {
       await cleanupBackendFixtures(page.request, runId);
     }
