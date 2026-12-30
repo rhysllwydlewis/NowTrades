@@ -130,6 +130,10 @@ describe('community moderation support routes', () => {
     expect(html).toContain('href="/contact?subject=Community%20moderation%20appeal#contact-form"');
     expect(contact).toMatch(/id=["']contact-form["']/);
     expect(html).not.toContain('tick the option to report the whole series');
+    expect(html).toContain('link to this page.');
+    expect(html).toContain('To request an appeal,');
+    expect(html).not.toContain('You can appeal from that notification');
+    expect(html).not.toContain('reviews every appeal');
   });
 
   it('sets the context for Exchange preview enquiries without submitting them', () => {
