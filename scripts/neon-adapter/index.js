@@ -9,7 +9,10 @@ createRequire(__filename)('mingo/init/system');
 const { BSON, ObjectId } = require('mongodb');
 const fs = require('node:fs');
 const nodePath = require('node:path');
-const { isDeepStrictEqual } = require('node:util');
+const {
+  isDeepStrictEqual,
+  types: { isProxy },
+} = require('node:util');
 const { AsyncLocalStorage } = require('node:async_hooks');
 
 const { url, localAcceptance, localPreview } = require('./config')();
@@ -47,6 +50,32 @@ function plain(v) {
 }
 function match(d, f = {}) {
   return new Query(plain(f), { scriptEnabled: false }).test(plain(d));
+}
+function readMatches(documents, filter) {
+  const keys =
+    filter && Object.getPrototypeOf(filter) === Object.prototype ? Object.keys(filter) : null;
+  if (keys?.length === 0) {
+    return documents;
+  }
+  // Only an immutable literal gets a prepared predicate. Leave accessor, BSON,
+  // operator and compound filters on the original per-document interpreter.
+  const id =
+    keys?.length === 1 && keys[0] === '_id' && !isProxy(filter)
+      ? Object.getOwnPropertyDescriptor(filter, '_id').value
+      : undefined;
+  if (typeof id !== 'string') {
+    return documents.filter(row => match(row, filter));
+  }
+  const query = new Query({ _id: id }, { scriptEnabled: false });
+  return documents.filter(row => {
+    // Mingo still decides which values (including arrays) match. Preserve the
+    // full interpreter input for historical rows with non-document roots.
+    const subject =
+      row && Object.getPrototypeOf(row) === Object.prototype && Object.hasOwn(row, '_id')
+        ? { _id: plain(row._id) }
+        : plain(row);
+    return query.test(subject);
+  });
 }
 function nested(o, k) {
   return k.split('.').reduce((v, p) => (v === null || v === undefined ? undefined : v[p]), o);
@@ -532,17 +561,7 @@ class Collection {
   find(filter = {}, opts = {}) {
     return new Cursor(async () => {
       const { documents } = await load(this.collectionName);
-      // load() already returns fresh, TTL-filtered documents. A literal empty
-      // predicate matches every document, so avoid normalising every field
-      // and recompiling the same no-op query for every row.
-      if (
-        filter &&
-        Object.getPrototypeOf(filter) === Object.prototype &&
-        !Object.keys(filter).length
-      ) {
-        return documents;
-      }
-      return documents.filter(x => match(x, filter));
+      return readMatches(documents, filter);
     }, opts);
   }
   async findOne(filter = {}, opts = {}) {
