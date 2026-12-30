@@ -36,6 +36,15 @@ test('project schedule saves only to the requested project and exposes failed wr
   await page.goto('/timeline?plan=second', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#schedule-project')).toHaveValue('second');
   await page.locator('#add-timeline-event').click();
+  const editor = page.locator('.schedule-editor');
+  const close = editor.getByRole('button', { name: 'Close', exact: true });
+  const closeRect = await close.boundingBox();
+  expect(closeRect.width).toBeGreaterThanOrEqual(44);
+  expect(closeRect.width).toBeLessThanOrEqual(48);
+  expect(closeRect.height).toBeGreaterThanOrEqual(44);
+  expect(
+    await editor.locator('.modal-header h2').evaluate(el => el.getBoundingClientRect().height)
+  ).toBeLessThanOrEqual(40);
   await page.locator('#event-title').fill('Check "A" unit');
   await page.locator('#event-time').fill('2027-01-21T13:00');
   await page.locator('#event-category').selectOption('inspection');
