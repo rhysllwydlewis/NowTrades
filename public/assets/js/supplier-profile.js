@@ -20,7 +20,7 @@ import {
   renderVerificationBadges,
   renderTierIcon,
 } from '/assets/js/utils/verification-badges.js?v=1.0.2';
-import shortlistManager from '/assets/js/utils/shortlist-manager.js?v=2cbb0410d614';
+import shortlistManager from '/assets/js/utils/shortlist-manager.js?v=14ed63af38a3';
 
 (function () {
   let supplierId = null;
@@ -547,6 +547,99 @@ import shortlistManager from '/assets/js/utils/shortlist-manager.js?v=2cbb0410d6
         button.disabled = false;
       });
 
+    async function prepareFavouriteAccount() {
+      // A shared browser session may have changed since this public profile
+      // loaded. Do not direct a previous account's visible action to a new one.
+      const session = await fetch('/api/v1/auth/me', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      if (!session.ok && session.status !== 401) {
+        throw new Error(saveError);
+      }
+      const user = session.status === 401 ? null : (await session.json())?.user;
+      if (user === null) {
+        if (accountId) {
+          renderState(false);
+          throw new Error(accountError);
+        }
+        const returnTo = window.location.pathname + window.location.search;
+        window.location.assign(`/auth?redirect=${encodeURIComponent(returnTo)}&intent=save`);
+        return false;
+      }
+      if (typeof user?.id !== 'string' || !user.id.trim()) {
+        throw new Error(saveError);
+      }
+      if (accountId && accountId !== user.id) {
+        renderState(false);
+        throw new Error(accountError);
+      }
+      accountId = user.id;
+      if (shortlistManager.accountId !== accountId) {
+        await shortlistManager.init();
+      }
+      if (shortlistManager.accountId !== accountId) {
+        renderState(false);
+        throw new Error(accountError);
+      }
+      return true;
+    }
+
+    function addFavourite() {
+      const canonicalPath = /^\/supplier\/[a-z0-9-]+--[a-f0-9]{16}$/.test(window.location.pathname)
+        ? window.location.pathname
+        : supplier.publicProfilePath;
+      return shortlistManager.addItem(
+        {
+          type: 'supplier',
+          id: supplier.id,
+          name: supplier.name,
+          imageUrl: supplier.profileImage || supplier.coverImage || null,
+          category: supplier.category || null,
+          location: supplier.location || null,
+          priceHint: supplier.priceHint || supplier.price_display || null,
+          rating: supplier.rating || null,
+          href: canonicalPath,
+        },
+        accountId
+      );
+    }
+
+    async function rejectFailedFavourite(result) {
+      const changed = result.requiresAuth || shortlistManager.accountId !== accountId;
+      if (result.status === 409 && !changed) {
+        // A concurrent account change may have reached the server before
+        // a local auth event. Refresh with the expected account to verify it.
+        await shortlistManager.loadFromServer();
+      }
+      const accountChanged = changed || shortlistManager.accountId !== accountId;
+      renderState(!accountChanged);
+      throw new Error(accountChanged ? accountError : saveError);
+    }
+
+    async function applyFavouriteState(desired) {
+      if (!(await shortlistManager.loadFromServer())) {
+        renderState(false);
+        throw new Error(shortlistManager.accountId !== accountId ? accountError : saveError);
+      }
+      const active = shortlistManager.hasItem('supplier', supplier.id);
+      if (active === desired) {
+        renderState(true);
+        return;
+      }
+      const result = active
+        ? await shortlistManager.removeItem('supplier', supplier.id, accountId)
+        : await addFavourite();
+      if (!result.success) {
+        await rejectFailedFavourite(result);
+      }
+      renderState(true);
+      window.NotificationDispatcher?.success(
+        active ? 'Removed from your shortlist' : 'Saved to your shortlist!'
+      );
+    }
+
     button.onclick = async () => {
       if (button.disabled) {
         return;
@@ -560,87 +653,9 @@ import shortlistManager from '/assets/js/utils/shortlist-manager.js?v=2cbb0410d6
         status.textContent = '';
       }
       try {
-        // A shared browser session may have changed since this public profile
-        // loaded. Do not direct a previous account's visible action to a new one.
-        const session = await fetch('/api/v1/auth/me', {
-          credentials: 'same-origin',
-          cache: 'no-store',
-          headers: { Accept: 'application/json' },
-        });
-        if (!session.ok && session.status !== 401) {
-          throw new Error(saveError);
+        if (await prepareFavouriteAccount()) {
+          await applyFavouriteState(desired);
         }
-        const user = session.status === 401 ? null : (await session.json())?.user;
-        if (user === null) {
-          if (accountId) {
-            renderState(false);
-            throw new Error(accountError);
-          }
-          const returnTo = window.location.pathname + window.location.search;
-          window.location.assign(`/auth?redirect=${encodeURIComponent(returnTo)}&intent=save`);
-          return;
-        }
-        if (typeof user?.id !== 'string' || !user.id.trim()) {
-          throw new Error(saveError);
-        }
-        if (accountId && accountId !== user.id) {
-          renderState(false);
-          throw new Error(accountError);
-        }
-        accountId = user.id;
-        if (shortlistManager.accountId !== accountId) {
-          await shortlistManager.init();
-        }
-        if (shortlistManager.accountId !== accountId) {
-          renderState(false);
-          throw new Error(accountError);
-        }
-        if (!(await shortlistManager.loadFromServer())) {
-          renderState(false);
-          throw new Error(shortlistManager.accountId !== accountId ? accountError : saveError);
-        }
-
-        const active = shortlistManager.hasItem('supplier', supplier.id);
-        if (active === desired) {
-          renderState(true);
-          return;
-        }
-        const canonicalPath = /^\/supplier\/[a-z0-9-]+--[a-f0-9]{16}$/.test(
-          window.location.pathname
-        )
-          ? window.location.pathname
-          : supplier.publicProfilePath;
-        const result = active
-          ? await shortlistManager.removeItem('supplier', supplier.id, accountId)
-          : await shortlistManager.addItem(
-              {
-                type: 'supplier',
-                id: supplier.id,
-                name: supplier.name,
-                imageUrl: supplier.profileImage || supplier.coverImage || null,
-                category: supplier.category || null,
-                location: supplier.location || null,
-                priceHint: supplier.priceHint || supplier.price_display || null,
-                rating: supplier.rating || null,
-                href: canonicalPath,
-              },
-              accountId
-            );
-        if (!result.success) {
-          const changed = result.requiresAuth || shortlistManager.accountId !== accountId;
-          if (result.status === 409 && !changed) {
-            // A concurrent account change may have reached the server before
-            // a local auth event. Refresh with the expected account to verify it.
-            await shortlistManager.loadFromServer();
-          }
-          const accountChanged = changed || shortlistManager.accountId !== accountId;
-          renderState(!accountChanged);
-          throw new Error(accountChanged ? accountError : saveError);
-        }
-        renderState(true);
-        window.NotificationDispatcher?.success(
-          active ? 'Removed from your shortlist' : 'Saved to your shortlist!'
-        );
       } catch (error) {
         showError(error.message === accountError ? accountError : saveError);
       } finally {

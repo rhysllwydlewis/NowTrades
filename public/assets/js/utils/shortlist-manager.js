@@ -48,11 +48,11 @@ class ShortlistManager {
     });
   }
 
-  normalizeKey(value) {
+  static normalizeKey(value) {
     return String(value);
   }
 
-  getCsrfToken() {
+  static getCsrfToken() {
     for (const cookie of document.cookie.split(';')) {
       const [name, value] = cookie.trim().split('=');
       if (name === 'csrf') {
@@ -63,7 +63,7 @@ class ShortlistManager {
   }
 
   async secureHeaders(accountId) {
-    let token = this.getCsrfToken();
+    let token = ShortlistManager.getCsrfToken();
     if (!token) {
       const response = await fetch('/api/v1/csrf-token', {
         credentials: 'same-origin',
@@ -88,9 +88,9 @@ class ShortlistManager {
     this.accountId = null;
     this.isAuthenticated = false;
     this.isSyncing = true;
-    this._clearLocalStorage();
+    ShortlistManager._clearLocalStorage();
     this.notifyListeners();
-    const user = await this.checkAuth();
+    const user = await ShortlistManager.checkAuth();
     if (generation !== this.generation) {
       return;
     }
@@ -105,7 +105,7 @@ class ShortlistManager {
     }
   }
 
-  async checkAuth() {
+  static async checkAuth() {
     try {
       const response = await fetch('/api/v1/auth/me', {
         credentials: 'same-origin',
@@ -160,11 +160,11 @@ class ShortlistManager {
     this.isSyncing = false;
     this.accountId = null;
     this.items = [];
-    this._clearLocalStorage();
+    ShortlistManager._clearLocalStorage();
     this.notifyListeners();
   }
 
-  _clearLocalStorage() {
+  static _clearLocalStorage() {
     try {
       localStorage.removeItem('eventflow_shortlist');
       localStorage.removeItem('eventflow_shortlist_merged');
@@ -230,8 +230,8 @@ class ShortlistManager {
 
   addItem(item, expectedAccountId) {
     return this.queueMutation(async (generation, accountId) => {
-      const type = this.normalizeKey(item.type);
-      const id = this.normalizeKey(item.id);
+      const type = ShortlistManager.normalizeKey(item.type);
+      const id = ShortlistManager.normalizeKey(item.id);
       if (this.hasItem(type, id)) {
         return { success: true };
       }
@@ -262,8 +262,8 @@ class ShortlistManager {
 
   removeItem(type, id, expectedAccountId) {
     return this.queueMutation(async (generation, accountId) => {
-      const normalizedType = this.normalizeKey(type);
-      const normalizedId = this.normalizeKey(id);
+      const normalizedType = ShortlistManager.normalizeKey(type);
+      const normalizedId = ShortlistManager.normalizeKey(id);
       const result = await this.requestChange(
         generation,
         accountId,
@@ -283,8 +283,8 @@ class ShortlistManager {
       this.items = this.items.filter(
         item =>
           !(
-            this.normalizeKey(item.type) === normalizedType &&
-            this.normalizeKey(item.id) === normalizedId
+            ShortlistManager.normalizeKey(item.type) === normalizedType &&
+            ShortlistManager.normalizeKey(item.id) === normalizedId
           )
       );
       this.notifyListeners();
@@ -309,8 +309,8 @@ class ShortlistManager {
       this.isAuthenticated &&
       this.items.some(
         item =>
-          this.normalizeKey(item.type) === this.normalizeKey(type) &&
-          this.normalizeKey(item.id) === this.normalizeKey(id)
+          ShortlistManager.normalizeKey(item.type) === ShortlistManager.normalizeKey(type) &&
+          ShortlistManager.normalizeKey(item.id) === ShortlistManager.normalizeKey(id)
       )
     );
   }

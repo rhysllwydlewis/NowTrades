@@ -3,7 +3,7 @@
  * Displays saved suppliers and listings with actions
  */
 
-import shortlistManager from '../utils/shortlist-manager.js?v=2cbb0410d614';
+import shortlistManager from '../utils/shortlist-manager.js?v=14ed63af38a3';
 import { escapeHtml } from '../utils/common-helpers.js';
 
 class ShortlistDrawer {
@@ -24,12 +24,12 @@ class ShortlistDrawer {
 
     // Listen for shortlist changes
     shortlistManager.onChange(() => {
-      this.updateCount();
+      ShortlistDrawer.updateCount();
       this.render();
     });
 
     // Initial render
-    this.updateCount();
+    ShortlistDrawer.updateCount();
   }
 
   /**
@@ -161,7 +161,7 @@ class ShortlistDrawer {
   /**
    * Update shortlist count badge
    */
-  updateCount() {
+  static updateCount() {
     const count = shortlistManager.getCount();
     const badge = document.getElementById('shortlist-badge');
     if (badge) {
@@ -202,7 +202,7 @@ class ShortlistDrawer {
       return;
     }
 
-    content.innerHTML = items.map(item => this.renderItem(item)).join('');
+    content.innerHTML = items.map(item => ShortlistDrawer.renderItem(item)).join('');
 
     // Attach remove buttons
     content.querySelectorAll('.shortlist-item-remove').forEach(btn => {
@@ -217,7 +217,7 @@ class ShortlistDrawer {
   /**
    * Render single item
    */
-  renderItem(item) {
+  static renderItem(item) {
     const attribute = value => escapeHtml(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const imageUrl = attribute(item.imageUrl || '/assets/images/marketplace-placeholder.svg');
     const name = escapeHtml(item.name);
@@ -302,7 +302,7 @@ class ShortlistDrawer {
    */
   async clearAll() {
     // Create accessible confirmation dialog
-    const confirmed = await this.showConfirmDialog(
+    const confirmed = await ShortlistDrawer.showConfirmDialog(
       'Clear Shortlist',
       'Are you sure you want to clear your entire shortlist?'
     );
@@ -325,7 +325,7 @@ class ShortlistDrawer {
   /**
    * Show confirmation dialog (accessible alternative to confirm())
    */
-  showConfirmDialog(title, message) {
+  static showConfirmDialog(title, message) {
     return new Promise(resolve => {
       // Create modal overlay
       const overlay = document.createElement('div');
@@ -431,13 +431,18 @@ class ShortlistDrawer {
   }
 }
 
-// Initialize on DOM ready
+// Keep one drawer instance for this module, whether DOM ready has fired or not.
+let shortlistDrawer;
+function initializeDrawer() {
+  if (!shortlistDrawer) {
+    shortlistDrawer = new ShortlistDrawer();
+  }
+}
+
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    new ShortlistDrawer();
-  });
+  document.addEventListener('DOMContentLoaded', initializeDrawer, { once: true });
 } else {
-  new ShortlistDrawer();
+  initializeDrawer();
 }
 
 export default ShortlistDrawer;
