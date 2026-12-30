@@ -27,7 +27,7 @@ const emptyStateIndexGate = require('./emptyStateIndexGate.service');
 const locationPages = require('./locationPage.service');
 const categoryRegistry = require('../public/assets/js/utils/category-link.js');
 
-const { safeBaseUrl, truncate, stableChoice } = locationPages;
+const { safeBaseUrl, truncate } = locationPages;
 
 /** Registry-wide cap so a mega-category page never ships an unbounded grid. */
 const MAX_SUPPLIERS_PER_PAGE = 60;
@@ -108,11 +108,11 @@ function buildCategoryDirectoryMetadata(input) {
   const supplierCount = rankedSuppliers.length;
   const nameLower = category.name.toLowerCase();
 
-  const title = truncate(`${category.name} suppliers | NowTrades`, 70);
+  const title = truncate(`${category.name} in the UK | NowTrades`, 70);
   const description = truncate(
     supplierCount
-      ? `Compare ${supplierCount} ${nameLower} ${supplierCount === 1 ? 'supplier' : 'suppliers'} across the UK on NowTrades. Browse profiles and message tradespeople directly.`
-      : `Find ${nameLower} tradespeople across the UK on NowTrades. Browse profiles and message tradespeople directly.`,
+      ? `Compare ${supplierCount} ${nameLower} ${supplierCount === 1 ? 'business' : 'businesses'} across the UK and request a quote.`
+      : `Browse the UK ${nameLower} directory on NowTrades.`,
     160
   );
 
@@ -120,32 +120,10 @@ function buildCategoryDirectoryMetadata(input) {
     title,
     description,
     canonicalUrl,
-    heading: `${category.name} tradespeople across the UK`,
+    heading: category.name,
     supplierCount,
   };
 }
-
-/**
- * Phrasings for an automatically composed category introduction, each built
- * only from real, current numbers — never an invented claim. Mirrors
- * `locationCategoryPage.service.js`'s `composeAutomaticCategoryIntro`.
- */
-const AUTOMATIC_INTRO_TEMPLATES = [
-  ({ category, supplierCount, supplierNoun, packageCount }) =>
-    `NowTrades lists ${supplierCount} ${category.name.toLowerCase()} ${supplierNoun} across the UK${
-      packageCount
-        ? `, with ${packageCount} ${packageCount === 1 ? 'package' : 'packages'} you can book directly`
-        : ''
-    }. Compare profiles and message suppliers through NowTrades.`,
-  ({ category, supplierCount, supplierNoun }) =>
-    `Looking for ${category.name.toLowerCase()} for your project? NowTrades currently lists ${supplierCount} ${supplierNoun} from across the UK. Browse profiles and get in touch directly.`,
-  ({ category, supplierCount, supplierNoun, packageCount }) =>
-    `NowTrades connects you with ${supplierCount} ${category.name.toLowerCase()} ${supplierNoun}${
-      packageCount
-        ? `, including ${packageCount} ready-made ${packageCount === 1 ? 'package' : 'packages'}`
-        : ''
-    }. See who is available for your project and where they are based.`,
-];
 
 /**
  * Compose a factual introduction for a category page from real inventory.
@@ -157,17 +135,14 @@ const AUTOMATIC_INTRO_TEMPLATES = [
  */
 function composeCategoryDirectoryIntro(category, { rankedSuppliers = [], packageCount = 0 } = {}) {
   const supplierCount = rankedSuppliers.length;
-  if (!supplierCount) {
+  if (!category || !supplierCount) {
     return '';
   }
-  const template =
-    AUTOMATIC_INTRO_TEMPLATES[stableChoice(category.slug, AUTOMATIC_INTRO_TEMPLATES.length)];
-  return template({
-    category,
-    supplierCount,
-    supplierNoun: supplierCount === 1 ? 'supplier' : 'suppliers',
-    packageCount,
-  });
+  const businesses = supplierCount === 1 ? 'business' : 'businesses';
+  const services = packageCount
+    ? ` · ${packageCount} ${packageCount === 1 ? 'service' : 'services'}`
+    : '';
+  return `Showing ${supplierCount} ${businesses}${services}`;
 }
 
 // One source for the visible advice and the matching FAQPage structured data.

@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6" />
     <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15" />
     <script src="/assets/js/utils/auth-hint.js?v=1.0.0"></script>
-    <link rel="stylesheet" href="/assets/css/navbar.css?v=907163142b7f" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true" />
+    <link rel="stylesheet" href="/assets/css/navbar.css?v=b4356ceafd14" /><link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true" />
     <link rel="stylesheet" href="/assets/css/liquid-glass.css?v=18.4.0" />
     <link rel="stylesheet" href="/assets/css/supplier-dashboard-improvements.css?v=d5114754bbf1" />
     <script src="/assets/js/dashboard-guard.js?v=916ef03bc7e9"></script>
@@ -82,32 +82,12 @@
         border-bottom: 1.5px solid rgba(181, 106, 8, 0.1);
       }
 
-      .pc-step-num {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
-        background: var(--nt-brand-ink, #10283a);
-        color: #fff;
-        font-size: 0.75rem;
-        font-weight: 700;
-        flex-shrink: 0;
-        box-shadow: 0 2px 8px rgba(181, 106, 8, 0.3);
-      }
-
       .pc-step-title {
         font-size: 0.95rem;
         font-weight: 700;
         color: #111827;
         letter-spacing: -0.01em;
         flex: 1;
-      }
-
-      .pc-step-emoji {
-        font-size: 1.15rem;
-        line-height: 1;
       }
 
       .pc-step-desc {
@@ -595,13 +575,10 @@
         margin-bottom: 0.5rem;
       }
 
-      .pc-label-badge {
-        font-size: 0.68rem;
-        font-weight: 500;
-        color: #9ca3af;
-        background: rgba(0, 0, 0, 0.04);
-        border-radius: 4px;
-        padding: 1px 6px;
+      .pc-field-hint {
+        font-size: 0.82rem;
+        font-weight: 400;
+        color: #566176;
       }
 
       /* ── Tagline char counter integration ── */
@@ -981,7 +958,7 @@
         <!-- Breadcrumb -->
         <div class="supplier-breadcrumb">
           <a href="/dashboard/supplier" class="supplier-breadcrumb-link">
-            ← Back to Dashboard
+            ← Back to dashboard
           </a>
         </div>
 
@@ -989,11 +966,7 @@
         <div class="card pc-header-card" style="margin-bottom:1.5rem;">
           <div class="pc-header-inner">
             <div class="pc-header-text">
-              <p class="supplier-page-eyebrow">Supplier workspace</p>
               <h1 class="supplier-page-title" style="margin-bottom:0.375rem;">Profile customisation</h1>
-              <p class="supplier-page-subtitle" style="margin:0;max-width:54ch;">
-                Craft a compelling profile that turns visitors into enquiries — banners, taglines, highlights &amp; more.
-              </p>
             </div>
             <div class="pc-header-actions">
               <button type="button" id="sup-preview" class="cta secondary" style="white-space:nowrap;display:none;" aria-label="Preview public profile">
@@ -1025,11 +998,8 @@
               <!-- Step 1: Banner -->
               <div class="pc-step">
                 <div class="pc-step-header">
-                  <span class="pc-step-num">1</span>
-                  <span class="pc-step-emoji">🖼️</span>
-                  <span class="pc-step-title">Banner &amp; Identity</span>
+                  <span class="pc-step-title">Banner photo</span>
                 </div>
-                <p class="pc-step-desc">Your banner is the first thing visitors see. A striking, relevant image dramatically improves first impressions and click-through.</p>
 
                 <!-- Drop zone (replaced by efSetupPhotoDropZone) -->
                 <div id="sup-banner-drop" class="pc-banner-zone photo-drop-zone" role="button" tabindex="0" aria-label="Upload banner image">
@@ -1043,7 +1013,7 @@
                     <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                     Select Stock Photo
                   </button>
-                  <span class="form-hint" style="margin:0;font-size:0.78rem;">Free professional photos from Pexels</span>
+                  <span class="form-hint" style="margin:0;font-size:0.78rem;">Photos from Pexels</span>
                 </div>
 
                 <div id="sup-banner-preview" class="photo-preview-grid" style="margin-top:1rem;"></div>
@@ -1053,21 +1023,13 @@
               <!-- Step 2: Tagline -->
               <div class="pc-step">
                 <div class="pc-step-header">
-                  <span class="pc-step-num">2</span>
-                  <span class="pc-step-emoji">💬</span>
-                  <span class="pc-step-title">Tagline</span>
-                </div>
-                <p class="pc-step-desc">A punchy, memorable one-liner. Be specific: include what you do and what makes you different from the competition.</p>
-
-                <div class="pc-form-label">
-                  Tagline
-                  <span class="pc-label-badge">optional · max 100 chars</span>
+                  <label class="pc-step-title" for="sup-tagline">Tagline <span class="pc-field-hint">(optional)</span></label>
                 </div>
                 <div class="pc-input-wrap">
                   <input
                     id="sup-tagline"
                     name="tagline"
-                    placeholder="e.g. Creating magical moments for over 10 years"
+                    placeholder="e.g. Boiler repairs and servicing in Cardiff"
                     maxlength="100"
                     style="padding-right:4rem;"
                   >
@@ -1078,60 +1040,52 @@
               <!-- Step 3: Highlights & Services -->
               <div class="pc-step">
                 <div class="pc-step-header">
-                  <span class="pc-step-num">3</span>
-                  <span class="pc-step-emoji">✅</span>
                   <span class="pc-step-title">Highlights &amp; Services</span>
                 </div>
-                <p class="pc-step-desc">These appear prominently on your public profile. Short, punchy facts that help buyers quickly understand your strengths.</p>
 
                 <div class="pc-form-label" style="margin-bottom:0.75rem;">
-                  Key Highlights
-                  <span class="pc-label-badge">up to 5</span>
+                  Highlights
+                  <span class="pc-field-hint">(up to 5)</span>
                 </div>
                 <div class="highlights-stack" id="highlights-container">
                   <div class="pc-highlight-row">
-                    <span class="pc-highlight-num">1</span>
-                    <input id="sup-highlight-1" class="highlight-input" placeholder="e.g. Award-winning service since 2018" maxlength="60">
+                    <label for="sup-highlight-1" class="pc-highlight-num"><span class="sr-only">Highlight </span>1</label>
+                    <input id="sup-highlight-1" class="highlight-input" placeholder="e.g. Weekend appointments" maxlength="60">
                   </div>
                   <div class="pc-highlight-row">
-                    <span class="pc-highlight-num">2</span>
-                    <input id="sup-highlight-2" class="highlight-input" placeholder="e.g. Fully licensed and insured" maxlength="60">
+                    <label for="sup-highlight-2" class="pc-highlight-num"><span class="sr-only">Highlight </span>2</label>
+                    <input id="sup-highlight-2" class="highlight-input" placeholder="e.g. Public liability insurance" maxlength="60">
                   </div>
                   <div class="pc-highlight-row">
-                    <span class="pc-highlight-num">3</span>
-                    <input id="sup-highlight-3" class="highlight-input" placeholder="e.g. 5-star reviews across 100+ events" maxlength="60">
+                    <label for="sup-highlight-3" class="pc-highlight-num"><span class="sr-only">Highlight </span>3</label>
+                    <input id="sup-highlight-3" class="highlight-input" placeholder="e.g. Written estimates" maxlength="60">
                   </div>
                   <div class="pc-highlight-row">
-                    <span class="pc-highlight-num">4</span>
+                    <label for="sup-highlight-4" class="pc-highlight-num"><span class="sr-only">Highlight </span>4</label>
                     <input id="sup-highlight-4" class="highlight-input" placeholder="e.g. 10+ years of experience" maxlength="60">
                   </div>
                   <div class="pc-highlight-row">
-                    <span class="pc-highlight-num">5</span>
-                    <input id="sup-highlight-5" class="highlight-input" placeholder="e.g. Professional-grade equipment" maxlength="60">
+                    <label for="sup-highlight-5" class="pc-highlight-num"><span class="sr-only">Highlight </span>5</label>
+                    <input id="sup-highlight-5" class="highlight-input" placeholder="e.g. Emergency call-outs" maxlength="60">
                   </div>
                 </div>
 
-                <div class="pc-form-label" style="margin-top:1.5rem;margin-bottom:0.5rem;">
-                  Featured Services
-                  <span class="pc-label-badge">optional · one per line · max 10</span>
-                </div>
+                <label class="pc-form-label" for="sup-featured-services" style="margin-top:1.5rem;margin-bottom:0.5rem;">
+                  Featured services <span class="pc-field-hint">(up to 10, one per line)</span>
+                </label>
                 <textarea
                   id="sup-featured-services"
                   name="featuredServices"
                   rows="5"
-                  placeholder="Enter each service on a new line&#10;e.g.:&#10;Kitchen fitting&#10;Door hanging&#10;Bespoke shelving&#10;Skirting boards"
+                  placeholder="Kitchen fitting&#10;Door hanging"
                 ></textarea>
-                <p class="form-hint">These appear as clickable tags on your profile page.</p>
               </div>
 
               <!-- Step 4: Brand Color -->
               <div class="pc-step">
                 <div class="pc-step-header">
-                  <span class="pc-step-num">4</span>
-                  <span class="pc-step-emoji">🎨</span>
                   <span class="pc-step-title">Profile Theme</span>
                 </div>
-                <p class="pc-step-desc">Choose how your profile is coloured — it accents your header, buttons, and highlights.</p>
 
                 <fieldset class="pc-theme-modes">
                   <legend class="sr-only">Theme style</legend>
@@ -1182,7 +1136,6 @@
                     <h4>Profile Header Preview</h4>
                   </div>
                   <div class="color-preview-body">
-                    <p class="small">Your theme accents your profile header and call-to-action buttons.</p>
                     <button type="button" class="ef-cta color-preview-button" id="color-preview-button" style="background-color:#0B8073;">Enquire Now</button>
                   </div>
                 </div>
@@ -1191,11 +1144,9 @@
               <!-- Step 5: Social Media -->
               <div class="pc-step">
                 <div class="pc-step-header">
-                  <span class="pc-step-num">5</span>
-                  <span class="pc-step-emoji">🔗</span>
                   <span class="pc-step-title">Social Media Links</span>
                 </div>
-                <p class="pc-step-desc">Suppliers with linked social profiles receive more enquiries. Paste full profile URLs — only filled fields appear publicly.</p>
+                <p class="pc-step-desc">Only links you add will appear on your public profile.</p>
 
                 <div class="pc-social-grid">
                   <div class="pc-social-item">
@@ -1301,16 +1252,6 @@
               </div>
             </div>
 
-            <!-- Tips Box -->
-            <div class="pc-step" style="margin-bottom:0;padding:1.1rem 1.25rem;">
-              <p style="font-size:0.78rem;font-weight:700;color:#374151;margin:0 0 0.625rem;">💡 Pro tips</p>
-              <ul style="font-size:0.76rem;color:#6b7280;line-height:1.6;margin:0;padding-left:1.1rem;">
-                <li>Real photos of your work convert <strong>3× better</strong> than stock images</li>
-                <li>Taglines with numbers get more clicks (e.g. "500+ events")</li>
-                <li>Filling in all 5 highlights improves your search ranking</li>
-                <li>Adding social links builds trust with buyers</li>
-              </ul>
-            </div>
           </div>
         </div><!-- /.pc-layout -->
       </div><!-- /.container -->
@@ -1389,7 +1330,7 @@
     <script src="/assets/js/utils/modal-a11y.js?v=18.8.1"></script>
     <script src="/assets/js/components/pexels-selector.js?v=18.8.1"></script>
     <script src="/assets/js/shared/supplier-theme-core.js?v=f28c8f2cbf52"></script>
-    <script src="js/profile-customization.js?v=cbd93f659c1e"></script>
+    <script src="js/profile-customization.js?v=e42cbaa68175"></script>
     <script src="/assets/js/config/page-init.js?v=048fff0fc7d3"></script>
 
     <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>

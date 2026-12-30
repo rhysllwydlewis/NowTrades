@@ -17,6 +17,7 @@
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('crypto');
 
 const HTML_PATH = 'public/supplier/profile-customization.html';
 const CONTROLLER_PATH = 'public/supplier/js/profile-customization.js';
@@ -46,7 +47,9 @@ describe('profile customisation page: single controller', () => {
   });
 
   test('the controller version is cache-busted', () => {
-    expect(html).toMatch(/js\/profile-customization\.js\?v=\d/);
+    const source = fs.readFileSync(path.join(__dirname, '../..', CONTROLLER_PATH));
+    const version = createHash('sha256').update(source).digest('hex').slice(0, 12);
+    expect(html).toContain(`js/profile-customization.js?v=${version}`);
   });
 
   test('every interaction runs once and the module’s own preview is what is shown', () => {

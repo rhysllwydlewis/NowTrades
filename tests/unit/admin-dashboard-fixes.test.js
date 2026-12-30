@@ -248,7 +248,10 @@ describe('the dashboard script, run against a faked server', () => {
     const out = runDashboard('ok');
     expect(out.greeting).toMatch(/^Good (morning|afternoon|evening), Rhys$/);
     expect(out.next).toBe('Next: 1 trade business to verify and 2 more queues.');
-    expect(out.primary).toEqual(['Verify trade businesses', '/admin-suppliers']);
+    expect(out.primary).toEqual([
+      'Verify trade businesses',
+      '/admin-suppliers?verification=awaiting',
+    ]);
     expect([out.photos, out.reviews, out.reports, out.suppliers]).toEqual(['2', '0', '3', '1']);
   });
 
@@ -538,8 +541,14 @@ describe('click-through pass on /admin', () => {
   });
 
   test('every admin page and the community generator load the exact navbar CSS', () => {
-    const stylesheet = expectAdminStylesheetReferences('admin-navbar.css', 21);
-    expect(read('scripts/generate-community-pages.mjs')).toContain(`${stylesheet}"`);
+    const adminPages = fs
+      .readdirSync(path.join(ROOT, 'public'))
+      .filter(name => /^admin.*\.html$/.test(name));
+    const stylesheet = expectAdminStylesheetReferences('admin-navbar.css', adminPages.length);
+    expect(read('public/admin-community.html')).toContain(`${stylesheet}"`);
+    expect(read('scripts/generate-community-pages.mjs')).toContain(
+      "version('/assets/css/admin-navbar.css')"
+    );
   });
 
   test('the dashboard keeps its warm background against the admin workspace grey', () => {

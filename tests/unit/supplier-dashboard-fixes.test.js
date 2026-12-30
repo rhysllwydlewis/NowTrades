@@ -172,11 +172,12 @@ describe('Supplier profile form – website field browser validation disabled', 
   });
 
   it('website input includes helper text for https:// auto-normalization', () => {
-    expect(dashboardHtml).toContain('id="sup-website-help"');
-    expect(dashboardHtml).toContain(
-      'If no protocol is provided, https:// will be added when you save'
+    const help = dashboardHtml.match(/<p[^>]*id="sup-website-help"[^>]*>([^<]*)<\/p>/)?.[1];
+    expect(help).toContain('example.co.uk');
+    expect(help).toContain('We add https:// if needed.');
+    expect(dashboardHtml).toMatch(
+      /id="sup-website"[^>]*aria-describedby="sup-website-help sup-website-error"/
     );
-    expect(dashboardHtml).toContain('www.example.co.uk');
     expect(dashboardHtml).toMatch(/id="sup-website"[^>]*inputmode="url"/);
   });
 });

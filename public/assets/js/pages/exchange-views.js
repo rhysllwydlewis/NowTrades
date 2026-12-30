@@ -232,22 +232,7 @@
             `<li><span class="iconbox">${icon(stageIcon)}</span><div><strong>${index + 1}. ${title}</strong><small>${description}</small></div></li>`
         )
         .join('')}</ol>`
-    )}</div><h2>What you can do</h2><div class="cards">${[
-      [
-        'request',
-        'Request credits',
-        'Tell us what you need and match privately with eligible sellers.',
-      ],
-      ['match', 'Offer credits', 'Find eligible buyers for transferable credits.'],
-      ['shield', 'Review a deal', 'Follow a simulated deal from agreement to settlement.'],
-    ]
-      .map(
-        ([i, t, d]) =>
-          `<section class="panel">${icon(i)}<h3>${t}</h3><p class="hint">${d}</p></section>`
-      )
-      .join(
-        ''
-      )}</div><p><b>Success fees: 2.5% buyer + 2.5% seller</b></p><p class="hint">Escrow is quoted separately. No marketplace success fee on an unsuccessful transaction.</p>`;
+    )}</div><p><b>Success fees: 2.5% buyer + 2.5% seller</b></p><p class="hint">Escrow is quoted separately. No marketplace success fee on an unsuccessful transaction.</p>`;
   }
   function calculation(halfUnits, price, escrow) {
     if (
@@ -517,7 +502,7 @@
   }
   function sellerMatches(ds, selected, allMatches) {
     const quotation = selected?.quote || {};
-    return `${head('Buyer requests', 'Private matches for your selling offers.', '', 'Find matches')}${matchSideTabs(allMatches, true) || `<div class="actions">${link('Saved offers', '#saved')}</div>`}<div class="split">${panel('Matched buyers', ds.length ? ds.map(d => `<article class="offer spaced ${d === selected ? 'selected' : ''}"><div class="icon-title"><span class="iconbox">${icon('lock')}</span><div><h3>Buyer #${esc(pRef(d))}</h3><p class="fine">Verified scheme participant · ${esc(d.schemeYear)}</p></div></div><div class="offer-amounts"><div><small>Quantity</small><strong>${units(d.quote?.quantityHalfUnits)}</strong></div><div><small>Proposed price</small><strong>${money(d.quote?.unitPricePence)}</strong></div>${link('Review offer', href('matches', d.id), 'tiny')}</div></article>`).join('') : empty('No private buyers yet', 'Compatible verified buyer requests appear here.', link('My offers', '#requests'), 'match'))}${panel(
+    return `${head('Buyer requests', '', '', 'Find matches')}${matchSideTabs(allMatches, true) || `<div class="actions">${link('Saved offers', '#saved')}</div>`}<div class="split">${panel('Matched buyers', ds.length ? ds.map(d => `<article class="offer spaced ${d === selected ? 'selected' : ''}"><div class="icon-title"><span class="iconbox">${icon('lock')}</span><div><h3>Buyer #${esc(pRef(d))}</h3><p class="fine">Verified scheme participant · ${esc(d.schemeYear)}</p></div></div><div class="offer-amounts"><div><small>Quantity</small><strong>${units(d.quote?.quantityHalfUnits)}</strong></div><div><small>Proposed price</small><strong>${money(d.quote?.unitPricePence)}</strong></div>${link('Review offer', href('matches', d.id), 'tiny')}</div></article>`).join('') : empty('No private buyers yet', 'Compatible verified buyer requests appear here.', link('My offers', '#requests'), 'match'))}${panel(
       'Buyer offer preview',
       selected
         ? `<div class="total-box"><h3>Buyer #${esc(pRef(selected))}</h3></div>${lines([
@@ -531,7 +516,7 @@
     return (
       head(
         seller ? 'Find buyers for your credits.' : 'Find the credits you need.',
-        'Private matched offers for your current request.',
+        '',
         buyActs(context),
         'Find matches'
       ) +
@@ -587,7 +572,7 @@
         return `<article class="offer ${sel ? 'selected' : ''}"><div class="row"><span class="iconbox ${sel ? 'amber' : ''}">${icon('lock')}</span><div><h3>${d.side === 'seller' ? 'Buyer' : 'Seller'} #${esc(pRef(d))}</h3><p class="fine">Anonymous manufacturer · CHMM ${esc(d.schemeYear || c.year)}</p></div><span class="who">${icon('shield')}Verified ${d.side === 'seller' ? 'buyer' : 'seller'}</span></div><div class="offer-amounts"><div><small>Offered quantity</small><strong>${units(quotation.quantityHalfUnits ?? d.quantityHalfUnits)}</strong></div><div><small>Asking price / credit</small><strong>${money(quotation.unitPricePence)}</strong></div><div><small>Minimum lot</small><strong>${units(d.minLotHalfUnits)}</strong></div>${link(sel ? 'Selected' : 'Review offer', href(route, d.id), 'tiny')}</div></article>`;
       })
       .join('');
-    return `${head(title, 'Private, verified CHMM matching for eligible manufacturers.', buyActs(c), 'Find matches')}${matchSideTabs(ds, false)}<div class="stats">${metric('Your scheme year', c.year.replace('/', ' / '), 'CHMM credits', 'calendar')}${metric(request ? 'Your buy request' : 'Your open requests', request ? `${units(request.remainingHalfUnits ?? request.quantityHalfUnits)} credits` : workspace.orders.filter(o => orderStatus(o) === 'OPEN').length, request ? 'Private buying request' : 'Private matching', 'request')}${metric('Transfer deadline', c.deadline, 'Official scheme window', 'clock')}</div><div class="split">${panel('Private matches', `<div class="tabs"><a class="${!onlySaved ? 'on' : ''}" href="${href('matches', selected?.id)}">Matching offers <span class="count">${ds.filter(deal => deal.side === 'buyer').length}</span></a><a href="#requests">My ${seller ? 'selling' : 'buying'} requests</a><a class="${onlySaved ? 'on' : ''}" href="#saved">Saved</a></div>${cards || empty(onlySaved ? 'No saved offers' : 'No private matches yet', onlySaved ? 'Save a private offer from its detail page.' : 'When a compatible private offer is matched to your request, it will appear here.', link(onlySaved ? 'Find matches' : 'View my requests', onlySaved ? '#matches' : '#requests'), 'match')}`, `Offers matched to your ${seller ? 'selling' : 'buying'} request.`)}<section class="panel"><div class="panel-title"><h2>Deal preview</h2>${selected ? badge(selected.status) : ''}</div>${selected ? `<p class="hint">Private offer #${esc(pRef(selected))} · ${esc(selected.schemeYear)}</p>${quoteBox(selected.quote, link('Review and accept offer', href('deal', selected.id), 'primary block') + cmdButton(selected, 'COUNTER', 'Make a private counteroffer', 'block', 'counter'))}` : empty('No offer selected', 'Choose a private match to review its terms.', '', 'lock')}</section></div>${journey(1)}`;
+    return `${head(title, '', buyActs(c), 'Find matches')}${matchSideTabs(ds, false)}<div class="stats">${metric('Your scheme year', c.year.replace('/', ' / '), 'CHMM credits', 'calendar')}${metric(request ? 'Your buy request' : 'Your open requests', request ? `${units(request.remainingHalfUnits ?? request.quantityHalfUnits)} credits` : workspace.orders.filter(o => orderStatus(o) === 'OPEN').length, request ? 'Private buying request' : 'Private matching', 'request')}${metric('Transfer deadline', c.deadline, 'Official scheme window', 'clock')}</div><div class="split">${panel('Private matches', `<div class="tabs"><a class="${!onlySaved ? 'on' : ''}" href="${href('matches', selected?.id)}">Matching offers <span class="count">${ds.filter(deal => deal.side === 'buyer').length}</span></a><a href="#requests">My ${seller ? 'selling' : 'buying'} requests</a><a class="${onlySaved ? 'on' : ''}" href="#saved">Saved</a></div>${cards || empty(onlySaved ? 'No saved offers' : 'No private matches yet', onlySaved ? 'Save a private offer from its detail page.' : 'When a compatible private offer is matched to your request, it will appear here.', link(onlySaved ? 'Find matches' : 'View my requests', onlySaved ? '#matches' : '#requests'), 'match')}`, `Offers matched to your ${seller ? 'selling' : 'buying'} request.`)}<section class="panel"><div class="panel-title"><h2>Deal preview</h2>${selected ? badge(selected.status) : ''}</div>${selected ? `<p class="hint">Private offer #${esc(pRef(selected))} · ${esc(selected.schemeYear)}</p>${quoteBox(selected.quote, link('Review and accept offer', href('deal', selected.id), 'primary block') + cmdButton(selected, 'COUNTER', 'Make a private counteroffer', 'block', 'counter'))}` : empty('No offer selected', 'Choose a private match to review its terms.', '', 'lock')}</section></div>${journey(1)}`;
   }
   function orders(c, filter = 'all') {
     const requestFilters = c.orderFilters || {};
@@ -1704,10 +1689,10 @@
         ['deadlineUpdates', 'Scheme deadline reminders', 'Transfer and surrender dates.'],
         ['emailUpdates', 'News and product updates', 'Optional workspace announcements.'],
       ];
-      return `${head('Notification preferences', 'Choose updates you receive about Exchange activity.', '', 'Account settings')}<div class="split">${panel('Notifications', settingsTabs(k) + form('preferences', fields.map(([key, label, desc]) => `<label class="pref-row"><div><b>${label}</b><small>${desc}</small></div><input type="checkbox" name="${key}" ${c.w.preferences[key] ? 'checked' : ''}></label>`).join(''), 'Save preferences'))}${panel('Required notices', '<p class="hint spaced">These preferences do not disable essential security, transaction or compliance notices. Preferences are saved in the sandbox; no emails are sent.</p>')}</div>`;
+      return `${head('Notification preferences', '', '', 'Account settings')}<div class="split">${panel('Notifications', settingsTabs(k) + form('preferences', fields.map(([key, label, desc]) => `<label class="pref-row"><div><b>${label}</b><small>${desc}</small></div><input type="checkbox" name="${key}" ${c.w.preferences[key] ? 'checked' : ''}></label>`).join(''), 'Save preferences'))}${panel('Required notices', '<p class="hint spaced">These preferences do not disable essential security, transaction or compliance notices. Preferences are saved in the sandbox; no emails are sent.</p>')}</div>`;
     }
     return (
-      head(titles[k], 'Manage your organisation’s Exchange account.', '', 'Account settings') +
+      head(titles[k], '', '', 'Account settings') +
       panel(titles[k], settingsTabs(k) + body)
     );
   }

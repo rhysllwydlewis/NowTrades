@@ -411,3 +411,41 @@ test('failed account revalidation conceals the previous account until a verified
   await expect(page.locator('#efc-account-changed')).toBeVisible();
   await expect(results).toBeEmpty();
 });
+
+test('the composer keeps a draft until discard is explicitly confirmed', async ({ page }) => {
+  await page.route('**/api/v1/community/me', route =>
+    route.fulfill({
+      json: { authenticated: true, emailVerified: true, adultDeclared: true },
+    })
+  );
+  await page.route('**/api/v1/community/meta', route =>
+    route.fulfill({
+      json: {
+        eventTypes: [],
+        regions: [],
+        limits: { titleMax: 120, bodyMax: 1000, attachmentsMax: 4 },
+      },
+    })
+  );
+  await page.goto('/community');
+  const opener = page.getByRole('link', { name: 'Start a discussion' }).first();
+  await opener.click();
+  const composer = page.getByRole('dialog', { name: 'Start a discussion' });
+  const title = composer.locator('#efc-title');
+  await title.fill('Repairing a fence panel');
+  await page.keyboard.press('Escape');
+  const prompt = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  await expect(prompt.getByRole('button', { name: 'Keep editing' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(prompt).toHaveCount(0);
+  await expect(title).toHaveValue('Repairing a fence panel');
+  await composer.getByRole('button', { name: 'Close the composer' }).click();
+  await prompt.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(title).toHaveValue('Repairing a fence panel');
+  await composer.getByRole('button', { name: 'Cancel' }).click();
+  await prompt.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(composer).toBeHidden();
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await expect(title).toHaveValue('');
+});

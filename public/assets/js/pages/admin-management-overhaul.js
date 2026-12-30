@@ -1,10 +1,7 @@
 (function () {
   const surfaceConfig = {
     homepage: {
-      kicker: 'Homepage operations',
-      title: 'Homepage operations overview',
-      subtitle:
-        'Review the live homepage version, media source, moderation state and any actions that need attention.',
+      title: 'Homepage status',
       stats: overview => [
         {
           value: overview.homepage.activeVersionLabel,
@@ -35,7 +32,7 @@
           meta: 'Homepage 1, 2 and 3',
           href: '/admin-homepage',
         },
-        { label: 'Open Media Center', meta: 'Pexels and assets', href: '/admin-media' },
+        { label: 'Open Media Centre', meta: 'Pexels and assets', href: '/admin-media' },
         {
           label: 'Review supplier photos',
           meta: 'Approval queue',
@@ -44,9 +41,7 @@
       ],
     },
     content: {
-      kicker: 'Content operations',
-      title: 'Content command centre',
-      subtitle: 'Manage homepage copy, announcements, FAQs and featured services.',
+      title: 'Content status',
       stats: overview => [
         {
           value: overview.content.heroComplete ? 'Ready' : 'Needs copy',
@@ -66,16 +61,13 @@
         },
       ],
       links: [
-        { label: 'Tune homepage versions', meta: 'Homepage manager', href: '/admin-homepage' },
-        { label: 'Find fresh media', meta: 'Photos and videos', href: '/admin-media' },
+        { label: 'Manage homepages', meta: 'Homepage manager', href: '/admin-homepage' },
+        { label: 'Browse media', meta: 'Photos and videos', href: '/admin-media' },
         { label: 'Manage services', meta: 'Feature controls', href: '/admin-packages' },
       ],
     },
     media: {
-      kicker: 'Media operations',
-      title: 'Media command centre',
-      subtitle:
-        'Check supplier photo moderation, uploaded homepage collage files and Pexels service health.',
+      title: 'Media status',
       stats: overview => [
         {
           value: overview.media.supplierPhotos.autoApprove
@@ -250,9 +242,7 @@
       <div class="admin-ops-panel">
         <div class="admin-ops-header">
           <div>
-            <p class="admin-ops-kicker">${escapeHtml(config.kicker)}</p>
             <h2 class="admin-ops-title">${escapeHtml(config.title)}</h2>
-            <p class="admin-ops-subtitle">${escapeHtml(config.subtitle)}</p>
           </div>
           <div class="admin-ops-health ${hasWarnings ? 'is-warning' : ''}">
             ${hasWarnings ? 'Action needed' : 'No action required'}
@@ -262,11 +252,11 @@
         <div class="admin-ops-grid">${renderStats(config.stats(overview))}</div>
         <div class="admin-ops-body">
           <div>
-            <h3 class="admin-ops-section-title">Recommended next actions</h3>
+            <h3 class="admin-ops-section-title">Next actions</h3>
             <div class="admin-ops-tasks">${renderTasks(overview, surface)}</div>
           </div>
           <div>
-            <h3 class="admin-ops-section-title">Related workflows</h3>
+            <h3 class="admin-ops-section-title">Related tools</h3>
             <div class="admin-ops-links">${renderLinks(config.links)}</div>
           </div>
         </div>

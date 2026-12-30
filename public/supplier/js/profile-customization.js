@@ -234,7 +234,6 @@
       .pc-step:hover { transform: translateY(-1px); }
       .pc-step-desc { max-width: 72ch; color: #64748b; }
       .pc-step-header { border-bottom-color: rgba(11,128,115,.09); }
-      .pc-step-num { box-shadow: 0 8px 18px rgba(11,128,115,.22); }
       .pc-banner-zone {
         isolation: isolate;
         min-height: 148px;
@@ -384,6 +383,13 @@
         .pc-save-bar {
           bottom: 10px !important;
           width: calc(100% - 20px) !important;
+        }
+      }
+      @media (max-width: 767px) {
+        /* The mobile navigation is fixed at the bottom. Only raise the visible bar;
+           the hidden bar must stay fully outside the viewport. */
+        .pc-save-bar.pc-save-bar--visible {
+          bottom: calc(var(--ef-bottom-nav-height, 76px) + env(safe-area-inset-bottom, 0px) + 4px) !important;
         }
       }
       @media (prefers-reduced-motion: reduce) {
@@ -811,7 +817,7 @@
         pHl.appendChild(el);
       });
       if (highlights.length === 0) {
-        renderPlaceholder(pHl, 'Add two strong highlights to show buyers why they should enquire.');
+        renderPlaceholder(pHl, 'No highlights added.');
       }
     }
 

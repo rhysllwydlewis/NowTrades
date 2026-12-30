@@ -131,8 +131,24 @@ describe('TimelineBuilder — defects found on the signed-in mobile pass', () =>
   test('icon buttons are square 44px targets with accessible names', () => {
     expect(SRC).toMatch(/\.btn-icon\s*\{[^}]*width:\s*44px/);
     expect(SRC).toMatch(/\.btn-icon\s*\{[^}]*height:\s*44px/);
-    expect(SRC).toMatch(/aria-label="Edit \$\{this\.escapeHtml/);
-    expect(SRC).toMatch(/aria-label="Delete \$\{this\.escapeHtml/);
+    // Use native Node for jsdom's ESM dependencies; test actual accessible names.
+    const title = 'Walls & "doors"';
+    const script = `
+      const { JSDOM } = require('jsdom');
+      const dom = new JSDOM('<main id="timeline-builder"></main>');
+      global.document = dom.window.document;
+      const TimelineBuilder = require(process.argv[1]);
+      new TimelineBuilder({ events: [{ title: process.argv[2] }] });
+      process.stdout.write(JSON.stringify(['edit', 'delete'].map(action =>
+        document.querySelector('button[data-action="' + action + '"]').getAttribute('aria-label'))));
+      dom.window.close();
+    `;
+    const names = require('node:child_process').execFileSync(
+      process.execPath,
+      ['-e', script, path.join(JS_ROOT, 'components/timeline-builder.js'), title],
+      { encoding: 'utf8' }
+    );
+    expect(JSON.parse(names)).toEqual([`Edit ${title}`, `Delete ${title}`]);
   });
 
   test('the timeline header stacks at phone widths instead of colliding', () => {

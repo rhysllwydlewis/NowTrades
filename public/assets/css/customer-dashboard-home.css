@@ -881,6 +881,10 @@
   line-height: 1.3;
 }
 
+.cdh-page .cdh-card__sub:empty {
+  display: none;
+}
+
 .cdh-page .cdh-card__sub {
   margin-top: 2px;
   color: var(--cdh-muted);
