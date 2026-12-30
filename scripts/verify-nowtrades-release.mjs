@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { releaseTarget, smoke } from './nowtrades-production-smoke.mjs';
+import { productionServicesReady, releaseTarget, smoke } from './nowtrades-production-smoke.mjs';
 import preview from './check-nowtrades-preview.cjs';
 
 const previewOrigin = 'https://nowtrades-demo.onrender.com';
@@ -94,7 +94,7 @@ export async function verifyRelease(
   await waitFor(
     async () => {
       const ready = await readJson(request, target.origin, '/api/ready');
-      return ready?.status === 'ready' && !ready.mode;
+      return productionServicesReady(ready);
     },
     20,
     'production readiness',
