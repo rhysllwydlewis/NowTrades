@@ -847,3 +847,18 @@ test.describe('Settings: accessibility', () => {
     });
   }
 });
+
+test('trade reminder switches keep their individual accessible names and category conditions', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await openSettings(page, context, baseURL, supplier);
+  const reminders = page.locator('#supplier-reminder-prefs');
+  await expect(reminders.getByRole('switch', { name: 'No services listed' })).toBeChecked();
+  await expect(
+    reminders.getByRole('switch', { name: 'Category missing or set to “Other”' })
+  ).toBeChecked();
+  await expect(reminders.getByRole('switch', { name: /Service photos missing/ })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Delete account', exact: true })).toBeEnabled();
+});

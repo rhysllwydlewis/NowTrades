@@ -171,7 +171,6 @@
 <header class="settings-hero">
   <div class="settings-hero__copy">
     <h1 class="settings-hero__title">Settings</h1>
-    <p class="settings-hero__lede">Your account details, how we contact you, and your security.</p>
   </div>
   <div class="settings-hero__actions">
     <a href="/dashboard" id="settings-dashboard-link" class="settings-btn settings-btn--secondary" hidden>Back to dashboard</a>
@@ -195,7 +194,6 @@
   <div class="settings-card__head">
     <div>
       <h2 class="settings-card__title" id="account-card-title">Account information</h2>
-      <p class="settings-card__sub">Your photo, name and contact details.</p>
     </div>
   </div>
   <div class="settings-card__body">
@@ -254,7 +252,7 @@
     </div>
 
     <div id="email-unverified-notice" class="settings-notice settings-notice--warn" hidden>
-      <p><strong>Your email address is not verified yet.</strong> Verify it so we can reach you about your account.</p>
+      <p><strong>Your email address hasn’t been verified.</strong></p>
       <div class="settings-btn-group">
         <button type="button" class="settings-btn settings-btn--secondary settings-btn-sm" id="resend-verification-btn">Send verification email</button>
         <span id="resend-verification-status" class="settings-field-status" role="status" aria-live="polite"></span>
@@ -278,7 +276,7 @@
     </div>
 
     <div id="supplier-profile-callout" class="settings-notice settings-notice--info" hidden>
-      <p><strong>Supplier?</strong> This page controls your personal account details. Manage your business listing name, social links and supplier profile from your <a href="/dashboard/supplier">Supplier Dashboard</a>.</p>
+      <p>Edit your business listing on your <a href="/dashboard/supplier">trade dashboard</a>.</p>
     </div>
 
     <div class="settings-actions">
@@ -294,7 +292,6 @@
   <div class="settings-card__head">
     <div>
       <h2 class="settings-card__title" id="account-type-title">Account type</h2>
-      <p class="settings-card__sub">Find and contact tradespeople as a customer, or list your business with a trade account.</p>
     </div>
     <span id="account-type-badge" class="settings-pill settings-pill--accent">Currently: Customer</span>
   </div>
@@ -322,7 +319,7 @@
           <input type="text" id="at-location" maxlength="200" placeholder="London, UK" autocomplete="address-level2">
         </div>
       </div>
-      <p class="settings-note">You'll be moved to your new trade dashboard to finish setting up your listing and submit it for review. Your customer account stays exactly as it is otherwise.</p>
+      <p class="settings-note">Finish your listing and submit it for review on the trade dashboard. Your existing account details stay the same.</p>
       <div class="settings-actions">
         <button class="settings-btn settings-btn--primary" type="button" id="account-type-supplier-submit">Switch to a trade account</button>
         <span id="account-type-supplier-status" class="settings-status" role="status" aria-live="polite"></span>
@@ -334,8 +331,8 @@
   <div id="account-type-become-customer" hidden>
     <div class="settings-row settings-row--split">
       <div class="settings-row__text">
-        <p class="settings-row__title">Switch to a customer account</p>
-        <p class="settings-row__desc">Your trade listing will be paused (not deleted) while you're a customer. You can switch back later to reactivate it.</p>
+
+        <p class="settings-row__desc">Switching pauses your trade listing. Switch back to reactivate it.</p>
       </div>
       <button type="button" id="account-type-customer-trigger" class="settings-btn settings-btn--secondary settings-btn-sm">Switch to a customer account</button>
     </div>
@@ -349,7 +346,6 @@
   <div class="settings-card__head">
     <div>
       <h2 class="settings-card__title" id="notifications-title">Notification preferences</h2>
-      <p class="settings-card__sub">Choose which emails and sounds you get.</p>
     </div>
   </div>
   <div class="settings-card__body">
@@ -400,15 +396,11 @@
   <!-- Supplier reminder emails (supplier accounts only) -->
   <div id="supplier-reminder-prefs" class="settings-group" hidden>
     <h3 class="settings-group__title">Trade account reminders</h3>
-    <p class="settings-group__text">
-      Occasionally we'll email you reminders about outstanding items on your trade account.
-      You can control which reminders you receive below.
-    </p>
+
 
     <div class="settings-row settings-row--master">
       <label class="settings-row__text" for="ap-enabled">
-        <span class="settings-row__title">Send me reminder emails about incomplete tasks</span>
-        <span class="settings-row__desc">Master switch for all reminders</span>
+        <span class="settings-row__title">Email me about unfinished listing tasks</span>
       </label>
       <label class="settings-switch">
         <input id="ap-enabled" type="checkbox" role="switch" checked>
@@ -419,8 +411,7 @@
     <div id="ap-sub-prefs" class="settings-rows settings-rows--indent">
       <div class="settings-row">
         <label class="settings-row__text" for="ap-missing-packages">
-          <span class="settings-row__title">Remind me to create packages</span>
-          <span class="settings-row__desc">Email me if I haven't created any service packages yet</span>
+          <span class="settings-row__title">No services listed</span>
         </label>
         <label class="settings-switch">
           <input id="ap-missing-packages" type="checkbox" role="switch" checked>
@@ -430,8 +421,7 @@
 
       <div class="settings-row">
         <label class="settings-row__text" for="ap-incomplete-profile">
-          <span class="settings-row__title">Remind me to complete my profile</span>
-          <span class="settings-row__desc">Email me if my trade profile is missing required information</span>
+          <span class="settings-row__title">Required profile details missing</span>
         </label>
         <label class="settings-switch">
           <input id="ap-incomplete-profile" type="checkbox" role="switch" checked>
@@ -441,8 +431,7 @@
 
       <div class="settings-row">
         <label class="settings-row__text" for="ap-missing-photos">
-          <span class="settings-row__title">Remind me to upload photos</span>
-          <span class="settings-row__desc">Email me if I haven't added any photos to my trade listing</span>
+          <span class="settings-row__title">No listing photos</span>
         </label>
         <label class="settings-switch">
           <input id="ap-missing-photos" type="checkbox" role="switch" checked>
@@ -452,8 +441,7 @@
 
       <div class="settings-row">
         <label class="settings-row__text" for="ap-uncategorized">
-          <span class="settings-row__title">Remind me to pick a category</span>
-          <span class="settings-row__desc">Email me if my listing has no category, or is still set to "Other"</span>
+          <span class="settings-row__title">Category missing or set to “Other”</span>
         </label>
         <label class="settings-switch">
           <input id="ap-uncategorized" type="checkbox" role="switch" checked>
@@ -463,8 +451,8 @@
 
       <div class="settings-row">
         <label class="settings-row__text" for="ap-packages-missing-photos">
-          <span class="settings-row__title">Remind me about package photos</span>
-          <span class="settings-row__desc">Email me if one of my packages has no photo of its own. Photos on my profile don't count towards a package.</span>
+          <span class="settings-row__title">Service photos missing</span>
+          <span class="settings-row__desc">Profile photos don’t count as service photos.</span>
         </label>
         <label class="settings-switch">
           <input id="ap-packages-missing-photos" type="checkbox" role="switch" checked>
@@ -489,8 +477,7 @@
 
       <div class="settings-row">
         <label class="settings-row__text" for="community-digest-cadence">
-          <span class="settings-row__title">Community digest emails</span>
-          <span class="settings-row__desc">How often we email you about new community discussions</span>
+          <span class="settings-row__title">Community discussion emails</span>
         </label>
         <select id="community-digest-cadence" class="settings-select">
           <option value="immediate">Immediately</option>
@@ -516,7 +503,7 @@
       <div class="settings-row" id="verification-reminder-row" hidden>
         <label class="settings-row__text" for="verification-reminder-enabled">
           <span class="settings-row__title">Email verification reminders</span>
-          <span class="settings-row__desc">Reminders to verify your email address (sent at most twice)</span>
+          <span class="settings-row__desc">At most two emails.</span>
         </label>
         <label class="settings-switch">
           <input id="verification-reminder-enabled" type="checkbox" role="switch" checked>
@@ -578,14 +565,12 @@
 <section class="settings-card settings-card--danger" id="danger-zone-card" aria-labelledby="danger-title">
   <div class="settings-card__head">
     <div>
-      <h2 class="settings-card__title" id="danger-title">Danger zone</h2>
-      <p class="settings-card__sub">Actions here cannot be undone.</p>
+      <h2 class="settings-card__title" id="danger-title">Delete account</h2>
     </div>
   </div>
   <div class="settings-card__body">
     <div class="settings-row settings-row--split">
       <div class="settings-row__text">
-        <p class="settings-row__title">Delete account</p>
         <p class="settings-row__desc">Permanently delete your account and all associated data. This cannot be undone.</p>
       </div>
       <button type="button" id="delete-account-btn" class="settings-btn settings-btn--danger-outline settings-btn-sm">Delete account</button>
@@ -604,7 +589,7 @@
     <h2 class="settings-dialog__title" id="remove-photo-title">Remove your profile photo?</h2>
   </div>
   <div class="settings-dialog__body">
-    <p class="settings-dialog__text">Your initials will be shown instead. You can upload a new photo at any time.</p>
+    <p class="settings-dialog__text">Your initials will replace the photo.</p>
     <div class="settings-dialog__actions">
       <button type="button" class="settings-btn settings-btn--secondary" id="remove-photo-cancel">Keep photo</button>
       <button type="button" class="settings-btn settings-btn--danger" id="remove-photo-confirm">Remove photo</button>

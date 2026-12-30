@@ -144,19 +144,16 @@ class ConversationListV4 {
       pinned: {
         icon: '📌',
         title: 'No pinned conversations',
-        sub: 'Pin a conversation to find it quickly.',
       },
-      unread: { icon: '✅', title: 'All caught up!', sub: 'You have no unread conversations.' },
+      unread: { icon: '✅', title: 'No unread conversations' },
       archived: {
         icon: '🗂️',
         title: 'No archived conversations',
-        sub: 'Archived conversations will appear here.',
       },
     };
     const cfg = tabMessages[this.activeTab] || {
       icon: '💬',
       title: 'No conversations yet',
-      sub: 'Start a new conversation to get going.',
     };
 
     // Build using DOM methods so values are always escaped even if source changes
@@ -173,20 +170,15 @@ class ConversationListV4 {
     titleEl.className = 'messenger-v4__empty-title';
     titleEl.textContent = cfg.title;
 
-    const subEl = document.createElement('p');
-    subEl.className = 'messenger-v4__empty-sub';
-    subEl.textContent = cfg.sub;
-
     wrapper.appendChild(iconEl);
     wrapper.appendChild(titleEl);
-    wrapper.appendChild(subEl);
 
     if (this.activeTab === 'all') {
       const cta = document.createElement('button');
       cta.className = 'messenger-v4__empty-cta';
       cta.dataset.action = 'new-conversation';
       cta.setAttribute('aria-label', 'Start a new conversation');
-      cta.textContent = '+ New Conversation';
+      cta.textContent = 'New conversation';
       wrapper.appendChild(cta);
     }
 
