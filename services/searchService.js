@@ -125,7 +125,11 @@ function normalizeSupplierQuery(raw) {
   const maxPrice = raw.maxPrice !== undefined ? Number(raw.maxPrice) : undefined;
   const minRating =
     raw.minRating !== undefined && raw.minRating !== '' ? Number(raw.minRating) : undefined;
-  const maxDistance = raw.maxDistance !== undefined ? Number(raw.maxDistance) : undefined;
+  const distanceInput = raw.maxDistance;
+  const maxDistance =
+    typeof distanceInput === 'number' || (typeof distanceInput === 'string' && distanceInput.trim())
+      ? Number(distanceInput)
+      : undefined;
   const minGuests = raw.minGuests !== undefined ? Number(raw.minGuests) : undefined;
 
   // Amenities: accept CSV string or array, trim each entry, drop empties

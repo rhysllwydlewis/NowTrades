@@ -86,6 +86,12 @@ test('zero is also a strict radius, not an instruction to use approximate locati
   expect(page.results).toHaveLength(0);
 });
 
+test.each(['', '   ', null])('a blank radius (%j) still means unlimited', async maxDistance => {
+  const page = await search({ maxDistance });
+  expect(page.appliedSort).toBe('distance');
+  expect(page.results.map(row => row.id)).toEqual(['near', 'point', 'far', 'undisclosed']);
+});
+
 test('no postcode does not create estimates', async () => {
   const page = await search({ postcode: '' });
   expect(page.appliedSort).toBe('relevance');
