@@ -577,15 +577,6 @@ router.delete('/', writeLimiter, accountAuth, csrfProtection, async (req, res) =
 
     const userId = user.id;
 
-    // Delete avatar if present — a stored file, not covered by the cascade below.
-    if (user.avatarUrl) {
-      try {
-        await photoUpload.deleteImage(user.avatarUrl);
-      } catch (avatarErr) {
-        logger.warn('Could not delete avatar during account deletion:', avatarErr);
-      }
-    }
-
     // Reuse the same cascade the admin "delete user" flow uses, so
     // self-service deletion cancels any live Stripe subscription, removes
     // or anonymises everything the account owns on the supplier side
@@ -610,6 +601,16 @@ router.delete('/', writeLimiter, accountAuth, csrfProtection, async (req, res) =
         error: deleteErr.message || 'Failed to delete account. Please try again.',
         code: deleteErr.code,
       });
+    }
+
+    // Only clean up the avatar after the account deletion succeeds. A failed
+    // deletion must not remove an image that the surviving account still uses.
+    if (user.avatarUrl) {
+      try {
+        await photoUpload.deleteImage(user.avatarUrl);
+      } catch (avatarErr) {
+        logger.warn('Could not delete avatar during account deletion:', avatarErr);
+      }
     }
 
     logger.info(`Account permanently deleted (self-service): ${userId}`, { cascadeSummary });

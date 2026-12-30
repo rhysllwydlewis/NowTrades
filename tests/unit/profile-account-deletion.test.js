@@ -92,7 +92,7 @@ function buildDb(seed = {}) {
   };
 }
 
-function buildApp({ db, cancelSubscriptionForAccountDeletion }) {
+function buildApp({ db, cancelSubscriptionForAccountDeletion, deleteImage = jest.fn() }) {
   jest.resetModules();
 
   jest.doMock('../../middleware/auth', () => ({
@@ -122,6 +122,7 @@ function buildApp({ db, cancelSubscriptionForAccountDeletion }) {
     clearSearchCache: jest.fn(async () => undefined),
   }));
   jest.doMock('../../routes/suppliers', () => ({ invalidatePackageCaches: jest.fn() }));
+  jest.doMock('../../photo-upload', () => ({ deleteImage }));
   jest.doMock('../../db-unified', () => db);
 
   const profileRoutes = require('../../routes/profile');
@@ -326,6 +327,54 @@ describe('DELETE /api/profile — self-service account deletion', () => {
       subject: null,
       message: null,
     });
+  });
+
+  test.each(['customer', 'supplier'])(
+    'keeps the %s avatar when deleting the user record fails',
+    async role => {
+      const user = {
+        id: 'user_1',
+        email: 'member@example.com',
+        role,
+        avatarUrl: '/api/photos/avatar-fixture',
+      };
+      const db = buildDb({ users: [user] });
+      db.deleteOne.mockResolvedValueOnce(false);
+      const deleteImage = jest.fn();
+      const app = buildApp({
+        db,
+        deleteImage,
+        cancelSubscriptionForAccountDeletion: jest.fn(async () => {}),
+      });
+
+      await request(app).delete('/api/profile').send({ email: user.email }).expect(500);
+
+      expect(db.data.users).toEqual([user]);
+      expect(deleteImage).not.toHaveBeenCalled();
+    }
+  );
+
+  test('cleans up the avatar only once the account has been deleted', async () => {
+    const user = {
+      id: 'user_1',
+      email: 'member@example.com',
+      role: 'customer',
+      avatarUrl: '/api/photos/avatar-fixture',
+    };
+    const db = buildDb({ users: [user] });
+    const observedAccounts = [];
+    const deleteImage = jest.fn(async () => observedAccounts.push(db.data.users.length));
+    const app = buildApp({
+      db,
+      deleteImage,
+      cancelSubscriptionForAccountDeletion: jest.fn(async () => {}),
+    });
+
+    await request(app).delete('/api/profile').send({ email: user.email }).expect(200);
+
+    expect(deleteImage).toHaveBeenCalledTimes(1);
+    expect(deleteImage).toHaveBeenCalledWith(user.avatarUrl);
+    expect(observedAccounts).toEqual([0]);
   });
 
   test('rejects deletion when the confirmation email does not match', async () => {

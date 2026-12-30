@@ -31,7 +31,9 @@ describe('minimum service age', () => {
     expect(terms).toContain('NowTrades services are restricted to users aged 18 years or older.');
     expect(terms).toContain('<a href="/privacy">Privacy Notice</a>');
 
-    const ageSection = privacy.split("Age Eligibility and Children's Privacy")[1]?.split('13. Changes')[0];
+    const ageSection = privacy
+      .split("Age Eligibility and Children's Privacy")[1]
+      ?.split('13. Changes')[0];
     expect(ageSection).toContain('NowTrades is for people aged 18 or over');
     expect(ageSection).toContain('<a href="/terms">Terms of Service</a>');
     expect(ageSection).toContain('someone under 18');
@@ -45,7 +47,9 @@ describe('minimum service age', () => {
 
 describe('legal trades terminology', () => {
   it('describes the age rule and directory listings in terms of trades', () => {
-    const rationale = legal.split('Why Age Restrictions Apply')[1]?.split('Registration Requirements')[0];
+    const rationale = legal
+      .split('Why Age Restrictions Apply')[1]
+      ?.split('Registration Requirements')[0];
     expect(rationale).toContain('arrange work and buy or sell goods');
     expect(rationale).not.toMatch(/event planning|venues/i);
     expect(terms).toContain('suitability for a particular project');
@@ -196,9 +200,24 @@ describe('legal brand and request channels', () => {
     expect(html).toMatch(/href="\/contact(?:\?subject=[^"#]+)?#contact-form"/);
   });
 
+  it('exposes the existing self-service deletion path and keeps assisted requests', () => {
+    const dataRights = read('public/data-rights.html');
+    expect(dataRights).toContain('Delete your account in <a href="/settings">Settings</a>');
+    expect(dataRights).toContain('/contact?subject=Account%20Deletion%20Request#contact-form');
+    expect(dataRights).toContain('may be anonymised rather than erased');
+    expect(dataRights).not.toContain('A complete export of your data in JSON or CSV format');
+    expect(legal).toContain(
+      'Delete your account in <a href="/settings" rel="nofollow">Settings</a>'
+    );
+  });
+
   it('distinguishes data and illegal-content requests without changing their policy rules', () => {
     const dataRights = read('public/data-rights.html');
-    for (const subject of ['Data Access Request', 'Account Deletion Request', 'Data Portability Request']) {
+    for (const subject of [
+      'Data Access Request',
+      'Account Deletion Request',
+      'Data Portability Request',
+    ]) {
       expect(dataRights).toContain(`/contact?subject=${encodeURIComponent(subject)}#contact-form`);
     }
     expect(legal).toContain('/contact?subject=Report%20illegal%20content#contact-form');
