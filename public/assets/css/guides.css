@@ -1006,11 +1006,34 @@
   border-radius: inherit;
 }
 
-/* Tool links and inner buttons must sit above the stretched link */
+/* A card tool is a separate action, above the stretched article link. */
 .guide-card__tool-link {
   position: relative;
   z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   margin-left: auto;
+  padding: 6px 14px;
+  border-radius: var(--guides-radius-sm);
+  background: var(--guides-soft);
+  color: var(--nt-brand-ink, #10283a);
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.guide-card__tool-link:hover,
+.guide-card__tool-link:focus-visible {
+  background: #ffe6ba;
+  color: var(--nt-brand-ink, #10283a);
+}
+
+.guide-card__tool-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 /* Keyboard focus ring: suppress default on anchor, highlight card instead */
@@ -1019,12 +1042,6 @@
 }
 .guide-card:has(.guide-card__cta:focus-visible) {
   box-shadow: 0 0 0 3px var(--guides-accent), 0 2px 12px rgba(16, 40, 58,0.10);
-}
-
-/* Tool link in guide cards — compact version of article-end-cta__tool */
-.guide-card__tool-link {
-  font-size: 0.75rem !important;
-  padding: 6px 14px !important;
 }
 
 /* Affiliate badge on card */
