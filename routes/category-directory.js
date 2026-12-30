@@ -214,11 +214,11 @@ function readCategoryData() {
  */
 function renderSupplierCard(entry) {
   const url = supplierPath(entry.supplier);
-  const name = escapeHtml(entry.supplier.name || entry.supplier.businessName || 'Event supplier');
+  const name = escapeHtml(entry.supplier.name || entry.supplier.businessName || 'Trade business');
   const heading = url
     ? `<a class="efl-card__stretched-link" href="${escapeHtml(url)}">${name}</a>`
     : name;
-  const initials = String(entry.supplier.name || entry.supplier.businessName || 'Event supplier')
+  const initials = String(entry.supplier.name || entry.supplier.businessName || 'Trade business')
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
@@ -233,7 +233,7 @@ function renderSupplierCard(entry) {
 
   return `<li class="efl-card" data-supplier-id="${escapeHtml(entry.supplier.id)}">
     <div class="efl-card__top">
-      <span class="efl-card__avatar" aria-hidden="true">${escapeHtml(initials || 'EF')}</span>
+      <span class="efl-card__avatar" aria-hidden="true">${escapeHtml(initials || 'NT')}</span>
       <span class="efl-card__arrow" aria-hidden="true">&#8599;</span>
     </div>
     <div class="efl-card__body"><h3>${heading}</h3></div>
@@ -247,12 +247,11 @@ function renderSupplierCard(entry) {
  * @returns {string} Page HTML.
  */
 function renderCategoryDirectoryPage(model) {
-  const { category, metadata, intro, rankedSuppliers, packages, relatedCategories } = model;
+  const { category, metadata, intro, rankedSuppliers, relatedCategories } = model;
   const sections = [];
 
   sections.push(`<section class="efl-hero">
     <div class="efl-hero__copy">
-      <span class="efl-hero__kicker"><span aria-hidden="true">&#9679;</span> Browse by category</span>
       <h1>${escapeHtml(metadata.heading)}</h1>
       ${intro ? `<p class="efl-hero__intro">${escapeHtml(intro)}</p>` : ''}
       <form class="efl-search" role="search" action="/suppliers" method="GET">
@@ -260,30 +259,20 @@ function renderCategoryDirectoryPage(model) {
         <span class="efl-search__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg></span>
         <input id="efl-category-search" type="search" name="q" placeholder="Search ${escapeHtml(category.name.toLowerCase())}&hellip;" />
         <input type="hidden" name="category" value="${escapeHtml(category.name)}" />
-        <button type="submit"><span class="efl-search-label--long">Search suppliers</span><span class="efl-search-label--short">Search</span></button>
+        <button type="submit"><span class="efl-search-label--long">Search listings</span><span class="efl-search-label--short">Search</span></button>
       </form>
-      <p class="efl-hero__trust"><span aria-hidden="true">&#10003;</span> Free to browse <span aria-hidden="true">&#183;</span> Message tradespeople directly</p>
     </div>
   </section>`);
 
   if (rankedSuppliers.length) {
-    const summary = [
-      `<li><strong>${rankedSuppliers.length}</strong><span>${rankedSuppliers.length === 1 ? 'supplier' : 'suppliers'} nationwide</span></li>`,
-      packages.length
-        ? `<li><strong>${packages.length}</strong><span>${packages.length === 1 ? 'package' : 'packages'} available</span></li>`
-        : '',
-    ]
-      .filter(Boolean)
-      .join('');
-    sections.push(`<ul class="efl-summary">${summary}</ul>`);
     sections.push(`<section class="efl-section" aria-labelledby="efl-suppliers">
-      <h2 id="efl-suppliers">${escapeHtml(category.name)} suppliers</h2>
+      <h2 id="efl-suppliers">Business profiles</h2>
       <ul class="efl-grid">${rankedSuppliers.map(renderSupplierCard).join('\n')}</ul>
-      <p class="efl-note"><a href="/suppliers?category=${encodeURIComponent(category.name)}">Filter and sort every ${escapeHtml(category.name.toLowerCase())} supplier on the live map &rarr;</a></p>
+      <p class="efl-note"><a href="/suppliers?category=${encodeURIComponent(category.name)}">Filter listings &rarr;</a></p>
     </section>`);
   } else {
     sections.push(`<section class="efl-section">
-      <p class="efl-prose">We are still building NowTrades's ${escapeHtml(category.name.toLowerCase())} network. <a href="/suppliers?category=${encodeURIComponent(category.name)}">See what's currently listed</a> or <a href="/for-suppliers">add your business</a>.</p>
+      <p class="efl-prose">No listings in this category yet. <a href="/suppliers">Browse all trades</a> or <a href="/for-suppliers">add your business</a>.</p>
     </section>`);
   }
 
@@ -311,9 +300,7 @@ function renderCategoryDirectoryPage(model) {
     </section>`);
   }
 
-  sections.push(
-    `<p class="efl-note"><a href="/locations">Prefer to browse by city instead?</a></p>`
-  );
+  sections.push(`<p class="efl-note"><a href="/locations">Browse by city</a></p>`);
 
   return sections.join('\n');
 }
@@ -328,20 +315,18 @@ function renderHub(entries) {
     .map(
       entry => `<li class="efl-card">
       <h3><a class="efl-card__stretched-link" href="/categories/${escapeHtml(entry.category.slug)}">${escapeHtml(entry.category.name)}</a></h3>
-      <p class="efl-card__meta">${entry.rankedSuppliers.length} ${entry.rankedSuppliers.length === 1 ? 'supplier' : 'suppliers'}</p>
+      <p class="efl-card__meta">${entry.rankedSuppliers.length} ${entry.rankedSuppliers.length === 1 ? 'listing' : 'listings'}</p>
     </li>`
     )
     .join('');
 
   return `<section class="efl-hero">
     <div class="efl-hero__copy">
-      <span class="efl-hero__kicker"><span aria-hidden="true">&#9679;</span> Browse NowTrades</span>
       <h1>Browse trades by category</h1>
-      <p class="efl-hero__intro">Find plumbers, electricians, builders, roofers and other trades across the UK.</p>
     </div>
   </section>
   <section class="efl-section" aria-labelledby="efl-categories">
-    <h2 id="efl-categories">Trade categories</h2>
+    <h2 id="efl-categories" class="efl-sr-only">Trade categories</h2>
     <ul class="efl-grid">${cards}</ul>
   </section>`;
 }

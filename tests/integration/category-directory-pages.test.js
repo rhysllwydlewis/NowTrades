@@ -83,6 +83,15 @@ describe('GET /categories/:categorySlug', () => {
     expect(response.text).toMatch(/content="noindex,follow"/);
   });
 
+  it('gives the inventory once without promotional labels and keeps the category search', async () => {
+    mockDb.seed('suppliers', [supplier('1', 'Handyman')]);
+    const { text } = await request(buildApp()).get('/categories/handyman').expect(200);
+    expect(text).toContain('Showing 1 business');
+    expect(text).toContain('type="hidden" name="category" value="Handyman"');
+    expect(text).toContain('href="/suppliers?category=Handyman"');
+    expect(text).not.toMatch(/Free to browse|Browse by category|efl-summary/);
+  });
+
   it('is indexable with a self-referencing canonical once there is real inventory', async () => {
     mockDb.seed('suppliers', [
       supplier('1', 'Building'),
@@ -95,7 +104,7 @@ describe('GET /categories/:categorySlug', () => {
     expect(response.text).toContain(
       '<link rel="canonical" href="https://nowtrades.com/categories/building" />'
     );
-    expect(response.text).toContain('<h1>Building tradespeople across the UK</h1>');
+    expect(response.text).toContain('<h1>Building</h1>');
     expect(response.text).toMatch(/<meta name="description" content="[^"]+" \/>/);
     expect(response.text).toContain('"@type":"CollectionPage"');
   });
@@ -152,10 +161,10 @@ describe('GET /categories/:categorySlug', () => {
         'suppliers',
         ['1', '2', '3'].map(id => supplier(id, category))
       );
-      const response = await request(buildApp()).get(`/categories/${  slug}`);
+      const response = await request(buildApp()).get(`/categories/${slug}`);
       expect(response.status).toBe(200);
-      expect(response.text).toContain(`<summary>${  question  }</summary>`);
-      expect(response.text).toContain(`"name":"${  question  }"`);
+      expect(response.text).toContain(`<summary>${question}</summary>`);
+      expect(response.text).toContain(`"name":"${question}"`);
       expect(response.text).not.toMatch(/wedding|event-flow\.co\.uk/i);
     }
   );
@@ -190,6 +199,17 @@ describe('GET /categories/:categorySlug', () => {
 });
 
 describe('GET /categories', () => {
+  it('keeps empty categories discoverable and offers a useful alternative', async () => {
+    mockDb.seed('suppliers', []);
+    const app = buildApp();
+    const hub = await request(app).get('/categories').expect(200);
+    expect(hub.text).toContain('href="/categories/handyman"');
+    expect(hub.text).toContain('0 listings');
+    const detail = await request(app).get('/categories/handyman').expect(200);
+    expect(detail.text).toContain('No listings in this category yet.');
+    expect(detail.text).toContain('<a href="/suppliers">Browse all trades</a>');
+  });
+
   it('is noindex when no category currently has enough suppliers', async () => {
     mockDb.seed('suppliers', [supplier('1', 'Building')]);
     const response = await request(buildApp()).get('/categories');
