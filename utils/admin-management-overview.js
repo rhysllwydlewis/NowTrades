@@ -141,11 +141,17 @@ function buildMediaSummary({
       rejected,
       autoApprove: photoAutoApprove,
     },
-    homepageCollage: {
-      total: asArray(collageMedia).length,
-      photos: countWhere(collageMedia, item => item.type === 'photo' || item.type === 'image'),
-      videos: countWhere(collageMedia, item => item.type === 'video'),
-    },
+    homepageCollage:
+      collageMedia === null
+        ? null
+        : {
+            total: asArray(collageMedia).length,
+            photos: countWhere(
+              collageMedia,
+              item => item.type === 'photo' || item.type === 'image'
+            ),
+            videos: countWhere(collageMedia, item => item.type === 'video'),
+          },
     pexels: {
       configured: pexelsStatus.configured === true,
       successRate: metrics.successRate || 0,
@@ -242,6 +248,19 @@ function buildRecommendations({ homepage, content, media, dbStatus }) {
     );
   }
 
+  if (media.homepageCollage === null) {
+    recommendations.push(
+      buildRecommendation(
+        'homepage-media-unavailable',
+        'warning',
+        'media',
+        'Homepage uploads unavailable',
+        'Refresh the media list before changing uploads.',
+        '/admin-media'
+      )
+    );
+  }
+
   if (media.supplierPhotos.pending > 0) {
     recommendations.push(
       buildRecommendation(
@@ -281,7 +300,7 @@ function buildAdminManagementOverview(input = {}) {
   const content = buildContentSummary(input.content || {}, input.packages || []);
   const media = buildMediaSummary({
     photos: input.photos || [],
-    collageMedia: input.collageMedia || [],
+    collageMedia: input.collageMedia,
     pexelsStatus: input.pexelsStatus || {},
     pexelsMetrics: input.pexelsMetrics || {},
     photoAutoApprove: (input.settings?.features || {}).photoAutoApprove !== false,

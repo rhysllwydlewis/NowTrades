@@ -78,8 +78,10 @@
             : 'Supplier photos needing manual review',
         },
         {
-          value: overview.media.homepageCollage.total,
-          label: `${overview.media.homepageCollage.videos} uploaded videos`,
+          value: overview.media.homepageCollage?.total ?? 'Unavailable',
+          label: overview.media.homepageCollage
+            ? `${overview.media.homepageCollage.videos} uploaded videos`
+            : 'Homepage uploads',
         },
         {
           value: overview.media.pexels.configured ? 'Ready' : 'Missing',
