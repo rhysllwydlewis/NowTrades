@@ -425,19 +425,9 @@
         writeStorage(open);
       }
 
-      /*
-       * Move keyboard focus into the panel when opening so the user can
-       * immediately interact with the newly revealed controls.
-       * preventScroll avoids the page jumping when the panel expands.
-       * A small delay lets the CSS max-height transition begin first.
-       */
+      // Move focus during the opening action, never after the user has moved on.
       if (open && animate) {
-        setTimeout(() => {
-          const firstControl = panel.querySelector('select, input');
-          if (firstControl) {
-            firstControl.focus({ preventScroll: true });
-          }
-        }, 60);
+        panel.querySelector('select, input')?.focus({ preventScroll: true });
       }
     }
 

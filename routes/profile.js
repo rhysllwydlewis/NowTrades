@@ -625,6 +625,13 @@ router.delete('/', writeLimiter, accountAuth, csrfProtection, async (req, res) =
     }
     res.clearCookie('token');
 
+    if (cascadeSummary?.billingReconciliationPending) {
+      return res.json({
+        ok: true,
+        billingStatus: 'pending_provider_confirmation',
+        message: 'Account deleted. Subscription cancellation is awaiting provider confirmation.',
+      });
+    }
     return res.json({ ok: true, message: 'Account permanently deleted' });
   } catch (err) {
     logger.error('Error deleting account:', err);

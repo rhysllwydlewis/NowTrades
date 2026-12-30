@@ -33,6 +33,7 @@ const files = {
   savedItems: path.join(DATA_DIR, 'savedItems.json'),
   savedSearches: path.join(DATA_DIR, 'savedSearches.json'),
   subscriptions: path.join(DATA_DIR, 'subscriptions.json'),
+  account_closure_billing: path.join(DATA_DIR, 'account_closure_billing.json'),
   referrals: path.join(DATA_DIR, 'referrals.json'),
   quoteRequests: path.join(DATA_DIR, 'quoteRequests.json'),
   enquiries: path.join(DATA_DIR, 'enquiries.json'),

@@ -40,6 +40,7 @@
 <style>
     /* The card captions were picking up the full heading size (about 2rem), so "Total Revenue
        (All Time)" took more room than the figure below it. Small label, like the other pages. */
+    #closure-billing-list li { overflow-wrap: anywhere; }
     .payments-stats-grid .stat-card h3 {
       font-size: 0.8125rem;
       font-weight: 600;
@@ -389,6 +390,14 @@
         </p>
       </div>
 
+      <section class="card" id="closure-billing" hidden aria-labelledby="closure-billing-heading">
+        <h3 id="closure-billing-heading">Account closures: billing review</h3>
+        <p class="small" id="closure-billing-status" role="status"></p>
+        <ul id="closure-billing-list"></ul>
+        <button type="button" class="btn" id="closure-billing-refresh">Refresh cases</button>
+        <button type="button" class="btn" id="closure-billing-next" hidden>Next 50</button>
+      </section>
+
       <!-- Stats Overview -->
       <div class="stats-grid payments-stats-grid">
         <div class="stat-card">
@@ -512,7 +521,8 @@
 
 <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
 <script src="/assets/vendor/chart.umd.js?v=18.5.14" defer></script>
-<script src="/assets/js/pages/admin-payments-init.js?v=18.7.0" defer></script>
+<script src="/assets/js/pages/closure-billing-review.js?v=5d9ba1e0beab" defer></script>
+<script src="/assets/js/pages/admin-payments-init.js?v=feb3333101c0" defer></script>
 <script src="/assets/js/pages/admin-analytics-init.js?v=a4ff95b37160" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>

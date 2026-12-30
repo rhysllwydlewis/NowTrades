@@ -442,16 +442,10 @@ async function deleteUserAndOwnedData(userOrUserId, actor, options = {}) {
   const targetId = userIdOf(user);
 
   try {
-    // Cancel any live Stripe subscription first. Without this, deleting a
-    // paying supplier's account leaves Stripe billing a user record that no
-    // longer exists, with nobody left to notice or self-serve a cancellation.
-    try {
-      const subscriptionService = require('./subscriptionService');
-      await subscriptionService.cancelSubscriptionForAccountDeletion(targetId);
-    } catch (subErr) {
-      summary.errors.push(`subscription:${subErr.message}`);
-      logger.warn(`Could not cancel subscription for user ${targetId}:`, subErr);
-    }
+    // Record every known obligation before touching owned data, but do not cancel a
+    // provider contract while a failed deletion could still leave the account usable.
+    const billingClosure = require('./accountClosureBilling').runtime();
+    const handoff = await billingClosure.journal(targetId);
 
     mergeSummaries(summary, await cleanupSupplierOwnedDataForUser(user, options));
     mergeSummaries(summary, await cleanupCustomerOwnedDataForUser(user, options));
@@ -497,9 +491,23 @@ async function deleteUserAndOwnedData(userOrUserId, actor, options = {}) {
       logger.warn(`Could not remove analytics events for user ${targetId}:`, eventsErr);
     }
 
-    summary.deletedUser = await dbUnified.deleteOne('users', userDeleteTarget(user));
-    if (!summary.deletedUser) {
-      throw new Error(`Failed to delete user ${targetId}`);
+    summary.deletedUser = await billingClosure.commitAccountRemoval(targetId, handoff, () =>
+      dbUnified.deleteOne('users', userDeleteTarget(user))
+    );
+    try {
+      const billing = await require('./subscriptionService').cancelSubscriptionForAccountDeletion(
+        targetId,
+        handoff
+      );
+      if (billing?.pending) {
+        summary.billingReconciliationPending = billing.pending;
+      }
+    } catch {
+      // Account removal itself already succeeded; the durable cases are still available to the owner.
+      if (handoff.cases.length) {
+        summary.billingReconciliationPending = handoff.cases.length;
+      }
+      logger.warn('Account removed; billing follow-up could not be completed.');
     }
     return summary;
   } catch (err) {

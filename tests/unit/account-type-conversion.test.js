@@ -24,6 +24,18 @@ function makeDbUnified(seed = {}) {
   let idCounter = 0;
   return {
     data,
+    withTransaction: jest.fn(async work => {
+      const old = structuredClone(data);
+      try {
+        return await work();
+      } catch (error) {
+        for (const key of Object.keys(data)) {
+          delete data[key];
+        }
+        Object.assign(data, old);
+        throw error;
+      }
+    }),
     uid: jest.fn(prefix => `${prefix}_${++idCounter}`),
     find: jest.fn(async (collection, filter = {}) =>
       (data[collection] || []).filter(row => matches(row, filter))
@@ -412,6 +424,69 @@ describe('accountTypeConversion.service', () => {
 
       expect(dbUnified.data.users[0].role).toBe('customer');
       expect(dbUnified.data.users[0].lastAccountTypeChangeAt).toBeUndefined();
+    });
+
+    it('leaves the trade role and listing intact if paid follow-up cannot be saved', async () => {
+      const db = makeDbUnified({
+        users: [{ id: 'usr_1', role: 'supplier' }],
+        suppliers: [{ id: 'listing', ownerUserId: 'usr_1', approved: true }],
+        subscriptions: [
+          {
+            id: 'paid',
+            userId: 'usr_1',
+            stripeSubscriptionId: 'sub_fixture',
+            stripeCustomerId: 'cus_fixture',
+          },
+        ],
+      });
+      db.insertIfAbsent = jest.fn(async () => {
+        throw new Error('fixture storage outage');
+      });
+      const service = loadService(db);
+      await expect(
+        service.convertToCustomer(db.data.users[0], { actor: actorSelf })
+      ).rejects.toMatchObject({
+        code: 'BILLING_RECONCILIATION_UNAVAILABLE',
+        status: 503,
+      });
+      expect(db.data.users[0].role).toBe('supplier');
+      expect(db.data.suppliers[0].approved).toBe(true);
+      expect(db.updateOne).not.toHaveBeenCalled();
+    });
+
+    it('queues a paid contract even when there is no trade listing', async () => {
+      const db = makeDbUnified({
+        users: [{ id: 'usr_1', role: 'supplier' }],
+        subscriptions: [
+          {
+            id: 'paid',
+            userId: 'usr_1',
+            stripeSubscriptionId: 'sub_fixture',
+            stripeCustomerId: 'cus_fixture',
+          },
+        ],
+      });
+      db.insertIfAbsent = jest.fn(async (name, _key, document) => {
+        expect(db.data.users[0].role).toBe('supplier');
+        db.data[name] = [document];
+        return { inserted: true, document };
+      });
+      const service = loadService(db);
+      const result = await service.convertToCustomer(db.data.users[0], { actor: actorSelf });
+      expect(result).toMatchObject({
+        role: 'customer',
+        supplierSuspended: false,
+        subscriptionCancelled: false,
+        billingReviewPending: true,
+      });
+      expect(db.data.account_closure_billing).toHaveLength(1);
+      expect(db.data.account_closure_billing[0].state).toBe('pending');
+      expect(db.data.users[0]).toMatchObject({
+        role: 'customer',
+        subscriptionTier: 'free',
+        isPro: false,
+      });
+      expect(db.data.subscriptions[0].accessEndedForStripeSubscription).toBe('sub_fixture');
     });
 
     it('does not require a linked supplier profile to exist', async () => {

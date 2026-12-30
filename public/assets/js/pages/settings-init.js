@@ -1086,6 +1086,36 @@
     });
     byId('delete-step3-back').addEventListener('click', () => showStep(2));
 
+    function showPendingBillingReceipt() {
+      const heading = document.createElement('h2');
+      heading.id = 'deleted-billing-receipt';
+      heading.className = 'settings-dialog__title';
+      heading.textContent = 'Account deleted';
+      heading.tabIndex = -1;
+      const message = document.createElement('p');
+      message.className = 'settings-dialog__text';
+      message.textContent =
+        'Your subscription cancellation is awaiting provider confirmation. Contact support if you have a billing query.';
+      const support = document.createElement('a');
+      support.className = 'settings-btn settings-btn--secondary';
+      support.href = '/contact';
+      support.textContent = 'Contact support';
+      const home = document.createElement('a');
+      home.className = 'settings-btn settings-btn--primary';
+      home.href = '/';
+      home.textContent = 'Back to home';
+      const body = document.createElement('div');
+      body.className = 'settings-dialog__body';
+      const actions = document.createElement('div');
+      actions.className = 'settings-dialog__actions';
+      actions.append(support, home);
+      body.append(heading, message, actions);
+      dialog.replaceChildren(body);
+      dialog.setAttribute('aria-labelledby', heading.id);
+      dialog.addEventListener('close', () => window.location.replace('/'), { once: true });
+      heading.focus();
+    }
+
     confirmBtn.addEventListener('click', async () => {
       deleting = true;
       confirmBtn.disabled = true;
@@ -1100,8 +1130,12 @@
           throw new Error(data.error || 'Deletion failed');
         }
         deleting = false;
-        dialog.close();
         localStorage.clear();
+        if (data.billingStatus === 'pending_provider_confirmation') {
+          showPendingBillingReceipt();
+          return;
+        }
+        dialog.close();
         window.location.href = '/?deleted=1';
       } catch (err) {
         deleting = false;
@@ -1162,6 +1196,24 @@
             message = `You can change your account type again in ${data.retryAfterDays} day(s).`;
           }
           throw new Error(message);
+        }
+        if (data.billingStatus === 'pending_provider_confirmation' && targetRole === 'customer') {
+          downgradeDialog?.close();
+          setStatus(
+            statusEl,
+            'Your account is now a customer account. Subscription cancellation is awaiting provider confirmation. ',
+            'success'
+          );
+          const next = document.createElement('a');
+          next.href = data.reauthRequired
+            ? '/auth?redirect=%2Fdashboard%2Fcustomer'
+            : '/dashboard/customer';
+          next.textContent = data.reauthRequired
+            ? 'Sign in to continue'
+            : 'Continue to your dashboard';
+          statusEl.append(next);
+          next.focus();
+          return true;
         }
         setStatus(statusEl, 'Account type updated. Redirecting…', 'success');
         if (typeof Toast !== 'undefined') {

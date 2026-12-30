@@ -774,6 +774,40 @@ test.describe('Compact directory search and pricing comparison @backend', () => 
 
 test.describe('Short, legible authentication and trade directory controls @backend', () => {
   test.skip(!backend, 'Requires isolated backend server');
+
+  // Keep the rendered 44px target; Chromium can report 43.999992px for a 44px box.
+  // 0.0001px is far smaller than a layout subpixel, so a genuinely smaller target still fails.
+  async function expectTouchHeight(control) {
+    const box = await control.boundingBox();
+    expect(box.height + 0.0001).toBeGreaterThanOrEqual(44);
+  }
+
+  test('opening mobile filters respects the next keyboard focus choice', async ({ page, context, baseURL }) => {
+    const startTime = Date.now();
+    await page.clock.install({ time: startTime });
+    await consent(context, baseURL);
+    await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto('/suppliers');
+    await page.clock.pauseAt(startTime + 60_000);
+    const toggle = page.locator('#sp-adv-toggle');
+    const approved = page.getByRole('checkbox', { name: 'Show approved listings only' });
+    await toggle.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await approved.focus();
+    // Finish the opening transition after the person has chosen their next control.
+    await page.clock.runFor(400);
+    await expect(approved).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(approved).toBeChecked();
+    await page.keyboard.press('Space');
+    await expect(approved).not.toBeChecked();
+    await toggle.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.press('Enter');
+    await expect(page.locator('#filterDistance')).toBeFocused();
+  });
+
   for (const width of [320, 390, 768, 1440]) {
     test(`auth, approved filter and trade support labels fit at ${width}px`, async ({ page, context, baseURL }) => {
       await consent(context, baseURL);
@@ -798,7 +832,7 @@ test.describe('Short, legible authentication and trade directory controls @backe
       const create = page.locator('#tab-create');
       await expectSingleLine(create);
       await expect(create).toHaveText('Create account');
-      expect((await create.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await expectTouchHeight(create);
       await create.click();
       await expect(create).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByRole('heading', { name: 'Create your free account', exact: true })).toBeVisible();
@@ -813,7 +847,7 @@ test.describe('Short, legible authentication and trade directory controls @backe
       await expectSingleLine(label.locator('span'));
       await expect(label.locator('span')).toHaveText('Approved only');
       if (width <= 640) {
-        expect((await label.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        await expectTouchHeight(label);
       }
       await approved.focus();
       await page.keyboard.press('Space');

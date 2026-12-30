@@ -133,7 +133,7 @@ function buildApp({ db, cancelSubscriptionForAccountDeletion, deleteImage = jest
 }
 
 describe('DELETE /api/profile — self-service account deletion', () => {
-  test('cancels the Stripe subscription before deleting the user record', async () => {
+  test('finishes the billing handoff after deleting the account', async () => {
     const cancelSubscriptionForAccountDeletion = jest.fn(async () => {});
     const db = buildDb({
       users: [{ id: 'user_1', email: 'supplier@example.com', role: 'supplier' }],
@@ -142,14 +142,20 @@ describe('DELETE /api/profile — self-service account deletion', () => {
 
     await request(app).delete('/api/profile').send({ email: 'supplier@example.com' }).expect(200);
 
-    expect(cancelSubscriptionForAccountDeletion).toHaveBeenCalledWith('user_1');
+    expect(cancelSubscriptionForAccountDeletion).toHaveBeenCalledWith(
+      'user_1',
+      expect.objectContaining({ cases: [] })
+    );
+    const userDelete = db.deleteOne.mock.calls.findIndex(([name]) => name === 'users');
+    expect(userDelete).toBeGreaterThanOrEqual(0);
+    expect(db.deleteOne.mock.invocationCallOrder[userDelete]).toBeLessThan(
+      cancelSubscriptionForAccountDeletion.mock.invocationCallOrder[0]
+    );
     expect(db.data.users).toHaveLength(0);
   });
 
-  test('still deletes the account even if Stripe cancellation fails', async () => {
-    const cancelSubscriptionForAccountDeletion = jest.fn(async () => {
-      throw new Error('Stripe unreachable');
-    });
+  test('still deletes the account when provider confirmation has been durably queued', async () => {
+    const cancelSubscriptionForAccountDeletion = jest.fn(async () => ({ pending: 1 }));
     const db = buildDb({
       users: [{ id: 'user_1', email: 'supplier@example.com', role: 'supplier' }],
     });
@@ -160,7 +166,11 @@ describe('DELETE /api/profile — self-service account deletion', () => {
       .send({ email: 'supplier@example.com' })
       .expect(200);
 
-    expect(res.body.ok).toBe(true);
+    expect(res.body).toEqual({
+      ok: true,
+      billingStatus: 'pending_provider_confirmation',
+      message: 'Account deleted. Subscription cancellation is awaiting provider confirmation.',
+    });
     expect(db.data.users).toHaveLength(0);
   });
 
