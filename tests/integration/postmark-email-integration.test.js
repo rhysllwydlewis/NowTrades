@@ -119,7 +119,7 @@ describe('Postmark — sendMail with mocked client', () => {
     });
 
     // Simulate Postmark being configured
-    process.env.POSTMARK_API_KEY = 'test-postmark-key';
+    process.env.POSTMARK_API_KEY = 'SAMPLE01-fixture-SAMPLE02';
 
     jest.mock('postmark', () => ({
       ServerClient: jest.fn().mockImplementation(() => ({
@@ -156,6 +156,15 @@ describe('Postmark — sendMail with mocked client', () => {
 
   afterEach(() => {
     delete process.env.POSTMARK_API_KEY;
+  });
+
+  it('initializes the client without logging any part of its credential', () => {
+    expect(postmark.isPostmarkEnabled()).toBe(true);
+    expect(require('postmark').ServerClient).toHaveBeenCalledWith('SAMPLE01-fixture-SAMPLE02');
+    expect(mockSendEmail).not.toHaveBeenCalled();
+    const loggers = Object.values(require('../../utils/logger'));
+    const output = JSON.stringify(loggers.map(method => method.mock.calls));
+    expect(output).not.toMatch(/SAMPLE01|SAMPLE02/);
   });
 
   it('returns MessageID on successful send', async () => {
@@ -468,35 +477,6 @@ describe('Postmark — Admin Email Flows (route contract)', () => {
 });
 
 describe('Postmark — isPostmarkEnabled status check', () => {
-  it('initializes the client without logging any part of its credential', () => {
-    const token = 'SAMPLE01-fixture-SAMPLE02';
-    const environment = jest.replaceProperty(process, 'env', {
-      NODE_ENV: 'development',
-      POSTMARK_API_KEY: token,
-    });
-    const sendEmail = jest.fn();
-    const ServerClient = jest.fn(() => ({ sendEmail }));
-    const logger = { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() };
-    try {
-      jest.isolateModules(() => {
-        jest.doMock('postmark', () => ({ ServerClient }));
-        jest.doMock('../../utils/logger', () => logger);
-        jest.doMock('../../services/emailLog.service', () => ({}));
-        const client = require('../../utils/postmark');
-        expect(client.isPostmarkEnabled()).toBe(true);
-        expect(ServerClient).toHaveBeenCalledWith(token);
-        expect(sendEmail).not.toHaveBeenCalled();
-        const logs = JSON.stringify(Object.values(logger).map(method => method.mock.calls));
-        expect(logs).not.toMatch(/SAMPLE01|SAMPLE02/);
-      });
-    } finally {
-      environment.restore();
-      jest.dontMock('postmark');
-      jest.dontMock('../../utils/logger');
-      jest.dontMock('../../services/emailLog.service');
-    }
-  });
-
   it('isPostmarkEnabled returns boolean', () => {
     const src = readSrc('utils', 'postmark.js');
     expect(src).toContain('function isPostmarkEnabled');
