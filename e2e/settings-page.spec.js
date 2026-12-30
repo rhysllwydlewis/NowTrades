@@ -586,6 +586,39 @@ test.describe('Settings: delete account', () => {
     }
   });
 
+  test('account removal leaves an accessible receipt when provider cancellation is unconfirmed', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await openSettings(page, context, baseURL, customer, {
+      handlers: [
+        (route, { pathname, method }) => {
+          if (pathname === '/api/profile' && method === 'DELETE') {
+            json(route, { ok: true, billingStatus: 'pending_provider_confirmation' });
+            return true;
+          }
+          return false;
+        },
+      ],
+    });
+    await page.click('#delete-account-btn');
+    await page.click('#delete-step1-next');
+    await page.fill('#delete-email-input', customer.email);
+    await page.click('#delete-step2-next');
+    await page.click('#delete-step3-confirm');
+    const receipt = page.getByRole('dialog', { name: 'Account deleted' });
+    await expect(receipt.getByRole('heading', { name: 'Account deleted' })).toBeFocused();
+    await expect(receipt).toContainText('awaiting provider confirmation');
+    await expect(receipt.getByRole('link', { name: 'Contact support' })).toHaveAttribute(
+      'href',
+      '/contact'
+    );
+    await expect(receipt.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
+    expect(await receipt.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
   test('the wrong email is refused, the right one reaches the last step, and only then is anything sent', async ({
     page,
     context,
@@ -625,6 +658,36 @@ test.describe('Settings: delete account', () => {
 });
 
 test.describe('Settings: account type', () => {
+  test('switching a trade without provider confirmation shows a persistent, accessible receipt', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await openSettings(page, context, baseURL, supplier, {
+      handlers: [
+        (route, { pathname, method }) => {
+          if (pathname === '/api/v1/me/settings/account-type' && method === 'POST') {
+            json(route, {
+              ok: true,
+              role: 'customer',
+              billingStatus: 'pending_provider_confirmation',
+              redirect: '/dashboard/customer',
+            });
+            return true;
+          }
+          return false;
+        },
+      ],
+    });
+    await page.click('#account-type-customer-trigger');
+    await page.fill('#account-type-convert-confirm', 'CONVERT');
+    await page.click('#downgrade-confirm');
+    const status = page.locator('#account-type-customer-status');
+    await expect(status).toContainText('awaiting provider confirmation');
+    await expect(status.getByRole('link', { name: 'Continue to your dashboard' })).toBeFocused();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+  });
+
   test('switching to a customer needs CONVERT typed, then sends one request', async ({
     page,
     context,

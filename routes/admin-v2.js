@@ -64,6 +64,7 @@ const supplierLocation = require('../services/supplierLocation.service');
 const { MAPPING_SOURCES, CONFIDENCE } = require('../models/LocationContent');
 
 const router = express.Router();
+router.use('/billing/closure-cases', require('./closure-billing-review'));
 
 /** A text field: a string of at most `max` characters. */
 const textRule = (max, what) => ({

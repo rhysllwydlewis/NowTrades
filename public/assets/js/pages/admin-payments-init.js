@@ -431,6 +431,7 @@
       return;
     }
     started = true;
+    window.AdminClosureBilling?.start();
     loadAndShow();
   }
 

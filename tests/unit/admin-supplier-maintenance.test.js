@@ -217,7 +217,7 @@ describe('admin supplier maintenance hardening', () => {
     expect(db.data.users).toHaveLength(0);
   });
 
-  test('admin-driven deletion still proceeds if Stripe cancellation fails', async () => {
+  test('admin deletion proceeds and reports a durably queued billing confirmation', async () => {
     const db = buildDb({
       users: [{ id: 'usr_supplier', role: 'supplier', email: 'supplier@example.com' }],
       suppliers: [],
@@ -225,16 +225,35 @@ describe('admin supplier maintenance hardening', () => {
     jest.doMock('../../db-unified', () => db);
     jest.doMock('../../routes/suppliers', () => ({ invalidatePackageCaches: jest.fn() }));
     jest.doMock('../../services/subscriptionService', () => ({
-      cancelSubscriptionForAccountDeletion: jest.fn(async () => {
-        throw new Error('Stripe unreachable');
-      }),
+      cancelSubscriptionForAccountDeletion: jest.fn(async () => ({ pending: 1 })),
     }));
     const { deleteUserAndOwnedData } = require('../../services/adminUserDeletion.service');
 
     const summary = await deleteUserAndOwnedData('usr_supplier', { id: 'admin_1', role: 'admin' });
 
     expect(summary.deletedUser).toBe(true);
-    expect(summary.errors.some(e => e.includes('subscription:'))).toBe(true);
+    expect(summary.billingReconciliationPending).toBe(1);
+  });
+
+  test('a missing durable billing handoff stops deletion before the owned-data cascade', async () => {
+    const db = buildDb({
+      users: [{ id: 'usr_supplier', role: 'supplier', email: 'supplier@example.com' }],
+      suppliers: [{ id: 'sup_1', ownerUserId: 'usr_supplier', approved: true }],
+      subscriptions: [{ id: 'paid', userId: 'usr_supplier', stripeSubscriptionId: 'sub_fixture' }],
+    });
+    db.insertIfAbsent = jest.fn(async () => {
+      throw new Error('fixture write failure');
+    });
+    jest.doMock('../../db-unified', () => db);
+    jest.dontMock('../../services/subscriptionService');
+    const { deleteUserAndOwnedData } = require('../../services/adminUserDeletion.service');
+    await expect(
+      deleteUserAndOwnedData('usr_supplier', { id: 'admin_1', role: 'admin' })
+    ).rejects.toMatchObject({ code: 'BILLING_RECONCILIATION_UNAVAILABLE', status: 503 });
+    expect(db.data.users).toHaveLength(1);
+    expect(db.data.suppliers).toHaveLength(1);
+    expect(db.deleteOne).not.toHaveBeenCalled();
+    expect(db.deleteMany).not.toHaveBeenCalled();
   });
 
   test('orphan audit dry-run detects orphan supplier/package and preserves legacy unowned suppliers', async () => {

@@ -310,6 +310,9 @@ router.post(
           ok: true,
           role: result.role,
           previousRole: result.previousRole,
+          ...(result.billingReviewPending
+            ? { billingStatus: 'pending_provider_confirmation' }
+            : {}),
           reauthRequired: true,
           redirect: `/auth?reason=security_changed&redirect=${encodeURIComponent(dashboard)}`,
         });
@@ -321,6 +324,7 @@ router.post(
         ok: true,
         role: result.role,
         previousRole: result.previousRole,
+        ...(result.billingReviewPending ? { billingStatus: 'pending_provider_confirmation' } : {}),
         redirect: dashboard,
       });
     } catch (error) {
@@ -331,6 +335,14 @@ router.post(
           code: error.code,
           ...(error.retryAfterDays !== undefined ? { retryAfterDays: error.retryAfterDays } : {}),
         });
+      }
+      if (error.code === 'BILLING_RECONCILIATION_UNAVAILABLE') {
+        return res
+          .status(503)
+          .json({
+            error: 'Billing could not be checked. Your account type was not changed.',
+            code: error.code,
+          });
       }
       logger.error('Error converting account type:', error);
       return res.status(500).json({ error: 'Failed to convert account type' });

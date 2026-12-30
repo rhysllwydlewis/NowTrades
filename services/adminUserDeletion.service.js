@@ -442,15 +442,12 @@ async function deleteUserAndOwnedData(userOrUserId, actor, options = {}) {
   const targetId = userIdOf(user);
 
   try {
-    // Cancel any live Stripe subscription first. Without this, deleting a
-    // paying supplier's account leaves Stripe billing a user record that no
-    // longer exists, with nobody left to notice or self-serve a cancellation.
-    try {
-      const subscriptionService = require('./subscriptionService');
-      await subscriptionService.cancelSubscriptionForAccountDeletion(targetId);
-    } catch (subErr) {
-      summary.errors.push(`subscription:${subErr.message}`);
-      logger.warn(`Could not cancel subscription for user ${targetId}:`, subErr);
+    // An unavailable provider is safe to follow up only after the billing case is durable.
+    // An unreadable inventory or unsaved case must stop the destructive cascade.
+    const subscriptionService = require('./subscriptionService');
+    const billing = await subscriptionService.cancelSubscriptionForAccountDeletion(targetId);
+    if (billing?.pending) {
+      summary.billingReconciliationPending = billing.pending;
     }
 
     mergeSummaries(summary, await cleanupSupplierOwnedDataForUser(user, options));

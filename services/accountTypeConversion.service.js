@@ -287,73 +287,82 @@ async function convertToCustomer(user, { actor } = {}) {
     setFields.lastAccountTypeChangeAt = now;
   }
 
-  const roleUpdated = await dbUnified.updateOne(
-    'users',
-    roleChangeFilter(user, actor),
-    { $set: setFields },
-    { throwOnError: true }
-  );
-  if (!roleUpdated) {
-    throw new AccountTypeConversionError(
-      'ACCOUNT_CHANGED',
-      'Your account changed during this request. Refresh and sign in again if needed.'
+  const billing = require('./accountClosureBilling').runtime();
+  // The role and billing intent commit together. No provider request is made until the transaction returns.
+  const { supplier, handoff } = await dbUnified.withTransaction(async () => {
+    const registered = await billing.journal(user.id, true);
+    const access =
+      registered.cases.length || registered.local
+        ? { subscriptionTier: 'free', isPro: false, proExpiresAt: null }
+        : {};
+    const roleUpdated = await dbUnified.updateOne(
+      'users',
+      roleChangeFilter(user, actor),
+      { $set: { ...setFields, ...access } },
+      { throwOnError: true }
     );
-  }
+    if (!roleUpdated) {
+      throw new AccountTypeConversionError(
+        'ACCOUNT_CHANGED',
+        'Your account changed during this request. Refresh and sign in again if needed.'
+      );
+    }
 
-  const supplier = await dbUnified.findOne('suppliers', { ownerUserId: user.id });
-  let subscriptionCancelled = false;
+    const supplier = await dbUnified.findOne(
+      'suppliers',
+      { ownerUserId: user.id },
+      { throwOnError: true }
+    );
+
+    if (supplier) {
+      const suspendFields = {
+        ...access,
+        approved: false,
+        verified: false,
+        verificationStatus: VERIFICATION_STATES.SUSPENDED,
+        status: 'suspended',
+        suspendedAt: now,
+        suspendedBy: actor.id,
+        suspendedReason:
+          actor.type === 'self'
+            ? 'owner_converted_to_customer'
+            : 'admin_converted_owner_to_customer',
+        updatedAt: now,
+      };
+
+      const suspended = await dbUnified.updateOne(
+        'suppliers',
+        { id: supplier.id, ownerUserId: user.id },
+        { $set: suspendFields },
+        { throwOnError: true }
+      );
+
+      if (!suspended) {
+        // Restore the original state for the local, free-only fallback too.
+        await dbUnified.updateOne(
+          'users',
+          { id: user.id, role: 'customer', updatedAt: now },
+          rollbackFieldsUpdate(previousRole, priorPreviousRole, priorLastAccountTypeChangeAt)
+        );
+        logger.error('[ACCOUNT-TYPE] supplier suspend failed; role change rolled back', {
+          userId: user.id,
+          supplierId: supplier.id,
+          actor: actor.type,
+        });
+        throw new AccountTypeConversionError(
+          'SUPPLIER_SUSPEND_FAILED',
+          'Failed to suspend the linked supplier profile'
+        );
+      }
+    }
+    return { supplier, handoff: registered };
+  });
+  const closure = await billing.finish(handoff);
+  const billingReviewPending = closure.pending > 0;
+  const subscriptionCancelled =
+    !billingReviewPending && Boolean(closure.confirmed || closure.local);
 
   if (supplier) {
-    const suspendFields = {
-      approved: false,
-      verified: false,
-      verificationStatus: VERIFICATION_STATES.SUSPENDED,
-      status: 'suspended',
-      suspendedAt: now,
-      suspendedBy: actor.id,
-      suspendedReason:
-        actor.type === 'self' ? 'owner_converted_to_customer' : 'admin_converted_owner_to_customer',
-      updatedAt: now,
-    };
-
-    const suspended = await dbUnified.updateOne(
-      'suppliers',
-      { id: supplier.id },
-      { $set: suspendFields }
-    );
-
-    if (!suspended) {
-      // Non-atomic writes (db-unified has no transaction support) — revert the role
-      // change rather than leave a `customer` whose listing is still live/approved.
-      await dbUnified.updateOne(
-        'users',
-        { id: user.id, role: 'customer', updatedAt: now },
-        rollbackFieldsUpdate(previousRole, priorPreviousRole, priorLastAccountTypeChangeAt)
-      );
-      logger.error('[ACCOUNT-TYPE] supplier suspend failed; role change rolled back', {
-        userId: user.id,
-        supplierId: supplier.id,
-        actor: actor.type,
-      });
-      throw new AccountTypeConversionError(
-        'SUPPLIER_SUSPEND_FAILED',
-        'Failed to suspend the linked supplier profile'
-      );
-    }
-
-    try {
-      const subscriptionService = require('./subscriptionService');
-      await subscriptionService.cancelSubscriptionForAccountDeletion(user.id);
-      subscriptionCancelled = true;
-    } catch (subErr) {
-      // Billing teardown failing isn't a reason to roll back the conversion —
-      // matches the same non-blocking pattern routes/profile.js's DELETE / uses.
-      logger.warn('[ACCOUNT-TYPE] subscription cancellation failed during downgrade', {
-        userId: user.id,
-        error: subErr.message,
-      });
-    }
-
     catalogCache
       .invalidate()
       .catch(e =>
@@ -375,6 +384,7 @@ async function convertToCustomer(user, { actor } = {}) {
       supplierProfileId: supplier?.id,
       supplierSuspended: Boolean(supplier),
       subscriptionCancelled,
+      billingReviewPending,
     },
   });
 
@@ -383,6 +393,7 @@ async function convertToCustomer(user, { actor } = {}) {
     previousRole,
     supplierSuspended: Boolean(supplier),
     subscriptionCancelled,
+    billingReviewPending,
   };
 }
 

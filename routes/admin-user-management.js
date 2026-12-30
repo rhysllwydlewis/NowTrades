@@ -2124,8 +2124,17 @@ router.post(
         user: { id: user.id, email: user.email, role: result.role },
         previousRole: result.previousRole,
         supplierSuspended: result.supplierSuspended || false,
+        ...(result.billingReviewPending ? { billingStatus: 'pending_provider_confirmation' } : {}),
       });
     } catch (error) {
+      if (error.code === 'BILLING_RECONCILIATION_UNAVAILABLE') {
+        return res
+          .status(503)
+          .json({
+            error: 'Billing could not be checked. The account type was not changed.',
+            code: error.code,
+          });
+      }
       if (error instanceof accountTypeConversion.AccountTypeConversionError) {
         const statusByCode = {
           NOT_FOUND: 404,

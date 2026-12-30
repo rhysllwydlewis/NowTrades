@@ -24,6 +24,7 @@ const mockMatch = (row, query) =>
 
 jest.mock('../../db-unified', () => ({
   withTransaction: jest.fn(work => work()),
+  findWithOptions: jest.fn(async () => []),
   findOne: jest.fn(async (collection, query) =>
     collection === 'users'
       ? [...mockRows.values()].find(row => mockMatch(row, query)) || null
@@ -287,4 +288,19 @@ test('only the configured owner can create another administrator; configured own
     })
     .expect(409);
   expect(db.insertOne).not.toHaveBeenCalled();
+});
+
+test('only the current owner can inspect or recheck pending closure billing', async () => {
+  const path = '/api/v2/admin/billing/closure-cases';
+  await request(app).get(path).expect(401);
+  await call('get', path, 'admin').expect(403);
+  await call('post', `${path}/00000000-0000-4000-8000-000000000001/recheck`, 'peer').expect(403);
+  expect(db.findWithOptions).not.toHaveBeenCalled();
+  const res = await call('get', path, 'owner')
+    .expect('Cache-Control', 'private, no-store')
+    .expect(200);
+  expect(res.body).toEqual({ cases: [], more: false });
+  await call('get', `${path}?offset=-1`, 'owner').expect(400);
+  await call('post', `${path}/not-a-case/recheck`, 'owner').expect(404);
+  await call('post', `${path}/00000000-0000-4000-8000-000000000001/recheck`, 'owner').expect(404);
 });
