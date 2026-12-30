@@ -3,7 +3,7 @@
  * Displays saved suppliers and listings with actions
  */
 
-import shortlistManager from '../utils/shortlist-manager.js?v=14ed63af38a3';
+import shortlistManager from '../utils/shortlist-manager.js?v=801b2c0baf00';
 import { escapeHtml } from '../utils/common-helpers.js';
 
 class ShortlistDrawer {
@@ -432,7 +432,7 @@ class ShortlistDrawer {
 }
 
 // Keep one drawer instance for this module, whether DOM ready has fired or not.
-let shortlistDrawer;
+let shortlistDrawer = null;
 function initializeDrawer() {
   if (!shortlistDrawer) {
     shortlistDrawer = new ShortlistDrawer();

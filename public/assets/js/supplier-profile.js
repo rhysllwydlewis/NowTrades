@@ -20,7 +20,7 @@ import {
   renderVerificationBadges,
   renderTierIcon,
 } from '/assets/js/utils/verification-badges.js?v=1.0.2';
-import shortlistManager from '/assets/js/utils/shortlist-manager.js?v=14ed63af38a3';
+import shortlistManager from '/assets/js/utils/shortlist-manager.js?v=801b2c0baf00';
 
 (function () {
   let supplierId = null;

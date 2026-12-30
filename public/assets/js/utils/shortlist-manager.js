@@ -62,7 +62,7 @@ class ShortlistManager {
     return null;
   }
 
-  async secureHeaders(accountId) {
+  static async secureHeaders(accountId) {
     let token = ShortlistManager.getCsrfToken();
     if (!token) {
       const response = await fetch('/api/v1/csrf-token', {
@@ -197,7 +197,7 @@ class ShortlistManager {
   }
 
   async requestChange(generation, accountId, path, method, body) {
-    const headers = await this.secureHeaders(accountId);
+    const headers = await ShortlistManager.secureHeaders(accountId);
     if (generation !== this.generation) {
       return { success: false, requiresAuth: true };
     }
