@@ -161,3 +161,52 @@ for (const width of [320, 1440]) {
     ).toBe(true);
   });
 }
+
+for (const status of [200, 503]) {
+  test('dashboard checkout notice is truthful when refresh returns ' + status, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    let refreshes = 0;
+    await context.addCookies([
+      { name: 'test_auth', value: 'owner', url: baseURL },
+      { name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL },
+    ]);
+    await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+    await page.route('**/api/**', route => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname.endsWith('/auth/me')) {
+        return route.fulfill({
+          json: { user: { id: 'fixture', role: 'supplier', email: 'fixture@example.invalid' } },
+        });
+      }
+      if (pathname.includes('csrf-token')) {
+        return route.fulfill({ json: { csrfToken: 'synthetic-token' } });
+      }
+      if (pathname === '/api/v1/me/subscription/upgrade') {
+        refreshes++;
+        return route.fulfill({ status, json: status === 200 ? { ok: true, tier: 'free' } : {} });
+      }
+      return route.fulfill({ json: {} });
+    });
+    await page.goto('/dashboard-supplier.html?billing=success', { waitUntil: 'domcontentloaded' });
+    const notice = page.locator('#sdh-checkout-return');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText(
+      status === 200
+        ? 'Check your subscription for the latest status.'
+        : 'Could not refresh billing status. Check your subscription before trying again.'
+    );
+    await expect(notice).not.toContainText(/subscription is now active/i);
+    await expect(notice.getByRole('link', { name: 'Manage subscription' })).toHaveAttribute(
+      'href',
+      '/supplier/subscription'
+    );
+    expect(refreshes).toBe(1);
+    await expect(page).not.toHaveURL(/billing=success/);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(notice).toBeHidden();
+    expect(refreshes).toBe(1);
+  });
+}
