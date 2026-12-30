@@ -3,9 +3,9 @@
  *
  * Only /settings loads this file. It uses the same design language as the customer and supplier
  * dashboards (customer-dashboard-home.css, supplier-dashboard-home.css): a warm neutral page,
- * white cards with a hairline border, one teal accent, hierarchy from size, weight and spacing
+ * white cards with a hairline border, navy and amber accents, hierarchy from size, weight and spacing
  * instead of tinted cards or gradients, and hairline-separated rows. The tokens below are the
- * dashboards' own values. Type sizes stay on the site scale (10 11 12 13 14 16 18 20 24 28 32).
+ * dashboards’ shared brand values, with a darker accent for control states. Type sizes stay on the site scale (10 11 12 13 14 16 18 20 24 28 32).
  *
  * Structure, top to bottom:
  *   1. Tokens, page frame and hero
@@ -24,21 +24,22 @@
  * ------------------------------------------------------------------ */
 
 .settings-body {
-  --st-bg: #f7f6f3;
-  --st-surface: #fff;
+  --st-bg: var(--nt-brand-cream, #fff6e6);
+  --st-surface: var(--nt-brand-surface, #ffffff);
   --st-surface-2: #fbfaf8;
   --st-ink: var(--nt-brand-ink, #10283a);
   --st-ink-2: #3d4955;
   --st-muted: var(--nt-brand-muted, #526779);
-  --st-line: #e8e5de;
+  --st-line: var(--nt-brand-border, #dce4ea);
   --st-line-soft: #f0eee9;
   --st-line-strong: #d6d2c8;
-  --st-accent: var(--nt-brand-link, #934900);
-  --st-accent-hover: var(--nt-brand-link, #934900);
+  --st-accent: var(--nt-brand-amber, #ffb020);
+  --st-accent-hover: var(--nt-brand-hover, #e99c25);
+  --st-control-accent: var(--nt-brand-link, #934900);
   --st-accent-deep: var(--nt-brand-link, #934900);
   --st-accent-soft: var(--nt-brand-cream, #fff6e6);
-  --st-accent-line: #d9ba8a;
-  --st-ring: rgba(181, 106, 8, 0.45);
+  --st-accent-line: var(--nt-brand-border, #dce4ea);
+  --st-ring: var(--nt-brand-focus, #b56a08);
   --st-warn: #8a5300;
   --st-warn-soft: #fdf4df;
   --st-warn-line: #f3dca6;
@@ -292,14 +293,14 @@
 
 .settings-page .settings-btn--primary,
 .settings-dialog .settings-btn--primary {
-  background: var(--nt-brand-amber, #ffb020);
+  background: var(--st-accent);
   color: var(--nt-brand-ink, #10283a);
   box-shadow: 0 1px 2px rgba(147, 73, 0, 0.3);
 }
 
 .settings-page .settings-btn--primary:hover,
 .settings-dialog .settings-btn--primary:hover {
-  background: #e99c25;
+  background: var(--st-accent-hover);
   color: var(--nt-brand-ink, #10283a);
 }
 
@@ -312,7 +313,7 @@
 
 .settings-page .settings-btn--secondary:hover,
 .settings-dialog .settings-btn--secondary:hover {
-  border-color: var(--st-accent);
+  border-color: var(--st-control-accent);
   background: var(--st-accent-soft);
   color: var(--st-accent-deep);
 }
@@ -363,12 +364,12 @@
   color: var(--st-accent-deep);
   font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: var(--st-accent-line);
+  text-decoration-color: currentcolor;
   text-underline-offset: 3px;
 }
 
 .settings-page a:where(:not(.settings-btn)):hover {
-  color: var(--st-accent);
+  color: var(--st-control-accent);
   text-decoration-color: currentcolor;
 }
 
@@ -535,7 +536,7 @@
 .settings-page .settings-field :where(input, select):focus-visible,
 .settings-dialog .settings-field :where(input, select):focus-visible,
 .settings-page .settings-select:focus-visible {
-  border-color: var(--st-accent);
+  border-color: var(--st-control-accent);
   outline: 2px solid var(--st-ring);
   outline-offset: 0;
 }
@@ -730,7 +731,7 @@ div.settings-row__text,
 }
 
 .settings-switch input:checked + .settings-switch__track {
-  background: var(--st-accent);
+  background: var(--st-control-accent);
 }
 
 .settings-switch input:checked + .settings-switch__track::after {
@@ -783,7 +784,7 @@ div.settings-row__text,
 .settings-range {
   flex: 1;
   min-width: 0;
-  accent-color: var(--st-accent);
+  accent-color: var(--st-control-accent);
 }
 
 .settings-volume__test {
@@ -862,7 +863,7 @@ div.settings-row__text,
   width: 22px;
   height: 22px;
   border: 3px solid var(--st-accent-line);
-  border-top-color: var(--st-accent);
+  border-top-color: var(--st-control-accent);
   border-radius: 50%;
   animation: settings-spin 0.8s linear infinite;
 }

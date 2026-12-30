@@ -862,3 +862,32 @@ test('trade reminder switches keep their individual accessible names and categor
   await expect(reminders.getByRole('switch', { name: /Service photos missing/ })).toBeChecked();
   await expect(page.getByRole('button', { name: 'Delete account', exact: true })).toBeEnabled();
 });
+
+test('Settings uses the shared CTA palette and keeps distinct high-contrast checked controls', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSettings(page, context, baseURL, customer);
+  await expect(page.locator('.settings-page')).toHaveCSS('background-color', 'rgb(255, 246, 230)');
+  await expect(page.locator('.settings-card').first()).toHaveCSS(
+    'background-color',
+    'rgb(255, 255, 255)'
+  );
+  const save = page.locator('#profile-save-btn');
+  await expect(save).toHaveCSS('background-color', 'rgb(255, 176, 32)');
+  await expect(save).toHaveCSS('color', 'rgb(16, 40, 58)');
+  await save.hover();
+  await expect(save).toHaveCSS('background-color', 'rgb(233, 156, 37)');
+
+  const checked = page.locator('#notify');
+  await expect(checked).toBeChecked();
+  const track = page.locator('#notify + .settings-switch__track');
+  await expect(track).toHaveCSS('background-color', 'rgb(147, 73, 0)');
+  const thumbColor = await track.evaluate(
+    element => getComputedStyle(element, '::after').backgroundColor
+  );
+  expect(thumbColor).toBe('rgb(255, 255, 255)');
+  await expect(page.locator('#notification-volume')).toHaveCSS('accent-color', 'rgb(147, 73, 0)');
+});
