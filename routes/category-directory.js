@@ -300,7 +300,7 @@ function renderCategoryDirectoryPage(model) {
     </section>`);
   }
 
-  sections.push(`<p class="efl-note"><a href="/locations">Browse by city</a></p>`);
+  sections.push('<p class="efl-note"><a href="/locations">Browse by city</a></p>');
 
   return sections.join('\n');
 }
