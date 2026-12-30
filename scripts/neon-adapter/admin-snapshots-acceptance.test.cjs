@@ -93,7 +93,7 @@ test('snapshot restore commits all selected data or rolls back every write', asy
       dir,
       filename,
       confirmedFilename: filename,
-      audit: async () => {
+      audit: () => {
         audits++;
         return db.insertOne('audit_logs', { id: 'restore-audit' });
       },
@@ -106,8 +106,7 @@ test('snapshot restore commits all selected data or rolls back every write', asy
   assert.equal(audits, 0);
   await sql.query('ALTER TABLE nowtrades_collections DROP CONSTRAINT synthetic_reject_tail');
   await assert.rejects(
-    () =>
-      snapshots.restore({ dir, filename, confirmedFilename: filename, audit: async () => null }),
+    () => snapshots.restore({ dir, filename, confirmedFilename: filename, audit: () => null }),
     /audit/
   );
   assert.deepEqual(await currentRows(), before);

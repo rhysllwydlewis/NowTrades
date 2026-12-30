@@ -6,6 +6,7 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { BSON } = require('mongodb');
 const dbUnified = require('../db-unified');
+const logger = require('../utils/logger');
 const configuration = require('../scripts/neon-adapter/config');
 
 const COLLECTIONS = Object.freeze([
@@ -159,21 +160,20 @@ async function create({ dir = directory, db = dbUnified, audit } = {}) {
       }
     }
   } finally {
-    await fs.unlink(temporary).catch(() => {});
+    await fs.rm(temporary, { force: true }).catch(error => {
+      logger.warn('Temporary snapshot cleanup failed', { code: error.code });
+    });
   }
   return { filename, size, createdAt };
 }
 
 async function list(dir = directory) {
-  let entries;
-  try {
-    entries = await fs.readdir(dir, { withFileTypes: true });
-  } catch (error) {
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(error => {
     if (error.code === 'ENOENT') {
       return [];
     }
     throw error;
-  }
+  });
   const local = canRestoreLocally();
   const files = [];
   for (const { name: filename } of entries.filter(
@@ -194,6 +194,22 @@ async function list(dir = directory) {
   return files.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+async function readSnapshot(source) {
+  const handle = await fs.open(
+    source,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  );
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || !stat.size || stat.size > MAX_BYTES) {
+      throw new SnapshotError(422, 'Snapshot file is empty, invalid or too large.');
+    }
+    return decodeFile(await handle.readFile('utf8'));
+  } finally {
+    await handle.close();
+  }
+}
+
 async function restore({ filename, confirmedFilename, audit, dir = directory, db = dbUnified }) {
   validateFilename(filename);
   const source = path.join(dir, filename);
@@ -210,20 +226,7 @@ async function restore({ filename, confirmedFilename, audit, dir = directory, db
   if (!canRestoreLocally()) {
     throw new SnapshotError(403, 'Restore is available only in an isolated local test database.');
   }
-  const handle = await fs.open(
-    source,
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-  );
-  let parsed;
-  try {
-    const stat = await handle.stat();
-    if (!stat.isFile() || !stat.size || stat.size > MAX_BYTES) {
-      throw new SnapshotError(422, 'Snapshot file is empty, invalid or too large.');
-    }
-    parsed = decodeFile(await handle.readFile('utf8'));
-  } finally {
-    await handle.close();
-  }
+  const parsed = await readSnapshot(source);
   await db.withTransaction(
     async () => {
       for (const name of COLLECTIONS) {

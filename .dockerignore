@@ -24,6 +24,7 @@ npm-debug.log*
 uploads
 
 # Local database exports and temporary files.
+/backups/
 dump
 *.archive
 *.bak
