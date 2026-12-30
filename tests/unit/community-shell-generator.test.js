@@ -119,3 +119,21 @@ describe('the notification bell every community page renders actually opens some
     expect(adminPage.html).not.toContain('id="notification-dropdown"');
   });
 });
+
+describe('community moderation support routes', () => {
+  it('links directly to the public reporting section and the appeal contact form', () => {
+    const html = fs.readFileSync(path.join(PUBLIC, 'community-help.html'), 'utf8');
+    const legal = fs.readFileSync(path.join(PUBLIC, 'legal.html'), 'utf8');
+    const contact = fs.readFileSync(path.join(PUBLIC, 'contact.html'), 'utf8');
+    expect(html).toContain('href="/legal#illegal-content">report illegal content');
+    expect(legal).toContain('id="illegal-content"');
+    expect(html).toContain('href="/contact?subject=Community%20moderation%20appeal#contact-form"');
+    expect(contact).toMatch(/id=["']contact-form["']/);
+    expect(html).not.toContain('tick the option to report the whole series');
+  });
+
+  it('sets the context for Exchange preview enquiries without submitting them', () => {
+    const html = fs.readFileSync(path.join(PUBLIC, 'exchange-info.html'), 'utf8');
+    expect(html).toContain('href="/contact?subject=Exchange%20preview%20enquiry#contact-form"');
+  });
+});
