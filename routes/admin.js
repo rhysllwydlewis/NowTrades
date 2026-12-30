@@ -15,6 +15,12 @@ const { isActiveMarketplaceCategory } = require('../utils/marketplaceCategories'
 const { applyBulkSuspension } = require('../services/adminBulkSuspension.service');
 const { applyBulkVerification } = require('../services/adminBulkVerification.service');
 const adminHomepageHero = require('../services/adminHomepageHero.service');
+const {
+  COLLAGE_DIRECTORY: collageUploadDir,
+  describeCollageAsset,
+  listCollageMedia,
+} = require('../services/homepageCollageCatalog');
+const { createCollageUpload } = require('../services/homepageCollageUpload');
 const fs = require('fs');
 const crypto = require('crypto');
 const validator = require('validator');
@@ -5300,42 +5306,6 @@ router.delete(
 // ============================================
 
 /**
- * Configure multer for local collage media storage
- * Stores files in /public/uploads/homepage-collage/
- */
-const collageUploadDir = path.join(__dirname, '../public/uploads/homepage-collage');
-
-// Ensure upload directory exists
-if (!fs.existsSync(collageUploadDir)) {
-  fs.mkdirSync(collageUploadDir, { recursive: true });
-}
-
-const collageUpload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => {
-      cb(null, collageUploadDir);
-    },
-    filename: (req, file, cb) => {
-      const uniqueSuffix = `${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
-      const ext = path.extname(file.originalname);
-      cb(null, `collage-${uniqueSuffix}${ext}`);
-    },
-  }),
-  limits: {
-    fileSize: 10 * 1024 * 1024, // 10MB limit for videos
-  },
-  fileFilter: (req, file, cb) => {
-    // Allow images and videos
-    const allowedTypes = /^(image|video)\//;
-    if (!allowedTypes.test(file.mimetype)) {
-      cb(new Error('Only image and video files are allowed'));
-      return;
-    }
-    cb(null, true);
-  },
-});
-
-/**
  * GET /api/admin/homepage/collage-widget
  * Get collage widget configuration
  */
@@ -5542,35 +5512,9 @@ router.put(
  * GET /api/admin/homepage/collage-media
  * List all uploaded collage media files
  */
-router.get('/homepage/collage-media', authRequired, roleRequired('admin'), (req, res) => {
+router.get('/homepage/collage-media', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
-    if (!fs.existsSync(collageUploadDir)) {
-      return res.json({ media: [] });
-    }
-
-    const files = fs.readdirSync(collageUploadDir);
-    const media = files
-      .filter(file => {
-        const ext = path.extname(file).toLowerCase();
-        return ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm', '.mov'].includes(ext);
-      })
-      .map(file => {
-        const filePath = path.join(collageUploadDir, file);
-        const stats = fs.statSync(filePath);
-        const ext = path.extname(file).toLowerCase();
-        const isVideo = ['.mp4', '.webm', '.mov'].includes(ext);
-
-        return {
-          filename: file,
-          url: `/uploads/homepage-collage/${file}`,
-          type: isVideo ? 'video' : 'photo',
-          size: stats.size,
-          uploadedAt: stats.birthtime.toISOString(),
-        };
-      })
-      .sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
-
-    return res.json({ media });
+    return res.json({ media: await listCollageMedia() });
   } catch (error) {
     logger.error('Error listing collage media:', error);
     return res.status(500).json({ error: 'Failed to list collage media' });
@@ -5586,25 +5530,16 @@ router.post(
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  collageUpload.array('media', 10), // Allow up to 10 files at once
+  createCollageUpload(),
   (req, res) => {
     try {
       if (!req.files || req.files.length === 0) {
         return res.status(400).json({ error: 'No media files provided' });
       }
 
-      const uploadedMedia = req.files.map(file => {
-        const ext = path.extname(file.filename).toLowerCase();
-        const isVideo = ['.mp4', '.webm', '.mov'].includes(ext);
-
-        return {
-          filename: file.filename,
-          url: `/uploads/homepage-collage/${file.filename}`,
-          type: isVideo ? 'video' : 'photo',
-          size: file.size,
-          uploadedAt: new Date().toISOString(),
-        };
-      });
+      const uploadedMedia = req.files.map(file =>
+        describeCollageAsset(file.filename, file.size, new Date())
+      );
 
       auditLog({
         adminId: req.user.id,

@@ -1,8 +1,7 @@
 'use strict';
 
 const express = require('express');
-const fs = require('fs');
-const path = require('path');
+const { listCollageMedia } = require('../services/homepageCollageCatalog');
 
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
@@ -11,48 +10,6 @@ const { getPexelsService } = require('../utils/pexels-service');
 const { buildAdminManagementOverview } = require('../utils/admin-management-overview');
 
 const router = express.Router();
-const collageUploadDir = path.join(__dirname, '../public/uploads/homepage-collage');
-
-function listCollageMedia() {
-  try {
-    if (!fs.existsSync(collageUploadDir)) {
-      return [];
-    }
-
-    const mediaExtensions = new Set([
-      '.jpg',
-      '.jpeg',
-      '.png',
-      '.webp',
-      '.gif',
-      '.mp4',
-      '.webm',
-      '.mov',
-    ]);
-    const videoExtensions = new Set(['.mp4', '.webm', '.mov']);
-
-    return fs
-      .readdirSync(collageUploadDir)
-      .filter(file => mediaExtensions.has(path.extname(file).toLowerCase()))
-      .map(file => {
-        const filePath = path.join(collageUploadDir, file);
-        const stats = fs.statSync(filePath);
-        const ext = path.extname(file).toLowerCase();
-
-        return {
-          filename: file,
-          url: `/uploads/homepage-collage/${file}`,
-          type: videoExtensions.has(ext) ? 'video' : 'photo',
-          size: stats.size,
-          uploadedAt: stats.birthtime.toISOString(),
-        };
-      })
-      .sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
-  } catch (error) {
-    logger.warn('Failed to inspect homepage collage media:', error.message);
-    return [];
-  }
-}
 
 function getPexelsHealth() {
   try {
@@ -79,7 +36,10 @@ router.get('/overview', authRequired, roleRequired('admin'), async (_req, res) =
       dbUnified.read('content'),
       dbUnified.read('photos'),
       dbUnified.read('packages'),
-      listCollageMedia(),
+      listCollageMedia().catch(error => {
+        logger.warn('Failed to read the homepage upload catalogue:', error.message);
+        return null;
+      }),
       dbUnified.getDatabaseStatus(),
     ]);
     const pexelsHealth = getPexelsHealth();
