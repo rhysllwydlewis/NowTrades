@@ -18,7 +18,7 @@
         <div class="ef-nl-divider" aria-hidden="true"></div>
         <div class="ef-nl-right">
           <form class="ef-nl-row" novalidate>
-            <label class="ef-nl-input-wrap" for="ef-footer-email">${mailIcon(18)}<span class="ef-footer-sr-only">Email address</span><input id="ef-footer-email" name="email" type="email" placeholder="Enter your email address" autocomplete="email" required></label>
+            <label class="ef-nl-input-wrap" for="ef-footer-email">${mailIcon(18)}<span class="ef-footer-sr-only">Email address</span><input id="ef-footer-email" name="email" type="email" placeholder="Email" autocomplete="email" required></label>
             <button class="ef-nl-btn" type="submit">Subscribe</button>
           </form>
           <p class="ef-nl-note">Unsubscribe at any time.</p>

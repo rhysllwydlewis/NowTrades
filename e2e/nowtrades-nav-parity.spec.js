@@ -291,3 +291,88 @@ test('optional newsletter stays in the NowTrades palette on hover and keyboard f
   await expect(subscribe).toBeInViewport();
   await expectNoOverflow(page);
 });
+
+for (const width of [320, 390, 768]) {
+  test(`footer text and email field reflow at ${width}px and 200% text @backend`, async ({ page, context, baseURL }) => {
+    await arrange(page, context, baseURL, width);
+    // The directory exposed a zero-width newsletter input at tablet size.
+    await openPage(page, width === 768 ? '/suppliers' : '/pricing');
+    const shared = footer(page);
+    const newsletter = page.locator('.nt-site-newsletter');
+    await expect(newsletter.getByRole('textbox', { name: 'Email address' })).toBeVisible();
+    for (const scale of [1, 2]) {
+      if (scale === 2) {
+        const immediate = await page.evaluate(() => {
+          const root = document.documentElement;
+          const subscribe = document.querySelector('.nt-site-newsletter .ef-nl-btn');
+          const before = parseFloat(getComputedStyle(subscribe).fontSize);
+          root.style.setProperty('font-size', (parseFloat(getComputedStyle(root).fontSize) * 2) + 'px', 'important');
+          const style = getComputedStyle(subscribe);
+          return {
+            before,
+            root: parseFloat(getComputedStyle(root).fontSize),
+            font: parseFloat(style.fontSize),
+            properties: style.transitionProperty.split(',').map(property => property.trim()),
+          };
+        });
+        // Text scaling must not be delayed by the global visual transition.
+        expect(immediate.font).toBeGreaterThan(immediate.before);
+        expect(immediate.font).toBeGreaterThanOrEqual(immediate.root);
+        expect(immediate.properties).not.toContain('all');
+        expect(immediate.properties).not.toContain('font-size');
+      }
+      const expectedColumns = width === 768 ? (scale === 1 ? 4 : 2) : (scale === 1 ? 2 : 1);
+      await expect
+        .poll(() => shared.locator('.nt-site-footer-inner').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length))
+        .toBe(expectedColumns);
+      for (const item of await shared.locator('nav h2, nav a, .nt-site-footer-meta a, button[data-cookie-prefs]').all()) {
+        const layout = await item.evaluate(node => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rects = [...range.getClientRects()];
+          return {
+            text: node.textContent.trim(),
+            left: Math.min(...rects.map(rect => rect.left)),
+            right: Math.max(...rects.map(rect => rect.right)),
+            frame: node.getBoundingClientRect().toJSON(),
+          };
+        });
+        expect(layout.left, layout.text).toBeGreaterThanOrEqual(0);
+        expect(layout.right, layout.text).toBeLessThanOrEqual(width + 1);
+        if (await item.evaluate(node => node.matches('a, button'))) {
+          expect(layout.frame.height, layout.text).toBeGreaterThanOrEqual(44);
+        }
+      }
+      const email = newsletter.getByRole('textbox', { name: 'Email address' });
+      if (scale === 2) {
+        const rootSize = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+        expect(await email.evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(rootSize);
+        expect(await newsletter.getByRole('button', { name: 'Subscribe', exact: true }).evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(rootSize);
+      }
+      const input = await email.evaluate(node => {
+        const css = getComputedStyle(node);
+        const canvas = document.createElement('canvas').getContext('2d');
+        canvas.font = css.font;
+        return { text: canvas.measureText(node.placeholder).width, available: node.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight), left: node.getBoundingClientRect().left, right: node.getBoundingClientRect().right };
+      });
+      expect(input.left).toBeGreaterThanOrEqual(0);
+      expect(input.right).toBeLessThanOrEqual(width);
+      expect(input.text).toBeLessThanOrEqual(input.available);
+      for (const text of await newsletter.locator('.ef-nl-copy h2, .ef-nl-copy p, .ef-nl-note').all()) {
+        const bounds = await text.evaluate(node => {
+          const r = document.createRange();
+          r.selectNodeContents(node);
+          const rects = [...r.getClientRects()];
+          return { left: Math.min(...rects.map(rect => rect.left)), right: Math.max(...rects.map(rect => rect.right)) };
+        });
+        expect(bounds.left).toBeGreaterThanOrEqual(0);
+        expect(bounds.right).toBeLessThanOrEqual(width + 1);
+      }
+      const subscribe = newsletter.getByRole('button', { name: 'Subscribe', exact: true });
+      const b = await subscribe.boundingBox();
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x+b.width).toBeLessThanOrEqual(width);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+}

@@ -3,10 +3,14 @@
   --nt-footer-text: #e7eef1;
   --nt-footer-muted: #c1d0d9;
   --nt-footer-focus: #ffb020;
+  container: footer-reflow / inline-size;
   background: var(--nt-footer-background);
   color: var(--nt-footer-text);
   padding: clamp(1.5rem, 4vw, 2.5rem) 0 1rem;
-  font: 400 0.9375rem / 1.45 Inter, system-ui, sans-serif;
+  font:
+    400 0.9375rem / 1.45 Inter,
+    system-ui,
+    sans-serif;
 }
 
 .nt-site-footer .nt-site-footer-inner {
@@ -38,7 +42,10 @@
 .nt-site-footer nav h2 {
   margin: 0 0 0.375rem;
   color: #fff;
-  font: 750 0.9375rem / 1.4 Inter, system-ui, sans-serif;
+  font:
+    750 0.9375rem / 1.4 Inter,
+    system-ui,
+    sans-serif;
   letter-spacing: normal;
 }
 
@@ -110,12 +117,50 @@
 @media (max-width: 760px) {
   .nt-site-footer .nt-site-footer-inner {
     width: calc(100% - 2rem);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* Retain the compact two-column layout when text fits. The rem-based
+       minimum lets enlarged text reflow to one column at the same viewport. */
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(100%, max(7.5rem, calc((100% - 0.875rem) / 2))), 1fr)
+    );
     gap: 1.25rem 0.875rem;
   }
 
   .nt-site-footer .nt-site-footer-brand {
     grid-column: 1 / -1;
+  }
+
+  .nt-site-footer nav {
+    min-width: 0;
+  }
+
+  .nt-site-footer nav h2 {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* A larger default font needs the same reflow even at tablet widths.
+   The desktop layout remains unchanged at ordinary text size. */
+@container footer-reflow (max-width: 42rem) {
+  .nt-site-footer .nt-site-footer-inner {
+    width: calc(100% - 2rem);
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(100%, max(7.5rem, calc((100% - 0.875rem) / 2))), 1fr)
+    );
+    gap: 1.25rem 0.875rem;
+  }
+
+  .nt-site-footer .nt-site-footer-brand {
+    grid-column: 1 / -1;
+  }
+
+  .nt-site-footer nav {
+    min-width: 0;
+  }
+
+  .nt-site-footer nav h2 {
+    overflow-wrap: anywhere;
   }
 }
 
@@ -179,6 +224,18 @@
   color: #10283a;
 }
 
+/* The global P3 button selector transitions all properties. Keep the
+   newsletter's visual feedback, but never animate text size or reflow. */
+.nt-site-newsletter .ef-nl-btn {
+  transition: background 0.18s ease, transform 0.1s ease, opacity 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nt-site-newsletter .ef-nl-btn {
+    transition: none !important;
+  }
+}
+
 .nt-site-newsletter .ef-nl-btn:hover:not(:disabled) {
   background: var(--nt-brand-hover, #e99c25);
   box-shadow: 0 10px 20px rgba(var(--nt-brand-ink-rgb, 16, 40, 58), 0.16);
@@ -192,4 +249,79 @@
 .nt-site-newsletter .ef-nl-btn:focus-visible {
   outline: 3px solid #a56400;
   outline-offset: 3px;
+}
+
+/* The same field and submit button reflow without clipped labels or a nested
+   input border. Use text-relative font sizes but restrained narrow spacing. */
+@media (max-width: 900px) {
+  .nt-site-newsletter .ef-nl-wrap {
+    padding: 1rem clamp(12px, 4vw, 24px);
+  }
+
+  .nt-site-newsletter .ef-nl-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nt-site-newsletter .ef-nl-divider {
+    display: none;
+  }
+
+  .nt-site-newsletter .ef-nl-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .nt-site-newsletter .ef-nl-btn {
+    width: 100%;
+  }
+
+  .nt-site-newsletter .ef-nl-left,
+  .nt-site-newsletter .ef-nl-right {
+    min-width: 0;
+    padding: 1rem clamp(12px, 4vw, 20px);
+  }
+
+  .nt-site-newsletter .ef-nl-left {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .nt-site-newsletter .ef-nl-copy {
+    flex: 1 1 8rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .nt-site-newsletter .ef-nl-copy h2 {
+    line-height: 1.25;
+  }
+
+  .nt-site-newsletter .ef-nl-input-wrap {
+    width: 100%;
+    box-sizing: border-box;
+    height: auto;
+    min-height: 50px;
+    padding: 4px 10px;
+    gap: 8px;
+  }
+
+  .nt-site-newsletter .ef-nl-input-wrap input[type='email'] {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    /* Keep the iOS minimum without defeating enlarged default text. */
+    font-size: max(1rem, 16px) !important;
+  }
+
+  .nt-site-newsletter .ef-nl-btn {
+    height: auto;
+    min-height: 50px;
+    padding: 0.625em 0.75em;
+    white-space: normal;
+    font-size: max(1rem, 16px) !important;
+    line-height: 1.25;
+  }
 }
