@@ -58,18 +58,32 @@ for (const width of [320, 1440]) {
     await expect(list).toContainText('Legacy (cannot verify)');
     await expect(list.getByRole('button')).toHaveCount(0);
     await page.locator('#createBackupBtn').click();
-    await page.locator('.admin-modal-cancel').click();
+    await page
+      .getByRole('dialog', { name: /Create local snapshot|Replace selected test data/ })
+      .getByRole('button', { name: 'Cancel' })
+      .click();
+    await expect(page.locator('#createBackupBtn')).toBeFocused();
     expect(creations).toBe(0);
     await page.locator('#createBackupBtn').click();
-    await page.locator('.admin-modal-confirm').click();
+    await page
+      .getByRole('dialog', { name: /Create local snapshot|Replace selected test data/ })
+      .locator('.admin-modal-confirm')
+      .click();
     await expect(list.getByRole('button')).toHaveCount(1);
     expect(creations).toBe(1);
     expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await list.getByRole('button').click();
-    await page.locator('.admin-modal-cancel').click();
+    await page
+      .getByRole('dialog', { name: /Create local snapshot|Replace selected test data/ })
+      .getByRole('button', { name: 'Cancel' })
+      .click();
+    await expect(list.getByRole('button')).toBeFocused();
     expect(restores).toEqual([]);
     await list.getByRole('button').click();
-    await page.locator('.admin-modal-confirm').click();
+    await page
+      .getByRole('dialog', { name: /Create local snapshot|Replace selected test data/ })
+      .locator('.admin-modal-confirm')
+      .click();
     await expect.poll(() => restores.length).toBe(1);
     expect(restores).toEqual([{ filename, confirmedFilename: filename }]);
     await expect(list.getByRole('button')).toBeEnabled();

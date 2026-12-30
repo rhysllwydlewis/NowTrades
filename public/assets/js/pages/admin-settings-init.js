@@ -1070,7 +1070,6 @@
   const snapshotList = document.getElementById('backupsList');
 
   async function restoreSnapshot(filename, button) {
-    button.disabled = true;
     try {
       if (
         !(await AdminShared.showConfirmModal({
@@ -1081,6 +1080,7 @@
       ) {
         return;
       }
+      button.disabled = true;
       await AdminShared.adminFetch('/api/admin/backup/restore', {
         method: 'POST',
         body: { filename, confirmedFilename: filename },
@@ -1141,7 +1141,6 @@
   }
   listSnapshots?.addEventListener('click', refreshSnapshots);
   createSnapshot?.addEventListener('click', async () => {
-    createSnapshot.disabled = true;
     try {
       if (
         !(await AdminShared.showConfirmModal({
@@ -1152,6 +1151,7 @@
       ) {
         return;
       }
+      createSnapshot.disabled = true;
       await AdminShared.adminFetch('/api/admin/backup/create', { method: 'POST' });
       AdminShared.showToast('Local snapshot saved', 'success');
       if (snapshotContainer.style.display !== 'none') {
