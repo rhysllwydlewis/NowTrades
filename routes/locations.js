@@ -406,21 +406,19 @@ function renderHub({ cities, counts }) {
   ])}
     <div class="efl-container">
       <section class="efl-hero efl-hero--hub">
-        <div class="efl-hero__copy"><span class="efl-hero__kicker"><span aria-hidden="true">&#9679;</span> Find trades across the UK</span>
+        <div class="efl-hero__copy">
         <h1>Tradespeople across the UK</h1>
-        <p class="efl-hero__intro">Find tradespeople by city. See who is based locally and who covers your area before you get in touch.</p>
         <form class="efl-search efl-search--hub" role="search" action="/suppliers" method="GET">
           <label class="efl-sr-only" for="efl-hub-search">Search by city or postcode</label>
           <span class="efl-search__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.5"></circle></svg></span>
           <input id="efl-hub-search" type="search" name="location" placeholder="Enter a city or postcode" autocomplete="address-level2" />
           <button type="submit"><span class="efl-search-label--long">Search trades</span><span class="efl-search-label--short">Search</span></button>
         </form></div>
-        <div class="efl-hub-visual" aria-hidden="true"><span class="efl-hub-visual__orbit"></span><span class="efl-hub-visual__pin efl-hub-visual__pin--one"></span><span class="efl-hub-visual__pin efl-hub-visual__pin--two"></span><span class="efl-hub-visual__pin efl-hub-visual__pin--three"></span><p><strong>${cities.length}</strong><span>${cities.length === 1 ? 'city guide' : 'city guides'} ready to explore</span></p></div>
+        <div class="efl-hub-visual" aria-hidden="true"><span class="efl-hub-visual__orbit"></span><span class="efl-hub-visual__pin efl-hub-visual__pin--one"></span><span class="efl-hub-visual__pin efl-hub-visual__pin--two"></span><span class="efl-hub-visual__pin efl-hub-visual__pin--three"></span><p><strong>${cities.length}</strong><span>${cities.length === 1 ? 'city guide' : 'city guides'}</span></p></div>
       </section>
       ${body}
       <section class="efl-section" aria-labelledby="efl-hub-cta">
         <h2 id="efl-hub-cta">Run a trade business?</h2>
-        <p class="efl-prose">Add your business to NowTrades and tell us the areas you cover, so you appear on the city pages that matter to you.</p>
         <p class="efl-actions"><a class="efl-btn efl-btn--solid" href="/for-suppliers">List your business</a></p>
       </section>
     </div>`;
@@ -658,12 +656,11 @@ function renderCityPage(model) {
     : '';
 
   const heroVisual = heroImage
-    ? `<div class="efl-hero__visual" data-city-name="${escapeHtml(city.name)}">${heroImage}${heroAttribution}<div class="efl-hero__image-note"><span aria-hidden="true">&#10003;</span><p><strong><span class="efl-coverage-label--long">Genuine local coverage</span><span class="efl-coverage-label--short">Local coverage</span></strong><small>Based here or happy to travel</small></p></div></div>`
+    ? `<div class="efl-hero__visual" data-city-name="${escapeHtml(city.name)}">${heroImage}${heroAttribution}</div>`
     : `<div class="efl-hero__visual efl-hero__visual--placeholder" aria-hidden="true"><span class="efl-hero__map-pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.5"></circle></svg></span><strong>${escapeHtml(city.name)}</strong></div>`;
 
   sections.push(`<section class="efl-hero efl-hero--city">
     <div class="efl-hero__copy">
-      <span class="efl-hero__kicker"><span aria-hidden="true">&#9679;</span> Plan locally with NowTrades</span>
       <h1>${escapeHtml(metadata.heading)}</h1>
       ${page.content.intro ? `<p class="efl-hero__intro">${escapeHtml(page.content.intro)}</p>` : ''}
       <form class="efl-search efl-search--city" role="search" action="/suppliers" method="GET">
@@ -673,7 +670,6 @@ function renderCityPage(model) {
         <input type="hidden" name="location" value="${escapeHtml(city.name)}" />
         <button type="submit"><span class="efl-search-label--long">Search trades</span><span class="efl-search-label--short">Search</span></button>
       </form>
-      <p class="efl-hero__trust"><span aria-hidden="true">&#10003;</span> Free to browse <span aria-hidden="true">&#183;</span> Message businesses directly</p>
     </div>
     ${heroVisual}
   </section>`);
@@ -716,7 +712,7 @@ function renderCityPage(model) {
       })
       .join('');
     sections.push(`<section class="efl-section" aria-labelledby="efl-categories">
-      <h2 id="efl-categories">What you can book in ${escapeHtml(city.name)}</h2>
+      <h2 id="efl-categories">Trades in ${escapeHtml(city.name)}</h2>
       <ul class="efl-chips">${chips}</ul>
     </section>`);
   }
@@ -747,7 +743,7 @@ function renderCityPage(model) {
       })
       .join('');
     sections.push(`<section class="efl-section" aria-labelledby="efl-packages">
-      <h2 id="efl-packages">Packages from ${escapeHtml(city.name)} trade businesses</h2>
+      <h2 id="efl-packages">Services from ${escapeHtml(city.name)} trade businesses</h2>
       <ul class="efl-grid">${items}</ul>
     </section>`);
   }
@@ -858,8 +854,7 @@ function renderCityPage(model) {
   }
 
   sections.push(`<section class="efl-section efl-next" aria-labelledby="efl-next">
-    <div><span class="efl-next__kicker">Ready when you are</span><h2 id="efl-next">Bring your ${escapeHtml(city.name)} project together</h2>
-    <p>Shortlist the businesses you like, message them through NowTrades and request quotes in one place.</p></div>
+    <h2 id="efl-next">Find a trade in ${escapeHtml(city.name)}</h2>
     <p class="efl-actions">
       <a class="efl-btn efl-btn--solid" href="/suppliers?location=${encodeURIComponent(city.name)}">Browse ${escapeHtml(city.name)} trade businesses</a>
       <a class="efl-btn efl-btn--ghost" href="/for-suppliers">List your business</a>
@@ -1008,7 +1003,6 @@ function renderCategoryPage(model) {
 
   sections.push(`<section class="efl-hero efl-hero--city">
     <div class="efl-hero__copy">
-      <span class="efl-hero__kicker"><span aria-hidden="true">&#9679;</span> Plan locally with NowTrades</span>
       <h1>${escapeHtml(metadata.heading)}</h1>
       ${page.content.intro ? `<p class="efl-hero__intro">${escapeHtml(page.content.intro)}</p>` : ''}
       <form class="efl-search efl-search--city" role="search" action="/suppliers" method="GET">
@@ -1019,7 +1013,6 @@ function renderCategoryPage(model) {
         <input type="hidden" name="location" value="${escapeHtml(city.name)}" />
         <button type="submit"><span class="efl-search-label--long">Search trades</span><span class="efl-search-label--short">Search</span></button>
       </form>
-      <p class="efl-hero__trust"><span aria-hidden="true">&#10003;</span> Free to browse <span aria-hidden="true">&#183;</span> Message businesses directly</p>
     </div>
     ${heroVisual}
   </section>`);
@@ -1065,7 +1058,7 @@ function renderCategoryPage(model) {
       })
       .join('');
     sections.push(`<section class="efl-section" aria-labelledby="efl-packages">
-      <h2 id="efl-packages">Packages from ${escapeHtml(city.name)} ${escapeHtml(category.name.toLowerCase())} businesses</h2>
+      <h2 id="efl-packages">Services from ${escapeHtml(city.name)} ${escapeHtml(category.name.toLowerCase())} businesses</h2>
       <ul class="efl-grid">${items}</ul>
     </section>`);
   }
@@ -1176,8 +1169,7 @@ function renderCategoryPage(model) {
   }
 
   sections.push(`<section class="efl-section efl-next" aria-labelledby="efl-next">
-    <div><span class="efl-next__kicker">Ready when you are</span><h2 id="efl-next">Bring your ${escapeHtml(city.name)} project together</h2>
-    <p>Shortlist the businesses you like, message them through NowTrades and request quotes in one place.</p></div>
+    <h2 id="efl-next">Find a trade in ${escapeHtml(city.name)}</h2>
     <p class="efl-actions">
       <a class="efl-btn efl-btn--solid" href="/suppliers?category=${encodeURIComponent(category.name)}&location=${encodeURIComponent(city.name)}">Browse ${escapeHtml(category.name)} suppliers</a>
       <a class="efl-btn efl-btn--ghost" href="/for-suppliers">List your business</a>

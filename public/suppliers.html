@@ -16,26 +16,18 @@
     "mainEntity": [
       {
         "@type": "Question",
-        "name": "How do I find tradespeople near me?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Enter your postcode and set a maximum distance. Narrow your search by trade, price or rating. The optional Google Maps search shows external results, not NowTrades listings."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Which trades can I search for?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Search for plumbing, electrical work, roofing, carpentry, decorating and more. Select a category from the filter above, or browse the full category directory."
-        }
-      },
-      {
-        "@type": "Question",
         "name": "What does an approved listing mean?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "A listing marked \"Approved\" has been reviewed for publication on NowTrades. NowTrades does not independently verify a tradesperson's identity, insurance or capability, so always confirm insurance, availability and references directly with the business before agreeing to work."
+          "text": "Approved for publication only. NowTrades does not independently verify identity, qualifications, insurance or competence. Check these before hiring. Read the terms."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Where do map results come from?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "The optional Google Maps search shows external businesses, not NowTrades listings."
         }
       }
     ]
@@ -248,7 +240,6 @@
       <div class="suppliers-hero-inner">
         <div class="suppliers-hero-text">
           <h1>Find a trade for your project</h1>
-          <p class="suppliers-hero-sub">From a leaking tap to a new roof, compare local tradespeople by service, location and price.</p>
         </div>
         <div class="suppliers-hero-cta">
           <a href="/start" class="btn-glass btn-glass--solid">
@@ -536,49 +527,25 @@
       </div>
     </section>
 
-    <!-- SEO CONTENT — real copy about the directory, its categories and how to search it.
-         Sits below the interactive filter/results UI so it never delays or competes with
-         the results a visitor came for, but gives search engines (and anyone landing here
-         before results load) something substantive to read. -->
-    <section class="sp-seo" aria-label="About the NowTrades directory">
-      <h2>Choosing the right trade for your job</h2>
-      <p>Describe the work, where it is and when you need it done. Ask each business to quote for the same scope so you can compare like for like.</p>
-      <div class="sp-seo-grid">
-        <div class="sp-seo-card">
-          <h3>Plumbing and heating</h3>
-          <p>For leaks, repairs or a bathroom refit, <a href="/suppliers?category=Plumbing">compare plumbers</a>. For boiler work, choose Heating &amp; Gas.</p>
-        </div>
-        <div class="sp-seo-card">
-          <h3>Electrical work</h3>
-          <p>From adding sockets to rewiring a property, <a href="/suppliers?category=Electrical">find electricians</a> and ask what testing is included.</p>
-        </div>
-        <div class="sp-seo-card">
-          <h3>Checking a business</h3>
-          <p>Ask for examples of similar jobs and confirm references and insurance. Read our guide to <a href="/articles/choosing-a-tradesperson">choosing a tradesperson</a>.</p>
-        </div>
-        <div class="sp-seo-card">
-          <h3>Comparing quotes</h3>
-          <p>Check materials, labour, waste removal and VAT before accepting a price. See <a href="/articles/compare-trade-quotes">how to compare quotes</a>.</p>
-        </div>
-      </div>
-
-      <p>Prefer to browse by area? See tradespeople grouped by <a href="/locations">UK city</a>, or browse the full <a href="/categories">category directory</a>.</p>
-
-      <h2>Common questions</h2>
+    <section class="sp-seo" aria-labelledby="directory-help-title">
+      <h2 id="directory-help-title">Before you hire</h2>
+      <ul>
+        <li><a href="/articles/choosing-a-tradesperson">Choosing a tradesperson</a></li>
+        <li><a href="/articles/compare-trade-quotes">Comparing quotes</a></li>
+      </ul>
       <div class="sp-seo-faq">
         <details>
-          <summary>How do I find tradespeople near me?</summary>
-          <p>Enter your postcode and set a maximum distance. Narrow your search by trade, price or rating. The optional Google Maps search shows external results, not NowTrades listings.</p>
-        </details>
-        <details>
-          <summary>Which trades can I search for?</summary>
-          <p>Search for plumbing, electrical work, roofing, carpentry, decorating and more. Select a category from the filter above, or browse the full <a href="/categories">category directory</a>.</p>
-        </details>
-        <details>
           <summary>What does an approved listing mean?</summary>
-          <p>A listing marked "Approved" has been reviewed for publication on NowTrades. NowTrades does not independently verify a tradesperson's identity, insurance or capability, so always confirm insurance, availability and references directly with the business before agreeing to work — see our <a href="/terms">terms</a> for details.</p>
+          <p>Approved for publication only. NowTrades does not independently verify identity, qualifications, insurance or competence. Check these before hiring. <a href="/terms">Read the terms</a>.</p>
+        </details>
+        <details>
+          <summary>Where do map results come from?</summary>
+          <p>The optional Google Maps search shows external businesses, not NowTrades listings.</p>
         </details>
       </div>
+      <nav aria-label="Browse the directory">
+        <a href="/locations">Browse by city</a> &middot; <a href="/categories">Browse by trade</a>
+      </nav>
     </section>
 
     <!-- Shared supplier avatar initials/color logic — not deferred so it is
