@@ -15,7 +15,7 @@ const env = {
   PUBLIC_OPERATOR_BUSINESS_ADDRESS_LINE1: '42 Example Road',
   PUBLIC_OPERATOR_BUSINESS_CITY: 'Example City',
   PUBLIC_OPERATOR_BUSINESS_POSTCODE: 'EX1 1AA',
-  PUBLIC_OPERATOR_BUSINESS_EMAIL: 'operator@example.invalid',
+  PUBLIC_OPERATOR_BUSINESS_EMAIL: 'operator@no-mail-ci.nowtrades.com',
 };
 
 describe('operator details in the public legal notice', () => {
@@ -34,7 +34,7 @@ describe('operator details in the public legal notice', () => {
     const html = renderPublicOperator(legal, { ...env, ...override });
     expect(html).toContain('VEXI (sole trader)');
     expect(html).not.toMatch(
-      /42 Example Road|operator@example\.invalid|Business address:<\/strong>/i
+      /42 Example Road|operator@no-mail-ci\.nowtrades\.com|Business address:<\/strong>/i
     );
     expect(html).not.toContain('nowtrades-public-operator');
   });
@@ -43,7 +43,7 @@ describe('operator details in the public legal notice', () => {
     const html = renderPublicOperator(legal, env);
     expect(html).toContain('Example O&#39;Test &amp; Co, trading as VEXI');
     expect(html).toContain('42 Example Road, Example City, EX1 1AA, United Kingdom');
-    expect(html).toContain('operator@example.invalid');
+    expect(html).toContain('operator@no-mail-ci.nowtrades.com');
     expect(renderPublicOperator('<p>Other page</p>', env)).toBe('<p>Other page</p>');
   });
 
@@ -55,7 +55,7 @@ describe('operator details in the public legal notice', () => {
       REGISTERED_OFFICE: 'PRIVATE-SENTINEL',
     });
     expect(html).not.toContain('PRIVATE-SENTINEL');
-    expect(html).not.toContain('operator@example.invalid');
+    expect(html).not.toContain('operator@no-mail-ci.nowtrades.com');
   });
 
   it('links from public terms and privacy; no country-only address or raw address tokens', () => {

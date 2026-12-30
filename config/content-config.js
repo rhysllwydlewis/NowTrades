@@ -53,7 +53,6 @@ const contentConfig = {
     // VAT registration
     vatNumber: '[Not currently VAT registered]', // Update if/when VAT registered
 
-    placeOfRegistration: 'England and Wales',
     tradingName: 'NowTrades',
   },
 
@@ -121,7 +120,6 @@ function getPlaceholders() {
     COMPANY_NAME_LEGAL: contentConfig.company.nameLegal,
     COMPANY_LEGAL_NAME: contentConfig.company.legalName,
     VAT_NUMBER: contentConfig.company.vatNumber,
-    PLACE_OF_REGISTRATION: contentConfig.company.placeOfRegistration,
     TRADING_NAME: contentConfig.company.tradingName,
 
     // Contact placeholders

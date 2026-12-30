@@ -103,6 +103,9 @@ describe('scripts/preflight.mjs', () => {
     ['PUBLIC_OPERATOR_BUSINESS_CITY', ''],
     ['PUBLIC_OPERATOR_BUSINESS_POSTCODE', 'not a postcode'],
     ['PUBLIC_OPERATOR_BUSINESS_EMAIL', ''],
+    ['PUBLIC_OPERATOR_BUSINESS_EMAIL', 'not-an-address'],
+    ['PUBLIC_OPERATOR_BUSINESS_EMAIL', 'operator@example.invalid'],
+    ['PUBLIC_OPERATOR_BUSINESS_EMAIL', 'operator@child.example.org'],
   ])(
     'blocks production for invalid %s even when legacy corporate data is supplied',
     (key, value) => {

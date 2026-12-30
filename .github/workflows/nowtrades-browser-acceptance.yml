@@ -63,6 +63,8 @@ jobs:
             tests/unit/email-template-generator.test.js \
             tests/unit/email-templates.test.js \
             tests/unit/email-assets-cors.test.js \
+            tests/unit/public-operator.test.js \
+            tests/integration/preflight.test.js \
             tests/unit/legal-pages-content.test.js \
             tests/unit/verify-init-endpoints.test.js \
             tests/unit/nowtrades-contact-reply.test.js \

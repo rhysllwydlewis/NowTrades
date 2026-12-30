@@ -1,5 +1,7 @@
 'use strict';
 
+const isEmail = require('validator/lib/isEmail');
+
 // Dedicated publication data only. Never infer the proprietor's identity or
 // address from a login, profile, private mailbox, registered-office or billing record.
 const MARKER = '<!-- nowtrades-public-operator -->';
@@ -32,16 +34,37 @@ function validText(value) {
   );
 }
 
+// Syntax only: the operator must independently confirm control and deliverability.
+function validBusinessEmail(value) {
+  if (!validText(value) || !isEmail(value, { allow_utf8_local_part: false })) {
+    return false;
+  }
+  const domain = value.slice(value.lastIndexOf('@') + 1).toLowerCase();
+  return !/(?:^|\.)(?:invalid|localhost|test|example|example\.(?:com|net|org))$/.test(domain);
+}
+
 function operatorProblems(env) {
   const problems = new Set();
-  if (!isPublicProduction(env)) problems.add('Public operator disclosure is production-only');
-  if (env[TYPE] !== 'sole-trader') problems.add(TYPE);
-  if (env[APPROVAL] !== 'true') problems.add(APPROVAL);
-  for (const field of FIELDS) {
-    if (!validText(env[field])) problems.add(field);
+  if (!isPublicProduction(env)) {
+    problems.add('Public operator disclosure is production-only');
   }
-  if (/^\s*(?:p\.?\s*o\.?|post office)\s*box\b/i.test(env[STREET] || '')) problems.add(STREET);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env[EMAIL] || '')) problems.add(EMAIL);
+  if (env[TYPE] !== 'sole-trader') {
+    problems.add(TYPE);
+  }
+  if (env[APPROVAL] !== 'true') {
+    problems.add(APPROVAL);
+  }
+  for (const field of FIELDS) {
+    if (!validText(env[field])) {
+      problems.add(field);
+    }
+  }
+  if (/^\s*(?:p\.?\s*o\.?|post office)\s*box\b/i.test(env[STREET] || '')) {
+    problems.add(STREET);
+  }
+  if (!validBusinessEmail(env[EMAIL])) {
+    problems.add(EMAIL);
+  }
   if (!/^(?:GIR\s?0AA|[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2})$/i.test((env[POSTCODE] || '').trim())) {
     problems.add(POSTCODE);
   }
@@ -53,9 +76,13 @@ function textForHtml(value) {
 }
 
 function renderPublicOperator(html, env = process.env) {
-  if (!html.includes(MARKER)) return html;
+  if (!html.includes(MARKER)) {
+    return html;
+  }
   // The preview and raw static file expose neither personal data nor empty rows.
-  if (operatorProblems(env).length > 0) return html.replace(MARKER, '');
+  if (operatorProblems(env).length > 0) {
+    return html.replace(MARKER, '');
+  }
   const fields = FIELDS.map(key => textForHtml(env[key]));
   const [name, line1, city, postcode, email] = fields;
   const rows = [

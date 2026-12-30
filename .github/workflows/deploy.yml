@@ -202,7 +202,7 @@ jobs:
           PUBLIC_OPERATOR_TYPE: sole-trader
           PUBLIC_OPERATOR_DETAILS_APPROVED: 'true'
           PUBLIC_OPERATOR_LEGAL_NAME: Example Operator
-          PUBLIC_OPERATOR_BUSINESS_EMAIL: operator@example.invalid
+          PUBLIC_OPERATOR_BUSINESS_EMAIL: operator@no-mail-ci.nowtrades.com
           BUSINESS_PHONE: +44 20 0000 0000
           PUBLIC_OPERATOR_BUSINESS_ADDRESS_LINE1: 123 Preflight Street
           PUBLIC_OPERATOR_BUSINESS_CITY: London
