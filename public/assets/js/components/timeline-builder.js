@@ -260,7 +260,7 @@ class TimelineBuilder {
       <div class="schedule-panel">
         <div class="modal-header">
           <h2 id="timeline-event-modal-title">${isEdit ? 'Edit activity' : 'Add activity'}</h2>
-          <button class="ef-cta modal-close" aria-label="Close" data-close-schedule>×</button>
+          <button type="button" class="modal-close" aria-label="Close" data-close-schedule>×</button>
         </div>
         <form id="event-form" class="modal-body">
           <div class="form-group">
@@ -504,7 +504,28 @@ class TimelineBuilder {
         flex-wrap: wrap;
         padding: 12px 0;
       }
-      .schedule-editor .modal-header { padding: 16px; }
+      .schedule-editor .modal-header {
+        gap: 12px;
+        padding: 16px;
+      }
+      .schedule-editor .modal-header h2 {
+        min-width: 0;
+        margin: 0;
+      }
+      /* A close icon is not a full-width primary action on narrow screens. */
+      .schedule-editor .modal-close {
+        flex: 0 0 44px;
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0;
+        padding: 0;
+        font-size: 1.5rem;
+      }
       .schedule-editor .form-group { margin-bottom: 12px; }
       .schedule-editor .form-group :is(input, textarea, select) {
         width: 100%;
