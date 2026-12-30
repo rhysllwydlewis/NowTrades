@@ -55,7 +55,9 @@ describe('GET /api/me/settings — preference fields', () => {
     const res = await request(app).get('/api/me/settings').expect(200);
 
     expect(res.body.newsletterStatus).toBe('email-unverified');
-    expect(db.findOne).not.toHaveBeenCalledWith('newsletterSubscribers', expect.anything());
+    expect(db.findOne.mock.calls.map(([collection]) => collection)).not.toContain(
+      'newsletterSubscribers'
+    );
     expect(res.body.communityDigestCadence).toBe('weekly');
     expect(res.body.browseNudgeOptOut).toBe(false);
     expect(res.body.verificationReminderOptOut).toBe(false);
@@ -159,7 +161,7 @@ describe('POST /api/me/settings — preference fields', () => {
     const res = await request(app).get('/api/me/settings').expect(200);
 
     expect(res.body.verified).toBe(false);
-    expect(db.findOne).toHaveBeenCalledWith('users', { id: 'user_1' });
+    expect(db.findOne).toHaveBeenCalledWith('users', { id: 'user_1' }, { throwOnError: true });
     expect(db.read).not.toHaveBeenCalledWith('users');
   });
 

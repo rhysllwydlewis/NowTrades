@@ -2,6 +2,7 @@
 
 // Keep downloads and the normal settings view aligned. Only the stored account
 // address is used to resolve its newsletter preference, never client input.
+const STRICT = Object.freeze({ throwOnError: true });
 const PROMPTS = [
   'enabled',
   'missingPackages',
@@ -31,13 +32,13 @@ async function readNewsletterStatus(db, user, verified) {
     return 'email-unverified';
   }
   const email = typeof user.email === 'string' && user.email.trim().toLowerCase();
-  const subscriber = email ? await db.findOne('newsletterSubscribers', { email }) : null;
+  const subscriber = email ? await db.findOne('newsletterSubscribers', { email }, STRICT) : null;
   const status = subscriber?.status || 'not-subscribed';
   return NEWSLETTER_STATES.includes(status) ? status : 'unknown';
 }
 
 async function readAccountSettings(db, userId) {
-  const user = await db.findOne('users', { id: userId });
+  const user = await db.findOne('users', { id: userId }, STRICT);
   if (!user) {
     return null;
   }

@@ -90,8 +90,8 @@ it.each([ada, kit])(
     expect(result.text).not.toContain('fixture-not-in-copy');
     expect(mockDb.findOne.mock.calls).toEqual(
       expect.arrayContaining([
-        ['users', { id: user.id }],
-        ['newsletterSubscribers', { email: user.email.toLowerCase() }],
+        ['users', { id: user.id }, { throwOnError: true }],
+        ['newsletterSubscribers', { email: user.email.toLowerCase() }, { throwOnError: true }],
       ])
     );
     expect(
@@ -116,11 +116,14 @@ it('requires sign-in and will not download from an out-of-date settings tab', as
 });
 
 it('does not return a partial download when newsletter preferences cannot be read', async () => {
-  mockDb.findOne.mockImplementation(name => {
+  mockDb.findOne.mockImplementation((name, _filter, options = {}) => {
     if (name === 'users') {
       return Promise.resolve(ada);
     }
-    throw new Error('fixture read interrupted');
+    if (options.throwOnError) {
+      throw new Error('fixture read interrupted');
+    }
+    return null; // db-unified otherwise masks a storage error as an absent subscriber.
   });
   const res = await request(app).get(route).set('Cookie', session(ada)).expect(503);
   expect(res.headers['content-disposition']).toBeUndefined();
