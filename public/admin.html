@@ -94,14 +94,12 @@
         <header class="adh-card__head">
           <div>
             <h2 class="adh-card__title" id="adhQueueTitle">Needs your attention</h2>
-            <p class="adh-card__sub">Queues waiting for a decision.</p>
           </div>
         </header>
         <ul class="adh-list">
           <li class="adh-queue">
             <div class="adh-queue__text">
               <p class="adh-queue__title">Pending photos</p>
-              <p class="adh-queue__desc">Photos awaiting approval</p>
             </div>
             <span class="adh-count" id="adhPendingPhotosCount" aria-label="Pending photos">—</span>
             <a id="reviewPhotosBtn" href="/admin-moderation?tab=photos" aria-label="Review pending photos" class="adh-btn adh-btn--sm">Review</a>
@@ -109,7 +107,6 @@
           <li class="adh-queue">
             <div class="adh-queue__text">
               <p class="adh-queue__title">Pending reviews</p>
-              <p class="adh-queue__desc">Customer reviews to moderate</p>
             </div>
             <span class="adh-count" id="pendingReviewsCount" aria-label="Pending reviews">—</span>
             <a id="reviewReviewsBtn" href="/admin-moderation?tab=reviews" aria-label="Review pending reviews" class="adh-btn adh-btn--sm">Review</a>
@@ -117,7 +114,6 @@
           <li class="adh-queue">
             <div class="adh-queue__text">
               <p class="adh-queue__title">Content reports</p>
-              <p class="adh-queue__desc">Reports requiring action</p>
             </div>
             <span class="adh-count" id="pendingReportsCount" aria-label="Content reports">—</span>
             <a id="reviewReportsBtn" href="/admin-moderation?tab=reports" aria-label="Review content reports" class="adh-btn adh-btn--sm">Review</a>
@@ -125,7 +121,6 @@
           <li class="adh-queue">
             <div class="adh-queue__text">
               <p class="adh-queue__title">Trade business verification</p>
-              <p class="adh-queue__desc">New trade businesses to verify</p>
             </div>
             <span class="adh-count" id="pendingSupplierVerificationCount" aria-label="Suppliers to verify">—</span>
             <a id="verifySuppliersBtn" href="/admin-suppliers?verification=awaiting" aria-label="Review pending trade verifications" class="adh-btn adh-btn--sm">Verify</a>
@@ -172,7 +167,6 @@
         <header class="adh-card__head">
           <div>
             <h2 class="adh-card__title" id="adhManageTitle">Manage and export</h2>
-            <p class="adh-card__sub">The main areas, with what is waiting in each.</p>
           </div>
           <div class="adh-card__actions">
             <button id="downloadMarketingCsv" type="button" class="adh-btn adh-btn--sm">Export marketing list</button>
@@ -194,7 +188,6 @@
           <li class="adh-manage">
             <div class="adh-manage__text">
               <p class="adh-manage__title">Services <span class="adh-pill" id="totalPackagesCountCard" aria-label="Total services">—</span></p>
-              <p class="adh-manage__desc">Service listings, featured items and approvals</p>
             </div>
             <dl class="adh-manage__stats">
               <div><dt>Pending approval</dt><dd id="pendingPackagesCount">—</dd></div>
@@ -235,7 +228,6 @@
         <header class="adh-card__head">
           <div>
             <h2 class="adh-card__title" id="quick-actions-heading">Quick links</h2>
-            <p class="adh-card__sub">Frequently used admin tools.</p>
           </div>
         </header>
         <div class="adh-links" role="group" aria-labelledby="quick-actions-heading">
@@ -262,7 +254,6 @@
         <header class="adh-card__head">
           <div>
             <h2 class="adh-card__title" id="adhAnalyticsTitle">System analytics</h2>
-            <p class="adh-card__sub">Totals across the platform.</p>
           </div>
         </header>
         <div id="analytics" class="analytics-grid"></div>
@@ -275,7 +266,6 @@
     <header class="adh-card__head">
       <div>
         <h2 class="adh-card__title" id="adhMessagesTitle">Message moderation</h2>
-        <p class="adh-card__sub">Search and review platform conversations.</p>
       </div>
     </header>
     <div class="adh-toolbar">

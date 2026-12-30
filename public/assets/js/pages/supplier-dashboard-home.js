@@ -780,7 +780,7 @@
     if (next) {
       return `Next: ${next.label.charAt(0).toLowerCase()}${next.label.slice(1)}.`;
     }
-    return 'Your profile, services and messages in one place.';
+    return '';
   }
 
   /** True or false when the account says whether the email is verified; null when it does not say. */
@@ -1234,6 +1234,7 @@
     const lede = byId(ids.lede);
     if (lede) {
       lede.textContent = ledeFor(model, { error: !model && !noProfile, noProfile });
+      lede.hidden = !lede.textContent;
     }
     const primary = byId(ids.primary);
     if (primary) {

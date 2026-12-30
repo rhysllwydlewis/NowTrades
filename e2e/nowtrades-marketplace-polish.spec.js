@@ -112,6 +112,24 @@ for (const signedIn of [false, true]) {
     } else {
       await expect(create).toBeHidden();
     }
+    const main = page.getByRole('main');
+    await expect(main).toHaveCount(1);
+    const register = main.getByRole('link', { name: 'Create an account', exact: true });
+    if (signedIn) {
+      await expect(register).toBeHidden();
+    } else {
+      await expect(register).toHaveAttribute('href', '/auth?tab=create');
+    }
+    await expect(page.locator('#hero-create-listing-btn')).toHaveAttribute(
+      'href',
+      signedIn
+        ? '/supplier/marketplace-new-listing'
+        : '/auth?redirect=%2Fsupplier%2Fmarketplace-new-listing&intent=listing'
+    );
+    await expect(main.getByRole('link', { name: 'find a trade' })).toHaveAttribute(
+      'href',
+      '/suppliers'
+    );
     const control = page.locator('#marketplace-view-toggle');
     const assertFits = async width => {
       const metrics = await control.evaluate(element => {

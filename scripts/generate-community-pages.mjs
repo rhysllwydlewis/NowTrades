@@ -291,13 +291,6 @@ ${scripts}
 // that shared card; the home page's richer composition is `homeHero` below,
 // reproduced verbatim so that regenerating the shells cannot quietly revert
 // either one to the pre-redesign `.efc-hero` band they replaced.
-const stageBadge = `          <span class="efc-stage__badge" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-              <path d="M17 12a5 5 0 0 1-5 5H8l-4 3v-4.6A5 5 0 0 1 3 12V9a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5Z" />
-              <path d="M20 8a4 4 0 0 1 1 2.6V14a4 4 0 0 1-2 3.4" />
-            </svg>
-          </span>`;
-
 /**
  * Build a standalone stage hero: the same card as the home page's, without the
  * flanking rails, category strip or join bar. CSS grid centres the card on its
@@ -305,14 +298,12 @@ const stageBadge = `          <span class="efc-stage__badge" aria-hidden="true">
  * the home page would otherwise put rails there.
  * @param {Object} opts Hero content.
  * @param {string} opts.title Heading text.
- * @param {string} opts.lead Supporting paragraph.
  * @param {string} [opts.searchForm] Pre-built search form markup, if any.
  * @param {string} [opts.actions] Pre-built call-to-action markup, if any.
  * @returns {string} Section markup.
  */
 const stageHero = ({
   title,
-  lead,
   searchForm = '',
   actions = '',
 }) => `    <section class="efc-stage efc-stage--compact">
@@ -322,9 +313,7 @@ const stageHero = ({
       </div>
       <div class="efc-stage__inner">
         <div class="efc-stage__card">
-${stageBadge}
           <h1>${title}</h1>
-          <p>${lead}</p>
 ${searchForm}${actions}        </div>
       </div>
     </section>
@@ -354,17 +343,10 @@ const homeHero = `    <section class="efc-stage">
            mild visual/focus-order deviation this creates on desktop. -->
       <div class="efc-stage__inner">
         <div class="efc-stage__card">
-          <span class="efc-stage__badge" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-              <path d="M17 12a5 5 0 0 1-5 5H8l-4 3v-4.6A5 5 0 0 1 3 12V9a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5Z" />
-              <path d="M20 8a4 4 0 0 1 1 2.6V14a4 4 0 0 1-2 3.4" />
-            </svg>
-          </span>
           <h1>NowTrades Community</h1>
-          <p>Ask questions, share experiences and get practical advice from homeowners and tradespeople working on repairs, renovations and new builds.</p>
           <form class="efc-stage__search" role="search" action="/community/search" method="GET">
             <label class="efc-sr-only" for="efc-hero-search">Search the community</label>
-            <input id="efc-hero-search" type="search" name="q" placeholder="Search discussions and project ideas" />
+            <input id="efc-hero-search" type="search" name="q" placeholder="Search discussions" />
             <button type="submit" class="efc-searchbtn" aria-label="Search discussions">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -388,15 +370,6 @@ const homeHero = `    <section class="efc-stage">
 
       <div class="efc-catstrip" id="efc-catstrip" hidden></div>
 
-      <p class="efc-joinbar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20" />
-          <circle cx="10" cy="8" r="3.2" />
-          <path d="M20 20v-1.5a3.5 3.5 0 0 0-2.6-3.4M15.6 5.2a3.2 3.2 0 0 1 0 5.6" />
-        </svg>
-        <span>Share a project question or help someone plan their next job.</span>
-        <a class="efc-joinbar__link" href="/community/guidelines">How it works</a>
-      </p>
     </section>
 
 `;
@@ -426,10 +399,9 @@ const pages = [
     file: 'community-discussions.html',
     hero: stageHero({
       title: 'All discussions',
-      lead: 'Every discussion in the NowTrades Community. Filter by category, project type, UK region, freshness and whether a question has been answered.',
       searchForm: `          <form class="efc-stage__search" role="search" action="/community/search" method="GET">
             <label class="efc-sr-only" for="efc-search-input">Search the community</label>
-            <input id="efc-search-input" type="search" name="q" placeholder="Search discussions and project ideas" />
+            <input id="efc-search-input" type="search" name="q" placeholder="Search discussions" />
             <button type="submit" class="efc-searchbtn" aria-label="Search discussions">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -457,7 +429,6 @@ ${listBody}
     file: 'community-search.html',
     hero: stageHero({
       title: 'Search the community',
-      lead: 'Search titles, original posts, replies and tags. Current advice is ranked above equally relevant answers from years ago.',
       searchForm: `          <form class="efc-stage__search" role="search" action="/community/search" method="GET">
             <label class="efc-sr-only" for="efc-search-input">Search the community</label>
             <input id="efc-search-input" type="search" name="q" placeholder="What do you need help with?" />
