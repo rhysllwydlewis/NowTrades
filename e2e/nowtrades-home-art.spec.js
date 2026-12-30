@@ -84,7 +84,7 @@ for (const width of [390, 1440]) {
     const avatar = page.getByRole('link', { name: 'View Fixture Plumbing profile' });
     await expect(avatar).toHaveText('FP');
     await expect(avatar.locator('img')).toHaveCount(0);
-    await page.getByRole('link', { name: 'How trade listings work' }).click();
+    await page.getByRole('link', { name: 'Listing guide' }).click();
     await expect(page).toHaveURL(/\/for-suppliers$/);
     await page.goto('/');
     await page.getByRole('link', { name: 'Project Guides', exact: true }).click();
@@ -178,74 +178,100 @@ for (const width of [320, 375, 390, 412, 768, 1024, 1440]) {
     await expect(page.locator('.nt-hero h1')).toHaveText('Find Local Trades, Now.');
     await expect(page.locator('#trade-categories h2')).toHaveText('Popular trades');
     await page.evaluate(() => document.fonts.ready);
-    const geometry = await page.evaluate(() => {
-      function measureText(element) {
-        const rect = element.getBoundingClientRect();
-        const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
-        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-        const parts = [];
-        while (walker.nextNode()) {
-          const range = document.createRange();
-          range.selectNodeContents(walker.currentNode);
-          parts.push(...Array.from(range.getClientRects()).filter(box => box.width > 0));
-        }
-        return {
-          text: element.textContent.trim(),
-          lines: Math.round(rect.height / lineHeight),
-          left: Math.min(...parts.map(box => box.left)),
-          right: Math.max(...parts.map(box => box.right)),
-        };
+    // A system-ui font differs between operating systems. Exercise both
+    // the native production stack and the wider Linux fallback explicitly.
+    for (const family of [null, 'DejaVu Sans, sans-serif']) {
+      if (family) {
+        await page.evaluate(font => {
+          document.body.style.fontFamily = font;
+        }, family);
+        await page.evaluate(() => document.fonts.ready);
       }
-      const headline = document.querySelector('.nt-hero h1');
-      const headlineColumn = headline.parentElement.getBoundingClientRect();
-      return {
-        headline: {
-          ...measureText(headline),
-          min: headlineColumn.left,
-          max: headlineColumn.right,
-        },
-        categories: Array.from(
-          document.querySelectorAll('#trade-categories .nt-category'),
-          card => {
-            const rect = card.getBoundingClientRect();
-            const label = card.querySelector('span:nth-child(2)');
-            const icon = card.querySelector('.nt-category-icon').getBoundingClientRect();
-            return {
-              ...measureText(label),
-              min: rect.left,
-              max: rect.right,
-              iconRight: icon.right,
-              height: rect.height,
-            };
+      const geometry = await page.evaluate(() => {
+        function measureText(element) {
+          const rect = element.getBoundingClientRect();
+          const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
+          const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+          const parts = [];
+          while (walker.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(walker.currentNode);
+            parts.push(...Array.from(range.getClientRects()).filter(box => box.width > 0));
           }
-        ),
-        searchHeight: document.querySelector('.nt-search').getBoundingClientRect().height,
-        searchControls: Array.from(
-          document.querySelectorAll('.nt-search select, .nt-search input, .nt-search button'),
-          control => control.getBoundingClientRect().height
-        ),
-        sectionHeaderHeight: document
-          .querySelector('#trade-categories .nt-section-head')
-          .getBoundingClientRect().height,
-        documentWidth: document.documentElement.scrollWidth,
-      };
-    });
-    expect(geometry.headline.lines).toBe(1);
-    expect(geometry.headline.left).toBeGreaterThanOrEqual(geometry.headline.min - 1);
-    expect(geometry.headline.right).toBeLessThanOrEqual(geometry.headline.max + 1);
-    expect(geometry.categories).toHaveLength(9);
-    for (const card of geometry.categories) {
-      expect(card.lines, card.text).toBe(1);
-      expect(card.left, card.text).toBeGreaterThanOrEqual(card.iconRight - 1);
-      expect(card.right, card.text).toBeLessThanOrEqual(card.max - 4);
-      expect(card.height, card.text).toBeGreaterThanOrEqual(44);
+          const centers = parts.map(box => box.top + box.height / 2);
+          return {
+            text: element.textContent.trim(),
+            lines: Math.round(rect.height / lineHeight),
+            oneTextLine:
+              centers.length > 0 && Math.max(...centers) - Math.min(...centers) < lineHeight / 2,
+            left: Math.min(...parts.map(box => box.left)),
+            right: Math.max(...parts.map(box => box.right)),
+          };
+        }
+        const headline = document.querySelector('.nt-hero h1');
+        const headlineColumn = headline.parentElement.getBoundingClientRect();
+        return {
+          headline: {
+            ...measureText(headline),
+            min: headlineColumn.left,
+            max: headlineColumn.right,
+          },
+          categories: Array.from(
+            document.querySelectorAll('#trade-categories .nt-category'),
+            card => {
+              const rect = card.getBoundingClientRect();
+              const label = card.querySelector('span:nth-child(2)');
+              const icon = card.querySelector('.nt-category-icon').getBoundingClientRect();
+              return {
+                ...measureText(label),
+                min: rect.left,
+                max: rect.right,
+                iconRight: icon.right,
+                height: rect.height,
+              };
+            }
+          ),
+          lowerCtas: Array.from(document.querySelectorAll('.nt-how-photo .nt-button'), button => ({
+            ...measureText(button),
+            min: button.getBoundingClientRect().left,
+            max: button.getBoundingClientRect().right,
+          })),
+          searchHeight: document.querySelector('.nt-search').getBoundingClientRect().height,
+          searchControls: Array.from(
+            document.querySelectorAll('.nt-search select, .nt-search input, .nt-search button'),
+            control => control.getBoundingClientRect().height
+          ),
+          sectionHeaderHeight: document
+            .querySelector('#trade-categories .nt-section-head')
+            .getBoundingClientRect().height,
+          documentWidth: document.documentElement.scrollWidth,
+        };
+      });
+      expect(geometry.headline.lines).toBe(1);
+      expect(geometry.headline.oneTextLine).toBe(true);
+      expect(geometry.headline.left).toBeGreaterThanOrEqual(geometry.headline.min - 1);
+      expect(geometry.headline.right).toBeLessThanOrEqual(geometry.headline.max + 1);
+      expect(geometry.categories).toHaveLength(9);
+      for (const card of geometry.categories) {
+        expect(card.lines, card.text).toBe(1);
+        expect(card.oneTextLine, card.text).toBe(true);
+        expect(card.left, card.text).toBeGreaterThanOrEqual(card.iconRight - 1);
+        expect(card.right, card.text).toBeLessThanOrEqual(card.max - 4);
+        expect(card.height, card.text).toBeGreaterThanOrEqual(44);
+      }
+      expect(geometry.lowerCtas.map(cta => cta.text)).toEqual(['Find trades', 'Listing guide']);
+      for (const cta of geometry.lowerCtas) {
+        expect(cta.oneTextLine, cta.text).toBe(true);
+        expect(cta.left, cta.text).toBeGreaterThanOrEqual(cta.min);
+        expect(cta.right, cta.text).toBeLessThanOrEqual(cta.max);
+      }
+      if (width <= 412) {
+        expect(geometry.searchHeight).toBeLessThanOrEqual(245);
+        expect(geometry.searchControls.every(height => height >= 44)).toBe(true);
+        expect(geometry.sectionHeaderHeight).toBeLessThanOrEqual(56);
+      }
+      expect(geometry.documentWidth).toBeLessThanOrEqual(width + 1);
     }
-    if (width <= 412) {
-      expect(geometry.searchHeight).toBeLessThanOrEqual(245);
-      expect(geometry.searchControls.every(height => height >= 44)).toBe(true);
-      expect(geometry.sectionHeaderHeight).toBeLessThanOrEqual(56);
-    }
-    expect(geometry.documentWidth).toBeLessThanOrEqual(width + 1);
   });
 }
 

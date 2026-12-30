@@ -220,7 +220,7 @@ html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:no
   /* Add the visitor's font-scale growth to the compact default so cqi
      does not prevent enlarged text from growing at wider viewports. */
   font-size: clamp(1.25rem, calc(7vw + 1rem - 16px), 4.125rem);
-  font-size: clamp(1.25rem, calc(8.6cqi + 1rem - 16px), 4.125rem);
+  font-size: clamp(1.25rem, calc(8.05cqi + 1rem - 16px), 4.125rem);
   line-height: 1.15;
   letter-spacing: -0.045em;
   white-space: normal;
@@ -325,9 +325,19 @@ html.ef-hint-in .nt-home .nt-signup, .nt-home.ef-signed-in .nt-signup{display:no
 }
 
 @media (max-width: 340px) {
+  .nt-home #trade-categories .nt-categories {
+    column-gap: 6px;
+  }
   .nt-home #trade-categories .nt-category {
-    padding-inline: 6px;
-    gap: 5px;
+    padding-inline: 5px;
+    gap: 2px;
+  }
+  .nt-home #trade-categories .nt-category-icon {
+    width: 24px;
+    height: 24px;
+  }
+  .nt-home #trade-categories .nt-category > span:nth-child(2) {
+    letter-spacing: -0.025em;
   }
 }
 
