@@ -144,11 +144,31 @@ router.get(['/category', '/category.html'], async (req, res) => {
   return res.redirect(301, `/suppliers${qs ? `?${qs}` : ''}`);
 });
 
+// The isolated demo must not advertise its synthetic inventory to crawlers.
+// Keep HTML crawlable so the gateway's noindex response remains observable.
+function isIsolatedPreview() {
+  return process.env.NOWTRADES_PRIVATE_DEMO === 'true';
+}
+
+function setPreviewDiscoveryHeaders(res) {
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+}
+
+function unavailablePreviewDiscovery(res) {
+  setPreviewDiscoveryHeaders(res);
+  return res.status(404).type('text/plain').send('Not available in the isolated preview');
+}
+
 /**
  * GET /sitemap.xml
  * Dynamic sitemap generation
  */
 router.get('/sitemap.xml', async (req, res) => {
+  if (isIsolatedPreview()) {
+    unavailablePreviewDiscovery(res);
+    return;
+  }
   try {
     const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
     const now = Date.now();
@@ -174,7 +194,11 @@ router.get('/sitemap.xml', async (req, res) => {
 router.get('/robots.txt', (req, res) => {
   try {
     const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
-    const robotsTxt = generateRobotsTxt(baseUrl);
+    const preview = isIsolatedPreview();
+    const robotsTxt = generateRobotsTxt(baseUrl, { preview });
+    if (preview) {
+      setPreviewDiscoveryHeaders(res);
+    }
     res.header('Content-Type', 'text/plain');
     res.send(robotsTxt);
   } catch (error) {
@@ -190,6 +214,10 @@ router.get('/robots.txt', (req, res) => {
  * assistants and agents, distinct from the crawl rules in robots.txt.
  */
 router.get('/llms.txt', (req, res) => {
+  if (isIsolatedPreview()) {
+    unavailablePreviewDiscovery(res);
+    return;
+  }
   try {
     const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
     const llmsTxt = generateLlmsTxt(baseUrl);

@@ -22,6 +22,7 @@ const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 const { publicReadLimiter } = require('../middleware/rateLimits');
 const registry = require('../services/locationRegistry.service');
+const { normaliseUkPostcode } = require('../services/availability.service');
 const locationHeroImages = require('../services/locationHeroImage.service');
 const locationPages = require('../services/locationPage.service');
 const locationCategoryPages = require('../services/locationCategoryPage.service');
@@ -408,10 +409,10 @@ function renderHub({ cities, counts }) {
       <section class="efl-hero efl-hero--hub">
         <div class="efl-hero__copy">
         <h1>Tradespeople across the UK</h1>
-        <form class="efl-search efl-search--hub" role="search" action="/suppliers" method="GET">
+        <form class="efl-search efl-search--hub" role="search" action="/locations" method="GET">
           <label class="efl-sr-only" for="efl-hub-search">Search by city or postcode</label>
           <span class="efl-search__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.5"></circle></svg></span>
-          <input id="efl-hub-search" type="search" name="location" placeholder="Enter a city or postcode" autocomplete="address-level2" />
+          <input id="efl-hub-search" type="search" name="place" maxlength="100" placeholder="Enter a city or postcode" autocomplete="address-level2" />
           <button type="submit"><span class="efl-search-label--long">Search trades</span><span class="efl-search-label--short">Search</span></button>
         </form></div>
         <div class="efl-hub-visual" aria-hidden="true"><span class="efl-hub-visual__orbit"></span><span class="efl-hub-visual__pin efl-hub-visual__pin--one"></span><span class="efl-hub-visual__pin efl-hub-visual__pin--two"></span><span class="efl-hub-visual__pin efl-hub-visual__pin--three"></span><p><strong>${cities.length}</strong><span>${cities.length === 1 ? 'city guide' : 'city guides'}</span></p></div>
@@ -424,8 +425,27 @@ function renderHub({ cities, counts }) {
     </div>`;
 }
 
+function directorySearchTarget(value) {
+  const place = typeof value === 'string' ? value.trim().slice(0, 100) : '';
+  if (!place) {
+    return '/suppliers';
+  }
+  const postcode = normaliseUkPostcode(place);
+  const params = new URLSearchParams(
+    postcode.ok ? { postcode: postcode.postcode, sort: 'distance' } : { location: place }
+  );
+  return `/suppliers?${params}`;
+}
+
 router.get(['/locations', '/locations.html'], publicReadLimiter, async (req, res, next) => {
   try {
+    // A directory town filter is a text match, not a postcode distance search.
+    // Classify only an explicit hub submission; keep the ordinary hub untouched.
+    if (Object.hasOwn(req.query, 'place')) {
+      res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
+      return res.redirect(302, directorySearchTarget(req.query.place));
+    }
+
     const shell = await readShell('locations.html');
     if (!shell) {
       return next();

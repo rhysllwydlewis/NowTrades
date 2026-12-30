@@ -2,6 +2,7 @@ import { mkdir, writeFile, appendFile } from 'node:fs/promises';
 import path from 'node:path';
 import seoAudit from '../utils/seoAudit.js';
 import syntheticContract from '../utils/productionSyntheticContract.js';
+import incident from './production-synthetic-incident.js';
 
 const { selectAuditEntries, validateIndexableHtml, validateSitemapXml } = seoAudit;
 const { productionTargets, publicPageContract } = syntheticContract;
@@ -411,4 +412,5 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown, 'utf8');
 }
 
-if (report.failed > 0) process.exitCode = 1;
+const outcome = await incident.publishProbeOutcome(report, process.env.GITHUB_OUTPUT);
+if (outcome === 'failed') process.exitCode = 1;

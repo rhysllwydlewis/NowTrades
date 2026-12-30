@@ -962,33 +962,39 @@ async function initDashSupplier() {
   // Fetch CSRF token on init
   await ensureCsrfToken();
 
-  // If returning from Stripe checkout with billing=success, mark this supplier account as Pro
-  // and show a welcome toast to confirm the subscription is active.
-  try {
-    const params = new URLSearchParams(location.search);
-    if (params.get('billing') === 'success') {
-      fetch('/api/v1/me/subscription/upgrade', {
-        method: 'POST',
-        headers: { 'X-CSRF-Token': window.__CSRF_TOKEN__ || '' },
-        credentials: 'include',
-      }).catch(() => {
-        /* Ignore errors */
-      });
-      // Show success toast — webhook provisioning may take a few seconds
-      setTimeout(() => {
-        showToast(
-          '🎉 Welcome to NowTrades Professional! Your subscription is now active.',
-          'success'
-        );
-        // Remove the billing=success query param from the URL without a reload
-        const cleanUrl = new URL(window.location.href);
-        cleanUrl.searchParams.delete('billing');
-        cleanUrl.searchParams.delete('session_id');
-        window.history.replaceState({}, '', cleanUrl.toString());
-      }, 800);
+  // A checkout return alone does not establish the outcome of the payment.
+  const params = new URLSearchParams(location.search);
+  if (params.get('billing') === 'success') {
+    const notice = document.getElementById('sdh-checkout-return');
+    const message = document.getElementById('sdh-checkout-message');
+    if (notice) {
+      notice.hidden = false;
     }
-  } catch {
-    /* Ignore conversation fetch errors */
+    const showRefreshUnavailable = () => {
+      if (message) {
+        message.textContent =
+          'Could not refresh billing status. Check your subscription before trying again.';
+      }
+    };
+
+    // Preserve the existing server-side reconciliation of the current entitlement.
+    fetch('/api/v1/me/subscription/upgrade', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': window.__CSRF_TOKEN__ || '' },
+      credentials: 'include',
+    })
+      .then(response => {
+        if (!response.ok) {
+          showRefreshUnavailable();
+        }
+      })
+      .catch(showRefreshUnavailable);
+
+    // Prevent the same refresh and notice from replaying after a reload.
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('billing');
+    cleanUrl.searchParams.delete('session_id');
+    window.history.replaceState({}, '', cleanUrl.toString());
   }
 
   async function api(path, opts = {}) {
