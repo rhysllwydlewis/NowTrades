@@ -609,6 +609,12 @@
       }
     }
     const imageUrl = await uploadPackageImage(packageId, file);
+    // The upload endpoint has already stored this image. If the metadata PUT fails,
+    // retry that PUT with the confirmed URL rather than uploading a second gallery item.
+    draft.imageUrl = imageUrl;
+    if (draft.file === file) {
+      delete draft.file;
+    }
     // An edited package is updated with the new image URL; a new one already has it from the upload.
     if (isEditing) {
       packageData.image = imageUrl;

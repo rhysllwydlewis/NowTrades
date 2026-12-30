@@ -176,6 +176,28 @@ test.describe('Admin packages page @backend', () => {
       await expect(page.locator('#savePackageBtn')).toBeEnabled();
 
       await page.locator('#packageTitle').fill(renamed);
+      const updatePath = `/api/admin/packages/${saved.id}`;
+      const imagePath = `/api/v1/admin/packages/${saved.id}/image`;
+      await page.route(
+        `**${updatePath}`,
+        route => route.fulfill({ status: 503, json: { error: 'Service update unavailable' } }),
+        { times: 1 }
+      );
+      const imageStored = page.waitForResponse(
+        res =>
+          new URL(res.url()).pathname === imagePath && res.request().method() === 'POST' && res.ok()
+      );
+      const updateRefused = page.waitForResponse(
+        res =>
+          new URL(res.url()).pathname === updatePath &&
+          res.request().method() === 'PUT' &&
+          res.status() === 503
+      );
+      await page.locator('#savePackageBtn').click();
+      const { imageUrl } = await (await imageStored).json();
+      await updateRefused;
+      await expect(page.locator('#savePackageBtn')).toBeEnabled();
+
       await page.locator('#savePackageBtn').click();
       await expect(rowFor(page, renamed)).toBeVisible();
       const services = await (await page.request.get('/api/admin/packages')).json();
@@ -186,8 +208,9 @@ test.describe('Admin packages page @backend', () => {
         supplierId: fixtures.supplier.id,
         title: renamed,
       });
-      expect(matches[0].image).toBeTruthy();
-      expect(matches[0].image).not.toBe(saved.image);
+      expect(imageUrl).not.toBe(saved.image);
+      expect(matches[0].image).toBe(imageUrl);
+      expect(matches[0].gallery).toHaveLength(1);
       expect(paths).toHaveLength(1);
     } finally {
       const { items } = await (await page.request.get('/api/admin/packages')).json();
