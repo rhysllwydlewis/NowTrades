@@ -29,6 +29,49 @@ describe('homepage manager helper', () => {
     expect(manager.versions.v3.settings.collageWidget.heroVideo.autoplay).toBe(true);
   });
 
+  test('uses trade imagery defaults in each homepage slot without overwriting saved searches', () => {
+    const expectedPhotos = {
+      venues: 'UK house renovation builders',
+      catering: 'kitchen installation carpentry',
+      entertainment: 'electrician installing light fixture',
+      photography: 'finished home renovation interior',
+    };
+    const expectedVideos = {
+      venues: 'house construction site',
+      catering: 'kitchen fitting carpentry',
+      entertainment: 'electrician wiring installation',
+      photography: 'finished home refurbishment',
+    };
+    for (const version of Object.values(buildHomepageManager({}).versions)) {
+      for (const settings of [version.settings.collageWidget, version.settings.mediaLibrary]) {
+        expect(settings.pexelsQueries).toEqual(expectedPhotos);
+        expect(settings.pexelsVideoQueries).toEqual(expectedVideos);
+      }
+    }
+    const manager = buildHomepageManager({
+      collageWidget: { pexelsQueries: { venues: 'custom masonry' } },
+      homepageManager: {
+        versions: {
+          v2: {
+            settings: {
+              collageWidget: { pexelsQueries: { venues: 'custom tiling' } },
+              mediaLibrary: { pexelsVideoQueries: { photography: 'custom joinery video' } },
+            },
+          },
+        },
+      },
+    });
+    expect(manager.versions.v1.settings.collageWidget.pexelsQueries).toEqual({
+      ...expectedPhotos,
+      venues: 'custom masonry',
+    });
+    expect(manager.versions.v2.settings.collageWidget.pexelsQueries.venues).toBe('custom tiling');
+    expect(manager.versions.v2.settings.mediaLibrary.pexelsVideoQueries).toEqual({
+      ...expectedVideos,
+      photography: 'custom joinery video',
+    });
+  });
+
   test('defaults homepage collage on and resolves legacy unmarked false to enabled', () => {
     expect(buildHomepageManager({}).versions.v1.settings.collageWidget.enabled).toBe(true);
 

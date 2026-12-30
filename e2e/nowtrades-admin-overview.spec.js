@@ -253,3 +253,67 @@ test.describe('Partner programme and analytics responsive layout @backend', () =
     });
   }
 });
+
+test.describe('NowTrades media configuration labels @backend', () => {
+  test.skip(process.env.E2E_MODE !== 'full', 'Requires isolated backend fixtures');
+
+  test('homepage defaults match the trade media fields', async ({ page, context, baseURL }) => {
+    const runId = createRunId('admin-home-trade-media');
+    try {
+      const fixture = await seedBackendFixtures(page.request, runId);
+      await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+      await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+      await loginAs(page, fixture.users.admin);
+      await page.goto('/admin-homepage');
+      await expect(page.getByLabel('Photo search: building work')).toHaveValue('UK house renovation builders');
+      await expect(page.getByLabel('Photo search: kitchens')).toHaveValue('kitchen installation carpentry');
+      await expect(page.getByLabel('Photo search: electrical work')).toHaveValue('electrician installing light fixture');
+      await expect(page.getByLabel('Photo search: finished projects')).toHaveValue('finished home renovation interior');
+      await expect(page.getByLabel('Video search: building work')).toHaveValue('house construction site');
+      await expect(page.getByLabel('Video search: kitchens')).toHaveValue('kitchen fitting carpentry');
+      await expect(page.getByLabel('Video search: electrical work')).toHaveValue('electrician wiring installation');
+      await expect(page.getByLabel('Video search: finished projects')).toHaveValue('finished home refurbishment');
+    } finally {
+      await cleanupBackendFixtures(page.request, runId);
+    }
+  });
+
+  test('media centre category chips offer trade searches', async ({ page, context, baseURL }) => {
+    const runId = createRunId('admin-trade-media-chips');
+    try {
+      const fixture = await seedBackendFixtures(page.request, runId);
+      await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+      await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+      await loginAs(page, fixture.users.admin);
+      // Only the provider-availability and media fetch are synthetic. The
+      // authenticated category API must respond from the real local server.
+      await page.route('**/api/pexels/status', route => route.fulfill({ json: { configured: true } }));
+      await page.route('**/api/pexels/curated?*', route => route.fulfill({ json: { photos: [], total_results: 0 } }));
+      await page.goto('/admin-media');
+      const chips = page.locator('#categoryChips');
+      for (const category of ['Building work', 'Plumbing', 'Electrical work', 'Kitchen fitting', 'Roofing', 'Carpentry', 'Finished projects']) {
+        await expect(chips.getByRole('button', { name: new RegExp(category) })).toBeVisible();
+      }
+      await expect(chips).not.toContainText(/venues|catering|photography|entertainment|flowers/i);
+    } finally {
+      await cleanupBackendFixtures(page.request, runId);
+    }
+  });
+
+  test('supplier average rating uses the navy brand rather than old teal', async ({ page, context, baseURL }) => {
+    const runId = createRunId('admin-supplier-rating-brand');
+    try {
+      const fixture = await seedBackendFixtures(page.request, runId, { supplierTrade: true });
+      await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+      await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
+      await loginAs(page, fixture.users.admin);
+      await page.goto('/admin-supplier-detail?id=' + encodeURIComponent(fixture.supplier.id));
+      await page.getByRole('button', { name: 'Analytics', exact: true }).click();
+      const stat = page.locator('.stat-box-blue');
+      await expect(stat).toContainText('Average Rating');
+      await expect(stat).toHaveCSS('border-top-color', 'rgb(16, 40, 58)');
+    } finally {
+      await cleanupBackendFixtures(page.request, runId);
+    }
+  });
+});

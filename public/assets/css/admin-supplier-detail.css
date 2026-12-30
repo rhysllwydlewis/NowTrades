@@ -1,6 +1,6 @@
 /**
  * Admin Supplier Detail Page - Enhanced Styles
- * Matches EventFlow brand colors and modern admin design
+ * NowTrades admin design
  */
 
 /* Supplier Header Card */
@@ -517,8 +517,8 @@
 }
 
 .stat-box-blue {
-  border-color: #0b8073;
-  background: linear-gradient(135deg, #e6f7f5, #ffffff);
+  border-color: var(--nt-brand-ink, #10283a);
+  background: linear-gradient(135deg, #edf2f6, #ffffff);
 }
 
 .stat-box-orange {

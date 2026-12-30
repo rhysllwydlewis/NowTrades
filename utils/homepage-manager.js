@@ -20,17 +20,17 @@ const HOMEPAGE_MEDIA_MODES = [
 const HOMEPAGE_MEDIA_TARGETS = ['hero', 'collage', 'general'];
 
 const DEFAULT_PEXELS_QUERIES = {
-  venues: 'wedding venue elegant ballroom',
-  catering: 'wedding catering food elegant',
-  entertainment: 'live band wedding party',
-  photography: 'wedding photography professional',
+  venues: 'UK house renovation builders',
+  catering: 'kitchen installation carpentry',
+  entertainment: 'electrician installing light fixture',
+  photography: 'finished home renovation interior',
 };
 
 const DEFAULT_PEXELS_VIDEO_QUERIES = {
-  venues: 'wedding venue video aerial',
-  catering: 'catering food preparation video',
-  entertainment: 'live band music performance video',
-  photography: 'wedding videography cinematic',
+  venues: 'house construction site',
+  catering: 'kitchen fitting carpentry',
+  entertainment: 'electrician wiring installation',
+  photography: 'finished home refurbishment',
 };
 
 const DEFAULT_COLLAGE_WIDGET = {
