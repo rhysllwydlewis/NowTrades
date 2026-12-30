@@ -66,13 +66,14 @@ describe('autonomous quality workflow contracts', () => {
 
   test('deployment validation waits for the exact intended commit and readiness', () => {
     const workflow = read('.github/workflows/deploy.yml');
-    const metadata = read('scripts/write-deployment-metadata.mjs');
+    const integration = read('.github/workflows/nowtrades-integration.yml');
 
     expect(workflow).toMatch(/EXPECTED_SHA/);
-    expect(workflow).toMatch(/deployment\.json/);
-    expect(workflow).toMatch(/reported.*EXPECTED_SHA/s);
-    expect(workflow).toMatch(/\/api\/ready/);
-    expect(metadata).toMatch(/RAILWAY_GIT_COMMIT_SHA/);
+    expect(workflow).toContain('run: node scripts/verify-nowtrades-release.mjs --validate');
+    expect(workflow).toContain('run: node scripts/verify-nowtrades-release.mjs\n');
+    expect(integration).toContain('scripts/verify-nowtrades-release.check.mjs');
+    expect(integration).toContain('scripts/nowtrades-production-smoke.check.mjs');
+    expect(integration).toContain('scripts/write-deployment-metadata.check.mjs');
   });
 
   test('production synthetics require a real commit SHA and persist controlled outcomes only', () => {

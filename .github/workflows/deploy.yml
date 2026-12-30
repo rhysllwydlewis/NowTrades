@@ -156,8 +156,8 @@ jobs:
       name: ${{ github.event.inputs.environment || 'production' }}
     env:
       APP_URL: ${{ secrets.APP_URL }}
-      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
       EXPECTED_SHA: ${{ needs.precheck.outputs.target_ref }}
+      DEPLOY_ENVIRONMENT: ${{ github.event.inputs.environment || 'production' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -167,21 +167,8 @@ jobs:
           node-version-file: '.node-version'
           cache: npm
 
-      - name: Validate required deployment secrets
-        shell: bash
-        run: |
-          set -euo pipefail
-          missing=0
-          if [[ -z "${APP_URL:-}" ]]; then
-            echo "::error::Missing required secret APP_URL"
-            missing=1
-          fi
-          if [[ -z "${RAILWAY_TOKEN:-}" ]]; then
-            echo "::warning::RAILWAY_TOKEN is unset; this workflow will verify Railway's GitHub auto-deployment rather than trigger one directly."
-          fi
-          if [[ "$missing" -ne 0 ]]; then
-            exit 1
-          fi
+      - name: Validate approved deployment target
+        run: node scripts/verify-nowtrades-release.mjs --validate
 
       - name: Verify package-lock metadata
         run: npm run check:lockfile
@@ -208,67 +195,8 @@ jobs:
           PUBLIC_OPERATOR_BUSINESS_CITY: London
           PUBLIC_OPERATOR_BUSINESS_POSTCODE: SW1A 1AA
 
-      - name: Wait for the intended commit to reach Railway
-        shell: bash
-        run: |
-          set -euo pipefail
-          deployment_url="${APP_URL%/}/deployment.json?expected=${EXPECTED_SHA}&run=${GITHUB_RUN_ID}"
-          for attempt in {1..50}; do
-            body="$(curl -fsS -H 'Cache-Control: no-cache' "$deployment_url" || true)"
-            reported="$(printf '%s' "$body" | node -e "const fs=require('fs');try{const value=JSON.parse(fs.readFileSync(0,'utf8'));process.stdout.write(String(value.commit||''));}catch{}")"
-            if [[ "$reported" == "$EXPECTED_SHA" ]]; then
-              echo "Railway is serving the intended commit: $reported"
-              break
-            fi
-            if [[ "$attempt" == "50" ]]; then
-              echo "::error::Railway did not report expected commit $EXPECTED_SHA. Last reported commit: ${reported:-unavailable}"
-              echo "Last deployment metadata response: ${body:-unavailable}"
-              exit 1
-            fi
-            echo "Waiting for Railway deployment ($attempt/50). Reported: ${reported:-unavailable}"
-            sleep 6
-          done
-
-      - name: Smoke test deployed service
-        shell: bash
-        run: |
-          set -euo pipefail
-          health_url="${APP_URL%/}/api/health"
-          ready_url="${APP_URL%/}/api/ready"
-          config_url="${APP_URL%/}/api/config"
-          root_url="${APP_URL%/}/"
-
-          health_code="$(curl -sS -o /dev/null -w '%{http_code}' "$health_url" || true)"
-          if [[ "$health_code" != "200" ]]; then
-            echo "::error::Health endpoint failed (status=$health_code, url=$health_url)"
-            exit 1
-          fi
-
-          ready_code=''
-          ready_body=''
-          for attempt in {1..20}; do
-            ready_body="$(curl -sS "$ready_url" || true)"
-            ready_code="$(curl -sS -o /dev/null -w '%{http_code}' "$ready_url" || true)"
-            if [[ "$ready_code" == "200" ]]; then
-              break
-            fi
-            echo "Waiting for database, Redis producer and worker readiness ($attempt/20; status=$ready_code)"
-            sleep 3
-          done
-          if [[ "$ready_code" != "200" ]]; then
-            echo "::error::Readiness endpoint failed (status=$ready_code, url=$ready_url)"
-            echo "Readiness response: ${ready_body:-unavailable}"
-            exit 1
-          fi
-
-          config_code="$(curl -sS -o /dev/null -w '%{http_code}' "$config_url" || true)"
-          if [[ "$config_code" != "200" ]]; then
-            echo "::error::Config endpoint failed (status=$config_code, url=$config_url)"
-            exit 1
-          fi
-
-          response_time="$(curl -sS -o /dev/null -w '%{time_total}' "$root_url" || true)"
-          echo "Homepage response time: ${response_time}s"
+      - name: Verify exact deployed revision and application readiness
+        run: node scripts/verify-nowtrades-release.mjs
 
   skipped:
     name: Deployment skipped
@@ -303,6 +231,7 @@ jobs:
           REASON: ${{ needs.precheck.outputs.reason }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
           TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOY_ENVIRONMENT: ${{ github.event.inputs.environment || 'production' }}
         run: |
           set -euo pipefail
           if [[ "$SHOULD_DEPLOY" != "true" ]]; then
@@ -310,7 +239,7 @@ jobs:
             description="Not deployed: ${REASON}"
           elif [[ "$DEPLOY_RESULT" == "success" ]]; then
             state="success"
-            description="Deployed and verified on Railway"
+            description="Deployed and verified on the approved NowTrades origin"
           else
             state="failure"
             description="Deploy failed — see the Deploy workflow run"
@@ -318,7 +247,7 @@ jobs:
           gh api "repos/${{ github.repository }}/statuses/${SHA}" \
             -f "state=${state}" \
             -f "description=${description}" \
-            -f "context=deploy/production" \
+            -f "context=deploy/${DEPLOY_ENVIRONMENT}" \
             -f "target_url=${TARGET_URL}"
 
   # Same marker-based create-or-comment / close-on-recovery pattern already
@@ -329,7 +258,7 @@ jobs:
     name: Track a real deploy failure
     runs-on: ubuntu-latest
     needs: [precheck, deploy]
-    if: always() && needs.precheck.outputs.should_deploy == 'true' && needs.deploy.result == 'failure'
+    if: always() && github.event.inputs.environment != 'staging' && needs.precheck.outputs.should_deploy == 'true' && needs.deploy.result == 'failure'
     permissions:
       issues: write
     steps:
@@ -364,7 +293,7 @@ jobs:
     name: Close the deploy-failure issue on recovery
     runs-on: ubuntu-latest
     needs: [precheck, deploy]
-    if: always() && needs.deploy.result == 'success'
+    if: always() && github.event.inputs.environment != 'staging' && needs.deploy.result == 'success'
     permissions:
       issues: write
     steps:
