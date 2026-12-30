@@ -165,6 +165,17 @@ describe('scripts/preflight.mjs', () => {
     expect(result.stderr).toMatch(/POSTMARK_API_KEY/);
   });
 
+  it.each(['POSTMARK_API_TEST', ' postmark_api_test '])(
+    'rejects the non-delivering Postmark API test token only in production',
+    token => {
+      const result = runPreflight({ ...baseProductionEnv, POSTMARK_API_KEY: token });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('POSTMARK_API_KEY');
+      expect(result.stderr.toUpperCase()).not.toContain(token.trim().toUpperCase());
+      expect(runPreflight({ NODE_ENV: 'development', POSTMARK_API_KEY: token }).status).toBe(0);
+    }
+  );
+
   it.each([
     'https://event-flow.co.uk',
     'https://nowtrades-demo.onrender.com',

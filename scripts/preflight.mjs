@@ -96,6 +96,10 @@ for (const key of REQUIRED_IN_PRODUCTION) {
 // A production NowTrades process must not use a demo, legacy or third-party
 // origin for links, cookies, email callbacks or canonical redirects.
 if (IS_PRODUCTION) {
+  // Postmark's public API test token accepts requests but never delivers mail.
+  if (process.env.POSTMARK_API_KEY?.trim().toUpperCase() === 'POSTMARK_API_TEST') {
+    fail('POSTMARK_API_KEY must not be the non-delivering API test token in production');
+  }
   for (const problem of publicOperator.operatorProblems(process.env)) {
     fail(`Missing or invalid operator publication setting: ${problem}`);
   }
