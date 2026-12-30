@@ -117,6 +117,74 @@ async function sendProfileMessage(page, supplierName) {
 test.describe('Customer quote, project and planning handoffs @backend', () => {
   test.skip(process.env.E2E_MODE !== 'full', 'Uses disposable customer and trade records');
 
+  test('calendar stays usable across months when the external calendar cannot load', async ({
+    page,
+    baseURL,
+    request,
+  }) => {
+    const runId = createRunId('customer-calendar-month');
+    try {
+      const fixture = await seedBackendFixtures(request, runId);
+      await privatePage(page, baseURL, fixture.users.customer, 320);
+      // Local noon keeps December 15 the same date in UK winter time.
+      await page.clock.setFixedTime(new Date('2026-12-15T12:00:00Z'));
+      await page.goto('/dashboard/customer');
+      const calendar = page.getByRole('region', { name: 'Calendar month', exact: true });
+      const next = calendar.getByRole('button', { name: 'Next month' });
+      const prev = calendar.getByRole('button', { name: 'Previous month' });
+      const heading = calendar.getByRole('heading');
+      await expect(heading).toHaveText('December 2026');
+      const requestCounts = { reads: 0, writes: 0 };
+      page.on('request', req => {
+        if (new URL(req.url()).pathname === '/api/me/calendar-entries') {
+          requestCounts[req.method() === 'GET' ? 'reads' : 'writes']++;
+        }
+      });
+      await next.focus();
+      await page.keyboard.press('Enter');
+      await expect(heading).toHaveText('January 2027');
+      await expect(next).toBeFocused();
+      await prev.click();
+      await expect(heading).toHaveText('December 2026');
+      await expect(prev).toBeFocused();
+      await next.click();
+      expect(requestCounts).toEqual({ reads: 0, writes: 0 });
+
+      const day = calendar.getByRole('button', { name: 'Add calendar entry for 22 Jan 2027' });
+      await day.click();
+      const dialog = page.getByRole('dialog', { name: 'Add Calendar Entry' });
+      await expect(dialog.locator('#cal-entry-date')).toHaveValue('2027-01-22');
+      await dialog.locator('#cal-entry-title').fill('Boiler service');
+      await dialog.locator('#cal-entry-type').selectOption('appointment');
+      await dialog.getByRole('button', { name: 'Add Entry' }).click();
+      await expect(dialog).not.toBeVisible();
+      await expect(day).toContainText('Boiler service');
+      await expect(heading).toHaveText('January 2027');
+      expect(requestCounts.writes).toBe(1);
+
+      const today = calendar.getByRole('button', { name: 'Today' });
+      await today.click();
+      await expect(heading).toHaveText('December 2026');
+      await expect(today).toBeFocused();
+      await expect(calendar.locator('.cal-fallback-day--today')).toHaveAttribute(
+        'data-date',
+        '2026-12-15'
+      );
+      await next.click();
+      await expect(day).toContainText('Boiler service');
+      const area = await calendar.boundingBox();
+      for (const control of [prev, today, next]) {
+        const rect = await control.boundingBox();
+        expect(rect.width).toBeGreaterThanOrEqual(44);
+        expect(rect.height).toBeGreaterThanOrEqual(44);
+        expect(rect.x).toBeGreaterThanOrEqual(area.x);
+        expect(rect.x + rect.width).toBeLessThanOrEqual(area.x + area.width + 1);
+      }
+    } finally {
+      await cleanupBackendFixtures(request, runId);
+    }
+  });
+
   test('mobile owned quote links to the same trade conversation and a project the customer can reopen', async ({
     page,
     browser,

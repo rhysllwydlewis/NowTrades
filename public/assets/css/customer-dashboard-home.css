@@ -1856,15 +1856,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 8px;
   border-bottom: 1px solid var(--cdh-line);
 }
 
-.cdh-page .cal-fallback-month__eyebrow {
-  color: var(--cdh-muted);
-  font-size: 12px;
-  font-weight: 600;
+.cdh-page .cal-fallback-month__controls {
+  display: flex;
+  gap: 4px;
 }
 
 .cdh-page .cal-fallback-month__title {
@@ -1873,10 +1873,10 @@
   font-weight: 600;
 }
 
-.cdh-page .cal-fallback-month__hint {
-  color: var(--cdh-muted);
-  font-size: 12px;
-  text-align: right;
+.cdh-page .cal-fallback-month__controls button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 8px;
 }
 
 .cdh-page .cal-fallback-month__weekdays,

@@ -750,9 +750,8 @@
    * Build a lightweight month grid used when the FullCalendar CDN is unavailable.
    * It keeps the dashboard visibly calendar-shaped instead of collapsing to an empty message.
    */
-  function buildFallbackMonth(entries) {
+  function buildFallbackMonth(entries, monthStart) {
     const today = new Date();
-    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
     const gridStart = new Date(monthStart);
     gridStart.setDate(monthStart.getDate() - monthStart.getDay());
 
@@ -793,19 +792,47 @@
     }
 
     return `
-      <div class="cal-fallback-month" role="application" aria-label="Calendar fallback month view">
+      <section class="cal-fallback-month" aria-label="Calendar month">
         <div class="cal-fallback-month__header">
-          <div>
-            <div class="cal-fallback-month__eyebrow">Calendar view</div>
-            <h3 class="cal-fallback-month__title">${monthStart.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h3>
+          <h3 class="cal-fallback-month__title" id="cal-fallback-month-title">${monthStart.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h3>
+          <div class="cal-fallback-month__controls" role="group" aria-label="Choose month">
+            <button type="button" class="cdh-btn cdh-btn--secondary" aria-label="Previous month" aria-describedby="cal-fallback-month-title" data-month-step="-1"><span aria-hidden="true">‹</span></button>
+            <button type="button" class="cdh-btn cdh-btn--secondary" aria-describedby="cal-fallback-month-title" data-month-step="0">Today</button>
+            <button type="button" class="cdh-btn cdh-btn--secondary" aria-label="Next month" aria-describedby="cal-fallback-month-title" data-month-step="1"><span aria-hidden="true">›</span></button>
           </div>
-          <p class="cal-fallback-month__hint">Click any day to add an entry.</p>
         </div>
         <div class="cal-fallback-month__weekdays" aria-hidden="true">
           ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => `<span>${day}</span>`).join('')}
         </div>
         <div class="cal-fallback-month__grid">${cells.join('')}</div>
-      </div>`;
+      </section>`;
+  }
+
+  // Keep the visible month across a save or retry, never the account's entries.
+  const fallbackMonths = new WeakMap();
+
+  function createFallbackMonth(container, entries) {
+    const host = document.createElement('div');
+    const today = new Date();
+    let month = fallbackMonths.get(container) || new Date(today.getFullYear(), today.getMonth(), 1);
+    host.innerHTML = buildFallbackMonth(entries, month);
+    host.addEventListener('click', event => {
+      const control = event.target.closest('[data-month-step]');
+      if (control) {
+        const step = Number(control.dataset.monthStep);
+        const anchor = step === 0 ? new Date() : month;
+        month = new Date(anchor.getFullYear(), anchor.getMonth() + step, 1);
+        fallbackMonths.set(container, month);
+        host.innerHTML = buildFallbackMonth(entries, month);
+        host.querySelector(`[data-month-step="${step}"]`).focus({ preventScroll: true });
+        return;
+      }
+      const day = event.target.closest('.cal-fallback-day');
+      if (day) {
+        openModal(ensureModal(), day.dataset.date, null);
+      }
+    });
+    return host;
   }
 
   function showCalendarLoadStatus(container, failedSources) {
@@ -992,7 +1019,7 @@
 
     const fallbackWrap = document.createElement('div');
     fallbackWrap.className = 'cal-fallback-wrap';
-    fallbackWrap.innerHTML = buildFallbackMonth(calendarItems);
+    fallbackWrap.appendChild(createFallbackMonth(container, calendarItems));
 
     const listEl = document.createElement('ul');
     listEl.className = 'cal-fallback-list';
@@ -1006,9 +1033,6 @@
       `;
       fallbackWrap.appendChild(listEl);
       container.replaceChildren(fallbackWrap);
-      fallbackWrap.querySelectorAll('.cal-fallback-day').forEach(day => {
-        day.addEventListener('click', () => openModal(ensureModal(), day.dataset.date, null));
-      });
       return;
     }
 
@@ -1042,9 +1066,6 @@
     container.replaceChildren(fallbackWrap);
 
     // Handle edits and deletes in fallback mode
-    fallbackWrap.querySelectorAll('.cal-fallback-day').forEach(day => {
-      day.addEventListener('click', () => openModal(ensureModal(), day.dataset.date, null));
-    });
 
     listEl.addEventListener('click', e => {
       const editBtn = e.target.closest('.cal-fallback-item__edit');
