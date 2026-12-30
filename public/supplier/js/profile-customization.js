@@ -385,6 +385,13 @@
           width: calc(100% - 20px) !important;
         }
       }
+      @media (max-width: 767px) {
+        /* The mobile navigation is fixed at the bottom. Only raise the visible bar;
+           the hidden bar must stay fully outside the viewport. */
+        .pc-save-bar.pc-save-bar--visible {
+          bottom: calc(var(--ef-bottom-nav-height, 76px) + env(safe-area-inset-bottom, 0px) + 4px) !important;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
         .color-preset.active::after { animation: none; }
       }
