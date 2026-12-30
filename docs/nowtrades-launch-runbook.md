@@ -23,15 +23,21 @@
 
 ### Disposable database restore rehearsal
 
-On a Unix-like development/test runner with matching PostgreSQL server and client tools and a non-root user, run from the repository root:
+On a non-root Linux test runner with matching PostgreSQL server/client tools, OpenSSL, `sha256sum` and [age plus age-keygen](https://github.com/FiloSottile/age), run:
 
 ```sh
 bash scripts/rehearse-postgres-recovery.sh
 ```
 
-The script takes no credentials or arguments. It starts a new PostgreSQL cluster bound to 127.0.0.1 only on a temporary high port, uses generated SCRAM credentials and explicitly clears inherited database connection settings. It accepts only a matching major version across server and client tools. It seeds a two-collection synthetic fixture using the exact adapter table schema, takes a custom-format logical dump, restores into a new empty fixture database and compares documents, index metadata and timestamps. It checks the same rows after a server restart. The script checks no hosted settings, touches no existing database and removes its own fixture on exit. Never substitute a real connection here.
+No credentials or arguments are accepted. The script creates private fixture directories and fresh loopback-only clusters with generated SCRAM credentials. It ignores inherited connection settings, seeds two JSONB collections and a native table, and streams a full single-database logical dump directly into age encryption. Only ciphertext is copied to a simulated vault. The private recovery key stays outside that directory. With the source stopped, it checks the copied ciphertext against the original digest, rejects an incomplete encrypted archive, then decrypts the intact copy privately before restoring in one transaction to a **fresh cluster**. It checks the JSONB data, index metadata, timestamps, relational row and identity sequence, then restarts the recovered server and rechecks the data. The fixture and disposable keys are removed on exit.
 
-Verified locally with PostgreSQL server and clients 17.12 on 17 December 2026. The synthetic fixture restored into a separate empty database; both collection rows, JSONB payloads, index metadata and stored timestamps matched before and after a restart. A supplied remote database argument exited with status 2 before startup; invalid inherited `DATABASE_URL`, `PGHOST` and `PGPASSFILE` settings did not affect the run. This is not a hosted recovery or RTO measurement.
+Verified on 30 December 2026 with PostgreSQL 18.7 and age 1.2.1, with invalid inherited database settings. The three directories simulate source, vault and recovery **on one test host**; they do not prove off-host custody, sender authenticity, retention, key recovery or disaster recovery time. No cloud data was copied. The dump omits ownership/grants and cluster-global roles, and does not include uploaded files, secrets or provider configuration. The admin selected-data snapshots are not a replacement.
+
+**Before putting customer data into production:**
+
+1. Approve an independent private storage account and an export runner, billing ceiling, retention, and recovery/key custodians. Use separate least-privilege write and recovery credentials; give the export runner only the public age recipient. Keep a tested, recoverable copy of the private key separately from storage. Never place production credentials or private keys in this script or ordinary PR CI.
+2. Inventory the intended databases, roles/grants, extensions, external blobs and deployment configuration. Specify separate recovery procedures for each. Archive immutable timestamped objects with a trusted manifest of the version, time, expected size and checksum. Verify transfer from the recovery side; alert on failed jobs, stale backups or quota exhaustion. Do not expire the last known-good copy.
+3. With explicit approval, restore **from the independent destination and separately held key** to a clean isolated target with outbound mail and payment traffic disabled. Reconcile application records and blobs, test relevant user journeys, record elapsed recovery and the latest usable recovery point, and compare against agreed targets. Do not overwrite a running database. Until this passes, production recovery remains unverified.
 
 ## Read-only post-cutover verifier
 
