@@ -89,6 +89,99 @@ test('empty-predicate reads preserve typed data, expiry, ordering and cursor opt
   }
 });
 
+test('literal ID reads retain BSON/string matches, cursor ordering and predicate scope', async () => {
+  const fixture = db.collection(`literal_id_${randomUUID()}`);
+  const id = new ObjectId('0123456789abcdef01234567');
+  const hex = id.toHexString();
+  const due = new Date('2035-03-15T12:00:00Z');
+  const stored = [
+    { _id: id, rank: 2, owner: 'left', due },
+    { _id: hex, rank: 1, owner: 'right', due },
+    { _id: [hex, 'alternate'], rank: 3, owner: 'left' },
+    { _id: 17, rank: 4 },
+  ];
+  try {
+    await fixture.insertMany(stored);
+    for (const value of [hex, id]) {
+      assert.deepEqual(await fixture.find({ _id: value }).toArray(), stored.slice(0, 3));
+      assert.deepEqual(await fixture.findOne({ _id: value }), stored[0]);
+    }
+    assert.deepEqual(
+      await fixture
+        .find({ _id: hex })
+        .sort({ rank: 1 })
+        .skip(1)
+        .limit(1)
+        .project({ due: 1 })
+        .toArray(),
+      [{ _id: id, due }]
+    );
+    assert.equal(await fixture.countDocuments({ _id: hex, owner: 'right' }), 1);
+    assert.equal(await fixture.countDocuments({ _id: { $eq: hex } }), 3);
+    assert.equal(await fixture.countDocuments({ _id: /^alternate$/ }), 1);
+    assert.equal(await fixture.countDocuments({ _id: 17 }), 1);
+    assert.equal(await fixture.countDocuments({ _id: null }), 0);
+    assert.equal(await fixture.countDocuments({ _id: hex.toUpperCase() }), 0);
+    let calls = 0;
+    const changing = {
+      get _id() {
+        calls++;
+        return calls === 4 ? 17 : hex;
+      },
+    };
+    assert.deepEqual(await fixture.find(changing).toArray(), stored);
+    assert.equal(calls, stored.length);
+  } finally {
+    await fixture.drop();
+  }
+});
+
+test('literal ID lookup agrees with the generic interpreter on unusual stored row shapes', async () => {
+  const { Client } = require('pg');
+  const { BSON } = require('mongodb');
+  const fixture = db.collection(`literal_shapes_${randomUUID()}`);
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  const id = new ObjectId();
+  const key = id.toHexString();
+  // A null-prototype predicate intentionally selects the original full-document interpreter.
+  const reference = Object.assign(Object.create(null), { _id: key });
+  try {
+    for (const row of [
+      {},
+      { _id: null },
+      { _id: false },
+      { _id: [[id]] },
+      { _id: { id } },
+      [{ _id: id }],
+      null,
+      key,
+      21,
+      id,
+      new Date('2035-01-01T00:00:00Z'),
+    ]) {
+      await client.query(
+        'INSERT INTO nowtrades_collections(name,documents) VALUES ($1,$2::jsonb) ON CONFLICT(name) DO UPDATE SET documents=EXCLUDED.documents',
+        [fixture.collectionName, BSON.EJSON.stringify([row])]
+      );
+      const [actual, expected] = await Promise.allSettled([
+        fixture.find({ _id: key }).toArray(),
+        fixture.find(reference).toArray(),
+      ]);
+      assert.equal(actual.status, expected.status);
+      if (expected.status === 'fulfilled') {
+        assert.deepEqual(actual.value, expected.value);
+      } else {
+        assert.equal(actual.reason.name, expected.reason.name);
+        assert.equal(actual.reason.message, expected.reason.message);
+      }
+    }
+  } finally {
+    await client.end();
+    await fixture.drop();
+  }
+});
+
 test('concurrent updates survive row locking; a failed transaction rolls back', async () => {
   const _id = new ObjectId();
   await collection.insertOne({ _id, count: 0 });
