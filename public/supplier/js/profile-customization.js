@@ -234,7 +234,6 @@
       .pc-step:hover { transform: translateY(-1px); }
       .pc-step-desc { max-width: 72ch; color: #64748b; }
       .pc-step-header { border-bottom-color: rgba(11,128,115,.09); }
-      .pc-step-num { box-shadow: 0 8px 18px rgba(11,128,115,.22); }
       .pc-banner-zone {
         isolation: isolate;
         min-height: 148px;
@@ -811,7 +810,7 @@
         pHl.appendChild(el);
       });
       if (highlights.length === 0) {
-        renderPlaceholder(pHl, 'Add two strong highlights to show buyers why they should enquire.');
+        renderPlaceholder(pHl, 'No highlights added.');
       }
     }
 
