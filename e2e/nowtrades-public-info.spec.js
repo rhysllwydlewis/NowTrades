@@ -62,7 +62,7 @@ test('legal hub uses the NowTrades accents and keeps its partner link on this si
 
 test('About page body links look interactive without relying on hover', async ({ page }) => {
   await page.goto('/about');
-  const textLink = page.locator('main').getByRole('link', { name: 'Browse local tradespeople' });
+  const textLink = page.locator('main').getByRole('link', { name: 'find local tradespeople', exact: true });
   await expect(textLink).toHaveCSS('text-decoration-line', 'underline');
   await expect(textLink).toHaveAttribute('href', '/suppliers');
 });
