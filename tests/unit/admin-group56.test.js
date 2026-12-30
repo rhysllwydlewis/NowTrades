@@ -8,6 +8,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('crypto');
 
 jest.mock('../../middleware/auth', () => ({
   authRequired: (req, res, next) => {
@@ -316,11 +317,8 @@ describe('pages that page their lists', () => {
     expect(admin).toContain('const LIST_PAGE_SIZE = 50;');
     expect(admin).toMatch(/appeals\?page=\$\{listPage\.appeals\}&limit=\$\{LIST_PAGE_SIZE\}/);
     expect(admin).toMatch(/audit\?page=\$\{listPage\.audit\}&limit=\$\{LIST_PAGE_SIZE\}/);
-    // the generated page carries the new script version
-    expect(read('public/admin-community.html')).toContain('community/admin.js?v=18.6.2');
-    expect(read('scripts/generate-community-pages.mjs')).toContain(
-      "'/assets/js/community/admin.js': '18.6.2'"
-    );
+    const digest = createHash('sha256').update(admin).digest('hex').slice(0, 12);
+    expect(read('public/admin-community.html')).toContain(`community/admin.js?v=${digest}`);
   });
 
   it('Packages glides to its form only when the device has not asked for less motion', () => {
