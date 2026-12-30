@@ -130,18 +130,26 @@
 
 .marketplace-search-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
   gap: 8px;
 }
 
 .marketplace-search-row input {
-  flex: 1;
+  flex: 1 1 8rem;
+  width: auto;
   min-width: 0;
 }
 
 .marketplace-search-row #marketplace-search-btn {
   background: var(--nt-brand-amber, #ffb020);
   color: var(--nt-brand-ink, #10283a);
-  flex-shrink: 0;
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: auto;
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: 0;
   padding: 8px 14px;
   font-size: 14px;
 }
