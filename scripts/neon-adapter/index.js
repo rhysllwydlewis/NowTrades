@@ -532,6 +532,16 @@ class Collection {
   find(filter = {}, opts = {}) {
     return new Cursor(async () => {
       const { documents } = await load(this.collectionName);
+      // load() already returns fresh, TTL-filtered documents. A literal empty
+      // predicate matches every document, so avoid normalising every field
+      // and recompiling the same no-op query for every row.
+      if (
+        filter &&
+        Object.getPrototypeOf(filter) === Object.prototype &&
+        !Object.keys(filter).length
+      ) {
+        return documents;
+      }
       return documents.filter(x => match(x, filter));
     }, opts);
   }
