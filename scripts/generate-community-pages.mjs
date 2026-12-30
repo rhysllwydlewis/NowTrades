@@ -568,13 +568,13 @@ const help = `        <article class="efc-card efc-section">
             self-harm, illegal goods and underage users are escalated immediately and the content is
             hidden while a senior moderator reviews it.</p>
           <p>If you believe content is illegal, you can also use the
-            <a href="/legal">report illegal content</a> route, which reaches us whether or not you
+            <a href="/legal#illegal-content">report illegal content</a> route, which reaches us whether or not you
             have a NowTrades account.</p>
 
           <h2 id="spam">Reporting a spam account</h2>
-          <p>If an account has posted the same promotion across several threads, report one post and
-            tick the option to report the whole series. You do not need to report each post
-            individually.</p>
+          <p>If an account has posted the same promotion across several threads, report the content.
+            Include links or references to related posts in the report details so we can review the
+            wider pattern.</p>
 
           <h2 id="official">Official answers</h2>
           <p>An <strong>Official NowTrades answer</strong> comes from our team and carries the date
@@ -584,9 +584,11 @@ const help = `        <article class="efc-card efc-section">
 
           <h2 id="appeals">Appealing a decision</h2>
           <p>If we hide, remove or restrict something of yours, you will receive a notification
-            explaining what happened. You can appeal from that notification or by emailing our
-            support team. A senior moderator who was not involved in the original decision reviews
-            every appeal, and we tell you the outcome and the reason.</p>
+            explaining what happened. You can appeal from that notification or
+            <a href="/contact?subject=Community%20moderation%20appeal#contact-form">contact our
+            support team</a> with the decision reference and your reasons. A senior moderator who
+            was not involved in the original decision reviews every appeal, and we tell you the
+            outcome and the reason.</p>
 
           <h2 id="privacy">Your privacy</h2>
           <p>Your community profile shows only what you choose to publish: a public handle, an
