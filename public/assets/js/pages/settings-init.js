@@ -279,7 +279,13 @@
     if (!text || !btn) {
       return;
     }
-    btn.disabled = !_emailPrefsLoaded;
+    const requiresVerifiedEmail = _newsletterStatus === 'email-unverified';
+    btn.hidden = requiresVerifiedEmail;
+    btn.disabled = !_emailPrefsLoaded || requiresVerifiedEmail;
+    if (requiresVerifiedEmail) {
+      text.textContent = 'Verify your email to manage your newsletter subscription.';
+      return;
+    }
     if (_newsletterStatus === 'active') {
       text.textContent = "You're subscribed to our newsletter";
       btn.textContent = 'Unsubscribe';
@@ -306,9 +312,13 @@
       typeof settings.browseNudgeOptOut !== 'boolean' ||
       typeof settings.verificationReminderOptOut !== 'boolean' ||
       !['immediate', 'daily', 'weekly', 'none'].includes(settings.communityDigestCadence) ||
-      !['active', 'pending-confirmation', 'unsubscribed', 'not-subscribed'].includes(
-        settings.newsletterStatus
-      )
+      ![
+        'active',
+        'pending-confirmation',
+        'unsubscribed',
+        'not-subscribed',
+        'email-unverified',
+      ].includes(settings.newsletterStatus)
     ) {
       return false;
     }
@@ -703,7 +713,7 @@
   byId('newsletter-toggle-btn')?.addEventListener('click', async function () {
     const btn = this;
     const text = byId('newsletter-status-text');
-    if (!_emailPrefsLoaded) {
+    if (!_emailPrefsLoaded || _newsletterStatus === 'email-unverified') {
       return;
     }
     btn.disabled = true;
@@ -952,6 +962,53 @@
       loading.hidden = true;
     }
   })();
+
+  // Fetch a fresh, account-bound copy rather than exporting a possibly stale form.
+  const downloadSettings = byId('download-settings-btn');
+  downloadSettings?.addEventListener('click', async () => {
+    const status = byId('download-settings-status');
+    const accountId = _user?.id;
+    if (!accountId || downloadSettings.disabled) {
+      return;
+    }
+    downloadSettings.disabled = true;
+    setStatus(status, 'Preparing download…', 'info');
+    try {
+      const { ok, data } = await api('/api/me/settings/download');
+      if (!ok) {
+        throw new Error(data?.error || 'Could not prepare your download. Please try again.');
+      }
+      if (
+        data?.format !== 'nowtrades.account-settings.v1' ||
+        data.profile?.id !== accountId ||
+        !data.preferences
+      ) {
+        throw new Error('Could not confirm the account settings. Reload settings and try again.');
+      }
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'nowtrades-account-settings.json';
+      document.body.append(link);
+      try {
+        link.click();
+      } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      setStatus(status, 'Download started.', 'success');
+    } catch (error) {
+      setStatus(
+        status,
+        error.message || 'Could not prepare your download. Please try again.',
+        'error'
+      );
+    } finally {
+      downloadSettings.disabled = false;
+    }
+  });
 
   // ===== Delete account (three steps in one native dialog) =====
   (function setUpDeleteAccount() {

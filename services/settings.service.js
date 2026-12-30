@@ -6,7 +6,6 @@
 'use strict';
 
 const validator = require('validator');
-const { stripUserCredentials } = require('../utils/userCredentialProjection');
 const { NotFoundError } = require('../errors');
 const logger = require('../utils/logger');
 
@@ -217,42 +216,6 @@ class SettingsService {
     logger.debug(`Updating preferences for user ${userId}`, preferences);
 
     return this.getSettings(userId);
-  }
-
-  /**
-   * Export user data (GDPR compliance)
-   * @param {string} userId - User ID
-   * @returns {Promise<Object>} - All user data
-   */
-  async exportUserData(userId) {
-    const user = await this.db.findOne('users', { id: userId });
-
-    if (!user) {
-      throw new NotFoundError('User not found');
-    }
-
-    // Get all related data
-    const packages = await this.db.read('packages');
-    const reviews = await this.db.read('reviews');
-    const messages = await this.db.read('messages');
-    const suppliers = await this.db.read('suppliers');
-
-    const userPackages = packages.filter(p => p.createdBy === userId);
-    const userReviews = reviews.filter(r => r.userId === userId);
-    const userMessages = messages.filter(m => m.senderId === userId || m.recipientId === userId);
-    const userSuppliers = suppliers.filter(s => s.ownerUserId === userId);
-
-    // Remove sensitive data
-    const userData = stripUserCredentials(user);
-
-    return {
-      user: userData,
-      packages: userPackages,
-      reviews: userReviews,
-      messages: userMessages,
-      suppliers: userSuppliers,
-      exportDate: new Date().toISOString(),
-    };
   }
 }
 
