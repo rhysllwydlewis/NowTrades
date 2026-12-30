@@ -206,13 +206,26 @@ describe('PexelsService', () => {
       expect(suggestions[0]).toHaveProperty('icon');
     });
 
-    it('should include wedding-related categories', () => {
+    it('offers trade image searches instead of legacy event categories', () => {
       const suggestions = PexelsService.getCategorySuggestions();
-      const categories = suggestions.map(s => s.category.toLowerCase());
-
-      expect(categories).toContain('venues');
-      expect(categories).toContain('catering');
-      expect(categories).toContain('photography');
+      expect(suggestions.map(item => item.category)).toEqual([
+        'Building work',
+        'Plumbing',
+        'Electrical work',
+        'Kitchen fitting',
+        'Roofing',
+        'Carpentry',
+        'Finished projects',
+      ]);
+      expect(suggestions.map(item => item.query)).toEqual([
+        'UK house renovation builders',
+        'plumber installing pipework',
+        'electrician installing light fixture',
+        'kitchen installation carpentry',
+        'roofer installing roof tiles',
+        'carpenter working timber tools',
+        'finished home renovation interior',
+      ]);
     });
   });
 
