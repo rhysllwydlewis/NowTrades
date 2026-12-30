@@ -451,7 +451,7 @@
   /**
    * Split a merchandising highlight into its feature and its benefit.
    *
-   * The registry writes highlights as "Feature — what it does for you". The
+   * The registry accepts either a feature name or "Feature — qualification". The
    * card sets the first half as the feature and the second beneath it, because
    * a feature name on its own does not tell a supplier whether the plan is
    * worth paying for.
@@ -460,7 +460,7 @@
    */
   function splitHighlight(highlight) {
     const text = String(highlight);
-    const match = text.match(/^(.*?)\s+[—–]\s+(.*)$/);
+    const match = text.match(/^(.*?)\s+[—–]\s+(.*)$/u);
     if (!match) {
       return { name: text.trim(), why: '' };
     }
@@ -469,7 +469,7 @@
       name: match[1].trim(),
       // The registry writes the benefit as a lower-case clause; on the card it
       // is set as its own sentence.
-      why: why ? why.charAt(0).toUpperCase() + why.slice(1).replace(/\.?$/, '.') : '',
+      why: why ? why.charAt(0).toUpperCase() + why.slice(1).replace(/\.?$/u, '.') : '',
     };
   }
 
@@ -533,15 +533,6 @@
     plan.cta = presentation.cta || plan.cta;
 
     setText(card.querySelector('.pricing-name'), plan.name);
-    setText(card.querySelector('.pricing-description'), presentation.description);
-    setText(card.querySelector('.pricing-tier-label'), presentation.audience);
-    setText(card.querySelector('.pricing-early-access-label'), presentation.badge);
-    // `valueStatement` is the one line that says what the plan does for the
-    // supplier rather than what it contains, so it is worth showing even
-    // though the feature list already lists the contents.
-    setText(card.querySelector('.pricing-value-statement'), presentation.valueStatement);
-    // Only the plans that have somewhere to upgrade to carry this element.
-    setText(card.querySelector('.pricing-upsell'), presentation.upgradePrompt);
 
     const features = card.querySelector('.pricing-features');
     if (features && Array.isArray(presentation.highlights) && presentation.highlights.length) {
@@ -1033,7 +1024,7 @@
           if (window.showNotification) {
             window.showNotification(message, 'error');
           } else {
-            window.alert(message);
+            showBanner(message, 'red');
           }
           this.removeAttribute('aria-disabled');
           this.textContent = originalText;
@@ -1057,7 +1048,7 @@
     document.getElementById('pricing-status-banner')?.remove();
     const banner = document.createElement('div');
     banner.id = 'pricing-status-banner';
-    banner.setAttribute('role', 'status');
+    banner.setAttribute('role', variant === 'red' ? 'alert' : 'status');
     banner.className = `pricing-notice-banner ${classNames[variant] || classNames.amber}`;
 
     const text = document.createElement('span');

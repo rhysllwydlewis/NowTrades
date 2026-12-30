@@ -235,9 +235,11 @@ describe('accessible names track the corrected visible wording', () => {
     expect(suppliersHtml).toContain('<span>Approved only</span>');
   });
 
-  test('auth.html trust stat no longer claims supplier profiles are "Verified"', () => {
+  test('the auth screen does not advertise approval or verification as a personal guarantee', () => {
     expect(authHtml).not.toMatch(/<span class="auth-panel-stat-value">Verified<\/span>/);
-    expect(authHtml).toContain('<span class="auth-panel-stat-value">Approved</span>');
+    expect(authHtml).not.toContain('class="auth-panel-stats"');
+    expect(authHtml).not.toContain('class="auth-trust-row"');
+    expect(authHtml).not.toContain('Your data is never sold.');
   });
 });
 

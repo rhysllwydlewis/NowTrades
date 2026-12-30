@@ -801,7 +801,7 @@ test.describe('Short, legible authentication and trade directory controls @backe
       expect((await create.boundingBox()).height).toBeGreaterThanOrEqual(44);
       await create.click();
       await expect(create).toHaveAttribute('aria-selected', 'true');
-      await expect(page.getByText('Always free to join', { exact: true }).filter({ visible: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Create your free account', exact: true })).toBeVisible();
 
       await page.goto('/suppliers');
       if (width <= 640) {

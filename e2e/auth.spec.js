@@ -12,7 +12,7 @@ test.describe('Authentication Flow', () => {
 
   test('should display login page', async ({ page }) => {
     await page.goto('/auth.html');
-    await expect(page).toHaveTitle(/Event-Flow/i);
+    await expect(page).toHaveTitle(/NowTrades/iu);
     await expect(page.locator('#login-form')).toBeVisible();
   });
 
@@ -117,15 +117,11 @@ test.describe('Authentication Flow', () => {
     await expect(errorElement).toBeVisible({ timeout: 15000 });
   });
 
-  test('should navigate to registration', async ({ page }) => {
-    await page.goto('/auth.html');
-
-    // Look for registration link
-    const regLink = page.locator('a:has-text("Sign up"), a:has-text("Register")');
-    if ((await regLink.count()) > 0) {
-      await regLink.first().click();
-      await expect(page).toHaveURL(/auth\.html/);
-    }
+  test('should open registration from its direct link', async ({ page }) => {
+    await page.goto('/auth?tab=create');
+    await expect(page.locator('#tab-create')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#register-form')).toBeVisible();
+    await expect(page.locator('#login-form')).toBeHidden();
   });
 
   test('should show password visibility toggle', async ({ page }) => {

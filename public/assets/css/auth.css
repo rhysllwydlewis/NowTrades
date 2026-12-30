@@ -189,7 +189,6 @@ body.auth-page .auth-split-right {
     height: calc(100vh - var(--auth-header-h, 72px));
     overflow: hidden;
     contain: layout paint;
-    padding-bottom: 5rem;
     background: linear-gradient(145deg, #081723, var(--nt-brand-ink, #10283a) 65%, #314a5d);
   }
 
@@ -311,42 +310,6 @@ body.auth-page .auth-split-right {
     );
 }
 
-/* Decorative glass orbs */
-.auth-brand-blob-1,
-.auth-brand-blob-2,
-.auth-brand-blob-3 {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.auth-brand-blob-1 {
-  width: 340px;
-  height: 340px;
-  top: -80px;
-  right: -100px;
-  background: rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
-
-.auth-brand-blob-2 {
-  width: 240px;
-  height: 240px;
-  bottom: -60px;
-  left: -80px;
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.auth-brand-blob-3 {
-  width: 120px;
-  height: 120px;
-  bottom: 30%;
-  right: 15%;
-  background: rgba(255, 255, 255, 0.09);
-}
-
 /* Brand visual (centred in-flow by parent flex) */
 .auth-brand-visual {
   position: relative;
@@ -372,90 +335,6 @@ body.auth-page .auth-split-right {
   height: auto;
   margin: 0 auto 0.75rem;
   filter: brightness(0) invert(1) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.25));
-}
-
-.auth-brand-tagline {
-  font-size: 1rem;
-  font-weight: 400;
-  margin: 0;
-  opacity: 0.88;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.15);
-}
-
-.auth-brand-features {
-  list-style: none;
-  padding: 0;
-  margin: 1.5rem auto 0;
-  width: 100%;
-  text-align: left;
-}
-
-.auth-brand-features li {
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.92);
-  padding: 0.45rem 0.75rem;
-  margin-bottom: 0.4rem;
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-}
-
-/* Trust stats row */
-.auth-panel-stats {
-  position: absolute;
-  bottom: 2rem;
-  left: 0;
-  right: 0;
-  z-index: 3;
-  display: none;
-  justify-content: center;
-  align-items: center;
-  gap: 0;
-  padding: 0 2.5rem;
-  animation: authPanelFadeUp 0.7s 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.auth-panel-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  flex: 1;
-  text-align: center;
-}
-
-.auth-panel-stat-value {
-  font-size: 1.25rem;
-  font-weight: 800;
-  color: #ffffff;
-  letter-spacing: -0.03em;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-}
-
-.auth-panel-stat-label {
-  font-size: 0.6875rem;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.78);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-}
-
-.auth-panel-stat-divider {
-  width: 1px;
-  height: 32px;
-  background: rgba(255, 255, 255, 0.3);
-  flex-shrink: 0;
-  margin: 0 0.25rem;
-}
-
-@media (min-width: 1024px) {
-  body.auth-page .auth-panel-stats {
-    display: flex;
-  }
 }
 
 /* Pexels photo attribution */
@@ -2187,7 +2066,6 @@ body.auth-page .auth-card .checkbox-label-right {
   .auth-bg-blob--2,
   .auth-bg-blob--3,
   .auth-brand-visual,
-  .auth-panel-stats,
   .auth-split-right .auth-container {
     animation: none;
   }
@@ -2589,25 +2467,6 @@ body.auth-page .auth-card .checkbox-label-right {
   display: none;
 }
 
-.auth-security-note {
-  align-items: flex-start;
-  background: rgba(6, 95, 70, 0.06);
-  border: 1px solid rgba(147, 73, 0, 0.14);
-  border-radius: 12px;
-  color: #475467;
-  display: flex;
-  gap: 0.5rem;
-  line-height: 1.45;
-  margin: 0.75rem 0 0;
-  padding: 0.7rem 0.85rem;
-}
-
-.auth-security-note::before {
-  content: '🔒';
-  flex: 0 0 auto;
-  line-height: 1.25;
-}
-
 .auth-role-picker:focus-within {
   border-radius: 14px;
   box-shadow: 0 0 0 4px rgba(147, 73, 0, 0.08);
@@ -2616,12 +2475,6 @@ body.auth-page .auth-card .checkbox-label-right {
 .auth-status--warning.is-visible,
 .auth-status--warning:not([hidden]) {
   display: block;
-}
-
-@media (max-width: 640px) {
-  .auth-security-note {
-    font-size: 0.8125rem;
-  }
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -2791,35 +2644,6 @@ body.auth-page .google-signup-button {
   height: 0.875rem;
 }
 
-/* Brand panel: icon tiles instead of emoji, icons above the trust stats */
-.auth-brand-features li {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-}
-
-.auth-feature-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  flex: 0 0 auto;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
-}
-
-.auth-panel-stat-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-  margin-bottom: 2px;
-}
-
 /* Step badges become numbered dots */
 .auth-step-badge {
   width: 1.5rem;
@@ -2907,20 +2731,6 @@ body.auth-page .auth-card .auth-input.auth-input--shop {
 
 .auth-file-name:not(.has-file) {
   display: none;
-}
-
-/* Security note: icon and one short line, no box */
-.auth-security-note {
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: 0;
-  padding: 0;
-  color: #667085;
-}
-
-.auth-security-note::before {
-  content: none;
 }
 
 /* Supplier social links: icon toggles, one URL field opens per icon */
@@ -3260,45 +3070,6 @@ body.auth-page
 
 body.auth-page #login-form:has(.auth-google-button--unavailable) .auth-google {
   margin-bottom: 16px;
-}
-
-/* Trust row: the photo panel and its three reassurances are desktop-only, so
-   below 1024px the form used to sit on a bare background. */
-body.auth-page .auth-trust-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 1.25rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-body.auth-page .auth-trust-row li {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 12px 6px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.7);
-  border: 1px solid rgba(147, 73, 0, 0.12);
-  color: #344054;
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.3;
-  text-align: center;
-}
-
-body.auth-page .auth-trust-row .auth-icon {
-  width: 1.25rem;
-  height: 1.25rem;
-  color: var(--nt-brand-link, #934900);
-}
-
-@media (min-width: 1024px) {
-  body.auth-page .auth-trust-row {
-    display: none;
-  }
 }
 
 /* A login screen is a single task. The newsletter band the shared footer adds

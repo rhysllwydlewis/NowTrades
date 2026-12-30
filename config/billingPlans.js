@@ -46,22 +46,19 @@ const PLAN_PRESENTATION = {
     cta: 'Create a free profile',
     valueStatement: 'Build your profile and help local customers find your services.',
     upgradePrompt: 'Upgrade when your enquiry or service listing limits start holding you back.',
-    // Each highlight is "what it is — what it does for you". The second half
-    // is what the pricing page shows beneath the feature name, so it has to
-    // read as a benefit rather than a restatement.
-    //
+    // A feature only needs a second clause for a material limit or condition.
     // Every claim here is one the platform actually delivers. Package limits
     // in particular are enforced in routes/packages.js and unwound on
     // downgrade by subscriptionService, so they are a real difference between
     // the plans rather than a marketing line.
     highlights: [
-      'Public trade profile — a page on NowTrades with your services, photos and contact details',
-      'Up to 3 service listings — show customers what you offer and your listed prices',
-      'Up to 10 portfolio photos — show your work on your profile',
-      'Up to 10 enquiry replies a day — answer the enquiries that come in, at no cost',
-      'Standard search placement — appear in results when customers browse your category and area',
-      'Up to 3 areas you serve — add towns or branches beyond your base city so customers further out can find you',
-      '7 days of profile analytics — see profile view totals for the past week',
+      'Public trade profile',
+      'Up to 3 service listings',
+      'Up to 10 portfolio photos',
+      'Up to 10 enquiry replies a day',
+      'Standard search placement',
+      'Up to 3 areas you serve',
+      '7 days of profile analytics — includes profile view totals',
     ],
     pricing: {
       month: { monthlyEquivalent: 0, total: 0, saving: 0, discountPercent: 0 },
@@ -81,16 +78,16 @@ const PLAN_PRESENTATION = {
       'Publish more services and photos, with a ranking boost and a longer view of profile activity.',
     upgradePrompt: 'Move to Plus for homepage placement and a monthly review of what is working.',
     highlights: [
-      'Higher search placement — a ranking boost in your categories and areas',
-      'Up to 50 service listings — publish your full range of services',
-      'Up to 500 portfolio photos — show every side of your work',
+      'Higher search placement',
+      'Up to 50 service listings',
+      'Up to 500 portfolio photos',
       // The asterisk points at the fair-use footnote under the cards: there is
       // no daily cap, but there is an hourly anti-abuse ceiling.
-      'Unlimited enquiry replies* — never leave an enquiry waiting because you have hit a daily cap',
-      'Longer messages — up to 5,000 characters, so a full quote fits in one reply',
-      'Up to 5 areas you serve — add towns or branches beyond your base city so customers further out can find you',
-      '90 days of profile analytics — see what draws interest across a season, not just a week',
-      'Priority support — your questions go to the front of the queue',
+      'Unlimited enquiry replies*',
+      'Longer messages — up to 5,000 characters',
+      'Up to 5 areas you serve',
+      '90 days of profile analytics',
+      'Priority support',
     ],
     pricing: {
       month: { monthlyEquivalent: 19, total: 19, saving: 0, discountPercent: 0 },
@@ -110,15 +107,15 @@ const PLAN_PRESENTATION = {
     upgradePrompt:
       'Designed for established trade businesses with the capacity to take on more work.',
     highlights: [
-      'Homepage featured placement — approved services qualify for featured placement on the NowTrades homepage',
-      'Top search placement — the strongest ranking boost NowTrades gives',
-      'Unlimited service listings — no cap on how much of your range you publish',
-      'Unlimited portfolio photos — a complete portfolio, however large it gets',
-      'Up to 10 areas you serve — add towns or branches beyond your base city so customers further out can find you',
-      'A full year of profile analytics — compare this season against last',
-      'Dedicated onboarding call — we build your profile with you so it works from day one',
-      'Monthly performance review — a monthly read on what is working and what to change',
-      'VIP support — a direct line to the team',
+      'Homepage featured placement — approved services qualify for homepage placement',
+      'Top search placement',
+      'Unlimited service listings',
+      'Unlimited portfolio photos',
+      'Up to 10 areas you serve',
+      'A full year of profile analytics',
+      'Dedicated onboarding call',
+      'Monthly performance review',
+      'VIP support',
     ],
     pricing: {
       month: { monthlyEquivalent: 159, total: 159, saving: 0, discountPercent: 0 },
@@ -204,7 +201,7 @@ function normaliseReturnUrl(url, fallbackPath) {
     const parsed = new URL(url, BASE_URL);
     const base = new URL(BASE_URL);
     return parsed.origin === base.origin ? parsed.toString() : fallback;
-  } catch (_err) {
+  } catch {
     return fallback;
   }
 }
