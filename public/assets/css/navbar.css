@@ -144,10 +144,9 @@
     gap: 0;
   }
 
-  /* Auth and Dashboard buttons are available in the hamburger menu — hide
-     them from the header on mobile to avoid a crowded, overflowing action bar.
-     On mobile the header should show only: logo | (bell) | hamburger */
-  .ef-header-actions #ef-auth-link,
+  /* Guests get the same direct Log in link as desktop. Signed-in account
+     controls remain in the mobile menu, leaving room for the bell. */
+  body.ef-signed-in .ef-header-actions #ef-auth-link,
   .ef-header-actions #ef-dashboard-link {
     display: none !important;
   }

@@ -57,6 +57,30 @@ async function expectNoOverflow(page) {
   expect(content).toBeLessThanOrEqual(width + 1);
 }
 
+for (const width of [320, 390, 768, 1440]) {
+  test('guests can log in directly from the header at ' + width + ' pixels', async ({
+    page, context, baseURL,
+  }) => {
+    await arrange(page, context, baseURL, width);
+    await openPage(page, '/');
+    const header = page.getByRole('banner');
+    const login = header.getByRole('link', { name: 'Log in', exact: true });
+    await expect(login).toHaveCount(1);
+    await expect(login).toBeInViewport();
+    await expect(login).toHaveAttribute('href', '/auth');
+    const box = await login.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    const brand = await header.locator('.ef-brand').boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(brand.x + brand.width - 1);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    await Promise.all([
+      page.waitForURL(new URL('/auth', baseURL).href, { waitUntil: 'domcontentloaded' }),
+      login.click(),
+    ]);
+    await expect(page.getByRole('tabpanel', { name: 'Log in', exact: true })).toBeVisible();
+  });
+}
+
 test('canonical desktop menu and footer stay in the same order across public templates', async ({
   page, context, baseURL,
 }) => {
@@ -132,6 +156,7 @@ for (const width of [320, 390, 768]) {
     await arrange(page, context, baseURL, width);
     for (const path of ['/', '/for-suppliers', '/pricing', '/legal']) {
       await openPage(page, path);
+      await expect(page.locator('.ef-header-actions #ef-auth-link')).toBeInViewport();
       const launcher = width < 768 ? page.locator('#ef-bottom-menu') : page.locator('#ef-mobile-toggle');
       await expect(launcher).toBeVisible();
       await expect(page.locator('.ef-nav-desktop')).toBeHidden();
@@ -221,6 +246,7 @@ for (const role of Object.keys(roleBottom)) {
       const expected = roleBottom[role];
       for (const path of ['/', '/pricing']) {
         await openPage(page, path);
+        await expect(page.locator('.ef-header-actions #ef-auth-link')).toBeHidden();
         const rail = bottomNav(page);
         await expect(rail).toBeVisible();
         await expect(rail.locator('a.ef-bottom-link:visible')).toHaveCount(expected.publicLinks.length + 1);
