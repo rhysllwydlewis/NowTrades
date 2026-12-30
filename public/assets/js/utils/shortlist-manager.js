@@ -174,10 +174,13 @@ class ShortlistManager {
   }
 
   /** Serialize mutations so one page never issues competing shortlist writes. */
-  async queueMutation(operation) {
+  async queueMutation(operation, expectedAccountId) {
     await this.ready;
     const generation = this.generation;
     const accountId = this.accountId;
+    if (expectedAccountId !== undefined && expectedAccountId !== accountId) {
+      return { success: false, requiresAuth: true };
+    }
     const pending = this.mutations.then(async () => {
       if (!accountId || generation !== this.generation) {
         return { success: false, requiresAuth: true };
@@ -225,7 +228,7 @@ class ShortlistManager {
         };
   }
 
-  addItem(item) {
+  addItem(item, expectedAccountId) {
     return this.queueMutation(async (generation, accountId) => {
       const type = this.normalizeKey(item.type);
       const id = this.normalizeKey(item.id);
@@ -254,10 +257,10 @@ class ShortlistManager {
       );
       this.notifyListeners();
       return { success: true };
-    });
+    }, expectedAccountId);
   }
 
-  removeItem(type, id) {
+  removeItem(type, id, expectedAccountId) {
     return this.queueMutation(async (generation, accountId) => {
       const normalizedType = this.normalizeKey(type);
       const normalizedId = this.normalizeKey(id);
@@ -286,7 +289,7 @@ class ShortlistManager {
       );
       this.notifyListeners();
       return { success: true };
-    });
+    }, expectedAccountId);
   }
 
   clearAll() {

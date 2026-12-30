@@ -3,7 +3,7 @@
  * Displays saved suppliers and listings with actions
  */
 
-import shortlistManager from '../utils/shortlist-manager.js?v=722aee6b9260';
+import shortlistManager from '../utils/shortlist-manager.js?v=2cbb0410d614';
 import { escapeHtml } from '../utils/common-helpers.js';
 
 class ShortlistDrawer {
