@@ -170,6 +170,10 @@ jobs:
           cache: npm
       - run: npm ci --prefer-offline --no-audit
       - run: node --test --test-concurrency=1 scripts/neon-adapter/acceptance.test.cjs scripts/neon-adapter/checkout-intent-acceptance.test.cjs scripts/neon-adapter/stripe-webhook-acceptance.test.cjs
+      - name: Verify private media reservations and range reads with synthetic objects
+        env:
+          MEDIA_REGISTRY_CI_SERVICE: '1'
+        run: node --test scripts/homepage-media/registry-proof.test.cjs
       - name: Verify privileged account changes roll back without a durable audit
         run: node --test scripts/neon-adapter/admin-authority-acceptance.test.cjs
       - name: Verify community transactions on two PostgreSQL-backed app workers
