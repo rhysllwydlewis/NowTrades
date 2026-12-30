@@ -178,11 +178,11 @@ router.get('/sitemap.xml', async (req, res) => {
     }
     res.header('Content-Type', 'application/xml');
     res.header('Cache-Control', SITEMAP_CACHE_CONTROL);
-    res.send(sitemapCache);
+    return res.send(sitemapCache);
   } catch (error) {
     logger.error('Error generating sitemap:', error);
     sentry.captureException(error);
-    res.status(500).send('Error generating sitemap');
+    return res.status(500).send('Error generating sitemap');
   }
 });
 
@@ -220,11 +220,11 @@ router.get('/llms.txt', (req, res) => {
     const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
     const llmsTxt = generateLlmsTxt(baseUrl);
     res.header('Content-Type', 'text/plain');
-    res.send(llmsTxt);
+    return res.send(llmsTxt);
   } catch (error) {
     logger.error('Error generating llms.txt:', error);
     sentry.captureException(error);
-    res.status(500).send('Error generating llms.txt');
+    return res.status(500).send('Error generating llms.txt');
   }
 });
 
