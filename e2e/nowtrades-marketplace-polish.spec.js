@@ -15,6 +15,13 @@ async function rejectCookies(page, baseURL) {
     .addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
 }
 
+async function revealFilters(page) {
+  const collapsed = page.locator('#marketplace-filter-panel:not([open]) > summary');
+  if (await collapsed.isVisible()) {
+    await collapsed.click();
+  }
+}
+
 test('marketplace listing opens and restores focus with the keyboard', async ({
   page,
   baseURL,
@@ -58,6 +65,7 @@ test('marketplace rapid filter changes ignore a slow previous response', async (
   const result = page.locator('#marketplace-results');
   await expect(result).toContainText(listing.title);
 
+  await revealFilters(page);
   const input = page.getByRole('textbox', { name: 'Search', exact: true });
   try {
     const olderRequest = page.waitForRequest(
@@ -262,6 +270,7 @@ for (const storedLocation of ['{', 'null']) {
     });
     await page.goto('/marketplace?category=tools');
     await expect(page.locator('#marketplace-results')).toContainText(listing.title);
+    await revealFilters(page);
     await page.locator('#btn-change-location').click();
     await expect(page.locator('#location-postcode')).toBeVisible();
     await expect(page.locator('#location-postcode')).toHaveValue('');

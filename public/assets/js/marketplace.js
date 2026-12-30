@@ -34,6 +34,7 @@
     }
     isInitialized = true;
 
+    initMobileFilters();
     hydrateFiltersFromUrl();
     pendingListingId = new URLSearchParams(window.location.search).get('listing');
     await checkAuth();
@@ -43,7 +44,6 @@
     initViewToggle();
     initLoadMore();
     initQuickActions();
-    initMobileFilters();
     await loadListings();
     loadSavedLocation();
   }
@@ -1322,31 +1322,41 @@
     locationText.textContent = text;
   }
 
-  // Initialize mobile filters toggle
   function initMobileFilters() {
-    const toggleBtn = document.getElementById('mobile-filter-toggle');
-    const sidebar = document.querySelector('.marketplace-sidebar');
-
-    if (!toggleBtn || !sidebar) {
+    const panel = document.getElementById('marketplace-filter-panel');
+    const trigger = document.getElementById('mobile-filter-toggle');
+    const done = document.getElementById('marketplace-filters-done');
+    if (!panel || !trigger || !done || !window.matchMedia) {
       return;
     }
 
-    toggleBtn.addEventListener('click', () => {
-      sidebar.classList.toggle('active');
-      document.body.style.overflow = sidebar.classList.contains('active') ? 'hidden' : '';
-    });
+    const mobile = window.matchMedia('(max-width: 768px)');
+    function syncLayout() {
+      const active = document.activeElement;
+      const focusedFilter = panel.contains(active);
+      panel.open = !mobile.matches;
+      done.hidden = !mobile.matches;
+      if (focusedFilter && mobile.matches) {
+        trigger.focus();
+      } else if (!mobile.matches && (active === trigger || active === done)) {
+        panel.querySelector('select')?.focus();
+      }
+    }
 
-    // Close on filter selection (mobile)
-    const filterInputs = sidebar.querySelectorAll('select, input[type="text"]');
-    filterInputs.forEach(input => {
-      input.addEventListener('change', () => {
-        if (window.innerWidth <= 768) {
-          setTimeout(() => {
-            sidebar.classList.remove('active');
-            document.body.style.overflow = '';
-          }, 300);
-        }
-      });
+    function closeFilters() {
+      panel.open = false;
+      trigger.focus();
+    }
+
+    syncLayout();
+    mobile.addEventListener('change', syncLayout);
+    done.addEventListener('click', closeFilters);
+    panel.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !event.defaultPrevented && mobile.matches && panel.open) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeFilters();
+      }
     });
   }
 
