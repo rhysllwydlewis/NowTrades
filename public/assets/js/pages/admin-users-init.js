@@ -9,6 +9,8 @@
   const byId = id => document.getElementById(id);
   const selectedUserIds = new Set();
 
+  let subscriptionContext = null;
+  const pendingSubscriptionUsers = new Set();
   let currentUsers = [];
   let currentPage = 1;
   let currentLimit = 50;
@@ -645,104 +647,161 @@
       .join('');
   }
 
-  async function loadSubscriptionHistory(userId) {
-    renderSubscriptionHistory([]);
+  async function loadSubscriptionHistory(context) {
+    const target = byId('subscriptionHistory');
+    target.textContent = 'Loading subscription history…';
     try {
       const data = await AdminShared.api(
-        `/api/admin/users/${encodeURIComponent(userId)}/subscription-history`
+        `/api/admin/users/${encodeURIComponent(context.id)}/subscription-history`
       );
-      renderSubscriptionHistory(data.history || []);
+      if (subscriptionContext === context) {
+        renderSubscriptionHistory(data.history || []);
+      }
     } catch {
-      const target = byId('subscriptionHistory');
-      if (target) {
-        target.innerHTML = '<div class="text-muted">Could not load subscription history.</div>';
+      if (subscriptionContext === context) {
+        target.textContent = 'Could not load subscription history.';
       }
     }
   }
 
-  function openSubscriptionModal(userId) {
-    const user = currentUsers.find(item => item.id === userId);
-    if (!user) {
-      // User not in current page cache — can happen on filtered views with a single result.
-      // Fetch directly so the modal still works.
-      AdminShared.api(`/api/admin/users/${encodeURIComponent(userId)}`)
-        .then(fetchedUser => _showSubscriptionModal(userId, fetchedUser))
-        .catch(err => AdminShared.showToast(`Could not load user: ${err.message}`, 'error'));
-      return;
-    }
-    _showSubscriptionModal(userId, user);
+  function updateSubscriptionButtons() {
+    const disabled =
+      !subscriptionContext?.ready || pendingSubscriptionUsers.has(subscriptionContext.id);
+    byId('subscriptionForm').querySelector('[type="submit"]').disabled = disabled;
+    byId('removeSubscriptionBtn').disabled = disabled;
   }
 
-  function _showSubscriptionModal(userId, user) {
+  function clearSubscriptionFields() {
+    byId('subscriptionForm').reset();
+    byId('subscriptionUserId').value = '';
+    byId('subscriptionHistory').textContent = '';
+    byId('subscriptionModalSubtitle').textContent = '';
+    byId('currentSubscriptionStatus').textContent = '';
+  }
+
+  async function openSubscriptionModal(opener) {
+    const userId = opener.dataset.manageSubscription;
+    if (pendingSubscriptionUsers.has(userId)) {
+      AdminShared.showToast('A subscription change for this account is still in progress.', 'info');
+      return;
+    }
+    const context = { id: userId, opener, ready: false, label: '' };
+    subscriptionContext = context;
+    clearSubscriptionFields();
+    updateSubscriptionButtons();
     const modal = byId('subscriptionModal');
-    const userIdInput = byId('subscriptionUserId');
-    const subtitle = byId('subscriptionModalSubtitle');
-    const status = byId('currentSubscriptionStatus');
-    if (userIdInput) {
-      userIdInput.value = userId;
+    modal.style.display = 'flex';
+    // Both properties are needed to show the shared overlay.
+    modal.classList.add('active');
+    byId('closeSubscriptionModal').focus();
+    byId('subscriptionModalSubtitle').textContent = 'Loading account…';
+    try {
+      const user =
+        currentUsers.find(item => item.id === userId) ||
+        (await AdminShared.api(`/api/admin/users/${encodeURIComponent(userId)}`));
+      if (subscriptionContext !== context) {
+        return;
+      }
+      if (String(user?.id || '') !== context.id || isProtectedAccount(user)) {
+        throw new Error('This account cannot be managed here.');
+      }
+      context.label = [user.name, user.email].filter(Boolean).join(' · ') || context.id;
+      context.ready = true;
+      byId('subscriptionUserId').value = context.id;
+      byId('subscriptionModalSubtitle').textContent = context.label;
+      byId('currentSubscriptionStatus').innerHTML =
+        `<p>${subscriptionBadge(user.subscription, user.role)} ${esc(user.subscription?.status || 'active')}</p>`;
+      updateSubscriptionButtons();
+      await loadSubscriptionHistory(context);
+    } catch (err) {
+      if (subscriptionContext === context) {
+        byId('subscriptionModalSubtitle').textContent = `Could not load account: ${err.message}`;
+      }
     }
-    if (subtitle) {
-      subtitle.textContent = `${user.name || '(no name)'} · ${user.email || 'No email'}`;
-    }
-    if (status) {
-      status.innerHTML = `<p>${subscriptionBadge(user.subscription, user.role)} ${esc(user.subscription?.status || 'active')}</p>`;
-    }
-    if (modal) {
-      modal.style.display = 'flex';
-      // components.css keeps .modal-overlay hidden until it is also .active
-      modal.classList.add('active');
-    }
-    loadSubscriptionHistory(userId);
   }
 
   function closeSubscriptionModal() {
+    const context = subscriptionContext;
+    subscriptionContext = null;
     const modal = byId('subscriptionModal');
-    if (modal) {
-      modal.classList.remove('active');
-      modal.style.display = 'none';
+    modal.classList.remove('active');
+    modal.style.display = 'none';
+    clearSubscriptionFields();
+    updateSubscriptionButtons();
+    if (context) {
+      // The list may have re-rendered after a successful action.
+      const opener = context.opener.isConnected
+        ? context.opener
+        : document.querySelector(`[data-manage-subscription="${CSS.escape(context.id)}"]`);
+      (opener || byId('ucRefreshBtn'))?.focus();
     }
   }
 
-  async function saveSubscription(event) {
-    event.preventDefault();
-    const userId = (byId('subscriptionUserId') || {}).value;
-    const tier = (byId('subscriptionTier') || {}).value;
-    const duration = (byId('subscriptionDuration') || {}).value;
-    const reason = (byId('subscriptionReason') || {}).value;
-    if (!userId || !tier) {
-      AdminShared.showToast('Choose a user and subscription tier.', 'warning');
+  async function changeSubscription(remove) {
+    const context = subscriptionContext;
+    const tier = byId('subscriptionTier').value;
+    const duration = byId('subscriptionDuration').value;
+    const reason = byId('subscriptionReason').value;
+    if (
+      !context?.ready ||
+      byId('subscriptionUserId').value !== context.id ||
+      pendingSubscriptionUsers.has(context.id) ||
+      (!remove && !tier)
+    ) {
       return;
     }
-    if (tier === 'free') {
-      await removeSubscription(userId, reason);
-      return;
+    const removing = remove || tier === 'free';
+    pendingSubscriptionUsers.add(context.id);
+    updateSubscriptionButtons();
+    try {
+      const confirmed = await AdminShared.showConfirmModal({
+        title: removing ? 'Remove subscription?' : 'Grant subscription?',
+        message: removing
+          ? `Remove the subscription for ${context.label}?`
+          : `Grant ${humanize(tier)} (${duration}) to ${context.label}?`,
+        confirmText: removing ? 'Remove subscription' : 'Grant subscription',
+        type: removing ? 'danger' : 'warning',
+      });
+      if (!confirmed || subscriptionContext !== context) {
+        return;
+      }
+      await AdminShared.adminFetch(
+        `/api/admin/users/${encodeURIComponent(context.id)}/subscription`,
+        {
+          method: removing ? 'DELETE' : 'POST',
+          body: JSON.stringify(
+            removing
+              ? { reason: reason || 'Removed from Users Centre' }
+              : { tier, duration, reason }
+          ),
+        }
+      );
+      // Never reuse the pre-change row if the refresh fails.
+      currentUsers = currentUsers.filter(user => user.id !== context.id);
+      AdminShared.showToast(
+        `Subscription ${removing ? 'removed' : 'updated'} for ${context.label}.`,
+        'success'
+      );
+      await loadData();
+      if (subscriptionContext === context) {
+        closeSubscriptionModal();
+      }
+    } catch (err) {
+      AdminShared.showToast(
+        `Subscription change for ${context.label} failed: ${err.message}`,
+        'error'
+      );
+    } finally {
+      pendingSubscriptionUsers.delete(context.id);
+      updateSubscriptionButtons();
+      // The action button was disabled while the confirmation held focus.
+      if (
+        subscriptionContext === context &&
+        !byId('subscriptionModal').contains(document.activeElement)
+      ) {
+        byId('closeSubscriptionModal').focus();
+      }
     }
-    await AdminShared.adminFetch(`/api/admin/users/${encodeURIComponent(userId)}/subscription`, {
-      method: 'POST',
-      body: JSON.stringify({ tier, duration, reason }),
-    });
-    closeSubscriptionModal();
-    AdminShared.showToast('Subscription updated.', 'success');
-    await loadData();
-  }
-
-  async function removeSubscription(userId, reason) {
-    const ok = await AdminShared.showConfirmModal({
-      title: 'Remove subscription?',
-      message: 'This user will be moved back to the free tier.',
-      confirmText: 'Remove subscription',
-      type: 'danger',
-    });
-    if (!ok) {
-      return;
-    }
-    await AdminShared.adminFetch(`/api/admin/users/${encodeURIComponent(userId)}/subscription`, {
-      method: 'DELETE',
-      body: JSON.stringify({ reason: reason || 'Removed from Users Centre' }),
-    });
-    closeSubscriptionModal();
-    AdminShared.showToast('Subscription removed.', 'success');
-    await loadData();
   }
 
   async function loadSummary() {
@@ -891,7 +950,7 @@
       const resendBtn = event.target?.closest('[data-resend-verification]');
       const provisionBtn = event.target?.closest('[data-provision-profile]');
       if (subscriptionBtn) {
-        openSubscriptionModal(subscriptionBtn.dataset.manageSubscription);
+        openSubscriptionModal(subscriptionBtn);
       }
       if (resendBtn) {
         resendVerification(resendBtn.dataset.resendVerification).catch(err =>
@@ -926,9 +985,21 @@
         }
       });
     }
-    document.addEventListener('keydown', event => {
+    modal?.addEventListener('keydown', event => {
+      // Do not run page-level shortcuts or dismiss a separate confirmation.
+      event.stopPropagation();
       if (event.key === 'Escape') {
         closeSubscriptionModal();
+      } else if (event.key === 'Tab') {
+        const buttons = modal.querySelectorAll(
+          'button:not(:disabled), select:not(:disabled), textarea:not(:disabled)'
+        );
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (document.activeElement === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
       }
     });
 
@@ -942,17 +1013,12 @@
     }
     const form = byId('subscriptionForm');
     if (form) {
-      form.addEventListener('submit', saveSubscription);
-    }
-    const removeBtn = byId('removeSubscriptionBtn');
-    if (removeBtn) {
-      removeBtn.addEventListener('click', () => {
-        const userId = (byId('subscriptionUserId') || {}).value;
-        removeSubscription(userId).catch(err =>
-          AdminShared.showToast(`Failed: ${err.message}`, 'error')
-        );
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        changeSubscription(false);
       });
     }
+    byId('removeSubscriptionBtn')?.addEventListener('click', () => changeSubscription(true));
 
     loadData();
   });

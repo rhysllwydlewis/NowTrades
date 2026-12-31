@@ -91,6 +91,8 @@ jobs:
           tests/unit/subscription-checkout-intent.test.js
           tests/unit/supplier-subscription-safety.test.js
       - run: npx playwright install --with-deps chromium
+      - name: Verify account-bound admin subscription changes
+        run: npx --no-install playwright test e2e/admin-user-subscription-context.spec.js --project=chromium
       - name: Verify conversation identity and actions across screen sizes
         run: npx --no-install playwright test e2e/nowtrades-messenger-actions.spec.js --project=chromium
       - name: Verify personal inbox and notification preferences across screen sizes
