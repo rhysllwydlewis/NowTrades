@@ -70,6 +70,9 @@ const AUDIT_ACTIONS = {
   REPORT_RESOLVED: 'report_resolved',
   REPORT_DISMISSED: 'report_dismissed',
 
+  // Payments
+  PAYMENT_REFUNDED: 'payment_refunded',
+
   // Partner programme
   PARTNER_STATUS_CHANGED: 'partner_status_changed',
   PARTNER_CREDITS_ADJUSTED: 'partner_credits_adjusted',

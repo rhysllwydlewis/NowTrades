@@ -4805,23 +4805,10 @@ router.post(
         provider: stripe,
         paymentId: req.params.id,
         actorId: req.user.id,
+        actorEmail: req.user.email,
         amount,
         reason,
         requestId,
-        onSettled: receipt => auditLog({
-          adminId: receipt.actorId,
-          adminEmail: req.user.email,
-          action: AUDIT_ACTIONS.PAYMENT_REFUNDED || 'payment_refunded',
-          targetType: 'payment',
-          targetId: req.params.id,
-          details: {
-            amount: receipt.confirmedAmountMinor / 100,
-            currency: receipt.currency,
-            reason: receipt.reason,
-            refundId: receipt.providerRefundId,
-            requestId: receipt.requestId,
-          },
-        }),
       });
       const failed = ['failed', 'canceled'].includes(operation.status);
       const settled = operation.status === 'succeeded';

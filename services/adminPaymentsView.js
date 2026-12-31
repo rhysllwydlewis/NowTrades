@@ -15,6 +15,8 @@
 
 'use strict';
 
+const { datedRefundMovements } = require('./paymentRefundState');
+
 const GROUPS = Object.freeze({
   PAID: 'paid',
   PENDING: 'pending',
@@ -258,10 +260,16 @@ function moneyMovements(payments, invoices, invoiceTotals) {
     if (group === GROUPS.REFUNDED) {
       const refunded = refundedPounds(payment, paymentAmount(payment, invoiceTotals));
       if (refunded) {
-        movements.push({
-          pounds: -refunded,
-          date: validDate(metadata.refundedAt || payment.updatedAt || payment.createdAt),
-        });
+        const totalMinor = Math.round(refunded * 100);
+        let datedMinor = 0;
+        for (const interval of datedRefundMovements(metadata, totalMinor)) {
+          const minor = interval.toMinor - interval.fromMinor;
+          datedMinor += minor;
+          movements.push({ pounds: -minor / 100, date: validDate(interval.date) });
+        }
+        if (datedMinor < totalMinor) {
+          movements.push({ pounds: -(totalMinor - datedMinor) / 100, date: null });
+        }
       }
     }
   }
@@ -315,6 +323,7 @@ function buildPaymentsView({ payments, users, invoices, subscriptions, now = new
     totalRevenue: 0,
     monthRevenue: 0,
     refundedTotal: 0,
+    undatedRefundTotal: 0,
     totalTransactions: items.length,
     paidCount: items.filter(item => item.statusGroup === GROUPS.PAID).length,
     pendingCount: items.filter(item => item.statusGroup === GROUPS.PENDING).length,
@@ -327,6 +336,9 @@ function buildPaymentsView({ payments, users, invoices, subscriptions, now = new
     summary.totalRevenue += pounds;
     if (pounds < 0) {
       summary.refundedTotal -= pounds;
+      if (!date) {
+        summary.undatedRefundTotal -= pounds;
+      }
     }
     if (date) {
       const key = monthKey(date);
@@ -351,6 +363,7 @@ function buildPaymentsView({ payments, users, invoices, subscriptions, now = new
   summary.totalRevenue = roundPounds(summary.totalRevenue);
   summary.monthRevenue = roundPounds(summary.monthRevenue);
   summary.refundedTotal = roundPounds(summary.refundedTotal);
+  summary.undatedRefundTotal = roundPounds(summary.undatedRefundTotal);
   for (const key of Object.keys(summary.revenueByMonth)) {
     summary.revenueByMonth[key] = roundPounds(summary.revenueByMonth[key]);
   }

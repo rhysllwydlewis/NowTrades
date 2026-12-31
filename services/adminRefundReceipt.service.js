@@ -1,7 +1,8 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { confirmedRefundFields } = require('./paymentRefundState');
+const { confirmedRefundFields, refundDate } = require('./paymentRefundState');
+const { AUDIT_ACTIONS } = require('../middleware/audit-actions');
 
 const strict = { throwOnError: true };
 const terminal = new Set(['succeeded', 'failed', 'canceled']);
@@ -15,6 +16,19 @@ function fail(status, message) {
 function reference(value) {
   return typeof value === 'string' ? value : value?.id;
 }
+// A successful provider observation is durable before final accounting.
+function earliestSucceededObservation(operation, status, checkedAt) {
+  const candidates = [
+    operation.providerSucceededObservedAt,
+    operation.providerStatus === 'succeeded' ? operation.checkedAt : null,
+    status === 'succeeded' ? checkedAt : null,
+  ]
+    .filter(value => typeof value === 'string' && Number.isFinite(Date.parse(value)))
+    .map(value => new Date(value).toISOString())
+    .sort();
+  return candidates[0] || null;
+}
+
 function requestedMinor(amount) {
   if (amount === undefined || amount === null) {
     return null;
@@ -37,11 +51,11 @@ async function runAdminRefund({
   provider,
   paymentId,
   actorId,
+  actorEmail,
   requestId,
   amount,
   reason = 'requested_by_customer',
   now = Date.now,
-  onSettled = async () => {},
 }) {
   if (
     typeof requestId !== 'string' ||
@@ -57,8 +71,11 @@ async function runAdminRefund({
     .createHash('sha256')
     .update(JSON.stringify([paymentId, requestId.toLowerCase()]))
     .digest('hex');
-  const transaction = fn =>
-    db.withTransaction(fn, { requireRollback: true, lockCollections: ['payments'] });
+  const transaction = (fn, settlement = false) =>
+    db.withTransaction(fn, {
+      requireRollback: true,
+      lockCollections: settlement ? ['audit_logs', 'payments'] : ['payments'],
+    });
   const read = () => db.findOne('payments', { id: paymentId }, strict);
   const allOperations = payment => payment.adminRefundOperations || [];
   const timestamp = () => new Date(now()).toISOString();
@@ -118,11 +135,20 @@ async function runAdminRefund({
     if (operations.length >= 100) {
       throw fail(409, 'Refund history requires manual reconciliation.');
     }
+    const baseline = payment.metadata?.refundAmount;
+    const baselineMinor =
+      baseline === undefined && payment.status !== 'partially_refunded'
+        ? 0
+        : typeof baseline === 'number' && Number.isFinite(baseline)
+          ? Math.round(baseline * 100)
+          : null;
     operation = {
       key,
       requestId,
       actorId,
+      actorEmail: actorEmail || null,
       amountMinor: minor,
+      baselineMinor,
       reason,
       status: 'requested',
       createdAt: timestamp(),
@@ -209,13 +235,15 @@ async function runAdminRefund({
     if (current.providerRefundId && current.providerRefundId !== refund.id) {
       throw fail(503, 'Refund reference conflict. Reconcile before retrying.');
     }
+    const checkedAt = timestamp();
     const next = {
       ...current,
       providerRefundId: refund.id,
       providerStatus: refund.status,
       confirmedAmountMinor: refund.amount,
       currency: refund.currency,
-      checkedAt: timestamp(),
+      checkedAt,
+      providerSucceededObservedAt: earliestSucceededObservation(current, refund.status, checkedAt),
       status: refund.status === 'succeeded' ? 'reconciling' : refund.status,
     };
     await save(
@@ -232,6 +260,7 @@ async function runAdminRefund({
   // money from the confirmed ledger. The provider supplies captured amount.
   let charge;
   let confirmedMinor = 0;
+  let confirmedDate = null;
   try {
     charge = await provider.charges.retrieve(reference(refund.charge));
     if (
@@ -275,6 +304,7 @@ async function runAdminRefund({
           confirmedMinor += item.amount;
           if (item.id === refund.id && item.amount === refund.amount) {
             present = true;
+            confirmedDate = refundDate(item.created);
           }
         }
       }
@@ -293,8 +323,7 @@ async function runAdminRefund({
     throw fail(503, 'Refund provider receipt saved; payment reconciliation is still needed.');
   }
 
-  let newlySettled = false;
-  const settled = await transaction(async () => {
+  return transaction(async () => {
     const latest = await read();
     if (
       !latest ||
@@ -342,22 +371,54 @@ async function runAdminRefund({
       },
       latest,
       [],
-      timestamp()
+      timestamp(),
+      // The identified refund has a provider date and the initial baseline
+      // plus this amount exactly equals the confirmed cumulative total.
+      Number.isSafeInteger(current.baselineMinor) &&
+        current.baselineMinor >= 0 &&
+        current.baselineMinor + refund.amount === confirmedMinor &&
+        // A provider creation date is not proof of when a pending refund settled.
+        // Attribute it only when both observations fall in the same UTC month.
+        confirmedDate &&
+        confirmedDate.slice(0, 7) === current.providerSucceededObservedAt?.slice(0, 7)
+        ? { fromMinor: current.baselineMinor, toMinor: confirmedMinor, date: confirmedDate }
+        : null
     );
     await save(
       latest,
       operations.map(item => (item.key === key ? next : item)),
       fields
     );
-    newlySettled = true;
+    // Settlement and its attributable audit receipt commit together. A failed audit
+    // write leaves the provider reference reconcilable, rather than losing the history
+    // while the admin screen falsely confirms settlement.
+    const audit = await db.insertOne(
+      'audit_logs',
+      {
+        id: `audit_refund_${key}`,
+        adminId: current.actorId,
+        adminEmail: current.actorEmail || actorEmail || null,
+        action: AUDIT_ACTIONS.PAYMENT_REFUNDED,
+        targetType: 'payment',
+        targetId: latest.id,
+        details: {
+          status: next.status,
+          amount: next.confirmedAmountMinor / 100,
+          currency: next.currency,
+          reason: next.reason,
+          refundId: next.providerRefundId,
+          requestId: next.requestId,
+        },
+        timestamp: next.settledAt,
+        createdAt: next.settledAt,
+      },
+      strict
+    );
+    if (!audit) {
+      throw fail(503, 'Refund audit receipt was not confirmed. Reconcile the original request.');
+    }
     return next;
-  });
-  if (newlySettled) {
-    // The payment journal is the durable receipt; normal audit emission is
-    // once per newly settled operation, not on every idempotent retry.
-    await onSettled(settled);
-  }
-  return settled;
+  }, true);
 }
 
 module.exports = { runAdminRefund };

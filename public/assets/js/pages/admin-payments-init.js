@@ -102,6 +102,7 @@
       totalTransactions: 0,
       activeSubscriptions: 0,
     };
+    const undatedRefunds = Number(stats.undatedRefundTotal) || 0;
     const useStripe =
       stripeAnalytics?.available && typeof stripeAnalytics.netRevenueLast30Days === 'number';
 
@@ -124,9 +125,11 @@
     setText('transactionChange', 'All payment records');
     setText(
       'monthChange',
-      useStripe
-        ? `This month. Stripe, last 30 days: ${formatPounds(stripeAnalytics.netRevenueLast30Days)}`
-        : 'This month, after refunds'
+      undatedRefunds > 0
+        ? `Dated net this month; ${formatPounds(undatedRefunds)} refunds have no confirmed date`
+        : useStripe
+          ? `This month. Stripe, last 30 days: ${formatPounds(stripeAnalytics.netRevenueLast30Days)}`
+          : 'This month, after refunds'
     );
   }
 
@@ -169,7 +172,7 @@
         labels: months,
         datasets: [
           {
-            label: 'Revenue (£)',
+            label: stats.undatedRefundTotal > 0 ? 'Dated net revenue (£)' : 'Revenue (£)',
             data: revenues,
             borderColor: 'rgb(59, 130, 246)',
             backgroundColor: 'rgba(59, 130, 246, 0.1)',
