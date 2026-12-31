@@ -1,6 +1,11 @@
 'use strict';
 
-function loadRuntime({ existingTransactions = [], rewardFailure = null, balance = null } = {}) {
+function loadRuntime({
+  existingTransactions = [],
+  rewardFailure = null,
+  balance = null,
+  ledgerRows = null,
+} = {}) {
   jest.resetModules();
 
   const mockDb = {
@@ -31,9 +36,10 @@ function loadRuntime({ existingTransactions = [], rewardFailure = null, balance 
     awardPackageBonus: jest.fn(async () => null),
     awardFirstReviewBonus: jest.fn(async () => null),
     awardSubscriptionBonus: jest.fn(async () => null),
-    getBalance: jest.fn(
-      async partnerId =>
-        balance || { partnerId, availableBalance: 100, maturingBalance: 0, transactions: [] }
+    getBalance: jest.fn(async partnerId =>
+      ledgerRows
+        ? require('../../services/partnerLedgerBalance').projectPartnerLedger(ledgerRows)
+        : balance || { partnerId, availableBalance: 100, maturingBalance: 0, transactions: [] }
     ),
   };
   const mockAntiAbuse = { installRewardGuards: jest.fn(service => service) };
@@ -140,15 +146,21 @@ describe('partner anti-abuse reward runtime', () => {
     );
   });
 
-  test('keeps a base-matured reward unavailable until its explicit risk maturity date', async () => {
-    const futureMaturity = new Date(Date.now() + 7 * 86400000).toISOString();
-    const createdAt = new Date(Date.now() - 40 * 86400000).toISOString();
-    const { runtime, mockPartnerService } = loadRuntime({
-      balance: {
-        partnerId: 'prt_1',
-        availableBalance: 115,
-        maturingBalance: 0,
-        transactions: [
+  const baseCredit = {
+    id: 'base',
+    type: 'ADJUSTMENT',
+    amount: 100,
+    createdAt: '2026-01-01T00:00:00Z',
+  };
+
+  test.each([40, 10])(
+    'keeps a %i-day-old reward unavailable until its explicit risk maturity date',
+    async age => {
+      const futureMaturity = new Date(Date.now() + 7 * 86400000).toISOString();
+      const createdAt = new Date(Date.now() - age * 86400000).toISOString();
+      const { runtime, mockPartnerService } = loadRuntime({
+        ledgerRows: [
+          baseCredit,
           {
             id: 'ptx_reward',
             type: 'FIRST_REVIEW_BONUS',
@@ -157,52 +169,23 @@ describe('partner anti-abuse reward runtime', () => {
             maturesAt: futureMaturity,
           },
         ],
-      },
-    });
-    runtime.install();
-    await expect(mockPartnerService.getBalance('prt_1')).resolves.toMatchObject({
-      availableBalance: 100,
-      maturingBalance: 15,
-    });
-  });
-
-  test('does not double-count a reward already inside the normal 30-day maturing balance', async () => {
-    const futureMaturity = new Date(Date.now() + 40 * 86400000).toISOString();
-    const createdAt = new Date(Date.now() - 10 * 86400000).toISOString();
-    const { runtime, mockPartnerService } = loadRuntime({
-      balance: {
-        partnerId: 'prt_1',
+      });
+      runtime.install();
+      await expect(mockPartnerService.getBalance('prt_1')).resolves.toMatchObject({
         availableBalance: 100,
         maturingBalance: 15,
-        transactions: [
-          {
-            id: 'ptx_reward',
-            type: 'FIRST_REVIEW_BONUS',
-            amount: 15,
-            createdAt,
-            maturesAt: futureMaturity,
-          },
-        ],
-      },
-    });
-    runtime.install();
-    await expect(mockPartnerService.getBalance('prt_1')).resolves.toMatchObject({
-      availableBalance: 100,
-      maturingBalance: 15,
-    });
-  });
-
-  test('removes a voided pending reward without reducing unrelated available points', async () => {
-    const createdAt = new Date(Date.now() - 10 * 86400000).toISOString();
-    const { runtime, mockPartnerService } = loadRuntime({
-      balance: {
-        partnerId: 'prt_1',
         balance: 115,
-        availableBalance: 100,
-        maturingBalance: 15,
-        totalEarned: 115,
-        reviewBonusTotal: 15,
-        transactions: [
+      });
+    }
+  );
+
+  test.each([10, 40])(
+    'removes a %i-day-old voided reward without reducing unrelated points',
+    async age => {
+      const createdAt = new Date(Date.now() - age * 86400000).toISOString();
+      const { runtime, mockPartnerService } = loadRuntime({
+        ledgerRows: [
+          baseCredit,
           {
             id: 'ptx_reward',
             type: 'FIRST_REVIEW_BONUS',
@@ -212,54 +195,46 @@ describe('partner anti-abuse reward runtime', () => {
             reversalMode: 'void_pending',
           },
         ],
-      },
-    });
-    runtime.install();
-
-    await expect(mockPartnerService.getBalance('prt_1')).resolves.toMatchObject({
-      balance: 100,
-      availableBalance: 100,
-      maturingBalance: 0,
-      totalEarned: 100,
-      reviewBonusTotal: 0,
-      voidedPendingPoints: 15,
-      clawedBackPoints: 0,
-    });
-  });
+      });
+      runtime.install();
+      await expect(mockPartnerService.getBalance('prt_1')).resolves.toMatchObject({
+        balance: 100,
+        availableBalance: 100,
+        maturingBalance: 0,
+        totalEarned: 100,
+        reviewBonusTotal: 0,
+        voidedPendingPoints: 15,
+        clawedBackPoints: 0,
+      });
+    }
+  );
 
   test('reports a mature clawback without double-subtracting the financial debit', async () => {
     const createdAt = new Date(Date.now() - 40 * 86400000).toISOString();
     const { runtime, mockPartnerService } = loadRuntime({
-      balance: {
-        partnerId: 'prt_1',
-        balance: 100,
-        availableBalance: 100,
-        maturingBalance: 0,
-        totalEarned: 115,
-        reviewBonusTotal: 15,
-        transactions: [
-          {
-            id: 'ptx_reward',
-            type: 'FIRST_REVIEW_BONUS',
-            amount: 15,
-            createdAt,
-            reversedAt: new Date().toISOString(),
-            reversalMode: 'debit_matured',
-          },
-          {
-            id: 'ptx_debit',
-            type: 'REDEEM',
-            amount: -15,
-            externalRef: 'reward-integrity:ptx_reward',
-          },
-        ],
-      },
+      ledgerRows: [
+        baseCredit,
+        {
+          id: 'ptx_reward',
+          type: 'FIRST_REVIEW_BONUS',
+          amount: 15,
+          createdAt,
+          reversedAt: new Date().toISOString(),
+          reversalMode: 'debit_matured',
+        },
+        {
+          id: 'ptx_debit',
+          type: 'REDEEM',
+          amount: -15,
+          externalRef: 'reward-integrity:ptx_reward',
+        },
+      ],
     });
     runtime.install();
-
     await expect(mockPartnerService.getBalance('prt_1')).resolves.toMatchObject({
       balance: 100,
       availableBalance: 100,
+      maturingBalance: 0,
       totalEarned: 100,
       reviewBonusTotal: 0,
       clawedBackPoints: 15,
