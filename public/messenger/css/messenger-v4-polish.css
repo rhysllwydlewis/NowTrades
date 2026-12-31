@@ -3046,3 +3046,116 @@ body:has(.messenger-v4) {
   outline: 2px solid var(--nt-brand-focus, #b56a08);
   outline-offset: 3px;
 }
+
+/* The conversation title comes first, at every width. Less frequent actions
+   are labelled in one disclosure, instead of seven icons alongside the name. */
+.messenger-v4__chat-options {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.messenger-v4__chat-options > summary {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  list-style: none;
+  border: 1px solid #cbd5dc;
+  border-radius: 10px;
+  background: #fff;
+  color: #10283a;
+  cursor: pointer;
+}
+
+.messenger-v4__chat-options > summary::-webkit-details-marker {
+  display: none;
+}
+
+.messenger-v4__chat-options > summary:focus-visible,
+.messenger-v4__chat-options .messenger-v4__action-button:focus-visible {
+  outline: 2px solid #10283a;
+  outline-offset: -3px;
+}
+
+.messenger-v4__chat-options[open] > .messenger-v4__chat-actions {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(216px, calc(100vw - 24px));
+  max-height: min(370px, 55vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid #cbd5dc;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(16 40 58 / 14%);
+}
+
+.messenger-v4__chat-options .messenger-v4__chat-actions > button.ef-cta {
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  flex: 0 0 auto;
+  width: 100% !important;
+  min-width: 0;
+  max-width: none;
+  height: auto;
+  min-height: 44px;
+  padding: 6px 10px !important;
+  margin: 0;
+  border: 0;
+  border-radius: 8px !important;
+  background: transparent;
+  color: #10283a;
+  box-shadow: none;
+  backdrop-filter: none;
+  font: inherit;
+  font-size: 14px !important;
+  text-align: start;
+  transform: none;
+}
+
+.messenger-v4__chat-options .messenger-v4__action-button::after {
+  content: attr(aria-label);
+}
+
+.messenger-v4__chat-options .messenger-v4__chat-actions > button:hover,
+.messenger-v4__chat-options .messenger-v4__chat-actions > button:focus-visible,
+.messenger-v4__chat-options[open] > summary {
+  background: #eef3f6;
+  color: #10283a;
+}
+
+.messenger-v4__chat-header-name,
+.messenger-v4__chat-header-status {
+  display: block;
+}
+
+.messenger-v4__chat-header #v4BackBtn {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .messenger-v4__chat-header #v4BackBtn {
+    display: flex;
+    flex: 0 0 44px;
+    min-width: 44px;
+    max-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.messenger-v4__action-error:not([hidden]) {
+  align-self: stretch;
+  margin: 0;
+  padding: 8px 16px;
+  background: #fff4de;
+  color: #613d09;
+  font-size: 14px;
+}

@@ -138,7 +138,7 @@ async function checkRateLimit(userId, maxPerMinute = 30) {
  * @param {number} windowSeconds - Detection window in seconds
  * @returns {Promise<boolean>} True if duplicate detected
  */
-async function checkDuplicate(userId, content, windowSeconds = 5) {
+async function checkDuplicate(userId, content, windowSeconds = 5, attempt = null) {
   initRedis();
   const normalized = content.trim().toLowerCase();
 
@@ -150,14 +150,11 @@ async function checkDuplicate(userId, content, windowSeconds = 5) {
       // Store content hash to bound key size
       const contentHash = crypto.createHash('sha256').update(normalized).digest('hex');
 
-      // Check if this content hash was recently sent
-      const exists = await redisClient.hexists(key, contentHash);
-
-      // Record this message and set expiry
-      await redisClient.hset(key, contentHash, Date.now().toString());
-      await redisClient.expire(key, windowSeconds * 10); // Keep window with buffer
-
-      return exists === 1;
+      // Keep the first logical send as the owner. A different attempt must not
+      // overwrite it and accidentally turn a rejected duplicate into a valid retry.
+      const first = await redisClient.hsetnx(key, contentHash, attempt || '-');
+      await redisClient.expire(key, windowSeconds * 10);
+      return first === 0 && (!attempt || (await redisClient.hget(key, contentHash)) !== attempt);
     } catch (err) {
       logger.warn('SpamDetection: Redis duplicate check failed, using in-memory:', err.message);
       // Fall through to in-memory
@@ -177,20 +174,17 @@ async function checkDuplicate(userId, content, windowSeconds = 5) {
   const cutoff = now - windowSeconds * 1000;
   const filtered = recent.filter(msg => msg.timestamp > cutoff);
 
-  // Check for duplicate
-  const isDuplicate = filtered.some(msg => msg.content === normalized);
-
-  // Add current message
-  filtered.push({ content: normalized, timestamp: now });
-
-  // Keep only last 10 messages
+  const previous = filtered.find(msg => msg.content === normalized);
+  if (previous) {
+    previous.timestamp = now;
+  } else {
+    filtered.push({ content: normalized, timestamp: now, attempt });
+  }
   if (filtered.length > 10) {
     filtered.shift();
   }
-
   recentMessagesCache.set(userId, filtered);
-
-  return isDuplicate;
+  return Boolean(previous && (!attempt || previous.attempt !== attempt));
 }
 
 /**
@@ -243,6 +237,7 @@ async function checkSpam(userId, content, options = {}) {
     maxUrlCount = 5,
     maxPerMinute = 30,
     checkDuplicates = true,
+    duplicateAttempt = null,
     checkKeywords = true,
   } = options;
 
@@ -257,7 +252,7 @@ async function checkSpam(userId, content, options = {}) {
   }
 
   // Duplicate check
-  if (checkDuplicates && (await checkDuplicate(userId, content))) {
+  if (checkDuplicates && (await checkDuplicate(userId, content, 5, duplicateAttempt))) {
     score += 50;
     reasons.push('Duplicate message detected');
   }

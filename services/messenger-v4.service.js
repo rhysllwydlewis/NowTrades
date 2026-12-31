@@ -13,6 +13,8 @@ const { resolveSupplierProfilePhoto } = require('../utils/supplierProfilePhoto')
 const spamDetection = require('./spamDetection');
 const { getMessagingLimitsForTier } = require('../config/messagingLimits');
 const { enqueueNotificationJob } = require('./queue');
+
+const HISTORY_COLLECTIONS = ['chat_messages_v4', 'conversations_v4'];
 const {
   createFanoutState,
   markFanoutQueued,
@@ -42,35 +44,45 @@ function enqueueMessageNotificationFanout({ messagesCollection, logger, message,
     });
 }
 
-async function autoUnarchiveRecipients({
-  conversationsCollection,
-  logger,
-  conversation,
-  conversationId,
-  senderId,
-}) {
-  const userIds = conversation.participants
-    .filter(participant => participant.userId !== senderId && participant.isArchived === true)
-    .map(participant => participant.userId);
-  if (userIds.length === 0) {
-    return userIds;
+// A cached unread count can predate receipts or include a manual "mark unread".
+// Subtract at most the retracted message; keep any remaining receipt-derived unread.
+async function retractedUnreadFields(messages, conversation, message, options) {
+  const alreadyRead = new Set((message.readBy || []).map(receipt => receipt.userId));
+  const affected = new Map();
+  conversation.participants.forEach((p, index) => {
+    if (p.userId !== message.senderId && !p.isDeleted && !alreadyRead.has(p.userId)) {
+      affected.set(p.userId, { index, cached: p.unreadCount || 0, seen: 0 });
+    }
+  });
+  if (!affected.size) {
+    return {};
   }
-
-  try {
-    // Target participants by userId rather than array index so concurrent
-    // participant changes cannot make this update affect the wrong record.
-    await conversationsCollection.updateOne(
-      { _id: new ObjectId(conversationId) },
-      { $set: { 'participants.$[p].isArchived': false } },
-      { arrayFilters: [{ 'p.userId': { $in: [...new Set(userIds)] } }] }
-    );
-  } catch (error) {
-    logger.error('[messenger-v4] Failed to auto-unarchive recipients', {
-      error: error.message,
-      conversationId: String(conversationId),
-    });
+  const remaining = await messages
+    .find(
+      {
+        conversationId: message.conversationId,
+        isDeleted: false,
+      },
+      { ...options, projection: { senderId: 1, readBy: 1 } }
+    )
+    .toArray();
+  for (const row of remaining) {
+    const seen = new Set([row.senderId, ...(row.readBy || []).map(receipt => receipt.userId)]);
+    for (const userId of seen) {
+      const member = affected.get(userId);
+      if (member) {
+        member.seen++;
+      }
+    }
   }
-  return userIds;
+  const fields = {};
+  for (const { index, cached, seen } of affected.values()) {
+    const count = Math.max(remaining.length - seen, cached - 1);
+    if (count !== cached) {
+      fields[`participants.${index}.unreadCount`] = count;
+    }
+  }
+  return fields;
 }
 
 class MessengerV4Service {
@@ -84,11 +96,12 @@ class MessengerV4Service {
     // conversation: { _id: <conversationId>, seq: <int> }.
     this.countersCollection = db.collection('conversation_counters');
     this.blockedUsersCollection = db.collection('blockedUsers');
-    this.transactionsEnabled = process.env.MONGO_REPLICA_SET === 'true';
+    this.transactionsEnabled =
+      db.supportsTransactions === true || process.env.MONGO_REPLICA_SET === 'true';
     this.mongoClient = db.client || db.s?.client || null;
     if (!this.transactionsEnabled && !MessengerV4Service._txnWarningLogged) {
       this.logger.warn(
-        '[messenger-v4] Mongo transactions disabled (set MONGO_REPLICA_SET=true after replica-set migration)'
+        '[messenger-v4] Storage does not advertise transaction support; atomic sends are unavailable'
       );
       MessengerV4Service._txnWarningLogged = true;
     }
@@ -267,7 +280,8 @@ class MessengerV4Service {
     return next;
   }
 
-  async _runRetryableTransaction(operation, maxRetries = 3) {
+  async _runRetryableTransaction(operation, lockCollections = []) {
+    const maxRetries = 3;
     if (!this.mongoClient || !this.transactionsEnabled) {
       return operation(null);
     }
@@ -276,9 +290,12 @@ class MessengerV4Service {
       const session = this.mongoClient.startSession();
       try {
         let result;
-        await session.withTransaction(async () => {
-          result = await operation(session);
-        });
+        await session.withTransaction(
+          async () => {
+            result = await operation(session);
+          },
+          this.db.supportsTransactions === true ? { lockCollections } : undefined
+        );
         await session.endSession();
         return result;
       } catch (err) {
@@ -849,7 +866,11 @@ class MessengerV4Service {
 
     // Check for spam only when there is text content (attachment-only messages skip text checks)
     if (sanitizedContent.trim().length > 0) {
-      const spamCheck = await spamDetection.checkSpam(messageData.senderId, sanitizedContent);
+      const spamCheck = await spamDetection.checkSpam(messageData.senderId, sanitizedContent, {
+        duplicateAttempt: clientMessageId
+          ? JSON.stringify([String(conversationId), clientMessageId])
+          : null,
+      });
       if (spamCheck.isSpam) {
         throw new Error(`Message flagged as spam: ${spamCheck.reason}`);
       }
@@ -881,9 +902,6 @@ class MessengerV4Service {
         };
       }
     }
-    const notificationRecipients = conversation.participants
-      .filter(p => p.userId !== messageData.senderId && !p.isMuted && !p.isDeleted)
-      .map(p => p.userId);
     const message = {
       conversationId: new ObjectId(conversationId),
       senderId: messageData.senderId,
@@ -915,13 +933,51 @@ class MessengerV4Service {
       // Optional client-supplied dedupe key.  Null when absent so the unique
       // partial index only enforces uniqueness on present values.
       clientMessageId: clientMessageId,
-      notificationFanout: createFanoutState(notificationRecipients, now),
       editedAt: null,
       isDeleted: false,
       createdAt: now,
     };
 
+    let committedConversation;
+    let autoUnarchivedUserIds;
     const writeMessageAndConversation = async session => {
+      const options = session ? { session } : {};
+      // Preferences or participant order can change while validation is in flight.
+      // The locked snapshot determines recipients, unread totals and restoration.
+      committedConversation = await this.conversationsCollection.findOne(
+        {
+          _id: message.conversationId,
+          participants: { $elemMatch: { userId: message.senderId, isDeleted: { $ne: true } } },
+        },
+        options
+      );
+      if (!committedConversation) {
+        throw new Error('Conversation not found or sender is not a participant');
+      }
+
+      // Recheck while the PostgreSQL message/sequence rows are locked. Two
+      // copies racing past the cheap initial lookup must consume just one seq.
+      if (session && clientMessageId) {
+        const original = await this.messagesCollection.findOne(
+          {
+            conversationId: message.conversationId,
+            senderId: message.senderId,
+            clientMessageId,
+          },
+          { session }
+        );
+        if (original) {
+          return original;
+        }
+      }
+      const recipients = committedConversation.participants.filter(
+        p => p.userId !== message.senderId && !p.isDeleted
+      );
+      message.notificationFanout = createFanoutState(
+        recipients.filter(p => !p.isMuted).map(p => p.userId),
+        now
+      );
+      autoUnarchivedUserIds = recipients.filter(p => p.isArchived).map(p => p.userId);
       message.seq = await this._nextSeq(conversationId, { session });
       let result;
       try {
@@ -956,36 +1012,29 @@ class MessengerV4Service {
         updatedAt: now,
       };
 
-      const bulkOps = conversation.participants
-        .map((participant, index) => {
-          if (participant.userId !== messageData.senderId) {
-            return {
-              updateOne: {
-                filter: { _id: new ObjectId(conversationId) },
-                update: { $inc: { [`participants.${index}.unreadCount`]: 1 } },
-              },
-            };
-          }
-          return null;
-        })
-        .filter(Boolean);
+      const increments = { messageCount: 1 };
+      committedConversation.participants.forEach((participant, index) => {
+        if (participant.userId === message.senderId || participant.isDeleted) {
+          return;
+        }
+        increments[`participants.${index}.unreadCount`] = 1;
+        if (participant.isArchived) {
+          updateOps[`participants.${index}.isArchived`] = false;
+        }
+      });
 
       await this.conversationsCollection.updateOne(
-        { _id: new ObjectId(conversationId) },
-        {
-          $set: updateOps,
-          $inc: { messageCount: 1 },
-        },
-        session ? { session } : {}
+        { _id: message.conversationId },
+        { $set: updateOps, $inc: increments },
+        options
       );
-
-      if (bulkOps.length > 0) {
-        await this.conversationsCollection.bulkWrite(bulkOps, session ? { session } : {});
-      }
       return message;
     };
 
-    const inserted = await this._runRetryableTransaction(writeMessageAndConversation);
+    const inserted = await this._runRetryableTransaction(writeMessageAndConversation, [
+      ...HISTORY_COLLECTIONS,
+      'conversation_counters',
+    ]);
     if (inserted && inserted !== message) {
       onReplay?.();
       return inserted;
@@ -1001,16 +1050,7 @@ class MessengerV4Service {
       messagesCollection: this.messagesCollection,
       logger: this.logger,
       message,
-      conversation,
-    });
-
-    // A new incoming message should surface an archived conversation again.
-    const autoUnarchivedUserIds = await autoUnarchiveRecipients({
-      conversationsCollection: this.conversationsCollection,
-      logger: this.logger,
-      conversation,
-      conversationId,
-      senderId: messageData.senderId,
+      conversation: committedConversation,
     });
 
     // Expose the list of auto-unarchived user IDs to the route layer so it
@@ -1196,75 +1236,72 @@ class MessengerV4Service {
    * @returns {boolean} Success
    */
   async deleteMessage(messageId, userId) {
-    const message = await this.messagesCollection.findOne({
-      _id: new ObjectId(messageId),
-      senderId: userId,
-      isDeleted: false,
-    });
-
-    if (!message) {
-      throw new Error('Message not found or access denied');
-    }
-
-    // Reject if the author has hard-deleted the conversation for themselves
-    // — otherwise the delete would succeed here but the route's post-op
-    // getConversation() (for the WS emit) throws afterward.
-    const deleteConversation = await this.conversationsCollection.findOne({
-      _id: message.conversationId,
-      participants: { $elemMatch: { userId, isDeleted: { $ne: true } } },
-    });
-    if (!deleteConversation) {
-      throw new Error('Conversation not found or access denied');
-    }
-
-    await this.messagesCollection.updateOne(
-      { _id: new ObjectId(messageId) },
-      {
-        $set: {
-          content: 'This message was deleted',
-          isDeleted: true,
-          attachments: [],
-        },
-      }
-    );
-
-    // Recalculate conversation's lastMessage if the deleted message was the preview
-    const conversation = await this.conversationsCollection.findOne({
-      _id: message.conversationId,
-      'lastMessage.sentAt': message.createdAt,
-      'lastMessage.senderId': message.senderId,
-    });
-
-    if (conversation) {
-      const prevMessages = await this.messagesCollection
-        .find({
-          conversationId: message.conversationId,
+    return this._runRetryableTransaction(async session => {
+      const options = session ? { session } : {};
+      const message = await this.messagesCollection.findOne(
+        {
+          _id: new ObjectId(messageId),
+          senderId: userId,
           isDeleted: false,
-        })
-        .sort({ createdAt: -1 })
+        },
+        options
+      );
+      if (!message) {
+        throw new Error('Message not found or access denied');
+      }
+      const conversation = await this.conversationsCollection.findOne(
+        {
+          _id: message.conversationId,
+          participants: { $elemMatch: { userId, isDeleted: { $ne: true } } },
+        },
+        options
+      );
+      if (!conversation) {
+        throw new Error('Conversation not found or access denied');
+      }
+      await this.messagesCollection.updateOne(
+        { _id: message._id },
+        {
+          $set: { content: 'This message was deleted', isDeleted: true, attachments: [] },
+        },
+        options
+      );
+
+      const unreadFields = await retractedUnreadFields(
+        this.messagesCollection,
+        conversation,
+        message,
+        options
+      );
+      const [latest] = await this.messagesCollection
+        .find(
+          {
+            conversationId: message.conversationId,
+            isDeleted: false,
+          },
+          options
+        )
+        .sort({ createdAt: -1, seq: -1, _id: -1 })
         .limit(1)
         .toArray();
-      const prevMessage = prevMessages[0] || null;
-
+      const lastMessage = latest
+        ? {
+            content: (latest.content || '').substring(0, 100),
+            senderId: latest.senderId,
+            senderName: latest.senderName,
+            sentAt: latest.createdAt,
+            type: latest.type,
+          }
+        : null;
       await this.conversationsCollection.updateOne(
         { _id: message.conversationId },
         {
-          $set: {
-            lastMessage: prevMessage
-              ? {
-                  content: (prevMessage.content || '').substring(0, 100),
-                  senderId: prevMessage.senderId,
-                  senderName: prevMessage.senderName,
-                  sentAt: prevMessage.createdAt,
-                  type: prevMessage.type,
-                }
-              : null,
-          },
-        }
+          $set: { lastMessage, ...unreadFields },
+        },
+        options
       );
-    }
-
-    return true;
+      return true;
+    }, HISTORY_COLLECTIONS);
   }
 
   /**
@@ -1346,62 +1383,78 @@ class MessengerV4Service {
    * @returns {Promise<{modifiedCount:number, readAt:Date, upToSeq:number|null}>}
    */
   async markAsRead(conversationId, userId, options = {}) {
-    const conversation = await this.getConversation(conversationId, userId);
-    const participantIndex = conversation.participants.findIndex(p => p.userId === userId);
-
-    if (participantIndex === -1) {
-      throw new Error('User not a participant');
-    }
-
-    const now = new Date();
-    const upToSeq =
-      options && options.upToSeq !== undefined && options.upToSeq !== null
-        ? Number(options.upToSeq)
-        : null;
-
-    // Update per-message read receipts.  Scope by seq when supplied so we
-    // don't re-scan the entire conversation on every scroll-to-read event.
-    const msgQuery = {
-      conversationId: new ObjectId(conversationId),
-      'readBy.userId': { $ne: userId },
-    };
-    if (upToSeq !== null && Number.isFinite(upToSeq)) {
-      msgQuery.seq = { $lte: upToSeq };
-    }
-    const modRes = await this.messagesCollection.updateMany(msgQuery, {
-      $push: {
-        readBy: { userId, readAt: now },
-      },
-    });
-
-    // Recompute unread cache.  When no upToSeq was supplied (bulk read)
-    // the count drops to zero; when scoped, count remaining messages the
-    // user hasn't read yet.
-    let unreadCount = 0;
-    if (upToSeq !== null && Number.isFinite(upToSeq)) {
-      unreadCount = await this.messagesCollection.countDocuments({
-        conversationId: new ObjectId(conversationId),
-        senderId: { $ne: userId },
-        'readBy.userId': { $ne: userId },
-        isDeleted: false,
-      });
-    }
-
-    await this.conversationsCollection.updateOne(
-      { _id: new ObjectId(conversationId) },
-      {
-        $set: {
-          [`participants.${participantIndex}.unreadCount`]: unreadCount,
-          [`participants.${participantIndex}.lastReadAt`]: now,
+    return this._runRetryableTransaction(async session => {
+      const dbOptions = session ? { session } : {};
+      const conversation = await this.conversationsCollection.findOne(
+        {
+          _id: new ObjectId(conversationId),
+          participants: { $elemMatch: { userId, isDeleted: { $ne: true } } },
         },
+        { ...dbOptions, projection: { participants: 1 } }
+      );
+      const participantIndex = conversation?.participants.findIndex(p => p.userId === userId) ?? -1;
+      if (participantIndex === -1) {
+        throw new Error('Conversation not found or access denied');
       }
-    );
 
-    return {
-      modifiedCount: modRes?.modifiedCount || 0,
-      readAt: now,
-      upToSeq: upToSeq !== null && Number.isFinite(upToSeq) ? upToSeq : null,
-    };
+      const now = new Date();
+      const upToSeq =
+        options && options.upToSeq !== undefined && options.upToSeq !== null
+          ? Number(options.upToSeq)
+          : null;
+
+      // Update per-message read receipts.  Scope by seq when supplied so we
+      // don't re-scan the entire conversation on every scroll-to-read event.
+      const msgQuery = {
+        conversationId: new ObjectId(conversationId),
+        'readBy.userId': { $ne: userId },
+      };
+      if (upToSeq !== null && Number.isFinite(upToSeq)) {
+        msgQuery.seq = { $lte: upToSeq };
+      }
+      const modRes = await this.messagesCollection.updateMany(
+        msgQuery,
+        {
+          $push: {
+            readBy: { userId, readAt: now },
+          },
+        },
+        dbOptions
+      );
+
+      // Recompute unread cache.  When no upToSeq was supplied (bulk read)
+      // the count drops to zero; when scoped, count remaining messages the
+      // user hasn't read yet.
+      let unreadCount = 0;
+      if (upToSeq !== null && Number.isFinite(upToSeq)) {
+        unreadCount = await this.messagesCollection.countDocuments(
+          {
+            conversationId: new ObjectId(conversationId),
+            senderId: { $ne: userId },
+            'readBy.userId': { $ne: userId },
+            isDeleted: false,
+          },
+          dbOptions
+        );
+      }
+
+      await this.conversationsCollection.updateOne(
+        { _id: new ObjectId(conversationId) },
+        {
+          $set: {
+            [`participants.${participantIndex}.unreadCount`]: unreadCount,
+            [`participants.${participantIndex}.lastReadAt`]: now,
+          },
+        },
+        dbOptions
+      );
+
+      return {
+        modifiedCount: modRes?.modifiedCount || 0,
+        readAt: now,
+        upToSeq: upToSeq !== null && Number.isFinite(upToSeq) ? upToSeq : null,
+      };
+    }, HISTORY_COLLECTIONS);
   }
 
   /**
@@ -1678,10 +1731,17 @@ class MessengerV4Service {
    * @returns {Array} Array of messages with conversation info
    */
   async searchMessages(userId, query, limit = 50, conversationId = null) {
-    // Get user's conversation IDs — exclude hard-deleted conversations from search
+    const term = typeof query === 'string' ? query.trim() : '';
+    if (!term || term.length > 200) {
+      return [];
+    }
+    // A literal, case-insensitive phrase works on both storage adapters.
+    // Escape punctuation (e.g. a bracketed part number) rather than interpreting it.
+    const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const resultLimit = Number.isInteger(limit) ? Math.min(Math.max(1, limit), 100) : 50;
     const userConversationFilter = {
-      'participants.userId': userId,
       status: { $ne: 'deleted' },
+      participants: { $elemMatch: { userId, isDeleted: { $ne: true } } },
     };
 
     // Scope to a single conversation when requested.  Adding the id to the
@@ -1707,14 +1767,14 @@ class MessengerV4Service {
       return [];
     }
 
-    // Full-text search
     const messages = await this.messagesCollection
       .find({
         conversationId: { $in: conversationIds },
-        $text: { $search: query },
+        content: pattern,
         isDeleted: false,
       })
-      .limit(limit)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(resultLimit)
       .toArray();
 
     // Enrich with conversation data — single $in query instead of N individual findOnes

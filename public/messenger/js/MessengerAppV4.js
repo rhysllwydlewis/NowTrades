@@ -453,21 +453,9 @@ class MessengerAppV4 {
       if (!id) {
         return;
       }
-      // Capture whether the conversation was archived BEFORE toggling so we
-      // can decide whether to navigate back to the list. We only want to
-      // auto-navigate away when archiving (moving out of the inbox); when
-      // un-archiving from inside the archive, the user should stay in the
-      // now-restored conversation.
-      const uidBefore = this._getCurrentUserId();
-      const convBefore = this.state.conversations.find(c => c._id === id);
-      const meBefore = uidBefore
-        ? convBefore?.participants?.find(p => p.userId === uidBefore)
-        : null;
-      const wasArchived = !!meBefore?.isArchived;
-      await this._toggleArchive(id);
-      // If the user just archived (not un-archived) the currently-open
-      // conversation, navigate back to the list.
-      if (!wasArchived && id === this._activeConversationId) {
+      const archived = await this._toggleArchive(id);
+      // A rejected write or a restoration from the archive must leave the thread open.
+      if (archived === true && id === this._activeConversationId) {
         this._activeConversationId = null;
         this.state.setActiveConversation(null);
         this.chatView?.reset();
@@ -761,6 +749,10 @@ class MessengerAppV4 {
       if (conversation) {
         // Full conversation received — replace directly so participant fields stay in sync
         this.state.updateConversation(conversation);
+        if (conversationId === this._activeConversationId) {
+          const me = conversation.participants?.find(p => p.userId === this._getCurrentUserId());
+          this.chatView?.setConversationActions?.(me);
+        }
       }
     });
 
@@ -1338,15 +1330,24 @@ class MessengerAppV4 {
       const me = conv?.participants?.find(p => p.userId === uid);
       const newPinned = !(me?.isPinned || false);
       await this.api.updateConversation(conversationId, { isPinned: newPinned });
-      // Optimistic local state update — avoids full reload round-trip
+      // Update the local view only after the server confirms the change.
       if (conv && me) {
         me.isPinned = newPinned;
         this.state.updateConversation(conv);
       } else {
         await this._loadConversations();
       }
+      if (conversationId === this._activeConversationId) {
+        this.chatView?.setConversationActions?.(me);
+        this.chatView?.setActionError?.('');
+      }
+      return newPinned;
     } catch (err) {
       console.error('[MessengerAppV4] Pin failed:', err);
+      if (conversationId === this._activeConversationId) {
+        this.chatView?.setActionError?.('Could not confirm the pin change. Try again.');
+      }
+      return null;
     }
   }
 
@@ -1360,15 +1361,24 @@ class MessengerAppV4 {
       const me = conv?.participants?.find(p => p.userId === uid);
       const newArchived = !(me?.isArchived || false);
       await this.api.updateConversation(conversationId, { isArchived: newArchived });
-      // Optimistic local state update — avoids full reload round-trip
+      // Update the local view only after the server confirms the change.
       if (conv && me) {
         me.isArchived = newArchived;
         this.state.updateConversation(conv);
       } else {
         await this._loadConversations();
       }
+      if (conversationId === this._activeConversationId) {
+        this.chatView?.setConversationActions?.(me);
+        this.chatView?.setActionError?.('');
+      }
+      return newArchived;
     } catch (err) {
       console.error('[MessengerAppV4] Archive failed:', err);
+      if (conversationId === this._activeConversationId) {
+        this.chatView?.setActionError?.('Could not confirm the archive change. Try again.');
+      }
+      return null;
     }
   }
 
