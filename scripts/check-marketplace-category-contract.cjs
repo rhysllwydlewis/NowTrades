@@ -11,7 +11,8 @@ function loadMarketplaceHandlers(source) {
   }
   const stubs = {
     express: { Router: () => router },
-    '../photo-upload': {},
+    '../services/marketplaceLifecycle.service': require('../services/marketplaceLifecycle.service'),
+    '../middleware/audit': { auditLog: () => null },
     '../utils/geocoding': {
       geocodeLocation() {
         throw new Error('The category contract does not call a geocoding service');
@@ -51,6 +52,10 @@ function createListingFixture() {
       read(collection) {
         assert.equal(collection, 'marketplace_listings');
         return [...records.values()];
+      },
+      findOne(collection, filter) {
+        assert.equal(collection, 'marketplace_listings');
+        return records.get(filter.id) || null;
       },
       insertOne(collection, listing) {
         assert.equal(collection, 'marketplace_listings');

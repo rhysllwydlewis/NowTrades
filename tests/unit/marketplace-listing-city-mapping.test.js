@@ -35,6 +35,8 @@ const mockDbUnified = {
     return record;
   }),
   deleteOne: jest.fn(),
+  deleteMany: jest.fn(async () => 1),
+  withTransaction: jest.fn(work => work()),
   updateOne: jest.fn(async (collection, filter, update) => {
     if (collection !== 'marketplace_listings') {
       return true;
@@ -334,6 +336,9 @@ describe('PUT /listings/:id — city mapping stays in step with edits', () => {
     expect(mockDbUnified.updateOne.mock.calls[0][1]).toEqual({
       id: created.id,
       userId: 'user-1',
+      status: created.status,
+      approved: created.approved,
+      category: created.category,
       updatedAt: created.updatedAt,
     });
     expect(LISTINGS.get(created.id).price).toBe(50);
@@ -344,7 +349,34 @@ describe('PUT /listings/:id — city mapping stays in step with edits', () => {
     mockDbUnified.deleteOne.mockRejectedValueOnce(new Error('offline'));
     const res = await request(app).delete(`/api/v1/marketplace/listings/${created.id}`);
     expect(res.status).toBe(500);
-    expect(require('../../photo-upload').deleteMarketplaceImages).not.toHaveBeenCalled();
+    expect(mockDbUnified.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('owner deletion preserves not-found, forbidden, conflicted and storage-unavailable receipts', async () => {
+    const app = createTestApp();
+    const own = await createListing(app, 'Cardiff');
+    LISTINGS.set('foreign-fixture', {
+      ...own,
+      id: 'foreign-fixture',
+      userId: 'different-fixture-user',
+    });
+    const missing = await request(app).delete('/api/v1/marketplace/listings/missing-fixture');
+    expect(missing.status).toBe(404);
+    expect(missing.body.error).toBe('Listing not found');
+    const forbidden = await request(app).delete('/api/v1/marketplace/listings/foreign-fixture');
+    expect(forbidden.status).toBe(403);
+    expect(forbidden.body.error).toBe('Not authorized');
+    mockDbUnified.deleteOne.mockResolvedValueOnce(false);
+    const conflict = await request(app).delete(`/api/v1/marketplace/listings/${own.id}`);
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.error).toMatch(/Refresh/);
+    mockDbUnified.withTransaction.mockRejectedValueOnce(
+      Object.assign(new Error('private storage error'), { code: 'TRANSACTION_REQUIRED' })
+    );
+    const unavailable = await request(app).delete(`/api/v1/marketplace/listings/${own.id}`);
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.body.error).not.toContain('private');
+    expect(mockDbUnified.deleteMany).not.toHaveBeenCalled();
   });
 
   it('re-derives the citySlug when the location text changes', async () => {

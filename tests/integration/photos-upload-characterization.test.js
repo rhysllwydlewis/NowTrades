@@ -117,7 +117,7 @@ function failureFor(name) {
   return null;
 }
 
-function makePhotoUpload(calls, files, events, onProcess = () => {}) {
+function makePhotoUpload(calls, files, events, onProcess = () => {}, dbUnified) {
   const results = name => ({
     optimized: `/api/photos/opt_${name}`,
     thumbnail: `/api/photos/thumb_${name}`,
@@ -142,16 +142,34 @@ function makePhotoUpload(calls, files, events, onProcess = () => {}) {
       }
       return results(name);
     }),
-    processAndSaveMarketplaceImage: jest.fn(async (buffer, name, listingId, userId, order) => {
-      calls.push(['processAndSaveMarketplaceImage', name, listingId, userId, order, buffer.length]);
-      events.push('pipeline');
-      onProcess();
-      const failure = failureFor(name);
-      if (failure) {
-        throw failure;
+    processAndSaveMarketplaceImage: jest.fn(
+      async (buffer, name, listingId, userId, order, actorRole) => {
+        calls.push([
+          'processAndSaveMarketplaceImage',
+          name,
+          listingId,
+          userId,
+          order,
+          buffer.length,
+        ]);
+        events.push('pipeline');
+        onProcess();
+        const failure = failureFor(name);
+        if (failure) {
+          throw failure;
+        }
+        return require('../../services/marketplaceLifecycle.service').persistMarketplacePhoto(
+          dbUnified,
+          {
+            id: listingId,
+            actor: { id: userId, role: actorRole },
+            saveVariants: async actualOrder => ({
+              optimized: `/api/photos/mk_${name}_${actualOrder}`,
+            }),
+          }
+        );
       }
-      return { optimized: `/api/photos/mk_${name}_${order}` };
-    }),
+    ),
     getImageMetadata: jest.fn(async buffer => {
       calls.push(['getImageMetadata', buffer.length]);
       events.push('pipeline');
@@ -174,6 +192,7 @@ function mount(scenario) {
     (db[collection] || []).find(item => Object.entries(query).every(([k, v]) => item[k] === v)) ||
     null;
   const dbUnified = {
+    withTransaction: async work => work(),
     findOne: jest.fn(async (collection, query) => {
       dbCalls.push(['findOne', collection, query]);
       events.push(`findOne:${collection}`);
@@ -188,6 +207,13 @@ function mount(scenario) {
     updateOne: jest.fn(async (collection, filter, update) => {
       dbCalls.push(['updateOne', collection, filter, update]);
       events.push(`updateOne:${collection}`);
+      if (collection === 'marketplace_listings') {
+        const current = find(collection, { id: filter.id });
+        if (!current) {
+          return false;
+        }
+        Object.assign(current, update.$set);
+      }
       return true;
     }),
     insertOne: jest.fn(async (collection, doc) => {
@@ -223,7 +249,7 @@ function mount(scenario) {
     roleRequired: () => pass,
     featureRequired: () => pass,
     csrfProtection: pass,
-    photoUpload: makePhotoUpload(uploadCalls, files, events, onProcess),
+    photoUpload: makePhotoUpload(uploadCalls, files, events, onProcess, dbUnified),
     logger,
   });
   const app = express();

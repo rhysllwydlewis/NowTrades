@@ -286,16 +286,43 @@
         }
       ],
       [
-        "updateOne",
+        "findOne",
         "marketplace_listings",
         {
           "id": "L-other"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L-other",
+          "userId": "someone-else",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
             "images": ["/api/photos/mk_a.jpg_0"],
             "updatedAt": "<TS>"
           }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-other"
         }
       ]
     ],
@@ -355,16 +382,43 @@
         }
       ],
       [
-        "updateOne",
+        "findOne",
         "marketplace_listings",
         {
           "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
             "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1"],
             "updatedAt": "<TS>"
           }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
         }
       ]
     ],
@@ -424,10 +478,92 @@
         }
       ],
       [
-        "updateOne",
+        "findOne",
         "marketplace_listings",
         {
           "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
+        },
+        {
+          "$set": {
+            "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1"],
+            "updatedAt": "<TS>"
+          }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": "<TS>"
+        },
+        {
+          "$set": {
+            "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1", "/api/photos/mk_b.jpg_2"],
+            "updatedAt": "<TS>"
+          }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": "<TS>"
         },
         {
           "$set": {
@@ -439,6 +575,13 @@
             ],
             "updatedAt": "<TS>"
           }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
         }
       ]
     ],
@@ -490,10 +633,27 @@
     "status": 200,
     "body": {
       "success": true,
-      "urls": ["/api/photos/mk_a.jpg_4", "/api/photos/mk_b.jpg_5", "/api/photos/mk_c.jpg_6"],
-      "message": "3 image(s) uploaded successfully."
+      "urls": ["/api/photos/mk_a.jpg_4"],
+      "errors": [
+        {
+          "filename": "b.jpg",
+          "error": "Listing already has five images."
+        },
+        {
+          "filename": "c.jpg",
+          "error": "Listing already has five images."
+        }
+      ],
+      "message": "1 image(s) uploaded successfully, 2 failed."
     },
     "db": [
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-full"
+        }
+      ],
       [
         "findOne",
         "marketplace_listings",
@@ -505,7 +665,20 @@
         "updateOne",
         "marketplace_listings",
         {
-          "id": "L-full"
+          "id": "L-full",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
@@ -513,12 +686,33 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-full"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-full"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-full"
+        }
       ]
     ],
     "uploads": [
       ["processAndSaveMarketplaceImage", "a.jpg", "L-full", "u1", 4, 10],
       ["processAndSaveMarketplaceImage", "b.jpg", "L-full", "u1", 5, 10],
-      ["processAndSaveMarketplaceImage", "c.jpg", "L-full", "u1", 6, 10]
+      ["processAndSaveMarketplaceImage", "c.jpg", "L-full", "u1", 5, 10]
     ],
     "logs": [
       [
@@ -546,13 +740,41 @@
         }
       ],
       [
+        "error",
+        "Marketplace photo processing failed",
+        {
+          "error": "Listing already has five images.",
+          "errorName": "Error",
+          "filename": "b.jpg",
+          "fileSize": 100,
+          "mimeType": "image/jpeg",
+          "listingId": "L-full",
+          "userId": "u1",
+          "hasStack": true
+        }
+      ],
+      [
+        "error",
+        "Marketplace photo processing failed",
+        {
+          "error": "Listing already has five images.",
+          "errorName": "Error",
+          "filename": "c.jpg",
+          "fileSize": 100,
+          "mimeType": "image/jpeg",
+          "listingId": "L-full",
+          "userId": "u1",
+          "hasStack": true
+        }
+      ],
+      [
         "info",
         "Marketplace images uploaded",
         {
           "listingId": "L-full",
           "userId": "u1",
-          "count": 3,
-          "errors": 0,
+          "count": 1,
+          "errors": 2,
           "hasStack": false
         }
       ]
@@ -575,16 +797,74 @@
         }
       ],
       [
-        "updateOne",
+        "findOne",
         "marketplace_listings",
         {
           "id": "L-mixed"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L-mixed",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
+        },
+        {
+          "$set": {
+            "images": ["/s", "/o", "/api/photos/mk_a.jpg_2"],
+            "updatedAt": "<TS>"
+          }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-mixed"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L-mixed",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": "<TS>"
         },
         {
           "$set": {
             "images": ["/s", "/o", "/api/photos/mk_a.jpg_2", "/api/photos/mk_b.jpg_3"],
             "updatedAt": "<TS>"
           }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-mixed"
         }
       ]
     ],
@@ -653,16 +933,74 @@
         }
       ],
       [
-        "updateOne",
+        "findOne",
         "marketplace_listings",
         {
           "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
+        },
+        {
+          "$set": {
+            "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1"],
+            "updatedAt": "<TS>"
+          }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": "<TS>"
         },
         {
           "$set": {
             "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1", "/api/photos/mk_c.jpg_2"],
             "updatedAt": "<TS>"
           }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
         }
       ]
     ],
@@ -741,16 +1079,43 @@
         }
       ],
       [
-        "updateOne",
+        "findOne",
         "marketplace_listings",
         {
           "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
             "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1"],
             "updatedAt": "<TS>"
           }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
         }
       ]
     ],
@@ -826,16 +1191,43 @@
         }
       ],
       [
-        "updateOne",
+        "findOne",
         "marketplace_listings",
         {
           "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
             "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1"],
             "updatedAt": "<TS>"
           }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
         }
       ]
     ],
@@ -906,16 +1298,74 @@
         }
       ],
       [
-        "updateOne",
+        "findOne",
         "marketplace_listings",
         {
           "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
+        },
+        {
+          "$set": {
+            "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1"],
+            "updatedAt": "<TS>"
+          }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": "<TS>"
         },
         {
           "$set": {
             "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1", "/api/photos/mk_str.jpg_2"],
             "updatedAt": "<TS>"
           }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
         }
       ]
     ],
@@ -984,16 +1434,43 @@
         }
       ],
       [
-        "updateOne",
+        "findOne",
         "marketplace_listings",
         {
           "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
             "images": ["/api/photos/old1", "/api/photos/mk_c.jpg_1"],
             "updatedAt": "<TS>"
           }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
         }
       ]
     ],
@@ -1068,16 +1545,43 @@
         }
       ],
       [
-        "updateOne",
+        "findOne",
         "marketplace_listings",
         {
           "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
             "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1"],
             "updatedAt": "<TS>"
           }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
         }
       ]
     ],
@@ -1188,16 +1692,43 @@
         }
       ],
       [
-        "updateOne",
+        "findOne",
         "marketplace_listings",
         {
           "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
             "images": ["/api/photos/old1", "/api/photos/mk_good.jpg_1"],
             "updatedAt": "<TS>"
           }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
         }
       ]
     ],
@@ -1280,16 +1811,43 @@
         }
       ],
       [
-        "updateOne",
+        "findOne",
         "marketplace_listings",
         {
           "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
             "images": ["/api/photos/old1", "/api/photos/mk_good.jpg_1"],
             "updatedAt": "<TS>"
           }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
         }
       ]
     ],
@@ -4168,7 +4726,20 @@
         "updateOne",
         "marketplace_listings",
         {
-          "id": "L-other"
+          "id": "L-other",
+          "userId": "someone-else",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
@@ -4176,11 +4747,25 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-other"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-other"
+        }
       ]
     ],
     "uploads": [
-      ["processAndSaveMarketplaceImage", "a.jpg", "L-other", "admin1", 0, 10],
-      ["getImageMetadata", 10]
+      ["getImageMetadata", 10],
+      ["processAndSaveMarketplaceImage", "a.jpg", "L-other", "admin1", 0, 10]
     ],
     "logs": [
       [
@@ -4265,7 +4850,20 @@
         "updateOne",
         "marketplace_listings",
         {
-          "id": "L1"
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
@@ -4273,11 +4871,25 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
       ]
     ],
     "uploads": [
-      ["processAndSaveMarketplaceImage", "a.jpg", "L1", "u1", 1, 10],
-      ["getImageMetadata", 10]
+      ["getImageMetadata", 10],
+      ["processAndSaveMarketplaceImage", "a.jpg", "L1", "u1", 1, 10]
     ],
     "logs": [
       [
@@ -4362,7 +4974,82 @@
         "updateOne",
         "marketplace_listings",
         {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
+        },
+        {
+          "$set": {
+            "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1"],
+            "updatedAt": "<TS>"
+          }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
           "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": "<TS>"
+        },
+        {
+          "$set": {
+            "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1", "/api/photos/mk_b.jpg_2"],
+            "updatedAt": "<TS>"
+          }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": "<TS>"
         },
         {
           "$set": {
@@ -4375,15 +5062,29 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
       ]
     ],
     "uploads": [
+      ["getImageMetadata", 10],
       ["processAndSaveMarketplaceImage", "a.jpg", "L1", "u1", 1, 10],
       ["getImageMetadata", 10],
       ["processAndSaveMarketplaceImage", "b.jpg", "L1", "u1", 2, 10],
       ["getImageMetadata", 10],
-      ["processAndSaveMarketplaceImage", "c.jpg", "L1", "u1", 3, 10],
-      ["getImageMetadata", 10]
+      ["processAndSaveMarketplaceImage", "c.jpg", "L1", "u1", 3, 10]
     ],
     "logs": [
       [
@@ -4478,10 +5179,19 @@
     "status": 200,
     "body": {
       "success": true,
-      "uploaded": 3,
-      "urls": ["/api/photos/mk_a.jpg_4", "/api/photos/mk_b.jpg_5", "/api/photos/mk_c.jpg_6"],
-      "errors": [],
-      "message": "3 photo(s) uploaded successfully to marketplace listing."
+      "uploaded": 1,
+      "urls": ["/api/photos/mk_a.jpg_4"],
+      "errors": [
+        {
+          "filename": "b.jpg",
+          "error": "Listing already has five images."
+        },
+        {
+          "filename": "c.jpg",
+          "error": "Listing already has five images."
+        }
+      ],
+      "message": "1 photo(s) uploaded successfully to marketplace listing."
     },
     "db": [
       [
@@ -4502,7 +5212,20 @@
         "updateOne",
         "marketplace_listings",
         {
-          "id": "L-full"
+          "id": "L-full",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
@@ -4510,15 +5233,43 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-full"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-full"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-full"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-full"
+        }
       ]
     ],
     "uploads": [
+      ["getImageMetadata", 10],
       ["processAndSaveMarketplaceImage", "a.jpg", "L-full", "u1", 4, 10],
       ["getImageMetadata", 10],
       ["processAndSaveMarketplaceImage", "b.jpg", "L-full", "u1", 5, 10],
       ["getImageMetadata", 10],
-      ["processAndSaveMarketplaceImage", "c.jpg", "L-full", "u1", 6, 10],
-      ["getImageMetadata", 10]
+      ["processAndSaveMarketplaceImage", "c.jpg", "L-full", "u1", 5, 10]
     ],
     "logs": [
       [
@@ -4580,6 +5331,21 @@
         }
       ],
       [
+        "error",
+        "Batch photo processing failed",
+        {
+          "error": "Listing already has five images.",
+          "errorName": "Error",
+          "filename": "b.jpg",
+          "fileSize": 100,
+          "mimeType": "image/jpeg",
+          "type": "marketplace",
+          "id": "L-full",
+          "userId": "u1",
+          "hasStack": true
+        }
+      ],
+      [
         "info",
         "Processing file in batch upload",
         {
@@ -4597,12 +5363,27 @@
         }
       ],
       [
+        "error",
+        "Batch photo processing failed",
+        {
+          "error": "Listing already has five images.",
+          "errorName": "Error",
+          "filename": "c.jpg",
+          "fileSize": 100,
+          "mimeType": "image/jpeg",
+          "type": "marketplace",
+          "id": "L-full",
+          "userId": "u1",
+          "hasStack": true
+        }
+      ],
+      [
         "info",
         "Marketplace images uploaded (batch)",
         {
           "listingId": "L-full",
           "userId": "u1",
-          "count": 3,
+          "count": 1,
           "hasStack": false
         }
       ]
@@ -4637,7 +5418,51 @@
         "updateOne",
         "marketplace_listings",
         {
+          "id": "L-mixed",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
+        },
+        {
+          "$set": {
+            "images": ["/s", "/o", "/api/photos/mk_a.jpg_2"],
+            "updatedAt": "<TS>"
+          }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
           "id": "L-mixed"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L-mixed",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": "<TS>"
         },
         {
           "$set": {
@@ -4645,13 +5470,27 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-mixed"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L-mixed"
+        }
       ]
     ],
     "uploads": [
+      ["getImageMetadata", 10],
       ["processAndSaveMarketplaceImage", "a.jpg", "L-mixed", "u1", 2, 10],
       ["getImageMetadata", 10],
-      ["processAndSaveMarketplaceImage", "b.jpg", "L-mixed", "u1", 3, 10],
-      ["getImageMetadata", 10]
+      ["processAndSaveMarketplaceImage", "b.jpg", "L-mixed", "u1", 3, 10]
     ],
     "logs": [
       [
@@ -4758,7 +5597,51 @@
         "updateOne",
         "marketplace_listings",
         {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
+        },
+        {
+          "$set": {
+            "images": ["/api/photos/old1", "/api/photos/mk_a.jpg_1"],
+            "updatedAt": "<TS>"
+          }
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
           "id": "L1"
+        }
+      ],
+      [
+        "updateOne",
+        "marketplace_listings",
+        {
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": "<TS>"
         },
         {
           "$set": {
@@ -4766,13 +5649,27 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
       ]
     ],
     "uploads": [
+      ["getImageMetadata", 10],
       ["processAndSaveMarketplaceImage", "a.jpg", "L1", "u1", 1, 10],
       ["getImageMetadata", 10],
-      ["processAndSaveMarketplaceImage", "c.jpg", "L1", "u1", 2, 10],
-      ["getImageMetadata", 10]
+      ["processAndSaveMarketplaceImage", "c.jpg", "L1", "u1", 2, 10]
     ],
     "logs": [
       [
@@ -4906,7 +5803,20 @@
         "updateOne",
         "marketplace_listings",
         {
-          "id": "L1"
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
@@ -4914,11 +5824,25 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
       ]
     ],
     "uploads": [
-      ["processAndSaveMarketplaceImage", "a.jpg", "L1", "u1", 1, 10],
-      ["getImageMetadata", 10]
+      ["getImageMetadata", 10],
+      ["processAndSaveMarketplaceImage", "a.jpg", "L1", "u1", 1, 10]
     ],
     "logs": [
       [
@@ -5037,7 +5961,20 @@
         "updateOne",
         "marketplace_listings",
         {
-          "id": "L1"
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
@@ -5045,11 +5982,25 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
       ]
     ],
     "uploads": [
-      ["processAndSaveMarketplaceImage", "a.jpg", "L1", "u1", 1, 10],
-      ["getImageMetadata", 10]
+      ["getImageMetadata", 10],
+      ["processAndSaveMarketplaceImage", "a.jpg", "L1", "u1", 1, 10]
     ],
     "logs": [
       [
@@ -5170,7 +6121,20 @@
         "updateOne",
         "marketplace_listings",
         {
-          "id": "L1"
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
@@ -5178,11 +6142,25 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
       ]
     ],
     "uploads": [
-      ["processAndSaveMarketplaceImage", "a.jpg", "L1", "u1", 1, 10],
-      ["getImageMetadata", 10]
+      ["getImageMetadata", 10],
+      ["processAndSaveMarketplaceImage", "a.jpg", "L1", "u1", 1, 10]
     ],
     "logs": [
       [
@@ -5301,7 +6279,20 @@
         "updateOne",
         "marketplace_listings",
         {
-          "id": "L1"
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
@@ -5309,11 +6300,25 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
       ]
     ],
     "uploads": [
-      ["processAndSaveMarketplaceImage", "c.jpg", "L1", "u1", 1, 10],
-      ["getImageMetadata", 10]
+      ["getImageMetadata", 10],
+      ["processAndSaveMarketplaceImage", "c.jpg", "L1", "u1", 1, 10]
     ],
     "logs": [
       [
@@ -5428,7 +6433,20 @@
         "updateOne",
         "marketplace_listings",
         {
-          "id": "L1"
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
@@ -5436,11 +6454,25 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
       ]
     ],
     "uploads": [
-      ["processAndSaveMarketplaceImage", "a.jpg", "L1", "u1", 1, 10],
-      ["getImageMetadata", 10]
+      ["getImageMetadata", 10],
+      ["processAndSaveMarketplaceImage", "a.jpg", "L1", "u1", 1, 10]
     ],
     "logs": [
       [
@@ -5742,7 +6774,20 @@
         "updateOne",
         "marketplace_listings",
         {
-          "id": "L1"
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
@@ -5750,12 +6795,27 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
       ]
     ],
     "uploads": [
+      ["getImageMetadata", 19],
       ["processAndSaveMarketplaceImage", "validation.jpg", "L1", "u1", 1, 19],
-      ["processAndSaveMarketplaceImage", "good.jpg", "L1", "u1", 1, 13],
-      ["getImageMetadata", 13]
+      ["getImageMetadata", 13],
+      ["processAndSaveMarketplaceImage", "good.jpg", "L1", "u1", 1, 13]
     ],
     "logs": [
       [
@@ -5877,7 +6937,20 @@
         "updateOne",
         "marketplace_listings",
         {
-          "id": "L1"
+          "id": "L1",
+          "userId": "u1",
+          "status": {
+            "$exists": false
+          },
+          "approved": {
+            "$exists": false
+          },
+          "category": {
+            "$exists": false
+          },
+          "updatedAt": {
+            "$exists": false
+          }
         },
         {
           "$set": {
@@ -5885,12 +6958,27 @@
             "updatedAt": "<TS>"
           }
         }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
+      ],
+      [
+        "findOne",
+        "marketplace_listings",
+        {
+          "id": "L1"
+        }
       ]
     ],
     "uploads": [
+      ["getImageMetadata", 18],
       ["processAndSaveMarketplaceImage", "mongo-msg.jpg", "L1", "u1", 1, 18],
-      ["processAndSaveMarketplaceImage", "good.jpg", "L1", "u1", 1, 13],
-      ["getImageMetadata", 13]
+      ["getImageMetadata", 13],
+      ["processAndSaveMarketplaceImage", "good.jpg", "L1", "u1", 1, 13]
     ],
     "logs": [
       [
@@ -6013,7 +7101,9 @@
       ]
     ],
     "uploads": [
+      ["getImageMetadata", 19],
       ["processAndSaveMarketplaceImage", "validation.jpg", "L1", "u1", 1, 19],
+      ["getImageMetadata", 13],
       ["processAndSaveMarketplaceImage", "boom.jpg", "L1", "u1", 1, 13]
     ],
     "logs": [

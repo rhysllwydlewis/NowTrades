@@ -7,7 +7,13 @@
 
 const express = require('express');
 const router = express.Router();
-const photoUpload = require('../photo-upload');
+const {
+  deleteMarketplaceListing,
+  marketplaceLifecycleFailure,
+  listingMutationFilter,
+  nextListingRevision,
+} = require('../services/marketplaceLifecycle.service');
+const { auditLog } = require('../middleware/audit');
 const { geocodeLocation, calculateDistance } = require('../utils/geocoding');
 const marketplaceListingLocation = require('../services/marketplaceListingLocation.service');
 const {
@@ -291,12 +297,10 @@ router.get('/listings', async (req, res) => {
   } catch (error) {
     logger.error('Error fetching marketplace listings:', error);
     sentry.captureException(error);
-    return res
-      .status(500)
-      .json({
-        error: 'Failed to fetch marketplace listings',
-        message: 'Unable to load listings at this time. Please try again later.',
-      });
+    return res.status(500).json({
+      error: 'Failed to fetch marketplace listings',
+      message: 'Unable to load listings at this time. Please try again later.',
+    });
   }
 });
 
@@ -390,14 +394,6 @@ function listingPrice(input) {
     return null;
   }
   return value;
-}
-
-function listingMutationFilter(listing) {
-  const filter = { id: listing.id, userId: listing.userId };
-  if (listing.updatedAt) {
-    filter.updatedAt = listing.updatedAt;
-  }
-  return filter;
 }
 
 const LISTING_CONDITIONS = new Set(['new', 'like-new', 'good', 'fair']);
@@ -817,8 +813,11 @@ router.put(
   applyCsrfProtection,
   async (req, res) => {
     try {
-      const listings = await dbUnified.read('marketplace_listings');
-      const previous = listings.find(l => l.id === req.params.id);
+      const previous = await dbUnified.findOne(
+        'marketplace_listings',
+        { id: req.params.id },
+        { throwOnError: true }
+      );
       const listing = previous && { ...previous };
 
       if (!listing) {
@@ -847,6 +846,22 @@ router.put(
           return res.status(400).json({ error: 'Invalid status' });
         }
         if (
+          status !== previous.status &&
+          req.user.role === 'admin' &&
+          !(
+            previous.status === 'active' &&
+            previous.approved === true &&
+            ['sold', 'removed'].includes(status)
+          )
+        ) {
+          return res.status(409).json({
+            error: 'Use the explicit moderation decision to publish or reject this listing.',
+          });
+        }
+        if (status === 'active' && previous.status !== 'active' && previous.approved !== true) {
+          return res.status(409).json({ error: 'Listing must be approved before activation.' });
+        }
+        if (
           status === 'active' &&
           previous.status !== 'active' &&
           !isActiveMarketplaceCategory(listing.category)
@@ -858,7 +873,7 @@ router.put(
         listing.status = status;
       }
 
-      listing.updatedAt = new Date().toISOString();
+      listing.updatedAt = nextListingRevision(previous);
 
       const saved = await dbUnified.updateOne(
         'marketplace_listings',
@@ -903,41 +918,36 @@ router.delete(
   applyCsrfProtection,
   async (req, res) => {
     try {
-      const listings = await dbUnified.read('marketplace_listings');
-      const listing = listings.find(l => l.id === req.params.id);
-
-      if (!listing) {
-        return res.status(404).json({ error: 'Listing not found' });
-      }
-
-      if (listing.userId !== req.user.id && req.user.role !== 'admin') {
-        return res.status(403).json({ error: 'Not authorized' });
-      }
-
-      // Do not remove images from a listing that changed or failed to delete.
-      const removed = await dbUnified.deleteOne(
-        'marketplace_listings',
-        listingMutationFilter(listing),
-        { throwOnError: true }
-      );
-      if (!removed) {
-        return res.status(409).json({ error: 'Listing changed. Refresh before deleting.' });
-      }
-
-      // Delete associated marketplace images from database
-      const deletedImageCount = await photoUpload.deleteMarketplaceImages(req.params.id);
-
+      const result = await deleteMarketplaceListing(dbUnified, {
+        id: req.params.id,
+        actor: req.user,
+        ...(req.user.role === 'admin'
+          ? {
+              recordAudit: (listing, deletedImageCount) =>
+                auditLog({
+                  adminId: req.user.id,
+                  adminEmail: req.user.email,
+                  action: 'marketplace_listing_deleted',
+                  targetType: 'marketplace_listing',
+                  targetId: listing.id,
+                  details: { listingTitle: listing.title, deletedImageCount },
+                  ipAddress: req.ip,
+                  userAgent: req.get('user-agent'),
+                }),
+            }
+          : {}),
+      });
       logger.info('Marketplace listing deleted with images', {
         listingId: req.params.id,
         userId: req.user.id,
-        deletedImageCount,
+        deletedImageCount: result.deletedImageCount,
       });
-
-      return res.json({ ok: true, deletedImageCount });
+      return res.json({ ok: true, ...result });
     } catch (error) {
       logger.error('Error deleting marketplace listing:', error);
       sentry.captureException(error);
-      return res.status(500).json({ error: 'Failed to delete listing' });
+      const failure = marketplaceLifecycleFailure(error, 'Failed to delete listing');
+      return res.status(failure.status).json({ error: failure.error });
     }
   }
 );
