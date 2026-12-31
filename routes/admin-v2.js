@@ -52,6 +52,11 @@ const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 const { priceFields } = require('../utils/packagePrice');
 const {
+  confirmPackageEdit,
+  packageFailure,
+  invalidateConfirmedPackageChange,
+} = require('../services/adminPackagePersistence.service');
+const {
   VERIFICATION_STATES,
   normaliseState,
   canTransition,
@@ -135,11 +140,6 @@ function packageEditProblem(body) {
     };
   }
   return null;
-}
-
-/** Whether two stored values are the same, comparing lists by content. */
-function sameValue(a, b) {
-  return Array.isArray(a) && Array.isArray(b) ? JSON.stringify(a) === JSON.stringify(b) : a === b;
 }
 
 // ========================================
@@ -1460,21 +1460,6 @@ router.put(
         });
       }
 
-      const packages = await dbUnified.read('packages');
-      const packageIndex = packages.findIndex(p => p.id === id);
-
-      if (packageIndex === -1) {
-        return res.status(404).json({
-          success: false,
-          error: 'Package not found',
-          code: 'PACKAGE_NOT_FOUND',
-          timestamp: new Date().toISOString(),
-        });
-      }
-
-      const pkg = packages[packageIndex];
-      const changes = {};
-
       // Whichever price field was sent, both end up holding it (utils/packagePrice.js). That is
       // settled before the changes are worked out, so the audit entry records what is stored.
       const stored = { ...updateData };
@@ -1491,52 +1476,35 @@ router.put(
         );
       }
 
-      // Track changes. The keys come from the allowlist, never from the request, so a request
-      // cannot choose which property of the package is written.
-      PACKAGE_EDITABLE_FIELDS.forEach(key => {
-        if (
-          Object.prototype.hasOwnProperty.call(stored, key) &&
-          !sameValue(stored[key], pkg[key])
-        ) {
-          changes[key] = { before: pkg[key], after: stored[key] };
-          pkg[key] = stored[key];
-        }
-      });
-
-      pkg.updatedAt = new Date().toISOString();
-      await dbUnified.updateOne('packages', { id: pkg.id }, { $set: pkg });
-
-      // Create audit log
-      await createAuditLog({
-        actor: {
-          id: req.user.id,
-          email: req.user.email,
-          role: req.user.role,
-        },
-        action: 'PACKAGE_UPDATED',
-        resource: {
-          type: 'package',
-          id: pkg.id,
-        },
-        changes,
-        ipAddress: req.ip,
-        userAgent: req.get('user-agent'),
-      });
-
+      const result = await confirmPackageEdit(
+        dbUnified,
+        id,
+        req.user.id,
+        () => stored,
+        (row, changes) =>
+          createAuditLog(
+            {
+              actor: { id: req.user.id, email: req.user.email, role: req.user.role },
+              action: 'PACKAGE_UPDATED',
+              resource: { type: 'package', id: row.id },
+              changes,
+              ipAddress: req.ip,
+              userAgent: req.get('user-agent'),
+            },
+            { throwOnError: true }
+          )
+      );
+      invalidateConfirmedPackageChange(result);
       res.json({
         success: true,
-        data: pkg,
-        message: 'Package updated successfully',
+        data: result.package,
+        outcome: result.outcome,
+        changed: result.changed,
+        message: result.changed ? 'Package updated successfully' : 'Package unchanged',
         timestamp: new Date().toISOString(),
       });
     } catch (error) {
-      logger.error('Failed to update package', { error: error.message });
-      res.status(500).json({
-        success: false,
-        error: error.message,
-        code: 'UPDATE_PACKAGE_FAILED',
-        timestamp: new Date().toISOString(),
-      });
+      return packageFailure(res, error, 'Failed to update package');
     }
   }
 );
@@ -1616,7 +1584,11 @@ router.post(
     try {
       const { ids } = req.body;
 
-      if (!Array.isArray(ids) || ids.length === 0) {
+      if (
+        !Array.isArray(ids) ||
+        ids.length === 0 ||
+        ids.some(id => typeof id !== 'string' || !id)
+      ) {
         return res.status(400).json({
           success: false,
           error: 'IDs array is required',
@@ -2293,6 +2265,9 @@ router.post(
         });
       }
 
+      if (type === 'packages' && ids.some(id => typeof id !== 'string' || !id)) {
+        return res.status(400).json({ success: false, error: 'A list of service IDs is required', code: 'INVALID_INPUT', timestamp: new Date().toISOString() });
+      }
       const actor = {
         id: req.user.id,
         email: req.user.email,

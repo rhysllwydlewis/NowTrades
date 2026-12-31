@@ -85,7 +85,18 @@ describe('Admin Enhancements', () => {
 
       expect(bulkApproveMatch).toBeTruthy();
       expect(bulkApproveMatch[0]).toContain('await dbUnified.read');
-      expect(bulkApproveMatch[0]).toMatch(/dbUnified\.(write|updateOne)\(/);
+      // The route delegates to the shared transactional service writer; it
+      // must still use the same database and require a confirmed per-row write.
+      expect(bulkApproveMatch[0]).toMatch(/confirmPackageFlagBatch\(\s*dbUnified,/);
+      const packagePersistence = fs.readFileSync(
+        path.join(__dirname, '../../services/adminPackagePersistence.service.js'),
+        'utf8'
+      );
+      expect(packagePersistence).toContain('await confirmPackageFlag(db, req, id');
+      expect(packagePersistence).toContain('return confirmPackageEdit(');
+      expect(packagePersistence).toContain('db.withTransaction(');
+      expect(packagePersistence).toContain("db.updateOne('packages', filter, { $set: fields }, strictPackageStorage)");
+      expect(packagePersistence).toContain('await confirmPackageAudit(writeAudit, row, changes)');
 
       expect(bulkVerifyMatch).toBeTruthy();
       expect(bulkVerifyMatch[0]).toContain('applyBulkVerification');

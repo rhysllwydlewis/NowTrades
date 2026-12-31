@@ -79,6 +79,16 @@ jobs:
             tests/unit/admin-false-saved.test.js \
             tests/unit/system-check-service.test.js \
             tests/unit/admin-debug-mobile-improvements.test.js
+      - name: Verify service persistence, truthful decisions and bounded history
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-package-write-receipts.test.js
+          tests/integration/admin-package-create-image.test.js
+          tests/integration/admin-v2-package-update.test.js
+          tests/integration/package-image-url-routes.test.js
+          tests/unit/admin-packages-cache-invalidation.test.js
+          tests/unit/package-price-sync.test.js
+          tests/integration/admin-package-image-upload.test.js
       - name: Verify user and trade deletion results and retained media
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -252,6 +262,8 @@ jobs:
         run: >-
           npx --no-install playwright test e2e/admin-marketplace-bulk-receipts.spec.js e2e/marketplace-category-policy.spec.js
           --project=chromium --output=test-results/admin-marketplace-bulk
+      - name: Verify service draft retention and actual receipt in Chromium
+        run: npx --no-install playwright test e2e/admin-service-write-receipts.spec.js --project=chromium
       - name: Verify mobile trade profile save clears the bottom navigation
         run: >-
           npx playwright test e2e/profile-customization-theme-modes.spec.js --project=chromium
@@ -363,6 +375,12 @@ jobs:
         env:
           MEDIA_REGISTRY_CI_SERVICE: '1'
         run: node --test scripts/homepage-media/registry-proof.test.cjs
+      - name: Verify service create and edit rollback with bounded history on isolated PostgreSQL
+        env:
+          ADMIN_PACKAGE_PERSISTENCE_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-package-persistence-postgres.test.js
       - name: Verify trade deletion and retained media on isolated PostgreSQL
         env:
           ADMIN_TRADE_DELETION_TEST_POSTGRES: '1'

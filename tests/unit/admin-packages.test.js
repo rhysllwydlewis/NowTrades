@@ -107,8 +107,9 @@ describe('Admin Packages — Page JS (admin-packages-init.js)', () => {
   });
 
   it('handles empty items array without throwing', () => {
-    // data.items || [] pattern
-    expect(packagesInitContent).toContain('data.items ||');
+    // Accept a genuine empty array while refusing an unconfirmed response.
+    expect(packagesInitContent).toContain('Array.isArray(data.items)');
+    expect(packagesInitContent).toContain('allPackages = data.items;');
   });
 
   it('does not call native browser dialogs', () => {

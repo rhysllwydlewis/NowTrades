@@ -10,6 +10,10 @@ const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 const { createAuditLog } = require('../utils/auditTrail');
 const { approvalDecision } = require('./seoRecordLifecycle.util');
+const {
+  confirmPackageFlagBatch,
+  invalidateConfirmedPackageChange,
+} = require('./adminPackagePersistence.service');
 
 /**
  * Get dashboard overview statistics
@@ -215,15 +219,34 @@ async function batchApprove(params) {
     throw new Error('Invalid batch approve parameters');
   }
 
+  if (type === 'packages') {
+    const result = await confirmPackageFlagBatch(
+      dbUnified,
+      { user: actor },
+      ids,
+      'approved',
+      true,
+      'BATCH_PACKAGES_APPROVED'
+    );
+    invalidateConfirmedPackageChange(result);
+    return {
+      success: result.failedCount === 0,
+      data: {
+        approved: result.updatedCount,
+        skipped: result.skippedCount,
+        failed: result.failedCount,
+        results: result.results,
+        errors: result.results.filter(row => row.outcome === 'failed'),
+      },
+      timestamp: new Date().toISOString(),
+    };
+  }
+
   try {
     let collection;
     let actionType;
 
     switch (type) {
-      case 'packages':
-        collection = 'packages';
-        actionType = 'BATCH_PACKAGES_APPROVED';
-        break;
       case 'suppliers':
         collection = 'suppliers';
         actionType = 'BATCH_SUPPLIERS_APPROVED';
@@ -312,15 +335,20 @@ async function batchReject(params) {
     throw new Error('Invalid batch reject parameters');
   }
 
+  if (type === 'packages') {
+    const result = await confirmPackageFlagBatch(dbUnified, { user: actor }, ids, 'approved', false, 'BATCH_PACKAGES_REJECTED', { rejectionReason: typeof reason === 'string' ? reason.slice(0, 500) : '' });
+    invalidateConfirmedPackageChange(result);
+    return { success: result.failedCount === 0, data: {
+      rejected: result.updatedCount, skipped: result.skippedCount, failed: result.failedCount,
+      results: result.results, errors: result.results.filter(row => row.outcome === 'failed'),
+    }, timestamp: new Date().toISOString() };
+  }
+
   try {
     let collection;
     let actionType;
 
     switch (type) {
-      case 'packages':
-        collection = 'packages';
-        actionType = 'BATCH_PACKAGES_REJECTED';
-        break;
       case 'suppliers':
         collection = 'suppliers';
         actionType = 'BATCH_SUPPLIERS_REJECTED';

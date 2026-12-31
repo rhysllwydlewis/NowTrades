@@ -9,7 +9,12 @@ const request = require('supertest');
 const express = require('express');
 
 const mockPackages = [];
-const mockUpdateOne = jest.fn(async () => true);
+const mockUpdateOne = jest.fn(async (_collection, filter, update) => {
+  const row = mockPackages.find(item => item.id === filter.id);
+  if (!row) {return false;}
+  Object.assign(row, structuredClone(update.$set));
+  return true;
+});
 
 jest.mock('../../middleware/auth', () => ({
   authRequired: (req, _res, next) => {
@@ -26,13 +31,17 @@ jest.mock('../../middleware/permissions', () => {
   return { ...actual, requirePermission: () => (_req, _res, next) => next() };
 });
 jest.mock('../../utils/auditTrail', () => ({
-  createAuditLog: jest.fn(async () => undefined),
+  createAuditLog: jest.fn(async () => ({ id: 'fixture-audit' })),
   queryAuditLogs: jest.fn(async () => []),
   getAuditLogById: jest.fn(async () => null),
   getUserAuditLogs: jest.fn(async () => []),
   getAuditStatistics: jest.fn(async () => ({})),
 }));
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(async work => work()),
+  findOne: jest.fn(
+    async (_collection, filter) => mockPackages.find(row => row.id === filter.id) || null
+  ),
   read: jest.fn(async collection => (collection === 'packages' ? mockPackages : [])),
   updateOne: (...args) => mockUpdateOne(...args),
 }));
