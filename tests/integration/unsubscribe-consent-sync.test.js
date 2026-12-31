@@ -49,12 +49,12 @@ describe('GET /api/auth/unsubscribe syncs the newsletter subscription', () => {
       verifyUnsubscribeToken: jest.fn(() => true),
     }));
     jest.doMock('../../db-unified', () => ({
-      findOne: jest.fn(async (collection, query) => {
-        if (collection === 'users' && query.email === 'dual@example.com') {
-          return { id: 'u1', email: 'dual@example.com' };
-        }
-        return null;
-      }),
+      withTransaction: jest.fn(async work => work()),
+      read: jest.fn(async collection =>
+        collection === 'users'
+          ? [{ id: 'u1', email: 'dual@example.com' }]
+          : [{ id: 'n1', email: 'dual@example.com', status: 'active' }]
+      ),
       updateOne: jest.fn(async (collection, query, update) => {
         updateCalls.push({ collection, query, update });
         return true;
@@ -73,19 +73,24 @@ describe('GET /api/auth/unsubscribe syncs the newsletter subscription', () => {
 
     const newsletterUpdate = updateCalls.find(c => c.collection === 'newsletterSubscribers');
     expect(newsletterUpdate).toBeDefined();
-    expect(newsletterUpdate.query).toEqual({ email: 'dual@example.com' });
+    expect(newsletterUpdate.query).toEqual({ id: 'n1', email: 'dual@example.com' });
     expect(newsletterUpdate.update.$set.status).toBe('unsubscribed');
 
     const usersUpdate = updateCalls.find(c => c.collection === 'users');
     expect(usersUpdate.update.$set.notify_marketing).toBe(false);
   });
 
-  it('still returns success even if the newsletter sync write fails', async () => {
+  it('does not return success if the newsletter sync write fails', async () => {
     jest.doMock('../../utils/postmark', () => ({
       verifyUnsubscribeToken: jest.fn(() => true),
     }));
     jest.doMock('../../db-unified', () => ({
-      findOne: jest.fn(async () => ({ id: 'u1', email: 'dual@example.com' })),
+      withTransaction: jest.fn(async work => work()),
+      read: jest.fn(async collection =>
+        collection === 'users'
+          ? [{ id: 'u1', email: 'dual@example.com' }]
+          : [{ id: 'n1', email: 'dual@example.com', status: 'active' }]
+      ),
       updateOne: jest.fn(async collection => {
         if (collection === 'newsletterSubscribers') {
           throw new Error('db unavailable');
@@ -102,9 +107,56 @@ describe('GET /api/auth/unsubscribe syncs the newsletter subscription', () => {
     const res = await request(app)
       .get('/api/auth/unsubscribe')
       .query({ email: 'dual@example.com', token: 'valid-token' })
-      .expect(200);
+      .expect(503);
 
-    expect(res.body.ok).toBe(true);
+    expect(res.body.ok).not.toBe(true);
+  });
+
+  it('does not acknowledge an unconfirmed write', async () => {
+    jest.doMock('../../utils/postmark', () => ({ verifyUnsubscribeToken: jest.fn(() => true) }));
+    jest.doMock('../../db-unified', () => ({
+      withTransaction: jest.fn(async work => work()),
+      read: jest.fn(async name =>
+        name === 'newsletterSubscribers'
+          ? [{ id: 'fixture', email: 'only@example.test', status: 'active' }]
+          : []
+      ),
+      updateOne: jest.fn(async () => false),
+    }));
+    const app = express();
+    app.use('/api/auth', require('../../routes/auth'));
+    const response = await request(app)
+      .post('/api/auth/unsubscribe')
+      .query({ email: 'only@example.test', token: 'fixture-token' });
+    expect(response.status).toBe(503);
+    expect(response.body.ok).not.toBe(true);
+  });
+
+  it('unsubscribes a newsletter-only recipient even without an account', async () => {
+    jest.doMock('../../utils/postmark', () => ({ verifyUnsubscribeToken: jest.fn(() => true) }));
+    const subscriber = { id: 'n1', email: 'Only@example.test', status: 'active' };
+    const write = jest.fn(async (_collection, _filter, patch) => {
+      Object.assign(subscriber, patch.$set);
+      return true;
+    });
+    jest.doMock('../../db-unified', () => ({
+      withTransaction: jest.fn(async work => work()),
+      read: jest.fn(async name => (name === 'users' ? [] : [subscriber])),
+      updateOne: write,
+    }));
+    const app = express();
+    app.use('/api/auth', require('../../routes/auth'));
+    const response = await request(app)
+      .post('/api/auth/unsubscribe')
+      .query({ email: 'only@example.test', token: 'fixture-token' });
+    expect(response.status).toBe(200);
+    expect(subscriber.status).toBe('unsubscribed');
+    expect(write).toHaveBeenCalledTimes(1);
+    await request(app)
+      .post('/api/auth/unsubscribe')
+      .query({ email: 'only@example.test', token: 'fixture-token' })
+      .expect(200);
+    expect(write).toHaveBeenCalledTimes(1);
   });
 
   it('POST (the RFC 8058 one-click List-Unsubscribe-Post target) performs the same unsubscribe with no CSRF token required', async () => {
@@ -117,12 +169,10 @@ describe('GET /api/auth/unsubscribe syncs the newsletter subscription', () => {
       verifyUnsubscribeToken: jest.fn(() => true),
     }));
     jest.doMock('../../db-unified', () => ({
-      findOne: jest.fn(async (collection, query) => {
-        if (collection === 'users' && query.email === 'oneclick@example.com') {
-          return { id: 'u2', email: 'oneclick@example.com' };
-        }
-        return null;
-      }),
+      withTransaction: jest.fn(async work => work()),
+      read: jest.fn(async collection =>
+        collection === 'users' ? [{ id: 'u2', email: 'oneclick@example.com' }] : []
+      ),
       updateOne: jest.fn(async (collection, query, update) => {
         updateCalls.push({ collection, query, update });
         return true;
@@ -155,11 +205,12 @@ describe('POST /api/newsletter/unsubscribe syncs account marketing consent', () 
     jest.resetModules();
     const updateCalls = [];
     jest.doMock('../../db-unified', () => ({
+      withTransaction: jest.fn(async work => work()),
       read: jest.fn(async collection => {
         if (collection === 'newsletterSubscribers') {
           return [{ id: 'sub1', email: 'dual@example.com', status: 'active' }];
         }
-        return [];
+        return [{ id: 'u1', email: 'dual@example.com' }];
       }),
       updateOne: jest.fn(async (collection, query, update) => {
         updateCalls.push({ collection, query, update });
@@ -179,7 +230,7 @@ describe('POST /api/newsletter/unsubscribe syncs account marketing consent', () 
 
     const usersUpdate = updateCalls.find(c => c.collection === 'users');
     expect(usersUpdate).toBeDefined();
-    expect(usersUpdate.query).toEqual({ email: 'dual@example.com' });
+    expect(usersUpdate.query).toEqual({ id: 'u1', email: 'dual@example.com' });
     expect(usersUpdate.update.$set.notify_marketing).toBe(false);
     expect(usersUpdate.update.$set.marketingOptIn).toBe(false);
   });

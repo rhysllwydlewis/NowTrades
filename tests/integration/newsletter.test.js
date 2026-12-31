@@ -13,6 +13,7 @@ const express = require('express');
 let mockCollections;
 
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(async work => work()),
   read: jest.fn(async name => [...(mockCollections[name] || [])]),
   insertOne: jest.fn(async (name, doc) => {
     mockCollections[name] = mockCollections[name] || [];
@@ -21,9 +22,10 @@ jest.mock('../../db-unified', () => ({
   }),
   updateOne: jest.fn(async (name, filter, updates) => {
     const rows = mockCollections[name] || [];
-    const key = typeof filter === 'string' ? 'id' : Object.keys(filter)[0];
-    const value = typeof filter === 'string' ? filter : filter[key];
-    const row = rows.find(item => item[key] === value);
+    const criteria = typeof filter === 'string' ? { id: filter } : filter;
+    const row = rows.find(item =>
+      Object.entries(criteria).every(([key, value]) => item[key] === value)
+    );
     if (!row) {
       return false;
     }
@@ -183,23 +185,74 @@ describe('Newsletter Integration Tests', () => {
       expect(res.headers.location).toBe('/newsletter/expired');
     });
 
-    it('confirming an already-active subscription redirects to confirmed without a duplicate welcome email', async () => {
-      const subscriber = await seedPending('already-active@example.com');
-      await request(app).get(`/api/newsletter/confirm?token=${subscriber.confirmToken}`);
-      jest.clearAllMocks();
+    it('does not activate any already-active token or send a duplicate welcome email', async () => {
+      mockCollections.newsletterSubscribers.push({
+        id: 'fixture',
+        email: 'active@example.test',
+        status: 'active',
+        confirmToken: 'stale-fixture',
+        confirmTokenExpiry: new Date(Date.now() + 60_000),
+      });
+      const res = await request(app).get('/api/newsletter/confirm?token=stale-fixture');
+      expect(res.headers.location).toBe('/newsletter/expired');
+      expect(postmark.sendMail).not.toHaveBeenCalled();
+    });
 
-      // Re-confirming with the (now cleared) token no longer matches any
-      // subscriber, so simulate the already-active branch directly via the
-      // record's current state instead — same as hitting the link twice
-      // before the token is cleared client-side.
-      mockCollections.newsletterSubscribers[0].confirmToken = 'reused-token';
-      mockCollections.newsletterSubscribers[0].confirmTokenExpiry = new Date(
-        Date.now() + 60_000
-      ).toISOString();
-      const res = await request(app).get('/api/newsletter/confirm?token=reused-token');
+    it('invalidates a pending token when the person opts out and requires a newly issued token for a new signup', async () => {
+      const row = await seedPending('pending@example.test');
+      const previous = row.confirmToken;
+      await request(app).post('/api/newsletter/unsubscribe').send({ email: row.email }).expect(200);
+      expect(row.confirmToken).toBeNull();
+      expect(row.confirmTokenExpiry).toBeNull();
+      expect(
+        (await request(app).get('/api/newsletter/confirm').query({ token: previous })).headers
+          .location
+      ).toBe('/newsletter/expired');
+      expect(row.status).toBe('unsubscribed');
+      await request(app).post('/api/newsletter/subscribe').send({ email: row.email }).expect(200);
+      const newToken = row.confirmToken;
+      expect(newToken).not.toBe(previous);
+      expect(
+        (await request(app).get('/api/newsletter/confirm').query({ token: previous })).headers
+          .location
+      ).toBe('/newsletter/expired');
+      expect(
+        (await request(app).get('/api/newsletter/confirm').query({ token: newToken })).headers
+          .location
+      ).toBe('/newsletter/confirmed');
+      expect(row.status).toBe('active');
+    });
 
-      expect(res.status).toBe(302);
-      expect(res.headers.location).toBe('/newsletter/confirmed');
+    it('concurrent confirmation requests produce at most one welcome message', async () => {
+      const row = await seedPending('concurrent@example.test');
+      const token = row.confirmToken;
+      postmark.sendMail.mockClear();
+      const responses = await Promise.all([
+        request(app).get('/api/newsletter/confirm').query({ token }),
+        request(app).get('/api/newsletter/confirm').query({ token }),
+      ]);
+      expect(responses.map(res => res.headers.location).sort()).toEqual([
+        '/newsletter/confirmed',
+        '/newsletter/expired',
+      ]);
+      expect(postmark.sendMail).toHaveBeenCalledTimes(1);
+      expect(row.status).toBe('active');
+    });
+
+    it('refuses a confirmation when unsubscribe or another confirmation wins the conditional update', async () => {
+      const row = await seedPending('race@example.test');
+      const token = row.confirmToken;
+      const db = require('../../db-unified');
+      db.updateOne.mockImplementationOnce(async (_collection, filter) => {
+        expect(filter).toMatchObject({ status: 'pending-confirmation', confirmToken: token });
+        row.status = 'unsubscribed';
+        row.confirmToken = null;
+        return false;
+      });
+      postmark.sendMail.mockClear();
+      const res = await request(app).get('/api/newsletter/confirm').query({ token });
+      expect(res.headers.location).toBe('/newsletter/expired');
+      expect(row.status).toBe('unsubscribed');
       expect(postmark.sendMail).not.toHaveBeenCalled();
     });
   });

@@ -249,6 +249,29 @@ describe('user management routes', () => {
     );
   });
 
+  it('marketing CSV denies unavailable suppressions and reconciles duplicate and conflicting consent', async () => {
+    const recipients = [
+      { email: 'VALID@example.test', marketingOptIn: true },
+      { email: 'valid@example.test', notify_marketing: true },
+      { email: 'conflict@example.test', notify_marketing: false, marketingOptIn: true },
+    ];
+    dbUnified.read.mockImplementation(async name => (name === 'users' ? recipients : []));
+    const allowed = await request(app).get('/api/admin/marketing-export');
+    expect(allowed.status).toBe(200);
+    expect(allowed.text.match(/valid@example.test/g)).toHaveLength(1);
+    expect(allowed.text).not.toContain('conflict@example.test');
+    dbUnified.read.mockImplementation(async name => {
+      if (name === 'newsletterSubscribers') {
+        throw new Error('Unavailable');
+      }
+      return recipients;
+    });
+    const refused = await request(app).get('/api/admin/marketing-export');
+    expect(refused.status).toBe(500);
+    expect(refused.text).not.toContain('valid@example.test');
+    expect(refused.headers['content-type']).toMatch(/application\/json/);
+  });
+
   it('users export neutralises formulas and is audit-logged', async () => {
     dbUnified.read.mockResolvedValue([
       { id: '1', name: '+cmd', email: '@a@example.test', role: 'customer' },

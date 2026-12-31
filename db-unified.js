@@ -540,7 +540,7 @@ async function read(collectionName, options = {}) {
       }
       return await collection.find({}).toArray();
     } else {
-      return store.read(collectionName);
+      return store.read(collectionName, { requireCurrent: options.requireCurrent });
     }
   } catch (error) {
     logger.error(`Error reading from ${collectionName}:`, error.message);
