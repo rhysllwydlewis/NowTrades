@@ -1854,26 +1854,29 @@ router.get('/users/search', authRequired, roleRequired('admin'), async (req, res
 
 // ---------- Photo Moderation ----------
 
+const moderationFlagNames = ['photoAutoApprove', 'autoApproveReviews'];
+
+function moderationFeatureRecord(settings) {
+  if (
+    !settings || typeof settings !== 'object' || Array.isArray(settings) ||
+    (settings.features !== undefined &&
+      (!settings.features || typeof settings.features !== 'object' || Array.isArray(settings.features)))
+  ) {
+    throw new Error('Invalid stored feature settings');
+  }
+  return settings.features || {};
+}
+
 /**
  * GET /api/admin/photos/pending
  * Returns pending photos for admin moderation, enriched with supplier information.
  * Reads from the 'photos' collection (explicit photo records with status field).
- * When photoAutoApprove is ON, returns an empty list (no moderation needed).
+ * Future upload policy never removes already-held photos from moderation.
  */
 router.get('/photos/pending', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    const settings = (await dbUnified.read('settings')) || {};
-    if ((settings.features || {}).photoAutoApprove !== false) {
-      return res.json({
-        success: true,
-        count: 0,
-        photos: [],
-        autoApprove: true,
-        message: 'Auto-approve is enabled — photos are approved on upload.',
-      });
-    }
-    const photos = await dbUnified.read('photos');
-    const suppliers = await dbUnified.read('suppliers');
+    const photos = await dbUnified.read('photos', { requireCurrent: true });
+    const suppliers = await dbUnified.read('suppliers', { requireCurrent: true });
     const pendingPhotos = photos
       .filter(p => p.status === 'pending')
       .map(p => {
@@ -1883,11 +1886,19 @@ router.get('/photos/pending', authRequired, roleRequired('admin'), async (req, r
           supplierName: supplier ? supplier.name : 'Unknown',
         };
       });
+    let autoApprove = null;
+    try {
+      const settings = await dbUnified.read('settings', { requireCurrent: true });
+      const flag = moderationFeatureRecord(settings).photoAutoApprove;
+      autoApprove = flag === undefined ? true : typeof flag === 'boolean' ? flag : null;
+    } catch {
+      // Held work is still available even when the policy cannot be loaded.
+    }
     return res.json({
       success: true,
       count: pendingPhotos.length,
       photos: pendingPhotos,
-      autoApprove: false,
+      autoApprove,
     });
   } catch (error) {
     logger.error('Error fetching pending photos:', error);
@@ -2361,15 +2372,9 @@ router.get('/badge-counts', authRequired, roleRequired('admin'), async (req, res
 
     // pendingSuppliers = suppliers where !s.approved
     // pendingReviews includes status 'pending' and flagged reviews
-    // pendingPhotos mirrors GET /api/admin/photos/pending exactly (same
-    // 'photos' collection, same status filter, same photoAutoApprove gate)
-    // so the badge count never disagrees with what that page shows.
-    let pendingPhotos = 0;
-    const settings = (await dbUnified.read('settings')) || {};
-    if ((settings.features || {}).photoAutoApprove === false) {
-      const photos = await dbUnified.read('photos');
-      pendingPhotos = photos.filter(p => p.status === 'pending').length;
-    }
+    // Existing held work needs decisions regardless of future upload policy.
+    const photos = await dbUnified.read('photos', { requireCurrent: true });
+    const pendingPhotos = photos.filter(p => p.status === 'pending').length;
 
     const allTickets = await dbUnified.read('tickets');
     const openTickets = allTickets.filter(
@@ -3263,7 +3268,13 @@ router.put(
  */
 router.get('/settings/features', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    const settings = (await dbUnified.read('settings')) || {};
+    const settings = await dbUnified.read('settings', { requireCurrent: true });
+    const stored = moderationFeatureRecord(settings);
+    for (const key of moderationFlagNames) {
+      if (stored[key] !== undefined && typeof stored[key] !== 'boolean') {
+        throw new Error('Invalid stored moderation policy');
+      }
+    }
     const features = enforceCoreFeatureFlags(
       settings.features || {
         registration: true,
@@ -3344,9 +3355,9 @@ router.put(
 
       // Read current settings with timeout
       const settings = await Promise.race([
-        dbUnified.read('settings'),
+        dbUnified.read('settings', { requireCurrent: true }),
         createTimeout(5000, 'Read operation'),
-      ]).then(result => result || {});
+      ]);
 
       logger.info(`[${requestId}] Current settings read in ${Date.now() - startTime}ms`);
 
@@ -3397,7 +3408,19 @@ router.put(
       // the existing stored flags rather than replacing wholesale, or a
       // partial save from any one page silently resets every flag it didn't
       // send back to hardcoded defaults.
-      const existing = settings.features || {};
+      const existing = moderationFeatureRecord(settings);
+      // A partial save must never coerce an unknown stored peer policy into ON.
+      // An explicitly supplied, validated boolean can repair that exact flag;
+      // otherwise leave the settings untouched and report the unresolved policy.
+      const unknownOmitted = moderationFlagNames.filter(
+        key => req.body[key] === undefined && existing[key] !== undefined && typeof existing[key] !== 'boolean'
+      );
+      if (unknownOmitted.length) {
+        return res.status(409).json({
+          error: 'An existing moderation policy is unknown. Confirm it before saving other settings.',
+          fields: unknownOmitted,
+        });
+      }
       const merge = (incoming, existingValue, fallback) =>
         incoming !== undefined ? incoming : existingValue !== undefined ? existingValue : fallback;
 
@@ -3442,6 +3465,26 @@ router.put(
         dbUnified.writeAndVerify('settings', settings),
         createTimeout(5000, 'Write and verify operation'),
       ]);
+
+      if (!result?.success || !result.verified || !result.data?.features) {
+        throw new Error('Feature change could not be verified');
+      }
+      if (photoAutoApprove !== undefined || autoApproveReviews !== undefined) {
+        const verified = await Promise.race([
+          dbUnified.read('settings', { requireCurrent: true }),
+          createTimeout(5000, 'Policy verification'),
+        ]);
+        if (
+          !verified?.features ||
+          (photoAutoApprove !== undefined &&
+            verified.features.photoAutoApprove !== photoAutoApprove) ||
+          (autoApproveReviews !== undefined &&
+            verified.features.autoApproveReviews !== autoApproveReviews)
+        ) {
+          throw new Error('Moderation policy change could not be verified');
+        }
+        result.data = verified;
+      }
 
       logger.info(
         `[${requestId}] Database write and verify completed in ${Date.now() - writeStart}ms`

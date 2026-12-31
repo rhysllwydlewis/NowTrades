@@ -109,9 +109,9 @@
           <span id="autoApproveDesc">When ON, reviews with a verified booking, no spam, and neutral/positive sentiment are automatically published. When OFF, all reviews are held in this queue for manual approval.</span>
         </div>
         <div class="ap-toggle-control">
-          <span class="ap-toggle-state ap-toggle-state--on" id="toggleStateLabel" aria-live="polite">ON</span>
+          <span class="ap-toggle-state ap-toggle-state--off" id="toggleStateLabel" aria-live="polite">Checking…</span>
           <label class="toggle-switch" for="autoApproveToggle" aria-label="Toggle auto-approve reviews">
-            <input type="checkbox" id="autoApproveToggle" checked aria-describedby="autoApproveDesc">
+            <input type="checkbox" id="autoApproveToggle" disabled aria-describedby="autoApproveDesc">
             <span class="toggle-slider" role="presentation"></span>
           </label>
         </div>
@@ -119,11 +119,8 @@
     </div>
 
     <!-- Status banner (updated dynamically) -->
-    <div id="statusBanner" class="card card-mt" role="status" aria-live="polite">
-      <div class="ap-status-banner ap-status-banner--on">
-        <p class="ap-status-banner__text"><strong>Auto-approval enabled</strong> — qualifying reviews (verified booking, no spam, neutral/positive sentiment) are published immediately.</p>
-      </div>
-    </div>
+    <div id="statusBanner" class="card card-mt" role="status" aria-live="polite">Checking auto-approval policy…</div>
+    <button type="button" id="reviewPolicyRetry" class="ef-cta btn btn-sm" hidden>Retry policy</button>
 
     <!-- Batch action bar (shown when items selected) -->
     <div id="batchActionsBar" class="ap-batch-bar" role="region" aria-label="Batch actions">
@@ -151,12 +148,12 @@
       <div class="ap-toggle-row">
         <div class="ap-toggle-label">
           <label for="photoAutoApproveToggle"><strong>Auto-approve uploads</strong></label>
-          <span id="photoAutoApproveDesc">When ON, trade business photos are immediately visible in the library. When OFF, each photo must be manually approved.</span>
+          <span id="photoAutoApproveDesc">Controls new uploads only. Existing held photos still require a decision.</span>
         </div>
         <div class="ap-toggle-control">
-          <span class="ap-toggle-state ap-toggle-state--on" id="photoToggleStateLabel" aria-live="polite">ON</span>
+          <span class="ap-toggle-state ap-toggle-state--off" id="photoToggleStateLabel" aria-live="polite">Checking…</span>
           <label class="toggle-switch" for="photoAutoApproveToggle" aria-label="Toggle auto-approve uploads">
-            <input type="checkbox" id="photoAutoApproveToggle" checked aria-describedby="photoAutoApproveDesc">
+            <input type="checkbox" id="photoAutoApproveToggle" disabled aria-describedby="photoAutoApproveDesc">
             <span class="toggle-slider" role="presentation"></span>
           </label>
         </div>
@@ -164,11 +161,8 @@
     </div>
 
     <!-- Status banner (updated dynamically) -->
-    <div id="photoStatusBanner" class="card card-mt" role="status" aria-live="polite">
-      <div class="ap-status-banner ap-status-banner--on">
-        <p class="ap-status-banner__text"><strong>Auto-approval enabled</strong> — photos uploaded by trade businesses are immediately visible. No manual approval needed.</p>
-      </div>
-    </div>
+    <div id="photoStatusBanner" class="card card-mt" role="status" aria-live="polite">Checking auto-approval policy…</div>
+    <button type="button" id="photoPolicyRetry" class="ef-cta btn btn-sm" hidden>Retry policy</button>
 
     <!-- Filters card -->
     <div class="card card-mt">
@@ -243,8 +237,8 @@
 
 <script src="/assets/js/utils/modal-a11y.js?v=18.8.1" defer></script>
 <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
-<script src="/assets/js/pages/admin-reviews-init.js?v=18efd47cd316" defer></script>
-<script src="/assets/js/pages/admin-photos-init.js?v=18.7.0" defer></script>
+<script src="/assets/js/pages/admin-reviews-init.js?v=c3b0d4d281d8" defer></script>
+<script src="/assets/js/pages/admin-photos-init.js?v=34d0cbd802a9" defer></script>
 <script src="/assets/js/pages/admin-reports-init.js?v=dbb421f0e330" defer></script>
 <script src="/assets/js/pages/admin-moderation-init.js?v=18.7.0" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
