@@ -217,7 +217,7 @@
             <div class="search-result-item">
               <div>
                 <div class="search-result-primary">${AdminShared.escapeHtml(r.type || 'unknown')} — ${AdminShared.escapeHtml(r.reason || '')}</div>
-                <div class="search-result-secondary">Reporter: ${AdminShared.escapeHtml(r.reporterEmail || 'unknown')}</div>
+                <div class="search-result-secondary">Case: ${AdminShared.escapeHtml(r.id || 'unknown')}</div>
               </div>
               <div class="search-result-meta">
                 <span class="badge badge-${badgeClass(r.status || 'pending')}">${AdminShared.escapeHtml(r.status || 'pending')}</span>

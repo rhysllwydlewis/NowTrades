@@ -70,6 +70,7 @@ const locationPageService = require('../services/locationPage.service');
 const { approvalDecision } = require('../services/seoRecordLifecycle.util');
 const { buildPaymentsView } = require('../services/adminPaymentsView');
 const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
+const { reportSummary } = require('../utils/reportEvidence');
 
 const router = express.Router();
 
@@ -6777,14 +6778,7 @@ router.get('/search', authRequired, roleRequired('admin'), async (req, res) => {
             (r.reporterEmail && r.reporterEmail.toLowerCase().includes(term)) ||
             (r.details && r.details.toLowerCase().includes(term))
         )
-      ).map(r => ({
-        id: r.id,
-        type: r.type,
-        reason: r.reason,
-        status: r.status,
-        reporterEmail: r.reporterEmail,
-        createdAt: r.createdAt,
-      }));
+      ).map(reportSummary);
     }
 
     return res.json({ query: q, results, totals, limit, offset });

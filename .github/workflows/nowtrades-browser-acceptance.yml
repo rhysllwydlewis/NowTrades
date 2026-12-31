@@ -171,6 +171,14 @@ jobs:
           tests/integration/admin-ticket-conflict.test.js
           tests/unit/partner-routes-integration.test.js
           tests/integration/tickets-routes.test.js
+      - name: Verify general report evidence and authorised case boundaries
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/general-report-evidence.test.js
+          tests/integration/general-report-broad-readers.test.js
+          tests/integration/ops-bot-route.test.js
+          tests/integration/reports-messenger-v4-fallback.test.js
+          tests/integration/admin-reports-csrf.test.js
       - name: Verify explicit announcement audience and staff inbox categorization
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -247,6 +255,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-ticket-reply-receipt.spec.js --project=chromium
       - name: Verify ticket decision reload and draft retention
         run: npx --no-install playwright test e2e/admin-ticket-decision-revisions.spec.js --project=chromium
+      - name: Verify report summaries and selected case details
+        run: npx --no-install playwright test e2e/admin-report-case-evidence.spec.js --project=chromium
       - name: Verify separated public announcement and private notification controls
         run: npx --no-install playwright test e2e/admin-quick-notify-audience.spec.js --project=chromium
       - name: Verify enquiry status and unavailable queue in the admin UI
