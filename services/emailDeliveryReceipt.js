@@ -51,7 +51,7 @@ function campaignOutcomeCounts(total = 0) {
 }
 
 function describeCampaign(stats) {
-  return `${stats.accepted} accepted by provider, ${stats.queued} queued, ${stats.suppressed} suppressed, ${stats.outbox} outbox, ${stats.failed} failed, ${stats.unknown} unconfirmed out of ${stats.total}. Delivery requires callback evidence.${stats.outboxUnavailable ? ` Outbox metadata unavailable for ${stats.outboxUnavailable}.` : ''}`;
+  return `${stats.accepted} accepted by provider, ${stats.queued} queued, ${stats.suppressed} suppressed, ${stats.outbox} outbox, ${stats.failed} failed, ${stats.unknown} unconfirmed out of ${stats.total}. Delivery requires callback evidence.${stats.pending ? ` ${stats.pending} recipients still pending; resume the same campaign.` : ''}${stats.claimed ? ` ${stats.claimed} dispatches have no settled receipt and will not be resent automatically.` : ''}${stats.outboxUnavailable ? ` Outbox metadata unavailable for ${stats.outboxUnavailable}.` : ''}`;
 }
 
 module.exports = { emailDeliveryOutcome, campaignOutcomeCounts, describeCampaign };

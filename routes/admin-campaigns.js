@@ -25,7 +25,8 @@ const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { readAutomation, mutateAutomation } = require('../services/newsletterAutomationSettings');
 const { marketingAudience } = require('../services/marketingEligibility.service');
-const { emailDeliveryOutcome, campaignOutcomeCounts, describeCampaign } = require('../services/emailDeliveryReceipt');
+const { emailDeliveryOutcome, describeCampaign } = require('../services/emailDeliveryReceipt');
+const { runCampaign, getRun, recurringRunProgress } = require('../services/campaignRun.service');
 const postmark = require('../utils/postmark');
 const { renderEmailButton } = require('../utils/emailComponents');
 const { EMAIL_ENABLED } = require('../config/email');
@@ -220,7 +221,18 @@ const VALID_AUDIENCES = ['both', 'marketing', 'newsletter'];
 
 router.get('/automation', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    return res.json({ ok: true, automation: await readAutomation() });
+    const automation = await readAutomation();
+    if (!automation) {
+      return res.json({ ok: true, automation });
+    }
+    let progress = { latestRun: null, priorIncompleteRuns: [] };
+    let progressUnavailable = false;
+    try {
+      progress = await recurringRunProgress();
+    } catch {
+      progressUnavailable = true;
+    }
+    return res.json({ ok: true, automation, ...progress, progressUnavailable });
   } catch (err) {
     logger.error('[campaigns/automation] Error reading config:', err.message);
     return res.status(500).json({ ok: false, error: 'Failed to load automation settings.' });
@@ -439,22 +451,28 @@ router.post(
         templateData,
         messageStream: CAMPAIGN_MESSAGE_STREAM,
         tags: ['campaign-test'],
-        retryOnFailure:false,
+        retryOnFailure: false,
         unsubscribeUrl: templateData.unsubscribeLink,
       });
 
       const outcome = emailDeliveryOutcome(result);
       logger.info(`[campaigns/test] Outcome: ${outcome}`);
       return res.json({
-        ok: outcome === 'accepted', outcome,
-        message: (outcome === 'accepted' ? 'Test accepted by email provider; delivery not confirmed.' :
-          `Test email outcome: ${outcome}. Delivery not confirmed.`) + (result?.outboxSaved === false ? ' Outbox metadata unavailable.' : ''),
+        ok: outcome === 'accepted',
+        outcome,
+        message:
+          (outcome === 'accepted'
+            ? 'Test accepted by email provider; delivery not confirmed.'
+            : `Test email outcome: ${outcome}. Delivery not confirmed.`) +
+          (result?.outboxSaved === false ? ' Outbox metadata unavailable.' : ''),
       });
     } catch (err) {
       const outcome = emailDeliveryOutcome(err);
       logger.error('[campaigns/test] Outcome:', outcome);
       return res.status(502).json({
-        ok:false, outcome, error:`Test email ${outcome === 'failed' ? 'failed' : 'outcome unconfirmed'}.${  err?.outboxSaved === false ? ' Outbox metadata unavailable.' : ''}`,
+        ok: false,
+        outcome,
+        error: `Test email ${outcome === 'failed' ? 'failed' : 'outcome unconfirmed'}.${err?.outboxSaved === false ? ' Outbox metadata unavailable.' : ''}`,
       });
     }
   }
@@ -462,109 +480,63 @@ router.post(
 
 // ── POST /campaigns/send ───────────────────────────────────────────────────────
 
-const BATCH_SIZE = 50;
+const MANUAL_RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/**
- * Core campaign-send logic, shared by the admin /send endpoint and
- * services/newsletterCadenceScheduler.js's automated recurring send.
- * Validates nothing itself (callers validate audience/template/links per
- * their own input source) — just resolves recipients and sends in batches.
- *
- * @param {Object} config
- * @param {string} config.audience - 'both'|'marketing'|'newsletter'
- * @param {string} config.subject
- * @param {string} config.templateName - must be in CAMPAIGN_SAFE_TEMPLATES
- * @param {string} [config.bodyHtml]
- * @param {string} [config.intro]
- * @param {string} [config.bodyText]
- * @param {string} [config.featureList]
- * @param {string} [config.bannerUrl]
- * @param {string} [config.secondaryNote]
- * @param {string} [config.title]
- * @param {string} [config.ctaText]
- * @param {string} [config.ctaUrl]
- * @returns {Promise<{ sent: number, failed: number, total: number }>}
- */
-async function sendCampaign({
-  audience,
-  subject,
-  templateName,
-  bodyHtml,
-  intro,
-  bodyText,
-  featureList,
-  bannerUrl,
-  secondaryNote,
-  title,
-  ctaText,
-  ctaUrl,
-}) {
-  const recipients = await collectRecipients(audience);
-  const total = recipients.length;
-
-  const counts = campaignOutcomeCounts(total);
-
-  // Send in batches to avoid timeouts
-  for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
-    const batch = recipients.slice(i, i + BATCH_SIZE);
-    // Revalidate just before provider handoff, not merely when staff opened
-    // the preview or when the initial campaign list was generated.
-    let freshRecipients;
-    try {
-      freshRecipients = new Map((await collectRecipients(audience)).map(r => [r.email, r]));
-    } catch {
-      logger.warn('[campaigns/send] Consent recheck unavailable; remaining recipients skipped.');
-      counts.failed += recipients.length - i;
-      break;
-    }
-    await Promise.allSettled(
-      batch.map(async ({ email }) => {
-        const recipient = freshRecipients.get(email);
-        if (!recipient) {
-          counts.suppressed++;
-          return;
-        }
-        const { name } = recipient;
-        try {
-          const templateData = buildTemplateData({
-            title,
-            bodyHtml,
-            intro,
-            bodyText,
-            featureList,
-            bannerUrl,
-            secondaryNote,
-            ctaText,
-            ctaUrl,
-            name,
-          });
-          templateData.unsubscribeLink = buildUnsubscribeLink(email);
-
-          const result = await postmark.sendMail({
-            to: email,
-            subject,
-            template: templateName,
-            templateData,
-            messageStream: CAMPAIGN_MESSAGE_STREAM,
-            tags: ['campaign'],
-            retryOnFailure:false,
-            unsubscribeUrl: templateData.unsubscribeLink,
-          });
-          counts[emailDeliveryOutcome(result)]++;
-          if (result?.outboxSaved === false) {counts.outboxUnavailable++;}
-        } catch (error) {
-          const outcome = emailDeliveryOutcome(error);
-          counts[outcome]++;
-          if (error?.outboxSaved === false) {counts.outboxUnavailable++;}
-          logger.warn(`[campaigns/send] Provider outcome: ${outcome}`);
-        }
-      })
-    );
-  }
-
-  logger.info(`[campaigns/send] Processed: ${describeCampaign(counts)}`);
-  return { ...counts, sent: counts.accepted }; // Legacy sent means accepted only.
+async function dispatchCampaign(config, recipient, attemptTag) {
+  const { email, name } = recipient;
+  const templateData = buildTemplateData({ ...config, name });
+  templateData.unsubscribeLink = buildUnsubscribeLink(email);
+  return postmark.sendMail({
+    to: email,
+    subject: config.subject,
+    template: config.templateName,
+    templateData,
+    messageStream: CAMPAIGN_MESSAGE_STREAM,
+    tags: ['campaign', attemptTag],
+    retryOnFailure: false,
+    unsubscribeUrl: templateData.unsubscribeLink,
+  });
 }
+
+async function sendCampaign(config, { id, actor, shouldContinue } = {}) {
+  if (!id || !actor) {
+    throw Object.assign(new Error('Campaign run identity required.'), { status: 400 });
+  }
+  return runCampaign({
+    id,
+    actor,
+    config,
+    collect: collectRecipients,
+    dispatch: dispatchCampaign,
+    shouldContinue,
+  });
+}
+
+function sendReceipt(res, counts) {
+  return res.json({
+    ok: counts.complete && counts.accepted === counts.total,
+    ...counts,
+    skipped: counts.total - counts.accepted,
+    message: counts.total ? describeCampaign(counts) : 'No opted-in recipients found.',
+  });
+}
+
+router.get('/runs/:id', authRequired, roleRequired('admin'), async (req, res) => {
+  if (!MANUAL_RUN_ID.test(req.params.id)) {
+    return res.status(400).json({ ok: false, error: 'Invalid campaign reference.' });
+  }
+  try {
+    const counts = await getRun({ id: `manual:${req.params.id}`, actor: req.user.id });
+    if (!counts) {
+      return res.status(404).json({ ok: false, error: 'Campaign reference not found.' });
+    }
+    return sendReceipt(res, counts);
+  } catch (err) {
+    return res
+      .status(err.status || 503)
+      .json({ ok: false, error: 'Campaign progress unavailable.' });
+  }
+});
 
 router.post(
   '/send',
@@ -581,6 +553,8 @@ router.post(
 
     try {
       const {
+        operationId,
+        resume = false,
         audience = 'both',
         subject,
         templateName = 'marketing',
@@ -594,6 +568,14 @@ router.post(
         ctaText,
         ctaUrl,
       } = req.body;
+
+      if (typeof operationId !== 'string' || !MANUAL_RUN_ID.test(operationId)) {
+        return res.status(400).json({ ok: false, error: 'Campaign operation reference required.' });
+      }
+      const identity = { id: `manual:${operationId}`, actor: req.user.id };
+      if (resume === true) {
+        return sendReceipt(res, await sendCampaign(null, identity));
+      }
 
       if (!subject || typeof subject !== 'string' || !subject.trim()) {
         return res.status(400).json({ ok: false, error: 'Missing required field: subject' });
@@ -617,30 +599,33 @@ router.post(
         return res.status(400).json({ ok: false, error: validationError });
       }
 
-      const counts = await sendCampaign({
-        audience,
-        subject,
-        templateName: safeTemplateName,
-        bodyHtml,
-        intro,
-        bodyText,
-        featureList,
-        bannerUrl,
-        secondaryNote,
-        title,
-        ctaText,
-        ctaUrl,
-      });
+      const counts = await sendCampaign(
+        {
+          audience,
+          subject,
+          templateName: safeTemplateName,
+          bodyHtml,
+          intro,
+          bodyText,
+          featureList,
+          bannerUrl,
+          secondaryNote,
+          title,
+          ctaText,
+          ctaUrl,
+        },
+        identity
+      );
 
-      return res.json({
-        ok: counts.accepted === counts.total,
-        ...counts,
-        skipped: counts.total - counts.accepted,
-        message: counts.total ? describeCampaign(counts) : 'No opted-in recipients found.',
-      });
+      return sendReceipt(res, counts);
     } catch (err) {
       logger.error('[campaigns/send] Error:', err.message);
-      return res.status(500).json({ ok: false, error: err.message || 'Failed to send campaign.' });
+      return res.status(err.status || 503).json({
+        ok: false,
+        error: err.status
+          ? err.message
+          : 'Campaign progress unconfirmed. Resume the same campaign reference.',
+      });
     }
   }
 );

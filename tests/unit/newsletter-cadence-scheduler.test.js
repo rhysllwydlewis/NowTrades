@@ -15,6 +15,7 @@ jest.mock('../../db-unified', () => ({
   withTransaction: jest.fn(async work => work()),
 }));
 jest.mock('../../config/email', () => ({ EMAIL_ENABLED: true }));
+jest.mock('../../utils/startupWork', () => ({ enqueueStartupWork: jest.fn() }));
 
 const mockSendCampaign = jest.fn();
 jest.mock('../../routes/admin-campaigns', () => ({
@@ -156,7 +157,11 @@ describe('runNewsletterCadence', () => {
       total: 11,
     });
     expect(mockSendCampaign).toHaveBeenCalledWith(
-      expect.objectContaining({ audience: 'both', subject: 'Weekly update' })
+      expect.objectContaining({ audience: 'both', subject: 'Weekly update' }),
+      expect.objectContaining({
+        actor: 'newsletter-scheduler',
+        id: expect.stringMatching(/^newsletter:/),
+      })
     );
     expect(dbUnified.writeAndVerify).toHaveBeenCalledWith(
       'settings',
@@ -200,6 +205,59 @@ describe('runNewsletterCadence', () => {
       },
       unrelated: 'preserved',
     });
+  });
+
+  it('keeps the same date reference recoverable while untouched recipients remain pending', async () => {
+    dbUnified.read.mockResolvedValue({
+      newsletterAutomation: {
+        enabled: true,
+        cadence: 'weekly',
+        dayOfWeek: new Date().getUTCDay(),
+        subject: 'Fixture only',
+        bodyHtml: '<p>Fixture</p>',
+      },
+    });
+    mockSendCampaign.mockResolvedValueOnce({ total: 2, accepted: 1, pending: 1, claimed: 0 });
+    await runNewsletterCadence();
+    expect((await dbUnified.read('settings')).newsletterAutomation.lastSentDateKey).toBeUndefined();
+    mockSendCampaign.mockResolvedValueOnce({ total: 2, accepted: 2, pending: 0, claimed: 0 });
+    await runNewsletterCadence();
+    const first = mockSendCampaign.mock.calls[0][1].id;
+    expect(mockSendCampaign.mock.calls[1][1].id).toBe(first);
+    expect((await dbUnified.read('settings')).newsletterAutomation.lastSentDateKey).toBe(
+      new Date().toISOString().slice(0, 10)
+    );
+  });
+
+  it('checks the current UTC day and complete cadence settings before every further claim', async () => {
+    jest.useFakeTimers();
+    try {
+      const now = new Date('2026-12-31T23:59:59Z');
+      jest.setSystemTime(now);
+      const config = {
+        enabled: true,
+        cadence: 'weekly',
+        dayOfWeek: now.getUTCDay(),
+        dayOfMonth: 31,
+        subject: 'Fixture only',
+        bodyHtml: '<p>Fixture</p>',
+      };
+      dbUnified.read.mockResolvedValue({ newsletterAutomation: config });
+      mockSendCampaign.mockImplementationOnce(async (_config, { shouldContinue }) => {
+        expect(await shouldContinue()).toBe(true);
+        dbUnified.read.mockResolvedValue({
+          newsletterAutomation: { ...config, cadence: 'monthly' },
+        });
+        expect(await shouldContinue()).toBe(false);
+        dbUnified.read.mockResolvedValue({ newsletterAutomation: config });
+        jest.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+        expect(await shouldContinue()).toBe(false);
+        return { total: 1, accepted: 0, pending: 1 };
+      });
+      await runNewsletterCadence();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('records an outbox-only run without a new last accepted timestamp', async () => {

@@ -33,6 +33,9 @@
     ctaTextEl,
     ctaUrlEl;
   let testEmailEl, testBtn, sendBtn, audienceEl;
+  let newBtn, runReferenceEl;
+  let activeRun = null;
+  const RUN_KEY = 'nowtrades-campaign-recovery-v1';
   let previewFrame, previewLoading, refreshBtn, statusEl;
   let recipientBannerText, subjectCharCounter, audienceCountEl;
   let previewDesktopBtn, previewMobileBtn;
@@ -238,48 +241,151 @@
   }
 
   // ── Campaign send ─────────────────────────────────────────────────────────
+  function setActiveRun(run) {
+    // Storage failure must not turn a recoverable request into a new send.
+    activeRun = run;
+    if (run) {
+      sessionStorage.setItem(RUN_KEY, JSON.stringify({ id: run.id, resume: true }));
+    } else {
+      sessionStorage.removeItem(RUN_KEY);
+    }
+    sendBtn.textContent = run ? 'Resume campaign' : 'Send campaign';
+    newBtn.hidden = !run;
+    runReferenceEl.value = run?.id || '';
+    runReferenceEl.readOnly = Boolean(run);
+  }
+
+  function showRunReceipt(result, id) {
+    const counters = [
+      'total',
+      'accepted',
+      'delivered',
+      'queued',
+      'suppressed',
+      'outbox',
+      'failed',
+      'unknown',
+      'outboxUnavailable',
+      'sent',
+      'pending',
+      'claimed',
+      'skipped',
+    ];
+    const validCounters =
+      result && counters.every(key => Number.isSafeInteger(result[key]) && result[key] >= 0);
+    if (
+      !validCounters ||
+      result.id !== `manual:${id}` ||
+      result.total !==
+        result.accepted +
+          result.queued +
+          result.suppressed +
+          result.outbox +
+          result.failed +
+          result.unknown +
+          result.pending ||
+      result.sent !== result.accepted ||
+      result.skipped !== result.total - result.accepted ||
+      result.delivered > result.accepted ||
+      result.claimed > result.unknown ||
+      result.outboxUnavailable > result.total ||
+      result.complete !== (result.pending === 0 && result.claimed === 0) ||
+      result.ok !== (result.complete && result.accepted === result.total)
+    ) {
+      throw new Error('Campaign receipt unconfirmed.');
+    }
+    setStatus(
+      `${result.message || 'Campaign outcome unconfirmed.'} Reference: ${id}.`,
+      result.ok ? 'success' : 'error'
+    );
+    if (result.complete && result.unknown === 0) {
+      setActiveRun(null);
+      runReferenceEl.value = id;
+      newBtn.hidden = false;
+    }
+  }
+
   async function handleCampaignSend() {
-    const values = getEditorValues();
-    if (!values.subject) {
-      setStatus('Please enter a subject line before sending.', 'error');
+    if (sendBtn.disabled) {
       return;
     }
-    if (!values.title && !values.bodyHtml) {
-      setStatus('Please enter a title or message before sending.', 'error');
-      return;
-    }
-
-    const audience = audienceEl.value;
-    const audienceLabel = audienceEl.options[audienceEl.selectedIndex].text;
-
-    const subjectPreview = values.subject ? `"${values.subject}"` : '(no subject)';
-    const confirmed = await AdminShared.showConfirmModal({
-      title: 'Send campaign — are you sure?',
-      message: `Subject: ${subjectPreview}\nAudience: ${audienceLabel}\n\nThis will send immediately to all opted-in recipients. This action cannot be undone.`,
-      confirmText: 'Send campaign',
-      cancelText: 'Cancel',
-      type: 'danger',
-    });
-    if (!confirmed) {
-      return;
-    }
-
     sendBtn.disabled = true;
-    sendBtn.textContent = 'Sending…';
-    clearStatus();
-
+    newBtn.disabled = true;
     try {
-      const result = await AdminShared.api('/api/admin/campaigns/send', 'POST', {
-        audience,
-        ...values,
+      let run = activeRun;
+      const suppliedReference = runReferenceEl.value.trim();
+      if (!run && suppliedReference) {
+        run = { id: suppliedReference, resume: true };
+      }
+      const values = getEditorValues();
+      const audience = audienceEl.value;
+      if (!run && !values.subject) {
+        setStatus('Please enter a subject line before sending.', 'error');
+        return;
+      }
+      if (!run && !values.title && !values.bodyHtml) {
+        setStatus('Please enter a title or message before sending.', 'error');
+        return;
+      }
+      const confirmed = await AdminShared.showConfirmModal({
+        title: run ? 'Resume the original campaign?' : 'Send campaign — are you sure?',
+        message: run
+          ? 'Only pending recipients from the original campaign can be processed. Unconfirmed dispatches are not resent. Current editor changes are not included.'
+          : `Subject: "${values.subject}"\nAudience: ${audienceEl.options[audienceEl.selectedIndex].text}\n\nThis will send to opted-in recipients. This action cannot be undone.`,
+        confirmText: run ? 'Resume campaign' : 'Send campaign',
+        cancelText: 'Cancel',
+        type: 'danger',
       });
-      setStatus(result.message || 'Campaign outcome unconfirmed.', result.ok ? 'success' : 'error');
+      if (!confirmed) {
+        return;
+      }
+      if (!run) {
+        run = { id: crypto.randomUUID(), payload: { audience, ...values } };
+      }
+      setActiveRun(run);
+      sendBtn.textContent = 'Processing…';
+      clearStatus();
+      const result = await AdminShared.api('/api/admin/campaigns/send', 'POST', {
+        operationId: run.id,
+        ...(run.resume ? { resume: true } : run.payload),
+      });
+      showRunReceipt(result, run.id);
     } catch (err) {
-      const msg = err && err.message ? err.message : 'Campaign send failed. Please try again.';
-      setStatus(msg, 'error');
+      const msg = err?.message || 'Campaign outcome unconfirmed.';
+      setStatus(`${msg}${activeRun ? ` Resume reference: ${activeRun.id}.` : ''}`, 'error');
     } finally {
       sendBtn.disabled = false;
-      sendBtn.textContent = 'Send campaign';
+      newBtn.disabled = false;
+      sendBtn.textContent =
+        activeRun || runReferenceEl.value.trim() ? 'Resume campaign' : 'Send campaign';
+    }
+  }
+
+  async function recoverRun() {
+    sendBtn.disabled = true;
+    newBtn.disabled = true;
+    try {
+      const saved = sessionStorage.getItem(RUN_KEY);
+      if (saved) {
+        setActiveRun(JSON.parse(saved));
+        const id = activeRun.id;
+        const result = await AdminShared.api(
+          `/api/admin/campaigns/runs/${encodeURIComponent(id)}`,
+          'GET'
+        );
+        if (activeRun?.id === id) {
+          showRunReceipt(result, id);
+        }
+      }
+    } catch {
+      if (activeRun) {
+        setStatus(`Campaign receipt unavailable. Resume reference: ${activeRun.id}.`, 'error');
+      }
+    } finally {
+      sendBtn.disabled = false;
+      newBtn.disabled = false;
+      sendBtn.textContent =
+        activeRun || runReferenceEl.value.trim() ? 'Resume campaign' : 'Send campaign';
     }
   }
 
@@ -305,6 +411,8 @@
     testEmailEl = document.getElementById('campaignTestEmail');
     testBtn = document.getElementById('campaignTestBtn');
     sendBtn = document.getElementById('campaignSendBtn');
+    newBtn = document.getElementById('campaignNewBtn');
+    runReferenceEl = document.getElementById('campaignRunReference');
     audienceEl = document.getElementById('campaignAudience');
     previewFrame = document.getElementById('campaignPreviewFrame');
     previewLoading = document.getElementById('previewLoading');
@@ -352,6 +460,25 @@
     // Campaign send button
     if (sendBtn) {
       sendBtn.addEventListener('click', handleCampaignSend);
+      runReferenceEl.addEventListener('input', () => {
+        if (!activeRun) {
+          sendBtn.textContent = runReferenceEl.value.trim() ? 'Resume campaign' : 'Send campaign';
+        }
+      });
+      newBtn.addEventListener('click', async () => {
+        const confirmed = await AdminShared.showConfirmModal({
+          title: 'Start a separate campaign?',
+          message:
+            'The original run and its reference are retained. Do not create a new send to retry unconfirmed dispatches.',
+          confirmText: 'Start separate campaign',
+          cancelText: 'Cancel',
+        });
+        if (confirmed) {
+          setActiveRun(null);
+          clearStatus();
+        }
+      });
+      recoverRun();
     }
 
     // Audience change → refresh count
