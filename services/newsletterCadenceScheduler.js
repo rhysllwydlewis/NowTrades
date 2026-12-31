@@ -18,7 +18,7 @@
 
 const schedule = require('node-schedule');
 const { enqueueStartupWork } = require('../utils/startupWork');
-const dbUnified = require('../db-unified');
+const { readAutomation, mutateAutomation } = require('./newsletterAutomationSettings');
 const logger = require('../utils/logger');
 const { EMAIL_ENABLED } = require('../config/email');
 const { JOB_KEYS } = require('./backgroundJobTelemetry.service');
@@ -85,8 +85,7 @@ function isDueToday(config, now) {
  * @returns {Promise<{ skipped: boolean, reason?: string, sent?: number, failed?: number, total?: number }>}
  */
 async function runNewsletterCadence({ trigger = 'scheduler' } = {}) {
-  const settings = (await dbUnified.read('settings')) || {};
-  const config = settings.newsletterAutomation || {};
+  const config = (await readAutomation()) || {};
   const now = new Date();
 
   if (!isDueToday(config, now)) {
@@ -120,14 +119,13 @@ async function runNewsletterCadence({ trigger = 'scheduler' } = {}) {
     ctaUrl: config.ctaUrl,
   });
 
-  settings.newsletterAutomation = {
-    ...config,
+  await mutateAutomation(current => ({
+    ...current,
     lastRunAt: now.toISOString(),
     ...(counts.accepted > 0 ? { lastSentAt: now.toISOString() } : {}),
     lastSentDateKey: dateKeyUtc(now),
     lastRunStats: { ...counts, trigger },
-  };
-  await dbUnified.writeAndVerify('settings', settings);
+  }));
 
   logger.info(
     `[newsletter-cadence] Processed recurring newsletter (${trigger}): accepted=${counts.accepted}, total=${counts.total}`

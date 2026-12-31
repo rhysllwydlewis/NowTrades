@@ -134,6 +134,8 @@ jobs:
           tests/unit/postmark-critical-delivery.test.js
           tests/unit/postmark-send-retry.test.js
           tests/unit/admin-campaigns.test.js
+          tests/integration/admin-campaigns-automation.test.js
+          tests/unit/newsletter-cadence-scheduler.test.js
       - name: Verify synthetic trade billing, ownership and checkout recovery
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -358,6 +360,8 @@ jobs:
         run: node --test scripts/neon-adapter/admin-ticket-reply-acceptance.test.cjs
       - name: Verify enquiry revision conflicts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/admin-enquiry-state-acceptance.test.cjs
+      - name: Verify recurring newsletter settings on isolated PostgreSQL
+        run: node --test scripts/neon-adapter/newsletter-automation-acceptance.test.cjs
       - name: Verify atomic email callback receipts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/email-webhook-receipt-acceptance.test.cjs
       - name: Verify isolated staff reset issuance and receipt persistence
