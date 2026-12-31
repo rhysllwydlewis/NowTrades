@@ -1,6 +1,12 @@
 (function () {
   // Track current FAQ count for default order assignment
   let faqCount = 0;
+  const audienceLabels = {
+    all: 'All users',
+    customers: 'Customers only',
+    suppliers: 'Trades only',
+    admins: 'Admins only',
+  };
 
   // Tab switching
   document.querySelectorAll('.tab-button').forEach(button => {
@@ -35,7 +41,7 @@
     modal.innerHTML = `
       <div class="modal modal-medium">
         <h3 id="qnDialogTitle">Quick Notify</h3>
-        <p class="small">Create an announcement and send it as an in-app notification in one step. The announcement will also appear as a site banner.</p>
+        <p class="small">Send an in-app notification only. It will not appear on the public site.</p>
         <form id="quickNotifyForm" action="#">
           <div class="form-row">
             <label>Message</label>
@@ -53,7 +59,8 @@
           </div>
           <div class="form-row">
             <label>Target Audience</label>
-            <select id="qnTarget">
+            <select id="qnTarget" required>
+              <option value="" selected disabled>Select audience</option>
               <option value="all">All Users</option>
               <option value="customers">Customers Only</option>
               <option value="suppliers">Suppliers Only</option>
@@ -101,6 +108,8 @@
   }
 
   function showAnnouncementModal(announcement = null) {
+    const notificationOnly = announcement?.visibility === 'notification-only';
+    const unverified = announcement?.publicationUnverified === true;
     const modal = document.createElement('div');
     modal.className = 'modal-overlay active';
     modal.style.cssText =
@@ -108,7 +117,7 @@
 
     modal.innerHTML = `
       <div class="modal modal-medium">
-        <h3 id="announcementDialogTitle">${announcement ? 'Edit' : 'Add'} Announcement</h3>
+        <h3 id="announcementDialogTitle">${announcement ? 'Edit' : 'Add'} ${notificationOnly ? 'Notification' : unverified ? 'Legacy Notice' : 'Public Announcement'}</h3>
         <form id="announcementForm" action="#">
           <div class="form-row">
             <label>Message</label>
@@ -126,30 +135,18 @@
             </select>
           </div>
           
+          ${unverified ? `<p class="small">Original audience is unknown. This notice is withheld from the public banner and cannot be resent. Review its message before choosing to publish it publicly.</p>` : ''}
+          ${
+            notificationOnly
+              ? `<p class="small">In-app only · ${audienceLabels[announcement.notificationAudience] || 'Audience unavailable'}</p>`
+              : `
           <div class="form-row">
             <label>
-              <input type="checkbox" id="announcementActive" ${!announcement || announcement.active ? 'checked' : ''}>
-              Active (visible to users)
+              <input type="checkbox" id="announcementActive" ${announcement?.active && !unverified ? 'checked' : ''}>
+              Publish public banner (visible to everyone)
             </label>
-          </div>
-
-          <div class="form-row">
-            <label>
-              <input type="checkbox" id="announcementSendNotify">
-              Also send as in-app notification
-            </label>
-          </div>
-
-          <div class="form-row" id="notifyTargetRow" style="display:none;">
-            <label>Target Audience</label>
-            <select id="announcementNotifyTarget">
-              <option value="all">All Users</option>
-              <option value="customers">Customers Only</option>
-              <option value="suppliers">Suppliers Only</option>
-              <option value="admins">Admins Only</option>
-            </select>
-          </div>
-          
+          </div>`
+          }
           <div class="action-buttons">
             <button type="submit" class="ef-cta btn btn-primary">${announcement ? 'Update' : 'Create'} Announcement</button>
             <button type="button" class="ef-cta btn btn-secondary" id="closeModal">Cancel</button>
@@ -160,13 +157,6 @@
 
     document.body.appendChild(modal);
     window.EFModalA11y?.enhance(modal, { labelledBy: 'announcementDialogTitle' });
-
-    // Toggle notify target row visibility
-    const sendNotifyCheckbox = modal.querySelector('#announcementSendNotify');
-    const notifyTargetRow = modal.querySelector('#notifyTargetRow');
-    sendNotifyCheckbox.addEventListener('change', () => {
-      notifyTargetRow.style.display = sendNotifyCheckbox.checked ? '' : 'none';
-    });
 
     modal.querySelector('#closeModal').addEventListener('click', () => modal.remove());
     modal.addEventListener('click', e => {
@@ -179,45 +169,52 @@
       e.preventDefault();
 
       const data = {
-        message: document.getElementById('announcementMessage').value,
-        type: document.getElementById('announcementType').value,
-        active: document.getElementById('announcementActive').checked,
+        message: modal.querySelector('#announcementMessage').value,
+        type: modal.querySelector('#announcementType').value,
+        active: notificationOnly ? false : modal.querySelector('#announcementActive').checked,
       };
-      const sendNotify = document.getElementById('announcementSendNotify').checked;
-      const notifyTarget = document.getElementById('announcementNotifyTarget').value;
-
+      const submit = modal.querySelector('button[type="submit"]');
+      if (submit.disabled) {
+        return;
+      }
+      submit.disabled = true;
       try {
-        let savedAnnouncement;
-        if (announcement) {
-          const result = await AdminShared.api(
-            `/api/admin/content/announcements/${announcement.id}`,
-            'PUT',
-            data
-          );
-          savedAnnouncement = result.announcement;
-        } else {
-          const result = await AdminShared.api('/api/admin/content/announcements', 'POST', data);
-          savedAnnouncement = result.announcement;
+        if (data.active) {
+          const confirmed = await AdminShared.showConfirmModal({
+            title: unverified ? 'Review and republish legacy notice?' : 'Publish public banner?',
+            message: unverified
+              ? 'The original audience is unknown. Confirm that the reviewed message may now be visible to everyone, including visitors who are not signed in.'
+              : 'This banner will be visible to everyone, including visitors who are not signed in. No in-app notification will be sent.',
+            confirmText: 'Publish banner',
+            cancelText: 'Cancel',
+          });
+          if (!confirmed) {
+            return;
+          }
+          if (unverified) {
+            data.confirmPublicRepublish = true;
+          }
         }
-
-        if (sendNotify && savedAnnouncement && savedAnnouncement.id) {
-          const notifyResult = await AdminShared.api(
-            `/api/admin/content/announcements/${savedAnnouncement.id}/notify`,
-            'POST',
-            { target: notifyTarget }
-          );
-          AdminShared.showToast(
-            `Announcement saved and notification sent to ${notifyResult.notifiedCount} users`,
-            'success'
-          );
-        } else {
-          AdminShared.showToast('Announcement saved successfully', 'success');
+        const result = await AdminShared.api(
+          announcement
+            ? `/api/admin/content/announcements/${encodeURIComponent(announcement.id)}`
+            : '/api/admin/content/announcements',
+          announcement ? 'PUT' : 'POST',
+          data
+        );
+        if (result.success !== true || !result.announcement) {
+          throw new Error('Announcement save not confirmed.');
         }
-
+        AdminShared.showToast(
+          data.active ? 'Public banner saved' : 'Announcement saved',
+          'success'
+        );
         modal.remove();
         loadAnnouncements();
       } catch (err) {
         AdminShared.showToast(`Failed to save: ${err.message}`, 'error');
+      } finally {
+        submit.disabled = false;
       }
     });
   }
@@ -256,17 +253,21 @@
             ? `<span style="background:#ede9fe;color:#5b21b6;padding:0.1rem 0.45rem;border-radius:9999px;font-size:0.7rem;font-weight:600;">×${a.notifiedCount}</span>`
             : '';
           const emoji = typeEmoji[a.type] || '';
+          const notificationOnly = a.visibility === 'notification-only';
+          const scopeLabel = a.publicationUnverified
+            ? 'Publication unverified · withheld'
+            : notificationOnly
+              ? `In-app only · ${audienceLabels[a.notificationAudience] || 'Audience unavailable'}`
+              : a.active
+                ? 'Public banner'
+                : 'Public banner draft';
           return `
           <div class="announcement-item" data-id="${escapedId}" data-type="${escapedType}">
             <div class="flex-between-start">
               <div class="flex-1">
                 <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.25rem;">
                   <strong>${AdminShared.escapeHtml(a.message)}</strong>
-                  ${
-                    a.active
-                      ? '<span style="background:#d1fae5;color:#065f46;padding:0.1rem 0.45rem;border-radius:9999px;font-size:0.7rem;font-weight:600;">● Active</span>'
-                      : '<span style="background:#f0eee9;color:#566176;padding:0.1rem 0.45rem;border-radius:9999px;font-size:0.7rem;font-weight:600;">○ Inactive</span>'
-                  }
+                  <span class="small">${AdminShared.escapeHtml(scopeLabel)}</span>
                   ${notifiedBadge}
                 </div>
                 <div class="small" style="color:#566176;display:flex;gap:0.75rem;flex-wrap:wrap;align-items:center;">
@@ -277,7 +278,7 @@
               </div>
               <div class="flex-gap" style="margin-left:0.75rem;flex-shrink:0;">
                 <button class="ef-cta btn btn-secondary btn-small" data-action="edit" data-id="${escapedId}">Edit</button>
-                <button class="ef-cta btn btn-primary btn-small" data-action="notify" data-id="${escapedId}">Notify</button>
+                <button class="ef-cta btn btn-primary btn-small" data-action="notify" data-id="${escapedId}" ${a.publicationUnverified ? 'disabled title="Review original publication before notifying"' : ''}>Notify</button>
                 <button class="ef-cta btn btn-danger btn-small" data-action="delete" data-id="${escapedId}">Delete</button>
               </div>
             </div>
@@ -294,7 +295,7 @@
           if (action === 'edit') {
             editAnnouncement(id);
           } else if (action === 'notify') {
-            showNotifyModal(id);
+            showNotifyModal(announcements.find(a => a.id === id));
           } else if (action === 'delete') {
             deleteAnnouncement(id);
           }
@@ -306,7 +307,12 @@
     }
   }
 
-  function showNotifyModal(announcementId) {
+  function showNotifyModal(announcement) {
+    if (!announcement) {
+      return;
+    }
+    const announcementId = announcement.id;
+    const notificationOnly = announcement.visibility === 'notification-only';
     const modal = document.createElement('div');
     modal.className = 'modal-overlay active';
     modal.style.cssText =
@@ -315,14 +321,17 @@
     modal.innerHTML = `
       <div class="modal modal-medium">
         <h3 id="notifyDialogTitle">Send as Notification</h3>
-        <p class="small">Send this announcement as an in-app notification to the selected audience.</p>
+        <p class="small">Send an in-app notification. Public banner visibility does not change.</p>
         <div class="form-row">
           <label>Target Audience</label>
-          <select id="notifyTarget">
-            <option value="all">All Users</option>
-            <option value="customers">Customers Only</option>
-            <option value="suppliers">Suppliers Only</option>
-            <option value="admins">Admins Only</option>
+          <select id="notifyTarget" ${notificationOnly ? 'disabled' : ''}>
+            <option value="" selected disabled>Select audience</option>
+            ${Object.entries(audienceLabels)
+              .map(
+                ([value, label]) =>
+                  `<option value="${value}" ${notificationOnly && announcement.notificationAudience === value ? 'selected' : ''}>${label}</option>`
+              )
+              .join('')}
           </select>
         </div>
         <div class="action-buttons">
@@ -345,6 +354,10 @@
     modal.querySelector('#confirmNotifyBtn').addEventListener('click', async () => {
       const target = modal.querySelector('#notifyTarget').value;
       const confirmBtn = modal.querySelector('#confirmNotifyBtn');
+      if (!Object.hasOwn(audienceLabels, target)) {
+        AdminShared.showToast('Select a notification audience', 'warning');
+        return;
+      }
       confirmBtn.disabled = true;
       confirmBtn.textContent = 'Sending...';
       try {
