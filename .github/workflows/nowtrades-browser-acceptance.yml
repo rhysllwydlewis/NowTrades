@@ -101,6 +101,9 @@ jobs:
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/unit/admin-partner-route.test.js
           tests/unit/partner-service.test.js
+          tests/unit/partner-points-enhancements.test.js
+          tests/unit/partner-anti-abuse-runtime.test.js
+          tests/unit/partner-reward-integrity-clawback.test.js
           tests/integration/admin-partner-payout.test.js
       - name: Verify cashout case privacy and operations summaries
         run: >-
@@ -227,7 +230,7 @@ jobs:
       - name: Verify trade verification result UI
         run: npx --no-install playwright test e2e/admin-trade-verification-batch.spec.js --project=chromium
       - name: Verify partner state receipts and legacy row in admin UI
-        run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js e2e/admin-partner-credit-receipt.spec.js --project=chromium
       - name: Verify system check results across admin debug views
         run: npx playwright test e2e/admin-debug-result-notes.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
@@ -337,6 +340,12 @@ jobs:
         run: node scripts/qa/community-interactions-pg.cjs
       - name: Verify atomic partner state and audit on isolated PostgreSQL
         run: node --test scripts/neon-adapter/admin-partner-state-acceptance.test.cjs
+      - name: Verify atomic partner credits and exact retry receipts on isolated PostgreSQL
+        env:
+          ADMIN_PARTNER_CREDIT_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-partner-credit-postgres.test.js
       - name: Verify enquiry revision conflicts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/admin-enquiry-state-acceptance.test.cjs
       - name: Verify atomic email callback receipts on isolated PostgreSQL

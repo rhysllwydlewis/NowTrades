@@ -15,12 +15,9 @@ const { csrfProtection } = require('../middleware/csrf');
 const { auditLog } = require('../middleware/audit');
 const { AUDIT_ACTIONS } = require('../middleware/audit-actions');
 const partnerService = require('../services/partnerService');
+const { runAdminCreditAdjustment } = require('../services/adminPartnerCreditAdjustment.service');
 
 const router = express.Router();
-
-// One manual adjustment moves at most this many points, up or down. A mistyped extra zero
-// should be refused, not applied; larger corrections can be made in more than one step.
-const MAX_ADJUSTMENT_POINTS = 10000;
 
 // All routes require admin authentication
 router.use(authRequired, roleRequired('admin'));
@@ -142,9 +139,8 @@ router.get('/', async (req, res) => {
       const p = partner;
       const identityAvailable = typeof p.id === 'string' && p.id.trim().length > 0;
       const user = usersById.get(p.userId);
-      const balance = identityAvailable
-        ? partnerService.summariseBalance(transactionsByPartner.get(p.id) || [])
-        : null;
+      const ledger = identityAvailable ? transactionsByPartner.get(p.id) || [] : null;
+      const balance = ledger ? partnerService.summariseBalance(ledger) : null;
       const partnerReferrals = identityAvailable ? referralsByPartner.get(p.id) || [] : null;
       enriched.push({
         id: identityAvailable ? p.id : null,
@@ -540,63 +536,26 @@ router.patch('/:id/status', csrfProtection, async (req, res) => {
  */
 router.post('/:id/credits', csrfProtection, async (req, res) => {
   try {
-    const { amount, notes } = req.body || {};
-    const parsedAmount = parseInt(amount, 10);
-
-    if (!Number.isFinite(parsedAmount) || parsedAmount === 0) {
-      return res.status(400).json({ error: 'amount must be a non-zero integer' });
-    }
-    if (Math.abs(parsedAmount) > MAX_ADJUSTMENT_POINTS) {
-      return res.status(400).json({
-        error: `A single adjustment cannot be more than ${MAX_ADJUSTMENT_POINTS.toLocaleString('en-GB')} points. Make a larger correction in more than one step.`,
-      });
-    }
-    if (!notes || String(notes).trim().length < 3) {
-      return res.status(400).json({ error: 'An audit note is required (minimum 3 characters)' });
-    }
-
-    const partner = await partnerService.getPartnerById(req.params.id);
-    if (!partner) {
-      return res.status(404).json({ error: 'Partner not found' });
-    }
-
-    // Taking points away cannot leave the partner owing points. Adding points is always allowed,
-    // so a balance that is already negative (a clawback after the points were spent) can be
-    // repaired in steps.
-    const before = await partnerService.getBalance(req.params.id);
-    if (parsedAmount < 0 && before.balance + parsedAmount < 0) {
-      return res.status(400).json({
-        error: `This would take the balance below zero (current balance ${before.balance.toLocaleString('en-GB')} points).`,
-      });
-    }
-
-    const txn = await partnerService.applyAdminAdjustment({
+    const { amount, notes, requestId } = req.body || {};
+    const result = await runAdminCreditAdjustment({
+      db: dbUnified,
       partnerId: req.params.id,
-      amount: parsedAmount,
-      notes: String(notes).trim().slice(0, 500),
-      adminUserId: req.user.id,
+      actorId: req.user.id,
+      actorEmail: req.user.email,
+      amount,
+      notes,
+      requestId,
     });
-
-    await auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.PARTNER_CREDITS_ADJUSTED,
-      targetType: 'partner',
-      targetId: req.params.id,
-      details: {
-        refCode: partner.refCode,
-        amount: parsedAmount,
-        balanceBefore: before.balance,
-        balanceAfter: before.balance + parsedAmount,
-        notes: txn.notes,
-        transactionId: txn.id,
-      },
+    return res.json(result);
+  } catch (error) {
+    // Never report a successful adjustment after an uncertain ledger/audit write.
+    const known = error.safeAdjustmentError === true && [400, 404, 409, 503].includes(error.status);
+    const status = known ? error.status : 503;
+    logger.error('Admin partner adjustment not confirmed', { partnerId: req.params.id, status });
+    return res.status(status).json({
+      error: known ? error.message : 'Adjustment outcome is unconfirmed. Retry the same request.',
+      notApplied: error.notApplied === true,
     });
-
-    res.json({ ok: true, transaction: txn });
-  } catch (err) {
-    logger.error('Error applying credit adjustment:', err);
-    res.status(500).json({ error: 'Internal server error' });
   }
 });
 

@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const dbUnified = require('../db-unified');
 const { uid } = require('../store');
 const logger = require('../utils/logger');
+const { projectPartnerLedger, CREDIT_MATURITY_DAYS } = require('./partnerLedgerBalance');
 
 const ATTRIBUTION_DAYS = 30;
 const PACKAGE_BONUS = 10;
@@ -15,7 +16,6 @@ const SUBSCRIPTION_BONUS = 100;
 const REFERRAL_SIGNUP_BONUS = 5;
 const FIRST_REVIEW_BONUS = 15;
 const PROFILE_APPROVED_BONUS = 20; // retained for historical ledger compatibility only
-const CREDIT_MATURITY_DAYS = 30;
 
 const rawPointsPerGbp = parseInt(process.env.POINTS_PER_GBP, 10);
 const POINTS_PER_GBP =
@@ -638,7 +638,11 @@ async function releaseCashoutHold(holdTxnId, partnerId) {
 }
 
 async function getBalance(partnerId) {
-  const partnerTxns = await dbUnified.find('partner_credit_transactions', { partnerId });
+  const partnerTxns = await dbUnified.find(
+    'partner_credit_transactions',
+    { partnerId },
+    { throwOnError: true, requireCurrent: true }
+  );
   return summariseBalance(partnerTxns);
 }
 
@@ -649,67 +653,7 @@ async function getBalance(partnerId) {
  * @returns {Object} Balance, earned, bonus totals and the transactions (newest first)
  */
 function summariseBalance(partnerTxns) {
-  const maturityCutoff = Date.now() - CREDIT_MATURITY_DAYS * 86400000;
-  let total = 0;
-  let availableEarned = 0;
-  let maturingEarned = 0;
-  let packageBonusTotal = 0;
-  let subscriptionBonusTotal = 0;
-  let signupBonusTotal = 0;
-  let reviewBonusTotal = 0;
-  let adjustmentTotal = 0;
-  let redeemed = 0;
-  let totalEarned = 0;
-
-  for (const txn of partnerTxns) {
-    total += txn.amount;
-    const earnedAt = new Date(txn.createdAt).getTime();
-    const isMature = earnedAt <= maturityCutoff;
-    const isPositiveAdjustment = txn.type === CREDIT_TYPES.ADJUSTMENT && txn.amount > 0;
-    const isEarnedCredit =
-      txn.amount > 0 &&
-      txn.type !== CREDIT_TYPES.ADJUSTMENT &&
-      txn.type !== CREDIT_TYPES.CASHOUT_RELEASE;
-
-    if (txn.type === CREDIT_TYPES.PACKAGE_BONUS) {
-      packageBonusTotal += txn.amount;
-    } else if (txn.type === CREDIT_TYPES.SUBSCRIPTION_BONUS) {
-      subscriptionBonusTotal += txn.amount;
-    } else if (txn.type === CREDIT_TYPES.REFERRAL_SIGNUP_BONUS) {
-      signupBonusTotal += txn.amount;
-    } else if (txn.type === CREDIT_TYPES.FIRST_REVIEW_BONUS) {
-      reviewBonusTotal += txn.amount;
-    } else if (txn.type === CREDIT_TYPES.ADJUSTMENT) {
-      adjustmentTotal += txn.amount;
-    } else if (txn.type === CREDIT_TYPES.REDEEM || txn.type === CREDIT_TYPES.CASHOUT_HOLD) {
-      redeemed += Math.abs(txn.amount);
-    } else if (txn.type === CREDIT_TYPES.CASHOUT_RELEASE) {
-      redeemed -= Math.abs(txn.amount);
-    }
-
-    if (isEarnedCredit || isPositiveAdjustment) {
-      totalEarned += txn.amount;
-      if (isMature || isPositiveAdjustment) {
-        availableEarned += txn.amount;
-      } else {
-        maturingEarned += txn.amount;
-      }
-    }
-  }
-
-  return {
-    balance: total,
-    availableBalance: Math.max(0, availableEarned - redeemed),
-    maturingBalance: maturingEarned,
-    totalEarned,
-    packageBonusTotal,
-    subscriptionBonusTotal,
-    signupBonusTotal,
-    reviewBonusTotal,
-    adjustmentTotal,
-    redeemed,
-    transactions: partnerTxns.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
-  };
+  return projectPartnerLedger(partnerTxns);
 }
 
 module.exports = {

@@ -323,6 +323,29 @@ describe('PartnerService — points enhancements', () => {
       expect(balance.redeemed).toBe(50);
     });
 
+    it('deducts a manual debit from available points instead of allowing those points to remain available', async () => {
+      const createdAt = new Date(Date.now() - 35 * 24 * 60 * 60 * 1000).toISOString();
+      mockStore.partner_credit_transactions.push(
+        {
+          id: 'ptx_manual_credit',
+          partnerId: ACTIVE_PARTNER.id,
+          type: 'ADJUSTMENT',
+          amount: 100,
+          createdAt,
+        },
+        {
+          id: 'ptx_manual_debit',
+          partnerId: ACTIVE_PARTNER.id,
+          type: 'ADJUSTMENT',
+          amount: -40,
+          createdAt,
+        }
+      );
+      const balance = await partnerService.getBalance(ACTIVE_PARTNER.id);
+      expect(balance.balance).toBe(60);
+      expect(balance.availableBalance).toBe(60);
+    });
+
     it('availableBalance cannot go below zero', async () => {
       const oldDate = new Date(Date.now() - 35 * 24 * 60 * 60 * 1000).toISOString();
       mockStore.partner_credit_transactions.push(
