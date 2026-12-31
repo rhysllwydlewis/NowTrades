@@ -548,6 +548,47 @@
   const isHold = d =>
     ['DISPUTED', 'COMPLIANCE_HOLD', 'RECONCILIATION_REQUIRED', 'REFUND_PENDING'].includes(d.status);
   const isDone = d => ['SETTLED', 'ARCHIVED'].includes(d.status);
+  function fundingLabel(deal) {
+    if (!deal) {
+      return scoped(['review', 'escrow']) ? 'Unknown' : 'Restricted';
+    }
+    // A missing or redacted escrow object is not evidence of zero funds.
+    // Verification may receive the status alone, but never infer amounts.
+    const status = deal.escrow?.status;
+    if (
+      !scoped(['review', 'escrow']) &&
+      !(
+        scoped('verify') &&
+        deal.restricted &&
+        deal.status === 'FUNDED_PROTECTED' &&
+        status === 'PROTECTED'
+      )
+    ) {
+      return 'Restricted';
+    }
+    switch (status) {
+      case 'PROPOSED':
+        return 'Proposal · funding unconfirmed';
+      case 'ACCEPTED':
+        return 'Funding pending';
+      case 'DECLINED':
+        return deal.escrow.closedAt &&
+          deal.escrow.closureReference &&
+          ['BOTH_PARTIES', 'INDEPENDENT_REFEREE'].includes(deal.escrow.closureAuthority)
+          ? 'Confirmed unfunded'
+          : 'Declined · funding unconfirmed';
+      case 'PROTECTED':
+        return 'Protected';
+      case 'RELEASE_PENDING':
+        return 'Release pending';
+      case 'SETTLED':
+        return 'Settled';
+      case 'REFUNDED':
+        return 'Refunded';
+      default:
+        return 'Unknown';
+    }
+  }
   function gate(state, reason) {
     endDialog();
     loadEpoch++;
@@ -823,11 +864,20 @@
     );
   }
   function overview() {
-    const pending = orgs().filter(
-        o => !['VERIFIED', 'approved', 'rejected'].includes(orgStatus(o))
-      ),
-      exception = deals().filter(isHold),
-      recon = deals().filter(d => d.status === 'RECONCILIATION_REQUIRED');
+    const pending = scoped('verify')
+        ? orgs().filter(o => !['VERIFIED', 'approved', 'rejected'].includes(orgStatus(o)))
+        : [],
+      appointments = scoped('verify')
+        ? arr(workspace.invitations).filter(i => i.status === 'awaiting-approval')
+        : [],
+      exception = scoped(['review', 'match', 'escrow', 'support']) ? deals().filter(isHold) : [],
+      recon = scoped('escrow') ? exception.filter(d => d.status === 'RECONCILIATION_REQUIRED') : [],
+      openCases = scoped('support') ? cases().filter(c => c.status !== 'closed') : [],
+      revisions = scoped('rules') ? gov('rules').filter(r => r.status === 'awaiting_approval') : [],
+      accessRequests = scoped('access')
+        ? gov('accessRequests').filter(r => r.status === 'awaiting_approval')
+        : [];
+    const queueLink = (route, label) => h('a', { class: 'row-link', href: `#${route}` }, label);
     const rows = [
       ...pending.map(o => [
         idlink('verification', o.id),
@@ -835,21 +885,43 @@
         chip(orgStatus(o)),
         reviewsFor(o)?.reviewerId || 'Unassigned',
       ]),
+      ...appointments.map(i => [
+        queueLink('verification', displayRef(i.id, 'verification')),
+        'Member appointment',
+        chip(i.status),
+        'Unassigned',
+      ]),
       ...exception.map(d => [
         idlink(scoped(['review', 'match', 'escrow', 'verify']) ? 'deals' : 'disputes', d.id),
         'Deal exception',
         chip(d.status),
         'Review team',
       ]),
-      ...gov('rules')
-        .filter(r => r.status === 'awaiting_approval')
-        .map(r => [
-          idlink('rules', r.id, r.version),
-          'Rule revision',
-          chip(r.status),
-          'Independent reviewer',
-        ]),
+      ...openCases.map(c => [
+        idlink('disputes', c.id),
+        'Support case',
+        chip(c.status),
+        caseOwner(c),
+      ]),
+      ...revisions.map(r => [
+        idlink('rules', r.id, r.version),
+        'Rule revision',
+        chip(r.status),
+        'Independent reviewer',
+      ]),
+      ...accessRequests.map(r => [
+        queueLink('access', displayRef(r.id)),
+        'Access request',
+        chip(r.status),
+        'Independent reviewer',
+      ]),
     ];
+    const reviewQueues = routes.filter(
+      ([route, , , rule]) =>
+        ['verification', 'deals', 'disputes', 'reconciliation', 'rules', 'access'].includes(
+          route
+        ) && scoped(rule)
+    );
     const action = scoped('verify')
       ? button('Review queue', () => goto('verification'), 'primary')
       : null;
@@ -858,14 +930,14 @@
       cards([
         [
           'Verification queue',
-          scoped('verify') ? pending.length : '—',
-          'Awaiting review',
+          scoped('verify') ? pending.length + appointments.length : '—',
+          'Applications and appointments',
           'shield',
         ],
         [
           'Deal exceptions',
           scoped(['review', 'match', 'escrow', 'support']) ? exception.length : '—',
-          'Require action',
+          'Recorded holds',
           'bag',
         ],
         [
@@ -882,11 +954,20 @@
           'section',
           { class: 'panel mid' },
           h('h2', {}, 'Priority work'),
-          table(
-            ['Case', 'Category', 'Status', 'Assigned'],
-            rows,
-            'No items currently require review.'
-          )
+          rows.length
+            ? table(['Case', 'Category', 'Status', 'Assigned'], rows)
+            : text(
+                reviewQueues.length
+                  ? 'No priority items in this summary. Open a review queue for other work.'
+                  : 'No priority review queues are available for this role.'
+              ),
+          reviewQueues.length
+            ? h(
+                'nav',
+                { class: 'priority-links', 'aria-label': 'Authorised review queues' },
+                reviewQueues.map(([route, label]) => queueLink(route, label))
+              )
+            : null
         ),
         h(
           'section',
@@ -1329,7 +1410,7 @@
           deals().map(d => [
             idlink('deals', d.id),
             qty(d.quantityHalfUnits),
-            lbl(d.escrow?.status || (scoped(['review', 'escrow']) ? 'not funded' : 'restricted')),
+            fundingLabel(d),
             registryStatus(d),
             chip(d.status),
             idlink('deals', d.id, 'Open review'),
@@ -1665,7 +1746,7 @@
             'div',
             { class: 'stack' },
             block(
-              `Funding: ${deal.escrow ? lbl(deal.escrow.status) : scoped(['escrow', 'review']) ? 'Not confirmed' : 'Restricted'}`,
+              `Funding: ${fundingLabel(deal)}`,
               'Source: independent provider record.',
               'shield'
             ),
@@ -1732,7 +1813,7 @@
             ? idlink('deals', linkedDeal.id)
             : ref(c.dealId),
           c.subject,
-          lbl(linkedDeal?.escrow?.status || 'not recorded'),
+          c.dealId ? fundingLabel(linkedDeal) : 'Not linked',
           caseStatus(c, linkedDeal),
           caseOwner(c),
         ];
@@ -1743,7 +1824,7 @@
         idlink('disputes', d.id),
         ref(d.id),
         d.hold?.reason || 'Transaction exception',
-        lbl(d.escrow?.status || 'not funded'),
+        fundingLabel(d),
         chip(d.status),
         'Unassigned',
       ]);
@@ -1867,6 +1948,7 @@
           kv([
             ['Assigned to', caseOwner(c)],
             ['Deal reference', c.dealId ? displayRef(c.dealId) : 'Not linked'],
+            ['Funds', c.dealId ? fundingLabel(linkedDeal) : 'Not linked'],
           ]),
           c.resolution ? text(`Resolution: ${c.resolution}`, 'note') : null,
           open && scoped('support')
@@ -1965,6 +2047,7 @@
           'Case action',
           chip(d.status),
           text(d.hold?.reason || 'Provider or registry reconciliation is required.', 'note'),
+          kv([['Funds', fundingLabel(d)]]),
           h(
             'div',
             { class: 'actions' },
