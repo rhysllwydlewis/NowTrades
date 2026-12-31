@@ -36,6 +36,8 @@ before(async () => {
     postmark: {
       sendMail: async message => {
         sentTo.push(message.to);
+        // A synthetic acceptance receipt, never a real provider delivery.
+        return { provider: 'postmark', PostmarkMessageID: randomUUID() };
       },
     },
   });

@@ -16,12 +16,11 @@ function newestFirst(a, b) {
 }
 
 async function readCollection(name) {
-  try {
-    const rows = await dbUnified.read(name);
-    return Array.isArray(rows) ? rows : [];
-  } catch {
-    return [];
+  const rows = await dbUnified.read(name, { throwOnError: true });
+  if (!Array.isArray(rows)) {
+    throw new Error('Notification queue unavailable');
   }
+  return rows;
 }
 
 function notification(id, title, message, url, createdAt, meta) {

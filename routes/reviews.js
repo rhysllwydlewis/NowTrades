@@ -945,7 +945,8 @@ router.post(
                 notifSvc
                   .create({
                     userId: admin.id,
-                    type: 'review_report',
+                    type: 'review',
+                    category: 'admin',
                     title: '🚩 Review Reported',
                     message: `A review has been reported (reason: ${reason}). Please review and take action.`,
                     actionUrl: '/admin-moderation?tab=reviews',

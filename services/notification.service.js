@@ -39,10 +39,23 @@ function readState(isRead) {
   return { $or: [{ isRead }, { isRead: { $exists: false }, read: isRead ? true : { $ne: true } }] };
 }
 
-const categoryScope = ({ excludeCategories } = {}) =>
-  Array.isArray(excludeCategories) && excludeCategories.length
-    ? { category: { $nin: excludeCategories } }
-    : {};
+// Older ticket alerts predate category tagging; only the staff ticket destination belongs here.
+const legacyStaffTicket = { category: null, type: 'ticket', actionUrl: '/admin-tickets' };
+
+function categoryConditions({ adminOnly = false, excludeCategories } = {}) {
+  if (adminOnly) {
+    return [{ $or: [{ category: 'admin' }, legacyStaffTicket] }];
+  }
+  if (!Array.isArray(excludeCategories) || !excludeCategories.length) {
+    return [];
+  }
+  return [
+    { category: { $nin: excludeCategories } },
+    ...(excludeCategories.includes('admin') ? [{ $nor: [legacyStaffTicket] }] : []),
+  ];
+}
+
+const categoryScope = options => Object.assign({}, ...categoryConditions(options));
 
 /**
  * Validate notification payload against shared schema enums.
@@ -118,7 +131,11 @@ class NotificationService {
     }
 
     // Send real-time notification if WebSocket is available and user is online
-    if (this.websocketServer && this.websocketServer.isUserOnline(data.userId)) {
+    if (
+      notification.category !== 'admin' &&
+      this.websocketServer &&
+      this.websocketServer.isUserOnline(data.userId)
+    ) {
       this.websocketServer.sendNotification(data.userId, {
         ...notification,
         _realtime: true,
@@ -161,7 +178,10 @@ class NotificationService {
     // Send real-time notifications
     if (this.websocketServer) {
       for (const notification of notificationsToInsert) {
-        if (this.websocketServer.isUserOnline(notification.userId)) {
+        if (
+          notification.category !== 'admin' &&
+          this.websocketServer.isUserOnline(notification.userId)
+        ) {
           this.websocketServer.sendNotification(notification.userId, {
             ...notification,
             _realtime: true,
@@ -187,7 +207,6 @@ class NotificationService {
       readOnly = false,
       type = null,
       priority = null,
-      excludeCategories = null,
     } = options;
 
     const conditions = [
@@ -210,9 +229,7 @@ class NotificationService {
       conditions.push({ priority });
     }
 
-    if (Array.isArray(excludeCategories) && excludeCategories.length) {
-      conditions.push({ category: { $nin: excludeCategories } });
-    }
+    conditions.push(...categoryConditions(options));
 
     const query = { $and: conditions };
 
@@ -222,9 +239,7 @@ class NotificationService {
         { isDismissed: { $ne: true } },
         readState(false),
         { $or: this._buildExpiryFilter() },
-        ...(Array.isArray(excludeCategories) && excludeCategories.length
-          ? [{ category: { $nin: excludeCategories } }]
-          : []),
+        ...categoryConditions(options),
       ],
     };
 
@@ -358,16 +373,13 @@ class NotificationService {
    * @returns {Promise<number>} Unread count
    */
   async getUnreadCount(userId, options = {}) {
-    const { excludeCategories = null } = options;
     return await this.collection.countDocuments({
       $and: [
         { userId },
         readState(false),
         { isDismissed: { $ne: true } },
         { $or: this._buildExpiryFilter() },
-        ...(Array.isArray(excludeCategories) && excludeCategories.length
-          ? [{ category: { $nin: excludeCategories } }]
-          : []),
+        ...categoryConditions(options),
       ],
     });
   }
@@ -547,6 +559,7 @@ class NotificationService {
       title: 'New Support Ticket',
       message: `${senderName} submitted a new ticket: ${subject}`,
       actionUrl: '/admin-tickets',
+      category: 'admin',
       actionText: 'View Ticket',
       priority: NotificationPriority.HIGH,
       icon: '🎫',
@@ -564,6 +577,7 @@ class NotificationService {
       title: 'New Ticket Reply',
       message: `${senderName} replied to ticket: ${subject}`,
       actionUrl: '/admin-tickets',
+      category: 'admin',
       actionText: 'View Ticket',
       priority: NotificationPriority.NORMAL,
       icon: '🎫',
