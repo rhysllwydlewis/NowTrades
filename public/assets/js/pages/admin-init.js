@@ -1618,12 +1618,16 @@
           cancelText: 'Cancel',
           onConfirm() {
             api(`/api/admin/suppliers/${id}`, 'DELETE')
-              .then(() => {
-                if (typeof Toast !== 'undefined') {
-                  Toast.success('Supplier deleted successfully.');
-                } else {
-                  _adminToast('Supplier deleted successfully.', 'success');
+              .then(result => {
+                if (result?.deletedCount !== 1) {
+                  throw new Error('Trade deletion was not confirmed');
                 }
+                _adminToast(
+                  result.cleanupPending
+                    ? 'Trade deleted; media cleanup not confirmed.'
+                    : 'Trade deleted.',
+                  result.cleanupPending ? 'warning' : 'success'
+                );
                 loadAll();
               })
               .catch(err => {
@@ -1646,8 +1650,16 @@
           return;
         }
         api(`/api/admin/suppliers/${id}`, 'DELETE')
-          .then(() => {
-            _adminToast('Supplier deleted successfully.', 'success');
+          .then(result => {
+            if (result?.deletedCount !== 1) {
+              throw new Error('Trade deletion was not confirmed');
+            }
+            _adminToast(
+              result.cleanupPending
+                ? 'Trade deleted; media cleanup not confirmed.'
+                : 'Trade deleted.',
+              result.cleanupPending ? 'warning' : 'success'
+            );
             loadAll();
           })
           .catch(err => {

@@ -138,9 +138,7 @@ describe('Admin API Integration Tests', () => {
         'POST /api/admin/suppliers/bulk-delete',
         supplierGetStart
       );
-      const bulkDeleteEnd = adminContent.indexOf('});', supplierSectionEnd + 500);
-
-      const supplierRoutesSection = adminContent.substring(supplierGetStart, bulkDeleteEnd);
+      const supplierRoutesSection = adminContent.substring(supplierGetStart, supplierSectionEnd);
 
       // Verify supplier routes use dbUnified.read/write
       expect(supplierRoutesSection).toContain("dbUnified.read('suppliers')");
@@ -200,8 +198,11 @@ describe('Admin API Integration Tests', () => {
 
       // Verify bulk delete endpoint
       expect(adminContent).toContain("router.post('/suppliers/bulk-delete'");
-      expect(adminContent).toMatch(/bulk-delete.*dbUnified\.read\('suppliers'\)/s);
-      expect(adminContent).toMatch(/bulk-delete.*dbUnified\.(write|deleteOne)\(/s);
+      const deletion = fs.readFileSync('services/adminTradeDeletion.service.js', 'utf8');
+      expect(adminContent).toContain('csrfProtection, bulkDeleteTrades');
+      expect(deletion).toContain("dbUnified.findOne('suppliers'");
+      expect(deletion).toContain("dbUnified.deleteOne('suppliers'");
+      expect(deletion).toContain('requireRollback: true');
     });
   });
 

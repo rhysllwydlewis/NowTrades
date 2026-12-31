@@ -825,7 +825,7 @@
 
     const second = await AdminShared.showConfirmModal({
       title: 'Final Confirmation',
-      message: `This will permanently delete all data for "${AdminShared.escapeHtml(name)}". There is NO recovery. Proceed?`,
+      message: `This will permanently delete the trade profile and services for "${AdminShared.escapeHtml(name)}". There is NO recovery. Proceed?`,
       confirmText: 'Delete permanently',
       cancelText: 'Cancel',
     });
@@ -834,8 +834,14 @@
     }
 
     try {
-      await AdminShared.api(`/api/admin/suppliers/${supplierId}`, 'DELETE');
-      AdminShared.showToast('Supplier deleted successfully', 'success');
+      const result = await AdminShared.api(`/api/admin/suppliers/${supplierId}`, 'DELETE');
+      if (result?.deletedCount !== 1) {
+        throw new Error('Trade deletion was not confirmed');
+      }
+      AdminShared.showToast(
+        result.cleanupPending ? 'Trade deleted; media cleanup not confirmed.' : 'Trade deleted.',
+        result.cleanupPending ? 'warning' : 'success'
+      );
       setTimeout(() => (window.location.href = '/admin-suppliers'), 1500);
     } catch (err) {
       AdminShared.showToast(

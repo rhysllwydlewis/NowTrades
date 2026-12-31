@@ -79,6 +79,14 @@ jobs:
             tests/unit/admin-false-saved.test.js \
             tests/unit/system-check-service.test.js \
             tests/unit/admin-debug-mobile-improvements.test.js
+      - name: Verify user and trade deletion results and retained media
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-supplier-delete-photos.test.js
+          tests/integration/admin-bulk-user-actions.test.js
+          tests/unit/removed-record-photos.test.js
+          tests/unit/photo-stored-copies.test.js
+          tests/unit/photo-upload-owner.test.js
       - name: Verify marketing consent and unsubscribe receipts
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -147,6 +155,8 @@ jobs:
           npx --no-install playwright test e2e/nowtrades-notifications-quality.spec.js e2e/settings-page.spec.js
           --project=chromium --output=test-results/notification-controls
           --grep 'nowtrades-notifications-quality\.spec\.js|a customer saves the toggles|dormant instant email'
+      - name: Verify confirmed admin deletion receipts
+        run: npx --no-install playwright test e2e/admin-deletion-receipts.spec.js --project=chromium
       - name: Verify compact admin directories and row selection
         run: npx playwright test e2e/admin-directory-compact.spec.js --project=chromium
       - name: Verify admin dirty-field edit and conflict preservation
@@ -267,6 +277,12 @@ jobs:
         env:
           MEDIA_REGISTRY_CI_SERVICE: '1'
         run: node --test scripts/homepage-media/registry-proof.test.cjs
+      - name: Verify trade deletion and retained media on isolated PostgreSQL
+        env:
+          ADMIN_TRADE_DELETION_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-trade-deletion-postgres.test.js
       - name: Verify privileged account changes roll back without a durable audit
         run: node --test scripts/neon-adapter/admin-authority-acceptance.test.cjs
       - name: Verify marketplace decisions, media and atomic deletion on isolated PostgreSQL

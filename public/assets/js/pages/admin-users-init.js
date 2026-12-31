@@ -8,6 +8,7 @@
 (function () {
   const byId = id => document.getElementById(id);
   const selectedUserIds = new Set();
+  let deletionPending = false;
 
   let subscriptionContext = null;
   const pendingSubscriptionUsers = new Set();
@@ -513,6 +514,9 @@
   }
 
   async function bulkDelete(ids) {
+    if (deletionPending) {
+      return;
+    }
     const safeIds = selectedEligible(ids, user => user.role !== 'admin' && user.role !== 'owner');
     if (!safeIds.length) {
       AdminShared.showToast(
@@ -521,26 +525,49 @@
       );
       return;
     }
-    const ok = await AdminShared.showConfirmModal({
-      title: `Permanently delete ${safeIds.length} user${safeIds.length !== 1 ? 's' : ''}?`,
-      message:
-        'This cannot be undone. Supplier users will also have their supplier profile, packages and public listing data deleted. Admin and owner accounts are excluded.',
-      confirmText: 'Delete permanently',
-      type: 'danger',
-    });
-    if (!ok) {
-      return;
+    const recipients = currentUsers
+      .filter(row => safeIds.includes(row.id))
+      .map(row => ({ id: row.id, name: row.name }));
+    deletionPending = true;
+    try {
+      const ok = await AdminShared.showConfirmModal({
+        title: `Permanently delete ${safeIds.length} user${safeIds.length !== 1 ? 's' : ''}?`,
+        message:
+          'This cannot be undone. Supplier users will also have their supplier profile, packages and public listing data deleted. Admin and owner accounts are excluded.',
+        confirmText: 'Delete permanently',
+        type: 'danger',
+      });
+      if (!ok) {
+        return;
+      }
+      updateBulkBar();
+      byId('deletionBatchReceipt').hidden = true;
+      const result = await AdminShared.adminFetch('/api/admin/users/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({ userIds: safeIds }),
+      });
+      selectedUserIds.clear();
+      renderTable(currentUsers);
+      const receipt = window.AdminDeletionReceipt.render(result, recipients, 'account');
+      const [, loaded] = await Promise.all([loadSummary(), loadUsers()]);
+      if (loaded) {
+        const eligible = selectedEligible(
+          receipt.failedIds,
+          user => user.role !== 'admin' && user.role !== 'owner'
+        );
+        eligible.forEach(id => selectedUserIds.add(id));
+        renderTable(currentUsers);
+      }
+      AdminShared.showToast(
+        loaded
+          ? receipt.summary
+          : `${receipt.summary} List refresh failed; reload before another action.`,
+        loaded ? receipt.tone : 'warning'
+      );
+    } finally {
+      deletionPending = false;
+      updateBulkBar();
     }
-    await AdminShared.adminFetch('/api/admin/users/bulk-delete', {
-      method: 'POST',
-      body: JSON.stringify({ userIds: safeIds }),
-    });
-    selectedUserIds.clear();
-    AdminShared.showToast(
-      `Deleted ${safeIds.length} account${safeIds.length !== 1 ? 's' : ''}.`,
-      'success'
-    );
-    await loadData();
   }
 
   async function provisionMissingProfile(userId) {
@@ -613,6 +640,10 @@
     const selectedCount = selectedUserIds.size;
     if (bar) {
       bar.style.display = selectedCount ? 'flex' : 'none';
+    }
+    const deleteButton = byId('ucBulkDelete');
+    if (deleteButton) {
+      deleteButton.disabled = deletionPending;
     }
     if (count) {
       count.textContent = `${selectedCount} visible user${selectedCount === 1 ? '' : 's'} selected`;
@@ -833,12 +864,14 @@
       renderTable(currentUsers);
       updateSummaryText(currentTotal, currentPages);
       updateBulkBar();
+      return true;
     } catch {
       if (tbody) {
         tbody.innerHTML =
           '<tr><td colspan="12" class="uc-empty-cell">Failed to load users. Please refresh.</td></tr>';
       }
       AdminShared.showToast('Failed to load users.', 'error');
+      return false;
     }
   }
 
