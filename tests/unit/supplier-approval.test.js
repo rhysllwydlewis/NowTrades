@@ -387,13 +387,23 @@ describe('supplier-admin.js — admin approve endpoint', () => {
   });
 
   it('sets approved: true when approving', () => {
-    const approveSection = content.slice(content.indexOf("'/suppliers/:id/approve'"));
-    expect(approveSection.slice(0, 1200)).toContain('approved: true');
+    const decision = content.slice(
+      content.indexOf('async function decideVerification('),
+      content.indexOf('function notifyVerificationDecision(')
+    );
+    expect(decision).toContain("const approved = action === 'approve'");
+    expect(decision).toContain('approved,');
+    expect(decision).toContain('verified: approved');
   });
 
   it('sets approved: false when rejecting', () => {
-    const rejectSection = content.slice(content.indexOf("'/suppliers/:id/reject'"));
-    expect(rejectSection.slice(0, 1200)).toContain('approved: false');
+    const decision = content.slice(
+      content.indexOf('async function decideVerification('),
+      content.indexOf('function notifyVerificationDecision(')
+    );
+    expect(decision).toContain("const approved = action === 'approve'");
+    expect(content).toContain("singleVerificationDecision('reject')");
+    expect(decision).toContain('approved,');
   });
 
   it('requires admin role for approval', () => {
@@ -402,19 +412,20 @@ describe('supplier-admin.js — admin approve endpoint', () => {
   });
 
   it('writes the approval audit through the verification transaction', () => {
-    const approveSection = content.slice(
-      content.indexOf("'/suppliers/:id/approve'"),
-      content.indexOf("'/suppliers/:id/reject'")
+    const decision = content.slice(
+      content.indexOf('async function decideVerification('),
+      content.indexOf('function notifyVerificationDecision(')
     );
-    expect(approveSection).toContain('await saveVerificationDecision(supplier, updates, {');
-    expect(approveSection).toContain('action: AUDIT_ACTIONS.SUPPLIER_APPROVED');
+    expect(decision).toContain('await saveVerificationDecision(');
+    expect(decision).toContain('AUDIT_ACTIONS.SUPPLIER_APPROVED');
     const persistence = content.slice(
       content.indexOf('function saveVerificationDecision('),
-      content.indexOf("'/suppliers/:id/approve'")
+      content.indexOf('function decisionError(')
     );
-    expect(persistence).toContain('return dbUnified.withTransaction(async () => {');
-    expect(persistence).toContain('await dbUnified.updateOne(');
+    expect(persistence).toContain('return database.withTransaction(');
+    expect(persistence).toContain('await database.updateOne(');
     expect(persistence).toContain('if (!(await auditLog(audit))) {');
+    expect(persistence).toContain('requireRollback: true');
     expect(persistence).toContain("throw new Error('Trade verification audit could not be saved')");
   });
 });
@@ -628,7 +639,7 @@ describe('routes/suppliers.js — public directory filters unapproved', () => {
 
   it('hides unapproved supplier profiles from non-admin/non-owner public access', () => {
     // GET /api/suppliers/:id should check approval
-    expect(content).toContain('!sRaw.approved');
+    expect(content).toContain('sRaw.approved === true && lifecycleBlockReason(sRaw) === null');
     expect(content).toContain("status(404).json({ error: 'Supplier not found' })");
   });
 });
@@ -708,24 +719,32 @@ describe('supplier-admin.js — reject endpoint increments rejection counter', (
   });
 
   it('stores verificationRejectionCount in reject endpoint updates', () => {
-    const rejectSection = content.slice(content.indexOf("'/suppliers/:id/reject'"));
-    expect(rejectSection.slice(0, 1500)).toContain('verificationRejectionCount');
+    const rejectSection = content.slice(
+      content.indexOf('async function decideVerification('),
+      content.indexOf('function notifyVerificationDecision(')
+    );
+    expect(rejectSection).toContain('verificationRejectionCount');
   });
 
   it('increments the existing rejection count (not hardcoded)', () => {
-    const rejectSection = content.slice(content.indexOf("'/suppliers/:id/reject'"));
+    const rejectSection = content.slice(
+      content.indexOf('async function decideVerification('),
+      content.indexOf('function notifyVerificationDecision(')
+    );
     // Should read the existing count and add 1
-    expect(rejectSection.slice(0, 1500)).toContain('verificationRejectionCount || 0');
+    expect(rejectSection).toContain('verificationRejectionCount || 0');
   });
 
   it('stores rejection notes in verificationNotes field', () => {
-    const rejectSection = content.slice(content.indexOf("'/suppliers/:id/reject'"));
-    expect(rejectSection.slice(0, 1500)).toContain('verificationNotes');
+    const rejectSection = content.slice(
+      content.indexOf('async function decideVerification('),
+      content.indexOf('function notifyVerificationDecision(')
+    );
+    expect(rejectSection).toContain('verificationNotes');
   });
 
   it('accepts notes field from request body', () => {
-    const rejectSection = content.slice(content.indexOf("'/suppliers/:id/reject'"));
-    expect(rejectSection.slice(0, 1000)).toContain('req.body.notes');
+    expect(content).toContain('req.body?.notes || req.body?.reason');
   });
 });
 
