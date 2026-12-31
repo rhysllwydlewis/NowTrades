@@ -164,7 +164,8 @@ async function createPartner(userId) {
 }
 
 const getPartnerByUserId = userId => dbUnified.findOne('partners', { userId });
-const getPartnerById = partnerId => dbUnified.findOne('partners', { id: partnerId });
+const getPartnerById = (partnerId, options = {}) =>
+  dbUnified.findOne('partners', { id: partnerId }, options);
 
 function getPartnerByCurrentRefCode(refCode) {
   const code = cleanRefCode(refCode);
@@ -186,8 +187,8 @@ async function getPartnerByRefCode(refCode) {
 
 const getPartnerByAnyRefCode = getPartnerByRefCode;
 
-async function listPartners({ search, status } = {}) {
-  let list = await dbUnified.read('partners');
+async function listPartners({ search, status } = {}, options = {}) {
+  let list = await dbUnified.read('partners', options);
   if (status) {
     list = list.filter(partner => partner.status === status);
   }
@@ -202,12 +203,38 @@ async function listPartners({ search, status } = {}) {
   return list;
 }
 
-function setPartnerStatus(partnerId, status) {
-  return dbUnified.updateOne(
+async function setPartnerStatus(partnerId, status, expectedPartner = null) {
+  const strict = { throwOnError: true, requireCurrent: true };
+  const current = expectedPartner || (await getPartnerById(partnerId, strict));
+  if (!current || current.id !== partnerId || current.status === 'deleted') {
+    return false;
+  }
+  if (current.status === status) {
+    return current;
+  }
+  const previousTime = Date.parse(current.updatedAt);
+  const updatedAt = new Date(
+    Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)
+  ).toISOString();
+  const saved = await dbUnified.updateOne(
     'partners',
-    { id: partnerId },
-    { $set: { status, updatedAt: new Date().toISOString() } }
+    {
+      id: partnerId,
+      status: Object.hasOwn(current, 'status') ? current.status : { $exists: false },
+      updatedAt: Object.hasOwn(current, 'updatedAt') ? current.updatedAt : { $exists: false },
+    },
+    { $set: { status, updatedAt } },
+    strict
   );
+  if (saved !== true) {
+    return false;
+  }
+  const confirmed = await getPartnerById(partnerId, strict);
+  return confirmed?.id === partnerId &&
+    confirmed.status === status &&
+    confirmed.updatedAt === updatedAt
+    ? confirmed
+    : false;
 }
 
 async function softDeletePartnerByUserId(userId) {

@@ -88,6 +88,12 @@ jobs:
           tests/unit/newsletter-cadence-scheduler.test.js
           tests/integration/newsletter.test.js
           tests/integration/unsubscribe-consent-sync.test.js
+      - name: Verify partner state and legacy identity receipts
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/unit/admin-partner-route.test.js
+          tests/unit/partner-service.test.js
+          tests/integration/admin-partner-payout.test.js
       - name: Verify synthetic admin payment and refund receipts
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -175,6 +181,8 @@ jobs:
           --grep 'a phone user can click Save now'
       - name: Verify trade verification result UI
         run: npx --no-install playwright test e2e/admin-trade-verification-batch.spec.js --project=chromium
+      - name: Verify partner state receipts and legacy row in admin UI
+        run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js --project=chromium
       - name: Verify system check results across admin debug views
         run: npx playwright test e2e/admin-debug-result-notes.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
@@ -268,6 +276,8 @@ jobs:
         run: npx --no-install jest --runInBand --coverage=false tests/integration/marketplace-category-contract.test.js
       - name: Verify community transactions on two PostgreSQL-backed app workers
         run: node scripts/qa/community-interactions-pg.cjs
+      - name: Verify atomic partner state and audit on isolated PostgreSQL
+        run: node --test scripts/neon-adapter/admin-partner-state-acceptance.test.cjs
       - name: Verify enquiry revision conflicts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/admin-enquiry-state-acceptance.test.cjs
       - name: Verify atomic email callback receipts on isolated PostgreSQL

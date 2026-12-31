@@ -11,8 +11,8 @@
 
   function esc(str) {
     const d = document.createElement('div');
-    d.textContent = str;
-    return d.innerHTML;
+    d.textContent = str ?? '';
+    return d.innerHTML.replace(/"/g, '&quot;');
   }
 
   function fmtDate(iso) {
@@ -115,22 +115,33 @@
 
   function updateStats() {
     const totalActive = allPartners.filter(p => p.status === 'active').length;
-    const totalReferrals = allPartners.reduce((s, p) => s + (p.referralCount || 0), 0);
-    const totalCredits = allPartners.reduce((s, p) => s + (p.credits?.balance || 0), 0);
+    const knownReferrals = allPartners.every(
+      p => p.identityAvailable !== false && Number.isFinite(p.referralCount)
+    );
+    const knownBalances = allPartners.every(
+      p => p.identityAvailable !== false && Number.isFinite(p.credits?.balance)
+    );
+    const totalReferrals = knownReferrals
+      ? allPartners.reduce((s, p) => s + p.referralCount, 0)
+      : null;
+    const totalBalance = knownBalances
+      ? allPartners.reduce((s, p) => s + p.credits.balance, 0)
+      : null;
 
-    const el = id => document.getElementById(id);
-    if (el('count-total')) {
-      el('count-total').textContent = allPartners.length;
+    function setStat(id, value) {
+      const el = document.getElementById(id);
+      if (!el) {
+        return;
+      }
+      const unavailable = value === null;
+      el.textContent = unavailable ? 'Unavailable' : value.toLocaleString();
+      el.classList.toggle('ap-stat-value--unavailable', unavailable);
+      el.title = unavailable ? 'Some partner records have no confirmed identity or total.' : '';
     }
-    if (el('count-active')) {
-      el('count-active').textContent = totalActive;
-    }
-    if (el('count-referrals')) {
-      el('count-referrals').textContent = totalReferrals;
-    }
-    if (el('count-credits')) {
-      el('count-credits').textContent = totalCredits.toLocaleString();
-    }
+    setStat('count-total', allPartners.length);
+    setStat('count-active', totalActive);
+    setStat('count-referrals', totalReferrals);
+    setStat('count-credits', totalBalance);
   }
 
   function renderTable() {
@@ -186,6 +197,7 @@
       .map(p => {
         const credits = p.credits || {};
         const isDeleted = p.status === 'deleted';
+        const canManage = p.identityAvailable !== false && typeof p.id === 'string' && p.id.trim();
         return `<tr${isDeleted ? ' style="opacity:0.6;"' : ''}>
         <td>
           <strong style="color:#17202f">${esc(p.user?.name || '—')}</strong>
@@ -194,15 +206,17 @@
         </td>
         <td><code style="color:#4f46e5;font-size:0.8rem;">${esc(p.refCode || '—')}</code></td>
         <td style="color:#566176;font-size:0.85rem;">${fmtDate(p.createdAt)}</td>
-        <td style="text-align:center;">${p.referralCount || 0}</td>
-        <td style="text-align:center;color:#b45309;">${(credits.totalEarned || 0).toLocaleString()}</td>
-        <td style="text-align:center;color:#047857;font-weight:700;">${(credits.balance || 0).toLocaleString()}</td>
+        <td style="text-align:center;">${canManage ? p.referralCount || 0 : '—'}</td>
+        <td style="text-align:center;color:#b45309;">${canManage ? (credits.totalEarned || 0).toLocaleString() : '—'}</td>
+        <td style="text-align:center;color:#047857;font-weight:700;">${canManage ? (credits.balance || 0).toLocaleString() : '—'}</td>
         <td>${statusBadge(p.status)}</td>
         <td>
           ${
             isDeleted
               ? `<span style="color:#566176;font-size:0.8rem;font-style:italic;">Account deleted</span>`
-              : `<div style="display:flex;gap:0.4rem;flex-wrap:nowrap;">
+              : !canManage
+                ? `<span class="small">Partner ID unavailable</span>`
+                : `<div style="display:flex;gap:0.4rem;flex-wrap:nowrap;">
             <button class="ef-cta ap-action-btn ap-action-btn--view" data-action="view" data-id="${esc(p.id)}" aria-label="View ${esc(p.user?.name || 'partner')}">View</button>
             ${
               p.status === 'active'
@@ -405,26 +419,51 @@
 
   // ── Status toggle ─────────────────────────────────────────────────────────────
 
-  async function togglePartnerStatus(partnerId, newStatus) {
+  const pendingPartnerStatuses = new Set();
+
+  async function togglePartnerStatus(decision, newStatus) {
+    if (!decision || pendingPartnerStatuses.has(decision.id)) {
+      return;
+    }
+    const partnerId = decision.id;
+    pendingPartnerStatuses.add(partnerId);
     try {
       const csrfToken = await getCsrf();
       const res = await fetch(`/api/v1/admin/partners/${encodeURIComponent(partnerId)}/status`, {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({
+          status: newStatus,
+          expectedStatus: decision.status,
+          expectedUpdatedAt: decision.updatedAt,
+        }),
       });
-      if (!res.ok) {
-        const d = await res.json();
-        throw new Error(d.error || 'Failed');
+      const data = await res.json();
+      if (
+        !res.ok ||
+        data.ok !== true ||
+        data.partnerId !== partnerId ||
+        data.status !== newStatus ||
+        typeof data.changed !== 'boolean'
+      ) {
+        throw new Error(data.error || 'Partner status could not be confirmed.');
       }
       showToast(
-        `Partner ${newStatus === 'active' ? 'enabled' : 'disabled'} successfully`,
+        data.changed
+          ? `Partner ${newStatus === 'active' ? 'enabled' : 'disabled'} successfully`
+          : 'Partner status is unchanged',
         'success'
       );
       await loadPartners();
+      if (detailPanelLoaded && currentDetailId === partnerId) {
+        await openDetailPanel(partnerId);
+      }
     } catch (err) {
       showToast(err.message || 'Action failed', 'error');
+      await loadPartners();
+    } finally {
+      pendingPartnerStatuses.delete(partnerId);
     }
   }
 
@@ -582,7 +621,20 @@
 
         if (action === 'view') {
           openDetailPanel(id);
-        } else if (action === 'disable') {
+        } else if (action === 'disable' || action === 'enable') {
+          // Capture the displayed decision before confirmation. A background
+          // list refresh must not replace the revision the staff member saw.
+          const partner = allPartners.find(
+            item => item.id === id && item.identityAvailable !== false
+          );
+          if (!partner) {
+            return;
+          }
+          const decision = { id, status: partner.status, updatedAt: partner.updatedAt ?? null };
+          if (action === 'enable') {
+            await togglePartnerStatus(decision, 'active');
+            return;
+          }
           const confirmed =
             window.AdminShared && window.AdminShared.showConfirmModal
               ? await window.AdminShared.showConfirmModal({
@@ -594,10 +646,8 @@
                 })
               : false; // AdminShared always present on admin pages; default false (safe) if unavailable
           if (confirmed) {
-            await togglePartnerStatus(id, 'disabled');
+            await togglePartnerStatus(decision, 'disabled');
           }
-        } else if (action === 'enable') {
-          await togglePartnerStatus(id, 'active');
         } else if (action === 'credit') {
           openCreditModal(id);
         }

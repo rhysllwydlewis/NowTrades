@@ -26,20 +26,38 @@ jest.mock('../../db-unified', () => ({
   }),
   findOne: jest.fn((collection, query) => {
     const items = mockStore[collection] || [];
-    const result = items.find(item => Object.entries(query).every(([k, v]) => item[k] === v));
+    const result = items.find(item =>
+      Object.entries(query).every(([k, v]) =>
+        v && typeof v === 'object' && Object.hasOwn(v, '$exists')
+          ? Object.hasOwn(item, k) === v.$exists
+          : item[k] === v
+      )
+    );
     return Promise.resolve(result || null);
   }),
   updateOne: jest.fn((collection, query, update) => {
     const items = mockStore[collection] || [];
-    const idx = items.findIndex(item => Object.entries(query).every(([k, v]) => item[k] === v));
+    const idx = items.findIndex(item =>
+      Object.entries(query).every(([k, v]) =>
+        v && typeof v === 'object' && Object.hasOwn(v, '$exists')
+          ? Object.hasOwn(item, k) === v.$exists
+          : item[k] === v
+      )
+    );
     if (idx !== -1 && update.$set) {
       Object.assign(items[idx], update.$set);
     }
-    return Promise.resolve({ modified: idx !== -1 ? 1 : 0 });
+    return Promise.resolve(idx !== -1);
   }),
   find: jest.fn((collection, filter) => {
     const items = mockStore[collection] || [];
-    const result = items.filter(item => Object.entries(filter).every(([k, v]) => item[k] === v));
+    const result = items.filter(item =>
+      Object.entries(filter).every(([k, v]) =>
+        v && typeof v === 'object' && Object.hasOwn(v, '$exists')
+          ? Object.hasOwn(item, k) === v.$exists
+          : item[k] === v
+      )
+    );
     return Promise.resolve(result);
   }),
   deleteMany: jest.fn((collection, filter) => {
@@ -110,16 +128,28 @@ describe('PartnerService', () => {
     });
     dbUnified.findOne.mockImplementation((collection, query) => {
       const items = mockStore[collection] || [];
-      const result = items.find(item => Object.entries(query).every(([k, v]) => item[k] === v));
+      const result = items.find(item =>
+        Object.entries(query).every(([k, v]) =>
+          v && typeof v === 'object' && Object.hasOwn(v, '$exists')
+            ? Object.hasOwn(item, k) === v.$exists
+            : item[k] === v
+        )
+      );
       return Promise.resolve(result || null);
     });
     dbUnified.updateOne.mockImplementation((collection, query, update) => {
       const items = mockStore[collection] || [];
-      const idx = items.findIndex(item => Object.entries(query).every(([k, v]) => item[k] === v));
+      const idx = items.findIndex(item =>
+        Object.entries(query).every(([k, v]) =>
+          v && typeof v === 'object' && Object.hasOwn(v, '$exists')
+            ? Object.hasOwn(item, k) === v.$exists
+            : item[k] === v
+        )
+      );
       if (idx !== -1 && update.$set) {
         Object.assign(items[idx], update.$set);
       }
-      return Promise.resolve({ modified: idx !== -1 ? 1 : 0 });
+      return Promise.resolve(idx !== -1);
     });
   });
 
@@ -531,6 +561,23 @@ describe('PartnerService', () => {
       await partnerService.setPartnerStatus('prt_001', 'disabled');
       const updated = mockStore.partners.find(p => p.id === 'prt_001');
       expect(updated.status).toBe('disabled');
+    });
+
+    it('returns false when a stale snapshot loses or saved state is not confirmed', async () => {
+      const row = { id: 'prt_001', status: 'active', updatedAt: '2026-01-01T00:00:00.000Z' };
+      mockStore.partners.push(row);
+      await expect(
+        partnerService.setPartnerStatus(row.id, 'disabled', {
+          ...row,
+          updatedAt: '2025-12-01T00:00:00.000Z',
+        })
+      ).resolves.toBe(false);
+      expect(row.status).toBe('active');
+      dbUnified.updateOne.mockResolvedValueOnce(true); // no real mutation took place
+      await expect(partnerService.setPartnerStatus(row.id, 'disabled', { ...row })).resolves.toBe(
+        false
+      );
+      expect(row.status).toBe('active');
     });
   });
 
