@@ -101,7 +101,7 @@ function applyCsrfProtection(req, res, next) {
  */
 async function sendVerificationEmail(supplier, action, notes) {
   if (!supplier.email) {
-    return;
+    return 'no_address';
   }
 
   const baseUrl = (
@@ -186,7 +186,7 @@ async function sendVerificationEmail(supplier, action, notes) {
   }
 
   try {
-    await postmark.sendMail({
+    const receipt = await postmark.sendMail({
       to: supplier.email,
       from: postmark.FROM_HELLO,
       subject: config.subject,
@@ -205,12 +205,24 @@ async function sendVerificationEmail(supplier, action, notes) {
       tags: ['supplier-verification', action, 'transactional'],
       messageStream: 'outbound',
     });
+    if (
+      receipt?.provider === 'postmark' &&
+      receipt.PostmarkMessageID &&
+      receipt.emailLogStatus === 'sent'
+    ) {
+      return 'accepted';
+    }
+    if (receipt?.provider === 'outbox' || receipt?.status === 'disabled') {
+      return 'not_sent';
+    }
+    return 'unconfirmed';
   } catch (emailErr) {
     logger.warn('Failed to send verification status email to supplier:', {
       supplierId: supplier.id,
       action,
       error: emailErr.message,
     });
+    return 'unconfirmed';
   }
 }
 router.get('/suppliers', applyAuthRequired, applyRoleRequired('admin'), async (_req, res) => {
@@ -273,184 +285,337 @@ router.get(
 const verificationSnapshot = (supplier, field) =>
   supplier[field] === undefined ? { $exists: false } : supplier[field];
 
-function saveVerificationDecision(supplier, updates, audit) {
-  return dbUnified.withTransaction(async () => {
-    const saved = await dbUnified.updateOne(
-      'suppliers',
-      {
-        id: supplier.id,
-        verificationStatus: verificationSnapshot(supplier, 'verificationStatus'),
-        verified: verificationSnapshot(supplier, 'verified'),
-        updatedAt: verificationSnapshot(supplier, 'updatedAt'),
-      },
-      { $set: updates },
-      { throwOnError: true }
-    );
-    if (!saved) {
-      return false;
-    }
-    if (!(await auditLog(audit))) {
-      throw new Error('Trade verification audit could not be saved');
-    }
-    return true;
-  });
+function saveVerificationDecision(supplier, updates, audit, database = dbUnified) {
+  return database.withTransaction(
+    async () => {
+      const saved = await database.updateOne(
+        'suppliers',
+        {
+          id: supplier.id,
+          verificationStatus: verificationSnapshot(supplier, 'verificationStatus'),
+          verified: verificationSnapshot(supplier, 'verified'),
+          approved: verificationSnapshot(supplier, 'approved'),
+          rejected: verificationSnapshot(supplier, 'rejected'),
+          verificationRejectionCount: verificationSnapshot(supplier, 'verificationRejectionCount'),
+          updatedAt: verificationSnapshot(supplier, 'updatedAt'),
+        },
+        { $set: updates },
+        { throwOnError: true }
+      );
+      if (!saved) {
+        return false;
+      }
+      if (!(await auditLog(audit))) {
+        throw new Error('Trade verification audit could not be saved');
+      }
+      return true;
+    },
+    { requireRollback: true, lockCollections: ['audit_logs', 'suppliers'] }
+  );
 }
 
-/**
- * POST /api/admin/suppliers/:id/approve
- * Approve a supplier (state machine enforced)
- */
+function decisionError(status, message, code) {
+  return Object.assign(new Error(message), { status, code });
+}
+
+async function decideVerification(database, actor, id, action, notes, expectedRevision) {
+  const supplier = await database.findOne('suppliers', { id }, { throwOnError: true });
+  if (!supplier) {
+    throw decisionError(404, 'Trade business not found');
+  }
+  const approved = action === 'approve';
+  const targetState = approved ? VERIFICATION_STATES.APPROVED : VERIFICATION_STATES.REJECTED;
+  if (approved) {
+    const approval = approvalDecision(supplier);
+    if (!approval.allowed) {
+      throw decisionError(409, 'Fixture approval blocked', approval.reason);
+    }
+  }
+  const reason = sanitiseText(notes);
+  if (!approved && !reason) {
+    throw decisionError(400, 'A rejection reason is required');
+  }
+  const currentState = normaliseState(supplier.verificationStatus, supplier.verified);
+  const sameState = currentState === targetState;
+  const coherentFlags = approved
+    ? supplier.approved === true && supplier.verified === true && supplier.rejected !== true
+    : supplier.approved === false && supplier.verified === false && supplier.rejected !== false;
+  if (sameState && coherentFlags) {
+    return { supplier, unchanged: true };
+  }
+  if (expectedRevision !== undefined && (supplier.updatedAt ?? null) !== expectedRevision) {
+    throw decisionError(409, 'Trade verification changed. Reload and try again.');
+  }
+  const check = canTransition(currentState, targetState, 'admin');
+  if (!sameState && !check.allowed) {
+    throw decisionError(409, check.reason);
+  }
+  const previousDate = Date.parse(supplier.updatedAt);
+  const now = new Date(
+    Math.max(Date.now(), Number.isFinite(previousDate) ? previousDate + 1 : 0)
+  ).toISOString();
+  const updates = {
+    approved,
+    verified: approved,
+    rejected: !approved,
+    verificationStatus: targetState,
+    verifiedAt: approved ? (sameState ? supplier.verifiedAt || now : now) : null,
+    verifiedBy: approved ? (sameState ? supplier.verifiedBy || actor.id : actor.id) : null,
+    verificationNotes: sameState
+      ? supplier.verificationNotes || ''
+      : approved
+        ? sanitiseText(reason || supplier.verificationNotes || '')
+        : reason,
+    updatedAt: now,
+    ...(approved || sameState
+      ? {}
+      : {
+          rejectedAt: now,
+          rejectedBy: actor.id,
+          verificationRejectionCount: (supplier.verificationRejectionCount || 0) + 1,
+        }),
+  };
+  const saved = await saveVerificationDecision(
+    supplier,
+    updates,
+    {
+      adminId: actor.id,
+      adminEmail: actor.email,
+      action: approved ? AUDIT_ACTIONS.SUPPLIER_APPROVED : AUDIT_ACTIONS.SUPPLIER_REJECTED,
+      targetType: 'supplier',
+      targetId: supplier.id,
+      details: sameState
+        ? { name: supplier.name, repairedLegacyFlags: true }
+        : approved
+          ? { name: supplier.name, notes: updates.verificationNotes }
+          : { name: supplier.name, reason },
+    },
+    database
+  );
+  if (!saved) {
+    throw decisionError(409, 'Trade verification changed. Reload and try again.');
+  }
+  return {
+    supplier: { ...supplier, ...updates },
+    unchanged: false,
+    ...(sameState ? { repaired: true } : {}),
+  };
+}
+
+function notifyVerificationDecision(result, action) {
+  // Only a committed transition triggers an email; replays must not resend it.
+  if (result.unchanged || result.repaired) {
+    return Promise.resolve('not_repeated');
+  }
+  return sendVerificationEmail(
+    result.supplier,
+    action === 'approve' ? 'approved' : 'rejected',
+    result.supplier.verificationNotes
+  );
+}
+
+async function invalidateVerificationCache() {
+  try {
+    await catalogCache.invalidate();
+  } catch (error) {
+    logger.warn('[catalogCache] invalidate error:', error.message);
+  }
+}
+
+function safeDecisionError(error) {
+  if ([400, 404, 409].includes(error.status)) {
+    return {
+      status: error.status,
+      error: error.message,
+      ...(error.code ? { code: error.code } : {}),
+    };
+  }
+  if (error.code === 'TRANSACTION_REQUIRED') {
+    return { status: 503, error: 'Verification storage is unavailable. No decision was saved.' };
+  }
+  return { status: 500, error: 'Could not save trade verification decision' };
+}
+
+function singleVerificationDecision(action) {
+  return async (req, res) => {
+    try {
+      const result = await decideVerification(
+        dbUnified,
+        req.user,
+        req.params.id,
+        action,
+        req.body?.notes || req.body?.reason
+      );
+      if (!result.unchanged) {
+        // Preserve the existing single-decision non-blocking notification workflow.
+        notifyVerificationDecision(result, action).catch(error => {
+          logger.warn('Verification email delivery failed', { error: error.message });
+        });
+        invalidateVerificationCache();
+      }
+      return res.json({ ok: true, ...result });
+    } catch (error) {
+      logger.error('Error saving trade verification:', error);
+      const failure = safeDecisionError(error);
+      return res
+        .status(failure.status)
+        .json({ error: failure.error, ...(failure.code ? { code: failure.code } : {}) });
+    }
+  };
+}
+
+/** POST /api/admin/suppliers/:id/approve */
 router.post(
   '/suppliers/:id/approve',
   applyAuthRequired,
   applyRoleRequired('admin'),
   applyCsrfProtection,
   writeLimiter,
-  async (req, res) => {
-    try {
-      const supplier = await dbUnified.findOne(
-        'suppliers',
-        { id: req.params.id },
-        { throwOnError: true }
-      );
-      if (!supplier) {
-        return res.status(404).json({ error: 'Not found' });
-      }
-
-      const approval = approvalDecision(supplier);
-      if (!approval.allowed) {
-        return res.status(409).json({ error: 'Fixture approval blocked', code: approval.reason });
-      }
-
-      const currentState = normaliseState(supplier.verificationStatus, supplier.verified);
-      if (currentState === VERIFICATION_STATES.APPROVED) {
-        return res.json({ ok: true, supplier, unchanged: true });
-      }
-      const check = canTransition(currentState, VERIFICATION_STATES.APPROVED, 'admin');
-      if (!check.allowed) {
-        return res.status(409).json({ error: check.reason });
-      }
-
-      const now = new Date().toISOString();
-      const updates = {
-        approved: true,
-        verified: true,
-        verificationStatus: VERIFICATION_STATES.APPROVED,
-        verifiedAt: now,
-        verifiedBy: req.user.id,
-        verificationNotes: sanitiseText(req.body?.notes || supplier.verificationNotes || ''),
-        updatedAt: now,
-      };
-
-      const saved = await saveVerificationDecision(supplier, updates, {
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: AUDIT_ACTIONS.SUPPLIER_APPROVED,
-        targetType: 'supplier',
-        targetId: supplier.id,
-        details: { name: supplier.name, notes: updates.verificationNotes },
-      });
-      if (!saved) {
-        return res.status(409).json({ error: 'Trade verification changed. Reload and try again.' });
-      }
-
-      // Non-blocking email notification to supplier
-      sendVerificationEmail(supplier, 'approved', updates.verificationNotes).catch(emailErr => {
-        logger.warn('Verification email delivery failed', { error: emailErr.message });
-      });
-
-      // Bust catalog cache so JadeAssist sees the updated approval state immediately
-      catalogCache
-        .invalidate()
-        .catch(e => logger.warn('[catalogCache] invalidate error:', e.message));
-
-      return res.json({ ok: true, supplier: { ...supplier, ...updates } });
-    } catch (error) {
-      logger.error('Error approving supplier:', error);
-      return res.status(500).json({ error: 'Failed to approve supplier' });
-    }
-  }
+  singleVerificationDecision('approve')
 );
 
-/**
- * POST /api/admin/suppliers/:id/reject
- * Reject a supplier verification (state machine enforced)
- */
+/** POST /api/admin/suppliers/:id/reject */
 router.post(
   '/suppliers/:id/reject',
   applyAuthRequired,
   applyRoleRequired('admin'),
   applyCsrfProtection,
   writeLimiter,
-  async (req, res) => {
-    try {
-      const supplier = await dbUnified.findOne(
-        'suppliers',
-        { id: req.params.id },
-        { throwOnError: true }
-      );
-      if (!supplier) {
-        return res.status(404).json({ error: 'Not found' });
-      }
-
-      const currentState = normaliseState(supplier.verificationStatus, supplier.verified);
-      const rejectionNotes = sanitiseText((req.body && (req.body.notes || req.body.reason)) || '');
-      if (!rejectionNotes) {
-        return res.status(400).json({ error: 'A rejection reason is required' });
-      }
-
-      if (currentState === VERIFICATION_STATES.REJECTED) {
-        return res.json({ ok: true, supplier, unchanged: true });
-      }
-      const check = canTransition(currentState, VERIFICATION_STATES.REJECTED, 'admin');
-      if (!check.allowed) {
-        return res.status(409).json({ error: check.reason });
-      }
-
-      const now = new Date().toISOString();
-      const newRejectionCount = (supplier.verificationRejectionCount || 0) + 1;
-      const updates = {
-        approved: false,
-        verified: false,
-        verificationStatus: VERIFICATION_STATES.REJECTED,
-        verifiedAt: null,
-        verifiedBy: null,
-        verificationNotes: rejectionNotes,
-        rejectedAt: now,
-        rejectedBy: req.user.id,
-        verificationRejectionCount: newRejectionCount,
-        updatedAt: now,
-      };
-
-      const saved = await saveVerificationDecision(supplier, updates, {
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: AUDIT_ACTIONS.SUPPLIER_REJECTED,
-        targetType: 'supplier',
-        targetId: supplier.id,
-        details: { name: supplier.name, reason: rejectionNotes },
-      });
-      if (!saved) {
-        return res.status(409).json({ error: 'Trade verification changed. Reload and try again.' });
-      }
-
-      // Non-blocking email notification to supplier
-      sendVerificationEmail(supplier, 'rejected', rejectionNotes).catch(emailErr => {
-        logger.warn('Verification email delivery failed', { error: emailErr.message });
-      });
-
-      // Bust catalog cache — rejected supplier must no longer appear
-      catalogCache
-        .invalidate()
-        .catch(e => logger.warn('[catalogCache] invalidate error:', e.message));
-
-      return res.json({ ok: true, supplier: { ...supplier, ...updates } });
-    } catch (error) {
-      logger.error('Error rejecting supplier:', error);
-      return res.status(500).json({ error: 'Failed to reject supplier' });
-    }
-  }
+  singleVerificationDecision('reject')
 );
+
+const MAX_BATCH_SIZE = 100;
+const MAIL_CONCURRENCY = 5;
+
+function bulkVerificationDecision(database, action) {
+  return async (req, res) => {
+    const { supplierIds, approved, notes, revisions } = req.body || {};
+    if (
+      !Array.isArray(supplierIds) ||
+      !supplierIds.length ||
+      supplierIds.some(id => typeof id !== 'string' || !id.trim())
+    ) {
+      return res.status(400).json({ error: 'supplierIds must be a non-empty array of IDs' });
+    }
+    if (supplierIds.length > MAX_BATCH_SIZE) {
+      return res.status(400).json({ error: `Batch size cannot exceed ${MAX_BATCH_SIZE} items` });
+    }
+    if (action === 'approve' && approved !== undefined && approved !== true) {
+      return res.status(400).json({ error: 'Use the rejection action with a rejection reason' });
+    }
+    const reason = sanitiseText(notes);
+    if (action === 'reject' && !reason) {
+      return res.status(400).json({ error: 'A rejection reason is required' });
+    }
+    const ids = [...new Set(supplierIds)];
+    const expectedRevisions = new Map();
+    if (revisions !== undefined) {
+      if (
+        !Array.isArray(revisions) ||
+        revisions.length !== ids.length ||
+        revisions.some(
+          row =>
+            !row ||
+            !ids.includes(row.id) ||
+            (row.updatedAt !== null && typeof row.updatedAt !== 'string')
+        )
+      ) {
+        return res.status(400).json({ error: 'Invalid batch revision snapshot' });
+      }
+      for (const row of revisions) {
+        expectedRevisions.set(row.id, row.updatedAt);
+      }
+      if (expectedRevisions.size !== ids.length) {
+        return res.status(400).json({ error: 'Invalid batch revision snapshot' });
+      }
+    }
+    try {
+      // Keep the existing whole-batch fixture/quarantine safeguard.
+      if (action === 'approve') {
+        const all = await database.read('suppliers');
+        const blockedIds = all
+          .filter(row => ids.includes(row.id) && !approvalDecision(row).allowed)
+          .map(row => row.id);
+        if (blockedIds.length) {
+          return res.status(409).json({ error: 'Fixture approval blocked', blockedIds });
+        }
+      }
+      const results = [];
+      const pendingNotifications = [];
+      for (const id of ids) {
+        try {
+          const decision = await decideVerification(
+            database,
+            req.user,
+            id,
+            action,
+            reason,
+            expectedRevisions.get(id)
+          );
+          const row = {
+            id,
+            name: decision.supplier.name || id,
+            decision: decision.unchanged ? 'unchanged' : 'saved',
+            notification: decision.unchanged || decision.repaired ? 'not_repeated' : 'unconfirmed',
+            ...(decision.repaired ? { repaired: true } : {}),
+          };
+          results.push(row);
+          if (!decision.unchanged) {
+            pendingNotifications.push({ decision, row });
+          }
+        } catch (error) {
+          logger.error('Error saving batch trade verification:', error);
+          const failure = safeDecisionError(error);
+          results.push({
+            id,
+            decision: 'failed',
+            notification: 'not_attempted',
+            error: failure.error,
+          });
+        }
+      }
+      if (pendingNotifications.length) {
+        await invalidateVerificationCache();
+      }
+      // Await a bounded group of provider receipts, outside the database transaction.
+      for (let offset = 0; offset < pendingNotifications.length; offset += MAIL_CONCURRENCY) {
+        await Promise.all(
+          pendingNotifications
+            .slice(offset, offset + MAIL_CONCURRENCY)
+            .map(async ({ decision, row }) => {
+              try {
+                if (decision.repaired) {
+                  row.notification = 'not_repeated';
+                } else if (!decision.supplier.email) {
+                  row.notification = 'no_address';
+                } else if (String(process.env.EMAIL_ENABLED || 'false').toLowerCase() !== 'true') {
+                  row.notification = 'not_sent';
+                } else {
+                  row.notification = await notifyVerificationDecision(decision, action);
+                }
+              } catch (error) {
+                logger.warn('Verification notification unconfirmed', { error: error.message });
+              }
+            })
+        );
+      }
+      const count = results.filter(row => row.decision === 'saved').length;
+      const unchangedCount = results.filter(row => row.decision === 'unchanged').length;
+      const failedCount = results.length - count - unchangedCount;
+      return res.json({
+        success: failedCount === 0,
+        count,
+        updatedCount: count,
+        unchangedCount,
+        failedCount,
+        results,
+      });
+    } catch (error) {
+      logger.error('Error preparing batch trade verification:', error);
+      return res.status(500).json({ error: 'Failed to process trade verification batch' });
+    }
+  };
+}
 
 /**
  * POST /api/admin/suppliers/:id/request-changes
@@ -1748,3 +1913,5 @@ router.post(
 
 module.exports = router;
 module.exports.initializeDependencies = initializeDependencies;
+
+module.exports.bulkVerificationDecision = bulkVerificationDecision;

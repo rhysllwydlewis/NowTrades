@@ -68,7 +68,9 @@ describe('Admin Regression — Empty-State Table Rendering', () => {
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const load = suppliersInitContent.slice(start, end);
-    expect(load).toMatch(/const suppliers = suppliersData\?\.items \?\? suppliersData\?\.suppliers;/);
+    expect(load).toMatch(
+      /const suppliers = suppliersData\?\.items \?\? suppliersData\?\.suppliers;/
+    );
     expect(load).toMatch(/if \(!Array\.isArray\(suppliers\)\) \{[^}]*throw new Error/);
     expect(load).toContain('allSuppliers = updated;');
     expect(load).toContain('handleFilters();');
@@ -222,21 +224,30 @@ describe('Admin Regression — Native admin overview navigation (canonical URLs)
     ['reviewPhotosBtn', '/admin-moderation?tab=photos', 'Review pending photos'],
     ['reviewReviewsBtn', '/admin-moderation?tab=reviews', 'Review pending reviews'],
     ['reviewReportsBtn', '/admin-moderation?tab=reports', 'Review content reports'],
-    ['verifySuppliersBtn', '/admin-suppliers?verification=awaiting', 'Review pending trade verifications'],
+    [
+      'verifySuppliersBtn',
+      '/admin-suppliers?verification=awaiting',
+      'Review pending trade verifications',
+    ],
   ];
-  it.each(expectedMappings)('%s is a native, keyboard-reachable link to %s', (id, destination, label) => {
-    const matches = [...adminPage.matchAll(new RegExp(`<([a-z]+)\\b([^>]*\\sid=["']${id}["'][^>]*)>`, 'gi'))];
-    expect(matches).toHaveLength(1);
-    const [, tag, attributes] = matches[0];
-    expect(tag).toBe('a');
-    const href = attributes.match(/\shref=["']([^"']+)["']/)?.[1];
-    expect(href).toBe(destination);
-    expect(new URL(href, 'https://nowtrades.test').pathname).not.toMatch(/\.html$/);
-    expect(attributes).not.toMatch(/\s(?:tabindex|role|onclick|onkeydown|aria-disabled)\s*=/i);
-    if (label) {
-      expect(attributes.match(/\saria-label=["']([^"']+)["']/)?.[1]).toBe(label);
+  it.each(expectedMappings)(
+    '%s is a native, keyboard-reachable link to %s',
+    (id, destination, label) => {
+      const matches = [
+        ...adminPage.matchAll(new RegExp(`<([a-z]+)\\b([^>]*\\sid=["']${id}["'][^>]*)>`, 'gi')),
+      ];
+      expect(matches).toHaveLength(1);
+      const [, tag, attributes] = matches[0];
+      expect(tag).toBe('a');
+      const href = attributes.match(/\shref=["']([^"']+)["']/)?.[1];
+      expect(href).toBe(destination);
+      expect(new URL(href, 'https://nowtrades.test').pathname).not.toMatch(/\.html$/);
+      expect(attributes).not.toMatch(/\s(?:tabindex|role|onclick|onkeydown|aria-disabled)\s*=/i);
+      if (label) {
+        expect(attributes.match(/\saria-label=["']([^"']+)["']/)?.[1]).toBe(label);
+      }
     }
-  });
+  );
 });
 
 // ─── Subscription Endpoint Regression ────────────────────────────────────────
@@ -491,79 +502,43 @@ describe('Admin Regression — rejectSup uses canonical /reject endpoint (not /a
   });
 });
 
-// ─── Bulk Reject Route — canonical state-machine fields ──────────────────────
+// The single and both bulk aliases delegate to the shared verification decision.
+describe('Admin Regression — shared bulk verification contract', () => {
+  const shared = fs.readFileSync(path.join(__dirname, '../../routes/supplier-admin.js'), 'utf8');
+  const legacy = fs.readFileSync(
+    path.join(__dirname, '../../routes/admin-user-management.js'),
+    'utf8'
+  );
 
-describe('Admin Regression — bulk-reject route sets canonical verification fields', () => {
-  it('bulk-reject sets verificationStatus to rejected', () => {
-    expect(adminContent).toContain('verificationStatus');
-    const bulkIdx = adminContent.indexOf("'/suppliers/bulk-reject'");
-    expect(bulkIdx).toBeGreaterThan(-1);
-    const bulkSection = adminContent.substring(bulkIdx, bulkIdx + 2000);
-    expect(bulkSection).toContain('verificationStatus');
-    expect(bulkSection).toContain('REJECTED');
+  it('both bulk aliases delegate to the same state-machine decision handler', () => {
+    for (const route of [adminContent, legacy]) {
+      expect(route).toContain("bulkVerificationDecision(dbUnified, 'approve')");
+      expect(route).toContain("bulkVerificationDecision(dbUnified, 'reject')");
+    }
+    expect(shared).toContain('await decideVerification(');
+    expect(shared).toContain('VERIFICATION_STATES.REJECTED');
+    expect(shared).toContain('verified: approved');
+    expect(shared).toContain(
+      'verificationRejectionCount: (supplier.verificationRejectionCount || 0) + 1'
+    );
+    expect(shared).toContain('verificationNotes:');
   });
 
-  it('bulk-reject sets verified: false', () => {
-    const bulkIdx = adminContent.indexOf("'/suppliers/bulk-reject'");
-    const bulkSection = adminContent.substring(bulkIdx, bulkIdx + 2000);
-    expect(bulkSection).toContain('verified: false');
+  it('enforces the batch cap and a sanitised explicit rejection reason', () => {
+    expect(shared).toContain('supplierIds.length > MAX_BATCH_SIZE');
+    expect(shared).toContain('const reason = sanitiseText(notes)');
+    expect(shared).toContain('A rejection reason is required');
+    expect(shared).not.toContain('Bulk rejected by admin');
   });
 
-  it('bulk-reject increments verificationRejectionCount', () => {
-    const bulkIdx = adminContent.indexOf("'/suppliers/bulk-reject'");
-    const bulkSection = adminContent.substring(bulkIdx, bulkIdx + 2000);
-    expect(bulkSection).toContain('verificationRejectionCount');
-  });
-
-  it('bulk-reject stores verificationNotes', () => {
-    const bulkIdx = adminContent.indexOf("'/suppliers/bulk-reject'");
-    const bulkSection = adminContent.substring(bulkIdx, bulkIdx + 2000);
-    expect(bulkSection).toContain('verificationNotes');
-  });
-
-  it('bulk-reject enforces max batch size', () => {
-    const bulkIdx = adminContent.indexOf("'/suppliers/bulk-reject'");
-    const bulkSection = adminContent.substring(bulkIdx, bulkIdx + 2000);
-    expect(bulkSection).toContain('MAX_BATCH_SIZE');
-  });
-
-  it('bulk-reject accepts optional notes field from body', () => {
-    const bulkIdx = adminContent.indexOf("'/suppliers/bulk-reject'");
-    const bulkSection = adminContent.substring(bulkIdx, bulkIdx + 2000);
-    // notes destructured from req.body
-    expect(bulkSection).toMatch(/const\s*\{[^}]*notes/);
-  });
-});
-
-// ─── Bulk Reject Route — notes sanitisation ──────────────────────────────────
-
-describe('Admin Regression — bulk-reject route sanitises notes', () => {
-  it('bulk-reject calls sanitiseText on notes', () => {
-    const bulkIdx = adminContent.indexOf("'/suppliers/bulk-reject'");
-    const bulkSection = adminContent.substring(bulkIdx, bulkIdx + 2000);
-    expect(bulkSection).toContain('sanitiseText');
-  });
-
-  it('sanitiseText function is defined in utils/sanitise.js', () => {
+  it('sanitises free-text input', () => {
     expect(sanitiseContent).toContain('function sanitiseText(');
-  });
-
-  it('routes/admin.js requires sanitiseText from utils/sanitise', () => {
-    expect(adminContent).toContain("require('../utils/sanitise')");
-  });
-
-  it('sanitiseText strips HTML tags (e.g. <b>Test</b> → Test)', () => {
+    expect(shared).toContain("require('../utils/sanitise')");
     const { sanitiseText } = require('../../utils/sanitise');
     expect(sanitiseText('<b>Test</b>')).toBe('Test');
     expect(sanitiseText('<script>alert(1)</script>')).toBe('alert(1)');
     expect(sanitiseText('<b><i>nested</i></b>')).toBe('nested');
     expect(sanitiseText(null)).toBe('');
-  });
-
-  it('bulk-reject defaults to "Bulk rejected by admin" when notes sanitise to empty', () => {
-    const bulkIdx = adminContent.indexOf("'/suppliers/bulk-reject'");
-    const bulkSection = adminContent.substring(bulkIdx, bulkIdx + 2000);
-    expect(bulkSection).toContain("'Bulk rejected by admin'");
   });
 });
 

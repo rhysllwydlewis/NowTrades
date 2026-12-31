@@ -10,6 +10,7 @@
   let allSuppliers = [];
   let filteredSuppliers = [];
   const selectedSuppliers = new Set();
+  let batchDecisionPending = false;
   let currentPage = 1;
   const itemsPerPage = 20;
 
@@ -670,57 +671,143 @@
     count.textContent = `${total} trade business${total === 1 ? '' : 'es'} selected`;
     bar.style.display = total > 0 ? 'flex' : 'none';
     bar.querySelectorAll('button').forEach(button => {
-      button.disabled = total === 0;
+      button.disabled = total === 0 || batchDecisionPending;
     });
+  }
+
+  const verificationNotificationLabels = {
+    accepted: 'Email accepted by provider; delivery not confirmed',
+    not_sent: 'Email not sent',
+    no_address: 'No email address',
+    unconfirmed: 'Email sending not confirmed',
+    not_repeated: 'No additional email sent',
+    not_attempted: 'Email not attempted',
+  };
+
+  function displayVerificationReceipt(result, supplierIds, action) {
+    const results = result?.results;
+    if (
+      !Array.isArray(results) ||
+      results.length !== supplierIds.length ||
+      new Set(results.map(row => row.id)).size !== supplierIds.length ||
+      !supplierIds.every(id => results.some(row => row.id === id)) ||
+      results.some(
+        row =>
+          !['saved', 'unchanged', 'failed'].includes(row.decision) ||
+          !Object.hasOwn(verificationNotificationLabels, row.notification)
+      )
+    ) {
+      throw new Error('Decision results could not be confirmed. Reload before retrying.');
+    }
+    const saved = results.filter(row => row.decision === 'saved').length;
+    const unchanged = results.filter(row => row.decision === 'unchanged').length;
+    const failed = results.length - saved - unchanged;
+    const accepted = results.filter(row => row.notification === 'accepted').length;
+    const unconfirmed = results.filter(
+      row => row.decision === 'saved' && !row.repaired && row.notification !== 'accepted'
+    ).length;
+    const summary = `${saved} ${action === 'approve' ? 'approved' : 'rejected'}, ${unchanged} unchanged, ${failed} failed. Email: ${accepted} accepted, ${unconfirmed} not confirmed sent.`;
+    const list = document.getElementById('verificationBatchResults');
+    list.replaceChildren();
+    results.forEach(row => {
+      const item = document.createElement('li');
+      const decisionText =
+        row.decision === 'saved'
+          ? row.repaired
+            ? 'Existing decision repaired'
+            : 'Decision saved'
+          : row.decision === 'unchanged'
+            ? 'Already decided'
+            : row.error || 'Decision failed';
+      item.textContent = `${row.name || row.id}: ${decisionText.replace(/\.$/, '')}. ${verificationNotificationLabels[row.notification]}.`;
+      list.append(item);
+      if (row.decision !== 'failed') {
+        selectedSuppliers.delete(row.id);
+      }
+    });
+    document.getElementById('verificationBatchSummary').textContent = summary;
+    document.getElementById('verificationBatchReceipt').hidden = false;
+    return {
+      summary,
+      tone: failed || unconfirmed ? 'warning' : 'success',
+      failedIds: results.filter(row => row.decision === 'failed').map(row => row.id),
+    };
   }
 
   // Bulk actions
   async function bulkAction(action) {
-    if (selectedSuppliers.size === 0) {
+    if (selectedSuppliers.size === 0 || batchDecisionPending) {
       return;
     }
-
+    // Snapshot the indicated recipients before opening a confirmation.
+    const supplierIds = Array.from(selectedSuppliers);
+    const revisions = suppliersOnPage()
+      .filter(row => supplierIds.includes(row.id))
+      .map(row => ({ id: row.id, updatedAt: row.updatedAt ?? null }));
     const actionText = action === 'approve' ? 'approve' : action === 'reject' ? 'reject' : 'delete';
-
-    // For bulk reject, prompt for a shared rejection note before confirming
     let bulkRejectNotes = null;
-    if (action === 'reject') {
-      const noteResult = await AdminShared.showInputModal({
-        title: `Reject ${selectedSuppliers.size} Supplier(s)`,
-        message:
-          'Provide a rejection reason that will be sent to all selected suppliers (each supplier may resubmit up to 5 times).',
-        label: 'Rejection Notes',
-        placeholder: 'e.g., Incomplete documentation, failed identity check…',
-        required: true,
-        type: 'textarea',
-      });
-      if (!noteResult || !noteResult.confirmed) {
-        return;
-      }
-      bulkRejectNotes = noteResult.value;
-    } else {
-      const confirmed = await AdminShared.showConfirmModal({
-        title: 'Confirm Bulk Action',
-        message: `Are you sure you want to ${actionText} ${selectedSuppliers.size} supplier(s)?`,
-        confirmText: actionText.charAt(0).toUpperCase() + actionText.slice(1),
-      });
-      if (!confirmed) {
-        return;
-      }
-    }
-
+    batchDecisionPending = true;
     try {
-      const supplierIds = Array.from(selectedSuppliers);
+      if (action === 'reject') {
+        const noteResult = await AdminShared.showInputModal({
+          title: `Reject ${supplierIds.length} trade business(es)`,
+          message:
+            'Enter the rejection reason. It will be saved to each profile; email results will be reported separately.',
+          label: 'Rejection Notes',
+          placeholder: 'e.g., Incomplete documentation…',
+          required: true,
+          type: 'textarea',
+        });
+        if (!noteResult?.confirmed) {
+          return;
+        }
+        bulkRejectNotes = noteResult.value;
+      } else {
+        const confirmed = await AdminShared.showConfirmModal({
+          title: 'Confirm Bulk Action',
+          message: `Are you sure you want to ${actionText} ${supplierIds.length} trade business(es)?`,
+          confirmText: actionText.charAt(0).toUpperCase() + actionText.slice(1),
+        });
+        if (!confirmed) {
+          return;
+        }
+      }
+
+      updateBulkActionsBar();
+      document.getElementById('verificationBatchReceipt').hidden = true;
       const endpoint = `/api/admin/suppliers/bulk-${action}`;
       const body = action === 'reject' ? { supplierIds, notes: bulkRejectNotes } : { supplierIds };
-
+      if (action === 'approve' || action === 'reject') {
+        body.revisions = revisions;
+      }
       const result = await AdminShared.api(endpoint, 'POST', body);
-      await refreshAfterMutation(
-        result.message || `Successfully ${actionText}ed ${supplierIds.length} supplier(s)`
-      );
+      if (action === 'approve' || action === 'reject') {
+        const receipt = displayVerificationReceipt(result, supplierIds, action);
+        const refreshed = await loadSuppliers();
+        if (refreshed) {
+          const visibleIds = new Set(suppliersOnPage().map(row => row.id));
+          receipt.failedIds
+            .filter(id => visibleIds.has(id))
+            .forEach(id => selectedSuppliers.add(id));
+          renderTable();
+        }
+        showToast(
+          refreshed
+            ? receipt.summary
+            : `${receipt.summary} List refresh failed; reload before another action.`,
+          refreshed ? receipt.tone : 'warning'
+        );
+      } else {
+        await refreshAfterMutation(
+          result.message || `Deleted ${result.deleted ?? result.deletedCount ?? 0} supplier(s)`
+        );
+      }
     } catch (error) {
       console.error(`Error bulk ${actionText}:`, error);
-      showToast(`Failed to ${actionText} suppliers: ${error.message}`, 'error');
+      showToast(`Could not confirm bulk ${actionText}: ${error.message}`, 'error');
+    } finally {
+      batchDecisionPending = false;
+      updateBulkActionsBar();
     }
   }
 

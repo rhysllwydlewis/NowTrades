@@ -4,6 +4,8 @@
  */
 
 'use strict';
+const { bulkVerificationDecision } = require('./supplier-admin');
+const { writeLimiter } = require('../middleware/rateLimits');
 const { commitAuditedChange } = require('../services/adminAuditedChange.service');
 
 const express = require('express');
@@ -1288,143 +1290,24 @@ router.get(
   }
 );
 
-/**
- * POST /api/admin/suppliers/bulk-approve
- * Bulk approve suppliers
- * Body: { supplierIds: string[] }
- */
+/** POST /api/admin/suppliers/bulk-approve */
 router.post(
   '/suppliers/bulk-approve',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    try {
-      const { supplierIds } = req.body;
-
-      if (!Array.isArray(supplierIds) || supplierIds.length === 0) {
-        return res.status(400).json({ error: 'supplierIds must be a non-empty array' });
-      }
-
-      // Limit batch size to prevent overload
-      const MAX_BATCH_SIZE = 100;
-      if (supplierIds.length > MAX_BATCH_SIZE) {
-        return res.status(400).json({
-          error: `Batch size cannot exceed ${MAX_BATCH_SIZE} items`,
-        });
-      }
-
-      const suppliers = await dbUnified.read('suppliers');
-      let updatedCount = 0;
-
-      for (const supplierId of supplierIds) {
-        const index = suppliers.findIndex(s => s.id === supplierId);
-        if (index >= 0) {
-          await dbUnified.updateOne(
-            'suppliers',
-            { id: supplierId },
-            {
-              $set: {
-                approved: true,
-                updatedAt: new Date().toISOString(),
-                approvedBy: req.user.id,
-              },
-            }
-          );
-          updatedCount++;
-        }
-      }
-
-      // Create audit log
-      auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'BULK_SUPPLIERS_APPROVED',
-        targetType: 'suppliers',
-        targetId: 'bulk',
-        details: { supplierIds, count: updatedCount },
-      });
-
-      res.json({
-        success: true,
-        message: `Successfully approved ${updatedCount} supplier(s)`,
-        updatedCount,
-      });
-    } catch (error) {
-      logger.error('Error bulk approving suppliers:', error);
-      res.status(500).json({ error: 'Failed to bulk approve suppliers' });
-    }
-  }
+  writeLimiter,
+  bulkVerificationDecision(dbUnified, 'approve')
 );
 
-/**
- * POST /api/admin/suppliers/bulk-reject
- * Bulk reject suppliers
- * Body: { supplierIds: string[] }
- */
+/** POST /api/admin/suppliers/bulk-reject */
 router.post(
   '/suppliers/bulk-reject',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    try {
-      const { supplierIds } = req.body;
-
-      if (!Array.isArray(supplierIds) || supplierIds.length === 0) {
-        return res.status(400).json({ error: 'supplierIds must be a non-empty array' });
-      }
-
-      // Limit batch size to prevent overload
-      const MAX_BATCH_SIZE = 100;
-      if (supplierIds.length > MAX_BATCH_SIZE) {
-        return res.status(400).json({
-          error: `Batch size cannot exceed ${MAX_BATCH_SIZE} items`,
-        });
-      }
-
-      const suppliers = await dbUnified.read('suppliers');
-      let updatedCount = 0;
-
-      for (const supplierId of supplierIds) {
-        const index = suppliers.findIndex(s => s.id === supplierId);
-        if (index >= 0) {
-          await dbUnified.updateOne(
-            'suppliers',
-            { id: supplierId },
-            {
-              $set: {
-                approved: false,
-                rejected: true,
-                updatedAt: new Date().toISOString(),
-                rejectedBy: req.user.id,
-              },
-            }
-          );
-          updatedCount++;
-        }
-      }
-
-      // Create audit log
-      auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'BULK_SUPPLIERS_REJECTED',
-        targetType: 'suppliers',
-        targetId: 'bulk',
-        details: { supplierIds, count: updatedCount },
-      });
-
-      res.json({
-        success: true,
-        message: `Successfully rejected ${updatedCount} supplier(s)`,
-        updatedCount,
-      });
-    } catch (error) {
-      logger.error('Error bulk rejecting suppliers:', error);
-      res.status(500).json({ error: 'Failed to bulk reject suppliers' });
-    }
-  }
+  writeLimiter,
+  bulkVerificationDecision(dbUnified, 'reject')
 );
 
 /**

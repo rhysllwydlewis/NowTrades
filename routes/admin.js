@@ -57,8 +57,7 @@ const { supplierPhotoRecords } = require('../utils/removedRecordPhotos');
 const postmark = require('../utils/postmark');
 const { COLORS } = require('../utils/emailComponents');
 const { FROM_SUPPORT: POSTMARK_FROM_SUPPORT_ADDR } = postmark;
-const { VERIFICATION_STATES } = require('../utils/supplierVerificationStateMachine');
-const { sanitiseText } = require('../utils/sanitise');
+const { bulkVerificationDecision } = require('./supplier-admin');
 const { COLLAGE_TILE_MIN_WIDTH, pickVideoFile } = require('../utils/pexels-video-files');
 const {
   stripSecretFields,
@@ -1794,98 +1793,13 @@ router.post(
 
 // ---------- Bulk Supplier Actions ----------
 
-/**
- * POST /api/admin/suppliers/bulk-approve
- * Bulk approve/reject suppliers
- */
+/** POST /api/admin/suppliers/bulk-approve */
 // prettier-ignore
-router.post('/suppliers/bulk-approve', authRequired, roleRequired('admin'), csrfProtection, async (req, res) => {
-    try {
-      const { supplierIds, approved = true } = req.body;
-      if (!Array.isArray(supplierIds) || supplierIds.length === 0) {
-        return res.status(400).json({ error: 'supplierIds must be a non-empty array' });
-      }
-      const all = await dbUnified.read('suppliers');
-      const blocked = approved
-        ? all.filter(supplier => supplierIds.includes(supplier.id) && !approvalDecision(supplier).allowed)
-        : [];
-      if (blocked.length) {
-        return res.status(409).json({ error: 'Fixture approval blocked', blockedIds: blocked.map(s => s.id) });
-      }
-      const now = new Date().toISOString();
-      const toUpdate = supplierIds.filter(id => all.some(s => s.id === id));
-      const count = toUpdate.length;
-      await Promise.all(
-        toUpdate.map(id =>
-          dbUnified.updateOne('suppliers', { id }, {
-            $set: { approved, approvedAt: approved ? now : null },
-          })
-        )
-      );
-      await auditLog({
-        action: AUDIT_ACTIONS.SUPPLIER_APPROVED,
-        userId: req.user.id,
-        meta: { count },
-      });
-      return res.json({ success: true, count });
-    } catch (error) {
-      logger.error('Bulk approve suppliers error:', error);
-      return res.status(500).json({ error: 'Failed to bulk approve suppliers' });
-    }
-  }
-);
+router.post('/suppliers/bulk-approve', authRequired, roleRequired('admin'), csrfProtection, writeLimiter, bulkVerificationDecision(dbUnified, 'approve'));
 
-/**
- * POST /api/admin/suppliers/bulk-reject
- * Bulk reject suppliers
- */
+/** POST /api/admin/suppliers/bulk-reject */
 // prettier-ignore
-router.post('/suppliers/bulk-reject', authRequired, roleRequired('admin'), csrfProtection, async (req, res) => {
-    try {
-      const { supplierIds, notes } = req.body;
-      if (!Array.isArray(supplierIds) || supplierIds.length === 0) {
-        return res.status(400).json({ error: 'supplierIds must be a non-empty array' });
-      }
-      const MAX_BATCH_SIZE = 100;
-      if (supplierIds.length > MAX_BATCH_SIZE) {
-        return res.status(400).json({ error: `Batch size cannot exceed ${MAX_BATCH_SIZE} items` });
-      }
-      const sanitised = sanitiseText(typeof notes === 'string' ? notes : '');
-      const rejectionNotes = sanitised || 'Bulk rejected by admin';
-      const all = await dbUnified.read('suppliers');
-      const now = new Date().toISOString();
-      const toUpdate = supplierIds.filter(id => all.some(s => s.id === id));
-      const count = toUpdate.length;
-      await Promise.all(
-        toUpdate.map(id => {
-          const supplier = all.find(item => item.id === id);
-          const newRejectionCount = (supplier?.verificationRejectionCount || 0) + 1;
-          return dbUnified.updateOne('suppliers', { id }, {
-            $set: {
-              approved: false,
-              verified: false,
-              verificationStatus: VERIFICATION_STATES.REJECTED,
-              verificationNotes: rejectionNotes,
-              verificationRejectionCount: newRejectionCount,
-              rejectedAt: now,
-              rejectedBy: req.user.id,
-              updatedAt: now,
-            },
-          });
-        })
-      );
-      await auditLog({
-        action: AUDIT_ACTIONS.SUPPLIER_REJECTED,
-        userId: req.user.id,
-        meta: { count, notes: rejectionNotes },
-      });
-      return res.json({ success: true, count });
-    } catch (error) {
-      logger.error('Bulk reject suppliers error:', error);
-      return res.status(500).json({ error: 'Failed to bulk reject suppliers' });
-    }
-  }
-);
+router.post('/suppliers/bulk-reject', authRequired, roleRequired('admin'), csrfProtection, writeLimiter, bulkVerificationDecision(dbUnified, 'reject'));
 
 /**
  * POST /api/admin/suppliers/bulk-delete
