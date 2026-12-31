@@ -9,7 +9,7 @@ const scripts = [
   '/assets/js/pages/admin-reviews-init.js',
 ];
 
-async function fixture(page) {
+async function fixture(page, multiple = false) {
   const held = {
     id: 'held-1',
     status: 'pending',
@@ -26,6 +26,13 @@ async function fixture(page) {
     url: '/gallery.png',
     caption: 'Approved library photo',
   };
+  const second = {
+    ...held,
+    id: 'held-2',
+    supplierId: 'supplier-2',
+    supplierName: 'Synthetic supplier East',
+  };
+  const heldPhotos = multiple ? [held, second] : [held];
   const state = { photoAutoApprove: false, autoApproveReviews: false };
   const calls = [];
   let readMode = 'outage';
@@ -38,6 +45,8 @@ async function fixture(page) {
     if (url.origin !== origin) return route.abort();
     if (url.pathname === '/admin-moderation')
       return route.fulfill({ path: 'public/admin-moderation.html' });
+    if (url.pathname === '/admin-messenger-view')
+      return route.fulfill({ path: 'public/admin-messenger-view.html' });
     if (
       scripts.includes(url.pathname) ||
       (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))
@@ -67,7 +76,12 @@ async function fixture(page) {
     if (url.pathname === '/api/admin/photos/pending') {
       if (pendingFailure) return route.fulfill({ status: 500, json: { error: 'Fixture outage' } });
       return route.fulfill({
-        json: { success: true, photos: [held], count: 1, autoApprove: state.photoAutoApprove },
+        json: {
+          success: true,
+          photos: heldPhotos,
+          count: heldPhotos.length,
+          autoApprove: state.photoAutoApprove,
+        },
       });
     }
     if (url.pathname === '/api/admin/photos/library') {
@@ -75,7 +89,14 @@ async function fixture(page) {
       return route.fulfill({ json: { success: true, photos: [gallery], count: 1 } });
     }
     if (url.pathname === '/api/admin/suppliers')
-      return route.fulfill({ json: { items: [{ id: 'supplier-1', name: 'Synthetic supplier' }] } });
+      return route.fulfill({
+        json: {
+          items: [
+            { id: 'supplier-1', name: 'Synthetic supplier' },
+            ...(multiple ? [{ id: 'supplier-2', name: 'Synthetic supplier East' }] : []),
+          ],
+        },
+      });
     if (url.pathname === '/api/v2/admin/reviews/pending')
       return route.fulfill({
         json: {
@@ -183,3 +204,45 @@ test('library outage does not hide held photo decisions; queue outage is not emp
   await expect(page.getByText('Failed to load held photos.')).toBeVisible();
   await expect(page.getByText('No photos awaiting approval.')).toHaveCount(0);
 });
+
+for (const width of [320, 1440]) {
+  test(`photo name search and one-business selector are clearly distinct at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const f = await fixture(page, true);
+    f.read('ok');
+    await page.goto(`${origin}/admin-moderation?tab=photos`);
+    const search = page.getByRole('textbox', { name: 'Name contains' });
+    const select = page.getByRole('combobox', { name: 'Select one trade business' });
+    const rows = page.locator('.photo-queue__item');
+    await expect(rows).toHaveCount(2);
+    await search.fill('Synthetic supplier');
+    await expect(rows).toHaveCount(2);
+    await select.fill('Synthetic supplier East');
+    await page.getByRole('option', { name: /Synthetic supplier East/ }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute('data-photo-id', 'held-2');
+    await select.fill('');
+    await expect(rows).toHaveCount(2);
+    expect(f.calls).toEqual([]);
+  });
+
+  test(`conversation viewer states its privacy assurance once at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await fixture(page);
+    await page.goto(`${origin}/admin-messenger-view`);
+    await expect(
+      page.getByRole('heading', { name: 'Conversation Viewer', level: 1 })
+    ).toBeVisible();
+    const assurance = page.getByText(
+      'Read-only. Viewing messages does not change participants’ read status.',
+      { exact: true }
+    );
+    await expect(assurance).toHaveCount(1);
+    await expect(assurance).toBeVisible();
+    await expect(page.getByText(/participant read states are not modified/)).toHaveCount(0);
+    await expect(page.getByRole('log', { name: 'Conversation messages' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back to Messenger Moderation' })).toBeVisible();
+  });
+}
