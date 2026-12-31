@@ -12,6 +12,7 @@ const router = express.Router();
 const crypto = require('crypto');
 const validator = require('validator');
 const dbUnified = require('../db-unified');
+const { unsubscribeMarketingEmail } = require('../services/marketingUnsubscribe.service');
 const postmark = require('../utils/postmark');
 const rateLimit = require('express-rate-limit');
 const { tokenLinkLimiter } = require('../middleware/rateLimits');
@@ -44,7 +45,10 @@ router.post('/subscribe', newsletterLimiter, async (req, res) => {
     const normalizedEmail = email.toLowerCase().trim();
 
     // Check if email already exists
-    const subscribers = (await dbUnified.read('newsletterSubscribers')) || [];
+    const subscribers = await dbUnified.read('newsletterSubscribers', {
+      throwOnError: true,
+      requireCurrent: true,
+    });
     const existingSubscriber = subscribers.find(s => s.email === normalizedEmail);
 
     // Generate confirmation token (20 bytes = 40 hex chars, URL-safe)
@@ -59,26 +63,25 @@ router.post('/subscribe', newsletterLimiter, async (req, res) => {
         });
       }
 
-      // If pending or unsubscribed, update token and resend
-      existingSubscriber.confirmToken = confirmToken;
-      existingSubscriber.confirmTokenExpiry = confirmTokenExpiry;
-      existingSubscriber.status = 'pending-confirmation';
-      existingSubscriber.source = source;
-      existingSubscriber.updatedAt = new Date().toISOString();
-
-      await dbUnified.updateOne(
+      // A deliberate new subscribe creates a new pending confirmation. The
+      // superseded link cannot confirm a later subscription.
+      const saved = await dbUnified.updateOne(
         'newsletterSubscribers',
-        { id: existingSubscriber.id },
+        { id: existingSubscriber.id, status: existingSubscriber.status },
         {
           $set: {
             confirmToken,
             confirmTokenExpiry,
             status: 'pending-confirmation',
             source,
-            updatedAt: existingSubscriber.updatedAt,
+            updatedAt: new Date().toISOString(),
           },
-        }
+        },
+        { throwOnError: true }
       );
+      if (!saved) {
+        return res.status(409).json({ error: 'Subscription changed. Please try again.' });
+      }
     } else {
       // Create new subscriber
       const newSubscriber = {
@@ -151,55 +154,65 @@ router.get('/confirm', tokenLinkLimiter, async (req, res) => {
   try {
     const { token } = req.query;
 
-    if (!token) {
+    if (typeof token !== 'string' || !token) {
       return res.redirect('/newsletter/expired');
     }
 
-    const subscribers = (await dbUnified.read('newsletterSubscribers')) || [];
+    const subscribers = await dbUnified.read('newsletterSubscribers', {
+      throwOnError: true,
+      requireCurrent: true,
+    });
     const subscriber = subscribers.find(s => s.confirmToken === token);
-
-    if (!subscriber) {
-      return res.redirect('/newsletter/expired');
-    }
-
-    // Check if token is expired
     const now = new Date();
-    const expiry = new Date(subscriber.confirmTokenExpiry);
-
-    if (now > expiry) {
+    const expiry = subscriber && Date.parse(subscriber.confirmTokenExpiry);
+    if (
+      !subscriber ||
+      subscriber.status !== 'pending-confirmation' ||
+      !Number.isFinite(expiry) ||
+      expiry <= now.getTime()
+    ) {
       return res.redirect('/newsletter/expired');
     }
 
-    // Already confirmed
-    if (subscriber.status === 'active') {
-      return res.redirect('/newsletter/confirmed');
-    }
-
-    // Activate subscription
-    subscriber.status = 'active';
-    subscriber.confirmedAt = new Date().toISOString();
-    subscriber.confirmToken = null;
-    subscriber.confirmTokenExpiry = null;
-    subscriber.updatedAt = new Date().toISOString();
-
-    await dbUnified.updateOne(
+    // The same current pending token must still be present when the write
+    // takes place. A cancellation or another explicit signup invalidates it.
+    const confirmedAt = now.toISOString();
+    const saved = await dbUnified.updateOne(
       'newsletterSubscribers',
-      { id: subscriber.id },
+      {
+        id: subscriber.id,
+        status: 'pending-confirmation',
+        confirmToken: token,
+        confirmTokenExpiry: subscriber.confirmTokenExpiry,
+      },
       {
         $set: {
           status: 'active',
-          confirmedAt: subscriber.confirmedAt,
+          confirmedAt,
           confirmToken: null,
           confirmTokenExpiry: null,
-          updatedAt: subscriber.updatedAt,
+          updatedAt: confirmedAt,
         },
-      }
+      },
+      { throwOnError: true }
     );
+    if (!saved) {
+      return res.redirect('/newsletter/expired');
+    }
 
-    // Send optional welcome email
+    // The confirmation was persisted. A subsequent unsubscribe or replacement
+    // must not trigger a stale welcome handoff.
     try {
-      const baseUrl =
-        process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
+      const latest = (
+        await dbUnified.read('newsletterSubscribers', {
+          throwOnError: true,
+          requireCurrent: true,
+        })
+      ).find(item => item.id === subscriber.id);
+      if (latest?.status !== 'active' || latest.confirmedAt !== confirmedAt) {
+        return res.redirect('/newsletter/expired');
+      }
+      const baseUrl = process.env.APP_BASE_URL || process.env.BASE_URL || 'https://nowtrades.com';
       await postmark.sendMail({
         to: subscriber.email,
         subject: 'Welcome to the NowTrades newsletter',
@@ -241,47 +254,7 @@ router.post('/unsubscribe', tokenLinkLimiter, async (req, res) => {
       });
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
-    const subscribers = (await dbUnified.read('newsletterSubscribers')) || [];
-    const subscriber = subscribers.find(s => s.email === normalizedEmail);
-
-    if (!subscriber) {
-      return res.json({
-        success: true,
-        message: 'Email not found in our newsletter list',
-      });
-    }
-
-    // Update status to unsubscribed
-    subscriber.status = 'unsubscribed';
-    subscriber.unsubscribedAt = new Date().toISOString();
-    subscriber.updatedAt = new Date().toISOString();
-
-    await dbUnified.updateOne(
-      'newsletterSubscribers',
-      { id: subscriber.id },
-      {
-        $set: {
-          status: 'unsubscribed',
-          unsubscribedAt: subscriber.unsubscribedAt,
-          updatedAt: subscriber.updatedAt,
-        },
-      }
-    );
-
-    // Keep account-level marketing consent in sync — an account registered
-    // under the same email shouldn't keep receiving marketing campaigns
-    // just because they unsubscribed via the newsletter link instead of the
-    // account settings page.
-    try {
-      await dbUnified.updateOne(
-        'users',
-        { email: normalizedEmail },
-        { $set: { notify_marketing: false, marketingOptIn: false } }
-      );
-    } catch (syncError) {
-      logger.warn('Failed to sync newsletter unsubscribe to account consent:', syncError.message);
-    }
+    await unsubscribeMarketingEmail(email);
 
     res.json({
       success: true,

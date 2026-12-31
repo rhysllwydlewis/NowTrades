@@ -108,7 +108,14 @@ function ensure() {
   }
 }
 
-function read(name) {
+function read(name, options = {}) {
+  if (options.requireCurrent) {
+    // Consent checks cannot safely use stale backups or recreate missing collections.
+    if (!files[name]) {
+      throw new Error(`Unknown collection: ${name}`);
+    }
+    return JSON.parse(fs.readFileSync(files[name], 'utf8'));
+  }
   ensure();
 
   // Safety check: if the collection name is not registered, return empty array/object

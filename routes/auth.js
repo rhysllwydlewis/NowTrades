@@ -14,6 +14,7 @@ const { randomUUID } = require('crypto');
 
 const logger = require('../utils/logger');
 const dbUnified = require('../db-unified');
+const { unsubscribeMarketingEmail } = require('../services/marketingUnsubscribe.service');
 const { uid } = require('../store');
 const {
   JWT_SECRET,
@@ -2212,42 +2213,11 @@ async function handleAccountUnsubscribe(req, res) {
     return res.status(400).json({ error: 'Invalid unsubscribe token' });
   }
 
-  const normalizedEmail = normalizeEmail(email);
-  // Targeted lookup — normalizedEmail is already lowercased, emails stored lowercase
-  const user = await dbUnified.findOne('users', { email: normalizedEmail });
-
-  if (!user) {
-    // Don't reveal if email exists - return success anyway
-    return res.json({
-      ok: true,
-      message: 'If this email is registered, marketing emails have been disabled.',
-    });
-  }
-
-  // Disable marketing emails
-  await dbUnified.updateOne(
-    'users',
-    { id: user.id },
-    {
-      $set: { notify_marketing: false, marketingOptIn: false },
-    }
-  );
-
-  // Keep the newsletter subscription in sync — a separate newsletter signup
-  // under the same email shouldn't keep receiving campaigns just because
-  // the account holder unsubscribed via this link instead of the
-  // newsletter's own unsubscribe flow.
   try {
-    await dbUnified.updateOne(
-      'newsletterSubscribers',
-      { email: normalizedEmail },
-      { $set: { status: 'unsubscribed', unsubscribedAt: new Date().toISOString() } }
-    );
-  } catch (syncError) {
-    logger.warn(
-      'Failed to sync account unsubscribe to newsletter subscription:',
-      syncError.message
-    );
+    await unsubscribeMarketingEmail(email);
+  } catch (error) {
+    logger.warn('Failed to confirm marketing unsubscribe:', error.message);
+    return res.status(503).json({ error: 'Could not confirm unsubscribe. Please try again.' });
   }
 
   return res.json({

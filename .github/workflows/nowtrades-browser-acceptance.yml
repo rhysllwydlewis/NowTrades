@@ -79,6 +79,15 @@ jobs:
             tests/unit/admin-false-saved.test.js \
             tests/unit/system-check-service.test.js \
             tests/unit/admin-debug-mobile-improvements.test.js
+      - name: Verify marketing consent and unsubscribe receipts
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/unit/admin-campaigns-recipients.test.js
+          tests/unit/admin-safety-exports.test.js
+          tests/unit/marketing-consent-local-read.test.js
+          tests/unit/newsletter-cadence-scheduler.test.js
+          tests/integration/newsletter.test.js
+          tests/integration/unsubscribe-consent-sync.test.js
       - name: Verify synthetic trade billing, ownership and checkout recovery
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath

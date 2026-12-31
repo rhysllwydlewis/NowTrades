@@ -25,6 +25,7 @@ const { authRequired, roleRequired } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter } = require('../middleware/rateLimits');
 const dbUnified = require('../db-unified');
+const { marketingAudience } = require('../services/marketingEligibility.service');
 const postmark = require('../utils/postmark');
 const { renderEmailButton } = require('../utils/emailComponents');
 const { EMAIL_ENABLED } = require('../config/email');
@@ -190,60 +191,7 @@ function validateCampaignLinks({ ctaText, ctaUrl, bannerUrl }) {
  * @returns {Promise<Array<{email:string, name:string}>>}
  */
 async function collectRecipients(audience) {
-  const emailSet = new Set();
-  const recipients = [];
-
-  // Read both stores regardless of the requested audience — a recipient
-  // surfaced from one store must still be excluded if the *other* store
-  // says they unsubscribed, otherwise unsubscribing via the newsletter
-  // link doesn't stop marketing sends (and vice versa).
-  const [users, subs] = await Promise.all([
-    dbUnified.read('users').catch(() => []),
-    dbUnified.read('newsletterSubscribers').catch(() => []),
-  ]);
-
-  const suppressed = new Set();
-  for (const u of users || []) {
-    if (u.emailUnsubscribed && u.email) {
-      suppressed.add(String(u.email).toLowerCase().trim());
-    }
-  }
-  for (const s of subs || []) {
-    if (s.status === 'unsubscribed' && s.email) {
-      suppressed.add(String(s.email).toLowerCase().trim());
-    }
-  }
-
-  function addRecipient(email, name) {
-    if (!email || typeof email !== 'string') {
-      return;
-    }
-    const key = email.toLowerCase().trim();
-    if (emailSet.has(key) || suppressed.has(key)) {
-      return;
-    }
-    emailSet.add(key);
-    recipients.push({ email: email.trim(), name: name || DEFAULT_RECIPIENT_NAME });
-  }
-
-  if (audience === 'marketing' || audience === 'both') {
-    for (const u of users || []) {
-      // Must have marketing opt-in and must not be globally unsubscribed
-      if ((u.notify_marketing === true || u.marketingOptIn === true) && !u.emailUnsubscribed) {
-        addRecipient(u.email, u.name || u.username || '');
-      }
-    }
-  }
-
-  if (audience === 'newsletter' || audience === 'both') {
-    for (const s of subs || []) {
-      if (s.status === 'active') {
-        addRecipient(s.email, s.name || '');
-      }
-    }
-  }
-
-  return recipients;
+  return (await marketingAudience(audience)).map(({ email, name }) => ({ email, name }));
 }
 
 // ── GET /campaigns/recipient-count ───────────────────────────────────────────
@@ -557,8 +505,24 @@ async function sendCampaign({
   // Send in batches to avoid timeouts
   for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
     const batch = recipients.slice(i, i + BATCH_SIZE);
+    // Revalidate just before provider handoff, not merely when staff opened
+    // the preview or when the initial campaign list was generated.
+    let freshRecipients;
+    try {
+      freshRecipients = new Map((await collectRecipients(audience)).map(r => [r.email, r]));
+    } catch {
+      logger.warn('[campaigns/send] Consent recheck unavailable; remaining recipients skipped.');
+      failed += recipients.length - i;
+      break;
+    }
     await Promise.allSettled(
-      batch.map(async ({ email, name }) => {
+      batch.map(async ({ email }) => {
+        const recipient = freshRecipients.get(email);
+        if (!recipient) {
+          failed++;
+          return;
+        }
+        const { name } = recipient;
         try {
           const templateData = buildTemplateData({
             title,
@@ -679,7 +643,7 @@ router.post(
         sent,
         skipped: failed,
         total,
-        message: `Campaign delivered. ${sent} sent, ${failed} failed out of ${total} recipients.`,
+        message: `Campaign processed. ${sent} sent, ${failed} failed or skipped out of ${total} recipients.`,
       });
     } catch (err) {
       logger.error('[campaigns/send] Error:', err.message);
