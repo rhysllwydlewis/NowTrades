@@ -54,7 +54,7 @@ describe('Admin Regression — Empty-State Table Rendering', () => {
   });
 
   it('admin-photos-init shows empty state when no pending photos', () => {
-    expect(photosInitContent).toMatch(/data\.photos\s*\|\|/);
+    expect(photosInitContent).toContain('Array.isArray(result.value?.photos)');
   });
 
   it('admin-users-init accepts empty items list without crash', () => {
@@ -182,7 +182,7 @@ describe('Admin Regression — Route Error Resilience', () => {
 
   it('GET /photos/pending has try/catch error handler', () => {
     const idx = adminContent.indexOf("router.get('/photos/pending'");
-    const section = adminContent.substring(idx, idx + 1100);
+    const section = adminContent.substring(idx, adminContent.indexOf('POST /api/admin/photos/:id/approve', idx));
     expect(section).toContain('try {');
     expect(section).toContain('catch');
     expect(section).toContain('status(500)');

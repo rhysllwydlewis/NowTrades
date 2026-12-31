@@ -199,7 +199,17 @@ jobs:
           tests/unit/notifications-route-category-filter.test.js
       - name: Verify staff reset issuance and provider receipts
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/admin-password-reset-receipt.test.js
+      - name: Verify independent moderation policy and held queue
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-badge-counts-photos-reviews-contacts.test.js
+          tests/integration/admin-badge-counts.test.js
+          tests/unit/admin-photos.test.js
+          tests/unit/admin-features-merge.test.js
+          tests/unit/admin-settings.test.js
       - run: npx playwright install --with-deps chromium
+      - name: Verify moderation policy recovery and held photo visibility
+        run: npx --no-install playwright test e2e/admin-moderation-policy.spec.js --project=chromium
       - name: Verify account-bound admin subscription changes
         run: npx --no-install playwright test e2e/admin-user-subscription-context.spec.js --project=chromium
       - name: Verify conversation identity and actions across screen sizes

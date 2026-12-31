@@ -118,6 +118,49 @@ describe('PUT /api/admin/settings/features — partial-update merge behavior', (
     expect(saved.autoApproveSupplierVerification).toBe(true);
   });
 
+  it.each([
+    ['photoAutoApprove', { autoApproveReviews: true }],
+    ['autoApproveReviews', { photoAutoApprove: true }],
+    ['photoAutoApprove', { pexelsCollage: true }],
+  ])('does not implicitly enable malformed omitted policy %s', async (field, change) => {
+    const app = buildApp();
+    mockStoredSettings.features[field] = 'unknown';
+    const before = structuredClone(mockStoredSettings);
+    expect((await request(app).get('/api/admin/settings/features')).status).toBe(500);
+    const res = await request(app).put('/api/admin/settings/features').send(change);
+    expect(res.status).toBe(409);
+    expect(res.body.fields).toEqual([field]);
+    expect(mockStoredSettings).toEqual(before);
+    expect(require('../../db-unified').writeAndVerify).not.toHaveBeenCalled();
+  });
+
+  it('permits an explicit validated repair without resetting known peer policy', async () => {
+    const app = buildApp();
+    mockStoredSettings.features.photoAutoApprove = 'unknown';
+    const res = await request(app)
+      .put('/api/admin/settings/features')
+      .send({ photoAutoApprove: false });
+    expect(res.status).toBe(200);
+    expect(mockStoredSettings.features.photoAutoApprove).toBe(false);
+    expect(mockStoredSettings.features.autoApproveReviews).toBe(false);
+    expect((await request(app).get('/api/admin/settings/features')).body).toMatchObject({
+      photoAutoApprove: false,
+      autoApproveReviews: false,
+    });
+  });
+
+  it('does not interpret an invalid stored feature container as default ON', async () => {
+    const app = buildApp();
+    mockStoredSettings.features = 'unknown';
+    expect((await request(app).get('/api/admin/settings/features')).status).toBe(500);
+    expect(
+      (await request(app).put('/api/admin/settings/features').send({ autoApproveReviews: true }))
+        .status
+    ).toBe(500);
+    expect(mockStoredSettings.features).toBe('unknown');
+    expect(require('../../db-unified').writeAndVerify).not.toHaveBeenCalled();
+  });
+
   it('rejects attempts to disable core platform features', async () => {
     const app = buildApp();
 

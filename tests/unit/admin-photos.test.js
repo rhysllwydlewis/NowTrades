@@ -58,14 +58,14 @@ describe('Admin Photos — Route Structure', () => {
 
   it('GET /photos/pending uses dbUnified.read for photos', () => {
     const pendingIdx = adminContent.indexOf("router.get('/photos/pending'");
-    const pendingSection = adminContent.substring(pendingIdx, pendingIdx + 800);
-    expect(pendingSection).toContain("dbUnified.read('photos')");
+    const pendingSection = adminContent.substring(pendingIdx, pendingIdx + 1500);
+    expect(pendingSection).toContain("dbUnified.read('photos', { requireCurrent: true })");
   });
 
   it('GET /photos/pending enriches with supplier information', () => {
     const pendingIdx = adminContent.indexOf("router.get('/photos/pending'");
-    const pendingSection = adminContent.substring(pendingIdx, pendingIdx + 800);
-    expect(pendingSection).toContain("dbUnified.read('suppliers')");
+    const pendingSection = adminContent.substring(pendingIdx, pendingIdx + 1500);
+    expect(pendingSection).toContain("dbUnified.read('suppliers', { requireCurrent: true })");
     expect(pendingSection).toContain('supplierName');
   });
 });
@@ -73,14 +73,14 @@ describe('Admin Photos — Route Structure', () => {
 describe('Admin Photos — Empty-State Handling', () => {
   it('pending photos response wraps in photos field', () => {
     const pendingIdx = adminContent.indexOf("router.get('/photos/pending'");
-    const pendingSection = adminContent.substring(pendingIdx, pendingIdx + 800);
+    const pendingSection = adminContent.substring(pendingIdx, pendingIdx + 1500);
     expect(pendingSection).toContain('photos:');
   });
 
   it('photos filter handles empty pending list', () => {
     // pendingPhotos = photos.filter(p => p.status === 'pending')
     const pendingIdx = adminContent.indexOf("router.get('/photos/pending'");
-    const pendingSection = adminContent.substring(pendingIdx, pendingIdx + 800);
+    const pendingSection = adminContent.substring(pendingIdx, pendingIdx + 1500);
     expect(pendingSection).toContain('.filter(');
     expect(pendingSection).toContain("status === 'pending'");
   });
@@ -95,8 +95,8 @@ describe('Admin Photos — Page JS (admin-photos-init.js)', () => {
     expect(photosInitContent).toMatch(/AdminShared\.(api|adminFetch)/);
   });
 
-  it('handles empty photos array (data.photos || [])', () => {
-    expect(photosInitContent).toMatch(/data\.photos\s*\|\|/);
+  it('validates the returned photos array rather than treating malformed data as empty', () => {
+    expect(photosInitContent).toContain('Array.isArray(result.value?.photos)');
   });
 
   it('uses AdminShared.escapeHtml for XSS safety', () => {

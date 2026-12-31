@@ -66,7 +66,8 @@
     }
 
     // ── State ─────────────────────────────────────────────────────────────────
-    let autoApprove = true; // will be overwritten from API
+    let autoApprove = null;
+    let policyBusy = true;
     let reviews = [];
     const selectedIds = new Set();
 
@@ -94,72 +95,98 @@
     }
 
     // ── Status banner ─────────────────────────────────────────────────────────
-    function updateStatusBanner(isOn) {
-      if (!statusBanner) {
-        return;
-      }
-      if (isOn) {
-        statusBanner.innerHTML = `
-        <div class="ap-status-banner ap-status-banner--on" role="status">
-          <p class="ap-status-banner__text"><strong>Auto-approval enabled</strong> — qualifying reviews (verified booking, no spam, neutral/positive sentiment) are published immediately.</p>
-        </div>`;
-      } else {
-        statusBanner.innerHTML = `
-        <div class="ap-status-banner ap-status-banner--off" role="status">
-          <p class="ap-status-banner__text"><strong>Manual moderation active</strong> — all new reviews are held in the queue below until an admin approves or rejects them.</p>
-        </div>`;
-      }
-    }
+    const policyRetry = document.getElementById('reviewPolicyRetry');
 
-    function updateToggleUI(isOn) {
+    function updateToggleUI() {
+      const known = typeof autoApprove === 'boolean';
       if (toggleEl) {
-        toggleEl.checked = isOn;
+        toggleEl.checked = autoApprove === true;
+        toggleEl.indeterminate = !known;
+        toggleEl.disabled = policyBusy || !known;
       }
       if (toggleStateLabel) {
-        toggleStateLabel.textContent = isOn ? 'ON' : 'OFF';
-        toggleStateLabel.className = `ap-toggle-state ${isOn ? 'ap-toggle-state--on' : 'ap-toggle-state--off'}`;
+        toggleStateLabel.textContent = policyBusy
+          ? 'Checking…'
+          : !known
+            ? 'Unknown'
+            : autoApprove
+              ? 'ON'
+              : 'OFF';
+        toggleStateLabel.className = `ap-toggle-state ${autoApprove === true && !policyBusy ? 'ap-toggle-state--on' : 'ap-toggle-state--off'}`;
       }
-      updateStatusBanner(isOn);
+      if (policyRetry) {
+        policyRetry.hidden = known || policyBusy;
+        policyRetry.disabled = policyBusy;
+      }
+      if (statusBanner) {
+        const message = policyBusy
+          ? 'Checking auto-approval policy…'
+          : !known
+            ? 'Auto-approval policy unavailable. Retry to confirm before changing it.'
+            : autoApprove
+              ? 'Auto-approval enabled. Qualifying new reviews are published automatically. Existing held reviews still need a decision.'
+              : 'Manual moderation active. All new reviews are held for review.';
+        statusBanner.textContent = message;
+      }
     }
 
-    // ── Feature flag: load + save ─────────────────────────────────────────────
     async function loadAutoApproveFlag() {
+      policyBusy = true;
+      autoApprove = null;
+      updateToggleUI();
       try {
         const data = await AdminShared.api('/api/admin/settings/features');
-        autoApprove = data.autoApproveReviews !== false;
+        if (typeof data?.autoApproveReviews !== 'boolean') {
+          throw new Error('Invalid auto-approval policy');
+        }
+        autoApprove = data.autoApproveReviews;
       } catch (err) {
         console.error('Failed to load feature flags:', err);
-        autoApprove = true; // safe default
+      } finally {
+        policyBusy = false;
+        updateToggleUI();
       }
-      updateToggleUI(autoApprove);
     }
 
     async function saveAutoApproveFlag(newValue) {
+      if (policyBusy || typeof autoApprove !== 'boolean') {
+        updateToggleUI();
+        return;
+      }
+      policyBusy = true;
+      autoApprove = null;
+      updateToggleUI();
       try {
         await ensureCSRFToken();
-        await AdminShared.adminFetch('/api/admin/settings/features', {
+        const receipt = await AdminShared.adminFetch('/api/admin/settings/features', {
           method: 'PUT',
           body: { autoApproveReviews: newValue },
         });
-        autoApprove = newValue;
-        updateToggleUI(autoApprove);
+        if (receipt?.success !== true || receipt.features?.autoApproveReviews !== newValue) {
+          throw new Error('Policy change not confirmed');
+        }
+        autoApprove = receipt.features.autoApproveReviews;
         showToast(`Auto-approve reviews ${newValue ? 'enabled' : 'disabled'}`, 'success');
-        await loadReviews();
       } catch (err) {
         console.error('Failed to save feature flag:', err);
-        showToast('Failed to update auto-approve setting', 'error');
-        updateToggleUI(autoApprove);
+        showToast('Policy change not confirmed. Retry to check the current setting.', 'error');
+      } finally {
+        policyBusy = false;
+        updateToggleUI();
       }
+      await loadReviews();
     }
 
     if (toggleEl) {
-      toggleEl.addEventListener('change', async () => {
-        const newValue = toggleEl.checked;
-        toggleEl.disabled = true;
-        await saveAutoApproveFlag(newValue);
-        toggleEl.disabled = false;
-      });
+      toggleEl.addEventListener('change', () => saveAutoApproveFlag(toggleEl.checked));
     }
+    policyRetry?.addEventListener('click', async () => {
+      if (policyBusy) {
+        return;
+      }
+      await loadAutoApproveFlag();
+      await loadReviews();
+    });
 
     // ── Batch selection ───────────────────────────────────────────────────────
     function updateBatchBar() {
@@ -185,7 +212,10 @@
 
       try {
         const data = await AdminShared.api('/api/v2/admin/reviews/pending');
-        reviews = data.data || data.reviews || [];
+        reviews = data.data || data.reviews;
+        if (!Array.isArray(reviews)) {
+          throw new Error('Invalid pending review response');
+        }
       } catch (err) {
         console.error('Failed to load reviews:', err);
         queueEl.innerHTML =
@@ -233,11 +263,7 @@
       }
 
       if (reviews.length === 0) {
-        queueEl.innerHTML = `<div class="card card-mt"><p>No pending reviews. ${
-          autoApprove
-            ? 'Qualifying reviews are being auto-approved.'
-            : 'New reviews will appear here for moderation.'
-        }</p></div>`;
+        queueEl.innerHTML = '<div class="card card-mt"><p>No pending reviews.</p></div>';
         return;
       }
 

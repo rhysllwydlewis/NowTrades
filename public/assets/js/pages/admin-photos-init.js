@@ -29,9 +29,13 @@
 
     // ── State ─────────────────────────────────────────────────────────────────
     let photos = [];
+    let photoLoadStatus = 'loading';
+    let libraryUnavailable = false;
+    let loadSequence = 0;
     let suppliers = [];
     let selectedSupplier = null;
-    let autoApprove = true; // default; will be overwritten from API
+    let autoApprove = null;
+    let policyBusy = true;
 
     // ── DOM refs ──────────────────────────────────────────────────────────────
     const queueEl = document.getElementById('photoQueue');
@@ -100,74 +104,97 @@
     }
 
     // ── Status banner ─────────────────────────────────────────────────────────
-    function updateStatusBanner(isOn) {
-      if (!statusBanner) {
-        return;
-      }
-      if (isOn) {
-        statusBanner.innerHTML = `
-        <div class="ap-status-banner ap-status-banner--on" role="status">
-          <p class="ap-status-banner__text"><strong>Auto-approval enabled</strong> — photos uploaded by suppliers are immediately visible. No manual approval needed.</p>
-        </div>`;
-      } else {
-        statusBanner.innerHTML = `
-        <div class="ap-status-banner ap-status-banner--off" role="status">
-          <p class="ap-status-banner__text"><strong>Manual moderation active</strong> — new uploads are held in the queue below until an admin approves or rejects them.</p>
-        </div>`;
-      }
-    }
+    const policyRetry = document.getElementById('photoPolicyRetry');
 
-    function updateToggleUI(isOn) {
+    function updateToggleUI() {
+      const known = typeof autoApprove === 'boolean';
       if (toggleEl) {
-        toggleEl.checked = isOn;
+        toggleEl.checked = autoApprove === true;
+        toggleEl.indeterminate = !known;
+        toggleEl.disabled = policyBusy || !known;
       }
       if (toggleStateLabel) {
-        toggleStateLabel.textContent = isOn ? 'ON' : 'OFF';
-        toggleStateLabel.className = `ap-toggle-state ${isOn ? 'ap-toggle-state--on' : 'ap-toggle-state--off'}`;
+        toggleStateLabel.textContent = policyBusy
+          ? 'Checking…'
+          : !known
+            ? 'Unknown'
+            : autoApprove
+              ? 'ON'
+              : 'OFF';
+        toggleStateLabel.className = `ap-toggle-state ${autoApprove === true && !policyBusy ? 'ap-toggle-state--on' : 'ap-toggle-state--off'}`;
       }
-      updateStatusBanner(isOn);
+      if (policyRetry) {
+        policyRetry.hidden = known || policyBusy;
+        policyRetry.disabled = policyBusy;
+      }
+      if (statusBanner) {
+        const message = policyBusy
+          ? 'Checking auto-approval policy…'
+          : !known
+            ? 'Auto-approval policy unavailable. Retry to confirm before changing it.'
+            : autoApprove
+              ? 'Auto-approval enabled. New uploads are automatically approved. Existing held photos still need a decision.'
+              : 'Manual moderation active. New uploads are held for review.';
+        statusBanner.textContent = message;
+      }
     }
 
-    // ── Feature flag: load + save ─────────────────────────────────────────────
     async function loadAutoApproveFlag() {
+      policyBusy = true;
+      autoApprove = null;
+      updateToggleUI();
       try {
         const data = await AdminShared.api('/api/admin/settings/features');
-        autoApprove = data.photoAutoApprove !== false;
+        if (typeof data?.photoAutoApprove !== 'boolean') {
+          throw new Error('Invalid auto-approval policy');
+        }
+        autoApprove = data.photoAutoApprove;
       } catch (err) {
         console.error('Failed to load feature flags:', err);
-        autoApprove = true; // safe default
+      } finally {
+        policyBusy = false;
+        updateToggleUI();
       }
-      updateToggleUI(autoApprove);
     }
 
     async function saveAutoApproveFlag(newValue) {
+      if (policyBusy || typeof autoApprove !== 'boolean') {
+        updateToggleUI();
+        return;
+      }
+      policyBusy = true;
+      autoApprove = null;
+      updateToggleUI();
       try {
-        await AdminShared.adminFetch('/api/admin/settings/features', {
+        const receipt = await AdminShared.adminFetch('/api/admin/settings/features', {
           method: 'PUT',
           body: { photoAutoApprove: newValue },
         });
-        autoApprove = newValue;
-        updateToggleUI(autoApprove);
-        showToast(`Auto-approve ${newValue ? 'enabled' : 'disabled'}`, 'success');
-        await loadPhotos();
+        if (receipt?.success !== true || receipt.features?.photoAutoApprove !== newValue) {
+          throw new Error('Policy change not confirmed');
+        }
+        autoApprove = receipt.features.photoAutoApprove;
+        showToast(`Auto-approve uploads ${newValue ? 'enabled' : 'disabled'}`, 'success');
       } catch (err) {
         console.error('Failed to save feature flag:', err);
-        showToast('Failed to update auto-approve setting', 'error');
-        // Revert toggle
-        updateToggleUI(autoApprove);
+        showToast('Policy change not confirmed. Retry to check the current setting.', 'error');
+      } finally {
+        policyBusy = false;
+        updateToggleUI();
       }
+      await loadPhotos();
     }
 
-    // Toggle change handler
     if (toggleEl) {
-      toggleEl.addEventListener('change', async () => {
-        const newValue = toggleEl.checked;
-        // Disable toggle while saving
-        toggleEl.disabled = true;
-        await saveAutoApproveFlag(newValue);
-        toggleEl.disabled = false;
-      });
+      toggleEl.addEventListener('change', () => saveAutoApproveFlag(toggleEl.checked));
     }
+    policyRetry?.addEventListener('click', async () => {
+      if (policyBusy) {
+        return;
+      }
+      await loadAutoApproveFlag();
+      await loadPhotos();
+    });
 
     // ── Data loading ──────────────────────────────────────────────────────────
     async function loadSuppliers() {
@@ -184,36 +211,57 @@
       if (!queueEl) {
         return;
       }
+      const sequence = ++loadSequence;
+      photoLoadStatus = 'loading';
+      photos = [];
       queueEl.innerHTML = '<div class="card"><p>Loading photos…</p></div>';
-
-      try {
-        await loadSuppliers();
-
-        if (autoApprove) {
-          // Library mode: load all approved gallery photos
-          const data = await AdminShared.api('/api/admin/photos/library');
-          photos = (data.photos || []).map(p => ({
-            ...p,
-            id: p.id || stablePhotoId(p.supplierId, p.url || ''),
-            uploadedAt: p.uploadedAt || null,
-          }));
-        } else {
-          // Queue mode: load pending photos
-          const data = await AdminShared.api('/api/admin/photos/pending');
-          photos = (data.photos || []).map(p => ({
-            ...p,
-            id: p.id || stablePhotoId(p.supplierId || '', p.url || ''),
-            uploadedAt: p.uploadedAt || null,
-          }));
-        }
-
-        renderPhotos();
-      } catch (err) {
-        console.error('Error loading photos:', err);
-        showToast('Failed to load photos', 'error');
-        queueEl.innerHTML =
-          '<div class="card"><p class="small">Failed to load photos. Please try again.</p></div>';
+      updateBatchBar();
+      const libraryRequested = autoApprove === true;
+      const pendingRequest = AdminShared.api('/api/admin/photos/pending');
+      const libraryRequest = libraryRequested
+        ? AdminShared.api('/api/admin/photos/library')
+        : Promise.resolve({ photos: [] });
+      const [pending, library] = await Promise.allSettled([
+        pendingRequest,
+        libraryRequest,
+        loadSuppliers(),
+      ]);
+      if (sequence !== loadSequence) {
+        return;
       }
+      const valid = result => result.status === 'fulfilled' && Array.isArray(result.value?.photos);
+      if (!valid(pending)) {
+        photoLoadStatus = 'error';
+        queueEl.innerHTML =
+          '<div class="card"><p>Failed to load held photos.</p><button type="button" class="ef-cta btn btn-sm" data-photo-retry>Retry photos</button></div>';
+        return;
+      }
+      libraryUnavailable = libraryRequested && !valid(library);
+      const normalise = (photo, held) => ({
+        ...photo,
+        id: photo.id || stablePhotoId(photo.supplierId || '', photo.url || ''),
+        uploadedAt: photo.uploadedAt || null,
+        held,
+      });
+      // Decisions are derived exclusively from the held queue, never the upload policy.
+      const held = pending.value.photos.map(photo => normalise(photo, true));
+      const gallery =
+        !libraryUnavailable && libraryRequested
+          ? library.value.photos.map(photo => normalise(photo, false))
+          : [];
+      photos = [
+        ...held,
+        ...gallery.filter(
+          photo =>
+            !held.some(
+              item =>
+                item.id === photo.id ||
+                (item.supplierId === photo.supplierId && item.url && item.url === photo.url)
+            )
+        ),
+      ];
+      photoLoadStatus = 'ready';
+      renderPhotos();
     }
 
     // ── Moderation actions ────────────────────────────────────────────────────
@@ -252,6 +300,10 @@
     // (script-src-attr 'none'), so the card buttons are handled by one delegated listener.
     if (queueEl) {
       queueEl.addEventListener('click', event => {
+        if (event.target.closest('[data-photo-retry]')) {
+          loadPhotos();
+          return;
+        }
         const button = event.target.closest('[data-photo-action]');
         if (!button || !queueEl.contains(button)) {
           return;
@@ -280,7 +332,7 @@
         return;
       }
       const ids = getSelectedIds();
-      if (!autoApprove && ids.length > 0) {
+      if (ids.length > 0) {
         batchBar.classList.add('active');
         if (batchCount) {
           batchCount.textContent = `${ids.length} selected`;
@@ -349,6 +401,12 @@
         return;
       }
 
+      if (photoLoadStatus !== 'ready') {
+        return;
+      }
+      const libraryWarning = libraryUnavailable
+        ? '<div class="card"><p>Photo library unavailable. Held photos are shown below.</p><button type="button" class="ef-cta btn btn-sm" data-photo-retry>Retry photos</button></div>'
+        : '';
       const searchTerm = (searchInput ? searchInput.value : '').toLowerCase().trim();
       let filtered = photos;
 
@@ -362,19 +420,20 @@
       if (filtered.length === 0) {
         const emptyMsg = searchTerm
           ? 'No photos found matching your search.'
-          : autoApprove
-            ? 'No photos in the library yet.'
+          : autoApprove === true && !libraryUnavailable
+            ? 'No photos in the library yet. No photos awaiting approval.'
             : 'No photos awaiting approval.';
-        queueEl.innerHTML = `
+        queueEl.innerHTML = `${libraryWarning}
         <div class="photo-queue__empty">
           <div>${emptyMsg}</div>
         </div>`;
+        updateBatchBar();
         return;
       }
 
       const countText = `Showing ${filtered.length} photo${filtered.length !== 1 ? 's' : ''}${photos.length !== filtered.length ? ` (filtered from ${photos.length} total)` : ''}`;
 
-      queueEl.innerHTML = `
+      queueEl.innerHTML = `${libraryWarning}
       <p class="ap-photo-count">${countText}</p>
       ${filtered.map(photo => renderPhotoCard(photo)).join('')}`;
 
@@ -382,6 +441,7 @@
       queueEl.querySelectorAll('.photo-queue__checkbox').forEach(cb => {
         cb.addEventListener('change', updateBatchBar);
       });
+      updateBatchBar();
     }
 
     function renderPhotoCard(photo) {
@@ -391,7 +451,7 @@
       const safeSupplierId = escapeHtml(photo.supplierId || '');
       const safeCaption = photo.caption ? escapeHtml(photo.caption) : '';
 
-      const badgeHtml = autoApprove
+      const badgeHtml = !photo.held
         ? '<span class="photo-queue__badge photo-queue__badge--approved">In library</span>'
         : '<span class="photo-queue__badge photo-queue__badge--pending">Pending</span>';
 
@@ -399,7 +459,7 @@
         ? `<span class="photo-queue__badge">${formatFileSize(photo.size)}</span>`
         : '';
 
-      const actionsHtml = autoApprove
+      const actionsHtml = !photo.held
         ? ''
         : `
       <div class="photo-queue__actions">
@@ -407,7 +467,7 @@
         <button class="ef-cta photo-queue__btn photo-queue__btn--reject" data-photo-action="reject" data-photo-id="${safeId}" type="button">Reject</button>
       </div>`;
 
-      const checkboxHtml = autoApprove
+      const checkboxHtml = !photo.held
         ? ''
         : `
       <input type="checkbox" class="photo-queue__checkbox" data-photo-id="${safeId}" aria-label="Select photo">`;

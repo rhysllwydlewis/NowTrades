@@ -32,9 +32,9 @@ function getPexelsHealth() {
 router.get('/overview', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
     const [settings, content, photos, packages, collageMedia, dbStatus] = await Promise.all([
-      dbUnified.read('settings'),
+      dbUnified.read('settings', { requireCurrent: true }),
       dbUnified.read('content'),
-      dbUnified.read('photos'),
+      dbUnified.read('photos', { requireCurrent: true }),
       dbUnified.read('packages'),
       listCollageMedia().catch(error => {
         logger.warn('Failed to read the homepage upload catalogue:', error.message);

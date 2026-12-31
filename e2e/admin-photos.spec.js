@@ -43,7 +43,9 @@ async function setupMocks(page, { autoApprove = true, photos = [], suppliers = [
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ pendingPhotos: autoApprove ? 0 : photos.length }),
+      body: JSON.stringify({
+        pendingPhotos: photos.filter(photo => photo.status === 'pending').length,
+      }),
     })
   );
 
@@ -64,24 +66,28 @@ async function setupMocks(page, { autoApprove = true, photos = [], suppliers = [
     });
   });
 
-  // Photo library (auto-approve ON)
+  // Approved photo library (shown when auto-approve is ON)
   await page.route('**/api/admin/photos/library', route =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ success: true, count: photos.length, photos }),
+      body: JSON.stringify({
+        success: true,
+        count: photos.filter(photo => photo.status === 'approved').length,
+        photos: photos.filter(photo => photo.status === 'approved'),
+      }),
     })
   );
 
-  // Pending photos (auto-approve OFF)
+  // Existing held photos remain independent of upload policy
   await page.route('**/api/admin/photos/pending', route =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
         success: true,
-        count: autoApprove ? 0 : photos.length,
-        photos: autoApprove ? [] : photos,
+        count: photos.filter(photo => photo.status === 'pending').length,
+        photos: photos.filter(photo => photo.status === 'pending'),
         autoApprove,
       }),
     })
@@ -345,22 +351,12 @@ test.describe('Admin Photos — toggle interaction', () => {
   });
 });
 
-test.describe('Admin Photos — API: pending endpoint respects flag @backend', () => {
-  test('GET /api/admin/photos/pending returns empty when auto-approve is ON', async ({
-    request,
-  }) => {
-    const response = await request.get('/api/admin/photos/pending');
-
-    if (response.ok()) {
-      const data = await response.json();
-      // When autoApprove is ON on the live server, the list should be empty
-      if (data.autoApprove === true) {
-        expect(data.photos).toEqual([]);
-        expect(data.count).toBe(0);
-      }
-    } else {
-      // 401/403 expected without auth — that's fine
-      expect([401, 403]).toContain(response.status());
-    }
-  });
+test('auto-approve ON retains held photos and their actions alongside approved gallery', async ({
+  page,
+}) => {
+  await setupMocks(page, { autoApprove: true, photos: [...SAMPLE_PHOTOS, ...PENDING_PHOTOS] });
+  await page.goto('/admin-moderation?tab=photos');
+  await expect(page.locator('.photo-queue__badge--approved')).toHaveCount(SAMPLE_PHOTOS.length);
+  await expect(page.locator('.photo-queue__badge--pending')).toHaveCount(PENDING_PHOTOS.length);
+  await expect(page.locator('.photo-queue__btn--approve')).toHaveCount(PENDING_PHOTOS.length);
 });

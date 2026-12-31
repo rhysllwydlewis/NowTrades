@@ -99,17 +99,28 @@ describe('admin management overview helper', () => {
     expect(isPendingPhoto({ rejected: true })).toBe(false);
   });
 
-  test('auto approve enabled keeps stored pending records out of manual review recommendations', () => {
+  test('auto approve enabled keeps explicit held records in manual review recommendations', () => {
     const overview = buildAdminManagementOverview({
       settings: { features: { photoAutoApprove: true } },
       photos: [{ status: 'pending' }, { approved: false, rejected: false }],
       pexelsStatus: { configured: true },
     });
 
-    expect(overview.media.supplierPhotos.pending).toBe(0);
+    expect(overview.media.supplierPhotos.pending).toBe(1);
     expect(overview.media.supplierPhotos.storedPending).toBe(2);
-    expect(overview.recommendations.map(item => item.id)).not.toContain('media-pending-photos');
+    expect(overview.recommendations.map(item => item.id)).toContain('media-pending-photos');
   });
+
+  test.each([{ photoAutoApprove: 'unknown' }, 'unknown', null])(
+    'unknown policy stays unknown while held count remains actionable (%p)',
+    features => {
+      const overview = buildAdminManagementOverview({
+        settings: { features },
+        photos: [{ status: 'pending' }],
+      });
+      expect(overview.media.supplierPhotos).toMatchObject({ autoApprove: null, pending: 1 });
+    }
+  );
 
   test('summarises media review state and Pexels metrics', () => {
     const summary = buildMediaSummary({
@@ -126,7 +137,7 @@ describe('admin management overview helper', () => {
 
     expect(summary.supplierPhotos).toEqual({
       total: 4,
-      pending: 0,
+      pending: 1,
       storedPending: 2,
       approved: 1,
       rejected: 1,
@@ -142,7 +153,7 @@ describe('admin management overview helper', () => {
       photos: [{ status: 'pending' }, { approved: false, rejected: false }],
     });
 
-    expect(overview.media.supplierPhotos.pending).toBe(2);
+    expect(overview.media.supplierPhotos.pending).toBe(1);
     expect(overview.recommendations.map(item => item.id)).toContain('media-pending-photos');
   });
 

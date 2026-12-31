@@ -307,7 +307,9 @@ describe('Admin Settings — Availability and Booking Feature Flags', () => {
     // each PUT only their own single flag to this same endpoint — the
     // handler must read `settings.features` first and fall back to the
     // existing stored value for anything not present in the request body.
-    expect(adminContent).toContain('const existing = settings.features || {};');
+    expect(adminContent).toContain('const existing = moderationFeatureRecord(settings);');
+    expect(adminContent).toContain('return settings.features || {};');
+    expect(adminContent).toContain('const unknownOmitted = moderationFlagNames.filter(');
     expect(adminContent).toContain('const merge = (incoming, existingValue, fallback) =>');
     const normalized = adminContent.replace(/\s+/g, ' ');
     for (const flag of [

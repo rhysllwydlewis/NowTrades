@@ -70,12 +70,8 @@
       title: 'Media status',
       stats: overview => [
         {
-          value: overview.media.supplierPhotos.autoApprove
-            ? 'Auto approve on'
-            : overview.media.supplierPhotos.pending,
-          label: overview.media.supplierPhotos.autoApprove
-            ? `${overview.media.supplierPhotos.storedPending} stored pending legacy record(s), no manual queue`
-            : 'Supplier photos needing manual review',
+          value: overview.media.supplierPhotos.pending,
+          label: 'Supplier photos needing manual review',
         },
         {
           value: overview.media.homepageCollage?.total ?? 'Unavailable',
@@ -191,8 +187,15 @@
       ? new Date(homepage.updatedAt).toLocaleString()
       : 'Unable to verify';
     const source = homepage.collageEnabled ? homepage.collageSource || 'pexels' : 'Static/fallback';
-    const autoApprove = photos.autoApprove ? 'Auto-approved' : 'Manual review required';
-    const manualActions = photos.autoApprove ? 'None' : `${photos.pending || 0} pending`;
+    const autoApprove =
+      photos.autoApprove === true
+        ? 'Auto-approve new uploads'
+        : photos.autoApprove === false
+          ? 'Manual review required'
+          : 'Unavailable';
+    const manualActions = Number.isInteger(photos.pending)
+      ? `${photos.pending} pending`
+      : 'Unavailable';
     return `
       <div class="admin-live-summary" aria-label="Live homepage summary">
         <div><span>Live version</span><strong>${escapeHtml(homepage.activeVersionLabel || homepage.activeVersion || 'Unable to verify')}</strong></div>

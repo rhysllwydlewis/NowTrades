@@ -79,7 +79,7 @@ jest.mock('../../db-unified', () => ({
   }),
   writeAndVerify: jest.fn(async (name, value) => {
     mockStore[name] = value;
-    return { success: true, data: value };
+    return { success: true, verified: true, data: value };
   }),
   uid: jest.fn(prefix => `${prefix}_1`),
 }));
