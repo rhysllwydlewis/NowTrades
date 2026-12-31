@@ -415,8 +415,11 @@ function applyTicketAdministration(ticket, priority, assignedTo, role) {
     if (role !== 'admin') {
       return { status: 403, message: 'Only admins can update ticket priority' };
     }
-    ticket.priority = normalizeTicketPriority(priority);
-    ticket.prioritySource = 'admin';
+    const normalizedPriority = normalizeTicketPriority(priority);
+    if (normalizedPriority !== ticket.priority) {
+      ticket.priority = normalizedPriority;
+      ticket.prioritySource = 'admin';
+    }
   }
   if (assignedTo !== undefined) {
     if (role !== 'admin') {
