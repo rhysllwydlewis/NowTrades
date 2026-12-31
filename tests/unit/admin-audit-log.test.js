@@ -16,6 +16,7 @@ jest.mock('../../middleware/auth', () => ({
 jest.mock('../../middleware/csrf', () => ({ csrfProtection: (req, res, next) => next() }));
 jest.mock('../../db-unified', () => ({
   read: jest.fn(),
+  find: jest.fn(),
   insertOne: jest.fn().mockResolvedValue({ id: 'x' }),
   updateOne: jest.fn(),
   deleteOne: jest.fn(),
@@ -46,23 +47,6 @@ const entry = (id, timestamp, extra = {}) => ({
   timestamp,
   ...extra,
 });
-
-// True when `html` loads `asset` with a ?v= that is `min` or newer (a later bump must not break this test)
-function loadsAssetAtLeast(html, asset, min) {
-  const escaped = asset.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const m = html.match(new RegExp(`${escaped}\\?v=([0-9.]+)`));
-  if (!m) {
-    return false;
-  }
-  const a = m[1].split('.').map(Number);
-  const b = String(min).split('.').map(Number);
-  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
-    if ((a[i] || 0) !== (b[i] || 0)) {
-      return (a[i] || 0) > (b[i] || 0);
-    }
-  }
-  return true;
-}
 
 describe('auditDateBound', () => {
   it('turns a plain day into the start or the very end of that day', () => {
@@ -100,10 +84,132 @@ describe('filterAuditLogs', () => {
     expect(audit.filterAuditLogs(entries, {}).map(item => item.id)).toEqual([4, 3, 5, 2, 1]);
   });
 
+  it('normalises nested, location and flat audit records and filters case-insensitively', () => {
+    const records = [
+      {
+        id: 'nested',
+        actor: { id: 'staff-a', email: 'Staff@Example.invalid', role: 'admin' },
+        resource: { type: 'Review', id: 'review-1' },
+        action: 'REVIEW_REJECTED',
+        changes: { status: { before: 'pending', after: 'rejected' } },
+        timestamp: '2026-10-28T12:00:00Z',
+      },
+      {
+        id: 'flat',
+        adminId: 'staff-a',
+        adminEmail: 'Staff@Example.invalid',
+        targetType: 'review',
+        targetId: 'review-1',
+        action: 'review_rejected',
+        createdAt: '2026-10-28T11:00:00Z',
+      },
+      {
+        id: 'location',
+        actorId: 'staff-b',
+        actorEmail: 'location@example.invalid',
+        targetType: 'location_page',
+        targetId: 'cardiff',
+        action: 'LOCATION_UPDATED',
+        createdAt: '2026-10-28T10:00:00Z',
+      },
+    ];
+    const matching = audit.filterAuditLogs(records, {
+      adminEmail: 'staff@example.invalid',
+      action: 'review_rejected',
+      targetType: 'review',
+      targetId: 'review-1',
+    });
+    expect(matching.map(row => row.id)).toEqual(['nested', 'flat']);
+    expect(matching[0]).toMatchObject({
+      adminId: 'staff-a',
+      adminEmail: 'Staff@Example.invalid',
+      actorRole: 'admin',
+      targetType: 'Review',
+      targetId: 'review-1',
+      statusFrom: 'pending',
+      statusTo: 'rejected',
+      status: 'rejected',
+    });
+    expect(audit.filterAuditLogs(records, { adminId: 'staff-b' })[0]).toMatchObject({
+      id: 'location',
+      adminEmail: 'location@example.invalid',
+      timestamp: '2026-10-28T10:00:00.000Z',
+    });
+  });
+
   it('filters by action and by a list of target types', () => {
     expect(audit.filterAuditLogs(entries, { action: 'partner_credits_adjusted' })).toHaveLength(1);
     expect(audit.filterAuditLogs(entries, { targetType: 'partner,user' })).toHaveLength(5);
     expect(audit.filterAuditLogs(entries, { targetType: 'partner' })).toHaveLength(1);
+  });
+});
+
+describe('getAuditStatistics', () => {
+  it('groups equivalent actions and resource types across flat, nested and alternate writers', async () => {
+    const records = [
+      {
+        id: 'nested',
+        actor: { id: 'staff-a', email: 'staff@example.invalid' },
+        resource: { type: 'Supplier', id: 'trade-1' },
+        action: 'SUPPLIER_VERIFIED',
+        timestamp: '2026-10-28T12:00:00Z',
+        details: { notes: 'private verification notes', body: { private: 'private payload' } },
+      },
+      {
+        id: 'flat',
+        adminId: 'staff-a',
+        targetType: 'supplier',
+        targetId: 'trade-1',
+        action: 'supplier_verified',
+        createdAt: '2026-10-28T11:00:00Z',
+      },
+      {
+        id: 'alternate',
+        actorId: 'staff-b',
+        actorEmail: 'location@example.invalid',
+        resourceType: 'SUPPLIER',
+        resourceId: 'trade-2',
+        action: 'Supplier_Verified',
+        createdAt: '2026-10-28T10:00:00Z',
+      },
+      {
+        id: 'location',
+        actorId: 'staff-b',
+        targetType: 'location_page',
+        targetId: 'cardiff',
+        action: 'LOCATION_UPDATED',
+      },
+    ];
+    dbUnified.read.mockResolvedValue(records);
+    const { getAuditStatistics } = require('../../utils/auditTrail');
+    const result = await getAuditStatistics();
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({
+      totalLogs: 4,
+      actionCounts: { supplier_verified: 3, location_updated: 1 },
+      resourceTypeCounts: { supplier: 3, location_page: 1 },
+      topActors: [
+        { actorId: 'staff-a', actorEmail: 'staff@example.invalid', count: 2 },
+        { actorId: 'staff-b', actorEmail: 'location@example.invalid', count: 2 },
+      ],
+      dateRange: {
+        earliest: '2026-10-28T10:00:00.000Z',
+        latest: '2026-10-28T12:00:00.000Z',
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain('private verification notes');
+    expect(JSON.stringify(result)).not.toContain('private payload');
+    const filtered = await getAuditStatistics({
+      action: 'SUPPLIER_VERIFIED',
+      resourceType: 'Supplier',
+      actorId: 'staff-b',
+    });
+    expect(filtered.data.totalLogs).toBe(1);
+    expect(filtered.data.actionCounts).toEqual({ supplier_verified: 1 });
+    expect(filtered.data.resourceTypeCounts).toEqual({ supplier: 1 });
+    expect(
+      audit.filterAuditLogs(records, { action: 'supplier_verified' }).map(log => log.action)
+    ).toEqual(['SUPPLIER_VERIFIED', 'supplier_verified', 'Supplier_Verified']);
   });
 });
 
@@ -226,6 +332,191 @@ describe('audit routes', () => {
     expect(res.body.logs.map(log => log.id)).toEqual([3]);
   });
 
+  it('list, filters and exports match nested records, while full reasons stay selected-case only', async () => {
+    const reason = 'Synthetic decision reason. '.repeat(80);
+    const nested = {
+      id: 'nested-1',
+      actor: { id: 'staff-a', email: 'Staff@Example.invalid', role: 'admin' },
+      resource: { type: 'review', id: 'review-1' },
+      action: 'REVIEW_REJECTED',
+      createdAt: '2026-10-28T20:30:00Z',
+      details: {
+        reason,
+        body: { syntheticPrivate: 'never shipped' },
+        secret: 'also omitted',
+        status: 'rejected',
+      },
+      changes: {
+        status: { before: 'pending', after: 'rejected' },
+        email: { before: 'private@example.invalid', after: 'other@example.invalid' },
+      },
+      ipAddress: '192.0.2.5',
+      userAgent: 'synthetic agent',
+    };
+    dbUnified.read.mockResolvedValue([...stored, nested]);
+    dbUnified.find.mockResolvedValue([nested]);
+    const filter =
+      'adminId=staff-a&adminEmail=staff%40example.invalid&action=review_rejected&targetType=review&targetId=review-1';
+    const list = await request(app).get(`/api/admin/audit-logs?${filter}`).expect(200);
+    expect(list.body.logs).toHaveLength(1);
+    expect(list.body.logs[0]).toMatchObject({
+      id: 'nested-1',
+      hasReason: true,
+      details: { status: 'rejected' },
+      status: 'rejected',
+      adminId: 'staff-a',
+      targetId: 'review-1',
+    });
+    expect(list.text).not.toContain(reason);
+    expect(list.text).not.toContain('never shipped');
+    expect(list.text).not.toContain('private@example.invalid');
+    expect(list.text).not.toContain('192.0.2.5');
+    const filters = await request(app).get('/api/admin/audit-logs/filters').expect(200);
+    expect(filters.body.actors).toContainEqual({
+      key: 'id:staff-a',
+      id: 'staff-a',
+      email: 'Staff@Example.invalid',
+    });
+    expect(
+      filters.body.actions.filter(action => action.toLowerCase() === 'review_rejected')
+    ).toEqual(['review_rejected']);
+    const exported = await request(app)
+      .get(`/api/admin/audit/export?format=json&${filter}`)
+      .expect(200);
+    expect(exported.body.logs).toEqual(list.body.logs);
+    const csv = await request(app).get(`/api/admin/audit/export?format=csv&${filter}`).expect(200);
+    expect(csv.text).toContain('review-1');
+    expect(csv.text).not.toContain('never shipped');
+    expect(csv.text).not.toContain(reason);
+    const v2 = await require('../../utils/auditTrail').queryAuditLogs({
+      actorId: 'staff-a',
+      action: 'review_rejected',
+      resourceType: 'review',
+    });
+    expect(v2.data).toEqual(list.body.logs);
+    const detail = await request(app).get('/api/admin/audit-logs/nested-1').expect(200);
+    expect(detail.body.entry.reasons).toEqual([{ label: 'Reason', text: reason }]);
+    expect(detail.text).not.toContain('never shipped');
+    expect(detail.text).not.toContain('private@example.invalid');
+    expect(detail.text).not.toContain('192.0.2.5');
+    expect(dbUnified.find).toHaveBeenCalledWith(
+      'audit_logs',
+      { $or: [{ id: 'nested-1' }, { _id: 'nested-1' }] },
+      { throwOnError: true }
+    );
+  });
+
+  it('discloses known writer-shaped verification and credit notes only at selected case level, and preserves actual partner transitions/balances', async () => {
+    const verificationNotes = 'Synthetic verification context. '.repeat(30);
+    const creditNotes = 'Synthetic required adjustment explanation. '.repeat(12);
+    const records = [
+      {
+        id: 'verification',
+        actor: { id: 'staff-a', email: 'staff@example.invalid', role: 'admin' },
+        resource: { type: 'supplier', id: 'trade-1' },
+        action: 'SUPPLIER_VERIFIED',
+        details: {
+          notes: verificationNotes,
+          name: 'Synthetic trade',
+          body: { private: 'never return' },
+        },
+      },
+      {
+        id: 'credits',
+        adminId: 'staff-a',
+        targetType: 'partner',
+        targetId: 'partner-1',
+        action: 'partner_credits_adjusted',
+        details: {
+          amount: 25,
+          balanceBefore: 0,
+          balanceAfter: 25,
+          notes: creditNotes,
+          refCode: 'not needed',
+          transactionId: 'not needed',
+        },
+      },
+      {
+        id: 'status',
+        adminId: 'staff-a',
+        targetType: 'partner',
+        targetId: 'partner-1',
+        action: 'partner_status_changed',
+        details: { from: 'pending', to: 'active', refCode: 'not needed' },
+      },
+      {
+        id: 'payout',
+        adminId: 'staff-a',
+        targetType: 'partner_payout',
+        targetId: 'payout-1',
+        action: 'partner_payout_status_changed',
+        details: { from: 'approved', to: 'processing', payoutPoints: 1200, payoutValueGbp: 12 },
+      },
+      {
+        id: 'unrelated',
+        actor: { id: 'staff-a' },
+        resource: { type: 'user', id: 'user-1' },
+        action: 'other_updated',
+        details: {
+          notes: 'not a decision reason',
+          from: 'a',
+          to: 'b',
+          balanceBefore: 88,
+          balanceAfter: 99,
+        },
+      },
+    ];
+    dbUnified.read.mockResolvedValue(records);
+    const response = await request(app).get('/api/admin/audit-logs').expect(200);
+    const byId = new Map(response.body.logs.map(row => [row.id, row]));
+    expect(byId.get('verification')).toMatchObject({ hasReason: true, details: {} });
+    expect(byId.get('credits')).toMatchObject({
+      hasReason: true,
+      details: { amount: 25, balanceBefore: 0, balanceAfter: 25 },
+    });
+    expect(byId.get('status')).toMatchObject({
+      statusFrom: 'pending',
+      statusTo: 'active',
+      status: 'active',
+      details: { statusFrom: 'pending', statusTo: 'active' },
+    });
+    expect(byId.get('payout')).toMatchObject({
+      statusFrom: 'approved',
+      statusTo: 'processing',
+      details: { payoutPoints: 1200, payoutValueGbp: 12 },
+    });
+    expect(byId.get('unrelated')).toMatchObject({
+      hasReason: false,
+      status: null,
+      statusFrom: null,
+      statusTo: null,
+      details: {},
+    });
+    expect(response.text).not.toContain(verificationNotes);
+    expect(response.text).not.toContain(creditNotes);
+    expect(response.text).not.toContain('never return');
+    for (const [id, label, reason] of [
+      ['verification', 'Verification notes', verificationNotes],
+      ['credits', 'Credit adjustment reason', creditNotes],
+    ]) {
+      dbUnified.find.mockResolvedValue([records.find(row => row.id === id)]);
+      const detail = await request(app).get(`/api/admin/audit-logs/${id}`).expect(200);
+      expect(detail.body.entry.reasons).toEqual([{ label, text: reason }]);
+      expect(detail.text).not.toContain('never return');
+      expect(detail.text).not.toContain('not needed');
+    }
+    const exported = await request(app)
+      .get('/api/admin/audit/export?format=json&action=partner_credits_adjusted')
+      .expect(200);
+    expect(exported.body.logs).toEqual([byId.get('credits')]);
+    expect(exported.text).not.toContain(creditNotes);
+  });
+
+  it('does not invent a recorded outcome when no status was supplied', () => {
+    const row = audit.filterAuditLogs([entry('action-only', '2026-10-28T10:00:00Z')], {})[0];
+    expect(row.status).toBeNull();
+  });
+
   it('stops a spreadsheet running a value that starts with =', async () => {
     const res = await request(app).get('/api/admin/audit/export?format=csv').expect(200);
     expect(res.text).toContain(`"'=cmd|calc"`);
@@ -315,9 +606,12 @@ describe('audit and cashout pages', () => {
     expect(script).toContain('Showing ${first}–${last} of ${totalEntries} entries');
     // dates go to the server as plain days, not midnight timestamps
     expect(script).not.toContain('toISOString');
-    expect(
-      loadsAssetAtLeast(read('public/admin-audit.html'), 'admin-audit-init.js', '18.5.12')
-    ).toBe(true);
+    const hash = require('node:crypto')
+      .createHash('sha256')
+      .update(script)
+      .digest('hex')
+      .slice(0, 12);
+    expect(read('public/admin-audit.html')).toContain(`admin-audit-init.js?v=${hash}`);
   });
 
   it('the export carries the same filters as the list', () => {

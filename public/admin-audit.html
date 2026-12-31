@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=e5bbe9f12f9c">
   <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=9e22e880ae39">
+  <link rel="stylesheet" href="/assets/css/admin-audit.css?v=27522cb42217">
 </head>
 <body class="has-admin-navbar admin">
 <div id="adminNavbarMount"></div>
@@ -57,6 +58,10 @@
         <select id="targetTypeFilter" class="filter-select" aria-label="Filter by type">
           <option value="">All Types</option>
         </select>
+        <select id="actorFilter" class="filter-select" aria-label="Filter by actor">
+          <option value="">All actors</option>
+        </select>
+        <input type="text" id="targetIdFilter" class="filter-select" placeholder="Target ID" aria-label="Filter by target ID">
         <input type="date" id="startDateFilter" class="filter-select" aria-label="From date">
         <input type="date" id="endDateFilter" class="filter-select" aria-label="To date (included)">
         <button class="ef-cta btn btn-secondary" id="clearFilters">Clear Filters</button>
@@ -75,6 +80,14 @@
   </div>
 </main>
 
+<dialog id="auditDetailDialog" class="audit-detail-dialog" aria-labelledby="auditDetailTitle">
+  <header class="audit-detail-header">
+    <h2 id="auditDetailTitle">Audit entry</h2>
+    <button type="button" class="ef-cta btn btn-secondary" id="auditDetailClose">Close</button>
+  </header>
+  <div id="auditDetailBody" aria-live="polite"></div>
+</dialog>
+
 <footer class="footer" role="contentinfo">
   <div class="container flex-between">
     <div><strong>NowTrades</strong><br><span class="small">Find local tradespeople and plan your project.</span></div>
@@ -90,7 +103,7 @@
   </footer>
 
 <script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
-<script src="/assets/js/pages/admin-audit-init.js?v=18.7.0" defer></script>
+<script src="/assets/js/pages/admin-audit-init.js?v=dfdd8d996c81" defer></script>
 
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>
