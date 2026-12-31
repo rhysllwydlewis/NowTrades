@@ -21,6 +21,9 @@ describe('strict local enquiry reads and writes', () => {
   let db, fixture, read, write, rename, mkdir, backup;
   const name = 'contact_enquiries.json';
   const collection = 'contact_enquiries';
+  const queueName = 'community_reports.json';
+  const fixtureFile = file =>
+    [name, 'external_contacts.json', queueName].some(target => file.includes(target));
 
   beforeAll(async () => {
     for (const key of [
@@ -48,11 +51,14 @@ describe('strict local enquiry reads and writes', () => {
   });
 
   beforeEach(() => {
-    fixture = new Map([[`${name}.bak`, JSON.stringify([{ id: 'fixture', status: 'old backup' }])]]);
+    fixture = new Map([
+      [`${name}.bak`, JSON.stringify([{ id: 'fixture', status: 'old backup' }])],
+      [`${queueName}.bak`, JSON.stringify([{ id: 'stale-report', status: 'open' }])],
+    ]);
     const original = fs.readFileSync;
     read = jest.spyOn(fs, 'readFileSync').mockImplementation((filename, ...args) => {
       const file = path.basename(String(filename));
-      if (file.includes('contact_enquiries.json') || file.includes('external_contacts.json')) {
+      if (fixtureFile(file)) {
         if (!fixture.has(file)) {
           throw Object.assign(new Error('Synthetic missing collection'), { code: 'ENOENT' });
         }
@@ -78,9 +84,7 @@ describe('strict local enquiry reads and writes', () => {
     const exists = fs.existsSync;
     jest.spyOn(fs, 'existsSync').mockImplementation(filename => {
       const file = path.basename(String(filename));
-      return file.includes('contact_enquiries.json') || file.includes('external_contacts.json')
-        ? fixture.has(file)
-        : exists(filename);
+      return fixtureFile(file) ? fixture.has(file) : exists(filename);
     });
   });
 
@@ -104,6 +108,45 @@ describe('strict local enquiry reads and writes', () => {
       expect(backup).not.toHaveBeenCalled();
     }
   );
+
+  test.each(['', '{corrupt', '{}', undefined])(
+    'strict local queue find rejects missing/corrupt/non-array current primary (%p) without fallback',
+    async raw => {
+      if (raw !== undefined) {
+        fixture.set(queueName, raw);
+      }
+      // requireCurrent alone must propagate failure too; neither call may read the stale backup.
+      await expect(
+        db.find('community_reports', { status: 'open' }, { requireCurrent: true })
+      ).rejects.toThrow();
+      await expect(db.find('community_reports', () => true, strict)).rejects.toThrow();
+      expect(read.mock.calls.some(([file]) => String(file).endsWith('.bak'))).toBe(false);
+      expect(write).not.toHaveBeenCalled();
+      expect(rename).not.toHaveBeenCalled();
+      expect(mkdir).not.toHaveBeenCalled();
+      expect(backup).not.toHaveBeenCalled();
+    }
+  );
+
+  test('strict queue find returns actual current matches and a genuine empty result', async () => {
+    fixture.set(
+      queueName,
+      JSON.stringify([
+        { id: 'current-open', status: 'open' },
+        { id: 'current-dismissed', status: 'dismissed' },
+      ])
+    );
+    await expect(db.find('community_reports', { status: 'open' }, strict)).resolves.toEqual([
+      { id: 'current-open', status: 'open' },
+    ]);
+    await expect(
+      db.find('community_reports', row => row.status === 'dismissed', { requireCurrent: true })
+    ).resolves.toEqual([{ id: 'current-dismissed', status: 'dismissed' }]);
+    fixture.set(queueName, '[]');
+    await expect(db.find('community_reports', { status: 'open' }, strict)).resolves.toEqual([]);
+    expect(read.mock.calls.some(([file]) => String(file).endsWith('.bak'))).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+  });
 
   test('unregistered external collection fails without initialization', async () => {
     await expect(db.read('external_contacts', strict)).rejects.toThrow('Unknown collection');

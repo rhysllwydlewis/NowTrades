@@ -260,7 +260,7 @@
     </p>
 
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:1rem;">
-      <input id="automationEnabled" type="checkbox" role="switch" style="width:18px;height:18px;">
+      <input id="automationEnabled" type="checkbox" role="switch" disabled style="width:18px;height:18px;">
       <label for="automationEnabled" style="font-weight:600;">Enable automated sending</label>
     </div>
 
@@ -321,8 +321,9 @@
       </div>
     </div>
 
-    <div style="display:flex;align-items:center;gap:12px;">
-      <button type="button" id="automationSaveBtn" class="btn-primary">Save automation settings</button>
+    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;">
+      <button type="button" id="automationSaveBtn" class="btn-primary" disabled>Save automation settings</button>
+      <button type="button" id="automationRetryBtn" class="btn-secondary" hidden style="display:none;">Retry loading settings</button>
       <span id="automationStatus" role="status" aria-live="polite"></span>
     </div>
     <p id="automationLastSent" class="dashboard-subtitle" style="margin-top:0.75rem;"></p>
@@ -421,7 +422,7 @@
 <script src="/assets/js/utils/admin-pager.js?v=18.5.13" defer></script>
 <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
 <script src="/assets/js/pages/admin-campaigns-init.js?v=3091cf74623d" defer></script>
-<script src="/assets/js/pages/admin-campaigns-automation-init.js?v=853eb1a8e995" defer></script>
+<script src="/assets/js/pages/admin-campaigns-automation-init.js?v=350af7ea7089" defer></script>
 <script src="/assets/js/pages/admin-email-previews-init.js?v=18.5.15" defer></script>
 <script src="/assets/js/pages/admin-emails-init.js?v=fce9c2798b03" defer></script>
 </body>

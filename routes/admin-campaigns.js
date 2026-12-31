@@ -23,7 +23,7 @@ const logger = require('../utils/logger');
 const { authRequired, roleRequired } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter } = require('../middleware/rateLimits');
-const dbUnified = require('../db-unified');
+const { readAutomation, mutateAutomation } = require('../services/newsletterAutomationSettings');
 const { marketingAudience } = require('../services/marketingEligibility.service');
 const { emailDeliveryOutcome, campaignOutcomeCounts, describeCampaign } = require('../services/emailDeliveryReceipt');
 const postmark = require('../utils/postmark');
@@ -220,8 +220,7 @@ const VALID_AUDIENCES = ['both', 'marketing', 'newsletter'];
 
 router.get('/automation', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    const settings = (await dbUnified.read('settings')) || {};
-    return res.json({ ok: true, automation: settings.newsletterAutomation || null });
+    return res.json({ ok: true, automation: await readAutomation() });
   } catch (err) {
     logger.error('[campaigns/automation] Error reading config:', err.message);
     return res.status(500).json({ ok: false, error: 'Failed to load automation settings.' });
@@ -242,6 +241,10 @@ router.put('/automation', authRequired, roleRequired('admin'), csrfProtection, a
       ctaText,
       ctaUrl,
     } = req.body || {};
+
+    if (typeof enabled !== 'boolean') {
+      return res.status(400).json({ ok: false, error: 'enabled must be a boolean.' });
+    }
 
     if (enabled) {
       if (!VALID_CADENCES.includes(cadence)) {
@@ -280,9 +283,7 @@ router.put('/automation', authRequired, roleRequired('admin'), csrfProtection, a
       return res.status(400).json({ ok: false, error: validationError });
     }
 
-    const settings = (await dbUnified.read('settings')) || {};
-    const existing = settings.newsletterAutomation || {};
-    settings.newsletterAutomation = {
+    const automation = await mutateAutomation(existing => ({
       ...existing,
       enabled: Boolean(enabled),
       cadence: cadence || existing.cadence,
@@ -294,10 +295,9 @@ router.put('/automation', authRequired, roleRequired('admin'), csrfProtection, a
       bodyHtml: bodyHtml !== undefined ? bodyHtml : existing.bodyHtml,
       ctaText: ctaText !== undefined ? ctaText : existing.ctaText,
       ctaUrl: ctaUrl !== undefined ? ctaUrl : existing.ctaUrl,
-    };
-    await dbUnified.writeAndVerify('settings', settings);
+    }));
 
-    return res.json({ ok: true, automation: settings.newsletterAutomation });
+    return res.json({ ok: true, automation });
   } catch (err) {
     logger.error('[campaigns/automation] Error saving config:', err.message);
     return res.status(500).json({ ok: false, error: 'Failed to save automation settings.' });

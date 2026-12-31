@@ -121,6 +121,11 @@ jobs:
           tests/unit/partner-cashout-strict-store-edge-coverage.test.js
           tests/unit/partner-cashout-admin-ui.test.js
           tests/unit/admin-group7.test.js
+      - name: Verify complete community report and held-content queues
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/community-admin-api.test.js
+          tests/integration/community-api.test.js
       - name: Verify synthetic admin payment and refund receipts
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -137,6 +142,8 @@ jobs:
           tests/unit/postmark-critical-delivery.test.js
           tests/unit/postmark-send-retry.test.js
           tests/unit/admin-campaigns.test.js
+          tests/integration/admin-campaigns-automation.test.js
+          tests/unit/newsletter-cadence-scheduler.test.js
       - name: Verify synthetic trade billing, ownership and checkout recovery
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -244,6 +251,8 @@ jobs:
         run: >-
           npx playwright test e2e/profile-customization-theme-modes.spec.js --project=chromium
           --grep 'a phone user can click Save now'
+      - name: Verify community moderation queue pagination in Chromium
+        run: npx --no-install playwright test e2e/admin-community-queue-pagination.spec.js --project=chromium
       - name: Verify trade verification result UI
         run: npx --no-install playwright test e2e/admin-trade-verification-batch.spec.js --project=chromium
       - name: Verify partner state receipts and legacy row in admin UI
@@ -373,6 +382,8 @@ jobs:
           tests/integration/admin-partner-credit-postgres.test.js
       - name: Verify enquiry revision conflicts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/admin-enquiry-state-acceptance.test.cjs
+      - name: Verify recurring newsletter settings on isolated PostgreSQL
+        run: node --test scripts/neon-adapter/newsletter-automation-acceptance.test.cjs
       - name: Verify incoming partner enquiry receipt and staff queues on isolated PostgreSQL
         env:
           ADMIN_EXTERNAL_ENQUIRY_TEST_POSTGRES: '1'
