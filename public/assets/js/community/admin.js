@@ -358,10 +358,10 @@
                   <div class="efc-post__actions">
                     <button type="button" class="efc-action" data-report-action="actioned" data-id="${EFC.esc(
                       report.id
-                    )}">Uphold</button>
+                    )}" data-revision="${EFC.esc(report.updatedAt || '')}">Uphold</button>
                     <button type="button" class="efc-action" data-report-action="dismissed" data-id="${EFC.esc(
                       report.id
-                    )}">Dismiss</button>
+                    )}" data-revision="${EFC.esc(report.updatedAt || '')}">Dismiss</button>
                     ${
                       report.discussionStableId
                         ? `<a class="efc-action" href="/community/discussion/${EFC.esc(
@@ -410,13 +410,13 @@
                       <div class="efc-post__actions">
                         <button type="button" class="efc-action" data-content-action="approve" data-type="${
                           item.kind
-                        }" data-id="${EFC.esc(item.id)}">Approve</button>
+                        }" data-id="${EFC.esc(item.id)}" data-revision="${EFC.esc(item.updatedAt || '')}">Approve</button>
                         <button type="button" class="efc-action" data-content-action="remove" data-type="${
                           item.kind
-                        }" data-id="${EFC.esc(item.id)}">Remove</button>
+                        }" data-id="${EFC.esc(item.id)}" data-revision="${EFC.esc(item.updatedAt || '')}">Remove</button>
                         <button type="button" class="efc-action" data-content-action="mark_spam" data-type="${
                           item.kind
-                        }" data-id="${EFC.esc(item.id)}">Mark as spam</button>
+                        }" data-id="${EFC.esc(item.id)}" data-revision="${EFC.esc(item.updatedAt || '')}">Mark as spam</button>
                       </div>
                     </li>`
                   )
@@ -477,7 +477,7 @@
           ? `<ul class="efc-list">${data.actions
               .map(
                 item => `<li class="efc-discussion efc-discussion--stacked">
-                  <p class="efc-meta">${EFC.esc(item.action)} · ${EFC.esc(item.targetType)} ${EFC.esc(
+                  <p class="efc-meta">${EFC.esc(String(item.action || '').replaceAll('_', ' '))} · ${EFC.esc(item.targetType)} ${EFC.esc(
                     item.targetId
                   )} · ${EFC.esc(item.moderatorHandle)} · ${EFC.esc(EFC.timeAgo(item.createdAt))}</p>
                   ${item.reason ? `<p class="efc-discussion__excerpt">${EFC.esc(item.reason)}</p>` : ''}
@@ -560,17 +560,40 @@
   function wireReportActions() {
     root.querySelectorAll('[data-report-action]').forEach(button => {
       button.addEventListener('click', async () => {
+        const controls = Array.from(
+          button.closest('.efc-post__actions').querySelectorAll('button')
+        );
+        if (button.disabled) {
+          return;
+        }
+        controls.forEach(control => {
+          control.disabled = true;
+        });
         try {
-          await EFC.api(`${ADMIN}/reports/${button.dataset.id}`, {
+          const result = await EFC.api(`${ADMIN}/reports/${button.dataset.id}`, {
             method: 'PATCH',
-            body: { status: button.dataset.reportAction },
+            body: {
+              status: button.dataset.reportAction,
+              expectedUpdatedAt: button.dataset.revision || null,
+            },
           });
-          EFC.announce('Report updated.');
+          if (
+            result?.report?.id !== button.dataset.id ||
+            result.report.status !== button.dataset.reportAction ||
+            typeof result.changed !== 'boolean'
+          ) {
+            throw new Error('Report decision was not confirmed. Reload the queue.');
+          }
+          EFC.announce(result.changed ? 'Report decision recorded.' : 'Report already decided.');
           if (active === 'reports') {
-            load({ focusQueue: true });
+            await load({ focusQueue: true });
           }
         } catch (error) {
           EFC.announce(error.message, 'error');
+        } finally {
+          controls.forEach(control => {
+            control.disabled = false;
+          });
         }
       });
     });
@@ -583,17 +606,45 @@
   function wireContentActions() {
     root.querySelectorAll('[data-content-action]').forEach(button => {
       button.addEventListener('click', async () => {
+        const controls = Array.from(
+          button.closest('.efc-post__actions').querySelectorAll('button')
+        );
+        if (button.disabled) {
+          return;
+        }
+        controls.forEach(control => {
+          control.disabled = true;
+        });
         try {
-          await EFC.api(`${ADMIN}/content/${button.dataset.type}/${button.dataset.id}/action`, {
-            method: 'POST',
-            body: { action: button.dataset.contentAction },
-          });
-          EFC.announce('Decision applied.');
+          const result = await EFC.api(
+            `${ADMIN}/content/${button.dataset.type}/${button.dataset.id}/action`,
+            {
+              method: 'POST',
+              body: {
+                action: button.dataset.contentAction,
+                expectedUpdatedAt: button.dataset.revision || null,
+              },
+            }
+          );
+          const expectedState =
+            button.dataset.contentAction === 'approve' ? 'published' : 'removed';
+          if (
+            result?.applied !== button.dataset.contentAction ||
+            result.state !== expectedState ||
+            typeof result.changed !== 'boolean'
+          ) {
+            throw new Error('Content decision was not confirmed. Reload the queue.');
+          }
+          EFC.announce(result.changed ? 'Decision applied.' : 'Content already published.');
           if (active === 'content') {
-            load({ focusQueue: true });
+            await load({ focusQueue: true });
           }
         } catch (error) {
           EFC.announce(error.message, 'error');
+        } finally {
+          controls.forEach(control => {
+            control.disabled = false;
+          });
         }
       });
     });
