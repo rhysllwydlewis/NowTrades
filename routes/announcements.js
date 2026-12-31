@@ -11,6 +11,7 @@ const express = require('express');
 const logger = require('../utils/logger');
 const dbUnified = require('../db-unified');
 const { apiLimiter } = require('../middleware/rateLimits');
+const { isPublicAnnouncement } = require('../utils/announcementVisibility');
 
 const router = express.Router();
 
@@ -21,9 +22,10 @@ const router = express.Router();
  */
 router.get('/announcements', apiLimiter, async (req, res) => {
   try {
-    const content = (await dbUnified.read('content')) || {};
+    const content =
+      (await dbUnified.read('content', { throwOnError: true, requireCurrent: true })) || {};
     const announcements = (content.announcements || [])
-      .filter(a => a.active)
+      .filter(isPublicAnnouncement)
       .map(a => ({
         id: a.id,
         message: a.message,

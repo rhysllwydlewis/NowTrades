@@ -1,5 +1,7 @@
 'use strict';
 
+const { isPublicAnnouncement } = require('./announcementVisibility');
+
 const { buildHomepageManager } = require('./homepage-manager');
 
 function asArray(value) {
@@ -105,8 +107,8 @@ function buildContentSummary(content = {}, packages = []) {
     heroUpdatedAt: homepage.updatedAt || homepage.heroImageUpdatedAt || null,
     announcements: {
       total: announcements.length,
-      active: countWhere(announcements, announcement => announcement.active !== false),
-      inactive: countWhere(announcements, announcement => announcement.active === false),
+      active: countWhere(announcements, isPublicAnnouncement),
+      inactive: countWhere(announcements, announcement => !isPublicAnnouncement(announcement)),
     },
     faqs: {
       total: faqs.length,

@@ -61,6 +61,19 @@ describe('admin management overview helper', () => {
     expect(summary.featuredPackages).toEqual({ total: 2, approved: 1 });
   });
 
+  test('public active count excludes private and ambiguous legacy notice records', () => {
+    const summary = buildContentSummary({
+      announcements: [
+        { active: true },
+        { active: true, visibility: 'public-banner', notifiedCount: 2 },
+        { active: true, notifiedCount: 0, lastNotifiedAt: null },
+        { active: true, visibility: 'notification-only' },
+        { active: false },
+      ],
+    });
+    expect(summary.announcements).toEqual({ total: 5, active: 2, inactive: 3 });
+  });
+
   test('accepts singleton content documents returned as arrays from Mongo-style reads', () => {
     const summary = buildContentSummary([
       {

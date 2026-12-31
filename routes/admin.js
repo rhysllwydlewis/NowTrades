@@ -2600,15 +2600,39 @@ router.post(
   }
 );
 
+const ANNOUNCEMENT_TARGETS = ['all', 'customers', 'suppliers', 'admins'];
+const {
+  PUBLIC_BANNER,
+  NOTIFICATION_ONLY,
+  isUnverifiedLegacyNotice,
+  adminAnnouncement,
+} = require('../utils/announcementVisibility');
+const ANNOUNCEMENT_CURRENT = { throwOnError: true, requireCurrent: true };
+
+function announcementNotifications(users, target, announcement) {
+  const roleMap = { customers: 'customer', suppliers: 'supplier', admins: 'admin' };
+  const recipients = target === 'all' ? users : users.filter(user => user.role === roleMap[target]);
+  return recipients.map(user => ({
+    userId: user.id,
+    type: 'announcement',
+    title: 'Announcement',
+    message: announcement.message,
+    // Only an explicitly staff-only notice belongs in the staff bell. An
+    // all-users notice belongs in everyone's ordinary personal inbox.
+    ...(target === 'admins' ? { category: 'admin' } : {}),
+    metadata: { announcementType: announcement.type },
+  }));
+}
+
 /**
  * GET /api/admin/content/announcements
  * Get all announcements
  */
 router.get('/content/announcements', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    const content = (await dbUnified.read('content')) || {};
+    const content = (await dbUnified.read('content', ANNOUNCEMENT_CURRENT)) || {};
     const announcements = content.announcements || [];
-    res.json(announcements);
+    res.json(announcements.map(adminAnnouncement));
   } catch (error) {
     logger.error('Error reading content/announcements:', error);
     res.status(500).json({ error: 'Failed to load announcements' });
@@ -2627,37 +2651,48 @@ router.post(
   async (req, res) => {
     const { message, type, active } = req.body;
 
-    if (!message) {
+    if (typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({ error: 'Message is required' });
     }
-
-    const content = (await dbUnified.read('content')) || {};
-    if (!content.announcements) {
-      content.announcements = [];
+    if (active !== undefined && typeof active !== 'boolean') {
+      return res.status(400).json({ error: 'Invalid public banner status' });
     }
 
-    const announcement = {
-      id: generateUniqueId('announcement'),
-      message,
-      type: type || 'info',
-      active: active !== false,
-      createdAt: new Date().toISOString(),
-      createdBy: req.user.email,
-    };
+    try {
+      const content = (await dbUnified.read('content', ANNOUNCEMENT_CURRENT)) || {};
+      if (!content.announcements) {
+        content.announcements = [];
+      }
 
-    content.announcements.push(announcement);
-    await dbUnified.write('content', content);
+      const announcement = {
+        id: generateUniqueId('announcement'),
+        message,
+        type: type || 'info',
+        visibility: PUBLIC_BANNER,
+        active: active === true,
+        createdAt: new Date().toISOString(),
+        createdBy: req.user.email,
+      };
 
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: 'ANNOUNCEMENT_CREATED',
-      targetType: 'announcement',
-      targetId: announcement.id,
-      details: { message, type },
-    });
+      content.announcements.push(announcement);
+      if (!(await dbUnified.write('content', content))) {
+        return res.status(503).json({ error: 'Announcement could not be saved' });
+      }
 
-    return res.json({ success: true, announcement });
+      auditLog({
+        adminId: req.user.id,
+        adminEmail: req.user.email,
+        action: 'ANNOUNCEMENT_CREATED',
+        targetType: 'announcement',
+        targetId: announcement.id,
+        details: { message, type },
+      });
+
+      return res.json({ success: true, announcement });
+    } catch (error) {
+      logger.error('Error creating announcement:', error);
+      return res.status(500).json({ error: 'Failed to save announcement' });
+    }
   }
 );
 
@@ -2667,7 +2702,7 @@ router.post(
  */
 router.get('/content/announcements/:id', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    const content = (await dbUnified.read('content')) || {};
+    const content = (await dbUnified.read('content', ANNOUNCEMENT_CURRENT)) || {};
     const announcements = content.announcements || [];
     const announcement = announcements.find(a => a.id === req.params.id);
 
@@ -2675,7 +2710,7 @@ router.get('/content/announcements/:id', authRequired, roleRequired('admin'), as
       return res.status(404).json({ error: 'Announcement not found' });
     }
 
-    return res.json(announcement);
+    return res.json(adminAnnouncement(announcement));
   } catch (error) {
     logger.error('Error reading announcement:', error);
     return res.status(500).json({ error: 'Failed to load announcement' });
@@ -2692,39 +2727,85 @@ router.put(
   roleRequired('admin'),
   csrfProtection,
   async (req, res) => {
-    const { message, type, active } = req.body;
+    const { message, type, active, confirmPublicRepublish } = req.body || {};
 
-    const content = (await dbUnified.read('content')) || {};
-    if (!content.announcements) {
-      return res.status(404).json({ error: 'Announcement not found' });
+    try {
+      const content = (await dbUnified.read('content', ANNOUNCEMENT_CURRENT)) || {};
+      if (!content.announcements) {
+        return res.status(404).json({ error: 'Announcement not found' });
+      }
+
+      const announcementIndex = content.announcements.findIndex(a => a.id === req.params.id);
+      if (announcementIndex === -1) {
+        return res.status(404).json({ error: 'Announcement not found' });
+      }
+
+      const current = content.announcements[announcementIndex];
+      if (active !== undefined && typeof active !== 'boolean') {
+        return res.status(400).json({ error: 'Invalid public banner status' });
+      }
+      if (current.visibility === NOTIFICATION_ONLY && active === true) {
+        return res.status(400).json({
+          error:
+            'An in-app-only notice cannot become a public banner. Create a separate public announcement.',
+        });
+      }
+
+      const unverified = isUnverifiedLegacyNotice(current);
+      if (
+        unverified &&
+        active === true &&
+        (confirmPublicRepublish !== true || typeof message !== 'string' || !message.trim())
+      ) {
+        return res
+          .status(409)
+          .json({
+            error:
+              'Publication of this legacy notice is unverified. Review its message and explicitly confirm public republishing.',
+          });
+      }
+
+      content.announcements[announcementIndex] = {
+        ...current,
+        ...(unverified && active === true ? { visibility: PUBLIC_BANNER } : {}),
+        message: message || content.announcements[announcementIndex].message,
+        type: type || content.announcements[announcementIndex].type,
+        active:
+          current.visibility === NOTIFICATION_ONLY
+            ? false
+            : active !== undefined
+              ? active
+              : current.active,
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.user.email,
+      };
+
+      if (!(await dbUnified.write('content', content))) {
+        return res.status(503).json({ error: 'Announcement could not be saved' });
+      }
+
+      auditLog({
+        adminId: req.user.id,
+        adminEmail: req.user.email,
+        action: 'ANNOUNCEMENT_UPDATED',
+        targetType: 'announcement',
+        targetId: req.params.id,
+        details: {
+          message,
+          type,
+          active,
+          ...(unverified && active === true ? { reviewedPublicRepublish: true } : {}),
+        },
+      });
+
+      return res.json({
+        success: true,
+        announcement: adminAnnouncement(content.announcements[announcementIndex]),
+      });
+    } catch (error) {
+      logger.error('Error updating announcement:', error);
+      return res.status(500).json({ error: 'Failed to save announcement' });
     }
-
-    const announcementIndex = content.announcements.findIndex(a => a.id === req.params.id);
-    if (announcementIndex === -1) {
-      return res.status(404).json({ error: 'Announcement not found' });
-    }
-
-    content.announcements[announcementIndex] = {
-      ...content.announcements[announcementIndex],
-      message: message || content.announcements[announcementIndex].message,
-      type: type || content.announcements[announcementIndex].type,
-      active: active !== undefined ? active : content.announcements[announcementIndex].active,
-      updatedAt: new Date().toISOString(),
-      updatedBy: req.user.email,
-    };
-
-    await dbUnified.write('content', content);
-
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: 'ANNOUNCEMENT_UPDATED',
-      targetType: 'announcement',
-      targetId: req.params.id,
-      details: { message, type, active },
-    });
-
-    return res.json({ success: true, announcement: content.announcements[announcementIndex] });
   }
 );
 
@@ -2766,9 +2847,9 @@ router.delete(
 
 /**
  * POST /api/admin/content/announcements/notify
- * Quick Notify: create an announcement AND send it as in-app notifications in one step.
+ * Quick Notify: create a notification-only notice, never a public banner.
  * Body: { message, type, target }
- *   target: "all" | "customers" | "suppliers" | "admins" (default: "all")
+ *   target: "all" | "customers" | "suppliers" | "admins" (required)
  */
 router.post(
   '/content/announcements/notify',
@@ -2777,14 +2858,13 @@ router.post(
   csrfProtection,
   writeLimiter,
   async (req, res) => {
-    const { message, type = 'info', target = 'all' } = req.body;
+    const { message, type = 'info', target } = req.body || {};
 
-    if (!message) {
+    if (typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({ error: 'Message is required' });
     }
 
-    const VALID_TARGETS = ['all', 'customers', 'suppliers', 'admins'];
-    if (!VALID_TARGETS.includes(target)) {
+    if (!ANNOUNCEMENT_TARGETS.includes(target)) {
       return res
         .status(400)
         .json({ error: 'Invalid target. Must be one of: all, customers, suppliers, admins' });
@@ -2792,7 +2872,7 @@ router.post(
 
     try {
       // Create the announcement in the content store
-      const content = (await dbUnified.read('content')) || {};
+      const content = (await dbUnified.read('content', ANNOUNCEMENT_CURRENT)) || {};
       if (!content.announcements) {
         content.announcements = [];
       }
@@ -2801,7 +2881,9 @@ router.post(
         id: generateUniqueId('announcement'),
         message,
         type,
-        active: true,
+        visibility: NOTIFICATION_ONLY,
+        notificationAudience: target,
+        active: false,
         createdAt: new Date().toISOString(),
         createdBy: req.user.email,
         notifiedCount: 0,
@@ -2809,7 +2891,9 @@ router.post(
       };
 
       content.announcements.push(announcement);
-      await dbUnified.write('content', content);
+      if (!(await dbUnified.write('content', content))) {
+        return res.status(503).json({ error: 'Notification-only notice could not be saved' });
+      }
 
       auditLog({
         adminId: req.user.id,
@@ -2817,28 +2901,19 @@ router.post(
         action: 'ANNOUNCEMENT_CREATED',
         targetType: 'announcement',
         targetId: announcement.id,
-        details: { message, type },
+        details: { message, type, visibility: NOTIFICATION_ONLY, target },
       });
 
-      // Fetch users by target audience
-      const allUsers = (await dbUnified.read('users')) || [];
-      const roleMap = { customers: 'customer', suppliers: 'supplier', admins: 'admin' };
-      const targetedUsers = target === 'all' ? allUsers : allUsers.filter(u => u.role === roleMap[target]);
-
-      // Send notifications
-      const notificationService = await getNotificationService(req);
-      let notifiedCount = 0;
-      if (notificationService && targetedUsers.length > 0) {
-        const notifications = targetedUsers.map(u => ({
-          userId: u.id,
-          type: 'announcement',
-          title: 'Announcement',
-          message,
-          metadata: { announcementType: type },
-        }));
-        await notificationService.createBatch(notifications);
-        notifiedCount = notifications.length;
+      const users = await dbUnified.read('users', ANNOUNCEMENT_CURRENT);
+      const notifications = announcementNotifications(users, target, announcement);
+      const notificationService = notifications.length ? await getNotificationService(req) : null;
+      if (notifications.length && !notificationService) {
+        return res.status(503).json({ error: 'In-app notifications unavailable' });
       }
+      const created = notifications.length
+        ? await notificationService.createBatch(notifications)
+        : [];
+      const notifiedCount = created.length;
 
       // Update announcement with notification stats
       const updatedIndex = content.announcements.findIndex(a => a.id === announcement.id);
@@ -2868,7 +2943,7 @@ router.post(
 /**
  * POST /api/admin/content/announcements/:id/notify
  * Send an existing announcement as in-app notifications to targeted users.
- * Body: { target } — "all" | "customers" | "suppliers" | "admins" (default: "all")
+ * Body: { target } — "all" | "customers" | "suppliers" | "admins" (required)
  */
 router.post(
   '/content/announcements/:id/notify',
@@ -2877,17 +2952,16 @@ router.post(
   csrfProtection,
   writeLimiter,
   async (req, res) => {
-    const { target = 'all' } = req.body;
+    const { target } = req.body || {};
 
-    const VALID_TARGETS = ['all', 'customers', 'suppliers', 'admins'];
-    if (!VALID_TARGETS.includes(target)) {
+    if (!ANNOUNCEMENT_TARGETS.includes(target)) {
       return res
         .status(400)
         .json({ error: 'Invalid target. Must be one of: all, customers, suppliers, admins' });
     }
 
     try {
-      const content = (await dbUnified.read('content')) || {};
+      const content = (await dbUnified.read('content', ANNOUNCEMENT_CURRENT)) || {};
       const announcementIndex = (content.announcements || []).findIndex(
         a => a.id === req.params.id
       );
@@ -2897,30 +2971,39 @@ router.post(
       }
 
       const announcement = content.announcements[announcementIndex];
-
-      // Fetch users by target audience
-      const allUsers = (await dbUnified.read('users')) || [];
-      const roleMap = { customers: 'customer', suppliers: 'supplier', admins: 'admin' };
-      const targetedUsers = target === 'all' ? allUsers : allUsers.filter(u => u.role === roleMap[target]);
-
-      // Send notifications
-      const notificationService = await getNotificationService(req);
-      let notifiedCount = 0;
-      if (notificationService && targetedUsers.length > 0) {
-        const notifications = targetedUsers.map(u => ({
-          userId: u.id,
-          type: 'announcement',
-          title: 'Announcement',
-          message: announcement.message,
-          metadata: { announcementType: announcement.type },
-        }));
-        await notificationService.createBatch(notifications);
-        notifiedCount = notifications.length;
+      if (isUnverifiedLegacyNotice(announcement)) {
+        return res
+          .status(409)
+          .json({
+            error:
+              'Legacy notice has no verified audience. Review and republish it explicitly or create a separate in-app notification.',
+          });
       }
+
+      if (
+        announcement.visibility === NOTIFICATION_ONLY &&
+        target !== announcement.notificationAudience
+      ) {
+        return res
+          .status(400)
+          .json({ error: 'A notification-only notice must retain its original audience.' });
+      }
+
+      const users = await dbUnified.read('users', ANNOUNCEMENT_CURRENT);
+      const notifications = announcementNotifications(users, target, announcement);
+      const notificationService = notifications.length ? await getNotificationService(req) : null;
+      if (notifications.length && !notificationService) {
+        return res.status(503).json({ error: 'In-app notifications unavailable' });
+      }
+      const created = notifications.length
+        ? await notificationService.createBatch(notifications)
+        : [];
+      const notifiedCount = created.length;
 
       // Update announcement with notification stats
       content.announcements[announcementIndex] = {
         ...announcement,
+        visibility: announcement.visibility || PUBLIC_BANNER,
         notifiedCount: (announcement.notifiedCount || 0) + notifiedCount,
         lastNotifiedAt: new Date().toISOString(),
       };
