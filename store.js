@@ -110,7 +110,7 @@ function ensure() {
 
 function read(name, options = {}) {
   if (options.requireCurrent) {
-    // Consent checks cannot safely use stale backups or recreate missing collections.
+    // Strict callers cannot safely use stale backups or recreate missing collections.
     if (!files[name]) {
       throw new Error(`Unknown collection: ${name}`);
     }
@@ -157,8 +157,14 @@ function read(name, options = {}) {
   }
 }
 
-function write(name, data) {
-  ensure();
+function write(name, data, options = {}) {
+  if (options.requireCurrent) {
+    // Strict updates only replace a currently readable registered file. Do
+    // not initialize missing data or write back a recovery snapshot.
+    read(name, { requireCurrent: true });
+  } else {
+    ensure();
+  }
   const file = files[name];
 
   // Safety check: if the collection name is not registered, skip the write in test environment

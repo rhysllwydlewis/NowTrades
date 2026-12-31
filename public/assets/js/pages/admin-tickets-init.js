@@ -518,6 +518,7 @@
 // =============================================
 (function () {
   let allEnquiries = [];
+  let contactDataAvailable = false;
 
   const CONTACT_STATUS_LABELS = {
     new: 'New',
@@ -571,11 +572,27 @@
     }
     try {
       const data = await AdminShared.api('/api/admin/contact-enquiries', 'GET');
-      allEnquiries = data.items || [];
+      if (!Array.isArray(data.items)) {
+        throw new Error('Enquiries unavailable.');
+      }
+      contactDataAvailable = true;
+      allEnquiries = data.items;
       renderContactEnquiries();
       updateContactSummaryCards();
       updateContactBadge();
     } catch (err) {
+      contactDataAvailable = false;
+      allEnquiries = [];
+      const summary = document.getElementById('contactSummaryCards');
+      if (summary) {
+        summary.innerHTML = '<p role="status">Enquiry totals unavailable.</p>';
+      }
+      const badge = document.getElementById('contactEnquiriesBadge');
+      if (badge) {
+        badge.textContent = '!';
+        badge.style.display = 'inline-flex';
+        badge.title = 'Enquiry count unavailable';
+      }
       if (container) {
         container.innerHTML = `<p class="small" style="color:#dc2626;">Failed to load enquiries: ${escHtml(err.message)}</p>`;
       }
@@ -587,6 +604,7 @@
     if (!badge) {
       return;
     }
+    badge.removeAttribute('title');
     const newCount = allEnquiries.filter(e => e.status === 'new').length;
     if (newCount > 0) {
       badge.textContent = newCount;
@@ -662,6 +680,9 @@
   }
 
   function renderContactEnquiries() {
+    if (!contactDataAvailable) {
+      return;
+    }
     const container = document.getElementById('contactsContainer');
     if (!container) {
       return;
@@ -781,6 +802,7 @@
                 <option value="closed"${enquiry.status === 'closed' ? ' selected' : ''}>Closed</option>
               </select>
             </label>
+            <p id="contactStatusFeedback" role="status" class="small"></p>
           </div>
 
           <h4 class="ticket-modal__section-heading">Conversation</h4>
@@ -822,18 +844,53 @@
       }
     });
 
+    let currentEnquiry = enquiry;
     overlay.querySelector('#saveContactStatusBtn').addEventListener('click', async () => {
-      const newStatus = overlay.querySelector('#contactStatusUpdate').value;
+      const select = overlay.querySelector('#contactStatusUpdate');
+      const save = overlay.querySelector('#saveContactStatusBtn');
+      const feedback = overlay.querySelector('#contactStatusFeedback');
+      const newStatus = select.value;
+      save.disabled = true;
+      select.disabled = true;
       try {
-        await AdminShared.api(`/api/admin/contact-enquiries/${enquiry.id}`, 'PUT', {
-          status: newStatus,
-        });
-        Toast?.success?.('Status updated');
-        close();
+        const result = await AdminShared.api(
+          `/api/admin/contact-enquiries/${encodeURIComponent(enquiry.id)}`,
+          'PUT',
+          {
+            status: newStatus,
+            expectedUpdatedAt: currentEnquiry.updatedAt ?? null,
+          }
+        );
+        if (
+          !result.enquiry ||
+          result.enquiry.id !== enquiry.id ||
+          result.enquiry.status !== newStatus
+        ) {
+          throw new Error('Could not confirm saved status.');
+        }
+        currentEnquiry = result.enquiry;
+        feedback.textContent = result.changed ? 'Status updated.' : 'Status unchanged.';
+        AdminShared.showToast(feedback.textContent, result.changed ? 'success' : 'info');
         await window.loadContactEnquiries();
       } catch (err) {
-        Toast?.error?.(err.message || 'Failed to update status');
+        feedback.textContent = err.message || 'Failed to update status';
+        AdminShared.showToast(feedback.textContent, 'error');
+        await window.loadContactEnquiries();
+        const fresh = allEnquiries.find(item => item.id === enquiry.id);
+        if (fresh) {
+          currentEnquiry = fresh;
+          feedback.textContent += ` Current status: ${CONTACT_STATUS_LABELS[fresh.status] || fresh.status}. Review your selected status before retrying.`;
+        } else {
+          feedback.textContent += ' Current status unavailable.';
+        }
+      } finally {
+        save.disabled = false;
+        select.disabled = false;
       }
+      const headerBadge = overlay.querySelector('.ticket-modal__meta .badge');
+      headerBadge.className = `badge ${CONTACT_STATUS_BADGE[currentEnquiry.status] || 'badge'}`;
+      headerBadge.textContent =
+        CONTACT_STATUS_LABELS[currentEnquiry.status] || currentEnquiry.status;
     });
 
     let pendingReply = null;

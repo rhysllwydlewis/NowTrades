@@ -4622,6 +4622,7 @@ router.post(
 
 // ---------- Contact Enquiries (External / Contact Form) ----------
 
+const { editEnquiry } = require('../services/adminEnquiryState.service');
 const CONTACT_ENQUIRY_STATUSES = ['new', 'in_progress', 'resolved', 'closed'];
 
 /**
@@ -4630,7 +4631,10 @@ const CONTACT_ENQUIRY_STATUSES = ['new', 'in_progress', 'resolved', 'closed'];
  */
 router.get('/contact-enquiries', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
-    const enquiries = await dbUnified.read('contact_enquiries');
+    const enquiries = await dbUnified.read('contact_enquiries', { throwOnError: true, requireCurrent: true });
+    if (!Array.isArray(enquiries)) {
+      throw new Error('Enquiries unavailable.');
+    }
     // Sort: newest first
     enquiries.sort(
       (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
@@ -4653,42 +4657,31 @@ router.put(
   csrfProtection,
   async (req, res) => {
     try {
-      const enquiries = await dbUnified.read('contact_enquiries');
-      const index = enquiries.findIndex(e => e.id === req.params.id);
-      if (index < 0) {
-        return res.status(404).json({ error: 'Enquiry not found' });
-      }
-
-      const { status, assignedTo } = req.body;
-      const enquiry = enquiries[index];
-
-      if (status) {
+      const { status, assignedTo, expectedUpdatedAt } = req.body || {};
+      const updates = {};
+      if (status !== undefined) {
         if (!CONTACT_ENQUIRY_STATUSES.includes(status)) {
           return res.status(400).json({ error: 'Invalid status' });
         }
-        enquiry.status = status;
+        updates.status = status;
       }
       if (assignedTo !== undefined) {
-        enquiry.assignedTo = assignedTo || null;
-      }
-
-      enquiry.updatedAt = new Date().toISOString();
-      enquiry.updatedBy = req.user.id;
-
-      await dbUnified.updateOne(
-        'contact_enquiries',
-        { id: enquiry.id },
-        {
-          $set: {
-            status: enquiry.status,
-            assignedTo: enquiry.assignedTo,
-            updatedAt: enquiry.updatedAt,
-            updatedBy: enquiry.updatedBy,
-          },
+        if (assignedTo !== null && typeof assignedTo !== 'string') {
+          return res.status(400).json({ error: 'Invalid assignee' });
         }
+        updates.assignedTo = assignedTo || null;
+      }
+      const result = await editEnquiry(
+        'contact_enquiries',
+        req.params.id,
+        updates,
+        expectedUpdatedAt,
+        req.user.id
       );
-
-      return res.json({ enquiry });
+      if (result.error) {
+        return res.status(result.status).json({ error: result.error });
+      }
+      return res.json({ enquiry: result.row, changed: result.changed });
     } catch (error) {
       logger.error('Error updating contact enquiry:', error);
       return res.status(500).json({ error: 'Failed to update contact enquiry' });

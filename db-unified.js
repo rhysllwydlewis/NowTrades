@@ -544,7 +544,7 @@ async function read(collectionName, options = {}) {
     }
   } catch (error) {
     logger.error(`Error reading from ${collectionName}:`, error.message);
-    if (options.throwOnError || dbType !== 'local' || requiresDatabase()) {
+    if (options.throwOnError || options.requireCurrent || dbType !== 'local' || requiresDatabase()) {
       throw error;
     }
     return SINGLETON_COLLECTIONS.has(collectionName) ? {} : [];
@@ -616,7 +616,9 @@ async function findOne(collectionName, filter, options = {}) {
       const collection = mongodb.collection(collectionName);
       return await collection.findOne(filter);
     } else {
-      const all = store.read(collectionName);
+      const all = options.requireCurrent
+        ? store.read(collectionName, { requireCurrent: true })
+        : store.read(collectionName);
       if (typeof filter === 'function') {
         return all.find(filter) || null;
       }
@@ -626,7 +628,7 @@ async function findOne(collectionName, filter, options = {}) {
     }
   } catch (error) {
     logger.error(`Error finding in ${collectionName}:`, error.message);
-    if (options.throwOnError) {
+    if (options.throwOnError || options.requireCurrent) {
       throw error;
     }
     return null;
@@ -703,7 +705,9 @@ async function updateOne(collectionName, id, updates, options = {}) {
       const result = await collection.updateOne(filter, mongoUpdate);
       return result.modifiedCount > 0;
     } else {
-      const all = store.read(collectionName);
+      const all = options.requireCurrent
+        ? store.read(collectionName, { requireCurrent: true })
+        : store.read(collectionName);
       const index = all.findIndex(item => matchesFilter(item, filter));
       if (index >= 0) {
         // $set, $unset, $inc, $push, $addToSet and $pull, matching MongoDB's behaviour
@@ -713,14 +717,18 @@ async function updateOne(collectionName, id, updates, options = {}) {
           localUpdateHelpers
         );
 
-        store.write(collectionName, all);
+        if (options.requireCurrent) {
+          store.write(collectionName, all, { requireCurrent: true });
+        } else {
+          store.write(collectionName, all);
+        }
         return true;
       }
       return false;
     }
   } catch (error) {
     logger.error(`Error updating in ${collectionName}:`, error.message);
-    if (options.throwOnError) {
+    if (options.throwOnError || options.requireCurrent) {
       throw error;
     }
     return false;

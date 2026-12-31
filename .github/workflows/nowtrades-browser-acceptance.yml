@@ -99,6 +99,11 @@ jobs:
           tests/unit/stripe-webhook-reconciliation.test.js
           tests/unit/subscription-checkout-intent.test.js
           tests/unit/supplier-subscription-safety.test.js
+      - name: Verify admin enquiry state and receipts
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/unit/admin-enquiry-state-receipts.test.js
+          tests/unit/admin-enquiry-strict-local.test.js
       - run: npx playwright install --with-deps chromium
       - name: Verify account-bound admin subscription changes
         run: npx --no-install playwright test e2e/admin-user-subscription-context.spec.js --project=chromium
@@ -139,6 +144,8 @@ jobs:
           --project=chromium --output=test-results/admin-confirmation-layout
       - name: Verify forbidden account landing retains the reason notice
         run: npx playwright test e2e/nowtrades-forbidden-auth.spec.js --project=chromium
+      - name: Verify enquiry status and unavailable queue in the admin UI
+        run: npx --no-install playwright test e2e/admin-enquiry-state-receipts.spec.js --project=chromium
       - name: Generate source inventory (not runtime coverage)
         run: QA_DIR=nowtrades-inventory node scripts/qa/inventory.cjs
       - name: Inventory served public fixture documents and assets
@@ -216,6 +223,8 @@ jobs:
         run: node --test scripts/neon-adapter/admin-authority-acceptance.test.cjs
       - name: Verify community transactions on two PostgreSQL-backed app workers
         run: node scripts/qa/community-interactions-pg.cjs
+      - name: Verify enquiry revision conflicts on isolated PostgreSQL
+        run: node --test scripts/neon-adapter/admin-enquiry-state-acceptance.test.cjs
       - name: Verify community notification preferences and read state on PostgreSQL
         run: node scripts/qa/notification-lifecycle-pg.cjs
       - run: npx playwright install --with-deps chromium
