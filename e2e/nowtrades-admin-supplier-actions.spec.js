@@ -30,7 +30,7 @@ test.describe('Admin supplier row actions @backend', () => {
         if (width <= 480) {
           expect(layout.mode).toBe('grid');
           expect(rows.size).toBeGreaterThanOrEqual(2);
-          expect(layout.scrolls).toBe(true);
+          expect(layout.scrolls).toBe(false);
           for (const button of layout.buttons) {
             expect(button.width).toBeGreaterThanOrEqual(44);
             expect(button.height).toBeGreaterThanOrEqual(44);
