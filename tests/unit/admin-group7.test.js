@@ -177,13 +177,14 @@ describe('links from other pages land on the right thing', () => {
   it('Cashout requests opens ?request=ID once', () => {
     const page = read(`${PAGES}admin-cashout-requests-init.js`);
     expect(page).toContain("get('request')");
-    expect(page).toContain('openLinkedRequest(items);');
+    expect(page).toContain('openLinkedRequest();');
   });
 
   it('Cashout requests fetches a linked request that is older than the newest 100', () => {
     const page = read(`${PAGES}admin-cashout-requests-init.js`);
     expect(page).toContain('/api/v1/admin/cashout-requests/${encodeURIComponent(id)}');
-    expect(page).toContain('openModal(id, [payload.request, ...items]);');
+    expect(page).toContain('openModal(id);');
+    expect(page).toContain('payload.request?.id !== id');
     expect(page).toContain('res.status === 404');
   });
 

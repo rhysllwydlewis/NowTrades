@@ -20,7 +20,6 @@
     logger.error('[PARTNER-CASHOUT-STORE] Authoritative MongoDB operation failed', {
       operation,
       collection: collectionName,
-      error: error?.message,
       code: error?.code,
     });
     throw storageUnavailableError(`Authoritative cashout storage ${operation} failed.`);
@@ -48,7 +47,6 @@
     } catch (error) {
       if (error?.code === 'PARTNER_CASHOUT_STORAGE_UNAVAILABLE') throw error;
       logger.error('[PARTNER-CASHOUT-STORE] Authoritative cashout storage bootstrap failed', {
-        error: error?.message,
         code: error?.code,
       });
       throw storageUnavailableError('Authoritative cashout storage could not be initialised.');

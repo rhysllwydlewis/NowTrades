@@ -34,7 +34,7 @@ describe('admin cashout request security', () => {
     expect(routeContent).toContain('CASHOUT_DELIVERY_EVIDENCE_REQUIRED');
     expect(routeContent).toContain('CASHOUT_HOLD_MISSING');
     expect(routeContent).toContain('CASHOUT_POINTS_INVALID');
-    expect(routeContent).toContain('deliveryDetails.reference');
+    expect(routeContent).toContain('deliveryEvidence(deliveryDetails)');
   });
 
   test('persists the permanent redemption before releasing its temporary hold', () => {
@@ -64,8 +64,8 @@ describe('admin cashout request security', () => {
 
   test('exposes the persisted fraud assessment in cashout detail and list summaries', () => {
     expect(routeContent).toContain("findOne('partner_fraud_assessments'");
-    expect(routeContent).toContain('fraudAssessment: fraudAssessment || null');
-    expect(routeContent).toContain('fraudSummary');
+    expect(routeContent).toContain('fraudAssessment: matchingAssessment');
+    expect(routeContent).toContain('adminCashoutSummary(item)');
   });
 
   test('only deletes terminal requests and records the action', () => {

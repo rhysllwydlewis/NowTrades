@@ -133,7 +133,6 @@
       } catch (error) {
         logger.error('[PARTNER-CASHOUT-OPS] Admin safety-state enrichment failed closed', {
           path: req.path,
-          error: error.message,
           code: error.code,
         });
         return res.status(503).json({

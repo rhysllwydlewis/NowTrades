@@ -23,6 +23,12 @@ const { auditLog } = require('../middleware/audit');
 const { AUDIT_ACTIONS } = require('../middleware/audit-actions');
 const partnerService = require('../services/partnerService');
 const partnerAntiAbuse = require('../services/partnerAntiAbuseService');
+const {
+  adminCashoutSummary,
+  adminCashoutCase,
+  adminCashoutReceipt,
+  deliveryEvidence,
+} = require('../utils/cashoutRecordView');
 
 const router = express.Router();
 
@@ -39,9 +45,7 @@ const VALID_TRANSITIONS = {
 
 function hasDeliveryEvidence(deliveryDetails) {
   if (!deliveryDetails || typeof deliveryDetails !== 'object') return false;
-  return [deliveryDetails.code, deliveryDetails.reference, deliveryDetails.last4].some(value =>
-    Boolean(String(value || '').trim())
-  );
+  return Boolean(deliveryEvidence(deliveryDetails));
 }
 
 function findCashoutRedeem(transactions, cashoutRequest) {
@@ -198,27 +202,22 @@ router.get('/', async (req, res) => {
       const partner = partners.find(candidate => candidate.id === item.partnerId);
       const user = users.find(candidate => candidate.id === item.partnerUserId);
       return {
-        ...item,
+        ...adminCashoutSummary(item),
         partnerRefCode: partner ? partner.refCode : null,
-        partnerUser: user ? { name: user.name, email: user.email, company: user.company } : null,
+        partnerUser: user ? { name: user.name, email: user.email } : null,
         deletedUser: !user,
-        fraudSummary: {
-          riskLevel: item.fraudRiskLevel || 'not_assessed',
-          riskScore: item.fraudRiskScore ?? null,
-          reviewRequired: item.fraudReviewRequired === true,
-          reviewedAt: item.fraudReviewedAt || null,
-        },
       };
     });
 
     return res.json({ items: enriched, total: enriched.length });
-  } catch (error) {
-    logger.error('Error listing cashout requests:', error);
+  } catch {
+    logger.error('Error listing cashout requests');
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
 router.get('/:id', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   try {
     const requests = (await dbUnified.read('partner_cashout_requests')) || [];
     const cashoutRequest = requests.find(item => item.id === req.params.id);
@@ -234,28 +233,43 @@ router.get('/:id', async (req, res) => {
     ]);
     const partner = partners.find(item => item.id === cashoutRequest.partnerId);
     const user = users.find(item => item.id === cashoutRequest.partnerUserId);
-    const holdTransaction = cashoutRequest.holdTxnId
-      ? transactions.find(item => item.id === cashoutRequest.holdTxnId)
-      : null;
+    const holds = cashoutRequest.holdTxnId
+      ? transactions.filter(
+          item =>
+            item.id === cashoutRequest.holdTxnId &&
+            item.partnerId === cashoutRequest.partnerId &&
+            item.type === (partnerService.CREDIT_TYPES.CASHOUT_HOLD || 'CASHOUT_HOLD') &&
+            item.externalRef === cashoutRequest.id
+        )
+      : [];
+    const holdTransaction = holds.length === 1 ? holds[0] : null;
     const redeemTransaction = findCashoutRedeem(transactions, cashoutRequest);
+    const matchingAssessment =
+      fraudAssessment?.requestId === cashoutRequest.id &&
+      (fraudAssessment.partnerId === null ||
+        fraudAssessment.partnerId === undefined ||
+        fraudAssessment.partnerId === cashoutRequest.partnerId)
+        ? fraudAssessment
+        : null;
 
     return res.json({
       request: {
-        ...cashoutRequest,
+        ...adminCashoutCase(cashoutRequest, partner),
         partnerRefCode: partner ? partner.refCode : null,
         partnerUser: user ? { name: user.name, email: user.email, company: user.company } : null,
       },
       holdTransaction: holdTransaction || null,
       redeemTransaction: redeemTransaction || null,
-      fraudAssessment: fraudAssessment || null,
+      fraudAssessment: matchingAssessment,
     });
-  } catch (error) {
-    logger.error('Error fetching cashout request:', error);
+  } catch {
+    logger.error('Error fetching cashout request');
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
 router.patch('/:id', csrfProtection, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   try {
     const { status, adminResponseMessage, adminInternalNotes, deliveryDetails } = req.body || {};
     const requests = (await dbUnified.read('partner_cashout_requests')) || [];
@@ -316,7 +330,7 @@ router.patch('/:id', csrfProtection, async (req, res) => {
         updates.processingAt = now;
       } else if (status === 'delivered') {
         updates.deliveredAt = now;
-        updates.deliveryDetails = deliveryDetails;
+        updates.deliveryDetails = deliveryEvidence(deliveryDetails);
       }
 
       if (status === 'rejected') {
@@ -387,9 +401,14 @@ router.patch('/:id', csrfProtection, async (req, res) => {
       throw error;
     }
 
-    logger.info(
-      `Admin ${req.user.id} updated cashout request ${req.params.id}: ${JSON.stringify(updates)}`
-    );
+    logger.info('Admin cashout request updated', {
+      actorId: req.user.id,
+      requestId: cashoutRequest.id,
+      status: updates.status || cashoutRequest.status,
+      deliveryEvidenceProvided: updates.status === 'delivered',
+      responseMessageChanged: adminResponseMessage !== undefined,
+      internalNotesChanged: adminInternalNotes !== undefined,
+    });
     // The delivery code / reference is gift-card evidence, so only the fact it was supplied is logged
     await auditLog({
       adminId: req.user.id,
@@ -409,9 +428,9 @@ router.patch('/:id', csrfProtection, async (req, res) => {
         internalNotesChanged: adminInternalNotes !== undefined,
       },
     });
-    return res.json({ ok: true, request: { ...cashoutRequest, ...updates } });
+    return res.json({ ok: true, request: adminCashoutReceipt({ ...cashoutRequest, ...updates }) });
   } catch (error) {
-    logger.error('Error updating cashout request:', error);
+    logger.error('Error updating cashout request', { requestId: req.params.id });
     const statusCode = Number(error.statusCode) || 500;
     return res.status(statusCode).json({
       error: statusCode < 500 ? error.message : 'Internal server error',
@@ -461,8 +480,8 @@ router.delete('/:id', csrfProtection, async (req, res) => {
       },
     });
     return res.json({ ok: true });
-  } catch (error) {
-    logger.error('Error deleting cashout request:', error);
+  } catch {
+    logger.error('Error deleting cashout request', { requestId: req.params.id });
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

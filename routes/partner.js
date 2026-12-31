@@ -20,6 +20,8 @@ const partnerService = require('../services/partnerService');
 const postmark = require('../utils/postmark');
 const { notifyAdmins } = require('../services/notifyAdmins.service');
 
+const { partnerCashoutView } = require('../utils/cashoutRecordView');
+
 const router = express.Router();
 const CASHOUT_METHODS = Object.freeze(['amazon_voucher', 'prepaid_debit_card']);
 const cashoutLocks = new Map();
@@ -739,7 +741,7 @@ router.post(
             ok: true,
             idempotentReplay: true,
             cashoutRequestId: existing.id,
-            request: existing,
+            request: partnerCashoutView(existing),
           });
         }
 
@@ -793,19 +795,18 @@ router.post(
           if (!(await dbUnified.insertOne('partner_cashout_requests', requestRecord))) {
             throw new Error('Cashout request insert did not persist');
           }
-        } catch (insertError) {
+        } catch {
           try {
             const release = await partnerService.releaseCashoutHold(holdTxn.id, partner.id);
             if (!release?.id) {
               throw new Error('Cashout hold rollback did not persist');
             }
-          } catch (rollbackError) {
+          } catch {
             logger.error('[PARTNER-CASHOUT] CRITICAL rollback failure', {
               partnerId: partner.id,
               cashoutId,
               holdTxnId: holdTxn.id,
-              insertError: insertError.message,
-              rollbackError: rollbackError.message,
+              reconciliationRequired: true,
             });
             return res.status(500).json({
               error:
@@ -823,14 +824,14 @@ router.post(
         return res.status(201).json({
           ok: true,
           cashoutRequestId: requestRecord.id,
-          request: requestRecord,
+          request: partnerCashoutView(requestRecord),
           credits: refreshedBalance,
           config,
           message: `Your cashout request for £${denominationGbp} has been submitted. Requests are typically processed within 3–5 working days.`,
         });
       });
-    } catch (error) {
-      logger.error('Error creating cashout request:', error);
+    } catch {
+      logger.error('Error creating cashout request');
       return res.status(500).json({ error: 'Failed to submit cashout request. Please try again.' });
     }
   }
@@ -866,13 +867,14 @@ router.get('/cashout-requests', authRequired, roleRequired('partner'), async (re
         deliveredAt: record.deliveredAt,
       }));
     return res.json({ items, total: records.length, displayed: items.length });
-  } catch (error) {
-    logger.error('Error listing cashout requests:', error);
+  } catch {
+    logger.error('Error listing cashout requests');
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
 router.get('/cashout-requests/:id', authRequired, roleRequired('partner'), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   try {
     const partner = await getPartnerForUser(req.user.id);
     if (!partner) {
@@ -888,9 +890,9 @@ router.get('/cashout-requests/:id', authRequired, roleRequired('partner'), async
     if (!requestRecord) {
       return res.status(404).json({ error: 'Cashout request not found' });
     }
-    return res.json({ request: requestRecord });
-  } catch (error) {
-    logger.error('Error fetching cashout request:', error);
+    return res.json({ request: partnerCashoutView(requestRecord) });
+  } catch {
+    logger.error('Error fetching cashout request');
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

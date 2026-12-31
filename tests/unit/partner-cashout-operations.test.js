@@ -466,8 +466,19 @@ test('operations events are durable records rather than log-only messages', asyn
     requestId: 'cashout_1',
     partnerId: 'partner_1',
     adminUserId: 'admin_1',
-    reason: 'Reviewed request and supporting records.',
+    reason: 'synthetic-private-review-note',
+    details: {
+      fromStatus: 'submitted',
+      toStatus: 'approved',
+      deliveryDetails: { code: 'synthetic-private-voucher' },
+    },
   });
   expect(event.id).toBe('pco_test');
   expect(collections.partner_cashout_ops_events).toHaveLength(1);
+  expect(event).toMatchObject({
+    reason: null,
+    reasonRecorded: true,
+    details: { fromStatus: 'submitted', toStatus: 'approved' },
+  });
+  expect(JSON.stringify(collections.partner_cashout_ops_events)).not.toContain('synthetic-private');
 });
