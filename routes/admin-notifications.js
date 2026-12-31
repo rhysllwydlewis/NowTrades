@@ -46,22 +46,29 @@ async function getNotifSvc(req) {
 }
 
 function getNotificationTime(item) {
-  const time = new Date(item.updatedAt || item.createdAt || 0).getTime();
+  const time = new Date(item.createdAt || 0).getTime();
   return Number.isFinite(time) ? time : 0;
 }
 
-function withAdminQueue(result, queueItems, limit, skip) {
+function compareNotifications(a, b) {
+  const time = getNotificationTime(b) - getNotificationTime(a);
+  if (time || a.id === b.id) {
+    return time;
+  }
+  return a.id < b.id ? 1 : -1;
+}
+
+function withAdminQueue(result, queueItems, limit, skip, storedStart) {
   const storedNotifications = Array.isArray(result.notifications) ? result.notifications : [];
-  const mergedNotifications = [...queueItems, ...storedNotifications].sort(
-    (a, b) => getNotificationTime(b) - getNotificationTime(a)
-  );
+  const mergedNotifications = [...queueItems, ...storedNotifications].sort(compareNotifications);
+  const localSkip = skip - storedStart;
   const storedTotal = result.pagination
     ? Number(result.pagination.total) || 0
     : storedNotifications.length;
   const total = storedTotal + queueItems.length;
 
   return {
-    notifications: mergedNotifications.slice(skip, skip + limit),
+    notifications: mergedNotifications.slice(localSkip, localSkip + limit),
     pagination: {
       total,
       limit,
@@ -83,37 +90,28 @@ function withAdminQueue(result, queueItems, limit, skip) {
  */
 router.get('/', authRequired, roleRequired('admin'), notificationLimiter, async (req, res) => {
   const unreadOnly = req.query.unreadOnly === 'true';
-  const limit = Math.min(Number(req.query.limit) || 30, 100);
-  const skip = Math.max(Number(req.query.skip) || 0, 0);
-  const storedFetchLimit = Math.min(limit + skip, 100);
-  let result = {
-    notifications: [],
-    pagination: { total: 0, limit: storedFetchLimit, skip: 0, hasMore: false },
-    unreadCount: 0,
-  };
-
-  try {
-    const svc = await getNotifSvc(req);
-    result = await svc.getForUser(req.user.id, {
-      unreadOnly,
-      limit: storedFetchLimit,
-      skip: 0,
-    });
-  } catch (err) {
-    logger.warn('[admin-notif] stored notifications unavailable:', err.message);
+  const pageSize = Number(req.query.limit ?? 30);
+  const offset = Number(req.query.skip ?? 0);
+  if (!Number.isSafeInteger(pageSize) || !Number.isSafeInteger(offset) || offset < 0) {
+    return res.status(400).json({ ok: false, error: 'Invalid notification page' });
   }
+  const limit = Math.max(1, Math.min(pageSize, 100));
+  const skip = offset;
 
   try {
-    const queueItems = await getAdminQueueNotifications();
-    res.json({ ok: true, ...withAdminQueue(result, queueItems, limit, skip) });
+    const [svc, queueItems] = await Promise.all([getNotifSvc(req), getAdminQueueNotifications()]);
+    // At most one stored row per queue summary can be displaced before this page.
+    const storedStart = Math.max(0, skip - queueItems.length);
+    const result = await svc.getForUser(req.user.id, {
+      adminOnly: true,
+      unreadOnly,
+      limit: limit + (skip - storedStart),
+      skip: storedStart,
+    });
+    res.json({ ok: true, ...withAdminQueue(result, queueItems, limit, skip, storedStart) });
   } catch (err) {
     logger.error('[admin-notif] GET / error:', err.message);
-    res.status(503).json({
-      ok: false,
-      error: 'Notification service unavailable',
-      notifications: [],
-      unreadCount: 0,
-    });
+    res.status(503).json({ ok: false, error: 'Notification service unavailable' });
   }
 });
 
@@ -124,16 +122,12 @@ router.get(
   roleRequired('admin'),
   notificationLimiter,
   async (req, res) => {
-    let count = 0;
     try {
       const svc = await getNotifSvc(req);
-      count = await svc.getUnreadCount(req.user.id);
-    } catch (err) {
-      logger.warn('[admin-notif] unread-count error:', err.message);
-    }
-
-    try {
-      const queueItems = await getAdminQueueNotifications();
+      const [count, queueItems] = await Promise.all([
+        svc.getUnreadCount(req.user.id, { adminOnly: true }),
+        getAdminQueueNotifications(),
+      ]);
       res.json({
         ok: true,
         count: count + queueItems.length,
@@ -141,8 +135,8 @@ router.get(
         workQueueCount: queueItems.length,
       });
     } catch (err) {
-      logger.warn('[admin-notif] queue unread-count error:', err.message);
-      res.json({ ok: true, count });
+      logger.warn('[admin-notif] unread-count unavailable:', err.message);
+      res.status(503).json({ ok: false, error: 'Notification service unavailable' });
     }
   }
 );
@@ -151,8 +145,8 @@ router.get(
 router.patch('/:id/read', authRequired, roleRequired('admin'), csrfProtection, async (req, res) => {
   try {
     const svc = await getNotifSvc(req);
-    const ok = await svc.markAsRead(req.params.id, req.user.id);
-    res.json({ ok });
+    const ok = await svc.markAsRead(req.params.id, req.user.id, { adminOnly: true });
+    res.status(ok ? 200 : 404).json({ ok });
   } catch (err) {
     logger.error('[admin-notif] mark-read error:', err.message);
     res.status(500).json({ ok: false });
@@ -163,7 +157,7 @@ router.patch('/:id/read', authRequired, roleRequired('admin'), csrfProtection, a
 router.post('/read-all', authRequired, roleRequired('admin'), csrfProtection, async (req, res) => {
   try {
     const svc = await getNotifSvc(req);
-    const count = await svc.markAllAsRead(req.user.id);
+    const count = await svc.markAllAsRead(req.user.id, { adminOnly: true });
     res.json({ ok: true, count });
   } catch (err) {
     logger.error('[admin-notif] read-all error:', err.message);
@@ -175,8 +169,8 @@ router.post('/read-all', authRequired, roleRequired('admin'), csrfProtection, as
 router.delete('/:id', authRequired, roleRequired('admin'), csrfProtection, async (req, res) => {
   try {
     const svc = await getNotifSvc(req);
-    const ok = await svc.dismiss(req.params.id, req.user.id);
-    res.json({ ok });
+    const ok = await svc.dismiss(req.params.id, req.user.id, { adminOnly: true });
+    res.status(ok ? 200 : 404).json({ ok });
   } catch (err) {
     logger.error('[admin-notif] dismiss error:', err.message);
     res.status(500).json({ ok: false });
