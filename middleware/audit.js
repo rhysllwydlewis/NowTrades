@@ -8,6 +8,12 @@
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 const { AUDIT_ACTIONS } = require('./audit-actions');
+const {
+  normalizeAuditRecord,
+  filterNormalizedAuditRecords,
+  auditDateBound,
+  filterKey,
+} = require('../utils/auditRecordView');
 
 /**
  * Log an admin action to the audit log
@@ -159,66 +165,8 @@ function auditMiddleware(action, getTargetInfo = null) {
   };
 }
 
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-
-/**
- * Turns a date filter into an ISO timestamp. A plain date ("2026-10-28", what a date picker
- * gives) covers the whole day: a start date means the beginning of it, an end date the very end,
- * so an end date no longer leaves out everything that happened on that day.
- * @param {string} value - Plain date or ISO timestamp
- * @param {'start'|'end'} bound - Which end of the range this is
- * @returns {string|null} ISO timestamp, or null when the value is not a date
- */
-function auditDateBound(value, bound) {
-  const text = String(value || '').trim();
-  if (!text) {
-    return null;
-  }
-  if (DATE_ONLY.test(text)) {
-    return bound === 'end' ? `${text}T23:59:59.999Z` : `${text}T00:00:00.000Z`;
-  }
-  const parsed = new Date(text);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-}
-
-/** When an entry was written (older entries carry createdAt only). */
-function entryTime(entry) {
-  return entry.timestamp || entry.createdAt || '';
-}
-
-/**
- * Apply audit log filters to a list of entries and sort them newest-first.
- * @param {Array<Object>} entries - Audit log entries
- * @param {Object} filters - See getAuditLogs
- * @returns {Array<Object>} Matching entries, newest first
- */
 function filterAuditLogs(entries, filters) {
-  const { adminId, adminEmail, action, targetType, targetId, startDate, endDate } = filters;
-  const from = auditDateBound(startDate, 'start');
-  const until = auditDateBound(endDate, 'end');
-  // Accept one type or a comma-separated list ("features,settings,maintenance")
-  const targetTypes = targetType
-    ? String(targetType)
-        .split(',')
-        .map(type => type.trim())
-        .filter(Boolean)
-    : null;
-
-  const matches = entries.filter(
-    log =>
-      (!adminId || log.adminId === adminId) &&
-      (!adminEmail || log.adminEmail === adminEmail) &&
-      (!action || log.action === action) &&
-      (!targetTypes || targetTypes.includes(log.targetType)) &&
-      (!targetId || log.targetId === targetId) &&
-      (!from || entryTime(log) >= from) &&
-      (!until || entryTime(log) <= until)
-  );
-
-  // Sort by timestamp descending (newest first)
-  return matches.sort(
-    (first, second) => new Date(entryTime(second)).getTime() - new Date(entryTime(first)).getTime()
-  );
+  return filterNormalizedAuditRecords(entries, filters);
 }
 
 /**
@@ -241,7 +189,10 @@ async function getAuditLogs(filters = {}) {
   const { limit = 100, offset = 0 } = filters;
 
   try {
-    const logs = filterAuditLogs(await dbUnified.read('audit_logs'), filters);
+    const logs = filterAuditLogs(
+      await dbUnified.read('audit_logs', { throwOnError: true }),
+      filters
+    );
     return logs.slice(offset, offset + limit);
   } catch (error) {
     logger.error('Error fetching audit logs:', error.message);
@@ -261,7 +212,10 @@ async function getAuditLogsPage(filters = {}) {
   const page = Math.max(1, parseInt(filters.page, 10) || 1);
 
   try {
-    const matches = filterAuditLogs(await dbUnified.read('audit_logs'), filters);
+    const matches = filterAuditLogs(
+      await dbUnified.read('audit_logs', { throwOnError: true }),
+      filters
+    );
     const offset = (page - 1) * limit;
     return { logs: matches.slice(offset, offset + limit), total: matches.length, page, limit };
   } catch (error) {
@@ -276,18 +230,53 @@ async function getAuditLogsPage(filters = {}) {
  * @returns {Promise<{actions: string[], targetTypes: string[]}>} Sorted distinct values
  */
 async function getAuditFilterOptions() {
-  const actions = new Set(Object.values(AUDIT_ACTIONS));
-  const targetTypes = new Set();
-  const entries = (await dbUnified.read('audit_logs')) || [];
+  const actions = new Map(Object.values(AUDIT_ACTIONS).map(value => [filterKey(value), value]));
+  const targetTypes = new Map();
+  const actors = new Map();
+  const entries = filterNormalizedAuditRecords(
+    await dbUnified.read('audit_logs', { throwOnError: true })
+  );
+  const knownActions = new Set(actions.keys());
   for (const entry of entries) {
-    if (entry.action) {
-      actions.add(entry.action);
+    const keyAction = filterKey(entry.action);
+    if (
+      keyAction &&
+      !knownActions.has(keyAction) &&
+      (!actions.has(keyAction) || entry.action.localeCompare(actions.get(keyAction)) < 0)
+    ) {
+      actions.set(keyAction, entry.action);
     }
     if (entry.targetType) {
-      targetTypes.add(entry.targetType);
+      targetTypes.set(filterKey(entry.targetType), filterKey(entry.targetType));
+    }
+    const key = entry.adminId
+      ? `id:${entry.adminId}`
+      : entry.adminEmail
+        ? `email:${filterKey(entry.adminEmail)}`
+        : null;
+    if (key && (!actors.has(key) || (!actors.get(key).email && entry.adminEmail))) {
+      actors.set(key, { key, id: entry.adminId, email: entry.adminEmail });
     }
   }
-  return { actions: [...actions].sort(), targetTypes: [...targetTypes].sort() };
+  return {
+    actions: [...actions.values()].sort(),
+    targetTypes: [...targetTypes.values()].sort(),
+    actors: [...actors.values()].sort((a, b) => a.key.localeCompare(b.key)),
+  };
+}
+
+async function getAuditLogDetail(id) {
+  const matching = [{ id }, { _id: id }];
+  if (/^\d+$/.test(id) && Number.isSafeInteger(Number(id)) && String(Number(id)) === id) {
+    matching.push({ id: Number(id) });
+  }
+  const entries = await dbUnified.find('audit_logs', { $or: matching }, { throwOnError: true });
+  const exact = entries.filter(entry => String(entry.id ?? entry._id) === id);
+  const candidates = exact.length ? exact : entries;
+  if (candidates.length > 1) {
+    throw Object.assign(new Error('Audit entry is ambiguous'), { status: 409 });
+  }
+  return candidates.length ? normalizeAuditRecord(candidates[0], { includeReason: true }) : null;
 }
 
 module.exports = {
@@ -297,6 +286,7 @@ module.exports = {
   getAuditLogsPage,
   filterAuditLogs,
   getAuditFilterOptions,
+  getAuditLogDetail,
   auditDateBound,
   AUDIT_ACTIONS,
 };

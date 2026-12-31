@@ -7,6 +7,11 @@
 
 const dbUnified = require('../db-unified');
 const logger = require('./logger');
+const {
+  normalizeAuditRecord,
+  filterNormalizedAuditRecords,
+  filterKey,
+} = require('./auditRecordView');
 
 /**
  * Create a detailed audit log entry
@@ -121,44 +126,26 @@ async function queryAuditLogs(filters = {}) {
   } = filters;
 
   try {
-    let logs = await dbUnified.read('audit_logs');
-
-    // Apply filters
-    if (actorId) {
-      logs = logs.filter(log => log.actor && log.actor.id === actorId);
-    }
-    if (actorEmail) {
-      logs = logs.filter(
-        log => log.actor && log.actor.email.toLowerCase() === actorEmail.toLowerCase()
-      );
-    }
-    if (action) {
-      logs = logs.filter(log => log.action === action);
-    }
-    if (resourceType) {
-      logs = logs.filter(log => log.resource && log.resource.type === resourceType);
-    }
-    if (resourceId) {
-      logs = logs.filter(log => log.resource && log.resource.id === resourceId);
-    }
-    if (startDate) {
-      logs = logs.filter(log => log.timestamp >= startDate);
-    }
-    if (endDate) {
-      logs = logs.filter(log => log.timestamp <= endDate);
-    }
-
-    // Sort
-    logs.sort((a, b) => {
-      const aValue = a[sortBy] || '';
-      const bValue = b[sortBy] || '';
-
-      if (sortOrder === 'asc') {
-        return aValue > bValue ? 1 : -1;
-      } else {
-        return aValue < bValue ? 1 : -1;
-      }
+    const raw = await dbUnified.read('audit_logs', { throwOnError: true });
+    const logs = filterNormalizedAuditRecords(raw, {
+      actorId,
+      actorEmail,
+      action,
+      resourceType,
+      resourceId,
+      startDate,
+      endDate,
     });
+    // Retain the existing sort selection on safe, normalized fields.
+    if (sortBy !== 'timestamp') {
+      logs.sort((a, b) => {
+        const first = String(a[sortBy] ?? '');
+        const second = String(b[sortBy] ?? '');
+        return sortOrder === 'asc' ? first.localeCompare(second) : second.localeCompare(first);
+      });
+    } else if (sortOrder === 'asc') {
+      logs.reverse();
+    }
 
     // Pagination
     const total = logs.length;
@@ -195,8 +182,8 @@ async function queryAuditLogs(filters = {}) {
  */
 async function getAuditLogById(logId) {
   try {
-    const logs = await dbUnified.read('audit_logs');
-    const log = logs.find(l => l.id === logId || l._id === logId);
+    const { getAuditLogDetail } = require('../middleware/audit');
+    const log = await getAuditLogDetail(String(logId));
 
     if (!log) {
       throw new Error('Audit log not found');
@@ -236,59 +223,56 @@ function getUserAuditLogs(userId, options = {}) {
  */
 async function getAuditStatistics(filters = {}) {
   try {
-    let logs = await dbUnified.read('audit_logs');
+    const logs = filterNormalizedAuditRecords(
+      await dbUnified.read('audit_logs', { throwOnError: true }),
+      filters
+    );
 
-    // Apply date range filter if provided
-    if (filters.startDate) {
-      logs = logs.filter(log => log.timestamp >= filters.startDate);
-    }
-    if (filters.endDate) {
-      logs = logs.filter(log => log.timestamp <= filters.endDate);
-    }
+    // Group using the same normalized keys as the list filters, across all writer shapes.
+    // Individual entries retain the recorded action spelling; statistics have stable keys.
+    const actionCounts = new Map();
+    const resourceTypeCounts = new Map();
+    const actors = new Map();
+    const dates = [];
 
-    // Calculate statistics
-    const actionCounts = {};
-    const actorCounts = {};
-    const resourceTypeCounts = {};
-
-    logs.forEach(log => {
-      // Count by action
-      actionCounts[log.action] = (actionCounts[log.action] || 0) + 1;
-
-      // Count by actor
-      if (log.actor && log.actor.id) {
-        actorCounts[log.actor.id] = (actorCounts[log.actor.id] || 0) + 1;
+    for (const log of logs) {
+      const action = filterKey(log.action);
+      if (action) {
+        actionCounts.set(action, (actionCounts.get(action) || 0) + 1);
       }
-
-      // Count by resource type
-      if (log.resource && log.resource.type) {
-        resourceTypeCounts[log.resource.type] = (resourceTypeCounts[log.resource.type] || 0) + 1;
+      const resourceType = filterKey(log.targetType);
+      if (resourceType) {
+        resourceTypeCounts.set(resourceType, (resourceTypeCounts.get(resourceType) || 0) + 1);
       }
-    });
-
-    // Find top actors
-    const topActors = Object.entries(actorCounts)
-      .sort(([, a], [, b]) => b - a)
-      .slice(0, 10)
-      .map(([actorId, count]) => {
-        const actorLog = logs.find(l => l.actor && l.actor.id === actorId);
-        return {
-          actorId,
-          actorEmail: actorLog?.actor?.email || 'unknown',
-          count,
+      if (log.adminId) {
+        const actor = actors.get(log.adminId) || {
+          actorId: log.adminId,
+          actorEmail: null,
+          count: 0,
         };
-      });
+        actor.count += 1;
+        actor.actorEmail ||= log.adminEmail;
+        actors.set(log.adminId, actor);
+      }
+      if (log.timestamp) {
+        dates.push(log.timestamp);
+      }
+    }
+
+    const topActors = [...actors.values()]
+      .sort((a, b) => b.count - a.count || a.actorId.localeCompare(b.actorId))
+      .slice(0, 10);
 
     return {
       success: true,
       data: {
         totalLogs: logs.length,
-        actionCounts,
-        resourceTypeCounts,
+        actionCounts: Object.fromEntries(actionCounts),
+        resourceTypeCounts: Object.fromEntries(resourceTypeCounts),
         topActors,
         dateRange: {
-          earliest: logs.length > 0 ? logs[logs.length - 1].timestamp : null,
-          latest: logs.length > 0 ? logs[0].timestamp : null,
+          earliest: dates.length ? dates[dates.length - 1] : null,
+          latest: dates.length ? dates[0] : null,
         },
       },
       timestamp: new Date().toISOString(),
@@ -308,21 +292,7 @@ async function getAuditStatistics(filters = {}) {
  * @returns {Object} Formatted audit log
  */
 function formatAuditLog(log) {
-  return {
-    id: log.id || log._id,
-    actor: {
-      email: log.actor?.email || 'unknown',
-      role: log.actor?.role || 'unknown',
-    },
-    action: log.action,
-    resource: {
-      type: log.resource?.type || 'unknown',
-      id: log.resource?.id || 'unknown',
-    },
-    changes: log.changes || null,
-    timestamp: log.timestamp,
-    details: log.details || {},
-  };
+  return normalizeAuditRecord(log);
 }
 
 /**

@@ -5000,6 +5000,21 @@ router.get('/audit-logs/filters', authRequired, roleRequired('admin'), async (re
   }
 });
 
+// A reason belongs to one explicitly opened audit entry, not the list or export.
+router.get('/audit-logs/:id', authRequired, roleRequired('admin'), async (req, res) => {
+  try {
+    const { getAuditLogDetail } = require('../middleware/audit');
+    const entry = await getAuditLogDetail(req.params.id);
+    if (!entry) {
+      return res.status(404).json({ error: 'Audit entry not found' });
+    }
+    return res.json({ entry });
+  } catch (error) {
+    logger.error('Error loading audit detail:', error);
+    return res.status(error.status === 409 ? 409 : 500).json({ error: 'Could not load this audit entry' });
+  }
+});
+
 /**
  * GET /api/admin/audit
  * Get audit logs with optional filtering
@@ -5985,7 +6000,8 @@ function csvCell(value) {
  */
 router.get('/audit/export', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    const { format = 'json', startDate, endDate, action, targetType } = req.query;
+    const { format = 'json' } = req.query;
+    const filters = Object.fromEntries(AUDIT_FILTER_KEYS.filter(key => req.query[key]).map(key => [key, req.query[key]]));
 
     if (!['csv', 'json'].includes(format)) {
       return res.status(400).json({ error: 'Invalid format. Use csv or json' });
@@ -5994,12 +6010,7 @@ router.get('/audit/export', authRequired, roleRequired('admin'), async (req, res
     // Same filters, same day-inclusive dates and same ordering as the Audit Log screen, so the
     // file holds what the admin was looking at
     const { filterAuditLogs } = require('../middleware/audit');
-    const logs = filterAuditLogs(await dbUnified.read('audit_logs'), {
-      startDate,
-      endDate,
-      action,
-      targetType,
-    });
+    const logs = filterAuditLogs(await dbUnified.read('audit_logs', { throwOnError: true }), filters);
 
     // Audit the export action
     await auditLog({
@@ -6008,7 +6019,7 @@ router.get('/audit/export', authRequired, roleRequired('admin'), async (req, res
       action: 'AUDIT_LOG_EXPORT',
       targetType: 'audit_log',
       targetId: 'export',
-      details: { format, startDate, endDate, action, targetType, count: logs.length },
+      details: { format, ...filters, count: logs.length },
     });
 
     if (format === 'csv') {
@@ -6016,20 +6027,28 @@ router.get('/audit/export', authRequired, roleRequired('admin'), async (req, res
       const headers = [
         'Timestamp',
         'Admin Email',
+        'Admin ID',
+        'Actor Role',
         'Action',
         'Target Type',
         'Target ID',
+        'Status',
+        'Previous Status',
         'Details',
-        'IP Address',
+        'Reason Recorded',
       ];
       const rows = logs.map(log => [
         log.timestamp || log.createdAt,
         log.adminEmail || '',
+        log.adminId || '',
+        log.actorRole || '',
         log.action || '',
         log.targetType || '',
         log.targetId || '',
+        log.status || '',
+        log.statusFrom || '',
         JSON.stringify(log.details || {}),
-        log.ipAddress || '',
+        log.hasReason ? 'Yes' : 'No',
       ]);
 
       const csvContent = [

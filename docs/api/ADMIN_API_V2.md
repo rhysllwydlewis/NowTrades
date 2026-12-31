@@ -954,7 +954,7 @@ Get all audit logs for a specific user.
 
 #### GET /api/v2/admin/audit-log/statistics
 
-Get audit log statistics.
+Get audit log statistics. Action and resource-type count keys are normalized to lowercase, matching the case-insensitive audit filters; individual log entries retain their recorded action spelling.
 
 **Required Permission**: `admin:audit:read`
 
@@ -971,8 +971,8 @@ Get audit log statistics.
   "data": {
     "totalLogs": 1500,
     "actionCounts": {
-      "USER_UPDATED": 150,
-      "SUPPLIER_APPROVED": 100,
+      "user_updated": 150,
+      "supplier_approved": 100,
       ...
     },
     "resourceTypeCounts": {

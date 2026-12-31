@@ -143,6 +143,12 @@ jobs:
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/unit/admin-enquiry-state-receipts.test.js
           tests/unit/admin-enquiry-strict-local.test.js
+      - name: Verify normalized audit filters, receipts and case disclosure
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/unit/admin-audit-log.test.js
+          tests/integration/admin-audit-consolidated.test.js
+          tests/integration/admin-v2-rbac.test.js
       - name: Verify support ticket revision and priority decisions
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -208,6 +214,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-payment-refund-receipts.spec.js --project=chromium
       - name: Verify forbidden account landing retains the reason notice
         run: npx playwright test e2e/nowtrades-forbidden-auth.spec.js --project=chromium
+      - name: Verify selected audit case disclosure and matching export
+        run: npx --no-install playwright test e2e/admin-audit-reason.spec.js --project=chromium
       - name: Verify ticket decision reload and draft retention
         run: npx --no-install playwright test e2e/admin-ticket-decision-revisions.spec.js --project=chromium
       - name: Verify enquiry status and unavailable queue in the admin UI
