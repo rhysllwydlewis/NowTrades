@@ -70,6 +70,7 @@
     },
   };
   let summaryData = null;
+  let dataAvailable = false;
   let debounceTimer = null;
   let detailRequest = 0;
   let detailTrigger = null;
@@ -169,6 +170,9 @@
 
   // ── Filtering ──────────────────────────────────────────────────────────────
   function applyFilters(options) {
+    if (!dataAvailable) {
+      return;
+    }
     // Only a reload or a page change keeps the page; a filter or search change starts again at 1
     const keepPage = Boolean(options && options.keepPage === true);
     const search = (byId('ecSearch') || {}).value || '';
@@ -266,7 +270,7 @@
       if (request !== detailRequest || modal.hidden) {
         return;
       }
-      const contact = data.contact;
+      let contact = data.contact;
       if (!contact) {
         throw new Error('Not found');
       }
@@ -313,30 +317,66 @@
             <option value="archived"  ${contact.status === 'archived' ? 'selected' : ''}>Archived</option>
           </select>
           <button type="button" class="btn btn-primary btn-sm" id="ecSaveStatusBtn">Save status</button>
+          <p id="ecStatusFeedback" role="status" class="small"></p>
         </div>
 
         ${contact.adminNotes ? `<div style="margin-bottom:12px;padding:10px 12px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;font-size:13px;">${esc(contact.adminNotes)}</div>` : ''}
       `;
 
-      // Status save
+      // Status save: preserve the selected value on refusal, and use only a
+      // confirmed server record to update the list.
       byId('ecSaveStatusBtn').addEventListener('click', async () => {
-        const newStatus = byId('ecStatusSelect').value;
+        const selector = byId('ecStatusSelect');
+        const feedback = byId('ecStatusFeedback');
         const saveButton = byId('ecSaveStatusBtn');
+        const newStatus = selector.value;
         saveButton.disabled = true;
+        selector.disabled = true;
         try {
-          await AdminShared.api(`/api/admin/external-contacts/${encodeURIComponent(id)}`, 'PATCH', {
-            status: newStatus,
-          });
-          AdminShared.showToast('Status updated.', 'success');
-          // Update the copy already loaded instead of downloading every enquiry again: the list
-          // and detail requests share a limit of 50 every five minutes
-          applyStatusChange(id, newStatus);
-          if (!modal.hidden) {
-            openDetail(id);
+          const result = await AdminShared.api(
+            `/api/admin/external-contacts/${encodeURIComponent(id)}`,
+            'PATCH',
+            {
+              status: newStatus,
+              expectedUpdatedAt: contact.updatedAt ?? null,
+            }
+          );
+          if (!result.contact || result.contact.id !== id || result.contact.status !== newStatus) {
+            throw new Error('Could not confirm saved status.');
           }
+          applyStatusChange(id, result.contact.status);
+          if (request !== detailRequest || modal.hidden) {
+            return;
+          }
+          contact = result.contact;
+          feedback.textContent = result.changed ? 'Status updated.' : 'Status unchanged.';
+          AdminShared.showToast(feedback.textContent, result.changed ? 'success' : 'info');
         } catch (err) {
+          if (request !== detailRequest || modal.hidden) {
+            return;
+          }
+          feedback.textContent = err.message;
           AdminShared.showToast(`Failed: ${err.message}`, 'error');
+          try {
+            const fresh = await AdminShared.api(
+              `/api/admin/external-contacts/${encodeURIComponent(id)}`
+            );
+            if (request !== detailRequest || modal.hidden) {
+              return;
+            }
+            if (fresh.contact?.id === id) {
+              contact = fresh.contact;
+              applyStatusChange(id, contact.status);
+              feedback.textContent += ` Current status: ${STATUS_COLOURS[contact.status]?.label || contact.status}. Review your selected status before retrying.`;
+            }
+          } catch {
+            if (request === detailRequest) {
+              feedback.textContent += ' Current status unavailable.';
+            }
+          }
+        } finally {
           saveButton.disabled = false;
+          selector.disabled = false;
         }
       });
     } catch (err) {
@@ -366,6 +406,9 @@
     if (contact) {
       contact.status = status;
     }
+    if (!dataAvailable) {
+      return;
+    }
     summaryData = summaryFrom(allContacts);
     renderSummaryCards(summaryData);
     showTabBadge();
@@ -382,6 +425,7 @@
     }
     const waiting = typeof count === 'number' ? count : summaryData?.new || 0;
     badge.textContent = String(waiting);
+    badge.removeAttribute('title');
     badge.style.display = waiting > 0 ? '' : 'none';
   }
 
@@ -406,7 +450,10 @@
           `/api/admin/external-contacts?limit=${REQUEST_SIZE}&skip=${everything.length}`
         );
         first = first || data;
-        const batch = data.items || [];
+        if (!Array.isArray(data.items)) {
+          throw new Error('Enquiries unavailable.');
+        }
+        const batch = data.items;
         everything.push(...batch);
         if (batch.length < REQUEST_SIZE || everything.length >= (data.total || 0)) {
           break;
@@ -419,12 +466,25 @@
           'warning'
         );
       }
+      dataAvailable = true;
       allContacts = everything;
       summaryData = data.summary || null;
       renderSummaryCards(summaryData);
       showTabBadge();
       applyFilters({ keepPage: true });
     } catch {
+      dataAvailable = false;
+      allContacts = [];
+      summaryData = null;
+      byId('ecSummaryGrid').innerHTML = '<p role="status">Enquiry totals unavailable.</p>';
+      byId('ecFilterStatus').textContent = 'Unavailable';
+      const badge = byId('externalContactsBadge');
+      if (badge) {
+        badge.textContent = '!';
+        badge.style.display = '';
+        badge.title = 'Enquiry count unavailable';
+      }
+      contactPager.update({ page: 1, size: CONTACT_PAGE_SIZE, total: 0, noun: 'enquiries' });
       const tbody = byId('ecTableBody');
       if (tbody) {
         tbody.innerHTML =
