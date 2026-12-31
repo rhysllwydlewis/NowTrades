@@ -1,7 +1,8 @@
 'use strict';
 
 const dbUnified = require('../db-unified');
-const logger = require('../utils/logger');
+const { createHash } = require('node:crypto');
+const STRICT = { throwOnError: true, requireCurrent: true };
 
 const COLLECTION = 'email_logs';
 const STATUS_VALUES = new Set([
@@ -134,6 +135,12 @@ function toPublicLog(log, includeEvents = false) {
     attemptedAt: log.attemptedAt || null,
     sentAt: ['outbox', 'suppressed', 'unknown'].includes(status) ? null : log.sentAt || null,
     lastEventAt: log.lastEventAt || null,
+    lastEventType: log.lastEventType || null,
+    lastEventTimeSource: log.lastEventTimeSource || null,
+    statusEventTimeSource: log.statusEventTimeSource || null,
+    lastEventReceiptAt: log.lastEventReceiptAt || null,
+    lastEventReceivedAt: log.lastEventReceivedAt || null,
+    statusEventAt: log.statusEventAt || null,
     errorMessage: log.errorMessage || null,
     createdAt: log.createdAt || null,
     updatedAt: log.updatedAt || null,
@@ -272,7 +279,7 @@ async function listLogs(query = {}) {
 }
 
 async function getLog(id) {
-  const log = await dbUnified.findOne(COLLECTION, { id: String(id || '') });
+  const log = await dbUnified.findOne(COLLECTION, { id: String(id || '') }, STRICT);
   return toPublicLog(log, true);
 }
 
@@ -293,6 +300,7 @@ async function getSummary() {
     last7dResult,
     totalResult,
     lastWebhookResult,
+    standaloneWebhookResult,
     acceptedSent,
     legacyOutbox,
   ] = await Promise.all([
@@ -307,10 +315,16 @@ async function getSummary() {
     ]),
     dbUnified.aggregate(COLLECTION, [{ $count: 'count' }]),
     dbUnified.aggregate(COLLECTION, [
-      { $match: { lastEventAt: { $ne: null } } },
-      { $sort: { lastEventAt: -1 } },
+      { $match: { lastEventReceivedAt: { $exists: true, $ne: null } } },
+      { $sort: { lastEventReceivedAt: -1 } },
       { $limit: 1 },
-      { $project: { lastEventAt: 1 } },
+      { $project: { lastEventReceivedAt: 1 } },
+    ]),
+    dbUnified.aggregate('email_webhook_receipts', [
+      { $match: { lastReceivedAt: { $exists: true, $ne: null } } },
+      { $sort: { lastReceivedAt: -1 } },
+      { $limit: 1 },
+      { $project: { lastReceivedAt: 1 } },
     ]),
     dbUnified.aggregate(COLLECTION, [
       {
@@ -357,7 +371,11 @@ async function getSummary() {
   const total = totalResult[0]?.count || 0;
   const bounceRate = total > 0 ? Math.round((summary.bounced / total) * 10000) / 100 : 0;
   const complaintRate = total > 0 ? Math.round((summary.complained / total) * 10000) / 100 : 0;
-  const lastWebhookAt = lastWebhookResult[0]?.lastEventAt || null;
+  const lastWebhookAt =
+    [lastWebhookResult[0]?.lastEventReceivedAt, standaloneWebhookResult[0]?.lastReceivedAt]
+      .filter(Boolean)
+      .sort()
+      .at(-1) || null;
 
   return { summary, total, bounceRate, complaintRate, lastWebhookAt };
 }
@@ -381,18 +399,17 @@ function mapPostmarkEventToStatus(type) {
   }
 }
 
-function normaliseEventTimestamp(value) {
+function normaliseEventTimestamp(value, receivedAt) {
   const parsed = Date.parse(value || '');
-  if (Number.isNaN(parsed)) {
-    return nowIso();
-  }
-  return new Date(parsed).toISOString();
+  return Number.isNaN(parsed)
+    ? { timestamp: receivedAt, timestampSource: 'receipt' }
+    : { timestamp: new Date(parsed).toISOString(), timestampSource: 'provider' };
 }
 
 function summariseWebhookEvent(payload = {}) {
   const type = payload.RecordType || payload.Type || 'Unknown';
   if (type === 'Bounced') {
-    return payload.Description || payload.Details || payload.Type || 'Bounce event received';
+    return 'Bounce event received';
   }
   if (type === 'LinkClicked') {
     return 'Link click event received';
@@ -400,41 +417,195 @@ function summariseWebhookEvent(payload = {}) {
   return `${type} event received`;
 }
 
-async function appendWebhookEvent(payload = {}) {
-  const messageId = payload.MessageID || payload.MessageId || payload.MessageIDRaw;
+// Stable event identity without retaining raw webhook content or tracking
+// URLs. Distinct opens/clicks with separate provider timestamps or metadata
+// stay separate; identical redeliveries fold into the durable receipt.
+function canonical(value) {
+  if (Array.isArray(value)) {
+    return value.map(canonical);
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map(key => [key, canonical(value[key])])
+    );
+  }
+  return value;
+}
+
+function webhookEventKey(payload) {
+  return createHash('sha256')
+    .update(JSON.stringify(canonical(payload)))
+    .digest('hex');
+}
+
+const STATUS_RANK = {
+  unknown: 0,
+  attempted: 1,
+  queued: 1,
+  sent: 2,
+  delivered: 3,
+  opened: 4,
+  clicked: 5,
+  failed: 6,
+  bounced: 7,
+  suppressed: 8,
+  complained: 9,
+};
+
+function buildWebhookEvidence(payload) {
   const type = payload.RecordType || payload.Type || 'Unknown';
-  const timestamp =
-    payload.ReceivedAt || payload.DeliveredAt || payload.BouncedAt || payload.Timestamp || nowIso();
-  const event = {
-    type,
-    timestamp: normaliseEventTimestamp(timestamp),
-    recipient: payload.Recipient || payload.Email || null,
-    summary: summariseWebhookEvent(payload),
-    details: {
-      recordType: type,
-      tag: payload.Tag || null,
-      messageStream: payload.MessageStream || null,
-      bounceType: payload.Type && type === 'Bounced' ? payload.Type : null,
+  const receivedAt = nowIso();
+  const messageId = payload.MessageID || payload.MessageId || payload.MessageIDRaw;
+  const providerTimestamp =
+    payload.DeliveredAt ||
+    payload.BouncedAt ||
+    payload.ChangedAt ||
+    payload.ReceivedAt ||
+    payload.Timestamp;
+  const eventKey = webhookEventKey(payload);
+  const status =
+    type === 'SubscriptionChanged' && payload.SuppressSending !== true
+      ? 'unknown'
+      : mapPostmarkEventToStatus(type);
+  return {
+    messageId,
+    status,
+    event: {
+      eventKey,
+      type,
+      ...normaliseEventTimestamp(providerTimestamp, receivedAt),
+      receivedAt,
+      recipient: safeString(payload.Recipient || payload.Email, 320),
+      summary: summariseWebhookEvent(payload),
+      details: {
+        recordType: type,
+        tag: safeString(payload.Tag, 120),
+        messageStream: safeString(payload.MessageStream, 120),
+        bounceType: type === 'Bounced' ? safeString(payload.Type, 120) : null,
+        suppressSending:
+          type === 'SubscriptionChanged' && typeof payload.SuppressSending === 'boolean'
+            ? payload.SuppressSending
+            : null,
+        bounceInactive:
+          type === 'Bounced' && typeof payload.Inactive === 'boolean' ? payload.Inactive : null,
+      },
     },
   };
+}
 
+async function appendWebhookEvent(payload = {}) {
+  const { messageId, status, event } = buildWebhookEvidence(payload);
   if (!messageId) {
     return { matched: false, reason: 'missing_message_id' };
   }
+  // Lock before reading and retain event/status together. No successful
+  // acknowledgement without a confirmed durable write or known duplicate.
+  return dbUnified.withTransaction(
+    async () => {
+      const existing = await dbUnified.findOne(
+        COLLECTION,
+        { postmarkMessageId: messageId },
+        STRICT
+      );
+      if (!existing) {
+        return { matched: false, reason: 'unknown_message_id' };
+      }
+      const previous = Array.isArray(existing.events) ? existing.events : [];
+      if (previous.some(item => item.eventKey === event.eventKey)) {
+        if (!existing.lastEventReceivedAt || event.receivedAt > existing.lastEventReceivedAt) {
+          const saved = await dbUnified.updateOne(
+            COLLECTION,
+            { id: existing.id },
+            { $set: { lastEventReceivedAt: event.receivedAt, updatedAt: event.receivedAt } },
+            STRICT
+          );
+          if (saved !== true) {
+            throw new Error('Duplicate callback receipt time could not be recorded.');
+          }
+        }
+        return { matched: true, id: existing.id, duplicate: true, recorded: true };
+      }
+      const eventAt = Date.parse(event.timestamp);
+      const previousLast = Date.parse(existing.lastEventAt || '');
+      const newest = !Number.isFinite(previousLast) || eventAt >= previousLast;
+      const oldRank = STATUS_RANK[existing.status] || 0;
+      const newRank = STATUS_RANK[status] || 0;
+      const previousStatusAt = Date.parse(existing.statusEventAt || existing.lastEventAt || '');
+      const statusAdvanced =
+        status !== 'unknown' &&
+        (newRank > oldRank ||
+          (newRank === oldRank &&
+            (!Number.isFinite(previousStatusAt) || eventAt >= previousStatusAt)));
+      const updates = {
+        events: [...previous, event],
+        lastEventReceivedAt: [existing.lastEventReceivedAt, event.receivedAt]
+          .filter(Boolean)
+          .sort()
+          .at(-1),
+        ...(newest
+          ? {
+              lastEventAt: event.timestamp,
+              lastEventType: event.type,
+              lastEventTimeSource: event.timestampSource,
+              lastEventReceiptAt: event.receivedAt,
+            }
+          : {}),
+        ...(statusAdvanced
+          ? { status, statusEventAt: event.timestamp, statusEventTimeSource: event.timestampSource }
+          : {}),
+        updatedAt: nowIso(),
+      };
+      const saved = await dbUnified.updateOne(
+        COLLECTION,
+        { id: existing.id },
+        { $set: updates },
+        STRICT
+      );
+      if (saved !== true) {
+        throw new Error('Email delivery event could not be recorded.');
+      }
+      return { matched: true, id: existing.id, recorded: true };
+    },
+    { requireRollback: true, lockCollections: [COLLECTION] }
+  );
+}
 
-  const existing = await dbUnified.findOne(COLLECTION, { postmarkMessageId: messageId });
-  if (!existing) {
-    logger.warn('[postmark-webhook] Unknown MessageID received for email log update');
-    return { matched: false, reason: 'unknown_message_id' };
-  }
-
-  const events = Array.isArray(existing.events) ? existing.events.concat(event) : [event];
-  await updateStatus(existing.id, {
-    status: mapPostmarkEventToStatus(type),
-    lastEventAt: event.timestamp,
-    events,
-  });
-  return { matched: true, id: existing.id };
+// Subscription status callbacks may have no MessageID at all. Persist their
+// safe evidence before acknowledging, not the raw provider payload.
+async function recordStandaloneEvent(payload = {}) {
+  const { event } = buildWebhookEvidence(payload);
+  const id = `postmark:${event.eventKey}`;
+  return dbUnified.withTransaction(
+    async () => {
+      const result = await dbUnified.insertIfAbsent(
+        'email_webhook_receipts',
+        { id },
+        { id, ...event, lastReceivedAt: event.receivedAt, state: 'standalone' }
+      );
+      const stored = await dbUnified.findOne('email_webhook_receipts', { id }, STRICT);
+      if (result?.document?.id !== id || stored?.eventKey !== event.eventKey) {
+        throw new Error('Standalone email event could not be recorded.');
+      }
+      if (
+        !result.inserted &&
+        (!stored.lastReceivedAt || event.receivedAt > stored.lastReceivedAt)
+      ) {
+        const saved = await dbUnified.updateOne(
+          'email_webhook_receipts',
+          { id },
+          { $set: { lastReceivedAt: event.receivedAt } },
+          STRICT
+        );
+        if (saved !== true) {
+          throw new Error('Standalone duplicate receipt could not be recorded.');
+        }
+      }
+      return { recorded: true, duplicate: !result.inserted };
+    },
+    { requireRollback: true, lockCollections: ['email_webhook_receipts'] }
+  );
 }
 
 module.exports = {
@@ -444,7 +615,9 @@ module.exports = {
   listLogs,
   getLog,
   getSummary,
+  webhookEventKey,
   appendWebhookEvent,
+  recordStandaloneEvent,
   normaliseRecipients,
   normaliseTags,
   summariseTemplateData,

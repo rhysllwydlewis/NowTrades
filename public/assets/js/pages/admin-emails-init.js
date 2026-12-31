@@ -27,6 +27,19 @@
     return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('en-GB');
   }
 
+  function formatEventTime(value, source) {
+    if (!value) {
+      return '—';
+    }
+    if (source === 'receipt') {
+      return `Provider time unknown (receipt ${formatDate(value)})`;
+    }
+    if (source === 'provider') {
+      return formatDate(value);
+    }
+    return `${formatDate(value)} (time source unverified)`;
+  }
+
   function setStatus(message, type) {
     const el = document.getElementById('emailCentreStatus');
     if (!el) {
@@ -134,7 +147,7 @@
       rows.innerHTML = items
         .map(item => {
           const lastEvent = item.lastEventAt
-            ? `${item.status} · ${formatDate(item.lastEventAt)}`
+            ? `${item.lastEventType || 'Provider event'} · ${formatEventTime(item.lastEventAt, item.lastEventTimeSource)}`
             : '—';
           return `<tr>
             <td>${escapeHtml(formatDate(item.createdAt || item.attemptedAt))}</td>
@@ -143,7 +156,7 @@
             <td>${escapeHtml(item.template || '—')}</td>
             <td>${escapeHtml(item.messageStream || 'outbound')}</td>
             <td><span class="email-status email-status--${escapeHtml(item.status)}">${escapeHtml(item.status === 'sent' ? 'accepted' : item.status)}</span></td>
-            <td>${escapeHtml(lastEvent)}</td>
+            <td>${escapeHtml(lastEvent)}${item.lastEventReceiptAt ? `<br><span class="small">Event received ${escapeHtml(formatDate(item.lastEventReceiptAt))}</span>` : ''}</td>
             <td><button class="btn btn-secondary btn-sm" type="button" data-log-id="${escapeHtml(item.id)}">View details</button></td>
           </tr>`;
         })
@@ -308,12 +321,15 @@
       ['Status', item.status === 'sent' ? 'accepted' : item.status],
       ['Attempted', formatDate(item.attemptedAt)],
       ['Accepted', formatDate(item.sentAt)],
+      ['Status event time', formatEventTime(item.statusEventAt, item.statusEventTimeSource)],
+      ['Last callback received', formatDate(item.lastEventReceivedAt)],
       ['Error', item.errorMessage || '—'],
     ];
-    const timeline = (item.events || [])
+    const timeline = [...(item.events || [])]
+      .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))
       .map(
         event =>
-          `<li><strong>${escapeHtml(event.type)}</strong><span>${escapeHtml(formatDate(event.timestamp))}</span><p>${escapeHtml(event.summary || '')}</p></li>`
+          `<li><strong>${escapeHtml(event.type)}</strong><span>Event ${escapeHtml(event.receivedAt ? formatEventTime(event.timestamp, event.timestampSource) : formatDate(event.timestamp))}${event.receivedAt ? ` · Received ${escapeHtml(formatDate(event.receivedAt))}` : ''}</span><p>${escapeHtml(event.summary || '')}</p></li>`
       )
       .join('');
     document.getElementById('emailLogDetailBody').innerHTML = `
