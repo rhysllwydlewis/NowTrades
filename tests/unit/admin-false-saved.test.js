@@ -429,9 +429,34 @@ describe('F7 Community admin', () => {
 
   it('requests open, in-review and escalated reports and quarantined replies as well as discussions', () => {
     const admin = source('public/assets/js/community/admin.js');
-    expect(admin).toMatch(/\['open', 'in_review', 'escalated'\]/);
-    expect(admin).toMatch(/\['discussion', 'reply'\]/);
-    expect(admin).toMatch(/content\?state=quarantined&type=\$\{type\}/);
+    const routes = source('routes/admin-community.js');
+    // The combined paginated endpoints now establish scope on the server, rather than
+    // fetching and merging independent truncated lists in the browser.
+    expect(admin).toContain("const queueFilters = { reports: 'pending', content: 'all' }");
+    expect(admin).toContain(
+      'reports?status=${filter}&page=${listPage.reports}&limit=${QUEUE_PAGE_SIZE}'
+    );
+    expect(admin).toContain(
+      'content?state=quarantined&type=${filter}&page=${listPage.content}&limit=${QUEUE_PAGE_SIZE}'
+    );
+    const reportRoute = routes.slice(
+      routes.indexOf("router.get('/reports',"),
+      routes.indexOf("router.patch('/reports/:id',")
+    );
+    expect(reportRoute).toMatch(
+      /if \(status === 'pending'\) \{\s*filter\.status = \{ \$in: \['open', 'in_review', 'escalated'\] \};/
+    );
+    const contentRoute = routes.slice(
+      routes.indexOf("router.get('/content',"),
+      routes.indexOf('POST /api/v1/admin/community/content/:type/:id/action')
+    );
+    expect(contentRoute).toContain("type === 'all' && state !== CONTENT_STATES.QUARANTINED");
+    expect(contentRoute).toContain("const kinds = type === 'all' ? ['discussion', 'reply'] : [type]");
+    expect(contentRoute).toContain('const filter = state === undefined ? {} : { state }');
+    expect(contentRoute).toContain('rows.map(item => ({ ...item, kind }))');
+    expect(admin).toContain("Object.hasOwn(REPORT_STATUS_LABELS, row.status)");
+    expect(admin).toContain("row.state === 'quarantined'");
+    expect(admin).toMatch(/data-type="\$\{\s*item\.kind\s*\}"/);
     expect(admin).not.toMatch(/item\.title \? 'discussion' : 'reply'/);
   });
 
