@@ -22,6 +22,7 @@ const {
   recordCheckoutPayment,
 } = require('../services/subscriptionCheckoutIntent');
 const { processWebhookEvent } = require('../webhooks/stripeWebhookHandler');
+const { currentContract } = require('../services/subscriptionChangeEvidence');
 const {
   resolvePriceIdForRequest,
   normaliseReturnUrl,
@@ -219,6 +220,56 @@ router.post(
   }
 );
 
+// A supplier can have an old payment account and a different current billing
+// contract. Never use payment history to select the portal for a specific plan.
+async function portalCustomer(userId, selectedId) {
+  const strict = { throwOnError: true };
+  let contract;
+  const open = row =>
+    row?.stripeSubscriptionId && !['canceled', 'incomplete_expired'].includes(row.status);
+  if (selectedId !== undefined) {
+    if (typeof selectedId !== 'string' || !selectedId || selectedId.length > 200) {
+      return null;
+    }
+    contract = await dbUnified.findOne('subscriptions', { id: selectedId, userId }, strict);
+    if (!open(contract)) {
+      return null;
+    }
+  } else {
+    const records = await dbUnified.find('subscriptions', { userId }, strict);
+    const contracts = records.filter(open);
+    if (new Set(contracts.map(row => row.stripeCustomerId)).size > 1) {
+      throw Object.assign(
+        new Error('Open the subscription page to choose the right billing account.'),
+        { statusCode: 409 }
+      );
+    }
+    [contract] = contracts;
+    if (!contract) {
+      // Preserve access to historical invoices when there is no open contract.
+      const payments = await dbUnified.find('payments', { userId }, strict);
+      const historical = new Set(
+        [...payments, ...records]
+          .map(row => row.stripeCustomerId)
+          .filter(id => typeof id === 'string' && id.length > 0)
+      );
+      if (historical.size > 1) {
+        throw Object.assign(
+          new Error('Contact support to identify the billing account for your invoices.'),
+          {
+            statusCode: 409,
+          }
+        );
+      }
+      return historical.values().next().value || null;
+    }
+  }
+  const current = await currentContract(stripe, contract);
+  return ['canceled', 'incomplete_expired'].includes(current.status)
+    ? null
+    : contract.stripeCustomerId;
+}
+
 router.post(
   '/create-portal-session',
   authRequired,
@@ -228,13 +279,14 @@ router.post(
   async (req, res) => {
     try {
       const user = req.user;
-      const existingPayments = await dbUnified.find('payments', { userId: user.id });
-      const subscriptions = await dbUnified.find('subscriptions', { userId: user.id });
-      const stripeCustomerId =
-        existingPayments.find(p => p.stripeCustomerId)?.stripeCustomerId ||
-        subscriptions.find(s => s.stripeCustomerId)?.stripeCustomerId;
+      const stripeCustomerId = await portalCustomer(user.id, req.body?.subscriptionId);
 
       if (!stripeCustomerId) {
+        if (req.body?.subscriptionId !== undefined) {
+          return res.status(409).json({
+            error: 'No open billing contract was confirmed. Reload your subscription page.',
+          });
+        }
         return res.status(404).json({
           error: 'No payment history found',
           message: 'You need to make a payment before accessing the billing portal.',
@@ -249,9 +301,12 @@ router.post(
       res.json({ success: true, url: session.url });
     } catch (error) {
       logger.error('Error creating portal session:', error);
-      res.status(500).json({
-        error: 'Failed to create billing portal session',
-        message: error.message,
+      res.status(error.statusCode === 409 ? 409 : 503).json({
+        error: 'Billing could not verify the account for this portal.',
+        message:
+          error.statusCode === 409
+            ? error.message
+            : 'Reload your subscription page before trying again.',
       });
     }
   }

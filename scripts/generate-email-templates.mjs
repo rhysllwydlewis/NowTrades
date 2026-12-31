@@ -861,7 +861,7 @@ const TEMPLATES = {
             ['New plan (from {{effectiveDate}})', '{{newPlan}}'],
             ['Access until', '{{effectiveDate}}'],
             ['Current billing', '£{{currentAmount}}/{{billingCycle}}'],
-            ['New billing', '£{{newAmount}}/{{billingCycle}}'],
+            ['New billing', '£{{newAmount}}/{{newBillingCycle}}'],
           ])
         ),
         para(

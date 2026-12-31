@@ -62,6 +62,87 @@ const mockSubscriptionService = {
 };
 jest.mock('../../services/subscriptionService', () => mockSubscriptionService);
 
+let providerAfterStatus;
+let providerBeforeStatus;
+function resetProviderFixture() {
+  providerAfterStatus = null;
+  providerBeforeStatus = null;
+  let remote, schedule;
+  async function state() {
+    if (!remote) {
+      const local = await mockSubscriptionService.getSubscription('sub_1');
+      const currentPrice = local.plan === 'pro_plus' ? 'price_pro_plus' : 'price_pro';
+      remote = {
+        id: local.stripeSubscriptionId,
+        customer: 'cus_fixture',
+        metadata: { userId: 'user_1' },
+        cancel_at_period_end: false,
+        status: providerBeforeStatus || local.status || 'active',
+        schedule: local.metadata.stripeScheduleId || null,
+        items: {
+          data: [
+            {
+              id: 'si_1',
+              quantity: 1,
+              price: { id: currentPrice, recurring: { interval: 'month' } },
+            },
+          ],
+        },
+      };
+    }
+    return remote;
+  }
+  const makeSchedule = (id, r) => ({
+    id,
+    subscription: r.id,
+    customer: r.customer,
+    status: 'active',
+    end_behavior: 'release',
+    current_phase: { start_date: 1000, end_date: 2000 },
+    phases: [
+      {
+        start_date: 1000,
+        end_date: 2000,
+        items: [{ price: r.items.data[0].price.id, quantity: 1 }],
+      },
+    ],
+  });
+  mockStripe.subscriptions.retrieve.mockImplementation(async () => structuredClone(await state()));
+  mockStripe.subscriptions.update.mockImplementation(async (_, payload) => {
+    const r = await state();
+    if (payload.items) {
+      r.items.data[0].price = { id: payload.items[0].price, recurring: { interval: 'month' } };
+    }
+    if (typeof payload.cancel_at_period_end === 'boolean') {
+      r.cancel_at_period_end = payload.cancel_at_period_end;
+    }
+    if (providerAfterStatus) {
+      r.status = providerAfterStatus;
+    }
+    return structuredClone(r);
+  });
+  mockStripe.subscriptionSchedules.create.mockImplementation(async () => {
+    const r = await state();
+    r.schedule = 'sched_1';
+    schedule = makeSchedule(r.schedule, r);
+    return structuredClone(schedule);
+  });
+  mockStripe.subscriptionSchedules.retrieve.mockImplementation(async id => {
+    if (!schedule) {
+      schedule = makeSchedule(id, await state());
+    }
+    return structuredClone(schedule);
+  });
+  mockStripe.subscriptionSchedules.update.mockImplementation(async (id, payload) => {
+    schedule.phases = structuredClone(payload.phases);
+    schedule.phases[1].start_date = schedule.phases[0].end_date;
+    return structuredClone(schedule);
+  });
+  mockStripe.subscriptionSchedules.release.mockImplementation(async () => {
+    (await state()).schedule = null;
+  });
+}
+
 function buildApp(user) {
   const router = require('../../routes/subscriptions-v2');
   const app = express();
@@ -78,28 +159,22 @@ describe('POST /:id/downgrade — paid-to-paid uses a Subscription Schedule, not
   beforeEach(() => {
     jest.resetModules();
     jest.clearAllMocks();
+    resetProviderFixture();
     process.env.STRIPE_SECRET_KEY = 'sk_test_xxx';
     process.env.STRIPE_PRO_PRICE_ID = 'price_pro_monthly';
+    process.env.STRIPE_PRO_PLUS_PRICE_ID = 'price_pro_plus';
   });
 
   test('schedules the lower price at renewal without cancelling the subscription', async () => {
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_1',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'pro_plus',
       stripeSubscriptionId: 'sub_stripe_1',
       billingInterval: 'month',
       metadata: {},
     });
-    mockStripe.subscriptions.retrieve.mockResolvedValue({
-      id: 'sub_stripe_1',
-      items: { data: [{ price: { id: 'price_pro_plus' }, quantity: 1 }] },
-    });
-    mockStripe.subscriptionSchedules.create.mockResolvedValue({
-      id: 'sched_1',
-      phases: [{ start_date: 1000, end_date: 2000 }],
-    });
-    mockStripe.subscriptionSchedules.update.mockResolvedValue({ id: 'sched_1' });
 
     const app = buildApp({ id: 'user_1', email: 'a@b.com' });
     await request(app)
@@ -110,9 +185,12 @@ describe('POST /:id/downgrade — paid-to-paid uses a Subscription Schedule, not
     // The subscription itself must never be cancelled for a paid-to-paid downgrade.
     expect(mockStripe.subscriptions.update).not.toHaveBeenCalled();
 
-    expect(mockStripe.subscriptionSchedules.create).toHaveBeenCalledWith({
-      from_subscription: 'sub_stripe_1',
-    });
+    expect(mockStripe.subscriptionSchedules.create).toHaveBeenCalledWith(
+      {
+        from_subscription: 'sub_stripe_1',
+      },
+      expect.objectContaining({ idempotencyKey: expect.any(String) })
+    );
     expect(mockStripe.subscriptionSchedules.update).toHaveBeenCalledWith(
       'sched_1',
       expect.objectContaining({
@@ -136,10 +214,13 @@ describe('POST /:id/downgrade — paid-to-paid uses a Subscription Schedule, not
       'sub_1',
       expect.objectContaining({
         metadata: expect.objectContaining({ stripeScheduleId: 'sched_1' }),
-      })
+      }),
+      { verified: true }
     );
     expect(mockSubscriptionService.downgradeSubscription).toHaveBeenCalledWith('sub_1', 'pro', {
+      billingInterval: 'month',
       skipStripe: true,
+      verified: true,
     });
   });
 
@@ -147,20 +228,12 @@ describe('POST /:id/downgrade — paid-to-paid uses a Subscription Schedule, not
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_1',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'pro_plus',
       stripeSubscriptionId: 'sub_stripe_1',
       billingInterval: 'month',
       metadata: { stripeScheduleId: 'sched_existing' },
     });
-    mockStripe.subscriptions.retrieve.mockResolvedValue({
-      id: 'sub_stripe_1',
-      items: { data: [{ price: { id: 'price_pro_plus' }, quantity: 1 }] },
-    });
-    mockStripe.subscriptionSchedules.retrieve.mockResolvedValue({
-      id: 'sched_existing',
-      phases: [{ start_date: 1000, end_date: 2000 }],
-    });
-    mockStripe.subscriptionSchedules.update.mockResolvedValue({ id: 'sched_existing' });
 
     const app = buildApp({ id: 'user_1', email: 'a@b.com' });
     await request(app)
@@ -176,6 +249,7 @@ describe('POST /:id/downgrade — paid-to-paid uses a Subscription Schedule, not
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_2',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'pro',
       stripeSubscriptionId: 'sub_stripe_2',
       billingInterval: 'month',
@@ -205,6 +279,7 @@ describe('POST /:id/downgrade — paid-to-paid uses a Subscription Schedule, not
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_3',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'pro_plus',
       stripeSubscriptionId: 'sub_stripe_3',
       billingInterval: 'month',
@@ -220,7 +295,8 @@ describe('POST /:id/downgrade — paid-to-paid uses a Subscription Schedule, not
     expect(mockStripe.subscriptionSchedules.release).toHaveBeenCalledWith('sched_pending');
     expect(mockSubscriptionService.updateSubscription).toHaveBeenCalledWith(
       'sub_3',
-      expect.objectContaining({ metadata: expect.objectContaining({ stripeScheduleId: null }) })
+      expect.objectContaining({ metadata: expect.objectContaining({ stripeScheduleId: null }) }),
+      { verified: true }
     );
     expect(mockStripe.subscriptions.update).toHaveBeenCalledWith(
       'sub_stripe_3',
@@ -234,6 +310,7 @@ describe('POST /:id/downgrade — paid-to-paid uses a Subscription Schedule, not
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_1',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'pro_plus',
       stripeSubscriptionId: 'sub_stripe_1',
       billingInterval: 'month',
@@ -254,32 +331,22 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
   beforeEach(() => {
     jest.resetModules();
     jest.clearAllMocks();
+    resetProviderFixture();
     process.env.STRIPE_SECRET_KEY = 'sk_test_xxx';
     process.env.STRIPE_PRO_PLUS_PRICE_ID = 'price_pro_plus_monthly';
+    process.env.STRIPE_PRO_PRICE_ID = 'price_pro';
     mockSubscriptionService.isLiveEntitlement.mockReturnValue(true);
-    mockStripe.subscriptions.update.mockResolvedValue({
-      status: 'active',
-      items: {
-        data: [
-          { id: 'si_1', price: { id: 'price_pro_plus_monthly', recurring: { interval: 'month' } } },
-        ],
-      },
-    });
   });
 
   test('releases the schedule and clears stripeScheduleId before swapping price', async () => {
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_1',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'pro',
       stripeSubscriptionId: 'sub_stripe_1',
       billingInterval: 'month',
       metadata: { stripeScheduleId: 'sched_pending' },
-    });
-    mockStripe.subscriptions.retrieve.mockResolvedValue({
-      id: 'sub_stripe_1',
-      status: 'active',
-      items: { data: [{ id: 'si_1', price: { id: 'price_pro' } }] },
     });
 
     const app = buildApp({ id: 'user_1', email: 'a@b.com' });
@@ -291,7 +358,8 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
     expect(mockStripe.subscriptionSchedules.release).toHaveBeenCalledWith('sched_pending');
     expect(mockSubscriptionService.updateSubscription).toHaveBeenCalledWith(
       'sub_1',
-      expect.objectContaining({ metadata: expect.objectContaining({ stripeScheduleId: null }) })
+      expect.objectContaining({ metadata: expect.objectContaining({ stripeScheduleId: null }) }),
+      { verified: true }
     );
     expect(mockStripe.subscriptions.update).toHaveBeenCalledWith(
       'sub_stripe_1',
@@ -304,15 +372,11 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_1',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'pro',
       stripeSubscriptionId: 'sub_stripe_1',
       billingInterval: 'month',
       metadata: {},
-    });
-    mockStripe.subscriptions.retrieve.mockResolvedValue({
-      id: 'sub_stripe_1',
-      status: 'active',
-      items: { data: [{ id: 'si_1', price: { id: 'price_pro' } }] },
     });
 
     const app = buildApp({ id: 'user_1', email: 'a@b.com' });
@@ -328,6 +392,7 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_1',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'free',
       status: 'canceled',
       stripeSubscriptionId: 'sub_stripe_ended',
@@ -351,6 +416,7 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_1',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'free',
       status: 'active',
       stripeSubscriptionId: null,
@@ -372,6 +438,7 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_1',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'pro',
       status: 'past_due',
       stripeSubscriptionId: 'sub_unpaid',
@@ -390,18 +457,16 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
   });
 
   test('refuses a stale local paid state when the provider says past_due', async () => {
+    providerBeforeStatus = 'past_due';
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_1',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'pro',
       status: 'active',
       stripeSubscriptionId: 'sub_stale',
       billingInterval: 'month',
       metadata: { stripeScheduleId: 'sched_pending' },
-    });
-    mockStripe.subscriptions.retrieve.mockResolvedValue({
-      status: 'past_due',
-      items: { data: [{ id: 'si_1', price: { id: 'price_pro' } }] },
     });
     const response = await request(buildApp({ id: 'user_1' }))
       .post('/api/v2/subscriptions/sub_1/upgrade')
@@ -414,26 +479,16 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
   });
 
   test('does not grant premium access when a provider price change is unconfirmed', async () => {
+    providerAfterStatus = 'past_due';
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_1',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'pro',
       status: 'active',
       stripeSubscriptionId: 'sub_stale',
       billingInterval: 'month',
       metadata: {},
-    });
-    mockStripe.subscriptions.retrieve.mockResolvedValue({
-      status: 'active',
-      items: { data: [{ id: 'si_1', price: { id: 'price_pro' } }] },
-    });
-    mockStripe.subscriptions.update.mockResolvedValue({
-      status: 'past_due',
-      items: {
-        data: [
-          { id: 'si_1', price: { id: 'price_pro_plus_monthly', recurring: { interval: 'month' } } },
-        ],
-      },
     });
     const response = await request(buildApp({ id: 'user_1' }))
       .post('/api/v2/subscriptions/sub_1/upgrade')
@@ -447,23 +502,12 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
     mockSubscriptionService.getSubscription.mockResolvedValue({
       id: 'sub_1',
       userId: 'user_1',
+      stripeCustomerId: 'cus_fixture',
       plan: 'pro',
       status: 'trialing',
       stripeSubscriptionId: 'sub_trial',
       billingInterval: 'month',
       metadata: {},
-    });
-    mockStripe.subscriptions.retrieve.mockResolvedValue({
-      status: 'trialing',
-      items: { data: [{ id: 'si_1', price: { id: 'price_pro' } }] },
-    });
-    mockStripe.subscriptions.update.mockResolvedValue({
-      status: 'trialing',
-      items: {
-        data: [
-          { id: 'si_1', price: { id: 'price_pro_plus_monthly', recurring: { interval: 'month' } } },
-        ],
-      },
     });
     await request(buildApp({ id: 'user_1' }))
       .post('/api/v2/subscriptions/sub_1/upgrade')
@@ -471,6 +515,7 @@ describe('POST /:id/upgrade — releases a pending downgrade schedule first', ()
       .expect(200);
     expect(mockSubscriptionService.upgradeSubscription).toHaveBeenCalledWith('sub_1', 'pro_plus', {
       skipStripe: true,
+      verified: true,
       providerStatus: 'trialing',
       billingInterval: 'month',
     });

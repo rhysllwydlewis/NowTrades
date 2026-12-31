@@ -1,5 +1,5 @@
 /* ==========================================================================
-   EventFlow — supplier subscription management
+   NowTrades — supplier subscription management
    --------------------------------------------------------------------------
    This page reuses pricing-redesign.css for the plan cards, comparison
    table and FAQ verbatim — it is the same visual system as /pricing, not a
@@ -194,4 +194,44 @@ body.pricing-redesign .pricing-account-banner__actions > .pricing-cta {
   body.pricing-redesign .pricing-account-banner__actions > .pricing-cta {
     flex: 1 1 100%;
   }
+}
+
+/* Show the actual account above the comparison cards, even when the cards stack. */
+body.pricing-redesign .account-current-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 0.75rem;
+  margin-top: 0.25rem;
+  color: var(--p-ink-2);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+body.pricing-redesign .account-current-plan[hidden],
+body.pricing-redesign .account-plan-action[hidden] {
+  display: none;
+}
+
+body.pricing-redesign .account-plan-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 0.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--p-ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+body.pricing-redesign .account-plan-action:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
