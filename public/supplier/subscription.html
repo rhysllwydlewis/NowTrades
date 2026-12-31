@@ -24,7 +24,7 @@
     <link rel="stylesheet" href="/assets/css/p3-features.css?v=18.3.0" />
     <link rel="stylesheet" href="/assets/css/eventflow-footer.css?v=b158a3cdbd01" />
     <link rel="stylesheet" href="/assets/css/public-mobile-compact.css" />
-    <link rel="stylesheet" href="css/subscription-account.css?v=6d97a8178c7f" />
+    <link rel="stylesheet" href="css/subscription-account.css?v=2e5f3c4561ae" />
     <link rel="stylesheet" href="/assets/css/nowtrades-footer.css?v=0c58273b4252">
 </head>
   <body class="pricing-redesign">
@@ -164,6 +164,11 @@
         <div class="container is-proofless">
           <div class="pricing-hero-copy">
             <h1 id="subscription-heading">Manage your plan</h1>
+            <div id="account-current-plan" class="account-current-plan" hidden>
+              <span data-current-plan-label></span>
+              <button type="button" class="account-plan-action" data-action="manage-billing" hidden>Manage billing</button>
+              <a class="account-plan-action" href="/contact" hidden>Contact support</a>
+            </div>
           </div>
 
           <div class="pricing-billing-toggle">
@@ -172,7 +177,6 @@
               <span id="pricing-monthly-label" class="pricing-billing-label is-active">Monthly</span>
               <span id="pricing-annual-label" class="pricing-billing-label">Annual</span>
             </button>
-            <span class="pricing-billing-saving">Save up to 19%</span>
           </div>
         </div>
       </section>
@@ -197,7 +201,7 @@
                 </div>
 
                 <div class="pricing-price-block">
-                  <div class="pricing-price-row"><span class="pricing-price" data-pricing-price>&pound;0</span><span class="pricing-period">per month</span></div>
+                  <div class="pricing-price-row"><span class="pricing-price" data-pricing-price>Free</span></div>
                   <p class="pricing-billed-line" data-pricing-billed-line>No card required</p>
                 </div>
               </div>
@@ -289,14 +293,6 @@
               </div>
             </div>
           </article>
-        </div>
-
-        <div class="pricing-security-note">
-          <span>No setup fees</span>
-          <span aria-hidden="true">•</span>
-          <span>No commission on trade work</span>
-          <span aria-hidden="true">•</span>
-          <span>Cancel anytime</span>
         </div>
 
         <p class="pricing-offer-terms">Prices shown exclude VAT where applicable. Your billing interval and total are shown before checkout.</p>
@@ -401,7 +397,7 @@
     <script src="/assets/js/components/footer-nav.js" defer></script>
     <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
     <script src="/assets/js/utils/checkout-url.js?v=1.0.0"></script>
-    <script src="js/subscription.js?v=a4c94f851ac3"></script>
+    <script src="js/subscription.js?v=b6f94f209aa8"></script>
 
 <!-- JadeAssist Chat Widget -->
 <script src="/assets/js/vendor/jade-widget.js?v=c2c9f40a5dc2" defer></script>

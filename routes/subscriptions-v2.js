@@ -13,6 +13,7 @@ const {
   CONTRACT_CONFLICT_MESSAGE,
 } = require('../services/subscriptionCheckoutGuard');
 const paymentService = require('../services/paymentService');
+const changeEvidence = require('../services/subscriptionChangeEvidence');
 const {
   checkoutIntents,
   recordCheckoutPayment,
@@ -100,105 +101,24 @@ function assertDowngrade(currentPlan, newPlan) {
   }
 }
 
-/**
- * Schedule a downgrade between two PAID plans via a Stripe Subscription
- * Schedule, so Stripe keeps billing the subscription throughout.
- *
- * This deliberately does NOT use `cancel_at_period_end`: that schedules the
- * whole Stripe subscription for cancellation at renewal rather than a price
- * swap. Combined with our webhook's "apply pendingPlan on delete" handling,
- * that used to hand the customer the lower paid tier for free, forever, once
- * the subscription was gone (stripeSubscriptionId became null, which also
- * made the /upgrade route skip Stripe entirely on any later re-upgrade). A
- * schedule instead runs the current price until the period ends and then
- * hands the subscription off to the lower price, continuing normal billing.
- * @param {Object} subscription - Our local subscription record
- * @param {{planId: string, priceId: string, billingInterval: string}} resolved - Target plan
- * @returns {Promise<string>} The Stripe subscription schedule ID
- */
-async function scheduleDowngradeToLowerPaidPlan(subscription, resolved) {
-  const remote = await stripe.subscriptions.retrieve(subscription.stripeSubscriptionId);
-  const currentItem = remote.items?.data?.[0];
-  if (!currentItem) {
-    const err = new Error('Stripe subscription has no price item');
-    err.statusCode = 400;
-    throw err;
-  }
-
-  const existingScheduleId = subscription.metadata?.stripeScheduleId || null;
-  const schedule = existingScheduleId
-    ? await stripe.subscriptionSchedules.retrieve(existingScheduleId)
-    : await stripe.subscriptionSchedules.create({
-        from_subscription: subscription.stripeSubscriptionId,
-      });
-  const currentPhase = schedule.phases[0];
-
-  const updatedSchedule = await stripe.subscriptionSchedules.update(
-    schedule.id,
-    {
-      end_behavior: 'release',
-      phases: [
-        {
-          items: [{ price: currentItem.price.id, quantity: currentItem.quantity || 1 }],
-          start_date: currentPhase.start_date,
-          end_date: currentPhase.end_date,
-          proration_behavior: 'none',
-          metadata: {
-            ...remote.metadata,
-            planId: subscription.plan,
-            billingInterval: subscription.billingInterval || 'month',
-          },
-        },
-        {
-          items: [{ price: resolved.priceId, quantity: 1 }],
-          proration_behavior: 'none',
-          metadata: {
-            ...remote.metadata,
-            planId: resolved.planId,
-            billingInterval: resolved.billingInterval,
-          },
-        },
-      ],
-    },
-    { idempotencyKey: `sub-schedule:${subscription.id}:${resolved.planId}` }
-  );
-
-  return updatedSchedule.id;
+function saveChange(subscription) {
+  return async updates => {
+    const committed = await subscriptionService.updateSubscription(subscription.id, updates, {
+      verified: true,
+    });
+    // Any next provider step must use the same revision a retry will read from storage.
+    Object.assign(subscription, committed);
+    return committed;
+  };
 }
 
-/**
- * Release an active downgrade schedule so the subscription goes back to
- * being billed directly — used when the customer upgrades again before a
- * scheduled downgrade has taken effect.
- * @param {string} scheduleId
- */
-async function releaseDowngradeSchedule(scheduleId) {
-  try {
-    await stripe.subscriptionSchedules.release(scheduleId);
-  } catch (err) {
-    // Already released, completed, or canceled server-side — nothing to undo.
-    logger.warn('Failed to release subscription schedule (continuing):', err.message);
-  }
-}
-
-/**
- * If this subscription currently has a downgrade schedule attached, release
- * it and clear the local reference. Must run before ANY direct
- * stripe.subscriptions.update() call on a subscription that might be
- * schedule-managed — Stripe subscriptions under an active schedule reject or
- * ignore direct price/cancellation edits, since the schedule is meant to own
- * those transitions. Covers both re-upgrading and changing a scheduled
- * paid-to-paid downgrade to a downgrade-to-free instead.
- * @param {Object} subscription - Our local subscription record
- */
-async function releaseExistingScheduleIfAny(subscription) {
-  const scheduleId = subscription.metadata?.stripeScheduleId || null;
-  if (!scheduleId) {
-    return;
-  }
-  await releaseDowngradeSchedule(scheduleId);
-  await subscriptionService.updateSubscription(subscription.id, {
-    metadata: { ...subscription.metadata, stripeScheduleId: null },
+function changeError(res, error, fallback) {
+  return res.status(error.statusCode || 503).json({
+    error:
+      error.code === 'BILLING_CHANGE_UNCONFIRMED' || error.statusCode === 400
+        ? error.message
+        : fallback,
+    ...(error.statusCode === 400 ? {} : { code: 'BILLING_CHANGE_UNCONFIRMED' }),
   });
 }
 
@@ -453,7 +373,11 @@ router.get('/me', authRequired, async (req, res) => {
   } catch (error) {
     return res.status(503).json({ error: error.message });
   }
-  const conflict = conflictingSubscription(billingRecords);
+  // A manually granted tier is access, not a billing contract to recover. Look
+  // for a live provider contract before considering the effective access tier.
+  const conflict = conflictingSubscription(
+    billingRecords.filter(record => record.stripeSubscriptionId)
+  );
   const subscription = await subscriptionService.getSubscriptionByUserId(req.user.id);
   const entitlementActive = subscriptionService.isLiveEntitlement(subscription);
   const recoveryRequired = Boolean(
@@ -477,13 +401,18 @@ router.get('/me', authRequired, async (req, res) => {
     plan: entitlementActive ? subscription.plan : 'free',
     billingRecoveryRequired: recoveryRequired,
     billingRecoveryPlan: recoveryRequired ? conflict.plan : null,
+    billingSubscriptionId: conflict?.id || null,
     checkoutTrialDays:
       Number.isInteger(ALLOWED_TRIAL_DAYS) && ALLOWED_TRIAL_DAYS > 0 && billingRecords.length === 0
         ? ALLOWED_TRIAL_DAYS
         : 0,
     pendingPlan: subscription?.pendingPlan || null,
     activeUntil: entitlementActive
-      ? subscription.currentPeriodEnd || subscription.trialEnd || null
+      ? subscription.status === 'trialing'
+        ? subscription.trialEnd ||
+          (!subscription.stripeSubscriptionId && subscription.currentPeriodEnd) ||
+          null
+        : subscription.currentPeriodEnd || null
       : null,
     cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
     status: subscription?.status || 'free',
@@ -611,7 +540,7 @@ router.post(
         });
       }
 
-      const remote = await stripe.subscriptions.retrieve(subscription.stripeSubscriptionId);
+      let remote = await changeEvidence.currentContract(stripe, subscription);
       if (!['active', 'trialing'].includes(remote?.status)) {
         return res.status(409).json({
           error:
@@ -619,38 +548,23 @@ router.post(
           code: 'BILLING_RECOVERY_REQUIRED',
         });
       }
-      const itemId = remote.items?.data?.[0]?.id;
-      if (!itemId) {
-        return res.status(400).json({ error: 'Stripe subscription has no price item' });
-      }
-
       // Only a confirmed live contract may release a previous downgrade schedule or change price.
-      await releaseExistingScheduleIfAny(subscription);
-      const providerUpdate = await stripe.subscriptions.update(
-        subscription.stripeSubscriptionId,
-        {
-          items: [{ id: itemId, price: resolved.priceId }],
-          cancel_at_period_end: false,
-          proration_behavior: 'create_prorations',
-          metadata: {
-            ...remote.metadata,
-            planId: resolved.planId,
-            billingInterval: resolved.billingInterval,
-            downgrade_to: '',
-          },
-        },
-        {
-          idempotencyKey: `sub-upgrade:${subscription.id}:${resolved.planId}:${resolved.billingInterval}`,
-        }
+      remote = await changeEvidence.releaseForDirectChange(
+        stripe,
+        subscription,
+        remote,
+        saveChange(subscription)
       );
-
-      const confirmedPrice = providerUpdate?.items?.data?.find(item => item.id === itemId)?.price;
-      const confirmedInterval = confirmedPrice?.recurring?.interval;
-      if (
-        !['active', 'trialing'].includes(providerUpdate?.status) ||
-        confirmedPrice?.id !== resolved.priceId ||
-        confirmedInterval !== resolved.billingInterval
-      ) {
+      if (!['active', 'trialing'].includes(remote.status)) {
+        throw changeEvidence.unconfirmed();
+      }
+      const providerUpdate = await changeEvidence.confirmUpgrade(
+        stripe,
+        subscription,
+        remote,
+        resolved
+      );
+      if (!providerUpdate) {
         return res.status(409).json({
           error:
             'The payment provider has not confirmed this plan change. Review your existing billing before retrying.',
@@ -663,7 +577,8 @@ router.post(
         {
           skipStripe: true,
           providerStatus: providerUpdate.status,
-          billingInterval: confirmedInterval,
+          billingInterval: resolved.billingInterval,
+          verified: true,
         }
       );
       await audit(req, 'SUBSCRIPTION_UPGRADED', updated, {
@@ -673,10 +588,11 @@ router.post(
       return res.json({ success: true, subscription: updated });
     } catch (error) {
       logger.error('Error upgrading subscription:', error);
-      return res.status(error.statusCode || 500).json({
-        error: error.statusCode === 400 ? error.message : 'Failed to upgrade subscription',
-        message: error.message,
-      });
+      return changeError(
+        res,
+        error,
+        'Could not confirm the subscription change. Check your billing before retrying.'
+      );
     }
   }
 );
@@ -709,47 +625,45 @@ router.post(
         });
       }
 
-      if (subscription.stripeSubscriptionId) {
-        if (resolved.planId === 'free') {
-          // A prior paid-to-paid downgrade may have left a schedule owning
-          // this subscription (e.g. scheduled pro_plus->pro, then changed
-          // their mind to downgrade to free instead) — release it first, or
-          // the direct cancel_at_period_end update below would conflict with
-          // the schedule's own management of the subscription.
-          await releaseExistingScheduleIfAny(subscription);
-
-          // Downgrading to free ends billing entirely, so cancelling the
-          // Stripe subscription at period end is correct here.
-          const remote = await stripe.subscriptions.retrieve(subscription.stripeSubscriptionId);
-          await stripe.subscriptions.update(
-            subscription.stripeSubscriptionId,
-            {
-              cancel_at_period_end: true,
-              metadata: {
-                ...remote.metadata,
-                planId: subscription.plan,
-                billingInterval: subscription.billingInterval || 'month',
-                downgrade_to: resolved.planId,
-              },
-            },
-            { idempotencyKey: `sub-downgrade:${subscription.id}:${resolved.planId}` }
-          );
-        } else {
-          // Downgrading between two paid plans must keep Stripe billing the
-          // subscription — see scheduleDowngradeToLowerPaidPlan for why.
-          const scheduleId = await scheduleDowngradeToLowerPaidPlan(subscription, resolved);
-          await subscriptionService.updateSubscription(subscription.id, {
-            metadata: { ...subscription.metadata, stripeScheduleId: scheduleId },
+      if (!subscription.stripeSubscriptionId) {
+        return res.status(409).json({
+          error: 'This plan has no billing contract to change. Contact support about your access.',
+          code: 'BILLING_RECOVERY_REQUIRED',
+        });
+      }
+      if (resolved.planId === 'free') {
+        const result = await changeEvidence.confirmEnd(
+          stripe,
+          subscription,
+          false,
+          saveChange(subscription),
+          { downgrade: true }
+        );
+        if (result.ended) {
+          return res.status(409).json({
+            error: 'This billing contract has already ended. Refresh your subscription.',
+            code: 'BILLING_RECOVERY_REQUIRED',
           });
         }
+      } else {
+        if (!subscriptionService.isLiveEntitlement(subscription)) {
+          return res.status(409).json({
+            error: 'Resolve your current billing before changing plan.',
+            code: 'BILLING_RECOVERY_REQUIRED',
+          });
+        }
+        await changeEvidence.scheduleLowerPaidTier(
+          stripe,
+          subscription,
+          resolved,
+          saveChange(subscription)
+        );
       }
 
       const updated = await subscriptionService.downgradeSubscription(
         subscription.id,
         resolved.planId,
-        {
-          skipStripe: true,
-        }
+        { skipStripe: true, verified: true, billingInterval: resolved.billingInterval }
       );
       await audit(req, 'SUBSCRIPTION_DOWNGRADED', updated, {
         previousPlan: subscription.plan,
@@ -762,10 +676,11 @@ router.post(
       });
     } catch (error) {
       logger.error('Error downgrading subscription:', error);
-      return res.status(error.statusCode || 500).json({
-        error: error.statusCode === 400 ? error.message : 'Failed to downgrade subscription',
-        message: error.message,
-      });
+      return changeError(
+        res,
+        error,
+        'Could not confirm the subscription change. Check your billing before retrying.'
+      );
     }
   }
 );
@@ -780,32 +695,53 @@ router.post('/:id/cancel', authRequired, csrfProtection, writeLimiter, async (re
       return res.status(403).json({ error: 'Unauthorized' });
     }
 
-    if (subscription.stripeSubscriptionId && STRIPE_ENABLED) {
-      await paymentService.cancelStripeSubscription(
-        subscription.stripeSubscriptionId,
-        req.body.immediately
-      );
+    const immediate = req.body?.immediately ?? false;
+    if (typeof immediate !== 'boolean') {
+      return res.status(400).json({ error: 'immediately must be true or false.' });
     }
-
+    let ended = immediate;
+    if (subscription.stripeSubscriptionId) {
+      if (!STRIPE_ENABLED || !stripe) {
+        throw changeEvidence.unconfirmed(
+          'Billing is unavailable. Your cancellation could not be confirmed.'
+        );
+      }
+      const result = await changeEvidence.confirmEnd(
+        stripe,
+        subscription,
+        immediate,
+        saveChange(subscription)
+      );
+      ended = result.ended;
+    } else if (!immediate && !subscription.currentPeriodEnd && !subscription.trialEnd) {
+      return res.status(409).json({
+        error: 'This local grant has no scheduled end date. Contact support to change it.',
+      });
+    }
     const updated = await subscriptionService.cancelSubscription(
       req.params.id,
-      req.body.reason,
-      req.body.immediately
+      req.body?.reason || null,
+      ended,
+      { verified: true }
     );
     await audit(req, 'SUBSCRIPTION_CANCELLED', updated, {
       plan: subscription.plan,
-      immediately: !!req.body.immediately,
+      immediately: immediate,
+      ended,
     });
     return res.json({
       success: true,
       subscription: updated,
-      message: req.body.immediately
-        ? 'Subscription canceled immediately'
-        : 'Subscription will cancel at period end',
+      state: ended ? 'ended' : 'scheduled',
+      message: ended ? 'Subscription has ended' : 'Subscription will cancel at period end',
     });
   } catch (error) {
     logger.error('Error canceling subscription:', error);
-    return res.status(500).json({ error: 'Failed to cancel subscription', message: error.message });
+    return changeError(
+      res,
+      error,
+      'Cancellation could not be confirmed. Check your subscription before retrying.'
+    );
   }
 });
 

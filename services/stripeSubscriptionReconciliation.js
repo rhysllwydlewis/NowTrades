@@ -902,10 +902,12 @@ function createSubscriptionReconciler({
     if (
       terminal ||
       (pending && snapshot.mapped && pending === snapshot.fields.plan) ||
-      (pending === 'free' && !remote.cancel_at_period_end)
+      (pending === 'free' && !remote.cancel_at_period_end) ||
+      (scheduleId && Object.hasOwn(remote, 'schedule') && reference(remote.schedule) !== scheduleId)
     ) {
       return {
         pendingPlan: null,
+        pendingBillingInterval: null,
         cancelAtPeriodEnd: terminal ? false : Boolean(remote.cancel_at_period_end),
         metadata: { ...snapshot.fields.metadata, stripeScheduleId: null },
       };

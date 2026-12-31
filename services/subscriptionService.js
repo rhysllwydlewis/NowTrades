@@ -102,6 +102,19 @@ function isFuture(value) {
   return Number.isFinite(parsed.getTime()) && parsed > new Date();
 }
 
+function entitlementEnd(subscription) {
+  if (subscription?.status === 'trialing') {
+    // A provider trial requires its actual trial boundary. Older manually issued,
+    // unbilled trials stored only their explicit fixed local period instead.
+    return (
+      subscription.trialEnd ||
+      (!subscription.stripeSubscriptionId && subscription.currentPeriodEnd) ||
+      null
+    );
+  }
+  return subscription?.currentPeriodEnd || null;
+}
+
 function isLiveEntitlement(subscription) {
   if (!subscription) {
     return false;
@@ -118,7 +131,7 @@ function isLiveEntitlement(subscription) {
   if (subscription.plan === 'free') {
     return true;
   }
-  if (isFuture(subscription.currentPeriodEnd) || isFuture(subscription.trialEnd)) {
+  if (isFuture(entitlementEnd(subscription))) {
     return true;
   }
   return (
@@ -152,10 +165,18 @@ function resolveSubscriptionStatus({ status, trialEnd }) {
   return 'active';
 }
 
-async function persistUserSubscriptionState(userId, updates) {
+async function persistUserSubscriptionState(userId, updates, options) {
   const nowIso = new Date().toISOString();
   const state = { ...updates, updatedAt: nowIso };
-  await dbUnified.updateOne('users', { id: userId }, { $set: state });
+  const saveOptions = options ? [options] : [];
+  const saved = await dbUnified.updateOne('users', { id: userId }, { $set: state }, ...saveOptions);
+  if (
+    options?.throwOnError &&
+    !saved &&
+    !(await dbUnified.findOne('users', { id: userId, ...state }, options))
+  ) {
+    throw Error('Account subscription state could not be saved.');
+  }
 
   const supplierState = {};
   if (Object.prototype.hasOwnProperty.call(updates, 'subscriptionTier')) {
@@ -170,17 +191,36 @@ async function persistUserSubscriptionState(userId, updates) {
 
   if (Object.keys(supplierState).length > 0) {
     try {
-      const ownedSuppliers = await dbUnified.find('suppliers', { ownerUserId: userId }); // indexed
+      const ownedSuppliers = await dbUnified.find(
+        'suppliers',
+        { ownerUserId: userId },
+        ...saveOptions
+      ); // indexed
       await Promise.all(
-        ownedSuppliers.map(supplier =>
-          dbUnified.updateOne(
+        ownedSuppliers.map(async supplier => {
+          const filter = options?.throwOnError
+            ? { id: supplier.id, ownerUserId: userId }
+            : { id: supplier.id };
+          const fields = { ...supplierState, updatedAt: nowIso };
+          const changed = await dbUnified.updateOne(
             'suppliers',
-            { id: supplier.id },
-            { $set: { ...supplierState, updatedAt: nowIso } }
-          )
-        )
+            filter,
+            { $set: fields },
+            ...saveOptions
+          );
+          if (
+            options?.throwOnError &&
+            !changed &&
+            !(await dbUnified.findOne('suppliers', { ...filter, ...fields }, options))
+          ) {
+            throw Error('Listing subscription state could not be saved.');
+          }
+        })
       );
     } catch (err) {
+      if (options?.throwOnError) {
+        throw err;
+      }
       logger.warn('Unable to sync supplier subscription badges:', err.message);
     }
   }
@@ -240,9 +280,7 @@ async function createSubscription({
     subscriptionId: subscription.id,
     subscriptionTier: isLiveEntitlement(subscription) ? plan : 'free',
     isPro: isLiveEntitlement(subscription) && plan !== 'free',
-    proExpiresAt: isLiveEntitlement(subscription)
-      ? subscription.currentPeriodEnd || subscription.trialEnd || null
-      : null,
+    proExpiresAt: isLiveEntitlement(subscription) ? entitlementEnd(subscription) : null,
   });
   return subscription;
 }
@@ -289,7 +327,50 @@ function getSubscriptionByStripeId(stripeSubscriptionId) {
   return dbUnified.findOne('subscriptions', { stripeSubscriptionId });
 }
 
-async function updateSubscription(subscriptionId, updates) {
+async function updateSubscription(subscriptionId, updates, { verified = false } = {}) {
+  if (verified) {
+    // A provider operation and a database transaction cannot commit together. A success
+    // receipt requires a committed local mirror of the confirmed state; retries re-read
+    // the provider first. Mirror the strongest surviving grant, not just this contract.
+    const strict = { throwOnError: true };
+    return dbUnified.withTransaction(
+      async () => {
+        const row = await dbUnified.findOne('subscriptions', { id: subscriptionId }, strict);
+        if (!row) {
+          throw Error('Subscription not found');
+        }
+        const fields = { ...updates, updatedAt: new Date().toISOString() };
+        const scope = { id: subscriptionId, userId: row.userId };
+        const wrote = await dbUnified.updateOne('subscriptions', scope, { $set: fields }, strict);
+        if (
+          !wrote &&
+          !(await dbUnified.findOne('subscriptions', { ...scope, ...fields }, strict))
+        ) {
+          throw Error('Subscription change could not be saved.');
+        }
+        if (
+          ['plan', 'status', 'currentPeriodEnd', 'trialEnd'].some(key =>
+            Object.hasOwn(updates, key)
+          )
+        ) {
+          const best = await getSubscriptionByUserId(row.userId, strict);
+          const active = isLiveEntitlement(best);
+          await persistUserSubscriptionState(
+            row.userId,
+            {
+              subscriptionId: active ? best.id : null,
+              subscriptionTier: active ? best.plan : 'free',
+              isPro: active && best.plan !== 'free',
+              proExpiresAt: active && best.plan !== 'free' ? entitlementEnd(best) : null,
+            },
+            strict
+          );
+        }
+        return { ...row, ...fields };
+      },
+      { requireRollback: true, lockCollections: ['subscriptions', 'suppliers', 'users'] }
+    );
+  }
   const subscription = await getSubscription(subscriptionId);
   if (!subscription) {
     throw new Error('Subscription not found');
@@ -307,9 +388,7 @@ async function updateSubscription(subscriptionId, updates) {
     await persistUserSubscriptionState(updated.userId, {
       subscriptionTier: hasLiveEntitlement ? updated.plan : 'free',
       isPro: hasLiveEntitlement && updated.plan !== 'free',
-      proExpiresAt: hasLiveEntitlement
-        ? updated.currentPeriodEnd || updated.trialEnd || null
-        : null,
+      proExpiresAt: hasLiveEntitlement ? entitlementEnd(updated) : null,
     });
   }
 
@@ -383,7 +462,7 @@ async function processSubscriptionPlanChange(subscription, newPlan) {
 async function upgradeSubscription(
   subscriptionId,
   newPlan,
-  { skipStripe = false, providerStatus, billingInterval } = {}
+  { skipStripe = false, providerStatus, billingInterval, verified = false } = {}
 ) {
   const subscription = await getSubscription(subscriptionId);
   if (!subscription) {
@@ -408,13 +487,18 @@ async function upgradeSubscription(
     await processSubscriptionPlanChange(subscription, newPlan);
   }
 
-  const updated = await updateSubscription(subscriptionId, {
-    plan: newPlan,
-    status: confirmedStatus,
-    ...(['month', 'year'].includes(billingInterval) ? { billingInterval } : {}),
-    pendingPlan: null,
-    cancelAtPeriodEnd: false,
-  });
+  const updated = await updateSubscription(
+    subscriptionId,
+    {
+      plan: newPlan,
+      status: confirmedStatus,
+      ...(['month', 'year'].includes(billingInterval) ? { billingInterval } : {}),
+      pendingPlan: null,
+      pendingBillingInterval: null,
+      cancelAtPeriodEnd: false,
+    },
+    { verified }
+  );
 
   const newPlanFeatures = getPlanFeatures(newPlan);
   await sendPlanChangeEmail(subscription.userId, 'upgraded', {
@@ -437,7 +521,11 @@ async function upgradeSubscription(
   return updated;
 }
 
-async function downgradeSubscription(subscriptionId, newPlan, { skipStripe = false } = {}) {
+async function downgradeSubscription(
+  subscriptionId,
+  newPlan,
+  { skipStripe = false, billingInterval, verified = false } = {}
+) {
   const subscription = await getSubscription(subscriptionId);
   if (!subscription) {
     throw new Error('Subscription not found');
@@ -457,15 +545,31 @@ async function downgradeSubscription(subscriptionId, newPlan, { skipStripe = fal
     await processSubscriptionPlanChange(subscription, newPlan);
   }
 
-  const updated = await updateSubscription(subscriptionId, {
-    pendingPlan: newPlan,
-    cancelAtPeriodEnd: true,
-  });
+  const nextInterval =
+    newPlan === 'free' ? null : billingInterval || subscription.billingInterval || 'month';
+  if (
+    verified &&
+    subscription.pendingPlan === newPlan &&
+    subscription.cancelAtPeriodEnd &&
+    (subscription.pendingBillingInterval || null) === nextInterval
+  ) {
+    return subscription;
+  }
+  const updated = await updateSubscription(
+    subscriptionId,
+    {
+      pendingPlan: newPlan,
+      pendingBillingInterval: nextInterval,
+      cancelAtPeriodEnd: true,
+    },
+    { verified }
+  );
 
   const currentPlanFeatures = getPlanFeatures(subscription.plan);
   const newPlanFeatures = getPlanFeatures(newPlan);
-  const effectiveDate = subscription.currentPeriodEnd
-    ? new Date(subscription.currentPeriodEnd).toLocaleDateString('en-GB', {
+  const boundary = entitlementEnd(subscription);
+  const effectiveDate = boundary
+    ? new Date(boundary).toLocaleDateString('en-GB', {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
@@ -477,7 +581,8 @@ async function downgradeSubscription(subscriptionId, newPlan, { skipStripe = fal
     currentAmount: getCanonicalPlanPrice(subscription.plan, subscription.billingInterval).toFixed(
       2
     ),
-    newAmount: getCanonicalPlanPrice(newPlan, subscription.billingInterval).toFixed(2),
+    newAmount: getCanonicalPlanPrice(newPlan, nextInterval).toFixed(2),
+    newBillingCycle: nextInterval === 'year' ? 'year' : 'month',
     billingCycle: subscription.billingInterval === 'year' ? 'year' : 'month',
     effectiveDate,
   });
@@ -492,6 +597,10 @@ async function applyPendingPlan(subscriptionId) {
   }
   const updated = await updateSubscription(subscriptionId, {
     plan: subscription.pendingPlan,
+    ...(subscription.pendingBillingInterval
+      ? { billingInterval: subscription.pendingBillingInterval }
+      : {}),
+    pendingBillingInterval: null,
     pendingPlan: null,
     cancelAtPeriodEnd: false,
   });
@@ -508,21 +617,32 @@ async function applyPendingPlan(subscriptionId) {
   return updated;
 }
 
-async function cancelSubscription(subscriptionId, reason = null, immediately = false) {
+async function cancelSubscription(
+  subscriptionId,
+  reason = null,
+  immediately = false,
+  { verified = false } = {}
+) {
   const subscription = await getSubscription(subscriptionId);
   if (!subscription) {
     throw new Error('Subscription not found');
   }
 
-  const updates = { canceledAt: new Date().toISOString(), cancelReason: reason };
+  const updates = {
+    canceledAt: new Date().toISOString(),
+    cancelReason: reason,
+    pendingPlan: null,
+    pendingBillingInterval: null,
+  };
   if (immediately) {
     updates.status = 'canceled';
     updates.plan = 'free';
+    updates.cancelAtPeriodEnd = false;
     updates.currentPeriodEnd = new Date().toISOString();
   } else {
     updates.cancelAtPeriodEnd = true;
   }
-  const updated = await updateSubscription(subscriptionId, updates);
+  const updated = await updateSubscription(subscriptionId, updates, { verified });
 
   if (immediately) {
     try {
@@ -578,7 +698,7 @@ async function refreshUserEntitlements(userId) {
   await persistUserSubscriptionState(userId, {
     subscriptionTier: tier,
     isPro: live && subscription.plan !== 'free',
-    proExpiresAt: live ? subscription.currentPeriodEnd || subscription.trialEnd || null : null,
+    proExpiresAt: live ? entitlementEnd(subscription) : null,
   });
   return tier;
 }

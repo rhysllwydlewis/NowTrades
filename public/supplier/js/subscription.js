@@ -77,6 +77,7 @@ let canonicalPlansLoaded = false;
 let billingBusy = false;
 let billingRecoveryRequired = false;
 let billingRecoveryPlan = null;
+let billingSubscriptionId = null;
 let checkoutTrialDays = 0;
 let checkoutIntentLoaded = false;
 let pendingCheckout = null;
@@ -286,6 +287,10 @@ async function loadSubscriptionStatus() {
         !['canceled', 'incomplete_expired'].includes(currentSubscription.status)
       );
     billingRecoveryPlan = data.billingRecoveryPlan || currentSubscription?.plan || null;
+    billingSubscriptionId =
+      data.billingSubscriptionId ||
+      (currentSubscription?.stripeSubscriptionId && currentSubscription.id) ||
+      null;
     checkoutTrialDays =
       Number.isInteger(data.checkoutTrialDays) && data.checkoutTrialDays > 0
         ? data.checkoutTrialDays
@@ -370,7 +375,9 @@ async function loadCanonicalPlans() {
               const match = String(highlight).match(/^(.*?)\s+[—–]\s+(.*)$/u);
               const name = match ? match[1].trim() : highlight;
               const why = match ? match[2].trim() : '';
-              const footnote = name.endsWith('*') ? ' aria-describedby="pricing-unlimited-footnote"' : '';
+              const footnote = name.endsWith('*')
+                ? ' aria-describedby="pricing-unlimited-footnote"'
+                : '';
               return `<li${footnote}><span class="pricing-feature-name">${escapeHtml(name)}</span>${why ? `<span class="pricing-feature-why">${escapeHtml(why.charAt(0).toUpperCase() + why.slice(1).replace(/\.?$/u, '.'))}</span>` : ''}</li>`;
             })
             .join('');
@@ -656,6 +663,17 @@ async function renderDowngradeBanner() {
   }
 
   if (billingRecoveryRequired) {
+    if (
+      billingSubscriptionId &&
+      currentUser?.subscriptionTier !== 'free' &&
+      !currentSubscription?.stripeSubscriptionId &&
+      currentSubscription?.id !== billingSubscriptionId
+    ) {
+      const access = planByTier(currentUser.subscriptionTier)?.name || currentUser.subscriptionTier;
+      const billed = planByTier(billingRecoveryPlan)?.name || 'your separate plan';
+      bannerContainer.innerHTML = `<div class="pricing-account-banner" role="status"><div class="pricing-account-banner__body"><p class="pricing-account-banner__title">Current access: ${escapeHtml(access)}</p><p class="pricing-account-banner__message">Your billing contract is for ${escapeHtml(billed)}.</p><button type="button" class="pricing-cta" data-action="manage-billing">Manage billing</button></div></div>`;
+      return;
+    }
     bannerContainer.innerHTML =
       '<div class="pricing-account-banner pricing-account-banner--danger" role="status"><div class="pricing-account-banner__body"><p class="pricing-account-banner__title">Existing billing needs attention</p><p class="pricing-account-banner__message">Resolve your existing subscription before starting a new one.</p><button type="button" class="pricing-cta" data-action="manage-billing">Manage billing</button></div></div>';
     return;
@@ -671,7 +689,11 @@ async function renderDowngradeBanner() {
   const currentPlanName = planByTier(currentTier)?.name || currentTier;
   const pendingPlanName = planByTier(pendingPlan)?.name || pendingPlan;
 
-  const periodEnd = currentSubscription?.currentPeriodEnd;
+  const periodEnd =
+    currentSubscription?.status === 'trialing'
+      ? currentSubscription.trialEnd ||
+        (!currentSubscription.stripeSubscriptionId && currentSubscription.currentPeriodEnd)
+      : currentSubscription?.currentPeriodEnd;
   const dateStr = periodEnd
     ? new Date(periodEnd).toLocaleDateString('en-GB', {
         day: 'numeric',
@@ -719,9 +741,42 @@ async function renderDowngradeBanner() {
  * Render subscription plan cards: canonical pricing + management state
  * (current plan / upgrade / downgrade / manage billing) for the current period.
  */
+function hasManagedAccess() {
+  return (
+    billingStatusLoaded &&
+    !billingRecoveryRequired &&
+    currentUser?.subscriptionTier !== 'free' &&
+    Boolean(currentSubscription && !currentSubscription.stripeSubscriptionId)
+  );
+}
+
+function renderAccountPlan(currentTier) {
+  const summary = document.getElementById('account-current-plan');
+  if (!summary) {
+    return;
+  }
+  summary.hidden =
+    !billingStatusLoaded ||
+    currentUser?.role !== 'supplier' ||
+    billingRecoveryRequired ||
+    currentSubscription?.status === 'past_due';
+  if (summary.hidden) {
+    return;
+  }
+  const managed = hasManagedAccess();
+  const label = summary.querySelector('[data-current-plan-label]');
+  label.textContent =
+    (managed ? 'Current access: ' : 'Current plan: ') + planByTier(currentTier).name;
+  const button = summary.querySelector('button');
+  button.hidden = !currentSubscription?.stripeSubscriptionId || currentTier === 'free';
+  button.disabled = billingBusy;
+  summary.querySelector('a').hidden = !managed;
+}
+
 function renderSubscriptionPlans() {
   const currentTier = currentUser?.subscriptionTier || 'free';
   const currentIndex = PLAN_HIERARCHY.indexOf(currentTier);
+  renderAccountPlan(currentTier);
   const toggle = document.getElementById('pricing-billing-switch');
   if (toggle) {
     toggle.disabled = billingBusy;
@@ -814,6 +869,10 @@ function applyCardState(cta, notice, plan, currentTier, currentIndex) {
     return;
   }
 
+  if (hasManagedAccess()) {
+    disablePlanLink(cta, 'Not available on managed access');
+    return;
+  }
   if (!canSelectPlan(cta, plan, currentTier)) {
     return;
   }
@@ -861,27 +920,33 @@ function showAvailableBillingAction(cta, plan, currentTier) {
 }
 
 function renderCurrentPlanAction(cta, notice, plan) {
-  if (plan.tier === 'free') {
-    disablePlanLink(cta, 'Current plan');
-    cta.classList.add('is-current');
-  } else {
-    cta.textContent = 'Manage Billing';
-    cta.dataset.action = 'manage-billing';
-    if (notice && currentSubscription?.currentPeriodEnd) {
-      const dateStr = new Date(currentSubscription.currentPeriodEnd).toLocaleDateString('en-GB', {
+  const managed = hasManagedAccess();
+  disablePlanLink(cta, managed ? 'Current access' : 'Current plan');
+  cta.classList.add('is-current');
+  if (plan.tier !== 'free') {
+    const boundary =
+      currentSubscription?.status === 'trialing'
+        ? currentSubscription.trialEnd ||
+          (!currentSubscription.stripeSubscriptionId && currentSubscription.currentPeriodEnd)
+        : currentSubscription?.currentPeriodEnd;
+    if (notice && boundary) {
+      const dateStr = new Date(boundary).toLocaleDateString('en-GB', {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
       });
       const pendingPlan = currentSubscription.pendingPlan;
-      if (currentSubscription.cancelAtPeriodEnd && pendingPlan) {
+      if (managed) {
+        notice.textContent = `Access ends ${dateStr}`;
+      } else if (currentSubscription.cancelAtPeriodEnd && pendingPlan) {
         notice.textContent = `Downgrades to ${planByTier(pendingPlan)?.name || pendingPlan} on ${dateStr}`;
         notice.classList.add('pricing-account-notice--warning');
       } else if (currentSubscription.cancelAtPeriodEnd) {
         notice.textContent = `Cancels on ${dateStr}`;
         notice.classList.add('pricing-account-notice--warning');
       } else {
-        notice.textContent = `Renews ${dateStr}`;
+        notice.textContent =
+          currentSubscription.status === 'trialing' ? `Trial ends ${dateStr}` : `Renews ${dateStr}`;
       }
       notice.hidden = false;
     }
@@ -927,7 +992,7 @@ function disablePlanLink(cta, text) {
 // Attach a single delegated click handler once — cards are re-rendered in
 // place (never replaced), so this only needs to run once at load.
 document.addEventListener('click', event => {
-  const cta = event.target.closest('.pricing-cta[data-action]');
+  const cta = event.target.closest('.pricing-cta[data-action], .account-plan-action[data-action]');
   if (!cta) {
     return;
   }
@@ -1069,6 +1134,10 @@ function subscriptionChangeRequest(planId) {
   ) {
     return null;
   }
+  if (hasManagedAccess()) {
+    showError('Contact support to change your managed access.');
+    return null;
+  }
   const plan = PLANS[planId];
   if (
     !plan ||
@@ -1143,6 +1212,7 @@ async function handleSubscribe(planId) {
       [
         'SUBSCRIPTION_ALREADY_EXISTS',
         'BILLING_RECOVERY_REQUIRED',
+        'BILLING_CHANGE_UNCONFIRMED',
         'CHECKOUT_IN_PROGRESS',
         'CHECKOUT_CHANGED',
         'CHECKOUT_CONFIRMATION_PENDING',
@@ -1175,7 +1245,13 @@ async function openBillingPortal() {
   renderSubscriptionPlans();
   let navigating = false;
   try {
+    if (!billingSubscriptionId) {
+      throw new Error(
+        'Could not identify your billing contract. Reload this page or contact support.'
+      );
+    }
     const data = await billingRequest('/api/payments/create-portal-session', {
+      subscriptionId: billingSubscriptionId,
       returnUrl: window.location.href,
     });
     const safeUrl = data.url && window.EFCheckoutUrl?.resolve(data.url);
