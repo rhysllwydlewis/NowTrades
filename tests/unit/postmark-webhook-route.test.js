@@ -1,13 +1,25 @@
 'use strict';
 
 jest.mock('../../services/emailLog.service', () => ({
+  webhookEventKey: jest.requireActual('../../services/emailLog.service').webhookEventKey,
   appendWebhookEvent: jest.fn(),
   getLog: jest.fn(),
+  recordStandaloneEvent: jest.fn(async () => ({ recorded: true })),
 }));
 
 jest.mock('../../db-unified', () => ({
   findOne: jest.fn(),
+  withTransaction: jest.fn(async work => work()),
+  read: jest.fn(async () =>
+    [
+      'bounced@example.com',
+      'soft@example.com',
+      'complainer@example.com',
+      'linkout@example.com',
+    ].map(email => ({ email, status: 'active' }))
+  ),
   updateOne: jest.fn(),
+  insertIfAbsent: jest.fn(async (_collection, _filter, document) => ({ inserted: true, document })),
 }));
 
 const express = require('express');
@@ -25,8 +37,13 @@ function loadApp(env = {}, options = {}) {
 
   emailLogService.appendWebhookEvent.mockImplementation(async payload => ({
     matched: payload.MessageID === 'known-message',
+    recorded: payload.MessageID === 'known-message',
     id: payload.MessageID === 'known-message' ? 'email-log-1' : undefined,
-    reason: payload.MessageID === 'known-message' ? undefined : 'unknown_message_id',
+    reason: !payload.MessageID
+      ? 'missing_message_id'
+      : payload.MessageID === 'known-message'
+        ? undefined
+        : 'unknown_message_id',
   }));
   emailLogService.getLog.mockResolvedValue(
     options.emailLog || {
@@ -37,12 +54,14 @@ function loadApp(env = {}, options = {}) {
       lastEventAt: '2026-07-16T09:30:00.000Z',
     }
   );
-  dbUnified.findOne.mockResolvedValue(
-    options.reviewRequest === undefined
-      ? { id: 'request-1', status: 'sent' }
-      : options.reviewRequest
+  dbUnified.findOne.mockImplementation(async collection =>
+    collection === 'email_webhook_receipts'
+      ? null
+      : options.reviewRequest === undefined
+        ? { id: 'request-1', status: 'sent' }
+        : options.reviewRequest
   );
-  dbUnified.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+  dbUnified.updateOne.mockResolvedValue(true);
 
   const route = require('../../routes/postmark-webhook');
   const app = express();
@@ -120,7 +139,8 @@ describe('postmark webhook route', () => {
           deliveredAt: '2026-07-16T09:30:00.000Z',
           retryable: false,
         }),
-      }
+      },
+      expect.objectContaining({ throwOnError: true, requireCurrent: true })
     );
   });
 
@@ -165,7 +185,8 @@ describe('postmark webhook route', () => {
           retryable: true,
           deliveryFailedAt: '2026-07-16T09:35:00.000Z',
         }),
-      }
+      },
+      expect.objectContaining({ throwOnError: true, requireCurrent: true })
     );
   });
 
@@ -200,7 +221,7 @@ describe('postmark webhook route', () => {
     expect(update.retryable).toBe(false);
   });
 
-  test('unknown MessageID returns 200 without attempting review-request sync', async () => {
+  test('unknown MessageID returns a retryable 503 without attempting review-request sync', async () => {
     const { app, dbUnified, emailLogService } = loadApp({
       POSTMARK_WEBHOOK_USER: 'postmark',
       POSTMARK_WEBHOOK_PASS: 'secret',
@@ -210,9 +231,9 @@ describe('postmark webhook route', () => {
       .post('/api/webhooks/postmark')
       .set('Authorization', auth('postmark', 'secret'))
       .send({ RecordType: 'Open', MessageID: 'missing' })
-      .expect(200)
+      .expect(503)
       .expect(res => {
-        expect(res.body.ok).toBe(true);
+        expect(res.body.ok).toBe(false);
         expect(res.body.matched).toBe(false);
         expect(res.body.reviewRequestUpdated).toBe(false);
       });
@@ -222,6 +243,78 @@ describe('postmark webhook route', () => {
     );
     expect(emailLogService.getLog).not.toHaveBeenCalled();
     expect(dbUnified.updateOne).not.toHaveBeenCalled();
+  });
+
+  test('an unpersisted webhook returns 503, not successful unmatched acknowledgement', async () => {
+    const { app, emailLogService } = loadApp();
+    emailLogService.appendWebhookEvent.mockRejectedValueOnce(new Error('Fixture write failed'));
+    const result = await request(app)
+      .post('/api/webhooks/postmark')
+      .send({ RecordType: 'Delivery', MessageID: 'known-message' })
+      .expect(503);
+    expect(result.body).toEqual({ ok: false, reason: 'processing_failed' });
+  });
+
+  test('late delivery/open fills review evidence while keeping clicked status', async () => {
+    const { app, dbUnified } = loadApp(
+      {},
+      {
+        emailLog: {
+          id: 'email-log-1',
+          template: 'review-request',
+          status: 'clicked',
+          statusEventAt: '2026-01-01T12:00:00Z',
+          events: [
+            { type: 'LinkClicked', timestamp: '2026-01-01T12:00:00Z' },
+            { type: 'Delivered', timestamp: '2026-01-01T10:00:00Z' },
+            { type: 'Opened', timestamp: '2026-01-01T11:00:00Z' },
+          ],
+        },
+      }
+    );
+    await request(app)
+      .post('/api/webhooks/postmark')
+      .send({ RecordType: 'Delivery', MessageID: 'known-message' })
+      .expect(200);
+    expect(dbUnified.updateOne.mock.calls[0][2].$set).toMatchObject({
+      deliveryStatus: 'clicked',
+      deliveryUpdatedAt: '2026-01-01T12:00:00Z',
+      deliveredAt: '2026-01-01T10:00:00Z',
+      emailOpenedAt: '2026-01-01T11:00:00Z',
+      emailClickedAt: '2026-01-01T12:00:00Z',
+      retryable: false,
+    });
+  });
+
+  test('failed review receipt remains retryable even with the event recorded', async () => {
+    const { app, dbUnified } = loadApp();
+    dbUnified.updateOne.mockResolvedValueOnce(false);
+    await request(app)
+      .post('/api/webhooks/postmark')
+      .send({ RecordType: 'Delivery', MessageID: 'known-message' })
+      .expect(503);
+  });
+
+  test('subscription-only event acknowledges only once standalone evidence is recorded', async () => {
+    const { app, emailLogService } = loadApp();
+    await request(app)
+      .post('/api/webhooks/postmark')
+      .send({
+        RecordType: 'SubscriptionChange',
+        SuppressSending: false,
+        Recipient: 'fixture@example.test',
+      })
+      .expect(200);
+    expect(emailLogService.recordStandaloneEvent).toHaveBeenCalledTimes(1);
+    emailLogService.recordStandaloneEvent.mockRejectedValueOnce(new Error('Fixture failed'));
+    await request(app)
+      .post('/api/webhooks/postmark')
+      .send({
+        RecordType: 'SubscriptionChange',
+        SuppressSending: false,
+        Recipient: 'fixture@example.test',
+      })
+      .expect(503);
   });
 
   test('does not update review requests for unrelated email templates', async () => {
@@ -278,18 +371,20 @@ describe('postmark webhook route', () => {
           MessageID: 'missing',
           Email: 'Bounced@Example.com',
         })
-        .expect(200);
+        .expect(503);
 
       expect(res.body.suppression).toEqual({ usersUpdated: true, newsletterUpdated: true });
       expect(dbUnified.updateOne).toHaveBeenCalledWith(
         'users',
         { email: 'bounced@example.com' },
-        { $set: expect.objectContaining({ emailUnsubscribed: true, emailBounced: true }) }
+        { $set: expect.objectContaining({ emailUnsubscribed: true, emailBounced: true }) },
+        expect.any(Object)
       );
       expect(dbUnified.updateOne).toHaveBeenCalledWith(
         'newsletterSubscribers',
         { email: 'bounced@example.com' },
-        { $set: expect.objectContaining({ status: 'unsubscribed' }) }
+        { $set: expect.objectContaining({ status: 'unsubscribed' }) },
+        expect.any(Object)
       );
     });
 
@@ -308,14 +403,10 @@ describe('postmark webhook route', () => {
           MessageID: 'missing',
           Email: 'soft@example.com',
         })
-        .expect(200);
+        .expect(503);
 
       expect(res.body.suppression).toEqual({ usersUpdated: false, newsletterUpdated: false });
-      expect(dbUnified.updateOne).not.toHaveBeenCalledWith(
-        'users',
-        expect.anything(),
-        expect.anything()
-      );
+      expect(dbUnified.updateOne.mock.calls.some(([name]) => name === 'users')).toBe(false);
     });
 
     test('a spam complaint suppresses the user even without a matching email log', async () => {
@@ -332,13 +423,14 @@ describe('postmark webhook route', () => {
           MessageID: 'missing',
           Email: 'complainer@example.com',
         })
-        .expect(200);
+        .expect(503);
 
       expect(res.body.suppression).toEqual({ usersUpdated: true, newsletterUpdated: true });
       expect(dbUnified.updateOne).toHaveBeenCalledWith(
         'users',
         { email: 'complainer@example.com' },
-        { $set: expect.objectContaining({ emailUnsubscribedReason: 'spam_complaint' }) }
+        { $set: expect.objectContaining({ emailUnsubscribedReason: 'spam_complaint' }) },
+        expect.any(Object)
       );
     });
 
@@ -357,17 +449,18 @@ describe('postmark webhook route', () => {
           Recipient: 'linkout@example.com',
           SuppressSending: true,
         })
-        .expect(200);
+        .expect(503);
 
       expect(res.body.suppression).toEqual({ usersUpdated: true, newsletterUpdated: true });
       expect(dbUnified.updateOne).toHaveBeenCalledWith(
         'newsletterSubscribers',
         { email: 'linkout@example.com' },
-        { $set: expect.objectContaining({ unsubscribedReason: 'link_tracker_unsubscribe' }) }
+        { $set: expect.objectContaining({ unsubscribedReason: 'link_tracker_unsubscribe' }) },
+        expect.any(Object)
       );
     });
 
-    test('a suppression failure does not fail the webhook response', async () => {
+    test('a suppression failure does not acknowledge success', async () => {
       const { app, dbUnified } = loadApp({
         POSTMARK_WEBHOOK_USER: 'postmark',
         POSTMARK_WEBHOOK_PASS: 'secret',
@@ -376,7 +469,7 @@ describe('postmark webhook route', () => {
         if (collection === 'users' || collection === 'newsletterSubscribers') {
           throw new Error('db unavailable');
         }
-        return { matchedCount: 1, modifiedCount: 1 };
+        return true;
       });
 
       const res = await request(app)
@@ -387,10 +480,10 @@ describe('postmark webhook route', () => {
           MessageID: 'missing',
           Email: 'complainer@example.com',
         })
-        .expect(200);
+        .expect(503);
 
-      expect(res.body.ok).toBe(true);
-      expect(res.body.suppression).toEqual({ usersUpdated: false, newsletterUpdated: false });
+      expect(res.body.ok).toBe(false);
+      expect(res.body.reason).toBe('processing_failed');
     });
   });
 });

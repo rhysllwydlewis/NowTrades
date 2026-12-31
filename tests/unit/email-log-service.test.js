@@ -2,7 +2,23 @@
 
 jest.mock('../../db-unified', () => {
   const rows = [];
+  const receipts = [];
+  let transaction = Promise.resolve();
   return {
+    __receipts: receipts,
+    withTransaction: jest.fn(work => {
+      const next = transaction.then(work);
+      transaction = next.catch(() => {});
+      return next;
+    }),
+    insertIfAbsent: jest.fn(async (_collection, filter, doc) => {
+      const existing = receipts.find(item => item.id === filter.id);
+      if (existing) {
+        return { inserted: false, document: existing };
+      }
+      receipts.push(doc);
+      return { inserted: true, document: doc };
+    }),
     __rows: rows,
     uid: jest.fn(prefix => `${prefix}-${rows.length + 1}`),
     insertOne: jest.fn(async (_collection, doc) => {
@@ -10,7 +26,9 @@ jest.mock('../../db-unified', () => {
       return doc;
     }),
     updateOne: jest.fn(async (_collection, id, updates) => {
-      const row = rows.find(item => item.id === id || (id && id.id && item.id === id.id));
+      const row = (_collection === 'email_webhook_receipts' ? receipts : rows).find(
+        item => item.id === id || (id && id.id && item.id === id.id)
+      );
       if (!row) {
         return false;
       }
@@ -19,8 +37,10 @@ jest.mock('../../db-unified', () => {
     }),
     read: jest.fn(async () => rows),
     findOne: jest.fn(
-      async (_collection, filter) =>
-        rows.find(item => Object.keys(filter).every(k => item[k] === filter[k])) || null
+      async (collection, filter) =>
+        (collection === 'email_webhook_receipts' ? receipts : rows).find(item =>
+          Object.keys(filter).every(k => item[k] === filter[k])
+        ) || null
     ),
     findWithOptions: jest.fn(async (_collection, filter, options) => {
       let result = rows.filter(item =>
@@ -72,7 +92,7 @@ jest.mock('../../db-unified', () => {
         }
         return actual === expected;
       };
-      let result = [...rows];
+      let result = [...(_collection === 'email_webhook_receipts' ? receipts : rows)];
       for (const stage of pipeline) {
         const [stageType] = Object.keys(stage);
         if (stageType === '$match') {
@@ -129,6 +149,7 @@ const emailLogService = require('../../services/emailLog.service');
 describe('emailLog.service', () => {
   beforeEach(() => {
     dbUnified.__rows.length = 0;
+    dbUnified.__receipts.length = 0;
     jest.clearAllMocks();
   });
 
@@ -210,6 +231,92 @@ describe('emailLog.service', () => {
     expect(detail.lastEventAt).toBe('2026-03-01T10:05:00.000Z');
   });
 
+  test('late delivery preserves engagement, atomic concurrent events and duplicate identity', async () => {
+    const log = await emailLogService.createAttempt({ to: 'fixture@example.test' });
+    await emailLogService.updateStatus(log.id, {
+      status: 'sent',
+      postmarkMessageId: 'fixture-message',
+    });
+    const open = {
+      RecordType: 'Opened',
+      MessageID: 'fixture-message',
+      ReceivedAt: '2026-01-01T11:00:00Z',
+      Client: { Name: 'Fixture reader' },
+    };
+    const delivery = {
+      RecordType: 'Delivered',
+      MessageID: 'fixture-message',
+      DeliveredAt: '2026-01-01T10:00:00Z',
+    };
+    await Promise.all([
+      emailLogService.appendWebhookEvent(open),
+      emailLogService.appendWebhookEvent(delivery),
+    ]);
+    const retry = await emailLogService.appendWebhookEvent({ ...delivery });
+    expect(retry).toMatchObject({ recorded: true, duplicate: true });
+    await emailLogService.appendWebhookEvent({
+      ...open,
+      Client: { Name: 'Distinct fixture reader' },
+    });
+    const detail = await emailLogService.getLog(log.id);
+    expect(detail).toMatchObject({
+      status: 'opened',
+      lastEventType: 'Opened',
+      lastEventAt: '2026-01-01T11:00:00.000Z',
+    });
+    expect(detail.events.filter(event => event.type === 'Opened')).toHaveLength(2);
+    expect(detail.events.filter(event => event.type === 'Delivered')).toHaveLength(1);
+    expect(detail.events[1].receivedAt).toBeDefined();
+  });
+
+  test('failed event persistence cannot acknowledge; a later retry records once', async () => {
+    const log = await emailLogService.createAttempt({ to: 'fixture@example.test' });
+    await emailLogService.updateStatus(log.id, {
+      status: 'sent',
+      postmarkMessageId: 'fixture-message',
+    });
+    const event = {
+      RecordType: 'Delivered',
+      MessageID: 'fixture-message',
+      DeliveredAt: '2026-01-01T10:00:00Z',
+    };
+    dbUnified.updateOne.mockResolvedValueOnce(false);
+    await expect(emailLogService.appendWebhookEvent(event)).rejects.toThrow(
+      'could not be recorded'
+    );
+    expect((await emailLogService.getLog(log.id)).status).toBe('sent');
+    await expect(emailLogService.appendWebhookEvent(event)).resolves.toMatchObject({
+      recorded: true,
+    });
+    expect(
+      (await emailLogService.getLog(log.id)).events.filter(item => item.type === 'Delivered')
+    ).toHaveLength(1);
+  });
+
+  test('standalone opt-in/suppression change stores provider ChangedAt and actual receipt separately', async () => {
+    const event = {
+      RecordType: 'SubscriptionChanged',
+      Recipient: 'fixture@example.test',
+      SuppressSending: false,
+      ChangedAt: '2026-01-01T10:00:00Z',
+    };
+    await expect(emailLogService.recordStandaloneEvent(event)).resolves.toMatchObject({
+      recorded: true,
+    });
+    await expect(emailLogService.recordStandaloneEvent(event)).resolves.toMatchObject({
+      recorded: true,
+      duplicate: true,
+    });
+    expect(dbUnified.__receipts).toHaveLength(1);
+    expect(dbUnified.__receipts[0]).toMatchObject({
+      timestamp: '2026-01-01T10:00:00.000Z',
+      details: { suppressSending: false },
+    });
+    expect((await emailLogService.getSummary()).lastWebhookAt).toBe(
+      dbUnified.__receipts[0].lastReceivedAt
+    );
+  });
+
   test('invalid webhook timestamps fall back safely', async () => {
     const log = await emailLogService.createAttempt({ to: 'person@example.com', subject: 'Hello' });
     await emailLogService.updateStatus(log.id, {
@@ -227,6 +334,50 @@ describe('emailLog.service', () => {
 
     const detail = await emailLogService.getLog(log.id);
     expect(detail.events[1].timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(detail.events[1].timestampSource).toBe('receipt');
+    expect(detail.lastEventTimeSource).toBe('receipt');
+    expect(detail.statusEventTimeSource).toBe('receipt');
+    await emailLogService.appendWebhookEvent({
+      RecordType: 'LinkClicked',
+      MessageID: 'pm-invalid-date',
+    });
+    const missing = await emailLogService.getLog(log.id);
+    expect(missing.events.at(-1)).toMatchObject({
+      timestampSource: 'receipt',
+      timestamp: missing.events.at(-1).receivedAt,
+    });
+  });
+
+  test('last receipt is monotonic when an earlier received event commits last', async () => {
+    const log = await emailLogService.createAttempt({ to: 'fixture@example.invalid' });
+    await emailLogService.updateStatus(log.id, {
+      status: 'sent',
+      postmarkMessageId: 'fixture-order',
+    });
+    let release;
+    dbUnified.withTransaction.mockImplementationOnce(async work => {
+      await new Promise(resolve => {
+        release = resolve;
+      });
+      return work();
+    });
+    const earlier = emailLogService.appendWebhookEvent({
+      RecordType: 'Delivered',
+      MessageID: 'fixture-order',
+      DeliveredAt: '2026-01-01T10:00:00Z',
+    });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    await emailLogService.appendWebhookEvent({
+      RecordType: 'Opened',
+      MessageID: 'fixture-order',
+      ReceivedAt: '2026-01-01T11:00:00Z',
+    });
+    const latest = (await emailLogService.getLog(log.id)).lastEventReceivedAt;
+    release();
+    await earlier;
+    const stored = await emailLogService.getLog(log.id);
+    expect(stored.lastEventReceivedAt).toBe(latest);
+    expect(stored.events.at(-1).receivedAt < latest).toBe(true);
   });
 
   test('unknown MessageID webhook does not crash', async () => {
@@ -290,6 +441,8 @@ describe('emailLog.service', () => {
     expect(result.total).toBe(3);
     expect(result.bounceRate).toBeCloseTo(33.33, 1);
     expect(result.complaintRate).toBeCloseTo(33.33, 1);
-    expect(result.lastWebhookAt).toBe('2026-03-01T10:05:00.000Z');
+    expect(result.lastWebhookAt).toBe(
+      dbUnified.__rows.find(item => item.id === bounced.id).events.at(-1).receivedAt
+    );
   });
 });

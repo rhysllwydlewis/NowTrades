@@ -98,6 +98,8 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/unit/email-log-service.test.js
+          tests/unit/postmark-webhook-route.test.js
+          tests/unit/email-suppression-service.test.js
           tests/unit/postmark-outbox-safety.test.js
           tests/unit/postmark-critical-delivery.test.js
           tests/unit/postmark-send-retry.test.js
@@ -146,6 +148,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-user-edit-dirty-fields.spec.js --project=chromium
       - name: Verify campaign receipt evidence in Email Centre
         run: npx --no-install playwright test e2e/admin-campaign-receipt-evidence.spec.js --project=chromium
+      - name: Verify Email Centre provider event timeline and receipt times
+        run: npx --no-install playwright test e2e/admin-email-timeline-evidence.spec.js --project=chromium
       - name: Verify directory search results on phone, tablet and desktop
         run: >-
           npx playwright test e2e/nowtrades-public-journeys.spec.js --project=chromium
@@ -266,6 +270,8 @@ jobs:
         run: node scripts/qa/community-interactions-pg.cjs
       - name: Verify enquiry revision conflicts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/admin-enquiry-state-acceptance.test.cjs
+      - name: Verify atomic email callback receipts on isolated PostgreSQL
+        run: node --test scripts/neon-adapter/email-webhook-receipt-acceptance.test.cjs
       - name: Verify community notification preferences and read state on PostgreSQL
         run: node scripts/qa/notification-lifecycle-pg.cjs
       - run: npx playwright install --with-deps chromium
