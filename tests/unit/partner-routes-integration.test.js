@@ -688,6 +688,66 @@ describe('partner route integration coverage', () => {
     expect(response.body.error).toBe('Location is required');
   });
 
+  it('partner owner sees support conversation without internal staff delivery receipt identifiers', async () => {
+    const evidence = {
+      status: 'accepted',
+      emailLogId: 'internal-log-fixture',
+      providerMessageId: 'internal-provider-fixture',
+    };
+    const ticket = {
+      id: 'tkt_private_evidence',
+      senderId: 'usr_partner_001',
+      senderType: 'partner',
+      subject: 'Synthetic support case',
+      status: 'open',
+      createdAt: daysAgo(1),
+      responses: [
+        {
+          id: 'staff-reply',
+          userRole: 'admin',
+          message: 'Synthetic visible reply',
+          emailDelivery: evidence,
+        },
+      ],
+    };
+    mockDb.find.mockResolvedValue([ticket]);
+    mockDb.findOne.mockImplementation(async (collection, filter) =>
+      collection === 'tickets' &&
+      filter.id === ticket.id &&
+      filter.senderId === ticket.senderId &&
+      filter.senderType === 'partner'
+        ? ticket
+        : null
+    );
+    mockDb.updateOne.mockResolvedValue(true);
+    const list = await request(app).get('/api/partner/support-tickets').expect(200);
+    const detail = await request(app).get(`/api/partner/support-tickets/${ticket.id}`).expect(200);
+    for (const row of [list.body.items[0], detail.body.ticket]) {
+      expect(row.responses[0]).toMatchObject({
+        message: 'Synthetic visible reply',
+        userRole: 'admin',
+      });
+      expect(row.responses[0].emailDelivery).toBeUndefined();
+      expect(row.responseCount).toBe(1);
+    }
+    const reply = await request(app)
+      .post(`/api/partner/support-tickets/${ticket.id}/reply`)
+      .send({ message: 'Synthetic partner reply' })
+      .expect(201);
+    expect(JSON.stringify(reply.body)).not.toContain('internal-provider-fixture');
+    expect(mockDb.updateOne).toHaveBeenCalledWith(
+      'tickets',
+      { id: ticket.id },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          responses: expect.arrayContaining([expect.objectContaining({ emailDelivery: evidence })]),
+        }),
+      })
+    );
+    expect(ticket.responses[0].emailDelivery).toEqual(evidence);
+    expect(mockPostmark.sendMail).not.toHaveBeenCalled();
+  });
+
   it('returns 404 when a support ticket does not exist', async () => {
     mockDb.findOne.mockResolvedValue(null);
 

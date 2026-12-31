@@ -210,6 +210,41 @@ describe('Tickets Routes Integration', () => {
     expect(response.body.tickets[0].responses).toHaveLength(1);
   });
 
+  it('never exposes staff delivery claim or provider identifiers to the ticket owner', async () => {
+    const fixture = {
+      id: 'ticket-receipt',
+      senderId: 'user-1',
+      senderType: 'customer',
+      status: 'open',
+      responses: [
+        {
+          id: 'staff-reply',
+          userRole: 'admin',
+          message: 'Synthetic visible reply',
+          emailDelivery: {
+            status: 'accepted',
+            emailLogId: 'staff-log',
+            providerMessageId: 'staff-provider',
+          },
+        },
+      ],
+    };
+    dbUnified.read.mockResolvedValue([fixture]);
+    dbUnified.findOne.mockResolvedValue(fixture);
+    const list = await request(app).get('/api/tickets').expect(200);
+    const detail = await request(app).get('/api/tickets/ticket-receipt').expect(200);
+    for (const ticket of [list.body.tickets[0], detail.body.ticket]) {
+      expect(ticket.responses[0].message).toBe('Synthetic visible reply');
+      expect(ticket.responses[0].emailDelivery).toBeUndefined();
+    }
+    const staff = await request(app)
+      .get('/api/tickets/ticket-receipt')
+      .set('x-test-user-role', 'admin')
+      .expect(200);
+    expect(staff.body.ticket.responses[0].emailDelivery.providerMessageId).toBe('staff-provider');
+    expect(fixture.responses[0].emailDelivery.emailLogId).toBe('staff-log');
+  });
+
   it('supports filtering metadata and summary in ticket listing', async () => {
     dbUnified.read.mockResolvedValue([
       {

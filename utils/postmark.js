@@ -793,7 +793,7 @@ async function sendVerificationEmail(user, verificationToken) {
  * @returns {Promise<Object>} Send result
  * @throws {Error} If email sending fails
  */
-async function sendPasswordResetEmail(user, resetToken) {
+async function sendPasswordResetEmail(user, resetToken, { retryOnFailure = true } = {}) {
   const resetLink = `${APP_BASE_URL}/reset-password?token=${encodeURIComponent(resetToken)}`;
 
   logger.info(`📧 Sending password reset email to ${user.email}`);
@@ -810,6 +810,7 @@ async function sendPasswordResetEmail(user, resetToken) {
     tags: ['password-reset', 'transactional'],
     messageStream: 'password-reset', // Use dedicated password-reset stream
     criticalDelivery: true,
+    retryOnFailure,
   });
 }
 

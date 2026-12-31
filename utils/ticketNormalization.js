@@ -127,8 +127,22 @@ function nextTicketTimestamp(rawTicket) {
   return new Date(Math.max(Date.now(), Number.isFinite(previous) ? previous + 1 : 0)).toISOString();
 }
 
+// Owner conversation DTOs must never expose staff-only delivery claims or
+// provider/log identifiers. Leave the stored reply intact for staff review.
+function ticketResponsesForOwner(responses) {
+  return (Array.isArray(responses) ? responses : []).map(response => {
+    if (!response || typeof response !== 'object') {
+      return response;
+    }
+    const visible = { ...response };
+    delete visible.emailDelivery;
+    return visible;
+  });
+}
+
 module.exports = {
   normalizeTicketRecord,
+  ticketResponsesForOwner,
   ticketMutationFilter,
   nextTicketTimestamp,
   normalizeStatus,
