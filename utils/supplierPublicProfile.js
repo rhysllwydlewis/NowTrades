@@ -308,6 +308,12 @@ function safePublicSupplier(supplier = {}, extras = {}) {
   const badges = safeStringArray(source.badges, 24, 80).filter(
     badgeId => !INTERNAL_TRUST_BADGE_IDS.has(badgeId)
   );
+  const founding =
+    bool(source.isFoundingSupplier) ||
+    bool(source.isFounding) ||
+    bool(source.founding) ||
+    badges.includes('founder') ||
+    badges.includes('founding');
   return {
     id: maybeText(source.id, 100),
     ...(messagingRecipientId ? { messagingRecipientId } : {}),
@@ -382,9 +388,9 @@ function safePublicSupplier(supplier = {}, extras = {}) {
     trustVerifications: safeTrustVerifications(source.trustVerifications),
     // Self-declared insurance/licence values are intentionally not exposed by the
     // safe public profile. Only structured EventFlow-confirmed trust status is public.
-    isFoundingSupplier: bool(source.isFoundingSupplier || source.isFounding || source.founding),
-    isFounding: bool(source.isFounding || source.isFoundingSupplier || source.founding),
-    founding: bool(source.founding || source.isFoundingSupplier || source.isFounding),
+    isFoundingSupplier: founding,
+    isFounding: founding,
+    founding,
     foundingYear: numberOrNull(source.foundingYear),
     featured: bool(source.featured || extra.featuredSupplier),
     featuredSupplier: bool(extra.featuredSupplier || source.featuredSupplier),

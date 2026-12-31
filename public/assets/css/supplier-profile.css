@@ -1319,9 +1319,11 @@
 
 .sp-badge-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: 0.625rem;
-  margin-bottom: 0.875rem;
+  margin: 0 0 0.875rem;
+  padding: 0;
+  list-style: none;
 }
 
 .sp-badge-card {
@@ -1335,7 +1337,24 @@
   box-shadow: var(--sp-shadow-sm);
 }
 
+/* Keep a single award at a readable measure even on a wide desktop. */
+.sp-badge-card:only-child {
+  max-width: 32rem;
+}
+
+.sp-badge-card__body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .sp-badge-card__icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  color: #744000;
+  background: #fff2da;
   font-size: 1.5rem;
   flex-shrink: 0;
 }

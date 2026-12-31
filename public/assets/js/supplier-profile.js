@@ -771,7 +771,7 @@ import shortlistManager from '/assets/js/utils/shortlist-manager.js?v=801b2c0baf
 
     if (supplier.completedEvents) {
       items.push(
-        `<div class="sp-stat"><div class="sp-stat__value">${escapeHtml(String(supplier.completedEvents))}</div><div class="sp-stat__label">Events</div></div>`
+        `<div class="sp-stat"><div class="sp-stat__value">${escapeHtml(String(supplier.completedEvents))}</div><div class="sp-stat__label">Recorded jobs</div></div>`
       );
     }
 
@@ -1248,6 +1248,25 @@ import shortlistManager from '/assets/js/utils/shortlist-manager.js?v=801b2c0baf
 
   // ─── Badges Section ──────────────────────────────────────────────────────────
 
+  function recognitionIcon(badge) {
+    // Use one coherent, decorative line icon for each type of evidence. Keep
+    // custom awards' chosen mark, escaped like all other catalogue strings.
+    const jobRank = ['established', 'experienced', 'expert'].includes(badge.id);
+    let symbol;
+    if (jobRank) {
+      symbol =
+        '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M10 13v2h4v-2"/>';
+    } else if (badge.id === 'top-rated') {
+      symbol = '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9z"/>';
+    } else if (badge.id === 'fast-responder') {
+      symbol =
+        '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-3 2 1.4-5.2A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h2l1.5-3 1 6 1.5-3h2"/>';
+    } else {
+      return escapeHtml(badge.icon || '★');
+    }
+    return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${symbol}</svg>`;
+  }
+
   function renderBadgesSection(supplier) {
     const container = document.getElementById('sp-section-badges');
     if (!container || !supplier) {
@@ -1283,21 +1302,43 @@ import shortlistManager from '/assets/js/utils/shortlist-manager.js?v=801b2c0baf
     const earned = Array.isArray(supplier.badgeDetails)
       ? supplier.badgeDetails.filter(b => !SKIP_TYPES.has(b.type))
       : [];
-    if (earned.length > 0) {
-      const cards = earned
+    const evidenceTypes = new Set([
+      'established',
+      'experienced',
+      'expert',
+      'top-rated',
+      'fast-responder',
+    ]);
+    const groups = [
+      {
+        label: 'Trade record',
+        id: 'sp-earned-label',
+        badges: earned.filter(b => evidenceTypes.has(b.id)),
+      },
+      {
+        label: 'Other awards',
+        id: 'sp-awards-label',
+        badges: earned.filter(b => !evidenceTypes.has(b.id)),
+      },
+    ];
+    for (const group of groups) {
+      if (!group.badges.length) {
+        continue;
+      }
+      const cards = group.badges
         .map(
           b => `
-          <div class="sp-badge-card">
-            <div class="sp-badge-card__icon" aria-hidden="true">${b.icon || '🏅'}</div>
+          <li class="sp-badge-card">
+            <div class="sp-badge-card__icon" aria-hidden="true">${recognitionIcon(b)}</div>
             <div class="sp-badge-card__body">
               <div class="sp-badge-card__name">${escapeHtml(b.name)}</div>
               ${b.description ? `<div class="sp-badge-card__desc">${escapeHtml(b.description)}</div>` : ''}
             </div>
-          </div>`
+          </li>`
         )
         .join('');
       sections.push(
-        `<p class="sp-badges-group-label">Earned Achievements</p><div class="sp-badge-cards-grid">${cards}</div>`
+        `<p class="sp-badges-group-label" id="${group.id}">${group.label}</p><ul class="sp-badge-cards-grid" aria-labelledby="${group.id}" role="list">${cards}</ul>`
       );
     }
 
