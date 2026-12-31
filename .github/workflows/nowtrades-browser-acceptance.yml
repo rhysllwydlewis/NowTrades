@@ -102,6 +102,22 @@ jobs:
           tests/unit/admin-partner-route.test.js
           tests/unit/partner-service.test.js
           tests/integration/admin-partner-payout.test.js
+      - name: Verify cashout case privacy and operations summaries
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-cashout-requests-runtime.test.js
+          tests/integration/admin-cashout-requests.test.js
+          tests/integration/admin-cashout-corrupt-state.test.js
+          tests/unit/partner-cashout-requests.test.js
+          tests/unit/partner-cashout-operations.test.js
+          tests/unit/partner-cashout-operations-runtime.test.js
+          tests/unit/partner-cashout-operations-edge-coverage.test.js
+          tests/unit/partner-cashout-admin-enrichment.test.js
+          tests/unit/partner-cashout-admin-enrichment-edge-coverage.test.js
+          tests/unit/partner-cashout-strict-store.test.js
+          tests/unit/partner-cashout-strict-store-edge-coverage.test.js
+          tests/unit/partner-cashout-admin-ui.test.js
+          tests/unit/admin-group7.test.js
       - name: Verify synthetic admin payment and refund receipts
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -220,6 +236,8 @@ jobs:
           --project=chromium --output=test-results/admin-confirmation-layout
       - name: Verify pending and partial refunds in the Payments tab
         run: npx --no-install playwright test e2e/admin-payment-refund-receipts.spec.js --project=chromium
+      - name: Verify selected cashout case privacy in Chromium
+        run: npx --no-install playwright test e2e/admin-cashout-case-privacy.spec.js --project=chromium
       - name: Verify forbidden account landing retains the reason notice
         run: npx playwright test e2e/nowtrades-forbidden-auth.spec.js --project=chromium
       - name: Verify selected audit case disclosure and matching export

@@ -364,7 +364,16 @@ test('manual reconciliation endpoint persists the current ledger result and targ
 
 test('operations event listing uses bounded authoritative pagination instead of reading the entire collection', async () => {
   mockStrictStore.findWithOptions.mockResolvedValueOnce([
-    { id: 'event_1', partnerId: 'partner_1' },
+    {
+      id: 'event_1',
+      partnerId: 'partner_1',
+      reason: 'synthetic-private-note',
+      details: {
+        fromStatus: 'submitted',
+        toStatus: 'approved',
+        voucherCode: 'synthetic-private-voucher',
+      },
+    },
   ]);
   mockStrictStore.count.mockResolvedValueOnce(1);
 
@@ -373,6 +382,12 @@ test('operations event listing uses bounded authoritative pagination instead of 
   );
 
   expect(response.status).toBe(200);
+  expect(response.body.items[0]).toMatchObject({
+    reason: null,
+    reasonRecorded: true,
+    details: { fromStatus: 'submitted', toStatus: 'approved' },
+  });
+  expect(response.text).not.toContain('synthetic-private');
   expect(mockStrictStore.findWithOptions).toHaveBeenCalledWith(
     'partner_cashout_ops_events',
     { partnerId: 'partner_1' },

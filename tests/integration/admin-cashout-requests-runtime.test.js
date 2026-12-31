@@ -9,6 +9,7 @@ const mockCollections = {
   partners: [],
   partner_credit_transactions: [],
   partner_fraud_assessments: [],
+  audit_logs: [],
 };
 
 function matches(item, query) {
@@ -182,6 +183,56 @@ test('lists cashouts with partner identity and fraud summary', async () => {
   });
 });
 
+test('keeps delivery evidence and private notes out of lists, mutation receipts and ordinary logs', async () => {
+  const evidence = 'synthetic-voucher-evidence';
+  const note = 'synthetic-private-review-note';
+  const responseText = 'synthetic-partner-response';
+  const partnerText = 'synthetic-partner-note';
+  seedRequest({ status: 'processing', partnerMessage: partnerText });
+  const app = buildApp();
+  const update = await request(app)
+    .patch('/api/admin/cashout-requests/pcr_1')
+    .send({
+      status: 'delivered',
+      deliveryDetails: { reference: evidence, unrelated: 'not-a-delivery-field' },
+      adminInternalNotes: note,
+      adminResponseMessage: responseText,
+    })
+    .expect(200);
+  const list = await request(app).get('/api/admin/cashout-requests').expect(200);
+  expect(list.body.items[0]).toMatchObject({
+    id: 'pcr_1',
+    status: 'delivered',
+    deliveryEvidenceProvided: true,
+    responseMessageRecorded: true,
+    internalNotesRecorded: true,
+  });
+  for (const text of [
+    update.text,
+    list.text,
+    JSON.stringify(require('../../utils/logger').info.mock.calls),
+    JSON.stringify(mockCollections.audit_logs),
+  ]) {
+    for (const privateText of [evidence, note, responseText, partnerText, 'not-a-delivery-field']) {
+      expect(text).not.toContain(privateText);
+    }
+  }
+  const detail = await request(app).get('/api/admin/cashout-requests/pcr_1').expect(200);
+  expect(detail.headers['cache-control']).toBe('no-store');
+  expect(detail.body.request).toMatchObject({
+    id: 'pcr_1',
+    deliveryDetails: { reference: evidence },
+    adminInternalNotes: note,
+    adminResponseMessage: responseText,
+    partnerMessage: partnerText,
+  });
+  expect(detail.text).not.toContain('not-a-delivery-field');
+  // The original record remains available for the case review.
+  expect(mockCollections.partner_cashout_requests[0].deliveryDetails).toEqual({
+    reference: evidence,
+  });
+});
+
 test('returns the persisted fraud assessment with cashout detail', async () => {
   seedRequest();
   mockCollections.partner_fraud_assessments.push({
@@ -197,6 +248,65 @@ test('returns the persisted fraud assessment with cashout detail', async () => {
     id: 'assessment_1',
     requestId: 'pcr_1',
   });
+});
+
+test('selected case only returns its own hold, matching assessment and current authorized review notes', async () => {
+  const cashout = seedRequest({ reconciliationReviewNote: 'synthetic current ledger review' });
+  Object.assign(mockCollections.partners[0], {
+    userId: cashout.partnerUserId,
+    cashoutIdentityReviewNote: 'synthetic current identity review',
+  });
+  mockCollections.partner_credit_transactions.push({
+    id: cashout.holdTxnId,
+    partnerId: 'other-partner',
+    externalRef: 'other-request',
+    type: 'CASHOUT_HOLD',
+    notes: 'synthetic foreign hold note',
+  });
+  mockCollections.partner_fraud_assessments.push({
+    id: 'assessment_other',
+    requestId: cashout.id,
+    partnerId: 'other-partner',
+    notes: 'synthetic foreign assessment note',
+  });
+  const app = buildApp();
+  const mismatch = await request(app).get('/api/admin/cashout-requests/pcr_1').expect(200);
+  expect(mismatch.body.holdTransaction).toBeNull();
+  expect(mismatch.body.fraudAssessment).toBeNull();
+  expect(mismatch.text).not.toContain('synthetic foreign');
+  expect(mismatch.body.request).toMatchObject({
+    cashoutIdentityReviewNote: 'synthetic current identity review',
+    reconciliationReviewNote: 'synthetic current ledger review',
+  });
+  const list = await request(app).get('/api/admin/cashout-requests').expect(200);
+  expect(list.text).not.toContain('synthetic current');
+  mockCollections.partner_credit_transactions[0] = {
+    id: cashout.holdTxnId,
+    partnerId: cashout.partnerId,
+    externalRef: cashout.id,
+    type: 'CASHOUT_HOLD',
+    notes: 'synthetic matching hold',
+  };
+  mockCollections.partner_fraud_assessments[0] = {
+    id: 'assessment_own',
+    requestId: cashout.id,
+    partnerId: cashout.partnerId,
+    notes: 'synthetic matching assessment',
+  };
+  const matching = await request(app).get('/api/admin/cashout-requests/pcr_1').expect(200);
+  expect(matching.body.holdTransaction).toMatchObject({ notes: 'synthetic matching hold' });
+  expect(matching.body.fraudAssessment).toMatchObject({ id: 'assessment_own' });
+  // Legacy assessments still need the exact request ID; an absent partner ID is not a contradiction.
+  delete mockCollections.partner_fraud_assessments[0].partnerId;
+  expect(
+    (await request(app).get('/api/admin/cashout-requests/pcr_1').expect(200)).body.fraudAssessment
+      .id
+  ).toBe('assessment_own');
+  mockCollections.partners[0].userId = 'other-owner';
+  expect(
+    (await request(app).get('/api/admin/cashout-requests/pcr_1').expect(200)).body.request
+      .cashoutIdentityReviewNote
+  ).toBeNull();
 });
 
 test('requires a meaningful internal note when a cashout needs manual review', async () => {

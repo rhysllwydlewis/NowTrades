@@ -184,6 +184,38 @@ describe('POST /api/partner/cashout-requests', () => {
     expect(mockPartnerService.createCashoutHold).not.toHaveBeenCalled();
   });
 
+  it('returns only partner-visible fields from exact owned detail and idempotent replay', async () => {
+    const owned = {
+      id: 'pcr_existing',
+      partnerId: 'prt_001',
+      status: 'delivered',
+      adminResponseMessage: 'synthetic-public-response',
+      partnerMessage: 'synthetic-own-message',
+      adminInternalNotes: 'synthetic-private-review',
+      deliveryDetails: { code: 'synthetic-internal-voucher' },
+      holdTxnId: 'synthetic-internal-hold',
+      idempotencyKey: 'cashout_test_key_001',
+    };
+    mockDb.findOne.mockResolvedValue(owned);
+    const detail = await request(app).get('/api/partner/cashout-requests/pcr_existing').expect(200);
+    const replay = await postCashout(app).expect(200);
+    for (const result of [detail, replay]) {
+      expect(result.body.request).toMatchObject({
+        id: 'pcr_existing',
+        status: 'delivered',
+        adminResponseMessage: 'synthetic-public-response',
+        partnerMessage: 'synthetic-own-message',
+      });
+      expect(result.text).not.toContain('synthetic-private-review');
+      expect(result.text).not.toContain('synthetic-internal-voucher');
+      expect(result.text).not.toContain('synthetic-internal-hold');
+    }
+    expect(mockDb.findOne).toHaveBeenCalledWith('partner_cashout_requests', {
+      id: 'pcr_existing',
+      partnerId: 'prt_001',
+    });
+  });
+
   it('does not use maturing or already-held points', async () => {
     mockPartnerService.getBalance.mockResolvedValue({
       balance: 20000,

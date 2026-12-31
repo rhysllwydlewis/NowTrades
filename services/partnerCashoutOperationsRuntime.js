@@ -8,6 +8,7 @@
   const partnerAntiAbuse = require('./partnerAntiAbuseService');
   const strictStore = require('./partnerCashoutStrictStore');
   const ops = require('./partnerCashoutOperationsService');
+  const { opsEventView } = require('../utils/cashoutRecordView');
   const { notifyAdmins } = require('./notifyAdmins.service');
 
   let installed = false;
@@ -70,19 +71,18 @@
           requestId: context.requestId,
           partnerId: context.partnerId,
           adminUserId: req.user?.id || null,
-          reason: req.body?.adminInternalNotes || null,
+          reasonRecorded: Boolean(String(req.body?.adminInternalNotes || '').trim()),
           details: {
             fromStatus: context.fromStatus,
             toStatus: context.toStatus,
             httpStatus: res.statusCode,
           },
         })
-        .catch(error => {
+        .catch(() => {
           logger.error('[PARTNER-CASHOUT-OPS] Failed to persist cashout transition outcome', {
             requestId: context.requestId,
             toStatus: context.toStatus,
             httpStatus: res.statusCode,
-            error: error.message,
           });
         });
     };
@@ -127,7 +127,6 @@
         } catch (error) {
           logger.error('[PARTNER-CASHOUT-OPS] Submission policy check failed closed', {
             userId: req.user?.id,
-            error: error.message,
             code: error.code,
           });
           return res.status(503).json({
@@ -158,7 +157,7 @@
           requestId: request.id,
           partnerId: request.partnerId,
           adminUserId: req.user?.id || null,
-          reason: req.body?.adminInternalNotes || null,
+          reasonRecorded: Boolean(String(req.body?.adminInternalNotes || '').trim()),
           details: { fromStatus: request.status, toStatus: targetStatus },
         });
         attachTransitionOutcomeAudit(req, res, {
@@ -196,13 +195,8 @@
                   partnerId: request.partnerId,
                   reason: decision.reason,
                 },
-              }).catch(error => {
-                logger.warn(
-                  '[PARTNER-CASHOUT-OPS] Non-blocking administrator notification failed',
-                  {
-                    error: error.message,
-                  }
-                );
+              }).catch(() => {
+                logger.warn('[PARTNER-CASHOUT-OPS] Non-blocking administrator notification failed');
               });
             }
             return res.status(errorStatus(decision)).json(decisionPayload(decision));
@@ -232,10 +226,8 @@
                 partnerId: request.partnerId,
                 issueCodes: reconciliation.issues.map(item => item.code),
               },
-            }).catch(error => {
-              logger.warn('[PARTNER-CASHOUT-OPS] Non-blocking administrator notification failed', {
-                error: error.message,
-              });
+            }).catch(() => {
+              logger.warn('[PARTNER-CASHOUT-OPS] Non-blocking administrator notification failed');
             });
             return res.status(409).json({
               error:
@@ -250,7 +242,6 @@
         logger.error('[PARTNER-CASHOUT-OPS] Admin transition guard failed closed', {
           requestId: req.params.id,
           targetStatus,
-          error: error.message,
           code: error.code,
         });
         return res.status(503).json({
@@ -275,7 +266,6 @@
         return res.json({ controls, config: ops.getConfig() });
       } catch (error) {
         logger.error('[PARTNER-CASHOUT-OPS] Failed to read cashout controls', {
-          error: error.message,
           code: error.code,
         });
         return res.status(503).json({
@@ -291,7 +281,7 @@
           action: 'cashout_controls_change',
           phase: 'requested',
           adminUserId: req.user.id,
-          reason: req.body?.reason,
+          reasonRecorded: Boolean(String(req.body?.reason || '').trim()),
           details: {
             programmePaused: req.body?.programmePaused,
             cashoutsPaused: req.body?.cashoutsPaused,
@@ -307,8 +297,11 @@
           action: 'cashout_controls_change',
           phase: 'completed',
           adminUserId: req.user.id,
-          reason: req.body?.reason,
-          details: controls,
+          reasonRecorded: Boolean(String(req.body?.reason || '').trim()),
+          details: {
+            programmePaused: controls.programmePaused,
+            cashoutsPaused: controls.cashoutsPaused,
+          },
         });
         notifyAdmins({
           type: 'system',
@@ -316,7 +309,7 @@
             controls.programmePaused || controls.cashoutsPaused
               ? 'Partner cashouts paused'
               : 'Partner cashout controls updated',
-          message: controls.reason || 'Partner cashout controls were updated by an administrator.',
+          message: 'Partner cashout controls were updated by an administrator.',
           actionUrl: '/admin-partners?tab=cashouts',
           actionText: 'Open cashouts',
           priority: controls.programmePaused || controls.cashoutsPaused ? 'high' : 'normal',
@@ -325,20 +318,17 @@
             programmePaused: controls.programmePaused,
             cashoutsPaused: controls.cashoutsPaused,
           },
-        }).catch(error => {
-          logger.warn('[PARTNER-CASHOUT-OPS] Non-blocking administrator notification failed', {
-            error: error.message,
-          });
+        }).catch(() => {
+          logger.warn('[PARTNER-CASHOUT-OPS] Non-blocking administrator notification failed');
         });
         return res.json({ ok: true, controls });
       } catch (error) {
         logger.error('[PARTNER-CASHOUT-OPS] Failed to update cashout controls', {
-          error: error.message,
           code: error.code,
         });
         const status = String(error.code || '').includes('STORAGE_UNAVAILABLE') ? 503 : 400;
         return res.status(status).json({
-          error: error.message,
+          error: status === 400 ? error.message : 'Cashout controls are unavailable.',
           code: error.code || 'PARTNER_CASHOUT_CONTROL_FAILED',
         });
       }
@@ -351,7 +341,7 @@
           phase: 'requested',
           partnerId: req.params.partnerId,
           adminUserId: req.user.id,
-          reason: req.body?.reason,
+          reasonRecorded: Boolean(String(req.body?.reason || '').trim()),
           details: { status: req.body?.status },
         });
         const partner = await ops.setIdentityReview({
@@ -365,7 +355,7 @@
           phase: 'completed',
           partnerId: partner.id,
           adminUserId: req.user.id,
-          reason: req.body?.reason,
+          reasonRecorded: Boolean(String(req.body?.reason || '').trim()),
           details: { status: partner.cashoutIdentityStatus },
         });
         return res.json({
@@ -376,7 +366,6 @@
         });
       } catch (error) {
         logger.error('[PARTNER-CASHOUT-OPS] Failed to update cashout identity review', {
-          error: error.message,
           code: error.code,
         });
         const status =
@@ -386,7 +375,7 @@
               ? 503
               : 400;
         return res.status(status).json({
-          error: error.message,
+          error: status < 500 ? error.message : 'Identity review is unavailable.',
           code: error.code || 'PARTNER_CASHOUT_IDENTITY_REVIEW_FAILED',
         });
       }
@@ -414,6 +403,10 @@
               reconciliationRecoveryState: reconciliation.recoveryState || 'none',
               reconciledAt: reconciliation.reconciledAt,
               reconciledBy: req.user.id,
+              reconciliationReviewNote:
+                typeof req.body?.reason === 'string'
+                  ? req.body.reason.trim().slice(0, 2000) || null
+                  : null,
             },
           }
         );
@@ -424,7 +417,7 @@
           requestId: request.id,
           partnerId: request.partnerId,
           adminUserId: req.user.id,
-          reason: req.body?.reason || null,
+          reasonRecorded: Boolean(String(req.body?.reason || '').trim()),
           details: {
             ok: reconciliation.ok,
             targetStatus,
@@ -435,7 +428,6 @@
         return res.json({ ok: reconciliation.ok, reconciliation });
       } catch (error) {
         logger.error('[PARTNER-CASHOUT-OPS] Reconciliation endpoint failed', {
-          error: error.message,
           code: error.code,
         });
         const status = String(error.code || '').includes('STORAGE_UNAVAILABLE') ? 503 : 500;
@@ -463,7 +455,7 @@
           strictStore.count('partner_cashout_ops_events', filter),
         ]);
         return res.json({
-          items,
+          items: items.map(opsEventView),
           total,
           page,
           limit,
@@ -471,7 +463,6 @@
         });
       } catch (error) {
         logger.error('[PARTNER-CASHOUT-OPS] Failed to list cashout operations events', {
-          error: error.message,
           code: error.code,
         });
         return res.status(503).json({
@@ -538,10 +529,8 @@
               partnerId: request.partnerId,
               riskScore: next.score,
             },
-          }).catch(error => {
-            logger.warn('[PARTNER-CASHOUT-OPS] Non-blocking administrator notification failed', {
-              error: error.message,
-            });
+          }).catch(() => {
+            logger.warn('[PARTNER-CASHOUT-OPS] Non-blocking administrator notification failed');
           });
         }
       }

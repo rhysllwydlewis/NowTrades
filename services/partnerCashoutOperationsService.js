@@ -4,6 +4,7 @@
   const { uid } = require('../store');
   const partnerService = require('./partnerService');
   const strictStore = require('./partnerCashoutStrictStore');
+  const { opsEventView } = require('../utils/cashoutRecordView');
 
   const CONTROL_ID = 'partner_cashout_controls';
   const OPEN_STATUSES = new Set(['submitted', 'approved', 'processing']);
@@ -714,10 +715,11 @@
     partnerId = null,
     adminUserId = null,
     reason = null,
+    reasonRecorded = false,
     details = {},
   }) {
     await ensureAuthoritativeStorage();
-    const event = {
+    const event = opsEventView({
       id: uid('pco'),
       action,
       phase,
@@ -725,9 +727,10 @@
       partnerId,
       adminUserId,
       reason: reason ? String(reason).trim().slice(0, 2000) : null,
+      reasonRecorded,
       details: details && typeof details === 'object' ? details : {},
       createdAt: new Date().toISOString(),
-    };
+    });
     const persisted = await strictStore.insertOne('partner_cashout_ops_events', event);
     if (!persisted) {
       const error = new Error('Cashout operations audit event did not persist.');

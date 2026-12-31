@@ -167,6 +167,7 @@
   }
 
   let _currentRequest = null;
+  let caseSequence = 0;
 
   // ── Operational controls ──────────────────────────────────────────────────
 
@@ -358,9 +359,9 @@
       }
 
       document.querySelectorAll('.acr-open-btn').forEach(btn => {
-        btn.addEventListener('click', () => openModal(btn.dataset.id, items));
+        btn.addEventListener('click', () => openModal(btn.dataset.id));
       });
-      openLinkedRequest(items);
+      openLinkedRequest();
     } catch (err) {
       if (tbody) {
         tbody.innerHTML = `<tr><td colspan="7"><div class="acr-empty"><div class="acr-empty-icon">⚠︎</div><p class="acr-empty-text">${esc(err.message || 'Error loading data')}</p></div></td></tr>`;
@@ -371,7 +372,7 @@
 
   // A link such as /admin-cashout-requests?request=ID (from a notification) opens that request, once
   let linkedRequestHandled = false;
-  async function openLinkedRequest(items) {
+  function openLinkedRequest() {
     if (linkedRequestHandled) {
       return;
     }
@@ -380,27 +381,7 @@
     if (!id) {
       return;
     }
-    if (items.some(item => item.id === id)) {
-      openModal(id, items);
-      return;
-    }
-    // The list holds only the newest 100, so an older request is fetched by itself
-    try {
-      const res = await fetch(`/api/v1/admin/cashout-requests/${encodeURIComponent(id)}`, {
-        credentials: 'include',
-      });
-      if (res.status === 404) {
-        showToast('That cashout request was not found. It may have been deleted.', 'warning');
-        return;
-      }
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok || !payload.request) {
-        throw new Error(payload.error || 'Could not open that cashout request');
-      }
-      openModal(id, [payload.request, ...items]);
-    } catch (err) {
-      showToast(err.message || 'Could not open that cashout request', 'error');
-    }
+    openModal(id);
   }
 
   // ── Modal ────────────────────────────────────────────────────────────────
@@ -586,6 +567,12 @@
       r.adminInternalNotes
         ? `<div class="acr-modal-field"><span class="acr-modal-label">Current internal notes</span><div class="acr-modal-value" style="background:#fefce8;padding:0.6rem;border-radius:8px;">${esc(r.adminInternalNotes)}</div></div>`
         : '',
+      r.cashoutIdentityReviewNote
+        ? `<div class="acr-modal-field"><span class="acr-modal-label">Current identity review note</span><div class="acr-modal-value" style="background:#fefce8;padding:0.6rem;border-radius:8px;">${esc(r.cashoutIdentityReviewNote)}</div></div>`
+        : '',
+      r.reconciliationReviewNote
+        ? `<div class="acr-modal-field"><span class="acr-modal-label">Current ledger review note</span><div class="acr-modal-value" style="background:#fefce8;padding:0.6rem;border-radius:8px;">${esc(r.reconciliationReviewNote)}</div></div>`
+        : '',
       r.deliveryDetails
         ? `<div class="acr-modal-field"><span class="acr-modal-label">Delivery details</span><div class="acr-modal-value" style="background:#f0fdf4;padding:0.6rem;border-radius:8px;font-family:monospace;font-size:0.85rem;">${esc(deliveryDetails)}</div></div>`
         : '',
@@ -657,25 +644,63 @@
     toggleDeliveryFields(elements.statusSelect, elements.deliveryWrap);
   }
 
-  function openModal(id, items) {
-    const request = items.find(item => item.id === id);
-    if (!request) {
-      return;
+  async function openModal(id) {
+    closeModal();
+    const sequence = ++caseSequence;
+    try {
+      const res = await fetch(`/api/v1/admin/cashout-requests/${encodeURIComponent(id)}`, {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (sequence !== caseSequence) {
+        return;
+      }
+      if (res.status === 404) {
+        showToast('That cashout request was not found. It may have been deleted.', 'warning');
+        return;
+      }
+      if (!res.ok || payload.request?.id !== id) {
+        throw new Error('Could not open that cashout request');
+      }
+      _currentRequest = payload.request;
+      const elements = getModalElements();
+      elements.content.innerHTML = renderRequestDetails(_currentRequest);
+      bindSafetyReviewActions();
+      resetModalFields(elements, _currentRequest);
+      elements.overlay.style.display = 'flex';
+      elements.overlay.focus?.();
+    } catch {
+      if (sequence === caseSequence) {
+        showToast('Could not open that cashout request. Try again.', 'error');
+      }
     }
-    _currentRequest = request;
-    const elements = getModalElements();
-    elements.content.innerHTML = renderRequestDetails(request);
-    bindSafetyReviewActions();
-    resetModalFields(elements, request);
-    elements.overlay.style.display = 'flex';
-    elements.overlay.focus?.();
   }
 
   function closeModal() {
-    const overlay = document.getElementById('acr-modal-overlay');
-    if (overlay) {
-      overlay.style.display = 'none';
+    caseSequence += 1;
+    const elements = getModalElements();
+    if (elements.overlay) {
+      elements.overlay.style.display = 'none';
     }
+    if (elements.content) {
+      elements.content.replaceChildren();
+    }
+    for (const field of [
+      elements.responseMsg,
+      elements.internalNotes,
+      elements.statusSelect,
+      document.getElementById('acr-modal-delivery-ref'),
+    ]) {
+      if (field) {
+        field.value = '';
+      }
+    }
+    if (elements.statusMsg) {
+      elements.statusMsg.textContent = '';
+    }
+    setSaveButtonState(document.getElementById('acr-modal-save-btn'), false);
+    toggleDeliveryFields(elements.statusSelect, elements.deliveryWrap);
     _currentRequest = null;
   }
 
@@ -776,6 +801,8 @@
     if (!_currentRequest) {
       return;
     }
+    const requestId = _currentRequest.id;
+    const sequence = caseSequence;
     const update = readModalUpdate();
     if (!hasModalChanges(update)) {
       setModalStatus(update.statusMsg, 'No changes to save.');
@@ -789,7 +816,7 @@
       );
       return;
     }
-    if (!(await confirmStatusChange(update.newStatus))) {
+    if (!(await confirmStatusChange(update.newStatus)) || sequence !== caseSequence) {
       return;
     }
 
@@ -797,19 +824,31 @@
     setModalStatus(update.statusMsg, '');
     try {
       await apiWrite(
-        `/api/v1/admin/cashout-requests/${encodeURIComponent(_currentRequest.id)}`,
+        `/api/v1/admin/cashout-requests/${encodeURIComponent(requestId)}`,
         'PATCH',
         buildCashoutUpdateBody(update)
       );
-      setModalStatus(update.statusMsg, 'Saved successfully.', 'success');
       showToast('Cashout request updated.', 'success');
-      setTimeout(refreshAfterCashoutUpdate, 800);
+      if (sequence === caseSequence) {
+        setModalStatus(update.statusMsg, 'Saved successfully.', 'success');
+        setTimeout(() => {
+          if (sequence === caseSequence) {
+            refreshAfterCashoutUpdate();
+          }
+        }, 800);
+      } else {
+        loadRequests();
+      }
     } catch (error) {
       const message = error.message || 'Failed to save.';
-      setModalStatus(update.statusMsg, message, 'error');
+      if (sequence === caseSequence) {
+        setModalStatus(update.statusMsg, message, 'error');
+      }
       showToast(message, 'error');
     } finally {
-      setSaveButtonState(update.saveBtn, false);
+      if (sequence === caseSequence) {
+        setSaveButtonState(update.saveBtn, false);
+      }
     }
   }
 
