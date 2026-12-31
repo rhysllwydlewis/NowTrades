@@ -325,6 +325,57 @@
     });
   }
 
+  const pendingTicketReplies = new Map();
+  const replyDeliveryLabels = {
+    accepted: 'Email accepted by provider; delivery not confirmed.',
+    queued: 'Email queued; delivery not confirmed.',
+    suppressed: 'Email suppressed; no email sent.',
+    outbox: 'Outbox metadata only; no email sent.',
+    failed: 'Email failed.',
+    unknown: 'Email outcome unconfirmed. Check the email log before sending again.',
+    not_sent: 'No email sent.',
+    dispatching: 'Email outcome unconfirmed. Check the email log before sending again.',
+  };
+
+  async function replyOperation(ticketId, message) {
+    if (!globalThis.crypto?.randomUUID || !globalThis.crypto?.subtle) {
+      throw new Error('A secure reply request cannot be created in this browser.');
+    }
+    // Only a non-plaintext fingerprint and operation ID survive reload in this
+    // tab. No support message body or account address is placed in web storage.
+    const bytes = await globalThis.crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(message)
+    );
+    const fingerprint = Array.from(new Uint8Array(bytes), byte =>
+      byte.toString(16).padStart(2, '0')
+    ).join('');
+    const storageKey = `nowtrades:admin-ticket-reply:${encodeURIComponent(ticketId)}:${fingerprint}`;
+    let requestId = pendingTicketReplies.get(storageKey);
+    try {
+      requestId ||= sessionStorage.getItem(storageKey);
+    } catch {
+      /* ephemeral fallback for disabled session storage */
+    }
+    requestId ||= globalThis.crypto.randomUUID();
+    pendingTicketReplies.set(storageKey, requestId);
+    try {
+      sessionStorage.setItem(storageKey, requestId);
+    } catch {
+      /* ephemeral fallback */
+    }
+    return { requestId, storageKey };
+  }
+
+  function completeReplyOperation(storageKey) {
+    pendingTicketReplies.delete(storageKey);
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch {
+      /* ephemeral fallback */
+    }
+  }
+
   function openTicketModal(ticketId, options = {}) {
     const ticket = options.ticket || allTickets.find(item => item.id === ticketId);
     if (!ticket) {
@@ -354,6 +405,7 @@
               <span class="small">${formatDate(response.createdAt || response.timestamp)}</span>
             </div>
             <p class="ticket-response__body">${escapeHtml(response.message || '')}</p>
+            ${isAdmin && response.emailDelivery ? `<p class="small">${escapeHtml(replyDeliveryLabels[response.emailDelivery.status] || replyDeliveryLabels.unknown)}</p>` : ''}
           </div>
         `;
       })
@@ -419,7 +471,7 @@
     document.body.appendChild(modal);
 
     let pending = false;
-    let stale = false;
+    let stale = Boolean(options.requiresReview);
     const close = () => {
       if (pending) {
         return;
@@ -486,13 +538,16 @@
       });
     }
 
+    reloadButton.hidden = !stale;
+    setPending(false);
+
     function rememberTicket(current) {
       allTickets = allTickets.map(item => (item.id === current.id ? current : item));
       renderSummary();
       renderTickets();
     }
 
-    function reopen(current, changes, replyDraft, message) {
+    function reopen(current, changes, replyDraft, message, requiresReview = false) {
       rememberTicket(current);
       pending = false;
       close();
@@ -501,6 +556,7 @@
         draft: changes,
         reply: replyDraft,
         feedback: message,
+        requiresReview,
       });
     }
 
@@ -596,16 +652,58 @@
       }
       const message = reply.value.trim();
       if (!message) {
-        Toast?.warning?.('Please add a reply message');
+        AdminShared.showToast('Please add a reply message', 'warning');
         return;
       }
+      const changes = draft();
+      setPending(true);
       try {
-        await AdminShared.api(`/api/admin/tickets/${ticket.id}/reply`, 'POST', { message });
-        Toast?.success?.('Reply sent');
-        close();
-        await loadTickets();
+        const operation = await replyOperation(ticket.id, message);
+        const result = await AdminShared.api(
+          `/api/admin/tickets/${encodeURIComponent(ticket.id)}/reply`,
+          'POST',
+          {
+            message,
+            requestId: operation.requestId,
+          }
+        );
+        if (
+          result.replySaved !== true ||
+          !result.reply?.id ||
+          result.reply.message !== message ||
+          result.ticket?.id !== ticket.id ||
+          !Object.hasOwn(result.ticket, 'decisionRevision')
+        ) {
+          throw new Error('Reply save could not be confirmed. Retry the same draft.');
+        }
+        completeReplyOperation(operation.storageKey);
+        const emailMessage = replyDeliveryLabels[result.emailStatus] || replyDeliveryLabels.unknown;
+        const currentFields = {
+          status: result.ticket.status,
+          priority: result.ticket.priority,
+          assignedTo:
+            typeof result.ticket.assignedTo === 'string' ? result.ticket.assignedTo.trim() : '',
+        };
+        const changedMeanwhile = Object.keys(changes).filter(
+          key => original[key] !== currentFields[key] && changes[key] !== currentFields[key]
+        );
+        const labels = { status: 'Status', priority: 'Priority', assignedTo: 'Assigned to' };
+        const conflicts = changedMeanwhile
+          .map(key => `${labels[key]}: ${currentFields[key] || 'Unassigned'}`)
+          .join('; ');
+        const receiptUnconfirmed = result.receiptRecorded !== true;
+        const requiresReview = !!conflicts || receiptUnconfirmed;
+        const saved = `${result.duplicate ? 'Reply already saved.' : 'Reply saved.'} ${emailMessage}${conflicts ? ` Current saved values: ${conflicts}. Your field draft is retained. Reload and review before saving.` : ''}${receiptUnconfirmed ? ' Email receipt is not confirmed; reload current ticket before further changes.' : ''}`;
+        AdminShared.showToast(
+          saved,
+          result.emailStatus === 'accepted' && !requiresReview ? 'success' : 'info'
+        );
+        reopen(result.ticket, changes, '', saved, requiresReview);
       } catch (error) {
-        Toast?.error?.(error.message || 'Failed to send reply');
+        stale = /reload/i.test(error.message || '');
+        reloadButton.hidden = !stale;
+        feedback.textContent = `${error.message || 'Reply save could not be confirmed.'} Your draft is retained. Retry the same draft to avoid a duplicate.`;
+        setPending(false);
       }
     });
   }

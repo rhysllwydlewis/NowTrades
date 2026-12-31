@@ -420,27 +420,142 @@ describe('Postmark — Admin Email Flows (route contract)', () => {
     adminContent = readSrc('routes', 'admin.js');
   });
 
-  it('admin ticket reply sends email to senderEmail (non-blocking best-effort)', () => {
-    // Find the ticket reply section
-    const replyIdx = adminContent.indexOf('/tickets/:id/reply');
-    expect(replyIdx).toBeGreaterThan(-1);
-    const block = adminContent.substring(replyIdx, replyIdx + 4000);
-    expect(block).toContain('postmark.sendMail');
-    expect(block).toContain('senderEmail');
-    expect(block).toContain('best-effort');
+  async function sendSyntheticTicketReply(message, subject = 'Fixture support subject', reject = false) {
+    const requestId = '123e4567-e89b-42d3-a456-426614174000';
+    let ticket = {
+      id: 'fixture-ticket',
+      senderId: 'fixture-customer',
+      senderType: 'customer',
+      senderName: 'Fixture customer',
+      senderEmail: 'customer@example.invalid',
+      subject,
+      message: 'Fixture original question',
+      status: 'open',
+      priority: 'medium',
+      responses: [],
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const auditLog = jest.fn(async () => ({ id: 'fixture-audit' }));
+    const sendMail = jest.fn(async () => {
+      // The provider may only be called after the reply and dispatch claim are saved.
+      expect(ticket.responses).toHaveLength(1);
+      expect(ticket.responses[0]).toMatchObject({
+        message,
+        emailDelivery: { status: 'dispatching' },
+      });
+      expect(auditLog).toHaveBeenCalledWith(expect.objectContaining({ action: 'TICKET_REPLIED' }));
+      if (reject) {
+        throw Object.assign(new Error('Synthetic provider refusal'), { deliveryOutcome: 'failed' });
+      }
+      return { provider: 'postmark', PostmarkMessageID: 'fixture-provider-message' };
+    });
+    const mockedPaths = [
+      '../../middleware/auth',
+      '../../middleware/csrf',
+      '../../middleware/audit',
+      '../../db-unified',
+      '../../utils/postmark',
+      '../../utils/logger',
+    ];
+    let web;
+    try {
+      jest.resetModules();
+      // Earlier provider tests mock file operations; the route fixture needs normal module reads.
+      jest.dontMock('fs');
+      jest.isolateModules(() => {
+        jest.doMock('../../utils/logger', () => ({
+          info: jest.fn(),
+          debug: jest.fn(),
+          warn: jest.fn(),
+          error: jest.fn(),
+        }));
+        jest.doMock('../../middleware/auth', () => ({
+          authRequired: (req, _res, next) => {
+            req.user = { id: 'fixture-admin', email: 'staff@example.invalid', role: 'admin' };
+            next();
+          },
+          roleRequired: () => (_req, _res, next) => next(),
+        }));
+        jest.doMock('../../middleware/csrf', () => ({
+          csrfProtection: (_req, _res, next) => next(),
+        }));
+        jest.doMock('../../middleware/audit', () => ({
+          auditLog,
+          auditMiddleware: () => (_req, _res, next) => next(),
+          AUDIT_ACTIONS: {},
+        }));
+        jest.doMock('../../db-unified', () => ({
+          findOne: jest.fn(async (collection, filter) =>
+            collection === 'tickets' && ticket.id === filter.id ? structuredClone(ticket) : null
+          ),
+          read: jest.fn(async () => []),
+          updateOne: jest.fn(async (collection, filter, update) => {
+            if (
+              collection !== 'tickets' ||
+              filter.id !== ticket.id ||
+              filter.updatedAt !== ticket.updatedAt
+            ) {
+              return false;
+            }
+            ticket = { ...ticket, ...structuredClone(update.$set) };
+            return true;
+          }),
+          getDatabaseType: jest.fn(() => 'local'),
+          withTransaction: jest.fn(async work => work()),
+        }));
+        // The real delivery utility is never loaded or allowed to contact a provider.
+        jest.doMock('../../utils/postmark', () => ({ sendMail }));
+        const express = require('express');
+        web = express();
+        web.use(express.json());
+        web.use('/api/admin', require('../../routes/admin'));
+      });
+      const request = require('supertest');
+      const submit = () =>
+        request(web)
+          .post('/api/admin/tickets/fixture-ticket/reply')
+          .send({ message, requestId });
+      const first = await submit().expect(200);
+      const replay = await submit().expect(200);
+      expect(first.body).toMatchObject({
+        replySaved: true,
+        emailStatus: reject ? 'failed' : 'accepted',
+        receiptRecorded: true,
+      });
+      expect(replay.body).toMatchObject({
+        duplicate: true,
+        emailStatus: first.body.emailStatus,
+        reply: first.body.reply,
+      });
+      expect(ticket.responses).toHaveLength(1);
+      expect(sendMail).toHaveBeenCalledTimes(1);
+      return sendMail.mock.calls[0][0];
+    } finally {
+      mockedPaths.forEach(modulePath => jest.dontMock(modulePath));
+      jest.resetModules();
+    }
+  }
+
+  it('admin ticket reply sends email to senderEmail only after the saved reply (best-effort)', async () => {
+    const accepted = await sendSyntheticTicketReply('Fixture reply');
+    expect(accepted).toMatchObject({
+      to: 'customer@example.invalid',
+      template: 'support-ticket-reply',
+      messageStream: 'outbound',
+      retryOnFailure: false,
+    });
+    const refused = await sendSyntheticTicketReply('Fixture reply', 'Fixture subject', true);
+    expect(refused.to).toBe('customer@example.invalid');
   });
 
-  it('admin ticket reply email XSS-escapes user content before embedding in HTML', () => {
-    const replyIdx = adminContent.indexOf('/tickets/:id/reply');
-    const block = adminContent.substring(replyIdx, replyIdx + 4000);
-    // Uses the shared support-ticket-reply template — the reply body goes
-    // through safeLineBreakHtml (escapeHtml + <br> conversion) before being
-    // passed as replyMessageHtml, one of postmark.js's RAW_HTML_TEMPLATE_KEYS
-    // (pre-escaped content that bypasses the template engine's own escaping).
-    expect(block).toContain('escapeHtml');
-    expect(block).toContain('safeLineBreakHtml');
-    expect(block).toContain("template: 'support-ticket-reply'");
-    expect(block).toContain('replyMessageHtml: safeLineBreakHtml(message)');
+  it('admin ticket reply email XSS-escapes user content before embedding in HTML', async () => {
+    const message = '<example> & "quoted" \'apostrophe\'\n\nSecond line';
+    const email = await sendSyntheticTicketReply(message);
+    expect(email.template).toBe('support-ticket-reply');
+    expect(email.templateData.replyMessageHtml).toBe(
+      '&lt;example&gt; &amp; &quot;quoted&quot; &#039;apostrophe&#039;<br>&nbsp;<br>Second line'
+    );
+    expect(email.text).toContain(message);
   });
 
   function contactReplySource() {
@@ -483,12 +598,10 @@ describe('Postmark — Admin Email Flows (route contract)', () => {
     expect(adminContent).toContain("require('../utils/postmark')");
   });
 
-  it('ticket reply uses correct subject line format', () => {
-    const replyIdx = adminContent.indexOf('/tickets/:id/reply');
-    const block = adminContent.substring(replyIdx, replyIdx + 4000);
-    expect(block).toContain('subject:');
-    // Subject should reference the ticket subject — "Re: <subject>"
-    expect(block).toMatch(/Re:|subjectText|ticket\.subject/);
+  it('ticket reply uses correct subject line format', async () => {
+    const email = await sendSyntheticTicketReply('Fixture reply', 'Fixture support subject');
+    expect(email.subject).toBe('Reply to your NowTrades support ticket: Fixture support subject');
+    expect(email.templateData.ticketSubject).toBe('Fixture support subject');
   });
 });
 

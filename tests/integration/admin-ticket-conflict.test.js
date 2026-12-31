@@ -21,12 +21,15 @@ jest.mock('../../db-unified', () => ({
   updateOne: jest.fn(),
   read: jest.fn(),
   getDatabaseType: jest.fn(() => 'local'),
+  withTransaction: jest.fn(async work => work()),
 }));
 jest.mock('../../utils/postmark', () => ({ sendMail: jest.fn().mockResolvedValue({}) }));
 
 const db = require('../../db-unified');
 const postmark = require('../../utils/postmark');
 const admin = require('../../routes/admin');
+const { auditLog } = require('../../middleware/audit');
+const REQUEST_ID = '123e4567-e89b-42d3-a456-426614174000';
 const base = {
   id: 'ticket-a',
   senderId: 'owner',
@@ -52,12 +55,18 @@ beforeEach(() => {
   jest.clearAllMocks();
   db.findOne.mockResolvedValue(structuredClone(base));
   db.updateOne.mockResolvedValue(false);
+  auditLog.mockResolvedValue({ id: 'fixture-audit' });
+  postmark.sendMail.mockResolvedValue({
+    provider: 'postmark',
+    PostmarkMessageID: 'synthetic-provider-id',
+    emailLogId: 'synthetic-log-id',
+  });
 });
 
 test('admin reply refuses a stale version without sending an email or success', async () => {
   const result = await request(app())
     .post('/api/admin/tickets/ticket-a/reply')
-    .send({ message: 'Staff reply' });
+    .send({ message: 'Staff reply', requestId: REQUEST_ID });
   expect(result.status).toBe(409);
   expect(db.updateOne).toHaveBeenCalledWith(
     'tickets',
@@ -67,24 +76,58 @@ test('admin reply refuses a stale version without sending an email or success', 
         responses: [expect.objectContaining({ message: 'Staff reply' })],
       }),
     }),
-    { throwOnError: true }
+    { throwOnError: true, requireCurrent: true }
   );
   expect(postmark.sendMail).not.toHaveBeenCalled();
 });
 
+function syntheticTicket(overrides = {}, { loseReceipt = false } = {}) {
+  let row = { ...structuredClone(base), ...overrides };
+  db.findOne.mockImplementation(async (_collection, filter) =>
+    filter.id === row.id ? structuredClone(row) : null
+  );
+  db.updateOne.mockImplementation(async (_collection, filter, updates) => {
+    if (filter.id !== row.id || filter.updatedAt !== row.updatedAt) {
+      return false;
+    }
+    if (loseReceipt && row.responses.length) {
+      return false;
+    }
+    row = { ...row, ...structuredClone(updates.$set) };
+    return true;
+  });
+  return () => structuredClone(row);
+}
+
 test('admin reply notifies only after confirmed storage and rejects oversized content', async () => {
-  db.updateOne.mockResolvedValue(true);
+  syntheticTicket();
   const web = app();
   const long = await request(web)
     .post('/api/admin/tickets/ticket-a/reply')
-    .send({ message: 'x'.repeat(5001) });
+    .send({ message: 'x'.repeat(5001), requestId: REQUEST_ID });
   expect(long.status).toBe(400);
   expect(db.updateOne).not.toHaveBeenCalled();
   const result = await request(web)
     .post('/api/admin/tickets/ticket-a/reply')
-    .send({ message: 'Staff reply' });
+    .send({ message: 'Staff reply', requestId: REQUEST_ID });
   expect(result.status).toBe(200);
+  expect(result.body).toMatchObject({
+    replySaved: true,
+    duplicate: false,
+    emailStatus: 'accepted',
+    receiptRecorded: true,
+    reply: {
+      emailDelivery: {
+        status: 'accepted',
+        emailLogId: 'synthetic-log-id',
+        providerMessageId: 'synthetic-provider-id',
+      },
+    },
+  });
   expect(postmark.sendMail).toHaveBeenCalledTimes(1);
+  expect(postmark.sendMail).toHaveBeenCalledWith(
+    expect.objectContaining({ retryOnFailure: false })
+  );
 });
 
 test('admin metadata also refuses a stale version', async () => {
@@ -202,3 +245,153 @@ test.each(['ticketId', '_id'])(
     expect(db.updateOne).not.toHaveBeenCalled();
   }
 );
+
+test('same reply identity survives replay, refusal, and changed-message conflict without duplicate dispatch', async () => {
+  const stored = syntheticTicket();
+  postmark.sendMail.mockRejectedValueOnce(
+    Object.assign(new Error('fixture refusal'), { deliveryOutcome: 'failed' })
+  );
+  const web = app();
+  const first = await request(web)
+    .post('/api/admin/tickets/ticket-a/reply')
+    .send({ message: 'Staff reply', requestId: REQUEST_ID })
+    .expect(200);
+  expect(first.body).toMatchObject({
+    replySaved: true,
+    emailStatus: 'failed',
+    receiptRecorded: true,
+  });
+  const repeat = await request(web)
+    .post('/api/admin/tickets/ticket-a/reply')
+    .send({ message: 'Staff reply', requestId: REQUEST_ID })
+    .expect(200);
+  expect(repeat.body).toMatchObject({
+    duplicate: true,
+    emailStatus: 'failed',
+    reply: first.body.reply,
+  });
+  await request(web)
+    .post('/api/admin/tickets/ticket-a/reply')
+    .send({ message: 'Changed reply', requestId: REQUEST_ID })
+    .expect(409);
+  expect(postmark.sendMail).toHaveBeenCalledTimes(1);
+  expect(stored().responses).toHaveLength(1);
+  expect(auditLog).toHaveBeenCalledTimes(2);
+  expect(auditLog).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: 'TICKET_REPLY_EMAIL_RECEIPT',
+      details: expect.objectContaining({
+        replySaved: true,
+        emailStatus: 'failed',
+        emailAccepted: false,
+      }),
+    })
+  );
+});
+
+test.each([
+  [{ provider: 'outbox', outboxSaved: true }, 'outbox'],
+  [{ provider: 'outbox', outboxSaved: false }, 'failed'],
+  [{ previewSuppressed: true }, 'suppressed'],
+  [{ status: 'queued', queueJobId: 'fixture-job' }, 'queued'],
+  [{ provider: 'postmark' }, 'unknown'],
+])('provider outcome %j yields %s rather than sent', async (providerResult, emailStatus) => {
+  syntheticTicket();
+  postmark.sendMail.mockResolvedValueOnce(providerResult);
+  const result = await request(app())
+    .post('/api/admin/tickets/ticket-a/reply')
+    .send({ message: 'Staff reply', requestId: REQUEST_ID })
+    .expect(200);
+  expect(result.body).toMatchObject({ replySaved: true, emailStatus, receiptRecorded: true });
+  expect(auditLog).toHaveBeenCalledWith(
+    expect.objectContaining({
+      details: expect.objectContaining({ emailStatus, emailAccepted: false }),
+    })
+  );
+});
+
+test('unconfirmed receipt and duplicate in-flight replay cannot trigger another provider attempt', async () => {
+  const stored = syntheticTicket({}, { loseReceipt: true });
+  let release, started;
+  const providerStarted = new Promise(resolve => {
+    started = resolve;
+  });
+  postmark.sendMail.mockImplementationOnce(() => {
+    started();
+    return new Promise(resolve => {
+      release = resolve;
+    });
+  });
+  const web = app();
+  const send = () =>
+    request(web)
+      .post('/api/admin/tickets/ticket-a/reply')
+      .send({ message: 'Staff reply', requestId: REQUEST_ID });
+  const first = send().then(result => result);
+  await providerStarted;
+  const duplicate = await send().expect(200);
+  expect(duplicate.body).toMatchObject({
+    duplicate: true,
+    emailStatus: 'unknown',
+    receiptRecorded: false,
+  });
+  release({ provider: 'postmark', PostmarkMessageID: 'fixture-accepted' });
+  expect((await first).body).toMatchObject({
+    replySaved: true,
+    emailStatus: 'unknown',
+    receiptRecorded: false,
+  });
+  expect((await send().expect(200)).body).toMatchObject({
+    duplicate: true,
+    emailStatus: 'unknown',
+    receiptRecorded: false,
+  });
+  expect(stored().responses).toHaveLength(1);
+  expect(postmark.sendMail).toHaveBeenCalledTimes(1);
+});
+
+test('no recipient or missing operation ID does not attempt email', async () => {
+  syntheticTicket({ senderEmail: '', email: '' });
+  const web = app();
+  await request(web)
+    .post('/api/admin/tickets/ticket-a/reply')
+    .send({ message: 'Staff reply' })
+    .expect(400);
+  expect(db.updateOne).not.toHaveBeenCalled();
+  const result = await request(web)
+    .post('/api/admin/tickets/ticket-a/reply')
+    .send({ message: 'Staff reply', requestId: REQUEST_ID })
+    .expect(200);
+  expect(result.body).toMatchObject({
+    replySaved: true,
+    emailStatus: 'not_sent',
+    receiptRecorded: true,
+  });
+  expect(postmark.sendMail).not.toHaveBeenCalled();
+});
+
+test('audit failure before reservation prevents provider dispatch; later receipt audit failure remains unknown without retry', async () => {
+  syntheticTicket();
+  auditLog.mockResolvedValueOnce(null);
+  await request(app())
+    .post('/api/admin/tickets/ticket-a/reply')
+    .send({ message: 'Staff reply', requestId: REQUEST_ID })
+    .expect(503);
+  expect(postmark.sendMail).not.toHaveBeenCalled();
+
+  // The real transaction rollback is verified in the native PostgreSQL suite.
+  syntheticTicket();
+  auditLog.mockResolvedValueOnce({ id: 'saved-reply-audit' }).mockResolvedValueOnce(null);
+  const response = await request(app())
+    .post('/api/admin/tickets/ticket-a/reply')
+    .send({ message: 'Staff reply', requestId: REQUEST_ID })
+    .expect(200);
+  expect(response.body).toMatchObject({
+    replySaved: true,
+    replyAuditRecorded: true,
+    emailStatus: 'unknown',
+    receiptRecorded: false,
+    receiptAuditRecorded: false,
+  });
+  expect(postmark.sendMail).toHaveBeenCalledTimes(1);
+});
