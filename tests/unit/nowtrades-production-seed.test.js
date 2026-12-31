@@ -3,6 +3,7 @@
 jest.mock('../../db-unified', () => ({
   read: jest.fn(async () => []),
   write: jest.fn(async () => true),
+  upsertOne: jest.fn(async () => true),
   initializeDatabase: jest.fn(),
 }));
 jest.mock('../../utils/logger', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
@@ -22,6 +23,13 @@ test('seeds the production taxonomy without fabricating records or importing loc
       autoMigrateFromLocal: true,
     });
     expect(db.initializeDatabase).not.toHaveBeenCalled();
+    expect(db.write.mock.calls.map(([name]) => name)).not.toContain('badges');
+    expect(db.upsertOne).toHaveBeenCalledWith(
+      'badges',
+      { id: 'expert' },
+      {},
+      expect.objectContaining({ id: 'expert' })
+    );
     expect(db.write.mock.calls.map(([name]) => name)).not.toContain('users');
     expect(db.write.mock.calls.map(([name]) => name)).not.toContain('suppliers');
     expect(db.write.mock.calls.map(([name]) => name)).not.toContain('packages');

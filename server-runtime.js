@@ -1972,10 +1972,10 @@ async function initialiseSeedAndBadgeWork() {
     logger.info('   ✅ Badge definitions initialized');
 
     // 4a-3. Schedule periodic badge evaluation
-    const BADGE_EVAL_INTERVAL =
-      (parseInt(process.env.BADGE_EVAL_INTERVAL_HOURS, 10) || 24) * 60 * 60 * 1000;
+    const badgeHours = require('./utils/badgeSchedule').badgeIntervalHours();
+    const BADGE_EVAL_INTERVAL = badgeHours * 60 * 60 * 1000;
     badgeEvaluationTimer = setInterval(() => {
-      if (shutdownPromise) {
+      if (shutdownPromise || runningBadgeEvaluations.size > 0) {
         return undefined;
       }
       const run = Promise.resolve()
@@ -1989,7 +1989,7 @@ async function initialiseSeedAndBadgeWork() {
       );
     }, BADGE_EVAL_INTERVAL);
     logger.info(
-      `   ✅ Badge evaluation scheduled every ${process.env.BADGE_EVAL_INTERVAL_HOURS || 24}h`
+      `   ✅ Badge evaluation scheduled every ${badgeHours}h`
     );
   } catch (badgeInitError) {
     logger.warn('   ⚠️  Badge initialization failed:', badgeInitError.message);

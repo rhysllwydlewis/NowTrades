@@ -32,6 +32,15 @@ describe('founderBadge', () => {
     expect(getFounderSignupBadges(afterWindow)).toEqual([]);
   });
 
+  it('starts at launch (not before), and includes the final instant only', () => {
+    process.env.FOUNDER_LAUNCH_TS = '2026-01-01T00:00:00Z';
+    const { getFounderSignupBadges } = require('../../utils/founderBadge');
+    expect(getFounderSignupBadges(new Date('2025-12-31T23:59:59.999Z'))).toEqual([]);
+    expect(getFounderSignupBadges(new Date('2026-01-01T00:00:00Z'))).toEqual(['founder']);
+    expect(getFounderSignupBadges(new Date('2026-07-01T00:00:00Z'))).toEqual(['founder']);
+    expect(getFounderSignupBadges(new Date('2026-07-01T00:00:00.001Z'))).toEqual([]);
+  });
+
   it('defaults to the 2026-01-01 launch date when FOUNDER_LAUNCH_TS is unset', () => {
     delete process.env.FOUNDER_LAUNCH_TS;
     jest.resetModules();

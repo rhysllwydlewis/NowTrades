@@ -1,5 +1,7 @@
 # EventFlow Badge Reference
 
+Current NowTrades eligibility and reconciliation rules: [Supplier badges](nowtrades-supplier-recognition.md). The original audit below is historical.
+
 > **Canonical source of truth** for every badge in the EventFlow platform.
 > Post-consolidation state — all inconsistencies resolved April 2026.
 > Updated August 2026: added the Unclaimed badge and fixed a hero-renderer

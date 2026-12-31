@@ -189,35 +189,62 @@ function classifyEnquiryConversations(conversations, firstMessageRows, ownerUser
  * @param {number} sinceMs - Earliest conversation creation time to include
  * @returns {Promise<{enquiries: Array, truncated: boolean}>} Classified enquiries
  */
-async function loadConversationEnquiries(ownerUserId, sinceMs) {
+async function loadConversationEnquiries(
+  ownerUserId,
+  sinceMs,
+  { db = dbUnified, recognitionAt = null } = {}
+) {
+  const recognition = Number.isFinite(recognitionAt);
   if (!ownerUserId) {
     return { enquiries: [], truncated: false };
   }
   const conversations =
-    (await dbUnified.findWithOptions(
+    (await db.findWithOptions(
       'conversations_v4',
       {
         // Not a conversation the supplier deleted from their inbox (same rule as the export): it
         // cannot be cleared from the dashboard, so it must not keep counting as "needs a reply".
-        participants: { $elemMatch: { userId: ownerUserId, isDeleted: { $ne: true } } },
-        createdAt: { $gte: new Date(sinceMs) },
+        // Hiding a thread from a personal inbox must not erase an overdue public-badge sample.
+        participants: recognition
+          ? { $size: 2, $elemMatch: { userId: ownerUserId, role: 'supplier' } }
+          : { $elemMatch: { userId: ownerUserId, isDeleted: { $ne: true } } },
+        ...(recognition ? { type: { $in: ['direct', 'marketplace', 'enquiry'] } } : {}),
+        createdAt: {
+          $gte: new Date(sinceMs),
+          ...(recognition ? { $lte: new Date(recognitionAt) } : {}),
+        },
         messageCount: { $gt: 0 },
       },
-      { limit: MAX_CONVERSATIONS_SCANNED, sort: { createdAt: -1 }, throwOnError: true }
+      {
+        limit: recognition ? MAX_CONVERSATIONS_SCANNED + 1 : MAX_CONVERSATIONS_SCANNED,
+        sort: { createdAt: -1 },
+        throwOnError: true,
+      }
     )) || [];
   if (!conversations.length) {
     return { enquiries: [], truncated: false };
   }
 
+  if (recognition && conversations.length > MAX_CONVERSATIONS_SCANNED) {
+    // Too large to substantiate "no overdue enquiries" without an unbounded scan.
+    return { enquiries: [], truncated: true };
+  }
+
   // One row per (conversation, sender): bounded by participants, not by message volume.
   const firstMessageRows =
-    (await dbUnified.aggregate(
+    (await db.aggregate(
       'chat_messages_v4',
       [
         {
           $match: {
             conversationId: { $in: conversations.map(conversation => conversation._id) },
             isDeleted: { $ne: true },
+            ...(recognition
+              ? {
+                  type: { $in: ['text', 'image', 'file'] },
+                  createdAt: { $lte: new Date(recognitionAt) },
+                }
+              : {}),
           },
         },
         {
@@ -232,7 +259,7 @@ async function loadConversationEnquiries(ownerUserId, sinceMs) {
 
   return {
     enquiries: classifyEnquiryConversations(conversations, firstMessageRows, ownerUserId),
-    truncated: conversations.length >= MAX_CONVERSATIONS_SCANNED,
+    truncated: !recognition && conversations.length >= MAX_CONVERSATIONS_SCANNED,
   };
 }
 
@@ -546,6 +573,7 @@ module.exports = {
   median,
   summariseResponses,
   classifyEnquiryConversations,
+  loadConversationEnquiries,
   dedupeEnquiries,
   customerKey,
   getEngagementMetrics,

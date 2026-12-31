@@ -104,24 +104,6 @@ function canRead(req, supplier, user) {
   return previewMode(req) && canPreview(user, supplier);
 }
 
-async function badgeDetailsFor(supplier) {
-  if (!Array.isArray(supplier.badges) || supplier.badges.length === 0) {
-    return [];
-  }
-  try {
-    const stored = await dbUnified.read('badges');
-    const { BADGE_DEFINITIONS } = require('../utils/badgeManagement');
-    const fallback = Object.values(BADGE_DEFINITIONS || {});
-    return supplier.badges
-      .map(id => stored.find(b => b.id === id) || fallback.find(b => b.id === id) || null)
-      .filter(Boolean)
-      .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99));
-  } catch (error) {
-    logger.warn('Badge enrichment failed:', error.message);
-    return [];
-  }
-}
-
 async function assertSupplierBotPublicationScope(payload) {
   const requestedScope = payload?.publicationScope;
   if (requestedScope === undefined || requestedScope === null || requestedScope === '') {
@@ -655,16 +637,23 @@ router.get('/suppliers/:id', async (req, res, next) => {
     const presentationSupplier = publishedUnclaimedPresentationSupplier(supplier);
     const publicSupplier = hydrateSupplierProfilePhoto(presentationSupplier, ownerUser);
     const profilePhotoUrl = publicSupplier.profilePhotoUrl;
-    const safeSupplier = safePublicSupplier(publicSupplier, {
-      badgeDetails: await badgeDetailsFor(supplier),
-      exposeMessagingRecipient: true,
-      exposeOwnerUserId: isOwner,
-      featuredSupplier,
-      isOwner,
-      isPreview: preview,
-      isPro,
-      profilePhotoUrl,
-    });
+    const recognition = await require('../utils/badgeManagement').publicBadgeView(
+      publicSupplier,
+      dbUnified
+    );
+    const safeSupplier = safePublicSupplier(
+      { ...publicSupplier, badges: recognition.badges },
+      {
+        badgeDetails: recognition.badgeDetails,
+        exposeMessagingRecipient: true,
+        exposeOwnerUserId: isOwner,
+        featuredSupplier,
+        isOwner,
+        isPreview: preview,
+        isPro,
+        profilePhotoUrl,
+      }
+    );
 
     if (isPublishedUnclaimedSupplierBotProfile(supplier)) {
       safeSupplier.ownershipStatus = 'unclaimed';
