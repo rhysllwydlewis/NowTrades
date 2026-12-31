@@ -122,6 +122,10 @@ jobs:
           --grep 'a phone user can click Save now'
       - name: Verify system check results across admin debug views
         run: npx playwright test e2e/admin-debug-result-notes.spec.js --project=chromium
+      - name: Verify responsive Settings and shared confirmations
+        run: >-
+          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js
+          --project=chromium --output=test-results/admin-confirmation-layout
       - name: Verify forbidden account landing retains the reason notice
         run: npx playwright test e2e/nowtrades-forbidden-auth.spec.js --project=chromium
       - name: Generate source inventory (not runtime coverage)

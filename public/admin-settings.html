@@ -360,18 +360,6 @@
         <button class="ef-cta btn btn-secondary" id="emailAutoDryRun" type="button">Dry Run</button>
         <button class="ef-cta btn btn-secondary" id="emailAutoSendNow" type="button" style="border-color:#dc2626;color:#dc2626;">Send Now…</button>
       </div>
-
-      <!-- Confirmation modal for Send Now -->
-      <div id="emailAutoConfirmModal" role="dialog" aria-modal="true" aria-labelledby="emailAutoConfirmTitle" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:9999;align-items:center;justify-content:center;">
-        <div style="background:#fff;border-radius:12px;padding:1.5rem 1.75rem;max-width:440px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
-          <h3 id="emailAutoConfirmTitle" style="margin:0 0 0.75rem;font-size:1.1rem;color:#dc2626;">Send action-prompt emails now?</h3>
-          <p style="margin:0 0 1.25rem;font-size:0.9rem;color:#3d4955;">This will immediately send reminder emails to every eligible trade business with outstanding actions &mdash; including trade businesses who haven't been emailed before (their usual 24h first-send delay is skipped). This action cannot be undone, and Send Now can only be used once every 24 hours.</p>
-          <div style="display:flex;gap:0.625rem;justify-content:flex-end;">
-            <button class="ef-cta btn" id="emailAutoConfirmCancel">Cancel</button>
-            <button class="ef-cta btn btn-primary" id="emailAutoConfirmSend" style="background:#dc2626;border-color:#dc2626;">Yes, Send Now</button>
-          </div>
-        </div>
-      </div>
     </div>
 
     <!-- Email Preview Tool -->
@@ -402,18 +390,6 @@
         </div>
         <div id="emailPreviewEligibility" style="padding:0.5rem 0.875rem;background:#f0fdf4;border-bottom:1px solid #e2e8f0;font-size:0.8rem;color:#3d4955;display:none;"></div>
         <iframe id="emailPreviewIframe" title="Email preview" sandbox="allow-same-origin" style="width:100%;border:none;min-height:400px;display:block;"></iframe>
-      </div>
-
-      <!-- Send-to-admin confirmation modal -->
-      <div id="emailPreviewConfirmModal" role="dialog" aria-modal="true" aria-labelledby="emailPreviewConfirmTitle" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:9999;align-items:center;justify-content:center;">
-        <div style="background:#fff;border-radius:12px;padding:1.5rem 1.75rem;max-width:440px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
-          <h3 id="emailPreviewConfirmTitle" style="margin:0 0 0.75rem;font-size:1.1rem;color:#7c3aed;">Send preview email to your admin address?</h3>
-          <p id="emailPreviewConfirmMsg" style="margin:0 0 1.25rem;font-size:0.9rem;color:#3d4955;"></p>
-          <div style="display:flex;gap:0.625rem;justify-content:flex-end;">
-            <button class="ef-cta btn" id="emailPreviewConfirmCancel">Cancel</button>
-            <button class="ef-cta btn btn-primary" id="emailPreviewConfirmSend" style="background:#7c3aed;border-color:#7c3aed;">Yes, Send Preview</button>
-          </div>
-        </div>
       </div>
     </div>
 
@@ -724,18 +700,6 @@
         <code id="opsAssistantSecretValue" style="display:block;word-break:break-all;background:#fff;border:1px solid #d1fae5;border-radius:6px;padding:0.625rem 0.75rem;font-size:0.85rem;"></code>
         <div class="small" style="margin-top:0.5rem;color:#166534;" id="opsAssistantSecretInstructions"></div>
       </div>
-
-      <!-- Confirmation modal for generating a new secret -->
-      <div id="opsAssistantConfirmModal" role="dialog" aria-modal="true" aria-labelledby="opsAssistantConfirmTitle" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:9999;align-items:center;justify-content:center;">
-        <div style="background:#fff;border-radius:12px;padding:1.5rem 1.75rem;max-width:440px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
-          <h3 id="opsAssistantConfirmTitle" style="margin:0 0 0.75rem;font-size:1.1rem;color:#0a7569;">Generate a new Ops Assistant secret?</h3>
-          <p style="margin:0 0 1.25rem;font-size:0.9rem;color:#3d4955;">The old secret will keep working until you replace it in your environment variables &mdash; this only creates a new one to copy in.</p>
-          <div style="display:flex;gap:0.625rem;justify-content:flex-end;">
-            <button class="ef-cta btn" id="opsAssistantConfirmCancel">Cancel</button>
-            <button class="ef-cta btn btn-primary" id="opsAssistantConfirmGenerate">Yes, Generate</button>
-          </div>
-        </div>
-      </div>
     </div>
 
     <!-- System Information -->
@@ -771,11 +735,11 @@
   </div>
   </footer>
 
-<script src="/assets/js/admin-shared.js?v=57db8e12ec01"></script>
-<script src="/assets/js/pages/admin-settings-init.js?v=9ee0a8d094bd" defer></script>
+<script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
+<script src="/assets/js/pages/admin-settings-init.js?v=c62c75dfb6a6" defer></script>
 <script src="/assets/js/pages/admin-signup-popup-init.js?v=1.0.0" defer></script>
 <script src="/assets/js/pages/admin-seasonal-theme-init.js?v=1.0.0" defer></script>
-<script src="/assets/js/pages/admin-ops-assistant-init.js?v=1.0.0" defer></script>
+<script src="/assets/js/pages/admin-ops-assistant-init.js?v=ba9919e698d7" defer></script>
 
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>

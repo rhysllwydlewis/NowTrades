@@ -6,9 +6,6 @@
   const resultBox = document.getElementById('opsAssistantSecretResult');
   const secretValue = document.getElementById('opsAssistantSecretValue');
   const secretInstructions = document.getElementById('opsAssistantSecretInstructions');
-  const confirmModal = document.getElementById('opsAssistantConfirmModal');
-  const confirmCancel = document.getElementById('opsAssistantConfirmCancel');
-  const confirmGenerate = document.getElementById('opsAssistantConfirmGenerate');
 
   if (
     !statusBox ||
@@ -16,10 +13,7 @@
     !generateButton ||
     !resultBox ||
     !secretValue ||
-    !secretInstructions ||
-    !confirmModal ||
-    !confirmCancel ||
-    !confirmGenerate
+    !secretInstructions
   ) {
     return;
   }
@@ -40,24 +34,18 @@
     }
   }
 
-  function openConfirmModal() {
-    confirmModal.style.display = 'flex';
-  }
-
-  function closeConfirmModal() {
-    confirmModal.style.display = 'none';
-  }
-
-  generateButton.addEventListener('click', openConfirmModal);
-  confirmCancel.addEventListener('click', closeConfirmModal);
-  confirmModal.addEventListener('click', event => {
-    if (event.target === confirmModal) {
-      closeConfirmModal();
+  generateButton.addEventListener('click', async () => {
+    if (
+      !(await AdminShared.showConfirmModal({
+        title: 'Generate a new Ops Assistant secret?',
+        message:
+          'The old secret will keep working until you replace it in your environment variables — this only creates a new one to copy in.',
+        confirmText: 'Yes, Generate',
+        type: 'warning',
+      }))
+    ) {
+      return;
     }
-  });
-
-  confirmGenerate.addEventListener('click', async () => {
-    closeConfirmModal();
 
     await AdminShared.safeAction(
       generateButton,

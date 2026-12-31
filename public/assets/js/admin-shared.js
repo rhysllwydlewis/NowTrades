@@ -549,13 +549,18 @@ const AdminShared = (function () {
       overlay.setAttribute('role', 'dialog');
       overlay.setAttribute('aria-modal', 'true');
       const titleId = `admin-confirm-title-${++modalSequence}`;
+      const messageId = `${titleId}-description`;
       overlay.setAttribute('aria-labelledby', titleId);
+      overlay.setAttribute('aria-describedby', messageId);
       overlay.style.cssText = `
         position: fixed;
         top: 0;
         left: 0;
-        width: 100%;
-        height: 100%;
+        right: 0;
+        bottom: 0;
+        box-sizing: border-box;
+        padding: 8px;
+        overscroll-behavior: contain;
         background: rgba(0, 0, 0, 0.5);
         display: flex;
         align-items: center;
@@ -570,35 +575,45 @@ const AdminShared = (function () {
       dialog.style.cssText = `
         background: white;
         border-radius: 8px;
-        padding: 1.5rem;
+        box-sizing: border-box;
+        padding: clamp(12px, 4vw, 24px);
         max-width: 500px;
-        width: 90%;
+        width: 100%;
+        max-height: 100%;
+        min-width: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scroll-padding: 8px;
+        overflow-wrap: anywhere;
+        white-space: normal;
         box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
-        animation: slideUp 0.3s ease;
       `;
 
-      // Icon and color based on type
+      // Action colour retains the existing confirmation tone
       const typeConfig = {
-        danger: { icon: '⚠︎', color: '#ef4444' },
-        warning: { icon: '⚠︎', color: '#f59e0b' },
-        info: { icon: '', color: '#3b82f6' },
+        danger: { color: '#b91c1c' },
+        warning: { color: '#92400e' },
+        info: { color: '#10283a' },
       };
       const config = typeConfig[type] || typeConfig.info;
 
       dialog.innerHTML = `
-        <div style="display: flex; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem;">
-          <div style="font-size: 2rem; flex-shrink: 0;">${config.icon}</div>
-          <div style="flex: 1;">
-            <h3 id="${titleId}" style="margin: 0 0 0.5rem 0; font-size: 1.25rem; font-weight: 600; color: #17202f;">
-              ${escapeHtml(title)}
-            </h3>
-            <p style="margin: 0; color: #566176; line-height: 1.5;">
-              ${escapeHtml(message)}
-            </p>
-          </div>
+        <div style="margin-bottom: 1.5rem;">
+          <h3 id="${titleId}" style="margin: 0 0 0.5rem 0; font-size: 1.25rem; line-height: 1.2; font-weight: 600; color: #17202f;">
+            ${escapeHtml(title)}
+          </h3>
+          <p id="${messageId}" style="margin: 0; color: #566176; line-height: 1.5;">
+            ${escapeHtml(message)}
+          </p>
         </div>
-        <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
-          <button class="admin-modal-cancel" style="
+        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; align-items: center;">
+          <button type="button" class="admin-modal-cancel" style="
+            box-sizing: border-box;
+            min-height: 44px;
+            min-width: 44px;
+            max-width: 100%;
+            white-space: normal;
+            overflow-wrap: anywhere;
             padding: 0.5rem 1rem;
             border: 1px solid #d6d2c8;
             background: white;
@@ -611,7 +626,13 @@ const AdminShared = (function () {
           ">
             ${escapeHtml(cancelText)}
           </button>
-          <button class="admin-modal-confirm" style="
+          <button type="button" class="admin-modal-confirm" style="
+            box-sizing: border-box;
+            min-height: 44px;
+            min-width: 44px;
+            max-width: 100%;
+            white-space: normal;
+            overflow-wrap: anywhere;
             padding: 0.5rem 1rem;
             border: none;
             background: ${config.color};
@@ -1652,15 +1673,12 @@ const AdminShared = (function () {
       if (window.__CSRF_TOKEN__) {
         opts.headers['X-CSRF-Token'] = window.__CSRF_TOKEN__;
       } else {
-        debugWarn(
-          `CSRF token missing for ${method} ${url} - request may be rejected by server`
-        );
+        debugWarn(`CSRF token missing for ${method} ${url} - request may be rejected by server`);
       }
     }
 
     if (options.body) {
-      opts.body =
-        typeof options.body === 'string' ? options.body : JSON.stringify(options.body);
+      opts.body = typeof options.body === 'string' ? options.body : JSON.stringify(options.body);
     }
 
     return opts;
