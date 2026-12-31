@@ -6,7 +6,7 @@ const ACTIVE_TICKET_STATUSES = new Set(['open', 'in_progress']);
 const NEW_CONTACT_STATUSES = new Set(['new']);
 
 function timestamp(item) {
-  const raw = item.updatedAt || item.lastReplyAt || item.createdAt || 0;
+  const raw = item.updatedAt || item.lastReplyAt || item.receivedAt || item.createdAt || 0;
   const time = new Date(raw).getTime();
   return Number.isFinite(time) ? time : 0;
 }
@@ -54,6 +54,20 @@ async function getAdminQueueNotifications() {
   const newContacts = contacts
     .filter(enquiry => NEW_CONTACT_STATUSES.has(enquiry.status || 'new'))
     .sort(newestFirst);
+  // The offline JSON store does not support external_contacts. The hosted
+  // database has a separate partner inbox, never conflated with /contact.
+  const external =
+    dbUnified.getDatabaseType?.() === 'local'
+      ? []
+      : await dbUnified.find(
+          'external_contacts',
+          { status: 'new' },
+          { throwOnError: true, requireCurrent: true }
+        );
+  if (!Array.isArray(external)) {
+    throw new Error('External enquiry queue unavailable');
+  }
+  const newExternal = external.filter(enquiry => enquiry.status === 'new').sort(newestFirst);
 
   const items = [];
 
@@ -85,11 +99,25 @@ async function getAdminQueueNotifications() {
     items.push(
       notification(
         'admin-queue-contact-enquiries',
-        `${newContacts.length} new external enquir${newContacts.length === 1 ? 'y' : 'ies'}`,
+        `${newContacts.length} new contact form enquir${newContacts.length === 1 ? 'y' : 'ies'}`,
         `Latest from ${latest.senderName || latest.senderEmail || 'unknown'}: ${latest.subject || 'No subject'}`,
-        '/admin-tickets#contacts',
+        '/admin-tickets?tab=contacts',
         latest.updatedAt || latest.createdAt,
         { icon: '📬', queueType: 'contact_enquiries', count: newContacts.length }
+      )
+    );
+  }
+
+  if (newExternal.length) {
+    const latest = newExternal[0];
+    items.push(
+      notification(
+        'admin-queue-external-contacts',
+        `${newExternal.length} new external enquir${newExternal.length === 1 ? 'y' : 'ies'}`,
+        'Partner enquiries awaiting review.',
+        '/admin-tickets?tab=external',
+        latest.updatedAt || latest.receivedAt || latest.createdAt,
+        { icon: '📬', queueType: 'external_contacts', count: newExternal.length }
       )
     );
   }
