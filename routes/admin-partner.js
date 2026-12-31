@@ -10,7 +10,6 @@
 const express = require('express');
 const logger = require('../utils/logger');
 const dbUnified = require('../db-unified');
-const { uid } = require('../store');
 const { authRequired, roleRequired } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const { auditLog } = require('../middleware/audit');
@@ -125,9 +124,9 @@ router.get('/', async (req, res) => {
     const { search, status } = req.query;
     // Everything the list needs is read once and grouped here. It used to query the credit
     // transactions and the referrals once per partner, which took seconds.
-    const strict = { throwOnError: true };
+    const strict = { throwOnError: true, requireCurrent: true };
     const [partners, users, transactions, referrals] = await Promise.all([
-      partnerService.listPartners({ search, status }),
+      partnerService.listPartners({ status }, strict),
       dbUnified.read('users', strict),
       dbUnified.read('partner_credit_transactions', strict),
       dbUnified.read('partner_referrals', strict),
@@ -138,38 +137,37 @@ router.get('/', async (req, res) => {
 
     const enriched = [];
     for (const partner of partners) {
-      // Repair missing id: generate one and persist it so action buttons work
-      let p = partner;
-      if (!p.id) {
-        const newId = uid('prt');
-        await dbUnified.updateOne(
-          'partners',
-          { refCode: p.refCode },
-          { $set: { id: newId, updatedAt: new Date().toISOString() } }
-        );
-        p = { ...p, id: newId };
-        logger.info(`Repaired missing partner id → ${newId} (refCode=${p.refCode})`);
-      }
+      // Legacy records without a real stored ID are visible but read-only.
+      // Do not invent an identity or group unrelated unlinked credits/referrals.
+      const p = partner;
+      const identityAvailable = typeof p.id === 'string' && p.id.trim().length > 0;
       const user = usersById.get(p.userId);
-      const balance = partnerService.summariseBalance(transactionsByPartner.get(p.id) || []);
-      const partnerReferrals = referralsByPartner.get(p.id) || [];
+      const balance = identityAvailable
+        ? partnerService.summariseBalance(transactionsByPartner.get(p.id) || [])
+        : null;
+      const partnerReferrals = identityAvailable ? referralsByPartner.get(p.id) || [] : null;
       enriched.push({
-        id: p.id,
+        id: identityAvailable ? p.id : null,
+        identityAvailable,
         userId: p.userId,
         refCode: p.refCode,
         status: p.status,
         createdAt: p.createdAt,
+        updatedAt: p.updatedAt ?? null,
         user: user ? { name: user.name, email: user.email, company: user.company } : null,
-        credits: {
-          balance: balance.balance,
-          totalEarned: balance.totalEarned,
-          packageBonusTotal: balance.packageBonusTotal,
-          subscriptionBonusTotal: balance.subscriptionBonusTotal,
-        },
-        referralCount: partnerReferrals.length,
-        qualifiedCount: partnerReferrals.filter(
-          referral => referral.packageQualified || referral.subscriptionQualified
-        ).length,
+        credits: balance
+          ? {
+              balance: balance.balance,
+              totalEarned: balance.totalEarned,
+              packageBonusTotal: balance.packageBonusTotal,
+              subscriptionBonusTotal: balance.subscriptionBonusTotal,
+            }
+          : null,
+        referralCount: partnerReferrals?.length ?? null,
+        qualifiedCount:
+          partnerReferrals?.filter(
+            referral => referral.packageQualified || referral.subscriptionQualified
+          ).length ?? null,
       });
     }
 
@@ -182,6 +180,7 @@ router.get('/', async (req, res) => {
       list = list.filter(
         p =>
           (p.refCode || '').toLowerCase().includes(s) ||
+          (p.id || '').toLowerCase().includes(s) ||
           (p.user?.name || '').toLowerCase().includes(s) ||
           (p.user?.email || '').toLowerCase().includes(s) ||
           (p.user?.company || '').toLowerCase().includes(s)
@@ -465,29 +464,71 @@ router.patch('/:id/status', csrfProtection, async (req, res) => {
       return res.status(400).json({ error: 'status must be "active" or "disabled"' });
     }
 
-    const partner = await partnerService.getPartnerById(req.params.id);
-    if (!partner) {
-      return res.status(404).json({ error: 'Partner not found' });
+    const strict = { throwOnError: true, requireCurrent: true };
+    const result = await dbUnified.withTransaction(
+      async () => {
+        const partner = await partnerService.getPartnerById(req.params.id, strict);
+        if (!partner) {
+          return { status: 404, error: 'Partner not found' };
+        }
+        if (partner.status === 'deleted') {
+          return { status: 400, error: 'Cannot change status of a deleted partner account' };
+        }
+
+        const { expectedStatus, expectedUpdatedAt } = req.body || {};
+        if (
+          (expectedStatus !== undefined && expectedStatus !== partner.status) ||
+          (expectedUpdatedAt !== undefined && expectedUpdatedAt !== (partner.updatedAt ?? null))
+        ) {
+          return { status: 409, error: 'Partner changed. Refresh and try again.' };
+        }
+        if (partner.status === status) {
+          return {
+            partnerId: partner.id,
+            changed: false,
+            status,
+            updatedAt: partner.updatedAt ?? null,
+          };
+        }
+
+        const saved = await partnerService.setPartnerStatus(req.params.id, status, partner);
+        if (!saved || saved.id !== partner.id || saved.status !== status || !saved.updatedAt) {
+          throw Object.assign(
+            new Error('Partner status could not be confirmed. Refresh and try again.'),
+            { status: 409 }
+          );
+        }
+        const audit = await auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: AUDIT_ACTIONS.PARTNER_STATUS_CHANGED,
+          targetType: 'partner',
+          targetId: req.params.id,
+          details: { refCode: partner.refCode, from: partner.status, to: status },
+        });
+        if (!audit) {
+          throw Object.assign(
+            new Error('Partner status audit could not be saved. No change was confirmed.'),
+            { status: 503 }
+          );
+        }
+        return {
+          partnerId: saved.id,
+          changed: true,
+          status: saved.status,
+          updatedAt: saved.updatedAt,
+        };
+      },
+      { requireRollback: true, lockCollections: ['partners', 'audit_logs'] }
+    );
+    if (result.error) {
+      return res.status(result.status).json({ error: result.error });
     }
-
-    if (partner.status === 'deleted') {
-      return res.status(400).json({ error: 'Cannot change status of a deleted partner account' });
-    }
-
-    await partnerService.setPartnerStatus(req.params.id, status);
-    await auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.PARTNER_STATUS_CHANGED,
-      targetType: 'partner',
-      targetId: req.params.id,
-      details: { refCode: partner.refCode, from: partner.status, to: status },
-    });
-
-    res.json({ ok: true, status });
+    return res.json({ ok: true, ...result });
   } catch (err) {
     logger.error('Error updating partner status:', err);
-    res.status(500).json({ error: 'Internal server error' });
+    const status = [409, 503].includes(err.status) ? err.status : 500;
+    res.status(status).json({ error: status === 500 ? 'Internal server error' : err.message });
   }
 });
 

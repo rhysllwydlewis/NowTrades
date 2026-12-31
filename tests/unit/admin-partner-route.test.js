@@ -21,6 +21,7 @@ jest.mock('../../db-unified', () => ({
   read: jest.fn(),
   find: jest.fn(),
   updateOne: jest.fn(),
+  withTransaction: jest.fn(async work => work()),
 }));
 jest.mock('../../store', () => ({ uid: jest.fn(prefix => `${prefix}_new`) }));
 jest.mock('../../utils/logger', () => ({
@@ -36,7 +37,7 @@ jest.mock('../../services/partnerService', () => {
     listPartners: jest.fn(),
     getPartnerById: jest.fn(),
     getBalance: jest.fn(),
-    setPartnerStatus: jest.fn().mockResolvedValue({}),
+    setPartnerStatus: jest.fn(),
     applyAdminAdjustment: jest.fn(),
   };
 });
@@ -101,7 +102,7 @@ describe('GET /api/admin/partners', () => {
     expect(collections).toEqual(['partner_credit_transactions', 'partner_referrals', 'users']);
     // strict, so a database outage is an error and not an empty (or stale) balance
     for (const [, options] of dbUnified.read.mock.calls) {
-      expect(options).toEqual({ throwOnError: true });
+      expect(options).toEqual({ throwOnError: true, requireCurrent: true });
     }
     expect(dbUnified.find).not.toHaveBeenCalled();
     expect(partnerService.getBalance).not.toHaveBeenCalled();
@@ -122,6 +123,28 @@ describe('GET /api/admin/partners', () => {
   it('leaves out deleted partners and partners whose user is gone', async () => {
     const res = await request(app).get('/api/admin/partners').expect(200);
     expect(res.body.items.map(item => item.id).sort()).toEqual(['p1', 'p2']);
+  });
+
+  it('lists legacy records without inventing or repairing an ID or attributing unlinked credits', async () => {
+    partnerService.listPartners.mockResolvedValue([
+      { userId: 'u1', refCode: 'LEGACY', status: 'active' },
+      ...partners,
+    ]);
+    const response = await request(app).get('/api/admin/partners').expect(200);
+    const legacy = response.body.items.find(item => item.refCode === 'LEGACY');
+    expect(legacy).toMatchObject({
+      id: null,
+      identityAvailable: false,
+      credits: null,
+      referralCount: null,
+      qualifiedCount: null,
+    });
+    expect(dbUnified.updateOne).not.toHaveBeenCalled();
+    expect(auditLog).not.toHaveBeenCalled();
+    expect(partnerService.listPartners).toHaveBeenCalledWith(
+      { status: undefined },
+      { throwOnError: true, requireCurrent: true }
+    );
   });
 
   it('searches by name or email', async () => {
@@ -222,14 +245,37 @@ describe('POST /api/admin/partners/:id/credits', () => {
 describe('PATCH /api/admin/partners/:id/status', () => {
   const patch = body => request(app).patch('/api/admin/partners/p1/status').send(body);
 
-  it('records disabling a partner in the audit log', async () => {
-    partnerService.getPartnerById.mockResolvedValue({
-      id: 'p1',
-      refCode: 'AAA',
-      status: 'active',
+  const current = {
+    id: 'p1',
+    refCode: 'AAA',
+    status: 'active',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+  const saved = { ...current, status: 'disabled', updatedAt: '2026-01-02T00:00:00.000Z' };
+  beforeEach(() => {
+    partnerService.getPartnerById.mockResolvedValue(current);
+    partnerService.setPartnerStatus.mockResolvedValue(saved);
+    auditLog.mockResolvedValue({});
+  });
+
+  it('records disabling a partner only after confirmed storage in a rollback transaction', async () => {
+    const response = await patch({
+      status: 'disabled',
+      expectedStatus: 'active',
+      expectedUpdatedAt: current.updatedAt,
+    }).expect(200);
+    expect(response.body).toMatchObject({
+      ok: true,
+      partnerId: 'p1',
+      changed: true,
+      status: 'disabled',
+      updatedAt: saved.updatedAt,
     });
-    await patch({ status: 'disabled' }).expect(200);
-    expect(partnerService.setPartnerStatus).toHaveBeenCalledWith('p1', 'disabled');
+    expect(partnerService.setPartnerStatus).toHaveBeenCalledWith('p1', 'disabled', current);
+    expect(dbUnified.withTransaction).toHaveBeenCalledWith(expect.any(Function), {
+      requireRollback: true,
+      lockCollections: ['partners', 'audit_logs'],
+    });
     expect(auditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         action: AUDIT_ACTIONS.PARTNER_STATUS_CHANGED,
@@ -237,6 +283,27 @@ describe('PATCH /api/admin/partners/:id/status', () => {
         details: { refCode: 'AAA', from: 'active', to: 'disabled' },
       })
     );
+  });
+
+  it('does not audit failed writes, mismatched confirmation or stale screen state', async () => {
+    partnerService.setPartnerStatus.mockResolvedValueOnce(false).mockResolvedValueOnce(current);
+    await patch({ status: 'disabled' }).expect(409);
+    await patch({ status: 'disabled' }).expect(409);
+    await patch({ status: 'disabled', expectedStatus: 'disabled' }).expect(409);
+    expect(partnerService.setPartnerStatus).toHaveBeenCalledTimes(2);
+    expect(auditLog).not.toHaveBeenCalled();
+  });
+
+  it('reports audit failure as unconfirmed rather than successful', async () => {
+    auditLog.mockResolvedValueOnce(null);
+    await patch({ status: 'disabled' }).expect(503);
+  });
+
+  it('same status is a no-op rather than an additional successful history entry', async () => {
+    const response = await patch({ status: 'active' }).expect(200);
+    expect(response.body).toMatchObject({ ok: true, changed: false, status: 'active' });
+    expect(partnerService.setPartnerStatus).not.toHaveBeenCalled();
+    expect(auditLog).not.toHaveBeenCalled();
   });
 
   it('will not revive a deleted partner', async () => {
