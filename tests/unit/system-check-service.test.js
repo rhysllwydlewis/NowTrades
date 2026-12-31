@@ -38,6 +38,7 @@ const {
 function mockFetch(status = 200, body = {}) {
   return jest.fn().mockResolvedValue({
     status,
+    headers: new Headers({ 'content-type': 'application/json' }),
     json: jest.fn().mockResolvedValue(body),
   });
 }
@@ -214,6 +215,53 @@ describe('runCheck', () => {
     expect(typeof result.durationMs).toBe('number');
   });
 
+  it.each([
+    ['text/html', '<html>Maintenance</html>'],
+    ['application/json', 'not JSON'],
+    ['application/json', 'null'],
+    ['application/json', '{"error":"private fixture text"}'],
+    ['application/json', '{"success":true,"results":"not a list"}'],
+  ])('rejects a reachable but invalid search response (%s, %s)', async (type, text) => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue(new Response(text, { headers: { 'Content-Type': type } }));
+    const check = buildChecks('http://fixture.invalid').find(
+      c => c.name === 'search-suppliers-api'
+    );
+    const result = await runCheck(check);
+    expect(result).toMatchObject({ ok: false, statusCode: 200 });
+    expect(result.error).toMatch(/JSON|response/i);
+    expect(result.error).not.toContain('private fixture text');
+  });
+
+  it('accepts a valid empty result and an explicitly expected authentication gate separately', async () => {
+    const checks = buildChecks('http://fixture.invalid');
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('{"success":true,"results":[]}', {
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }));
+    expect(await runCheck(checks.find(c => c.name === 'search-suppliers-api'))).toMatchObject({
+      ok: true,
+      warning: null,
+      error: null,
+    });
+    expect(await runCheck(checks.find(c => c.name === 'shortlist-api'))).toMatchObject({
+      ok: true,
+      statusCode: 401,
+      warning: expect.stringMatching(/auth/i),
+    });
+    expect(await runCheck(checks.find(c => c.name === 'search-suppliers-api'))).toMatchObject({
+      ok: false,
+      statusCode: 401,
+      error: 'HTTP 401',
+    });
+  });
+
   it('returns ok=false for HTTP 500', async () => {
     global.fetch = mockFetch(500);
 
@@ -348,10 +396,30 @@ describe('runSystemChecks', () => {
   });
 
   it('status is "pass" when all checks succeed', async () => {
-    global.fetch = mockFetch(200);
-
+    const responses = {
+      '/api/health': { status: 'ok' },
+      '/api/ready': { status: 'ready' },
+      '/api/config': { version: '1' },
+      '/api/admin/health': { status: 'ok' },
+      '/api/search/suppliers': { success: true, results: [] },
+      '/api/search/categories': { success: true, categories: [] },
+      '/api/suppliers': { items: [] },
+      '/api/packages/featured': { items: [] },
+      '/api/public/homepage-settings': { collageWidget: {} },
+      '/api/auth/me': { user: null },
+      '/api/shortlist': { success: true, data: { items: [] } },
+      '/api/admin/badge-counts': { pending: {}, totals: {} },
+      '/api/v2/subscriptions/plans': { success: true, plans: [] },
+      '/api/v2/subscriptions/me': { success: true, plan: 'free' },
+    };
+    global.fetch = jest.fn(async target => {
+      const data = responses[new URL(target).pathname];
+      return data
+        ? Response.json(data)
+        : new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } });
+    });
     const run = await runSystemChecks();
-
+    expect(run.checks.filter(c => !c.ok)).toEqual([]);
     expect(run.status).toBe('pass');
   });
 

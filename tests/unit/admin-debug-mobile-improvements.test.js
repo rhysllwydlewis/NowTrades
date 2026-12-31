@@ -22,12 +22,17 @@ describe('admin debug mobile improvements', () => {
     expect(loader).toContain('/assets/css/admin-debug-mobile-improvements.css');
     expect(loader).toContain('/assets/js/pages/admin-debug-mobile-improvements.js');
     expect(loader).toContain('data-admin-debug-mobile-improvements');
-    expect(loader).toContain("const version = '18.7.0';");
+    const mobile = read('public/assets/js/pages/admin-debug-mobile-improvements.js');
     const html = read('public/admin-debug.html');
     const css = read('public/assets/css/admin-debug-mobile-improvements.css');
     const versionOf = source => createHash('sha256').update(source).digest('hex').slice(0, 12);
+    expect(loader).toContain(
+      `/assets/js/pages/admin-debug-mobile-improvements.js?v=${versionOf(mobile)}`
+    );
     expect(loader).toContain(`/assets/css/admin-debug-mobile-improvements.css?v=${versionOf(css)}`);
-    expect(html).toContain(`/assets/js/pages/admin-debug-background-jobs.js?v=${versionOf(loader)}`);
+    expect(html).toContain(
+      `/assets/js/pages/admin-debug-background-jobs.js?v=${versionOf(loader)}`
+    );
   });
 
   test('adds scrollable tabs, mutually exclusive summary figures and grouped results', () => {
@@ -37,7 +42,7 @@ describe('admin debug mobile improvements', () => {
     expect(script).toContain("['Clean passes', counts.passed");
     expect(script).toContain("['Protected', counts.protected");
     expect(script).toContain("['Needs attention'");
-    expect(script).toContain("label: 'Expected authentication redirects'");
+    expect(script).toContain("label: 'Expected authentication gates'");
     expect(script).toContain("label: 'Successful checks'");
   });
 
@@ -136,7 +141,7 @@ describe('admin debug mobile improvements', () => {
       );
       assert.strictEqual(
         document.querySelector('.sc-check-group--protected .sc-check-list-empty').textContent,
-        'No protected-route redirects.'
+        'No expected authentication gates.'
       );
       assert(document.querySelector('.sc-check-group--attention').classList.contains('sc-check-group--empty'));
       assert(document.querySelector('.sc-check-group--protected').classList.contains('sc-check-group--empty'));
