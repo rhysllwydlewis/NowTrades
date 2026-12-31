@@ -232,9 +232,8 @@
 })();
 
 (function loadAdminDebugMobileImprovements() {
-  const version = '18.7.0';
   const stylesheetPath = '/assets/css/admin-debug-mobile-improvements.css?v=dd9edcff5dc8';
-  const scriptPath = `/assets/js/pages/admin-debug-mobile-improvements.js?v=${version}`;
+  const scriptPath = '/assets/js/pages/admin-debug-mobile-improvements.js?v=09a7407da7ef';
 
   if (!document.querySelector('link[data-admin-debug-mobile-improvements]')) {
     const stylesheet = document.createElement('link');

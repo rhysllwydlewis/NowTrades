@@ -178,6 +178,27 @@
       </div>`;
   }
 
+  // Older stored runs have ok:false but no error string. Use the recorded
+  // status, not the absence of error text, in every view of the same run.
+  function presentResult(check) {
+    if (!check.ok) {
+      const http = Number.isInteger(check.statusCode) ? `HTTP ${check.statusCode}` : '';
+      const reason = [http, check.error && check.error !== http ? check.error : '']
+        .filter(Boolean)
+        .join(': ');
+      const label = reason ? `Failed: ${reason}` : 'Failed';
+      return { icon: '✗', label, note: `<span class="sc-check-err">${escHtml(label)}</span>` };
+    }
+    if (check.warning) {
+      return {
+        icon: '⚠︎',
+        label: 'Warning',
+        note: `<span class="sc-check-warn" title="${escHtml(check.warning)}">WARN</span>`,
+      };
+    }
+    return { icon: '✓', label: 'Pass', note: '<span class="sc-check-ok">OK</span>' };
+  }
+
   /* ── Check detail list (overview tab) ──────────────────────────────────── */
   function renderChecks(run) {
     if (!checksListEl) {
@@ -195,26 +216,19 @@
       .map(c => {
         const codeStr =
           c.statusCode !== null && c.statusCode !== undefined ? String(c.statusCode) : '—';
-        let resultHtml;
-        if (c.error) {
-          resultHtml = `<span class="sc-check-err">${escHtml(c.error)}</span>`;
-        } else if (c.warning) {
-          resultHtml = `<span class="sc-check-warn" title="${escHtml(c.warning)}">⚠︎ WARN</span>`;
-        } else {
-          resultHtml = `<span class="sc-check-ok">OK</span>`;
-        }
+        const result = presentResult(c);
         const redirectHtml =
           c.redirected && c.redirectUrl
             ? `<span class="sc-check-redirect" title="Redirected to: ${escHtml(c.redirectUrl)}">↪ redirect</span>`
             : '';
         return `
-        <div class="sc-check-row${c.warning && c.ok ? ' sc-check-row--warn' : ''}">
-          <span class="sc-check-status" aria-label="${c.ok ? 'Pass' : 'Fail'}">${c.ok ? (c.warning ? '⚠︎' : '✓') : '✗'}</span>
+        <div class="sc-check-row${c.warning && c.ok ? ' sc-check-row--warn' : ''}"${c.ok && c.details?.authGate ? ' data-expected-auth-gate' : ''}>
+          <span class="sc-check-status" role="img" aria-label="${escHtml(result.label)}">${result.icon}</span>
           <span class="sc-check-name">${escHtml(c.name)}</span>
           <span class="sc-check-type">${escHtml(c.type)}</span>
           <span class="sc-check-code">${escHtml(codeStr)}</span>
           <span class="sc-check-dur">${fmtDuration(c.durationMs)}</span>
-          ${resultHtml}
+          ${result.note}
           ${redirectHtml}
         </div>`;
       })
@@ -297,27 +311,24 @@
       html += `<div class="sc-group-header">${label} <span style="font-weight:400;color:#566176;">(${items.length})</span></div>`;
       items.forEach(item => {
         const r = resultMap[item.name];
-        let statusIcon, resultHtml;
+        const result = r ? presentResult(r) : null;
+        let resultHtml;
         if (!r) {
-          statusIcon = '';
           resultHtml = `<span class="sc-check-untested">Not yet tested</span>`;
         } else if (!r.ok) {
-          statusIcon = '✗';
-          resultHtml = `<span class="sc-check-err">${escHtml(r.error || String(r.statusCode || 'Error'))}</span>`;
+          resultHtml = result.note;
         } else if (r.warning) {
-          statusIcon = '⚠︎';
           const codeStr =
             r.statusCode !== null && r.statusCode !== undefined ? String(r.statusCode) : '—';
           resultHtml = `<span class="sc-check-warn" title="${escHtml(r.warning)}">${escHtml(codeStr)} · ${fmtDuration(r.durationMs)} · WARN</span>`;
         } else {
-          statusIcon = '✓';
           const codeStr =
             r.statusCode !== null && r.statusCode !== undefined ? String(r.statusCode) : '—';
           resultHtml = `<span class="sc-check-ok">${escHtml(codeStr)} · ${fmtDuration(r.durationMs)}</span>`;
         }
         html += `
           <div class="sc-check-row${r && r.warning && r.ok ? ' sc-check-row--warn' : ''}">
-            <span class="sc-check-status" aria-label="${!r ? 'Untested' : r.ok ? (r.warning ? 'Warning' : 'Pass') : 'Fail'}">${statusIcon}</span>
+            <span class="sc-check-status" role="img" aria-label="${escHtml(result ? result.label : 'Untested')}">${result ? result.icon : ''}</span>
             <span class="sc-check-name">${escHtml(item.name)}</span>
             <span class="sc-check-path">${escHtml(item.path)}</span>
             <span class="sc-check-group">${escHtml(item.group)}</span>
@@ -373,20 +384,15 @@
 
         const detailRows = checks
           .map(c => {
-            const icon = c.ok ? (c.warning ? '⚠︎' : '✓') : '✗';
+            const result = presentResult(c);
             const code =
               c.statusCode !== null && c.statusCode !== undefined ? String(c.statusCode) : '—';
-            const note = c.warning
-              ? `<span class="sc-check-warn" title="${escHtml(c.warning)}">WARN</span>`
-              : c.error
-                ? escHtml(c.error)
-                : 'OK';
             return `<tr>
-          <td>${icon} ${escHtml(c.name)}</td>
+          <td><span role="img" aria-label="${escHtml(result.label)}">${result.icon}</span> ${escHtml(c.name)}</td>
           <td>${escHtml(c.type)}</td>
           <td>${escHtml(code)}</td>
           <td>${fmtDuration(c.durationMs)}</td>
-          <td>${note}</td>
+          <td>${result.note}</td>
         </tr>`;
           })
           .join('');

@@ -432,6 +432,56 @@ function buildChecks(baseUrl) {
   }));
 }
 
+// Check only stable public response fields, never rows, identities or provider data.
+// Empty lists are healthy results. A different JSON endpoint returning HTTP 200 isn't.
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const jsonContracts = new Map([
+  ['health-api', b => ['ok', 'starting', 'degraded'].includes(b.status)],
+  ['ready-api', b => b.status === 'ready'],
+  ['admin-health-api', b => b.status === 'ok'],
+  ['config-api', b => typeof b.version === 'string' && b.version.length > 0],
+  ['search-suppliers-api', b => b.success === true && Array.isArray(b.results)],
+  ['search-categories-api', b => b.success === true && Array.isArray(b.categories)],
+  ['suppliers-api', b => Array.isArray(b.items)],
+  ['packages-featured-api', b => Array.isArray(b.items)],
+  ['homepage-settings-api', b => isRecord(b.collageWidget)],
+  ['auth-me-api', b => b.user === null || isRecord(b.user)],
+  ['shortlist-api', b => b.success === true && Array.isArray(b.data?.items)],
+  ['badge-counts-api', b => isRecord(b.pending) && isRecord(b.totals)],
+  ['stripe-plans-api', b => b.success === true && Array.isArray(b.plans)],
+  ['stripe-me-api', b => b.success === true && typeof b.plan === 'string'],
+]);
+
+async function checkApiBody(name, res) {
+  const mediaType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (
+    mediaType !== 'application/json' &&
+    !(mediaType.startsWith('application/') && mediaType.endsWith('+json'))
+  ) {
+    return { error: 'Expected a JSON response.' };
+  }
+  let body;
+  try {
+    body = await res.json();
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw err;
+    }
+    return { error: 'Invalid JSON response.' };
+  }
+  const validate = jsonContracts.get(name);
+  if (!isRecord(body) || (validate && !validate(body))) {
+    return { error: 'JSON response did not match the expected format.' };
+  }
+  const status = ['health-api', 'ready-api', 'admin-health-api'].includes(name)
+    ? body.status
+    : null;
+  return {
+    details: status ? { status } : {},
+    warning: name === 'health-api' && status !== 'ok' ? `Application status: ${status}` : null,
+  };
+}
+
 /**
  * Execute a single HTTP check with a timeout.
  * @param {{ name:string, type:string, target:string, expectedStatuses?:number[], redirectAuthExpected?:boolean }} check
@@ -451,12 +501,10 @@ async function runCheck(check) {
       redirect: 'follow',
     });
 
-    clearTimeout(timer);
-    const durationMs = Date.now() - startMs;
     const statusCode = res.status;
 
     // Determine ok: use expectedStatuses if provided, otherwise >= 200 && < 400
-    const ok =
+    const expectedStatus =
       Array.isArray(expectedStatuses) && expectedStatuses.length > 0
         ? expectedStatuses.includes(statusCode)
         : statusCode >= 200 && statusCode < 400;
@@ -480,19 +528,17 @@ async function runCheck(check) {
       warning = `Unexpected auth redirect to: ${String(finalUrl).slice(0, 128)}`;
     }
 
-    // For API checks, attempt to parse JSON for extra details
-    const details = {};
-    if (type === 'api' && ok) {
-      try {
-        const body = await res.json();
-        if (body && typeof body === 'object') {
-          // Capture health status field if present (never expose sensitive data)
-          if (body.status) {
-            details.status = String(body.status).slice(0, 64);
-          }
-        }
-      } catch {
-        // JSON parse failure is non-fatal
+    let error = expectedStatus ? null : `HTTP ${statusCode}`;
+    let details = {};
+    if (type === 'api' && expectedStatus) {
+      if (statusCode === 401 || statusCode === 403) {
+        details = { authGate: true };
+        warning = 'Expected authentication gate; signed-in response not tested.';
+      } else {
+        const validation = await checkApiBody(name, res);
+        error = validation.error || null;
+        details = validation.details || {};
+        warning = warning || validation.warning || null;
       }
     }
 
@@ -500,17 +546,16 @@ async function runCheck(check) {
       name,
       type,
       target,
-      ok,
+      ok: !error,
       statusCode,
-      durationMs,
-      error: null,
+      durationMs: Date.now() - startMs,
+      error,
       details,
       redirected: wasRedirected,
       redirectUrl: finalUrl,
       warning,
     };
   } catch (err) {
-    clearTimeout(timer);
     const durationMs = Date.now() - startMs;
 
     // Sanitize error message — strip any potential secrets or full URLs
@@ -532,6 +577,8 @@ async function runCheck(check) {
       redirectUrl: null,
       warning: null,
     };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
