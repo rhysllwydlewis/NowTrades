@@ -42,12 +42,14 @@
     dayOfMonthWrapEl.style.display = isWeekly ? 'none' : '';
   }
 
-  function populate(automation) {
+  function populate(automation, { updateProgress = true } = {}) {
     lastKnownEnabled = automation?.enabled === true;
     enabledEl.checked = lastKnownEnabled;
     enabledEl.indeterminate = false;
     if (!automation) {
-      lastSentEl.textContent = 'No automated run recorded yet.';
+      if (updateProgress) {
+        lastSentEl.textContent = 'No automated run recorded yet.';
+      }
       return;
     }
     if (automation.cadence) {
@@ -69,9 +71,13 @@
     ctaUrlEl.value = automation.ctaUrl || '';
     updateCadenceFieldVisibility();
 
+    if (!updateProgress) {
+      return;
+    }
+
     if (automation.lastRunAt) {
       const stats = automation.lastRunStats || {};
-      lastSentEl.textContent = `Last run ${new Date(automation.lastRunAt).toLocaleString()} — ${stats.accepted || 0} accepted by provider, ${stats.queued || 0} queued, ${stats.suppressed || 0} suppressed, ${stats.outbox || 0} outbox, ${stats.failed || 0} failed, ${stats.unknown || 0} unconfirmed.${stats.outboxUnavailable ? ` Outbox metadata unavailable for ${stats.outboxUnavailable}.` : ''}`;
+      lastSentEl.textContent = `Last run ${new Date(automation.lastRunAt).toLocaleString()} — ${stats.accepted || 0} accepted by provider, ${stats.queued || 0} queued, ${stats.suppressed || 0} suppressed, ${stats.outbox || 0} outbox, ${stats.failed || 0} failed, ${stats.unknown || 0} unconfirmed.${stats.pending ? ` ${stats.pending} pending.` : ''}${stats.claimed ? ` ${stats.claimed} unconfirmed dispatches will not be automatically resent.` : ''}${stats.outboxUnavailable ? ` Outbox metadata unavailable for ${stats.outboxUnavailable}.` : ''}`;
     } else if (automation.lastSentAt) {
       lastSentEl.textContent = `Previous run ${new Date(automation.lastSentAt).toLocaleString()} — delivery evidence unavailable.`;
     } else {
@@ -98,6 +104,15 @@
         throw new Error('Automation settings unavailable.');
       }
       populate(result.automation);
+      if (result.progressUnavailable) {
+        lastSentEl.textContent += ' Current campaign progress unavailable.';
+      } else if (result.latestRun) {
+        const run = result.latestRun;
+        lastSentEl.textContent = `Latest run ${run.id}: ${run.accepted} accepted, ${run.pending} pending, ${run.unknown} unconfirmed, ${run.suppressed} suppressed, ${run.failed} failed, ${run.queued} queued, ${run.outbox} outbox. Unconfirmed dispatches are not automatically resent.`;
+      }
+      if (Array.isArray(result.priorIncompleteRuns) && result.priorIncompleteRuns.length) {
+        lastSentEl.textContent += ` Earlier unfinished runs: ${result.priorIncompleteRuns.map(run => `${run.id} (${run.pending} pending, ${run.unknown} unconfirmed)`).join('; ')}.`;
+      }
       enabledEl.disabled = false;
       saveBtn.disabled = false;
       retryBtn.hidden = true;
@@ -135,7 +150,9 @@
       if (result?.ok !== true || result?.automation?.enabled !== payload.enabled) {
         throw new Error('Automation settings were not confirmed.');
       }
-      populate(result.automation);
+      // Saving configuration does not return new journal evidence. Keep the
+      // last loaded current and prior unfinished progress visible.
+      populate(result.automation, { updateProgress: false });
       setStatus('✓ Automation settings saved', 'success');
     } catch (err) {
       enabledEl.checked = lastKnownEnabled === true;

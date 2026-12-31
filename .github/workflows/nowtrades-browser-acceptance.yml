@@ -91,6 +91,7 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/unit/admin-campaigns-recipients.test.js
+          tests/unit/admin-campaign-run.test.js
           tests/unit/admin-safety-exports.test.js
           tests/unit/marketing-consent-local-read.test.js
           tests/unit/newsletter-cadence-scheduler.test.js
@@ -394,6 +395,8 @@ jobs:
           tests/integration/admin-partner-credit-postgres.test.js
       - name: Verify enquiry revision conflicts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/admin-enquiry-state-acceptance.test.cjs
+      - name: Verify durable campaign recipient claims on isolated PostgreSQL
+        run: node --test scripts/neon-adapter/campaign-run-acceptance.test.cjs
       - name: Verify recurring newsletter settings on isolated PostgreSQL
         run: node --test scripts/neon-adapter/newsletter-automation-acceptance.test.cjs
       - name: Verify atomic email callback receipts on isolated PostgreSQL

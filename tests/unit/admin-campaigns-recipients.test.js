@@ -10,8 +10,22 @@
 
 'use strict';
 
+const mockRuns = new Map();
 jest.mock('../../db-unified', () => ({
   read: jest.fn(),
+  findOne: jest.fn(async (_collection, filter) => mockRuns.get(filter.id) || null),
+  insertOne: jest.fn(async (_collection, run) => {
+    mockRuns.set(run.id, structuredClone(run));
+    return run;
+  }),
+  updateOne: jest.fn(async (_collection, filter, { $set }) => {
+    if (mockRuns.get(filter.id)?.revision !== filter.revision) {
+      return false;
+    }
+    mockRuns.set(filter.id, structuredClone($set));
+    return true;
+  }),
+  withTransaction: jest.fn(async work => work()),
 }));
 
 const dbUnified = require('../../db-unified');
@@ -20,7 +34,9 @@ jest.mock('../../utils/postmark', () => ({
   sendMail: jest.fn(async () => ({ messageId: 'fixture-only' })),
 }));
 const postmark = require('../../utils/postmark');
-const { collectRecipients, sendCampaign } = require('../../routes/admin-campaigns');
+const { collectRecipients, sendCampaign: sendDurably } = require('../../routes/admin-campaigns');
+const { randomUUID } = require('crypto');
+const sendCampaign = config => sendDurably(config, { id: randomUUID(), actor: 'fixture-actor' });
 
 function setupDb({ users = [], newsletterSubscribers = [] }) {
   dbUnified.read.mockImplementation(async collection => {
@@ -161,7 +177,8 @@ describe('marketing consent integrity', () => {
       .mockResolvedValueOnce([]);
     expect(await sendCampaign({ audience: 'marketing', subject: 'Fixture' })).toMatchObject({
       sent: 0,
-      failed: 1,
+      failed: 0,
+      pending: 1,
       total: 1,
     });
     expect(postmark.sendMail).not.toHaveBeenCalled();
@@ -186,7 +203,7 @@ test('campaign counts only provider-confirmed acceptance; preview, outbox, failu
   for (const result of receiptResults) {
     postmark.sendMail.mockResolvedValueOnce(result);
   }
-  expect(await sendCampaign({ audience: 'marketing', subject: 'Synthetic only' })).toEqual({
+  expect(await sendCampaign({ audience: 'marketing', subject: 'Synthetic only' })).toMatchObject({
     total: 6,
     accepted: 1,
     sent: 1,
@@ -237,7 +254,7 @@ test('missing receipt values count once per recipient without claiming acceptanc
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(null)
     .mockRejectedValueOnce(undefined);
-  expect(await sendCampaign({ audience: 'marketing', subject: 'Fixture' })).toEqual({
+  expect(await sendCampaign({ audience: 'marketing', subject: 'Fixture' })).toMatchObject({
     total: 4,
     accepted: 0,
     delivered: 0,

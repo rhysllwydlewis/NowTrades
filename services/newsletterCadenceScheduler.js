@@ -109,7 +109,7 @@ async function runNewsletterCadence({ trigger = 'scheduler' } = {}) {
   // time before its own dependencies are ready.
   const { sendCampaign } = require('../routes/admin-campaigns');
 
-  const counts = await sendCampaign({
+  const runConfig = {
     audience: config.audience || 'both',
     subject: config.subject,
     templateName: DEFAULT_TEMPLATE_NAME,
@@ -117,13 +117,37 @@ async function runNewsletterCadence({ trigger = 'scheduler' } = {}) {
     bodyHtml: config.bodyHtml,
     ctaText: config.ctaText,
     ctaUrl: config.ctaUrl,
+  };
+  const counts = await sendCampaign(runConfig, {
+    id: `newsletter:${dateKeyUtc(now)}`,
+    actor: 'newsletter-scheduler',
+    shouldContinue: async () => {
+      const current = await readAutomation();
+      const live = new Date();
+      return (
+        dateKeyUtc(live) === dateKeyUtc(now) &&
+        isDueToday(current, live) &&
+        [
+          'enabled',
+          'cadence',
+          'dayOfWeek',
+          'dayOfMonth',
+          'audience',
+          'subject',
+          'title',
+          'bodyHtml',
+          'ctaText',
+          'ctaUrl',
+        ].every(key => current[key] === config[key])
+      );
+    },
   });
 
   await mutateAutomation(current => ({
     ...current,
     lastRunAt: now.toISOString(),
     ...(counts.accepted > 0 ? { lastSentAt: now.toISOString() } : {}),
-    lastSentDateKey: dateKeyUtc(now),
+    ...(counts.pending === 0 ? { lastSentDateKey: dateKeyUtc(now) } : {}),
     lastRunStats: { ...counts, trigger },
   }));
 

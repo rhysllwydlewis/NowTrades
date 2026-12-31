@@ -200,12 +200,15 @@
           <button class="ef-cta btn btn-primary campaigns-send-btn" id="campaignSendBtn" type="button">
             Send campaign
           </button>
+          <button class="btn btn-secondary" id="campaignNewBtn" type="button" hidden>New campaign</button>
           <span class="campaigns-send-warning small">
             Review your subject, content and audience carefully. Campaign emails are sent immediately and cannot be recalled.
           </span>
         </div>
       </div>
 
+      <label for="campaignRunReference" class="small">Resume a campaign by reference</label>
+      <input id="campaignRunReference" type="text" class="form-control" autocomplete="off" placeholder="Campaign reference" />
       <div id="campaignStatus" class="campaigns-status" aria-live="polite" role="status"></div>
 
     </section>
@@ -421,8 +424,8 @@
 
 <script src="/assets/js/utils/admin-pager.js?v=18.5.13" defer></script>
 <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
-<script src="/assets/js/pages/admin-campaigns-init.js?v=3091cf74623d" defer></script>
-<script src="/assets/js/pages/admin-campaigns-automation-init.js?v=350af7ea7089" defer></script>
+<script src="/assets/js/pages/admin-campaigns-init.js?v=f4aa64c2e85f" defer></script>
+<script src="/assets/js/pages/admin-campaigns-automation-init.js?v=2cb239ac1f10" defer></script>
 <script src="/assets/js/pages/admin-email-previews-init.js?v=18.5.15" defer></script>
 <script src="/assets/js/pages/admin-emails-init.js?v=fce9c2798b03" defer></script>
 </body>

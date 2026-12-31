@@ -10,7 +10,7 @@
 const express = require('express');
 const request = require('supertest');
 
-function buildApp(settingsSeed = {}, { rejected = false, mismatched = false } = {}) {
+function buildApp(settingsSeed = {}, { rejected = false, mismatched = false, progressUnavailable = false } = {}) {
   jest.resetModules();
 
   const settings = { ...settingsSeed };
@@ -29,6 +29,12 @@ function buildApp(settingsSeed = {}, { rejected = false, mismatched = false } = 
   jest.doMock('../../config/email', () => ({ EMAIL_ENABLED: true }));
   jest.doMock('../../db-unified', () => ({
     read: jest.fn(async collection => (collection === 'settings' ? structuredClone(settings) : [])),
+    find: jest.fn(async collection => {
+      if (collection === 'campaign_runs' && progressUnavailable) {
+        throw new Error('Synthetic journal outage');
+      }
+      return [];
+    }),
     withTransaction: jest.fn(async work => work()),
     writeAndVerify: jest.fn(async (_collection, doc) => {
       if (rejected) {
@@ -65,6 +71,24 @@ describe('GET /api/admin/campaigns/automation', () => {
     expect(pausedResponse.body).toEqual({
       ok: true,
       automation: { enabled: false, subject: 'Fixture' },
+      latestRun: null,
+      priorIncompleteRuns: [],
+      progressUnavailable: false,
+    });
+  });
+
+  it('keeps a confirmed paused configuration distinct from unavailable journal progress', async () => {
+    const { app } = buildApp(
+      { newsletterAutomation: { enabled: false } },
+      { progressUnavailable: true }
+    );
+    const response = await request(app).get('/api/admin/campaigns/automation').expect(200);
+    expect(response.body).toEqual({
+      ok: true,
+      automation: { enabled: false },
+      latestRun: null,
+      priorIncompleteRuns: [],
+      progressUnavailable: true,
     });
   });
 

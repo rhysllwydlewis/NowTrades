@@ -37,7 +37,9 @@ test('recurring settings pause and telemetry merge preserve confirmed current st
       lastRunStats: { accepted: 0 },
     });
   } finally {
-    if (before) await data.write('settings', before);
+    if (before) {
+      await data.write('settings', before);
+    }
     await db.close();
   }
 });
