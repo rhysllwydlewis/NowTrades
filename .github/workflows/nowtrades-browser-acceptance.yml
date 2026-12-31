@@ -88,6 +88,8 @@ jobs:
           tests/unit/subscription-checkout-intent.test.js
           tests/unit/supplier-subscription-safety.test.js
       - run: npx playwright install --with-deps chromium
+      - name: Verify conversation identity and actions across screen sizes
+        run: npx --no-install playwright test e2e/nowtrades-messenger-actions.spec.js --project=chromium
       - name: Verify directory search results on phone, tablet and desktop
         run: >-
           npx playwright test e2e/nowtrades-public-journeys.spec.js --project=chromium
@@ -170,6 +172,8 @@ jobs:
           cache: npm
       - run: npm ci --prefer-offline --no-audit
       - run: node --test --test-concurrency=1 scripts/neon-adapter/acceptance.test.cjs scripts/neon-adapter/checkout-intent-acceptance.test.cjs scripts/neon-adapter/stripe-webhook-acceptance.test.cjs
+      - name: Verify messaging search and atomic send on isolated PostgreSQL
+        run: node --test scripts/neon-adapter/messenger-history-acceptance.test.cjs
       - name: Verify private media reservations and range reads with synthetic objects
         env:
           MEDIA_REGISTRY_CI_SERVICE: '1'

@@ -844,6 +844,7 @@ class Collection {
 }
 const collections = new Map();
 const db = {
+  supportsTransactions: true,
   databaseName: url.pathname.slice(1),
   collection(name) {
     if (!collections.has(name)) {

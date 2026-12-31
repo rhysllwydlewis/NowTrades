@@ -35,8 +35,11 @@ describe('Messenger delete/archive lifecycle', () => {
   it('hides deleted conversations from direct fetches, unread counts and message search', () => {
     const patch = read('services/messenger-v4-lifecycle-patch.js');
     expect(patch).toContain('isDeletedForUser(conversation, userId)');
-    expect(patch).toContain('searchMessages');
-    expect(patch).toContain('$text: { $search: query }');
+    const search = read('services/messenger-v4.service.js')
+      .split('async searchMessages(')[1]
+      .split('async searchContacts(')[0];
+    expect(search).toContain('participants: { $elemMatch: { userId, isDeleted: { $ne: true } } }');
+    expect(search).toContain('isDeleted: false');
     expect(patch).toContain('!participant.isDeleted');
   });
 

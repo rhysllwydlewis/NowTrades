@@ -67,7 +67,7 @@ class ChatViewV4 {
     this.container.innerHTML = `
       <div class="messenger-v4__chat-header" id="v4ChatHeader" style="display:none">
         <!-- Back button is the first flex child so it appears on the LEFT on mobile -->
-        <button class="ef-cta messenger-v4__action-button" id="v4BackBtn" aria-label="Back to list" title="Back" style="display:none">
+        <button class="ef-cta messenger-v4__action-button" id="v4BackBtn" aria-label="Back to list" title="Back">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
         </button>
         <a class="messenger-v4__chat-header-profile-link" id="v4HeaderProfileLink" href="#" aria-label="View profile">
@@ -81,7 +81,11 @@ class ChatViewV4 {
           </div>
         </a>
         <span class="messenger-v4__reconnect-pill" id="v4ReconnectPill" aria-live="polite" style="display:none">Reconnecting…</span>
-        <div class="messenger-v4__chat-actions">
+        <details class="messenger-v4__chat-options">
+          <summary aria-label="Conversation actions" title="Conversation actions">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+          </summary>
+          <div class="messenger-v4__chat-actions">
           <button class="ef-cta messenger-v4__action-button" id="v4ParticipantsBtn" aria-label="Participants" title="Participants">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg>
           </button>
@@ -104,9 +108,11 @@ class ChatViewV4 {
           <button class="ef-cta messenger-v4__action-button" id="v4BlockUserBtn" aria-label="Block user" title="Block user" data-blocked="false" style="display:none">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
           </button>
-        </div>
+          </div>
+        </details>
       </div>
 
+      <p id="v4ActionError" class="messenger-v4__action-error" role="status" hidden></p>
       <div class="messenger-v4__messages" id="v4Messages" role="log" aria-live="polite" aria-label="Messages">
         <div class="messenger-v4__empty-state" id="v4ChatEmpty" role="status" aria-live="polite">
           <span class="messenger-v4__empty-icon" aria-hidden="true">💬</span>
@@ -138,6 +144,8 @@ class ChatViewV4 {
 
     this.messagesEl = this.container.querySelector('#v4Messages');
     this.headerEl = this.container.querySelector('#v4ChatHeader');
+    this.headerOptions = this.headerEl.querySelector('details');
+    this.optionsButton = this.headerOptions.querySelector('summary');
     this.scrollBtn = this.container.querySelector('#v4ScrollToBottom');
     this.lightbox = this.container.querySelector('#v4Lightbox');
     this.lightboxImg = this.container.querySelector('#v4LightboxImg');
@@ -171,6 +179,28 @@ class ChatViewV4 {
     };
     document.addEventListener('keydown', this._onKeyDown);
 
+    // Return focus to the trigger before a chosen action opens its own dialog.
+    // A click outside dismisses the disclosure without pulling focus back.
+    this.headerOptions.addEventListener(
+      'click',
+      event => {
+        if (event.target.closest('button')) {
+          this._closeHeaderOptions(true);
+        }
+      },
+      true
+    );
+    this.headerOptions.addEventListener('focusout', event => {
+      if (event.relatedTarget && !this.headerOptions.contains(event.relatedTarget)) {
+        this._closeHeaderOptions(false);
+      }
+    });
+    this._onHeaderOutside = event => {
+      if (!this.headerOptions.contains(event.target)) {
+        this._closeHeaderOptions(false);
+      }
+    };
+    document.addEventListener('pointerdown', this._onHeaderOutside);
     // Header action buttons
     this.container.querySelector('#v4PinBtn').addEventListener('click', () => {
       if (this.conversationId) {
@@ -238,6 +268,11 @@ class ChatViewV4 {
     // Robustness: close the drawer when Escape is pressed while it is open,
     // matching the modal/lightbox pattern used elsewhere in the app.
     this._onParticipantsKeyDown = e => {
+      if (e.key === 'Escape' && this.headerOptions.open) {
+        e.preventDefault();
+        this._closeHeaderOptions(true);
+        return;
+      }
       if (
         e.key === 'Escape' &&
         this.participantsDrawer &&
@@ -319,6 +354,8 @@ class ChatViewV4 {
    * @param {string} conversationId
    */
   async loadConversation(conversationId) {
+    this._closeHeaderOptions(false);
+    this.setActionError('');
     this.conversationId = conversationId;
     this.hasMoreMessages = true;
     this.oldestCursor = null;
@@ -538,6 +575,8 @@ class ChatViewV4 {
   destroy() {
     this._onLightboxClose(); // restore body overflow if lightbox was open
     this.readByModal?.close?.();
+    document.removeEventListener('pointerdown', this._onHeaderOutside);
+    document.removeEventListener('keydown', this._onParticipantsKeyDown);
     if (this._onKeyDown) {
       document.removeEventListener('keydown', this._onKeyDown);
       this._onKeyDown = null;
@@ -550,6 +589,8 @@ class ChatViewV4 {
 
   /** Reset chat view to empty state (e.g. after conversation deleted). */
   reset() {
+    this._closeHeaderOptions(false);
+    this.setActionError('');
     this.conversationId = null;
     this.hasMoreMessages = true;
     this.oldestCursor = null;
@@ -630,12 +671,34 @@ class ChatViewV4 {
     const me = conv.participants?.find(p => p.userId === uid);
     const isUnread = me ? (me.unreadCount || 0) > 0 : false;
     this._updateMarkUnreadBtn(isUnread);
-    this._updateArchiveBtn(!!me?.isArchived);
+    this.setConversationActions(me);
     this._renderParticipants(conv);
+  }
 
-    // Show back button on mobile
-    if (window.innerWidth <= 767) {
-      this.container.querySelector('#v4BackBtn').style.display = '';
+  setConversationActions(me) {
+    if (!me) {
+      return;
+    }
+    const pin = this.container.querySelector('#v4PinBtn');
+    const label = me.isPinned ? 'Unpin conversation' : 'Pin conversation';
+    pin.setAttribute('aria-label', label);
+    pin.title = label;
+    this._updateArchiveBtn(!!me.isArchived);
+  }
+
+  setActionError(message) {
+    const notice = this.container.querySelector('#v4ActionError');
+    notice.textContent = message;
+    notice.hidden = !message;
+  }
+
+  _closeHeaderOptions(restoreFocus) {
+    if (!this.headerOptions.open) {
+      return;
+    }
+    this.headerOptions.open = false;
+    if (restoreFocus) {
+      this.optionsButton.focus();
     }
   }
 
@@ -1115,8 +1178,10 @@ class ChatViewV4 {
     }
     if (open) {
       this.participantsDrawer.hidden = false;
+      this.container.querySelector('#v4ParticipantsClose').focus();
     } else {
       this.participantsDrawer.hidden = true;
+      this.optionsButton.focus();
     }
   }
 }
