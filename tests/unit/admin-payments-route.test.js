@@ -116,3 +116,19 @@ describe('financial reads are strict', () => {
     ]);
   });
 });
+
+test('admin refund route stays disabled until provider readiness is explicitly approved', async () => {
+  const saved = process.env.NOWTRADES_ADMIN_REFUNDS_ENABLED;
+  delete process.env.NOWTRADES_ADMIN_REFUNDS_ENABLED;
+  try {
+    const result = await request(app())
+      .post('/api/admin/payments/pay_1/refund')
+      .send({ amount: 25 });
+    expect(result.status).toBe(503);
+    expect(result.body.error).toContain('unavailable');
+  } finally {
+    if (saved !== undefined) {
+      process.env.NOWTRADES_ADMIN_REFUNDS_ENABLED = saved;
+    }
+  }
+});
