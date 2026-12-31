@@ -105,7 +105,9 @@ async function sendVerificationEmail(supplier, action, notes) {
   }
 
   const baseUrl = (
-    process.env.BASE_URL || process.env.APP_BASE_URL || 'https://nowtrades.com'
+    process.env.BASE_URL ||
+    process.env.APP_BASE_URL ||
+    'https://nowtrades.com'
   ).replace(/\/+$/, '');
   const supplierName = supplier.name || 'there';
   const dashboardUrl = `${baseUrl}${action === 'suspended' ? '/support' : '/dashboard/supplier'}`;
@@ -824,13 +826,17 @@ router.put(
   applyCsrfProtection,
   async (req, res) => {
     try {
-      const count = parseInt(req.body.count, 10);
-      if (isNaN(count) || count < 0) {
+      const raw = req.body.count;
+      const count = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+      if (!Number.isSafeInteger(count) || count < 0) {
         return res.status(400).json({ error: 'Invalid count' });
       }
 
-      const all = await dbUnified.read('suppliers');
-      const supplier = all.find(s => s.id === req.params.id);
+      const supplier = await dbUnified.findOne(
+        'suppliers',
+        { id: req.params.id },
+        { throwOnError: true }
+      );
       if (!supplier) {
         return res.status(404).json({ error: 'Supplier not found' });
       }
@@ -838,7 +844,8 @@ router.put(
       await dbUnified.updateOne(
         'suppliers',
         { id: req.params.id },
-        { $set: { completedEvents: count, updatedAt: new Date().toISOString() } }
+        { $set: { completedEvents: count, updatedAt: new Date().toISOString() } },
+        { throwOnError: true }
       );
 
       await auditLog({
@@ -870,21 +877,33 @@ router.post(
   async (req, res) => {
     try {
       const { supplierId, badgeId } = req.params;
-
-      const suppliers = await dbUnified.read('suppliers');
-      const supplier = suppliers.find(s => s.id === supplierId);
+      if (await require('../utils/badgeManagement').isDocumentaryBadge(badgeId, dbUnified)) {
+        return res.status(400).json({ error: 'Use the dedicated trust verification action.' });
+      }
+      const supplier = await dbUnified.findOne(
+        'suppliers',
+        { id: supplierId },
+        { throwOnError: true }
+      );
 
       if (!supplier) {
         return res.status(404).json({ error: 'Supplier not found' });
       }
 
-      const badges = supplier.badges || [];
-      if (!badges.includes(badgeId)) {
-        badges.push(badgeId);
-        await dbUnified.updateOne('suppliers', { id: supplierId }, { $set: { badges } });
-      }
-
-      return res.json({ success: true, supplier: { ...supplier, badges } });
+      await dbUnified.updateOne(
+        'suppliers',
+        { id: supplierId },
+        { $addToSet: { badges: badgeId } },
+        { throwOnError: true }
+      );
+      const updated = await dbUnified.findOne(
+        'suppliers',
+        { id: supplierId },
+        { throwOnError: true }
+      );
+      return updated
+        ? res.json({ success: true, supplier: updated })
+        : res.status(404).json({ error: 'Supplier not found' });
     } catch (error) {
       logger.error('Error awarding badge:', error);
       return res.status(500).json({ error: 'Failed to award badge' });
@@ -904,18 +923,33 @@ router.delete(
   async (req, res) => {
     try {
       const { supplierId, badgeId } = req.params;
-
-      const suppliers = await dbUnified.read('suppliers');
-      const supplier = suppliers.find(s => s.id === supplierId);
+      if (await require('../utils/badgeManagement').isDocumentaryBadge(badgeId, dbUnified)) {
+        return res.status(400).json({ error: 'Use the dedicated trust verification action.' });
+      }
+      const supplier = await dbUnified.findOne(
+        'suppliers',
+        { id: supplierId },
+        { throwOnError: true }
+      );
 
       if (!supplier) {
         return res.status(404).json({ error: 'Supplier not found' });
       }
 
-      const badges = (supplier.badges || []).filter(b => b !== badgeId);
-      await dbUnified.updateOne('suppliers', { id: supplierId }, { $set: { badges } });
-
-      return res.json({ success: true, supplier: { ...supplier, badges } });
+      await dbUnified.updateOne(
+        'suppliers',
+        { id: supplierId },
+        { $pull: { badges: badgeId } },
+        { throwOnError: true }
+      );
+      const updated = await dbUnified.findOne(
+        'suppliers',
+        { id: supplierId },
+        { throwOnError: true }
+      );
+      return updated
+        ? res.json({ success: true, supplier: updated })
+        : res.status(404).json({ error: 'Supplier not found' });
     } catch (error) {
       logger.error('Error removing badge:', error);
       return res.status(500).json({ error: 'Failed to remove badge' });
@@ -1416,9 +1450,7 @@ function formatActionPromptDiagnostics({
       : 'Profile fields: all present',
     '',
     `Cadence state: ${cadenceState ? `stage=${cadenceState.cadence}, dailySends=${cadenceState.sendCountDaily ?? 0}, weeklySends=${cadenceState.sendCountWeekly ?? 0}, monthlySends=${cadenceState.sendCountMonthly ?? 0}` : 'none (not yet initialised)'}`,
-    cadenceState?.lastSentAt
-      ? `Last sent at: ${cadenceState.lastSentAt}`
-      : 'Last sent at: never',
+    cadenceState?.lastSentAt ? `Last sent at: ${cadenceState.lastSentAt}` : 'Last sent at: never',
     cadenceState?.nextSendAt ? `Next send at: ${cadenceState.nextSendAt}` : '',
     cadenceState?.firstOutstandingAt
       ? `First outstanding at: ${cadenceState.firstOutstandingAt}`

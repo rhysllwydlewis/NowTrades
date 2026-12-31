@@ -9,7 +9,7 @@ function isWithinFounderWindow(now = new Date()) {
   const founderLaunchDate = new Date(founderLaunchTs);
   const founderEndDate = new Date(founderLaunchDate);
   founderEndDate.setUTCMonth(founderEndDate.getUTCMonth() + 6);
-  return now <= founderEndDate;
+  return now >= founderLaunchDate && now <= founderEndDate;
 }
 
 function getFounderSignupBadges(now = new Date()) {

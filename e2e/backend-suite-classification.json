@@ -29,6 +29,7 @@
     "supplier-dashboard-audit.spec.js",
     "supplier-dashboard-conditions.spec.js",
     "supplier-dashboard-improvements.spec.js",
+    "supplier-earned-recognition.spec.js",
     "supplier-onboarding.spec.js",
     "supplier-reviews.spec.js",
     "supplier-verification-flow.spec.js",

@@ -624,7 +624,6 @@ async function ensureBaselineCollections() {
     'audit_logs',
     'search_history',
     'photos',
-    'badges',
   ]) {
     const items = await dbUnified.read(name);
     if (!Array.isArray(items) || items.length === 0) {
@@ -637,25 +636,9 @@ async function ensureBaselineCollections() {
  * Seed default badges
  */
 async function seedBadges() {
-  const existingBadges = await dbUnified.read('badges');
-
-  if (existingBadges.length > 0) {
-    logger.info(`Badge seed skipped: ${existingBadges.length} badges already exist`);
-    return;
-  }
-
-  const { BADGE_DEFINITIONS } = require('./utils/badgeManagement');
-  const now = new Date().toISOString();
-  const defaultBadges = Object.values(BADGE_DEFINITIONS).map(def => ({
-    ...def,
-    id: uid('bdg'),
-    active: true,
-    createdAt: now,
-    updatedAt: now,
-  }));
-
-  await dbUnified.write('badges', defaultBadges);
-  logger.info(`Seeded ${defaultBadges.length} default badges`);
+  // The same canonical insert-if-absent path is safe during simultaneous
+  // starts and does not replace badges an administrator has already added.
+  await require('./utils/badgeManagement').initializeDefaultBadges();
 }
 
 module.exports = { seed };

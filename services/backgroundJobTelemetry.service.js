@@ -130,7 +130,7 @@ async function recordRun(
 
 function getDefinitions(now = new Date()) {
   const production = process.env.NODE_ENV === 'production';
-  const badgeHours = Math.max(1, Number.parseInt(process.env.BADGE_EVAL_INTERVAL_HOURS, 10) || 24);
+  const badgeHours = require('../utils/badgeSchedule').badgeIntervalHours();
 
   return [
     {

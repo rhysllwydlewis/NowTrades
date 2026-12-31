@@ -2,6 +2,13 @@
  * Unit tests for badge management and automated issuance
  */
 
+// This suite is a synthetic contract check, never an application database.
+jest.mock('../../db-unified', () => ({
+  findOne: jest.fn(async () => null),
+  read: jest.fn(async () => []),
+  upsertOne: jest.fn(async () => true),
+}));
+
 const badgeManagement = require('../../utils/badgeManagement');
 
 describe('Badge Management', () => {
@@ -90,8 +97,8 @@ describe('Badge Management', () => {
       expect(stats).toHaveProperty('completedEvents');
       expect(typeof stats.messages).toBe('number');
       expect(typeof stats.reviews).toBe('number');
-      expect(typeof stats.avgResponseTime).toBe('number');
-      expect(typeof stats.avgRating).toBe('number');
+      expect(stats.avgResponseTime).toBeNull();
+      expect(stats.avgRating).toBeNull();
       expect(typeof stats.completedEvents).toBe('number');
     });
 
@@ -101,8 +108,8 @@ describe('Badge Management', () => {
 
       expect(stats.messages).toBe(0);
       expect(stats.reviews).toBe(0);
-      expect(stats.avgResponseTime).toBe(0);
-      expect(stats.avgRating).toBe(0);
+      expect(stats.avgResponseTime).toBeNull();
+      expect(stats.avgRating).toBeNull();
       expect(stats.completedEvents).toBe(0);
     });
   });

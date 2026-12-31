@@ -22,7 +22,10 @@ const {
 } = require('../utils/supplierProfilePhoto');
 const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
 const { computeProfileCompleteness } = require('../services/supplierProfileCompleteness');
-const { stripPublicSupplierPrivateFields } = require('../utils/supplierPublicProfile');
+const {
+  stripPublicSupplierPrivateFields,
+  safePublicSupplier,
+} = require('../utils/supplierPublicProfile');
 const { toPublicPackageCard } = require('../services/publicPackageCard');
 const { publicTradeOwnerIds } = require('../services/publicTradeOwner');
 const { canBeViewedPublicly } = require('../services/seoEligibility.service');
@@ -434,36 +437,21 @@ router.get('/suppliers/:id', async (req, res) => {
     const subscriptionTier = await resolveEffectiveSupplierTier(sRaw);
     const isProActive = subscriptionTier !== 'free';
 
-    // Enrich badges array: look up full badge definitions for each badge ID
-    let badgeDetails = [];
-    if (Array.isArray(sRaw.badges) && sRaw.badges.length > 0) {
-      try {
-        const allBadges = await dbUnified.read('badges');
-        // Also include in-memory BADGE_DEFINITIONS as fallback so it works before DB seeding
-        const { BADGE_DEFINITIONS } = require('../utils/badgeManagement');
-        const fallbackDefs = Object.values(BADGE_DEFINITIONS);
-        badgeDetails = sRaw.badges
-          .map(badgeId => {
-            const fromDb = allBadges.find(b => b.id === badgeId);
-            if (fromDb) {
-              return fromDb;
-            }
-            return fallbackDefs.find(b => b.id === badgeId) || null;
-          })
-          .filter(Boolean)
-          .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99));
-      } catch (badgeErr) {
-        logger.warn('Failed to enrich badge details:', badgeErr.message);
-      }
-    }
+    const recognition = await require('../utils/badgeManagement').publicBadgeView(sRaw, dbUnified);
 
+    const safeRecognition = safePublicSupplier(
+      { ...sRaw, badges: recognition.badges },
+      { badgeDetails: recognition.badgeDetails }
+    );
     const enrichedSupplier = {
       ...hydrateSupplierProfilePhoto(sRaw, ownerUser),
       featuredSupplier,
       isPro: isProActive,
       subscriptionTier,
       proExpiresAt: sRaw.proExpiresAt || null,
-      badgeDetails,
+      badges: safeRecognition.badges,
+      badgeDetails: safeRecognition.badgeDetails,
+      isFoundingSupplier: safeRecognition.isFoundingSupplier,
     };
     // Strip sensitive fields from public response (admins/owners get data via authenticated routes)
     const publicSupplier = stripPublicSupplierPrivateFields(enrichedSupplier);

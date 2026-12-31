@@ -1248,6 +1248,8 @@ function matchesFilter(item, filter) {
       return Object.keys(filterValue).every(operator => {
         const operatorValue = filterValue[operator];
         switch (operator) {
+          case '$eq':
+            return require('node:util').isDeepStrictEqual(itemValue, operatorValue);
           case '$gte':
             return itemValue >= operatorValue;
           case '$lte':
