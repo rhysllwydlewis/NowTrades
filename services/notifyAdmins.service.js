@@ -28,7 +28,7 @@ const NotificationService = require('./notification.service');
  * @param {string} [payload.actionText] - Button label
  * @param {string} [payload.priority]  - 'normal'|'high'
  * @param {Object} [payload.metadata]  - Extra data stored on notification
- * @param {Object} [websocketServer]   - Optional; pass getAppWebSocketServer(req) (utils/appWebSocket) for realtime push
+ * @param {Object} [websocketServer]   - Optional; pass getAppWebSocketServer(req) (utils/appWebSocket) for compatibility
  * @returns {Promise<void>}
  */
 async function notifyAdmins(payload, websocketServer = null) {
@@ -62,7 +62,7 @@ async function notifyAdmins(payload, websocketServer = null) {
         // Tagged so the customer/supplier-facing bell (routes/notifications.js)
         // can exclude admin-only items even though it shares the same
         // collection and is keyed by the same userId.
-        category: payload.category || 'admin',
+        category: 'admin',
         metadata: payload.metadata || {},
       }))
     );
