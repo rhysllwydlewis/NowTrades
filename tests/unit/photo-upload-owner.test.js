@@ -162,6 +162,14 @@ describe('getImageOwners', () => {
     expect(owners['/api/photos/shared']).toBe('owner_1');
   });
 
+  test('strict cleanup refuses an ambiguous address rather than choosing one stored owner', async () => {
+    stores.photos.push({ _id: 'shared', ownerUserId: 'owner_1' });
+    stores.marketplace_images.push({ _id: 'shared', userId: 'seller_3' });
+    await expect(
+      photoUpload.getImageOwners(['/api/photos/shared'], { requireUnambiguous: true })
+    ).rejects.toThrow('multiple records');
+  });
+
   test('looks up the same id once however many addresses name it', async () => {
     stores.photos.push({ _id: 'p_1', ownerUserId: 'owner_1' });
 

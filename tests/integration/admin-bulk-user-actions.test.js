@@ -36,6 +36,8 @@ jest.mock('../../middleware/domain-admin', () => ({
 jest.mock('../../db-unified', () => ({
   withTransaction: jest.fn(work => work()),
   read: jest.fn(),
+  find: jest.fn(async () => []),
+  findOne: jest.fn(async () => null),
   write: jest.fn(),
   updateOne: jest.fn(),
   deleteOne: jest.fn(),
@@ -81,6 +83,18 @@ describe('Admin Bulk User Actions (contract tests)', () => {
       }
       return [];
     });
+
+    dbUnified.find.mockImplementation(async (collection, filter) =>
+      collection === 'users'
+        ? users.filter(row => Object.entries(filter).every(([key, value]) => row[key] === value))
+        : []
+    );
+    dbUnified.findOne.mockImplementation(async (collection, filter) =>
+      collection === 'users'
+        ? users.find(row => Object.entries(filter).every(([key, value]) => row[key] === value)) ||
+          null
+        : null
+    );
 
     dbUnified.write.mockImplementation(async (collection, data) => {
       if (collection === 'users') {
@@ -143,6 +157,30 @@ describe('Admin Bulk User Actions (contract tests)', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error).toMatch(/userIds must be a non-empty array/i);
+    });
+
+    it('continues after a synthetic failed removal and counts only committed accounts', async () => {
+      dbUnified.deleteOne.mockResolvedValueOnce(false);
+      const res = await request(app)
+        .post('/api/admin/users/bulk-delete')
+        .send({ userIds: ['usr-1', 'usr-3', 'usr-3', 'missing'] });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        deletedCount: 1,
+        failedCount: 1,
+        skippedCount: 1,
+        totalRequested: 3,
+        success: false,
+      });
+      expect(res.body.results).toEqual(
+        expect.arrayContaining([
+          { id: 'usr-1', outcome: 'failed', error: 'Account removal not confirmed' },
+          { id: 'usr-3', outcome: 'deleted', cleanupPending: false },
+          { id: 'missing', outcome: 'skipped', reason: 'not_found' },
+        ])
+      );
+      expect(users.some(user => user.id === 'usr-1')).toBe(true);
+      expect(users.some(user => user.id === 'usr-3')).toBe(false);
     });
 
     it('deletes deletable users, skips owner/self, and returns counts', async () => {

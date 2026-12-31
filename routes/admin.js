@@ -52,8 +52,7 @@ const {
 const { PLACEHOLDER_PACKAGE_IMAGE } = require('../utils/constants');
 const { validatePackageImageUrl } = require('../utils/packageImageUrl');
 const photoUpload = require('../photo-upload');
-const { deleteUnusedStoredCopies } = require('../utils/photoStoredCopies');
-const { supplierPhotoRecords } = require('../utils/removedRecordPhotos');
+const { deleteTrade, bulkDeleteTrades } = require('../services/adminTradeDeletion.service');
 const postmark = require('../utils/postmark');
 const { COLORS } = require('../utils/emailComponents');
 const { FROM_SUPPORT: POSTMARK_FROM_SUPPORT_ADDR } = postmark;
@@ -1089,47 +1088,8 @@ router.get('/suppliers/:id', authRequired, roleRequired('admin'), async (req, re
   }
 });
 
-/**
- * DELETE /api/admin/suppliers/:id
- * Delete a supplier
- */
 // prettier-ignore
-router.delete('/suppliers/:id', authRequired, roleRequired('admin'), csrfProtection, async (req, res) => {
-    try {
-      const all = await dbUnified.read('suppliers');
-      const idx = all.findIndex(s => s.id === req.params.id);
-      if (idx < 0) {
-        return res.status(404).json({ error: 'Not found' });
-      }
-      const removedSupplier = all[idx];
-      // `deleteOne` answers false, rather than throwing, when the database failed or nothing matched.
-      // It is given the stored supplier's own id (the one just matched against the request), not the
-      // request value itself, so request text never reaches a database filter.
-      const deleted = await dbUnified.deleteOne('suppliers', removedSupplier.id);
-      await auditLog({
-        action: AUDIT_ACTIONS.SUPPLIER_DELETED || 'supplier_deleted',
-        userId: req.user.id,
-        targetId: req.params.id,
-      });
-      // The supplier's stored photos go with it (except any something else uses, or another user's);
-      // after the delete above, so the supplier does not count as a use of its own images. With no
-      // owner on record there is nobody to compare with, so they are left for the orphan sweep
-      // (scripts/sweep-orphan-photos.js). Never throws.
-      if (deleted && removedSupplier.ownerUserId) {
-        await deleteUnusedStoredCopies({
-          dbUnified,
-          photoUpload,
-          records: supplierPhotoRecords(removedSupplier),
-          ownerUserId: removedSupplier.ownerUserId,
-        });
-      }
-      return res.json({ success: true });
-    } catch (error) {
-      logger.error('Error deleting supplier:', error);
-      return res.status(500).json({ error: 'Failed to delete supplier' });
-    }
-  }
-);
+router.delete('/suppliers/:id', authRequired, roleRequired('admin'), csrfProtection, deleteTrade);
 
 /**
  * POST /api/admin/suppliers/:id/approve
@@ -1801,32 +1761,9 @@ router.post('/suppliers/bulk-approve', authRequired, roleRequired('admin'), csrf
 // prettier-ignore
 router.post('/suppliers/bulk-reject', authRequired, roleRequired('admin'), csrfProtection, writeLimiter, bulkVerificationDecision(dbUnified, 'reject'));
 
-/**
- * POST /api/admin/suppliers/bulk-delete
- * Bulk delete suppliers
- */
+/** POST /api/admin/suppliers/bulk-delete */
 // prettier-ignore
-router.post('/suppliers/bulk-delete', authRequired, roleRequired('admin'), csrfProtection, async (req, res) => {
-    try {
-      const { supplierIds } = req.body;
-      if (!Array.isArray(supplierIds) || supplierIds.length === 0) {
-        return res.status(400).json({ error: 'supplierIds must be a non-empty array' });
-      }
-      const all = await dbUnified.read('suppliers');
-      const toDelete = supplierIds.filter(id => all.some(s => s.id === id));
-      await Promise.all(toDelete.map(id => dbUnified.deleteOne('suppliers', id)));
-      await auditLog({
-        action: AUDIT_ACTIONS.SUPPLIER_DELETED,
-        userId: req.user.id,
-        meta: { count: toDelete.length },
-      });
-      return res.json({ success: true, deleted: toDelete.length });
-    } catch (error) {
-      logger.error('Bulk delete suppliers error:', error);
-      return res.status(500).json({ error: 'Failed to bulk delete suppliers' });
-    }
-  }
-);
+router.post('/suppliers/bulk-delete', authRequired, roleRequired('admin'), csrfProtection, bulkDeleteTrades);
 
 // ---------- Bulk User Actions ----------
 

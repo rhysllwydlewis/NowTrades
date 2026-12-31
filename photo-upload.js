@@ -788,7 +788,7 @@ async function processAndSaveMarketplaceImage(
  * Checks both generic 'photos' collection and 'marketplace_images' collection
  * Legacy /uploads/ URLs are silently ignored (no local filesystem to clean up)
  * @param {string} url - Image URL/ID to delete
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} True when deleted or confirmed absent; false when not confirmed
  */
 async function deleteImage(url) {
   try {
@@ -804,7 +804,7 @@ async function deleteImage(url) {
 
       if (marketplaceResult.deletedCount > 0) {
         logger.info('Deleted marketplace image', { photoId });
-        return;
+        return true;
       }
 
       // If not found in marketplace_images, try generic photos collection
@@ -812,17 +812,17 @@ async function deleteImage(url) {
 
       if (photosResult.deletedCount > 0) {
         logger.info('Deleted photo from generic collection', { photoId });
-        return;
+        return true;
       }
 
       logger.warn('Photo not found in any collection', { photoId });
-      return;
+      return true;
     }
 
     // Legacy /uploads/ URLs: no local filesystem to delete from — skip gracefully
     if (url && url.startsWith('/uploads/')) {
       logger.debug('Skipping delete for legacy /uploads/ URL (no local filesystem storage):', url);
-      return;
+      return false;
     }
 
     logger.warn('deleteImage called with unrecognised URL format:', url);
@@ -830,6 +830,7 @@ async function deleteImage(url) {
     logger.error('Error deleting image:', error);
     // Don't throw - deletion failures shouldn't break the app
   }
+  return false;
 }
 
 /**
@@ -897,7 +898,7 @@ async function getImageMetadata(buffer) {
  * @param {string[]} addresses - Stored image addresses, /api/photos/<id>
  * @returns {Promise<Object<string, string|null>>} The owner's user id, or null, by address
  */
-async function getImageOwners(addresses) {
+async function getImageOwners(addresses, { requireUnambiguous = false } = {}) {
   const idOf = address => String(address).split('/').pop();
   const ids = [...new Set(addresses.map(idOf))];
   const owners = new Map();
@@ -917,6 +918,9 @@ async function getImageOwners(addresses) {
       owners.set(doc._id, typeof doc.ownerUserId === 'string' ? doc.ownerUserId : null);
     }
     for (const doc of marketplace) {
+      if (requireUnambiguous && owners.has(doc._id)) {
+        throw new Error('Image storage contains multiple records for the same address');
+      }
       if (!owners.get(doc._id)) {
         owners.set(doc._id, typeof doc.userId === 'string' ? doc.userId : null);
       }

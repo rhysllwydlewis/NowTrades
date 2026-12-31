@@ -451,8 +451,14 @@
       return;
     }
     try {
-      await AdminShared.api(`/api/admin/users/${encodedUserId}`, 'DELETE');
-      AdminShared.showToast('User deleted successfully', 'success');
+      const result = await AdminShared.api(`/api/admin/users/${encodedUserId}`, 'DELETE');
+      if (result?.deletedCount !== 1) {
+        throw new Error('Account deletion was not confirmed');
+      }
+      AdminShared.showToast(
+        result.cleanupPending ? 'Account deleted; follow-up remains.' : 'Account deleted.',
+        result.cleanupPending ? 'warning' : 'success'
+      );
       setTimeout(() => {
         window.location.href = '/admin-users';
       }, 1200);

@@ -6,6 +6,7 @@
 'use strict';
 const { bulkVerificationDecision } = require('./supplier-admin');
 const { writeLimiter } = require('../middleware/rateLimits');
+const { deleteTrade, bulkDeleteTrades } = require('../services/adminTradeDeletion.service');
 const { commitAuditedChange } = require('../services/adminAuditedChange.service');
 
 const express = require('express');
@@ -952,58 +953,88 @@ router.post(
   csrfProtection,
   async (req, res) => {
     try {
-      const { userIds } = req.body;
-
-      if (!Array.isArray(userIds) || userIds.length === 0) {
-        return res.status(400).json({ error: 'userIds must be a non-empty array' });
+      const { userIds } = req.body || {};
+      if (
+        !Array.isArray(userIds) ||
+        userIds.length === 0 ||
+        userIds.length > 100 ||
+        userIds.some(id => typeof id !== 'string' || !id.trim())
+      ) {
+        return res
+          .status(400)
+          .json({ error: 'userIds must be a non-empty array of at most 100 IDs' });
       }
-
-      const users = await dbUnified.read('users');
-      const bulk = buildBulkResult(userIds, users, req.user, 'destructive');
+      const ids = [...new Set(userIds)];
+      const users = await dbUnified.read('users', { throwOnError: true });
+      const bulk = buildBulkResult(ids, users, req.user, 'destructive');
+      const results = bulk.skipped.map(row => ({
+        id: row.id,
+        outcome: 'skipped',
+        reason: row.reason,
+      }));
       const deletedUsers = [];
       const cascadeSummary = emptySummary();
-
       for (const user of bulk.targets) {
-        const userId = getUserIdentifier(user);
-        const deletionSummary = await deleteUserAndOwnedData(user, req.user, {
-          skipProtection: true,
-        });
-        mergeSummaries(cascadeSummary, deletionSummary);
-        deletedUsers.push({
-          id: userId,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-          cascade: deletionSummary,
-        });
-        bulk.updated += 1;
+        const id = getUserIdentifier(user);
+        try {
+          const deletionSummary = await deleteUserAndOwnedData(user, req.user, {
+            protectAdmins: true,
+          });
+          if (deletionSummary.deletedUser !== true) {
+            results.push({ id, outcome: 'failed', error: 'Account removal not confirmed' });
+            continue;
+          }
+          mergeSummaries(cascadeSummary, deletionSummary);
+          deletedUsers.push({
+            id,
+            email: user.email,
+            name: user.name,
+            role: user.role,
+            cascade: deletionSummary,
+          });
+          bulk.updated += 1;
+          results.push({
+            id,
+            outcome: 'deleted',
+            cleanupPending: Boolean(
+              deletionSummary.errors?.length || deletionSummary.billingReconciliationPending
+            ),
+          });
+        } catch (error) {
+          logger.error('Account deletion failed:', error);
+          results.push({ id, outcome: 'failed', error: 'Account removal not confirmed' });
+        }
       }
-
-      await auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'BULK_USERS_DELETED',
-        targetType: 'users',
-        targetId: 'bulk',
-        details: {
-          userIds,
-          updated: bulk.updated,
-          alreadyDone: bulk.alreadyDone,
-          skippedProtected: bulk.skippedProtected,
-          notFound: bulk.notFound,
-          totalRequested: bulk.totalRequested,
-          skipped: bulk.skipped,
-          deletedCount: bulk.updated,
-          deletedUsers,
-          cascadeSummary,
-        },
-        ipAddress: req.ip || req.connection.remoteAddress,
-        userAgent: req.get('user-agent'),
-      });
-
+      const failedCount = results.filter(row => row.outcome === 'failed').length;
+      const skippedCount = results.filter(row => row.outcome === 'skipped').length;
+      const cleanupPending = results.filter(row => row.cleanupPending).length;
+      const auditRecorded = Boolean(
+        await auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: 'BULK_USERS_DELETED',
+          targetType: 'users',
+          targetId: 'bulk',
+          details: {
+            userIds: ids,
+            updated: bulk.updated,
+            alreadyDone: bulk.alreadyDone,
+            skippedProtected: bulk.skippedProtected,
+            notFound: bulk.notFound,
+            totalRequested: bulk.totalRequested,
+            skipped: bulk.skipped,
+            deletedCount: bulk.updated,
+            deletedUsers,
+            cascadeSummary,
+            failedCount,
+          },
+          ipAddress: req.ip || req.connection.remoteAddress,
+          userAgent: req.get('user-agent'),
+        })
+      );
       res.json({
-        success: true,
-        message: `Successfully deleted ${bulk.updated} user(s)`,
+        success: failedCount === 0,
+        message: `Deleted ${bulk.updated} account(s); ${skippedCount} skipped, ${failedCount} failed`,
         updated: bulk.updated,
         alreadyDone: bulk.alreadyDone,
         skippedProtected: bulk.skippedProtected,
@@ -1011,6 +1042,11 @@ router.post(
         totalRequested: bulk.totalRequested,
         skipped: bulk.skipped,
         deletedCount: bulk.updated,
+        skippedCount,
+        failedCount,
+        cleanupPending,
+        auditRecorded,
+        results,
         cascadeSummary,
       });
     } catch (error) {
@@ -1310,72 +1346,12 @@ router.post(
   bulkVerificationDecision(dbUnified, 'reject')
 );
 
-/**
- * POST /api/admin/suppliers/bulk-delete
- * Bulk delete suppliers
- * Body: { supplierIds: string[] }
- */
 router.post(
   '/suppliers/bulk-delete',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    try {
-      const { supplierIds } = req.body;
-
-      if (!Array.isArray(supplierIds) || supplierIds.length === 0) {
-        return res.status(400).json({ error: 'supplierIds must be a non-empty array' });
-      }
-
-      // Limit batch size to prevent overload
-      const MAX_BATCH_SIZE = 100;
-      if (supplierIds.length > MAX_BATCH_SIZE) {
-        return res.status(400).json({
-          error: `Batch size cannot exceed ${MAX_BATCH_SIZE} items`,
-        });
-      }
-
-      const suppliers = await dbUnified.read('suppliers');
-
-      // Filter out suppliers to delete
-      const toDelete = suppliers.filter(s => supplierIds.includes(s.id));
-      const deletedCount = toDelete.length;
-
-      if (deletedCount > 0) {
-        for (const supplierId of supplierIds.filter(id => suppliers.some(s => s.id === id))) {
-          await dbUnified.deleteOne('suppliers', supplierId);
-        }
-
-        // Also delete associated packages
-        const packages = await dbUnified.read('packages');
-        for (const pkg of packages) {
-          if (supplierIds.includes(pkg.supplierId)) {
-            await dbUnified.deleteOne('packages', pkg.id);
-          }
-        }
-      }
-
-      // Create audit log
-      auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'BULK_SUPPLIERS_DELETED',
-        targetType: 'suppliers',
-        targetId: 'bulk',
-        details: { supplierIds, count: deletedCount },
-      });
-
-      res.json({
-        success: true,
-        message: `Successfully deleted ${deletedCount} supplier(s) and their associated packages`,
-        deletedCount,
-      });
-    } catch (error) {
-      logger.error('Error bulk deleting suppliers:', error);
-      res.status(500).json({ error: 'Failed to bulk delete suppliers' });
-    }
-  }
+  bulkDeleteTrades
 );
 
 /**
@@ -2134,6 +2110,9 @@ router.delete(
         return refusal;
       }
       cascadeSummary = await deleteUserAndOwnedData(user, req.user, { protectAdmins: true });
+      if (cascadeSummary.deletedUser !== true) {
+        return res.status(409).json({ error: 'Account removal not confirmed' });
+      }
     } catch (deleteErr) {
       logger.error('Error deleting user with owned data:', deleteErr);
       return res.status(deleteErr.status || 500).json({
@@ -2159,62 +2138,18 @@ router.delete(
       },
     });
 
-    return res.json({ success: true, message: 'User deleted successfully', cascadeSummary });
+    return res.json({
+      success: true,
+      deletedCount: 1,
+      cleanupPending: Boolean(
+        cascadeSummary.errors?.length || cascadeSummary.billingReconciliationPending
+      ),
+      cascadeSummary,
+    });
   }
 );
 
-/**
- * DELETE /api/admin/suppliers/:id
- * Delete a supplier (admin only)
- */
-router.delete(
-  '/suppliers/:id',
-  authRequired,
-  roleRequired('admin'),
-  csrfProtection,
-  async (req, res) => {
-    try {
-      const { id } = req.params;
-      const suppliers = await dbUnified.read('suppliers');
-      const supplierIndex = suppliers.findIndex(s => s.id === id);
-
-      if (supplierIndex === -1) {
-        return res.status(404).json({ error: 'Supplier not found' });
-      }
-
-      const supplier = suppliers[supplierIndex];
-
-      // Remove the supplier
-      await dbUnified.deleteOne('suppliers', id);
-
-      // Also delete associated packages
-      const packages = await dbUnified.read('packages');
-      for (const pkg of packages) {
-        if (pkg.supplierId === id) {
-          await dbUnified.deleteOne('packages', pkg.id);
-        }
-      }
-
-      // Create audit log
-      auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'supplier_deleted',
-        targetType: 'supplier',
-        targetId: supplier.id,
-        details: { name: supplier.name },
-      });
-
-      return res.json({
-        success: true,
-        message: 'Supplier and associated packages deleted successfully',
-      });
-    } catch (error) {
-      logger.error('Error deleting supplier:', error);
-      return res.status(500).json({ error: 'Failed to delete supplier' });
-    }
-  }
-);
+router.delete('/suppliers/:id', authRequired, roleRequired('admin'), csrfProtection, deleteTrade);
 
 /**
  * DELETE /api/admin/packages/:id

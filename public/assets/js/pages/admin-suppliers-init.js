@@ -741,6 +741,9 @@
     }
     // Snapshot the indicated recipients before opening a confirmation.
     const supplierIds = Array.from(selectedSuppliers);
+    const recipients = suppliersOnPage()
+      .filter(row => supplierIds.includes(row.id))
+      .map(row => ({ id: row.id, name: row.name }));
     const revisions = suppliersOnPage()
       .filter(row => supplierIds.includes(row.id))
       .map(row => ({ id: row.id, updatedAt: row.updatedAt ?? null }));
@@ -775,6 +778,7 @@
 
       updateBulkActionsBar();
       document.getElementById('verificationBatchReceipt').hidden = true;
+      document.getElementById('deletionBatchReceipt').hidden = true;
       const endpoint = `/api/admin/suppliers/bulk-${action}`;
       const body = action === 'reject' ? { supplierIds, notes: bulkRejectNotes } : { supplierIds };
       if (action === 'approve' || action === 'reject') {
@@ -798,8 +802,22 @@
           refreshed ? receipt.tone : 'warning'
         );
       } else {
-        await refreshAfterMutation(
-          result.message || `Deleted ${result.deleted ?? result.deletedCount ?? 0} supplier(s)`
+        selectedSuppliers.clear();
+        renderTable();
+        const receipt = window.AdminDeletionReceipt.render(result, recipients, 'trade');
+        const refreshed = await loadSuppliers();
+        if (refreshed) {
+          const visibleIds = new Set(suppliersOnPage().map(row => row.id));
+          receipt.failedIds
+            .filter(id => visibleIds.has(id))
+            .forEach(id => selectedSuppliers.add(id));
+        }
+        renderTable();
+        showToast(
+          refreshed
+            ? receipt.summary
+            : `${receipt.summary} List refresh failed; reload before another action.`,
+          refreshed ? receipt.tone : 'warning'
         );
       }
     } catch (error) {
@@ -991,8 +1009,18 @@
     });
     if (confirmed) {
       try {
-        await AdminShared.api(`/api/admin/suppliers/${id}`, 'DELETE');
-        await refreshAfterMutation('Supplier deleted');
+        const result = await AdminShared.api(`/api/admin/suppliers/${id}`, 'DELETE');
+        if (result?.deletedCount !== 1) {
+          throw new Error('Trade deletion was not confirmed');
+        }
+        const message = result.cleanupPending
+          ? 'Trade deleted; media cleanup not confirmed.'
+          : 'Trade deleted.';
+        const refreshed = await loadSuppliers();
+        showToast(
+          refreshed ? message : `${message} List refresh failed; reload before another action.`,
+          refreshed && !result.cleanupPending ? 'success' : 'warning'
+        );
       } catch (error) {
         console.error('Error deleting supplier:', error);
         showToast(`Failed to delete supplier: ${error.message}`, 'error');

@@ -28,6 +28,7 @@
  */
 
 const logger = require('./logger');
+const { PACKAGE_IMAGE_URL_FIELDS } = require('./packageImageUtils');
 
 /** /api/photos/<id>, where the id is what `photoUpload.deleteImage` deletes by. */
 const STORED_ADDRESS = /^\/api\/photos\/([A-Za-z0-9_][A-Za-z0-9_.-]*)$/;
@@ -40,28 +41,67 @@ const STORED_ADDRESS = /^\/api\/photos\/([A-Za-z0-9_][A-Za-z0-9_.-]*)$/;
  */
 const REFERENCE_FIELDS = {
   suppliers: [
+    'photosGallery',
     'photosGallery.url',
     'photosGallery.thumbnail',
     'photosGallery.large',
     'photosGallery.original',
     'images',
     'images.url',
+    'images.thumbnail',
+    'images.large',
+    'images.original',
+    'images.optimized',
+    'profilePhotoUrl',
+    'displayAvatarUrl',
+    'avatarUrl',
+    'profileImage',
+    'profilePhoto',
+    'photoUrl',
+    'image',
+    'publicProfileAvatarUrl',
+    'acquisition.sourceMedia.profileImage',
+    'acquisition.sourceMedia.coverImage',
+    'acquisition.sourceMedia.images',
+    'acquisition.sourceMedia.evidence.url',
     'logo',
     'coverImage',
     'bannerUrl',
     'openGraphImage',
   ],
+  // Exact fields consumed by the public package-image resolver, including legacy galleries.
   packages: [
-    'gallery',
-    'gallery.url',
-    'gallery.thumbnail',
-    'gallery.large',
-    'gallery.original',
-    'image',
+    ...new Set([
+      'resolvedImage',
+      ...PACKAGE_IMAGE_URL_FIELDS,
+      ...['resolvedGallery', 'gallery', 'images'].flatMap(field => [
+        field,
+        ...PACKAGE_IMAGE_URL_FIELDS.map(key => `${field}.${key}`),
+      ]),
+    ]),
   ],
-  users: ['avatarUrl'],
+  // Exact current and legacy user-avatar candidates used by supplierProfilePhoto.
+  users: [
+    'avatarUrl',
+    'profilePhotoUrl',
+    'displayAvatarUrl',
+    'profileImage',
+    'profilePhoto',
+    'photoUrl',
+    'image',
+    'picture',
+    'photo',
+    'avatar',
+    'profile.avatarUrl',
+    'profile.photoUrl',
+    'profile.image',
+    'settings.avatarUrl',
+    'settings.profilePhotoUrl',
+  ],
   marketplace_listings: ['images', 'images.url'],
   categories: ['heroImage'],
+  content: ['homepage.heroImage'],
+  location_pages: ['content.heroImageUrl'],
   public_calendar_events: ['imageUrl', 'featuredImageUrl', 'galleryImageUrls'],
   // A customer's review photos (/api/reviews/photos/upload stores the same /api/photos/<id>
   // addresses); a supplier must not be able to delete them by naming one in their own gallery
@@ -245,12 +285,14 @@ async function referencedIdsOrNull(dbUnified, ids) {
  * @returns {Promise<Object<string, string|null>|null>} The owner's user id (or null for an image
  *   with no recorded owner) by address, or null when the owners are not known
  */
-async function ownersOrNull(photoUpload, addresses) {
+async function ownersOrNull(photoUpload, addresses, confirmDeletion) {
   try {
     if (typeof photoUpload.getImageOwners !== 'function') {
       throw new Error('photo storage cannot say whose an image is');
     }
-    return await photoUpload.getImageOwners(addresses);
+    return confirmDeletion
+      ? await photoUpload.getImageOwners(addresses, { requireUnambiguous: true })
+      : await photoUpload.getImageOwners(addresses);
   } catch (error) {
     logger.error('Kept stored photo images: could not check whose they are', {
       error: error.message,
@@ -271,14 +313,21 @@ async function ownersOrNull(photoUpload, addresses) {
  * @param {string} [options.ownerUserId] - The owner of the gallery the photo was removed from. When
  *   given, an image recorded as belonging to another user is kept. Leave it out for images this
  *   request has just stored itself.
- * @returns {Promise<{deleted: string[], kept: string[]}>} The addresses storage was asked to
- *   delete (`photoUpload.deleteImage` does not say whether anything was there), and the addresses
- *   kept because something still uses them or because that could not be checked
+ * @param {boolean} [options.confirmDeletion=false] Require a true storage receipt and distinguish
+ *   unconfirmed cleanup from intentional retention. A true receipt means removed or already absent.
+ * @returns {Promise<{deleted: string[], kept: string[], unconfirmed?: string[]}>} Addresses cleared
+ *   (or requested to clear in legacy callers), retained, and optionally unconfirmed.
  */
-async function deleteUnusedStoredCopies({ dbUnified, photoUpload, records, ownerUserId }) {
-  const result = { deleted: [], kept: [] };
+async function deleteUnusedStoredCopies({
+  dbUnified,
+  photoUpload,
+  records,
+  ownerUserId,
+  confirmDeletion = false,
+}) {
+  const result = { deleted: [], kept: [], ...(confirmDeletion ? { unconfirmed: [] } : {}) };
+  const addresses = [];
   try {
-    const addresses = [];
     for (const record of records || []) {
       for (const address of photoStoredAddresses(record)) {
         if (!addresses.includes(address)) {
@@ -294,6 +343,7 @@ async function deleteUnusedStoredCopies({ dbUnified, photoUpload, records, owner
     if (referenced === null) {
       // The check could not be completed, so nothing is known to be unused: keep everything.
       result.kept.push(...addresses);
+      result.unconfirmed?.push(...addresses);
       return result;
     }
 
@@ -301,10 +351,11 @@ async function deleteUnusedStoredCopies({ dbUnified, photoUpload, records, owner
     let owners = {};
     if (ownerUserId) {
       const unused = addresses.filter(address => !referenced.has(storedPhotoId(address)));
-      owners = unused.length > 0 ? await ownersOrNull(photoUpload, unused) : {};
+      owners = unused.length > 0 ? await ownersOrNull(photoUpload, unused, confirmDeletion) : {};
       if (owners === null) {
         // Not known, so nothing is known to be this owner's: keep everything
         result.kept.push(...addresses);
+        result.unconfirmed?.push(...unused);
         return result;
       }
     }
@@ -320,15 +371,29 @@ async function deleteUnusedStoredCopies({ dbUnified, photoUpload, records, owner
         continue;
       }
       try {
-        await photoUpload.deleteImage(address);
-        result.deleted.push(address);
+        const receipt = await photoUpload.deleteImage(address);
+        if (confirmDeletion && receipt !== true) {
+          result.kept.push(address);
+          result.unconfirmed.push(address);
+        } else {
+          result.deleted.push(address);
+        }
       } catch (error) {
         logger.error('Could not delete a stored photo image', { address, error: error.message });
         result.kept.push(address);
+        result.unconfirmed?.push(address);
       }
     }
   } catch (error) {
     logger.error('Stored photo cleanup failed', { error: error.message });
+    if (confirmDeletion) {
+      for (const address of addresses) {
+        if (!result.deleted.includes(address) && !result.kept.includes(address)) {
+          result.kept.push(address);
+          result.unconfirmed.push(address);
+        }
+      }
+    }
   }
   return result;
 }
