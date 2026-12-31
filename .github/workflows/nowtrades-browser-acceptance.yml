@@ -114,6 +114,8 @@ jobs:
           --grep 'nowtrades-notifications-quality\.spec\.js|a customer saves the toggles|dormant instant email'
       - name: Verify compact admin directories and row selection
         run: npx playwright test e2e/admin-directory-compact.spec.js --project=chromium
+      - name: Verify admin dirty-field edit and conflict preservation
+        run: npx --no-install playwright test e2e/admin-user-edit-dirty-fields.spec.js --project=chromium
       - name: Verify directory search results on phone, tablet and desktop
         run: >-
           npx playwright test e2e/nowtrades-public-journeys.spec.js --project=chromium

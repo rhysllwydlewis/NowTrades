@@ -218,6 +218,61 @@ describe('F2 saving a user', () => {
     expect(mockStore.users[1].name).toBe('Robert');
   });
 
+  it('preserves more recent consent on a name-only edit and merges different deliberate fields', async () => {
+    const clientSnapshot = { name: 'Ada', email: 'ada@example.test', marketingOptIn: true };
+    Object.assign(mockStore.users[0], { notify_marketing: false, marketingOptIn: false });
+    await request(app())
+      .put('/api/admin/users/u1')
+      .send({ name: 'Ada Renamed', expectedFields: { name: clientSnapshot.name } })
+      .expect(200);
+    expect(mockStore.users[0]).toMatchObject({
+      name: 'Ada Renamed',
+      notify_marketing: false,
+      marketingOptIn: false,
+    });
+    await request(app())
+      .put('/api/admin/users/u1')
+      .send({ email: 'new@example.test', expectedFields: { email: clientSnapshot.email } })
+      .expect(200);
+    expect(mockStore.users[0]).toMatchObject({
+      name: 'Ada Renamed',
+      email: 'new@example.test',
+      marketingOptIn: false,
+    });
+  });
+
+  it('reports conflicting fields without saving a stale overlapping edit', async () => {
+    Object.assign(mockStore.users[0], {
+      name: 'Newer Name',
+      notify_marketing: false,
+      marketingOptIn: false,
+    });
+    const response = await request(app())
+      .put('/api/admin/users/u1')
+      .send({
+        name: 'My Draft',
+        marketingOptIn: true,
+        expectedFields: { name: 'Ada', marketingOptIn: true, email: 'ada@example.test' },
+      })
+      .expect(409);
+    expect(response.body.conflicts).toEqual(['name', 'marketingOptIn']);
+    expect(mockStore.users[0].name).toBe('Newer Name');
+    expect(mockStore.users[0].marketingOptIn).toBe(false);
+  });
+
+  it('does not apply a stale verification or consent change to a newly changed email', async () => {
+    mockStore.users[0].email = 'new@example.test';
+    const response = await request(app())
+      .put('/api/admin/users/u1')
+      .send({
+        marketingOptIn: true,
+        expectedFields: { marketingOptIn: false, email: 'ada@example.test' },
+      })
+      .expect(409);
+    expect(response.body.conflicts).toEqual(['email']);
+    expect(mockStore.users[0].marketingOptIn).toBeUndefined();
+  });
+
   it('reports a failed write as an error, not success', async () => {
     dbUnified.updateOne.mockResolvedValueOnce(false);
     const response = await request(app()).put('/api/admin/users/u1').send({ name: 'X' });
