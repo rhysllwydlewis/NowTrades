@@ -44,7 +44,7 @@ const {
   ticketMutationFilter,
   nextTicketTimestamp,
 } = require('../utils/ticketNormalization');
-const { PRIORITY_RANK } = require('../utils/tierPriority');
+const { ticketWaiting, compareTicketTriage, triageTimestamp } = require('../utils/ticketTriage');
 const {
   buildSupplierProGrantUpdate,
   buildSupplierProRevokeUpdate,
@@ -4263,6 +4263,9 @@ const CURRENT_TICKET = { throwOnError: true, requireCurrent: true };
 function adminTicketRecord(rawTicket) {
   return {
     ...normalizeTicketRecord(rawTicket, { generateId: uid }),
+    createdAt: triageTimestamp(rawTicket.createdAt),
+    updatedAt: triageTimestamp(rawTicket.updatedAt) || triageTimestamp(rawTicket.createdAt),
+    ...ticketWaiting(rawTicket),
     decisionRevision: rawTicket.updatedAt ?? null,
   };
 }
@@ -4275,36 +4278,8 @@ router.get('/tickets', authRequired, roleRequired('admin'), async (_req, res) =>
   try {
     const tickets = (await dbUnified.read('tickets', CURRENT_TICKET)).map(adminTicketRecord);
 
-    // Queue-oriented sort: surface unresolved, urgent/high-priority, and unassigned
-    // tickets first so admins can triage the most critical work immediately.
-    const ACTIVE_STATUSES = new Set(['open', 'in_progress']);
-    tickets.sort((a, b) => {
-      // 1. Active tickets before resolved/closed
-      const aActive = ACTIVE_STATUSES.has(a.status) ? 1 : 0;
-      const bActive = ACTIVE_STATUSES.has(b.status) ? 1 : 0;
-      if (bActive !== aActive) {
-        return bActive - aActive;
-      }
-
-      // 2. Higher priority first (urgent > high > medium > low)
-      const aPriority = PRIORITY_RANK[a.priority] || 2;
-      const bPriority = PRIORITY_RANK[b.priority] || 2;
-      if (bPriority !== aPriority) {
-        return bPriority - aPriority;
-      }
-
-      // 3. Unassigned before assigned (unassigned needs attention sooner)
-      const aUnassigned = a.assignedTo ? 0 : 1;
-      const bUnassigned = b.assignedTo ? 0 : 1;
-      if (bUnassigned !== aUnassigned) {
-        return bUnassigned - aUnassigned;
-      }
-
-      // 4. Oldest first within the same bucket (FIFO within priority)
-      const aTime = new Date(a.createdAt || 0).getTime();
-      const bTime = new Date(b.createdAt || 0).getTime();
-      return aTime - bTime;
-    });
+    // Preserve the canonical active/priority/unassigned/FIFO triage order.
+    tickets.sort(compareTicketTriage);
 
     res.json({ items: tickets });
   } catch (error) {

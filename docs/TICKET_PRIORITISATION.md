@@ -65,7 +65,9 @@ The admin ticket listing (`GET /api/admin/tickets`) now sorts tickets using a **
 1. **Active tickets first** — `open` and `in_progress` tickets appear before `resolved`/`closed`
 2. **Highest priority first** — `urgent` → `high` → `medium` → `low`
 3. **Unassigned before assigned** — unassigned tickets need attention sooner
-4. **Oldest first within the same bucket** — FIFO within the same urgency level
+4. **Oldest first within the same bucket** — FIFO within the same urgency level; unknown submission dates follow known dates, with stable ID ties.
+
+This is the default staff view; filters and pages preserve the API order. Explicit newest, oldest, last-updated and priority-only sorts remain available.
 
 ---
 
@@ -78,7 +80,7 @@ The admin tickets page (`/admin-tickets`) includes the following enhancements:
 - Open / In Progress / Resolved
 - Urgent ticket count
 - Unassigned active ticket count
-- Stale ticket count (active tickets with no admin reply in >48 hours)
+- Waiting >48h count (from the initial submission or first outstanding customer/supplier/partner message after a staff reply). Additional customer follow-ups and metadata edits do not reset that clock. Staff reply clears the wait; missing or contradictory history is shown as unknown. A later customer-only summary without conversation history cannot establish the start of the current waiting turn.
 - Pro Plus ticket count
 - Pro ticket count
 
@@ -92,7 +94,7 @@ The admin tickets page (`/admin-tickets`) includes the following enhancements:
 ### Per-Ticket Display
 
 - Account tier badge shown alongside sender name
-- Stale indicator (⚠ stale) shown for tickets waiting >48 hours
+- Waiting indicator shown strictly after 48 hours of the outstanding customer turn
 - Manage modal shows account tier, tier label, and priority source
 
 ---
