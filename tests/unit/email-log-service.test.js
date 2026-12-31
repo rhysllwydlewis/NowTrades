@@ -61,6 +61,10 @@ jest.mock('../../db-unified', () => {
                 return actual >= operand;
               case '$ne':
                 return actual !== operand;
+              case '$exists':
+                return (actual !== undefined) === operand;
+              case '$nin':
+                return !operand.includes(actual);
               default:
                 return true;
             }
@@ -229,6 +233,35 @@ describe('emailLog.service', () => {
     await expect(
       emailLogService.appendWebhookEvent({ RecordType: 'Opened', MessageID: 'missing' })
     ).resolves.toEqual({ matched: false, reason: 'unknown_message_id' });
+  });
+
+  test('historical outbox or uncertain logs never count as accepted provider sends', async () => {
+    const old = await emailLogService.createAttempt({ to: 'fixture@example.test' });
+    await emailLogService.updateStatus(old.id, {
+      provider: 'outbox',
+      status: 'sent',
+      postmarkMessageId: 'outbox-fixture',
+      sentAt: '2026-01-01',
+    });
+    const unknown = await emailLogService.createAttempt({ to: 'unknown@example.test' });
+    await emailLogService.updateStatus(unknown.id, {
+      provider: 'postmark',
+      status: 'sent',
+      postmarkMessageId: null,
+    });
+    const accepted = await emailLogService.createAttempt({ to: 'accepted@example.test' });
+    await emailLogService.updateStatus(accepted.id, {
+      status: 'sent',
+      postmarkMessageId: 'fixture-provider',
+    });
+    expect(await emailLogService.getLog(old.id)).toMatchObject({
+      status: 'outbox',
+      sentAt: null,
+      postmarkMessageId: null,
+    });
+    expect(await emailLogService.getLog(unknown.id)).toMatchObject({ status: 'unknown' });
+    const result = await emailLogService.getSummary();
+    expect(result.summary).toMatchObject({ sent: 1, delivered: 0, outbox: 1, unknown: 1 });
   });
 
   test('getSummary aggregates status counts and bounce/complaint rates instead of scanning in JS', async () => {

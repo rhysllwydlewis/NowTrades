@@ -220,11 +220,14 @@
     clearStatus();
 
     try {
-      await AdminShared.api('/api/admin/campaigns/test', 'POST', {
+      const result = await AdminShared.api('/api/admin/campaigns/test', 'POST', {
         to,
         ...values,
       });
-      setStatus(`✓ Test email sent to ${to}.`, 'success');
+      setStatus(
+        result.message || 'Test outcome unconfirmed.',
+        result.outcome === 'accepted' ? 'success' : 'error'
+      );
     } catch (err) {
       const msg = err && err.message ? err.message : 'Test send failed. Please try again.';
       setStatus(msg, 'error');
@@ -270,11 +273,7 @@
         audience,
         ...values,
       });
-      const { sent = 0, skipped = 0, total = 0 } = result || {};
-      setStatus(
-        `✓ Campaign sent. ${sent} delivered, ${skipped} skipped out of ${total} recipients.`,
-        'success'
-      );
+      setStatus(result.message || 'Campaign outcome unconfirmed.', result.ok ? 'success' : 'error');
     } catch (err) {
       const msg = err && err.message ? err.message : 'Campaign send failed. Please try again.';
       setStatus(msg, 'error');

@@ -44,7 +44,11 @@ describe('Postmark — Graceful Degradation (no API key configured)', () => {
     expect(src).toContain('saving email to /outbox instead');
     expect(src).toContain('saveEmailToOutbox');
     expect(src).toContain("status: 'disabled'");
-    expect(src).toContain('Postmark not configured. Email saved to outbox.');
+    expect(src).toContain('Postmark not configured; email not sent.');
+    // A storage refusal must not claim that metadata was saved.
+    expect(src).toContain(
+      "(outboxSaved ? ' Metadata saved to outbox.' : ' Outbox metadata could not be saved.')"
+    );
   });
 
   it('outbox save creates a metadata-only .eml file; the full email is only kept in memory', () => {

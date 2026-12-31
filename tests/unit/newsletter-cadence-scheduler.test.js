@@ -133,11 +133,24 @@ describe('runNewsletterCadence', () => {
         audience: 'both',
       },
     });
-    mockSendCampaign.mockResolvedValue({ sent: 10, failed: 1, total: 11 });
+    mockSendCampaign.mockResolvedValue({
+      sent: 10,
+      accepted: 10,
+      delivered: 0,
+      failed: 1,
+      total: 11,
+    });
 
     const result = await runNewsletterCadence();
 
-    expect(result).toEqual({ skipped: false, sent: 10, failed: 1, total: 11 });
+    expect(result).toEqual({
+      skipped: false,
+      sent: 10,
+      accepted: 10,
+      delivered: 0,
+      failed: 1,
+      total: 11,
+    });
     expect(mockSendCampaign).toHaveBeenCalledWith(
       expect.objectContaining({ audience: 'both', subject: 'Weekly update' })
     );
@@ -145,10 +158,42 @@ describe('runNewsletterCadence', () => {
       'settings',
       expect.objectContaining({
         newsletterAutomation: expect.objectContaining({
-          lastRunStats: { sent: 10, failed: 1, total: 11, trigger: 'scheduler' },
+          lastRunStats: {
+            sent: 10,
+            accepted: 10,
+            delivered: 0,
+            failed: 1,
+            total: 11,
+            trigger: 'scheduler',
+          },
         }),
       })
     );
+  });
+
+  it('records an outbox-only run without a new last accepted timestamp', async () => {
+    dbUnified.read.mockResolvedValue({
+      newsletterAutomation: {
+        enabled: true,
+        cadence: 'weekly',
+        dayOfWeek: new Date().getUTCDay(),
+        subject: 'Fixture',
+        bodyHtml: '<p>Fixture</p>',
+      },
+    });
+    mockSendCampaign.mockResolvedValue({
+      total: 1,
+      accepted: 0,
+      sent: 0,
+      delivered: 0,
+      outbox: 1,
+      failed: 0,
+    });
+    const result = await runNewsletterCadence();
+    expect(result).toMatchObject({ accepted: 0, outbox: 1 });
+    const saved = dbUnified.writeAndVerify.mock.calls[0][1].newsletterAutomation;
+    expect(saved.lastRunAt).toBeDefined();
+    expect(saved.lastSentAt).toBeUndefined();
   });
 
   it('skips without sending when EMAIL_ENABLED is false, even if due today', async () => {

@@ -149,7 +149,7 @@ describe('marketing consent integrity', () => {
     );
     dbUnified.read.mockResolvedValueOnce(users).mockResolvedValueOnce([]);
     const result = await sendCampaign({ audience: 'marketing', subject: 'Fixture' });
-    expect(result).toEqual({ sent: 0, failed: 1, total: 1 });
+    expect(result).toMatchObject({ sent: 0, suppressed: 1, failed: 0, total: 1 });
     expect(postmark.sendMail).not.toHaveBeenCalled();
   });
 
@@ -159,11 +159,94 @@ describe('marketing consent integrity', () => {
       .mockResolvedValueOnce([])
       .mockRejectedValueOnce(new Error('Unavailable'))
       .mockResolvedValueOnce([]);
-    expect(await sendCampaign({ audience: 'marketing', subject: 'Fixture' })).toEqual({
+    expect(await sendCampaign({ audience: 'marketing', subject: 'Fixture' })).toMatchObject({
       sent: 0,
       failed: 1,
       total: 1,
     });
     expect(postmark.sendMail).not.toHaveBeenCalled();
+  });
+});
+
+test('campaign counts only provider-confirmed acceptance; preview, outbox, failures and unknown are disjoint', async () => {
+  const receiptResults = [
+    { provider: 'postmark', PostmarkMessageID: 'fixture-accepted', ErrorCode: 0 },
+    { provider: 'outbox', status: 'disabled', MessageID: 'outbox-fixture' },
+    { provider: 'outbox', previewSuppressed: true },
+    { provider: 'postmark' },
+    { provider: 'postmark', status: 'failed' },
+    { status: 'queued', queueJobId: 'fixture-job' },
+  ];
+  setupDb({
+    users: receiptResults.map((_, i) => ({
+      email: `fixture-${i}@example.test`,
+      marketingOptIn: true,
+    })),
+  });
+  for (const result of receiptResults) {
+    postmark.sendMail.mockResolvedValueOnce(result);
+  }
+  expect(await sendCampaign({ audience: 'marketing', subject: 'Synthetic only' })).toEqual({
+    total: 6,
+    accepted: 1,
+    sent: 1,
+    delivered: 0,
+    queued: 1,
+    suppressed: 1,
+    outbox: 1,
+    failed: 1,
+    unknown: 1,
+    outboxUnavailable: 0,
+  });
+});
+
+test('campaign counts match explicit refusal and transport uncertainty, and exposes outbox storage failure', async () => {
+  setupDb({
+    users: [
+      { email: 'one@example.test', marketingOptIn: true },
+      { email: 'two@example.test', marketingOptIn: true },
+      { email: 'three@example.test', marketingOptIn: true },
+    ],
+  });
+  postmark.sendMail
+    .mockRejectedValueOnce(Object.assign(new Error('Refused'), { deliveryOutcome: 'failed' }))
+    .mockRejectedValueOnce(
+      Object.assign(new Error('Ack lost'), { deliveryOutcome: 'unknown', outboxSaved: false })
+    )
+    .mockResolvedValueOnce({ provider: 'outbox', previewSuppressed: true, outboxSaved: false });
+  expect(await sendCampaign({ audience: 'marketing', subject: 'Fixture' })).toMatchObject({
+    total: 3,
+    accepted: 0,
+    delivered: 0,
+    failed: 1,
+    unknown: 1,
+    suppressed: 1,
+    outboxUnavailable: 2,
+  });
+});
+
+test('missing receipt values count once per recipient without claiming acceptance', async () => {
+  setupDb({
+    users: [null, undefined, false, ''].map((_, index) => ({
+      email: `missing-receipt-${index}@example.test`,
+      marketingOptIn: true,
+    })),
+  });
+  postmark.sendMail
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(null)
+    .mockRejectedValueOnce(undefined);
+  expect(await sendCampaign({ audience: 'marketing', subject: 'Fixture' })).toEqual({
+    total: 4,
+    accepted: 0,
+    delivered: 0,
+    queued: 0,
+    suppressed: 0,
+    outbox: 0,
+    failed: 0,
+    unknown: 4,
+    outboxUnavailable: 0,
+    sent: 0,
   });
 });
