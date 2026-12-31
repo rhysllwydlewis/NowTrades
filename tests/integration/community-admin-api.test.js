@@ -34,6 +34,9 @@ function matches(record, filter) {
           )
       : record[key];
     if (expected && typeof expected === 'object' && !Array.isArray(expected)) {
+      if ('$exists' in expected) {
+        return (actual !== undefined) === expected.$exists;
+      }
       if ('$in' in expected) {
         return expected.$in.includes(actual);
       }
@@ -479,6 +482,140 @@ describe('admin content review', () => {
     expect(mockDb.all('community_discussions')[0][field]).toBe(value);
   });
 
+  it('requires a reviewed nullable revision before publishing held content', async () => {
+    mockDb.seed('community_discussions', [{ ...discussion, state: 'quarantined' }]);
+    const approve = body =>
+      request(app)
+        .post('/api/v1/admin/community/content/discussion/d-1/action')
+        .set('Cookie', cookie(users.moderator))
+        .send({ action: 'approve', ...body });
+    const omitted = await approve({});
+    expect(omitted.status).toBe(409);
+    expect(mockDb.all('community_discussions')[0].state).toBe('quarantined');
+    expect(mockDb.all('community_moderation_actions')).toHaveLength(0);
+    expect(mockDb.all('notifications')).toHaveLength(0);
+    const accepted = await approve({ expectedUpdatedAt: null });
+    expect(accepted.status).toBe(200);
+    expect(accepted.body).toMatchObject({ changed: true, state: 'published' });
+    expect(mockDb.all('notifications')).toEqual([
+      expect.objectContaining({
+        title: 'Your post is now published',
+        message: 'Your post was approved and is now visible in the community.',
+        actionUrl: community.discussionPath(discussion),
+        actionText: 'View discussion',
+        metadata: {},
+      }),
+    ]);
+  });
+
+  it('links the confirmed publication notice to the approved reply', async () => {
+    mockDb.seed('community_replies', [{ ...reply, state: 'quarantined' }]);
+    const accepted = await request(app)
+      .post('/api/v1/admin/community/content/reply/r-1/action')
+      .set('Cookie', cookie(users.moderator))
+      .send({ action: 'approve', expectedUpdatedAt: null });
+    expect(accepted.status).toBe(200);
+    expect(mockDb.all('community_replies')[0].state).toBe('published');
+    expect(mockDb.all('notifications')).toEqual([
+      expect.objectContaining({
+        message: 'Your post was approved and is now visible in the community.',
+        actionUrl: `${community.discussionPath(discussion)}#reply-${reply.id}`,
+        actionText: 'View discussion',
+        metadata: {},
+      }),
+    ]);
+  });
+
+  it('commits held approval only once and includes the reviewed revision', async () => {
+    const reviewed = '2026-07-10T00:00:00.000Z';
+    mockDb.seed('community_discussions', [
+      { ...discussion, state: 'quarantined', updatedAt: reviewed },
+    ]);
+    const queue = await request(app)
+      .get('/api/v1/admin/community/content?state=quarantined')
+      .set('Cookie', cookie(users.moderator));
+    expect(queue.body.items[0].updatedAt).toBe(reviewed);
+    const approve = expectedUpdatedAt =>
+      request(app)
+        .post('/api/v1/admin/community/content/discussion/d-1/action')
+        .set('Cookie', cookie(users.moderator))
+        .send({ action: 'approve', expectedUpdatedAt });
+    const results = await Promise.all([approve(reviewed), approve(reviewed)]);
+    expect(results.map(res => res.status).sort()).toEqual([200, 409]);
+    expect(results.find(res => res.status === 200).body).toMatchObject({
+      changed: true,
+      state: 'published',
+    });
+    expect(mockDb.all('community_discussions')[0].state).toBe('published');
+    expect(mockDb.all('community_moderation_actions')).toHaveLength(1);
+    expect(mockDb.all('notifications')).toHaveLength(1);
+    const fresh = mockDb.all('community_discussions')[0].updatedAt;
+    expect((await approve(fresh)).body).toMatchObject({ changed: false, state: 'published' });
+    expect(mockDb.all('notifications')).toHaveLength(1);
+  });
+
+  it.each(['write', 'audit', 'notice'])(
+    'does not publish or tell the author when %s cannot persist',
+    async failedStep => {
+      const updatedAt = '2026-07-10T00:00:00.000Z';
+      mockDb.seed('community_discussions', [{ ...discussion, state: 'quarantined', updatedAt }]);
+      const write = mockDb.updateOne.getMockImplementation();
+      const insert = mockDb.insertOne.getMockImplementation();
+      const insertAbsent = mockDb.insertIfAbsent.getMockImplementation();
+      if (failedStep === 'write') {
+        mockDb.updateOne.mockImplementation((collection, filter, update, options) =>
+          collection === 'community_discussions' && update.$set?.state === 'published'
+            ? Promise.resolve(false)
+            : write(collection, filter, update, options)
+        );
+      }
+      if (failedStep === 'audit') {
+        mockDb.insertOne.mockImplementation((collection, doc, options) =>
+          collection === 'community_moderation_actions'
+            ? Promise.resolve(false)
+            : insert(collection, doc, options)
+        );
+      }
+      if (failedStep === 'notice') {
+        mockDb.insertIfAbsent.mockImplementation((collection, filter, doc) =>
+          collection === 'notifications'
+            ? Promise.resolve({ inserted: false })
+            : insertAbsent(collection, filter, doc)
+        );
+      }
+      try {
+        const res = await request(app)
+          .post('/api/v1/admin/community/content/discussion/d-1/action')
+          .set('Cookie', cookie(users.moderator))
+          .send({ action: 'approve', expectedUpdatedAt: updatedAt });
+        expect(res.status).toBe(failedStep === 'write' ? 409 : 500);
+        expect(res.body.applied).toBeUndefined();
+        expect(mockDb.all('community_discussions')[0]).toMatchObject({
+          state: 'quarantined',
+          updatedAt,
+        });
+        expect(mockDb.all('community_moderation_actions')).toHaveLength(0);
+        expect(mockDb.all('notifications')).toHaveLength(0);
+      } finally {
+        mockDb.updateOne.mockImplementation(write);
+        mockDb.insertOne.mockImplementation(insert);
+        mockDb.insertIfAbsent.mockImplementation(insertAbsent);
+      }
+    }
+  );
+
+  it('does not claim a held reply is published while its parent is held', async () => {
+    mockDb.seed('community_discussions', [{ ...discussion, state: 'quarantined' }]);
+    mockDb.seed('community_replies', [{ ...reply, state: 'quarantined' }]);
+    const result = await request(app)
+      .post('/api/v1/admin/community/content/reply/r-1/action')
+      .set('Cookie', cookie(users.moderator))
+      .send({ action: 'approve', expectedUpdatedAt: null });
+    expect(result.status).toBe(409);
+    expect(mockDb.all('community_replies')[0].state).toBe('quarantined');
+    expect(mockDb.all('notifications')).toHaveLength(0);
+  });
+
   it('moves a discussion to another category', async () => {
     mockDb.seed('community_categories', [
       ...mockDb.all('community_categories'),
@@ -708,6 +845,93 @@ describe('admin reports', () => {
       .send({ status: 'dismissed', decision: 'No breach', decisionReason: 'Within guidelines' });
     const notification = mockDb.all('notifications').find(item => item.userId === 'u-reporter');
     expect(notification.message).toContain('did not break');
+  });
+
+  it('upholds once across repeated/concurrent requests and does not reopen a final report', async () => {
+    const uphold = () =>
+      request(app)
+        .patch('/api/v1/admin/community/reports/rep-1')
+        .set('Cookie', cookie(users.moderator))
+        .send({ status: 'actioned', decision: 'Report upheld' });
+    const responses = await Promise.all([uphold(), uphold()]);
+    expect(responses.map(res => res.body.changed).sort()).toEqual([false, true]);
+    expect(
+      mockDb.all('community_user_stats').find(row => row.userId === users.member.id).upheldReports
+    ).toBe(1);
+    expect(mockDb.all('notifications')).toHaveLength(1);
+    expect(mockDb.all('notifications')[0].message).toContain('upheld your report');
+    const audits = mockDb.all('community_moderation_actions');
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({
+      action: 'report_upheld',
+      targetId: 'rep-1',
+      moderatorId: users.moderator.id,
+    });
+    expect(mockDb.all('community_reports')[0].decisionHistory).toEqual([
+      expect.objectContaining({
+        auditId: audits[0].id,
+        from: 'open',
+        to: 'actioned',
+        action: 'report_upheld',
+      }),
+    ]);
+    const conflict = await request(app)
+      .patch('/api/v1/admin/community/reports/rep-1')
+      .set('Cookie', cookie(users.moderator))
+      .send({ status: 'dismissed' });
+    expect(conflict.status).toBe(409);
+    expect(mockDb.all('notifications')).toHaveLength(1);
+  });
+
+  it('records real assign, escalate and dismiss actions instead of restore', async () => {
+    const update = body =>
+      request(app)
+        .patch('/api/v1/admin/community/reports/rep-1')
+        .set('Cookie', cookie(users.admin))
+        .send(body);
+    expect((await update({ assignToMe: true })).status).toBe(200);
+    expect((await update({ status: 'escalated' })).status).toBe(200);
+    expect((await update({ status: 'dismissed', decision: 'No breach' })).status).toBe(200);
+    const actions = mockDb.all('community_moderation_actions');
+    expect(actions.map(row => row.action)).toEqual([
+      'report_assigned',
+      'report_escalated',
+      'report_dismissed',
+    ]);
+    expect(
+      mockDb
+        .all('community_reports')[0]
+        .decisionHistory.map(row => [row.action, row.auditId, row.to])
+    ).toEqual([
+      ['report_assigned', actions[0].id, 'in_review'],
+      ['report_escalated', actions[1].id, 'escalated'],
+      ['report_dismissed', actions[2].id, 'dismissed'],
+    ]);
+  });
+
+  it('rolls back report, penalty and audit if the outcome notice cannot be persisted', async () => {
+    const insertAbsent = mockDb.insertIfAbsent.getMockImplementation();
+    mockDb.insertIfAbsent.mockImplementation((collection, filter, doc) =>
+      collection === 'notifications'
+        ? Promise.resolve({ inserted: false })
+        : insertAbsent(collection, filter, doc)
+    );
+    try {
+      const res = await request(app)
+        .patch('/api/v1/admin/community/reports/rep-1')
+        .set('Cookie', cookie(users.moderator))
+        .send({ status: 'actioned' });
+      expect(res.status).toBe(500);
+      expect(mockDb.all('community_reports')[0].status).toBe('open');
+      expect(mockDb.all('community_moderation_actions')).toHaveLength(0);
+      expect(
+        mockDb.all('community_user_stats').find(row => row.userId === users.member.id)
+          ?.upheldReports || 0
+      ).toBe(0);
+      expect(mockDb.all('notifications')).toHaveLength(0);
+    } finally {
+      mockDb.insertIfAbsent.mockImplementation(insertAbsent);
+    }
   });
 
   it('will not let a plain moderator resolve an escalated report', async () => {

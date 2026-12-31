@@ -78,8 +78,11 @@ async function fixture(page) {
     }
     if (url.pathname === '/api/v1/admin/community/reports/report-21' && req.method() === 'PATCH') {
       // No external action: this request changes only the inert browser fixture.
+      expect(req.postDataJSON()).toEqual({ status: 'dismissed', expectedUpdatedAt: null });
       reports = reports.filter(row => row.id !== 'report-21');
-      return route.fulfill({ json: { ok: true } });
+      return route.fulfill({
+        json: { report: { id: 'report-21', status: 'dismissed' }, changed: true },
+      });
     }
     if (url.pathname === '/api/v1/admin/community/content') {
       const type = url.searchParams.get('type');
