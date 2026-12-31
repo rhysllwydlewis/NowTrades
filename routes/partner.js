@@ -19,6 +19,7 @@ const { passwordOk } = require('../middleware/validation');
 const partnerService = require('../services/partnerService');
 const postmark = require('../utils/postmark');
 const { notifyAdmins } = require('../services/notifyAdmins.service');
+const { ticketResponsesForOwner } = require('../utils/ticketNormalization');
 
 const router = express.Router();
 const CASHOUT_METHODS = Object.freeze(['amazon_voucher', 'prepaid_debit_card']);
@@ -111,7 +112,7 @@ function ticketPublicShape(ticket) {
     updatedAt: ticket.updatedAt,
     lastReplyAt: ticket.lastReplyAt,
     lastReplyBy: ticket.lastReplyBy,
-    responses: Array.isArray(ticket.responses) ? ticket.responses : [],
+    responses: ticketResponsesForOwner(ticket.responses),
     responseCount: Array.isArray(ticket.responses) ? ticket.responses.length : 0,
   };
 }

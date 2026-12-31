@@ -19,6 +19,7 @@ const NotificationService = require('../services/notification.service');
 const { uid } = require('../store');
 const {
   normalizeTicketRecord,
+  ticketResponsesForOwner,
   ticketMutationFilter,
   nextTicketTimestamp,
   canUserAccessTicket,
@@ -100,6 +101,16 @@ function canTransitionStatus(currentStatus, nextStatus, role) {
   }
 
   return false;
+}
+
+// Delivery claims and provider/log identifiers are internal staff evidence,
+// not part of the customer's conversation. Do not mutate the persisted record.
+function ticketForRole(ticket, role) {
+  if (role === 'admin') {return ticket;}
+  return {
+    ...ticket,
+    responses: ticketResponsesForOwner(ticket.responses),
+  };
 }
 
 function summarizeTickets(tickets) {
@@ -341,7 +352,7 @@ router.get('/', authRequired, async (req, res) => {
     tickets = tickets.slice(offsetNum, offsetNum + limitNum);
 
     res.json({
-      tickets,
+      tickets: tickets.map(ticket => ticketForRole(ticket, userRole)),
       meta: {
         limit: limitNum,
         offset: offsetNum,
@@ -380,7 +391,7 @@ router.get('/:id', authRequired, async (req, res) => {
       return res.status(403).json({ error: 'Access denied' });
     }
 
-    res.json({ ticket });
+    res.json({ ticket: ticketForRole(ticket, req.user.role) });
   } catch (error) {
     logger.error('Error fetching ticket:', error);
     res.status(500).json({
@@ -511,7 +522,7 @@ router.put('/:id', authRequired, csrfProtection, writeLimiter, async (req, res) 
       details: { status, hasResponse: !!response, priority, assignedTo },
     });
 
-    res.json({ ticket });
+    res.json({ ticket: ticketForRole(ticket, req.user.role) });
   } catch (error) {
     logger.error('Error updating ticket:', error);
     res.status(500).json({
@@ -735,7 +746,7 @@ router.post('/:id/reply', authRequired, csrfProtection, writeLimiter, async (req
     res.json({
       success: true,
       reply,
-      ticket,
+      ticket: ticketForRole(ticket, userRole),
     });
   } catch (error) {
     logger.error('Error adding ticket reply:', error);

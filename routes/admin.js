@@ -4414,9 +4414,85 @@ router.put(
   }
 );
 
+const {
+  reserveAdminTicketReply,
+  recordAdminTicketReplyDelivery,
+  adminReplyReceipt,
+} = require('../services/adminTicketReply.service');
+const { emailDeliveryOutcome } = require('../services/emailDeliveryReceipt');
+
+async function deliverAdminTicketReply(ticket, message) {
+  const baseUrl = process.env.BASE_URL || process.env.APP_BASE_URL || 'https://nowtrades.com';
+  // /support lists the customer's tickets; there is no per-ticket page.
+  const ticketUrl = `${baseUrl.replace(/\/$/, '')}/support`;
+  const senderName = ticket.senderName || 'there';
+  const subjectText = ticket.subject || 'your support ticket';
+
+  // Escape user-supplied values before embedding in HTML to prevent XSS
+  const escapeHtml = str =>
+    String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+
+  const safeLineBreakHtml = str =>
+    escapeHtml(str)
+      .split(/\r?\n/)
+      .map(line => (line.trim() ? line : '&nbsp;'))
+      .join('<br>');
+
+  try {
+    const providerResult = await postmark.sendMail({
+      to: ticket.senderEmail,
+      from: process.env.POSTMARK_FROM_SUPPORT || process.env.POSTMARK_FROM,
+      subject: `Reply to your NowTrades support ticket: ${subjectText}`,
+      template: 'support-ticket-reply',
+      templateData: {
+        name: senderName,
+        ticketSubject: subjectText,
+        replyMessageHtml: safeLineBreakHtml(message),
+        ticketUrl,
+        supportEmail: process.env.POSTMARK_FROM_SUPPORT || process.env.POSTMARK_FROM,
+        preheader: 'The NowTrades Support Team has replied to your ticket.',
+      },
+      text: [
+        `Hi ${senderName},`,
+        '',
+        `You have received a reply to your support ticket: "${subjectText}"`,
+        '',
+        'Reply from support team:',
+        message,
+        '',
+        'To view and respond to your ticket, please visit:',
+        ticketUrl,
+        '',
+        '— The NowTrades Support Team',
+      ].join('\n'),
+      messageStream: 'outbound',
+      retryOnFailure: false,
+    });
+
+    const status = emailDeliveryOutcome(providerResult);
+    return {
+      status,
+      ...(typeof providerResult?.emailLogId === 'string'
+        ? { emailLogId: providerResult.emailLogId }
+        : {}),
+      ...(status === 'accepted' ? { providerMessageId: providerResult.PostmarkMessageID } : {}),
+      ...(status === 'queued' ? { queueJobId: providerResult.queueJobId } : {}),
+    };
+  } catch (error) {
+    // Transport failure can mean the acknowledgement was lost. Never retry
+    // automatically, or claim delivery merely because an address existed.
+    return { status: error?.deliveryOutcome === 'failed' ? 'failed' : 'unknown' };
+  }
+}
+
 /**
  * POST /api/admin/tickets/:id/reply
- * Add a reply to a ticket and notify the ticket creator by email.
+ * Save one reply and at most one email attempt per explicit operation ID.
  */
 router.post(
   '/tickets/:id/reply',
@@ -4425,151 +4501,82 @@ router.post(
   csrfProtection,
   async (req, res) => {
     try {
-      const rawTicket = await dbUnified.findOne(
-        'tickets',
-        { id: req.params.id },
-        { throwOnError: true }
-      );
-      if (!rawTicket) {
-        return res.status(404).json({ error: 'Ticket not found' });
-      }
-
-      const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
+      const { message: rawMessage, requestId } = req.body || {};
+      const message = typeof rawMessage === 'string' ? rawMessage.trim() : '';
       if (!message) {
         return res.status(400).json({ error: 'Message is required' });
       }
-
       if (message.length > 5000) {
         return res.status(400).json({ error: 'Reply message is too long (max 5000 characters)' });
       }
-      const ticket = normalizeTicketRecord(rawTicket, { generateId: uid });
-      const now = nextTicketTimestamp(rawTicket);
-      const reply = {
-        id: uid('reply'),
-        userId: req.user.id,
-        userName: req.user.name || req.user.email,
-        userRole: 'admin',
-        message,
-        createdAt: now,
-      };
-
-      ticket.responses = Array.isArray(ticket.responses)
-        ? ticket.responses
-        : Array.isArray(ticket.replies)
-          ? ticket.replies
-          : [];
-      ticket.responses.push(reply);
-      ticket.updatedAt = now;
-      ticket.lastReplyAt = now;
-      ticket.lastReplyBy = 'admin';
-      if (ticket.status === 'open') {
-        ticket.status = 'in_progress';
+      if (typeof requestId !== 'string' || !validator.isUUID(requestId, 4)) {
+        return res.status(400).json({ error: 'A valid reply request ID is required.' });
       }
 
-      delete ticket.replies;
-      const stored = await dbUnified.updateOne(
-        'tickets',
-        ticketMutationFilter(rawTicket, ticket.id),
-        {
-          $set: {
-            responses: ticket.responses,
-            updatedAt: ticket.updatedAt,
-            status: ticket.status,
-            lastReplyAt: ticket.lastReplyAt,
-            lastReplyBy: ticket.lastReplyBy,
+      const recordReplyAudit = (action, result, receiptRecorded) =>
+        auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action,
+          targetType: 'ticket',
+          targetId: result.ticket.id,
+          details: {
+            replyId: result.reply.id,
+            replySaved: true,
+            emailStatus: result.reply.emailDelivery.status,
+            receiptRecorded,
+            emailAccepted: result.reply.emailDelivery.status === 'accepted',
           },
-          $unset: { replies: '' },
-        },
-        { throwOnError: true }
-      );
-      if (!stored) {
-        return res.status(409).json({ error: 'This ticket has changed. Reload it and try again.' });
+        });
+
+      const reservation = await reserveAdminTicketReply({
+        ticketId: req.params.id,
+        actor: req.user,
+        requestId,
+        message,
+        onReserved: result =>
+          recordReplyAudit(
+            'TICKET_REPLIED',
+            result,
+            result.reply.emailDelivery.status === 'not_sent'
+          ),
+      });
+      if (reservation.error) {
+        return res.status(reservation.status).json({ error: reservation.error });
+      }
+      if (reservation.duplicate) {
+        return res.json(adminReplyReceipt(reservation));
       }
 
-      // Notify the ticket creator by email (best-effort, non-blocking)
-      if (ticket.senderEmail) {
-        const baseUrl =
-          process.env.BASE_URL || process.env.APP_BASE_URL || 'https://nowtrades.com';
-        // /support lists the customer's tickets; there is no per-ticket page.
-        const ticketUrl = `${baseUrl.replace(/\/$/, '')}/support`;
-        const senderName = ticket.senderName || 'there';
-        const subjectText = ticket.subject || 'your support ticket';
-
-        // Escape user-supplied values before embedding in HTML to prevent XSS
-        const escapeHtml = str =>
-          String(str)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
-
-        const safeLineBreakHtml = str =>
-          escapeHtml(str)
-            .split(/\r?\n/)
-            .map(line => (line.trim() ? line : '&nbsp;'))
-            .join('<br>');
-
+      let confirmed = reservation;
+      if (reservation.reply.emailDelivery.status === 'dispatching') {
+        const outcome = await deliverAdminTicketReply(reservation.ticket, message);
         try {
-          // Use the same branded support-ticket-reply template as the
-          // customer-facing /api/tickets/:id/reply endpoint (routes/tickets.js)
-          // — this endpoint previously sent a bare, unbranded inline-HTML
-          // email instead, even though it's the one the live admin ticket
-          // UI (admin-tickets.html) actually calls.
-          await postmark.sendMail({
-            to: ticket.senderEmail,
-            from: process.env.POSTMARK_FROM_SUPPORT || process.env.POSTMARK_FROM,
-            subject: `Reply to your NowTrades support ticket: ${subjectText}`,
-            template: 'support-ticket-reply',
-            templateData: {
-              name: senderName,
-              ticketSubject: subjectText,
-              replyMessageHtml: safeLineBreakHtml(message),
-              ticketUrl,
-              supportEmail: process.env.POSTMARK_FROM_SUPPORT || process.env.POSTMARK_FROM,
-              preheader: 'The NowTrades Support Team has replied to your ticket.',
-            },
-            text: [
-              `Hi ${senderName},`,
-              '',
-              `You have received a reply to your support ticket: "${subjectText}"`,
-              '',
-              'Reply from support team:',
-              message,
-              '',
-              'To view and respond to your ticket, please visit:',
-              ticketUrl,
-              '',
-              '— The NowTrades Support Team',
-            ].join('\n'),
-            messageStream: 'outbound',
+          const saved = await recordAdminTicketReplyDelivery(
+            reservation.ticket.id,
+            reservation.reply.id,
+            outcome,
+            result => recordReplyAudit('TICKET_REPLY_EMAIL_RECEIPT', result, true)
+          );
+          if (saved) {
+            confirmed = { ...reservation, ...saved };
+          }
+        } catch (error) {
+          // The saved dispatch claim remains, so no retry can duplicate the
+          // attempt. Return only the saved reply and unconfirmed receipt.
+          logger.warn('Ticket reply email receipt not confirmed', {
+            ticketId: reservation.ticket.id,
+            replyId: reservation.reply.id,
           });
-          logger.info(
-            `📧 Admin reply notification sent to ${ticket.senderEmail} for ticket ${ticket.id}`
-          );
-        } catch (emailError) {
-          // Non-fatal — log but do not fail the API response
-          logger.error(
-            `Failed to send admin reply notification email for ticket ${ticket.id}:`,
-            emailError
-          );
         }
       }
 
-      // Audit log
-      auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'TICKET_REPLIED',
-        targetType: 'ticket',
-        targetId: ticket.id,
-        details: { subject: ticket.subject, replyBy: 'admin', notified: Boolean(ticket.senderEmail) },
-      });
-
-      return res.json({ ticket, reply });
+      return res.json(adminReplyReceipt(confirmed));
     } catch (error) {
       logger.error('Error replying to admin ticket:', error);
-      return res.status(500).json({ error: 'Failed to reply to ticket' });
+      return res
+        .status(error.status === 503 ? 503 : 500)
+        .json({ error: 'Reply outcome could not be confirmed. Retry the same request.' });
     }
   }
 );

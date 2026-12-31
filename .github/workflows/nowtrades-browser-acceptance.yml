@@ -153,6 +153,7 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/admin-ticket-conflict.test.js
+          tests/unit/partner-routes-integration.test.js
           tests/integration/tickets-routes.test.js
       - name: Verify explicit announcement audience and staff inbox categorization
         run: >-
@@ -224,6 +225,8 @@ jobs:
         run: npx playwright test e2e/nowtrades-forbidden-auth.spec.js --project=chromium
       - name: Verify selected audit case disclosure and matching export
         run: npx --no-install playwright test e2e/admin-audit-reason.spec.js --project=chromium
+      - name: Verify durable reply receipt and preserved ticket edits
+        run: npx --no-install playwright test e2e/admin-ticket-reply-receipt.spec.js --project=chromium
       - name: Verify ticket decision reload and draft retention
         run: npx --no-install playwright test e2e/admin-ticket-decision-revisions.spec.js --project=chromium
       - name: Verify separated public announcement and private notification controls
@@ -319,6 +322,8 @@ jobs:
         run: node scripts/qa/community-interactions-pg.cjs
       - name: Verify atomic partner state and audit on isolated PostgreSQL
         run: node --test scripts/neon-adapter/admin-partner-state-acceptance.test.cjs
+      - name: Verify concurrent reply receipt and single provider attempt on isolated PostgreSQL
+        run: node --test scripts/neon-adapter/admin-ticket-reply-acceptance.test.cjs
       - name: Verify enquiry revision conflicts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/admin-enquiry-state-acceptance.test.cjs
       - name: Verify atomic email callback receipts on isolated PostgreSQL
