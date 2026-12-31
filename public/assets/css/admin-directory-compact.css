@@ -1,0 +1,203 @@
+/* Keep native desktop comparison tables. On a narrow screen, render the same
+   rows as compact records without a pinned action column covering their names. */
+.directory-select-label {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  body.has-admin-navbar.admin .admin-directory-wrap {
+    overflow: visible !important;
+    min-width: 0;
+  }
+
+  body.has-admin-navbar.admin .admin-directory-wrap table {
+    display: block;
+    min-width: 0 !important;
+    width: 100%;
+    margin: 0;
+    box-shadow: none;
+    overflow: visible;
+    white-space: normal;
+    table-layout: auto !important;
+  }
+
+  .admin-directory-wrap table :is(colgroup, col) {
+    display: none;
+  }
+
+  .admin-directory-wrap table :is(thead, tbody, thead tr) {
+    display: block;
+    width: 100%;
+  }
+
+  body.has-admin-navbar.admin .admin-directory-wrap table :is(th, td):last-child {
+    position: static;
+    box-shadow: none;
+    background: transparent;
+  }
+
+  /* Preserve column headers for assistive technology but expose only the
+     select-all control in the visible card-list header. */
+  .admin-directory-wrap thead th:not(:first-child) {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0 !important;
+  }
+
+  .admin-directory-wrap thead th:first-child {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    background: transparent;
+    border: 0;
+    text-align: start;
+    box-sizing: border-box;
+  }
+
+  .directory-select-label {
+    display: inline;
+    cursor: pointer;
+  }
+
+  .admin-directory-wrap tbody tr {
+    display: grid;
+    grid-template-columns: minmax(44px, 1fr) repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: 0.375rem 0.5rem;
+    padding: 0.625rem;
+    border: 1px solid #e8e5de;
+    border-radius: 0.625rem;
+    margin: 0 0 0.625rem;
+    box-sizing: border-box;
+  }
+
+  body.has-admin-navbar.admin .admin-directory-wrap tbody td {
+    display: block;
+    min-width: 0 !important;
+    max-width: none !important;
+    grid-column: span 2;
+    border: 0;
+    padding: 0.2rem 0 !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    overflow-wrap: anywhere;
+    text-overflow: clip !important;
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  body.has-admin-navbar.admin .admin-directory-wrap tbody td:first-child {
+    grid-column: span 1;
+    width: auto;
+    align-self: center;
+    text-align: start;
+  }
+
+  body.has-admin-navbar.admin .admin-directory-wrap tbody td:nth-child(2) {
+    grid-column: span 3;
+    align-self: center;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  body.has-admin-navbar.admin .admin-directory-wrap tbody td:is(:nth-child(3), :last-child, [colspan]) {
+    grid-column: 1 / -1;
+  }
+
+  body.has-admin-navbar.admin .admin-directory-wrap tbody td:last-child {
+    padding-top: 0.5rem !important;
+    border-top: 1px solid #e8e5de;
+  }
+
+  body.has-admin-navbar.admin .admin-directory-wrap tbody td[colspan] {
+    border: 0;
+    padding: 0.625rem !important;
+  }
+
+  .admin-directory-wrap tbody td:nth-child(n + 4):not(:last-child)::before {
+    display: block;
+    color: #566176;
+    font-size: 0.75rem;
+    font-weight: 600;
+    margin-bottom: 0.125rem;
+  }
+
+  #suppliersTable td:nth-child(4)::before { content: 'Approval'; }
+  #suppliersTable td:nth-child(5)::before { content: 'Verification'; }
+  #suppliersTable td:nth-child(6)::before { content: 'Subscription'; }
+  #suppliersTable td:nth-child(7)::before { content: 'Quality score'; }
+  #suppliersTable td:nth-child(8)::before { content: 'Tags'; }
+
+  #usersDirectoryTable td:nth-child(4)::before { content: 'Role'; }
+  #usersDirectoryTable td:nth-child(5)::before { content: 'Subscription'; }
+  #usersDirectoryTable td:nth-child(6)::before { content: 'Verified / method'; }
+  #usersDirectoryTable td:nth-child(7)::before { content: 'Signup / provider'; }
+  #usersDirectoryTable td:nth-child(8)::before { content: 'Email status'; }
+  #usersDirectoryTable td:nth-child(9)::before { content: 'Marketing'; }
+  #usersDirectoryTable td:nth-child(10)::before { content: 'Joined'; }
+  #usersDirectoryTable td:nth-child(11)::before { content: 'Last login'; }
+
+  .admin-directory-wrap input[type='checkbox'] {
+    width: 44px !important;
+    min-width: 44px;
+    height: 44px !important;
+    margin: 0;
+    max-width: 100%;
+    opacity: 1 !important;
+    accent-color: #10283a;
+  }
+
+  .admin-directory-wrap tbody td:nth-child(2) > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
+
+  #suppliersTable .admin-supplier-row-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.75rem), 1fr));
+    inline-size: auto;
+    gap: 0.375rem;
+  }
+
+  body.has-admin-navbar.admin #usersDirectoryTable .uc-actions-cell {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  body.has-admin-navbar.admin .admin-directory-wrap :is(.admin-supplier-row-actions, .uc-actions-cell, .row-more__panel) > :is(button, a, select),
+  body.has-admin-navbar.admin .admin-directory-wrap details.row-more > summary {
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+    align-content: center;
+    font-size: 0.875rem !important;
+    padding: 0.375rem !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+    margin: 0;
+  }
+
+  body.has-admin-navbar.admin .admin-directory-wrap .uc-actions-cell > :is(button, a) {
+    flex: 1 1 6rem;
+  }
+
+  .admin-directory-wrap .health-score-tooltip {
+    max-width: min(14rem, 100vw);
+    min-width: 0 !important;
+    white-space: normal !important;
+  }
+}

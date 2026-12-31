@@ -17,7 +17,10 @@
   async function init() {
     await loadAutoApproveVerificationFlag();
     const verification = document.getElementById('verificationFilter');
-    if (verification && new URLSearchParams(window.location.search).get('verification') === 'awaiting') {
+    if (
+      verification &&
+      new URLSearchParams(window.location.search).get('verification') === 'awaiting'
+    ) {
       verification.value = 'awaiting';
     }
     await loadSuppliers({ initial: true });
@@ -76,7 +79,11 @@
       }
       const updated = suppliers.map(supplier => {
         const healthData = calculateSupplierHealth(supplier);
-        return { ...supplier, healthScore: healthData.score, healthBreakdown: healthData.breakdown };
+        return {
+          ...supplier,
+          healthScore: healthData.score,
+          healthBreakdown: healthData.breakdown,
+        };
       });
       allSuppliers = updated;
       updateStats();
@@ -100,8 +107,12 @@
     if (await loadSuppliers()) {
       showToast(message, tone);
     } else {
-      const outcome = tone === 'warning' ? 'No tags were applied, and' : 'The change was saved, but';
-      showToast(`${outcome} the supplier list could not be refreshed. Reload this page before taking another action.`, 'warning');
+      const outcome =
+        tone === 'warning' ? 'No tags were applied, and' : 'The change was saved, but';
+      showToast(
+        `${outcome} the supplier list could not be refreshed. Reload this page before taking another action.`,
+        'warning'
+      );
     }
   }
 
@@ -391,12 +402,13 @@
 
       const supplierVerification = getEffectiveVerificationStatus(supplier);
       // Match the dashboard queue, including legacy records without a status.
-      const awaiting = !supplier.verified && (
-        !supplier.verificationStatus ||
-        ['pending', 'unverified', 'pending_review'].includes(supplier.verificationStatus)
-      );
+      const awaiting =
+        !supplier.verified &&
+        (!supplier.verificationStatus ||
+          ['pending', 'unverified', 'pending_review'].includes(supplier.verificationStatus));
       const matchesVerification =
-        verification === 'all' || (verification === 'awaiting' ? awaiting : supplierVerification === verification);
+        verification === 'all' ||
+        (verification === 'awaiting' ? awaiting : supplierVerification === verification);
 
       return (
         matchesSearch &&
@@ -438,6 +450,7 @@
       tbody.innerHTML =
         '<tr><td colspan="9" style="text-align: center; padding: 40px; color: #566176;">No suppliers found</td></tr>';
       updatePagination();
+      updateBulkActionsBar();
       return;
     }
 
@@ -467,7 +480,7 @@
           : '';
 
         return `
-        <tr${supplier._ownerDeleted ? ' style="opacity:0.75;background:#fff7f7;"' : ''}>
+        <tr role="row"${supplier._ownerDeleted ? ' style="opacity:0.75;background:#fff7f7;"' : ''}>
           <td><input type="checkbox" aria-label="Select ${escapeHtml(supplier.name || 'supplier')}" ${isSelected ? 'checked' : ''} data-action="toggleSelect" data-id="${escapeHtml(supplier.id)}"></td>
           <td class="col-wrap"><a href="/admin-supplier-detail?id=${escapeHtml(supplier.id)}" style="color: #4f46e5; font-weight: 500;">${escapeHtml(supplier.name || 'Unknown')}</a>${orphanBadge}</td>
           <td class="col-wrap">${escapeHtml(supplier.email || '')}</td>
@@ -595,7 +608,9 @@
     const selectAll = document.getElementById('selectAll');
     if (selectAll) {
       selectAll.checked = false;
+      selectAll.indeterminate = false;
     }
+    updateBulkActionsBar();
   }
 
   // Change page
@@ -606,8 +621,16 @@
     renderTable();
   }
 
+  function suppliersOnPage() {
+    const start = (currentPage - 1) * itemsPerPage;
+    return filteredSuppliers.slice(start, start + itemsPerPage);
+  }
+
   // Toggle supplier selection
   window.toggleSupplierSelection = function (supplierId) {
+    if (!suppliersOnPage().some(supplier => supplier.id === supplierId)) {
+      return;
+    }
     if (selectedSuppliers.has(supplierId)) {
       selectedSuppliers.delete(supplierId);
     } else {
@@ -622,9 +645,7 @@
     selectedSuppliers.clear();
 
     if (checked) {
-      const start = (currentPage - 1) * itemsPerPage;
-      const end = start + itemsPerPage;
-      filteredSuppliers.slice(start, end).forEach(s => selectedSuppliers.add(s.id));
+      suppliersOnPage().forEach(s => selectedSuppliers.add(s.id));
     }
 
     renderTable();
@@ -635,12 +656,22 @@
     const bar = document.getElementById('bulkActionsBar');
     const count = document.getElementById('selectedCount');
 
-    if (selectedSuppliers.size > 0) {
-      bar.style.display = 'flex';
-      count.textContent = `${selectedSuppliers.size} supplier${selectedSuppliers.size > 1 ? 's' : ''} selected`;
-    } else {
-      bar.style.display = 'none';
+    const pageIds = new Set(suppliersOnPage().map(supplier => supplier.id));
+    for (const id of selectedSuppliers) {
+      if (!pageIds.has(id)) {
+        selectedSuppliers.delete(id);
+      }
     }
+    const total = selectedSuppliers.size;
+    const master = document.getElementById('selectAll');
+    master.checked = pageIds.size > 0 && total === pageIds.size;
+    master.indeterminate = total > 0 && !master.checked;
+    master.disabled = pageIds.size === 0;
+    count.textContent = `${total} trade business${total === 1 ? '' : 'es'} selected`;
+    bar.style.display = total > 0 ? 'flex' : 'none';
+    bar.querySelectorAll('button').forEach(button => {
+      button.disabled = total === 0;
+    });
   }
 
   // Bulk actions
@@ -745,7 +776,9 @@
 
       const result = await AdminShared.api('/api/admin/suppliers/import-demo', 'POST', {});
 
-      await refreshAfterMutation(result.message || `Successfully imported ${result.total} supplier(s)`);
+      await refreshAfterMutation(
+        result.message || `Successfully imported ${result.total} supplier(s)`
+      );
     } catch (error) {
       console.error('Error importing demo suppliers:', error);
       showToast(`Failed to import demo suppliers: ${error.message}`, 'error');
