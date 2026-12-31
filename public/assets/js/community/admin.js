@@ -146,46 +146,123 @@
     );
   }
 
-  const PRIORITY_ORDER = { urgent: 0, high: 1, normal: 2, low: 3 };
-
-  /**
-   * Every report that still needs a decision: new ones, ones a moderator has picked up, and
-   * escalated ones. The endpoint filters on one status at a time.
-   * @returns {Promise<Object[]>} Reports, most urgent first.
-   */
-  async function loadPendingReports() {
-    const results = await Promise.all(
-      ['open', 'in_review', 'escalated'].map(status => EFC.api(`${ADMIN}/reports?status=${status}`))
-    );
-    return results
-      .flatMap(result => result.reports || [])
-      .sort(
-        (first, second) =>
-          (PRIORITY_ORDER[first.priority] ?? 9) - (PRIORITY_ORDER[second.priority] ?? 9) ||
-          new Date(first.createdAt) - new Date(second.createdAt)
-      );
-  }
-
-  /**
-   * Quarantined discussions and replies together; the endpoint returns one kind per request.
-   * @returns {Promise<Object[]>} Held items, newest first.
-   */
-  async function loadQuarantinedContent() {
-    const results = await Promise.all(
-      ['discussion', 'reply'].map(type =>
-        EFC.api(`${ADMIN}/content?state=quarantined&type=${type}`).then(result =>
-          (result.items || []).map(item => ({ ...item, kind: type }))
-        )
-      )
-    );
-    return results
-      .flat()
-      .sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt));
-  }
-
-  // Appeals and Audit are paged by the server (20 by default) but showed only the first page
+  const QUEUE_PAGE_SIZE = 20;
   const LIST_PAGE_SIZE = 50;
-  const listPage = { appeals: 1, audit: 1 };
+  const listPage = { reports: 1, content: 1, appeals: 1, audit: 1 };
+  const queueFilters = { reports: 'pending', content: 'all' };
+  const QUEUE_OPTIONS = {
+    reports: [
+      ['pending', 'All pending'],
+      ['open', 'Open'],
+      ['in_review', 'In review'],
+      ['escalated', 'Escalated'],
+    ],
+    content: [
+      ['all', 'All held content'],
+      ['discussion', 'Discussions'],
+      ['reply', 'Replies'],
+    ],
+  };
+  const REPORT_STATUS_LABELS = { open: 'Open', in_review: 'In review', escalated: 'Escalated' };
+  let loadSequence = 0;
+
+  function queueFrame(panel, tab) {
+    if (panel.dataset.queueTab !== tab || !panel.querySelector('[data-queue-results]')) {
+      panel.dataset.queueTab = tab;
+      const label = tab === 'reports' ? 'Report status' : 'Content type';
+      panel.innerHTML = `
+        <div class="efc-field" style="max-width:18rem;margin-bottom:1rem">
+          <label for="efc-queue-filter">${label}</label>
+          <select id="efc-queue-filter" style="min-height:44px">
+            ${QUEUE_OPTIONS[tab]
+              .map(
+                ([value, text]) =>
+                  `<option value="${value}"${queueFilters[tab] === value ? ' selected' : ''}>${text}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+        <div data-queue-results></div>`;
+      panel.querySelector('#efc-queue-filter').addEventListener('change', event => {
+        queueFilters[tab] = event.target.value;
+        listPage[tab] = 1;
+        load();
+      });
+    }
+    const results = panel.querySelector('[data-queue-results]');
+    results.setAttribute('aria-busy', 'true');
+    results.innerHTML = EFC.skeleton(3);
+    return results;
+  }
+
+  function confirmedPage(data, rows, tab, filter) {
+    const page = data?.pagination;
+    const scoped =
+      tab === 'reports'
+        ? data.status === filter &&
+          rows.every(row =>
+            filter === 'pending'
+              ? Object.hasOwn(REPORT_STATUS_LABELS, row.status)
+              : row.status === filter
+          )
+        : data.type === filter &&
+          data.state === 'quarantined' &&
+          rows.every(
+            row =>
+              row.state === 'quarantined' &&
+              (filter === 'all' ? ['discussion', 'reply'].includes(row.kind) : row.kind === filter)
+          );
+    if (
+      !scoped ||
+      !Number.isSafeInteger(page?.page) ||
+      page.page < 1 ||
+      page.limit !== QUEUE_PAGE_SIZE ||
+      !Number.isSafeInteger(page.total) ||
+      page.total < 0 ||
+      !Number.isSafeInteger(page.totalPages) ||
+      page.totalPages !== Math.max(1, Math.ceil(page.total / page.limit)) ||
+      page.page > page.totalPages ||
+      rows.length !== Math.max(0, Math.min(page.limit, page.total - (page.page - 1) * page.limit))
+    ) {
+      throw new Error('Queue page was not confirmed');
+    }
+    return page;
+  }
+
+  function queuePagerHtml(page, noun) {
+    const first = (page.page - 1) * page.limit + 1;
+    const last = Math.min(page.page * page.limit, page.total);
+    const text =
+      page.total === 0
+        ? `0 ${noun}`
+        : page.totalPages === 1
+          ? `Showing all ${page.total} ${noun}`
+          : `Showing ${first}–${last} of ${page.total} ${noun}`;
+    const buttons =
+      page.totalPages === 1
+        ? ''
+        : `
+      <button type="button" class="efc-action" data-queue-page="${page.page - 1}"${page.page <= 1 ? ' disabled' : ''}>← Previous</button>
+      <button type="button" class="efc-action" data-queue-page="${page.page + 1}"${page.page >= page.totalPages ? ' disabled' : ''}>Next →</button>`;
+    return `<nav aria-label="${noun} pagination" class="efc-pager" style="display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-top:1rem">
+      <p class="efc-meta" data-queue-summary role="status" tabindex="-1" style="margin:0 auto 0 0">${text}</p>${buttons}
+    </nav>`;
+  }
+
+  function finishQueue(results, tab, page, noun, focusQueue) {
+    listPage[tab] = page.page;
+    results.insertAdjacentHTML('beforeend', queuePagerHtml(page, noun));
+    results.removeAttribute('aria-busy');
+    results.querySelectorAll('[data-queue-page]').forEach(button => {
+      button.addEventListener('click', () => {
+        listPage[tab] = Number(button.dataset.queuePage);
+        load({ focusQueue: true });
+      });
+    });
+    if (focusQueue) {
+      results.querySelector('[data-queue-summary]')?.focus();
+    }
+  }
 
   /**
    * The "Showing 51-100 of 349" line with Previous / Next for a paged tab.
@@ -237,8 +314,10 @@
    * @returns {Promise<void>} Resolves when rendered.
    */
   // skipcq: JS-R1005 -- One switch across the admin panels keeps their shapes visible together.
-  async function load() {
+  async function load({ focusQueue = false } = {}) {
     const panel = document.getElementById('efc-admin-panel');
+    const sequence = ++loadSequence;
+    const current = () => sequence === loadSequence && panel.isConnected;
     try {
       if (active === 'dashboard') {
         const data = await EFC.api(`${ADMIN}/dashboard`);
@@ -253,13 +332,25 @@
       }
 
       if (active === 'reports') {
-        const reports = await loadPendingReports();
-        panel.innerHTML = reports.length
+        const results = queueFrame(panel, 'reports');
+        const filter = queueFilters.reports;
+        const data = await EFC.api(
+          `${ADMIN}/reports?status=${filter}&page=${listPage.reports}&limit=${QUEUE_PAGE_SIZE}`
+        );
+        if (!current()) {
+          return;
+        }
+        if (!Array.isArray(data?.reports)) {
+          throw new Error('Report queue unavailable');
+        }
+        const reports = data.reports;
+        const pagination = confirmedPage(data, reports, 'reports', filter);
+        results.innerHTML = reports.length
           ? `<ul class="efc-list">${reports
               .map(
                 report => `<li class="efc-discussion efc-discussion--stacked">
                   <p class="efc-meta"><span class="efc-badge">${EFC.esc(report.priority)}</span>
-                    ${EFC.esc(report.reasonLabel)} · ${EFC.esc(EFC.timeAgo(report.createdAt))}</p>
+                    ${EFC.esc(report.reasonLabel)} · ${EFC.esc(REPORT_STATUS_LABELS[report.status])} · ${EFC.esc(EFC.timeAgo(report.createdAt))}</p>
                   <p class="efc-discussion__excerpt">${EFC.esc(
                     (report.snapshot && report.snapshot.body) || ''
                   )}</p>
@@ -282,14 +373,30 @@
                 </li>`
               )
               .join('')}</ul>`
-          : EFC.emptyState('The queue is clear', 'There are no open discussion reports to review.');
+          : EFC.emptyState(
+              'No reports in this queue',
+              'There are no discussion reports matching this status.'
+            );
+        finishQueue(results, 'reports', pagination, 'reports', focusQueue);
         wireReportActions();
         return;
       }
 
       if (active === 'content') {
-        const items = await loadQuarantinedContent();
-        panel.innerHTML = `<p class="efc-meta">Content held for review. Approving publishes it; removing keeps the record for the audit trail.</p>
+        const results = queueFrame(panel, 'content');
+        const filter = queueFilters.content;
+        const data = await EFC.api(
+          `${ADMIN}/content?state=quarantined&type=${filter}&page=${listPage.content}&limit=${QUEUE_PAGE_SIZE}`
+        );
+        if (!current()) {
+          return;
+        }
+        if (!Array.isArray(data?.items)) {
+          throw new Error('Held content queue unavailable');
+        }
+        const items = data.items;
+        const pagination = confirmedPage(data, items, 'content', filter);
+        results.innerHTML = `<p class="efc-meta">Content held for review. Approving publishes it; removing keeps the record for the audit trail.</p>
           ${
             items.length
               ? `<ul class="efc-list">${items
@@ -297,7 +404,7 @@
                     item => `<li class="efc-discussion efc-discussion--stacked">
                       <h3 class="efc-discussion__title">${EFC.esc(item.title || 'Reply')}</h3>
                       <p class="efc-discussion__excerpt">${EFC.esc(item.excerpt)}</p>
-                      <p class="efc-meta">${EFC.esc(item.author.displayName)} · risk ${item.riskScore} · ${EFC.esc(
+                      <p class="efc-meta">${EFC.esc(item.author?.displayName || 'Unknown member')} · risk ${item.riskScore} · ${EFC.esc(
                         (item.riskSignals || []).join(', ') || 'no signals'
                       )}</p>
                       <div class="efc-post__actions">
@@ -314,8 +421,12 @@
                     </li>`
                   )
                   .join('')}</ul>`
-              : EFC.emptyState('Nothing held for review', 'No content is currently quarantined.')
+              : EFC.emptyState(
+                  'Nothing held for review',
+                  'No quarantined content matches this type.'
+                )
           }`;
+        finishQueue(results, 'content', pagination, 'held items', focusQueue);
         wireContentActions();
         return;
       }
@@ -414,6 +525,24 @@
       </form>`;
       wireSettings();
     } catch (error) {
+      if (!current()) {
+        return;
+      }
+      const results = panel.querySelector('[data-queue-results]');
+      if (results) {
+        results.removeAttribute('aria-busy');
+        results.innerHTML =
+          error.status === 403
+            ? EFC.emptyState('Moderator access required', 'Your account cannot open this queue.')
+            : EFC.errorState('We could not load this queue.');
+        results
+          .querySelector('[data-efc-retry]')
+          ?.addEventListener('click', () => load({ focusQueue: true }));
+        if (focusQueue) {
+          results.querySelector('[data-efc-retry]')?.focus();
+        }
+        return;
+      }
       panel.innerHTML =
         error.status === 403
           ? EFC.emptyState(
@@ -437,7 +566,9 @@
             body: { status: button.dataset.reportAction },
           });
           EFC.announce('Report updated.');
-          load();
+          if (active === 'reports') {
+            load({ focusQueue: true });
+          }
         } catch (error) {
           EFC.announce(error.message, 'error');
         }
@@ -458,7 +589,9 @@
             body: { action: button.dataset.contentAction },
           });
           EFC.announce('Decision applied.');
-          load();
+          if (active === 'content') {
+            load({ focusQueue: true });
+          }
         } catch (error) {
           EFC.announce(error.message, 'error');
         }

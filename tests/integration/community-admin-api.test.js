@@ -367,6 +367,82 @@ describe('admin content review', () => {
     expect(miss.body.items).toHaveLength(0);
   });
 
+  it('pages the combined held discussion and reply queue beyond 100, filters by type and excludes all other states', async () => {
+    const held = Array.from({ length: 65 }, (_, index) => ({
+      ...discussion,
+      id: `held-${String(index).padStart(3, '0')}`,
+      state: 'quarantined',
+      createdAt: '2026-07-01T00:00:00.000Z',
+    }));
+    mockDb.seed('community_discussions', [...held].reverse().concat(discussion));
+    mockDb.seed(
+      'community_replies',
+      [...held]
+        .reverse()
+        .map(item => ({
+          ...reply,
+          id: item.id,
+          state: 'quarantined',
+          createdAt: item.createdAt,
+        }))
+        .concat(reply)
+    );
+    const fetchPage = (type, page) =>
+      request(app)
+        .get(`/api/v1/admin/community/content?state=quarantined&type=${type}&page=${page}&limit=20`)
+        .set('Cookie', cookie(users.moderator))
+        .expect(200);
+    const seen = [];
+    for (let page = 1; page <= 7; page += 1) {
+      const response = await fetchPage('all', page);
+      expect(response.body.type).toBe('all');
+      expect(response.body.state).toBe('quarantined');
+      expect(response.body.pagination).toEqual({ page, limit: 20, total: 130, totalPages: 7 });
+      expect(response.body.items.every(item => item.state === 'quarantined')).toBe(true);
+      seen.push(...response.body.items.map(item => `${item.kind}:${item.id}`));
+    }
+    expect(new Set(seen).size).toBe(130);
+    expect(seen[20]).toBe('discussion:held-020');
+    expect(seen[129]).toBe('reply:held-064');
+    const replyPage = await fetchPage('reply', 2);
+    expect(replyPage.body.pagination).toEqual({ page: 2, limit: 20, total: 65, totalPages: 4 });
+    expect(replyPage.body.items[0]).toMatchObject({ kind: 'reply', id: 'held-020' });
+    const clamped = await fetchPage('discussion', 99);
+    expect(clamped.body.pagination.page).toBe(4);
+    expect(clamped.body.items).toHaveLength(5);
+    // Invalid combinations must not accidentally broaden to all content.
+    for (const query of [
+      'type=all',
+      'type=all&state=published',
+      'type=invalid&state=quarantined',
+      'type=reply&state=invalid',
+    ]) {
+      await request(app)
+        .get(`/api/v1/admin/community/content?${query}`)
+        .set('Cookie', cookie(users.moderator))
+        .expect(400);
+    }
+  });
+
+  it('does not show an empty combined held queue when one authoritative read fails', async () => {
+    const original = mockDb.find.getMockImplementation();
+    mockDb.find.mockImplementation((collection, filter, options) => {
+      if (collection === 'community_replies') {
+        expect(options).toEqual({ throwOnError: true, requireCurrent: true });
+        throw new Error('synthetic storage error');
+      }
+      return original(collection, filter, options);
+    });
+    try {
+      await request(app)
+        .get('/api/v1/admin/community/content?state=quarantined&type=all')
+        .set('Cookie', cookie(users.moderator))
+        .expect(500);
+    } finally {
+      mockDb.find.mockImplementation(original);
+    }
+  });
+
   const stateActions = [
     ['hide', 'hidden'],
     ['remove', 'removed'],
@@ -544,6 +620,75 @@ describe('admin reports', () => {
       .get('/api/v1/admin/community/reports?q=five')
       .set('Cookie', cookie(users.moderator));
     expect(res.body.reports).toHaveLength(2);
+  });
+
+  it('pages the entire pending queue in stable global priority/age/ID order and excludes resolved reports', async () => {
+    const statuses = ['open', 'in_review', 'escalated'];
+    const entries = Array.from({ length: 135 }, (_, index) => ({
+      ...report,
+      id: `report-${String(index).padStart(3, '0')}`,
+      priority: index % 2 === 0 ? 'normal' : 'high',
+      status: statuses[index % 3],
+      createdAt: '2026-07-06T00:00:00.000Z',
+    }));
+    mockDb.seed(
+      'community_reports',
+      [...entries]
+        .reverse()
+        .concat(
+          { ...report, id: 'resolved', status: 'actioned', priority: 'urgent' },
+          { ...report, id: 'dismissed', status: 'dismissed', priority: 'urgent' }
+        )
+    );
+    const fetchPage = (status, page) =>
+      request(app)
+        .get(`/api/v1/admin/community/reports?status=${status}&page=${page}&limit=20`)
+        .set('Cookie', cookie(users.moderator))
+        .expect(200);
+    const seen = [];
+    for (let page = 1; page <= 7; page += 1) {
+      const result = await fetchPage('pending', page);
+      expect(result.body.status).toBe('pending');
+      expect(result.body.pagination).toEqual({ page, limit: 20, total: 135, totalPages: 7 });
+      expect(result.body.reports.every(item => statuses.includes(item.status))).toBe(true);
+      seen.push(...result.body.reports.map(item => item.id));
+    }
+    expect(new Set(seen).size).toBe(135);
+    expect(seen[20]).toBe('report-041');
+    expect(seen[134]).toBe('report-134');
+    const filtered = await fetchPage('escalated', 2);
+    expect(filtered.body.pagination).toEqual({ page: 2, limit: 20, total: 45, totalPages: 3 });
+    expect(filtered.body.reports.every(item => item.status === 'escalated')).toBe(true);
+    const clamped = await fetchPage('pending', 99);
+    expect(clamped.body.pagination.page).toBe(7);
+    expect(clamped.body.reports).toHaveLength(15);
+    // Simulate a queue shrinking while the final page is open using fixture data only.
+    mockDb.seed('community_reports', entries.slice(0, 20));
+    const shortened = await fetchPage('pending', 7);
+    expect(shortened.body.pagination).toEqual({ page: 1, limit: 20, total: 20, totalPages: 1 });
+    await request(app)
+      .get('/api/v1/admin/community/reports?status=invalid')
+      .set('Cookie', cookie(users.moderator))
+      .expect(400);
+  });
+
+  it('reports a storage failure rather than a fabricated empty report queue', async () => {
+    const original = mockDb.find.getMockImplementation();
+    mockDb.find.mockImplementation((collection, filter, options) => {
+      if (collection === 'community_reports') {
+        expect(options).toEqual({ throwOnError: true, requireCurrent: true });
+        throw new Error('synthetic storage error');
+      }
+      return original(collection, filter, options);
+    });
+    try {
+      await request(app)
+        .get('/api/v1/admin/community/reports?status=pending')
+        .set('Cookie', cookie(users.moderator))
+        .expect(500);
+    } finally {
+      mockDb.find.mockImplementation(original);
+    }
   });
 
   it('assigns a report to the acting moderator', async () => {
