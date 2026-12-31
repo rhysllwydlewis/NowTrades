@@ -325,8 +325,8 @@
     });
   }
 
-  function openTicketModal(ticketId) {
-    const ticket = allTickets.find(item => item.id === ticketId);
+  function openTicketModal(ticketId, options = {}) {
+    const ticket = options.ticket || allTickets.find(item => item.id === ticketId);
     if (!ticket) {
       return;
     }
@@ -389,13 +389,16 @@
             <label class="small">Status
               <select id="ticketStatusSelect">${statusOptions}</select>
             </label>
-            <label class="small">Priority (admin override)
+            <label class="small">Priority
               <select id="ticketPrioritySelect">${priorityOptions}</select>
             </label>
             <label class="small">Assigned To
-              <input id="ticketAssignedTo" value="${escapeHtml(ticket.assignedTo || '')}" placeholder="admin@email.com">
+              <input id="ticketAssignedTo" placeholder="admin@email.com">
             </label>
           </div>
+
+          <p id="ticketDecisionFeedback" class="small" role="status" aria-live="polite"></p>
+          <button type="button" class="ef-cta btn btn-secondary btn-sm" id="reloadTicketBtn" hidden>Reload current ticket</button>
 
           <h4 class="ticket-modal__section-heading">Conversation</h4>
           <div class="ticket-modal__responses">${responsesHtml || '<p class="small">No replies yet.</p>'}</div>
@@ -415,7 +418,12 @@
 
     document.body.appendChild(modal);
 
+    let pending = false;
+    let stale = false;
     const close = () => {
+      if (pending) {
+        return;
+      }
       modal.remove();
       document.removeEventListener('keydown', handleKeydown);
     };
@@ -436,36 +444,157 @@
     // Register Escape-key listener after all click-close paths are wired
     document.addEventListener('keydown', handleKeydown);
 
-    modal.querySelector('#saveTicketBtn').addEventListener('click', async () => {
+    const fields = {
+      status: modal.querySelector('#ticketStatusSelect'),
+      priority: modal.querySelector('#ticketPrioritySelect'),
+      assignedTo: modal.querySelector('#ticketAssignedTo'),
+    };
+    const feedback = modal.querySelector('#ticketDecisionFeedback');
+    const reloadButton = modal.querySelector('#reloadTicketBtn');
+    const reply = modal.querySelector('#ticketReplyMessage');
+    const original = {
+      status: ticket.status,
+      priority: ticket.priority,
+      assignedTo: typeof ticket.assignedTo === 'string' ? ticket.assignedTo.trim() : '',
+    };
+    fields.assignedTo.value = original.assignedTo;
+    const draft = () =>
+      Object.fromEntries(
+        Object.entries(fields)
+          .map(([key, field]) => [key, field.value.trim()])
+          .filter(([key, value]) => value !== original[key])
+      );
+
+    for (const [key, value] of Object.entries(options.draft || {})) {
+      if (fields[key]) {
+        fields[key].value = value;
+      }
+    }
+    reply.value = options.reply || '';
+    feedback.textContent = options.feedback || '';
+    if (options.feedback) {
+      feedback.tabIndex = -1;
+      feedback.focus();
+    }
+
+    function setPending(value) {
+      pending = value;
+      modal.querySelectorAll('button, select, input, textarea').forEach(control => {
+        control.disabled =
+          value ||
+          (stale && ['saveTicketBtn', 'markResolvedBtn', 'sendReplyBtn'].includes(control.id));
+      });
+    }
+
+    function rememberTicket(current) {
+      allTickets = allTickets.map(item => (item.id === current.id ? current : item));
+      renderSummary();
+      renderTickets();
+    }
+
+    function reopen(current, changes, replyDraft, message) {
+      rememberTicket(current);
+      pending = false;
+      close();
+      openTicketModal(current.id, {
+        ticket: current,
+        draft: changes,
+        reply: replyDraft,
+        feedback: message,
+      });
+    }
+
+    reloadButton.addEventListener('click', async () => {
+      if (pending) {
+        return;
+      }
+      const changes = draft();
+      const replyDraft = reply.value;
+      setPending(true);
       try {
-        await AdminShared.api(`/api/admin/tickets/${ticket.id}`, 'PUT', {
-          status: modal.querySelector('#ticketStatusSelect').value,
-          priority: modal.querySelector('#ticketPrioritySelect').value,
-          assignedTo: modal.querySelector('#ticketAssignedTo').value.trim(),
-        });
-        Toast?.success?.('Ticket updated');
-        close();
-        await loadTickets();
+        const data = await AdminShared.api(`/api/admin/tickets/${encodeURIComponent(ticket.id)}`);
+        if (
+          !data.ticket ||
+          data.ticket.id !== ticket.id ||
+          !Object.hasOwn(data.ticket, 'decisionRevision')
+        ) {
+          throw new Error('Current ticket unavailable.');
+        }
+        const labels = { status: 'Status', priority: 'Priority', assignedTo: 'Assigned to' };
+        const current = Object.keys(changes)
+          .map(key => `${labels[key]}: ${data.ticket[key] || 'Unassigned'}`)
+          .join('; ');
+        reopen(
+          data.ticket,
+          changes,
+          replyDraft,
+          current
+            ? `Current saved values: ${current}. Your draft is retained. Review it before saving again.`
+            : 'Ticket refreshed. Your reply draft is retained.'
+        );
       } catch (error) {
-        Toast?.error?.(error.message || 'Failed to update ticket');
+        feedback.textContent = error.message || 'Failed to reload ticket.';
+        setPending(false);
       }
     });
 
-    modal.querySelector('#markResolvedBtn').addEventListener('click', async () => {
-      try {
-        await AdminShared.api(`/api/admin/tickets/${ticket.id}`, 'PUT', {
-          status: 'resolved',
-        });
-        Toast?.success?.('Ticket marked as resolved');
-        close();
-        await loadTickets();
-      } catch (error) {
-        Toast?.error?.(error.message || 'Failed to resolve ticket');
+    async function saveDecision(changes) {
+      if (pending || stale) {
+        return;
       }
+      if (!Object.keys(changes).length) {
+        feedback.textContent = 'No changes to save.';
+        return;
+      }
+      const replyDraft = reply.value;
+      const remaining = Object.fromEntries(
+        Object.entries(draft()).filter(([key]) => !Object.hasOwn(changes, key))
+      );
+      setPending(true);
+      try {
+        const data = await AdminShared.api(
+          `/api/admin/tickets/${encodeURIComponent(ticket.id)}`,
+          'PUT',
+          {
+            ...changes,
+            expectedUpdatedAt: ticket.decisionRevision,
+          }
+        );
+        if (
+          !data.ticket ||
+          data.ticket.id !== ticket.id ||
+          !Object.hasOwn(data.ticket, 'decisionRevision')
+        ) {
+          throw new Error('Ticket update could not be confirmed. Reload before retrying.');
+        }
+        const message = data.changed === false ? 'No changes to save.' : 'Ticket updated.';
+        AdminShared.showToast(message, 'success');
+        if (replyDraft || Object.keys(remaining).length) {
+          reopen(data.ticket, remaining, replyDraft, message);
+        } else {
+          pending = false;
+          close();
+          await loadTickets();
+        }
+      } catch (error) {
+        stale = true;
+        reloadButton.hidden = false;
+        feedback.textContent = `${error.message || 'Ticket update could not be confirmed.'} Reload its current values before saving. Your draft is retained.`;
+        setPending(false);
+      }
+    }
+
+    modal.querySelector('#saveTicketBtn').addEventListener('click', () => saveDecision(draft()));
+    modal.querySelector('#markResolvedBtn').addEventListener('click', () => {
+      fields.status.value = 'resolved';
+      saveDecision({ status: 'resolved' });
     });
 
     modal.querySelector('#sendReplyBtn').addEventListener('click', async () => {
-      const message = modal.querySelector('#ticketReplyMessage').value.trim();
+      if (pending || stale) {
+        return;
+      }
+      const message = reply.value.trim();
       if (!message) {
         Toast?.warning?.('Please add a reply message');
         return;

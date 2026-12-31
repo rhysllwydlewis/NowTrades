@@ -4237,6 +4237,14 @@ router.get('/public/features', async (req, res) => {
 
 const ADMIN_TICKET_STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
 const ADMIN_TICKET_PRIORITIES = ['low', 'medium', 'high', 'urgent'];
+const CURRENT_TICKET = { throwOnError: true, requireCurrent: true };
+
+function adminTicketRecord(rawTicket) {
+  return {
+    ...normalizeTicketRecord(rawTicket, { generateId: uid }),
+    decisionRevision: rawTicket.updatedAt ?? null,
+  };
+}
 
 /**
  * GET /api/admin/tickets
@@ -4244,9 +4252,7 @@ const ADMIN_TICKET_PRIORITIES = ['low', 'medium', 'high', 'urgent'];
  */
 router.get('/tickets', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
-    const tickets = (await dbUnified.read('tickets')).map(ticket =>
-      normalizeTicketRecord(ticket, { generateId: uid })
-    );
+    const tickets = (await dbUnified.read('tickets', CURRENT_TICKET)).map(adminTicketRecord);
 
     // Queue-oriented sort: surface unresolved, urgent/high-priority, and unassigned
     // tickets first so admins can triage the most critical work immediately.
@@ -4292,10 +4298,14 @@ router.get('/tickets', authRequired, roleRequired('admin'), async (_req, res) =>
  */
 router.get('/tickets/:id', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    const tickets = (await dbUnified.read('tickets')).map(ticket =>
-      normalizeTicketRecord(ticket, { generateId: uid })
-    );
-    const ticket = tickets.find(t => t.id === req.params.id);
+    let rawTicket = await dbUnified.findOne('tickets', { id: req.params.id }, CURRENT_TICKET);
+    if (!rawTicket) {
+      // Legacy list records may have a ticketId or _id rather than a stored
+      // id. Retain detail access while keeping mutation lookup canonical-only.
+      const rows = await dbUnified.read('tickets', CURRENT_TICKET);
+      rawTicket = rows.find(row => (row.id || row.ticketId || row._id) === req.params.id);
+    }
+    const ticket = rawTicket ? adminTicketRecord(rawTicket) : null;
 
     if (!ticket) {
       return res.status(404).json({ error: 'Ticket not found' });
@@ -4319,58 +4329,64 @@ router.put(
   csrfProtection,
   async (req, res) => {
     try {
-      const rawTicket = await dbUnified.findOne(
-        'tickets',
-        { id: req.params.id },
-        { throwOnError: true }
-      );
+      const rawTicket = await dbUnified.findOne('tickets', { id: req.params.id }, CURRENT_TICKET);
       if (!rawTicket) {
         return res.status(404).json({ error: 'Ticket not found' });
       }
 
-      const { status, priority, assignedTo } = req.body;
-      const ticket = normalizeTicketRecord(rawTicket, { generateId: uid });
+      const { status, priority, assignedTo, expectedUpdatedAt } = req.body || {};
+      const ticket = adminTicketRecord(rawTicket);
+      if (
+        !Object.hasOwn(req.body || {}, 'expectedUpdatedAt') ||
+        (expectedUpdatedAt !== null && typeof expectedUpdatedAt !== 'string')
+      ) {
+        return res
+          .status(400)
+          .json({ error: 'Ticket revision is required. Reload it and try again.' });
+      }
+      if (expectedUpdatedAt !== ticket.decisionRevision) {
+        return res.status(409).json({ error: 'This ticket has changed. Reload it and try again.' });
+      }
 
-      if (status) {
+      const changes = {};
+      if (status !== undefined) {
         if (!ADMIN_TICKET_STATUSES.includes(status)) {
           return res.status(400).json({ error: 'Invalid status' });
         }
-        ticket.status = status;
+        if (status !== ticket.status) {changes.status = status;}
       }
-      if (priority) {
+      if (priority !== undefined) {
         if (!ADMIN_TICKET_PRIORITIES.includes(priority)) {
           return res.status(400).json({ error: 'Invalid priority' });
         }
-        ticket.priority = priority;
-        ticket.prioritySource = 'admin';
+        if (priority !== ticket.priority) {
+          changes.priority = priority;
+          changes.prioritySource = 'admin';
+        }
       }
       if (assignedTo !== undefined) {
-        ticket.assignedTo = assignedTo || null;
+        if (assignedTo !== null && typeof assignedTo !== 'string') {
+          return res.status(400).json({ error: 'Invalid assignment' });
+        }
+        const normalized = assignedTo?.trim() || null;
+        if (normalized !== (ticket.assignedTo || null)) {changes.assignedTo = normalized;}
       }
 
-      ticket.updatedAt = nextTicketTimestamp(rawTicket);
-      ticket.updatedBy = req.user.id;
+      if (!Object.keys(changes).length) {return res.json({ ticket, changed: false });}
+      changes.updatedAt = nextTicketTimestamp(rawTicket);
+      changes.updatedBy = req.user.id;
 
       const stored = await dbUnified.updateOne(
         'tickets',
         ticketMutationFilter(rawTicket, ticket.id),
-        {
-          $set: {
-            status: ticket.status,
-            priority: ticket.priority,
-            prioritySource: ticket.prioritySource,
-            assignedTo: ticket.assignedTo,
-            updatedAt: ticket.updatedAt,
-            updatedBy: ticket.updatedBy,
-          },
-        },
-        { throwOnError: true }
+        { $set: changes },
+        CURRENT_TICKET
       );
-      if (!stored) {
+      if (stored !== true) {
         return res.status(409).json({ error: 'This ticket has changed. Reload it and try again.' });
       }
 
-      return res.json({ ticket });
+      return res.json({ ticket: adminTicketRecord({ ...rawTicket, ...changes }), changed: true });
     } catch (error) {
       logger.error('Error updating admin ticket:', error);
       return res.status(500).json({ error: 'Failed to update ticket' });

@@ -90,12 +90,115 @@ test('admin reply notifies only after confirmed storage and rejects oversized co
 test('admin metadata also refuses a stale version', async () => {
   const result = await request(app())
     .put('/api/admin/tickets/ticket-a')
-    .send({ status: 'resolved' });
+    .send({ status: 'resolved', expectedUpdatedAt: base.updatedAt });
   expect(result.status).toBe(409);
   expect(db.updateOne).toHaveBeenCalledWith(
     'tickets',
     { id: base.id, updatedAt: base.updatedAt },
     expect.any(Object),
-    { throwOnError: true }
+    { throwOnError: true, requireCurrent: true }
   );
 });
+
+test('stale screen revision refuses dirty assignment before writing current status or priority', async () => {
+  db.findOne.mockResolvedValue({
+    ...base,
+    status: 'closed',
+    updatedAt: '2026-01-02T00:00:00.000Z',
+  });
+  const result = await request(app()).put('/api/admin/tickets/ticket-a').send({
+    expectedUpdatedAt: base.updatedAt,
+    assignedTo: 'staff@example.invalid',
+  });
+  expect(result.status).toBe(409);
+  expect(db.updateOne).not.toHaveBeenCalled();
+});
+
+test('assignment-only write preserves status and automatic priority, requiring exact revision', async () => {
+  db.findOne.mockResolvedValue({ ...base, status: 'closed', prioritySource: 'auto' });
+  db.updateOne.mockResolvedValue(true);
+  const result = await request(app()).put('/api/admin/tickets/ticket-a').send({
+    expectedUpdatedAt: base.updatedAt,
+    assignedTo: ' staff@example.invalid ',
+  });
+  expect(result.status).toBe(200);
+  expect(result.body.ticket).toMatchObject({
+    status: 'closed',
+    priority: 'medium',
+    prioritySource: 'auto',
+    assignedTo: 'staff@example.invalid',
+  });
+  expect(db.updateOne.mock.calls[0][2].$set).toEqual({
+    assignedTo: 'staff@example.invalid',
+    updatedAt: result.body.ticket.decisionRevision,
+    updatedBy: 'admin-1',
+  });
+});
+
+test('unchanged automatic priority is a no-op, actual priority change marks provenance', async () => {
+  db.findOne.mockResolvedValue({ ...base, prioritySource: 'auto' });
+  db.updateOne.mockResolvedValue(true);
+  const web = app();
+  const same = await request(web)
+    .put('/api/admin/tickets/ticket-a')
+    .send({ expectedUpdatedAt: base.updatedAt, priority: 'medium' });
+  expect(same.status).toBe(200);
+  expect(same.body.changed).toBe(false);
+  expect(same.body.ticket.prioritySource).toBe('auto');
+  expect(db.updateOne).not.toHaveBeenCalled();
+  const changed = await request(web)
+    .put('/api/admin/tickets/ticket-a')
+    .send({ expectedUpdatedAt: base.updatedAt, priority: 'urgent' });
+  expect(changed.status).toBe(200);
+  expect(changed.body.ticket.prioritySource).toBe('admin');
+  expect(changed.body.ticket.priorityRank).toBe(4);
+  expect(db.updateOne.mock.calls[0][2].$set).toEqual({
+    priority: 'urgent',
+    prioritySource: 'admin',
+    updatedAt: changed.body.ticket.decisionRevision,
+    updatedBy: 'admin-1',
+  });
+});
+
+test('missing revision and non-scalar assignment refuse write, legacy missing timestamp explicit null is supported', async () => {
+  const web = app();
+  await request(web)
+    .put('/api/admin/tickets/ticket-a')
+    .send({ assignedTo: 'staff@example.invalid' })
+    .expect(400);
+  await request(web)
+    .put('/api/admin/tickets/ticket-a')
+    .send({ expectedUpdatedAt: base.updatedAt, assignedTo: {} })
+    .expect(400);
+  expect(db.updateOne).not.toHaveBeenCalled();
+  const legacy = { ...base };
+  delete legacy.updatedAt;
+  db.findOne.mockResolvedValue(legacy);
+  db.updateOne.mockResolvedValue(true);
+  const detail = await request(web).get('/api/admin/tickets/ticket-a').expect(200);
+  expect(detail.body.ticket.decisionRevision).toBeNull();
+  await request(web)
+    .put('/api/admin/tickets/ticket-a')
+    .send({ expectedUpdatedAt: null, assignedTo: 'staff@example.invalid' })
+    .expect(200);
+  expect(db.updateOne.mock.calls[0][1]).toEqual({ id: base.id, updatedAt: { $exists: false } });
+});
+
+test.each(['ticketId', '_id'])(
+  'strict detail still reads legacy %s alias without enabling alias writes',
+  async alias => {
+    const legacy = { ...base, [alias]: 'legacy-ticket' };
+    delete legacy.id;
+    db.findOne.mockResolvedValue(null);
+    db.read.mockResolvedValue([legacy]);
+    const web = app();
+    const detail = await request(web).get('/api/admin/tickets/legacy-ticket').expect(200);
+    expect(detail.body.ticket.id).toBe('legacy-ticket');
+    expect(db.read).toHaveBeenCalledWith('tickets', { throwOnError: true, requireCurrent: true });
+    await request(web)
+      .put('/api/admin/tickets/legacy-ticket')
+      .send({ status: 'resolved', expectedUpdatedAt: legacy.updatedAt })
+      .expect(404);
+    expect(db.updateOne).not.toHaveBeenCalled();
+  }
+);
