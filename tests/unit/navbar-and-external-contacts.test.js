@@ -326,8 +326,8 @@ describe('Admin registry — External Contacts', () => {
       'utf8'
     );
     expect(initSrc).toContain('class="ec-contact-row"');
-    expect(initSrc).toContain('role="button"');
-    expect(initSrc).toContain("e.key === 'Enter' || e.key === ' '");
-    expect(pageSrc).toContain('.ec-contact-row:focus-visible');
+    expect(initSrc).not.toContain('class="ec-contact-row" tabindex=');
+    expect(initSrc).toContain('ec-view-btn');
+    expect(pageSrc).toContain('.ec-view-btn:focus-visible');
   });
 });

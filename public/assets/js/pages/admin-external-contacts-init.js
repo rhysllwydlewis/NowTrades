@@ -7,7 +7,7 @@
   function esc(str) {
     const d = document.createElement('div');
     d.textContent = String(str ?? '');
-    return d.innerHTML;
+    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function safeExternalHref(url) {
@@ -54,7 +54,11 @@
   }
 
   function statusBadge(status) {
-    const c = STATUS_COLOURS[status] || { bg: '#f0eee9', color: '#3d4955', label: esc(status) };
+    const c = STATUS_COLOURS[status] || {
+      bg: '#f0eee9',
+      color: '#3d4955',
+      label: esc(status || 'Unknown'),
+    };
     return `<span style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:${c.bg};color:${c.color};">${c.label}</span>`;
   }
 
@@ -80,7 +84,14 @@
     byId('ecDetailModal').hidden = true;
     document.body.style.overflow = '';
     detailRequest++;
-    detailTrigger?.focus();
+    if (detailTrigger?.isConnected) {
+      detailTrigger.focus();
+    } else if (detailTrigger) {
+      const replacement = Array.from(document.querySelectorAll('.ec-view-btn')).find(
+        button => button.dataset.id === detailTrigger.dataset.id
+      );
+      (replacement || byId('ecSearch'))?.focus();
+    }
     detailTrigger = null;
   }
 
@@ -134,17 +145,20 @@
     tbody.innerHTML = contacts
       .map(c => {
         const preview = (c.subject || c.message || '').slice(0, 60);
-        return `<tr class="ec-contact-row" tabindex="0" role="button" data-id="${esc(c.id)}" aria-label="View enquiry from ${esc(c.name || c.email || 'external contact')}">
+        const label = `View enquiry from ${c.name || c.email || 'external contact'}${c.subject ? `: ${c.subject}` : ''}`;
+        const statusLabel = STATUS_COLOURS[c.status]?.label || c.status || 'Unknown';
+        return `<tr class="ec-contact-row">
         <td>${sourceBadge(c.source)}</td>
         <td class="uc-name-cell">
           <span class="uc-user-link">${esc(c.name || '—')}</span>
           <span class="uc-user-email">${esc(c.email || '')}</span>
+          <span class="ec-mobile-status">Status: ${esc(statusLabel)}</span>
         </td>
         <td style="font-size:13px;color:#3d4955;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(preview)}">${esc(preview) || '—'}</td>
         <td>${statusBadge(c.status)}</td>
         <td class="uc-date-cell">${fmtDate(c.receivedAt || c.createdAt)}</td>
         <td class="uc-actions-cell">
-          <button type="button" class="btn btn-ghost btn-xs ec-view-btn" data-id="${esc(c.id)}">View</button>
+          <button type="button" class="btn btn-ghost btn-xs ec-view-btn" data-id="${esc(c.id)}" aria-label="${esc(label)}">View</button>
         </td>
       </tr>`;
       })
@@ -158,12 +172,10 @@
     });
 
     tbody.querySelectorAll('.ec-contact-row').forEach(row => {
-      row.addEventListener('click', () => openDetail(row.dataset.id));
-      row.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          openDetail(row.dataset.id);
-        }
+      row.addEventListener('click', () => {
+        const button = row.querySelector('.ec-view-btn');
+        button?.focus();
+        button?.click();
       });
     });
   }
