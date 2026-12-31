@@ -82,7 +82,10 @@ describe('notification queue worker', () => {
 });
 
 describe('email queue worker', () => {
-  const sendMail = jest.fn(async () => ({}));
+  const sendMail = jest.fn(async () => ({
+    provider: 'postmark',
+    PostmarkMessageID: 'fixture-ack',
+  }));
   const logger = { info: jest.fn() };
   const findRecipient = jest.fn(async () => ({
     email: 'recipient@example.test',
@@ -147,23 +150,43 @@ describe('email queue worker', () => {
     expect(startEmailWorker()).toEqual({ processor: processEmailJob });
   });
 
-  it('honours account email preferences without acknowledging a provider delivery', async () => {
-    findRecipient.mockResolvedValueOnce({
-      email: 'recipient@example.test',
-      notify_account: false,
-    });
-    mockGetQueueContext.mockReturnValueOnce({
+  it.each([{ notify_account: false, notify: true }, { notify: false }])(
+    'honours current and legacy email opt-outs without provider delivery: %j',
+    async flags => {
+      findRecipient.mockResolvedValueOnce({ email: 'recipient@example.test', ...flags });
+      mockGetQueueContext.mockReturnValueOnce({
+        db,
+        logger,
+        postmark: { sendMail, FROM_NOREPLY: 'noreply@example.test' },
+      });
+
+      await expect(
+        processEmailJob({
+          data: { messageId: 'm1', conversationId: 'c1', recipientId: 'u2' },
+        })
+      ).resolves.toEqual({ status: 'skipped', reason: 'account_email_opt_out' });
+      expect(sendMail).not.toHaveBeenCalled();
+    }
+  );
+
+  it('does not claim provider delivery for a local outbox or an unconfirmed result', async () => {
+    mockGetQueueContext.mockReturnValue({
       db,
       logger,
-      postmark: { sendMail, FROM_NOREPLY: 'noreply@example.test' },
+      postmark: { sendMail, FROM_NOREPLY: 'noreply@example.invalid' },
     });
-
-    await expect(
-      processEmailJob({
-        data: { messageId: 'm1', conversationId: 'c1', recipientId: 'u2' },
-      })
-    ).resolves.toEqual({ status: 'skipped', reason: 'account_email_opt_out' });
-    expect(sendMail).not.toHaveBeenCalled();
+    const job = { data: { recipientId: 'u2', messageId: 'm1', conversationId: 'test' } };
+    sendMail.mockResolvedValueOnce({
+      provider: 'outbox',
+      status: 'disabled',
+      MessageID: 'outbox-1',
+    });
+    await expect(processEmailJob(job)).resolves.toMatchObject({
+      status: 'skipped',
+      reason: 'delivery_disabled',
+    });
+    sendMail.mockResolvedValueOnce({});
+    await expect(processEmailJob(job)).rejects.toThrow('acceptance was not confirmed');
   });
 
   it('skips recipients that no longer have an email address', async () => {

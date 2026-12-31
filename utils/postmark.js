@@ -48,6 +48,7 @@
 
 'use strict';
 
+const { accountEmailEnabled } = require('./notificationPreferences');
 const path = require('path');
 const logger = require('./logger');
 const { logSafe } = require('./logSafe');
@@ -921,8 +922,8 @@ async function sendNotificationEmail(user, subject, message, options = {}) {
   } = options;
 
   // Check if user has opted in to account notifications
-  if (user.notify_account === false) {
-    logger.info(`Skipping notification email to ${user.email} (user opted out)`);
+  if (!accountEmailEnabled(user)) {
+    logger.info('Skipping account notification email: recipient opted out');
     return null;
   }
 

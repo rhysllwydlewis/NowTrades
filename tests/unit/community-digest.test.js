@@ -51,6 +51,21 @@ function user(overrides = {}) {
   };
 }
 
+const accepted = { provider: 'postmark', PostmarkMessageID: 'synthetic-acceptance' };
+function digestDb(members) {
+  const eligible = (item, filter) =>
+    item.verified === filter.verified &&
+    item.communityNotificationPreferences?.email ===
+      filter['communityNotificationPreferences.email'];
+  return {
+    find: jest.fn(async (_name, filter) => members.filter(item => eligible(item, filter))),
+    findOne: jest.fn(
+      async (_name, filter) =>
+        members.find(item => item.id === filter.id && eligible(item, filter)) || null
+    ),
+  };
+}
+
 describe('buildDigestDiscussions', () => {
   beforeEach(() => {
     community.loadPublicDiscussions.mockReset();
@@ -133,7 +148,7 @@ describe('sendCommunityDigests', () => {
   it('skips sending entirely when there is nothing new', async () => {
     community.loadPublicDiscussions.mockResolvedValue([]);
     const sendMail = jest.fn();
-    const db = { read: jest.fn().mockResolvedValue([user()]) };
+    const db = digestDb([user()]);
 
     const result = await sendCommunityDigests({ cadence: 'daily', db, sendMail });
 
@@ -142,24 +157,22 @@ describe('sendCommunityDigests', () => {
   });
 
   it('emails only verified members whose preference matches the cadence', async () => {
-    const sendMail = jest.fn().mockResolvedValue({});
-    const db = {
-      read: jest.fn().mockResolvedValue([
-        user({ id: 'daily-1', email: 'a@example.com' }),
-        user({
-          id: 'weekly-1',
-          email: 'b@example.com',
-          communityNotificationPreferences: { email: 'weekly' },
-        }),
-        user({
-          id: 'none-1',
-          email: 'c@example.com',
-          communityNotificationPreferences: { email: 'none' },
-        }),
-        user({ id: 'unverified-1', email: 'd@example.com', verified: false }),
-        { id: 'no-prefs', email: 'e@example.com', verified: true },
-      ]),
-    };
+    const sendMail = jest.fn().mockResolvedValue(accepted);
+    const db = digestDb([
+      user({ id: 'daily-1', email: 'a@example.com' }),
+      user({
+        id: 'weekly-1',
+        email: 'b@example.com',
+        communityNotificationPreferences: { email: 'weekly' },
+      }),
+      user({
+        id: 'none-1',
+        email: 'c@example.com',
+        communityNotificationPreferences: { email: 'none' },
+      }),
+      user({ id: 'unverified-1', email: 'd@example.com', verified: false }),
+      { id: 'no-prefs', email: 'e@example.com', verified: true },
+    ]);
 
     const result = await sendCommunityDigests({
       cadence: 'daily',
@@ -177,19 +190,48 @@ describe('sendCommunityDigests', () => {
     });
   });
 
+  it('checks consent again before each send and never counts an outbox entry as delivered', async () => {
+    const members = ['a', 'b', 'c', 'd'].map(id => user({ id, email: id + '@example.invalid' }));
+    const db = digestDb(members);
+    const sendMail = jest.fn(async mail => {
+      members[1].communityNotificationPreferences = { email: 'none' };
+      if (mail.to === 'a@example.invalid') {
+        return accepted;
+      }
+      if (mail.to === 'c@example.invalid') {
+        return { provider: 'outbox', status: 'disabled' };
+      }
+      return {};
+    });
+    const result = await sendCommunityDigests({
+      cadence: 'daily',
+      db,
+      sendMail,
+      now: new Date('2026-08-07T00:00:00Z'),
+    });
+    expect(sendMail.mock.calls.map(([mail]) => mail.to)).toEqual([
+      'a@example.invalid',
+      'c@example.invalid',
+      'd@example.invalid',
+    ]);
+    expect(result).toMatchObject({
+      sent: 1,
+      failed: 1,
+      suppressed: 2,
+      recipients: 4,
+      skipped: false,
+    });
+  });
+
   it('keeps sending to remaining recipients when one send fails', async () => {
     const sendMail = jest
       .fn()
       .mockRejectedValueOnce(new Error('Postmark down'))
-      .mockResolvedValueOnce({});
-    const db = {
-      read: jest
-        .fn()
-        .mockResolvedValue([
-          user({ id: 'a', email: 'a@example.com' }),
-          user({ id: 'b', email: 'b@example.com' }),
-        ]),
-    };
+      .mockResolvedValueOnce(accepted);
+    const db = digestDb([
+      user({ id: 'a', email: 'a@example.com' }),
+      user({ id: 'b', email: 'b@example.com' }),
+    ]);
     const log = { info: jest.fn(), error: jest.fn(), warn: jest.fn() };
 
     const result = await sendCommunityDigests({
@@ -260,7 +302,7 @@ describe('scheduleCommunityDigest', () => {
         lastActivityAt: new Date().toISOString(),
       },
     ]);
-    const db = { read: jest.fn().mockResolvedValue([]) };
+    const db = digestDb([]);
     const capturedJobs = [];
     const scheduleModule = {
       scheduleJob: jest.fn((cronExpr, fn) => {
@@ -279,7 +321,7 @@ describe('scheduleCommunityDigest', () => {
   it('records a failed run rather than throwing when sendCommunityDigests errors', async () => {
     process.env.COMMUNITY_DIGEST_ENABLED = 'true';
     community.loadPublicDiscussions.mockReset().mockRejectedValue(new Error('db exploded'));
-    const db = { read: jest.fn().mockResolvedValue([]) };
+    const db = digestDb([]);
     const capturedJobs = [];
     const scheduleModule = {
       scheduleJob: jest.fn((cronExpr, fn) => {

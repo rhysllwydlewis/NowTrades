@@ -1,5 +1,6 @@
 'use strict';
 
+const { accountEmailEnabled } = require('../../../utils/notificationPreferences');
 const { createWorker, getQueueContext } = require('../index');
 
 function escapeHtml(str) {
@@ -26,7 +27,7 @@ async function processEmailJob(job) {
     });
     return { status: 'skipped', reason: 'recipient_email_unavailable' };
   }
-  if (recipient.notify_account === false) {
+  if (!accountEmailEnabled(recipient)) {
     logger.info('[queue] message email skipped', {
       recipientId: data.recipientId,
       messageId: data.messageId,
@@ -50,7 +51,7 @@ async function processEmailJob(job) {
   const preview = String(data.preview || '').substring(0, 200);
   const conversationUrl = `${baseUrl}/messenger/?conversation=${conversationId}`;
 
-  await postmark.sendMail({
+  const delivery = await postmark.sendMail({
     to: recipient.email,
     subject,
     template: 'new-message',
@@ -74,6 +75,16 @@ async function processEmailJob(job) {
     // attempts, each blocking the worker for up to 3s longer than necessary).
     retryOnFailure: false,
   });
+  if (delivery?.provider === 'outbox' || delivery?.status === 'disabled') {
+    logger.info('[queue] message email not delivered', {
+      messageId: data.messageId,
+      reason: 'delivery_disabled',
+    });
+    return { status: 'skipped', reason: 'delivery_disabled' };
+  }
+  if (delivery?.provider !== 'postmark' || !delivery.PostmarkMessageID) {
+    throw new Error('[queue] message email provider acceptance was not confirmed');
+  }
   logger.info('[queue] email sent', { recipientId: data.recipientId, messageId: data.messageId });
   return { status: 'sent' };
 }

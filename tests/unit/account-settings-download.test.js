@@ -85,7 +85,7 @@ it.each([ada, kit])(
       notify: false,
       emailPrefs: { actionPrompts: { missingPhotos: user === ada } },
       newsletterStatus: user === ada ? 'active' : 'not-subscribed',
-      communityDigestCadence: user === ada ? 'weekly' : 'daily',
+      communityDigestCadence: user === ada ? 'none' : 'daily',
     });
     expect(result.text).not.toContain('fixture-not-in-copy');
     expect(mockDb.findOne.mock.calls).toEqual(

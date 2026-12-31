@@ -58,7 +58,7 @@ describe('GET /api/me/settings — preference fields', () => {
     expect(db.findOne.mock.calls.map(([collection]) => collection)).not.toContain(
       'newsletterSubscribers'
     );
-    expect(res.body.communityDigestCadence).toBe('weekly');
+    expect(res.body.communityDigestCadence).toBe('none');
     expect(res.body.browseNudgeOptOut).toBe(false);
     expect(res.body.verificationReminderOptOut).toBe(false);
     expect(res.body.verified).toBe(false);
@@ -89,6 +89,25 @@ describe('GET /api/me/settings — preference fields', () => {
 });
 
 describe('POST /api/me/settings — preference fields', () => {
+  it.each([
+    { notify: 'false' },
+    { communityInApp: 'false' },
+    { communityDigestCadence: 'immediate' },
+  ])('rejects invalid or unsupported preferences without writing: %j', async body => {
+    const db = buildDb({ users: [{ id: 'user_1' }] });
+    await request(buildApp(db)).post('/api/me/settings').send(body).expect(400);
+    expect(db.updateOne).not.toHaveBeenCalled();
+  });
+  it('no change is still a successful save; storage failure is never acknowledged', async () => {
+    const db = buildDb({ users: [{ id: 'user_1', notify_account: false }] });
+    db.updateOne
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(Error('fixture storage failure'));
+    const app = buildApp(db);
+    await request(app).post('/api/me/settings').send({ notify: false }).expect(200);
+    await request(app).post('/api/me/settings').send({ notify: false }).expect(500);
+  });
+
   it('rejects an invalid communityDigestCadence value', async () => {
     const db = buildDb({ users: [{ id: 'user_1', email: 'u@example.com' }] });
     const app = buildApp(db);
@@ -125,7 +144,8 @@ describe('POST /api/me/settings — preference fields', () => {
     expect(db.updateOne).toHaveBeenCalledWith(
       'users',
       { id: 'user_1' },
-      { $set: expect.objectContaining({ notify: false, notify_account: false }) }
+      { $set: expect.objectContaining({ notify: false, notify_account: false }) },
+      { throwOnError: true }
     );
   });
 
@@ -143,7 +163,8 @@ describe('POST /api/me/settings — preference fields', () => {
     expect(db.updateOne).toHaveBeenCalledWith(
       'users',
       { id: 'user_1' },
-      { $set: expect.not.objectContaining({ notify: expect.anything() }) }
+      { $set: expect.not.objectContaining({ notify: expect.anything() }) },
+      { throwOnError: true }
     );
     const [, , setArg] = db.updateOne.mock.calls[0];
     expect(setArg.$set).not.toHaveProperty('notify_account');
@@ -219,7 +240,8 @@ describe('POST /api/me/settings — preference fields', () => {
           browseNudgeOptOut: true,
           verificationReminderOptOut: true,
         }),
-      }
+      },
+      { throwOnError: true }
     );
   });
 
@@ -283,7 +305,8 @@ describe('POST /api/me/settings — preference fields', () => {
             'emailPrefs.actionPrompts.missingPhotos': false,
             'emailPrefs.actionPrompts.uncategorized': true,
           },
-        }
+        },
+        { throwOnError: true }
       );
     });
 

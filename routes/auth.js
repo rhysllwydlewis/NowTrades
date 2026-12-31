@@ -5,6 +5,7 @@
 
 'use strict';
 
+const { accountEmailEnabled } = require('../utils/notificationPreferences');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -2142,8 +2143,8 @@ router.get('/me', async (req, res) => {
       isPro: user.isPro || false,
       proExpiresAt: user.proExpiresAt || null,
       subscriptionTier: user.subscriptionTier || 'free',
-      notify: user.notify !== false,
-      notify_account: user.notify_account !== false,
+      notify: accountEmailEnabled(user),
+      notify_account: accountEmailEnabled(user),
       notify_marketing: user.notify_marketing === true,
     },
   });
@@ -2182,7 +2183,7 @@ router.put('/preferences', writeLimiter, authRequired, csrfProtection, async (re
   return res.json({
     ok: true,
     preferences: {
-      notify_account: user.notify_account !== false,
+      notify_account: accountEmailEnabled(user),
       notify_marketing: user.notify_marketing === true,
     },
   });

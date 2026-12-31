@@ -23,7 +23,7 @@ const PROFILE_FIELDS = [
   'postcode',
 ];
 const NEWSLETTER_STATES = ['active', 'unsubscribed', 'pending-confirmation', 'not-subscribed'];
-const DIGEST_CADENCES = ['none', 'immediate', 'daily', 'weekly'];
+const { accountEmailEnabled, communityEmailCadence } = require('../utils/notificationPreferences');
 
 async function readNewsletterStatus(db, user, verified) {
   // A sign-in is not proof of ownership of an unconfirmed mailbox. The
@@ -45,16 +45,15 @@ async function readAccountSettings(db, userId) {
   const verified = user.verified === true || user.emailVerified === true;
   const newsletterStatus = await readNewsletterStatus(db, user, verified);
   const actionPrompts = user.emailPrefs?.actionPrompts || {};
-  const cadence = user.communityNotificationPreferences?.email || 'weekly';
   const preferences = {
     // The send gate checks notify_account; older records only set notify.
-    notify:
-      user.notify_account !== undefined ? user.notify_account !== false : user.notify !== false,
+    notify: accountEmailEnabled(user),
     emailPrefs: {
       actionPrompts: Object.fromEntries(PROMPTS.map(key => [key, actionPrompts[key] !== false])),
     },
     newsletterStatus,
-    communityDigestCadence: DIGEST_CADENCES.includes(cadence) ? cadence : 'unknown',
+    communityDigestCadence: communityEmailCadence(user),
+    communityInApp: user.communityNotificationPreferences?.inApp !== false,
     browseNudgeOptOut: user.browseNudgeOptOut === true,
     verificationReminderOptOut: user.verificationReminderOptOut === true,
     verified,

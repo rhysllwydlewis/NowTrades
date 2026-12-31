@@ -33,6 +33,12 @@ const NotificationPriority = Object.freeze({
   NORMAL: 'normal',
   HIGH: 'high',
 });
+// Early community alerts used "read"; an explicit modern flag is authoritative.
+// Keep filtering, badge counts and bulk actions consistent without rewriting history.
+function readState(isRead) {
+  return { $or: [{ isRead }, { isRead: { $exists: false }, read: isRead ? true : { $ne: true } }] };
+}
+
 const categoryScope = ({ excludeCategories } = {}) =>
   Array.isArray(excludeCategories) && excludeCategories.length
     ? { category: { $nin: excludeCategories } }
@@ -191,9 +197,9 @@ class NotificationService {
     ];
 
     if (unreadOnly) {
-      conditions.push({ isRead: false });
+      conditions.push(readState(false));
     } else if (readOnly) {
-      conditions.push({ isRead: true });
+      conditions.push(readState(true));
     }
 
     if (type) {
@@ -214,7 +220,7 @@ class NotificationService {
       $and: [
         { userId },
         { isDismissed: { $ne: true } },
-        { isRead: false },
+        readState(false),
         { $or: this._buildExpiryFilter() },
         ...(Array.isArray(excludeCategories) && excludeCategories.length
           ? [{ category: { $nin: excludeCategories } }]
@@ -229,7 +235,9 @@ class NotificationService {
     ]);
 
     return {
-      notifications,
+      notifications: notifications.map(item =>
+        item.isRead === undefined ? { ...item, isRead: item.read === true } : item
+      ),
       pagination: {
         total,
         limit,
@@ -247,8 +255,15 @@ class NotificationService {
    * @returns {Promise<boolean>} Success status
    */
   async markAsRead(notificationId, userId, options = {}) {
+    const scope = {
+      id: notificationId,
+      userId,
+      ...categoryScope(options),
+      isDismissed: { $ne: true },
+    };
+    const live = { $or: this._buildExpiryFilter() };
     const result = await this.collection.updateOne(
-      { id: notificationId, userId, ...categoryScope(options) },
+      { ...scope, $and: [live, readState(false)] },
       {
         $set: {
           isRead: true,
@@ -258,7 +273,11 @@ class NotificationService {
       }
     );
 
-    return result.modifiedCount > 0;
+    if (result.modifiedCount > 0) {
+      return true;
+    }
+    // Retrying a successful read must not replace the original read timestamp.
+    return Boolean(await this.collection.findOne({ ...scope, $and: [live, readState(true)] }));
   }
 
   /**
@@ -268,7 +287,12 @@ class NotificationService {
    */
   async markAllAsRead(userId, options = {}) {
     const result = await this.collection.updateMany(
-      { userId, isRead: false, ...categoryScope(options) },
+      {
+        userId,
+        ...categoryScope(options),
+        isDismissed: { $ne: true },
+        $and: [readState(false), { $or: this._buildExpiryFilter() }],
+      },
       {
         $set: {
           isRead: true,
@@ -338,7 +362,7 @@ class NotificationService {
     return await this.collection.countDocuments({
       $and: [
         { userId },
-        { isRead: false },
+        readState(false),
         { isDismissed: { $ne: true } },
         { $or: this._buildExpiryFilter() },
         ...(Array.isArray(excludeCategories) && excludeCategories.length

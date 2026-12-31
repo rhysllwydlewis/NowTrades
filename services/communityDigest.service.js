@@ -1,20 +1,4 @@
-/**
- * EventFlow Community — email digests
- *
- * The community's notification-preference field
- * (`user.communityNotificationPreferences.email`, one of
- * 'immediate' | 'daily' | 'weekly' | 'none') has been readable and writable
- * via GET/PATCH /api/v1/community/me(/profile) since the preference UI was
- * built, but nothing ever consumed the 'daily'/'weekly' values to actually
- * send anything — every member who opted in was quietly never emailed. This
- * service closes that gap: it sends a digest of new/active discussions to
- * everyone whose preference matches the cadence currently running.
- *
- * 'immediate' and 'none' are not handled here. 'immediate' would need
- * per-event dispatch triggered from the write path (out of scope for a
- * scheduled digest); 'none' means exactly what it says.
- */
-
+/** Scheduled, opt-in daily and weekly NowTrades community discussion digests. */
 'use strict';
 
 const schedule = require('node-schedule');
@@ -83,7 +67,7 @@ function renderDigest(discussionCards, cadence, baseUrl) {
       </p>
       <p style="color:#9CA3AF;font-size:12px;margin-top:32px;">
         You're receiving this because your community notification preference is set to "${cadence}".
-        <a href="${baseUrl}/community/member" style="color:#9CA3AF;">Manage your preferences</a>.
+        <a href="${baseUrl}/settings#email-notification-prefs" style="color:#9CA3AF;">Manage your preferences</a>.
       </p>
     </div>`;
 
@@ -93,6 +77,7 @@ function renderDigest(discussionCards, cadence, baseUrl) {
     ...discussionCards.map(card => `- ${card.title} (${baseUrl}${card.url})`),
     '',
     `Browse the community: ${baseUrl}/community`,
+    `Manage your preferences: ${baseUrl}/settings#email-notification-prefs`,
   ].join('\n');
 
   return {
@@ -139,24 +124,27 @@ async function sendCommunityDigests({
     return { sent: 0, recipients: 0, discussionsIncluded: 0, skipped: true };
   }
 
-  const users = await db.read('users');
-  const recipients = (users || []).filter(
-    user =>
-      user &&
-      user.verified &&
-      user.email &&
-      user.communityNotificationPreferences &&
-      user.communityNotificationPreferences.email === cadence
-  );
+  const consent = { verified: true, 'communityNotificationPreferences.email': cadence };
+  const strict = { throwOnError: true };
+  const recipients = await db.find('users', consent, strict);
 
   const baseUrl = process.env.APP_BASE_URL || process.env.BASE_URL || 'http://localhost:3000';
   const { subject, html, text } = renderDigest(discussionCards, cadence, baseUrl);
 
   let sent = 0;
+  let failed = 0;
+  let suppressed = 0;
   for (const user of recipients) {
     try {
-      await sendMail({
-        to: user.email,
+      // Recheck the current preference and mailbox at send time, not just when the
+      // batch began. An opt-out while a long run is in progress takes effect.
+      const latest = await db.findOne('users', { id: user.id, ...consent }, strict);
+      if (!latest?.email) {
+        suppressed++;
+        continue;
+      }
+      const delivery = await sendMail({
+        to: latest.email,
         from: postmark.FROM_INFO,
         subject,
         html,
@@ -164,8 +152,15 @@ async function sendCommunityDigests({
         messageStream: 'broadcasts',
         tags: ['community-digest', cadence],
       });
-      sent += 1;
+      if (delivery?.provider === 'outbox' || delivery?.status === 'disabled') {
+        suppressed++;
+      } else if (delivery?.provider === 'postmark' && delivery.PostmarkMessageID) {
+        sent++;
+      } else {
+        throw new Error('Provider acceptance was not confirmed');
+      }
     } catch (error) {
+      failed++;
       log.error(
         `[community-digest] Failed to send ${cadence} digest to ${user.id}:`,
         error.message
@@ -180,8 +175,10 @@ async function sendCommunityDigests({
   return {
     sent,
     recipients: recipients.length,
+    failed,
+    suppressed,
     discussionsIncluded: discussionCards.length,
-    skipped: false,
+    skipped: sent === 0 && failed === 0,
   };
 }
 
@@ -213,11 +210,23 @@ function scheduleCommunityDigest({ db = dbUnified, log = logger, scheduleModule 
         await backgroundJobs.recordRun(
           {
             jobKey: backgroundJobs.JOB_KEYS.COMMUNITY_DIGEST,
-            status: result.skipped ? 'skipped' : 'success',
+            status: result.failed
+              ? result.sent
+                ? 'warning'
+                : 'failed'
+              : result.skipped
+                ? 'skipped'
+                : 'success',
             trigger,
             startedAt,
             finishedAt: new Date(),
-            metrics: { cadence, sent: result.sent, recipients: result.recipients },
+            metrics: {
+              cadence,
+              sent: result.sent,
+              recipients: result.recipients,
+              failed: result.failed || 0,
+              suppressed: result.suppressed || 0,
+            },
           },
           { db, log }
         );

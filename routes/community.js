@@ -986,6 +986,7 @@ router.post(
         await community.notifyMentionedUsers({
           mentions,
           postId: discussion.id,
+          context: { actorId: req.user.id, discussion, categoryId: category.id },
           title: discussion.title,
           actionUrl: community.discussionPath(discussion),
           mentionedByName: author.displayName,

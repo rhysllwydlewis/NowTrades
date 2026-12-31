@@ -1,0 +1,19 @@
+# Notification behaviour and release evidence
+
+- Community replies, mentions and official answers are optional in-app alerts. Members can turn them off in Settings. A muted user, category or discussion produces no activity alert for the member. A mention takes precedence over a follower alert for the same reply. Moderation decisions, restriction notices and appeal outcomes remain visible regardless of optional activity settings.
+- The personal notification page, unread badge, filters and actions use the same effective read flag. Existing records with only `read` keep their state; when both exist, `isRead` wins. Re-reading does not reset the timestamp; bulk read ignores expired, dismissed and admin-only records.
+- Community email is off unless daily or weekly was explicitly selected. The site never implemented instant community email. A previously saved immediate preference remains dormant and is shown as unavailable; only an explicit choice can replace it. Shipping future instant delivery needs a durable event outbox, opt-in, retry/deduplication policy, mute checks and provider acceptance tests. Do not backfill historical events.
+- Scheduled digests check the current recipient and cadence again before each send. Direct account notifications and queued message email honour the current account-email preference or, on older accounts, its legacy fallback. This does not disable requested verification, billing or support correspondence. A preview outbox is not provider acceptance; provider acceptance is not proof of delivery to a mailbox.
+- Messenger queue fan-out, the admin notification centre, calendar reminders and review events retain separate tests. Do not equate these with hardware push delivery or a guarantee that all alerts arrive instantly. No real mail, customer records or live providers are used by the checks below.
+
+## Reproduce on disposable fixtures
+
+Run `node scripts/qa/notification-lifecycle-pg.cjs` in the isolated PostgreSQL acceptance job. It refuses non-acceptance configuration and requires email disabled. It creates and removes synthetic members, a discussion and alerts. The proof uses actual auth, reply, settings and notification HTTP routes, including self/overlapping targets, all three mutes, required notice retries, old/new read flags, bulk actions, dismissal and deletion.
+
+Target browser journeys: `e2e/nowtrades-notifications-quality.spec.js` and the notification preferences cases in `e2e/settings-page.spec.js`. Worker/digest assertion tests use injected, inert provider results. A real Postmark sender, production queue and real inbox/device delivery are separate operational checks, not covered or activated here.
+
+## Personal inbox and privacy
+
+The inbox links directly to notification preferences. A message title and its preview form one accessible target; each article exposes its read state, and dates share the mobile footer with the 44px action buttons. The inbox and settings omit the marketplace sales-chat overlay; normal Help/Contact links remain. The anonymous/static renderer removes the private bell dropdown by its structure rather than erasing the same visible bulk-action words in the inbox. The private inbox also uses the same no-analytics/no-advertising treatment as Messenger and Settings, regardless of previously granted site-wide analytics consent.
+
+In the native Chromium fixture, the first card went from 206px to 122px at a 320px viewport and from 216px to 132px at 390px, with a 44px mark-read and delete button at both sizes. The original “Mark all as read” text was absent from the rendered personal inbox on this path despite remaining in its HTML source. The regression now checks both its actual label and its accessible name. These are synthetic fixture measurements, not a production mailbox or delivery test.

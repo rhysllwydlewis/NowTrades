@@ -355,6 +355,29 @@ test.describe('Settings: notification preferences', () => {
     });
   });
 
+  test('dormant instant email is not resubscribed by activity or sound changes', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const calls = await openSettings(page, context, baseURL, customer, {
+      settings: settingsFor({ communityDigestCadence: 'immediate', communityInApp: false }),
+    });
+    const cadence = page.locator('#community-digest-cadence');
+    await expect(cadence).toHaveValue('immediate');
+    await expect(cadence.locator('option:checked')).toHaveText('Immediate emails unavailable');
+    await expect(cadence.locator('option:checked')).toBeDisabled();
+    await page.locator('#community-in-app').check({ force: true });
+    await page.click('#save-settings');
+    await expect(page.locator('#settings-status')).toContainText('Preferences saved');
+    expect(settingsPosts(calls)[0].body).toMatchObject({ communityInApp: true });
+    expect(settingsPosts(calls)[0].body).not.toHaveProperty('communityDigestCadence');
+    await cadence.selectOption('weekly');
+    await page.click('#save-settings');
+    await expect(cadence.locator('option[value="immediate"]')).toHaveCount(0);
+    expect(settingsPosts(calls)[1].body.communityDigestCadence).toBe('weekly');
+  });
+
   test('a supplier also saves the reminder emails, and the master switch disables the rest', async ({
     page,
     context,

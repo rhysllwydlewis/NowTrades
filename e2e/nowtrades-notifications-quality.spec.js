@@ -237,3 +237,75 @@ test('confirmed logout in a second actual tab closes the private confirmation an
   expect(writes).toBe(0);
   await other.close();
 });
+
+test('inbox controls stay readable and reachable from phone to desktop', async ({
+  page,
+  baseURL,
+}) => {
+  await setup(page, baseURL);
+  await page.route(
+    url => url.pathname === api,
+    route =>
+      route.fulfill({
+        json: {
+          notifications: [notification('estimate', false), notification('receipt', true)],
+          unreadCount: 1,
+          pagination: { total: 2, hasMore: false },
+        },
+      })
+  );
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto('/notifications', { waitUntil: 'domcontentloaded' });
+  const inbox = page.locator('.notifications-page');
+  const entry = inbox.getByRole('article', { name: 'Unread notification', exact: true });
+  await expect(
+    entry.getByRole('link', { name: 'Notification estimate' })
+  ).toHaveAccessibleDescription('A project update');
+  await expect(inbox.getByRole('article', { name: 'Read notification', exact: true })).toHaveCount(
+    1
+  );
+  // Checking the accessible name alone missed a renderer that erased the visible label.
+  const markAll = inbox.getByRole('button', { name: 'Mark all notifications as read' });
+  const preferences = inbox.getByRole('link', { name: 'Preferences' });
+  await expect(preferences).toHaveAttribute('href', '/settings#notifications-card');
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 840 });
+    await expect(markAll).toBeVisible();
+    await expect(markAll).toHaveText('Mark all as read');
+    const targetSizes = await inbox
+      .locator('.notifications-toolbar button, .notification-item-actions button')
+      .evaluateAll(controls =>
+        controls.map(control => {
+          const rect = control.getBoundingClientRect();
+          return { width: rect.width, height: rect.height };
+        })
+      );
+    expect(targetSizes.every(size => size.width >= 44 && size.height >= 44)).toBe(true);
+    if (width <= 390) {
+      const date = await entry.locator('time').boundingBox();
+      const actions = await entry.locator('.notification-item-actions').boundingBox();
+      expect(date.x + date.width).toBeLessThanOrEqual(actions.x);
+      expect(date.y + date.height / 2).toBeGreaterThanOrEqual(actions.y);
+      expect(date.y + date.height / 2).toBeLessThanOrEqual(actions.y + actions.height);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true
+    );
+  }
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.evaluate(() =>
+    document.documentElement.style.setProperty('font-size', '200%', 'important')
+  );
+  expect(await inbox.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const lines = locator =>
+    locator.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size;
+    });
+  expect(await lines(inbox.getByRole('button', { name: 'Show unread notifications' }))).toBe(1);
+  expect(await lines(entry.locator('time'))).toBeLessThanOrEqual(3);
+  await preferences.click();
+  await expect(page).toHaveURL(/\/settings#notifications-card$/);
+  await expect(page.locator('#notifications-card')).toContainText('Notification preferences');
+});

@@ -5,6 +5,7 @@
 
 'use strict';
 
+const { accountEmailEnabled } = require('../utils/notificationPreferences');
 const validator = require('validator');
 const { NotFoundError } = require('../errors');
 const logger = require('../utils/logger');
@@ -28,7 +29,7 @@ class SettingsService {
 
     return {
       notifications: {
-        notify_account: user.notify_account !== false,
+        notify_account: accountEmailEnabled(user),
         notify_marketing: user.notify_marketing || false,
       },
       profile: {

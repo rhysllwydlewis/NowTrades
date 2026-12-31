@@ -45,6 +45,7 @@
 
 'use strict';
 
+const { accountEmailEnabled } = require('./utils/notificationPreferences');
 const { isManagedWebChild, publishWebLifecycle } = require('./utils/webProcessSupervisor');
 
 if (require.main === module && !isManagedWebChild()) {
@@ -1163,8 +1164,8 @@ const getAuthMeHandler = async (req, res) => {
       subscriptionTier: account.subscriptionTier || 'free',
       badges: account.badges || [],
       // Notification preferences
-      notify: account.notify !== false,
-      notify_account: account.notify_account !== false,
+      notify: accountEmailEnabled(account),
+      notify_account: accountEmailEnabled(account),
       notify_marketing: account.notify_marketing === true,
     };
     return res.json({ user: userData, ...userData });

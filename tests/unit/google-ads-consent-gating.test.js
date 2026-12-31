@@ -206,7 +206,7 @@ describe('Google Ads tag consent gating', () => {
     it('keeps demo, administration and private or token-bearing pages ad-free', () => {
       process.env.NOWTRADES_ENABLE_ADS = 'true';
       process.env.NOWTRADES_GOOGLE_ADS_ID = TEST_ADS_ID;
-      for (const route of ['/admin', '/admin-settings.html', '/verify.html', '/reset-password?token=example', '/messenger/index.html', '/checkout.html', '/dashboard-customer.html', '/settings']) {
+      for (const route of ['/admin', '/admin-settings.html', '/verify.html', '/reset-password?token=example', '/messenger/index.html', '/notifications', '/notifications.html', '/notifications/?unread=1', '/checkout.html', '/dashboard-customer.html', '/settings']) {
         expect(render(route)).not.toContain('/assets/js/google-ads-tag.js');
       }
       process.env.NOWTRADES_PRIVATE_DEMO = 'true';

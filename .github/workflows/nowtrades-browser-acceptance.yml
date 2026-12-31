@@ -178,6 +178,8 @@ jobs:
         run: node --test scripts/neon-adapter/admin-authority-acceptance.test.cjs
       - name: Verify community transactions on two PostgreSQL-backed app workers
         run: node scripts/qa/community-interactions-pg.cjs
+      - name: Verify community notification preferences and read state on PostgreSQL
+        run: node scripts/qa/notification-lifecycle-pg.cjs
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-brand-surface.spec.js e2e/nowtrades-theme.spec.js e2e/nowtrades-signed-in-brand.spec.js e2e/nowtrades-auth-admin.spec.js e2e/nowtrades-admin-journey.spec.js e2e/nowtrades-admin-overview.spec.js e2e/nowtrades-admin-supplier-actions.spec.js e2e/nowtrades-customer-journey.spec.js e2e/nowtrades-quote-project-draft.spec.js e2e/nowtrades-dashboard-budget-link.spec.js e2e/nowtrades-trade-journey.spec.js e2e/nowtrades-dashboard-keyboard.spec.js e2e/nowtrades-live-details.spec.js e2e/nowtrades-messenger-navigation.spec.js e2e/nowtrades-password-recovery.spec.js e2e/nowtrades-signup-verification.spec.js e2e/email-verification-link.spec.js e2e/nowtrades-nav-parity.spec.js --project=chromium --grep @backend
       - name: Verify the enquiry challenge and reply against the isolated server

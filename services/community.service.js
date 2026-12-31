@@ -744,13 +744,14 @@ async function resolveMentions(text, options = {}) {
  * @param {string} input.mentionedByName Display name of whoever wrote the mention.
  * @returns {Promise<void>} Resolves once every notification has been attempted.
  */
-async function notifyMentionedUsers({ mentions, postId, title, actionUrl, mentionedByName }) {
+async function notifyMentionedUsers({ mentions, postId, title, actionUrl, mentionedByName, context }) {
   await Promise.all(
     (mentions || []).map(mention =>
       createNotification({
         id: `cnotif_mention_${postId}_${mention.userId}`,
         userId: mention.userId,
         type: 'community_mention',
+        context,
         title: `${mentionedByName} mentioned you`,
         message: title,
         actionUrl,
@@ -893,6 +894,50 @@ async function listCategories(options = {}) {
 
 // ─── Notifications ───────────────────────────────────────────────────────────
 
+const OPTIONAL_ACTIVITY = new Set([
+  'community_reply',
+  'community_mention',
+  'community_official_answer',
+]);
+
+// In-app activity is optional; moderation decisions, appeal results and account
+// restrictions are essential notices and intentionally bypass these preferences.
+async function acceptsCommunityActivity(userId, context = {}) {
+  const user = await dbUnified.findOne('users', { id: userId }, { throwOnError: true });
+  if (!user || user.communityNotificationPreferences?.inApp === false) {
+    return false;
+  }
+  const targets = [];
+  const { actorId, discussion = {}, categoryId } = context;
+  if (actorId) {
+    if (actorId === userId) {
+      return false;
+    }
+    targets.push({ type: 'muted_user', targetId: actorId });
+  }
+  const identities = [discussion.id, discussion.stableId].filter(Boolean);
+  if (identities.length) {
+    targets.push({ type: 'muted_discussion', targetId: { $in: identities } });
+  }
+  const categories = [discussion.categorySlug, categoryId || discussion.categoryId].filter(Boolean);
+  if (categories.length) {
+    targets.push({ type: 'muted_category', targetId: { $in: categories } });
+  }
+  if (!targets.length) {
+    return true;
+  }
+  const muted = await dbUnified.findOne(
+    COLLECTIONS.restrictions,
+    {
+      userId,
+      active: true,
+      $or: targets,
+    },
+    { throwOnError: true }
+  );
+  return !muted;
+}
+
 /**
  * Create a community notification, de-duplicated by deterministic id so a
  * retry or a double-submit cannot produce two alerts.
@@ -920,12 +965,7 @@ async function createNotification(input, { required = false } = {}) {
   const notificationId = id || createRecordId('cnotif');
 
   try {
-    const existing = await dbUnified.findOne(
-      'notifications',
-      { id: notificationId },
-      { throwOnError: required }
-    );
-    if (existing) {
+    if (OPTIONAL_ACTIVITY.has(type) && !(await acceptsCommunityActivity(userId, input.context))) {
       return null;
     }
     const notification = {
@@ -940,15 +980,21 @@ async function createNotification(input, { required = false } = {}) {
       priority,
       category: 'community',
       metadata,
-      read: false,
+      isRead: false,
+      readAt: null,
+      isDismissed: false,
       createdAt: new Date().toISOString(),
     };
-    const saved = await dbUnified.insertOne('notifications', notification, {
-      throwOnError: required,
-    });
-    return saved ? notification : null;
+    const { inserted } = await dbUnified.insertIfAbsent(
+      'notifications',
+      { id: notificationId },
+      notification
+    );
+    return inserted ? notification : null;
   } catch (error) {
-    if (required) {throw error;}
+    if (required) {
+      throw error;
+    }
     logger.warn('Could not create community notification:', error.message);
     return null;
   }
