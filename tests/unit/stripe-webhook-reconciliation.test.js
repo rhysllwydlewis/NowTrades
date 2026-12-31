@@ -36,6 +36,7 @@ test('Stripe reconciliation only grants verified active/trialing access; orderin
     customerLeaseFencesStaleWorker: true,
     localFallbackBlocked: true,
     refundCannotBeReversedByOldPayment: true,
+    refundDatesRemainImmutable: true,
     explicitOtherLiveEntitlementPreserved: true,
     cloverInvoiceLinkAndItemPeriods: true,
     checkoutReadsEveryInvoicePaymentPage: true,

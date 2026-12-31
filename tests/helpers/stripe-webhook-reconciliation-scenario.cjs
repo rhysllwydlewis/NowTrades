@@ -647,6 +647,39 @@ async function scenarios() {
   }
   {
     const f = createFixture();
+    await f.run(f.event('checkout.session.completed', f.provider.checkout));
+    f.provider.charge.amount_refunded = 1000;
+    const october = f.event('charge.refunded', {
+      ...f.provider.charge,
+      amount_refunded: 500,
+    });
+    october.created = Math.floor(Date.UTC(2026, 9, 15) / 1000);
+    october.data.previous_attributes = { amount_refunded: 0 };
+    const november = f.event('charge.refunded', f.provider.charge);
+    november.created = Math.floor(Date.UTC(2026, 10, 4) / 1000);
+    november.data.previous_attributes = { amount_refunded: 500 };
+    // Newest first, then delayed earlier evidence. Fresh provider totals already include both.
+    await f.run(november);
+    assert.equal(f.getPayment().metadata.refundAmount, 10);
+    assert.deepEqual(f.getPayment().metadata.refundHistory, [
+      { fromMinor: 500, toMinor: 1000, date: '2026-11-04T00:00:00.000Z' },
+    ]);
+    await f.run(october);
+    await f.run(october);
+    const duplicate = { ...october, id: `${october.id}_logical_duplicate` };
+    await f.run(duplicate);
+    assert.deepEqual(f.getPayment().metadata.refundHistory, [
+      { fromMinor: 0, toMinor: 500, date: '2026-10-15T00:00:00.000Z' },
+      { fromMinor: 500, toMinor: 1000, date: '2026-11-04T00:00:00.000Z' },
+    ]);
+    f.provider.charge.amount_refunded = 1200;
+    await f.run(f.event('charge.refunded', f.provider.charge));
+    assert.equal(f.getPayment().metadata.refundAmount, 12);
+    assert.equal(f.getPayment().metadata.refundHistory.length, 2);
+    checks.refundDatesRemainImmutable = true;
+  }
+  {
+    const f = createFixture();
     f.seed('subscriptions', {
       id: 'manual',
       userId: 'usr_buyer',

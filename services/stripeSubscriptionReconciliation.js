@@ -6,7 +6,7 @@ const { readBillingOwner, assertCustomerBindings } = require('./billingCustomerB
 const subscriptionService = require('./subscriptionService');
 const { normalisePlanRequest, resolvePriceIdForRequest } = require('../config/billingPlans');
 const { reference } = require('./stripeWebhookClaims');
-const { confirmedRefundFields } = require('./paymentRefundState');
+const { confirmedRefundFields, refundDate } = require('./paymentRefundState');
 
 const STRICT = Object.freeze({ throwOnError: true });
 const PAID_PLANS = ['pro', 'pro_plus'];
@@ -270,7 +270,24 @@ async function currentProviderPayment(event, stripe, customerId) {
   const refundInvoices = isRefund
     ? await refundInvoiceReferences(stripe, reference(current.payment_intent), customerId)
     : [];
-  return { eventType: event.type, customer, payment: current, refund: isRefund, refundInvoices };
+  // The signed event's before/after values identify a dated delta even when the
+  // freshly fetched charge already contains later refunds. No delta is invented
+  // from a cumulative snapshot without its before value or timestamp.
+  const refundEvidence = isRefund
+    ? {
+        fromMinor: event.data.previous_attributes?.amount_refunded,
+        toMinor: object.amount_refunded,
+        date: refundDate(event.created),
+      }
+    : null;
+  return {
+    eventType: event.type,
+    customer,
+    payment: current,
+    refund: isRefund,
+    refundInvoices,
+    refundEvidence,
+  };
 }
 
 function assertSubscriptionOwner(snapshot, customer) {
@@ -1013,9 +1030,9 @@ function createSubscriptionReconciler({
     return { tier, selected };
   }
 
-  function refundFields(current, existing, invoiceIds) {
+  function refundFields(current, existing, invoiceIds, evidence) {
     try {
-      return confirmedRefundFields(current, existing, invoiceIds, stamp());
+      return confirmedRefundFields(current, existing, invoiceIds, stamp(), evidence);
     } catch (error) {
       throw reconciliationError(error.message);
     }
@@ -1028,7 +1045,7 @@ function createSubscriptionReconciler({
     }
     const user = await readOwner(prepared.customer);
     const current = prepared.payment;
-    const fields = refundFields(current, null, invoiceIds);
+    const fields = refundFields(current, null, invoiceIds, prepared.refundEvidence);
     const result = await db.insertIfAbsent(
       'payments',
       { stripePaymentId: paymentIntentId },
@@ -1052,7 +1069,12 @@ function createSubscriptionReconciler({
       throw reconciliationError('The refund payment belongs to another account.');
     }
     if (!result.inserted) {
-      const currentFields = refundFields(current, result.document, invoiceIds);
+      const currentFields = refundFields(
+        current,
+        result.document,
+        invoiceIds,
+        prepared.refundEvidence
+      );
       await db.updateOne(
         'payments',
         { id: result.document.id, userId: user.id },
@@ -1098,7 +1120,7 @@ function createSubscriptionReconciler({
     const record = matching[0];
     await readOwner(prepared.customer);
     const fields = prepared.refund
-      ? refundFields(current, record, prepared.refundInvoices)
+      ? refundFields(current, record, prepared.refundInvoices, prepared.refundEvidence)
       : providerPaymentFields(current, record);
     if (fields) {
       await db.updateOne(

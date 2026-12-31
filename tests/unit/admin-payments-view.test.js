@@ -102,7 +102,11 @@ describe('buildPaymentsView with the records Stripe checkout really creates', ()
       stripePaymentId: 'pi_3',
       amount: 20,
       status: 'refunded',
-      metadata: { planId: 'pro', refundAmount: 5, refundedAt: '2026-10-25T00:00:00Z' },
+      metadata: {
+        planId: 'pro',
+        refundAmount: 5,
+        refundHistory: [{ fromMinor: 0, toMinor: 500, date: '2026-10-25T00:00:00Z' }],
+      },
       createdAt: '2026-09-02T00:00:00Z',
     },
     {
@@ -230,7 +234,7 @@ describe('provider-linked revenue and refunds', () => {
       metadata: {
         providerInvoiceIds: ['in_1'],
         refundAmount: 5,
-        refundedAt: '2026-10-15T00:00:00Z',
+        refundHistory: [{ fromMinor: 0, toMinor: 500, date: '2026-10-15T00:00:00Z' }],
       },
     });
     const invoice = paid({
@@ -265,6 +269,29 @@ describe('provider-linked revenue and refunds', () => {
       view([payment({ amount: 0, metadata: { providerPaymentStatus: 'no_payment_required' } })], [])
         .items[0].amount
     ).toBe(0);
+  });
+  it('keeps unknown-date cumulative refunds in all-time net without inventing a historical date', () => {
+    const p = payment({
+      stripePaymentId: 'pi_renew',
+      amount: 29,
+      status: 'partially_refunded',
+      metadata: {
+        refundAmount: 12,
+        refundedAt: '2026-10-15T00:00:00Z',
+        refundHistory: [
+          { fromMinor: 500, toMinor: 900, date: '2026-10-20T00:00:00Z' },
+          { fromMinor: 500, toMinor: 900, date: '2026-11-20T00:00:00Z' },
+          { fromMinor: 900, toMinor: 1200, date: 'not a date' },
+        ],
+      },
+    });
+    expect(view([p], []).summary).toMatchObject({
+      totalRevenue: 17,
+      refundedTotal: 12,
+      undatedRefundTotal: 8,
+      monthRevenue: 25,
+      revenueByMonth: { '2026-10': 25 },
+    });
   });
   it('does not invent a full refund when a partial refund amount is unavailable', () => {
     expect(refundedPounds({ status: 'partially_refunded', metadata: {} }, 29)).toBe(0);
