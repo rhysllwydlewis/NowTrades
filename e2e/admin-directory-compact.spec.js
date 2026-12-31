@@ -111,8 +111,21 @@ for (const width of [320, 390, 768, 1440]) {
       const action = view.path.includes('suppliers')
         ? row.getByRole('button', { name: view.action })
         : row.getByRole('link', { name: view.action, exact: true });
-      for (const enlarged of width <= 390 ? [false, true] : [false]) {
-        if (enlarged) await page.addStyleTag({ content: 'html {font-size:200% !important;}' });
+      for (const scenario of width === 320
+        ? ['default', 'enlarged', 'narrow-fallback']
+        : width === 390
+          ? ['default', 'enlarged']
+          : ['default']) {
+        if (scenario === 'enlarged')
+          await page.addStyleTag({ content: 'html {font-size:200% !important;}' });
+        if (scenario === 'narrow-fallback') {
+          // Exercise CI's narrower available content box with fallback glyph metrics.
+          // The actual viewport stays 320px and text remains enlarged.
+          await page.addStyleTag({
+            content:
+              '.admin-directory-wrap{max-width:183px !important;} body{font-family:Arial,sans-serif !important;}',
+          });
+        }
         if (width <= 960) {
           const layout = await table.evaluate(node => ({
             width: node.clientWidth,

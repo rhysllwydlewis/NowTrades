@@ -8,12 +8,15 @@
   body.has-admin-navbar.admin .admin-directory-wrap {
     overflow: visible !important;
     min-width: 0;
+    container-type: inline-size;
   }
 
-  body.has-admin-navbar.admin .admin-directory-wrap table {
+  body.has-admin-navbar.admin .admin-directory-wrap :is(#suppliersTable, #usersDirectoryTable) {
     display: block;
     min-width: 0 !important;
     width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
     margin: 0;
     box-shadow: none;
     overflow: visible;
@@ -155,6 +158,14 @@
     accent-color: #10283a;
   }
 
+  .admin-directory-wrap tbody td .badge {
+    max-width: 100%;
+    box-sizing: border-box;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    padding-inline: 0.375rem;
+  }
+
   .admin-directory-wrap tbody td:nth-child(2) > a {
     display: inline-flex;
     align-items: center;
@@ -199,5 +210,37 @@
     max-width: min(14rem, 100vw);
     min-width: 0 !important;
     white-space: normal !important;
+  }
+}
+
+
+/* A narrow container (including a phone at 200% text) cannot safely fit
+   two columns of status chips. Preserve the full checkbox target and place
+   all metadata on full-width lines rather than overflow the card. */
+@media (max-width: 960px) {
+  @container (max-width: 210px) {
+    .admin-directory-wrap tbody tr {
+      grid-template-columns: 44px minmax(0, 1fr);
+      padding: 8px;
+      gap: 0.375rem 6px;
+    }
+
+    body.has-admin-navbar.admin .admin-directory-wrap tbody td {
+      grid-column: 1 / -1;
+    }
+
+    body.has-admin-navbar.admin .admin-directory-wrap tbody td:first-child {
+      grid-column: 1;
+    }
+
+    body.has-admin-navbar.admin .admin-directory-wrap tbody td:nth-child(2) {
+      grid-column: 2;
+    }
+
+    .admin-directory-wrap tbody td span {
+      max-width: 100%;
+      white-space: normal !important;
+      overflow-wrap: anywhere;
+    }
   }
 }
