@@ -108,6 +108,10 @@ jobs:
           npx playwright test e2e/nowtrades-event-detail.spec.js --project=chromium
           --grep 'dismissed pending report|report failure preserves|report is submitted|confirmed report followed|confirmed account change|same-account revalidation waits|completion from the previous view|pending and unavailable identity'
       - run: npx playwright test e2e/nowtrades-trade-billing.spec.js e2e/nowtrades-acceptance.spec.js e2e/nowtrades-brand-surface.spec.js e2e/nowtrades-theme.spec.js e2e/nowtrades-listings.spec.js e2e/nowtrades-marketplace-polish.spec.js e2e/suppliers-mobile-polish.spec.js e2e/nowtrades-plan.spec.js e2e/nowtrades-timeline.spec.js e2e/nowtrades-trade-private-calendar.spec.js e2e/nowtrades-cookie-focus.spec.js e2e/nowtrades-contact-verification.spec.js e2e/nowtrades-admin-modal-focus.spec.js e2e/nowtrades-admin-system-status.spec.js e2e/nowtrades-community-appeals.spec.js e2e/nowtrades-quote.spec.js e2e/nowtrades-dynamic-shells.spec.js e2e/nowtrades-home-art.spec.js e2e/nowtrades-guide-card-previews.spec.js e2e/nowtrades-public-info.spec.js e2e/nowtrades-password-recovery-feedback.spec.js e2e/wedding-website-smoke.spec.js e2e/nowtrades-nav-parity.spec.js e2e/nowtrades-bottom-navigation.spec.js e2e/nowtrades-desktop-header-current.spec.js e2e/jade-compact-launcher.spec.js --project=chromium --grep-invert @backend
+      - name: Verify marketplace bulk selection and confirmed receipts
+        run: >-
+          npx --no-install playwright test e2e/admin-marketplace-bulk-receipts.spec.js
+          --project=chromium --output=test-results/admin-marketplace-bulk
       - name: Verify mobile trade profile save clears the bottom navigation
         run: >-
           npx playwright test e2e/profile-customization-theme-modes.spec.js --project=chromium

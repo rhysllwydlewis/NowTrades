@@ -294,13 +294,15 @@
     </div>
 
     <!-- Bulk Actions Bar -->
-    <div id="bulkActionsBar" style="display:none;margin-bottom:16px;padding:12px 16px;background:#f0eee9;border-radius:8px;align-items:center;gap:12px;">
-      <input type="checkbox" id="selectAll" style="cursor:pointer">
-      <span id="selectedCount" style="flex:1;font-weight:500;">0 selected</span>
+    <div id="bulkActionsBar" style="display:none;flex-wrap:wrap;margin-bottom:16px;padding:12px 16px;background:#f0eee9;border-radius:8px;align-items:center;gap:12px;">
+      <input type="checkbox" id="selectAll" aria-label="Select all visible listings" style="cursor:pointer">
+      <span id="selectedCount" aria-live="polite" style="flex:1;font-weight:500;">0 selected</span>
       <button class="cta" data-action="bulk-approve" style="padding:6px 12px;font-size:14px;">Approve Selected</button>
       <button class="cta secondary" data-action="bulk-mark-sold" style="padding:6px 12px;font-size:14px;">Mark Sold</button>
       <button class="cta ghost" data-action="bulk-delete" style="padding:6px 12px;font-size:14px;">Delete Selected</button>
     </div>
+
+    <div id="bulkReceipt" class="card" role="status" style="overflow-wrap:anywhere;margin-bottom:16px;" hidden></div>
 
     <!-- Listings -->
     <div id="listings-container">
@@ -317,7 +319,7 @@
   </div>
   </footer>
 
-<script src="/assets/js/pages/admin-marketplace-init.js?v=d920ff082769" defer></script>
+<script src="/assets/js/pages/admin-marketplace-init.js?v=4264a422a709" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 <script src="/assets/js/pages/admin-marketplace-dom-init.js?v=18.5.14"></script>
 </body>

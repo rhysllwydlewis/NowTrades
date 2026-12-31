@@ -4,6 +4,10 @@
   let allListings = [];
   let currentFilter = 'all';
   const selectedListings = new Set();
+  let bulkBusy = false;
+  let singleBusy = false;
+  let loadSequence = 0;
+  let listingsReady = false;
 
   const tradeCategories = {
     tools: 'Tools & equipment',
@@ -42,7 +46,13 @@
   }
 
   // Fetch listings
-  async function loadListings() {
+  async function loadListings({ preserveSelection = false } = {}) {
+    const sequence = ++loadSequence;
+    listingsReady = false;
+    if (!preserveSelection) {
+      selectedListings.clear();
+    }
+    updateBulkActionsBar();
     try {
       const res = await fetch('/api/admin/marketplace/listings', {
         credentials: 'include',
@@ -51,7 +61,13 @@
         throw new Error('Failed to fetch listings');
       }
       const data = await res.json();
-      allListings = (data.listings || []).map(normalizeListing).sort((a, b) => {
+      if (sequence !== loadSequence) {
+        return false;
+      }
+      if (!Array.isArray(data.listings)) {
+        throw new Error('Invalid listings response');
+      }
+      allListings = data.listings.map(normalizeListing).sort((a, b) => {
         if (a.status === 'pending' && b.status !== 'pending') {
           return -1;
         }
@@ -60,16 +76,26 @@
         }
         return new Date(b.createdAt) - new Date(a.createdAt);
       });
-      selectedListings.clear();
+      listingsReady = true;
       updateStats();
       renderListings();
-      updateBulkActionsBar();
       document.getElementById('lastUpdatedText').textContent =
         `Last updated: ${formatDateTime(new Date())}`;
+      return true;
     } catch (error) {
+      if (sequence !== loadSequence) {
+        return false;
+      }
+      allListings = [];
+      listingsReady = false;
+      selectedListings.clear();
+      updateBulkActionsBar();
+      document.getElementById('lastUpdatedText').textContent =
+        'Refresh failed — listings unavailable';
       console.error('Error loading listings:', error);
       document.getElementById('listings-container').innerHTML =
         '<div class="card"><p class="error">Failed to load listings</p></div>';
+      return false;
     }
   }
 
@@ -114,31 +140,17 @@
   // Render listings
   function renderListings() {
     const container = document.getElementById('listings-container');
-    const search = document.getElementById('searchInput').value.toLowerCase();
-    const category = document.getElementById('categoryFilter').value;
-
-    let filtered = allListings;
-
-    // Apply status filter
-    if (currentFilter !== 'all') {
-      filtered = filtered.filter(l => l.status === currentFilter);
+    if (!listingsReady) {
+      return;
     }
-
-    // Apply search
-    if (search) {
-      filtered = filtered.filter(
-        l =>
-          l.title.toLowerCase().includes(search) ||
-          l.description.toLowerCase().includes(search) ||
-          l.userEmail.toLowerCase().includes(search) ||
-          l.location.toLowerCase().includes(search)
-      );
+    const filtered = getFilteredListings();
+    const visible = new Set(filtered.map(listing => listing.id));
+    for (const id of selectedListings) {
+      if (!visible.has(id)) {
+        selectedListings.delete(id);
+      }
     }
-
-    // Apply category filter
-    if (category) {
-      filtered = filtered.filter(l => l.category === category);
-    }
+    updateBulkActionsBar();
 
     if (filtered.length === 0) {
       container.innerHTML =
@@ -151,7 +163,7 @@
         listing => `
       <div class="listing-card">
         <div style="display:flex;align-items:flex-start;gap:8px;">
-          <input type="checkbox" data-listing-select="${escapeHtml(listing.id)}" aria-label="Select listing" ${selectedListings.has(listing.id) ? 'checked' : ''} style="margin-top:4px;cursor:pointer;">
+          <input type="checkbox" data-listing-select="${escapeHtml(listing.id)}" aria-label="Select ${escapeHtml(listing.title)}" ${selectedListings.has(listing.id) ? 'checked' : ''} ${bulkBusy || !listingsReady ? 'disabled' : ''} style="margin-top:4px;cursor:pointer;">
           ${
             listing.images && listing.images[0]
               ? `<img src="${escapeHtml(listing.images[0])}" alt="${escapeHtml(listing.title)}" class="listing-image">`
@@ -197,10 +209,28 @@
     `
       )
       .join('');
+    updateBulkActionsBar();
+  }
+
+  function beginSingleMutation() {
+    if (singleBusy || bulkBusy || !listingsReady) {
+      return false;
+    }
+    singleBusy = true;
+    updateBulkActionsBar();
+    return true;
+  }
+
+  function endSingleMutation() {
+    singleBusy = false;
+    updateBulkActionsBar();
   }
 
   // Approve/reject listing
   window.approveListing = async function (id, approved) {
+    if (!beginSingleMutation()) {
+      return;
+    }
     try {
       const res = await fetch(`/api/admin/marketplace/listings/${id}/approve`, {
         method: 'POST',
@@ -221,11 +251,16 @@
     } catch (error) {
       console.error('Error updating listing:', error);
       showToast('Failed to update listing', 'error');
+    } finally {
+      endSingleMutation();
     }
   };
 
   // Mark as sold
   window.markAsSold = async function (id) {
+    if (!beginSingleMutation()) {
+      return;
+    }
     try {
       const res = await fetch(`/api/marketplace/listings/${id}`, {
         method: 'PUT',
@@ -246,23 +281,28 @@
     } catch (error) {
       console.error('Error updating listing:', error);
       showToast('Failed to update listing', 'error');
+    } finally {
+      endSingleMutation();
     }
   };
 
   // Delete listing (admin endpoint with audit logging)
   window.deleteListing = async function (id) {
-    if (
-      !(await AdminShared.showConfirmModal({
-        title: 'Delete Listing',
-        message:
-          'Are you sure you want to delete this listing? All associated images will be removed.',
-        confirmText: 'Delete',
-      }))
-    ) {
+    if (!beginSingleMutation()) {
       return;
     }
-
     try {
+      if (
+        !(await AdminShared.showConfirmModal({
+          title: 'Delete Listing',
+          message:
+            'Are you sure you want to delete this listing? All associated images will be removed.',
+          confirmText: 'Delete',
+        }))
+      ) {
+        return;
+      }
+
       const res = await fetch(`/api/admin/marketplace/listings/${id}`, {
         method: 'DELETE',
         headers: {
@@ -283,6 +323,8 @@
     } catch (error) {
       console.error('Error deleting listing:', error);
       showToast('Failed to delete listing', 'error');
+    } finally {
+      endSingleMutation();
     }
   };
 
@@ -385,6 +427,11 @@
     // Form submit
     modal.querySelector('#editListingForm').addEventListener('submit', async e => {
       e.preventDefault();
+      if (!beginSingleMutation()) {
+        return;
+      }
+      const submitButton = modal.querySelector('button[type="submit"]');
+      submitButton.disabled = true;
 
       const updatedData = {
         title: modal.querySelector('#editTitle').value,
@@ -417,6 +464,9 @@
       } catch (error) {
         console.error('Error updating listing:', error);
         showToast('Failed to update listing', 'error');
+      } finally {
+        submitButton.disabled = false;
+        endSingleMutation();
       }
     });
   };
@@ -433,6 +483,9 @@
 
   // Toggle selection
   window.toggleSelection = function (id) {
+    if (bulkBusy || !listingsReady || !getFilteredListings().some(listing => listing.id === id)) {
+      return;
+    }
     if (selectedListings.has(id)) {
       selectedListings.delete(id);
     } else {
@@ -447,9 +500,9 @@
     const count = document.getElementById('selectedCount');
     const selectAll = document.getElementById('selectAll');
 
-    if (selectedListings.size > 0) {
+    count.textContent = `${selectedListings.size} selected`;
+    if (listingsReady && selectedListings.size > 0) {
       bar.style.display = 'flex';
-      count.textContent = `${selectedListings.size} selected`;
     } else {
       bar.style.display = 'none';
     }
@@ -457,6 +510,21 @@
     // Update select all checkbox
     const filtered = getFilteredListings();
     selectAll.checked = filtered.length > 0 && filtered.every(l => selectedListings.has(l.id));
+    selectAll.indeterminate = !selectAll.checked && filtered.some(l => selectedListings.has(l.id));
+    selectAll.disabled = bulkBusy || !listingsReady || !filtered.length;
+    bar.querySelectorAll('button').forEach(button => {
+      button.disabled = bulkBusy || singleBusy || !listingsReady;
+    });
+    document
+      .querySelectorAll(
+        '[data-listing-select], [data-listing-action], #refreshListingsBtn, #heroRefreshBtn'
+      )
+      .forEach(control => {
+        control.disabled =
+          bulkBusy ||
+          (singleBusy && !control.matches('[data-listing-select]')) ||
+          (!listingsReady && control.matches('[data-listing-select], [data-listing-action]'));
+      });
   }
 
   // Get filtered listings
@@ -486,6 +554,9 @@
 
   // Select all handler
   document.getElementById('selectAll').addEventListener('change', e => {
+    if (bulkBusy || !listingsReady) {
+      return;
+    }
     const filtered = getFilteredListings();
     if (e.target.checked) {
       filtered.forEach(l => selectedListings.add(l.id));
@@ -496,120 +567,183 @@
     updateBulkActionsBar();
   });
 
-  // Bulk approve
-  window.bulkApprove = async function () {
-    if (selectedListings.size === 0) {
-      return;
-    }
-    if (
-      allListings.some(
-        listing => selectedListings.has(listing.id) && !isTradeCategory(listing.category)
-      )
-    ) {
-      showToast('Choose a trade category for retired listings before approving.', 'error');
-      return;
-    }
-    if (
-      !(await AdminShared.showConfirmModal({
-        title: 'Bulk Approve',
-        message: `Approve ${selectedListings.size} listing(s)?`,
-        confirmText: 'Approve',
-      }))
-    ) {
-      return;
-    }
+  const bulkActions = {
+    approve: {
+      title: 'Bulk Approve',
+      confirmText: 'Approve',
+      changed: 'Approved',
+      eligible: listing => listing.status === 'pending' && isTradeCategory(listing.category),
+      observed: listing => listing?.status === 'active' && listing.approved === true,
+      url: id => `/api/admin/marketplace/listings/${id}/approve`,
+      method: 'POST',
+      body: { approved: true },
+    },
+    sold: {
+      title: 'Mark as Sold',
+      confirmText: 'Mark Sold',
+      changed: 'Marked sold',
+      eligible: listing => listing.status === 'active',
+      observed: listing => listing?.status === 'sold',
+      url: id => `/api/marketplace/listings/${id}`,
+      method: 'PUT',
+      body: { status: 'sold' },
+    },
+    delete: {
+      title: 'Bulk Delete',
+      confirmText: 'Delete',
+      changed: 'Deleted',
+      eligible: () => true,
+      observed: listing => !listing,
+      url: id => `/api/admin/marketplace/listings/${id}`,
+      method: 'DELETE',
+    },
+  };
 
+  function showBulkReceipt(action, outcomes) {
+    const changed = outcomes.filter(row => row.state === 'changed').length;
+    const skipped = outcomes.filter(row => row.state === 'skipped').length;
+    const failed = outcomes.filter(row => row.state === 'failed').length;
+    const message = `${action.changed}: ${changed} · Skipped: ${skipped} · Failed/unconfirmed: ${failed}`;
+    const receipt = document.getElementById('bulkReceipt');
+    receipt.hidden = false;
+    receipt.replaceChildren();
+    const summary = document.createElement('p');
+    summary.textContent = message;
+    receipt.append(summary);
+    for (const row of outcomes.filter(item => item.state !== 'changed')) {
+      const detail = document.createElement('p');
+      detail.className = 'small';
+      detail.textContent = `${row.listing.title}: ${row.reason}`;
+      receipt.append(detail);
+    }
+    showToast(message, failed ? 'error' : skipped ? 'info' : 'success');
+  }
+
+  async function runBulk(action) {
+    if (bulkBusy || singleBusy || !listingsReady) {
+      return;
+    }
+    const snapshot = getFilteredListings().filter(listing => selectedListings.has(listing.id));
+    if (!snapshot.length) {
+      return;
+    }
+    const eligible = snapshot.filter(action.eligible);
+    const outcomes = snapshot
+      .filter(listing => !action.eligible(listing))
+      .map(listing => ({
+        listing,
+        state: 'skipped',
+        reason: 'Not eligible for this action.',
+      }));
+    if (!eligible.length) {
+      showBulkReceipt(action, outcomes);
+      return;
+    }
+    const sequence = loadSequence;
+    bulkBusy = true;
     try {
-      const promises = Array.from(selectedListings).map(id =>
-        fetch(`/api/admin/marketplace/listings/${id}/approve`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
-          },
-          credentials: 'include',
-          body: JSON.stringify({ approved: true }),
-        })
-      );
-      const responses = await Promise.all(promises);
-      if (responses.some(response => !response.ok)) {
-        throw new Error('Some listings could not be approved');
+      if (
+        !(await AdminShared.showConfirmModal({
+          title: action.title,
+          message: `${action.confirmText} ${eligible.length} listing(s)?${outcomes.length ? ` ${outcomes.length} ineligible listing(s) will be skipped.` : ''}${action.method === 'DELETE' ? ' This cannot be undone.' : ''}`,
+          confirmText: action.confirmText,
+        }))
+      ) {
+        return;
       }
-      showToast(`Approved ${selectedListings.size} listing(s)`);
-      await loadListings();
-    } catch (error) {
-      console.error('Error bulk approving:', error);
-      showToast('Failed to approve some listings', 'error');
-    }
-  };
+      const selectedNow = getFilteredListings().filter(listing => selectedListings.has(listing.id));
+      if (
+        !listingsReady ||
+        sequence !== loadSequence ||
+        selectedNow.length !== snapshot.length ||
+        snapshot.some(listing => !selectedNow.some(current => current.id === listing.id))
+      ) {
+        showToast('Selection changed. Review the current listings before trying again.', 'error');
+        return;
+      }
+      updateBulkActionsBar();
+      // Confirm each mutation individually. A response that was received but refused
+      // (or not JSON) is not success. Verify the actual resulting state via one refresh.
+      const receipts = [];
+      for (const listing of eligible) {
+        try {
+          const response = await fetch(action.url(encodeURIComponent(listing.id)), {
+            method: action.method,
+            headers: {
+              'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
+              ...(action.body ? { 'Content-Type': 'application/json' } : {}),
+            },
+            credentials: 'include',
+            ...(action.body ? { body: JSON.stringify(action.body) } : {}),
+          });
+          const data = response.ok ? await response.json() : null;
+          receipts.push({
+            listing,
+            accepted: data?.ok === true,
+            reason: response.ok
+              ? 'Change not confirmed by the server.'
+              : `Request refused (HTTP ${response.status}).`,
+          });
+        } catch {
+          receipts.push({
+            listing,
+            accepted: false,
+            reason: 'Response unavailable; change not confirmed.',
+          });
+        }
+      }
 
-  // Bulk mark sold
-  window.bulkMarkSold = async function () {
-    if (selectedListings.size === 0) {
-      return;
+      const refreshed = await loadListings({ preserveSelection: true });
+      const byId = new Map(allListings.map(listing => [listing.id, listing]));
+      const retry = new Set();
+      for (const receipt of receipts) {
+        const current = byId.get(receipt.listing.id);
+        const observed = refreshed && action.observed(current);
+        if (observed && receipt.accepted) {
+          outcomes.push({ ...receipt, state: 'changed' });
+        } else if (observed) {
+          outcomes.push({
+            ...receipt,
+            state: 'skipped',
+            reason: 'Desired state already present; this request did not confirm the change.',
+          });
+        } else {
+          outcomes.push({
+            ...receipt,
+            state: 'failed',
+            reason: !refreshed
+              ? 'Refresh failed; result unconfirmed.'
+              : receipt.accepted
+                ? 'Requested state was not confirmed on refresh.'
+                : receipt.reason,
+          });
+          if (refreshed && current && action.eligible(current)) {
+            retry.add(current.id);
+          }
+        }
+      }
+      // Keep only failed, still eligible, still visible records selected for a retry.
+      // Successful, skipped, missing, and hidden listings are never retried implicitly.
+      selectedListings.clear();
+      for (const listing of getFilteredListings()) {
+        if (retry.has(listing.id)) {
+          selectedListings.add(listing.id);
+        }
+      }
+      showBulkReceipt(action, outcomes);
+    } finally {
+      bulkBusy = false;
+      if (listingsReady) {
+        renderListings();
+      } else {
+        updateBulkActionsBar();
+      }
     }
-    if (
-      !(await AdminShared.showConfirmModal({
-        title: 'Mark as Sold',
-        message: `Mark ${selectedListings.size} listing(s) as sold?`,
-        confirmText: 'Mark Sold',
-      }))
-    ) {
-      return;
-    }
+  }
 
-    try {
-      const promises = Array.from(selectedListings).map(id =>
-        fetch(`/api/marketplace/listings/${id}`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
-          },
-          credentials: 'include',
-          body: JSON.stringify({ status: 'sold' }),
-        })
-      );
-      await Promise.all(promises);
-      showToast(`Marked ${selectedListings.size} listing(s) as sold`);
-      await loadListings();
-    } catch (error) {
-      console.error('Error bulk marking sold:', error);
-      showToast('Failed to mark some listings as sold', 'error');
-    }
-  };
-
-  // Bulk delete
-  window.bulkDelete = async function () {
-    if (selectedListings.size === 0) {
-      return;
-    }
-    if (
-      !(await AdminShared.showConfirmModal({
-        title: 'Bulk Delete',
-        message: `Delete ${selectedListings.size} listing(s)? This cannot be undone.`,
-        confirmText: 'Delete',
-      }))
-    ) {
-      return;
-    }
-
-    try {
-      const promises = Array.from(selectedListings).map(id =>
-        fetch(`/api/marketplace/listings/${id}`, {
-          method: 'DELETE',
-          headers: { 'X-CSRF-Token': window.__CSRF_TOKEN__ || '' },
-          credentials: 'include',
-        })
-      );
-      await Promise.all(promises);
-      showToast(`Deleted ${selectedListings.size} listing(s)`);
-      await loadListings();
-    } catch (error) {
-      console.error('Error bulk deleting:', error);
-      showToast('Failed to delete some listings', 'error');
-    }
-  };
+  window.bulkApprove = () => runBulk(bulkActions.approve);
+  window.bulkMarkSold = () => runBulk(bulkActions.sold);
+  window.bulkDelete = () => runBulk(bulkActions.delete);
 
   // Export listings
   document.getElementById('exportListingsBtn').addEventListener('click', () => {
@@ -670,8 +804,13 @@
   // Search and category filters
   document.getElementById('searchInput').addEventListener('input', renderListings);
   document.getElementById('categoryFilter').addEventListener('change', renderListings);
-  document.getElementById('refreshListingsBtn').addEventListener('click', loadListings);
-  document.getElementById('heroRefreshBtn').addEventListener('click', loadListings);
+  const refreshListings = () => {
+    if (!bulkBusy && !singleBusy) {
+      loadListings();
+    }
+  };
+  document.getElementById('refreshListingsBtn').addEventListener('click', refreshListings);
+  document.getElementById('heroRefreshBtn').addEventListener('click', refreshListings);
   document.getElementById('heroReviewPendingBtn').addEventListener('click', () => {
     document.querySelector('[data-filter="pending"]')?.click();
     const listingsSection = document.getElementById('listings-container');
@@ -691,7 +830,7 @@
   listingsContainer.addEventListener('click', event => {
     const button = event.target.closest('[data-listing-action]');
     const action = button && listingActions[button.dataset.listingAction];
-    if (action) {
+    if (action && !bulkBusy && !singleBusy && listingsReady) {
       action(button.dataset.listingId);
     }
   });
