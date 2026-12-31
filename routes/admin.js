@@ -11,7 +11,11 @@ const { logSafe } = require('../utils/logSafe');
 const adminSnapshots = require('../services/adminSnapshots.service');
 const { getSafeStripeSecretKey } = require('../utils/previewSafety');
 const { priceFields, packagePriceText } = require('../utils/packagePrice');
-const { isActiveMarketplaceCategory } = require('../utils/marketplaceCategories');
+const {
+  deleteMarketplaceListing,
+  moderateMarketplaceListing,
+  marketplaceLifecycleFailure,
+} = require('../services/marketplaceLifecycle.service');
 const { applyBulkSuspension } = require('../services/adminBulkSuspension.service');
 const { applyBulkVerification } = require('../services/adminBulkVerification.service');
 const adminHomepageHero = require('../services/adminHomepageHero.service');
@@ -5164,71 +5168,76 @@ router.get('/marketplace/listings', authRequired, roleRequired('admin'), async (
   }
 });
 
-/**
- * POST /api/admin/marketplace/listings/:id/approve
- * Approve or reject a marketplace listing
- */
+/** Record a staff decision only within the same transaction as its listing change. */
+function marketplaceAudit(req, listing, action, details) {
+  return auditLog({
+    adminId: req.user.id,
+    adminEmail: req.user.email,
+    action,
+    targetType: 'marketplace_listing',
+    targetId: listing.id,
+    details: { listingTitle: listing.title, ...details },
+    ipAddress: req.ip || req.connection.remoteAddress,
+    userAgent: req.get('user-agent'),
+  });
+}
+
+function sendMarketplaceLifecycleError(res, error, fallbackMessage) {
+  const failure = marketplaceLifecycleFailure(error, fallbackMessage);
+  return res.status(failure.status).json({error:failure.error});
+}
+
+async function marketplaceDecision(req, res, action) {
+  try {
+    const { expectedStatus, expectedUpdatedAt } = req.body || {};
+    const auditAction = {
+      approve: 'marketplace_listing_approved',
+      reject: 'marketplace_listing_rejected',
+      restore: 'marketplace_listing_restored',
+    }[action];
+    const result = await moderateMarketplaceListing(dbUnified, {
+      id: req.params.id,
+      action,
+      expectedStatus,
+      expectedUpdatedAt,
+      recordAudit: (listing, fields) =>
+        marketplaceAudit(req, listing, auditAction, {
+          approved: fields.approved,
+          previousStatus: listing.status,
+          status: fields.status,
+        }),
+    });
+    return res.json({ ok: true, ...result });
+  } catch (error) {
+    logger.error('Marketplace moderation decision failed:', error);
+    return sendMarketplaceLifecycleError(res, error, 'Failed to save marketplace decision.');
+  }
+}
+
+/** POST /api/admin/marketplace/listings/:id/approve — only pending rows. */
 router.post(
   '/marketplace/listings/:id/approve',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
   async (req, res) => {
-    try {
-      const { approved } = req.body || {};
-      const listings = await dbUnified.read('marketplace_listings');
-      const listing = listings.find(l => l.id === req.params.id);
-
-      if (!listing) {
-        return res.status(404).json({ error: 'Listing not found' });
-      }
-
-      if (approved && !isActiveMarketplaceCategory(listing.category)) {
-        return res
-          .status(400)
-          .json({ error: 'Choose a trade category before approving this listing.' });
-      }
-      listing.approved = Boolean(approved);
-      // A rejected listing leaves the pending queue (the admin page has a Removed filter for it)
-      listing.status = approved ? 'active' : 'removed';
-      listing.updatedAt = new Date().toISOString();
-
-      await dbUnified.updateOne(
-        'marketplace_listings',
-        { id: listing.id },
-        {
-          $set: {
-            approved: listing.approved,
-            status: listing.status,
-            updatedAt: listing.updatedAt,
-          },
-        }
-      );
-
-      // Log audit using auditLog function
-      await auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: approved ? 'marketplace_listing_approved' : 'marketplace_listing_rejected',
-        targetType: 'marketplace_listing',
-        targetId: listing.id,
-        details: { listingTitle: listing.title, approved },
-        ipAddress: req.ip || req.connection.remoteAddress,
-        userAgent: req.get('user-agent'),
-      });
-
-      return res.json({ ok: true, listing });
-    } catch (error) {
-      logger.error('Error approving marketplace listing:', error);
-      return res.status(500).json({ error: 'Failed to approve listing' });
+    if (typeof req.body?.approved !== 'boolean') {
+      return res.status(400).json({ error: 'Choose approve or reject.' });
     }
+    return marketplaceDecision(req, res, req.body.approved ? 'approve' : 'reject');
   }
 );
 
-/**
- * DELETE /api/admin/marketplace/listings/:id
- * Admin delete marketplace listing with image cleanup
- */
+/** A restore/relist is deliberately distinct from approval of pending work. */
+router.post(
+  '/marketplace/listings/:id/restore',
+  authRequired,
+  roleRequired('admin'),
+  csrfProtection,
+  (req, res) => marketplaceDecision(req, res, 'restore')
+);
+
+/** DELETE /api/admin/marketplace/listings/:id — atomic record, image and audit removal. */
 router.delete(
   '/marketplace/listings/:id',
   authRequired,
@@ -5236,38 +5245,16 @@ router.delete(
   csrfProtection,
   async (req, res) => {
     try {
-      const listings = await dbUnified.read('marketplace_listings');
-      const listing = listings.find(l => l.id === req.params.id);
-
-      if (!listing) {
-        return res.status(404).json({ error: 'Listing not found' });
-      }
-
-      // Delete associated marketplace images from database
-      const deletedImageCount = await photoUpload.deleteMarketplaceImages(req.params.id);
-
-      // Remove listing
-      await dbUnified.deleteOne('marketplace_listings', req.params.id);
-
-      // Log audit
-      await auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'marketplace_listing_deleted',
-        targetType: 'marketplace_listing',
-        targetId: listing.id,
-        details: {
-          listingTitle: listing.title,
-          deletedImageCount,
-        },
-        ipAddress: req.ip || req.connection.remoteAddress,
-        userAgent: req.get('user-agent'),
+      const result = await deleteMarketplaceListing(dbUnified, {
+        id: req.params.id,
+        actor: req.user,
+        recordAudit: (listing, deletedImageCount) =>
+          marketplaceAudit(req, listing, 'marketplace_listing_deleted', { deletedImageCount }),
       });
-
-      return res.json({ ok: true, deletedImageCount });
+      return res.json({ ok: true, ...result });
     } catch (error) {
       logger.error('Error deleting marketplace listing:', error);
-      return res.status(500).json({ error: 'Failed to delete listing' });
+      return sendMarketplaceLifecycleError(res, error, 'Failed to delete listing.');
     }
   }
 );

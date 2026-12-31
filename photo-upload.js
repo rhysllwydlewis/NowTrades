@@ -295,7 +295,10 @@ async function saveMarketplaceImageToMongoDB(
       updatedAt: new Date().toISOString(),
     };
 
-    await collection.insertOne(photoDoc);
+    const inserted = await collection.insertOne(photoDoc);
+    if (!inserted?.acknowledged || !inserted.insertedId) {
+      throw new Error('Marketplace image write was not confirmed');
+    }
 
     logger.info('Marketplace image saved to MongoDB', {
       photoId,
@@ -540,7 +543,8 @@ async function processAndSaveMarketplaceImage(
   originalFilename,
   listingId,
   userId,
-  order = 0
+  _requestedOrder = 0,
+  actorRole
 ) {
   // Validate buffer early
   if (!buffer || !Buffer.isBuffer(buffer)) {
@@ -668,48 +672,55 @@ async function processAndSaveMarketplaceImage(
 
       logger.debug('Marketplace image processing complete, saving to MongoDB');
 
-      // Save to dedicated marketplace_images collection (MongoDB-only)
-      logger.debug('Saving marketplace images to dedicated MongoDB collection');
-      const [originalId, thumbnailId, optimizedId, largeId] = await Promise.all([
-        saveMarketplaceImageToMongoDB(
-          originalProcessed,
-          `${baseFilename}.jpg`,
-          listingId,
-          userId,
-          'original',
-          order
-        ),
-        saveMarketplaceImageToMongoDB(
-          thumbnail,
-          `${baseFilename}-thumb.jpg`,
-          listingId,
-          userId,
-          'thumbnail',
-          order
-        ),
-        saveMarketplaceImageToMongoDB(
-          optimized,
-          `${baseFilename}-opt.jpg`,
-          listingId,
-          userId,
-          'optimized',
-          order
-        ),
-        saveMarketplaceImageToMongoDB(
-          large,
-          `${baseFilename}-large.jpg`,
-          listingId,
-          userId,
-          'large',
-          order
-        ),
-      ]);
-
-      // Return photo IDs that will be served via API endpoint
-      results.original = `/api/photos/${originalId}`;
-      results.thumbnail = `/api/photos/${thumbnailId}`;
-      results.optimized = `/api/photos/${optimizedId}`;
-      results.large = `/api/photos/${largeId}`;
+      // Persist the four variants and their listing attachment atomically, after
+      // image processing. A concurrent deletion either happens first (rejecting
+      // this upload) or after the attachment (removing all committed variants).
+      const { persistMarketplacePhoto } = require('./services/marketplaceLifecycle.service');
+      const variants = await persistMarketplacePhoto(require('./db-unified'), {
+        id: listingId,
+        actor: { id: userId, role: actorRole },
+        saveVariants: async actualOrder => {
+          const originalId = await saveMarketplaceImageToMongoDB(
+            originalProcessed,
+            `${baseFilename}.jpg`,
+            listingId,
+            userId,
+            'original',
+            actualOrder
+          );
+          const thumbnailId = await saveMarketplaceImageToMongoDB(
+            thumbnail,
+            `${baseFilename}-thumb.jpg`,
+            listingId,
+            userId,
+            'thumbnail',
+            actualOrder
+          );
+          const optimizedId = await saveMarketplaceImageToMongoDB(
+            optimized,
+            `${baseFilename}-opt.jpg`,
+            listingId,
+            userId,
+            'optimized',
+            actualOrder
+          );
+          const largeId = await saveMarketplaceImageToMongoDB(
+            large,
+            `${baseFilename}-large.jpg`,
+            listingId,
+            userId,
+            'large',
+            actualOrder
+          );
+          return {
+            original: `/api/photos/${originalId}`,
+            thumbnail: `/api/photos/${thumbnailId}`,
+            optimized: `/api/photos/${optimizedId}`,
+            large: `/api/photos/${largeId}`,
+          };
+        },
+      });
+      Object.assign(results, variants);
 
       logger.info('Marketplace image saved successfully', {
         listingId,
@@ -721,7 +732,11 @@ async function processAndSaveMarketplaceImage(
       lastError = error;
 
       // Don't retry validation errors
-      if (error.name === 'ValidationError') {
+      if (
+        error.name === 'ValidationError' ||
+        error.marketplaceError ||
+        error.code === 'TRANSACTION_REQUIRED'
+      ) {
         throw error;
       }
 

@@ -17,6 +17,7 @@ async function setup(page, baseURL, rows) {
   const state = {
     rows,
     writes: [],
+    payloads: [],
     refuse: new Set(),
     falselyAccept: new Set(),
     failReads: false,
@@ -45,12 +46,13 @@ async function setup(page, baseURL, rows) {
         : route.fulfill({ json: { listings: state.rows } });
     }
     const match = url.pathname.match(
-      /^\/api\/(?:admin\/)?marketplace\/listings\/([^/]+)(?:\/approve)?$/
+      /^\/api\/(?:admin\/)?marketplace\/listings\/([^/]+)(?:\/(?:approve|restore))?$/
     );
     if (match) {
       const id = match[1];
       const method = route.request().method();
       state.writes.push({ id, method, path: url.pathname });
+      state.payloads.push({ id, body: route.request().postDataJSON() });
       if (state.holdWrite) await state.holdWrite;
       if (state.refuse.has(id))
         return route.fulfill({ status: 409, json: { error: 'Fixture refused' } });
@@ -58,7 +60,7 @@ async function setup(page, baseURL, rows) {
       if (!row) return route.fulfill({ status: 404, json: { error: 'Fixture gone' } });
       if (!state.falselyAccept.has(id)) {
         if (method === 'DELETE') state.rows = state.rows.filter(item => item.id !== id);
-        if (method === 'PUT') row.status = 'sold';
+        if (method === 'PUT') Object.assign(row, route.request().postDataJSON());
         if (method === 'POST') {
           row.status = 'active';
           row.approved = true;
@@ -219,4 +221,70 @@ test('cannot start a bulk action while a single row write or its refresh is stil
   await bulk(page, 'bulk-mark-sold', 'Mark Sold');
   await expect(page.locator('#bulkReceipt')).toContainText('Marked sold: 1');
   expect(state.writes.map(write => write.id)).toEqual(['alpha', 'beta']);
+});
+
+test('Bulk approval only sends current pending decision versions; edit preserves status and explicit restore is separate', async ({
+  page,
+  baseURL,
+}) => {
+  const pending = {
+    ...fixture('pending', 'Pending', 'tools', 'pending'),
+    updatedAt: '2026-12-01T10:02:00Z',
+  };
+  const stale = {
+    ...fixture('stale', 'Stale', 'tools', 'pending'),
+    updatedAt: '2026-12-01T10:03:00Z',
+  };
+  const state = await setup(page, baseURL, [
+    pending,
+    stale,
+    fixture('sold', 'Sold', 'tools', 'sold'),
+    fixture('removed', 'Removed', 'tools', 'removed'),
+  ]);
+  state.refuse.add('stale');
+  await check(page, 'Pending');
+  await page.locator('#selectAll').check();
+  await bulk(page, 'bulk-approve', 'Approve');
+  await expect(page.locator('#bulkReceipt')).toContainText(
+    'Approved: 1 · Skipped: 2 · Failed/unconfirmed: 1'
+  );
+  expect(state.writes.map(write => write.id).sort()).toEqual(['pending', 'stale']);
+  expect(state.payloads).toEqual(
+    expect.arrayContaining([
+      {
+        id: 'pending',
+        body: { approved: true, expectedStatus: 'pending', expectedUpdatedAt: pending.updatedAt },
+      },
+      {
+        id: 'stale',
+        body: { approved: true, expectedStatus: 'pending', expectedUpdatedAt: stale.updatedAt },
+      },
+    ])
+  );
+  state.refuse.clear();
+  const staleCard = card(page, 'Stale');
+  await staleCard.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.locator('#editStatus')).toBeDisabled();
+  await expect(page.locator('#editStatus option')).toHaveCount(1);
+  await page.locator('#editTitle').fill('Still pending');
+  await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+  await expect(card(page, 'Still pending')).toBeVisible();
+  expect(state.payloads.at(-1).body).not.toHaveProperty('status');
+  expect(state.rows.find(row => row.id === 'stale').status).toBe('pending');
+  const soldCard = card(page, 'Sold');
+  await soldCard.getByRole('button', { name: 'Relist' }).click();
+  await page
+    .getByRole('dialog', { name: 'Relist listing?' })
+    .getByRole('button', { name: 'Cancel' })
+    .click();
+  expect(state.writes).toHaveLength(3);
+  await expect(soldCard.getByRole('button', { name: 'Relist' })).toBeFocused();
+  await soldCard.getByRole('button', { name: 'Relist' }).click();
+  await page
+    .getByRole('dialog', { name: 'Relist listing?' })
+    .getByRole('button', { name: 'Relist', exact: true })
+    .click();
+  await expect(soldCard.getByRole('button', { name: 'Mark Sold' })).toBeVisible();
+  expect(state.writes.at(-1).path).toBe('/api/admin/marketplace/listings/sold/restore');
+  expect(state.payloads.at(-1).body).toEqual({ expectedStatus: 'sold', expectedUpdatedAt: null });
 });

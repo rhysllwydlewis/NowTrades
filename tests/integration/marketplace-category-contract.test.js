@@ -201,7 +201,11 @@ t(
             'admin',
             'post',
             `/api/admin/marketplace/listings/${pendingLegacy.id}/approve`,
-            { approved: true }
+            {
+              approved: true,
+              expectedStatus: 'pending',
+              expectedUpdatedAt: pendingEdit.body.listing.updatedAt,
+            }
           )
         ).status
       ).toBe(200);
@@ -263,8 +267,201 @@ t(
         legacy.id
       );
       expect((await write('buyer', 'delete', `${base}/saved/${legacy.id}`, {})).status).toBe(200);
+      // Only a current pending revision may be approved; restoration is explicit.
+      const pending = await seed('tools', 'pending');
+      const soldTrade = await seed('tools', 'sold');
+      const removedTrade = await seed('tools', 'removed');
+      const decision = listing => ({
+        expectedStatus: listing.status,
+        expectedUpdatedAt: listing.updatedAt,
+      });
+      const approve = listing =>
+        write('admin', 'post', `/api/admin/marketplace/listings/${listing.id}/approve`, {
+          approved: true,
+          ...decision(listing),
+        });
+      expect((await approve(soldTrade)).status).toBe(409);
+      expect((await approve(removedTrade)).status).toBe(409);
+      expect(
+        (await write('admin', 'put', `${base}/listings/${pending.id}`, { status: 'active' })).status
+      ).toBe(409);
+      expect(
+        (await write('seller', 'put', `${base}/listings/${pending.id}`, { status: 'active' }))
+          .status
+      ).toBe(409);
+      const changed = await write('admin', 'put', `${base}/listings/${pending.id}`, {
+        title: 'Edited but awaiting review',
+      });
+      expect(changed.status).toBe(200);
+      expect(changed.body.listing).toMatchObject({ status: 'pending', approved: false });
+      expect((await approve(pending)).status).toBe(409);
+      expect((await approve(changed.body.listing)).status).toBe(200);
+      expect((await request(app).get(`${base}/listings/${pending.id}`)).status).toBe(200);
+      expect(
+        (await sessions.seller.get(`${base}/my-listings/${pending.id}`)).body.listing
+      ).toMatchObject({ status: 'active', approved: true });
+      expect(
+        (await write('admin', 'put', `${base}/listings/${soldTrade.id}`, { status: 'active' }))
+          .status
+      ).toBe(409);
+      const restored = await write(
+        'admin',
+        'post',
+        `/api/admin/marketplace/listings/${removedTrade.id}/restore`,
+        decision(removedTrade)
+      );
+      expect(restored.status).toBe(200);
+      expect(restored.body.listing).toMatchObject({ status: 'active', approved: true });
+      expect((await request(app).get(`${base}/listings/${removedTrade.id}`)).status).toBe(200);
+      expect((await request(app).get(`${base}/listings/${soldTrade.id}`)).status).toBe(404);
+
+      const deleteTarget = await seed('tools');
+      const otherTarget = await seed('tools');
+      for (const listing of [deleteTarget, otherTarget]) {
+        expect(
+          await dbUnified.insertOne('marketplace_images', {
+            id: `${listing.id}-fixture-photo`,
+            listingId: listing.id,
+            userId: ids.seller,
+            variant: 'optimized',
+          })
+        ).toBeTruthy();
+      }
+      const deleteUrl = `/api/admin/marketplace/listings/${deleteTarget.id}`;
+      const readBack = async listing => ({
+        listing: await dbUnified.findOne(
+          'marketplace_listings',
+          { id: listing.id },
+          { throwOnError: true }
+        ),
+        images: await dbUnified.find(
+          'marketplace_images',
+          { listingId: listing.id },
+          { throwOnError: true }
+        ),
+      });
+      const mediaFailure = jest
+        .spyOn(dbUnified, 'deleteMany')
+        .mockRejectedValueOnce(new Error('Synthetic media storage failure'));
+      try {
+        expect((await write('admin', 'delete', deleteUrl, {})).status).toBe(500);
+      } finally {
+        mediaFailure.mockRestore();
+      }
+      expect(await readBack(deleteTarget)).toMatchObject({
+        listing: { id: deleteTarget.id },
+        images: [{ listingId: deleteTarget.id }],
+      });
+      const insert = dbUnified.insertOne.bind(dbUnified);
+      const auditFailure = jest
+        .spyOn(dbUnified, 'insertOne')
+        .mockImplementation((name, ...args) =>
+          name === 'audit_logs' ? Promise.resolve(null) : insert(name, ...args)
+        );
+      try {
+        expect((await write('admin', 'delete', deleteUrl, {})).status).toBe(503);
+      } finally {
+        auditFailure.mockRestore();
+      }
+      expect(await readBack(deleteTarget)).toMatchObject({
+        listing: { id: deleteTarget.id },
+        images: [{ listingId: deleteTarget.id }],
+      });
+      const deleted = await write('admin', 'delete', deleteUrl, {});
+      expect(deleted.status).toBe(200);
+      expect(deleted.body).toMatchObject({ ok: true, deletedImageCount: 1 });
+      expect(await readBack(deleteTarget)).toEqual({ listing: null, images: [] });
+      expect(await readBack(otherTarget)).toMatchObject({
+        listing: { id: otherTarget.id },
+        images: [{ listingId: otherTarget.id }],
+      });
+      expect(
+        (
+          await dbUnified.find('audit_logs', {
+            targetId: deleteTarget.id,
+            action: 'marketplace_listing_deleted',
+          })
+        ).length
+      ).toBe(1);
+      // An in-flight attachment and a deletion share the same ordered locks.
+      // If deletion happens second it removes every committed image; if it
+      // happens first, the upload cannot create any images for a missing row.
+      const { persistMarketplacePhoto } = require('../../services/marketplaceLifecycle.service');
+      const photoTarget = await seed('tools');
+      const syntheticImage = await require('sharp')({
+        create: { width: 640, height: 480, channels: 3, background: '#447799' },
+      })
+        .jpeg()
+        .toBuffer();
+      const photo = await require('../../photo-upload').processAndSaveMarketplaceImage(
+        syntheticImage,
+        'fixture.jpg',
+        photoTarget.id,
+        ids.seller,
+        0,
+        'customer'
+      );
+      expect(
+        await dbUnified.find('marketplace_images', { listingId: photoTarget.id })
+      ).toHaveLength(4);
+      expect((await readBack(photoTarget)).listing.images).toContain(photo.optimized);
+      const raceTarget = await seed('tools');
+      let entered, release;
+      const enteredWrite = new Promise(resolve => {
+        entered = resolve;
+      });
+      const heldWrite = new Promise(resolve => {
+        release = resolve;
+      });
+      const upload = persistMarketplacePhoto(dbUnified, {
+        id: raceTarget.id,
+        actor: { id: ids.seller, role: 'customer' },
+        saveVariants: async () => {
+          await dbUnified.insertOne(
+            'marketplace_images',
+            { id: `${raceTarget.id}-held-photo`, listingId: raceTarget.id, userId: ids.seller },
+            { throwOnError: true }
+          );
+          entered();
+          await heldWrite;
+          return { optimized: '/api/photos/synthetic-held-photo' };
+        },
+      });
+      await enteredWrite;
+      let deletionDone = false;
+      const racedDeletion = write(
+        'admin',
+        'delete',
+        `/api/admin/marketplace/listings/${raceTarget.id}`,
+        {}
+      ).then(result => {
+        deletionDone = true;
+        return result;
+      });
+      try {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(deletionDone).toBe(false);
+      } finally {
+        release();
+      }
+      await expect(upload).resolves.toMatchObject({
+        optimized: '/api/photos/synthetic-held-photo',
+      });
+      expect((await racedDeletion).status).toBe(200);
+      expect(await readBack(raceTarget)).toEqual({ listing: null, images: [] });
+      const shouldNotSave = jest.fn();
+      await expect(
+        persistMarketplacePhoto(dbUnified, {
+          id: raceTarget.id,
+          actor: { id: ids.seller, role: 'customer' },
+          saveVariants: shouldNotSave,
+        })
+      ).rejects.toMatchObject({ status: 404 });
+      expect(shouldNotSave).not.toHaveBeenCalled();
     } finally {
       for (const listingId of records) {
+        await dbUnified.deleteMany('marketplace_images', { listingId });
+        await dbUnified.deleteMany('audit_logs', { targetId: listingId });
         await dbUnified.deleteOne('marketplace_listings', { id: listingId });
       }
       for (const userId of Object.values(ids)) {

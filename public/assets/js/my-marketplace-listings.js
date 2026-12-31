@@ -403,7 +403,7 @@
       <div class="listing-card">
         <img src="${escapeHtml(image)}" alt="${escapeHtml(listing.title)}" class="listing-card-image" data-fallback-src="${escapeHtml(defaultImage)}">
         <div class="listing-card-info">
-          <span class="status-badge status-${listing.status}">${formatStatus(listing.status)}</span>
+          <span class="status-badge status-${listing.status === 'active' && listing.approved !== true ? 'pending' : escapeHtml(listing.status)}">${listing.status === 'active' && listing.approved !== true ? 'Awaiting approval' : formatStatus(listing.status)}</span>
           <h3>${escapeHtml(listing.title)}</h3>
           ${hiddenCategory ? '<p class="small">Archived category · hidden publicly</p>' : ''}
           <p class="small">${escapeHtml(listing.description.slice(0, 150))}${listing.description.length > 150 ? '...' : ''}</p>
@@ -416,7 +416,7 @@
         </div>
         <div class="listing-card-actions">
           ${
-            listing.status === 'active'
+            listing.status === 'active' && listing.approved === true
               ? `
             <button class="cta secondary" data-listing-action="markAsSold" data-listing-id="${escapeHtml(listing.id)}">Mark as Sold</button>
           `

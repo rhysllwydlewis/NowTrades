@@ -19,6 +19,18 @@
     workwear: 'Workwear & accessories',
   };
   const isTradeCategory = category => Object.hasOwn(tradeCategories, category);
+  const decisionVersion = listing => ({
+    expectedStatus: listing.status,
+    expectedUpdatedAt: listing.updatedAt ?? null,
+  });
+  const canRestore = listing =>
+    isTradeCategory(listing.category) &&
+    (['sold', 'removed'].includes(listing.status) ||
+      (listing.status === 'active' && listing.approved !== true));
+  const restoreLabel = listing =>
+    listing.status === 'sold' ? 'Relist' : listing.status === 'removed' ? 'Restore' : 'Publish';
+  const statusText = listing =>
+    listing.status === 'active' && listing.approved !== true ? 'Unpublished' : listing.status;
 
   function formatDateTime(dateLike) {
     const date = new Date(dateLike);
@@ -186,7 +198,7 @@
           </div>
         </div>
         <div class="listing-actions">
-          <span class="status-badge status-${listing.status}">${listing.status}</span>
+          <span class="status-badge status-${listing.status === 'active' && listing.approved !== true ? 'pending' : escapeHtml(listing.status)}">${escapeHtml(statusText(listing))}</span>
           <button class="cta" data-listing-action="edit" data-listing-id="${escapeHtml(listing.id)}">Edit</button>
           ${
             listing.status === 'pending'
@@ -197,12 +209,13 @@
               : ''
           }
           ${
-            listing.status === 'active'
+            listing.status === 'active' && listing.approved === true
               ? `
             <button class="cta secondary" data-listing-action="sold" data-listing-id="${escapeHtml(listing.id)}">Mark Sold</button>
           `
               : ''
           }
+          ${canRestore(listing) ? `<button class="cta secondary" data-listing-action="restore" data-listing-id="${escapeHtml(listing.id)}">${restoreLabel(listing)}</button>` : ''}
           <button class="cta ghost" data-listing-action="delete" data-listing-id="${escapeHtml(listing.id)}">Delete</button>
         </div>
       </div>
@@ -212,12 +225,16 @@
     updateBulkActionsBar();
   }
 
-  function beginSingleMutation() {
+  function beginSingleMutation({ confirming = false } = {}) {
     if (singleBusy || bulkBusy || !listingsReady) {
       return false;
     }
     singleBusy = true;
-    updateBulkActionsBar();
+    // The opener must remain focusable while the shared prompt is open.
+    // The guard still excludes every other mutation until confirmation.
+    if (!confirming) {
+      updateBulkActionsBar();
+    }
     return true;
   }
 
@@ -228,7 +245,8 @@
 
   // Approve/reject listing
   window.approveListing = async function (id, approved) {
-    if (!beginSingleMutation()) {
+    const listing = allListings.find(row => row.id === id);
+    if (listing?.status !== 'pending' || !beginSingleMutation()) {
       return;
     }
     try {
@@ -239,18 +257,93 @@
           'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
         },
         credentials: 'include',
-        body: JSON.stringify({ approved }),
+        body: JSON.stringify({ approved, ...decisionVersion(listing) }),
       });
 
-      if (!res.ok) {
-        throw new Error('Failed to update listing');
+      const data = await res.json();
+      if (!res.ok || data.ok !== true) {
+        if (res.status === 409) {
+          await loadListings();
+        }
+        throw new Error(data.error || 'Failed to update listing');
       }
 
-      showToast(approved ? 'Listing approved' : 'Listing rejected');
-      await loadListings();
+      const updated = await loadListings();
+      const current = allListings.find(row => row.id === id);
+      const confirmed =
+        updated &&
+        current?.approved === approved &&
+        current.status === (approved ? 'active' : 'removed');
+      showToast(
+        confirmed
+          ? data.unchanged
+            ? 'Already approved'
+            : approved
+              ? 'Listing approved'
+              : 'Listing rejected'
+          : 'Decision saved; current state could not be confirmed.',
+        confirmed ? 'success' : 'info'
+      );
     } catch (error) {
       console.error('Error updating listing:', error);
-      showToast('Failed to update listing', 'error');
+      showToast(error.message || 'Failed to update listing', 'error');
+    } finally {
+      endSingleMutation();
+    }
+  };
+
+  // Restoring is a deliberate, individually confirmed decision; never a bulk approval.
+  window.restoreListing = async function (id) {
+    const listing = allListings.find(row => row.id === id);
+    if (!listing || !canRestore(listing) || !beginSingleMutation({ confirming: true })) {
+      return;
+    }
+    try {
+      const label = restoreLabel(listing);
+      if (
+        !(await AdminShared.showConfirmModal({
+          title: `${label} listing?`,
+          message: `${label} "${listing.title}" and make it publicly available again?`,
+          confirmText: label,
+        }))
+      ) {
+        return;
+      }
+      updateBulkActionsBar();
+      const response = await fetch(
+        `/api/admin/marketplace/listings/${encodeURIComponent(id)}/restore`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
+          },
+          credentials: 'include',
+          body: JSON.stringify(decisionVersion(listing)),
+        }
+      );
+      const data = await response.json();
+      if (!response.ok || data.ok !== true) {
+        if (response.status === 409) {
+          await loadListings();
+        }
+        throw new Error(data.error || 'Could not publish listing');
+      }
+      const refreshed = await loadListings();
+      const current = allListings.find(row => row.id === id);
+      const published =
+        refreshed &&
+        current?.status === 'active' &&
+        current.approved === true &&
+        isTradeCategory(current.category);
+      showToast(
+        published
+          ? 'Listing published'
+          : 'Publication saved; current visibility could not be confirmed.',
+        published ? 'success' : 'info'
+      );
+    } catch (error) {
+      showToast(error.message || 'Could not publish listing', 'error');
     } finally {
       endSingleMutation();
     }
@@ -288,7 +381,7 @@
 
   // Delete listing (admin endpoint with audit logging)
   window.deleteListing = async function (id) {
-    if (!beginSingleMutation()) {
+    if (!beginSingleMutation({ confirming: true })) {
       return;
     }
     try {
@@ -303,6 +396,7 @@
         return;
       }
 
+      updateBulkActionsBar();
       const res = await fetch(`/api/admin/marketplace/listings/${id}`, {
         method: 'DELETE',
         headers: {
@@ -316,10 +410,17 @@
       }
 
       const data = await res.json();
+      if (data.ok !== true) {
+        throw new Error('Deletion was not confirmed by the server');
+      }
+      const refreshed = await loadListings();
+      if (!refreshed || allListings.some(row => row.id === id)) {
+        showToast('Deletion could not be confirmed. Refresh before retrying.', 'error');
+        return;
+      }
       const imageMsg =
         data.deletedImageCount > 0 ? ` (${data.deletedImageCount} images removed)` : '';
       showToast(`Listing deleted${imageMsg}`);
-      await loadListings();
     } catch (error) {
       console.error('Error deleting listing:', error);
       showToast('Failed to delete listing', 'error');
@@ -397,11 +498,10 @@
           </div>
           <div>
             <label style="display: block; margin-bottom: 4px; font-weight: 500;">Status</label>
-            <select id="editStatus" required style="width: 100%; padding: 8px; border: 1px solid #d6d2c8; border-radius: 6px;">
-              <option value="pending" ${listing.status === 'pending' ? 'selected' : ''}>Pending</option>
-              <option value="active" ${listing.status === 'active' ? 'selected' : ''}>Active</option>
-              <option value="sold" ${listing.status === 'sold' ? 'selected' : ''}>Sold</option>
-              <option value="removed" ${listing.status === 'removed' ? 'selected' : ''}>Removed</option>
+            <select id="editStatus" required ${listing.status === 'active' && listing.approved === true ? '' : 'disabled'} style="width: 100%; padding: 8px; border: 1px solid #d6d2c8; border-radius: 6px;">
+              <option value="${escapeHtml(listing.status)}" selected>${escapeHtml(statusText(listing))}</option>
+              ${listing.status === 'active' && listing.approved === true ? '<option value="sold">Sold</option><option value="removed">Removed</option>' : ''}
+
             </select>
           </div>
           <div style="display: flex; gap: 12px; margin-top: 8px;">
@@ -440,7 +540,9 @@
         location: modal.querySelector('#editLocation').value,
         category: modal.querySelector('#editCategory').value,
         condition: modal.querySelector('#editCondition').value,
-        status: modal.querySelector('#editStatus').value,
+        ...(modal.querySelector('#editStatus').value !== listing.status
+          ? { status: modal.querySelector('#editStatus').value }
+          : {}),
       };
 
       try {
@@ -576,13 +678,13 @@
       observed: listing => listing?.status === 'active' && listing.approved === true,
       url: id => `/api/admin/marketplace/listings/${id}/approve`,
       method: 'POST',
-      body: { approved: true },
+      body: listing => ({ approved: true, ...decisionVersion(listing) }),
     },
     sold: {
       title: 'Mark as Sold',
       confirmText: 'Mark Sold',
       changed: 'Marked sold',
-      eligible: listing => listing.status === 'active',
+      eligible: listing => listing.status === 'active' && listing.approved === true,
       observed: listing => listing?.status === 'sold',
       url: id => `/api/marketplace/listings/${id}`,
       method: 'PUT',
@@ -667,19 +769,20 @@
       const receipts = [];
       for (const listing of eligible) {
         try {
+          const body = typeof action.body === 'function' ? action.body(listing) : action.body;
           const response = await fetch(action.url(encodeURIComponent(listing.id)), {
             method: action.method,
             headers: {
               'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
-              ...(action.body ? { 'Content-Type': 'application/json' } : {}),
+              ...(body ? { 'Content-Type': 'application/json' } : {}),
             },
             credentials: 'include',
-            ...(action.body ? { body: JSON.stringify(action.body) } : {}),
+            ...(body ? { body: JSON.stringify(body) } : {}),
           });
           const data = response.ok ? await response.json() : null;
           receipts.push({
             listing,
-            accepted: data?.ok === true,
+            accepted: data?.ok === true && data.unchanged !== true,
             reason: response.ok
               ? 'Change not confirmed by the server.'
               : `Request refused (HTTP ${response.status}).`,
@@ -824,6 +927,7 @@
     edit: id => window.editListing(id),
     approve: id => window.approveListing(id, true),
     reject: id => window.approveListing(id, false),
+    restore: id => window.restoreListing(id),
     sold: id => window.markAsSold(id),
     delete: id => window.deleteListing(id),
   };

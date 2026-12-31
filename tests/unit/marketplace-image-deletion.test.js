@@ -54,9 +54,14 @@ describe('Marketplace Routes - Image Cleanup', () => {
     expect(marketplaceRoutes).toContain('router.delete');
     expect(marketplaceRoutes).toContain('/listings/:id');
 
-    // Verify it calls deleteMarketplaceImages
-    expect(marketplaceRoutes).toContain('deleteMarketplaceImages');
-    expect(marketplaceRoutes).toContain('deletedImageCount');
+    // Both routes delegate to the transactional lifecycle service.
+    expect(marketplaceRoutes).toContain('deleteMarketplaceListing');
+    const lifecycle = fs.readFileSync(
+      path.join(__dirname, '../../services/marketplaceLifecycle.service.js'),
+      'utf8'
+    );
+    expect(lifecycle).toMatch(/db\.deleteMany\(\s*IMAGES/);
+    expect(lifecycle).toContain('requireRollback: true');
   });
 });
 
@@ -74,8 +79,8 @@ describe('Admin Routes - Marketplace Image Cleanup', () => {
     expect(adminRoutes).toContain('authRequired');
     expect(adminRoutes).toContain("roleRequired('admin')");
 
-    // Verify it calls deleteMarketplaceImages
-    expect(adminRoutes).toContain('deleteMarketplaceImages');
+    // Admin deletion uses the same transactional record/media lifecycle.
+    expect(adminRoutes).toContain('deleteMarketplaceListing');
 
     // Verify it has audit logging
     expect(adminRoutes).toContain('auditLog');

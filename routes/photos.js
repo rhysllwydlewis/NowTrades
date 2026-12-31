@@ -489,16 +489,19 @@ async function appendToPackageGallery(pkg, photos) {
   return null;
 }
 
-/** Save a listing's images, capped at 5 in total. */
-async function saveMarketplaceImages(listing, existingImages, uploadedUrls) {
-  listing.images = existingImages.concat(uploadedUrls).slice(0, 5);
-  listing.updatedAt = new Date().toISOString();
-
-  await dbUnified.updateOne(
-    'marketplace_listings',
-    { id: listing.id },
-    { $set: { images: listing.images, updatedAt: listing.updatedAt } }
-  );
+/** Each image is already attached transactionally by the storage pipeline.
+ * Re-read to avoid reporting success if the listing was deleted meanwhile. */
+async function confirmMarketplaceImages(id, user, uploadedUrls) {
+  const listing = await dbUnified.findOne('marketplace_listings', { id }, { throwOnError: true });
+  const problem = marketplaceListingFailure(listing, user);
+  if (problem) {
+    return problem.failure;
+  }
+  const attached = new Set(normalizeMarketplaceImageUrls(listing.images));
+  if (uploadedUrls.some(url => !attached.has(url))) {
+    return failure(409, { error: 'Listing changed during upload. Refresh and retry.' }).failure;
+  }
+  return null;
 }
 
 // ----- Single upload: POST /photos/upload -----
@@ -551,7 +554,8 @@ async function processMarketplaceFiles(req, listingId, existingCount) {
         file.originalname,
         listingId,
         req.user.id,
-        existingCount + uploadedUrls.length
+        existingCount + uploadedUrls.length,
+        req.user.role
       );
       uploadedUrls.push(images.optimized);
     } catch (error) {
@@ -616,7 +620,10 @@ async function uploadMarketplaceImages(req, res, { normalizedId }) {
     });
   }
 
-  await saveMarketplaceImages(listing, existingImages, uploadedUrls);
+  const attachmentFailure = await confirmMarketplaceImages(normalizedId, req.user, uploadedUrls);
+  if (attachmentFailure) {
+    return sendFailure(res, attachmentFailure);
+  }
 
   logger.info('Marketplace images uploaded', {
     listingId: normalizedId,
@@ -862,8 +869,17 @@ function batchFileProblem(file, context) {
   return null;
 }
 
-async function processBatchFile(file, { type, normalizedId }, userId, order, ownerUserId) {
+async function processBatchFile(
+  file,
+  { type, normalizedId },
+  userId,
+  order,
+  ownerUserId,
+  actorRole
+) {
   // Marketplace images go through their own processing, with a position in the listing
+  const marketplaceMetadata =
+    type === 'marketplace' ? await photoUpload.getImageMetadata(file.buffer) : null;
   const images =
     type === 'marketplace'
       ? await photoUpload.processAndSaveMarketplaceImage(
@@ -871,13 +887,14 @@ async function processBatchFile(file, { type, normalizedId }, userId, order, own
           file.originalname,
           normalizedId,
           userId,
-          order
+          order,
+          actorRole
         )
       : await photoUpload.processAndSaveImage(file.buffer, file.originalname, type, {
           ownerUserId,
           uploadedBy: userId,
         });
-  const metadata = await photoUpload.getImageMetadata(file.buffer);
+  const metadata = marketplaceMetadata || (await photoUpload.getImageMetadata(file.buffer));
 
   return buildPhotoRecord(images, metadata, userId);
 }
@@ -899,7 +916,9 @@ async function processBatchFiles(req, target, existingImagesCount, ownerUserId) 
 
     try {
       const order = existingImagesCount + uploadedPhotos.length;
-      uploadedPhotos.push(await processBatchFile(file, target, req.user.id, order, ownerUserId));
+      uploadedPhotos.push(
+        await processBatchFile(file, target, req.user.id, order, ownerUserId, req.user.role)
+      );
     } catch (error) {
       logProcessingFailure('Batch photo processing failed', error, file, {
         type,
@@ -989,7 +1008,11 @@ async function finishMarketplaceBatch(req, res, { normalizedId }, uploadedPhotos
     return true;
   }
 
-  await saveMarketplaceImages(listing, normalizeMarketplaceImageUrls(listing.images), uploadedUrls);
+  const attachmentFailure = await confirmMarketplaceImages(normalizedId, req.user, uploadedUrls);
+  if (attachmentFailure) {
+    sendFailure(res, attachmentFailure);
+    return true;
+  }
 
   logger.info('Marketplace images uploaded (batch)', {
     listingId: normalizedId,
