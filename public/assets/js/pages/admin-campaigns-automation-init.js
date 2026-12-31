@@ -23,8 +23,10 @@
     ctaTextEl,
     ctaUrlEl,
     saveBtn,
+    retryBtn,
     statusEl,
     lastSentEl;
+  let lastKnownEnabled = null;
 
   function setStatus(msg, type) {
     if (!statusEl) {
@@ -41,10 +43,13 @@
   }
 
   function populate(automation) {
+    lastKnownEnabled = automation?.enabled === true;
+    enabledEl.checked = lastKnownEnabled;
+    enabledEl.indeterminate = false;
     if (!automation) {
+      lastSentEl.textContent = 'No automated run recorded yet.';
       return;
     }
-    enabledEl.checked = automation.enabled === true;
     if (automation.cadence) {
       cadenceEl.value = automation.cadence;
     }
@@ -75,11 +80,34 @@
   }
 
   async function loadAutomation() {
+    enabledEl.disabled = true;
+    enabledEl.indeterminate = true;
+    saveBtn.disabled = true;
+    retryBtn.disabled = true;
     try {
       const result = await window.AdminShared.api('/api/admin/campaigns/automation', 'GET');
-      populate(result && result.automation);
+      if (
+        result?.ok !== true ||
+        !Object.hasOwn(result, 'automation') ||
+        (result.automation !== null &&
+          (typeof result.automation !== 'object' ||
+            Array.isArray(result.automation) ||
+            !Object.hasOwn(result.automation, 'enabled') ||
+            typeof result.automation.enabled !== 'boolean'))
+      ) {
+        throw new Error('Automation settings unavailable.');
+      }
+      populate(result.automation);
+      enabledEl.disabled = false;
+      saveBtn.disabled = false;
+      retryBtn.hidden = true;
+      retryBtn.style.display = 'none';
+      setStatus('', 'success');
     } catch {
-      setStatus('Could not load automation settings.', 'error');
+      setStatus('Could not load automation settings. Current schedule unknown.', 'error');
+      retryBtn.hidden = false;
+      retryBtn.style.display = '';
+      retryBtn.disabled = false;
     }
   }
 
@@ -104,11 +132,18 @@
         'PUT',
         payload
       );
-      populate(result && result.automation);
+      if (result?.ok !== true || result?.automation?.enabled !== payload.enabled) {
+        throw new Error('Automation settings were not confirmed.');
+      }
+      populate(result.automation);
       setStatus('✓ Automation settings saved', 'success');
     } catch (err) {
+      enabledEl.checked = lastKnownEnabled === true;
       const msg = err && err.message ? err.message : 'Failed to save automation settings.';
-      setStatus(msg, 'error');
+      setStatus(
+        `${msg} Last confirmed schedule: ${lastKnownEnabled ? 'enabled' : 'paused'}. Reload to confirm current status.`,
+        'error'
+      );
     } finally {
       saveBtn.disabled = false;
     }
@@ -135,6 +170,7 @@
     ctaTextEl = document.getElementById('automationCtaText');
     ctaUrlEl = document.getElementById('automationCtaUrl');
     saveBtn = document.getElementById('automationSaveBtn');
+    retryBtn = document.getElementById('automationRetryBtn');
     statusEl = document.getElementById('automationStatus');
     lastSentEl = document.getElementById('automationLastSent');
 
@@ -142,8 +178,17 @@
       return;
     }
 
+    saveBtn.disabled = true;
+    enabledEl.disabled = true;
+    enabledEl.indeterminate = true;
     cadenceEl.addEventListener('change', updateCadenceFieldVisibility);
     saveBtn.addEventListener('click', saveAutomation);
+    retryBtn.addEventListener('click', async () => {
+      await loadAutomation();
+      if (!enabledEl.disabled) {
+        enabledEl.focus();
+      }
+    });
 
     if (window.__CSRF_TOKEN__) {
       loadAutomation();

@@ -10,7 +10,7 @@
 const express = require('express');
 const request = require('supertest');
 
-function buildApp(settingsSeed = {}) {
+function buildApp(settingsSeed = {}, { rejected = false, mismatched = false } = {}) {
   jest.resetModules();
 
   const settings = { ...settingsSeed };
@@ -28,10 +28,16 @@ function buildApp(settingsSeed = {}) {
   }));
   jest.doMock('../../config/email', () => ({ EMAIL_ENABLED: true }));
   jest.doMock('../../db-unified', () => ({
-    read: jest.fn(async collection => (collection === 'settings' ? settings : [])),
+    read: jest.fn(async collection => (collection === 'settings' ? structuredClone(settings) : [])),
+    withTransaction: jest.fn(async work => work()),
     writeAndVerify: jest.fn(async (_collection, doc) => {
-      Object.assign(settings, doc);
-      return true;
+      if (rejected) {
+        return { success: false, verified: false };
+      }
+      if (!mismatched) {
+        Object.assign(settings, doc);
+      }
+      return { success: true, verified: true };
     }),
   }));
 
@@ -48,6 +54,34 @@ describe('GET /api/admin/campaigns/automation', () => {
     const res = await request(app).get('/api/admin/campaigns/automation').expect(200);
     expect(res.body).toEqual({ ok: true, automation: null });
   });
+
+  it('distinguishes a genuinely unset schedule from a confirmed paused schedule', async () => {
+    const unset = buildApp({ newsletterAutomation: null });
+    const unsetResponse = await request(unset.app).get('/api/admin/campaigns/automation').expect(200);
+    expect(unsetResponse.body).toEqual({ ok: true, automation: null });
+
+    const paused = buildApp({ newsletterAutomation: { enabled: false, subject: 'Fixture' } });
+    const pausedResponse = await request(paused.app).get('/api/admin/campaigns/automation').expect(200);
+    expect(pausedResponse.body).toEqual({
+      ok: true,
+      automation: { enabled: false, subject: 'Fixture' },
+    });
+  });
+
+  it.each([false, '', {}, [], { enabled: 'false' }, { enabled: null }, undefined])(
+    'reports a malformed present schedule as unavailable instead of paused (%p)',
+    async malformed => {
+      const { app, settings } = buildApp({ newsletterAutomation: malformed });
+      const read = await request(app).get('/api/admin/campaigns/automation').expect(500);
+      expect(read.body).toMatchObject({ ok: false });
+      expect(read.body).not.toHaveProperty('automation');
+      await request(app)
+        .put('/api/admin/campaigns/automation')
+        .send({ enabled: false })
+        .expect(500);
+      expect(settings.newsletterAutomation).toEqual(malformed);
+    }
+  );
 
   it('returns the stored config', async () => {
     const { app } = buildApp({
@@ -128,6 +162,25 @@ describe('PUT /api/admin/campaigns/automation', () => {
     });
     expect(settings.newsletterAutomation).toMatchObject({ enabled: true, cadence: 'weekly' });
   });
+
+  it.each([{ rejected: true }, { mismatched: true }])(
+    'rejects unconfirmed pause while preserving the existing schedule (%j)',
+    async failure => {
+      const { app, settings } = buildApp(
+        { newsletterAutomation: { enabled: true, cadence: 'weekly', dayOfWeek: 1 } },
+        failure
+      );
+      const res = await request(app)
+        .put('/api/admin/campaigns/automation')
+        .send({ enabled: false })
+        .expect(500);
+      expect(res.body.ok).toBe(false);
+      expect(settings.newsletterAutomation.enabled).toBe(true);
+      expect(
+        (await request(app).get('/api/admin/campaigns/automation')).body.automation.enabled
+      ).toBe(true);
+    }
+  );
 
   it('allows disabling without content validation', async () => {
     const { app } = buildApp({

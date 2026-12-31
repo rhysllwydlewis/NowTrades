@@ -12,6 +12,7 @@
 jest.mock('../../db-unified', () => ({
   read: jest.fn(),
   writeAndVerify: jest.fn(),
+  withTransaction: jest.fn(async work => work()),
 }));
 jest.mock('../../config/email', () => ({ EMAIL_ENABLED: true }));
 
@@ -108,7 +109,10 @@ describe('isDueToday', () => {
 describe('runNewsletterCadence', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    dbUnified.writeAndVerify.mockResolvedValue(true);
+    dbUnified.writeAndVerify.mockImplementation(async (_collection, value) => {
+      dbUnified.read.mockResolvedValue(value);
+      return { success: true, verified: true };
+    });
   });
 
   it('skips when not due today', async () => {
@@ -169,6 +173,33 @@ describe('runNewsletterCadence', () => {
         }),
       })
     );
+  });
+
+  it('does not restore the old enabled schedule after a pause during a run', async () => {
+    const configuration = {
+      enabled: true,
+      cadence: 'weekly',
+      dayOfWeek: new Date().getUTCDay(),
+      subject: 'Synthetic fixture',
+      bodyHtml: '<p>Fixture</p>',
+    };
+    dbUnified.read.mockResolvedValue({ newsletterAutomation: configuration });
+    mockSendCampaign.mockImplementationOnce(async () => {
+      dbUnified.read.mockResolvedValue({
+        newsletterAutomation: { ...configuration, enabled: false, subject: 'Edited while running' },
+        unrelated: 'preserved',
+      });
+      return { total: 1, accepted: 1 };
+    });
+    await runNewsletterCadence();
+    expect(await dbUnified.read('settings')).toMatchObject({
+      newsletterAutomation: {
+        enabled: false,
+        subject: 'Edited while running',
+        lastRunStats: { accepted: 1 },
+      },
+      unrelated: 'preserved',
+    });
   });
 
   it('records an outbox-only run without a new last accepted timestamp', async () => {
