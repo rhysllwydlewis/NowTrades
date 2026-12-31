@@ -15,7 +15,7 @@ const { auditLog, auditMiddleware, AUDIT_ACTIONS } = require('../middleware/audi
 const { csrfProtection } = require('../middleware/csrf');
 const postmark = require('../utils/postmark');
 const dbUnified = require('../db-unified');
-const { marketingAudience } = require('../services/marketingEligibility.service');
+const { marketingAudience, hasAccountConsent } = require('../services/marketingEligibility.service');
 const validator = require('validator');
 const { VALID_CATEGORIES } = require('../models/Supplier');
 const bcrypt = require('bcryptjs');
@@ -75,7 +75,7 @@ function sanitizeAdminUser(u, verificationLogs) {
     canResendVerification: userProvenance.canResendVerification(u),
     verified: !!u.verified,
     suspended: !!u.suspended,
-    marketingOptIn: !!u.marketingOptIn,
+    marketingOptIn: hasAccountConsent(u),
     createdAt: u.createdAt,
     lastLoginAt: u.lastLoginAt || null,
     subscription: u.subscription || { tier: 'free', status: 'active' },
@@ -1868,6 +1868,8 @@ async function saveUserChanges(user, setFields, unsetFields) {
         'accessChangedAt',
         'resetToken',
         'verificationToken',
+        ...(Object.hasOwn(setFields, 'name') ? ['name'] : []),
+        ...(Object.hasOwn(setFields, 'marketingOptIn') ? ['marketingOptIn', 'notify_marketing'] : []),
       ]),
       { $set: setFields, ...(Object.keys(unsetFields).length ? { $unset: unsetFields } : {}) },
       { throwOnError: true }
@@ -1941,7 +1943,8 @@ function userEditFields(user, actor, fields, normalizedEmail, emailChanging) {
   }
   if (marketingOptIn !== undefined) {
     setFields.marketingOptIn = marketingOptIn;
-    if (marketingOptIn !== user.marketingOptIn) {
+    setFields.notify_marketing = marketingOptIn;
+    if (marketingOptIn !== hasAccountConsent(user)) {
       changedFields.push('marketingOptIn');
     }
   }
@@ -1973,6 +1976,52 @@ function accountEditEligibilityError(user, verified, emailChanging) {
   return null;
 }
 
+const EDIT_FIELDS = ['name', 'email', 'verified', 'marketingOptIn'];
+const EDIT_FIELD_LABELS = {
+  name: 'Name',
+  email: 'Email',
+  verified: 'Verification',
+  marketingOptIn: 'Marketing opt-in',
+};
+
+function userEditSnapshot(user) {
+  return {
+    name: user.name || '',
+    email: user.email || '',
+    verified: Boolean(user.verified),
+    marketingOptIn: hasAccountConsent(user),
+  };
+}
+
+function editConflicts(expected, user) {
+  const current = userEditSnapshot(user);
+  return Object.keys(expected).filter(field => expected[field] !== current[field]);
+}
+
+function validEditSnapshot(expected, body) {
+  if (expected === undefined) {
+    return true; // Legacy clients still send explicit partial updates.
+  }
+  if (!expected || typeof expected !== 'object' || Array.isArray(expected)) {
+    return false;
+  }
+  const addressDependent = ['verified', 'marketingOptIn'].some(field => Object.hasOwn(body, field));
+  return (
+    Object.keys(expected).every(
+      field =>
+        EDIT_FIELDS.includes(field) &&
+        (Object.hasOwn(body, field) || (field === 'email' && addressDependent)) &&
+        typeof expected[field] === (['name', 'email'].includes(field) ? 'string' : 'boolean')
+    ) &&
+    EDIT_FIELDS.every(field => !Object.hasOwn(body, field) || Object.hasOwn(expected, field)) &&
+    (!addressDependent || Object.hasOwn(expected, 'email'))
+  );
+}
+
+function conflictMessage(conflicts) {
+  return `These fields changed since you opened the form: ${conflicts.map(field => EDIT_FIELD_LABELS[field]).join(', ')}. Your draft is still here; refresh the account and review these changes before saving again.`;
+}
+
 /**
  * PUT /api/admin/users/:id
  * Edit user profile (admin only)
@@ -1980,7 +2029,11 @@ function accountEditEligibilityError(user, verified, emailChanging) {
 router.put('/users/:id', authRequired, roleRequired('admin'), csrfProtection, async (req, res) => {
   const { id } = req.params;
   const { name, email, verified, marketingOptIn } = req.body || {};
-  if (!validEditFields(name, verified, marketingOptIn)) {
+  const expected = req.body?.expectedFields;
+  if (
+    !validEditFields(name, verified, marketingOptIn) ||
+    !validEditSnapshot(expected, req.body || {})
+  ) {
     return res.status(400).json({ error: 'Check the submitted account fields.' });
   }
   try {
@@ -1993,6 +2046,12 @@ router.put('/users/:id', authRequired, roleRequired('admin'), csrfProtection, as
     const refusal = protectedAccountResponse(res, user, req.user);
     if (refusal) {
       return refusal;
+    }
+    if (expected) {
+      const conflicts = editConflicts(expected, user);
+      if (conflicts.length) {
+        return res.status(409).json({ error: conflictMessage(conflicts), conflicts });
+      }
     }
     const emailCheck = await checkUserEmailChange(user, email);
     if (emailCheck.error) {
@@ -2051,6 +2110,19 @@ router.put('/users/:id', authRequired, roleRequired('admin'), csrfProtection, as
     });
   } catch (error) {
     logger.error('Admin account edit failed:', error.message);
+    if (expected && error.code === 'EDIT_FAILED') {
+      try {
+        const fresh = await dbUnified.findOne('users', { id }, { throwOnError: true });
+        if (fresh) {
+          const conflicts = editConflicts(expected, fresh);
+          if (conflicts.length) {
+            return res.status(409).json({ error: conflictMessage(conflicts), conflicts });
+          }
+        }
+      } catch {
+        // Preserve the original failed-write receipt when the read is unavailable.
+      }
+    }
     return res.status(error.status || 500).json({
       error: error.code === 'EDIT_FAILED' ? error.message : 'Failed to save account changes.',
     });

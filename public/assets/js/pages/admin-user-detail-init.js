@@ -177,6 +177,7 @@
               Marketing opt-in
             </label>
           </div>
+          <p id="userEditFeedback" role="status" class="small"></p>
           <div class="action-buttons">
             <button type="submit" class="ef-cta btn btn-primary">Save Changes</button>
             <button type="button" class="ef-cta btn btn-secondary" id="resetPasswordBtn">Reset Password</button>
@@ -272,7 +273,7 @@
     // Wire form handlers
     document.getElementById('editUserForm')?.addEventListener('submit', async e => {
       e.preventDefault();
-      await saveUserChanges(userId);
+      await saveUserChanges(user, e.currentTarget);
     });
 
     document
@@ -296,20 +297,60 @@
   }
 
   // ── Actions ────────────────────────────────────────────────────────────────
-  async function saveUserChanges(_id) {
+  async function saveUserChanges(user, form) {
+    const submit = form.querySelector('[type="submit"]');
+    if (submit.disabled) {
+      return;
+    }
+    const baseline = {
+      name: user.name || '',
+      email: user.email || '',
+      verified: Boolean(user.verified),
+      marketingOptIn: Boolean(user.marketingOptIn),
+    };
+    const draft = {
+      name: form.querySelector('#userName').value,
+      email: form.querySelector('#userEmail').value,
+      verified: form.querySelector('#userVerified').checked,
+      marketingOptIn: form.querySelector('#userMarketingOptIn').checked,
+    };
+    const expectedFields = {};
+    const data = {};
+    Object.keys(draft).forEach(field => {
+      if (draft[field] !== baseline[field]) {
+        data[field] = draft[field];
+        expectedFields[field] = baseline[field];
+      }
+    });
+    if (!Object.keys(data).length) {
+      AdminShared.showToast('No changes to save.', 'info');
+      return;
+    }
+    if (Object.hasOwn(data, 'verified') || Object.hasOwn(data, 'marketingOptIn')) {
+      expectedFields.email = baseline.email;
+    }
+    submit.disabled = true;
+    const inputs = Array.from(form.querySelectorAll('input:not(:disabled)'));
+    inputs.forEach(input => {
+      input.disabled = true;
+    });
+    const feedback = form.querySelector('#userEditFeedback');
+    feedback.textContent = '';
     try {
-      const data = {
-        name: document.getElementById('userName').value.trim(),
-        email: document.getElementById('userEmail').value.trim(),
-        verified: document.getElementById('userVerified').checked,
-        marketingOptIn: document.getElementById('userMarketingOptIn').checked,
-      };
-
-      const saved = await AdminShared.api(`/api/admin/users/${encodedUserId}`, 'PUT', data);
+      const saved = await AdminShared.api(`/api/admin/users/${encodedUserId}`, 'PUT', {
+        ...data,
+        expectedFields,
+      });
       AdminShared.showToast(saved?.message || 'User updated successfully', 'success');
       await loadUserDetails();
     } catch (err) {
+      feedback.textContent = err.message;
       AdminShared.showToast(`Failed to update: ${err.message}`, 'error');
+    } finally {
+      submit.disabled = false;
+      inputs.forEach(input => {
+        input.disabled = false;
+      });
     }
   }
 
