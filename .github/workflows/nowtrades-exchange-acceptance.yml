@@ -83,6 +83,11 @@ jobs:
           E2E_MODE: static
           PLAYWRIGHT_VIDEO: 'off'
         run: npx playwright test e2e/exchange-hosted-preview.spec.js e2e/nowtrades-nav-parity.spec.js --project=chromium --workers=1 --retries=0
+      - name: Verify scoped staff priority and funding display
+        env:
+          E2E_MODE: static
+          PLAYWRIGHT_VIDEO: 'off'
+        run: npx playwright test e2e/admin-exchange-priority-display.spec.js --project=chromium --workers=1 --retries=0
       - name: Staff interaction and viewport regression
         run: node tests/exchange-admin/browser-smoke.cjs
       - name: Verify actual disposable local preview and gated navigation

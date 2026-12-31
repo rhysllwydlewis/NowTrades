@@ -571,6 +571,23 @@ input[type='checkbox'] {
   display: grid;
   gap: 12px;
 }
+.priority-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 10px;
+  align-items: center;
+}
+.priority-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+}
+@media (max-width: 760px) {
+  .priority-links a {
+    min-height: 44px;
+  }
+}
 .actions {
   display: grid;
   gap: 10px;
