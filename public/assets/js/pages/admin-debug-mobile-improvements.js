@@ -8,7 +8,7 @@
   const TAB_STORAGE_KEY = 'eventflow-admin-debug-tab';
   const EMPTY_GROUP_MESSAGES = Object.freeze({
     attention: 'No failed checks or unexpected warnings.',
-    protected: 'No protected-route redirects.',
+    protected: 'No expected authentication gates.',
     passed: 'No clean passes in this run.',
   });
   const checksList = document.getElementById('sc-checks-list');
@@ -60,7 +60,7 @@
     if (failed || row.querySelector('.sc-check-err')) {
       return 'failed';
     }
-    if (isExpectedAuthRedirect(row)) {
+    if (row.hasAttribute('data-expected-auth-gate') || isExpectedAuthRedirect(row)) {
       return 'protected';
     }
     if (row.classList.contains('sc-check-row--warn') || row.querySelector('.sc-check-warn')) {
@@ -93,7 +93,7 @@
       if (result) {
         result.textContent = 'PROTECTED';
         result.className = 'sc-check-info';
-        result.title = 'Expected authentication redirect';
+        result.title ||= 'Expected authentication gate';
       }
     }
 
@@ -265,7 +265,7 @@
         }),
         createGroup({
           key: 'protected',
-          label: 'Expected authentication redirects',
+          label: 'Expected authentication gates',
           icon: '',
           rows: buckets.protected,
         }),

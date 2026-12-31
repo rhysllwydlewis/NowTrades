@@ -76,7 +76,9 @@ jobs:
             tests/integration/auth-security-regressions.test.js \
             tests/integration/preview-billing-guard.test.js \
             tests/integration/postmark-email-integration.test.js \
-            tests/unit/admin-false-saved.test.js
+            tests/unit/admin-false-saved.test.js \
+            tests/unit/system-check-service.test.js \
+            tests/unit/admin-debug-mobile-improvements.test.js
       - name: Verify synthetic trade billing, ownership and checkout recovery
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -112,6 +114,8 @@ jobs:
         run: >-
           npx playwright test e2e/profile-customization-theme-modes.spec.js --project=chromium
           --grep 'a phone user can click Save now'
+      - name: Verify system check results across admin debug views
+        run: npx playwright test e2e/admin-debug-result-notes.spec.js --project=chromium
       - name: Verify forbidden account landing retains the reason notice
         run: npx playwright test e2e/nowtrades-forbidden-auth.spec.js --project=chromium
       - name: Generate source inventory (not runtime coverage)
