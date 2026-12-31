@@ -18,6 +18,7 @@ const {
 const catalogCache = require('../services/catalogCache');
 const { sanitiseText } = require('../utils/sanitise');
 const { approvalDecision } = require('../services/seoRecordLifecycle.util');
+const { canPublishPublicCalendar } = require('../utils/calendarPermissions');
 const {
   buildSupplierProGrantUpdate,
   buildSupplierProRevokeUpdate,
@@ -1251,44 +1252,118 @@ router.put(
   applyRoleRequired('admin'),
   applyCsrfProtection,
   async (req, res) => {
-    try {
-      const all = await dbUnified.read('suppliers');
-      const supplier = all.find(sup => sup.id === req.params.id);
-      if (!supplier) {
-        return res.status(404).json({ error: 'Supplier not found' });
-      }
-
-      const { override } = req.body;
-      if (override !== true && override !== false && override !== null) {
-        return res.status(400).json({
-          error: 'override must be true, false, or null',
+    const { override, expectedUpdatedAt, expectedOverride } = req.body || {};
+    const validOverride = value => value === true || value === false || value === null;
+    if (
+      !validOverride(override) ||
+      !validOverride(expectedOverride) ||
+      !Object.hasOwn(req.body || {}, 'expectedUpdatedAt') ||
+      (expectedUpdatedAt !== null && typeof expectedUpdatedAt !== 'string')
+    ) {
+      return res
+        .status(400)
+        .json({
+          error:
+            'A valid override and current displayed revision are required. Reload the trade details.',
         });
-      }
-
-      const now = new Date().toISOString();
-      await dbUnified.updateOne(
-        'suppliers',
-        { id: req.params.id },
-        { $set: { publicCalendarPublisherOverride: override, updatedAt: now } }
+    }
+    const strict = { throwOnError: true, requireCurrent: true };
+    const exact = value => (value === undefined ? { $exists: false } : value);
+    const normalizedOverride = supplier => supplier.publicCalendarPublisherOverride ?? null;
+    const receipt = (supplier, changed) => ({
+      ok: true,
+      changed,
+      supplierId: supplier.id,
+      publicCalendarPublisherOverride: normalizedOverride(supplier),
+      updatedAt: supplier.updatedAt ?? null,
+      canPublish: canPublishPublicCalendar(supplier),
+      defaultCanPublish: canPublishPublicCalendar({
+        ...supplier,
+        publicCalendarPublisherOverride: null,
+      }),
+    });
+    try {
+      const result = await dbUnified.withTransaction(
+        async () => {
+          const supplier = await dbUnified.findOne('suppliers', { id: req.params.id }, strict);
+          if (!supplier) {
+            return { status: 404, body: { error: 'Supplier not found' } };
+          }
+          const currentOverride = normalizedOverride(supplier);
+          if (
+            !validOverride(currentOverride) ||
+            expectedOverride !== currentOverride ||
+            expectedUpdatedAt !== (supplier.updatedAt ?? null)
+          ) {
+            return {
+              status: 409,
+              body: {
+                error:
+                  'Calendar publishing permission changed. Refresh the trade details before deciding again.',
+              },
+            };
+          }
+          if (currentOverride === override) {
+            return { status: 200, body: receipt(supplier, false) };
+          }
+          const now = new Date(
+            Math.max(Date.now(), (Date.parse(supplier.updatedAt) || 0) + 1)
+          ).toISOString();
+          const saved = await dbUnified.updateOne(
+            'suppliers',
+            {
+              id: supplier.id,
+              updatedAt: exact(supplier.updatedAt),
+              publicCalendarPublisherOverride: exact(supplier.publicCalendarPublisherOverride),
+            },
+            { $set: { publicCalendarPublisherOverride: override, updatedAt: now } },
+            strict
+          );
+          if (!saved) {
+            throw Object.assign(
+              new Error(
+                'Calendar override changed or could not be confirmed. Refresh the trade details.'
+              ),
+              { calendarOverrideConflict: true }
+            );
+          }
+          const confirmed = await dbUnified.findOne('suppliers', { id: supplier.id }, strict);
+          if (
+            !confirmed ||
+            confirmed.publicCalendarPublisherOverride !== override ||
+            confirmed.updatedAt !== now
+          ) {
+            throw new Error('Calendar override could not be confirmed');
+          }
+          const recorded = await auditLog({
+            adminId: req.user.id,
+            adminEmail: req.user.email,
+            action: 'SUPPLIER_CALENDAR_OVERRIDE_UPDATED',
+            targetType: 'supplier',
+            targetId: supplier.id,
+            details: {
+              name: supplier.name,
+              previousOverride: currentOverride,
+              override,
+              canPublish: canPublishPublicCalendar(confirmed),
+            },
+          });
+          if (!recorded) {
+            throw new Error('Calendar override audit could not be recorded');
+          }
+          return { status: 200, body: receipt(confirmed, true) };
+        },
+        { requireRollback: true, lockCollections: ['suppliers', 'audit_logs'] }
       );
-
-      auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'SUPPLIER_CALENDAR_OVERRIDE_UPDATED',
-        targetType: 'supplier',
-        targetId: supplier.id,
-        details: { name: supplier.name, override },
-      });
-
-      return res.json({
-        ok: true,
-        supplierId: supplier.id,
-        publicCalendarPublisherOverride: override,
-      });
+      return res.status(result.status).json(result.body);
     } catch (error) {
+      if (error.calendarOverrideConflict) {
+        return res.status(409).json({ error: error.message });
+      }
       logger.error('Error updating calendar override:', error);
-      return res.status(500).json({ error: 'Failed to update calendar override' });
+      return res
+        .status(error.code === 'TRANSACTION_REQUIRED' ? 503 : 500)
+        .json({ error: 'Failed to update calendar override' });
     }
   }
 );

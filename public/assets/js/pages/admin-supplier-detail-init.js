@@ -43,12 +43,21 @@
     try {
       const response = await AdminShared.api(`/api/admin/suppliers/${supplierId}`);
       supplierData = response.supplier || response;
+      if (supplierData?.id !== supplierId) {
+        throw new Error('Trade details could not be confirmed.');
+      }
       renderSupplier();
       loadPackages();
       loadPhotos();
       loadReviews();
       loadAnalytics();
+      return true;
     } catch (err) {
+      supplierData = null;
+      const calendar = document.getElementById('calendarOverrideInfo');
+      if (calendar) {
+        calendar.textContent = 'Publishing permission unavailable. Reload trade details.';
+      }
       console.error('Failed to load supplier:', err);
       AdminShared.showToast('Failed to load supplier details', 'error');
       if (header) {
@@ -58,6 +67,7 @@
           .querySelector('#retryLoadSupplierBtn')
           ?.addEventListener('click', () => location.reload());
       }
+      return false;
     } finally {
       if (header) {
         header.classList.remove('is-loading');
@@ -294,11 +304,26 @@
 
   function renderCalendarOverride() {
     // ── Public Calendar Override ───────────────────────────────────────────
-    const override = supplierData.publicCalendarPublisherOverride;
-    // No NowTrades category has default publishing rights (models/Supplier.js).
-    const defaultPublisher = false;
-    const effectivePublisher =
-      override === true ? true : override === false ? false : defaultPublisher;
+    const permission = supplierData?.calendarPublishing;
+    const calendar = document.getElementById('calendarOverrideInfo');
+    if (!calendar) {
+      return;
+    }
+    if (
+      !permission ||
+      ![true, false, null].includes(permission.override) ||
+      typeof permission.canPublish !== 'boolean' ||
+      typeof permission.defaultCanPublish !== 'boolean' ||
+      (permission.updatedAt !== null && typeof permission.updatedAt !== 'string')
+    ) {
+      calendar.textContent = 'Publishing permission unavailable. Reload trade details.';
+      return;
+    }
+    const {
+      override,
+      defaultCanPublish: defaultPublisher,
+      canPublish: effectivePublisher,
+    } = permission;
 
     const overrideLabel =
       override === true
@@ -322,22 +347,69 @@
         </div>
       </div>
     `;
-    document.getElementById('calendarOverrideInfo').innerHTML = calendarHtml;
+    calendar.innerHTML = calendarHtml;
 
     // Wire up override buttons
     async function setCalendarOverride(value) {
+      const buttons = [...calendar.querySelectorAll('button')];
+      buttons.forEach(button => {
+        button.disabled = true;
+      });
       try {
-        await AdminShared.adminFetch(`/api/admin/suppliers/${supplierId}/calendar-override`, {
-          method: 'PUT',
-          body: JSON.stringify({ override: value }),
-        });
+        const receipt = await AdminShared.adminFetch(
+          `/api/admin/suppliers/${supplierId}/calendar-override`,
+          {
+            method: 'PUT',
+            body: JSON.stringify({
+              override: value,
+              expectedOverride: permission.override,
+              expectedUpdatedAt: permission.updatedAt,
+            }),
+          }
+        );
+        if (
+          receipt?.ok !== true ||
+          typeof receipt.changed !== 'boolean' ||
+          receipt.supplierId !== supplierId ||
+          receipt.publicCalendarPublisherOverride !== value ||
+          typeof receipt.defaultCanPublish !== 'boolean' ||
+          receipt.canPublish !== (value ?? receipt.defaultCanPublish) ||
+          (receipt.updatedAt !== null && typeof receipt.updatedAt !== 'string')
+        ) {
+          throw new Error('Calendar override could not be confirmed.');
+        }
+        if (!(await loadSupplier())) {
+          AdminShared.showToast(
+            'Calendar override saved; the current trade details could not be refreshed.',
+            'warning'
+          );
+          return;
+        }
+        const current = supplierData.calendarPublishing;
+        if (current?.override !== value || current.canPublish !== receipt.canPublish) {
+          AdminShared.showToast(
+            'Calendar permission changed again. Review the current state.',
+            'warning'
+          );
+          return;
+        }
         AdminShared.showToast(
-          value === null ? 'Calendar override cleared' : `Calendar override set to ${value}`,
+          receipt.changed
+            ? value === null
+              ? 'Calendar override cleared'
+              : `Calendar override set to ${value ? 'ON' : 'OFF'}`
+            : 'Calendar override already set',
           'success'
         );
+      } catch (err) {
+        AdminShared.showToast(err.message || 'Failed to update calendar override', 'error');
         await loadSupplier();
-      } catch {
-        AdminShared.showToast('Failed to update calendar override', 'error');
+      } finally {
+        buttons.forEach(button => {
+          if (button.isConnected) {
+            button.disabled = false;
+          }
+        });
       }
     }
 

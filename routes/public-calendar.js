@@ -319,7 +319,7 @@ function getSupplierForUser(user) {
     return null;
   }
   // A failed lookup must surface (callers answer 500), not read as "no supplier profile".
-  return dbUnified.findOne('suppliers', { ownerUserId: user.id }, { throwOnError: true });
+  return dbUnified.findOne('suppliers', { ownerUserId: user.id }, { throwOnError: true, requireCurrent: true });
 }
 
 async function requirePublisher(req, res, next) {
@@ -1121,7 +1121,10 @@ router.get(
       if (!supplier) {
         return res.status(403).json({ error: 'Supplier profile required' });
       }
-      const requests = await dbUnified.read('public_calendar_publisher_requests');
+      const requests = await dbUnified.read('public_calendar_publisher_requests', {
+        throwOnError: true,
+        requireCurrent: true,
+      });
       const supplierRequests = requests
         .filter(r => r.supplierId === supplier.id)
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -1180,7 +1183,10 @@ router.post(
       let requestDoc = null;
       let duplicate = null;
       await withLock('public_calendar_publisher_requests', async () => {
-        const requests = await dbUnified.read('public_calendar_publisher_requests');
+        const requests = await dbUnified.read('public_calendar_publisher_requests', {
+          throwOnError: true,
+          requireCurrent: true,
+        });
         duplicate = requests.find(r => r.supplierId === supplier.id && r.status === 'pending');
         if (duplicate) {
           return;
@@ -1237,7 +1243,10 @@ router.get(
       return res.status(403).json({ error: 'Admin required' });
     }
     try {
-      let requests = await dbUnified.read('public_calendar_publisher_requests');
+      let requests = await dbUnified.read('public_calendar_publisher_requests', {
+        throwOnError: true,
+        requireCurrent: true,
+      });
       if (req.query.status) {
         requests = requests.filter(r => r.status === req.query.status);
       }
@@ -1265,51 +1274,149 @@ router.post(
     if (!['approve', 'reject', 'cancel'].includes(action)) {
       return res.status(400).json({ error: 'Unsupported request action' });
     }
+    const status =
+      action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'cancelled';
+    const strict = { throwOnError: true, requireCurrent: true };
+    const exact = value => (value === undefined ? { $exists: false } : value);
+    const nextRevision = row =>
+      new Date(Math.max(Date.now(), (Date.parse(row.updatedAt) || 0) + 1)).toISOString();
     try {
-      const existingRequest = await dbUnified.findOne('public_calendar_publisher_requests', {
-        id: req.params.id,
-      });
-      let updatedRequest = null;
-      if (existingRequest) {
-        const now = new Date().toISOString();
-        const status =
-          action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'cancelled';
-        const updateFields = {
-          status,
-          adminReason: sanitiseText(req.body.reason, MAX_MEDIUM_TEXT_LENGTH),
-          actionedByAdminUserId: req.user.id,
-          actionedAt: now,
-          updatedAt: now,
-        };
-        await dbUnified.withTransaction(async () => {
+      const outcome = await dbUnified.withTransaction(
+        async () => {
+          const existing = await dbUnified.findOne(
+            'public_calendar_publisher_requests',
+            { id: req.params.id },
+            strict
+          );
+          if (!existing) {
+            return { status: 404, body: { error: 'Publishing request not found' } };
+          }
+          const supplier = await dbUnified.findOne(
+            'suppliers',
+            { id: existing.supplierId },
+            strict
+          );
+          if (!supplier) {
+            return {
+              status: 409,
+              body: { error: 'The trade business is no longer available. Request not changed.' },
+            };
+          }
+          const canPublish = canPublishPublicCalendar(supplier);
+          if (existing.status === status) {
+            // A replay never re-grants permission after a separate deliberate withdrawal.
+            return {
+              status: 200,
+              body: { ok: true, request: existing, changed: false, canPublish },
+            };
+          }
+          if (existing.status !== 'pending') {
+            return {
+              status: 409,
+              body: {
+                error: `Publishing request already ${existing.status}. Current publishing permission: ${canPublish ? 'allowed' : 'read-only'}. Use the separate trade override to change access.`,
+                request: existing,
+                canPublish,
+              },
+            };
+          }
+          if (
+            Object.hasOwn(req.body || {}, 'expectedUpdatedAt') &&
+            req.body.expectedUpdatedAt !== (existing.updatedAt ?? null)
+          ) {
+            return {
+              status: 409,
+              body: {
+                error: 'Publishing request changed. Refresh and review it again.',
+                request: existing,
+                canPublish,
+              },
+            };
+          }
+          const now = nextRevision(existing);
+          const fields = {
+            status,
+            adminReason: sanitiseText(req.body?.reason, MAX_MEDIUM_TEXT_LENGTH),
+            actionedByAdminUserId: req.user.id,
+            actionedAt: now,
+            updatedAt: now,
+          };
           const saved = await dbUnified.updateOne(
             'public_calendar_publisher_requests',
-            { id: req.params.id, status: existingRequest.status },
-            { $set: updateFields }
+            {
+              id: existing.id,
+              status: 'pending',
+              updatedAt: exact(existing.updatedAt),
+            },
+            { $set: fields },
+            strict
           );
           if (!saved) {
-            throw Error('Publishing request update failed');
+            throw Object.assign(
+              new Error('Publishing request changed. Refresh and review it again.'),
+              { calendarDecisionConflict: true }
+            );
           }
-          if (action === 'approve') {
+          let currentSupplier = supplier;
+          if (action === 'approve' && supplier.publicCalendarPublisherOverride !== true) {
+            const updatedAt = nextRevision(supplier);
             const granted = await dbUnified.updateOne(
               'suppliers',
-              { id: existingRequest.supplierId },
-              { $set: { publicCalendarPublisherOverride: true, updatedAt: now } }
+              {
+                id: supplier.id,
+                updatedAt: exact(supplier.updatedAt),
+                publicCalendarPublisherOverride: exact(supplier.publicCalendarPublisherOverride),
+              },
+              { $set: { publicCalendarPublisherOverride: true, updatedAt } },
+              strict
             );
             if (!granted) {
-              throw Error('Publisher grant failed');
+              throw new Error('Publisher grant failed');
+            }
+            currentSupplier = await dbUnified.findOne('suppliers', { id: supplier.id }, strict);
+            if (
+              !currentSupplier ||
+              currentSupplier.publicCalendarPublisherOverride !== true ||
+              currentSupplier.updatedAt !== updatedAt
+            ) {
+              throw new Error('Publisher grant could not be confirmed');
             }
           }
-        });
-        updatedRequest = { ...existingRequest, ...updateFields };
-      }
-      if (!updatedRequest) {
-        return res.status(404).json({ error: 'Publishing request not found' });
-      }
-      return res.json({ ok: true, request: updatedRequest });
+          const confirmed = await dbUnified.findOne(
+            'public_calendar_publisher_requests',
+            { id: existing.id },
+            strict
+          );
+          if (
+            !confirmed ||
+            !Object.entries(fields).every(([key, value]) => confirmed[key] === value)
+          ) {
+            throw new Error('Publishing request decision could not be confirmed');
+          }
+          return {
+            status: 200,
+            body: {
+              ok: true,
+              request: confirmed,
+              changed: true,
+              canPublish: canPublishPublicCalendar(currentSupplier),
+            },
+          };
+        },
+        {
+          requireRollback: true,
+          lockCollections: ['public_calendar_publisher_requests', 'suppliers'],
+        }
+      );
+      return res.status(outcome.status).json(outcome.body);
     } catch (err) {
+      if (err.calendarDecisionConflict) {
+        return res.status(409).json({ error: err.message });
+      }
       logger.error('POST /public-calendar/publisher-requests/:id/:action error:', err);
-      return res.status(500).json({ error: 'Failed to update publishing request' });
+      return res
+        .status(err.code === 'TRANSACTION_REQUIRED' ? 503 : 500)
+        .json({ error: 'Failed to update publishing request' });
     }
   }
 );
