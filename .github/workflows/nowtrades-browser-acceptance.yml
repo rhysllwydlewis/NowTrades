@@ -179,6 +179,8 @@ jobs:
           tests/integration/announcements-routes.test.js
           tests/unit/notification-service-category-retention.test.js
           tests/unit/notifications-route-category-filter.test.js
+      - name: Verify staff reset issuance and provider receipts
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/admin-password-reset-receipt.test.js
       - run: npx playwright install --with-deps chromium
       - name: Verify account-bound admin subscription changes
         run: npx --no-install playwright test e2e/admin-user-subscription-context.spec.js --project=chromium
@@ -249,6 +251,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-ticket-decision-revisions.spec.js --project=chromium
       - name: Verify separated public announcement and private notification controls
         run: npx --no-install playwright test e2e/admin-quick-notify-audience.spec.js --project=chromium
+      - name: Verify truthful staff password reset UI receipts
+        run: npx --no-install playwright test e2e/admin-reset-receipt.spec.js --project=chromium
       - name: Verify enquiry status and unavailable queue in the admin UI
         run: npx --no-install playwright test e2e/admin-enquiry-state-receipts.spec.js --project=chromium
       - name: Generate source inventory (not runtime coverage)
@@ -346,6 +350,8 @@ jobs:
         run: node --test scripts/neon-adapter/admin-enquiry-state-acceptance.test.cjs
       - name: Verify atomic email callback receipts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/email-webhook-receipt-acceptance.test.cjs
+      - name: Verify isolated staff reset issuance and receipt persistence
+        run: node --test scripts/neon-adapter/admin-reset-receipt-acceptance.test.cjs
       - name: Verify community notification preferences and read state on PostgreSQL
         run: node scripts/qa/notification-lifecycle-pg.cjs
       - run: npx playwright install --with-deps chromium

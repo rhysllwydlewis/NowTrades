@@ -845,76 +845,61 @@ router.post(
   applyManualVerification
 );
 
+const { issueAdminPasswordReset } = require('../services/adminPasswordResetReceipt.service');
+
+async function applyPasswordResetReceipt(req, res, forced) {
+  const { requestId } = req.body || {};
+  if (typeof requestId !== 'string' || !validator.isUUID(requestId, 4)) {
+    return res.status(400).json({ error: 'A valid reset request ID is required. Reload and try again.' });
+  }
+
+  const audit = (action, receipt, issuanceCurrent) => auditLog({
+    adminId: req.user.id,
+    adminEmail: req.user.email,
+    action,
+    targetType: 'user',
+    targetId: receipt.userId,
+    details: {
+      forced,
+      requestId,
+      issuanceRecorded: true,
+      issuanceCurrent,
+      emailStatus: receipt.deliveryStatus,
+      emailAccepted: receipt.deliveryStatus === 'accepted',
+      receiptRecorded: receipt.deliveryStatus !== 'dispatching',
+      ...(receipt.previousIssuanceDisposition ? { previousIssuanceDisposition: receipt.previousIssuanceDisposition } : {}),
+    },
+  });
+
+  try {
+    const result = await issueAdminPasswordReset({
+      userId: req.params.id,
+      actorId: req.user.id,
+      requestId,
+      forced,
+      generateToken: () => forced ? require('crypto').randomBytes(32).toString('hex') : uid('reset'),
+      send: (user, token) => postmark.sendPasswordResetEmail(user, token, { retryOnFailure: false }),
+      auditIssued: receipt => audit(AUDIT_ACTIONS.USER_PASSWORD_RESET, receipt, true),
+      auditDelivery: (receipt, issuanceCurrent) => audit('USER_PASSWORD_RESET_DELIVERY_RECEIPT', receipt, issuanceCurrent),
+    });
+    if (result.error) {return res.status(result.status).json({ error: result.error });}
+    return res.json(result.response);
+  } catch (error) {
+    logger.warn('Admin password reset issuance unavailable', { userId: req.params.id });
+    return res.status(error.status === 503 ? 503 : 500).json({ error: 'Password reset issuance could not be confirmed. Retry the same request. No confirmed email receipt.' });
+  }
+}
+
 /**
  * POST /api/admin/users/:id/force-reset
- * Force a password reset for a user
+ * Force a password reset for a user after a confirmed email handoff.
  */
 router.post(
   '/users/:id/force-reset',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    const user = await dbUnified.findOne('users', { id: req.params.id });
-
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    const now = new Date().toISOString();
-
-    // Generate reset token
-    const crypto = require('crypto');
-    const resetToken = crypto.randomBytes(32).toString('hex');
-    const resetTokenExpiresAt = new Date(Date.now() + 3600000).toISOString(); // 1 hour
-
-    // Send password reset email via Postmark BEFORE saving changes
-    try {
-      logger.info(`📧 Admin ${req.user.email} initiating password reset for ${user.email}`);
-      await postmark.sendPasswordResetEmail(user, resetToken);
-      logger.info(`✅ Password reset email sent to ${user.email}`);
-    } catch (emailError) {
-      logger.error('❌ Failed to send password reset email:', emailError.message);
-
-      // If email fails, don't update user record
-      return res.status(500).json({
-        error: 'Failed to send password reset email',
-        details: process.env.NODE_ENV === 'development' ? emailError.message : undefined,
-      });
-    }
-
-    // Only save changes after email is successfully sent
-    await dbUnified.updateOne(
-      'users',
-      { id: user.id },
-      {
-        $set: {
-          resetToken,
-          resetTokenExpiresAt,
-          passwordResetRequired: true,
-          updatedAt: now,
-        },
-      }
-    );
-
-    // Create audit log
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.USER_PASSWORD_RESET,
-      targetType: 'user',
-      targetId: user.id,
-      details: { email: user.email, forced: true, emailSent: true },
-    });
-
-    res.json({
-      message: 'Password reset email sent successfully',
-      user: {
-        id: user.id,
-        email: user.email,
-      },
-    });
-  }
+  (req, res) => applyPasswordResetReceipt(req, res, true)
 );
 
 /**
@@ -2714,71 +2699,14 @@ router.post(
 
 /**
  * POST /api/admin/users/:id/reset-password
- * Send password reset email to user
+ * Issue a password reset before one confirmed email attempt.
  */
 router.post(
   '/users/:id/reset-password',
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
-    const user = await dbUnified.findOne('users', { id: req.params.id });
-
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    // Generate reset token
-    const token = uid('reset');
-    const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour
-
-    // Send password reset email via Postmark BEFORE saving token
-    try {
-      logger.info(`📧 Admin ${req.user.email} sending password reset to ${user.email}`);
-      await postmark.sendPasswordResetEmail(user, token);
-      logger.info(`✅ Password reset email sent to ${user.email}`);
-    } catch (emailError) {
-      logger.error('❌ Failed to send password reset email:', emailError.message);
-
-      // Log the failure in audit log
-      auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: AUDIT_ACTIONS.USER_PASSWORD_RESET,
-        targetType: 'user',
-        targetId: user.id,
-        details: { userEmail: user.email, emailSent: false, error: emailError.message },
-      });
-
-      return res.status(500).json({
-        error: 'Failed to send password reset email',
-        details: process.env.NODE_ENV === 'development' ? emailError.message : undefined,
-      });
-    }
-
-    // Only save reset token after email is successfully sent
-    await dbUnified.updateOne(
-      'users',
-      { id: user.id },
-      {
-        $set: { resetToken: token, resetTokenExpiresAt: expires },
-      }
-    );
-
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.USER_PASSWORD_RESET,
-      targetType: 'user',
-      targetId: user.id,
-      details: { userEmail: user.email, emailSent: true },
-    });
-
-    return res.json({
-      success: true,
-      message: 'Password reset email sent successfully',
-    });
-  }
+  (req, res) => applyPasswordResetReceipt(req, res, false)
 );
 
 /**

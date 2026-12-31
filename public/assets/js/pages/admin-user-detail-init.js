@@ -354,20 +354,124 @@
     }
   }
 
+  let resetPending = false;
+  let resetOperation = null;
+  const resetStorageKey = `nowtrades:admin-password-reset:${encodedUserId}`;
+
+  function rememberResetOperation(receipt) {
+    resetOperation = receipt;
+    try {
+      if (receipt) {
+        sessionStorage.setItem(resetStorageKey, JSON.stringify(receipt));
+      } else {
+        sessionStorage.removeItem(resetStorageKey);
+      }
+    } catch {
+      /* fall back to this page's memory */
+    }
+  }
+
+  function validResetReceipt(receipt, requestId) {
+    if (
+      !receipt ||
+      receipt.requestId !== requestId ||
+      receipt.issuanceRecorded !== true ||
+      typeof receipt.receiptRecorded !== 'boolean' ||
+      typeof receipt.success !== 'boolean' ||
+      !['accepted', 'queued', 'suppressed', 'outbox', 'failed', 'unknown'].includes(
+        receipt.emailStatus
+      ) ||
+      typeof receipt.expiresAt !== 'string' ||
+      !Number.isFinite(Date.parse(receipt.expiresAt)) ||
+      typeof receipt.message !== 'string' ||
+      !receipt.message.trim()
+    ) {
+      return false;
+    }
+    if (receipt.receiptRecorded) {
+      if (typeof receipt.issuanceCurrent !== 'boolean') {
+        return false;
+      }
+    } else if (
+      receipt.emailStatus !== 'unknown' ||
+      ![true, false, null].includes(receipt.issuanceCurrent)
+    ) {
+      return false;
+    }
+    const confirmed =
+      receipt.receiptRecorded === true &&
+      receipt.issuanceCurrent === true &&
+      receipt.emailStatus === 'accepted';
+    return receipt.success === confirmed;
+  }
+
   async function resetPassword(_id) {
-    const ok = await AdminShared.showConfirmModal({
-      title: 'Send password reset?',
-      confirmText: 'Send',
-      type: 'warning',
-    });
-    if (!ok) {
+    if (resetPending) {
       return;
     }
+    resetPending = true;
+    const button = document.getElementById('resetPasswordBtn');
+    if (button) {
+      button.disabled = true;
+    }
     try {
-      await AdminShared.api(`/api/admin/users/${encodedUserId}/reset-password`, 'POST');
-      AdminShared.showToast('Password reset email sent', 'success');
+      const ok = await AdminShared.showConfirmModal({
+        title: 'Send password reset?',
+        confirmText: 'Send',
+        type: 'warning',
+      });
+      if (!ok) {
+        return;
+      }
+      try {
+        resetOperation ||= JSON.parse(sessionStorage.getItem(resetStorageKey) || 'null');
+      } catch {
+        /* no saved operation */
+      }
+      if (!resetOperation?.requestId || Date.parse(resetOperation.expiresAt) <= Date.now()) {
+        if (!globalThis.crypto?.randomUUID) {
+          throw new Error('A secure reset request cannot be created in this browser.');
+        }
+        rememberResetOperation({
+          requestId: globalThis.crypto.randomUUID(),
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        });
+      }
+      const receipt = await AdminShared.api(
+        `/api/admin/users/${encodedUserId}/reset-password`,
+        'POST',
+        { requestId: resetOperation.requestId }
+      );
+      if (!validResetReceipt(receipt, resetOperation.requestId)) {
+        throw new Error('Password reset outcome could not be confirmed. Retry the same request.');
+      }
+      if (
+        receipt.receiptRecorded === true &&
+        !['unknown', 'queued'].includes(receipt.emailStatus)
+      ) {
+        rememberResetOperation(null);
+      } else {
+        rememberResetOperation({
+          requestId: resetOperation.requestId,
+          expiresAt: receipt.expiresAt || resetOperation.expiresAt,
+        });
+      }
+      const accepted =
+        receipt.success === true &&
+        receipt.issuanceCurrent === true &&
+        receipt.receiptRecorded === true &&
+        receipt.emailStatus === 'accepted';
+      AdminShared.showToast(receipt.message, accepted ? 'success' : 'warning');
     } catch (err) {
-      AdminShared.showToast(`Failed: ${err.message}`, 'error');
+      AdminShared.showToast(
+        err.message || 'Password reset outcome could not be confirmed. Retry the same request.',
+        'error'
+      );
+    } finally {
+      resetPending = false;
+      if (button) {
+        button.disabled = false;
+      }
     }
   }
 
