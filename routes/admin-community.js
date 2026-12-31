@@ -44,7 +44,7 @@ router.use(userExtractionMiddleware, authRequired, attachViewer);
  * @param {Function} [matcher] Optional free-text matcher.
  * @returns {{items: Object[], pagination: Object}} Page of records.
  */
-function paginate(items, query, matcher) {
+function paginate(items, query, matcher, clampPage = false) {
   let results = items;
   const search = String(query.q || '')
     .trim()
@@ -52,15 +52,13 @@ function paginate(items, query, matcher) {
   if (search && typeof matcher === 'function') {
     results = results.filter(item => matcher(item, search));
   }
-  const { page, limit, skip } = community.parsePagination(query);
+  const { page: requested, limit } = community.parsePagination(query);
+  const totalPages = Math.max(1, Math.ceil(results.length / limit));
+  const page = clampPage ? Math.min(requested, totalPages) : requested;
+  const skip = (page - 1) * limit;
   return {
     items: results.slice(skip, skip + limit),
-    pagination: {
-      page,
-      limit,
-      total: results.length,
-      totalPages: Math.max(1, Math.ceil(results.length / limit)),
-    },
+    pagination: { page, limit, total: results.length, totalPages },
   };
 }
 
@@ -310,6 +308,29 @@ router.patch(
   }
 );
 
+const strictQueueRead = { throwOnError: true, requireCurrent: true };
+const stableQueueId = item => String(item.id ?? '');
+const queueTime = item => {
+  const time = Date.parse(item.createdAt);
+  return Number.isFinite(time) ? time : null;
+};
+const byQueueDate = (a, b, newestFirst = false) => {
+  const first = queueTime(a);
+  const second = queueTime(b);
+  // Unknown timestamps sort last, then deterministic kind/ID ties.
+  if (first === null || second === null) {
+    if (first !== second) {
+      return first === null ? 1 : -1;
+    }
+  } else if (first !== second) {
+    return newestFirst ? second - first : first - second;
+  }
+  return (
+    String(a.kind || '').localeCompare(String(b.kind || '')) ||
+    stableQueueId(a).localeCompare(stableQueueId(b))
+  );
+};
+
 // ─── Content moderation ──────────────────────────────────────────────────────
 
 /**
@@ -319,25 +340,46 @@ router.patch(
  */
 router.get('/content', apiLimiter, requireModerator, async (req, res) => {
   try {
-    const type = req.query.type === 'reply' ? 'reply' : 'discussion';
-    const collection = type === 'reply' ? COLLECTIONS.replies : COLLECTIONS.discussions;
-    const filter = {};
-    if (CONTENT_STATE_VALUES.includes(req.query.state)) {
-      filter.state = req.query.state;
+    const type = req.query.type === undefined ? 'discussion' : req.query.type;
+    const state = req.query.state;
+    if (
+      !['discussion', 'reply', 'all'].includes(type) ||
+      (state !== undefined && !CONTENT_STATE_VALUES.includes(state)) ||
+      (type === 'all' && state !== CONTENT_STATES.QUARANTINED)
+    ) {
+      return res.status(400).json({ error: 'Invalid content queue filter' });
     }
-    const records = (await dbUnified.find(collection, filter)) || [];
-    const sorted = records.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-
-    const page = paginate(sorted, req.query, (item, search) =>
-      `${item.title || ''} ${item.bodyText || ''} ${(item.author || {}).handle || ''}`
-        .toLowerCase()
-        .includes(search)
+    const filter = state === undefined ? {} : { state };
+    const kinds = type === 'all' ? ['discussion', 'reply'] : [type];
+    const records = (
+      await Promise.all(
+        kinds.map(async kind => {
+          const collection = kind === 'reply' ? COLLECTIONS.replies : COLLECTIONS.discussions;
+          const rows = await dbUnified.find(collection, filter, strictQueueRead);
+          if (!Array.isArray(rows)) {
+            throw new Error('Content queue read incomplete');
+          }
+          return rows.map(item => ({ ...item, kind }));
+        })
+      )
+    ).flat();
+    const sorted = records.sort((a, b) => byQueueDate(a, b, true));
+    const page = paginate(
+      sorted,
+      req.query,
+      (item, search) =>
+        `${item.title || ''} ${item.bodyText || ''} ${(item.author || {}).handle || ''}`
+          .toLowerCase()
+          .includes(search),
+      true
     );
 
     res.json({
       type,
+      state: state ?? null,
       items: page.items.map(item => ({
         id: item.id,
+        kind: item.kind,
         stableId: item.stableId || item.discussionStableId || null,
         title: item.title || null,
         excerpt: community.buildExcerpt(item.bodyText, 240),
@@ -532,24 +574,39 @@ function moderationNoticeTitle(action) {
  */
 router.get('/reports', apiLimiter, requireModerator, async (req, res) => {
   try {
+    const status = req.query.status;
     const filter = {};
-    if (REPORT_STATUSES.includes(req.query.status)) {
-      filter.status = req.query.status;
+    if (status === 'pending') {
+      filter.status = { $in: ['open', 'in_review', 'escalated'] };
+    } else if (REPORT_STATUSES.includes(status)) {
+      filter.status = status;
+    } else if (status !== undefined) {
+      return res.status(400).json({ error: 'Invalid report queue status' });
     }
-    const reports = (await dbUnified.find(COLLECTIONS.reports, filter)) || [];
+    const reports = await dbUnified.find(COLLECTIONS.reports, filter, strictQueueRead);
+    if (!Array.isArray(reports)) {
+      throw new Error('Report queue read incomplete');
+    }
     const priorityOrder = { urgent: 0, high: 1, normal: 2, low: 3 };
-    const sorted = reports.sort((a, b) => {
-      const byPriority = (priorityOrder[a.priority] ?? 9) - (priorityOrder[b.priority] ?? 9);
-      return byPriority !== 0 ? byPriority : new Date(a.createdAt) - new Date(b.createdAt);
+    const sorted = [...reports].sort((a, b) => {
+      const rank = item =>
+        Object.hasOwn(priorityOrder, item.priority) ? priorityOrder[item.priority] : 9;
+      const byPriority = rank(a) - rank(b);
+      return byPriority || byQueueDate(a, b);
     });
 
-    const page = paginate(sorted, req.query, (item, search) =>
-      `${item.reasonLabel || ''} ${item.detail || ''} ${(item.snapshot || {}).title || ''}`
-        .toLowerCase()
-        .includes(search)
+    const page = paginate(
+      sorted,
+      req.query,
+      (item, search) =>
+        `${item.reasonLabel || ''} ${item.detail || ''} ${(item.snapshot || {}).title || ''}`
+          .toLowerCase()
+          .includes(search),
+      true
     );
 
     res.json({
+      status: status ?? null,
       reports: page.items.map(community.stripInternalFields),
       pagination: page.pagination,
     });

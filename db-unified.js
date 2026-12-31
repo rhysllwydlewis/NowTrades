@@ -638,11 +638,12 @@ async function findOne(collectionName, filter, options = {}) {
 /**
  * Find documents.
  *
- * Errors are swallowed (empty array returned) unless `options.throwOnError` is set.
+ * Errors are swallowed (empty array returned) unless `options.throwOnError` or
+ * `options.requireCurrent` is set. Strict local callers never read stale backups.
  *
  * @param {string} collectionName - Collection name
  * @param {Object|Function} filter - Filter
- * @param {{throwOnError?: boolean}} [options] - Pass throwOnError to rethrow failures
+ * @param {{throwOnError?: boolean, requireCurrent?: boolean}} [options] - Opt in to failure propagation/current local primary
  * @returns {Promise<Object[]>} Matching documents
  */
 async function find(collectionName, filter, options = {}) {
@@ -656,7 +657,9 @@ async function find(collectionName, filter, options = {}) {
       const collection = mongodb.collection(collectionName);
       return await collection.find(filter).toArray();
     } else {
-      const all = store.read(collectionName);
+      const all = options.requireCurrent
+        ? store.read(collectionName, { requireCurrent: true })
+        : store.read(collectionName);
       if (typeof filter === 'function') {
         return all.filter(filter);
       }
@@ -665,7 +668,7 @@ async function find(collectionName, filter, options = {}) {
     }
   } catch (error) {
     logger.error(`Error finding in ${collectionName}:`, error.message);
-    if (options.throwOnError) {
+    if (options.throwOnError || options.requireCurrent) {
       throw error;
     }
     return [];
