@@ -32,6 +32,19 @@ const {
   getRecentRuns,
 } = require('../../services/systemCheckService');
 
+const { previewReadiness } = require('../../scripts/nowtrades-preview-readiness.cjs');
+
+const applicationReadiness = {
+  status: 'ready',
+  services: {
+    server: 'running',
+    database: 'connected',
+    activeBackend: 'postgresql',
+    databaseInitialized: true,
+    messagingQueue: { ready: true, mode: 'in_process', producer: 'ready', worker: 'not_required' },
+  },
+};
+
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 /** Create a minimal fetch mock that returns the given status */
@@ -262,6 +275,81 @@ describe('runCheck', () => {
     });
   });
 
+  it.each([
+    ['ordinary application', applicationReadiness],
+    [
+      'production application',
+      {
+        ...applicationReadiness,
+        services: {
+          ...applicationReadiness.services,
+          messagingQueue: { ready: true, mode: 'redis', producer: 'ready', worker: 'healthy' },
+        },
+      },
+    ],
+    ['deployed isolated preview', previewReadiness(true, 'a'.repeat(40))],
+    ['isolated preview without release metadata', previewReadiness(true)],
+  ])('recognizes %s readiness', async (_mode, body) => {
+    global.fetch = mockFetch(200, body);
+    const check = buildChecks('http://fixture.invalid').find(c => c.name === 'ready-api');
+    expect(await runCheck(check)).toMatchObject({
+      ok: true,
+      statusCode: 200,
+      details: { status: body.status },
+    });
+  });
+
+  it.each([
+    ['generic ok', { status: 'ok' }],
+    ['generic ready', { status: 'ready' }],
+    ['unready preview', previewReadiness(false, 'a'.repeat(40))],
+    ['unrelated mode', { ...previewReadiness(true), mode: 'other' }],
+    ['wrong preview database', { ...previewReadiness(true), database: 'local' }],
+    ['unconfirmed external database', { ...previewReadiness(true), externalDatabase: false }],
+    ['bad preview revision', { ...previewReadiness(true), revision: 'abc' }],
+    ['preview revision not a string', { ...previewReadiness(true), revision: ['a'.repeat(40)] }],
+    [
+      'worker readiness, not web readiness',
+      { ready: true, process: 'worker', consumers: 'ready', redis: 'ready' },
+    ],
+    [
+      'disconnected application database',
+      {
+        ...applicationReadiness,
+        services: { ...applicationReadiness.services, database: 'disconnected' },
+      },
+    ],
+    [
+      'unready application queue',
+      {
+        ...applicationReadiness,
+        services: { ...applicationReadiness.services, messagingQueue: { ready: false } },
+      },
+    ],
+    [
+      'demo status mixed with application response',
+      { ...applicationReadiness, mode: 'public-isolated-demo' },
+    ],
+  ])('rejects HTTP 200 with %s', async (_name, body) => {
+    global.fetch = mockFetch(200, body);
+    const check = buildChecks('http://fixture.invalid').find(c => c.name === 'ready-api');
+    expect(await runCheck(check)).toMatchObject({
+      ok: false,
+      statusCode: 200,
+      error: 'JSON response did not match the expected format.',
+    });
+  });
+
+  it.each([201, 302, 503])('readiness requires HTTP 200, never HTTP %s', async statusCode => {
+    global.fetch = mockFetch(statusCode, previewReadiness(true));
+    const check = buildChecks('http://fixture.invalid').find(c => c.name === 'ready-api');
+    expect(await runCheck(check)).toMatchObject({
+      ok: false,
+      statusCode,
+      error: `HTTP ${statusCode}`,
+    });
+  });
+
   it('returns ok=false for HTTP 500', async () => {
     global.fetch = mockFetch(500);
 
@@ -398,7 +486,7 @@ describe('runSystemChecks', () => {
   it('status is "pass" when all checks succeed', async () => {
     const responses = {
       '/api/health': { status: 'ok' },
-      '/api/ready': { status: 'ready' },
+      '/api/ready': applicationReadiness,
       '/api/config': { version: '1' },
       '/api/admin/health': { status: 'ok' },
       '/api/search/suppliers': { success: true, results: [] },

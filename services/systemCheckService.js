@@ -74,6 +74,7 @@ function getCatalog() {
       path: '/api/ready',
       group: 'infrastructure',
       description: 'Readiness probe',
+      expectedStatuses: [200],
     },
     {
       name: 'config-api',
@@ -435,9 +436,36 @@ function buildChecks(baseUrl) {
 // Check only stable public response fields, never rows, identities or provider data.
 // Empty lists are healthy results. A different JSON endpoint returning HTTP 200 isn't.
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function validReadiness(body) {
+  // The isolated staging gateway owns /api/ready before the application runs.
+  // Its readiness evidence differs from the normal web-runtime response.
+  if (body.mode === 'public-isolated-demo') {
+    return (
+      body.status === 'ok' &&
+      body.database === 'postgresql' &&
+      body.externalDatabase === true &&
+      (body.revision === undefined ||
+        (typeof body.revision === 'string' && /^[a-f0-9]{40}$/.test(body.revision)))
+    );
+  }
+  const services = body.services;
+  return (
+    body.mode === undefined &&
+    body.status === 'ready' &&
+    isRecord(services) &&
+    services.server === 'running' &&
+    services.database === 'connected' &&
+    services.activeBackend === 'postgresql' &&
+    services.databaseInitialized === true &&
+    isRecord(services.messagingQueue) &&
+    services.messagingQueue.ready === true
+  );
+}
+
 const jsonContracts = new Map([
   ['health-api', b => ['ok', 'starting', 'degraded'].includes(b.status)],
-  ['ready-api', b => b.status === 'ready'],
+  ['ready-api', validReadiness],
   ['admin-health-api', b => b.status === 'ok'],
   ['config-api', b => typeof b.version === 'string' && b.version.length > 0],
   ['search-suppliers-api', b => b.success === true && Array.isArray(b.results)],
