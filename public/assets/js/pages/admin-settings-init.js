@@ -1430,25 +1430,19 @@
     }
   }
 
-  // Send Now button — opens confirmation modal
-  document.getElementById('emailAutoSendNow')?.addEventListener('click', () => {
-    const modal = document.getElementById('emailAutoConfirmModal');
-    if (modal) {
-      modal.style.display = 'flex';
-    }
-  });
-
-  document.getElementById('emailAutoConfirmCancel')?.addEventListener('click', () => {
-    const modal = document.getElementById('emailAutoConfirmModal');
-    if (modal) {
-      modal.style.display = 'none';
-    }
-  });
-
-  document.getElementById('emailAutoConfirmSend')?.addEventListener('click', async () => {
-    const modal = document.getElementById('emailAutoConfirmModal');
-    if (modal) {
-      modal.style.display = 'none';
+  // Use the shared body-mounted, focus-managed confirmation. Keeping it
+  // inside a transformed Settings card pinned it to the card, not the viewport.
+  document.getElementById('emailAutoSendNow')?.addEventListener('click', async () => {
+    if (
+      !(await AdminShared.showConfirmModal({
+        title: 'Send action-prompt emails now?',
+        message:
+          "This will immediately send reminder emails to every eligible trade business with outstanding actions — including trade businesses who haven't been emailed before (their usual 24h first-send delay is skipped). This action cannot be undone, and Send Now can only be used once every 24 hours.",
+        confirmText: 'Yes, Send Now',
+        type: 'danger',
+      }))
+    ) {
+      return;
     }
     const btn = document.getElementById('emailAutoSendNow');
     try {
@@ -1682,28 +1676,21 @@
   });
 
   // Send preview to admin
-  document.getElementById('emailPreviewSendToAdminBtn')?.addEventListener('click', () => {
-    const modal = document.getElementById('emailPreviewConfirmModal');
-    const msgEl = document.getElementById('emailPreviewConfirmMsg');
-    if (!modal) {
-      return;
-    }
-    if (msgEl) {
-      msgEl.textContent =
-        'This will send the action-prompt preview email to your admin email address. The supplier will NOT receive anything.';
-    }
-    modal.style.display = 'flex';
-  });
-
-  document.getElementById('emailPreviewConfirmCancel')?.addEventListener('click', () => {
-    document.getElementById('emailPreviewConfirmModal').style.display = 'none';
-  });
-
-  document.getElementById('emailPreviewConfirmSend')?.addEventListener('click', async () => {
-    document.getElementById('emailPreviewConfirmModal').style.display = 'none';
+  document.getElementById('emailPreviewSendToAdminBtn')?.addEventListener('click', async () => {
     const input =
       currentPreviewUserId || document.getElementById('emailPreviewSupplierInput')?.value?.trim();
     if (!input) {
+      return;
+    }
+
+    if (
+      !(await AdminShared.showConfirmModal({
+        title: 'Send preview email to your admin address?',
+        message:
+          'This will send the action-prompt preview email to your admin email address. The supplier will NOT receive anything.',
+        confirmText: 'Yes, Send Preview',
+      }))
+    ) {
       return;
     }
 
@@ -1724,12 +1711,5 @@
         errorMessage: 'Failed to send preview',
       }
     );
-  });
-
-  // Close modal on backdrop click
-  document.getElementById('emailPreviewConfirmModal')?.addEventListener('click', e => {
-    if (e.target === document.getElementById('emailPreviewConfirmModal')) {
-      document.getElementById('emailPreviewConfirmModal').style.display = 'none';
-    }
   });
 })();
