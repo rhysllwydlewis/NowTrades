@@ -38,10 +38,10 @@
       return '<span class="small">—</span>';
     }
     return `<div class="small" style="color:#566176;margin-top:0.25rem;">
-      ${report.resolvedByEmail ? `By: ${AdminShared.escapeHtml(report.resolvedByEmail)}<br>` : ''}
+      ${report.resolvedBy ? `By: ${AdminShared.escapeHtml(report.resolvedBy)}<br>` : ''}
       ${report.resolvedAt ? `At: ${AdminShared.formatDate(report.resolvedAt)}<br>` : ''}
       ${report.resolution ? `Resolution: ${AdminShared.escapeHtml(report.resolution)}<br>` : ''}
-      ${report.resolutionNotes ? `Notes: ${AdminShared.escapeHtml(report.resolutionNotes)}` : ''}
+
     </div>`;
   }
 
@@ -92,13 +92,14 @@
           <td><span class="badge">${AdminShared.escapeHtml(report.type || 'unknown')}</span></td>
           <td class="col-wrap">
             <div>${AdminShared.escapeHtml(report.reason || 'No reason')}</div>
-            ${report.details ? `<div class="small" style="color:#566176;">${AdminShared.escapeHtml(report.details)}</div>` : ''}
+
           </td>
-          <td class="col-wrap">${AdminShared.escapeHtml(report.reporterEmail || 'Unknown')}</td>
+          <td class="col-wrap">${AdminShared.escapeHtml(report.reportedBy || 'Unknown')}</td>
           <td><span class="badge badge-${report.status || 'pending'}">${report.status || 'pending'}</span></td>
           <td class="small" style="white-space:nowrap;">${createdAt}</td>
           <td class="small">${resolutionInfo}</td>
           <td>
+            <button class="ef-cta btn-sm btn-secondary" data-action="view-report" data-id="${report.id}">View case</button>
             ${
               report.status !== 'resolved' && report.status !== 'dismissed'
                 ? `<button class="ef-cta btn-sm btn-success" data-action="resolve" data-id="${report.id}">Resolve</button>
@@ -111,6 +112,84 @@
 
     html += '</tbody></table></div>';
     container.innerHTML = html;
+  }
+
+  async function showReportCase(reportId) {
+    const modal = document.createElement('div');
+    modal.className = 'modal-overlay active';
+    modal.style.cssText =
+      'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999;padding:8px;box-sizing:border-box;';
+    modal.innerHTML = `
+      <div class="modal modal-medium" style="max-height:calc(100dvh - 16px);overflow:auto;min-width:0;width:min(600px,100%);">
+        <h3 id="reportCaseTitle">Report case</h3>
+        <div id="reportCaseBody" role="status" class="small">Loading case…</div>
+        <button type="button" class="ef-cta btn btn-secondary" id="closeReportCase">Close</button>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    window.EFModalA11y?.enhance(modal, { labelledBy: 'reportCaseTitle' });
+    modal.querySelector('#closeReportCase').addEventListener('click', () => modal.remove());
+    modal.addEventListener('click', event => {
+      if (event.target === modal) {
+        modal.remove();
+      }
+    });
+    const body = modal.querySelector('#reportCaseBody');
+    try {
+      const data = await AdminShared.api(`/api/admin/reports/${encodeURIComponent(reportId)}`);
+      if (!data.report || data.report.id !== reportId) {
+        throw new Error('Report case unavailable.');
+      }
+      if (!modal.isConnected) {
+        return;
+      }
+      const report = data.report;
+      const evidence = report.targetData || {};
+      const fields = [
+        ['Type', report.type],
+        ['Reason', report.reason],
+        ['Status', report.status],
+        ['Reporter reference', report.reportedBy],
+        ['Reporter email', report.reporterEmail],
+        ['Target reference', report.targetId],
+        ['Name', evidence.name],
+        ['Category', evidence.category],
+        ['Description excerpt', evidence.description],
+        ['Role', evidence.role],
+        ['Supplier reference', evidence.supplierId],
+        ['Author reference', evidence.authorId],
+        ['Sender reference', evidence.senderId],
+        ['Conversation reference', evidence.conversationId],
+        ['Rating', evidence.rating],
+        ['Review title', evidence.title],
+        ['Review excerpt', evidence.text],
+        ['Message type', evidence.messageType],
+        ['Attachment count', evidence.attachmentCount],
+        ['Photo reference', evidence.photoId],
+        ['Photo caption', evidence.caption],
+        ['Historical message excerpt', report.historicalMessageExcerpt],
+        ['Current message excerpt', report.currentMessageExcerpt],
+        [
+          'Current message evidence',
+          report.currentMessageStatus === 'not_found'
+            ? 'Original message no longer available'
+            : report.currentMessageStatus === 'unavailable'
+              ? 'Current message unavailable'
+              : report.currentMessageStatus,
+        ],
+        ['Report details', report.details],
+        ['Resolution', report.resolution],
+        ['Recorded action', report.action],
+        ['Resolution notes', report.resolutionNotes],
+      ].filter(
+        ([, value]) => (typeof value === 'string' && value.trim()) || typeof value === 'number'
+      );
+      body.innerHTML = `<dl>${fields.map(([label, value]) => `<div style="margin-bottom:0.5rem;overflow-wrap:anywhere;"><dt><strong>${AdminShared.escapeHtml(label)}</strong></dt><dd style="white-space:pre-wrap;margin:0;">${AdminShared.escapeHtml(String(value))}</dd></div>`).join('')}</dl>`;
+    } catch (error) {
+      if (modal.isConnected) {
+        body.textContent = error.message || 'Report case unavailable.';
+      }
+    }
   }
 
   function showResolveModal(reportId) {
@@ -192,7 +271,9 @@
     const action = button.getAttribute('data-action');
     const id = button.getAttribute('data-id');
 
-    if (action === 'resolve' && id) {
+    if (action === 'view-report' && id) {
+      await showReportCase(id);
+    } else if (action === 'resolve' && id) {
       showResolveModal(id);
     } else if (action === 'dismiss' && id) {
       const confirmed = await AdminShared.showConfirmModal({

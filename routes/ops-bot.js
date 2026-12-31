@@ -12,6 +12,7 @@ const seoDataStore = require('../services/seoDataStore');
 const emailLog = require('../services/emailLog.service');
 const opsBotAudits = require('../services/opsBotAudits.service');
 const { getFlaggedReviews } = require('../reviews');
+const { reportSummary } = require('../utils/reportEvidence');
 const {
   VERIFICATION_STATES,
   normaliseState,
@@ -163,7 +164,11 @@ router.get('/content-reports', async (req, res) => {
     }
     reports.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     const limit = limitValue(req.query.limit, 100, 500);
-    return res.json({ ok: true, reports: reports.slice(0, limit), total: reports.length });
+    return res.json({
+      ok: true,
+      reports: reports.slice(0, limit).map(reportSummary),
+      total: reports.length,
+    });
   } catch (error) {
     return handleReadError(res, 'content reports', error);
   }

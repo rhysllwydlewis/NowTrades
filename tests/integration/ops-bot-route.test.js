@@ -328,7 +328,15 @@ describe('Ops Assistant worker API', () => {
       const res = await signedRequest(app, 'get', '/internal/ops-bot/content-reports');
 
       expect(res.status).toBe(200);
-      expect(res.body.reports).toEqual([{ id: 'r1', status: 'pending', createdAt: '2026-09-01' }]);
+      expect(res.body.reports).toEqual([
+        {
+          id: 'r1',
+          type: 'unknown',
+          reason: 'other',
+          status: 'pending',
+          createdAt: '2026-09-01T00:00:00.000Z',
+        },
+      ]);
       expect(mockDbUnified.read).toHaveBeenCalledWith('reports');
     });
 
@@ -347,7 +355,13 @@ describe('Ops Assistant worker API', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.reports).toEqual([
-        { id: 'r2', status: 'resolved', type: 'review', createdAt: '2026-09-02' },
+        {
+          id: 'r2',
+          status: 'resolved',
+          type: 'review',
+          reason: 'other',
+          createdAt: '2026-09-02T00:00:00.000Z',
+        },
       ]);
     });
 

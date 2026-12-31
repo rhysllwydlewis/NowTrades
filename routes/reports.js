@@ -14,6 +14,15 @@ const { authRequired, roleRequired } = require('../middleware/auth');
 const { auditLog, AUDIT_ACTIONS } = require('../middleware/audit');
 const { csrfProtection } = require('../middleware/csrf');
 const rateLimit = require('express-rate-limit');
+const {
+  MAX_CASE_TEXT,
+  targetEvidence,
+  reportSummary,
+  reportDetail,
+  messageExcerpt,
+  reference,
+  opaquePhotoReference,
+} = require('../utils/reportEvidence');
 
 const router = express.Router();
 
@@ -32,10 +41,16 @@ const reportLimiter = rateLimit({
  * Body: { type, targetId, reason, details }
  */
 router.post('/', authRequired, csrfProtection, reportLimiter, async (req, res) => {
-  const { type, targetId, reason, details } = req.body;
+  const { type, targetId, reason, details } = req.body || {};
 
   // Validate input
-  if (!type || !targetId || !reason) {
+  if (
+    !type ||
+    typeof targetId !== 'string' ||
+    !targetId.trim() ||
+    targetId.length > (type === 'photo' ? 2048 : 512) ||
+    !reason
+  ) {
     return res.status(400).json({
       error: 'Missing required fields: type, targetId, reason',
     });
@@ -62,7 +77,13 @@ router.post('/', authRequired, csrfProtection, reportLimiter, async (req, res) =
     });
   }
 
+  if (details !== undefined && (typeof details !== 'string' || details.length > MAX_CASE_TEXT)) {
+    return res.status(400).json({ error: 'Report details must be text up to 3000 characters.' });
+  }
+
   // Check if target exists
+  let storedTargetId = targetId;
+  let legacyPhotoUrl = null;
   let targetExists = false;
   let targetData = null;
 
@@ -94,12 +115,23 @@ router.post('/', authRequired, csrfProtection, reportLimiter, async (req, res) =
       // Photos are embedded in suppliers' photosGallery
       const suppliers = await dbUnified.read('suppliers');
       for (const supplier of suppliers) {
-        if (
-          supplier.photosGallery &&
-          supplier.photosGallery.some(p => p.id === targetId || p.url === targetId)
-        ) {
+        const photo = Array.isArray(supplier.photosGallery)
+          ? supplier.photosGallery.find(item => item.id === targetId || item.url === targetId)
+          : null;
+        if (photo) {
           targetExists = true;
-          targetData = { supplierId: supplier.id };
+          const photoId = reference(photo.id);
+          legacyPhotoUrl = typeof photo.url === 'string' ? photo.url : null;
+          // A legacy gallery identifier may be a signed image URL. Preserve
+          // an opaque reference instead of duplicating that URL in evidence.
+          storedTargetId =
+            photoId || opaquePhotoReference(typeof photo.url === 'string' ? photo.url : targetId);
+          targetData = {
+            supplierId: supplier.id,
+            photoId,
+            caption: photo.caption || photo.alt,
+            createdAt: photo.createdAt,
+          };
           break;
         }
       }
@@ -116,7 +148,12 @@ router.post('/', authRequired, csrfProtection, reportLimiter, async (req, res) =
   // Check for duplicate reports (same user reporting same target)
   const existingReports = await dbUnified.read('reports');
   const duplicateReport = existingReports.find(
-    r => r.reportedBy === req.user.id && r.targetId === targetId && r.status === 'pending'
+    r =>
+      r.reportedBy === req.user.id &&
+      (r.targetId === targetId ||
+        r.targetId === storedTargetId ||
+        (legacyPhotoUrl !== null && r.targetId === legacyPhotoUrl)) &&
+      r.status === 'pending'
   );
 
   if (duplicateReport) {
@@ -130,10 +167,11 @@ router.post('/', authRequired, csrfProtection, reportLimiter, async (req, res) =
   const report = {
     id: uid('report'),
     type,
-    targetId,
-    targetData, // Store snapshot of target for reference
+    targetId: storedTargetId,
+    targetData: targetEvidence(type, targetData),
+    evidenceVersion: 1,
     reason,
-    details: details || '',
+    details: details?.trim() || '',
     reportedBy: req.user.id,
     reporterEmail: req.user.email,
     status: 'pending', // pending, reviewing, resolved, dismissed
@@ -152,7 +190,7 @@ router.post('/', authRequired, csrfProtection, reportLimiter, async (req, res) =
     return res.status(500).json({ error: 'Failed to submit report. Please try again.' });
   }
 
-  logger.info(`New report created: ${type} ${targetId} by ${req.user.email}`);
+  logger.info('Report created', { reportId: report.id, type });
 
   res.status(201).json({
     message: 'Report submitted successfully',
@@ -198,7 +236,7 @@ router.get('/admin/reports', authRequired, roleRequired('admin'), async (req, re
   const perPageNum = parseInt(perPage, 10);
   const startIndex = (pageNum - 1) * perPageNum;
   const endIndex = startIndex + perPageNum;
-  const paginatedReports = reports.slice(startIndex, endIndex);
+  const paginatedReports = reports.slice(startIndex, endIndex).map(reportSummary);
 
   res.json({
     items: paginatedReports, // alias expected by admin-reports-init.js
@@ -228,14 +266,58 @@ router.get('/admin/reports/pending', authRequired, roleRequired('admin'), async 
  * Get a specific report (admin only)
  */
 router.get('/admin/reports/:id', authRequired, roleRequired('admin'), async (req, res) => {
-  const { id } = req.params;
-  const report = await dbUnified.findOne('reports', { id });
-
-  if (!report) {
-    return res.status(404).json({ error: 'Report not found' });
+  try {
+    const report = await dbUnified.findOne(
+      'reports',
+      { id: req.params.id },
+      { throwOnError: true, requireCurrent: true }
+    );
+    if (!report) {
+      return res.status(404).json({ error: 'Report not found' });
+    }
+    const detail = reportDetail(report);
+    if (report.type === 'message') {
+      // Historical snapshots are projected, not returned whole. For new
+      // reports, read only the selected underlying message for authorised
+      // staff case review; no message body is retained at intake.
+      if (report.evidenceVersion !== 1) {
+        const historicalExcerpt = messageExcerpt(report.targetData);
+        if (historicalExcerpt) {
+          detail.historicalMessageExcerpt = historicalExcerpt;
+        }
+      }
+      try {
+        const strict = { throwOnError: true, requireCurrent: true };
+        if (typeof report.targetId !== 'string' || !report.targetId.trim()) {
+          detail.currentMessageStatus = 'unavailable';
+          return res.json({ report: detail });
+        }
+        let message = await dbUnified.findOne('messages', { id: report.targetId }, strict);
+        if (
+          !message &&
+          typeof report.targetId === 'string' &&
+          /^[0-9a-f]{24}$/i.test(report.targetId)
+        ) {
+          message = await dbUnified.findOne(
+            'chat_messages_v4',
+            { _id: new ObjectId(report.targetId) },
+            strict
+          );
+        }
+        detail.currentMessageStatus = message ? 'available' : 'not_found';
+        const excerpt = messageExcerpt(message);
+        if (excerpt) {
+          detail.currentMessageExcerpt = excerpt;
+        }
+      } catch {
+        detail.currentMessageStatus = 'unavailable';
+      }
+    }
+    return res.json({ report: detail });
+  } catch {
+    logger.warn('Report case unavailable', { reportId: req.params.id });
+    return res.status(500).json({ error: 'Report case unavailable' });
   }
-
-  res.json({ report });
 });
 
 /**
@@ -310,7 +392,7 @@ router.post(
 
     res.json({
       message: 'Report resolved successfully',
-      report,
+      report: reportSummary(report),
     });
   }
 );
@@ -371,7 +453,7 @@ router.post(
 
     res.json({
       message: 'Report dismissed successfully',
-      report,
+      report: reportSummary(report),
     });
   }
 );
