@@ -275,6 +275,11 @@ function official(stableId, actor, replyId, enabled) {
         id: `cnotif_official_${replyId}`,
         userId: item.authorId,
         type: 'community_official_answer',
+        context: {
+          actorId: actor.id,
+          discussion: item,
+          categoryId: (await community.categoryForDiscussion(item))?.id,
+        },
         title: 'An official NowTrades answer has been added',
         message: item.title,
         actionUrl: `${community.discussionPath(item)}#reply-${replyId}`,

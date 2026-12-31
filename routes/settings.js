@@ -27,6 +27,7 @@ const partnerRegistrationRisk = require('../services/partnerRegistrationRiskServ
 const accountTypeConversion = require('../services/accountTypeConversion.service');
 
 const router = express.Router();
+const { DIGEST_CADENCES } = require('../utils/notificationPreferences');
 const accountAuth = settingsAccountAuth(authRequired);
 
 // Resolves role from `targetRole` (this route's body shape), not `role` — the
@@ -141,7 +142,10 @@ router.post('/', writeLimiter, accountAuth, csrfProtection, async (req, res) => 
     // unconditionally, so any caller posting a partial payload (e.g. just
     // `{ browseNudgeOptOut: true }`) silently disabled the user's account
     // notifications as a side effect of a request that never mentioned them.
-    const notify = body.notify === undefined ? undefined : Boolean(body.notify);
+    const notify = body.notify;
+    if (notify !== undefined && typeof notify !== 'boolean') {
+      return res.status(400).json({ error: 'notify must be a boolean' });
+    }
     if (body.notify !== undefined) {
       updateFields.notify = notify;
       updateFields.notify_account = notify;
@@ -155,11 +159,16 @@ router.post('/', writeLimiter, accountAuth, csrfProtection, async (req, res) => 
       }
     }
 
-    const VALID_DIGEST_CADENCES = ['immediate', 'daily', 'weekly', 'none'];
+    if (body.communityInApp !== undefined) {
+      if (typeof body.communityInApp !== 'boolean') {
+        return res.status(400).json({ error: 'communityInApp must be a boolean' });
+      }
+      updateFields['communityNotificationPreferences.inApp'] = body.communityInApp;
+    }
     if (body.communityDigestCadence !== undefined) {
-      if (!VALID_DIGEST_CADENCES.includes(body.communityDigestCadence)) {
+      if (!DIGEST_CADENCES.includes(body.communityDigestCadence)) {
         return res.status(400).json({
-          error: `communityDigestCadence must be one of: ${VALID_DIGEST_CADENCES.join(', ')}`,
+          error: `communityDigestCadence must be one of: ${DIGEST_CADENCES.join(', ')}`,
         });
       }
       updateFields['communityNotificationPreferences.email'] = body.communityDigestCadence;
@@ -179,8 +188,10 @@ router.post('/', writeLimiter, accountAuth, csrfProtection, async (req, res) => 
       updateFields.verificationReminderOptOut = body.verificationReminderOptOut;
     }
 
-    const updated = await dbUnified.updateOne('users', { id: req.user.id }, { $set: updateFields });
-    if (!updated) {
+    const filter = { id: req.user.id };
+    const strict = { throwOnError: true };
+    const updated = await dbUnified.updateOne('users', filter, { $set: updateFields }, strict);
+    if (!updated && !(await dbUnified.findOne('users', filter, strict))) {
       return res.status(404).json({ error: 'Not found' });
     }
     return res.json({ ok: true, notify });

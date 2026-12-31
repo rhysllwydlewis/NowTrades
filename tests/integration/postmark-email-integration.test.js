@@ -221,6 +221,25 @@ describe('Postmark — sendMail with mocked client', () => {
     expect(mockSendEmail.mock.calls[0][0].HtmlBody).not.toContain('SHOULD_NOT_OVERRIDE');
   });
 
+  it.each([
+    [{ notify_account: false, notify: true }, false],
+    [{ notify: false }, false],
+    [{ notify_account: true, notify: false }, true],
+  ])(
+    'honours the effective account-email preference %j before delivery',
+    async (preference, sends) => {
+      const result = await postmark.sendNotificationEmail(
+        { email: 'member@example.test', name: 'Member', ...preference },
+        'Account notification',
+        'An update on your project'
+      );
+      expect(mockSendEmail).toHaveBeenCalledTimes(sends ? 1 : 0);
+      if (!sends) {
+        expect(result).toBeNull();
+      }
+    }
+  );
+
   it('sendNotificationEmail does not allow extra templateData to override generated CTA HTML', async () => {
     await postmark.sendNotificationEmail(
       { email: 'notify@example.com', name: 'Notify User', notify_account: true },
@@ -321,13 +340,6 @@ describe('Postmark — Email Function Contracts', () => {
     const fnBody = src.substring(fnStart, fnStart + 400);
     expect(fnBody).toContain('FROM_HELLO');
     expect(fnBody).toContain("template: 'welcome'");
-  });
-
-  it('sendNotificationEmail respects notify_account=false opt-out', () => {
-    const fnStart = src.indexOf('async function sendNotificationEmail');
-    const fnBody = src.substring(fnStart, fnStart + 600);
-    expect(fnBody).toContain('notify_account');
-    expect(fnBody).toContain('return null');
   });
 
   it('sendMarketingEmail respects marketing opt-out', () => {

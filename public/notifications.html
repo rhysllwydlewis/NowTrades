@@ -29,15 +29,30 @@
     <meta name="msapplication-config" content="/browserconfig.xml">
   <style>
     .notifications-page {
+      container: personal-inbox / inline-size;
       max-width: 900px;
       margin: 0 auto;
       padding: 2rem 1rem;
       color: #10283a;
     }
     .notifications-page [hidden] { display: none !important; }
-    .notifications-header { margin-bottom: 1.75rem; }
-    .notifications-header h1 { margin: 0 0 .35rem; font-size: 2rem; color: #10283a; }
-    .notifications-subtitle { color: #465b69; font-size: .95rem; }
+    .notifications-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .25rem .75rem;
+      margin-bottom: .75rem;
+    }
+    .notifications-header h1 { max-width: 100%; overflow-wrap: anywhere; margin: 0; font-size: 2rem; color: #10283a; }
+    .notifications-preferences {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      color: #254659;
+      font-size: .9rem;
+      text-underline-offset: 3px;
+    }
     .notifications-toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -52,7 +67,7 @@
     }
     .notifications-filters, .notifications-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
     .notifications-page button {
-      min-height: 42px;
+      min-height: 44px;
       cursor: pointer;
       font-family: inherit;
     }
@@ -88,47 +103,67 @@
       overflow: hidden;
     }
     .notifications-page .notification-item {
-      display: flex;
-      gap: .85rem;
-      padding: 1rem 1.125rem;
+      display: grid;
+      grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+      gap: .1rem .7rem;
+      align-items: center;
+      padding: .7rem 1rem;
       cursor: default;
       border-bottom: 1px solid #e2eaf0;
-      align-items: flex-start;
     }
     .notifications-page .notification-item:last-child { border-bottom: none; }
     .notifications-page .notification-item--unread { background: #fff8ea; }
     .notifications-page .notification-item--unread::before { background: #b85d00; }
     .notifications-page .notification-item-icon {
-      width: 36px;
-      height: 36px;
-      color: #10283a;
+      grid-area: 1 / 1;
+      align-self: start;
+      margin-top: .2rem;
+      width: 1.5rem;
+      height: 1.5rem;
+      border-radius: 50%;
+      color: #254659;
       background: #eef3f6;
-      font-size: 1rem;
+      font-size: .75rem;
     }
     .notifications-page .notification-item--unread .notification-item-icon {
       background: #ffe9b4;
       color: #814300;
     }
+    .notifications-page .notification-item-content {
+      grid-area: 1 / 2;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: .15rem;
+      width: auto;
+      min-width: 0;
+      color: inherit;
+      text-decoration: none;
+      overflow: visible;
+    }
+    .notifications-page .notification-item-title, .notifications-page .notification-item-message {
+      display: block;
+      margin: 0;
+      overflow: visible;
+      overflow-wrap: anywhere;
+    }
     .notifications-page .notification-item-title {
-      display: inline-block;
       font-size: 1rem;
+      line-height: 1.3;
       color: #10283a;
       white-space: normal;
-      overflow: visible;
-      overflow-wrap: anywhere;
     }
-    .notifications-page a.notification-item-title { text-decoration: underline; text-underline-offset: 3px; }
-    .notifications-page .notification-item-message {
-      display: block;
-      font-size: .9rem;
+    .notifications-page a .notification-item-title { text-decoration: underline; text-underline-offset: 3px; }
+    .notifications-page .notification-item-message { font-size: .9rem; color: #465b69; white-space: pre-wrap; }
+    .notifications-page .notification-item-time {
+      grid-area: 2 / 2;
+      font-size: .8rem;
       color: #465b69;
-      overflow: visible;
-      white-space: pre-wrap;
+      white-space: normal;
       overflow-wrap: anywhere;
     }
-    .notifications-page .notification-item-time { font-size: .8rem; color: #526a78; }
-    .notifications-page .notification-item-actions { display: flex; gap: .45rem; flex-shrink: 0; }
-    .notifications-page .notification-item-actions button { width: 42px; height: 42px; min-width: 42px; }
+    .notifications-page .notification-item-actions { grid-area: 1 / 3 / 3; display: flex; gap: .375rem; }
+    .notifications-page .notification-item-actions button { width: 44px; height: 44px; min-width: 44px; }
     .notifications-page .notification-item-dismiss { color: #9b2525; }
     .notifications-empty { padding: 3.5rem 1.5rem; text-align: center; }
     .notifications-empty-title { font-size: 1.25rem; color: #10283a; margin: 0 0 .45rem; }
@@ -161,14 +196,36 @@
     .notifications-confirm-actions { display: flex; gap: .5rem; justify-content: flex-end; }
     .notifications-page .notifications-confirm-actions button[value="confirm"] { background: #10283a; color: #fff; }
     @media (max-width: 600px) {
-      .notifications-page { padding: 1rem .75rem; }
+      .notifications-page { padding: 1rem min(.75rem, 12px); }
       .notifications-header h1 { font-size: 1.6rem; }
       .notifications-toolbar { gap: .7rem; padding: .75rem; }
       .notifications-filters, .notifications-actions { width: 100%; }
       .notifications-page .filter-btn, .notifications-page .action-btn { flex: 1; }
-      .notifications-page .notification-item { flex-wrap: wrap; gap: .65rem; padding: .875rem; }
-      .notifications-page .notification-item-content { flex: 1 1 calc(100% - 55px); }
-      .notifications-page .notification-item-actions { margin-left: auto; }
+      .notifications-page .notification-item { gap: .2rem .45rem; padding: .65rem .75rem; }
+      .notifications-page .notification-item-content { grid-column: 2 / -1; }
+      .notifications-page .notification-item-actions { grid-area: 2 / 3; }
+    }
+    /* Room is measured in text units so larger accessibility fonts reflow
+       the controls without changing the ordinary phone or desktop layout. */
+    @container personal-inbox (max-width: 17rem) {
+      .notifications-header h1 { font-size: 1.4rem; }
+      .notifications-toolbar { padding: 8px; gap: 8px; }
+      .notifications-filters, .notifications-actions { gap: 6px; }
+      .notifications-page .filter-btn, .notifications-page .action-btn {
+        flex: 1 1 max-content;
+        max-width: 100%;
+        padding: .35rem .45rem;
+        overflow-wrap: normal;
+        word-break: normal;
+      }
+      .notifications-page .notification-item {
+        grid-template-columns: 22px minmax(0, 1fr);
+        gap: .15rem 6px;
+        padding: .35rem .45rem;
+      }
+      .notifications-page .notification-item-icon { width: 22px; height: 22px; font-size: 12px; }
+      .notifications-page .notification-item-time { grid-area: 2 / 2; overflow-wrap: normal; }
+      .notifications-page .notification-item-actions { grid-area: 3 / 2; justify-self: end; }
     }
   </style>
     <link rel="stylesheet" href="/assets/css/signed-in-mobile-fixes.css?v=1.1.0" />
@@ -312,6 +369,7 @@
   <div class='notifications-page'>
     <div class="notifications-header">
       <h1>Notifications</h1>
+      <a class="notifications-preferences" href="/settings#notifications-card">Preferences</a>
     </div>
 
     <!-- Toolbar with filters and actions -->
@@ -445,16 +503,13 @@
 <!-- Page-specific JavaScript -->
 <script src="/assets/js/utils/csrf-token.js"></script>
 <script src="/assets/js/notification-dispatcher.js"></script>
-<script src="/assets/js/pages/notifications-init.js?v=2de0d92060ce"></script>
+<script src="/assets/js/pages/notifications-init.js?v=4660ca24fc87"></script>
 
 <script src="/assets/js/components/footer-nav.js" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
 <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
 
-<!-- JadeAssist Chat Widget -->
-<script src="/assets/js/vendor/jade-widget.js?v=c2c9f40a5dc2" defer></script>
-<script src="/assets/js/jadeassist-init.v2.js?v=398c37fc2860" defer></script>
 </body>
 </html>
 

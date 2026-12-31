@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const { createHash } = require('crypto');
 const path = require('path');
 const vm = require('vm');
 
@@ -61,7 +62,12 @@ describe('PostHog Web Analytics health hardening', () => {
 
   test('bumps the public analytics asset cache key', () => {
     const renderer = read('utils/template-renderer.js');
-    expect(renderer).toContain('/assets/js/behaviour-analytics.js?v=3');
+    const version = createHash('sha256')
+      .update(read('public/assets/js/behaviour-analytics.js'))
+      .digest('hex')
+      .slice(0, 12);
+    expect(renderer).toContain(`/assets/js/behaviour-analytics.js?v=${version}`);
+    expect(renderer).not.toContain('/assets/js/behaviour-analytics.js?v=3');
     expect(renderer).not.toContain('/assets/js/behaviour-analytics.js?v=2');
   });
 });

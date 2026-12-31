@@ -59,8 +59,17 @@ describe('NotificationService — category exclusion', () => {
     });
     const [listQuery] = collection.countDocuments.mock.calls[0];
     const [unreadQuery] = collection.countDocuments.mock.calls[1];
-    expect(listQuery.$and).toContainEqual({ isRead: true });
-    expect(unreadQuery.$and).toContainEqual({ isRead: false });
+    const { Query } = require('mingo');
+    for (const [flags, read] of [
+      [{ isRead: true }, true],
+      [{ isRead: false, read: true }, false],
+      [{ read: true }, true],
+      [{ read: false }, false],
+    ]) {
+      const row = { userId: 'user-1', ...flags };
+      expect(new Query(listQuery).test(row)).toBe(read);
+      expect(new Query(unreadQuery).test(row)).toBe(!read);
+    }
   });
 
   it('all ordinary mutation shapes can exclude admin-only notifications, not only reads', async () => {

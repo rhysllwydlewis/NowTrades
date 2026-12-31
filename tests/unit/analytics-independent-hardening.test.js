@@ -159,15 +159,33 @@ describe('independent analytics privacy hardening', () => {
     expect(runtime.documentObject.cookie).not.toContain('eventflow_cookie_consent');
   });
 
-  test('forces advertising off alongside analytics on sensitive pages', () => {
-    const runtime = executeBridge('/messages');
+  test.each(['/messages', '/notifications', '/notifications.html', '/notifications/'])(
+    'suppresses advertising, replay and collection on private %s',
+    async route => {
+      const runtime = executeBridge(route);
+      const guarded = runtime.windowObject.CookieConsent.getConsent();
+      expect(guarded.analytics).toBe(false);
+      expect(guarded.marketing).toBe(false);
+      runtime.windowObject.posthog.init('phc_test', { api_host: 'https://eu.i.posthog.com' });
+      expect(runtime.insertedScripts).toHaveLength(0);
 
-    // The Google Ads tag reads the marketing category, so the sensitive-page
-    // guard has to suppress that too or the tag would run where PostHog cannot.
-    const guarded = runtime.windowObject.CookieConsent.getConsent();
-    expect(guarded.analytics).toBe(false);
-    expect(guarded.marketing).toBe(false);
-  });
+      // Even absent the consent bridge, the first-party collector must not start
+      // on the personal inbox when a previously saved site-wide consent is true.
+      const window = {
+        location: { pathname: route },
+        addEventListener: jest.fn(),
+        CookieConsent: { getConsent: () => ({ analytics: true }) },
+        fetch: jest.fn(),
+      };
+      const document = { readyState: 'loading', addEventListener: jest.fn() };
+      vm.runInNewContext(
+        fs.readFileSync(path.join(ROOT, 'public/assets/js/behaviour-analytics.js'), 'utf8'),
+        { window, document, Set, Promise, fetch: window.fetch }
+      );
+      await window.EFAnalytics.start();
+      expect(window.fetch).not.toHaveBeenCalled();
+    }
+  );
 
   test('uses a new asset URL so browsers do not retain the pre-hardening bridge for a week', () => {
     const html = injectGlobalAnalyticsScripts(
@@ -175,7 +193,9 @@ describe('independent analytics privacy hardening', () => {
       '/suppliers.html'
     );
 
-    expect(html).toContain('/assets/js/analytics-consent-upgrade.js?v=5');
+    const bridgeVersion = createHash('sha256').update(SOURCE).digest('hex').slice(0, 12);
+    expect(html).toContain(`/assets/js/analytics-consent-upgrade.js?v=${bridgeVersion}`);
+    expect(html).not.toContain('/assets/js/analytics-consent-upgrade.js?v=5');
     expect(html).not.toContain('/assets/js/analytics-consent-upgrade.js?v=4');
     expect(html).not.toContain('/assets/js/analytics-consent-upgrade.js?v=2');
     expect(html).not.toContain('/assets/js/analytics-consent-upgrade.js?v=1');

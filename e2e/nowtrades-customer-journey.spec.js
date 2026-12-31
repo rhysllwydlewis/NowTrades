@@ -1441,7 +1441,7 @@ test.describe('Customer quote, project and planning handoffs @backend', () => {
 
       // A failed quiet refresh must also stop further writes, while leaving
       // any edits the user was making visible until they reload.
-      await page.locator('#community-digest-cadence').selectOption('immediate');
+      await page.locator('#community-digest-cadence').selectOption('weekly');
       await page.route('**/api/me/settings', route =>
         route.request().method() === 'GET'
           ? route.fulfill({ status: 503, json: { error: 'temporarily unavailable' } })
@@ -1451,7 +1451,7 @@ test.describe('Customer quote, project and planning handoffs @backend', () => {
       await page.locator('#profile-save-btn').click();
       await expect(page.locator('#profile-status')).toHaveText('Changes saved');
       await expect(save).toBeDisabled();
-      await expect(page.locator('#community-digest-cadence')).toHaveValue('immediate');
+      await expect(page.locator('#community-digest-cadence')).toHaveValue('weekly');
       await expect(page.locator('#newsletter-toggle-btn')).toBeDisabled();
       await expect(page.locator('#settings-status')).toContainText('could not be loaded');
       expect(writes).toBe(1);

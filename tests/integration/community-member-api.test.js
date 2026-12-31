@@ -102,7 +102,12 @@ const mockDb = {
     if (!record) {
       return false;
     }
-    Object.assign(record, update.$set || {});
+    for (const [field, value] of Object.entries(update.$set || {})) {
+      const parts = field.split('.');
+      const last = parts.pop();
+      const target = parts.reduce((parent, part) => (parent[part] ??= {}), record);
+      target[last] = value;
+    }
     Object.entries(update.$inc || {}).forEach(([key, value]) => {
       record[key] = Number(record[key] || 0) + Number(value);
     });
@@ -355,7 +360,7 @@ describe('the member’s own state', () => {
     expect(res.body.adultDeclared).toBe(true);
     expect(res.body.emailVerified).toBe(true);
     expect(res.body.restriction).toBeNull();
-    expect(res.body.notificationPreferences.email).toBe('weekly');
+    expect(res.body.notificationPreferences.email).toBe('none');
   });
 
   it('reports an active restriction with its appeal route', async () => {
@@ -442,12 +447,13 @@ describe('the member’s profile settings', () => {
     expect(stored.communityEventType).toBeNull();
   });
 
-  it('falls back to a known email preference', async () => {
+  it('rejects an unknown email preference without opting the account in', async () => {
     await request(app)
       .patch('/api/v1/community/me/profile')
       .set('Cookie', cookie(member))
-      .send({ notificationPreferences: { email: 'hourly' } });
-    expect(mockDb.all('users')[0].communityNotificationPreferences.email).toBe('weekly');
+      .send({ notificationPreferences: { email: 'hourly' } })
+      .expect(400);
+    expect(mockDb.all('users')[0].communityNotificationPreferences).toBeUndefined();
   });
 
   it('strips HTML from the biography', async () => {

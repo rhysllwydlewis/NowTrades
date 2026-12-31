@@ -347,14 +347,12 @@
 
   function notificationContent(notification) {
     const target = safeTarget(notification.actionUrl);
-    const title = element(
-      target ? 'a' : 'span',
-      'notification-item-title',
-      notification.title || 'Notification'
-    );
+    const title = notification.title || 'Notification';
+    const content = element(target ? 'a' : 'div', 'notification-item-content');
     if (target) {
-      title.href = target;
-      title.addEventListener('click', async event => {
+      content.href = target;
+      content.setAttribute('aria-label', title);
+      content.addEventListener('click', async event => {
         if (
           !notification.isRead &&
           !event.ctrlKey &&
@@ -369,13 +367,15 @@
         }
       });
     }
-    const content = element('div', 'notification-item-content');
-    content.append(title, element('p', 'notification-item-message', notification.message || ''));
-    const time = element('time', 'notification-item-time', dateLabel(notification.createdAt));
-    if (Number.isFinite(Date.parse(notification.createdAt))) {
-      time.dateTime = notification.createdAt;
+    content.append(element('span', 'notification-item-title', title));
+    if (notification.message) {
+      const message = element('span', 'notification-item-message', notification.message);
+      if (target) {
+        message.id = `inbox-message-${encodeURIComponent(notification.id)}`;
+        content.setAttribute('aria-describedby', message.id);
+      }
+      content.append(message);
     }
-    content.append(time);
     return content;
   }
 
@@ -385,6 +385,14 @@
       `notification-item${notification.isRead ? '' : ' notification-item--unread'}`
     );
     item.dataset.id = notification.id;
+    item.setAttribute(
+      'aria-label',
+      notification.isRead ? 'Read notification' : 'Unread notification'
+    );
+    const time = element('time', 'notification-item-time', dateLabel(notification.createdAt));
+    if (Number.isFinite(Date.parse(notification.createdAt))) {
+      time.dateTime = notification.createdAt;
+    }
     const icon = element('div', 'notification-item-icon', notification.isRead ? '✓' : '●');
     icon.setAttribute('aria-hidden', 'true');
     const actions = element('div', 'notification-item-actions');
@@ -403,7 +411,7 @@
         }
       })
     );
-    item.append(icon, notificationContent(notification), actions);
+    item.append(icon, notificationContent(notification), time, actions);
     return item;
   }
 

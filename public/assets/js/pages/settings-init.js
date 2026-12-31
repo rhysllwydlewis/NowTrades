@@ -311,7 +311,9 @@
       typeof settings.verified !== 'boolean' ||
       typeof settings.browseNudgeOptOut !== 'boolean' ||
       typeof settings.verificationReminderOptOut !== 'boolean' ||
-      !['immediate', 'daily', 'weekly', 'none'].includes(settings.communityDigestCadence) ||
+      !['immediate', 'daily', 'weekly', 'none', 'unknown'].includes(
+        settings.communityDigestCadence
+      ) ||
       ![
         'active',
         'pending-confirmation',
@@ -352,7 +354,28 @@
 
     const cadence = byId('community-digest-cadence');
     if (cadence) {
-      cadence.value = settings.communityDigestCadence || 'weekly';
+      const dormant = cadence.querySelector('option[data-dormant]');
+      dormant?.remove();
+      if (['immediate', 'unknown'].includes(settings.communityDigestCadence)) {
+        const label =
+          settings.communityDigestCadence === 'immediate'
+            ? 'Immediate emails unavailable'
+            : 'Choose email frequency';
+        const option = new Option(label, settings.communityDigestCadence);
+        option.disabled = true;
+        option.dataset.dormant = 'true';
+        cadence.add(option);
+      }
+      cadence.value = settings.communityDigestCadence;
+      cadence.dataset.saved = settings.communityDigestCadence;
+    }
+    const activity = byId('community-in-app');
+    if (activity) {
+      byId('community-activity-row').hidden = typeof settings.communityInApp !== 'boolean';
+    }
+    if (activity && typeof settings.communityInApp === 'boolean') {
+      activity.checked = settings.communityInApp;
+      activity.dataset.saved = String(activity.checked);
     }
 
     if (user.role === 'supplier') {
@@ -832,7 +855,20 @@
         },
       };
     }
-    payload.communityDigestCadence = byId('community-digest-cadence').value;
+    const cadence = byId('community-digest-cadence');
+    if (
+      cadence.value !== cadence.dataset.saved &&
+      ['daily', 'weekly', 'none'].includes(cadence.value)
+    ) {
+      payload.communityDigestCadence = cadence.value;
+    }
+    const activity = byId('community-in-app');
+    if (
+      !byId('community-activity-row').hidden &&
+      String(activity.checked) !== activity.dataset.saved
+    ) {
+      payload.communityInApp = activity.checked;
+    }
     if (!byId('browse-nudge-row').hidden) {
       payload.browseNudgeOptOut = !byId('browse-nudge-enabled').checked;
     }
@@ -853,6 +889,13 @@
       }
       // The sound settings live on this device; they are kept only once the rest has saved too, so
       // a failed save never leaves the page half-changed.
+      if (payload.communityDigestCadence !== undefined) {
+        cadence.dataset.saved = payload.communityDigestCadence;
+        cadence.querySelector('option[data-dormant]')?.remove();
+      }
+      if (payload.communityInApp !== undefined) {
+        activity.dataset.saved = String(payload.communityInApp);
+      }
       localStorage.setItem('ef_notification_sound_enabled', String(soundEnabled));
       localStorage.setItem('ef_notification_volume', volume);
       setStatus(status, 'Preferences saved', 'success');

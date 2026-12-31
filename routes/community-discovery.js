@@ -22,6 +22,7 @@ const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter, searchLimiter, publicReadLimiter } = require('../middleware/rateLimits');
 const { requireCommunityEnabled, attachViewer } = require('../middleware/community');
 const community = require('../services/community.service');
+const { DIGEST_CADENCES, communityEmailCadence } = require('../utils/notificationPreferences');
 const appeals = require('../services/communityAppeals.service');
 const moderation = require('../services/communityModeration.service');
 const { stripHtml } = require('../services/contentSanitizer');
@@ -413,9 +414,9 @@ router.get('/me', publicReadLimiter, requireCommunityEnabled, async (req, res) =
         replies: Number(stats.replies || 0),
         helpfulAnswers: Number(stats.helpfulAnswers || 0),
       },
-      notificationPreferences: (user && user.communityNotificationPreferences) || {
-        inApp: true,
-        email: 'weekly',
+      notificationPreferences: {
+        inApp: user?.communityNotificationPreferences?.inApp !== false,
+        email: communityEmailCadence(user),
       },
     });
   } catch (error) {
@@ -488,25 +489,48 @@ router.patch(
           ? req.body.eventType
           : null;
       }
-      if (
-        req.body.notificationPreferences &&
-        typeof req.body.notificationPreferences === 'object'
-      ) {
+      if (req.body.notificationPreferences !== undefined) {
         const prefs = req.body.notificationPreferences;
-        update.communityNotificationPreferences = {
-          inApp: prefs.inApp !== false,
-          email: ['immediate', 'daily', 'weekly', 'none'].includes(prefs.email)
-            ? prefs.email
-            : 'weekly',
-        };
+        if (
+          !prefs ||
+          typeof prefs !== 'object' ||
+          Array.isArray(prefs) ||
+          (prefs.inApp !== undefined && typeof prefs.inApp !== 'boolean') ||
+          (prefs.email !== undefined && !DIGEST_CADENCES.includes(prefs.email))
+        ) {
+          return res.status(400).json({ error: 'Choose a supported notification preference.' });
+        }
+        if (prefs.inApp !== undefined) {
+          update['communityNotificationPreferences.inApp'] = prefs.inApp;
+        }
+        if (prefs.email !== undefined) {
+          update['communityNotificationPreferences.email'] = prefs.email;
+        }
       }
 
       if (Object.keys(update).length === 0) {
         return res.status(400).json({ error: 'Nothing to update' });
       }
 
-      await dbUnified.updateOne('users', { id: req.user.id }, { $set: update });
-      res.json({ updated: true, profile: update });
+      const filter = { id: req.user.id };
+      const strict = { throwOnError: true };
+      const changed = await dbUnified.updateOne('users', filter, { $set: update }, strict);
+      const profile = { ...update };
+      if (req.body.notificationPreferences || !changed) {
+        const saved = await dbUnified.findOne('users', filter, strict);
+        if (!saved) {
+          return res.status(404).json({ error: 'Account not found' });
+        }
+        if (req.body.notificationPreferences) {
+          delete profile['communityNotificationPreferences.inApp'];
+          delete profile['communityNotificationPreferences.email'];
+          profile.communityNotificationPreferences = {
+            inApp: saved.communityNotificationPreferences?.inApp !== false,
+            email: communityEmailCadence(saved),
+          };
+        }
+      }
+      res.json({ updated: true, profile });
     } catch (error) {
       logger.error('Could not update community profile:', error);
       res.status(500).json({ error: 'Could not update your profile' });

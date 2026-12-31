@@ -65,7 +65,7 @@ function findDiscussion(stableId) {
  * @returns {Promise<void>} Resolves when notifications are queued.
  */
 async function notifyDiscussionFollowers(input) {
-  const { discussion, reply, actorId } = input;
+  const { discussion, reply, actorId, categoryId } = input;
   try {
     const follows =
       (await dbUnified.find(COLLECTIONS.follows, {
@@ -77,37 +77,25 @@ async function notifyDiscussionFollowers(input) {
     recipients.add(discussion.authorId);
     recipients.delete(actorId);
 
-    const blocked = new Set();
+    // A mention is more specific. Followers should hear about this reply once.
+    for (const mention of reply.mentions || []) {
+      recipients.delete(mention.userId);
+    }
     await Promise.all(
-      Array.from(recipients).map(async userId => {
-        const block = await dbUnified.findOne(COLLECTIONS.restrictions, {
+      Array.from(recipients).map(userId =>
+        community.createNotification({
+          // Deterministic id so a retry cannot double-notify.
+          id: `cnotif_reply_${reply.id}_${userId}`,
           userId,
-          type: 'muted_discussion',
-          targetId: discussion.id,
-          active: true,
-        });
-        if (block) {
-          blocked.add(userId);
-        }
-      })
-    );
-
-    await Promise.all(
-      Array.from(recipients)
-        .filter(userId => !blocked.has(userId))
-        .map(userId =>
-          community.createNotification({
-            // Deterministic id so a retry cannot double-notify.
-            id: `cnotif_reply_${reply.id}_${userId}`,
-            userId,
-            type: 'community_reply',
-            title: `New reply: ${discussion.title}`,
-            message: community.buildExcerpt(reply.bodyText, 120),
-            actionUrl: `${community.discussionPath(discussion)}#reply-${reply.id}`,
-            icon: '💬',
-            metadata: { discussionId: discussion.stableId, replyId: reply.id },
-          })
-        )
+          type: 'community_reply',
+          context: { actorId, discussion, categoryId },
+          title: `New reply: ${discussion.title}`,
+          message: community.buildExcerpt(reply.bodyText, 120),
+          actionUrl: `${community.discussionPath(discussion)}#reply-${reply.id}`,
+          icon: '💬',
+          metadata: { discussionId: discussion.stableId, replyId: reply.id },
+        })
+      )
     );
   } catch (error) {
     logger.warn('Could not notify community followers:', error.message);
@@ -151,12 +139,8 @@ router.post(
         });
       }
 
-      if (
-        !community.canParticipateInThread(
-          discussion,
-          await community.categoryForDiscussion(discussion)
-        )
-      ) {
+      const category = await community.categoryForDiscussion(discussion);
+      if (!community.canParticipateInThread(discussion, category)) {
         return res.status(409).json({ error: 'Discussion is not accepting replies.' });
       }
       const settings = await community.getSettings();
@@ -289,11 +273,17 @@ router.post(
           signals: verdict.signals,
         });
       } else {
-        await notifyDiscussionFollowers({ discussion, reply, actorId: req.user.id });
+        await notifyDiscussionFollowers({
+          discussion,
+          reply,
+          actorId: req.user.id,
+          categoryId: category?.id,
+        });
         if (mentions.length > 0) {
           await community.notifyMentionedUsers({
             mentions,
             postId: reply.id,
+            context: { actorId: req.user.id, discussion, categoryId: category?.id },
             title: discussion.title,
             actionUrl: `${community.discussionPath(discussion)}#reply-${reply.id}`,
             mentionedByName: author.displayName,

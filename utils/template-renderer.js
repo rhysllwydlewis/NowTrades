@@ -22,8 +22,8 @@ const templateCache = new Map();
 const ANONYMOUS_SANITIZER_COMMENT = '<!-- eventflow-anonymous-sanitizer: active -->';
 const GLOBAL_ANALYTICS_SCRIPTS = [
   '    <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>',
-  '    <script src="/assets/js/analytics-consent-upgrade.js?v=5" defer></script>',
-  '    <script src="/assets/js/behaviour-analytics.js?v=3" defer></script>',
+  '    <script src="/assets/js/analytics-consent-upgrade.js?v=c370ec0931d6" defer></script>',
+  '    <script src="/assets/js/behaviour-analytics.js?v=c1b347af7540" defer></script>',
 ];
 const ADMIN_BEHAVIOUR_ANALYTICS_SCRIPT =
   '    <script src="/assets/js/pages/admin-behaviour-analytics.js?v=18.7.1" defer></script>';
@@ -217,7 +217,7 @@ function injectGlobalAnalyticsScripts(content, requestPath) {
   const adsId = process.env.NOWTRADES_GOOGLE_ADS_ID || '';
   const adsPath = pathName.split('?')[0].replace(/\.html$/, '').replace(/\/$/, '');
   const adsBlocked = GOOGLE_ADS_TAG_BLOCKED_PATHS.has(pathName) ||
-    /^\/(?:admin(?:[-/]|$)|verify(?:\/|$)|reset-password(?:\/|$)|dashboard(?:[-/]|$)|messenger(?:\/|$)|settings(?:\/|$)|checkout(?:\/|$)|payment-)/.test(adsPath);
+    /^\/(?:admin(?:[-/]|$)|verify(?:\/|$)|reset-password(?:\/|$)|dashboard(?:[-/]|$)|messenger(?:\/|$)|notifications(?:\/|$)|settings(?:\/|$)|checkout(?:\/|$)|payment-)/.test(adsPath);
   if (process.env.NOWTRADES_ENABLE_ADS === 'true' &&
       process.env.NOWTRADES_PRIVATE_DEMO !== 'true' &&
       GOOGLE_ADS_ID_PATTERN.test(adsId) && !isAdmin && !adsBlocked) {
@@ -299,7 +299,8 @@ function stripAnonymousAuthText(content) {
       ''
     )
     .replace(/Dashboard\s+Log out/gi, '')
-    .replace(/Mark all as read/gi, '')
+    // The dropdown is removed structurally above. A page may use the same
+    // words for an actual control (notably the personal inbox).
     .replace(/View all/gi, '')
     .replace(/Version:\s*loading…?/giu, '');
 

@@ -473,7 +473,7 @@
 
   <!-- Email & notification preferences (all account types) -->
   <div id="email-notification-prefs" class="settings-group">
-    <h3 class="settings-group__title">Email &amp; marketing preferences</h3>
+    <h3 class="settings-group__title">Email &amp; community</h3>
 
     <div class="settings-rows">
       <div class="settings-row">
@@ -484,17 +484,25 @@
         <button type="button" class="settings-btn settings-btn--secondary settings-btn-sm" id="newsletter-toggle-btn" disabled></button>
       </div>
 
+      <div class="settings-row" id="community-activity-row" hidden>
+        <label class="settings-row__text" for="community-in-app">
+          <span class="settings-row__title">Community alerts</span>
+          <span class="settings-row__desc">Replies, mentions and official answers.</span>
+        </label>
+        <label class="settings-switch">
+          <input id="community-in-app" type="checkbox" role="switch">
+          <span class="settings-switch__track"></span>
+        </label>
+      </div>
+
       <div class="settings-row">
         <label class="settings-row__text" for="community-digest-cadence">
-          <span class="settings-row__title">Community discussion emails</span>
+          <span class="settings-row__title">Community emails</span>
         </label>
         <select id="community-digest-cadence" class="settings-select">
-          <option value="immediate">Immediately</option>
+          <option value="none" selected>Never</option>
           <option value="daily">Daily digest</option>
-          <!-- "weekly" matches the server default in routes/settings.js's GET handler so the
-               dropdown does not flash another value before settings-init.js loads the real one. -->
-          <option value="weekly" selected>Weekly digest</option>
-          <option value="none">Never</option>
+          <option value="weekly">Weekly digest</option>
         </select>
       </div>
 
@@ -698,7 +706,7 @@
     <script src="/assets/js/config/page-init.js?v=048fff0fc7d3" defer></script>
 <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
 <script src="/assets/js/app.js?v=3f14d290f434" defer></script>
-<script src="/assets/js/pages/settings-init.js?v=6ca84ad05f96" defer></script>
+<script src="/assets/js/pages/settings-init.js?v=5f39393fb20b" defer></script>
 <footer class="nt-site-footer" role="contentinfo" data-nowtrades-footer>
   <div class="nt-site-footer-inner">
     <div class="nt-site-footer-brand">
@@ -782,9 +790,6 @@
 <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
 <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
 
-<!-- JadeAssist Chat Widget -->
-<script src="/assets/js/vendor/jade-widget.js?v=c2c9f40a5dc2" defer></script>
-<script src="/assets/js/jadeassist-init.v2.js?v=398c37fc2860" defer></script>
 </body>
 </html>
 

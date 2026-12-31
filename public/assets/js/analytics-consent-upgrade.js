@@ -14,6 +14,7 @@
     '/payment',
     '/messages',
     '/messenger',
+    '/notifications',
     '/chat',
     '/dashboard',
     '/settings',
