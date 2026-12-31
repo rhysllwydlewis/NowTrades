@@ -30,6 +30,7 @@ jest.mock('../../middleware/audit', () => ({
 
 let mockReadByCollection = {};
 let mockCountByCollectionAndFilter = null;
+let mockReadUnavailable = null;
 
 jest.mock('../../db-unified', () => ({
   count: jest.fn(async (collection, filter) => {
@@ -41,7 +42,12 @@ jest.mock('../../db-unified', () => ({
     }
     return 0;
   }),
-  read: jest.fn(async collection => mockReadByCollection[collection] || []),
+  read: jest.fn(async (collection, options) => {
+    if (mockReadUnavailable === collection && options?.requireCurrent) {
+      throw new Error('Synthetic current data unavailable');
+    }
+    return mockReadByCollection[collection] || [];
+  }),
   write: jest.fn(async () => undefined),
   findWithOptions: jest.fn(async () => []),
   getDatabaseType: jest.fn(() => 'local'),
@@ -63,18 +69,67 @@ describe('GET /api/admin/badge-counts — photos', () => {
     app = createApp();
     mockReadByCollection = {};
     mockCountByCollectionAndFilter = null;
+    mockReadUnavailable = null;
   });
 
-  it('mirrors GET /api/admin/photos/pending: returns 0 when photoAutoApprove is on (default)', async () => {
-    mockReadByCollection = {
-      settings: { features: {} },
-      photos: [{ id: 'p1', status: 'pending' }],
-    };
+  it.each([true, false, undefined])(
+    'keeps held photos in queue and badge with policy %s',
+    async flag => {
+      mockReadByCollection = {
+        settings: { features: { photoAutoApprove: flag } },
+        photos: [
+          { id: 'held', status: 'pending', supplierId: 'supplier' },
+          { id: 'approved', status: 'approved' },
+          { id: 'rejected', status: 'rejected' },
+        ],
+        suppliers: [{ id: 'supplier', name: 'Synthetic supplier' }],
+      };
+      const policy = await request(app).get('/api/admin/settings/features');
+      expect(policy.body.photoAutoApprove).toBe(flag !== false);
+      const queue = await request(app).get('/api/admin/photos/pending');
+      expect(queue.status).toBe(200);
+      expect(queue.body).toMatchObject({
+        count: 1,
+        autoApprove: flag !== false,
+        photos: [{ id: 'held', supplierName: 'Synthetic supplier' }],
+      });
+      const badge = await request(app).get('/api/admin/badge-counts');
+      expect(badge.status).toBe(200);
+      expect(badge.body.pending.photos).toBe(1);
+    }
+  );
 
-    const res = await request(app).get('/api/admin/badge-counts');
+  it('reports a failed policy read without hiding independently held photos', async () => {
+    mockReadUnavailable = 'settings';
+    mockReadByCollection = { photos: [{ id: 'held', status: 'pending' }] };
+    const policy = await request(app).get('/api/admin/settings/features');
+    expect(policy.status).toBe(500);
+    expect(policy.body.photoAutoApprove).toBeUndefined();
+    const write = await request(app)
+      .put('/api/admin/settings/features')
+      .send({ photoAutoApprove: true });
+    expect(write.status).toBe(500);
+    const queue = await request(app).get('/api/admin/photos/pending');
+    expect(queue.status).toBe(200);
+    expect(queue.body).toMatchObject({ count: 1, autoApprove: null, photos: [{ id: 'held' }] });
+  });
 
-    expect(res.status).toBe(200);
-    expect(res.body.pending.photos).toBe(0);
+  it.each([{ photoAutoApprove: 'false' }, 'unknown', null])(
+    'rejects malformed stored policy rather than displaying auto-approval ON (%p)',
+    async features => {
+      mockReadByCollection = { settings: { features } };
+      const policy = await request(app).get('/api/admin/settings/features');
+      expect(policy.status).toBe(500);
+      const queue = await request(app).get('/api/admin/photos/pending');
+      expect(queue.body.autoApprove).toBeNull();
+    }
+  );
+
+  it('does not turn a held queue read failure into an empty successful queue', async () => {
+    mockReadUnavailable = 'photos';
+    const queue = await request(app).get('/api/admin/photos/pending');
+    expect(queue.status).toBe(500);
+    expect(queue.body.photos).toBeUndefined();
   });
 
   it('counts pending photos from the photos collection once auto-approve is disabled', async () => {
@@ -101,6 +156,7 @@ describe('GET /api/admin/badge-counts — reviews', () => {
     app = createApp();
     mockReadByCollection = {};
     mockCountByCollectionAndFilter = null;
+    mockReadUnavailable = null;
   });
 
   it('queries reviews with the same flagged && !approved filter the moderation page uses', async () => {
@@ -125,6 +181,7 @@ describe('GET /api/admin/badge-counts — external contacts', () => {
     app = createApp();
     mockReadByCollection = {};
     mockCountByCollectionAndFilter = null;
+    mockReadUnavailable = null;
   });
 
   it('counts new external_contacts entries, matching the External Contacts admin page default filter', async () => {

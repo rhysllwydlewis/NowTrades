@@ -6,7 +6,8 @@
 .ec-summary-grid .uc-summary-card:hover { transform: none; background: #f4faf7; }
 .ec-summary-grid .uc-summary-card__value { color: #0b7369; }
 .ec-contact-row { cursor: pointer; }
-.ec-contact-row:focus-visible { outline: 2px solid var(--nt-brand-focus, #b56a08); outline-offset: -2px; }
+.ec-view-btn:focus-visible { outline: 2px solid var(--nt-brand-focus, #b56a08); outline-offset: 2px; }
+.ec-view-btn { min-height: 44px; min-width: 44px; }
 .uc-table .uc-name-cell, .uc-table .uc-actions-cell { display: table-cell; }
 .uc-table .uc-name-cell span { display: block; }
 .admin-modal[hidden] { display: none !important; }
@@ -27,4 +28,16 @@
 /* Rows open the detail dialog (these rules used to sit in the old page's own <style> block) */
 .ec-contact-row { cursor: pointer; }
 .ec-contact-row:hover { background: #f8fafc; }
-.ec-contact-row:focus-visible { outline: 2px solid #0B8073; outline-offset: -2px; }
+/* The shared mobile table rules hide the fourth (Status) column. Keep the
+   true status alongside the contact in the visible identity cell instead. */
+.uc-table .ec-contact-row .ec-mobile-status { display: none; }
+@media (max-width: 480px) {
+  .uc-table .ec-contact-row .ec-mobile-status {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: #3d4955;
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+  }
+}

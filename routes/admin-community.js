@@ -68,12 +68,56 @@ function paginate(items, query, matcher, clampPage = false) {
  * @param {Object} input Action details.
  * @returns {Promise<void>} Resolves when written.
  */
-async function audit(req, input) {
-  return community.recordModerationAction({
-    ...input,
-    moderatorId: req.user.id,
-    moderatorHandle: (req.dbUser && req.dbUser.communityHandle) || req.user.email || req.user.id,
-  });
+async function audit(req, input, options) {
+  return community.recordModerationAction(
+    {
+      ...input,
+      moderatorId: req.user.id,
+      moderatorHandle: (req.dbUser && req.dbUser.communityHandle) || req.user.email || req.user.id,
+    },
+    options
+  );
+}
+
+const strictDecision = { throwOnError: true, requireCurrent: true };
+const finalReportStatuses = ['actioned', 'dismissed'];
+
+function decisionError(status, message) {
+  throw Object.assign(new Error(message), { status, moderationDecision: true });
+}
+
+function revisionOf(record) {
+  return record.updatedAt ?? null;
+}
+
+function verifyDecisionRevision(record, body) {
+  if (Object.hasOwn(body, 'expectedUpdatedAt') && body.expectedUpdatedAt !== revisionOf(record)) {
+    decisionError(409, 'This record changed. Reload the queue and review it again.');
+  }
+}
+
+function decisionFilter(record, stateField) {
+  return {
+    id: record.id,
+    [stateField]: record[stateField],
+    updatedAt: record.updatedAt === undefined ? { $exists: false } : record.updatedAt,
+  };
+}
+
+function nextRevision(record) {
+  const previous = Date.parse(record.updatedAt);
+  return new Date(Math.max(Date.now(), Number.isFinite(previous) ? previous + 1 : 0)).toISOString();
+}
+
+function decisionFailure(res, error, fallback) {
+  if (error.moderationDecision) {
+    return res.status(error.status).json({ error: error.message });
+  }
+  if (error.code === 'TRANSACTION_REQUIRED') {
+    return res.status(503).json({ error: 'Moderation requires transactional storage.' });
+  }
+  logger.error(fallback, error);
+  return res.status(500).json({ error: fallback });
 }
 
 // ─── Dashboard ───────────────────────────────────────────────────────────────
@@ -386,6 +430,7 @@ router.get('/content', apiLimiter, requireModerator, async (req, res) => {
         author: community.publicAuthor(item.author),
         authorId: item.authorId,
         state: item.state,
+        updatedAt: revisionOf(item),
         categorySlug: item.categorySlug || null,
         createdAt: item.createdAt,
         riskScore: Number(item.riskScore || 0),
@@ -412,134 +457,229 @@ router.post(
   csrfProtection,
   async (req, res) => {
     try {
-      const type = req.params.type === 'reply' ? 'reply' : 'discussion';
+      const type = req.params.type;
+      if (!['discussion', 'reply'].includes(type)) {
+        return res.status(400).json({ error: 'Unknown content type' });
+      }
       const collection = type === 'reply' ? COLLECTIONS.replies : COLLECTIONS.discussions;
       const action = String(req.body.action || '').trim();
       if (!MODERATION_ACTIONS.includes(action)) {
         return res.status(400).json({ error: 'Unknown moderation action' });
       }
 
-      const record = await dbUnified.findOne(collection, { id: req.params.id });
-      if (!record) {
-        return res.status(404).json({ error: 'Content not found' });
-      }
+      const result = await dbUnified.withTransaction(
+        async () => {
+          const record = await dbUnified.findOne(collection, { id: req.params.id }, strictDecision);
+          if (!record) {
+            decisionError(404, 'Content not found');
+          }
 
-      const note = stripHtml(String(req.body.note || '')).slice(0, LIMITS.MODERATION_NOTE_MAX);
-      const publicReason = stripHtml(String(req.body.publicReason || '')).slice(0, 200);
-      const now = new Date().toISOString();
-      const update = { updatedAt: now };
+          verifyDecisionRevision(record, req.body);
+          let publicationThread = null;
+          if (action === 'approve') {
+            if (record.state === CONTENT_STATES.PUBLISHED) {
+              return { applied: action, state: record.state, changed: false };
+            }
+            if (record.state !== CONTENT_STATES.QUARANTINED) {
+              decisionError(409, 'Only held content can be approved. Reload the queue.');
+            }
+            if (!Object.hasOwn(req.body, 'expectedUpdatedAt')) {
+              decisionError(
+                409,
+                'Reload the queue and review the current content before approving.'
+              );
+            }
+            publicationThread =
+              type === 'reply'
+                ? await dbUnified.findOne(
+                    COLLECTIONS.discussions,
+                    { id: record.discussionId },
+                    strictDecision
+                  )
+                : { ...record, state: CONTENT_STATES.PUBLISHED };
+            if (!(await community.isPublicThread(publicationThread))) {
+              decisionError(
+                409,
+                'This content cannot be published while its thread or category is unavailable.'
+              );
+            }
+          }
 
-      const stateByAction = {
-        hide: CONTENT_STATES.HIDDEN,
-        remove: CONTENT_STATES.REMOVED,
-        quarantine: CONTENT_STATES.QUARANTINED,
-        approve: CONTENT_STATES.PUBLISHED,
-        restore: CONTENT_STATES.PUBLISHED,
-        archive: CONTENT_STATES.ARCHIVED,
-        mark_spam: CONTENT_STATES.REMOVED,
-      };
+          const note = stripHtml(String(req.body.note || '')).slice(0, LIMITS.MODERATION_NOTE_MAX);
+          const publicReason = stripHtml(String(req.body.publicReason || '')).slice(0, 200);
+          const now = nextRevision(record);
+          const update = { updatedAt: now };
 
-      if (stateByAction[action]) {
-        update.state = stateByAction[action];
-        update.moderationPublicReason = publicReason || null;
-      }
-      if (action === 'lock') {
-        update.locked = true;
-      }
-      if (action === 'unlock') {
-        update.locked = false;
-      }
-      if (action === 'pin') {
-        update.pinned = true;
-      }
-      if (action === 'unpin') {
-        update.pinned = false;
-      }
-      if (action === 'feature') {
-        update.featured = true;
-      }
-      if (action === 'unfeature') {
-        update.featured = false;
-      }
-      if (action === 'mark_spam') {
-        update.moderationPenalty = Number(record.moderationPenalty || 0) + 1;
-      }
-      if (action === 'move' && type === 'discussion') {
-        const category = await dbUnified.findOne(COLLECTIONS.categories, {
-          slug: String(req.body.categorySlug || ''),
-        });
-        if (!category) {
-          return res.status(400).json({ error: 'Unknown destination category' });
+          const stateByAction = {
+            hide: CONTENT_STATES.HIDDEN,
+            remove: CONTENT_STATES.REMOVED,
+            quarantine: CONTENT_STATES.QUARANTINED,
+            approve: CONTENT_STATES.PUBLISHED,
+            restore: CONTENT_STATES.PUBLISHED,
+            archive: CONTENT_STATES.ARCHIVED,
+            mark_spam: CONTENT_STATES.REMOVED,
+          };
+
+          if (stateByAction[action]) {
+            update.state = stateByAction[action];
+            update.moderationPublicReason = publicReason || null;
+          }
+          if (action === 'lock') {
+            update.locked = true;
+          }
+          if (action === 'unlock') {
+            update.locked = false;
+          }
+          if (action === 'pin') {
+            update.pinned = true;
+          }
+          if (action === 'unpin') {
+            update.pinned = false;
+          }
+          if (action === 'feature') {
+            update.featured = true;
+          }
+          if (action === 'unfeature') {
+            update.featured = false;
+          }
+          if (action === 'mark_spam') {
+            update.moderationPenalty = Number(record.moderationPenalty || 0) + 1;
+          }
+          if (action === 'move' && type === 'discussion') {
+            const category = await dbUnified.findOne(COLLECTIONS.categories, {
+              slug: String(req.body.categorySlug || ''),
+            });
+            if (!category) {
+              decisionError(400, 'Unknown destination category');
+            }
+            update.categorySlug = category.slug;
+            update.categoryName = category.name;
+          }
+          if (action === 'supersede' && type === 'discussion') {
+            const canonical = await dbUnified.findOne(COLLECTIONS.discussions, {
+              stableId: String(req.body.canonicalStableId || ''),
+            });
+            if (!canonical) {
+              decisionError(400, 'Unknown canonical discussion');
+            }
+            update.supersededBy = canonical.id;
+            update.state = CONTENT_STATES.SUPERSEDED;
+            update.locked = true;
+            if (
+              !(await dbUnified.insertOne(
+                COLLECTIONS.canonicalLinks,
+                {
+                  id: community.createRecordId('ccanon'),
+                  fromDiscussionId: record.id,
+                  toDiscussionId: canonical.id,
+                  createdBy: req.user.id,
+                  createdAt: now,
+                },
+                strictDecision
+              ))
+            ) {
+              throw new Error('Canonical link could not be saved');
+            }
+          }
+          if (action === 'redact') {
+            // Redaction rewrites the stored body: the personal data is gone, and the
+            // fact that a redaction happened is recorded in the audit trail.
+            const redacted = stripHtml(String(req.body.body || '')).slice(0, LIMITS.BODY_MAX);
+            if (!redacted) {
+              decisionError(400, 'Provide the redacted text.');
+            }
+            update.bodyHtml = redacted;
+            update.bodyText = redacted;
+            update.excerpt = community.buildExcerpt(redacted);
+            update.redactedAt = now;
+          }
+          if (typeof req.body.moderatorNotice === 'string' && type === 'discussion') {
+            update.moderatorNotice = stripHtml(req.body.moderatorNotice).slice(0, 300) || null;
+          }
+
+          if (
+            !(await dbUnified.updateOne(
+              collection,
+              decisionFilter(record, 'state'),
+              { $set: update },
+              strictDecision
+            ))
+          ) {
+            decisionError(
+              409,
+              'Content changed or the decision could not be confirmed. Reload the queue.'
+            );
+          }
+
+          const discussionId = type === 'reply' ? record.discussionId : record.id;
+          await community.recalculateDiscussionCounters(discussionId);
+          const auditId = await audit(
+            req,
+            {
+              action,
+              targetType: type,
+              targetId: record.id,
+              reason: String(req.body.reason || '').slice(0, 120) || null,
+              note,
+            },
+            { required: true }
+          );
+
+          if (record.authorId) {
+            const published = action === 'approve';
+            const publishedPath = published ? community.discussionPath(publicationThread) : null;
+            const publishedUrl =
+              type === 'reply' && publicationThread?.stableId
+                ? `${publishedPath}#reply-${record.id}`
+                : publishedPath;
+            const notice = await community.createNotification(
+              {
+                id: auditId ? `cnotif_mod_${auditId}` : `cnotif_mod_${action}_${record.id}`,
+                metadata:
+                  auditId && appealsService.canLinkAction(action)
+                    ? { appealActionId: auditId }
+                    : {},
+                userId: record.authorId,
+                type: 'community_moderation',
+                title: moderationNoticeTitle(action),
+                message:
+                  publicReason ||
+                  (published
+                    ? 'Your post was approved and is now visible in the community.'
+                    : 'You can appeal this decision from the community help page.'),
+                actionUrl: published ? publishedUrl : '/community/help#appeals',
+                actionText: published
+                  ? publicationThread?.stableId
+                    ? 'View discussion'
+                    : 'View community'
+                  : 'Review decision',
+                icon: '🛡️',
+                priority: 'high',
+              },
+              { required: true }
+            );
+            if (!notice) {
+              throw new Error('Moderation notice could not be saved');
+            }
+          }
+
+          return { applied: action, state: update.state || record.state, changed: true };
+        },
+        {
+          requireRollback: true,
+          lockCollections: [
+            COLLECTIONS.categories,
+            COLLECTIONS.discussions,
+            COLLECTIONS.replies,
+            COLLECTIONS.canonicalLinks,
+            COLLECTIONS.moderationActions,
+            'notifications',
+          ],
         }
-        update.categorySlug = category.slug;
-        update.categoryName = category.name;
-      }
-      if (action === 'supersede' && type === 'discussion') {
-        const canonical = await dbUnified.findOne(COLLECTIONS.discussions, {
-          stableId: String(req.body.canonicalStableId || ''),
-        });
-        if (!canonical) {
-          return res.status(400).json({ error: 'Unknown canonical discussion' });
-        }
-        update.supersededBy = canonical.id;
-        update.state = CONTENT_STATES.SUPERSEDED;
-        update.locked = true;
-        await dbUnified.insertOne(COLLECTIONS.canonicalLinks, {
-          id: community.createRecordId('ccanon'),
-          fromDiscussionId: record.id,
-          toDiscussionId: canonical.id,
-          createdBy: req.user.id,
-          createdAt: now,
-        });
-      }
-      if (action === 'redact') {
-        // Redaction rewrites the stored body: the personal data is gone, and the
-        // fact that a redaction happened is recorded in the audit trail.
-        const redacted = stripHtml(String(req.body.body || '')).slice(0, LIMITS.BODY_MAX);
-        if (!redacted) {
-          return res.status(400).json({ error: 'Provide the redacted text.' });
-        }
-        update.bodyHtml = redacted;
-        update.bodyText = redacted;
-        update.excerpt = community.buildExcerpt(redacted);
-        update.redactedAt = now;
-      }
-      if (typeof req.body.moderatorNotice === 'string' && type === 'discussion') {
-        update.moderatorNotice = stripHtml(req.body.moderatorNotice).slice(0, 300) || null;
-      }
-
-      await dbUnified.updateOne(collection, { id: record.id }, { $set: update });
-
-      const discussionId = type === 'reply' ? record.discussionId : record.id;
-      await community.recalculateDiscussionCounters(discussionId);
-      const auditId = await audit(req, {
-        action,
-        targetType: type,
-        targetId: record.id,
-        reason: String(req.body.reason || '').slice(0, 120) || null,
-        note,
-      });
-
-      if (record.authorId) {
-        await community.createNotification({
-          id: auditId ? `cnotif_mod_${auditId}` : `cnotif_mod_${action}_${record.id}`,
-          metadata:
-            auditId && appealsService.canLinkAction(action) ? { appealActionId: auditId } : {},
-          userId: record.authorId,
-          type: 'community_moderation',
-          title: moderationNoticeTitle(action),
-          message: publicReason || 'You can appeal this decision from the community help page.',
-          actionUrl: '/community/help#appeals',
-          actionText: 'Review decision',
-          icon: '🛡️',
-          priority: 'high',
-        });
-      }
-
-      res.json({ applied: action, state: update.state || record.state });
+      );
+      res.json(result);
     } catch (error) {
-      logger.error('Could not apply community moderation action:', error);
-      res.status(500).json({ error: 'Could not apply the action' });
+      return decisionFailure(res, error, 'Could not apply the action');
     }
   }
 );
@@ -622,72 +762,147 @@ router.get('/reports', apiLimiter, requireModerator, async (req, res) => {
  */
 router.patch('/reports/:id', writeLimiter, requireModerator, csrfProtection, async (req, res) => {
   try {
-    const report = await dbUnified.findOne(COLLECTIONS.reports, { id: req.params.id });
-    if (!report) {
-      return res.status(404).json({ error: 'Report not found' });
-    }
-    if (report.status === 'escalated' && !community.isSeniorModerator(req.viewer.user || {})) {
-      return res
-        .status(403)
-        .json({ error: 'Forbidden', message: 'This report needs a senior moderator.' });
-    }
-
-    const update = { updatedAt: new Date().toISOString() };
-    if (REPORT_STATUSES.includes(req.body.status)) {
-      update.status = req.body.status;
-      if (['actioned', 'dismissed'].includes(req.body.status)) {
-        update.resolvedAt = new Date().toISOString();
+    const result = await dbUnified.withTransaction(
+      async () => {
+        const report = await dbUnified.findOne(
+          COLLECTIONS.reports,
+          { id: req.params.id },
+          strictDecision
+        );
+        if (!report) {
+          decisionError(404, 'Report not found');
+        }
+        if (report.status === 'escalated' && !community.isSeniorModerator(req.viewer.user || {})) {
+          decisionError(403, 'This report needs a senior moderator.');
+        }
+        const body = req.body;
+        if (Object.hasOwn(body, 'status') && !REPORT_STATUSES.includes(body.status)) {
+          decisionError(400, 'Unknown report status.');
+        }
+        const requested = {};
+        if (body.status) {
+          requested.status = body.status;
+        }
+        if (body.assignToMe === true) {
+          requested.assignedTo = req.user.id;
+          requested.status = requested.status || 'in_review';
+        }
+        if (typeof body.decision === 'string') {
+          requested.decision = stripHtml(body.decision).slice(0, 120);
+        }
+        if (typeof body.decisionReason === 'string') {
+          requested.decisionReason = stripHtml(body.decisionReason).slice(0, 1000);
+        }
+        if (typeof body.actionTaken === 'string') {
+          requested.actionTaken = stripHtml(body.actionTaken).slice(0, 120);
+        }
+        if (!Object.keys(requested).length) {
+          decisionError(400, 'Choose a report change.');
+        }
+        const unchanged = Object.entries(requested).every(([key, value]) => report[key] === value);
+        if (unchanged) {
+          return { report: community.stripInternalFields(report), changed: false };
+        }
+        if (finalReportStatuses.includes(report.status)) {
+          decisionError(409, 'This report has already been decided.');
+        }
+        verifyDecisionRevision(report, body);
+        const nextStatus = requested.status || report.status;
+        const final = finalReportStatuses.includes(nextStatus);
+        const updatedAt = nextRevision(report);
+        const update = { ...requested, updatedAt };
+        if (final) {
+          update.resolvedAt = updatedAt;
+          update.resolvedBy = req.user.id;
+        }
+        const action =
+          nextStatus !== report.status && nextStatus === 'actioned'
+            ? 'report_upheld'
+            : nextStatus !== report.status && nextStatus === 'dismissed'
+              ? 'report_dismissed'
+              : nextStatus !== report.status && nextStatus === 'escalated'
+                ? 'report_escalated'
+                : body.assignToMe === true
+                  ? 'report_assigned'
+                  : nextStatus !== report.status && nextStatus === 'in_review'
+                    ? 'report_in_review'
+                    : nextStatus !== report.status && nextStatus === 'open'
+                      ? 'report_reopened'
+                      : 'report_updated';
+        const auditId = await audit(
+          req,
+          {
+            action,
+            targetType: 'report',
+            targetId: report.id,
+            reason: requested.decision || null,
+            note: requested.decisionReason || null,
+          },
+          { required: true }
+        );
+        const history = {
+          auditId,
+          action,
+          moderatorId: req.user.id,
+          from: report.status,
+          to: nextStatus,
+          at: updatedAt,
+        };
+        update.decisionHistory = [
+          ...(Array.isArray(report.decisionHistory) ? report.decisionHistory : []),
+          history,
+        ];
+        if (
+          !(await dbUnified.updateOne(
+            COLLECTIONS.reports,
+            decisionFilter(report, 'status'),
+            { $set: update },
+            strictDecision
+          ))
+        ) {
+          decisionError(
+            409,
+            'Report changed or the decision could not be confirmed. Reload the queue.'
+          );
+        }
+        if (nextStatus === 'actioned' && report.reportedUserId) {
+          await community.bumpUserStats(report.reportedUserId, { upheldReports: 1 });
+        }
+        if (final && report.reporterId) {
+          const notice = await community.createNotification(
+            {
+              id: `cnotif_report_${report.id}`,
+              userId: report.reporterId,
+              type: 'community_report_outcome',
+              title: 'Thank you for your report',
+              message:
+                nextStatus === 'actioned'
+                  ? 'We reviewed and upheld your report.'
+                  : 'We reviewed the content you reported and found it did not break our guidelines.',
+              actionUrl: '/community/guidelines',
+              icon: '🛡️',
+            },
+            { required: true }
+          );
+          if (!notice) {
+            throw new Error('Report outcome notice could not be saved');
+          }
+        }
+        return { report: { ...community.stripInternalFields(report), ...update }, changed: true };
+      },
+      {
+        requireRollback: true,
+        lockCollections: [
+          COLLECTIONS.reports,
+          COLLECTIONS.userStats,
+          COLLECTIONS.moderationActions,
+          'notifications',
+        ],
       }
-    }
-    if (req.body.assignToMe === true) {
-      update.assignedTo = req.user.id;
-      update.status = update.status || 'in_review';
-    }
-    if (typeof req.body.decision === 'string') {
-      update.decision = stripHtml(req.body.decision).slice(0, 120);
-    }
-    if (typeof req.body.decisionReason === 'string') {
-      update.decisionReason = stripHtml(req.body.decisionReason).slice(0, 1000);
-    }
-    if (typeof req.body.actionTaken === 'string') {
-      update.actionTaken = stripHtml(req.body.actionTaken).slice(0, 120);
-    }
-
-    await dbUnified.updateOne(COLLECTIONS.reports, { id: report.id }, { $set: update });
-
-    // An upheld report counts against the reported member's standing, which is
-    // what pulls their trust tier down.
-    if (update.status === 'actioned' && report.reportedUserId) {
-      await community.bumpUserStats(report.reportedUserId, { upheldReports: 1 });
-    }
-
-    if (report.reporterId && update.resolvedAt) {
-      await community.createNotification({
-        id: `cnotif_report_${report.id}`,
-        userId: report.reporterId,
-        type: 'community_report_outcome',
-        title: 'Thank you for your report',
-        message:
-          update.status === 'actioned'
-            ? 'We reviewed the content you reported and took action.'
-            : 'We reviewed the content you reported and found it did not break our guidelines.',
-        actionUrl: '/community/guidelines',
-        icon: '🛡️',
-      });
-    }
-
-    await audit(req, {
-      action: update.status === 'actioned' ? 'approve' : 'restore',
-      targetType: 'report',
-      targetId: report.id,
-      reason: update.decision || null,
-      note: update.decisionReason || null,
-    });
-
-    res.json({ report: { ...community.stripInternalFields(report), ...update } });
+    );
+    res.json(result);
   } catch (error) {
-    logger.error('Could not update community report:', error);
-    res.status(500).json({ error: 'Could not update report' });
+    return decisionFailure(res, error, 'Could not update report');
   }
 });
 

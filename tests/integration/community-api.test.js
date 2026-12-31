@@ -38,6 +38,9 @@ function matches(record, filter) {
           )
       : record[key];
     if (expected && typeof expected === 'object' && !Array.isArray(expected)) {
+      if ('$exists' in expected) {
+        return (actual !== undefined) === expected.$exists;
+      }
       if ('$in' in expected) {
         return expected.$in.includes(actual);
       }

@@ -83,12 +83,12 @@ describe('Admin Badge Counts Endpoint', () => {
       );
 
       // Must mirror GET /api/admin/photos/pending exactly: same 'photos'
-      // collection, same status:'pending' filter, same photoAutoApprove gate.
+      // collection and same status:'pending' filter, regardless of future policy.
       // (Counting unapproved supplier/package gallery entries here previously
       // disagreed with what the moderation page actually lists.)
       expect(badgeCountsSection).toContain('pendingPhotos');
-      expect(badgeCountsSection).toContain('photoAutoApprove');
-      expect(badgeCountsSection).toContain("dbUnified.read('photos')");
+      expect(badgeCountsSection).not.toContain('photoAutoApprove');
+      expect(badgeCountsSection).toContain("dbUnified.read('photos', { requireCurrent: true })");
       expect(badgeCountsSection).toContain("p.status === 'pending'");
     });
 

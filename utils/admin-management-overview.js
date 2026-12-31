@@ -131,7 +131,8 @@ function buildMediaSummary({
   const approved = countWhere(photos, isApprovedPhoto);
   const rejected = countWhere(photos, isRejectedPhoto);
   const storedPending = countWhere(photos, isPendingPhoto);
-  const pending = photoAutoApprove ? 0 : storedPending;
+  // The actionable queue consists of explicit held records, independent of future policy.
+  const pending = countWhere(photos, photo => photo.status === 'pending');
   const metrics = pexelsMetrics || {};
 
   return {
@@ -300,12 +301,25 @@ function buildRecommendations({ homepage, content, media, dbStatus }) {
 function buildAdminManagementOverview(input = {}) {
   const homepage = buildHomepageSummary(input.settings || {});
   const content = buildContentSummary(input.content || {}, input.packages || []);
+  const settings = input.settings === undefined ? {} : input.settings;
+  const flags = settings?.features;
+  const policyRecordValid =
+    !!settings &&
+    typeof settings === 'object' &&
+    !Array.isArray(settings) &&
+    (flags === undefined || (!!flags && typeof flags === 'object' && !Array.isArray(flags)));
+  const policy =
+    policyRecordValid && flags?.photoAutoApprove === undefined
+      ? true
+      : policyRecordValid && typeof flags?.photoAutoApprove === 'boolean'
+        ? flags.photoAutoApprove
+        : null;
   const media = buildMediaSummary({
     photos: input.photos || [],
     collageMedia: input.collageMedia,
     pexelsStatus: input.pexelsStatus || {},
     pexelsMetrics: input.pexelsMetrics || {},
-    photoAutoApprove: (input.settings?.features || {}).photoAutoApprove !== false,
+    photoAutoApprove: policy,
   });
   const recommendations = buildRecommendations({
     homepage,

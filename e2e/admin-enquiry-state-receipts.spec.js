@@ -100,3 +100,91 @@ test('external failure clears stale counts and cannot be transformed into an emp
   await expect(page.locator('#ecFilterStatus')).toHaveText('Unavailable');
   await expect(page.locator('#ecTableBody')).toContainText('Failed to load');
 });
+
+for (const width of [320, 390, 480, 768, 1440]) {
+  test(`external enquiries retain status and one keyboard action at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fixtures = [
+      ['one', 'Fixture "One"', 'new', 'New'],
+      ['two', 'Fixture Two', 'in_review', 'In review'],
+      ['three', 'Fixture Three', 'replied', 'Replied'],
+      ['four', 'Fixture Four', 'archived', 'Archived'],
+    ].map(([id, name, status, label]) => ({
+      id,
+      name,
+      status,
+      label,
+      subject: 'Fixture enquiry',
+      source: 'vexi',
+      email: `${id}@example.test`,
+      updatedAt: '2026-01-01T00:00:00Z',
+    }));
+    const detailReads = [];
+    await setup(page, (route, pathname) => {
+      const id = pathname.split('/').at(-1);
+      const row = fixtures.find(item => item.id === id);
+      if (row) {
+        detailReads.push(id);
+        return route.fulfill({ json: { contact: row } });
+      }
+      return route.fulfill({
+        json: {
+          items: fixtures,
+          total: fixtures.length,
+          summary: { new: 1, vexi: 4, chlo: 0, archived: 1 },
+        },
+      });
+    });
+    await page.goto(`${origin}/admin-tickets?tab=external`);
+    const table = page.getByRole('table', { name: 'External enquiries list' });
+    await expect(table.getByRole('row')).toHaveCount(fixtures.length + 1);
+    for (const fixture of fixtures) {
+      const row = table.getByRole('row').filter({ hasText: fixture.name });
+      const view = row.getByRole('button', {
+        name: `View enquiry from ${fixture.name}: Fixture enquiry`,
+      });
+      await expect(row.getByRole('button')).toHaveCount(1);
+      await expect(row).not.toHaveAttribute('tabindex', '0');
+      const status =
+        width <= 480
+          ? row.getByText(`Status: ${fixture.label}`, { exact: true })
+          : row.getByRole('cell', { name: fixture.label, exact: true });
+      await expect(status).toBeVisible();
+      const box = await status.boundingBox();
+      // The status is reachable from the identity cell at the initial scroll position.
+      if (width <= 480) expect(box.x + Math.min(box.width, 45)).toBeLessThanOrEqual(width);
+      await expect(view).toBeVisible();
+      const buttonBox = await view.boundingBox();
+      expect(buttonBox.height).toBeGreaterThanOrEqual(44);
+    }
+    const first = table.getByRole('button', { name: /View enquiry from Fixture "One"/ });
+    const second = table.getByRole('button', { name: /View enquiry from Fixture Two/ });
+    await first.focus();
+    await page.keyboard.press('Tab');
+    await expect(second).toBeFocused();
+    await first.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: 'Enquiry Detail' })).toBeVisible();
+    await expect(page.locator('#ecStatusSelect')).toHaveValue('new');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(first).toBeFocused();
+    expect(detailReads).toEqual(['one']);
+    await table
+      .getByRole('row')
+      .filter({ hasText: 'Fixture Two' })
+      .getByText('Fixture Two', { exact: true })
+      .click();
+    await expect(page.locator('#ecStatusSelect')).toHaveValue('in_review');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(second).toBeFocused();
+    expect(detailReads).toEqual(['one', 'two']);
+    await page.locator('#ecStatusFilter').selectOption('replied');
+    await expect(table.getByRole('row')).toHaveCount(2);
+    await expect(table.getByRole('button', { name: /Fixture Three/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true
+    );
+  });
+}

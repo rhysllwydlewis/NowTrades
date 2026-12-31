@@ -1594,7 +1594,7 @@ router.get(
   async (req, res) => {
     try {
       // Admin: iterate all suppliers to compile gallery photos — intentional full read
-      const suppliers = await dbUnified.read('suppliers');
+      const suppliers = await dbUnified.read('suppliers', { requireCurrent: true });
       const photos = [];
 
       for (const supplier of suppliers) {
