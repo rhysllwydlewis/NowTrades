@@ -6,6 +6,7 @@ const { readBillingOwner, assertCustomerBindings } = require('./billingCustomerB
 const subscriptionService = require('./subscriptionService');
 const { normalisePlanRequest, resolvePriceIdForRequest } = require('../config/billingPlans');
 const { reference } = require('./stripeWebhookClaims');
+const { confirmedRefundFields } = require('./paymentRefundState');
 
 const STRICT = Object.freeze({ throwOnError: true });
 const PAID_PLANS = ['pro', 'pro_plus'];
@@ -1013,35 +1014,13 @@ function createSubscriptionReconciler({
   }
 
   function refundFields(current, existing, invoiceIds) {
-    const refundAmount = toPounds(current.amount_refunded);
-    if (refundAmount === null) {
-      throw reconciliationError('Provider refund amount is unavailable.');
+    try {
+      return confirmedRefundFields(current, existing, invoiceIds, stamp());
+    } catch (error) {
+      throw reconciliationError(error.message);
     }
-    const original = toPounds(current.amount);
-    const complete = current.refunded === true || (original > 0 && refundAmount >= original);
-    const status = complete
-      ? 'refunded'
-      : refundAmount > 0
-        ? 'partially_refunded'
-        : existing?.status || 'succeeded';
-    const prior = existing?.metadata || {};
-    return {
-      status,
-      metadata: {
-        ...prior,
-        refundAmount,
-        providerChargeId: current.id,
-        providerInvoiceIds: [
-          ...new Set([
-            ...(Array.isArray(prior.providerInvoiceIds) ? prior.providerInvoiceIds : []),
-            ...invoiceIds,
-          ]),
-        ],
-        refundedAt: prior.refundAmount === refundAmount ? prior.refundedAt || stamp() : stamp(),
-      },
-      updatedAt: stamp(),
-    };
   }
+
   async function recordUnlinkedRefund(prepared, paymentIntentId) {
     const invoiceIds = prepared.refundInvoices;
     if (!invoiceIds.length) {

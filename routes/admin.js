@@ -4921,10 +4921,8 @@ router.get('/payments', authRequired, roleRequired('admin'), async (_req, res) =
 
 /**
  * POST /api/admin/payments/:id/refund
- * Issue a Stripe refund for a payment record. paymentService.processRefund
- * already existed but was never called from any route — this is the first
- * way to actually issue a refund from the product rather than the Stripe
- * dashboard directly.
+ * Deliberately disabled by default until a real provider acceptance rehearsal
+ * and operational reconciliation process have been approved.
  */
 router.post(
   '/payments/:id/refund',
@@ -4932,74 +4930,54 @@ router.post(
   roleRequired('admin'),
   csrfProtection,
   async (req, res) => {
-    if (!STRIPE_ENABLED || !stripe) {
-      return res.status(503).json({ error: 'Stripe is not configured' });
+    if (!STRIPE_ENABLED || !stripe || process.env.NOWTRADES_ADMIN_REFUNDS_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'Admin refunds are unavailable pending provider readiness.' });
     }
     try {
-      const payment = await dbUnified.findOne('payments', { id: req.params.id });
-      if (!payment) {
-        return res.status(404).json({ error: 'Payment not found' });
-      }
-      if (!payment.stripePaymentId) {
-        return res.status(400).json({ error: 'Payment has no associated Stripe payment intent' });
-      }
-      if (payment.status === 'refunded') {
-        return res.status(400).json({ error: 'Payment has already been refunded' });
-      }
-
-      const { amount, reason } = req.body || {};
-      const refundReason = reason || 'requested_by_customer';
-      const paymentService = require('../services/paymentService');
-      const refund = await paymentService.processRefund(
-        payment.stripePaymentId,
-        amount || null,
-        refundReason
-      );
-
-      await dbUnified.updateOne(
-        'payments',
-        { id: payment.id },
-        {
-          $set: {
-            status: 'refunded',
-            metadata: {
-              ...payment.metadata,
-              refundId: refund.id,
-              refundAmount: refund.amount / 100,
-              refundReason,
-              refundedBy: req.user.id,
-              refundedAt: new Date().toISOString(),
-            },
-            updatedAt: new Date().toISOString(),
+      const { amount, reason, requestId } = req.body || {};
+      const { runAdminRefund } = require('../services/adminRefundReceipt.service');
+      const operation = await runAdminRefund({
+        db: dbUnified,
+        provider: stripe,
+        paymentId: req.params.id,
+        actorId: req.user.id,
+        amount,
+        reason,
+        requestId,
+        onSettled: receipt => auditLog({
+          adminId: receipt.actorId,
+          adminEmail: req.user.email,
+          action: AUDIT_ACTIONS.PAYMENT_REFUNDED || 'payment_refunded',
+          targetType: 'payment',
+          targetId: req.params.id,
+          details: {
+            amount: receipt.confirmedAmountMinor / 100,
+            currency: receipt.currency,
+            reason: receipt.reason,
+            refundId: receipt.providerRefundId,
+            requestId: receipt.requestId,
           },
-        }
-      );
-
-      await auditLog({
-        action: AUDIT_ACTIONS.PAYMENT_REFUNDED || 'payment_refunded',
-        userId: req.user.id,
-        targetId: payment.id,
-        details: {
-          paymentUserId: payment.userId,
-          amount: refund.amount / 100,
-          currency: refund.currency,
-          reason: refundReason,
-        },
+        }),
       });
-
-      return res.json({
-        ok: true,
+      const failed = ['failed', 'canceled'].includes(operation.status);
+      const settled = operation.status === 'succeeded';
+      return res.status(failed ? 422 : settled ? 200 : 202).json({
+        ok: settled,
+        requestId: operation.requestId,
+        receiptRecorded: true,
         refund: {
-          id: refund.id,
-          amount: refund.amount / 100,
-          currency: refund.currency,
-          status: refund.status,
+          id: operation.providerRefundId,
+          amount: operation.confirmedAmountMinor / 100,
+          currency: operation.currency,
+          status: operation.status,
         },
       });
     } catch (error) {
-      logger.error('Error processing refund:', error);
-      const statusCode = error.type === 'StripeInvalidRequestError' ? 400 : 500;
-      return res.status(statusCode).json({ error: 'Failed to process refund', message: error.message });
+      logger.error('Admin refund requires attention', { paymentId: req.params.id, status: error.status || 503 });
+      return res.status(error.status || 503).json({
+        error: error.status ? error.message : 'Refund outcome or receipt is unconfirmed; reconcile the original request.',
+        requestId: req.body?.requestId,
+      });
     }
   }
 );

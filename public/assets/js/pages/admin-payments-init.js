@@ -315,6 +315,18 @@
             ? `<br><span class="small">${formatPounds(payment.refundedAmount)} refunded</span>`
             : '';
 
+        const statusLabel =
+          payment.status === 'partially_refunded' ? 'Partially refunded' : statusLabels[group];
+        const refundState =
+          {
+            requested: 'Refund needs reconciliation',
+            reconciling: 'Refund needs reconciliation',
+            pending: 'Refund pending',
+            requires_action: 'Refund awaiting provider action',
+            failed: 'Refund failed',
+            canceled: 'Refund cancelled',
+          }[payment.refundOperationStatus] || '';
+
         return `
           <tr>
             <td>${date}</td>
@@ -323,8 +335,9 @@
             <td>${amountCell}${refundNote}</td>
             <td>
               <span class="payment-status payment-status--${group}" title="${AdminShared.escapeHtml(payment.status)}">
-                ${statusLabels[group]}
+                ${statusLabel}
               </span>
+              ${refundState ? `<br><span class="small">${refundState}</span>` : ''}
             </td>
             <td style="font-family: monospace; font-size: 0.875rem;">
               ${AdminShared.escapeHtml((payment.id || '').substring(0, 8))}...

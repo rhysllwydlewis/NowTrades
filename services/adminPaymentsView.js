@@ -298,6 +298,9 @@ function buildPaymentsView({ payments, users, invoices, subscriptions, now = new
       planName: key ? PLAN_NAMES[key] : metadata.planName || null,
       amount,
       refundedAmount: group === GROUPS.REFUNDED ? refundedPounds(payment, amount) : 0,
+      refundOperationStatus: Array.isArray(payment.adminRefundOperations)
+        ? payment.adminRefundOperations.at(-1)?.status || null
+        : null,
       currency: payment.currency || 'gbp',
       status: payment.status || 'unknown',
       statusGroup: group,

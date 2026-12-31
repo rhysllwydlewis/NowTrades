@@ -88,6 +88,12 @@ jobs:
           tests/unit/newsletter-cadence-scheduler.test.js
           tests/integration/newsletter.test.js
           tests/integration/unsubscribe-consent-sync.test.js
+      - name: Verify synthetic admin payment and refund receipts
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/unit/admin-refund-receipt.test.js
+          tests/unit/admin-payments-view.test.js
+          tests/unit/admin-payments-route.test.js
       - name: Verify synthetic trade billing, ownership and checkout recovery
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -139,6 +145,8 @@ jobs:
         run: >-
           npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js
           --project=chromium --output=test-results/admin-confirmation-layout
+      - name: Verify pending and partial refunds in the Payments tab
+        run: npx --no-install playwright test e2e/admin-payment-refund-receipts.spec.js --project=chromium
       - name: Verify forbidden account landing retains the reason notice
         run: npx playwright test e2e/nowtrades-forbidden-auth.spec.js --project=chromium
       - name: Generate source inventory (not runtime coverage)
