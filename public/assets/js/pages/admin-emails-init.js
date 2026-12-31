@@ -38,12 +38,16 @@
 
   function renderSummary(summary) {
     const cards = [
-      ['Sent', summary.sent],
+      ['Accepted', summary.sent],
       ['Failed', summary.failed],
       ['Delivered', summary.delivered],
       ['Bounced', summary.bounced],
       ['Opened', summary.opened],
       ['Clicked', summary.clicked],
+      ['Outbox', summary.outbox],
+      ['Suppressed', summary.suppressed],
+      ['Queued', summary.queued],
+      ['Unconfirmed', summary.unknown],
       ['Last 24h', summary.last24h],
       ['Last 7d', summary.last7d],
     ];
@@ -138,7 +142,7 @@
             <td>${escapeHtml(item.subject)}</td>
             <td>${escapeHtml(item.template || '—')}</td>
             <td>${escapeHtml(item.messageStream || 'outbound')}</td>
-            <td><span class="email-status email-status--${escapeHtml(item.status)}">${escapeHtml(item.status)}</span></td>
+            <td><span class="email-status email-status--${escapeHtml(item.status)}">${escapeHtml(item.status === 'sent' ? 'accepted' : item.status)}</span></td>
             <td>${escapeHtml(lastEvent)}</td>
             <td><button class="btn btn-secondary btn-sm" type="button" data-log-id="${escapeHtml(item.id)}">View details</button></td>
           </tr>`;
@@ -272,7 +276,7 @@
   }
 
   async function loadLogs() {
-    setStatus('Loading sent email activity…', '');
+    setStatus('Loading email activity…', '');
     const data = await AdminShared.api(`/api/admin/email-logs?${buildQuery().toString()}`, 'GET');
     renderLogs(data);
     setStatus('', '');
@@ -292,10 +296,18 @@
       ['Tags', (item.tags || []).join(', ') || '—'],
       ['Message stream', item.messageStream],
       ['Provider', item.provider],
+      [
+        'Outbox metadata',
+        item.outboxSaved === false
+          ? 'Unavailable'
+          : item.outboxSaved === true
+            ? 'Saved (not email delivery)'
+            : '—',
+      ],
       ['Postmark MessageID', item.postmarkMessageId || '—'],
-      ['Status', item.status],
+      ['Status', item.status === 'sent' ? 'accepted' : item.status],
       ['Attempted', formatDate(item.attemptedAt)],
-      ['Sent', formatDate(item.sentAt)],
+      ['Accepted', formatDate(item.sentAt)],
       ['Error', item.errorMessage || '—'],
     ];
     const timeline = (item.events || [])

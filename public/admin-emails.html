@@ -54,7 +54,7 @@
       <label><span>Recipient</span><input id="emailFilterRecipient" type="search" placeholder="name@example.com"></label>
       <label><span>Subject</span><input id="emailFilterSubject" type="search" placeholder="Subject contains"></label>
       <label><span>Template</span><input id="emailFilterTemplate" type="search" placeholder="welcome"></label>
-      <label><span>Status</span><select id="emailFilterStatus"><option value="">All statuses</option><option>sent</option><option>failed</option><option>delivered</option><option>bounced</option><option>opened</option><option>clicked</option><option>attempted</option><option>complained</option><option>suppressed</option></select></label>
+      <label><span>Status</span><select id="emailFilterStatus"><option value="">All statuses</option><option value="sent">Accepted</option><option>queued</option><option>outbox</option><option>unknown</option><option>failed</option><option>delivered</option><option>bounced</option><option>opened</option><option>clicked</option><option>attempted</option><option>complained</option><option>suppressed</option></select></label>
       <label><span>Stream</span><input id="emailFilterMessageStream" type="search" placeholder="outbound"></label>
       <label><span>Tag</span><input id="emailFilterTag" type="search" placeholder="marketing"></label>
       <label><span>Date from</span><input id="emailFilterFromDate" type="date"></label>
@@ -69,7 +69,7 @@
     <section class="admin-card email-log-card" aria-labelledby="emailLogTitle">
       <div class="email-log-card-head">
         <h2 id="emailLogTitle">Activity / Email Log</h2>
-        <p id="emailLogPagination">Newest sent emails first.</p>
+        <p id="emailLogPagination">Newest email activity first.</p>
       </div>
       <div class="email-log-table-wrap">
         <table class="email-log-table">
@@ -420,9 +420,9 @@
 
 <script src="/assets/js/utils/admin-pager.js?v=18.5.13" defer></script>
 <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
-<script src="/assets/js/pages/admin-campaigns-init.js?v=012a53af9f8e" defer></script>
-<script src="/assets/js/pages/admin-campaigns-automation-init.js?v=1.0.1" defer></script>
+<script src="/assets/js/pages/admin-campaigns-init.js?v=3091cf74623d" defer></script>
+<script src="/assets/js/pages/admin-campaigns-automation-init.js?v=853eb1a8e995" defer></script>
 <script src="/assets/js/pages/admin-email-previews-init.js?v=18.5.15" defer></script>
-<script src="/assets/js/pages/admin-emails-init.js?v=18.5.15" defer></script>
+<script src="/assets/js/pages/admin-emails-init.js?v=2a4bf94da73e" defer></script>
 </body>
 </html>

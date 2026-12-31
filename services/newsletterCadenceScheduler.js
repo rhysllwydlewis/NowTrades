@@ -110,7 +110,7 @@ async function runNewsletterCadence({ trigger = 'scheduler' } = {}) {
   // time before its own dependencies are ready.
   const { sendCampaign } = require('../routes/admin-campaigns');
 
-  const { sent, failed, total } = await sendCampaign({
+  const counts = await sendCampaign({
     audience: config.audience || 'both',
     subject: config.subject,
     templateName: DEFAULT_TEMPLATE_NAME,
@@ -122,17 +122,18 @@ async function runNewsletterCadence({ trigger = 'scheduler' } = {}) {
 
   settings.newsletterAutomation = {
     ...config,
-    lastSentAt: now.toISOString(),
+    lastRunAt: now.toISOString(),
+    ...(counts.accepted > 0 ? { lastSentAt: now.toISOString() } : {}),
     lastSentDateKey: dateKeyUtc(now),
-    lastRunStats: { sent, failed, total, trigger },
+    lastRunStats: { ...counts, trigger },
   };
   await dbUnified.writeAndVerify('settings', settings);
 
   logger.info(
-    `[newsletter-cadence] Sent recurring newsletter (${trigger}): sent=${sent}, failed=${failed}, total=${total}`
+    `[newsletter-cadence] Processed recurring newsletter (${trigger}): accepted=${counts.accepted}, total=${counts.total}`
   );
 
-  return { skipped: false, sent, failed, total };
+  return { skipped: false, ...counts };
 }
 
 function isEnabled() {

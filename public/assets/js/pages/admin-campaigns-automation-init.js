@@ -64,12 +64,13 @@
     ctaUrlEl.value = automation.ctaUrl || '';
     updateCadenceFieldVisibility();
 
-    if (automation.lastSentAt) {
-      const sentDate = new Date(automation.lastSentAt);
+    if (automation.lastRunAt) {
       const stats = automation.lastRunStats || {};
-      lastSentEl.textContent = `Last sent ${sentDate.toLocaleString()} — ${stats.sent || 0} delivered, ${stats.failed || 0} failed.`;
+      lastSentEl.textContent = `Last run ${new Date(automation.lastRunAt).toLocaleString()} — ${stats.accepted || 0} accepted by provider, ${stats.queued || 0} queued, ${stats.suppressed || 0} suppressed, ${stats.outbox || 0} outbox, ${stats.failed || 0} failed, ${stats.unknown || 0} unconfirmed.${stats.outboxUnavailable ? ` Outbox metadata unavailable for ${stats.outboxUnavailable}.` : ''}`;
+    } else if (automation.lastSentAt) {
+      lastSentEl.textContent = `Previous run ${new Date(automation.lastSentAt).toLocaleString()} — delivery evidence unavailable.`;
     } else {
-      lastSentEl.textContent = 'Never sent automatically yet.';
+      lastSentEl.textContent = 'No automated run recorded yet.';
     }
   }
 

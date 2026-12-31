@@ -6,6 +6,8 @@ const logger = require('../utils/logger');
 const COLLECTION = 'email_logs';
 const STATUS_VALUES = new Set([
   'attempted',
+  'outbox',
+  'queued',
   'sent',
   'failed',
   'delivered',
@@ -107,6 +109,14 @@ function toPublicLog(log, includeEvents = false) {
   if (!log) {
     return null;
   }
+  // Old outbox attempts were incorrectly stored as sent; never expose
+  // their synthetic receipt as provider acceptance.
+  const status =
+    log.status === 'sent' && log.provider === 'outbox'
+      ? 'outbox'
+      : log.status === 'sent' && (log.provider !== 'postmark' || !log.postmarkMessageId)
+        ? 'unknown'
+        : log.status || 'unknown';
   const safe = {
     id: log.id,
     to: log.to,
@@ -118,10 +128,11 @@ function toPublicLog(log, includeEvents = false) {
     messageStream: log.messageStream || 'outbound',
     tags: log.tags || [],
     provider: log.provider || 'postmark',
-    status: log.status || 'unknown',
-    postmarkMessageId: log.postmarkMessageId || null,
+    outboxSaved: typeof log.outboxSaved === 'boolean' ? log.outboxSaved : null,
+    status,
+    postmarkMessageId: log.provider === 'outbox' ? null : log.postmarkMessageId || null,
     attemptedAt: log.attemptedAt || null,
-    sentAt: log.sentAt || null,
+    sentAt: ['outbox', 'suppressed', 'unknown'].includes(status) ? null : log.sentAt || null,
     lastEventAt: log.lastEventAt || null,
     errorMessage: log.errorMessage || null,
     createdAt: log.createdAt || null,
@@ -207,7 +218,28 @@ function buildFilter(query = {}) {
     filter.tags = { $regex: tag, $options: 'i' };
   }
   const status = typeof query.status === 'string' ? query.status.trim().toLowerCase() : '';
-  if (status && STATUS_VALUES.has(status)) {
+  if (status === 'sent') {
+    Object.assign(filter, {
+      status: 'sent',
+      provider: 'postmark',
+      postmarkMessageId: { $exists: true, $nin: [null, ''] },
+    });
+  } else if (status === 'outbox') {
+    filter.$or = [{ status: 'outbox' }, { status: 'sent', provider: 'outbox' }];
+  } else if (status === 'unknown') {
+    filter.$or = [
+      { status: 'unknown' },
+      { status: 'sent', provider: { $nin: ['postmark', 'outbox'] } },
+      {
+        status: 'sent',
+        provider: 'postmark',
+        $or: [
+          { postmarkMessageId: { $exists: false } },
+          { postmarkMessageId: { $in: [null, ''] } },
+        ],
+      },
+    ];
+  } else if (status && STATUS_VALUES.has(status)) {
     filter.status = status;
   }
   const dateFilter = {};
@@ -255,28 +287,52 @@ async function getSummary() {
   const cutoff24h = new Date(now - dayMs).toISOString();
   const cutoff7d = new Date(now - 7 * dayMs).toISOString();
 
-  const [statusGroups, last24hResult, last7dResult, totalResult, lastWebhookResult] =
-    await Promise.all([
-      dbUnified.aggregate(COLLECTION, [{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-      dbUnified.aggregate(COLLECTION, [
-        { $match: { createdAt: { $gte: cutoff24h } } },
-        { $count: 'count' },
-      ]),
-      dbUnified.aggregate(COLLECTION, [
-        { $match: { createdAt: { $gte: cutoff7d } } },
-        { $count: 'count' },
-      ]),
-      dbUnified.aggregate(COLLECTION, [{ $count: 'count' }]),
-      dbUnified.aggregate(COLLECTION, [
-        { $match: { lastEventAt: { $ne: null } } },
-        { $sort: { lastEventAt: -1 } },
-        { $limit: 1 },
-        { $project: { lastEventAt: 1 } },
-      ]),
-    ]);
+  const [
+    statusGroups,
+    last24hResult,
+    last7dResult,
+    totalResult,
+    lastWebhookResult,
+    acceptedSent,
+    legacyOutbox,
+  ] = await Promise.all([
+    dbUnified.aggregate(COLLECTION, [{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    dbUnified.aggregate(COLLECTION, [
+      { $match: { createdAt: { $gte: cutoff24h } } },
+      { $count: 'count' },
+    ]),
+    dbUnified.aggregate(COLLECTION, [
+      { $match: { createdAt: { $gte: cutoff7d } } },
+      { $count: 'count' },
+    ]),
+    dbUnified.aggregate(COLLECTION, [{ $count: 'count' }]),
+    dbUnified.aggregate(COLLECTION, [
+      { $match: { lastEventAt: { $ne: null } } },
+      { $sort: { lastEventAt: -1 } },
+      { $limit: 1 },
+      { $project: { lastEventAt: 1 } },
+    ]),
+    dbUnified.aggregate(COLLECTION, [
+      {
+        $match: {
+          status: 'sent',
+          provider: 'postmark',
+          postmarkMessageId: { $exists: true, $nin: [null, ''] },
+        },
+      },
+      { $count: 'count' },
+    ]),
+    dbUnified.aggregate(COLLECTION, [
+      { $match: { status: 'sent', provider: 'outbox' } },
+      { $count: 'count' },
+    ]),
+  ]);
 
   const summary = {
     sent: 0,
+    outbox: 0,
+    queued: 0,
+    unknown: 0,
     failed: 0,
     delivered: 0,
     bounced: 0,
@@ -293,6 +349,11 @@ async function getSummary() {
     }
   }
 
+  const accepted = acceptedSent[0]?.count || 0;
+  const historicalOutbox = legacyOutbox[0]?.count || 0;
+  summary.unknown += Math.max(0, summary.sent - accepted - historicalOutbox);
+  summary.outbox += historicalOutbox;
+  summary.sent = accepted;
   const total = totalResult[0]?.count || 0;
   const bounceRate = total > 0 ? Math.round((summary.bounced / total) * 10000) / 100 : 0;
   const complaintRate = total > 0 ? Math.round((summary.complained / total) * 10000) / 100 : 0;

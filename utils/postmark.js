@@ -141,6 +141,7 @@ function isRetryablePostmarkError(error) {
  */
 async function sendEmailWithRetry(emailData, maxRetries = 3) {
   let lastError = null;
+  let sawUncertain = false;
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       return await postmarkClient.sendEmail(emailData);
@@ -148,8 +149,12 @@ async function sendEmailWithRetry(emailData, maxRetries = 3) {
       lastError = error;
 
       if (!isRetryablePostmarkError(error) || attempt === maxRetries) {
+        if (sawUncertain) {
+          error.deliveryOutcome = 'unknown';
+        }
         throw error;
       }
+      sawUncertain ||= !Number.isInteger(error.statusCode) || error.statusCode === 0 || error.statusCode >= 500 || error.statusCode === 408;
 
       const delay = 2 ** (attempt - 1) * 1000;
       logger.warn(
@@ -514,7 +519,7 @@ async function sendMail(options) {
 
       // Save to outbox for development/testing (metadata only unless the full-body rule allows it)
       const outboxMessageId = `outbox-${Date.now()}`;
-      saveEmailToOutbox(
+      const outboxSaved = saveEmailToOutbox(
         {
           To: Array.isArray(to) ? to.join(',') : to,
           From: from,
@@ -526,22 +531,23 @@ async function sendMail(options) {
         { template, messageId: outboxMessageId }
       );
 
-      const sentAt = privateContact ? null : new Date().toISOString();
-      const status = privateContact ? 'suppressed' : 'sent';
+      const sentAt = null;
+      const status = privateContact || previewMailPolicy.suppress ? 'suppressed' : outboxSaved ? 'outbox' : 'failed';
       await updateEmailLogSafe(emailLog, {
         provider: 'outbox',
         status,
-        postmarkMessageId: outboxMessageId,
+        postmarkMessageId: null,
         sentAt,
+        outboxSaved,
+        ...(outboxSaved ? {} : { errorMessage: 'Outbox metadata unavailable.' }),
       });
 
       return {
-        status: 'disabled',
-        message: previewMailPolicy.suppress
-          ? 'Email not sent from a preview environment. Metadata saved to outbox.'
-          : 'Postmark not configured. Email saved to outbox.',
+        status: 'disabled', outboxSaved,
+        message: (previewMailPolicy.suppress ? 'Email not sent from a preview environment.' : 'Postmark not configured; email not sent.') +
+          (outboxSaved ? ' Metadata saved to outbox.' : ' Outbox metadata could not be saved.'),
         ...(previewMailPolicy.suppress ? { previewSuppressed: true } : {}),
-        MessageID: outboxMessageId,
+        MessageID: outboxSaved ? outboxMessageId : null,
         PostmarkMessageID: null,
         emailLogId: logId,
         provider: 'outbox',
@@ -624,26 +630,26 @@ async function sendMail(options) {
       const response = retryOnFailure
         ? await sendEmailWithRetry(emailData)
         : await postmarkClient.sendEmail(emailData);
-      logger.info('✅ Email sent successfully via Postmark');
-      if (!privateContact) {
-        logger.info(`   To: ${singleLine(emailData.To)}`);
-        logger.info(`   Subject: ${singleLine(emailData.Subject)}`);
+      if (typeof response?.ErrorCode === 'number' && response.ErrorCode !== 0) {
+        throw Object.assign(new Error('Postmark refused the message.'), { deliveryOutcome: 'failed' });
       }
-      logger.info(`   MessageID: ${response.MessageID}`);
-      logger.info(`   Stream: ${emailData.MessageStream}`);
-      const sentAt = new Date().toISOString();
+      const accepted = typeof response?.MessageID === 'string' && response.MessageID.trim() &&
+        (response.ErrorCode === undefined || response.ErrorCode === 0);
+      const status = accepted ? 'sent' : 'unknown';
+      const sentAt = accepted ? new Date().toISOString() : null;
+      logger.info(accepted ? 'Postmark accepted email.' : 'Postmark acceptance unconfirmed.');
       await updateEmailLogSafe(emailLog, {
         provider: 'postmark',
-        status: 'sent',
-        postmarkMessageId: response.MessageID || null,
+        status,
+        postmarkMessageId: accepted ? response.MessageID : null,
         sentAt,
       });
       return {
         ...response,
-        PostmarkMessageID: response.MessageID || null,
+        PostmarkMessageID: accepted ? response.MessageID : null,
         emailLogId: logId,
         provider: 'postmark',
-        emailLogStatus: 'sent',
+        emailLogStatus: status,
         sentAt,
       };
     } catch (err) {
@@ -654,19 +660,24 @@ async function sendMail(options) {
         logger.error('   Subject:', singleLine(emailData.Subject));
       }
 
-      // Save to outbox as fallback for debugging outside production critical auth flows
-      if (!(criticalDelivery && process.env.NODE_ENV === 'production')) {
-        saveEmailToOutbox(emailData, { template });
-      }
-
-      // Re-throw error so calling code can handle it (e.g., rollback)
-      throw new Error(`Failed to send email via Postmark: ${errorMessage}`);
+      // Explicit provider refusal is distinct from a lost acknowledgement.
+      // No local debug copy certifies that an uncertain handoff failed.
+      const explicitRefusal = Number.isInteger(err.statusCode) &&
+        err.statusCode >= 400 && err.statusCode < 500 && err.statusCode !== 408;
+      const deliveryOutcome = err.deliveryOutcome || (explicitRefusal ? 'failed' : 'unknown');
+      const outboxSaved = !(criticalDelivery && process.env.NODE_ENV === 'production')
+        ? saveEmailToOutbox(emailData, { template }) : null;
+      throw Object.assign(new Error(`Failed to send email via Postmark: ${errorMessage}`), {
+        deliveryOutcome, outboxSaved,
+      });
     }
   } catch (error) {
     await updateEmailLogSafe(emailLog, {
-      status: 'failed',
+      status: error.deliveryOutcome || 'failed',
+      ...(error.outboxSaved !== undefined ? { outboxSaved: error.outboxSaved } : {}),
       errorMessage: error.message ? error.message.slice(0, 500) : 'Email send failed',
     });
+    if (!error.deliveryOutcome) {error.deliveryOutcome = 'failed';}
     throw error;
   }
 }
@@ -702,6 +713,7 @@ function saveEmailToOutbox(emailData, meta = {}) {
     fs.writeFileSync(path.join(outboxDir, filename), content, 'utf8');
     logger.info(`Email saved to outbox: ${filename}`);
 
+    try {
     if (isFullOutboxAllowed()) {
       devMailbox.remember({
         to: emailData.To,
@@ -711,8 +723,13 @@ function saveEmailToOutbox(emailData, meta = {}) {
         text: emailData.TextBody,
       });
     }
+    } catch (memoryError) {
+      logger.warn('Outbox metadata saved; developer mailbox unavailable:', memoryError.message);
+    }
+    return true;
   } catch (err) {
     logger.error('Failed to save email to outbox:', err.message);
+    return false;
   }
 }
 

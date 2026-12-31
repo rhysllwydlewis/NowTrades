@@ -20,12 +20,12 @@ const express = require('express');
 const router = express.Router();
 const validator = require('validator');
 const logger = require('../utils/logger');
-const { logSafe } = require('../utils/logSafe');
 const { authRequired, roleRequired } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter } = require('../middleware/rateLimits');
 const dbUnified = require('../db-unified');
 const { marketingAudience } = require('../services/marketingEligibility.service');
+const { emailDeliveryOutcome, campaignOutcomeCounts, describeCampaign } = require('../services/emailDeliveryReceipt');
 const postmark = require('../utils/postmark');
 const { renderEmailButton } = require('../utils/emailComponents');
 const { EMAIL_ENABLED } = require('../config/email');
@@ -432,23 +432,30 @@ router.post(
       });
       templateData.unsubscribeLink = buildUnsubscribeLink(to.trim());
 
-      await postmark.sendMail({
+      const result = await postmark.sendMail({
         to: to.trim(),
         subject: `[TEST] ${subject}`,
         template: safeTemplateName,
         templateData,
         messageStream: CAMPAIGN_MESSAGE_STREAM,
         tags: ['campaign-test'],
+        retryOnFailure:false,
         unsubscribeUrl: templateData.unsubscribeLink,
       });
 
-      logger.info(`[campaigns/test] Test sent to ${logSafe(to)}`);
-      return res.json({ ok: true, message: `Test email sent to ${to}.` });
+      const outcome = emailDeliveryOutcome(result);
+      logger.info(`[campaigns/test] Outcome: ${outcome}`);
+      return res.json({
+        ok: outcome === 'accepted', outcome,
+        message: (outcome === 'accepted' ? 'Test accepted by email provider; delivery not confirmed.' :
+          `Test email outcome: ${outcome}. Delivery not confirmed.`) + (result?.outboxSaved === false ? ' Outbox metadata unavailable.' : ''),
+      });
     } catch (err) {
-      logger.error('[campaigns/test] Error:', { message: err.message, to: req.body?.to });
-      return res
-        .status(500)
-        .json({ ok: false, error: err.message || 'Failed to send test email.' });
+      const outcome = emailDeliveryOutcome(err);
+      logger.error('[campaigns/test] Outcome:', outcome);
+      return res.status(502).json({
+        ok:false, outcome, error:`Test email ${outcome === 'failed' ? 'failed' : 'outcome unconfirmed'}.${  err?.outboxSaved === false ? ' Outbox metadata unavailable.' : ''}`,
+      });
     }
   }
 );
@@ -495,12 +502,7 @@ async function sendCampaign({
   const recipients = await collectRecipients(audience);
   const total = recipients.length;
 
-  if (total === 0) {
-    return { sent: 0, failed: 0, total: 0 };
-  }
-
-  let sent = 0;
-  let failed = 0;
+  const counts = campaignOutcomeCounts(total);
 
   // Send in batches to avoid timeouts
   for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
@@ -512,14 +514,14 @@ async function sendCampaign({
       freshRecipients = new Map((await collectRecipients(audience)).map(r => [r.email, r]));
     } catch {
       logger.warn('[campaigns/send] Consent recheck unavailable; remaining recipients skipped.');
-      failed += recipients.length - i;
+      counts.failed += recipients.length - i;
       break;
     }
     await Promise.allSettled(
       batch.map(async ({ email }) => {
         const recipient = freshRecipients.get(email);
         if (!recipient) {
-          failed++;
+          counts.suppressed++;
           return;
         }
         const { name } = recipient;
@@ -538,28 +540,30 @@ async function sendCampaign({
           });
           templateData.unsubscribeLink = buildUnsubscribeLink(email);
 
-          await postmark.sendMail({
+          const result = await postmark.sendMail({
             to: email,
             subject,
             template: templateName,
             templateData,
             messageStream: CAMPAIGN_MESSAGE_STREAM,
             tags: ['campaign'],
+            retryOnFailure:false,
             unsubscribeUrl: templateData.unsubscribeLink,
           });
-          sent++;
-        } catch (err) {
-          failed++;
-          logger.warn(`[campaigns/send] Failed to send to ${email}: ${err.message}`);
+          counts[emailDeliveryOutcome(result)]++;
+          if (result?.outboxSaved === false) {counts.outboxUnavailable++;}
+        } catch (error) {
+          const outcome = emailDeliveryOutcome(error);
+          counts[outcome]++;
+          if (error?.outboxSaved === false) {counts.outboxUnavailable++;}
+          logger.warn(`[campaigns/send] Provider outcome: ${outcome}`);
         }
       })
     );
   }
 
-  logger.info(
-    `[campaigns/send] Done. sent=${sent} failed=${failed} total=${total} audience=${audience}`
-  );
-  return { sent, failed, total };
+  logger.info(`[campaigns/send] Processed: ${describeCampaign(counts)}`);
+  return { ...counts, sent: counts.accepted }; // Legacy sent means accepted only.
 }
 
 router.post(
@@ -613,7 +617,7 @@ router.post(
         return res.status(400).json({ ok: false, error: validationError });
       }
 
-      const { sent, failed, total } = await sendCampaign({
+      const counts = await sendCampaign({
         audience,
         subject,
         templateName: safeTemplateName,
@@ -628,22 +632,11 @@ router.post(
         ctaUrl,
       });
 
-      if (total === 0) {
-        return res.json({
-          ok: true,
-          sent: 0,
-          skipped: 0,
-          total: 0,
-          message: 'No opted-in recipients found.',
-        });
-      }
-
       return res.json({
-        ok: true,
-        sent,
-        skipped: failed,
-        total,
-        message: `Campaign processed. ${sent} sent, ${failed} failed or skipped out of ${total} recipients.`,
+        ok: counts.accepted === counts.total,
+        ...counts,
+        skipped: counts.total - counts.accepted,
+        message: counts.total ? describeCampaign(counts) : 'No opted-in recipients found.',
       });
     } catch (err) {
       logger.error('[campaigns/send] Error:', err.message);

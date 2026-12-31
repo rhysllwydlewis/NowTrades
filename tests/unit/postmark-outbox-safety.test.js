@@ -89,6 +89,8 @@ describe('outbox fallback (no mail provider configured)', () => {
 
     expect(result.provider).toBe('outbox');
     expect(result.status).toBe('disabled');
+    expect(result.sentAt).toBeNull();
+    expect(result.emailLogStatus).toBe('outbox');
     expect(writes).toHaveLength(1);
     const { content } = writes[0];
     expect(content).toContain('X-EventFlow-Outbox: metadata-only');
@@ -274,5 +276,76 @@ describe('PR preview mail suppression', () => {
     expect(result.provider).toBe('postmark');
     expect(result.previewSuppressed).toBeUndefined();
     expect(writes).toHaveLength(0);
+  });
+});
+
+describe('receipt evidence across provider and log', () => {
+  const { emailDeliveryOutcome } = require('../../services/emailDeliveryReceipt');
+  test.each([
+    [{ ErrorCode: 401, Message: 'Fixture refusal' }, 'failed'],
+    [Object.assign(new Error('Fixture refusal'), { statusCode: 422 }), 'failed'],
+    [new Error('Fixture acknowledgement unavailable'), 'unknown'],
+  ])(
+    'provider refusal or transport uncertainty agrees with the activity log (%p)',
+    async (response, outcome) => {
+      const postmark = load({ POSTMARK_API_KEY: 'inert-key' });
+      if (response instanceof Error) {
+        sendEmail.mockRejectedValueOnce(response);
+      } else {
+        sendEmail.mockResolvedValueOnce(response);
+      }
+      let error;
+      try {
+        await postmark.sendMail(mail({ retryOnFailure: false }));
+      } catch (err) {
+        error = err;
+      }
+      expect(emailDeliveryOutcome(error)).toBe(outcome);
+      expect(require('../../services/emailLog.service').updateStatus).toHaveBeenLastCalledWith(
+        'log-1',
+        expect.objectContaining({ status: outcome })
+      );
+    }
+  );
+
+  test('failed metadata outbox write is not represented as a saved receipt', async () => {
+    const postmark = load();
+    require('fs').writeFileSync.mockImplementation(() => {
+      throw new Error('Fixture disk unavailable');
+    });
+    const result = await postmark.sendMail(mail());
+    expect(result).toMatchObject({
+      outboxSaved: false,
+      MessageID: null,
+      emailLogStatus: 'failed',
+      sentAt: null,
+    });
+    expect(emailDeliveryOutcome(result)).toBe('failed');
+    expect(result.message).toContain('could not be saved');
+    expect(require('../../services/emailLog.service').updateStatus).toHaveBeenLastCalledWith(
+      'log-1',
+      expect.objectContaining({ status: 'failed', outboxSaved: false })
+    );
+  });
+
+  test('preview remains suppressed even when metadata storage fails', async () => {
+    const postmark = load({
+      NODE_ENV: 'production',
+      RAILWAY_ENVIRONMENT_NAME: 'EventFlow-pr-1839',
+      POSTMARK_API_KEY: 'inert-key',
+    });
+    require('fs').writeFileSync.mockImplementation(() => {
+      throw new Error('Fixture disk unavailable');
+    });
+    const result = await postmark.sendMail(mail());
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      previewSuppressed: true,
+      outboxSaved: false,
+      MessageID: null,
+      emailLogStatus: 'suppressed',
+    });
+    expect(emailDeliveryOutcome(result)).toBe('suppressed');
+    expect(result.message).toContain('could not be saved');
   });
 });
