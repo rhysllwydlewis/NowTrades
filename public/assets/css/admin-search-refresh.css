@@ -1,7 +1,7 @@
 /* Search uses the same restrained palette as the rest of admin. */
-body.has-admin-navbar.admin .global-search-bar { gap: 8px; margin: 0 0 14px; }
-body.has-admin-navbar.admin .global-search-bar input { min-width: 0; border-color: #dbe5e6; border-radius: 8px; font-size: 14px; }
-body.has-admin-navbar.admin .global-search-bar button { background: var(--nt-brand-amber, #ffb020); color: var(--nt-brand-ink, #10283a); border-radius: 8px; font-size: 13px; padding: 9px 18px; }
+body.has-admin-navbar.admin .global-search-bar { flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+body.has-admin-navbar.admin .global-search-bar input { flex: 1 1 12ch; min-width: 0; max-width: 100%; border-color: #dbe5e6; border-radius: 8px; font-size: 1rem; }
+body.has-admin-navbar.admin .global-search-bar button { flex: 0 0 auto; width: auto !important; max-width: 100%; background: var(--nt-brand-amber, #ffb020); color: var(--nt-brand-ink, #10283a); border-radius: 8px; font-size: 0.9375rem; padding: 9px 18px; }
 body.has-admin-navbar.admin .global-search-bar button:hover { background: var(--nt-brand-hover, #e99c25); }
 body.has-admin-navbar.admin .global-search-bar button:disabled { opacity: .55; }
 body.has-admin-navbar.admin .search-filters { margin: 0; gap: 7px; }
@@ -16,3 +16,11 @@ body.has-admin-navbar.admin .search-result-secondary { color: #52656b; overflow-
 body.has-admin-navbar.admin .search-result-meta { flex-wrap: wrap; justify-content: flex-end; }
 body.has-admin-navbar.admin .search-empty-state { background: #fff; border: 1px solid #e8e5de; border-radius: 12px; color: #52656b; }
 @media (max-width: 620px) { body.has-admin-navbar.admin .search-result-item { align-items: flex-start; flex-direction: column; } body.has-admin-navbar.admin .search-result-meta { justify-content: flex-start; } }
+/* Keep the query on its own row on very narrow screens regardless of font
+   metrics or root text size; the button must not squeeze the input. */
+@media (max-width: 360px) {
+  body.has-admin-navbar.admin .global-search-bar input {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}

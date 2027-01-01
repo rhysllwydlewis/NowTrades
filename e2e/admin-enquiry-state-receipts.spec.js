@@ -188,3 +188,113 @@ for (const width of [320, 390, 480, 768, 1440]) {
     );
   });
 }
+
+test('contact reply and status save are separate operations and preserve the other draft', async ({
+  page,
+}) => {
+  const records = ['a', 'b'].map(id => ({
+    id,
+    senderName: 'Fixture ' + id,
+    senderEmail: id + '@example.invalid',
+    subject: 'Synthetic ' + id,
+    message: 'Synthetic message',
+    status: 'new',
+    responses: [],
+    updatedAt: '2026-01-01T00:00:00Z',
+  }));
+  const writes = [],
+    replies = [];
+  let failReply = false;
+  let releaseReply;
+  const heldReply = new Promise(resolve => {
+    releaseReply = resolve;
+  });
+  await setup(page, async (route, pathname) => {
+    const match = pathname.match(/^\/api\/admin\/contact-enquiries\/([ab])(\/reply)?$/);
+    if (!match) return route.fulfill({ json: { items: records } });
+    const record = records.find(row => row.id === match[1]);
+    const payload = route.request().postDataJSON();
+    if (route.request().method() === 'PUT') {
+      writes.push({ id: record.id, ...payload });
+      expect(payload.expectedUpdatedAt).toBe(record.updatedAt);
+      Object.assign(record, { status: payload.status, updatedAt: '2026-01-03T00:00:00Z' });
+      return route.fulfill({ json: { enquiry: record, changed: true } });
+    }
+    if (match[2]) {
+      replies.push({ id: record.id, ...payload });
+      if (failReply) {
+        failReply = false;
+        await heldReply;
+        return route.abort();
+      }
+      const reply = {
+        id: 'fixture-reply-' + record.id,
+        message: payload.message,
+        userRole: 'admin',
+        createdAt: '2026-01-02T00:00:00Z',
+      };
+      record.responses.push(reply);
+      Object.assign(record, {
+        status: record.status === 'new' ? 'in_progress' : record.status,
+        updatedAt: '2026-01-02T00:00:00Z',
+      });
+      return route.fulfill({ json: { enquiry: record, reply, emailStatus: 'accepted' } });
+    }
+    return route.fulfill({ json: { enquiry: record } });
+  });
+  await page.goto(origin + '/admin-tickets?tab=contacts');
+  const manage = id =>
+    page
+      .getByRole('row')
+      .filter({ hasText: 'Synthetic ' + id })
+      .getByRole('button', { name: 'Manage' });
+  const reply = page.locator('#contactReplyMessage');
+  const choice = page.locator('#contactStatusUpdate');
+  const feedback = page.locator('#contactStatusFeedback');
+  // Saving a decision never sends a typed reply.
+  await manage('a').click();
+  await choice.selectOption('resolved');
+  await reply.fill('Synthetic draft A');
+  await page.locator('#saveContactStatusBtn').click();
+  await expect(feedback).toHaveText('Status updated.');
+  await expect(reply).toHaveValue('Synthetic draft A');
+  expect(replies).toEqual([]);
+  await page.locator('#sendContactReplyBtn').click();
+  await expect(page.locator('#contactManageModal')).toHaveCount(0);
+  expect(replies[0]).toMatchObject({ id: 'a', message: 'Synthetic draft A' });
+  // Reply to a second enquiry while a status draft is unsaved. A failed attempt
+  // must retain both fields and the operation ID, and a confirmed reply must not
+  // automatically apply the selected status.
+  await manage('b').click();
+  await expect(reply).toHaveValue('');
+  await expect(choice).toHaveValue('new');
+  await choice.selectOption('closed');
+  await reply.fill('Synthetic draft B');
+  failReply = true;
+  await page.locator('#sendContactReplyBtn').click();
+  await expect(page.locator('#saveContactStatusBtn')).toBeDisabled();
+  await expect(choice).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#contactManageModal')).toBeVisible();
+  releaseReply();
+  await expect(feedback).toContainText('Your reply and status drafts are retained');
+  await expect(reply).toHaveValue('Synthetic draft B');
+  await expect(choice).toHaveValue('closed');
+  await page.locator('#sendContactReplyBtn').click();
+  await expect(feedback).toContainText('Your unsaved status selection is retained');
+  await expect(page.locator('#contactManageModal .ticket-modal__responses')).toContainText(
+    'Synthetic draft B'
+  );
+  await expect(reply).toHaveValue('');
+  await expect(choice).toHaveValue('closed');
+  expect(writes).toHaveLength(1);
+  expect(replies[1].requestId).toBe(replies[2].requestId);
+  expect(replies[1]).toMatchObject({ id: 'b', message: 'Synthetic draft B' });
+  await page.locator('#saveContactStatusBtn').click();
+  await expect(feedback).toHaveText('Status updated.');
+  expect(writes[1]).toEqual({
+    id: 'b',
+    status: 'closed',
+    expectedUpdatedAt: '2026-01-02T00:00:00Z',
+  });
+});

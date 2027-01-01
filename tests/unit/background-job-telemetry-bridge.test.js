@@ -368,8 +368,8 @@ describe('background job telemetry bridge', () => {
             id: `jobrun_${index}`,
             jobKey,
             status: 'success',
-            startedAt: `2026-07-17T0${index + 3}:00:00.000Z`,
-            finishedAt: `2026-07-17T0${index + 3}:00:01.000Z`,
+            startedAt: `2026-07-17T0${index === 1 ? 9 : index + 3}:00:00.000Z`,
+            finishedAt: `2026-07-17T0${index === 1 ? 9 : index + 3}:00:01.000Z`,
             metrics: { completed: true },
           }));
         }

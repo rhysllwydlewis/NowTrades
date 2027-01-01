@@ -89,7 +89,8 @@ describe('Admin navbar — button HTML', () => {
   });
 
   test('notification bell button has aria-haspopup', () => {
-    expect(navbarSrc).toContain('aria-haspopup="true"');
+    const bell = navbarSrc.slice(navbarSrc.indexOf('id="adminNotifBellBtn"'));
+    expect(bell.slice(0, bell.indexOf('>'))).toContain('aria-haspopup="dialog"');
   });
 });
 

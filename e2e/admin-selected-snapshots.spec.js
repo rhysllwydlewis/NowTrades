@@ -52,7 +52,7 @@ for (const width of [320, 1440]) {
       return route.fulfill({ json: { ok: true, items: [], logs: [], features: {}, counts: {} } });
     });
 
-    await page.goto('/admin-settings');
+    await page.goto('/admin-settings#settings-backups');
     const list = page.locator('#backupsList');
     await page.locator('#listBackupsBtn').click();
     await expect(list).toContainText('Legacy (cannot verify)');

@@ -30,7 +30,7 @@ const users = [
 ];
 const day = 24 * 60 * 60 * 1000;
 const manyUsers = Array.from({ length: 20 }, (_, i) => ({ id: 'm' + i, name: 'User ' + i, email: 'u' + i + '@example.test', role: i === 0 ? 'moderator' : 'customer', verified: true, createdAt: new Date(Date.now() - (i + 1) * 3600 * 1000).toISOString() }));
-const later = (ms, body) => new Promise(resolve => setTimeout(resolve, ms)).then(() => body);
+let resolveReports = null;
 let mid = null;
 window.fetch = url => {
   const u = String(url);
@@ -43,7 +43,11 @@ window.fetch = url => {
   }
   if (u.includes('/reviews/pending')) return json({ reviews: [] });
   if (u.includes('/reports/pending')) {
-    if (scenario === 'slow-reports') return later(150, { ok: true, status: 200, headers: { get: () => 'application/json' }, json: () => Promise.resolve({ count: 0 }) });
+    if (scenario === 'slow-reports') {
+      return new Promise(resolve => {
+        resolveReports = () => resolve(json({ count: 0 }));
+      });
+    }
     return scenario === 'reports-fail' ? fail() : json({ count: scenario === 'quiet' ? 0 : 3 });
   }
   if (u.includes('/pending-verification')) return json({ count: scenario === 'quiet' || scenario === 'slow-reports' ? 0 : 1 });
@@ -61,8 +65,7 @@ window.AdminShared = {
   api: url => window.fetch(url),
 };
 window.eval(fs.readFileSync('public/assets/js/pages/admin-init.js', 'utf8'));
-setTimeout(() => { mid = window.document.getElementById('adhNext').textContent; }, 100);
-setTimeout(() => {
+function snapshot() {
   const d = window.document;
   const t = id => { const e = d.getElementById(id); return e && e.textContent; };
   console.log(JSON.stringify({
@@ -78,7 +81,26 @@ setTimeout(() => {
     head: [...d.querySelectorAll('#users thead th')].map(x => x.textContent),
     usersHtml: d.getElementById('users').innerHTML,
   }));
-}, 400);
+}
+if (scenario === 'slow-reports') {
+  const next = () => window.document.getElementById('adhNext').textContent;
+  const waitFor = async predicate => {
+    const deadline = Date.now() + 3000;
+    while (!predicate() && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  };
+  (async () => {
+    await waitFor(() => resolveReports && next() === 'Checking what needs you…');
+    mid = next();
+    if (resolveReports) resolveReports();
+    await waitFor(() => next() === 'Nothing is waiting for you.');
+    snapshot();
+  })();
+} else {
+  setTimeout(() => { mid = window.document.getElementById('adhNext').textContent; }, 100);
+  setTimeout(snapshot, 400);
+}
 `;
 
 function runDashboard(scenario) {

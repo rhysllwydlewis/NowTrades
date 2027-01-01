@@ -66,6 +66,7 @@
 .bj-job-card--healthy { border-left-color: #16a34a; }
 .bj-job-card--warning,
 .bj-job-card--unknown { border-left-color: #d97706; }
+.bj-job-card--unavailable,
 .bj-job-card--failed { border-left-color: #dc2626; }
 .bj-job-card--overdue { border-left-color: #ea580c; }
 .bj-job-card--disabled { border-left-color: #9ca3af; }
@@ -86,6 +87,7 @@
 .bj-health-pill--healthy { background: #dcfce7; color: #166534; }
 .bj-health-pill--warning,
 .bj-health-pill--unknown { background: #fef3c7; color: #92400e; }
+.bj-health-pill--unavailable,
 .bj-health-pill--failed { background: #fee2e2; color: #991b1b; }
 .bj-health-pill--overdue { background: #ffedd5; color: #9a3412; }
 .bj-health-pill--disabled { background: #f0eee9; color: #3d4955; }

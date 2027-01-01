@@ -1277,6 +1277,11 @@ function matchesFilter(item, filter) {
             return (itemValue !== undefined) === Boolean(operatorValue);
           case '$in':
             return Array.isArray(operatorValue) && operatorValue.includes(itemValue);
+          case '$nin':
+            return (
+              Array.isArray(operatorValue) &&
+              ![itemValue].flat().some(value => operatorValue.includes(value))
+            );
           case '$regex': {
             const options = filterValue.$options || '';
             const regex = new RegExp(sanitizeRegExp(operatorValue), options);

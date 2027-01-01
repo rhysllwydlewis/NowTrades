@@ -79,6 +79,14 @@ jobs:
             tests/unit/admin-false-saved.test.js \
             tests/unit/system-check-service.test.js \
             tests/unit/admin-debug-mobile-improvements.test.js
+      - name: Verify background job telemetry evidence and local storage parity
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/unit/background-job-telemetry.test.js
+          tests/unit/background-job-local-evidence.test.js
+          tests/unit/background-job-telemetry-bridge.test.js
+          tests/unit/background-job-trigger-attribution.test.js
+          tests/unit/admin-debug-background-jobs.test.js
       - name: Verify service persistence, truthful decisions and bounded history
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -261,6 +269,8 @@ jobs:
         run: npx playwright test e2e/admin-directory-compact.spec.js --project=chromium
       - name: Verify admin dirty-field edit and conflict preservation
         run: npx --no-install playwright test e2e/admin-user-edit-dirty-fields.spec.js --project=chromium
+      - name: Verify admin search readability and keyboard account disclosure
+        run: npx --no-install playwright test e2e/admin-search-readability.spec.js e2e/admin-account-disclosure.spec.js --project=chromium
       - name: Verify responsive content, campaign and ticket sections
         run: npx --no-install playwright test e2e/admin-small-screen-sections.spec.js --project=chromium
       - name: Verify campaign receipt evidence in Email Centre
@@ -302,9 +312,11 @@ jobs:
         run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js e2e/admin-partner-credit-receipt.spec.js --project=chromium
       - name: Verify system check results across admin debug views
         run: npx playwright test e2e/admin-debug-result-notes.spec.js --project=chromium
+      - name: Verify scoped background job telemetry and persistent stale indicators
+        run: npx --no-install playwright test e2e/admin-background-job-evidence.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
         run: >-
-          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js
+          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js
           --project=chromium --output=test-results/admin-confirmation-layout
       - name: Verify payment availability and active-tab refresh
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
@@ -328,6 +340,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-report-case-evidence.spec.js --project=chromium
       - name: Verify separated public announcement and private notification controls
         run: npx --no-install playwright test e2e/admin-quick-notify-audience.spec.js --project=chromium
+      - name: Verify FAQ and announcement receipts, conflicts and recovery
+        run: npx --no-install playwright test e2e/admin-content-edit-receipts.spec.js --project=chromium
       - name: Verify truthful staff password reset UI receipts
         run: npx --no-install playwright test e2e/admin-reset-receipt.spec.js --project=chromium
       - name: Verify enquiry status and unavailable queue in the admin UI
@@ -401,6 +415,8 @@ jobs:
           cache: npm
       - run: npm ci --prefer-offline --no-audit
       - run: node --test --test-concurrency=1 scripts/neon-adapter/acceptance.test.cjs scripts/neon-adapter/checkout-intent-acceptance.test.cjs scripts/neon-adapter/stripe-webhook-acceptance.test.cjs scripts/neon-adapter/supplier-earned-recognition.test.cjs
+      - name: Verify background job status evidence on isolated PostgreSQL
+        run: node --test scripts/neon-adapter/background-job-evidence-acceptance.test.cjs
       - name: Verify messaging search and atomic send on isolated PostgreSQL
         run: node --test scripts/neon-adapter/messenger-history-acceptance.test.cjs
       - name: Verify private media reservations and range reads with synthetic objects
@@ -421,6 +437,12 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/admin-package-persistence-postgres.test.js
+      - name: Verify revisioned FAQ and announcement edits on isolated PostgreSQL
+        env:
+          ADMIN_CONTENT_EDITOR_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-content-editor-postgres.test.js
       - name: Verify trade deletion and retained media on isolated PostgreSQL
         env:
           ADMIN_TRADE_DELETION_TEST_POSTGRES: '1'

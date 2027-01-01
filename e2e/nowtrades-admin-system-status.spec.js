@@ -55,7 +55,7 @@ test('admin system information never claims a database or environment before ver
     return route.fulfill({ json: { ok: true, items: [], logs: [], features: {}, counts: {} } });
   });
   await page.clock.install();
-  await page.goto('/admin-settings');
+  await page.goto('/admin-settings#settings-system');
   await expect(page.locator('#systemVersion')).toHaveText('Unavailable');
   await expect(page.locator('#systemEnv')).toHaveText('Unavailable');
   await expect(page.locator('#systemDB')).toHaveText('Unavailable');

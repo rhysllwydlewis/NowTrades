@@ -119,7 +119,9 @@ router.get(
         historyLimit: 1,
       });
       const attention = data.jobs
-        .filter(job => ['failed', 'overdue', 'warning'].includes(job.health))
+        .filter(job =>
+          ['failed', 'overdue', 'warning', 'unknown', 'unavailable'].includes(job.health)
+        )
         .map(job => ({
           key: job.key,
           name: job.name,
@@ -127,7 +129,12 @@ router.get(
           lastAttempt: job.lastAttempt,
         }));
       res.setHeader('Cache-Control', 'no-store');
-      return res.json({ generatedAt: data.generatedAt, summary: data.summary, attention });
+      return res.json({
+        generatedAt: data.generatedAt,
+        evidenceState: data.evidenceState,
+        summary: data.summary,
+        attention,
+      });
     } catch (err) {
       logger.error('GET /api/admin/background-jobs/health error:', err.message);
       return res.status(500).json({ error: 'Failed to fetch background job health' });

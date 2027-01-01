@@ -1,0 +1,133 @@
+.settings-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 13.5rem) minmax(0, 1fr);
+  align-items: start;
+  scroll-margin-top: 5rem;
+  gap: clamp(0.75rem, 2vw, 1.5rem);
+}
+
+.settings-task-nav {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.4rem;
+  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-border, #dce2e8);
+  border-radius: 0.65rem;
+  min-width: 0;
+}
+
+.settings-task-nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.5rem 0.7rem;
+  color: var(--nt-brand-ink, #10283a);
+  font-size: 0.9rem;
+  font-weight: 650;
+  text-decoration: none;
+  border-radius: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.settings-task-nav a:hover {
+  background: #eff3f7;
+}
+
+.settings-task-nav a[aria-current='location'] {
+  color: #fff;
+  background: var(--nt-brand-ink, #10283a);
+  box-shadow: inset 3px 0 #ffb020;
+}
+
+.settings-task-nav a:focus-visible,
+.settings-task-heading:focus-visible {
+  outline: 3px solid var(--nt-brand-focus, #b56a08);
+  outline-offset: 2px;
+}
+
+.settings-task-panels,
+.settings-task-panel {
+  min-width: 0;
+  scroll-margin-top: 5rem;
+}
+
+.settings-task-panel[hidden] {
+  display: none !important;
+}
+
+.settings-task-heading {
+  font-size: 1.25rem;
+  color: var(--nt-brand-ink, #10283a);
+  margin: 0.25rem 0 0.75rem;
+  font-weight: 700;
+}
+
+.settings-task-panel > .card {
+  margin-bottom: 0.8rem;
+  min-width: 0;
+}
+
+.settings-task-panel > .card h3 {
+  font-size: 1.05rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.settings-task-panel :is(input, select, textarea, button, a) {
+  max-width: 100%;
+}
+
+.settings-task-panel :is(p, div, td, th, code, label, strong, span) {
+  overflow-wrap: anywhere;
+}
+
+.settings-task-panel .feature-item > div {
+  min-width: 0;
+}
+
+.settings-task-panel .feature-item > label.toggle-switch {
+  flex-shrink: 0;
+}
+
+.settings-task-panel table {
+  table-layout: fixed;
+}
+
+@media (min-width: 841px) {
+  .settings-task-nav {
+    position: sticky;
+    top: 5rem;
+  }
+}
+
+@media (max-width: 840px) {
+  .settings-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.8rem;
+  }
+
+  .settings-task-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .settings-task-panel > .card {
+    padding: 0.85rem;
+  }
+
+  .settings-task-panel .card-info {
+    min-width: 0;
+  }
+
+  .settings-task-panel .card button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #quickToggleMaintenance {
+    min-width: 0 !important;
+  }
+
+  #emailPreviewSupplierInput {
+    min-width: 0;
+  }
+}
