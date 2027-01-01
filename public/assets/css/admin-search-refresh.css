@@ -16,3 +16,11 @@ body.has-admin-navbar.admin .search-result-secondary { color: #52656b; overflow-
 body.has-admin-navbar.admin .search-result-meta { flex-wrap: wrap; justify-content: flex-end; }
 body.has-admin-navbar.admin .search-empty-state { background: #fff; border: 1px solid #e8e5de; border-radius: 12px; color: #52656b; }
 @media (max-width: 620px) { body.has-admin-navbar.admin .search-result-item { align-items: flex-start; flex-direction: column; } body.has-admin-navbar.admin .search-result-meta { justify-content: flex-start; } }
+/* Keep the query on its own row on very narrow screens regardless of font
+   metrics or root text size; the button must not squeeze the input. */
+@media (max-width: 360px) {
+  body.has-admin-navbar.admin .global-search-bar input {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}

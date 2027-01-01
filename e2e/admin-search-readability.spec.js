@@ -52,11 +52,16 @@ for (const width of [320, 390, 768, 1440]) {
           usable: input.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
           overflow: form.scrollWidth - form.clientWidth,
           right: form.getBoundingClientRect().right,
+          inputBottom: input.getBoundingClientRect().bottom,
+          buttonTop: form.querySelector('button[type="submit"]').getBoundingClientRect().top,
         };
       });
       expect(bounds.usable).toBeGreaterThan(85);
       expect(bounds.overflow).toBeLessThanOrEqual(1);
       expect(bounds.right).toBeLessThanOrEqual(width);
+      if (width === 320) {
+        expect(bounds.buttonTop).toBeGreaterThanOrEqual(bounds.inputBottom);
+      }
       await expect(button).toBeVisible();
       await expect(field).toHaveValue('Cardiff plumbing');
     }
