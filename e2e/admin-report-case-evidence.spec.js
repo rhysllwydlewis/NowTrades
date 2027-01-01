@@ -152,3 +152,160 @@ test('report deep link opens the exact case beyond the visible queue and handles
   await expect(page.locator('#reportCaseBody')).toContainText('Report not found');
   expect(requested).toEqual(['exact-case', 'deleted-case']);
 });
+
+test('general report decisions record evidence without claiming moderation took place', async ({
+  page,
+}) => {
+  const rows = [
+    { id: 'pending', type: 'message', reason: 'other', status: 'pending' },
+    {
+      id: 'removed-record',
+      type: 'message',
+      reason: 'other',
+      status: 'resolved',
+      resolution: 'valid',
+    },
+    {
+      id: 'none-record',
+      type: 'review',
+      reason: 'other',
+      status: 'dismissed',
+      resolution: 'invalid',
+    },
+    {
+      id: 'missing-record',
+      type: 'user',
+      reason: 'other',
+      status: 'resolved',
+      resolution: 'valid',
+    },
+    {
+      id: 'legacy-record',
+      type: 'photo',
+      reason: 'other',
+      status: 'resolved',
+      resolution: 'valid',
+    },
+    { id: 'warn-record', type: 'user', reason: 'other', status: 'resolved', resolution: 'valid' },
+    {
+      id: 'suspend-record',
+      type: 'user',
+      reason: 'other',
+      status: 'resolved',
+      resolution: 'valid',
+    },
+  ];
+  const selected = {
+    'removed-record': { action: 'content_removed', currentMessageStatus: 'not_found' },
+    'none-record': { action: 'no_action' },
+    'missing-record': {},
+    'legacy-record': { action: 'fixture_legacy_code' },
+    'warn-record': { action: 'user_warned' },
+    'suspend-record': { action: 'user_suspended' },
+  };
+  const writes = [];
+  await page.route('**/*', route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin) return route.abort();
+    if (request.method() !== 'GET') {
+      writes.push(url.pathname);
+      return route.abort();
+    }
+    if (url.pathname === '/admin-moderation')
+      return route.fulfill({ path: 'public/admin-moderation.html', contentType: 'text/html' });
+    if (
+      scripts.includes(url.pathname) ||
+      (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))
+    )
+      return route.fulfill({ path: `public${url.pathname}` });
+    if (url.pathname === '/api/admin/reports')
+      return route.fulfill({
+        json: { items: rows, pagination: { total: rows.length, totalPages: 1 } },
+      });
+    const id = url.pathname.split('/').pop();
+    const row = rows.find(item => item.id === id);
+    if (row && selected[id])
+      return route.fulfill({ json: { report: { ...row, ...selected[id] } } });
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(origin + '/admin-moderation?tab=reports');
+  await page.locator('#reportsContainer button[data-action="resolve"][data-id="pending"]').click();
+  const dialog = page.getByRole('dialog', { name: 'Resolve Report' });
+  await expect(dialog.getByLabel('Record action', { exact: true })).toBeVisible();
+  await expect(dialog).toContainText('This form records a decision only.');
+  await expect(dialog).toContainText('It does not remove content, warn or suspend users.');
+  const actionOptions = dialog.getByLabel('Record action', { exact: true }).locator('option');
+  await expect(actionOptions).toHaveText([
+    'No action (record only)',
+    'Content removal (record only)',
+    'User warning (record only)',
+    'User suspension (record only)',
+  ]);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  const opener = page.locator('#reportsContainer button[data-action="resolve"][data-id="pending"]');
+  for (const [width, text] of [
+    [320, 100],
+    [390, 100],
+    [768, 100],
+    [1440, 100],
+    [320, 200],
+  ]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator('html').evaluate((element, size) => {
+      element.style.setProperty('font-size', `${size}%`, 'important');
+    }, text);
+    await opener.click();
+    const panel = dialog.locator(':scope > .modal');
+    await expect(dialog).toBeVisible();
+    await dialog.evaluate(async element => {
+      await Promise.all(
+        element
+          .getAnimations({ subtree: true })
+          .filter(animation => animation.effect?.getTiming().iterations !== Infinity)
+          .map(animation => animation.finished.catch(() => {}))
+      );
+    });
+    expect(
+      await panel.evaluate(element => element.scrollWidth <= element.clientWidth + 1)
+    ).toBeTruthy();
+    const action = dialog.getByLabel('Record action', { exact: true });
+    await action.focus();
+    const box = await action.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(-1);
+    expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+    expect(box.height).toBeGreaterThanOrEqual(43.99);
+    await expect(action).toHaveAttribute('aria-describedby', 'resolveActionHelp');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  }
+  await page.locator('html').evaluate(element => element.style.removeProperty('font-size'));
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await page.locator('#statusFilter').selectOption('');
+
+  for (const [id, label] of [
+    ['removed-record', 'Content removal recorded'],
+    ['none-record', 'No action (recorded decision)'],
+    ['missing-record', 'No action record available'],
+    ['legacy-record', 'Other recorded action: fixture_legacy_code'],
+    ['warn-record', 'User warning recorded'],
+    ['suspend-record', 'User suspension recorded'],
+  ]) {
+    await page
+      .locator(`#reportsContainer button[data-action="view-report"][data-id="${id}"]`)
+      .click();
+    const body = page.locator('#reportCaseBody');
+    const field = name => body.locator('dt').filter({ hasText: name }).locator('..').locator('dd');
+    await expect(field('Recorded action')).toHaveText(label);
+    await expect(field('Moderation performed')).toHaveText('Not confirmed by this report record');
+    await expect(field('Verified resulting state')).toHaveText(
+      'Not verified by this report record'
+    );
+    if (id === 'removed-record') {
+      await expect(body).toContainText('Original message no longer available');
+    }
+    await page.locator('#closeReportCase').click();
+  }
+  expect(writes).toEqual([]);
+});

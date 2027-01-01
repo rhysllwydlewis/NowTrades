@@ -40,7 +40,7 @@
     return `<div class="small" style="color:#566176;margin-top:0.25rem;">
       ${report.resolvedBy ? `By: ${AdminShared.escapeHtml(report.resolvedBy)}<br>` : ''}
       ${report.resolvedAt ? `At: ${AdminShared.formatDate(report.resolvedAt)}<br>` : ''}
-      ${report.resolution ? `Resolution: ${AdminShared.escapeHtml(report.resolution)}<br>` : ''}
+      ${report.resolution ? `Case resolution: ${AdminShared.escapeHtml(report.resolution)}<br>` : ''}
 
     </div>`;
   }
@@ -81,7 +81,7 @@
         : `Showing ${filtered.length} of ${allReports.length} report${allReports.length === 1 ? '' : 's'}`;
     let html = `<p class="small" style="color:#566176;margin:0 0 0.5rem;">${countNote}</p>`;
     html +=
-      '<div class="table-wrapper table-wrapper--sticky-actions"><table><thead><tr><th>Type</th><th>Reason</th><th>Reported By</th><th>Status</th><th>Date</th><th>Resolution</th><th>Actions</th></tr></thead><tbody>';
+      '<div class="table-wrapper table-wrapper--sticky-actions"><table><thead><tr><th>Type</th><th>Reason</th><th>Reported By</th><th>Status</th><th>Date</th><th>Case resolution</th><th>Actions</th></tr></thead><tbody>';
 
     filtered.forEach(report => {
       const createdAt = AdminShared.formatDate(report.createdAt);
@@ -112,6 +112,19 @@
 
     html += '</tbody></table></div>';
     container.innerHTML = html;
+  }
+
+  function recordedActionLabel(action) {
+    if (typeof action !== 'string' || !action.trim()) {
+      return 'No action record available';
+    }
+    const labels = new Map([
+      ['no_action', 'No action (recorded decision)'],
+      ['content_removed', 'Content removal recorded'],
+      ['user_warned', 'User warning recorded'],
+      ['user_suspended', 'User suspension recorded'],
+    ]);
+    return labels.get(action) || `Other recorded action: ${action}`;
   }
 
   async function showReportCase(reportId) {
@@ -145,6 +158,7 @@
       }
       const report = data.report;
       const evidence = report.targetData || {};
+      const hasRecordedDecision = ['resolved', 'dismissed'].includes(report.status) || Boolean(report.action);
       const fields = [
         ['Case', report.id],
         ['Type', report.type],
@@ -179,8 +193,16 @@
               : report.currentMessageStatus,
         ],
         ['Report details', report.details],
-        ['Resolution', report.resolution],
-        ['Recorded action', report.action],
+        ['Case resolution', report.resolution],
+        ...(
+          hasRecordedDecision
+            ? [
+                ['Recorded action', recordedActionLabel(report.action)],
+                ['Moderation performed', 'Not confirmed by this report record'],
+                ['Verified resulting state', 'Not verified by this report record'],
+              ]
+            : []
+        ),
         ['Resolution notes', report.resolutionNotes],
       ].filter(
         ([, value]) => (typeof value === 'string' && value.trim()) || typeof value === 'number'
@@ -212,20 +234,21 @@
             </select>
           </div>
           <div class="form-row">
-            <label for="resolveAction">Action Taken</label>
-            <select id="resolveAction">
-              <option value="no_action">No action required</option>
-              <option value="content_removed">Content removed</option>
-              <option value="user_warned">User warned</option>
-              <option value="user_suspended">User suspended</option>
+            <label for="resolveAction">Record action</label>
+            <select id="resolveAction" aria-describedby="resolveActionHelp">
+              <option value="no_action">No action (record only)</option>
+              <option value="content_removed">Content removal (record only)</option>
+              <option value="user_warned">User warning (record only)</option>
+              <option value="user_suspended">User suspension (record only)</option>
             </select>
+            <p class="small" id="resolveActionHelp">This form records a decision only. It does not remove content, warn or suspend users.</p>
           </div>
           <div class="form-row">
             <label for="resolveNotes">Notes (optional)</label>
             <textarea id="resolveNotes" rows="3" placeholder="Any additional notes for audit trail..."></textarea>
           </div>
           <div class="action-buttons">
-            <button type="submit" class="ef-cta btn btn-success">Resolve Report</button>
+            <button type="submit" class="ef-cta btn btn-success">Save report decision</button>
             <button type="button" class="ef-cta btn btn-secondary" id="cancelResolve">Cancel</button>
           </div>
         </form>
@@ -261,20 +284,20 @@
       const notes = document.getElementById('resolveNotes').value.trim();
       const submitBtn = modal.querySelector('button[type="submit"]');
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Resolving...';
+      submitBtn.textContent = 'Submitting decision…';
       try {
         await AdminShared.api(`/api/admin/reports/${reportId}/resolve`, 'POST', {
           resolution,
           action,
           notes,
         });
-        AdminShared.showToast('Report resolved successfully', 'success');
+        AdminShared.showToast('Report decision submitted. No moderation performed here.', 'info');
         await loadReports();
         modal.remove();
       } catch (error) {
         AdminShared.showToast(error.message || 'Failed to resolve report', 'error');
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Resolve Report';
+        submitBtn.textContent = 'Save report decision';
       }
     });
   }
