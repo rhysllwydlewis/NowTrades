@@ -198,6 +198,7 @@ jobs:
           tests/unit/homepage-guidance.test.js
           tests/unit/admin-homepage-upload-retirement.test.js
           tests/unit/admin-category-replacement-receipt.test.js
+          tests/unit/admin-category-identity.test.js
       - name: Verify location registry and editorial controls
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -446,6 +447,10 @@ jobs:
           tests/integration/admin-homepage-presentation-postgres.test.js
       - name: Verify reviewed homepage edits and upload archives on isolated PostgreSQL
         run: node --test --test-concurrency=1 scripts/neon-adapter/admin-homepage-version-acceptance.test.cjs scripts/neon-adapter/admin-homepage-upload-acceptance.test.cjs
+      - name: Verify retained category identity and catalogue links on isolated PostgreSQL
+        env:
+          ADMIN_CATEGORY_IDENTITY_TEST_POSTGRES: '1'
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/integration/admin-category-identity-postgres.test.js
       - name: Verify concurrent location editorial revisions on isolated PostgreSQL
         env:
           ADMIN_LOCATION_REVISION_TEST_POSTGRES: '1'

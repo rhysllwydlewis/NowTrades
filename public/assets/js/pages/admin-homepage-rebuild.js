@@ -45,7 +45,7 @@
   }
 
 
-  const $ = selector => document.querySelector(selector);
+  const selectOne = selector => document.querySelector(selector);
   const $$ = selector => Array.from(document.querySelectorAll(selector));
 
   function escapeHtml(value) {
@@ -78,7 +78,7 @@
   }
 
   function showStatus(message, isError = false) {
-    const status = $('#homepageStatus');
+    const status = selectOne('#homepageStatus');
     status.textContent = message;
     status.hidden = false;
     status.classList.toggle('is-error', isError);
@@ -114,7 +114,7 @@
       if (!data.user || data.user.role !== 'admin') {
         window.location.href = '/auth';
       }
-    } catch (error) {
+    } catch {
       window.location.href = '/auth';
     }
   }
@@ -180,7 +180,7 @@
   }
 
   function renderVersionCards() {
-    const container = $('#homepageVersionCards');
+    const container = selectOne('#homepageVersionCards');
     container.innerHTML = VERSION_ORDER.map(version => {
       const summary = mediaSummary(version);
       const isLive = version === manager.activeVersion;
@@ -207,7 +207,7 @@
   }
 
   function renderVersionTabs() {
-    const tabs = $('#heroVersionTabs');
+    const tabs = selectOne('#heroVersionTabs');
     tabs.innerHTML = VERSION_ORDER.map(version => {
       const summary = mediaSummary(version);
       const isActive = version === selectedVersion;
@@ -242,13 +242,13 @@
     const collage = settings.collageWidget || {};
     const mediaTypes = library.mediaTypes || collage.mediaTypes || {};
     const hero = library.hero || {};
-    $('#selectedHomepageTitle').textContent = versionName(selectedVersion);
-    $('#selectedHomepageDescription').textContent = versionDescription(selectedVersion);
-    $('#selectedHomepagePreview').href =
+    selectOne('#selectedHomepageTitle').textContent = versionName(selectedVersion);
+    selectOne('#selectedHomepageDescription').textContent = versionDescription(selectedVersion);
+    selectOne('#selectedHomepagePreview').href =
       versionPreviewPath(selectedVersion);
-    $('#publishSelectedHomepage').disabled = selectedVersion === manager.activeVersion;
-    $('#heroManagerContext').textContent = 'The primary eligible item is shown first. If none is assigned, the built-in artwork is shown.';
-    $('#heroEnabledLabel').textContent = 'Use selected hero media';
+    selectOne('#publishSelectedHomepage').disabled = selectedVersion === manager.activeVersion;
+    selectOne('#heroManagerContext').textContent = 'The primary eligible item is shown first. If none is assigned, the built-in artwork is shown.';
+    selectOne('#heroEnabledLabel').textContent = 'Use selected hero media';
 
     setFormValue('heroSourceMode', library.mode || 'auto_pexels_mixed');
     setChecked('heroMediaPhotos', mediaTypes.photos !== false);
@@ -262,7 +262,7 @@
   }
 
   function renderHeroQueue() {
-    const container = $('#heroMediaQueue');
+    const container = selectOne('#heroMediaQueue');
     const library = selectedLibrary();
     const items = selectedItems(library);
     const primaryId = library.hero?.selectedMediaId;
@@ -325,10 +325,10 @@
   function readHeroSettingsPatch() {
     const settings = reviewedHeroSettings || selectedSettings();
     const mediaTypes = {
-      photos: $('#heroMediaPhotos').checked,
-      videos: $('#heroMediaVideos').checked,
+      photos: selectOne('#heroMediaPhotos').checked,
+      videos: selectOne('#heroMediaVideos').checked,
     };
-    const mode = $('#heroSourceMode').value;
+    const mode = selectOne('#heroSourceMode').value;
     if (!mediaTypes.photos && !mediaTypes.videos) {
       throw new Error('Choose at least one media type.');
     }
@@ -340,22 +340,22 @@
       mediaTypes,
       hero: {
         ...(currentLibrary.hero || {}),
-        autoplay: $('#heroAutoplay').checked,
-        muted: $('#heroMuted').checked,
-        loop: $('#heroLoop').checked,
+        autoplay: selectOne('#heroAutoplay').checked,
+        muted: selectOne('#heroMuted').checked,
+        loop: selectOne('#heroLoop').checked,
       },
     };
     const nextCollage = {
       ...currentCollage,
-      enabled: $('#heroEnabled').checked,
+      enabled: selectOne('#heroEnabled').checked,
       source: mode === 'uploads' ? 'uploads' : 'pexels',
       mediaTypes,
       heroVideo: {
         ...(currentCollage.heroVideo || {}),
-        enabled: $('#heroEnabled').checked,
-        autoplay: $('#heroAutoplay').checked,
-        muted: $('#heroMuted').checked,
-        loop: $('#heroLoop').checked,
+        enabled: selectOne('#heroEnabled').checked,
+        autoplay: selectOne('#heroAutoplay').checked,
+        muted: selectOne('#heroMuted').checked,
+        loop: selectOne('#heroLoop').checked,
       },
     };
 
@@ -625,7 +625,7 @@
   }
 
   function renderCategoryCards() {
-    const container = $('#categoryCardsGrid');
+    const container = selectOne('#categoryCardsGrid');
     if (!categories.length) {
       container.innerHTML = '<div class="homepage-empty-state">No categories yet. Add one to build the homepage grid.</div>';
       return;
@@ -637,9 +637,10 @@
           <h4>${escapeHtml(category.name)}</h4>
           <p>${escapeHtml(category.description || 'No description set.')}</p>
           <span class="homepage-pill">/${escapeHtml(category.slug || '')}</span>
+          ${category.visible === false ? '<span class="homepage-pill">Hidden</span>' : ''}
           <div class="homepage-category-card__actions">
             <button class="ef-cta btn btn-secondary" type="button" data-edit-category="${escapeHtml(category.id)}">Edit</button>
-            <button class="ef-cta btn danger" type="button" data-delete-category="${escapeHtml(category.id)}">Delete</button>
+            <button class="ef-cta btn ${category.visible === false ? 'btn-secondary' : 'danger'}" type="button" data-category-visibility="${escapeHtml(category.id)}" data-visible="${category.visible === false}">${category.visible === false ? 'Show' : 'Hide'}</button>
           </div>
         </div>
       </article>
@@ -647,7 +648,7 @@
   }
 
   function renderHeroImageCards() {
-    const container = $('#categoryList');
+    const container = selectOne('#categoryList');
     if (!categories.length) {
       container.innerHTML = '<div class="homepage-empty-state">No category hero images to manage yet.</div>';
       return;
@@ -677,41 +678,42 @@
     categorySession = { controls: null };
     editingCategoryId = categoryId;
     const category = categories.find(item => item.id === categoryId) || {};
-    $('#categoryModalTitle').textContent = categoryId ? 'Edit category' : 'Add category';
-    $('#categoryId').value = category.id || '';
-    $('#categoryName').value = category.name || '';
-    $('#categorySlug').value = category.slug || '';
-    $('#categoryDescription').value = category.description || '';
-    $('#categoryIcon').value = category.icon || '';
-    $('#categoryHeroImage').value = category.heroImage || '';
-    $('#categoryPexelsAttribution').value = category.pexelsAttribution || '';
-    $('#categoryVisible').checked = category.visible !== false;
-    $('#pexelsSearchQuery').value = '';
-    $('#pexelsResults').hidden = true;
-    $('#pexelsResultsGrid').innerHTML = '';
-    $('#categoryCustomImage').value = '';
-    $('#customImagePreviewWrap').hidden = true;
-    $('#selectedImagePreview').hidden = !category.heroImage;
-    $('#selectedImageThumbnail').src = category.heroImage || '';
-    $('#selectedImageThumbnail').alt = category.name || '';
-    $('#selectedImageCredit').textContent = category.pexelsAttribution || '';
+    selectOne('#categoryModalTitle').textContent = categoryId ? 'Edit category' : 'Add category';
+    selectOne('#categoryId').value = category.id || '';
+    selectOne('#categoryName').value = category.name || '';
+    selectOne('#categorySlug').value = category.slug || '';
+    selectOne('#categorySlug').readOnly = Boolean(categoryId);
+    selectOne('#categoryDescription').value = category.description || '';
+    selectOne('#categoryIcon').value = category.icon || '';
+    selectOne('#categoryHeroImage').value = category.heroImage || '';
+    selectOne('#categoryPexelsAttribution').value = category.pexelsAttribution || '';
+    selectOne('#categoryVisible').checked = category.visible !== false;
+    selectOne('#pexelsSearchQuery').value = '';
+    selectOne('#pexelsResults').hidden = true;
+    selectOne('#pexelsResultsGrid').innerHTML = '';
+    selectOne('#categoryCustomImage').value = '';
+    selectOne('#customImagePreviewWrap').hidden = true;
+    selectOne('#selectedImagePreview').hidden = !category.heroImage;
+    selectOne('#selectedImageThumbnail').src = category.heroImage || '';
+    selectOne('#selectedImageThumbnail').alt = category.name || '';
+    selectOne('#selectedImageCredit').textContent = category.pexelsAttribution || '';
     setImageTab('pexels');
-    $('#categoryModal').hidden = false;
+    selectOne('#categoryModal').hidden = false;
   }
 
   function closeCategoryModal() {
     releaseCategoryForm(categorySession);
     categorySession = null;
-    $('#categoryModal').hidden = true;
+    selectOne('#categoryModal').hidden = true;
     editingCategoryId = null;
   }
 
   function setImageTab(tab) {
     const usePexels = tab === 'pexels';
-    $('#pexelsPanel').hidden = !usePexels;
-    $('#uploadPanel').hidden = usePexels;
-    $('#imgTabPexels').className = `ef-cta btn ${usePexels ? 'btn-primary' : 'btn-secondary'}`;
-    $('#imgTabUpload').className = `ef-cta btn ${usePexels ? 'btn-secondary' : 'btn-primary'}`;
+    selectOne('#pexelsPanel').hidden = !usePexels;
+    selectOne('#uploadPanel').hidden = usePexels;
+    selectOne('#imgTabPexels').className = `ef-cta btn ${usePexels ? 'btn-primary' : 'btn-secondary'}`;
+    selectOne('#imgTabUpload').className = `ef-cta btn ${usePexels ? 'btn-secondary' : 'btn-primary'}`;
   }
 
   function slugFromName(value) {
@@ -733,21 +735,21 @@
     const session = categorySession;
     if (!session || session.controls) {return;}
     const id = editingCategoryId;
-    const customFile = $('#categoryCustomImage').files[0];
+    const customFile = selectOne('#categoryCustomImage').files[0];
     const payload = {
-      name: $('#categoryName').value.trim(),
-      slug: $('#categorySlug').value.trim(),
-      description: $('#categoryDescription').value.trim(),
-      icon: $('#categoryIcon').value.trim(),
-      visible: $('#categoryVisible').checked,
+      name: selectOne('#categoryName').value.trim(),
+      slug: selectOne('#categorySlug').value.trim(),
+      description: selectOne('#categoryDescription').value.trim(),
+      icon: selectOne('#categoryIcon').value.trim(),
+      visible: selectOne('#categoryVisible').checked,
     };
     if (!payload.name || !payload.slug) {
       toast('Enter a category name and slug.', 'error');
       return;
     }
     if (!customFile) {
-      payload.heroImage = $('#categoryHeroImage').value.trim();
-      payload.pexelsAttribution = $('#categoryPexelsAttribution').value.trim();
+      payload.heroImage = selectOne('#categoryHeroImage').value.trim();
+      payload.pexelsAttribution = selectOne('#categoryPexelsAttribution').value.trim();
     }
     let receipt = null;
     let imageSaved = false;
@@ -770,8 +772,9 @@
       if (session === categorySession) {
         // A later image retry edits the newly created record, never POSTs another one.
         editingCategoryId = receipt.id;
-        $('#categoryId').value = receipt.id;
-        $('#categoryModalTitle').textContent = 'Edit category';
+        selectOne('#categoryId').value = receipt.id;
+        selectOne('#categorySlug').readOnly = true;
+        selectOne('#categoryModalTitle').textContent = 'Edit category';
       }
       if (customFile) {
         await uploadHeroImage(receipt.id, customFile, false);
@@ -791,35 +794,41 @@
     }
   }
 
-  async function deleteCategory(categoryId) {
+  async function setCategoryVisibility(categoryId, visible, button) {
+    if (button.disabled) { return; }
     const category = categories.find(item => item.id === categoryId);
-    const confirmed = await confirmAction({
-      title: 'Delete category',
-      message: `Delete ${category?.name || 'this category'}?`,
-      confirmText: 'Delete',
-    });
-    if (!confirmed) {
-      return;
-    }
+    if (!category) { return; }
+    button.disabled = true;
     try {
+      if (!visible && !(await confirmAction({
+        title: 'Hide category card',
+        message: `Hide ${category.name} from category cards? Existing links, listings and images are kept.`,
+        confirmText: 'Hide',
+      }))) { return; }
       const csrfToken = await fetchCsrfToken();
-      await fetchJson(`/api/v1/admin/categories/${categoryId}`, {
-        method: 'DELETE',
-        headers: { 'X-CSRF-Token': csrfToken },
+      const receipt = await fetchJson(`/api/v1/admin/categories/${encodeURIComponent(categoryId)}/visibility`, {
+        method: 'PUT',
+        headers: {'Content-Type':'application/json', 'X-CSRF-Token': csrfToken},
+        body: JSON.stringify({ visible }),
       });
+      if (!receipt.ok || receipt.category?.id !== categoryId || receipt.category.visible !== visible) {
+        throw new Error('Category visibility could not be confirmed.');
+      }
       await loadCategories();
       renderCategories();
-      toast('Category deleted.', 'success');
+      toast(visible ? 'Category card shown.' : 'Category card hidden. Existing links are unchanged.', 'success');
     } catch (error) {
       toast(error.message, 'error');
+    } finally {
+      button.disabled = false;
     }
   }
 
   let savingTile = false;
   function renderTileVisibility() {
     const hidden = new Set(versionConfig(selectedVersion).settings?.hiddenCategorySlugs || []);
-    $('#tileVersionName').textContent = versionName(selectedVersion);
-    $('#popularTradeTiles').disabled = savingTile;
+    selectOne('#tileVersionName').textContent = versionName(selectedVersion);
+    selectOne('#popularTradeTiles').disabled = savingTile;
     $$('[data-tile-slug]').forEach(input => { input.checked = !hidden.has(input.dataset.tileSlug); });
   }
 
@@ -827,7 +836,7 @@
     if (savingTile) {return;}
     const version = selectedVersion;
     savingTile = true;
-    $('#popularTradeTiles').disabled = true;
+    selectOne('#popularTradeTiles').disabled = true;
     try {
       const csrfToken = await fetchCsrfToken();
       const receipt = await fetchJson(`/api/v1/admin/homepage/manager/version/${version}/category/${slug}`, {
@@ -894,19 +903,19 @@
   }
 
   async function searchPexels() {
-    const query = $('#pexelsSearchQuery').value.trim();
+    const query = selectOne('#pexelsSearchQuery').value.trim();
     if (!query) {
       toast('Enter a Pexels search term.', 'error');
       return;
     }
-    const button = $('#searchPexelsBtn');
+    const button = selectOne('#searchPexelsBtn');
     button.disabled = true;
     button.textContent = 'Searching...';
     try {
       const data = await fetchJson(`/api/v1/pexels/search?q=${encodeURIComponent(query)}&perPage=12`);
       const photos = data.photos || [];
-      $('#pexelsResults').hidden = false;
-      $('#pexelsResultsGrid').innerHTML = photos.length
+      selectOne('#pexelsResults').hidden = false;
+      selectOne('#pexelsResultsGrid').innerHTML = photos.length
         ? photos.map(photo => `
           <button class="homepage-pexels-option" type="button" data-pexels-photo="${escapeHtml(photo.id)}">
             <img src="${escapeHtml(photo.src?.medium || photo.src?.small || '')}" alt="${escapeHtml(photo.alt || '')}">
@@ -914,7 +923,7 @@
           </button>
         `).join('')
         : '<div class="homepage-empty-state">No photos found.</div>';
-      $('#pexelsResultsGrid').dataset.photos = JSON.stringify(photos);
+      selectOne('#pexelsResultsGrid').dataset.photos = JSON.stringify(photos);
     } catch (error) {
       toast(error.message, 'error');
     } finally {
@@ -924,7 +933,7 @@
   }
 
   function selectPexelsPhoto(photoId) {
-    const photos = JSON.parse($('#pexelsResultsGrid').dataset.photos || '[]');
+    const photos = JSON.parse(selectOne('#pexelsResultsGrid').dataset.photos || '[]');
     const photo = photos.find(item => String(item.id) === String(photoId));
     if (!photo) {
       return;
@@ -933,14 +942,14 @@
     const selectedOption = $$('.homepage-pexels-option')
       .find(option => option.dataset.pexelsPhoto === String(photoId));
     selectedOption?.classList.add('is-selected');
-    $('#categoryHeroImage').value = photo.src?.large || photo.src?.original || photo.src?.medium || '';
-    $('#categoryPexelsAttribution').value = `Photo by ${photo.photographer || 'Pexels'} on Pexels`;
-    $('#selectedImageThumbnail').src = photo.src?.medium || '';
-    $('#selectedImageThumbnail').alt = photo.alt || '';
-    $('#selectedImageCredit').textContent = `Photo by ${photo.photographer || 'Pexels'} on Pexels`;
-    $('#selectedImagePreview').hidden = false;
-    $('#categoryCustomImage').value = '';
-    $('#customImagePreviewWrap').hidden = true;
+    selectOne('#categoryHeroImage').value = photo.src?.large || photo.src?.original || photo.src?.medium || '';
+    selectOne('#categoryPexelsAttribution').value = `Photo by ${photo.photographer || 'Pexels'} on Pexels`;
+    selectOne('#selectedImageThumbnail').src = photo.src?.medium || '';
+    selectOne('#selectedImageThumbnail').alt = photo.alt || '';
+    selectOne('#selectedImageCredit').textContent = `Photo by ${photo.photographer || 'Pexels'} on Pexels`;
+    selectOne('#selectedImagePreview').hidden = false;
+    selectOne('#categoryCustomImage').value = '';
+    selectOne('#customImagePreviewWrap').hidden = true;
   }
 
   function bindEvents() {
@@ -959,7 +968,7 @@
       const heroRemoveTarget = target.closest('[data-hero-remove-target]')?.dataset.heroRemoveTarget;
       const heroDelete = target.closest('[data-hero-delete]')?.dataset.heroDelete;
       const editCategory = target.closest('[data-edit-category]')?.dataset.editCategory;
-      const deleteCategoryId = target.closest('[data-delete-category]')?.dataset.deleteCategory;
+      const categoryVisibility = target.closest('[data-category-visibility]');
       const removeHero = target.closest('[data-remove-hero-image]')?.dataset.removeHeroImage;
       const pexelsPhoto = target.closest('[data-pexels-photo]')?.dataset.pexelsPhoto;
 
@@ -980,8 +989,8 @@
         deleteSelectedMedia(heroDelete);
       } else if (editCategory) {
         openCategoryModal(editCategory);
-      } else if (deleteCategoryId) {
-        deleteCategory(deleteCategoryId);
+      } else if (categoryVisibility) {
+        setCategoryVisibility(categoryVisibility.dataset.categoryVisibility, categoryVisibility.dataset.visible === 'true', categoryVisibility);
       } else if (removeHero) {
         removeHeroImage(removeHero);
       } else if (pexelsPhoto) {
@@ -1000,55 +1009,55 @@
       }
     });
 
-    $('#heroSettingsForm').addEventListener('submit', saveHeroSettings);
-    $('#resetHeroSettings').addEventListener('click', fillHeroForm);
-    $('#publishSelectedHomepage').addEventListener('click', () => publishVersion(selectedVersion));
-    $('#refreshBtn').addEventListener('click', initialise);
-    $('#backToDashboard').addEventListener('click', () => {
+    selectOne('#heroSettingsForm').addEventListener('submit', saveHeroSettings);
+    selectOne('#resetHeroSettings').addEventListener('click', fillHeroForm);
+    selectOne('#publishSelectedHomepage').addEventListener('click', () => publishVersion(selectedVersion));
+    selectOne('#refreshBtn').addEventListener('click', initialise);
+    selectOne('#backToDashboard').addEventListener('click', () => {
       window.location.href = '/admin';
     });
-    $('#addCategoryBtn').addEventListener('click', () => openCategoryModal());
-    $('#closeCategoryModal').addEventListener('click', closeCategoryModal);
-    $('#cancelCategoryBtn').addEventListener('click', closeCategoryModal);
-    $('#saveCategoryBtn').addEventListener('click', saveCategory);
-    $('#searchPexelsBtn').addEventListener('click', searchPexels);
-    $('#imgTabPexels').addEventListener('click', () => setImageTab('pexels'));
-    $('#imgTabUpload').addEventListener('click', () => setImageTab('upload'));
-    $('#clearSelectedImage').addEventListener('click', () => {
-      $('#categoryHeroImage').value = '';
-      $('#categoryPexelsAttribution').value = '';
-      $('#selectedImagePreview').hidden = true;
-      $('#categoryCustomImage').value = '';
-      $('#customImagePreviewWrap').hidden = true;
+    selectOne('#addCategoryBtn').addEventListener('click', () => openCategoryModal());
+    selectOne('#closeCategoryModal').addEventListener('click', closeCategoryModal);
+    selectOne('#cancelCategoryBtn').addEventListener('click', closeCategoryModal);
+    selectOne('#saveCategoryBtn').addEventListener('click', saveCategory);
+    selectOne('#searchPexelsBtn').addEventListener('click', searchPexels);
+    selectOne('#imgTabPexels').addEventListener('click', () => setImageTab('pexels'));
+    selectOne('#imgTabUpload').addEventListener('click', () => setImageTab('upload'));
+    selectOne('#clearSelectedImage').addEventListener('click', () => {
+      selectOne('#categoryHeroImage').value = '';
+      selectOne('#categoryPexelsAttribution').value = '';
+      selectOne('#selectedImagePreview').hidden = true;
+      selectOne('#categoryCustomImage').value = '';
+      selectOne('#customImagePreviewWrap').hidden = true;
     });
-    $('#categoryName').addEventListener('input', event => {
-      const slugInput = $('#categorySlug');
+    selectOne('#categoryName').addEventListener('input', event => {
+      const slugInput = selectOne('#categorySlug');
       if (!editingCategoryId || !slugInput.value) {
         slugInput.value = slugFromName(event.target.value);
       }
     });
-    $('#categoryCustomImage').addEventListener('change', event => {
+    selectOne('#categoryCustomImage').addEventListener('change', event => {
       const file = event.target.files[0];
       if (!file) {
         return;
       }
       const session = categorySession;
       try { validateCategoryPhoto(file); } catch (error) {
-        $('#customImagePreviewWrap').hidden = true;
+        selectOne('#customImagePreviewWrap').hidden = true;
         toast(error.message, 'error');
         return;
       }
       const reader = new FileReader();
       reader.onload = readerEvent => {
-        if (categorySession !== session || $('#categoryCustomImage').files[0] !== file) {return;}
-        $('#customImagePreview').src = readerEvent.target.result;
-        $('#customImagePreviewWrap').hidden = false;
-        $('#selectedImagePreview').hidden = true;
+        if (categorySession !== session || selectOne('#categoryCustomImage').files[0] !== file) {return;}
+        selectOne('#customImagePreview').src = readerEvent.target.result;
+        selectOne('#customImagePreviewWrap').hidden = false;
+        selectOne('#selectedImagePreview').hidden = true;
 
       };
       reader.readAsDataURL(file);
     });
-    $('#categoryModal').addEventListener('click', event => {
+    selectOne('#categoryModal').addEventListener('click', event => {
       if (event.target.id === 'categoryModal') {
         closeCategoryModal();
       }

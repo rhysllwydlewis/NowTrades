@@ -201,3 +201,38 @@ test('retrying a failed new-category image updates the created ID, not a second 
     ['POST', '/api/v1/admin/categories/C/hero-image'],
   ]);
 });
+
+test('category URL is permanent and hiding a card keeps the record available to restore', async ({
+  page,
+}) => {
+  const store = records();
+  const writes = [];
+  await editor(page, store, async (route, pathname) => {
+    if (pathname === '/api/v1/admin/categories/A/visibility') {
+      const body = route.request().postDataJSON();
+      writes.push({ method: route.request().method(), body });
+      store[0].visible = body.visible;
+      await route.fulfill({ json: { ok: true, category: store[0] } });
+      return true;
+    }
+  });
+  await page.evaluate(() => {
+    window.AdminShared = { showConfirmModal: async () => true };
+  });
+  await edit(page, 'A');
+  await expect(page.locator('#categorySlug')).toHaveJSProperty('readOnly', true);
+  await expect(page.locator('#categorySlug')).toHaveValue('a');
+  await click(page, 'cancelCategoryBtn');
+  const visibility = page.locator('[data-category-visibility="A"]');
+  await expect(visibility).toHaveText('Hide');
+  await visibility.evaluate(button => button.click());
+  await expect(visibility).toHaveText('Show');
+  await expect(page.locator('[data-edit-category="A"]')).toHaveCount(1);
+  await expect(page.locator('#homepageStatus')).toContainText('Existing links are unchanged');
+  await visibility.evaluate(button => button.click());
+  await expect(visibility).toHaveText('Hide');
+  expect(writes).toEqual([
+    { method: 'PUT', body: { visible: false } },
+    { method: 'PUT', body: { visible: true } },
+  ]);
+});
