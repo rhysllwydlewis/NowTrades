@@ -1035,7 +1035,7 @@
           </div>
           <div class="admin-category-card-actions">
             <button class="ef-cta admin-category-card-btn edit-category-btn" data-id="${category.id}">Edit</button>
-            <button class="ef-cta admin-category-card-btn danger delete-category-btn" data-id="${category.id}">Delete</button>
+            <button class="ef-cta admin-category-card-btn danger delete-category-btn" data-id="${category.id}">Hide</button>
           </div>
         </div>
         <div class="admin-category-card-body">
@@ -1232,9 +1232,9 @@
     }
 
     const confirmed = await AdminShared.showConfirmModal({
-      title: 'Delete category',
-      message: `Delete "${category.name}"? This removes the category card and associated hero-image configuration.`,
-      confirmText: 'Delete',
+      title: 'Hide category card',
+      message: `Hide "${category.name}" from category cards? Existing links, listings and images are kept.`,
+      confirmText: 'Hide',
     });
     if (!confirmed) {
       return;
@@ -1252,19 +1252,19 @@
         credentials: 'include',
       });
 
-      if (response.ok) {
+      const receipt = await response.json();
+      if (response.ok && receipt.ok && receipt.retired && receipt.category?.id === categoryId && receipt.category.visible === false) {
         await loadAllCategories();
-        AdminShared.showToast('Category deleted successfully.', 'success');
+        AdminShared.showToast('Category card hidden. Existing links are unchanged.', 'success');
       } else {
-        const errorData = await response.json();
         AdminShared.showToast(
-          `Unable to delete category: ${errorData.error || 'Unknown error'}`,
+          `Unable to hide category: ${receipt.error || 'Unconfirmed change'}`,
           'error'
         );
       }
     } catch (error) {
-      console.error('Error deleting category:', error);
-      AdminShared.showToast('Unable to delete category.', 'error');
+      console.error('Error hiding category:', error);
+      AdminShared.showToast('Unable to hide category.', 'error');
     }
   }
 

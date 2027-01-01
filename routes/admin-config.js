@@ -7,6 +7,12 @@
 
 const express = require('express');
 const router = express.Router();
+const {
+  validateCategoryIdentity,
+  requireUnreferencedCategoryName,
+  currentRead,
+  problem,
+} = require('../services/adminCategoryIdentity.service');
 
 // Dependencies injected by server.js
 let dbUnified;
@@ -626,6 +632,75 @@ router.put(
   }
 );
 
+async function categoryById(categoryId) {
+  const category = await dbUnified.findOne('categories', { id: categoryId }, currentRead);
+  if (!category) {
+    throw problem(404, 'Category not found');
+  }
+  return category;
+}
+
+async function confirmCategoryFields(categoryId, updates) {
+  const current = await categoryById(categoryId);
+  if (!Object.keys(updates).length) {
+    return current;
+  }
+  await dbUnified.updateOne('categories', { id: categoryId }, { $set: updates }, currentRead);
+  const saved = await categoryById(categoryId);
+  if (!Object.entries(updates).every(([key, value]) => saved[key] === value)) {
+    throw problem(503, 'Category changes could not be confirmed.');
+  }
+  return saved;
+}
+
+function categoryUpdates(body) {
+  const updates = {};
+  for (const field of [
+    'name',
+    'description',
+    'icon',
+    'heroImage',
+    'pexelsAttribution',
+    'visible',
+  ]) {
+    if (body[field] !== undefined) {
+      updates[field] = body[field];
+    }
+  }
+  if (updates.visible !== undefined && typeof updates.visible !== 'boolean') {
+    throw problem(400, 'visible must be a boolean');
+  }
+  return updates;
+}
+
+async function saveCategoryMetadata(categoryId, body) {
+  const category = await categoryById(categoryId);
+  const rename = validateCategoryIdentity(category, body);
+  const updates = categoryUpdates(body);
+  if (!rename) {
+    delete updates.name;
+    return confirmCategoryFields(categoryId, updates);
+  }
+  return dbUnified.withTransaction(
+    async () => {
+      const latest = await categoryById(categoryId);
+      if (validateCategoryIdentity(latest, body)) {
+        await requireUnreferencedCategoryName(dbUnified, latest);
+      }
+      return confirmCategoryFields(categoryId, updates);
+    },
+    { requireRollback: true, lockCollections: ['categories', 'suppliers', 'packages'] }
+  );
+}
+
+function categoryError(res, error, message) {
+  logger.error(message, error);
+  if ([400, 404, 409, 503].includes(error.status)) {
+    return res.status(error.status).json({ error: error.message });
+  }
+  return res.status(500).json({ error: message });
+}
+
 /**
  * PUT /api/admin/categories/:id
  * Update a category
@@ -637,81 +712,17 @@ router.put(
   applyCsrfProtection,
   async (req, res) => {
     try {
-      const categoryId = req.params.id;
-      const { name, slug, description, icon, heroImage, pexelsAttribution, visible } = req.body;
-
-      const categories = await dbUnified.read('categories');
-      const categoryIndex = categories.findIndex(c => c.id === categoryId);
-
-      if (categoryIndex === -1) {
-        return res.status(404).json({ error: 'Category not found' });
-      }
-
-      // Check if slug already exists for another category
-      if (slug && slug !== categories[categoryIndex].slug) {
-        if (categories.find((c, idx) => c.slug === slug && idx !== categoryIndex)) {
-          return res.status(400).json({ error: 'Category with this slug already exists' });
-        }
-      }
-
-      // Build update fields
-      const catUpdates = {};
-      if (name !== undefined) {
-        catUpdates.name = name;
-      }
-      if (slug !== undefined) {
-        catUpdates.slug = slug;
-      }
-      if (description !== undefined) {
-        catUpdates.description = description;
-      }
-      if (icon !== undefined) {
-        catUpdates.icon = icon;
-      }
-      if (heroImage !== undefined) {
-        catUpdates.heroImage = heroImage;
-      }
-      if (pexelsAttribution !== undefined) {
-        catUpdates.pexelsAttribution = pexelsAttribution;
-      }
-      if (visible !== undefined) {
-        catUpdates.visible = visible;
-      }
-
-      await dbUnified.updateOne(
-        'categories',
-        { id: categoryId },
-        { $set: catUpdates },
-        { requireCurrent: true }
-      );
-      const updatedCategory = await dbUnified.findOne(
-        'categories',
-        { id: categoryId },
-        { requireCurrent: true }
-      );
-      if (
-        !updatedCategory ||
-        !Object.entries(catUpdates).every(([key, value]) => updatedCategory[key] === value)
-      ) {
-        return res.status(503).json({ error: 'Category changes could not be confirmed.' });
-      }
-      res.json({
-        ok: true,
-        category: updatedCategory,
-      });
+      const category = await saveCategoryMetadata(req.params.id, req.body || {});
+      res.json({ ok: true, category });
     } catch (error) {
-      logger.error('Error updating category:', error);
-      res.status(500).json({
-        error: 'Failed to update category',
-        details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
-      });
+      return categoryError(res, error, 'Failed to update category');
     }
   }
 );
 
 /**
  * DELETE /api/admin/categories/:id
- * Delete a category
+ * Retire a category card without deleting the category or associated listings.
  */
 router.delete(
   '/categories/:id',
@@ -720,28 +731,10 @@ router.delete(
   applyCsrfProtection,
   async (req, res) => {
     try {
-      const categoryId = req.params.id;
-      const categories = await dbUnified.read('categories');
-      const categoryIndex = categories.findIndex(c => c.id === categoryId);
-
-      if (categoryIndex === -1) {
-        return res.status(404).json({ error: 'Category not found' });
-      }
-
-      const deletedCategory = categories[categoryIndex];
-
-      await dbUnified.deleteOne('categories', categoryId);
-
-      res.json({
-        ok: true,
-        category: deletedCategory,
-      });
+      const category = await confirmCategoryFields(req.params.id, { visible: false });
+      res.json({ ok: true, retired: true, category });
     } catch (error) {
-      logger.error('Error deleting category:', error);
-      res.status(500).json({
-        error: 'Failed to delete category',
-        details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
-      });
+      return categoryError(res, error, 'Failed to hide category');
     }
   }
 );
@@ -764,25 +757,10 @@ router.put(
         return res.status(400).json({ error: 'visible must be a boolean' });
       }
 
-      const categories = await dbUnified.read('categories');
-      const categoryIndex = categories.findIndex(c => c.id === categoryId);
-
-      if (categoryIndex === -1) {
-        return res.status(404).json({ error: 'Category not found' });
-      }
-
-      await dbUnified.updateOne('categories', { id: categoryId }, { $set: { visible } });
-
-      res.json({
-        ok: true,
-        category: { ...categories[categoryIndex], visible },
-      });
+      const category = await confirmCategoryFields(categoryId, { visible });
+      res.json({ ok: true, category });
     } catch (error) {
-      logger.error('Error toggling category visibility:', error);
-      res.status(500).json({
-        error: 'Failed to toggle visibility',
-        details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
-      });
+      return categoryError(res, error, 'Failed to toggle category visibility');
     }
   }
 );

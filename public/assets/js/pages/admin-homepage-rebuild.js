@@ -637,9 +637,10 @@
           <h4>${escapeHtml(category.name)}</h4>
           <p>${escapeHtml(category.description || 'No description set.')}</p>
           <span class="homepage-pill">/${escapeHtml(category.slug || '')}</span>
+          ${category.visible === false ? '<span class="homepage-pill">Hidden</span>' : ''}
           <div class="homepage-category-card__actions">
             <button class="ef-cta btn btn-secondary" type="button" data-edit-category="${escapeHtml(category.id)}">Edit</button>
-            <button class="ef-cta btn danger" type="button" data-delete-category="${escapeHtml(category.id)}">Delete</button>
+            <button class="ef-cta btn ${category.visible === false ? 'btn-secondary' : 'danger'}" type="button" data-category-visibility="${escapeHtml(category.id)}" data-visible="${category.visible === false}">${category.visible === false ? 'Show' : 'Hide'}</button>
           </div>
         </div>
       </article>
@@ -681,6 +682,7 @@
     $('#categoryId').value = category.id || '';
     $('#categoryName').value = category.name || '';
     $('#categorySlug').value = category.slug || '';
+    $('#categorySlug').readOnly = Boolean(categoryId);
     $('#categoryDescription').value = category.description || '';
     $('#categoryIcon').value = category.icon || '';
     $('#categoryHeroImage').value = category.heroImage || '';
@@ -771,6 +773,7 @@
         // A later image retry edits the newly created record, never POSTs another one.
         editingCategoryId = receipt.id;
         $('#categoryId').value = receipt.id;
+        $('#categorySlug').readOnly = true;
         $('#categoryModalTitle').textContent = 'Edit category';
       }
       if (customFile) {
@@ -791,27 +794,33 @@
     }
   }
 
-  async function deleteCategory(categoryId) {
+  async function setCategoryVisibility(categoryId, visible, button) {
+    if (button.disabled) { return; }
     const category = categories.find(item => item.id === categoryId);
-    const confirmed = await confirmAction({
-      title: 'Delete category',
-      message: `Delete ${category?.name || 'this category'}?`,
-      confirmText: 'Delete',
-    });
-    if (!confirmed) {
-      return;
-    }
+    if (!category) { return; }
+    button.disabled = true;
     try {
+      if (!visible && !(await confirmAction({
+        title: 'Hide category card',
+        message: `Hide ${category.name} from category cards? Existing links, listings and images are kept.`,
+        confirmText: 'Hide',
+      }))) { return; }
       const csrfToken = await fetchCsrfToken();
-      await fetchJson(`/api/v1/admin/categories/${categoryId}`, {
-        method: 'DELETE',
-        headers: { 'X-CSRF-Token': csrfToken },
+      const receipt = await fetchJson(`/api/v1/admin/categories/${encodeURIComponent(categoryId)}/visibility`, {
+        method: 'PUT',
+        headers: {'Content-Type':'application/json', 'X-CSRF-Token': csrfToken},
+        body: JSON.stringify({ visible }),
       });
+      if (!receipt.ok || receipt.category?.id !== categoryId || receipt.category.visible !== visible) {
+        throw new Error('Category visibility could not be confirmed.');
+      }
       await loadCategories();
       renderCategories();
-      toast('Category deleted.', 'success');
+      toast(visible ? 'Category card shown.' : 'Category card hidden. Existing links are unchanged.', 'success');
     } catch (error) {
       toast(error.message, 'error');
+    } finally {
+      button.disabled = false;
     }
   }
 
@@ -959,7 +968,7 @@
       const heroRemoveTarget = target.closest('[data-hero-remove-target]')?.dataset.heroRemoveTarget;
       const heroDelete = target.closest('[data-hero-delete]')?.dataset.heroDelete;
       const editCategory = target.closest('[data-edit-category]')?.dataset.editCategory;
-      const deleteCategoryId = target.closest('[data-delete-category]')?.dataset.deleteCategory;
+      const categoryVisibility = target.closest('[data-category-visibility]');
       const removeHero = target.closest('[data-remove-hero-image]')?.dataset.removeHeroImage;
       const pexelsPhoto = target.closest('[data-pexels-photo]')?.dataset.pexelsPhoto;
 
@@ -980,8 +989,8 @@
         deleteSelectedMedia(heroDelete);
       } else if (editCategory) {
         openCategoryModal(editCategory);
-      } else if (deleteCategoryId) {
-        deleteCategory(deleteCategoryId);
+      } else if (categoryVisibility) {
+        setCategoryVisibility(categoryVisibility.dataset.categoryVisibility, categoryVisibility.dataset.visible === 'true', categoryVisibility);
       } else if (removeHero) {
         removeHeroImage(removeHero);
       } else if (pexelsPhoto) {
