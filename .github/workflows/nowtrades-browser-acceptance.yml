@@ -79,6 +79,14 @@ jobs:
             tests/unit/admin-false-saved.test.js \
             tests/unit/system-check-service.test.js \
             tests/unit/admin-debug-mobile-improvements.test.js
+      - name: Verify background job telemetry evidence and local storage parity
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/unit/background-job-telemetry.test.js
+          tests/unit/background-job-local-evidence.test.js
+          tests/unit/background-job-telemetry-bridge.test.js
+          tests/unit/background-job-trigger-attribution.test.js
+          tests/unit/admin-debug-background-jobs.test.js
       - name: Verify service persistence, truthful decisions and bounded history
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -298,6 +306,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js e2e/admin-partner-credit-receipt.spec.js --project=chromium
       - name: Verify system check results across admin debug views
         run: npx playwright test e2e/admin-debug-result-notes.spec.js --project=chromium
+      - name: Verify scoped background job telemetry and persistent stale indicators
+        run: npx --no-install playwright test e2e/admin-background-job-evidence.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
         run: >-
           npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js
@@ -397,6 +407,8 @@ jobs:
           cache: npm
       - run: npm ci --prefer-offline --no-audit
       - run: node --test --test-concurrency=1 scripts/neon-adapter/acceptance.test.cjs scripts/neon-adapter/checkout-intent-acceptance.test.cjs scripts/neon-adapter/stripe-webhook-acceptance.test.cjs scripts/neon-adapter/supplier-earned-recognition.test.cjs
+      - name: Verify background job status evidence on isolated PostgreSQL
+        run: node --test scripts/neon-adapter/background-job-evidence-acceptance.test.cjs
       - name: Verify messaging search and atomic send on isolated PostgreSQL
         run: node --test scripts/neon-adapter/messenger-history-acceptance.test.cjs
       - name: Verify private media reservations and range reads with synthetic objects
