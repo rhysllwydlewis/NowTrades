@@ -3,6 +3,7 @@
   let templates = [];
   let activeTemplate = null;
   let defaultTestEmail = '';
+  let listState = 'idle';
 
   function escapeHtml(value) {
     return String(value || '').replace(
@@ -29,11 +30,15 @@
 
   function renderCategories() {
     const select = document.getElementById('emailPreviewCategory');
+    const previous = select.value;
     const seen = new Map();
     templates.forEach(t => seen.set(t.category, t.categoryLabel));
     select.innerHTML = `<option value="">All categories</option>${Array.from(seen.entries())
       .map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`)
       .join('')}`;
+    if (seen.has(previous)) {
+      select.value = previous;
+    }
   }
 
   function filteredTemplates() {
@@ -45,9 +50,48 @@
     });
   }
 
+  function hasHtml(template) {
+    return typeof template?.html === 'string' && Boolean(template.html.trim());
+  }
+
+  function templateExceptions(template) {
+    const warnings = [];
+    if (typeof template.preheader !== 'string' || !template.preheader.trim()) {
+      warnings.push('Preheader missing');
+    }
+    if (typeof template.textPreview !== 'string' || !template.textPreview.trim()) {
+      warnings.push('Text fallback missing');
+    }
+    if (!hasHtml(template)) {
+      warnings.push('HTML preview unavailable');
+    }
+    return warnings.join(' · ');
+  }
+
+  function templateDetails(template) {
+    const path = typeof template.filePath === 'string' ? template.filePath.trim() : '';
+    const variables = Array.isArray(template.variables) ? template.variables.join(', ') : '';
+    if (!path && !Array.isArray(template.variables)) {
+      return '';
+    }
+    return `<details class="email-preview-card-details"><summary>Template details</summary>
+      ${path ? `<p>${escapeHtml(path)}</p>` : ''}
+      ${Array.isArray(template.variables) ? `<p><strong>Variables:</strong> ${escapeHtml(variables || 'none')}</p>` : ''}
+      </details>`;
+  }
+
   function renderGrid() {
+    if (listState !== 'confirmed') {
+      return;
+    }
     const grid = document.getElementById('emailPreviewGrid');
     const visible = filteredTemplates();
+    if (!visible.length) {
+      grid.textContent = templates.length
+        ? 'No templates match your filters.'
+        : 'No templates available.';
+      return;
+    }
     grid.innerHTML = visible
       .map(
         t => `
@@ -55,14 +99,14 @@
         <div class="email-preview-card-head">
           <h3>${escapeHtml(t.name)}</h3>
           <p>${escapeHtml(t.purpose)}</p>
-          <div class="email-preview-meta"><span class="email-preview-pill">${escapeHtml(t.categoryLabel)}</span><span class="email-preview-pill">Preheader</span><span class="email-preview-pill">Text fallback</span></div>
-          <div class="email-preview-path">${escapeHtml(t.filePath)}</div>
-          <div class="email-preview-vars"><strong>Variables:</strong> ${escapeHtml((t.variables || []).join(', ') || 'none')}</div>
+          <p class="email-preview-meta small">${escapeHtml(t.categoryLabel)}</p>
+          ${templateExceptions(t) ? `<p class="email-preview-warning">${escapeHtml(templateExceptions(t))}</p>` : ''}
+          ${templateDetails(t)}
         </div>
         <div class="email-preview-frame-wrap"><iframe class="email-preview-frame" title="${escapeHtml(t.name)} email preview" sandbox="allow-same-origin"></iframe></div>
         <div class="email-preview-actions">
-          <button class="btn btn-primary" type="button" data-action="open">Large preview</button>
-          <button class="btn btn-secondary" type="button" data-action="copy">Copy HTML</button>
+          <button class="btn btn-primary" type="button" data-action="open"${hasHtml(t) ? '' : ' disabled'}>Large preview</button>
+          <button class="btn btn-secondary" type="button" data-action="copy"${hasHtml(t) ? '' : ' disabled'}>Copy HTML</button>
           <div class="email-preview-test">
             <input type="email" value="${escapeHtml(defaultTestEmail)}" placeholder="admin@example.com" aria-label="Test recipient for ${escapeHtml(t.name)}">
             <button class="btn btn-secondary" type="button" data-action="test">Send test</button>
@@ -95,17 +139,27 @@
   }
 
   function openDialog(template) {
+    if (!hasHtml(template)) {
+      return;
+    }
     activeTemplate = template;
+    setDialogStatus('');
     document.getElementById('emailPreviewDialogTitle').textContent = template.name;
-    document.getElementById('emailPreviewDialogMeta').textContent =
-      `${template.categoryLabel} · ${template.filePath}`;
+    document.getElementById('emailPreviewDialogMeta').textContent = template.categoryLabel;
     writeFrame(document.getElementById('emailPreviewDialogFrame'), template.html);
     document.getElementById('emailPreviewDialog').showModal();
   }
 
   async function copyHtml(template) {
-    await navigator.clipboard.writeText(template.html || '');
-    setStatus(`Copied ${template.name} HTML to clipboard.`, 'success');
+    if (!hasHtml(template)) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(template.html);
+      setStatus(`Copied ${template.name} HTML to clipboard.`, 'success');
+    } catch {
+      setStatus('Could not copy HTML. Open the large preview to download it instead.', 'error');
+    }
   }
 
   function downloadHtml() {
@@ -120,14 +174,41 @@
     URL.revokeObjectURL(link.href);
   }
 
+  function setDialogStatus(message) {
+    document.getElementById('emailPreviewDialogStatus').textContent = message;
+  }
+
+  function isolatedPreview(template) {
+    return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src about:; style-src 'unsafe-inline'; img-src 'self' https: data:; font-src data:">
+      <title>${escapeHtml(template.name)} email preview</title>
+      <style>html,body{height:100%;margin:0}iframe{display:block;width:100%;height:100%;border:0}</style>
+      </head><body><iframe sandbox="" title="${escapeHtml(template.name)} email preview"
+      srcdoc="${escapeHtml(template.html)}"></iframe></body></html>`;
+  }
+
   function openWindow() {
-    if (!activeTemplate) {
+    if (!activeTemplate || !hasHtml(activeTemplate)) {
       return;
     }
-    const win = window.open('', '_blank', 'noopener,noreferrer');
-    if (win) {
-      win.document.write(activeTemplate.html || '');
-      win.document.close();
+    // A noopener feature string returns null even on a successful open in many
+    // browsers. Isolate the empty document before writing anything to it.
+    let previewWindow = null;
+    try {
+      previewWindow = window.open('', '_blank');
+      if (!previewWindow) {
+        setDialogStatus('Your browser blocked the preview. Use Download HTML instead.');
+        return;
+      }
+      previewWindow.opener = null;
+      previewWindow.document.open();
+      previewWindow.document.write(isolatedPreview(activeTemplate));
+      previewWindow.document.close();
+      setDialogStatus('Opened the selected preview in a new tab.');
+    } catch {
+      previewWindow?.close();
+      setDialogStatus('Could not open the preview. Use Download HTML instead.');
     }
   }
 
@@ -150,14 +231,50 @@
     }
   }
 
+  function validTemplateList(data) {
+    return (
+      data?.ok === true &&
+      Array.isArray(data.templates) &&
+      data.templates.every(
+        template => template && typeof template.name === 'string' && template.name.trim()
+      ) &&
+      new Set(data.templates.map(template => template.name)).size === data.templates.length
+    );
+  }
+
   async function loadPreviews() {
+    if (listState === 'loading') {
+      return;
+    }
+    listState = 'loading';
+    const grid = document.getElementById('emailPreviewGrid');
+    const refresh = document.getElementById('emailPreviewRefresh');
+    refresh.disabled = true;
+    refresh.textContent = 'Refresh previews';
+    grid.setAttribute('aria-busy', 'true');
+    grid.replaceChildren();
     setStatus('Loading email previews…', '');
-    const data = await AdminShared.api('/api/admin/email-previews', 'GET');
-    defaultTestEmail = data.defaultTestEmail || '';
-    templates = data.templates || [];
-    renderCategories();
-    renderGrid();
-    setStatus(`${templates.length} templates rendered with sample data.`, 'success');
+    try {
+      const data = await AdminShared.api('/api/admin/email-previews', 'GET');
+      if (!validTemplateList(data)) {
+        throw new Error('Template list not confirmed');
+      }
+      defaultTestEmail = data.defaultTestEmail || '';
+      templates = data.templates;
+      listState = 'confirmed';
+      renderCategories();
+      renderGrid();
+      setStatus(`${templates.length} templates.`, 'success');
+    } catch {
+      listState = 'unavailable';
+      templates = [];
+      grid.replaceChildren();
+      setStatus('Could not load email previews. Select Retry previews to try again.', 'error');
+      refresh.textContent = 'Retry previews';
+    } finally {
+      grid.setAttribute('aria-busy', 'false');
+      refresh.disabled = false;
+    }
   }
 
   // The template previews are the Templates tab of the Email Centre; they load when the tab is first opened.
@@ -176,7 +293,9 @@
       .addEventListener('click', () => document.getElementById('emailPreviewDialog').close());
     document.getElementById('emailPreviewDownload').addEventListener('click', downloadHtml);
     document.getElementById('emailPreviewOpenWindow').addEventListener('click', openWindow);
-    AdminShared.fetchCSRFToken().then(loadPreviews).catch(loadPreviews);
+    AdminShared.fetchCSRFToken()
+      .catch(() => null)
+      .then(loadPreviews);
   }
 
   window.AdminEmailPreviews = { start };
