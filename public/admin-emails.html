@@ -13,8 +13,8 @@
   <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=64a662c65c12">
   <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=ed6e7ed2c0fb">
   <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c">
-  <link rel="stylesheet" href="/assets/css/admin-emails.css?v=history-4">
-  <link rel="stylesheet" href="/assets/css/email-previews.css?v=18.7.0">
+  <link rel="stylesheet" href="/assets/css/admin-emails.css?v=ecc352aa51e1">
+  <link rel="stylesheet" href="/assets/css/email-previews.css?v=96f77a74dac5">
     <link rel="icon" href="/assets/nowtrades/tab-8d1881db107c.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/assets/nowtrades/tab-9acd1b59e0b0.svg">
     <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png?v=bbb31db0b0e3">
@@ -228,7 +228,7 @@
         </button>
       </div>
       <div class="campaigns-preview-meta" id="previewMeta">
-        <p class="campaigns-help-text campaigns-preview-hint" style="margin:0;">Updates as you type.</p>
+        <p id="campaignPreviewState" class="campaigns-help-text campaigns-preview-hint" style="margin:0;" role="status" aria-live="polite">Updating preview…</p>
         <div class="campaigns-preview-device-toggle" role="group" aria-label="Preview device size">
           <button class="campaigns-device-btn campaigns-device-btn--active" id="previewDesktopBtn" type="button" title="Desktop preview" aria-pressed="true">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
@@ -241,10 +241,10 @@
       <div class="campaigns-preview-wrap">
         <div class="campaigns-preview-loading" id="previewLoading" aria-hidden="true">
           <span class="campaigns-preview-loading-spinner"></span>
-          <span>Rendering preview…</span>
+          <span data-preview-message>Rendering preview…</span>
         </div>
         <iframe id="campaignPreviewFrame" class="campaigns-preview-frame" title="Email preview"
-          sandbox="allow-same-origin"></iframe>
+          sandbox="allow-same-origin" aria-hidden="true" inert></iframe>
       </div>
     </section>
 
@@ -335,23 +335,22 @@
 
   <section id="emailTabTemplates" role="tabpanel" aria-labelledby="emailTabButtonTemplates" class="email-centre-panel" hidden>
     <h2>Email template previews</h2>
-    <p class="small">Review every local NowTrades email with fixed sample data, hidden preheaders, plain-text fallbacks and test-send controls.</p>
-    <div class="email-preview-warning" role="note">Sample data only. Do not use the previews for real customer, trade business or subscriber content.</div>
+    <p class="small">Sample data only.</p>
   <section class="admin-card email-preview-toolbar" aria-label="Email preview filters">
     <label class="email-preview-search"><span>Search templates</span><input id="emailPreviewSearch" type="search" placeholder="Search by name, category or purpose"></label>
     <label><span>Category</span><select id="emailPreviewCategory"><option value="">All categories</option></select></label>
     <button class="btn btn-secondary" id="emailPreviewRefresh" type="button">Refresh previews</button>
   </section>
 
-  <section class="admin-card email-preview-checklist" aria-labelledby="emailChecklistTitle">
-    <h2 id="emailChecklistTitle">Manual review checklist</h2>
+  <details class="email-preview-checklist">
+    <summary>Review checklist</summary>
     <ul>
       <li>Open key templates in large preview and check desktop/tablet width.</li>
       <li>Confirm CTA routes and unsubscribe links before release.</li>
       <li>Send Gmail, Outlook and mobile test emails before campaign sends.</li>
       <li>Check the generated plain text for security and billing emails.</li>
     </ul>
-  </section>
+  </details>
 
   <div id="emailPreviewStatus" class="campaigns-status" role="status" aria-live="polite"></div>
   <section id="emailPreviewGrid" class="email-preview-grid" aria-live="polite"></section>
@@ -408,6 +407,7 @@
     <button id="emailPreviewOpenWindow" class="btn btn-secondary" type="button">Open HTML</button>
     <button id="emailPreviewDownload" class="btn btn-secondary" type="button">Download HTML</button>
   </div>
+  <p id="emailPreviewDialogStatus" class="small" role="status" aria-live="polite"></p>
   <iframe id="emailPreviewDialogFrame" title="Large email template preview" sandbox="allow-same-origin"></iframe>
 </dialog>
 
@@ -424,9 +424,9 @@
 
 <script src="/assets/js/utils/admin-pager.js?v=18.5.13" defer></script>
 <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
-<script src="/assets/js/pages/admin-campaigns-init.js?v=f4aa64c2e85f" defer></script>
+<script src="/assets/js/pages/admin-campaigns-init.js?v=ca1bbe222b2b" defer></script>
 <script src="/assets/js/pages/admin-campaigns-automation-init.js?v=2cb239ac1f10" defer></script>
-<script src="/assets/js/pages/admin-email-previews-init.js?v=18.5.15" defer></script>
+<script src="/assets/js/pages/admin-email-previews-init.js?v=11b0b6ce3dcf" defer></script>
 <script src="/assets/js/pages/admin-emails-init.js?v=ca640bbe7974" defer></script>
 </body>
 </html>

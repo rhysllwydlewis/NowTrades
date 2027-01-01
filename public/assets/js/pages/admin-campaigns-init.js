@@ -12,15 +12,6 @@
 
 'use strict';
 (function () {
-  // ── Debounce helper ────────────────────────────────────────────────────────
-  function debounce(fn, delay) {
-    let timer;
-    return function (...args) {
-      clearTimeout(timer);
-      timer = setTimeout(() => fn.apply(this, args), delay);
-    };
-  }
-
   // ── DOM refs ──────────────────────────────────────────────────────────────
   let subjectEl,
     titleEl,
@@ -36,7 +27,9 @@
   let newBtn, runReferenceEl;
   let activeRun = null;
   const RUN_KEY = 'nowtrades-campaign-recovery-v1';
-  let previewFrame, previewLoading, refreshBtn, statusEl;
+  let previewFrame, previewLoading, previewStatus, refreshBtn, statusEl;
+  let previewSequence = 0;
+  let previewTimer;
   let recipientBannerText, subjectCharCounter, audienceCountEl;
   let previewDesktopBtn, previewMobileBtn;
 
@@ -57,45 +50,76 @@
     };
   }
 
-  // ── Preview loading indicator ─────────────────────────────────────────────
-  function showPreviewLoading() {
-    if (previewLoading) {
-      previewLoading.classList.remove('hidden');
-    }
-    if (previewFrame) {
-      previewFrame.classList.remove('loaded');
-    }
-  }
-
-  function hidePreviewLoading() {
-    if (previewLoading) {
-      previewLoading.classList.add('hidden');
-    }
-    if (previewFrame) {
-      previewFrame.classList.add('loaded');
-    }
-  }
-
   // ── Live preview ──────────────────────────────────────────────────────────
+  function setPreviewState(state) {
+    const current = state === 'current';
+    const pending = state === 'pending';
+    if (previewFrame) {
+      previewFrame.classList.toggle('loaded', current);
+      previewFrame.inert = !current;
+      previewFrame.setAttribute('aria-hidden', String(!current));
+    }
+    if (previewLoading) {
+      previewLoading.classList.toggle('hidden', current);
+      const spinner = previewLoading.querySelector('.campaigns-preview-loading-spinner');
+      const label = previewLoading.querySelector('[data-preview-message]');
+      if (spinner) {
+        spinner.style.display = pending ? '' : 'none';
+      }
+      if (label) {
+        label.textContent = pending ? 'Rendering preview…' : 'Preview unavailable';
+      }
+    }
+    if (previewStatus) {
+      previewStatus.textContent = current
+        ? 'Preview matches the current draft.'
+        : pending
+          ? 'Updating preview…'
+          : 'Preview unavailable. Refresh to retry.';
+    }
+  }
+
+  function queuePreview() {
+    // Invalidate in-flight receipts immediately, not at the end of the debounce.
+    previewSequence++;
+    clearTimeout(previewTimer);
+    setPreviewState('pending');
+    previewTimer = setTimeout(refreshPreview, 400);
+  }
+
   async function refreshPreview() {
+    clearTimeout(previewTimer);
+    const sequence = ++previewSequence;
     const values = getEditorValues();
-    showPreviewLoading();
+    const draft = JSON.stringify(values);
+    setPreviewState('pending');
     try {
       const data = await AdminShared.api('/api/admin/campaigns/preview', 'POST', values);
-      if (data && data.html) {
-        const doc = previewFrame.contentDocument || previewFrame.contentWindow.document;
-        doc.open();
-        doc.write(data.html);
-        doc.close();
+      if (sequence !== previewSequence) {
+        return;
       }
-    } catch (err) {
-      // Preview errors are non-critical — silently ignore
-    } finally {
-      hidePreviewLoading();
+      if (draft !== JSON.stringify(getEditorValues())) {
+        queuePreview();
+        return;
+      }
+      if (data?.ok !== true || typeof data?.html !== 'string' || !data.html.trim()) {
+        throw new Error('Preview not confirmed');
+      }
+      const doc = previewFrame.contentDocument || previewFrame.contentWindow.document;
+      doc.open();
+      doc.write(data.html);
+      doc.close();
+      setPreviewState('current');
+    } catch {
+      if (sequence === previewSequence) {
+        if (draft !== JSON.stringify(getEditorValues())) {
+          queuePreview();
+        } else {
+          setPreviewState('unavailable');
+        }
+      }
     }
   }
-
-  const debouncedRefreshPreview = debounce(refreshPreview, 400);
 
   // ── Recipient banner ──────────────────────────────────────────────────────
   async function loadRecipientCount() {
@@ -416,6 +440,7 @@
     audienceEl = document.getElementById('campaignAudience');
     previewFrame = document.getElementById('campaignPreviewFrame');
     previewLoading = document.getElementById('previewLoading');
+    previewStatus = document.getElementById('campaignPreviewState');
     refreshBtn = document.getElementById('refreshPreviewBtn');
     statusEl = document.getElementById('campaignStatus');
     recipientBannerText = document.getElementById('recipientBannerText');
@@ -438,7 +463,7 @@
       ctaUrlEl,
     ].forEach(el => {
       if (el) {
-        el.addEventListener('input', debouncedRefreshPreview);
+        el.addEventListener('input', queuePreview);
       }
     });
 
@@ -485,7 +510,7 @@
     if (audienceEl) {
       audienceEl.addEventListener('change', () => {
         updateAudienceCount();
-        debouncedRefreshPreview();
+        queuePreview();
       });
     }
 
@@ -543,7 +568,9 @@
     if (window.__CSRF_TOKEN__) {
       refreshPreview();
     } else {
-      AdminShared.fetchCSRFToken().then(refreshPreview).catch(refreshPreview);
+      AdminShared.fetchCSRFToken()
+        .catch(() => {})
+        .then(refreshPreview);
     }
   }
 
