@@ -107,27 +107,27 @@
     section.setAttribute('aria-labelledby', 'analyticsDecisionTitle');
     section.innerHTML = `
       <div class="analytics-decision-header">
-        <div><span class="analytics-decision-eyebrow">Decision dashboard</span><h2 id="analyticsDecisionTitle">What changed, what converted and what needs attention</h2><p id="analyticsReportWindow" aria-live="polite"></p></div>
+        <div><h2 id="analyticsDecisionTitle">Period comparison</h2><p id="analyticsReportWindow" aria-live="polite"></p></div>
         <button id="analyticsExportCsv" disabled type="button" class="btn-secondary">Export current period CSV</button>
       </div>
       <div id="analyticsComparisonGrid" class="analytics-comparison-grid" aria-label="Current versus previous period"><div class="analytics-decision-empty">Loading period comparison…</div></div>
       <div class="analytics-decision-grid analytics-decision-grid--two">
         <article class="analytics-decision-card">
-          <div class="analytics-decision-card__header"><div><span>Conversion quality</span><h3>Completed actions by type</h3></div><strong id="analyticsConversionRate">—</strong></div>
-          <p class="analytics-decision-card__intro">Actions and unique converting sessions are shown separately so repeated actions are not mistaken for unique customers.</p>
+          <div class="analytics-decision-card__header"><div><h3>Completed actions by type</h3></div><strong id="analyticsConversionRate">—</strong></div>
+          <p class="analytics-decision-card__intro">Actions and unique converting sessions are counted separately.</p>
           <div id="analyticsConversionBreakdown" class="analytics-decision-list"><div class="analytics-decision-empty">Loading conversions…</div></div>
         </article>
         <article class="analytics-decision-card">
-          <div class="analytics-decision-card__header"><div><span>Homepage performance</span><h3>Live and preview homepage paths</h3></div><strong id="analyticsActiveHomepage">—</strong></div>
-          <p class="analytics-decision-card__intro">Preview paths are version-specific. Historic visits to the live root path remain labelled as live because the active version can change later.</p>
+          <div class="analytics-decision-card__header"><div><h3>Live and preview homepages</h3></div><strong id="analyticsActiveHomepage">—</strong></div>
+          <p class="analytics-decision-card__intro">Preview paths identify the version. Historic live visits stay labelled live, even when the active version changes.</p>
           <div id="analyticsHomepageTable" class="analytics-decision-table-wrap"><div class="analytics-decision-empty">Loading homepage performance…</div></div>
         </article>
       </div>
       <div class="analytics-decision-grid analytics-decision-grid--two">
-        <article class="analytics-decision-card"><div class="analytics-decision-card__header"><div><span>Marketplace intelligence</span><h3>Supplier signals</h3></div></div><div id="analyticsSupplierPerformance" class="analytics-decision-table-wrap"><div class="analytics-decision-empty">Loading supplier signals…</div></div></article>
-        <article class="analytics-decision-card"><div class="analytics-decision-card__header"><div><span>Marketplace intelligence</span><h3>Package signals</h3></div></div><div id="analyticsPackagePerformance" class="analytics-decision-table-wrap"><div class="analytics-decision-empty">Loading package signals…</div></div></article>
+        <article class="analytics-decision-card"><div class="analytics-decision-card__header"><div><h3>Trade business signals</h3></div></div><div id="analyticsSupplierPerformance" class="analytics-decision-table-wrap"><div class="analytics-decision-empty">Loading supplier signals…</div></div></article>
+        <article class="analytics-decision-card"><div class="analytics-decision-card__header"><div><h3>Service signals</h3></div></div><div id="analyticsPackagePerformance" class="analytics-decision-table-wrap"><div class="analytics-decision-empty">Loading package signals…</div></div></article>
       </div>
-      <article class="analytics-decision-card analytics-definition-card"><div class="analytics-decision-card__header"><div><span>Data confidence</span><h3>Definitions and limits</h3></div></div><div id="analyticsDefinitions" class="analytics-definition-grid"><div class="analytics-decision-empty">Loading definitions…</div></div></article>`;
+      <article class="analytics-decision-card analytics-definition-card"><div class="analytics-decision-card__header"><div><h3>Definitions and limits</h3></div></div><div id="analyticsDefinitions" class="analytics-definition-grid"><div class="analytics-decision-empty">Loading definitions…</div></div></article>`;
     return section;
   }
 

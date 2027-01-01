@@ -163,6 +163,28 @@ describe('background job telemetry', () => {
     );
   });
 
+  test('labels policy source review reminders and historical date update flags without implying runtime publication', async () => {
+    const db = {
+      read: jest.fn().mockResolvedValue({}),
+      findWithOptions: jest.fn(async collection =>
+        collection === 'audit_logs'
+          ? [{ id: 'historical-fixture', timestamp: '2026-07-01T02:00:00Z' }]
+          : []
+      ),
+    };
+    const data = await getDashboardData({
+      db,
+      now: new Date('2026-07-17T10:00:00Z'),
+      dateService: { getStatus: () => ({ scheduled: true, nextRun: '2026-08-01T02:00:00Z' }) },
+    });
+    const job = data.jobs.find(row => row.key === JOB_KEYS.DATE_MANAGEMENT);
+    expect(job.name).toBe('Policy source review reminders');
+    expect(job.description).toContain('only in reviewed, version-controlled edits');
+    expect(job.legacyTelemetry).toContain('historical');
+    expect(job.history[0].metrics).toEqual({ historicalDateUpdateRecorded: true });
+    expect(job.history[0].metrics).not.toHaveProperty('datesUpdated');
+  });
+
   test('does not mark update-only legacy evidence overdue', () => {
     const definition = {
       enabled: true,
