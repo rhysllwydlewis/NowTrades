@@ -489,7 +489,7 @@
       syncRefreshControls();
       if (refreshQueued && window.AdminOverviewActive === true) {
         refreshQueued = false;
-        void runRefresh();
+        runRefresh();
       } else {
         window.setTimeout(ensurePostHogGuidance, 250);
         displayFreshness();
@@ -511,7 +511,7 @@
     }
     autoRefreshTimer = window.setTimeout(() => {
       if (window.AdminOverviewActive === true) {
-        void runRefresh();
+        runRefresh();
         scheduleAutoRefresh();
       }
     }, AUTO_REFRESH_INTERVAL_MS);
@@ -537,7 +537,7 @@
     if (refreshInFlight) {
       refreshQueued = true;
     } else {
-      void runRefresh();
+      runRefresh();
     }
     scheduleAutoRefresh();
   }

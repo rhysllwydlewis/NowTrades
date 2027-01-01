@@ -698,10 +698,10 @@
     document.addEventListener('analytics:overview-refresh', load);
     document.getElementById('analyticsRefreshBtn')?.addEventListener('click', () => {
       if (window.AdminOverviewRefreshManaged !== true) {
-        void load();
+        load();
       }
     });
-    void load();
+    load();
   }
 
   if (document.readyState === 'loading') {
