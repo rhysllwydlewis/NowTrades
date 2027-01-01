@@ -135,7 +135,7 @@
             </select>
           </div>
           
-          ${unverified ? `<p class="small">Original audience is unknown. This notice is withheld from the public banner and cannot be resent. Review its message before choosing to publish it publicly.</p>` : ''}
+          ${unverified ? '<p class="small">Original audience is unknown. This notice is withheld from the public banner and cannot be resent. Review its message before choosing to publish it publicly.</p>' : ''}
           ${
             notificationOnly
               ? `<p class="small">In-app only · ${audienceLabels[announcement.notificationAudience] || 'Audience unavailable'}</p>`
@@ -289,7 +289,7 @@
           }
         });
       });
-    } catch (err) {
+    } catch {
       document.getElementById('announcementsList').innerHTML =
         '<p class="small" style="color:#dc2626;">Failed to load announcements</p>';
     }
@@ -499,7 +499,7 @@
 
       // Update FAQ count for default order in new FAQs
       faqCount = faqs.length;
-    } catch (err) {
+    } catch {
       document.getElementById('faqsList').innerHTML =
         '<p class="small" style="color:#dc2626;">Failed to load FAQs</p>';
     }
@@ -542,7 +542,7 @@
           unfeaturePackage(id);
         });
       });
-    } catch (err) {
+    } catch {
       document.getElementById('featuredPackagesList').innerHTML =
         '<p class="small" style="color:#dc2626;">Failed to load featured services</p>';
     }

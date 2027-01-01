@@ -176,3 +176,25 @@ test('a different unresolved draft requires explicit confirmation and cancellati
   expect(state.writes[0].body.requestId).not.toBe(state.writes[1].body.requestId);
   expect(state.writes[1].body.answer).toBe('Revised draft');
 });
+
+test('unavailable content lists show failure rather than an empty success', async ({ page }) => {
+  await fixture(page, 'faq');
+  await page.route(
+    url =>
+      url.origin === origin &&
+      [
+        '/api/admin/content/announcements',
+        '/api/admin/content/faqs',
+        '/api/admin/packages',
+      ].includes(url.pathname),
+    route => route.fulfill({ status: 503, json: { error: 'Unavailable fixture' } })
+  );
+  await page.goto(origin + '/admin-content', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#announcementsList')).toHaveText('Failed to load announcements');
+  await page.locator('[data-tab="faqs"]').click();
+  await expect(page.locator('#faqsList')).toHaveText('Failed to load FAQs');
+  await page.locator('[data-tab="featured"]').click();
+  await expect(page.locator('#featuredPackagesList')).toHaveText(
+    'Failed to load featured services'
+  );
+});
