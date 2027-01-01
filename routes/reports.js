@@ -13,6 +13,7 @@ const dbUnified = require('../db-unified');
 const { authRequired, roleRequired } = require('../middleware/auth');
 const { auditLog, AUDIT_ACTIONS } = require('../middleware/audit');
 const { csrfProtection } = require('../middleware/csrf');
+const { recordReportDecision } = require('../services/adminReportDecision.service');
 const rateLimit = require('express-rate-limit');
 const {
   MAX_CASE_TEXT,
@@ -320,10 +321,21 @@ router.get('/admin/reports/:id', authRequired, roleRequired('admin'), async (req
   }
 });
 
+function decisionFailure(res, error) {
+  if (error.reportDecision) {
+    return res.status(error.status).json({ error: error.message });
+  }
+  if (error.code === 'TRANSACTION_REQUIRED') {
+    return res.status(503).json({ error: 'Report decisions require transactional storage.' });
+  }
+  logger.error('Report decision could not be confirmed');
+  return res.status(503).json({ error: 'Report decision could not be confirmed. Reload and review the current case.' });
+}
+
 /**
  * POST /api/admin/reports/:id/resolve
  * Resolve a report (admin only)
- * Body: { resolution, action, notes }
+ * Body: { resolution, action, notes, expectedStatus, expectedUpdatedAt }
  * resolution: 'valid', 'invalid', 'duplicate'
  * action: 'content_removed', 'user_warned', 'user_suspended', 'no_action'
  */
@@ -334,7 +346,7 @@ router.post(
   csrfProtection,
   async (req, res) => {
     const { id } = req.params;
-    const { resolution, action, notes } = req.body;
+    const { resolution, action, notes, expectedStatus, expectedUpdatedAt } = req.body || {};
 
     if (!resolution) {
       return res.status(400).json({ error: 'Resolution is required' });
@@ -346,54 +358,31 @@ router.post(
         error: `Invalid resolution. Must be one of: ${validResolutions.join(', ')}`,
       });
     }
-
-    const report = await dbUnified.findOne('reports', { id });
-
-    if (!report) {
-      return res.status(404).json({ error: 'Report not found' });
+    if ((notes !== undefined && typeof notes !== 'string') ||
+        (action !== undefined && typeof action !== 'string')) {
+      return res.status(400).json({ error: 'Report decision action and notes must be text.' });
     }
 
-    if (report.status === 'resolved' || report.status === 'dismissed') {
-      return res.status(400).json({ error: 'Report has already been resolved' });
+    try {
+      const report = await recordReportDecision({
+        db: dbUnified,
+        auditLog,
+        auditAction: AUDIT_ACTIONS.REPORT_RESOLVED,
+        id,
+        expectedStatus,
+        expectedUpdatedAt,
+        changes: {
+          status: 'resolved',
+          resolution,
+          action: action || 'no_action',
+          resolutionNotes: notes || '',
+        },
+        actor: req.user,
+      });
+      return res.json({ message: 'Report resolved successfully', report });
+    } catch (error) {
+      return decisionFailure(res, error);
     }
-
-    // Update report
-    const now = new Date().toISOString();
-    const setFields = {
-      status: 'resolved',
-      resolution,
-      action: action || 'no_action',
-      resolutionNotes: notes || '',
-      resolvedBy: req.user.id,
-      resolvedByEmail: req.user.email,
-      resolvedAt: now,
-      updatedAt: now,
-    };
-
-    await dbUnified.updateOne('reports', { id }, { $set: setFields });
-
-    // Create audit log
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.REPORT_RESOLVED,
-      targetType: 'report',
-      targetId: id,
-      details: {
-        reportType: report.type,
-        targetId: report.targetId,
-        resolution,
-        action,
-        notes,
-      },
-    });
-
-    logger.info(`Report ${id} resolved by ${req.user.email}: ${resolution}`);
-
-    res.json({
-      message: 'Report resolved successfully',
-      report: reportSummary(report),
-    });
   }
 );
 
@@ -408,53 +397,31 @@ router.post(
   csrfProtection,
   async (req, res) => {
     const { id } = req.params;
-    const { notes } = req.body;
-
-    const report = await dbUnified.findOne('reports', { id });
-
-    if (!report) {
-      return res.status(404).json({ error: 'Report not found' });
+    const { notes, expectedStatus, expectedUpdatedAt } = req.body || {};
+    if (notes !== undefined && typeof notes !== 'string') {
+      return res.status(400).json({ error: 'Report decision notes must be text.' });
     }
 
-    // Update report
-    const now = new Date().toISOString();
-    await dbUnified.updateOne(
-      'reports',
-      { id },
-      {
-        $set: {
+    try {
+      const report = await recordReportDecision({
+        db: dbUnified,
+        auditLog,
+        auditAction: AUDIT_ACTIONS.REPORT_DISMISSED,
+        id,
+        expectedStatus,
+        expectedUpdatedAt,
+        changes: {
           status: 'dismissed',
           resolution: 'invalid',
           action: 'no_action',
           resolutionNotes: notes || 'Dismissed by admin',
-          resolvedBy: req.user.id,
-          resolvedByEmail: req.user.email,
-          resolvedAt: now,
-          updatedAt: now,
         },
-      }
-    );
-
-    // Create audit log
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.REPORT_DISMISSED,
-      targetType: 'report',
-      targetId: id,
-      details: {
-        reportType: report.type,
-        targetId: report.targetId,
-        notes,
-      },
-    });
-
-    logger.info(`Report ${id} dismissed by ${req.user.email}`);
-
-    res.json({
-      message: 'Report dismissed successfully',
-      report: reportSummary(report),
-    });
+        actor: req.user,
+      });
+      return res.json({ message: 'Report dismissed successfully', report });
+    } catch (error) {
+      return decisionFailure(res, error);
+    }
   }
 );
 

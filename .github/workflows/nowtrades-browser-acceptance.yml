@@ -229,6 +229,7 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/general-report-evidence.test.js
+          tests/unit/admin-report-decision.test.js
           tests/integration/general-report-broad-readers.test.js
           tests/integration/ops-bot-route.test.js
           tests/integration/reports-messenger-v4-fallback.test.js
@@ -373,7 +374,7 @@ jobs:
       - name: Verify triage ordering and waiting age
         run: npx --no-install playwright test e2e/admin-ticket-triage.spec.js --project=chromium
       - name: Verify report summaries and selected case details
-        run: npx --no-install playwright test e2e/admin-report-case-evidence.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-report-case-evidence.spec.js e2e/admin-report-decision-revision.spec.js --project=chromium
       - name: Verify separated public announcement and private notification controls
         run: npx --no-install playwright test e2e/admin-quick-notify-audience.spec.js e2e/admin-quick-notify-labels.spec.js --project=chromium
       - name: Verify ordered public FAQ topics and structured content
