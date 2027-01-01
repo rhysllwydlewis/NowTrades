@@ -1,6 +1,7 @@
 'use strict';
 (function () {
   let allPackages = [];
+  let packagesAvailable = false;
   let allSuppliers = [];
   // Keep pending files and asynchronous callbacks tied to the editor that owns them.
   let activeDraft = {};
@@ -42,8 +43,10 @@
         throw new Error('Service list could not be confirmed');
       }
       allPackages = data.items;
+      packagesAvailable = true;
       applyFiltersAndRender();
     } catch (err) {
+      packagesAvailable = false;
       console.error('Failed to load services:', err);
       if (typeof Toast !== 'undefined') {
         Toast.error(`Failed to load services: ${err.message}`);
@@ -117,7 +120,14 @@
       }
     }
     if (packageId) {
-      window.editPackage(packageId);
+      const status = document.getElementById('linkedServiceStatus');
+      if (!packagesAvailable) {
+        status.textContent = 'This service could not be loaded. Refresh to retry.';
+      } else if (!allPackages.some(pkg => pkg.id === packageId)) {
+        status.textContent = 'This service was not found. It may have been deleted.';
+      } else {
+        window.editPackage(packageId);
+      }
     }
   }
 

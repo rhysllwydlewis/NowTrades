@@ -146,6 +146,7 @@
       const report = data.report;
       const evidence = report.targetData || {};
       const fields = [
+        ['Case', report.id],
         ['Type', report.type],
         ['Reason', report.reason],
         ['Status', report.status],
@@ -327,6 +328,10 @@
         return;
       }
       started = true;
+      const linkedReport = new URLSearchParams(window.location.search).get('report');
+      if (linkedReport) {
+        showReportCase(linkedReport);
+      }
       loadReports();
     },
   };
