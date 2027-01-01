@@ -179,13 +179,13 @@
       const clearBtn = document.getElementById('ap-clear-filters-btn');
       if (clearBtn) {
         clearBtn.addEventListener('click', () => {
-          const s = document.getElementById('partnerSearch');
-          const f = document.getElementById('statusFilter');
-          if (s) {
-            s.value = '';
+          const searchInput = document.getElementById('partnerSearch');
+          const statusFilter = document.getElementById('statusFilter');
+          if (searchInput) {
+            searchInput.value = '';
           }
-          if (f) {
-            f.value = '';
+          if (statusFilter) {
+            statusFilter.value = '';
           }
           renderTable();
         });
@@ -213,9 +213,9 @@
         <td>
           ${
             isDeleted
-              ? `<span style="color:#566176;font-size:0.8rem;font-style:italic;">Account deleted</span>`
+              ? '<span style="color:#566176;font-size:0.8rem;font-style:italic;">Account deleted</span>'
               : !canManage
-                ? `<span class="small">Partner ID unavailable</span>`
+                ? '<span class="small">Partner ID unavailable</span>'
                 : `<div style="display:flex;gap:0.4rem;flex-wrap:nowrap;">
             <button class="ef-cta ap-action-btn ap-action-btn--view" data-action="view" data-id="${esc(p.id)}" aria-label="View ${esc(p.user?.name || 'partner')}">View</button>
             ${
@@ -788,10 +788,10 @@
 
   async function getCsrf() {
     try {
-      const r = await fetch('/api/v1/csrf-token', { credentials: 'include' });
-      const d = await r.json();
-      return d.csrfToken || '';
-    } catch (_) {
+      const response = await fetch('/api/v1/csrf-token', { credentials: 'include' });
+      const data = await response.json();
+      return data.csrfToken || '';
+    } catch {
       return '';
     }
   }
@@ -830,7 +830,7 @@
             return;
           }
           const confirmed =
-            window.AdminShared && window.AdminShared.showConfirmModal
+            window.AdminShared?.showConfirmModal
               ? await window.AdminShared.showConfirmModal({
                   title: 'Disable partner?',
                   message:
