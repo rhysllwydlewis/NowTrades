@@ -1,6 +1,6 @@
-(() => {
-  'use strict';
+'use strict';
 
+(() => {
   // The server replaces this picture with an admin-selected photo or video when configured.
   const hero = document.querySelector('.nt-hero:not(.nt-managed-hero)');
   const art = hero?.querySelector('.nt-hero-art');
@@ -28,11 +28,11 @@
   let playing = !reduced.matches && !saveData;
   let visible = !('IntersectionObserver' in window);
   let current = 0;
-  let timer;
+  let timer = null;
   let generation = 0;
-  let start;
-  let warmed;
-  let transition;
+  let start = null;
+  let warmed = null;
+  let transition = null;
 
   function canRotate() {
     return playing && visible && !document.hidden && !hero.querySelector('form:focus-within');
