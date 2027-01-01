@@ -9,6 +9,10 @@
   let revenueChart = null;
   let plansChart = null;
 
+  let latest = null;
+  let lastGood = null;
+  let generation = 0;
+
   // Filter state
   const currentFilters = {
     status: 'all',
@@ -25,7 +29,7 @@
       return response;
     } catch (error) {
       console.error('Error loading Stripe analytics:', error);
-      return { available: false };
+      return { available: false, status: 'unavailable' };
     }
   }
 
@@ -36,11 +40,27 @@
   async function loadPayments() {
     try {
       const response = await AdminShared.api('/api/admin/payments');
-      return { items: response.items || [], summary: response.summary || null };
+      const summary = response?.summary;
+      const totals = [
+        'totalRevenue',
+        'monthRevenue',
+        'totalTransactions',
+        'activeSubscriptions',
+        'refundedTotal',
+      ];
+      if (
+        !Array.isArray(response?.items) ||
+        !totals.every(key => Number.isFinite(summary?.[key])) ||
+        ![summary.revenueByMonth, summary.planDistribution].every(
+          group => group && typeof group === 'object' && !Array.isArray(group)
+        )
+      ) {
+        throw new Error('Incomplete payments response');
+      }
+      return response;
     } catch (error) {
       console.error('Error loading payments:', error);
-      AdminShared.showToast('Failed to load payments', 'error');
-      return { items: [], summary: null };
+      return null;
     }
   }
 
@@ -95,13 +115,7 @@
    * neither moves with the table filters. Live Stripe data adds the last 30 days, net of refunds.
    */
   function renderStats(summary, stripeAnalytics) {
-    const stats = summary || {
-      totalRevenue: 0,
-      monthRevenue: 0,
-      refundedTotal: 0,
-      totalTransactions: 0,
-      activeSubscriptions: 0,
-    };
+    const stats = summary;
     const undatedRefunds = Number(stats.undatedRefundTotal) || 0;
     const useStripe =
       stripeAnalytics?.available && typeof stripeAnalytics.netRevenueLast30Days === 'number';
@@ -137,9 +151,9 @@
    * Render revenue chart
    */
   function renderRevenueChart(summary) {
-    const stats = summary || { revenueByMonth: {} };
+    const stats = summary;
     const ctx = document.getElementById('revenueChart');
-    if (!ctx) {
+    if (!ctx || typeof Chart !== 'function') {
       return;
     }
 
@@ -207,9 +221,9 @@
    * Render plans distribution chart
    */
   function renderPlansChart(summary) {
-    const stats = summary || { planDistribution: {} };
+    const stats = summary;
     const ctx = document.getElementById('plansChart');
-    if (!ctx) {
+    if (!ctx || typeof Chart !== 'function') {
       return;
     }
 
@@ -267,7 +281,7 @@
   /**
    * Render payments table
    */
-  function renderPaymentsTable(payments) {
+  function renderPaymentsTable(payments, emptyMessage) {
     const tbody = document.getElementById('paymentsTableBody');
     if (!tbody) {
       return;
@@ -277,7 +291,7 @@
       tbody.innerHTML = `
         <tr>
           <td colspan="6" style="text-align: center; padding: 2rem; color: #566176;">
-            No payments match these filters
+            ${emptyMessage}
           </td>
         </tr>
       `;
@@ -351,43 +365,76 @@
       .join('');
   }
 
-  /**
-   * Initialize the page
-   */
-  async function loadAndShow() {
-    // Load data
-    const [{ items: payments, summary }, stripeAnalytics] = await Promise.all([
-      loadPayments(),
-      loadStripeAnalytics(),
-    ]);
-
-    // Update Stripe status indicator
-    const stripeStatusEl = document.getElementById('stripeStatus');
-    if (stripeStatusEl) {
-      if (stripeAnalytics?.available) {
-        stripeStatusEl.textContent = '✓ Connected';
-        stripeStatusEl.style.background = '#dcfce7';
-        stripeStatusEl.style.color = '#166534';
-        AdminShared.showToast('Live Stripe analytics loaded', 'success');
-      } else {
-        stripeStatusEl.textContent = '○ Not Configured';
-        stripeStatusEl.style.background = '#fef3c7';
-        stripeStatusEl.style.color = '#92400e';
+  function showUnavailable() {
+    [
+      'totalRevenue',
+      'monthRevenue',
+      'activeSubscriptions',
+      'totalTransactions',
+      'revenueChange',
+      'subscriptionChange',
+      'monthChange',
+      'transactionChange',
+    ].forEach(id => {
+      const element = document.getElementById(id);
+      if (element) {
+        element.textContent = '—';
       }
+    });
+    revenueChart?.destroy();
+    plansChart?.destroy();
+    revenueChart = null;
+    plansChart = null;
+    renderPaymentsTable([], 'Payment records unavailable');
+    const status = document.getElementById('paymentsCount');
+    if (status) {
+      status.textContent = lastGood
+        ? `Unavailable. Last successful refresh: ${lastGood.toLocaleString('en-GB')}. Retry with Refresh Data.`
+        : 'Unavailable. Retry with Refresh Data.';
     }
-
-    refreshData(payments, summary, stripeAnalytics);
-    setupEventListeners(payments, summary, stripeAnalytics);
   }
 
-  /**
-   * Setup event listeners
-   */
-  function setupEventListeners(payments, summary, stripeAnalytics) {
-    // The filters always apply to the latest data, including after a refresh
-    const latest = { payments, summary, stripeAnalytics };
-    const redraw = () => refreshData(latest.payments, latest.summary, latest.stripeAnalytics);
+  async function reload(announce = true) {
+    const request = ++generation;
+    const [data, stripe] = await Promise.all([loadPayments(), loadStripeAnalytics()]);
+    if (request !== generation) {
+      return;
+    }
+    const connected = stripe?.available === true;
+    const disabled = stripe?.available === false && stripe.status === 'not_configured';
+    const indicator = document.getElementById('stripeStatus');
+    if (indicator) {
+      indicator.textContent = connected ? 'Connected' : disabled ? 'Not configured' : 'Unavailable';
+      indicator.style.background = connected ? '#dcfce7' : '#fef3c7';
+      indicator.style.color = connected ? '#166534' : '#92400e';
+    }
+    if (!data) {
+      latest = null;
+      showUnavailable();
+      if (announce) {
+        AdminShared.showToast('Payment records unavailable', 'error');
+      }
+      return;
+    }
+    lastGood = new Date();
+    latest = { ...data, stripe };
+    redraw();
+    if (announce) {
+      if (connected || disabled) {
+        AdminShared.showToast('Payment records refreshed', 'success');
+      } else {
+        AdminShared.showToast('Payment records refreshed; Stripe unavailable', 'warning');
+      }
+    }
+  }
 
+  function redraw() {
+    if (latest) {
+      refreshData(latest.items, latest.summary, latest.stripe);
+    }
+  }
+
+  function setupEventListeners() {
     const filterBindings = [
       ['statusFilter', 'status'],
       ['planFilter', 'plan'],
@@ -403,20 +450,6 @@
       }
     });
 
-    const reload = async () => {
-      const [loaded, newStripeAnalytics] = await Promise.all([
-        loadPayments(),
-        loadStripeAnalytics(),
-      ]);
-      latest.payments = loaded.items;
-      latest.summary = loaded.summary;
-      latest.stripeAnalytics = newStripeAnalytics;
-      redraw();
-      AdminShared.showToast('Payment data refreshed', 'success');
-    };
-
-    // Make refresh function available globally for navbar refresh button
-    window.refreshDashboardData = reload;
     const refreshButton = document.getElementById('refreshBtn');
     if (refreshButton) {
       refreshButton.addEventListener('click', reload);
@@ -432,7 +465,10 @@
     renderStats(summary, stripeAnalytics);
     renderRevenueChart(summary);
     renderPlansChart(summary);
-    renderPaymentsTable(filteredPayments);
+    renderPaymentsTable(
+      filteredPayments,
+      payments.length ? 'No payments match these filters' : 'No payments recorded'
+    );
 
     const countEl = document.getElementById('paymentsCount');
     if (countEl) {
@@ -448,8 +484,9 @@
     }
     started = true;
     window.AdminClosureBilling?.start();
-    loadAndShow();
+    setupEventListeners();
+    reload(false);
   }
 
-  window.AdminPayments = { start };
+  window.AdminPayments = { start, reload };
 })();

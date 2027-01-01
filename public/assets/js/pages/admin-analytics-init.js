@@ -314,7 +314,11 @@
     }
     updateLiveRefreshStatus('live');
     autoRefreshTimer = window.setTimeout(() => {
-      if (refreshButton && !refreshButton.disabled) {
+      if (
+        refreshButton &&
+        !refreshButton.disabled &&
+        document.getElementById('panel-payments')?.hidden !== false
+      ) {
         refreshButton.click();
       }
       scheduleAutoRefresh();
@@ -327,7 +331,11 @@
       updateLiveRefreshStatus('paused');
       return;
     }
-    if (refreshButton && !refreshButton.disabled) {
+    if (
+      refreshButton &&
+      !refreshButton.disabled &&
+      document.getElementById('panel-payments')?.hidden !== false
+    ) {
       refreshButton.click();
     }
     scheduleAutoRefresh();
@@ -336,6 +344,24 @@
   function init() {
     loadDecisionAssets();
     refreshButton = document.getElementById('analyticsRefreshBtn');
+    const paymentsVisible = () => document.getElementById('panel-payments')?.hidden === false;
+    // A single dispatcher consults the visible tab even after a deep-link or tab switch.
+    window.refreshDashboardData = () => {
+      if (paymentsVisible()) {
+        return window.AdminPayments?.reload();
+      }
+      refreshButton?.click();
+    };
+    refreshButton?.addEventListener(
+      'click',
+      event => {
+        if (paymentsVisible()) {
+          event.stopImmediatePropagation();
+          window.AdminPayments?.reload();
+        }
+      },
+      true
+    );
     ensureLiveRefreshStatus();
     if (refreshButton) {
       refreshButton.title = 'Refresh now · this page also refreshes automatically every 15 seconds';

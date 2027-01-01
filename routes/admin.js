@@ -4883,19 +4883,17 @@ router.get('/payments', authRequired, roleRequired('admin'), async (_req, res) =
   try {
     // Strict reads: if the database cannot be read this must fail, not quietly show totals worked
     // out from an empty or stale local copy
-    const strict = { throwOnError: true };
+    const strict = { throwOnError: true, requireCurrent: true };
     const [payments, users, invoices, subscriptions] = await Promise.all([
       dbUnified.read('payments', strict),
       dbUnified.read('users', strict),
       dbUnified.read('invoices', strict),
       dbUnified.read('subscriptions', strict),
     ]);
-    const { items, summary } = buildPaymentsView({
-      payments: payments || [],
-      users: users || [],
-      invoices: invoices || [],
-      subscriptions: subscriptions || [],
-    });
+    if (![payments, users, invoices, subscriptions].every(Array.isArray)) {
+      throw new Error('Payment report source unavailable');
+    }
+    const { items, summary } = buildPaymentsView({ payments, users, invoices, subscriptions });
     res.json({ items, summary });
   } catch (error) {
     logger.error('Error reading payments:', error);
@@ -4962,6 +4960,7 @@ router.get('/stripe-analytics', authRequired, roleRequired('admin'), async (_req
     return res.json({
       error: 'Stripe not configured',
       available: false,
+      status: 'not_configured',
       message: 'Stripe analytics are not available. Using local payment data instead.',
     });
   }

@@ -19,7 +19,7 @@ jest.mock('../../db-unified', () => ({
     if (mockStore.failOn === name) {
       throw new Error('boom');
     }
-    return mockStore[name] || [];
+    return Object.hasOwn(mockStore, name) ? mockStore[name] : [];
   }),
   findOne: jest.fn(),
   find: jest.fn(),
@@ -35,11 +35,12 @@ jest.mock('../../utils/logger', () => ({
 
 const express = require('express');
 const request = require('supertest');
+const adminRoutes = require('../../routes/admin');
 
 const app = () => {
   const server = express();
   server.use(express.json());
-  server.use('/api/admin', require('../../routes/admin'));
+  server.use('/api/admin', adminRoutes);
   return server;
 };
 
@@ -89,6 +90,16 @@ describe('GET /api/admin/payments', () => {
     expect(response.body.summary.totalRevenue).toBe(0);
   });
 
+  it.each(['payments', 'users', 'invoices', 'subscriptions'])(
+    'does not convert a malformed %s collection into a zero',
+    async key => {
+      mockStore[key] = null;
+      const response = await request(app()).get('/api/admin/payments');
+      expect(response.status).toBe(500);
+      expect(response.body).not.toHaveProperty('summary');
+    }
+  );
+
   it('says so when a collection cannot be read, instead of showing zeros', async () => {
     mockStore.failOn = 'invoices';
     const response = await request(app()).get('/api/admin/payments');
@@ -106,6 +117,7 @@ describe('financial reads are strict', () => {
       ([name, options]) =>
         ['payments', 'users', 'invoices', 'subscriptions'].includes(name) &&
         options &&
+        options.requireCurrent === true &&
         options.throwOnError === true
     );
     expect(strictReads.map(([name]) => name).sort()).toEqual([
