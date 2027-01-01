@@ -263,3 +263,31 @@ body.has-admin-navbar.admin .email-centre-hero .email-centre-eyebrow { color: #5
 /* Under 600px the shared .ef-cta rule makes every button full width, which made the preview's
    Refresh button wider than its header and pushed the Campaigns tab sideways on a phone. */
 body.has-admin-navbar.admin .campaigns-preview-header .campaigns-refresh-btn { width: auto; }
+
+
+/* Size each track to the available card, not its widest field or preview. */
+#emailTabCampaigns .campaigns-layout > *,
+#emailTabCampaigns .campaigns-cta-field,
+#emailTabCampaigns .campaigns-schedule-fields > * {
+  min-width: 0;
+}
+
+#emailTabCampaigns :is(input, textarea, select, iframe) {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+#emailTabCampaigns .campaigns-schedule-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+#emailTabCampaigns :is(.campaigns-status, #automationLastSent) { overflow-wrap: anywhere; }
+#emailTabCampaigns .campaigns-preview-header { flex-wrap: wrap; gap: 0.5rem; }
+
+@media (max-width: 600px) {
+  #emailTabCampaigns .campaigns-inline-row { flex-direction: column; }
+  #emailTabCampaigns .campaigns-inline-row input { flex: auto; }
+}

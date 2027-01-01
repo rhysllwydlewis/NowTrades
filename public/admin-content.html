@@ -109,6 +109,13 @@
     margin-bottom: 1rem;
     align-items: center;
   }
+
+  .content-page-heading {
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
+  .content-page-heading > h1 { flex: 1 0 max-content; max-width: 100%; }
+  .content-page-heading > .btn { min-height: 44px; display: inline-flex; align-items: center; }
 </style>
   <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=9e22e880ae39">
 </head>
@@ -117,7 +124,7 @@
 
 <main id="main-content" class="section">
   <div class="container">
-    <div class="flex-between-mb">
+    <div class="flex-between-mb content-page-heading">
       <h1 class="my-0">Content Management</h1>
       <a href="/admin" class="btn btn-secondary">← Back to Dashboard</a>
     </div>

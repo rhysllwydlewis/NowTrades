@@ -31,7 +31,7 @@
     <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15" />
     <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=e5bbe9f12f9c" />
     <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=9e22e880ae39">
-    <link rel="stylesheet" href="/assets/css/admin-external-contacts.css?v=40b983eb1877">
+    <link rel="stylesheet" href="/assets/css/admin-external-contacts.css?v=5951007c7917">
 </head>
   <body class="has-admin-navbar admin">
     <!-- Modern Top Navbar -->
@@ -70,6 +70,7 @@
 
         <!-- PANEL: Support Tickets -->
         <div id="panel-tickets" class="admin-tab-panel data-section" role="tabpanel" aria-labelledby="tab-tickets">
+          <h2 class="sr-only">Support ticket queue</h2>
           <div class="admin-toolbar">
             <input
               type="text"
@@ -115,6 +116,7 @@
 
           <div id="ticketSummaryCards" class="ticket-summary-grid"></div>
 
+          <p id="ticketQueueStatus" role="status" class="small"></p>
           <div id="ticketsContainer">
             <p class="small">Loading tickets...</p>
           </div>
@@ -254,7 +256,7 @@
     <script src="/assets/js/utils/admin-pager.js?v=18.5.13" defer></script>
     <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
     <script src="/assets/js/pages/admin-external-contacts-init.js?v=a946eec4f6a2" defer></script>
-    <script src="/assets/js/pages/admin-tickets-init.js?v=e50dad3f76c9" defer></script>
+    <script src="/assets/js/pages/admin-tickets-init.js?v=87fc1af85605" defer></script>
 
     <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>
