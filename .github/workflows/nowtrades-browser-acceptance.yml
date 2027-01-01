@@ -300,7 +300,7 @@ jobs:
         run: npx playwright test e2e/admin-debug-result-notes.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
         run: >-
-          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js
+          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js
           --project=chromium --output=test-results/admin-confirmation-layout
       - name: Verify payment availability and active-tab refresh
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium

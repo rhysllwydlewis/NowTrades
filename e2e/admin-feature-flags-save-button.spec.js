@@ -182,7 +182,7 @@ test.describe('Admin Feature Flags Save Button', () => {
     });
 
     // Navigate to admin settings page
-    await page.goto('/admin-settings.html');
+    await page.goto('/admin-settings.html#settings-features');
 
     // Wait for the page to load and feature flags to be fetched
     await page.waitForSelector('#saveFeatureFlags', { timeout: 10000 });
@@ -262,7 +262,7 @@ test.describe('Admin Feature Flags Save Button', () => {
     });
 
     // Navigate to admin settings page
-    await page.goto('/admin-settings.html');
+    await page.goto('/admin-settings.html#settings-features');
 
     // Wait for the page to load
     await page.waitForSelector('#saveFeatureFlags');

@@ -76,7 +76,7 @@ test.describe('Admin feature flags against the real backend @backend', () => {
     const flagsResponse = await page.request.get('/api/admin/settings/features');
     const flags = await flagsResponse.json();
 
-    await page.goto('/admin-settings');
+    await page.goto('/admin-settings#settings-features');
     await expect(page.locator('#featureRegistration')).toBeDisabled();
     await expect(page.locator('#featureSupplierApply')).toBeDisabled();
     await expect(page.locator('#featureRegistration')).toBeChecked();
