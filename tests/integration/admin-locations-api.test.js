@@ -14,6 +14,14 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 
 const store = new Map();
+const matches = (item, filter) =>
+  Object.entries(filter || {}).every(([key, value]) =>
+    value && typeof value === 'object' && Object.hasOwn(value, '$exists')
+      ? Object.hasOwn(item, key) === value.$exists
+      : item[key] === value
+  );
+const revision = slug =>
+  (mockDb.all('location_pages').find(item => item.locationSlug === slug) || {}).updatedAt || null;
 
 const mockDb = {
   reset() {
@@ -31,28 +39,34 @@ const mockDb = {
   uid: () => `id-${store.size}-${Math.random().toString(16).slice(2)}`,
   read: jest.fn(async collection => mockDb.all(collection)),
   find: jest.fn(async collection => mockDb.all(collection)),
-  findOne: jest.fn(async (collection, filter) => {
-    const entries = Object.entries(filter || {});
-    return (
-      mockDb.all(collection).find(item => entries.every(([key, value]) => item[key] === value)) ||
-      null
-    );
-  }),
+  findOne: jest.fn(
+    async (collection, filter) => mockDb.all(collection).find(item => matches(item, filter)) || null
+  ),
   insertOne: jest.fn(async (collection, record) => {
     store.set(collection, [...mockDb.all(collection), { ...record }]);
     return true;
   }),
+  insertIfAbsent: jest.fn(async (collection, filter, record) => {
+    const existing = mockDb.all(collection).find(item => matches(item, filter));
+    if (existing) {
+      return { inserted: false, document: existing };
+    }
+    store.set(collection, [...mockDb.all(collection), { ...record }]);
+    return { inserted: true, document: record };
+  }),
   updateOne: jest.fn(async (collection, filter, update) => {
-    const entries = Object.entries(filter || {});
+    let changed = false;
     store.set(
       collection,
-      mockDb
-        .all(collection)
-        .map(item =>
-          entries.every(([key, value]) => item[key] === value) ? { ...item, ...update } : item
-        )
+      mockDb.all(collection).map(item => {
+        if (!matches(item, filter)) {
+          return item;
+        }
+        changed = true;
+        return { ...item, ...update };
+      })
     );
-    return true;
+    return changed;
   }),
 };
 
@@ -328,7 +342,10 @@ describe('GET /api/v1/admin/locations/:slug', () => {
     await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ content: { intro: 'A human-written introduction.' } });
+      .send({
+        expectedUpdatedAt: revision('cardiff'),
+        content: { intro: 'A human-written introduction.' },
+      });
 
     const response = await request(buildApp())
       .get('/api/v1/admin/locations/cardiff')
@@ -345,11 +362,62 @@ describe('GET /api/v1/admin/locations/:slug', () => {
 });
 
 describe('PATCH /api/v1/admin/locations/:slug', () => {
+  it('rejects an unreviewed editorial update and preserves a newer full draft', async () => {
+    const app = buildApp();
+    const get = () =>
+      request(app).get('/api/v1/admin/locations/cardiff').set('Cookie', authCookie(admin));
+    const patch = body =>
+      request(app)
+        .patch('/api/v1/admin/locations/cardiff')
+        .set('Cookie', authCookie(admin))
+        .send(body);
+    const original = (await get()).body.data;
+    expect(original.updatedAt).toBeNull();
+    await patch({ content: { intro: 'Unreviewed' } }).expect(428);
+    const first = await patch({
+      expectedUpdatedAt: original.updatedAt,
+      seo: { title: 'First reviewed draft' },
+      content: { intro: 'Confirmed content' },
+    }).expect(200);
+    await patch({
+      expectedUpdatedAt: original.updatedAt,
+      seo: { title: 'Stale draft' },
+      content: { intro: 'Old content' },
+    }).expect(409);
+    expect((await get()).body.data).toMatchObject({
+      updatedAt: first.body.data.updatedAt,
+      seo: { title: 'First reviewed draft' },
+      content: { intro: 'Confirmed content' },
+    });
+    expect(mockDb.all('audit_logs')).toHaveLength(1);
+  });
+
+  it('accepts only one concurrent edit of the same reviewed location revision', async () => {
+    mockDb.seed('location_pages', [{ locationSlug: 'cardiff', status: 'draft' }]);
+    const app = buildApp();
+    const patch = intro =>
+      request(app)
+        .patch('/api/v1/admin/locations/cardiff')
+        .set('Cookie', authCookie(admin))
+        .send({ expectedUpdatedAt: null, content: { intro } });
+    const results = await Promise.all([
+      patch('First concurrent draft'),
+      patch('Second concurrent draft'),
+    ]);
+    expect(results.map(response => response.status).sort()).toEqual([200, 409]);
+    expect(mockDb.all('location_pages')).toHaveLength(1);
+    expect(mockDb.all('audit_logs')).toHaveLength(1);
+    expect(mockDb.all('location_pages')[0].content.intro).toBe(
+      results.find(response => response.status === 200).body.data.content.intro
+    );
+  });
+
   it('saves editorial content and records the change', async () => {
     const response = await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
       .send({
+        expectedUpdatedAt: revision('cardiff'),
         status: 'pilot',
         content: { intro: 'Cardiff has a deep bench of venues and caterers.' },
         seo: { title: 'Event Suppliers in Cardiff | Event-Flow.co.uk' },
@@ -366,7 +434,7 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
     const response = await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ status: 'live-ish' });
+      .send({ expectedUpdatedAt: revision('cardiff'), status: 'live-ish' });
     expect(response.status).toBe(400);
     expect(mockDb.all('location_pages')).toEqual([]);
   });
@@ -375,7 +443,7 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
     const response = await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ content: { heroSource: 'manual-upload' } });
+      .send({ expectedUpdatedAt: revision('cardiff'), content: { heroSource: 'manual-upload' } });
     expect(response.status).toBe(400);
     expect(mockDb.all('location_pages')).toEqual([]);
   });
@@ -384,7 +452,10 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
     const response = await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ content: { intro: 'A short local introduction.' } });
+      .send({
+        expectedUpdatedAt: revision('cardiff'),
+        content: { intro: 'A short local introduction.' },
+      });
     expect(response.body.data.content.heroSource).toBe('auto');
   });
 
@@ -394,6 +465,7 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
       .send({
+        expectedUpdatedAt: revision('cardiff'),
         content: {
           heroSource: 'custom',
           heroImageUrl: 'https://cdn.example.com/cardiff.jpg',
@@ -405,7 +477,10 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
     const second = await request(app)
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ content: { intro: 'A short local introduction.' } });
+      .send({
+        expectedUpdatedAt: revision('cardiff'),
+        content: { intro: 'A short local introduction.' },
+      });
     expect(second.body.data.content.heroSource).toBe('custom');
     expect(second.body.data.content.heroImageUrl).toBe('https://cdn.example.com/cardiff.jpg');
   });
@@ -414,7 +489,11 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
     const response = await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ status: 'published', indexingRequested: true });
+      .send({
+        expectedUpdatedAt: revision('cardiff'),
+        status: 'published',
+        indexingRequested: true,
+      });
 
     expect(response.body.data.status).toBe('published');
     expect(response.body.data.indexable).toBe(false);
@@ -430,12 +509,13 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
     await request(app)
       .patch('/api/v1/admin/locations/newport')
       .set('Cookie', authCookie(admin))
-      .send({ status: 'published' });
+      .send({ expectedUpdatedAt: revision('newport'), status: 'published' });
 
     const response = await request(app)
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
       .send({
+        expectedUpdatedAt: revision('cardiff'),
         status: 'published',
         indexingRequested: true,
         markReviewed: true,
@@ -456,13 +536,13 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
     const published = await request(app)
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ status: 'published' });
+      .send({ expectedUpdatedAt: revision('cardiff'), status: 'published' });
     expect(published.body.data.publishedAt).toBeTruthy();
 
     const retired = await request(app)
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ status: 'retired' });
+      .send({ expectedUpdatedAt: revision('cardiff'), status: 'retired' });
     expect(retired.body.data.publishedAt).toBeNull();
   });
 
@@ -470,7 +550,7 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
     const response = await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ content: { intro: 'A small typo fix.' } });
+      .send({ expectedUpdatedAt: revision('cardiff'), content: { intro: 'A small typo fix.' } });
     expect(response.body.data.lastReviewedAt).toBeNull();
   });
 
@@ -480,12 +560,12 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
     await request(app)
       .patch('/api/v1/admin/locations/bristol')
       .set('Cookie', authCookie(admin))
-      .send({ content: { intro } });
+      .send({ expectedUpdatedAt: revision('bristol'), content: { intro } });
 
     const response = await request(app)
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ content: { intro } });
+      .send({ expectedUpdatedAt: revision('cardiff'), content: { intro } });
 
     expect(response.body.data.warnings).toEqual(
       expect.arrayContaining([expect.stringMatching(/Introduction is identical to Bristol/)])
@@ -497,12 +577,18 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
     await request(app)
       .patch('/api/v1/admin/locations/bristol')
       .set('Cookie', authCookie(admin))
-      .send({ content: { intro: 'Find the best event suppliers in Bristol today.' } });
+      .send({
+        expectedUpdatedAt: revision('bristol'),
+        content: { intro: 'Find the best event suppliers in Bristol today.' },
+      });
 
     const response = await request(app)
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ content: { intro: 'Find the best event suppliers in Cardiff today.' } });
+      .send({
+        expectedUpdatedAt: revision('cardiff'),
+        content: { intro: 'Find the best event suppliers in Cardiff today.' },
+      });
 
     expect(response.body.data.warnings).toEqual(
       expect.arrayContaining([expect.stringMatching(/only by the city name/)])
@@ -514,6 +600,7 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
       .send({
+        expectedUpdatedAt: revision('cardiff'),
         content: {
           planningSections: [
             { title: 'Typical prices', body: 'Venues here average 3,500 pounds.' },
@@ -531,6 +618,7 @@ describe('PATCH /api/v1/admin/locations/:slug', () => {
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
       .send({
+        expectedUpdatedAt: revision('cardiff'),
         seo: { title: 'x'.repeat(400) },
         content: {
           intro: `  spaced   out  `,
@@ -571,7 +659,12 @@ describe('editorial saves and the workflow', () => {
     const response = await request(app)
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ status: 'published', indexingRequested: true, markReviewed: true });
+      .send({
+        expectedUpdatedAt: revision('cardiff'),
+        status: 'published',
+        indexingRequested: true,
+        markReviewed: true,
+      });
     return response.body.data;
   }
 
@@ -583,6 +676,7 @@ describe('editorial saves and the workflow', () => {
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
       .send({
+        expectedUpdatedAt: revision('cardiff'),
         seo: { title: 'Event suppliers in Cardiff', metaDescription: 'Reviewed local guidance.' },
         content: {
           intro: 'A fresh introduction, written by a human who knows the city.',
@@ -616,6 +710,7 @@ describe('editorial saves and the workflow', () => {
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
       .send({
+        expectedUpdatedAt: revision('cardiff'),
         seo: { title: 'Cardiff suppliers', metaDescription: 'What to know before you book.' },
         content: {
           heroImageUrl: 'https://cdn.example.com/cardiff.jpg',
@@ -662,6 +757,7 @@ describe('editorial saves and the workflow', () => {
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
       .send({
+        expectedUpdatedAt: revision('cardiff'),
         content: {
           planningSections: [
             { title: 'Third', body: 'c' },
@@ -699,7 +795,12 @@ describe('GET /api/v1/admin/locations/:slug/preview', () => {
     await request(app)
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ status: 'published', indexingRequested: true, markReviewed: true });
+      .send({
+        expectedUpdatedAt: revision('cardiff'),
+        status: 'published',
+        indexingRequested: true,
+        markReviewed: true,
+      });
 
     const response = await request(app)
       .get('/api/v1/admin/locations/cardiff/preview')
@@ -714,7 +815,10 @@ describe('GET /api/v1/admin/locations/:slug/preview', () => {
     await request(app)
       .patch('/api/v1/admin/locations/cardiff')
       .set('Cookie', authCookie(admin))
-      .send({ content: { intro: 'A draft introduction nobody else can see yet.' } });
+      .send({
+        expectedUpdatedAt: revision('cardiff'),
+        content: { intro: 'A draft introduction nobody else can see yet.' },
+      });
 
     const response = await request(app)
       .get('/api/v1/admin/locations/cardiff/preview')

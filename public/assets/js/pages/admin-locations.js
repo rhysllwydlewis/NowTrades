@@ -21,6 +21,9 @@
   const unmappedDetailsEl = document.getElementById('efl-unmapped-suppliers');
   const unmappedListEl = document.getElementById('efl-unmapped-suppliers-list');
   const dialogEl = document.getElementById('efl-editor');
+  const categoryDialog = document.getElementById('efl-category-register');
+  const categoryListEl = document.getElementById('efl-category-list');
+  const categoryStatusEl = document.getElementById('efl-category-status');
 
   if (!listEl) {
     return;
@@ -39,6 +42,10 @@
 
   /** Every city the last load returned, so searching does not need another request. */
   let allItems = [];
+  const PAGE_SIZE = 12;
+  let currentPage = 1;
+  let listRequest = 0;
+  let loadingList = true;
 
   /** The summary line of the last load, before any search is described. */
   let summaryBase = '';
@@ -48,6 +55,14 @@
 
   /** City currently open in the editor, or null. */
   let editingCity = null;
+  let editingCategorySlug = null;
+  let categoryCity = null;
+  let categoryItems = [];
+  let categoryRequest = 0;
+  let categoryLoading = false;
+  let categoryActionPending = false;
+  let savingEditor = false;
+  let editorRequest = 0;
 
   /** URL whose attribution is currently held in the hidden hero fields. */
   let attributedHeroUrl = '';
@@ -202,6 +217,9 @@
    * @returns {string} Explanation.
    */
   function describeState(item) {
+    if (item.categorySlug && !item.parentVisible) {
+      return 'The parent location is not public, so this trade page is not reachable.';
+    }
     if (item.status === 'pilot') {
       return 'Pilot: publicly visible to anyone with the link, but noindex.';
     }
@@ -218,11 +236,13 @@
    * @param {Object} item Admin row.
    * @returns {string} Card HTML.
    */
-  function renderCard(item) {
+  function renderCard(item, parentSlug = null) {
     const reviewed = item.lastReviewedAt ? String(item.lastReviewedAt).slice(0, 10) : 'never';
-    const publicPreview =
-      item.status === 'pilot' || item.status === 'published'
-        ? `<a class="efl-btn efl-btn--ghost" href="/locations/${escapeHtml(item.slug)}" target="_blank" rel="noopener">Public page</a>`
+    const publicPath = parentSlug ? `${encodeURIComponent(parentSlug)}/${encodeURIComponent(item.slug)}` : encodeURIComponent(item.slug);
+    const reachable = parentSlug ? item.publicReachable === true : ['pilot', 'published'].includes(item.status);
+    const blocked = parentSlug && !item.parentVisible ? ' disabled' : '';
+    const publicPreview = reachable
+        ? `<a class="efl-btn efl-btn--ghost" href="/locations/${escapeHtml(publicPath)}" target="_blank" rel="noopener">Public page</a>`
         : '';
 
     return `<div class="efl-card" data-slug="${escapeHtml(item.slug)}">
@@ -234,18 +254,25 @@
         ${item.managedBy === 'automation' ? '<span title="Published automatically once it had real supplier coverage. Saving here hands it to you.">Auto-published</span>' : ''}
         ${item.needsReview ? '<span class="efl-badge efl-badge--warn" title="Auto-published and no human has reviewed it yet">Needs review</span>' : ''}
       </p>
-      <p class="efl-note">${escapeHtml(describeState(item))}</p>
-      <p>${escapeHtml(item.supplierCount)} suppliers · ${escapeHtml(item.categoryCount)} categories · reviewed ${escapeHtml(reviewed)}</p>
+      <p>${escapeHtml(item.supplierCount)} suppliers · ${parentSlug ? '' : `${escapeHtml(item.categoryCount)} categories · `}reviewed ${escapeHtml(reviewed)}</p>
+      <p class="efl-actions">
+        <button type="button" class="efl-btn efl-btn--solid" data-action="edit">Edit</button>
+        <button type="button" class="efl-btn efl-btn--ghost" data-action="draft-preview">Preview</button>
+        ${publicPreview}
+        ${parentSlug ? '' : '<button type="button" class="efl-btn efl-btn--ghost" data-action="trade-pages">Trade pages</button>'}
+      </p>
       ${renderDetails('Why it cannot be indexed', item.gate.blockers)}
       ${renderDetails('Editorial warnings', item.warnings)}
       ${renderDetails(
         'Guides shown on this page',
         (item.guides || []).map(guide => guide.title)
       )}
-      <p class="efl-actions">
-        <button type="button" class="efl-btn efl-btn--solid" data-action="edit">Edit</button>
-        <button type="button" class="efl-btn efl-btn--ghost" data-action="pilot">Pilot</button>
-        <button type="button" class="efl-btn efl-btn--ghost" data-action="publish">Publish</button>
+      <details class="efl-admin-workflow">
+        <summary aria-label="Publication actions for ${escapeHtml(item.name)}">Publication actions</summary>
+        <p class="efl-note">${escapeHtml(describeState(item))}</p>
+        <p class="efl-actions">
+        <button type="button" class="efl-btn efl-btn--ghost" data-action="pilot"${blocked}>Pilot</button>
+        <button type="button" class="efl-btn efl-btn--ghost" data-action="publish"${blocked}>Publish</button>
         ${
           item.status === 'pilot' || item.status === 'published'
             ? '<button type="button" class="efl-btn efl-btn--ghost" data-action="unpublish">Unpublish</button>'
@@ -260,9 +287,8 @@
           item.indexingRequested ? 'Stop requesting indexing' : 'Request indexing'
         }</button>
         <button type="button" class="efl-btn efl-btn--ghost" data-action="review">Mark reviewed</button>
-        <button type="button" class="efl-btn efl-btn--ghost" data-action="draft-preview">Preview draft</button>
-        ${publicPreview}
-      </p>
+        </p>
+      </details>
     </div>`;
   }
 
@@ -273,22 +299,28 @@
   function renderList() {
     const term = searchEl ? searchEl.value.trim().toLowerCase() : '';
     const shown = term
-      ? allItems.filter(
-          item =>
-            String(item.name || '')
-              .toLowerCase()
-              .includes(term) ||
-            String(item.slug || '')
-              .toLowerCase()
-              .includes(term)
+      ? allItems.filter(item =>
+          [item.name, item.slug, item.region, item.nation, ...(item.alternateNames || [])]
+            .some(value => String(value || '').toLowerCase().includes(term))
         )
       : allItems;
-    summaryEl.textContent = term
-      ? `${summaryBase} · showing ${shown.length} matching “${searchEl.value.trim()}”`
-      : summaryBase;
-    listEl.innerHTML = shown.length
-      ? shown.map(renderCard).join('')
-      : '<p class="efl-note">No city matches that search.</p>';
+    const totalPages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+    currentPage = Math.max(1, Math.min(currentPage, totalPages));
+    const offset = (currentPage - 1) * PAGE_SIZE;
+    const visible = shown.slice(offset, offset + PAGE_SIZE);
+    summaryEl.textContent = shown.length
+      ? `${summaryBase} · Showing ${offset + 1}–${offset + visible.length} of ${shown.length}`
+      : `${summaryBase} · No matching locations`;
+    listEl.innerHTML = visible.length
+      ? visible.map(item => renderCard(item)).join('')
+      : '<p class="efl-note">No location matches these filters.</p>';
+
+    document.querySelectorAll('.efl-admin-pager').forEach(pager => {
+      pager.hidden = totalPages <= 1;
+      pager.querySelector('[data-location-page-label]').textContent = `Page ${currentPage} of ${totalPages}`;
+      pager.querySelector('[data-location-page="previous"]').disabled = currentPage === 1;
+      pager.querySelector('[data-location-page="next"]').disabled = currentPage === totalPages;
+    });
   }
 
   /**
@@ -296,6 +328,13 @@
    * @returns {Promise<void>} Resolves when rendered.
    */
   async function load() {
+    const request = ++listRequest;
+    loadingList = true;
+    listEl.setAttribute('aria-busy', 'true');
+    summaryEl.textContent = 'Loading location pages…';
+    listEl.replaceChildren();
+    renderUnmappedSuppliers([]);
+    document.querySelectorAll('.efl-admin-pager').forEach(pager => { pager.hidden = true; });
     const params = new URLSearchParams();
     if (filterEl && filterEl.value) {
       params.set('status', filterEl.value);
@@ -306,6 +345,7 @@
     const query = params.toString() ? `?${params.toString()}` : '';
     try {
       const data = await api(`/api/v1/admin/locations${query}`);
+      if (request !== listRequest) { return; }
       if (data.limits) {
         limits = { ...limits, ...data.limits };
       }
@@ -315,12 +355,21 @@
       const unmapped = data.summary.unmappedSuppliers
         ? ` · ${data.summary.unmappedSuppliers} suppliers not yet placed on a city`
         : '';
-      summaryBase = `${data.summary.total} cities · ${data.summary.published} published · ${data.summary.pilot} in pilot · ${data.summary.indexable} indexable${needsReview}${unmapped}`;
+      summaryBase = `${data.summary.total} locations · ${data.summary.published} published · ${data.summary.pilot} in pilot · ${data.summary.indexable} indexable${needsReview}${unmapped}`;
       allItems = data.items;
       renderList();
       renderUnmappedSuppliers(data.summary.unmappedSupplierList || []);
     } catch (error) {
+      if (request !== listRequest) { return; }
+      allItems = [];
+      listEl.replaceChildren();
+      document.querySelectorAll('.efl-admin-pager').forEach(pager => { pager.hidden = true; });
       summaryEl.textContent = `Could not load location pages: ${error.message}`;
+    } finally {
+      if (request === listRequest) {
+        loadingList = false;
+        listEl.setAttribute('aria-busy', 'false');
+      }
     }
   }
 
@@ -348,6 +397,64 @@
           }</li>`
       )
       .join('');
+  }
+
+  function categoryEndpoint(citySlug, categorySlug = '') {
+    const base = `/api/v1/admin/locations/${encodeURIComponent(citySlug)}/categories`;
+    return categorySlug ? `${base}/${encodeURIComponent(categorySlug)}` : base;
+  }
+
+  function categoryDisplay(record, city) {
+    return { ...record, slug: record.categorySlug, name: `${record.categoryName} in ${city.name}` };
+  }
+
+  async function refreshCategoryRegistry() {
+    if (!categoryCity) { return; }
+    const city = categoryCity;
+    const request = ++categoryRequest;
+    categoryLoading = true;
+    categoryListEl.setAttribute('aria-busy', 'true');
+    categoryStatusEl.textContent = 'Loading trade pages…';
+    categoryListEl.replaceChildren();
+    try {
+      const data = await api(categoryEndpoint(city.slug));
+      if (request !== categoryRequest || categoryCity !== city) { return; }
+      categoryItems = data.items || [];
+      if (data.limits) { limits = { ...limits, ...data.limits }; }
+      categoryStatusEl.textContent = categoryItems.length
+        ? `${categoryItems.length} trade pages`
+        : 'No trade pages with supplier coverage or saved content yet.';
+      categoryListEl.innerHTML = categoryItems.map(item => renderCard(categoryDisplay(item, city), city.slug)).join('');
+    } catch (error) {
+      if (request !== categoryRequest || categoryCity !== city) { return; }
+      categoryItems = [];
+      categoryStatusEl.textContent = `Could not load trade pages: ${error.message}`;
+    } finally {
+      if (request === categoryRequest) {
+        categoryLoading = false;
+        categoryListEl.setAttribute('aria-busy', 'false');
+      }
+    }
+  }
+
+  async function openCategoryRegistry(slug) {
+    const city = allItems.find(item => item.slug === slug);
+    if (!city || categoryDialog.open) { return; }
+    categoryCity = city;
+    document.getElementById('efl-category-title').textContent = `Trade pages in ${city.name}`;
+    categoryDialog.showModal();
+    await refreshCategoryRegistry();
+  }
+
+  function closeCategoryRegistry() {
+    if (categoryActionPending) { return; }
+    const slug = categoryCity?.slug;
+    categoryRequest++;
+    categoryCity = null;
+    categoryItems = [];
+    categoryDialog.close();
+    const card = [...listEl.querySelectorAll('[data-slug]')].find(item => item.dataset.slug === slug);
+    (card?.querySelector('[data-action="trade-pages"]') || searchEl)?.focus();
   }
 
   // ─── Editor ────────────────────────────────────────────────────────────────
@@ -655,6 +762,7 @@
    * @returns {void} Nothing.
    */
   function populateEditor(record) {
+    document.getElementById('efl-city-hero-fields').hidden = Boolean(editingCategorySlug);
     document.getElementById('efl-editor-title').textContent = `Edit ${record.name}`;
     document.getElementById('efl-editor-state').textContent =
       `${describeState(record)} Saving content here does not change that.`;
@@ -742,11 +850,13 @@
         metaDescription: document.getElementById('efl-seo-description').value.trim(),
       },
       content: {
-        heroSource: heroSource(),
-        heroImageUrl: document.getElementById('efl-hero-url').value.trim(),
-        heroImageAlt: document.getElementById('efl-hero-alt').value.trim(),
-        heroImageCredit: document.getElementById('efl-hero-credit').value.trim(),
-        heroImageSourceUrl: document.getElementById('efl-hero-source-url').value.trim(),
+        ...(editingCategorySlug ? {} : {
+          heroSource: heroSource(),
+          heroImageUrl: document.getElementById('efl-hero-url').value.trim(),
+          heroImageAlt: document.getElementById('efl-hero-alt').value.trim(),
+          heroImageCredit: document.getElementById('efl-hero-credit').value.trim(),
+          heroImageSourceUrl: document.getElementById('efl-hero-source-url').value.trim(),
+        }),
         intro: document.getElementById('efl-intro').value.trim(),
         planningSections: sections,
         faqs,
@@ -835,22 +945,35 @@
    * @param {string} slug City slug.
    * @returns {Promise<void>} Resolves when open.
    */
-  async function openEditor(slug) {
+  async function openEditor(slug, categorySlug = null) {
+    if (dialogEl.open || savingEditor) { return; }
+    const request = ++editorRequest;
+    const reviewedCategoryRequest = categoryRequest;
     try {
-      const record = await api(`/api/v1/admin/locations/${encodeURIComponent(slug)}`);
+      const record = categorySlug
+        ? await api(categoryEndpoint(slug, categorySlug))
+        : await api(`/api/v1/admin/locations/${encodeURIComponent(slug)}`);
+      if (request !== editorRequest) { return; }
+      const matches = categorySlug ? record?.citySlug === slug && record?.categorySlug === categorySlug : record?.slug === slug;
+      if (!matches || !Object.hasOwn(record, 'updatedAt') || (categorySlug && (categoryCity?.slug !== slug || categoryRequest !== reviewedCategoryRequest))) {
+        throw new Error('The location review could not be confirmed. Try opening the editor again.');
+      }
       if (record.limits) {
         limits = { ...limits, ...record.limits };
       }
-      editingSlug = record.slug;
-      editingCity = record;
-      populateEditor(record);
+      editingSlug = slug;
+      editingCategorySlug = categorySlug;
+      editingCity = categorySlug ? categoryDisplay(record, categoryCity) : record;
+      if (categorySlug) { categoryDialog.close(); }
+      populateEditor(editingCity);
       if (typeof dialogEl.showModal === 'function') {
         dialogEl.showModal();
       } else {
         dialogEl.setAttribute('open', 'open');
       }
     } catch (error) {
-      summaryEl.textContent = `Could not open the editor: ${error.message}`;
+      if (request !== editorRequest) { return; }
+      (categorySlug ? categoryStatusEl : summaryEl).textContent = `Could not open the editor: ${error.message}`;
     }
   }
 
@@ -859,6 +982,7 @@
    * @returns {Promise<void>} Resolves when closed, or when the close is refused.
    */
   async function closeEditor() {
+    if (savingEditor) { return; }
     if (dirty) {
       const discard = await adminConfirm(
         'Discard your unsaved changes to this page?',
@@ -868,6 +992,9 @@
         return;
       }
     }
+    const previousSlug = editingSlug;
+    const previousCategory = editingCategorySlug;
+    editingCategorySlug = null;
     editingSlug = null;
     editingCity = null;
     attributedHeroUrl = '';
@@ -878,6 +1005,14 @@
     } else {
       dialogEl.removeAttribute('open');
     }
+    if (previousCategory && categoryCity) {
+      categoryDialog.showModal();
+      const matching = [...categoryListEl.querySelectorAll('[data-slug]')].find(card => card.dataset.slug === previousCategory);
+      (matching?.querySelector('[data-action="edit"]') || document.getElementById('efl-category-close'))?.focus();
+      return;
+    }
+    const matchingCard = [...listEl.querySelectorAll('[data-slug]')].find(card => card.dataset.slug === previousSlug);
+    (matchingCard?.querySelector('[data-action="edit"]') || searchEl)?.focus();
   }
 
   /**
@@ -885,6 +1020,7 @@
    * @returns {Promise<void>} Resolves when saved.
    */
   async function save() {
+    if (savingEditor || !editingCity) { return; }
     const errorsEl = document.getElementById('efl-editor-errors');
     const payload = collectPayload();
     const { blocking, warnings } = validate(payload);
@@ -893,25 +1029,48 @@
       errorsEl.textContent = blocking.join(' ');
       return;
     }
-    if (warnings.length) {
-      const proceed = await adminConfirm(`${warnings.join(' ')} Save anyway?`, 'Save anyway');
-      if (!proceed) {
-        return;
-      }
-    }
+    const slug = editingSlug;
+    const categorySlug = editingCategorySlug;
+    const expectedUpdatedAt = editingCity.updatedAt;
+    savingEditor = true;
+    dialogEl.setAttribute('aria-busy', 'true');
+    const controls = Array.from(dialogEl.querySelectorAll('input, textarea, select, button'))
+      .filter(control => !control.disabled);
+    controls.forEach(control => { control.disabled = true; });
 
-    errorsEl.textContent = '';
     try {
-      const record = await api(`/api/v1/admin/locations/${encodeURIComponent(editingSlug)}`, {
+      if (warnings.length) {
+        const proceed = await adminConfirm(`${warnings.join(' ')} Save anyway?`, 'Save anyway');
+        if (!proceed) { return; }
+      }
+      errorsEl.textContent = '';
+      const endpoint = categorySlug ? categoryEndpoint(slug, categorySlug) : `/api/v1/admin/locations/${encodeURIComponent(slug)}`;
+      const record = await api(endpoint, {
         method: 'PATCH',
-        body: payload,
+        body: { ...payload, expectedUpdatedAt },
       });
+      const matches = categorySlug ? record?.citySlug === slug && record?.categorySlug === categorySlug : record?.slug === slug;
+      if (!matches || typeof record.updatedAt !== 'string' ||
+          !Number.isFinite(Date.parse(record.updatedAt)) || record.updatedAt === expectedUpdatedAt) {
+        throw new Error('The saved location revision could not be confirmed. Your draft is still here.');
+      }
+      editingCity = categorySlug ? categoryDisplay(record, categoryCity) : record;
       setDirty(false);
-      populateEditor({ ...record, limits });
-      summaryEl.textContent = `Saved ${record.name}.`;
-      await load();
+      populateEditor({ ...editingCity, limits });
+      if (categorySlug) {
+        await refreshCategoryRegistry();
+      } else {
+        summaryEl.textContent = `Saved ${record.name}.`;
+        await load();
+      }
     } catch (error) {
       errorsEl.textContent = `Save failed: ${error.message}`;
+    } finally {
+      savingEditor = false;
+      dialogEl.setAttribute('aria-busy', 'false');
+      controls.forEach(control => {
+        if (control.isConnected) { control.disabled = false; }
+      });
     }
   }
 
@@ -949,17 +1108,41 @@
   }
 
   if (searchEl) {
-    searchEl.addEventListener('input', renderList);
+    searchEl.addEventListener('input', () => {
+      currentPage = 1;
+      if (!loadingList) { renderList(); }
+    });
   }
+
+  document.querySelectorAll('[data-location-page]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (loadingList || button.disabled) { return; }
+      currentPage += button.dataset.locationPage === 'next' ? 1 : -1;
+      renderList();
+      summaryEl.scrollIntoView?.({ block: 'start' });
+      // Keep keyboard navigation on the corresponding visible pager control.
+      const topPager = document.querySelector('.efl-admin-pager');
+      const nextFocus = topPager.querySelector(`[data-location-page="${button.dataset.locationPage}"]`);
+      if (nextFocus.disabled) {
+        topPager.querySelector('[data-location-page]:not(:disabled)')?.focus();
+      } else {
+        nextFocus.focus();
+      }
+    });
+  });
 
   listEl.addEventListener('click', async event => {
     const button = event.target.closest('button[data-action]');
-    if (!button) {
+    if (!button || loadingList) {
       return;
     }
     const slug = button.closest('[data-slug]').getAttribute('data-slug');
     const action = button.getAttribute('data-action');
 
+    if (action === 'trade-pages') {
+      await openCategoryRegistry(slug);
+      return;
+    }
     if (action === 'edit') {
       await openEditor(slug);
       return;
@@ -997,6 +1180,63 @@
       summaryEl.textContent = `Update failed: ${error.message}`;
     } finally {
       button.disabled = false;
+    }
+  });
+
+  document.getElementById('efl-category-close').addEventListener('click', closeCategoryRegistry);
+  categoryDialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    closeCategoryRegistry();
+  });
+  categoryListEl.addEventListener('click', async event => {
+    const button = event.target.closest('button[data-action]');
+    if (!button || button.disabled || categoryLoading || categoryActionPending || !categoryCity) { return; }
+    const city = categoryCity;
+    const categorySlug = button.closest('[data-slug]').dataset.slug;
+    const item = categoryItems.find(candidate => candidate.categorySlug === categorySlug);
+    if (!item) { return; }
+    const action = button.dataset.action;
+    const endpoint = categoryEndpoint(city.slug, categorySlug);
+    if (action === 'edit') {
+      await openEditor(city.slug, categorySlug);
+      return;
+    }
+    if (action === 'draft-preview') {
+      window.open(`${endpoint}/preview`, '_blank', 'noopener');
+      return;
+    }
+    const body = action === 'index' ? { indexingRequested: !item.indexingRequested } : ACTIONS[action];
+    if (!body) { return; }
+    const name = `${item.categoryName} in ${city.name}`;
+    const question = action === 'pilot'
+      ? { message: `Make ${name} public with noindex?`, label: 'Pilot' }
+      : confirmationFor(action, name);
+    categoryActionPending = true;
+    button.disabled = true;
+    try {
+      if (question && !(await adminConfirm(question.message, question.label))) { return; }
+      const saved = await api(endpoint, { method: 'PATCH', body: { ...body, expectedUpdatedAt: item.updatedAt } });
+      if (saved?.citySlug !== city.slug || saved?.categorySlug !== categorySlug ||
+          typeof saved.updatedAt !== 'string' || !Number.isFinite(Date.parse(saved.updatedAt)) ||
+          saved.updatedAt === item.updatedAt) {
+        throw new Error('The trade page update could not be confirmed. Refresh and review it before trying again.');
+      }
+      await refreshCategoryRegistry();
+    } catch (error) {
+      categoryStatusEl.textContent = `Update failed: ${error.message}`;
+    } finally {
+      categoryActionPending = false;
+      if (button.isConnected) {
+        button.disabled = false;
+        button.focus();
+      } else if (categoryDialog.open) {
+        const card = [...categoryListEl.querySelectorAll('[data-slug]')].find(row => row.dataset.slug === categorySlug);
+        const workflow = card?.querySelector('.efl-admin-workflow');
+        if (workflow) {
+          workflow.open = true;
+        }
+        (workflow?.querySelector('summary') || document.getElementById('efl-category-close'))?.focus();
+      }
     }
   });
 
@@ -1084,7 +1324,9 @@
         }
         document.getElementById('efl-editor-errors').textContent = '';
         window.open(
-          `/api/v1/admin/locations/${encodeURIComponent(editingSlug)}/preview`,
+          editingCategorySlug
+            ? `${categoryEndpoint(editingSlug, editingCategorySlug)}/preview`
+            : `/api/v1/admin/locations/${encodeURIComponent(editingSlug)}/preview`,
           '_blank',
           'noopener'
         );
@@ -1111,10 +1353,10 @@
   });
 
   if (filterEl) {
-    filterEl.addEventListener('change', load);
+    filterEl.addEventListener('change', () => { currentPage = 1; load(); });
   }
   if (needsReviewEl) {
-    needsReviewEl.addEventListener('change', load);
+    needsReviewEl.addEventListener('change', () => { currentPage = 1; load(); });
   }
 
   load();

@@ -14,6 +14,18 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 
 const store = new Map();
+const matches = (item, filter) =>
+  Object.entries(filter || {}).every(([key, value]) =>
+    value && typeof value === 'object' && Object.hasOwn(value, '$exists')
+      ? Object.hasOwn(item, key) === value.$exists
+      : item[key] === value
+  );
+const revision = slug =>
+  (
+    mockDb
+      .all('location_category_pages')
+      .find(item => item.locationSlug === slug && item.categorySlug === 'plumbing') || {}
+  ).updatedAt || null;
 
 const mockDb = {
   reset() {
@@ -31,28 +43,34 @@ const mockDb = {
   uid: () => `id-${store.size}-${Math.random().toString(16).slice(2)}`,
   read: jest.fn(async collection => mockDb.all(collection)),
   find: jest.fn(async collection => mockDb.all(collection)),
-  findOne: jest.fn(async (collection, filter) => {
-    const entries = Object.entries(filter || {});
-    return (
-      mockDb.all(collection).find(item => entries.every(([key, value]) => item[key] === value)) ||
-      null
-    );
-  }),
+  findOne: jest.fn(
+    async (collection, filter) => mockDb.all(collection).find(item => matches(item, filter)) || null
+  ),
   insertOne: jest.fn(async (collection, record) => {
     store.set(collection, [...mockDb.all(collection), { ...record }]);
     return true;
   }),
+  insertIfAbsent: jest.fn(async (collection, filter, record) => {
+    const existing = mockDb.all(collection).find(item => matches(item, filter));
+    if (existing) {
+      return { inserted: false, document: existing };
+    }
+    store.set(collection, [...mockDb.all(collection), { ...record }]);
+    return { inserted: true, document: record };
+  }),
   updateOne: jest.fn(async (collection, filter, update) => {
-    const entries = Object.entries(filter || {});
+    let changed = false;
     store.set(
       collection,
-      mockDb
-        .all(collection)
-        .map(item =>
-          entries.every(([key, value]) => item[key] === value) ? { ...item, ...update } : item
-        )
+      mockDb.all(collection).map(item => {
+        if (!matches(item, filter)) {
+          return item;
+        }
+        changed = true;
+        return { ...item, ...update };
+      })
     );
-    return true;
+    return changed;
   }),
 };
 
@@ -152,7 +170,12 @@ describe('GET /:slug/categories', () => {
   it('keeps a category with an existing record visible even after its suppliers disappear', async () => {
     mockDb.seed('suppliers', []);
     mockDb.seed('location_category_pages', [
-      { locationSlug: 'cardiff', categorySlug: 'plumbing', status: 'published', managedBy: 'admin' },
+      {
+        locationSlug: 'cardiff',
+        categorySlug: 'plumbing',
+        status: 'published',
+        managedBy: 'admin',
+      },
     ]);
     const response = await request(buildApp())
       .get('/api/v1/admin/locations/cardiff/categories')
@@ -191,11 +214,42 @@ describe('GET /:slug/categories/:categorySlug', () => {
 });
 
 describe('PATCH /:slug/categories/:categorySlug', () => {
+  it('blocks public promotion while the parent location is not public', async () => {
+    const app = buildApp();
+    const endpoint = '/api/v1/admin/locations/cardiff/categories/plumbing';
+    const row = await request(app).get(endpoint).set('Cookie', authCookie(admin)).expect(200);
+    expect(row.body.data.parentVisible).toBe(false);
+    expect(row.body.data.publicReachable).toBe(false);
+    expect(row.body.data.gate.blockers).toContain('Parent location page is not public');
+    await request(app)
+      .patch(endpoint)
+      .set('Cookie', authCookie(admin))
+      .send({ status: 'published', expectedUpdatedAt: null })
+      .expect(409);
+    expect(mockDb.all('location_category_pages')).toHaveLength(0);
+  });
+
+  it('requires the reviewed category revision and retains the confirmed edit on conflict', async () => {
+    const app = buildApp();
+    const endpoint = '/api/v1/admin/locations/cardiff/categories/plumbing';
+    const patch = body => request(app).patch(endpoint).set('Cookie', authCookie(admin)).send(body);
+    await patch({ content: { intro: 'Unreviewed' } }).expect(428);
+    const saved = await patch({
+      expectedUpdatedAt: null,
+      content: { intro: 'Reviewed draft' },
+    }).expect(200);
+    expect(saved.body.data.updatedAt).toBeTruthy();
+    await patch({ expectedUpdatedAt: null, content: { intro: 'Stale draft' } }).expect(409);
+    expect(mockDb.all('location_category_pages')[0].content.intro).toBe('Reviewed draft');
+  });
+
   it('creates a new record, marking it admin-managed', async () => {
+    mockDb.seed('location_pages', [{ locationSlug: 'cardiff', status: 'published' }]);
     const response = await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin))
       .send({
+        expectedUpdatedAt: revision('cardiff'),
         status: 'published',
         content: {
           intro: 'A hand-written introduction to Cardiff plumbing.',
@@ -206,7 +260,9 @@ describe('PATCH /:slug/categories/:categorySlug', () => {
     expect(response.status).toBe(200);
     expect(response.body.data.status).toBe('published');
     expect(response.body.data.managedBy).toBe('admin');
-    expect(response.body.data.content.intro).toBe('A hand-written introduction to Cardiff plumbing.');
+    expect(response.body.data.content.intro).toBe(
+      'A hand-written introduction to Cardiff plumbing.'
+    );
 
     const stored = mockDb
       .all('location_category_pages')
@@ -220,7 +276,7 @@ describe('PATCH /:slug/categories/:categorySlug', () => {
     const response = await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin))
-      .send({ status: 'not-a-real-status' });
+      .send({ expectedUpdatedAt: revision('cardiff'), status: 'not-a-real-status' });
     expect(response.status).toBe(400);
   });
 
@@ -228,27 +284,31 @@ describe('PATCH /:slug/categories/:categorySlug', () => {
     await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin))
-      .send({ content: { intro: 'First save.' } });
+      .send({ expectedUpdatedAt: revision('cardiff'), content: { intro: 'First save.' } });
 
     const secondSave = await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin))
-      .send({ content: { intro: 'Second save, still not reviewed.' } });
+      .send({
+        expectedUpdatedAt: revision('cardiff'),
+        content: { intro: 'Second save, still not reviewed.' },
+      });
     expect(secondSave.body.data.lastReviewedAt).toBeFalsy();
 
     const reviewed = await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin))
-      .send({ markReviewed: true });
+      .send({ expectedUpdatedAt: revision('cardiff'), markReviewed: true });
     expect(reviewed.body.data.lastReviewedAt).toBeTruthy();
     expect(reviewed.body.data.reviewedBy).toBe(admin.email);
   });
 
   it('writes an audit log entry tagged as a category page, not a city page', async () => {
+    mockDb.seed('location_pages', [{ locationSlug: 'cardiff', status: 'pilot' }]);
     await request(buildApp())
       .patch('/api/v1/admin/locations/cardiff/categories/plumbing')
       .set('Cookie', authCookie(admin))
-      .send({ status: 'published' });
+      .send({ expectedUpdatedAt: revision('cardiff'), status: 'published' });
 
     const entry = mockDb
       .all('audit_logs')
