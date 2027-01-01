@@ -179,7 +179,7 @@
 .modal-content {
   background: white;
   border-radius: 8px;
-  max-width: 800px;
+  max-width: min(800px, calc(100% - 24px));
   max-height: 90vh;
   overflow-y: auto;
   position: relative;
@@ -203,8 +203,8 @@
   background: rgba(0, 0, 0, 0.7);
   color: white;
   border: none;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   cursor: pointer;
   font-size: 1.5rem;
@@ -213,7 +213,7 @@
 
 /* This button also carries .ef-cta, whose !important padding/font-size
    would otherwise squeeze its × glyph into a sliver inside the fixed
-   40x40 box — same bug class as admin-navbar.css's close button fix. */
+   44x44 box — same bug class as admin-navbar.css's close button fix. */
 .modal-close.ef-cta {
   padding: 0 !important;
   font-size: 1.5rem !important;
@@ -253,8 +253,10 @@
 }
 
 .media-assignment-modal {
-  max-width: 560px;
+  max-width: min(560px, calc(100% - 24px));
   padding: 24px;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
 }
 
 .media-assignment-modal label {
@@ -274,7 +276,7 @@
 
 .assignment-preview {
   display: grid;
-  grid-template-columns: 120px 1fr;
+  grid-template-columns: minmax(0, 120px) minmax(0, 1fr);
   gap: 14px;
   align-items: center;
   margin: 18px 0;
@@ -285,7 +287,8 @@
 
 .assignment-preview img,
 .assignment-preview video {
-  width: 120px;
+  width: 100%;
+  max-width: 120px;
   height: 80px;
   object-fit: cover;
   border-radius: 8px;
@@ -345,4 +348,30 @@
 
 .media-collection-row {
   margin: 0.75rem 0 0;
+}
+
+
+.media-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.assignment-actions {
+  flex-wrap: wrap;
+}
+
+.media-assignment-modal h2 {
+  padding-right: 52px;
+}
+
+@media (max-width: 480px) {
+  .media-assignment-modal {
+    padding: 16px;
+  }
+
+  .assignment-preview {
+    grid-template-columns: 1fr;
+  }
 }

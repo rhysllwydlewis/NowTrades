@@ -56,21 +56,45 @@ test('the uploaded-media card retains an in-use file on conflict and removes a c
     }
   });
   await page.addScriptTag({
+    content: fs.readFileSync(path.join(root, 'assets/js/admin-shared.js'), 'utf8'),
+  });
+  await page.addScriptTag({
+    content: fs.readFileSync(path.join(root, 'assets/js/utils/admin-media-dialog.js'), 'utf8'),
+  });
+  await page.addScriptTag({
     content: fs.readFileSync(
       path.join(root, 'assets/js/pages/admin-media-upload-library.js'),
       'utf8'
     ),
   });
-  page.on('dialog', async d => {
-    expect(d.message()).toContain('stored file will be retained');
-    await d.accept();
+  const nativeDialogs = [];
+  page.on('dialog', async dialog => {
+    nativeDialogs.push(dialog.type());
+    await dialog.dismiss();
   });
-  const button = page.getByRole('button', { name: 'Archive', exact: true });
+  const button = page.locator('[data-delete-upload]');
+  const confirmation = page.getByRole('dialog', { name: 'Archive uploaded media' });
   await button.click();
+  await expect(confirmation).toContainText('The stored file will be retained.');
+  expect(writes).toBe(0);
+  await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(button).toBeVisible();
+  expect(writes).toBe(0);
+
+  await button.click();
+  await expect(confirmation).toBeVisible();
+  expect(writes).toBe(0);
+  await confirmation.getByRole('button', { name: 'Archive', exact: true }).click();
   await expect(page.locator('#uploadedMediaStatus')).toHaveText('This upload is in use.');
   await expect(button).toBeVisible();
+  expect(writes).toBe(1);
   accepted = true;
   await button.click();
+  await expect(confirmation).toBeVisible();
+  expect(writes).toBe(1);
+  await confirmation.getByRole('button', { name: 'Archive', exact: true }).click();
   await expect(button).toHaveCount(0);
   expect(writes).toBe(2);
+  expect(nativeDialogs).toEqual([]);
 });

@@ -261,6 +261,10 @@ jobs:
           npx --no-install playwright test e2e/homepage-saved-hero.spec.js
           e2e/admin-homepage-hardening.spec.js e2e/admin-reviewed-homepage-settings.spec.js
           e2e/admin-upload-archive.spec.js e2e/admin-category-save-integrity.spec.js --project=chromium
+      - name: Verify Media Centre dialog focus and lifecycle
+        run: npx --no-install playwright test e2e/admin-media-dialog.spec.js --project=chromium
+      - name: Verify current Media Centre search results
+        run: npx --no-install playwright test e2e/admin-media-search-race.spec.js --project=chromium
       - name: Verify location registry pagination and responsive editor
         run: npx --no-install playwright test e2e/admin-locations-registry.spec.js --project=chromium
       - name: Verify account-bound admin subscription changes
