@@ -2611,7 +2611,6 @@ const {
   PUBLIC_BANNER,
   NOTIFICATION_ONLY,
   isUnverifiedLegacyNotice,
-  adminAnnouncement,
 } = require('../utils/announcementVisibility');
 const ANNOUNCEMENT_CURRENT = { throwOnError: true, requireCurrent: true };
 
@@ -2630,226 +2629,31 @@ function announcementNotifications(users, target, announcement) {
   }));
 }
 
-/**
- * GET /api/admin/content/announcements
- * Get all announcements
- */
-router.get('/content/announcements', authRequired, roleRequired('admin'), async (req, res) => {
-  try {
-    const content = (await dbUnified.read('content', ANNOUNCEMENT_CURRENT)) || {};
-    const announcements = content.announcements || [];
-    res.json(announcements.map(adminAnnouncement));
-  } catch (error) {
-    logger.error('Error reading content/announcements:', error);
-    res.status(500).json({ error: 'Failed to load announcements' });
+const contentEditor = require('../services/adminContentEditor.service');
+const contentAdmin = [authRequired, roleRequired('admin')];
+function contentResponse(task) {
+  return async (req, res) => {
+    try { return res.json(await task(req)); }
+    catch (error) {
+      const status = [400,403,404,409,428,503].includes(error.status) ? error.status : 503;
+      return res.status(status).json({error: error.status ? error.message : 'Content could not be confirmed. Review the item and retry.'});
+    }
+  };
+}
+router.get('/content/edit-receipts/:requestId', ...contentAdmin, contentResponse(async req => {
+  const receipt = await contentEditor.findReceipt(req.params.requestId, String(req.user.id));
+  if (!receipt) throw Object.assign(new Error('No confirmed edit receipt found.'), {status:404});
+  return receipt;
+}));
+for (const [kind, base] of [['faq','/content/faqs'],['announcement','/content/announcements']]) {
+  router.get(base, ...contentAdmin, contentResponse(() => contentEditor.list(kind)));
+  router.get(`${base}/:id`, ...contentAdmin, contentResponse(req => contentEditor.detail(kind, req.params.id)));
+  for (const [method,action,route] of [['post','create',base], ['put','update',`${base}/:id`], ['delete','delete',`${base}/:id`]]) {
+    router[method](route, ...contentAdmin, csrfProtection, contentResponse(req => contentEditor.commit({
+      kind, action, id:req.params.id, body:req.body || {}, user:req.user,
+    })));
   }
-});
-
-/**
- * POST /api/admin/content/announcements
- * Create a new announcement
- */
-router.post(
-  '/content/announcements',
-  authRequired,
-  roleRequired('admin'),
-  csrfProtection,
-  async (req, res) => {
-    const { message, type, active } = req.body;
-
-    if (typeof message !== 'string' || !message.trim()) {
-      return res.status(400).json({ error: 'Message is required' });
-    }
-    if (active !== undefined && typeof active !== 'boolean') {
-      return res.status(400).json({ error: 'Invalid public banner status' });
-    }
-
-    try {
-      const content = (await dbUnified.read('content', ANNOUNCEMENT_CURRENT)) || {};
-      if (!content.announcements) {
-        content.announcements = [];
-      }
-
-      const announcement = {
-        id: generateUniqueId('announcement'),
-        message,
-        type: type || 'info',
-        visibility: PUBLIC_BANNER,
-        active: active === true,
-        createdAt: new Date().toISOString(),
-        createdBy: req.user.email,
-      };
-
-      content.announcements.push(announcement);
-      if (!(await dbUnified.write('content', content))) {
-        return res.status(503).json({ error: 'Announcement could not be saved' });
-      }
-
-      auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'ANNOUNCEMENT_CREATED',
-        targetType: 'announcement',
-        targetId: announcement.id,
-        details: { message, type },
-      });
-
-      return res.json({ success: true, announcement });
-    } catch (error) {
-      logger.error('Error creating announcement:', error);
-      return res.status(500).json({ error: 'Failed to save announcement' });
-    }
-  }
-);
-
-/**
- * GET /api/admin/content/announcements/:id
- * Get a specific announcement
- */
-router.get('/content/announcements/:id', authRequired, roleRequired('admin'), async (req, res) => {
-  try {
-    const content = (await dbUnified.read('content', ANNOUNCEMENT_CURRENT)) || {};
-    const announcements = content.announcements || [];
-    const announcement = announcements.find(a => a.id === req.params.id);
-
-    if (!announcement) {
-      return res.status(404).json({ error: 'Announcement not found' });
-    }
-
-    return res.json(adminAnnouncement(announcement));
-  } catch (error) {
-    logger.error('Error reading announcement:', error);
-    return res.status(500).json({ error: 'Failed to load announcement' });
-  }
-});
-
-/**
- * PUT /api/admin/content/announcements/:id
- * Update an announcement
- */
-router.put(
-  '/content/announcements/:id',
-  authRequired,
-  roleRequired('admin'),
-  csrfProtection,
-  async (req, res) => {
-    const { message, type, active, confirmPublicRepublish } = req.body || {};
-
-    try {
-      const content = (await dbUnified.read('content', ANNOUNCEMENT_CURRENT)) || {};
-      if (!content.announcements) {
-        return res.status(404).json({ error: 'Announcement not found' });
-      }
-
-      const announcementIndex = content.announcements.findIndex(a => a.id === req.params.id);
-      if (announcementIndex === -1) {
-        return res.status(404).json({ error: 'Announcement not found' });
-      }
-
-      const current = content.announcements[announcementIndex];
-      if (active !== undefined && typeof active !== 'boolean') {
-        return res.status(400).json({ error: 'Invalid public banner status' });
-      }
-      if (current.visibility === NOTIFICATION_ONLY && active === true) {
-        return res.status(400).json({
-          error:
-            'An in-app-only notice cannot become a public banner. Create a separate public announcement.',
-        });
-      }
-
-      const unverified = isUnverifiedLegacyNotice(current);
-      if (
-        unverified &&
-        active === true &&
-        (confirmPublicRepublish !== true || typeof message !== 'string' || !message.trim())
-      ) {
-        return res
-          .status(409)
-          .json({
-            error:
-              'Publication of this legacy notice is unverified. Review its message and explicitly confirm public republishing.',
-          });
-      }
-
-      content.announcements[announcementIndex] = {
-        ...current,
-        ...(unverified && active === true ? { visibility: PUBLIC_BANNER } : {}),
-        message: message || content.announcements[announcementIndex].message,
-        type: type || content.announcements[announcementIndex].type,
-        active:
-          current.visibility === NOTIFICATION_ONLY
-            ? false
-            : active !== undefined
-              ? active
-              : current.active,
-        updatedAt: new Date().toISOString(),
-        updatedBy: req.user.email,
-      };
-
-      if (!(await dbUnified.write('content', content))) {
-        return res.status(503).json({ error: 'Announcement could not be saved' });
-      }
-
-      auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'ANNOUNCEMENT_UPDATED',
-        targetType: 'announcement',
-        targetId: req.params.id,
-        details: {
-          message,
-          type,
-          active,
-          ...(unverified && active === true ? { reviewedPublicRepublish: true } : {}),
-        },
-      });
-
-      return res.json({
-        success: true,
-        announcement: adminAnnouncement(content.announcements[announcementIndex]),
-      });
-    } catch (error) {
-      logger.error('Error updating announcement:', error);
-      return res.status(500).json({ error: 'Failed to save announcement' });
-    }
-  }
-);
-
-/**
- * DELETE /api/admin/content/announcements/:id
- * Delete an announcement
- */
-router.delete(
-  '/content/announcements/:id',
-  authRequired,
-  roleRequired('admin'),
-  csrfProtection,
-  async (req, res) => {
-    const content = (await dbUnified.read('content')) || {};
-    if (!content.announcements) {
-      return res.status(404).json({ error: 'Announcement not found' });
-    }
-
-    const announcementIndex = content.announcements.findIndex(a => a.id === req.params.id);
-    if (announcementIndex === -1) {
-      return res.status(404).json({ error: 'Announcement not found' });
-    }
-
-    const deleted = content.announcements.splice(announcementIndex, 1)[0];
-    await dbUnified.write('content', content);
-
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: 'ANNOUNCEMENT_DELETED',
-      targetType: 'announcement',
-      targetId: req.params.id,
-      details: { message: deleted.message },
-    });
-
-    return res.json({ success: true, message: 'Announcement deleted' });
-  }
-);
+}
 
 /**
  * POST /api/admin/content/announcements/notify
@@ -2877,12 +2681,6 @@ router.post(
     }
 
     try {
-      // Create the announcement in the content store
-      const content = (await dbUnified.read('content', ANNOUNCEMENT_CURRENT)) || {};
-      if (!content.announcements) {
-        content.announcements = [];
-      }
-
       const announcement = {
         id: generateUniqueId('announcement'),
         message,
@@ -2896,10 +2694,10 @@ router.post(
         lastNotifiedAt: null,
       };
 
-      content.announcements.push(announcement);
-      if (!(await dbUnified.write('content', content))) {
-        return res.status(503).json({ error: 'Notification-only notice could not be saved' });
-      }
+      await contentEditor.mutateNotice(announcement.id,current=>{
+        if(current) throw Object.assign(new Error('Notice already exists.'),{status:409});
+        return announcement;
+      });
 
       auditLog({
         adminId: req.user.id,
@@ -2921,13 +2719,10 @@ router.post(
         : [];
       const notifiedCount = created.length;
 
-      // Update announcement with notification stats
-      const updatedIndex = content.announcements.findIndex(a => a.id === announcement.id);
-      if (updatedIndex !== -1) {
-        content.announcements[updatedIndex].notifiedCount = notifiedCount;
-        content.announcements[updatedIndex].lastNotifiedAt = new Date().toISOString();
-        await dbUnified.write('content', content);
-      }
+      const saved = await contentEditor.mutateNotice(announcement.id,current=>{
+        if(!current) throw Object.assign(new Error('Notice was removed during dispatch.'),{status:409});
+        return {...current, notifiedCount:(current.notifiedCount||0)+notifiedCount, lastNotifiedAt:new Date().toISOString()};
+      });
 
       auditLog({
         adminId: req.user.id,
@@ -2938,7 +2733,7 @@ router.post(
         details: { target, notifiedCount },
       });
 
-      return res.json({ success: true, announcement, notifiedCount });
+      return res.json({ success: true, announcement:saved, notifiedCount });
     } catch (error) {
       logger.error('Error in quick notify announcement:', error);
       return res.status(500).json({ error: 'Failed to create and notify announcement' });
@@ -3006,14 +2801,11 @@ router.post(
         : [];
       const notifiedCount = created.length;
 
-      // Update announcement with notification stats
-      content.announcements[announcementIndex] = {
-        ...announcement,
-        visibility: announcement.visibility || PUBLIC_BANNER,
-        notifiedCount: (announcement.notifiedCount || 0) + notifiedCount,
-        lastNotifiedAt: new Date().toISOString(),
-      };
-      await dbUnified.write('content', content);
+      await contentEditor.mutateNotice(announcement.id,current=>{
+        if(!current) throw Object.assign(new Error('Notice was removed during dispatch.'),{status:409});
+        return {...current, visibility:current.visibility||PUBLIC_BANNER,
+          notifiedCount:(current.notifiedCount||0)+notifiedCount,lastNotifiedAt:new Date().toISOString()};
+      });
 
       auditLog({
         adminId: req.user.id,
@@ -3029,170 +2821,6 @@ router.post(
       logger.error('Error notifying announcement:', error);
       return res.status(500).json({ error: 'Failed to send announcement notifications' });
     }
-  }
-);
-
-/**
- * GET /api/admin/content/faqs
- * Get all FAQs
- */
-router.get('/content/faqs', authRequired, roleRequired('admin'), async (req, res) => {
-  try {
-    const content = (await dbUnified.read('content')) || {};
-    const faqs = content.faqs || [];
-    res.json(faqs);
-  } catch (error) {
-    logger.error('Error reading content/faqs:', error);
-    res.status(500).json({ error: 'Failed to load FAQs' });
-  }
-});
-
-/**
- * POST /api/admin/content/faqs
- * Create a new FAQ
- */
-router.post(
-  '/content/faqs',
-  authRequired,
-  roleRequired('admin'),
-  csrfProtection,
-  async (req, res) => {
-    const { question, answer, category } = req.body;
-
-    if (!question || !answer) {
-      return res.status(400).json({ error: 'Question and answer are required' });
-    }
-
-    const content = (await dbUnified.read('content')) || {};
-    if (!content.faqs) {
-      content.faqs = [];
-    }
-
-    const faq = {
-      id: generateUniqueId('faq'),
-      question,
-      answer,
-      category: category || 'General',
-      createdAt: new Date().toISOString(),
-      createdBy: req.user.email,
-    };
-
-    content.faqs.push(faq);
-    await dbUnified.write('content', content);
-
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: 'FAQ_CREATED',
-      targetType: 'faq',
-      targetId: faq.id,
-      details: { question, category },
-    });
-
-    return res.json({ success: true, faq });
-  }
-);
-
-/**
- * GET /api/admin/content/faqs/:id
- * Get a specific FAQ
- */
-router.get('/content/faqs/:id', authRequired, roleRequired('admin'), async (req, res) => {
-  try {
-    const content = (await dbUnified.read('content')) || {};
-    const faqs = content.faqs || [];
-    const faq = faqs.find(f => f.id === req.params.id);
-
-    if (!faq) {
-      return res.status(404).json({ error: 'FAQ not found' });
-    }
-
-    return res.json(faq);
-  } catch (error) {
-    logger.error('Error reading FAQ:', error);
-    return res.status(500).json({ error: 'Failed to load FAQ' });
-  }
-});
-
-/**
- * PUT /api/admin/content/faqs/:id
- * Update a FAQ
- */
-router.put(
-  '/content/faqs/:id',
-  authRequired,
-  roleRequired('admin'),
-  csrfProtection,
-  async (req, res) => {
-    const { question, answer, category } = req.body;
-
-    const content = (await dbUnified.read('content')) || {};
-    if (!content.faqs) {
-      return res.status(404).json({ error: 'FAQ not found' });
-    }
-
-    const faqIndex = content.faqs.findIndex(f => f.id === req.params.id);
-    if (faqIndex === -1) {
-      return res.status(404).json({ error: 'FAQ not found' });
-    }
-
-    content.faqs[faqIndex] = {
-      ...content.faqs[faqIndex],
-      question: question || content.faqs[faqIndex].question,
-      answer: answer || content.faqs[faqIndex].answer,
-      category: category || content.faqs[faqIndex].category,
-      updatedAt: new Date().toISOString(),
-      updatedBy: req.user.email,
-    };
-
-    await dbUnified.write('content', content);
-
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: 'FAQ_UPDATED',
-      targetType: 'faq',
-      targetId: req.params.id,
-      details: { question, category },
-    });
-
-    return res.json({ success: true, faq: content.faqs[faqIndex] });
-  }
-);
-
-/**
- * DELETE /api/admin/content/faqs/:id
- * Delete a FAQ
- */
-router.delete(
-  '/content/faqs/:id',
-  authRequired,
-  roleRequired('admin'),
-  csrfProtection,
-  async (req, res) => {
-    const content = (await dbUnified.read('content')) || {};
-    if (!content.faqs) {
-      return res.status(404).json({ error: 'FAQ not found' });
-    }
-
-    const faqIndex = content.faqs.findIndex(f => f.id === req.params.id);
-    if (faqIndex === -1) {
-      return res.status(404).json({ error: 'FAQ not found' });
-    }
-
-    const deleted = content.faqs.splice(faqIndex, 1)[0];
-    await dbUnified.write('content', content);
-
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: 'FAQ_DELETED',
-      targetType: 'faq',
-      targetId: req.params.id,
-      details: { question: deleted.question },
-    });
-
-    return res.json({ success: true, message: 'FAQ deleted' });
   }
 );
 

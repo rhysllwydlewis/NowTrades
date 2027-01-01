@@ -13,13 +13,16 @@ jest.mock('../../middleware/rateLimits', () => ({
   writeLimiter: (_req, _res, next) => next(),
 }));
 jest.mock('../../middleware/audit', () => ({
-  auditLog: jest.fn(async () => ({})),
+  auditLog: jest.fn(async () => ({ id: 'fixture-audit' })),
   auditMiddleware: () => (_req, _res, next) => next(),
   AUDIT_ACTIONS: {},
 }));
 jest.mock('../../db-unified', () => ({
   read: jest.fn(),
   write: jest.fn(),
+  withTransaction: jest.fn(work => work()),
+  findOne: jest.fn(),
+  insertOne: jest.fn(),
   getDatabaseType: jest.fn(() => 'local'),
 }));
 const mockNotifications = [];
@@ -77,6 +80,12 @@ let content;
 beforeEach(() => {
   jest.clearAllMocks();
   mockNotifications.length = 0;
+  const receipts = new Map();
+  db.findOne.mockImplementation(async (_n, { id }) => receipts.get(id) || null);
+  db.insertOne.mockImplementation(async (_n, row) => {
+    receipts.set(row.id, row);
+    return row;
+  });
   content = {
     announcements: [
       { id: 'public', message: 'Synthetic public', active: true, type: 'info' },
@@ -114,7 +123,15 @@ test('quick staff-only notification is private, category admin in staff bell, no
   expect((await svc.getForUser('staff', { excludeCategories: ['admin'] })).unreadCount).toBe(0);
   expect((await svc.getForUser('customer')).unreadCount).toBe(0);
   expect((await svc.getForUser('trade')).unreadCount).toBe(0);
-  await web.put(`${base}/${noticeId}`).send({ active: true }).expect(400);
+  const scope = (await web.get(`${base}/${noticeId}`)).body;
+  await web
+    .put(`${base}/${noticeId}`)
+    .send({
+      active: true,
+      requestId: require('crypto').randomUUID(),
+      expectedRevision: scope.editRevision,
+    })
+    .expect(400);
   await web.post(`${base}/${noticeId}/notify`).send({ target: 'all' }).expect(400);
   expect(mockNotifications).toHaveLength(1);
   expect(content.announcements.find(item => item.id === noticeId).active).toBe(false);
@@ -154,9 +171,15 @@ test('explicit publication and explicit notification target are independent', as
   await web.post(`${base}/draft/notify`).send({}).expect(400);
   expect(db.write).not.toHaveBeenCalled();
   expect(mockNotifications).toHaveLength(0);
-  const draft = await web.post(base).send({ message: 'New draft' }).expect(200);
+  const draft = await web
+    .post(base)
+    .send({ requestId: require('crypto').randomUUID(), message: 'New draft' })
+    .expect(200);
   expect(draft.body.announcement.active).toBe(false);
-  const published = await web.post(base).send({ message: 'New public', active: true }).expect(200);
+  const published = await web
+    .post(base)
+    .send({ requestId: require('crypto').randomUUID(), message: 'New public', active: true })
+    .expect(200);
   expect(published.body.announcement).toMatchObject({ active: true, visibility: 'public-banner' });
   expect(mockNotifications).toHaveLength(0);
   // Even corrupt active flags on in-app-only records cannot expose a notice.
@@ -206,10 +229,22 @@ test('ambiguous historical notifications are withheld and cannot be retargeted u
   expect(db.write).not.toHaveBeenCalled();
   await web.post(`${base}/old-private/notify`).send({ target: 'all' }).expect(409);
   await web.post(`${base}/old-private/notify`).send({ target: 'admins' }).expect(409);
-  await web.put(`${base}/old-private`).send({ active: true }).expect(409);
   await web
     .put(`${base}/old-private`)
-    .send({ active: true, confirmPublicRepublish: true })
+    .send({
+      requestId: require('crypto').randomUUID(),
+      expectedRevision: detail.body.editRevision,
+      active: true,
+    })
+    .expect(409);
+  await web
+    .put(`${base}/old-private`)
+    .send({
+      requestId: require('crypto').randomUUID(),
+      expectedRevision: detail.body.editRevision,
+      active: true,
+      confirmPublicRepublish: true,
+    })
     .expect(409);
   expect(mockNotifications).toHaveLength(0);
   expect(db.write).not.toHaveBeenCalled();
@@ -219,6 +254,8 @@ test('ambiguous historical notifications are withheld and cannot be retargeted u
   const reviewed = await web
     .put(`${base}/old-private`)
     .send({
+      requestId: require('crypto').randomUUID(),
+      expectedRevision: detail.body.editRevision,
       message: 'Synthetic reviewed public wording',
       active: true,
       confirmPublicRepublish: true,
