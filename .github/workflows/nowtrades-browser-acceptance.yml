@@ -287,6 +287,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-dashboard-hierarchy.spec.js e2e/admin-exchange-priority-display.spec.js --project=chromium
       - name: Verify campaign receipt evidence in Email Centre
         run: npx --no-install playwright test e2e/admin-campaign-receipt-evidence.spec.js --project=chromium
+      - name: Verify retained admin bookmarks select the canonical tab
+        run: npx --no-install playwright test e2e/admin-legacy-tab-bookmarks.spec.js --project=chromium
       - name: Verify Email Centre provider event timeline and receipt times
         run: npx --no-install playwright test e2e/admin-email-timeline-evidence.spec.js --project=chromium
       - name: Verify directory search results on phone, tablet and desktop
