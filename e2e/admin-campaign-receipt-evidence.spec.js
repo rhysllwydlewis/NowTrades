@@ -68,7 +68,7 @@ test('campaign and automatic run show provider evidence instead of claimed deliv
       });
     if (url.pathname.endsWith('/recipient-count')) return route.fulfill({ json: { total: 2 } });
     if (url.pathname.endsWith('/preview'))
-      return route.fulfill({ json: { html: '<p>Inert fixture preview</p>' } });
+      return route.fulfill({ json: { ok: true, html: '<p>Inert fixture preview</p>' } });
     return route.fulfill({ json: { items: [], summary: {}, pagination: { total: 0 } } });
   });
   await page.goto(`${origin}/admin-emails?tab=campaigns`);

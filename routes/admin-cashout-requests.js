@@ -23,6 +23,7 @@ const { auditLog } = require('../middleware/audit');
 const { AUDIT_ACTIONS } = require('../middleware/audit-actions');
 const partnerService = require('../services/partnerService');
 const partnerAntiAbuse = require('../services/partnerAntiAbuseService');
+const { paginatePartnerRows, newestPartnerRows } = require('../utils/adminPartnerPaging');
 const {
   adminCashoutSummary,
   adminCashoutCase,
@@ -177,28 +178,26 @@ async function assessApproval(cashoutRequest, adminInternalNotes, now) {
 
 router.get('/', async (req, res) => {
   try {
-    const { status, partnerId, limit } = req.query;
-    const maxLimit = Math.min(parseInt(limit, 10) || 100, 200);
-    let requests = (await dbUnified.read('partner_cashout_requests')) || [];
-
-    if (status) {
-      if (!VALID_STATUSES.includes(status)) {
-        return res
-          .status(400)
-          .json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
-      }
-      requests = requests.filter(item => item.status === status);
+    const { status, partnerId, limit, page } = req.query;
+    if (status && !VALID_STATUSES.includes(status)) {
+      return res.status(400).json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
     }
+    const strict = { throwOnError: true, requireCurrent: true };
+    let requests = await dbUnified.read('partner_cashout_requests', strict);
     if (partnerId) requests = requests.filter(item => item.partnerId === partnerId);
-
-    requests.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    requests = requests.slice(0, maxLimit);
+    const statusCounts = Object.fromEntries(VALID_STATUSES.map(value => [value, 0]));
+    for (const item of requests) {
+      if (Object.hasOwn(statusCounts, item.status)) statusCounts[item.status]++;
+    }
+    if (status) requests = requests.filter(item => item.status === status);
+    requests.sort(newestPartnerRows(item => item.createdAt));
+    const pagination = paginatePartnerRows(requests, page, limit, 100);
 
     const [users, partners] = await Promise.all([
-      dbUnified.read('users'),
-      dbUnified.read('partners'),
+      dbUnified.read('users', strict),
+      dbUnified.read('partners', strict),
     ]);
-    const enriched = requests.map(item => {
+    const enriched = pagination.items.map(item => {
       const partner = partners.find(candidate => candidate.id === item.partnerId);
       const user = users.find(candidate => candidate.id === item.partnerUserId);
       return {
@@ -209,7 +208,7 @@ router.get('/', async (req, res) => {
       };
     });
 
-    return res.json({ items: enriched, total: enriched.length });
+    return res.json({ ...pagination, items: enriched, statusCounts });
   } catch {
     logger.error('Error listing cashout requests');
     return res.status(500).json({ error: 'Internal server error' });
@@ -268,6 +267,112 @@ router.get('/:id', async (req, res) => {
   }
 });
 
+function validateCashoutStatus(res, status, cashoutRequest, deliveryDetails) {
+  if (!VALID_STATUSES.includes(status)) {
+    return res.status(400).json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
+  }
+  const allowed = VALID_TRANSITIONS[cashoutRequest.status] || [];
+  if (!allowed.includes(status)) {
+    return res.status(400).json({
+      error: `Cannot transition from '${cashoutRequest.status}' to '${status}'. Allowed: ${allowed.length ? allowed.join(', ') : 'none (terminal state)'}`,
+    });
+  }
+
+  if (status === 'delivered') {
+    if (!hasDeliveryEvidence(deliveryDetails)) {
+      return res.status(400).json({
+        error: 'Delivery evidence is required before a cashout can be marked delivered.',
+        code: 'CASHOUT_DELIVERY_EVIDENCE_REQUIRED',
+      });
+    }
+    if (!cashoutRequest.holdTxnId) {
+      return res.status(409).json({
+        error: 'The cashout has no active points hold and cannot be delivered safely.',
+        code: 'CASHOUT_HOLD_MISSING',
+      });
+    }
+    if (
+      !Number.isFinite(Number(cashoutRequest.pointsHeld)) ||
+      Number(cashoutRequest.pointsHeld) <= 0
+    ) {
+      return res.status(409).json({
+        error: 'The cashout held-points value is invalid.',
+        code: 'CASHOUT_POINTS_INVALID',
+      });
+    }
+  }
+
+  return null;
+}
+
+async function applyCashoutStatus(
+  updates,
+  { status, cashoutRequest, deliveryDetails, adminInternalNotes, now, actorId }
+) {
+  updates.status = status;
+  updates.adminUserIdApproved = actorId;
+
+  if (status === 'approved') {
+    Object.assign(updates, await assessApproval(cashoutRequest, adminInternalNotes, now));
+    updates.approvedAt = now;
+  } else if (status === 'rejected') {
+    updates.rejectedAt = now;
+  } else if (status === 'processing') {
+    updates.processingAt = now;
+  } else if (status === 'delivered') {
+    updates.deliveredAt = now;
+    updates.deliveryDetails = deliveryEvidence(deliveryDetails);
+  }
+
+  if (status === 'rejected') {
+    const transactions = (await dbUnified.read('partner_credit_transactions')) || [];
+    const reversal = await reverseInterruptedRedeem(cashoutRequest, transactions, now);
+    if (reversal) updates.finalRedeemReversalTxnId = reversal.id;
+
+    if (cashoutRequest.holdTxnId) {
+      await releaseCashoutHoldOrThrow(
+        cashoutRequest,
+        'Failed to release the cashout hold after rejection.'
+      );
+      logger.info(
+        `Points released for rejected cashout ${cashoutRequest.id}: holdTxn=${cashoutRequest.holdTxnId}`
+      );
+    }
+  }
+
+  if (status === 'delivered') {
+    const transactions = (await dbUnified.read('partner_credit_transactions')) || [];
+    const existingRedeem = findCashoutRedeem(transactions, cashoutRequest);
+
+    if (existingRedeem) {
+      updates.finalRedeemTxnId = existingRedeem.id;
+    } else {
+      const finalRedeem = {
+        id: uid('ptx'),
+        partnerId: cashoutRequest.partnerId,
+        supplierUserId: null,
+        type: partnerService.CREDIT_TYPES.REDEEM,
+        amount: -Math.abs(Number(cashoutRequest.pointsHeld)),
+        notes: `Cashout delivered: £${cashoutRequest.denominationGbp} via ${cashoutRequest.method} (request ${cashoutRequest.id})`,
+        externalRef: cashoutRequest.id,
+        createdAt: now,
+      };
+      const inserted = await dbUnified.insertOne('partner_credit_transactions', finalRedeem);
+      if (!inserted) {
+        const error = new Error('Failed to persist the final cashout redemption.');
+        error.code = 'CASHOUT_REDEEM_WRITE_FAILED';
+        throw error;
+      }
+      updates.finalRedeemTxnId = finalRedeem.id;
+    }
+
+    await releaseCashoutHoldOrThrow(
+      cashoutRequest,
+      'Failed to release the cashout hold after redemption.'
+    );
+  }
+}
+
 router.patch('/:id', csrfProtection, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
@@ -282,105 +387,17 @@ router.patch('/:id', csrfProtection, async (req, res) => {
     const updates = { updatedAt: now };
 
     if (status !== undefined) {
-      if (!VALID_STATUSES.includes(status)) {
-        return res
-          .status(400)
-          .json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
-      }
-      const allowed = VALID_TRANSITIONS[cashoutRequest.status] || [];
-      if (!allowed.includes(status)) {
-        return res.status(400).json({
-          error: `Cannot transition from '${cashoutRequest.status}' to '${status}'. Allowed: ${allowed.length ? allowed.join(', ') : 'none (terminal state)'}`,
-        });
-      }
+      const invalid = validateCashoutStatus(res, status, cashoutRequest, deliveryDetails);
+      if (invalid) return invalid;
 
-      if (status === 'delivered') {
-        if (!hasDeliveryEvidence(deliveryDetails)) {
-          return res.status(400).json({
-            error: 'Delivery evidence is required before a cashout can be marked delivered.',
-            code: 'CASHOUT_DELIVERY_EVIDENCE_REQUIRED',
-          });
-        }
-        if (!cashoutRequest.holdTxnId) {
-          return res.status(409).json({
-            error: 'The cashout has no active points hold and cannot be delivered safely.',
-            code: 'CASHOUT_HOLD_MISSING',
-          });
-        }
-        if (
-          !Number.isFinite(Number(cashoutRequest.pointsHeld)) ||
-          Number(cashoutRequest.pointsHeld) <= 0
-        ) {
-          return res.status(409).json({
-            error: 'The cashout held-points value is invalid.',
-            code: 'CASHOUT_POINTS_INVALID',
-          });
-        }
-      }
-
-      updates.status = status;
-      updates.adminUserIdApproved = req.user.id;
-
-      if (status === 'approved') {
-        Object.assign(updates, await assessApproval(cashoutRequest, adminInternalNotes, now));
-        updates.approvedAt = now;
-      } else if (status === 'rejected') {
-        updates.rejectedAt = now;
-      } else if (status === 'processing') {
-        updates.processingAt = now;
-      } else if (status === 'delivered') {
-        updates.deliveredAt = now;
-        updates.deliveryDetails = deliveryEvidence(deliveryDetails);
-      }
-
-      if (status === 'rejected') {
-        const transactions = (await dbUnified.read('partner_credit_transactions')) || [];
-        const reversal = await reverseInterruptedRedeem(cashoutRequest, transactions, now);
-        if (reversal) updates.finalRedeemReversalTxnId = reversal.id;
-
-        if (cashoutRequest.holdTxnId) {
-          await releaseCashoutHoldOrThrow(
-            cashoutRequest,
-            'Failed to release the cashout hold after rejection.'
-          );
-          logger.info(
-            `Points released for rejected cashout ${cashoutRequest.id}: holdTxn=${cashoutRequest.holdTxnId}`
-          );
-        }
-      }
-
-      if (status === 'delivered') {
-        const transactions = (await dbUnified.read('partner_credit_transactions')) || [];
-        let existingRedeem = findCashoutRedeem(transactions, cashoutRequest);
-
-        if (existingRedeem) {
-          updates.finalRedeemTxnId = existingRedeem.id;
-        } else {
-          const finalRedeem = {
-            id: uid('ptx'),
-            partnerId: cashoutRequest.partnerId,
-            supplierUserId: null,
-            type: partnerService.CREDIT_TYPES.REDEEM,
-            amount: -Math.abs(Number(cashoutRequest.pointsHeld)),
-            notes: `Cashout delivered: £${cashoutRequest.denominationGbp} via ${cashoutRequest.method} (request ${cashoutRequest.id})`,
-            externalRef: cashoutRequest.id,
-            createdAt: now,
-          };
-          const inserted = await dbUnified.insertOne('partner_credit_transactions', finalRedeem);
-          if (!inserted) {
-            const error = new Error('Failed to persist the final cashout redemption.');
-            error.code = 'CASHOUT_REDEEM_WRITE_FAILED';
-            throw error;
-          }
-          existingRedeem = finalRedeem;
-          updates.finalRedeemTxnId = finalRedeem.id;
-        }
-
-        await releaseCashoutHoldOrThrow(
-          cashoutRequest,
-          'Failed to release the cashout hold after redemption.'
-        );
-      }
+      await applyCashoutStatus(updates, {
+        status,
+        cashoutRequest,
+        deliveryDetails,
+        adminInternalNotes,
+        now,
+        actorId: req.user.id,
+      });
     }
 
     if (adminResponseMessage !== undefined) {

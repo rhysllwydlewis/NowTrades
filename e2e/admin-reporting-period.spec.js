@@ -16,7 +16,7 @@ function summary(days, offset = 0) {
   };
 }
 
-async function fixture(page, overview = false) {
+async function fixture(page, overview = false, styles = false) {
   const state = { hold: false, wrong: false };
   const counts = Object.fromEntries(
     [
@@ -61,6 +61,9 @@ async function fixture(page, overview = false) {
     if (url.origin !== origin) return route.abort();
     const p = url.pathname;
     if (p === '/admin-analytics') return route.fulfill({ body: html, contentType: 'text/html' });
+    if (styles && p.startsWith('/assets/css/') && p.endsWith('.css')) {
+      return route.fulfill({ path: 'public' + p });
+    }
     if (scripts.some(name => p.endsWith('/' + name)))
       return route.fulfill({ path: 'public' + p, contentType: 'application/javascript' });
     if (state.outage && p.startsWith('/api/')) return route.fulfill({ status: 503, json: {} });
@@ -113,7 +116,9 @@ async function fixture(page, overview = false) {
           status: {
             enabled: true,
             eventCount: 2,
-            retentionDays: 180,
+            retentionDays: state.retentionDays ?? 180,
+            latestEventAt: '2026-12-15T19:30:10Z',
+            heartbeatSeconds: 15,
             earliestEventAt: '2025-01-01',
           },
         },
@@ -321,3 +326,61 @@ for (const width of [320, 1440]) {
     await expect(page.locator('#avgRating')).toHaveText('—');
   });
 }
+test('compact behaviour analytics prioritizes reporting controls and keeps definitions available', async ({
+  page,
+}) => {
+  const state = await fixture(page, false, true);
+  state.retentionDays = 7;
+  for (const [width, text] of [
+    [320, 100],
+    [390, 100],
+    [768, 100],
+    [1440, 100],
+    [320, 200],
+    [390, 200],
+  ]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(origin + '/admin-analytics');
+    await page.addStyleTag({ content: `html { font-size: ${text}% !important; }` });
+    const section = page.locator('#behaviourAnalyticsSection');
+    const range = section.locator('#behaviourAnalyticsRange');
+    await expect(range).toHaveValue('30');
+    await expect(section.locator('#baPageViews')).toHaveText('3,000');
+    await expect(section.locator('#behaviourAnalyticsStatus')).toBeVisible();
+    const coverage = section.getByRole('group', { name: 'Analytics data coverage' });
+    await expect(coverage.locator('#baRetention')).toBeVisible();
+    await expect(coverage.locator('#baRetention')).toHaveText('7 days');
+    await expect(coverage.locator('#baLatestEvent')).toBeVisible();
+    await expect(coverage.locator('#baLastRefreshed')).toBeVisible();
+    await expect(coverage).toContainText('Report through');
+    await expect(page.locator('#analyticsComparisonGrid')).toContainText('comparison unavailable');
+    expect(await coverage.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
+    const help = section.locator('.behaviour-coverage-help');
+    await expect(help).not.toHaveAttribute('open', '');
+    expect(
+      await range.evaluate(
+        el =>
+          el.compareDocumentPosition(document.querySelector('.behaviour-kpi-grid')) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBeTruthy();
+    expect(
+      await section
+        .locator('.behaviour-kpi-grid')
+        .evaluate(
+          el =>
+            el.compareDocumentPosition(document.querySelector('.behaviour-coverage-help')) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        )
+    ).toBeTruthy();
+    const rect = await range.boundingBox();
+    expect(rect.x).toBeGreaterThanOrEqual(0);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(width);
+    await expect(section.locator('.behaviour-overview__trust')).toHaveCount(0);
+    await help.locator('summary').focus();
+    await page.keyboard.press('Enter');
+    await expect(help).toHaveAttribute('open', '');
+    await expect(help).toContainText('admin traffic is excluded');
+    await expect(help.locator('#baHeartbeat')).toBeVisible();
+  }
+});

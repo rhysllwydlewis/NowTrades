@@ -24,7 +24,7 @@ async function serve(page, tickets = []) {
       return route.fulfill({ path: `public${pathname}` });
     if (pathname === '/api/admin/tickets') return route.fulfill({ json: { items: tickets } });
     if (pathname.endsWith('/preview'))
-      return route.fulfill({ json: { html: '<p>Local preview only</p>' } });
+      return route.fulfill({ json: { ok: true, html: '<p>Local preview only</p>' } });
     if (pathname.endsWith('/automation'))
       return route.fulfill({
         json: { ok: true, automation: { enabled: false, cadence: 'monthly', dayOfMonth: 28 } },

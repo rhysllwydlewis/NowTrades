@@ -146,6 +146,10 @@ async function contextFixture(page) {
             })),
           },
           referrals: [],
+          pagination: {
+            transactions: { page: 1, total: writes.length, totalPages: 1 },
+            referrals: { page: 1, total: 0, totalPages: 1 },
+          },
         },
       });
     }
