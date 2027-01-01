@@ -166,11 +166,15 @@ function buildDateManagementTelemetry(
     metrics: {
       performed: Boolean(validResult && result.performed),
       changed: Boolean(validResult && result.changed),
-      datesUpdated: Boolean(validResult && result.performed && result.success),
-      autoUpdateDisabled: Boolean(disabled),
+      // The legacy reminder function catches delivery failures internally.
+      // This result is its report, not a confirmed notification receipt.
+      reviewReminderReported:
+        validResult && typeof result.notified === 'boolean' ? result.notified : null,
+      publishedDatesChanged: validResult && result.datesChanged === false ? false : null,
+      reviewRemindersDisabled: Boolean(disabled),
     },
     error: failed
-      ? (result && result.error) || 'Legal date management returned no valid result'
+      ? (result && result.error) || 'Policy source review returned no valid result'
       : limited
         ? result.reason
         : null,

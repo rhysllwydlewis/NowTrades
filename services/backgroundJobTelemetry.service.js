@@ -164,16 +164,16 @@ function getDefinitions(now = new Date()) {
     },
     {
       key: JOB_KEYS.DATE_MANAGEMENT,
-      name: 'Legal date management',
+      name: 'Policy source review reminders',
       description:
-        'Checks legal-document git history and updates published dates when content changes.',
+        'Checks legal and policy source changes and sends review reminders. Published dates are changed only in reviewed, version-controlled edits.',
       source: 'services/dateManagementService.js',
       schedule: '0 2 1 * *',
       scheduleSource: 'default',
       enabled: true,
       expectedIntervalMs: 31 * 24 * 60 * 60 * 1000,
       staleAfterMs: 40 * 24 * 60 * 60 * 1000,
-      legacyTelemetry: 'audit_logs (updates only)',
+      legacyTelemetry: 'audit_logs (historical date-update records)',
       legacyFreshnessReliable: false,
     },
     {
@@ -354,6 +354,16 @@ function estimateNextRun(definition, latestAttempt, now = new Date()) {
   return toIso(scheduledOccurrence(definition, current, 'next'));
 }
 
+function displayJobMetrics(run) {
+  const metrics = sanitizeMetrics(run.metrics);
+  if (run.jobKey === JOB_KEYS.DATE_MANAGEMENT && Object.hasOwn(metrics, 'datesUpdated')) {
+    // Historical runners used a loosely derived flag, not publication evidence.
+    metrics.legacyDatesUpdatedFlag = metrics.datesUpdated;
+    delete metrics.datesUpdated;
+  }
+  return metrics;
+}
+
 function normaliseTelemetryRun(run, source = 'background_job_runs') {
   return {
     id: run.id || (run._id ? String(run._id) : null),
@@ -362,7 +372,7 @@ function normaliseTelemetryRun(run, source = 'background_job_runs') {
     startedAt: toIso(run.startedAt),
     finishedAt: toIso(run.finishedAt || run.createdAt || run.startedAt),
     durationMs: Number.isFinite(run.durationMs) ? run.durationMs : null,
-    metrics: sanitizeMetrics(run.metrics),
+    metrics: displayJobMetrics(run),
     error: sanitizeError(run.error),
     source,
   };
@@ -417,7 +427,7 @@ function normaliseDateAuditRun(run) {
       trigger: 'scheduler',
       startedAt: run.timestamp || run.createdAt,
       finishedAt: run.timestamp || run.createdAt,
-      metrics: { datesUpdated: true },
+      metrics: { historicalDateUpdateRecorded: true },
     },
     'audit_logs'
   );
