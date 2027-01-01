@@ -45,7 +45,7 @@ router.get('/workbench', async (req, res) => {
   }
 });
 
-async function workbenchAppeal(id) {
+function workbenchAppeal(id) {
   return dbUnified.findOne('partner_abuse_appeals', { id }, WORKBENCH_READ);
 }
 

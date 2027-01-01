@@ -182,20 +182,16 @@ function createClosureBilling(db, getStripe) {
       fields.canceledAt = now;
     }
     const changed = await db.updateOne('subscriptions', filter, { $set: fields }, STRICT);
-    if (
-      !changed &&
-      !(await db.findOne('subscriptions', { ...filter, status, plan: 'free' }, STRICT))
-    ) {
-      return false;
-    }
-    return true;
+    return Boolean(
+      changed || (await db.findOne('subscriptions', { ...filter, status, plan: 'free' }, STRICT))
+    );
   }
 
   async function reconcile(row, cancelIfOpen = false) {
     if (row.state === 'confirmed') {
       return row;
     }
-    let result;
+    let result = null;
     try {
       result = await providerState(row, cancelIfOpen);
     } catch {
@@ -255,7 +251,7 @@ function createClosureBilling(db, getStripe) {
   }
 
   async function journalAccount(userId, roleChange) {
-    let subscriptions;
+    let subscriptions = null;
     const cases = [];
     try {
       if (!present(userId)) {
