@@ -512,11 +512,13 @@
         return;
       }
       modal.remove();
-      document.removeEventListener('keydown', handleKeydown);
+      document.removeEventListener('keydown', handleKeydown, true);
     };
 
     function handleKeydown(event) {
       if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
         close();
       }
     }
@@ -529,7 +531,7 @@
     });
 
     // Register Escape-key listener after all click-close paths are wired
-    document.addEventListener('keydown', handleKeydown);
+    document.addEventListener('keydown', handleKeydown, true);
 
     const fields = {
       status: modal.querySelector('#ticketStatusSelect'),
@@ -1012,19 +1014,13 @@
     });
   }
 
-  function openContactModal(enquiry) {
-    const existing = document.getElementById('contactManageModal');
-    if (existing) {
-      existing.remove();
-    }
-
+  function contactResponsesHtml(enquiry) {
     const responses = Array.isArray(enquiry.responses) ? enquiry.responses : [];
-    const responsesHtml =
-      responses.length === 0
-        ? '<p class="small" style="color:#566176;font-style:italic;">No replies yet.</p>'
-        : responses
-            .map(
-              r => `
+    return responses.length === 0
+      ? '<p class="small" style="color:#566176;font-style:italic;">No replies yet.</p>'
+      : responses
+          .map(
+            r => `
           <div class="ticket-response ${r.userRole === 'admin' ? 'ticket-response--admin' : 'ticket-response--user'}">
             <div class="ticket-response__header">
               <strong>${escHtml(r.userName || (r.userRole === 'admin' ? 'Support Team' : 'Visitor'))}</strong>
@@ -1033,8 +1029,16 @@
             <p class="ticket-response__body">${escHtml(r.message)}</p>
           </div>
         `
-            )
-            .join('');
+          )
+          .join('');
+  }
+
+  function openContactModal(enquiry) {
+    // A different case must not replace an open draft or an in-flight decision.
+    if (document.getElementById('contactManageModal')) {
+      return;
+    }
+    const responsesHtml = contactResponsesHtml(enquiry);
 
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay active';
@@ -1088,16 +1092,54 @@
     document.body.appendChild(overlay);
     overlay.querySelector('#closeContactModal').focus();
 
+    let busy = false;
+    let currentEnquiry = enquiry;
+    let pendingReply = null;
+    const select = overlay.querySelector('#contactStatusUpdate');
+    const save = overlay.querySelector('#saveContactStatusBtn');
+    const feedback = overlay.querySelector('#contactStatusFeedback');
+    const reply = overlay.querySelector('#contactReplyMessage');
+    const send = overlay.querySelector('#sendContactReplyBtn');
+
+    function setBusy(value, sending = false) {
+      busy = value;
+      overlay.querySelectorAll('button, select, textarea, input').forEach(control => {
+        control.disabled = value;
+      });
+      send.textContent = sending ? 'Sending…' : 'Send Reply';
+    }
+
+    function showCurrentEnquiry(row, selectedStatus = row.status) {
+      currentEnquiry = row;
+      select.value = selectedStatus;
+      const headerBadge = overlay.querySelector('.ticket-modal__meta .badge');
+      headerBadge.className = `badge ${CONTACT_STATUS_BADGE[row.status] || 'badge'}`;
+      headerBadge.textContent = CONTACT_STATUS_LABELS[row.status] || row.status;
+      overlay.querySelector('.ticket-modal__responses').innerHTML = contactResponsesHtml(row);
+    }
+
+    function showFeedback(message, level) {
+      feedback.textContent = message;
+      feedback.tabIndex = -1;
+      feedback.focus();
+      AdminShared.showToast(message, level);
+    }
+
     const close = () => {
+      if (busy) {
+        return;
+      }
       overlay.remove();
-      document.removeEventListener('keydown', handleContactKeydown);
+      document.removeEventListener('keydown', handleContactKeydown, true);
     };
     function handleContactKeydown(e) {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         close();
       }
     }
-    document.addEventListener('keydown', handleContactKeydown);
+    document.addEventListener('keydown', handleContactKeydown, true);
     overlay.querySelector('#cancelContactModal').addEventListener('click', close);
     overlay.querySelector('#closeContactModal').addEventListener('click', close);
     overlay.addEventListener('click', e => {
@@ -1106,14 +1148,12 @@
       }
     });
 
-    let currentEnquiry = enquiry;
-    overlay.querySelector('#saveContactStatusBtn').addEventListener('click', async () => {
-      const select = overlay.querySelector('#contactStatusUpdate');
-      const save = overlay.querySelector('#saveContactStatusBtn');
-      const feedback = overlay.querySelector('#contactStatusFeedback');
+    save.addEventListener('click', async () => {
+      if (busy) {
+        return;
+      }
       const newStatus = select.value;
-      save.disabled = true;
-      select.disabled = true;
+      setBusy(true);
       try {
         const result = await AdminShared.api(
           `/api/admin/contact-enquiries/${encodeURIComponent(enquiry.id)}`,
@@ -1130,65 +1170,93 @@
         ) {
           throw new Error('Could not confirm saved status.');
         }
-        currentEnquiry = result.enquiry;
-        feedback.textContent = result.changed ? 'Status updated.' : 'Status unchanged.';
-        AdminShared.showToast(feedback.textContent, result.changed ? 'success' : 'info');
+        showCurrentEnquiry(result.enquiry);
+        showFeedback(
+          result.changed ? 'Status updated.' : 'Status unchanged.',
+          result.changed ? 'success' : 'info'
+        );
         await window.loadContactEnquiries();
       } catch (err) {
-        feedback.textContent = err.message || 'Failed to update status';
-        AdminShared.showToast(feedback.textContent, 'error');
+        showFeedback(err.message || 'Failed to update status', 'error');
         await window.loadContactEnquiries();
         const fresh = allEnquiries.find(item => item.id === enquiry.id);
         if (fresh) {
-          currentEnquiry = fresh;
+          showCurrentEnquiry(fresh, newStatus);
           feedback.textContent += ` Current status: ${CONTACT_STATUS_LABELS[fresh.status] || fresh.status}. Review your selected status before retrying.`;
         } else {
           feedback.textContent += ' Current status unavailable.';
         }
       } finally {
-        save.disabled = false;
-        select.disabled = false;
+        setBusy(false);
       }
-      const headerBadge = overlay.querySelector('.ticket-modal__meta .badge');
-      headerBadge.className = `badge ${CONTACT_STATUS_BADGE[currentEnquiry.status] || 'badge'}`;
-      headerBadge.textContent =
-        CONTACT_STATUS_LABELS[currentEnquiry.status] || currentEnquiry.status;
     });
 
-    let pendingReply = null;
-    overlay.querySelector('#sendContactReplyBtn').addEventListener('click', async () => {
-      const message = overlay.querySelector('#contactReplyMessage').value.trim();
-      if (!message) {
-        Toast?.warning?.('Please write a reply');
+    send.addEventListener('click', async () => {
+      if (busy) {
         return;
       }
-      if (!pendingReply || pendingReply.message !== message) {
-        pendingReply = { message, requestId: globalThis.crypto?.randomUUID?.() };
+      const message = reply.value.trim();
+      if (!message) {
+        showFeedback('Please write a reply', 'warning');
+        return;
       }
-      const btn = overlay.querySelector('#sendContactReplyBtn');
-      btn.disabled = true;
-      btn.textContent = 'Sending…';
+      const selectedStatus = select.value;
+      const statusDraft = selectedStatus !== currentEnquiry.status;
+      if (!pendingReply || pendingReply.message !== message) {
+        const requestId = globalThis.crypto?.randomUUID?.();
+        if (!requestId) {
+          showFeedback(
+            'A secure reply request cannot be created in this browser. Your draft is retained.',
+            'error'
+          );
+          return;
+        }
+        pendingReply = { message, requestId };
+      }
+      setBusy(true, true);
       try {
         const result = await AdminShared.api(
-          `/api/admin/contact-enquiries/${enquiry.id}/reply`,
+          `/api/admin/contact-enquiries/${encodeURIComponent(enquiry.id)}/reply`,
           'POST',
           pendingReply
         );
-        if (result?.emailStatus === 'accepted') {
-          Toast?.success?.('Reply saved; accepted by the email provider.');
-        } else if (result?.emailStatus === 'already_recorded') {
-          Toast?.warning?.('Reply was already saved. Check the email log before sending again.');
-        } else if (result?.emailStatus === 'failed') {
-          Toast?.warning?.('Reply saved, but email could not be confirmed. Check the email log.');
-        } else {
-          Toast?.warning?.('Reply saved, but no email was sent.');
+        if (
+          !result?.reply?.id ||
+          result.reply.message !== message ||
+          result.enquiry?.id !== enquiry.id
+        ) {
+          throw new Error('Reply save could not be confirmed.');
         }
-        close();
+        pendingReply = null;
+        reply.value = '';
+        const labels = {
+          accepted: 'Reply saved; accepted by the email provider.',
+          already_recorded: 'Reply was already saved. Check the email log before sending again.',
+          failed: 'Reply saved, but email could not be confirmed. Check the email log.',
+        };
+        const receipt = labels[result.emailStatus] || 'Reply saved, but no email was sent.';
         await window.loadContactEnquiries();
+        const fresh = allEnquiries.find(item => item.id === enquiry.id);
+        const confirmed = fresh || result.enquiry;
+        showCurrentEnquiry(confirmed, statusDraft ? selectedStatus : confirmed.status);
+        if (statusDraft) {
+          const latest = CONTACT_STATUS_LABELS[confirmed.status] || confirmed.status;
+          showFeedback(
+            `${receipt} Current status: ${latest}. Your unsaved status selection is retained. Review it before saving.${fresh ? '' : ' Queue refresh unavailable.'}`,
+            'info'
+          );
+        } else {
+          showFeedback(receipt, result.emailStatus === 'accepted' ? 'success' : 'warning');
+          setBusy(false);
+          close();
+        }
       } catch (err) {
-        Toast?.error?.(err.message || 'Failed to send reply');
-        btn.disabled = false;
-        btn.textContent = 'Send Reply';
+        showFeedback(
+          `${err.message || 'Failed to send reply'} Your reply and status drafts are retained. Retry the same reply to avoid duplication.`,
+          'error'
+        );
+      } finally {
+        setBusy(false);
       }
     });
   }
