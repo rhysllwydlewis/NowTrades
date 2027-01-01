@@ -203,6 +203,10 @@
   width: 1.4vw;
   flex: none;
 }
+/* Focus outlines must paint immediately even under the shared reduced-motion rule. */
+.nt-home #nt-search :is(input, select, button) {
+  transition-property: background-color, box-shadow;
+}
 .nt-home #nt-search :focus-visible {
   outline: 2px solid #10283a;
   outline-offset: -2px;
