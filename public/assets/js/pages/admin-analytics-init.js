@@ -348,9 +348,10 @@
     // A single dispatcher consults the visible tab even after a deep-link or tab switch.
     window.refreshDashboardData = () => {
       if (paymentsVisible()) {
-        return window.AdminPayments?.reload();
+        window.AdminPayments?.reload();
+      } else {
+        refreshButton?.click();
       }
-      refreshButton?.click();
     };
     refreshButton?.addEventListener(
       'click',
