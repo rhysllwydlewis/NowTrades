@@ -67,7 +67,7 @@ async function sendRenderedHtml(req, res, fileName) {
  * returned the V1 homepage, which would have made any V2 suite a no-op.
  */
 async function sendHomepagePreview(req, res, version) {
-  const fileName = version === 'v3' ? 'home-v3.html' : 'home-v2.html';
+  const fileName = version === 'v1' ? 'index.html' : `home-${version}.html`;
   const builder = version === 'v3' ? buildHomepageV3Preview : buildHomepageV2Preview;
   const filePath = path.join(PUBLIC_DIR, fileName);
   const { content } = await getFile(filePath, `/${fileName}`, req);
@@ -79,7 +79,7 @@ async function sendHomepagePreview(req, res, version) {
     req.user ? 'skipped-authenticated' : 'anonymous-v2'
   );
   appendVaryHeader(res, 'Cookie');
-  res.type('html').send(addPreviewRobotsMeta(builder(content)));
+  res.type('html').send(addPreviewRobotsMeta(version === 'v1' ? content : builder(content)));
 }
 
 // Basic rate limiter — limits abusive hammering of the test server
@@ -665,6 +665,10 @@ app.get('/', (req, res, next) => {
 
 app.get('/index.html', (req, res) => {
   res.redirect(301, '/');
+});
+
+app.get(['/home-v1-preview', '/home-v1-preview.html'], (req, res, next) => {
+  sendHomepagePreview(req, res, 'v1').catch(next);
 });
 
 ['/home-v2', '/home-v2.html', '/home-v2-preview', '/home-v2-preview.html'].forEach(previewPath => {

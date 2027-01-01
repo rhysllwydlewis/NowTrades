@@ -1,0 +1,27 @@
+/* Use the selected artwork itself, not the built-in CSS backdrop. */
+.nt-home .nt-hero.nt-managed-hero {
+  background: #fff6e6;
+}
+.nt-home .nt-managed-hero .nt-hero-art {
+  display: block;
+  visibility: visible;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.nt-home .nt-managed-hero .nt-hero-art :is(img, video) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+}
+@media (min-width: 761px) {
+  .nt-home .nt-managed-hero .nt-hero-grid {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+  .nt-home .nt-managed-hero .nt-hero-art {
+    height: auto;
+    min-height: 250px;
+  }
+}

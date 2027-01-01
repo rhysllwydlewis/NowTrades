@@ -30,7 +30,7 @@ function managerFixture() {
       v1: {
         id: 'v1',
         tabName: 'Homepage 1',
-        previewPath: '/',
+        previewPath: '/home-v1-preview',
         description: 'Original homepage',
         settings: versionSettings(),
       },
@@ -53,13 +53,15 @@ function managerFixture() {
 }
 
 async function mockHomepageManager(page) {
+  await page.route(/^https?:\/\/(?!127\.0\.0\.1[:/]|localhost[:/])/, route => route.abort());
   let manager = managerFixture();
+  const hidden = new Set();
   const renamePayloads = [];
   const authBody = JSON.stringify({
     user: { id: 'admin-1', role: 'admin', name: 'Admin', email: 'admin@example.com' },
   });
 
-  for (const pattern of ['**/api/auth/me', '**/api/v1/auth/me']) {
+  for (const pattern of ['**/api/auth/me*', '**/api/v1/auth/me*']) {
     await page.route(pattern, route =>
       route.fulfill({ status: 200, contentType: 'application/json', body: authBody })
     );
@@ -81,7 +83,7 @@ async function mockHomepageManager(page) {
     })
   );
 
-  await page.route('**/api/v1/admin/homepage/manager**', async route => {
+  await page.route(/\/api\/v1\/admin\/homepage\/manager(?:\/|$)/, async route => {
     const request = route.request();
     const url = new URL(request.url());
     const pathname = url.pathname;
@@ -107,6 +109,16 @@ async function mockHomepageManager(page) {
       return;
     }
 
+    const tile = pathname.match(/\/manager\/version\/(v[123])\/category\/([a-z-]+)$/);
+    if (tile && request.method() === 'PUT') {
+      const [, version, slug] = tile;
+      const { visible } = request.postDataJSON();
+      if (visible) hidden.delete(slug);
+      else hidden.add(slug);
+      manager.versions[version].settings.hiddenCategorySlugs = [...hidden];
+      return route.fulfill({ json: { success: true, version, slug, visible } });
+    }
+
     const versionMatch = pathname.match(/\/manager\/version\/(v[123])$/);
     if (request.method() === 'PUT' && versionMatch) {
       const version = versionMatch[1];
@@ -126,7 +138,7 @@ async function mockHomepageManager(page) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ manager, version: manager.versions[version] }),
+        body: JSON.stringify({ success: true, manager, version: manager.versions[version] }),
       });
       return;
     }
@@ -145,7 +157,8 @@ test.describe('admin homepage manager hardening', () => {
   test('uses a single-column editing workspace at tablet width', async ({ page }) => {
     await mockHomepageManager(page);
     await page.setViewportSize({ width: 900, height: 1000 });
-    await page.goto('/admin-homepage.html');
+    await page.goto('/admin-homepage.html', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#popularTradeTiles')).toBeEnabled();
     await expect(page.locator('#selectedHomepageTitle')).toHaveText('Homepage 1');
 
     const tracks = await page
@@ -158,20 +171,88 @@ test.describe('admin homepage manager hardening', () => {
 
   test('marks changes dirty and prevents stale publishing', async ({ page }) => {
     await mockHomepageManager(page);
-    await page.goto('/admin-homepage.html');
+    await page.goto('/admin-homepage.html', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#popularTradeTiles')).toBeEnabled();
     await expect(page.locator('#selectedHomepageTitle')).toHaveText('Homepage 1');
 
-    await page.locator('#heroIntervalSeconds').fill('7');
+    await page.locator('#heroSourceMode').selectOption('uploads');
     await expect(page.locator('body')).toHaveClass(/is-dirty/);
     await expect(page.locator('#publishSelectedHomepage')).toBeDisabled();
     await expect(page.locator('.homepage-dirty-notice')).toBeVisible();
   });
 
+  test('tile saves do not discard another draft; unconfirmed saves retain edits', async ({
+    page,
+  }) => {
+    await mockHomepageManager(page);
+    await page.goto('/admin-homepage.html', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#popularTradeTiles')).toBeEnabled();
+    await expect(page.locator('#selectedHomepageTitle')).toHaveText('Homepage 1');
+    await expect(page.locator('#selectedHomepagePreview')).toHaveAttribute(
+      'href',
+      '/home-v1-preview'
+    );
+    await page.locator('#heroSourceMode').selectOption('uploads');
+    await page.locator('[data-tile-slug="plumbing"]').uncheck();
+    await expect(page.locator('#popularTradeTiles')).toBeEnabled();
+    await expect(page.locator('[data-tile-slug="plumbing"]')).not.toBeChecked();
+    await expect(page.locator('body')).toHaveClass(/is-dirty/);
+    await expect(page.locator('#heroSourceMode')).toHaveValue('uploads');
+    await page.route('**/manager/version/v1', route => route.fulfill({ json: { success: false } }));
+    await page.locator('#saveHeroSettings').click();
+    await expect(page.locator('#saveHeroSettings')).toBeEnabled();
+    await expect(page.locator('body')).toHaveClass(/is-dirty/);
+    await expect(page.locator('#heroSourceMode')).toHaveValue('uploads');
+    await page.unroute('**/manager/version/v1');
+    await page.locator('#saveHeroSettings').click();
+    await expect(page.locator('body')).not.toHaveClass(/is-dirty/);
+  });
+
+  test('a delayed hero receipt does not restore a tile already confirmed hidden', async ({
+    page,
+  }) => {
+    await mockHomepageManager(page);
+    await page.goto('/admin-homepage.html', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#popularTradeTiles')).toBeEnabled();
+    let release, intercepted;
+    const pending = new Promise(resolve => {
+      intercepted = resolve;
+    });
+    const hold = new Promise(resolve => {
+      release = resolve;
+    });
+    await page.route('**/manager/version/v1', async route => {
+      const manager = managerFixture();
+      const slot = manager.versions.v1;
+      slot.settings = {
+        ...slot.settings,
+        ...route.request().postDataJSON().settings,
+        hiddenCategorySlugs: [],
+      };
+      intercepted();
+      await hold;
+      return route.fulfill({ json: { success: true, manager, version: slot } });
+    });
+    await page.locator('#heroSourceMode').selectOption('uploads');
+    await page.locator('#saveHeroSettings').click();
+    await pending;
+    try {
+      await page.locator('[data-tile-slug="plumbing"]').uncheck();
+      await expect(page.locator('#popularTradeTiles')).toBeEnabled();
+    } finally {
+      release();
+    }
+    await expect(page.locator('body')).not.toHaveClass(/is-dirty/);
+    await expect(page.locator('[data-tile-slug="plumbing"]')).not.toBeChecked();
+    await expect(page.locator('#heroSourceMode')).toHaveValue('uploads');
+  });
+
   test('warns before discarding changes when switching versions', async ({ page }) => {
     await mockHomepageManager(page);
-    await page.goto('/admin-homepage.html');
+    await page.goto('/admin-homepage.html', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#popularTradeTiles')).toBeEnabled();
     await expect(page.locator('#selectedHomepageTitle')).toHaveText('Homepage 1');
-    await page.locator('#heroIntervalSeconds').fill('8');
+    await page.locator('#heroSourceMode').selectOption('selected_pexels');
 
     page.once('dialog', async dialog => {
       expect(dialog.message()).toContain('unsaved homepage changes');
@@ -183,7 +264,8 @@ test.describe('admin homepage manager hardening', () => {
 
   test('renames the selected homepage through the version API', async ({ page }) => {
     const state = await mockHomepageManager(page);
-    await page.goto('/admin-homepage.html');
+    await page.goto('/admin-homepage.html', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#popularTradeTiles')).toBeEnabled();
     await expect(page.locator('#homepageRenameInput')).toHaveValue('Homepage 1');
 
     await page.locator('#homepageRenameInput').fill('Main Wedding Homepage');
@@ -195,7 +277,8 @@ test.describe('admin homepage manager hardening', () => {
 
   test('traps focus in the category modal and closes it with Escape', async ({ page }) => {
     await mockHomepageManager(page);
-    await page.goto('/admin-homepage.html');
+    await page.goto('/admin-homepage.html', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#popularTradeTiles')).toBeEnabled();
     await page.locator('#addCategoryBtn').click();
 
     const modal = page.locator('#categoryModal');

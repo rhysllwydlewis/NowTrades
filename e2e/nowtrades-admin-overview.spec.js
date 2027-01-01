@@ -264,15 +264,47 @@ test.describe('NowTrades media configuration labels @backend', () => {
       await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
       await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
       await loginAs(page, fixture.users.admin);
+      // The saved/default values still exist in the authenticated manager
+      // contract; legacy automatic search controls are intentionally inactive.
+      const responsePromise = page.waitForResponse(response =>
+        new URL(response.url()).pathname === '/api/v1/admin/homepage/manager' &&
+        response.request().method() === 'GET'
+      );
       await page.goto('/admin-homepage');
-      await expect(page.getByLabel('Photo search: building work')).toHaveValue('UK house renovation builders');
-      await expect(page.getByLabel('Photo search: kitchens')).toHaveValue('kitchen installation carpentry');
-      await expect(page.getByLabel('Photo search: electrical work')).toHaveValue('electrician installing light fixture');
-      await expect(page.getByLabel('Photo search: finished projects')).toHaveValue('finished home renovation interior');
-      await expect(page.getByLabel('Video search: building work')).toHaveValue('house construction site');
-      await expect(page.getByLabel('Video search: kitchens')).toHaveValue('kitchen fitting carpentry');
-      await expect(page.getByLabel('Video search: electrical work')).toHaveValue('electrician wiring installation');
-      await expect(page.getByLabel('Video search: finished projects')).toHaveValue('finished home refurbishment');
+      const response = await responsePromise;
+      expect(response.ok()).toBe(true);
+      const { success, manager } = await response.json();
+      expect(success).toBe(true);
+      const library = manager.versions.v1.settings.mediaLibrary;
+      expect(library.pexelsQueries).toEqual(expect.objectContaining({
+        venues: 'UK house renovation builders',
+        catering: 'kitchen installation carpentry',
+        entertainment: 'electrician installing light fixture',
+        photography: 'finished home renovation interior',
+      }));
+      expect(library.pexelsVideoQueries).toEqual(expect.objectContaining({
+        venues: 'house construction site',
+        catering: 'kitchen fitting carpentry',
+        entertainment: 'electrician wiring installation',
+        photography: 'finished home refurbishment',
+      }));
+      const sourceControl = page.getByLabel('Media source', { exact: true });
+      await expect(page.locator('#heroManagerContext')).toContainText('built-in artwork');
+      await expect(sourceControl).toHaveValue(library.mode);
+      await expect(sourceControl.locator('option')).toHaveText([
+        'Saved Pexels photos',
+        'Saved Pexels videos',
+        'Saved Pexels photos and videos',
+        'Selected Pexels only',
+        'Selected Pexels and uploads',
+        'Uploaded media only',
+      ]);
+      await expect(page.getByLabel('Photos', { exact: true })).toBeChecked({ checked: library.mediaTypes.photos !== false });
+      await expect(page.getByLabel('Videos', { exact: true })).toBeChecked({ checked: library.mediaTypes.videos === true });
+      await expect(page.getByLabel(/^(Photo|Video) search:/)).toHaveCount(0);
+      await expect(page.locator('#heroFallbackEnabled, #heroFallbackMinimum, #heroIntervalSeconds, #heroTransitionEffect, #heroTransitionDuration')).toHaveCount(0);
+      await expect(page.locator('#heroSettingsForm')).not.toContainText(/automatic|rotation/i);
+      await expect(page.getByRole('heading', { name: 'Selected hero media queue' })).toBeVisible();
       for (const width of [320, 390, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         const geometry = await page.locator('.homepage-manager-layout').evaluate(grid => ({

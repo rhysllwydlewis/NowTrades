@@ -105,7 +105,7 @@
         <h3 id="selectedHomepageTitle">Homepage 1</h3>
         <p id="selectedHomepageDescription">Loading homepage settings...</p>
         <div class="homepage-preview-actions">
-          <a id="selectedHomepagePreview" class="ef-cta btn btn-secondary" href="/" target="_blank" rel="noopener">Preview</a>
+          <a id="selectedHomepagePreview" class="ef-cta btn btn-secondary" href="/home-v1-preview" target="_blank" rel="noopener">Preview</a>
           <button id="publishSelectedHomepage" class="ef-cta btn btn-primary" type="button">Set live</button>
         </div>
       </div>
@@ -117,7 +117,7 @@
           <div>
             <h2 id="heroManagerHeading">Hero source and queue</h2>
           </div>
-          <p id="heroManagerContext">Homepage 1 can use a collage. Homepage 2 and 3 use a single rotating hero playlist.</p>
+          <p id="heroManagerContext">The selected version shows one saved hero or the built-in artwork.</p>
         </div>
 
         <form id="heroSettingsForm" class="homepage-form-grid">
@@ -125,11 +125,11 @@
             <legend>Hero source</legend>
             <label for="heroSourceMode">Media source</label>
             <select id="heroSourceMode">
-              <option value="auto_pexels_photos">Automatic Pexels photos</option>
-              <option value="auto_pexels_videos">Automatic Pexels videos</option>
-              <option value="auto_pexels_mixed">Automatic Pexels photos and videos</option>
+              <option value="auto_pexels_photos">Saved Pexels photos</option>
+              <option value="auto_pexels_videos">Saved Pexels videos</option>
+              <option value="auto_pexels_mixed">Saved Pexels photos and videos</option>
               <option value="selected_pexels">Selected Pexels only</option>
-              <option value="selected_with_fallback">Selected media with automatic fallback</option>
+              <option value="selected_with_fallback">Selected Pexels and uploads</option>
               <option value="uploads">Uploaded media only</option>
             </select>
 
@@ -138,13 +138,6 @@
               <label><input id="heroMediaVideos" type="checkbox"> Videos</label>
             </div>
 
-            <label class="homepage-check-control">
-              <input id="heroFallbackEnabled" type="checkbox">
-              <span>Use automatic Pexels fallback when selected media is short</span>
-            </label>
-
-            <label for="heroFallbackMinimum">Minimum selected items before fallback</label>
-            <input id="heroFallbackMinimum" type="number" min="1" max="24" step="1">
           </fieldset>
 
           <fieldset>
@@ -154,19 +147,6 @@
               <span id="heroEnabledLabel">Enable hero media</span>
             </label>
 
-            <label for="heroIntervalSeconds">Seconds between items</label>
-            <input id="heroIntervalSeconds" type="number" min="1" max="60" step="0.5">
-
-            <label for="heroTransitionEffect">Transition effect</label>
-            <select id="heroTransitionEffect">
-              <option value="fade">Fade</option>
-              <option value="crossfade">Crossfade</option>
-              <option value="slide">Slide</option>
-              <option value="zoom">Zoom</option>
-            </select>
-
-            <label for="heroTransitionDuration">Transition duration, ms</label>
-            <input id="heroTransitionDuration" type="number" min="300" max="3000" step="100">
           </fieldset>
 
           <fieldset>
@@ -174,26 +154,6 @@
             <label class="homepage-check-control"><input id="heroAutoplay" type="checkbox"><span>Autoplay videos</span></label>
             <label class="homepage-check-control"><input id="heroMuted" type="checkbox"><span>Mute videos</span></label>
             <label class="homepage-check-control"><input id="heroLoop" type="checkbox"><span>Loop videos</span></label>
-            <label for="heroQuality">Quality preference</label>
-            <select id="heroQuality">
-              <option value="hd">HD</option>
-              <option value="sd">SD</option>
-              <option value="auto">Auto</option>
-            </select>
-          </fieldset>
-
-          <fieldset>
-            <legend>Pexels search terms</legend>
-            <div class="homepage-query-grid">
-              <label>Photo search: building work<input id="queryPhotoVenues" type="text"></label>
-              <label>Photo search: kitchens<input id="queryPhotoCatering" type="text"></label>
-              <label>Photo search: electrical work<input id="queryPhotoEntertainment" type="text"></label>
-              <label>Photo search: finished projects<input id="queryPhotoPhotography" type="text"></label>
-              <label>Video search: building work<input id="queryVideoVenues" type="text"></label>
-              <label>Video search: kitchens<input id="queryVideoCatering" type="text"></label>
-              <label>Video search: electrical work<input id="queryVideoEntertainment" type="text"></label>
-              <label>Video search: finished projects<input id="queryVideoPhotography" type="text"></label>
-            </div>
           </fieldset>
 
           <div class="homepage-form-actions">
@@ -215,16 +175,31 @@
       <section class="homepage-manager-section" aria-labelledby="bodyManagerHeading">
         <div class="homepage-section-heading">
           <div>
-            <h2 id="bodyManagerHeading">Shared body content</h2>
+            <h2 id="bodyManagerHeading">Popular trades</h2>
           </div>
-          <p>These category cards and category hero images are shared by Homepage 1, 2 and 3.</p>
+
         </div>
 
+        <fieldset id="popularTradeTiles" disabled>
+          <legend>Show on <span id="tileVersionName">this homepage</span></legend>
+          <div class="homepage-check-row">
+            <label><input type="checkbox" data-tile-slug="plumbing"> Plumbing</label>
+            <label><input type="checkbox" data-tile-slug="electrical"> Electrical</label>
+            <label><input type="checkbox" data-tile-slug="roofing"> Roofing</label>
+            <label><input type="checkbox" data-tile-slug="carpentry"> Carpentry</label>
+            <label><input type="checkbox" data-tile-slug="decorating"> Decorating</label>
+            <label><input type="checkbox" data-tile-slug="heating-gas"> Heating &amp; Gas</label>
+            <label><input type="checkbox" data-tile-slug="landscaping"> Landscaping</label>
+            <label><input type="checkbox" data-tile-slug="tiling"> Tiling</label>
+            <label><input type="checkbox" data-tile-slug="handyman"> Handyman</label>
+          </div>
+        </fieldset>
+        <h3>Shared category records</h3>
         <div class="homepage-body-toolbar">
           <button id="addCategoryBtn" class="ef-cta btn btn-primary" type="button">Add category</button>
         </div>
 
-        <h3>Homepage category cards</h3>
+
         <div id="categoryCardsGrid" class="admin-category-cards-grid homepage-category-grid">
           <div class="homepage-empty-state">Loading categories...</div>
         </div>
@@ -257,7 +232,7 @@
         <textarea id="categoryDescription" rows="3" placeholder="Short homepage card description"></textarea>
         <label for="categoryIcon">Short icon or initials</label>
         <input id="categoryIcon" type="text" maxlength="4" placeholder="VEN">
-        <label class="homepage-check-control"><input id="categoryVisible" type="checkbox" checked><span>Visible on homepage</span></label>
+        <label class="homepage-check-control"><input id="categoryVisible" type="checkbox" checked><span>Visible in shared category settings</span></label>
         <div class="homepage-image-tabs">
           <button id="imgTabPexels" class="ef-cta btn btn-primary" type="button">Pexels search</button>
           <button id="imgTabUpload" class="ef-cta btn btn-secondary" type="button">Upload image</button>
@@ -301,8 +276,8 @@
 <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
 <script src="/assets/js/app.js?v=3f14d290f434"></script>
 <script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
-<script src="/assets/js/pages/admin-homepage-rebuild.js?v=18.4.1" defer></script>
-<script src="/assets/js/pages/admin-homepage-hardening.js?v=1.0.0" defer></script>
+<script src="/assets/js/pages/admin-homepage-rebuild.js?v=18.5.1" defer></script>
+<script src="/assets/js/pages/admin-homepage-hardening.js?v=1.1.0" defer></script>
 <script src="/assets/js/pages/admin-homepage-guidance.js?v=2.0.0" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>
