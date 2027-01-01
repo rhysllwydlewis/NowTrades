@@ -180,12 +180,12 @@
       if (clearBtn) {
         clearBtn.addEventListener('click', () => {
           const searchInput = document.getElementById('partnerSearch');
-          const statusFilter = document.getElementById('statusFilter');
+          const statusControl = document.getElementById('statusFilter');
           if (searchInput) {
             searchInput.value = '';
           }
-          if (statusFilter) {
-            statusFilter.value = '';
+          if (statusControl) {
+            statusControl.value = '';
           }
           renderTable();
         });
