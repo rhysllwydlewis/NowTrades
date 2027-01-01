@@ -381,21 +381,23 @@ for (const width of [320, 390, 720, 721, 768, 1280, 1440, 1920]) {
         return labels.map(label => {
           const field = label.querySelector('select, input');
           const style = getComputedStyle(field);
-          const face = field.matches(':placeholder-shown')
-            ? getComputedStyle(field, '::placeholder')
-            : style;
+          const placeholder = field.matches(':placeholder-shown');
+          const face = placeholder ? getComputedStyle(field, '::placeholder') : style;
           // Use the browser's layout engine with the actual placeholder or selection face.
           const probe = document.createElement('span');
           probe.style.cssText = 'position:fixed;visibility:hidden;white-space:pre;width:max-content';
           for (const key of ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'fontStyle']) {
             probe.style[key] = face[key];
           }
-          probe.textContent = field.placeholder || field.selectedOptions[0].text;
+          probe.textContent = field.selectedOptions?.[0].text ?? (field.value || field.placeholder);
           document.body.append(probe);
           const needed = probe.getBoundingClientRect().width;
           probe.remove();
           const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-          return { text: probe.textContent, needed, available: field.clientWidth - padding };
+          // Use the outer box so search inputs never count their padding twice.
+          const border = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+          const available = field.getBoundingClientRect().width - padding - border;
+          return { text: probe.textContent, needed, available };
         });
       });
       expect(metrics).toHaveLength(2);
@@ -411,7 +413,8 @@ for (const width of [320, 390, 720, 721, 768, 1280, 1440, 1920]) {
     await location.focus();
     await checkLabels();
     await location.fill('SW1A 1AA');
-    expect(await location.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await checkLabels();
+    expect(await location.evaluate(el => el.scrollLeft)).toBe(0);
     await location.fill('');
     await location.blur();
     await trade.selectOption('');
