@@ -3,6 +3,38 @@
   const userId = urlParams.get('id');
   const encodedUserId = encodeURIComponent(userId || '');
 
+  function subscriptionDescription(view) {
+    const account = view?.account;
+    const labels = { free: 'Starter', pro: 'Pro', pro_plus: 'Pro Plus', enterprise: 'Enterprise' };
+    const tier = account
+      ? labels[account.tier] || 'Unknown plan'
+      : 'Current account plan unavailable';
+    const recorded = labels[account?.recordedTier] || 'Unknown plan';
+    const source =
+      { billing: 'Billing', trial: 'Trial', local: 'Local plan', legacy: 'Legacy access' }[
+        account?.source
+      ] || '';
+    const history =
+      account?.state === 'unsupported'
+        ? ' · Unsupported recorded plan; Starter features apply'
+        : account?.state === 'expired' || account?.state === 'inactive'
+          ? ` · ${recorded} ${account.state}`
+          : source
+            ? ` · ${source}`
+            : '';
+    const ends = account?.expiresAt ? ` · ${fmtDate(account.expiresAt)}` : '';
+    const grant = view?.manual
+      ? ` · Stored manual grant: ${labels[view.manual.tier] || 'Unknown plan'} (${view.manual.state})`
+      : '';
+    const trade =
+      view?.tradeGrantStatus === 'unavailable'
+        ? ' · Trade profile grant unavailable'
+        : view?.tradeGrant
+          ? ` · Trade profile grant: ${labels[view.tradeGrant.tier] || 'Unknown plan'} (${view.tradeGrant.state})${view.tradeGrant.currentForTrade === true ? ' — current for trade profile' : ''}`
+          : '';
+    return `${tier}${history}${ends}${grant}${trade}`;
+  }
+
   function esc(str) {
     const d = document.createElement('div');
     d.textContent = String(str ?? '');
@@ -227,7 +259,8 @@
             ${
               user.supplierProfile
                 ? `<a href="${esc(user.supplierProfile.profileUrl)}" class="btn btn-secondary btn-sm">Trade profile →</a>`
-                : user.role === 'supplier'
+                : user.role === 'supplier' &&
+                    user.subscriptionView?.tradeGrantStatus === 'confirmed'
                   ? '<button id="provisionProfileBtn" class="btn btn-warning btn-sm" title="Create missing supplier profile for this user">Provision trade profile</button>'
                   : ''
             }
@@ -236,7 +269,7 @@
         <div class="ud-info-grid">
           <div class="ud-info-item"><div class="ud-info-label">Email</div><div class="ud-info-value">${esc(user.email || '—')}</div></div>
           <div class="ud-info-item"><div class="ud-info-label">Marketing opt-in</div><div class="ud-info-value">${user.marketingOptIn ? 'Yes' : 'No'}</div></div>
-          <div class="ud-info-item"><div class="ud-info-label">Subscription</div><div class="ud-info-value">${esc(user.subscription?.tier || 'free')} / ${esc(user.subscription?.status || 'active')}</div></div>
+          <div class="ud-info-item"><div class="ud-info-label">Subscription</div><div class="ud-info-value">${esc(subscriptionDescription(user.subscriptionView))}</div></div>
         </div>
         ${
           issues.length

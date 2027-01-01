@@ -623,6 +623,35 @@ describe('getUserDetail', () => {
     }
   );
 
+  test('unavailable strict trade profile read does not erase confirmed account entitlement or invent a missing profile', async () => {
+    mockDb.read.mockImplementation(async (collection, options) => {
+      if (collection === 'users') return [user];
+      if (collection === 'suppliers') {
+        expect(options).toEqual({ throwOnError: true, requireCurrent: true });
+        throw new Error('Synthetic trade source unavailable');
+      }
+      return [];
+    });
+    mockDb.find.mockImplementation(async collection =>
+      collection === 'subscriptions'
+        ? [
+            {
+              userId: user.id,
+              status: 'active',
+              plan: 'pro_plus',
+              currentPeriodEnd: '2099-01-01T00:00:00Z',
+            },
+          ]
+        : []
+    );
+    for (const result of [await getUserDetail('u1'), (await listUsers({})).items[0]]) {
+      expect(result.subscriptionView.account).toMatchObject({ tier: 'pro_plus', state: 'active' });
+      expect(result.subscriptionView.tradeGrantStatus).toBe('unavailable');
+      expect(result.subscriptionView.tradeGrant).toBeNull();
+      expect(result.accountIssues).not.toContain('supplier_profile_missing');
+    }
+  });
+
   test('includes Google link indicator without googleSub', async () => {
     const result = await getUserDetail('u1');
     expect(result.hasGoogleLink).toBe(true);

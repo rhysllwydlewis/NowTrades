@@ -25,6 +25,7 @@ const { protectedAccountReason } = require('../utils/adminAccountSafety');
 const verificationProvenance = require('./verificationProvenance.service');
 const userProvenance = require('./userProvenance.service');
 const emailLogService = require('./emailLog.service');
+const { subscriptionViewsForUsers } = require('./adminUserSubscriptionView');
 
 // ---------------------------------------------------------------------------
 // Provenance classification (mirrors email-centre diagnostics)
@@ -168,13 +169,33 @@ function isProfileIncomplete(supplier) {
   );
 }
 
-async function requiredRead(collection, stage) {
+async function requiredRead(collection, stage, options) {
   try {
-    return asArray(await dbUnified.read(collection));
+    return asArray(await dbUnified.read(collection, ...(options ? [options] : [])));
   } catch (err) {
     err.stage = stage || collection;
     throw err;
   }
+}
+
+async function confirmedTradeRows() {
+  try {
+    const rows = await dbUnified.read('suppliers', { throwOnError: true, requireCurrent: true });
+    return Array.isArray(rows) && rows.every(row => row && typeof row === 'object') ? rows : null;
+  } catch {
+    return null;
+  }
+}
+
+function projectUserWithTradeEvidence(user, supplier, emailLogs, supplierConfirmed) {
+  const projected = projectUser(user, supplier, emailLogs);
+  if (!supplierConfirmed) {
+    // Absence of a current trade read is not evidence of a missing profile.
+    projected.accountIssues = projected.accountIssues.filter(
+      issue => issue !== 'supplier_profile_missing'
+    );
+  }
+  return projected;
 }
 
 async function safeRead(collection, stage) {
@@ -721,8 +742,8 @@ async function listUsers(opts = {}) {
   const pageNum = Math.max(Number.isFinite(parsedPage) ? parsedPage : 1, 1);
 
   const [allUsers, allSuppliers, allEmailLogs] = await Promise.all([
-    requiredRead('users', 'users'),
-    safeRead('suppliers', 'suppliers'),
+    requiredRead('users', 'users', { throwOnError: true, requireCurrent: true }),
+    confirmedTradeRows(),
     safeRead(emailLogService.COLLECTION || 'email_logs', 'email_logs'),
   ]);
 
@@ -739,7 +760,14 @@ async function listUsers(opts = {}) {
   const searchLower = search ? search.toLowerCase().trim() : null;
 
   const filtered = users
-    .map(u => projectUser(u, supplierByOwner[String(safeUserId(u) || '')] || null, emailLogs))
+    .map(u =>
+      projectUserWithTradeEvidence(
+        u,
+        supplierByOwner[String(safeUserId(u) || '')] || null,
+        emailLogs,
+        allSuppliers !== null
+      )
+    )
     .filter(u => {
       if (role && u.role !== role) {
         return false;
@@ -773,6 +801,18 @@ async function listUsers(opts = {}) {
   const effectivePage = Math.min(pageNum, pages);
   const offset = (effectivePage - 1) * limit;
   const items = filtered.slice(offset, offset + limit);
+  const rawById = new Map(users.map(user => [safeUserId(user), user]));
+  const views = await subscriptionViewsForUsers(
+    items.map(item => ({
+      id: item.id,
+      user: rawById.get(item.id) || {},
+      supplier: supplierByOwner[String(item.id || '')] || null,
+      supplierConfirmed: allSuppliers !== null,
+    }))
+  );
+  for (const item of items) {
+    item.subscriptionView = views.get(item.id);
+  }
 
   return { items, total, page: effectivePage, pages, limit };
 }
@@ -785,9 +825,10 @@ async function listUsers(opts = {}) {
  * @returns {Promise<Object|null>}
  */
 async function getUserDetail(userId) {
-  let user = await Promise.resolve(dbUnified.findOne('users', { id: userId })).catch(() => null);
+  const options = { throwOnError: true, requireCurrent: true };
+  let user = await dbUnified.findOne('users', { id: userId }, options);
   if (!user) {
-    const users = await Promise.resolve(dbUnified.read('users')).catch(() => []);
+    const users = await dbUnified.read('users', options);
     user = (users || []).find(candidate => safeUserId(candidate) === userId) || null;
   }
 
@@ -795,27 +836,38 @@ async function getUserDetail(userId) {
     return null;
   }
 
+  return projectUserDetail(user);
+}
+
+// Shared evidence projection for both current admin account read surfaces.
+async function projectUserDetail(user) {
   const resolvedUserId = safeUserId(user);
-  const [findSuppliers, readSuppliers, verificationLogs] = await Promise.all([
-    Promise.resolve(
-      dbUnified.find ? dbUnified.find('suppliers', { ownerUserId: resolvedUserId }) : []
-    ).catch(() => []),
-    safeRead('suppliers', 'suppliers'),
+  const [allSuppliers, verificationLogs] = await Promise.all([
+    confirmedTradeRows(),
     safeRead(emailLogService.COLLECTION || 'email_logs', 'email_logs'),
   ]);
-
-  const allSuppliers = [...asArray(findSuppliers), ...asArray(readSuppliers)];
   const supplier =
     (allSuppliers || []).find(
       s => String(getSupplierOwnerId(s) || '') === String(resolvedUserId)
     ) || null;
-  return projectUser(user, supplier, verificationLogs || []);
+  const projection = projectUserWithTradeEvidence(
+    user,
+    supplier,
+    verificationLogs || [],
+    allSuppliers !== null
+  );
+  const views = await subscriptionViewsForUsers([
+    { id: resolvedUserId, user, supplier, supplierConfirmed: allSuppliers !== null },
+  ]);
+  projection.subscriptionView = views.get(resolvedUserId);
+  return projection;
 }
 
 module.exports = {
   buildUserSummary,
   listUsers,
   getUserDetail,
+  projectUserDetail,
   projectUser,
   classifySignupMethod,
   classifyVerificationMethod,

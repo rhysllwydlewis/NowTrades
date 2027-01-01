@@ -239,7 +239,8 @@
         <div class="modal-body">
           <div id="subscriptionPanel">
             <div class="subscription-status-section">
-              <h4>Current Status</h4>
+              <h4>Current status</h4>
+              <button type="button" id="subscriptionRefreshBtn" class="ef-cta btn btn-secondary btn-xs">Refresh status</button>
               <div id="currentSubscriptionStatus" class="current-status-display" aria-live="polite">
                 <div class="sub-status-skeleton">
                   <div class="skeleton-list-item sub-status-skeleton-card"></div>
@@ -247,14 +248,14 @@
               </div>
             </div>
             <div class="subscription-form-section">
-              <h4>Grant or Update Subscription</h4>
+              <h4>Manual grant record</h4>
               <form id="subscriptionForm">
                 <input type="hidden" id="subscriptionUserId" name="userId" />
                 <div class="form-group">
                   <label for="subscriptionTier">Tier</label>
                   <select id="subscriptionTier" name="tier" class="form-control" required>
                     <option value="">Select tier...</option>
-                    <option value="free">Free (remove subscription)</option>
+                    <option value="free">Remove manual grant</option>
                     <option value="pro">✦ Pro</option>
                     <option value="pro_plus">★ Pro+</option>
                   </select>
@@ -277,11 +278,11 @@
                     name="reason"
                     class="form-control"
                     rows="2"
-                    placeholder="Why are you granting this subscription?"
+                    maxlength="500" placeholder="Reason for this grant or removal"
                   ></textarea>
                 </div>
                 <div class="form-actions">
-                  <button type="submit" class="ef-cta btn btn-primary">Grant Subscription</button>
+                  <button type="submit" class="ef-cta btn btn-primary">Save Manual Grant</button>
                   <button type="button" class="ef-cta btn btn-secondary" id="cancelSubscriptionBtn">
                     Cancel
                   </button>
@@ -289,12 +290,12 @@
               </form>
             </div>
             <div class="subscription-remove-section">
-              <h4>Remove Subscription</h4>
+              <h4>Remove manual grant</h4>
               <p class="text-muted subscription-remove-hint">
-                The confirmation identifies the account. Add a reason in Notes above if needed.
+                Notes apply to either action. Billing plans are not changed.
               </p>
               <button type="button" class="ef-cta btn btn-danger" id="removeSubscriptionBtn">
-                Remove Current Subscription
+                Remove Manual Grant
               </button>
             </div>
             <div class="subscription-history-section">
@@ -330,7 +331,7 @@
     <script src="/assets/js/app.js?v=3f14d290f434"></script>
 
     <script src="/assets/js/admin-deletion-receipt.js?v=de179ce56d39" defer></script>
-<script src="/assets/js/pages/admin-users-init.js?v=b4c0b2856dfa" defer></script>
+<script src="/assets/js/pages/admin-users-init.js?v=d7d7a123687a" defer></script>
     <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
   </body>
 </html>
