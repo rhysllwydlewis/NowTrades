@@ -19,11 +19,9 @@ const {
 const { applyBulkSuspension } = require('../services/adminBulkSuspension.service');
 const { applyBulkVerification } = require('../services/adminBulkVerification.service');
 const adminHomepageHero = require('../services/adminHomepageHero.service');
-const {
-  COLLAGE_DIRECTORY: collageUploadDir,
-  describeCollageAsset,
-  listCollageMedia,
-} = require('../services/homepageCollageCatalog');
+const { describeCollageAsset } = require('../services/homepageCollageCatalog');
+const { changeHomepageSettings } = require('../services/adminHomepageSettings.service');
+const { listAvailableUploads, retireUpload } = require('../services/homepageMediaIntegrity.service');
 const { createCollageUpload } = require('../services/homepageCollageUpload');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -5055,18 +5053,18 @@ router.put(
         return res.status(400).json({ error: validationError });
       }
 
-      const settings = (await dbUnified.read('settings')) || {};
-      if (!settings.collageWidget) {
-        settings.collageWidget = {};
-      }
+      const saved = await changeHomepageSettings(settings => {
+        if (!settings.collageWidget) {
+          settings.collageWidget = {};
+        }
 
-      applyCollageWidgetFields(settings.collageWidget, patch);
+        applyCollageWidgetFields(settings.collageWidget, patch);
 
-      settings.collageWidget.updatedAt = new Date().toISOString();
-      settings.collageWidget.updatedBy = req.user.email;
+        settings.collageWidget.updatedAt = new Date().toISOString();
+        settings.collageWidget.updatedBy = req.user.email;
 
-      // Write and verify to ensure persistence
-      const result = await dbUnified.writeAndVerify('settings', settings);
+        return settings;
+      });
 
       auditLog({
         adminId: req.user.id,
@@ -5080,7 +5078,7 @@ router.put(
       // Return verified data from database, not in-memory object
       return res.json({
         success: true,
-        collageWidget: result.data.collageWidget,
+        collageWidget: saved.collageWidget,
       });
     } catch (error) {
       logger.error('Error updating collage widget config:', error);
@@ -5095,7 +5093,7 @@ router.put(
  */
 router.get('/homepage/collage-media', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
-    return res.json({ media: await listCollageMedia() });
+    return res.json({ media: await listAvailableUploads() });
   } catch (error) {
     logger.error('Error listing collage media:', error);
     return res.status(500).json({ error: 'Failed to list collage media' });
@@ -5153,52 +5151,12 @@ router.delete(
   csrfProtection,
   async (req, res) => {
     try {
-      const { filename } = req.params;
-
-      // Security: prevent directory traversal
-      if (filename.includes('..') || filename.includes('/') || filename.includes('\\')) {
-        return res.status(400).json({ error: 'Invalid filename' });
-      }
-
-      const filePath = path.join(collageUploadDir, filename);
-
-      if (!fs.existsSync(filePath)) {
-        return res.status(404).json({ error: 'File not found' });
-      }
-
-      // Use async file deletion
-      await fs.promises.unlink(filePath);
-
-      // Update settings to remove from uploadGallery if present
-      const settings = (await dbUnified.read('settings')) || {};
-      if (settings.collageWidget?.uploadGallery) {
-        const fileUrl = `/uploads/homepage-collage/${filename}`;
-        // Filter by comparing URLs without query parameters to handle cache busting
-        settings.collageWidget.uploadGallery = settings.collageWidget.uploadGallery.filter(url => {
-          const urlWithoutParams = url.split('?')[0];
-          return urlWithoutParams !== fileUrl;
-        });
-        settings.collageWidget.updatedAt = new Date().toISOString();
-        settings.collageWidget.updatedBy = req.user.email;
-        await dbUnified.writeAndVerify('settings', settings);
-      }
-
-      auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'COLLAGE_MEDIA_DELETED',
-        targetType: 'homepage',
-        targetId: 'collage-media',
-        details: { filename },
-      });
-
-      return res.json({
-        success: true,
-        message: 'Media file deleted successfully',
-      });
+      const receipt = await retireUpload(req.params.filename, req.user);
+      return res.json({ success: true, ...receipt });
     } catch (error) {
-      logger.error('Error deleting collage media:', error);
-      return res.status(500).json({ error: 'Failed to delete collage media' });
+      return res.status(error.status || 503).json({
+        error: error.status ? error.message : 'Media assignments could not be checked. Archive not confirmed.',
+      });
     }
   }
 );

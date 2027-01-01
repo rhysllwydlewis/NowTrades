@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { listCollageMedia } = require('../services/homepageCollageCatalog');
+const { listAvailableUploads } = require('../services/homepageMediaIntegrity.service');
 
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
@@ -36,7 +36,7 @@ router.get('/overview', authRequired, roleRequired('admin'), async (_req, res) =
       dbUnified.read('content'),
       dbUnified.read('photos', { requireCurrent: true }),
       dbUnified.read('packages'),
-      listCollageMedia().catch(error => {
+      listAvailableUploads().catch(error => {
         logger.warn('Failed to read the homepage upload catalogue:', error.message);
         return null;
       }),

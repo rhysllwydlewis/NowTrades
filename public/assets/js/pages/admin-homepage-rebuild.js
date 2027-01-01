@@ -34,7 +34,16 @@
   let mediaLibraries = {};
   let categories = [];
   let selectedVersion = 'v1';
+  let reviewedHeroSettings = null;
   let editingCategoryId = null;
+  let categorySession = null;
+
+  function releaseCategoryForm(session) {
+    if (categorySession !== session || !session) {return;}
+    session.controls?.forEach(control => { control.disabled = false; });
+    session.controls = null;
+  }
+
 
   const $ = selector => document.querySelector(selector);
   const $$ = selector => Array.from(document.querySelectorAll(selector));
@@ -228,6 +237,7 @@
 
   function fillHeroForm() {
     const settings = selectedSettings();
+    reviewedHeroSettings = settings;
     const library = selectedLibrary();
     const collage = settings.collageWidget || {};
     const mediaTypes = library.mediaTypes || collage.mediaTypes || {};
@@ -313,7 +323,7 @@
   }
 
   function readHeroSettingsPatch() {
-    const settings = selectedSettings();
+    const settings = reviewedHeroSettings || selectedSettings();
     const mediaTypes = {
       photos: $('#heroMediaPhotos').checked,
       videos: $('#heroMediaVideos').checked,
@@ -378,10 +388,11 @@
     const version = selectedVersion;
     try {
       const payload = readHeroSettingsPatch();
+      const reviewedSettings = reviewedHeroSettings;
       const csrfToken = await fetchCsrfToken();
       const data = await fetchJson(`/api/v1/admin/homepage/manager/version/${version}`, {
         method:'PUT', headers: {'Content-Type':'application/json','X-CSRF-Token':csrfToken},
-        body:JSON.stringify(payload),
+        body:JSON.stringify({ ...payload, reviewedSettings }),
       });
       const saved = confirmSlot(data, version);
       // Input may have changed or the tab may have moved while awaiting the receipt.
@@ -445,10 +456,11 @@
 
   async function saveVersionSettings(settings, successMessage) {
     const version = selectedVersion;
+    const reviewedSettings = selectedSettings(version);
     const csrfToken = await fetchCsrfToken();
     const data = await fetchJson(`/api/v1/admin/homepage/manager/version/${version}`, {
       method:'PUT', headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
-      body: JSON.stringify({ settings: { mediaLibrary: settings.mediaLibrary, collageWidget: settings.collageWidget } }),
+      body: JSON.stringify({ reviewedSettings, settings: { mediaLibrary: settings.mediaLibrary, collageWidget: settings.collageWidget } }),
     });
     const saved = confirmSlot(data, version);
     mergeHeroReceipt(version, saved);
@@ -522,6 +534,7 @@
   }
 
   async function deleteSelectedMedia(itemId) {
+    const version = selectedVersion;
     const library = selectedLibrary();
     const uploadItem = (library.selectedUploads || []).find(item => item.id === itemId);
     const confirmed = await confirmAction({
@@ -529,7 +542,7 @@
       message: 'Remove this media from the selected homepage? It can be added again from Admin Media.',
       confirmText: 'Remove',
     });
-    if (!confirmed) {
+    if (!confirmed || selectedVersion !== version) {
       return;
     }
     try {
@@ -547,6 +560,18 @@
             order: (settings.mediaLibrary?.hero?.order || []).filter(id => String(id) !== String(itemId)),
           },
         };
+        // A retained legacy gallery URL otherwise recreates the upload on the next read.
+        const assetKey = value => {
+          try {
+            const url = new URL(value, window.location.origin);
+            return url.origin + decodeURIComponent(url.pathname);
+          } catch { return value; }
+        };
+        if (Array.isArray(settings.collageWidget?.uploadGallery)) {
+          settings.collageWidget.uploadGallery = settings.collageWidget.uploadGallery.filter(url =>
+            assetKey(url) !== assetKey(uploadItem.url)
+          );
+        }
         await saveVersionSettings(settings, 'Uploaded media removed from this homepage.');
         return;
       }
@@ -648,6 +673,8 @@
   }
 
   function openCategoryModal(categoryId = null) {
+    releaseCategoryForm(categorySession);
+    categorySession = { controls: null };
     editingCategoryId = categoryId;
     const category = categories.find(item => item.id === categoryId) || {};
     $('#categoryModalTitle').textContent = categoryId ? 'Edit category' : 'Add category';
@@ -673,6 +700,8 @@
   }
 
   function closeCategoryModal() {
+    releaseCategoryForm(categorySession);
+    categorySession = null;
     $('#categoryModal').hidden = true;
     editingCategoryId = null;
   }
@@ -692,53 +721,73 @@
       .replace(/^-|-$/g, '');
   }
 
-  function savedCategoryId(data) {
-    return data.category?.id || data.item?.id || data.id || data.categoryId || editingCategoryId;
+  function validateCategoryPhoto(file) {
+    const types = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/heic'];
+    if (!types.includes(file.type) || file.size === 0) {
+      throw new Error('Choose a JPEG, PNG, GIF, WebP, AVIF or HEIC image.');
+    }
+    if (file.size > 5 * 1024 * 1024) {throw new Error('Choose an image no larger than 5 MB.');}
   }
 
   async function saveCategory() {
-    const name = $('#categoryName').value.trim();
-    const slug = $('#categorySlug').value.trim();
-    if (!name || !slug) {
+    const session = categorySession;
+    if (!session || session.controls) {return;}
+    const id = editingCategoryId;
+    const customFile = $('#categoryCustomImage').files[0];
+    const payload = {
+      name: $('#categoryName').value.trim(),
+      slug: $('#categorySlug').value.trim(),
+      description: $('#categoryDescription').value.trim(),
+      icon: $('#categoryIcon').value.trim(),
+      visible: $('#categoryVisible').checked,
+    };
+    if (!payload.name || !payload.slug) {
       toast('Enter a category name and slug.', 'error');
       return;
     }
-
-    const payload = {
-      name,
-      slug,
-      description: $('#categoryDescription').value.trim(),
-      icon: $('#categoryIcon').value.trim(),
-      heroImage: $('#categoryHeroImage').value.trim(),
-      pexelsAttribution: $('#categoryPexelsAttribution').value.trim(),
-      visible: $('#categoryVisible').checked,
-    };
-
+    if (!customFile) {
+      payload.heroImage = $('#categoryHeroImage').value.trim();
+      payload.pexelsAttribution = $('#categoryPexelsAttribution').value.trim();
+    }
+    let receipt = null;
+    let imageSaved = false;
     try {
+      if (customFile) {validateCategoryPhoto(customFile);}
+      session.controls = $$('#categoryForm input:not(:disabled), #categoryForm textarea:not(:disabled), #categoryForm button:not(:disabled), #saveCategoryBtn');
+      session.controls.forEach(control => { control.disabled = true; });
       const csrfToken = await fetchCsrfToken();
-      const url = editingCategoryId
-        ? `/api/v1/admin/categories/${editingCategoryId}`
-        : '/api/v1/admin/categories';
-      const method = editingCategoryId ? 'PUT' : 'POST';
-      const data = await fetchJson(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken,
-        },
+      // Closing this editor before dispatch cancels the unsent request.
+      if (session !== categorySession) {return;}
+      const data = await fetchJson(id ? `/api/v1/admin/categories/${encodeURIComponent(id)}` : '/api/v1/admin/categories', {
+        method: id ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
         body: JSON.stringify(payload),
       });
-      const customFile = $('#categoryCustomImage').files[0];
-      const targetId = savedCategoryId(data);
-      if (customFile && targetId) {
-        await uploadHeroImage(targetId, customFile, false);
+      if (!data.ok || !data.category?.id || (id && data.category.id !== id)) {
+        throw new Error('Category save could not be confirmed. Check the category list before retrying.');
       }
-      closeCategoryModal();
+      receipt = data.category;
+      if (session === categorySession) {
+        // A later image retry edits the newly created record, never POSTs another one.
+        editingCategoryId = receipt.id;
+        $('#categoryId').value = receipt.id;
+        $('#categoryModalTitle').textContent = 'Edit category';
+      }
+      if (customFile) {
+        await uploadHeroImage(receipt.id, customFile, false);
+        imageSaved = true;
+      }
+      if (session === categorySession) {closeCategoryModal();}
       await loadCategories();
       renderCategories();
-      toast('Category saved.', 'success');
+      toast(`${receipt.name || payload.name} saved.`, 'success');
     } catch (error) {
-      toast(error.message, 'error');
+      const message = !receipt ? error.message : customFile && !imageSaved
+        ? `${receipt.name || payload.name} saved. Image replacement not confirmed: ${error.message}`
+        : `${receipt.name || payload.name} saved. The list could not be refreshed.`;
+      toast(message, 'error');
+    } finally {
+      releaseCategoryForm(session);
     }
   }
 
@@ -802,22 +851,18 @@
   }
 
   async function uploadHeroImage(categoryId, file, rerender = true) {
-    if (!file.type.startsWith('image/')) {
-      toast('Choose an image file.', 'error');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast('Image must be less than 5MB.', 'error');
-      return;
-    }
+    validateCategoryPhoto(file);
     const csrfToken = await fetchCsrfToken();
     const formData = new FormData();
     formData.append('image', file);
-    await fetchJson(`/api/v1/admin/categories/${categoryId}/hero-image`, {
+    const data = await fetchJson(`/api/v1/admin/categories/${encodeURIComponent(categoryId)}/hero-image`, {
       method: 'POST',
       headers: { 'X-CSRF-Token': csrfToken },
       body: formData,
     });
+    if (!data.ok || data.category?.id !== categoryId || !data.imageUrl) {
+      throw new Error('Image replacement could not be confirmed.');
+    }
     if (rerender) {
       await loadCategories();
       renderCategories();
@@ -987,13 +1032,19 @@
       if (!file) {
         return;
       }
+      const session = categorySession;
+      try { validateCategoryPhoto(file); } catch (error) {
+        $('#customImagePreviewWrap').hidden = true;
+        toast(error.message, 'error');
+        return;
+      }
       const reader = new FileReader();
       reader.onload = readerEvent => {
+        if (categorySession !== session || $('#categoryCustomImage').files[0] !== file) {return;}
         $('#customImagePreview').src = readerEvent.target.result;
         $('#customImagePreviewWrap').hidden = false;
         $('#selectedImagePreview').hidden = true;
-        $('#categoryHeroImage').value = '';
-        $('#categoryPexelsAttribution').value = '';
+
       };
       reader.readAsDataURL(file);
     });

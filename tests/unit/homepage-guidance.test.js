@@ -34,6 +34,7 @@ jest.mock('../../middleware/rateLimits', () => ({
 }));
 
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(work => work()),
   read: jest.fn(),
   writeAndVerify: jest.fn(),
 }));
@@ -131,7 +132,11 @@ describe.each([
   beforeEach(() => {
     jest.clearAllMocks();
     dbUnified.read.mockResolvedValue({ siteName: 'Event-Flow.co.uk' });
-    dbUnified.writeAndVerify.mockImplementation(async (_name, data) => ({ success: true, data }));
+    dbUnified.writeAndVerify.mockImplementation(async (_name, data) => ({
+      success: true,
+      verified: true,
+      data,
+    }));
   });
 
   test('is rate limited before any handler work, for authorised callers', async () => {
@@ -227,7 +232,7 @@ describe.each([
     dbUnified.writeAndVerify.mockImplementation(async (_name, data) => {
       await wait(15);
       stored = JSON.parse(JSON.stringify(data));
-      return { success: true, data: stored };
+      return { success: true, verified: true, data: stored };
     });
 
     const headers = { 'x-test-role': 'admin', 'x-csrf-token': 'good' };

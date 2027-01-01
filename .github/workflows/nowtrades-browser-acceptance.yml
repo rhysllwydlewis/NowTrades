@@ -195,6 +195,9 @@ jobs:
           tests/unit/homepage-presentation.test.js
           tests/unit/admin-homepage-manager-routes.test.js
           tests/integration/homepage-settings-video.test.js
+          tests/unit/homepage-guidance.test.js
+          tests/unit/admin-homepage-upload-retirement.test.js
+          tests/unit/admin-category-replacement-receipt.test.js
       - name: Verify external enquiry persistence and separate staff queue labels
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -246,7 +249,8 @@ jobs:
       - name: Verify homepage artwork across screen sizes and isolated editor receipts
         run: >-
           npx --no-install playwright test e2e/homepage-saved-hero.spec.js
-          e2e/admin-homepage-hardening.spec.js --project=chromium
+          e2e/admin-homepage-hardening.spec.js e2e/admin-reviewed-homepage-settings.spec.js
+          e2e/admin-upload-archive.spec.js e2e/admin-category-save-integrity.spec.js --project=chromium
       - name: Verify account-bound admin subscription changes
         run: npx --no-install playwright test e2e/admin-user-subscription-context.spec.js --project=chromium
       - name: Verify conversation identity and actions across screen sizes
@@ -425,6 +429,8 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/admin-homepage-presentation-postgres.test.js
+      - name: Verify reviewed homepage edits and upload archives on isolated PostgreSQL
+        run: node --test --test-concurrency=1 scripts/neon-adapter/admin-homepage-version-acceptance.test.cjs scripts/neon-adapter/admin-homepage-upload-acceptance.test.cjs
       - name: Verify service create and edit rollback with bounded history on isolated PostgreSQL
         env:
           ADMIN_PACKAGE_PERSISTENCE_TEST_POSTGRES: '1'

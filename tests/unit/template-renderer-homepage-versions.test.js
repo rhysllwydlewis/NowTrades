@@ -10,9 +10,12 @@ const {
 describe('homepage version template routing', () => {
   test('pins V1 preview independently of live version and stored legacy preview links', () => {
     const { buildHomepageManager } = require('../../utils/homepage-manager');
-    const manager = buildHomepageManager({ homepageManager: {
-      activeVersion: 'v3', versions: { v1: { previewPath: '/' } }
-    } });
+    const manager = buildHomepageManager({
+      homepageManager: {
+        activeVersion: 'v3',
+        versions: { v1: { previewPath: '/' } },
+      },
+    });
     expect(manager.versions.v1.previewPath).toBe('/home-v1-preview');
     expect(resolvePublicTemplatePath(manager.versions.v1.previewPath, 'v3')).toBe('/index.html');
     expect(resolvePublicTemplatePath('/home-v1-preview.html', 'v2')).toBe('/index.html');
@@ -54,7 +57,7 @@ describe('homepage version template routing', () => {
     const source = '<html><body><main id="main-content"></main></body></html>';
     const rendered = injectHomepageManagerAdminScript(source);
 
-    expect(rendered).toContain('/assets/js/pages/admin-homepage-manager.js?v=18.7.0');
+    expect(rendered).toContain('/assets/js/pages/admin-homepage-manager.js?v=cac4c0c878f8');
   });
 
   test('V2 preview does not receive V3 video assets', () => {

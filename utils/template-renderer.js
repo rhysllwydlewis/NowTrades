@@ -246,7 +246,7 @@ function buildHomepageV2Preview(content) {
 }
 
 function injectHomepageManagerAdminScript(content) {
-  const scriptPath = '/assets/js/pages/admin-homepage-manager.js?v=18.7.0';
+  const scriptPath = '/assets/js/pages/admin-homepage-manager.js?v=cac4c0c878f8';
   const rebuiltScriptPath = '/assets/js/pages/admin-homepage-rebuild.js';
   if (
     content.includes(rebuiltScriptPath) ||

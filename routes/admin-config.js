@@ -375,22 +375,26 @@ router.post(
         'supplier'
       );
 
-      // Update category with new hero image URL
-      categories[categoryIndex].heroImage = imageData.optimized || imageData.large;
-
+      const imageUrl = imageData.optimized || imageData.large;
+      if (!imageUrl) {
+        throw new Error('Processed image URL unavailable.');
+      }
+      // The previous URL and attribution remain intact unless the replacement is ready.
       await dbUnified.updateOne(
         'categories',
         { id: categoryId },
-        { $set: { heroImage: categories[categoryIndex].heroImage } }
+        { $set: { heroImage: imageUrl, pexelsAttribution: '' } },
+        { requireCurrent: true }
       );
-
-      logger.info(`Category hero image uploaded successfully for category ${categoryId}`);
-
-      res.json({
-        ok: true,
-        category: categories[categoryIndex],
-        imageUrl: categories[categoryIndex].heroImage,
-      });
+      const category = await dbUnified.findOne(
+        'categories',
+        { id: categoryId },
+        { requireCurrent: true }
+      );
+      if (category?.heroImage !== imageUrl || category.pexelsAttribution !== '') {
+        return res.status(503).json({ error: 'The image replacement could not be confirmed.' });
+      }
+      res.json({ ok: true, category, imageUrl });
     } catch (error) {
       logger.error('Error uploading category hero image:', {
         error: error.message,
@@ -674,9 +678,23 @@ router.put(
         catUpdates.visible = visible;
       }
 
-      await dbUnified.updateOne('categories', { id: categoryId }, { $set: catUpdates });
-
-      const updatedCategory = { ...categories[categoryIndex], ...catUpdates };
+      await dbUnified.updateOne(
+        'categories',
+        { id: categoryId },
+        { $set: catUpdates },
+        { requireCurrent: true }
+      );
+      const updatedCategory = await dbUnified.findOne(
+        'categories',
+        { id: categoryId },
+        { requireCurrent: true }
+      );
+      if (
+        !updatedCategory ||
+        !Object.entries(catUpdates).every(([key, value]) => updatedCategory[key] === value)
+      ) {
+        return res.status(503).json({ error: 'Category changes could not be confirmed.' });
+      }
       res.json({
         ok: true,
         category: updatedCategory,
