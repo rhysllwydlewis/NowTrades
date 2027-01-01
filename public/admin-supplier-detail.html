@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="/assets/css/admin.css?v=2cc59e526653">
   <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=64a662c65c12">
   <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=ed6e7ed2c0fb">
-  <link rel="stylesheet" href="/assets/css/admin-supplier-detail.css?v=7aa71d4f9c60">
+  <link rel="stylesheet" href="/assets/css/admin-supplier-detail.css?v=c06631d70ad3">
     <link rel="icon" href="/assets/nowtrades/tab-8d1881db107c.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/assets/nowtrades/tab-9acd1b59e0b0.svg">
     <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png?v=bbb31db0b0e3">
@@ -52,14 +52,14 @@
     </div>
 
     <div class="supplier-header" id="supplierHeader">
-      <div class="flex-between-start">
-        <div>
+      <div class="supplier-identity">
+        <div class="supplier-identity-main">
           <h1 id="supplierName">Loading...</h1>
           <div id="supplierStatus"></div>
         </div>
-        <div class="verification-actions">
-          <button class="ef-cta btn btn-primary" id="editSupplierBtn">Edit Details</button>
-          <div class="verification-actions-divider"></div>
+        <button class="ef-cta btn btn-primary" id="editSupplierBtn">Edit details</button>
+      </div>
+      <div class="verification-actions" role="group" aria-label="Verification and listing actions">
           <button class="ef-cta btn btn-success" id="approveBtn">Approve</button>
           <button class="ef-cta btn btn-warning" id="requestChangesBtn" title="Ask the trade business to update its profile before approval">Request Changes</button>
           <button class="ef-cta btn btn-danger" id="rejectBtn">Reject</button>
@@ -68,9 +68,11 @@
           <button class="ef-cta btn btn-info" id="verifySupplierBtn" title="Manually verify this trade business’s identity">Verify trade business</button>
           <div class="verification-actions-divider"></div>
           <button class="ef-cta btn btn-danger" id="deleteSupplierBtn" title="Permanently delete this trade business">Delete</button>
-        </div>
       </div>
-      <div class="supplier-meta" id="supplierMeta"></div>
+      <details class="supplier-disclosure">
+        <summary>Record details</summary>
+        <div class="supplier-meta" id="supplierMeta"></div>
+      </details>
     </div>
 
     <div class="supplier-tabs">
@@ -84,25 +86,29 @@
     </div>
 
     <div id="overview" class="tab-content active">
-      <div class="info-card">
-        <h3>Business Information</h3>
-        <div class="info-grid" id="businessInfo"></div>
+      <div class="supplier-overview-grid">
+        <section class="info-card" aria-labelledby="supplierPlanTitle">
+          <h3 id="supplierPlanTitle">Subscription</h3>
+          <div id="proPlanInfo"></div>
+        </section>
+        <section class="info-card" aria-labelledby="supplierCalendarTitle">
+          <h3 id="supplierCalendarTitle">Public calendar publishing</h3>
+          <div id="calendarOverrideInfo"></div>
+        </section>
       </div>
-
-      <div class="info-card">
-        <h3>Contact Information</h3>
-        <div class="info-grid" id="contactInfo"></div>
-      </div>
-
-      <div class="info-card">
-        <h3>Pro Plan Status</h3>
-        <div id="proPlanInfo"></div>
-      </div>
-
-      <div class="info-card">
-        <h3>Public Calendar Publishing</h3>
-        <div id="calendarOverrideInfo"></div>
-      </div>
+      <details class="info-card supplier-disclosure">
+        <summary>Business and contact information</summary>
+        <div class="supplier-overview-grid supplier-disclosure-content">
+          <section aria-labelledby="supplierBusinessTitle">
+            <h3 id="supplierBusinessTitle">Business</h3>
+            <div class="info-grid" id="businessInfo"></div>
+          </section>
+          <section aria-labelledby="supplierContactTitle">
+            <h3 id="supplierContactTitle">Contact</h3>
+            <div class="info-grid" id="contactInfo"></div>
+          </section>
+        </div>
+      </details>
     </div>
 
     <div id="packages" class="tab-content">
@@ -223,7 +229,7 @@
 <!-- Note: global-error-handler.js already loaded in head -->
 <script src="/assets/js/admin-features.js?v=18.7.0" defer></script>
 <script src="/assets/js/components/profile-health-widget.js?v=18.3.1" defer></script>
-<script src="/assets/js/pages/admin-supplier-detail-init.js?v=f0b2bef0ec5f" defer></script>
+<script src="/assets/js/pages/admin-supplier-detail-init.js?v=fa8e08dbc051" defer></script>
 <script src="/assets/js/pages/admin-supplier-trust-consistency.js?v=1ffecf1bd4b3" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 

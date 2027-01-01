@@ -70,3 +70,27 @@ test('retains engagement status separately from latest event and receipt, with c
   await expect(timeline.last()).toContainText('Provider time unknown');
   await expect(timeline.first()).toContainText('Received');
 });
+
+test('account history link selects the recipient before the first log read', async ({ page }) => {
+  const email = 'fixture+history@example.test';
+  const requests = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/admin-emails')
+      return route.fulfill({ path: 'public/admin-emails.html', contentType: 'text/html' });
+    if (
+      scripts.includes(url.pathname) ||
+      (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))
+    )
+      return route.fulfill({ path: `public${url.pathname}` });
+    if (url.pathname === '/api/admin/email-logs') {
+      requests.push(url.searchParams.get('recipient'));
+      return route.fulfill({ json: { items: [], pagination: { total: 0, page: 1 } } });
+    }
+    return route.fulfill({ json: { summary: {}, health: {}, items: [] } });
+  });
+  await page.goto(origin + '/admin-emails?recipient=' + encodeURIComponent(email));
+  await expect(page.locator('#emailFilterRecipient')).toHaveValue(email);
+  await expect.poll(() => requests).toEqual([email]);
+});

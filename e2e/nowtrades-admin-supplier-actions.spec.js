@@ -189,6 +189,9 @@ test.describe('Trade detail tab and metadata typography @backend', () => {
             expect(geometry.height, geometry.text).toBeGreaterThanOrEqual(44);
           }
         }
+        await page.getByText('Record details', { exact: true }).click();
+        await expect(page.locator('#supplierMeta')).toBeVisible();
+        await expect(page.locator('.supplier-meta-item strong').first()).toBeVisible();
         for (const label of await page.locator('.supplier-meta-item strong').all()) {
           const layout = await label.evaluate(node => {
             const range = document.createRange();
@@ -201,7 +204,15 @@ test.describe('Trade detail tab and metadata typography @backend', () => {
         await page.keyboard.press('Enter');
         await expect(page.getByRole('heading', { name: 'Performance Metrics' })).toBeVisible();
         await page.locator('.supplier-tabs').getByRole('button', { name: 'Overview', exact: true }).click();
-        await expect(page.getByRole('heading', { name: 'Business Information' })).toBeVisible();
+        const details = page.getByText('Business and contact information', { exact: true });
+        await expect(details).toBeVisible();
+        await expect(page.locator('#businessInfo')).toBeHidden();
+        await details.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('heading', { name: 'Business', exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Contact', exact: true })).toBeVisible();
+        await expect(page.locator('#businessInfo')).toBeVisible();
+        await expect(page.locator('#contactInfo')).toBeVisible();
       } finally {
         await cleanupBackendFixtures(page.request, runId);
       }
