@@ -125,4 +125,22 @@ describe('review request operations', () => {
 
     expect(result.items.map(item => item.id)).toEqual(['one']);
   });
+  test('review history has a stable page boundary even when many timestamps are equal', () => {
+    const records = Array.from({ length: 51 }, (_, index) => ({
+      id: `request-${String(index + 1).padStart(2, '0')}`,
+      customerEmail: 'fixture@example.invalid',
+      supplierName: 'Fixture trade',
+      status: 'sent',
+      createdAt: now.toISOString(),
+    }));
+    const first = operations.listAdminRequests(records, { page: 1, limit: 50 }, now);
+    const second = operations.listAdminRequests(
+      [...records].reverse(),
+      { page: 2, limit: 50 },
+      now
+    );
+    expect(first.pagination).toEqual({ page: 1, limit: 50, total: 51, totalPages: 2 });
+    expect(second.items.map(item => item.id)).toEqual(['request-51']);
+    expect(new Set([...first.items, ...second.items].map(item => item.id)).size).toBe(51);
+  });
 });
