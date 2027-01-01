@@ -939,3 +939,29 @@
 .behaviour-posthog-link[hidden] {
   display: none !important;
 }
+
+
+/* Put reporting controls and headline readings ahead of definitions. */
+.behaviour-overview { margin-bottom: 10px; border-radius: 12px; box-shadow: none; }
+.behaviour-overview::after { display: none; }
+.behaviour-overview__main { padding: 12px 16px; gap: 12px; align-items: center; }
+.behaviour-overview h2 { font-size: clamp(1.25rem, 2vw, 1.65rem); }
+.behaviour-overview__controls { flex-direction: row; flex-wrap: wrap; align-items: end; min-width: 0; gap: 8px; }
+.behaviour-overview__controls > * { min-width: 0; }
+.behaviour-range-control { flex: 1 1 170px; }
+.analytics-provider-status { white-space: normal; overflow-wrap: anywhere; }
+.behaviour-coverage-help { margin: 8px 0 14px; border: 1px solid #dfe8e7; border-radius: 10px; background: #fff; }
+.behaviour-coverage-help summary { padding: 10px 12px; font-weight: 700; cursor: pointer; color: var(--nt-brand-ink, #10283a); }
+.behaviour-coverage-help p { margin: 0; padding: 0 12px 10px; color: #475569; }
+.behaviour-coverage span span { white-space: normal; overflow-wrap: anywhere; }
+.behaviour-overview .behaviour-coverage { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 16px; }
+.behaviour-overview .behaviour-coverage > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; padding: 0; border: 0; }
+.behaviour-overview .behaviour-coverage strong { text-transform: none; letter-spacing: normal; font-size: .75rem; }
+@media (max-width: 960px) {
+  .behaviour-overview__main { align-items: stretch; }
+  .behaviour-overview__controls > * { flex: 1 1 145px; }
+}
+@media (max-width: 400px) {
+  .behaviour-overview__main { padding: 10px; gap: 8px; }
+  .behaviour-overview__controls > * { flex: 1 1 100%; }
+}

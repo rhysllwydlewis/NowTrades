@@ -290,3 +290,96 @@ test.describe('admin homepage manager hardening', () => {
     await expect(modal).toBeHidden();
   });
 });
+
+test('compact homepage and SEO editors keep primary decisions ahead of secondary controls', async ({
+  page,
+  baseURL,
+}) => {
+  await page
+    .context()
+    .addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+  await mockHomepageManager(page);
+  // Never run a real SEO pull. The layout is tested with empty synthetic reads.
+  await page.route('**/api/v2/admin/seo/**', route => route.fulfill({ json: { data: {} } }));
+  for (const [width, text] of [
+    [320, 100],
+    [390, 100],
+    [768, 100],
+    [1440, 100],
+    [320, 200],
+    [390, 200],
+  ]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/admin-homepage.html', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#homepageVersionCards .homepage-version-card')).toHaveCount(3);
+    await page.addStyleTag({ content: `html { font-size: ${text}% !important; }` });
+    const firstManage = page.locator('[data-edit-version="v1"]');
+    await expect(firstManage).toBeVisible();
+    const button = await firstManage.boundingBox();
+    expect(button.x).toBeGreaterThanOrEqual(0);
+    expect(button.x + button.width).toBeLessThanOrEqual(width);
+    expect(button.y + button.height, `width ${width}, text ${text}%`).toBeLessThanOrEqual(844);
+    expect(
+      await firstManage.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      })
+    ).toBeTruthy();
+    expect(
+      await firstManage.evaluate(
+        el =>
+          el.compareDocumentPosition(
+            el.closest('.homepage-version-card').querySelector('.homepage-card-details')
+          ) & Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBeTruthy();
+    expect(
+      await page
+        .locator('#heroVersionTabs')
+        .evaluate(
+          el =>
+            el.compareDocumentPosition(document.getElementById('homepageSharedLinks')) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        )
+    ).toBeTruthy();
+    expect(
+      await page.locator('#homepageVersionCards .homepage-version-card .homepage-pill').count()
+    ).toBe(3);
+    await firstManage.focus();
+    await expect(firstManage).toBeFocused();
+    await page.goto('/admin-seo.html', { waitUntil: 'domcontentloaded' });
+    await page.addStyleTag({ content: `html { font-size: ${text}% !important; }` });
+    const pull = page.locator('#seo-runGsc');
+    await expect(pull).toBeVisible();
+    expect(
+      await pull.evaluate(
+        el =>
+          el.compareDocumentPosition(document.getElementById('seoStatsGrid')) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBeTruthy();
+    const pullBounds = await pull.boundingBox();
+    expect(pullBounds.x).toBeGreaterThanOrEqual(0);
+    expect(pullBounds.x + pullBounds.width).toBeLessThanOrEqual(width);
+    expect(pullBounds.y + pullBounds.height, `SEO at ${width}px / ${text}%`).toBeLessThanOrEqual(
+      844
+    );
+    expect(
+      await pull.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      })
+    ).toBeTruthy();
+    await expect(
+      page.getByRole('navigation', { name: 'SEO reports' }).getByRole('link')
+    ).toHaveCount(5);
+    await page.locator('#seo-runKeywordPlanner').focus();
+    await page.keyboard.press('Tab');
+    const csv = page.getByLabel('Import Keyword Planner CSV');
+    await expect(csv).toBeFocused();
+    const picker = csv.locator('..');
+    expect(await picker.evaluate(el => getComputedStyle(el).outlineStyle)).toBe('solid');
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#seo-valuePerClick')).toBeFocused();
+  }
+});

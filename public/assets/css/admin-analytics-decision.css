@@ -252,3 +252,10 @@
     width: 100%;
   }
 }
+
+
+.analytics-decision-header { margin-bottom: 12px; gap: 10px; }
+.analytics-decision-header h2 { font-size: clamp(1.25rem, 2vw, 1.65rem); margin: 0; }
+.analytics-decision-header p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.analytics-decision-card__header { gap: 8px; }
+.analytics-decision-card__intro { margin: 8px 0; }
