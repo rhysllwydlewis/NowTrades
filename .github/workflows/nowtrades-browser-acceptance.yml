@@ -180,6 +180,13 @@ jobs:
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/unit/admin-enquiry-state-receipts.test.js
           tests/unit/admin-enquiry-strict-local.test.js
+      - name: Verify homepage version routes, saved media, and tile receipts
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/unit/template-renderer-homepage-versions.test.js
+          tests/unit/homepage-presentation.test.js
+          tests/unit/admin-homepage-manager-routes.test.js
+          tests/integration/homepage-settings-video.test.js
       - name: Verify external enquiry persistence and separate staff queue labels
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -228,6 +235,10 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Verify moderation policy recovery and held photo visibility
         run: npx --no-install playwright test e2e/admin-moderation-policy.spec.js --project=chromium
+      - name: Verify homepage artwork across screen sizes and isolated editor receipts
+        run: >-
+          npx --no-install playwright test e2e/homepage-saved-hero.spec.js
+          e2e/admin-homepage-hardening.spec.js --project=chromium
       - name: Verify account-bound admin subscription changes
         run: npx --no-install playwright test e2e/admin-user-subscription-context.spec.js --project=chromium
       - name: Verify conversation identity and actions across screen sizes
@@ -248,6 +259,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-user-edit-dirty-fields.spec.js --project=chromium
       - name: Verify admin search readability and keyboard account disclosure
         run: npx --no-install playwright test e2e/admin-search-readability.spec.js e2e/admin-account-disclosure.spec.js --project=chromium
+      - name: Verify responsive content, campaign and ticket sections
+        run: npx --no-install playwright test e2e/admin-small-screen-sections.spec.js --project=chromium
       - name: Verify campaign receipt evidence in Email Centre
         run: npx --no-install playwright test e2e/admin-campaign-receipt-evidence.spec.js --project=chromium
       - name: Verify Email Centre provider event timeline and receipt times
@@ -315,6 +328,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-reset-receipt.spec.js --project=chromium
       - name: Verify enquiry status and unavailable queue in the admin UI
         run: npx --no-install playwright test e2e/admin-enquiry-state-receipts.spec.js --project=chromium
+      - name: Verify admin calendar revision and permission receipts
+        run: npx --no-install playwright test e2e/admin-calendar-revisions.spec.js --project=chromium
       - name: Generate source inventory (not runtime coverage)
         run: QA_DIR=nowtrades-inventory node scripts/qa/inventory.cjs
       - name: Inventory served public fixture documents and assets
@@ -388,6 +403,12 @@ jobs:
         env:
           MEDIA_REGISTRY_CI_SERVICE: '1'
         run: node --test scripts/homepage-media/registry-proof.test.cjs
+      - name: Verify homepage publishing readback and rollback on isolated PostgreSQL
+        env:
+          ADMIN_HOMEPAGE_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-homepage-presentation-postgres.test.js
       - name: Verify service create and edit rollback with bounded history on isolated PostgreSQL
         env:
           ADMIN_PACKAGE_PERSISTENCE_TEST_POSTGRES: '1'
@@ -449,6 +470,12 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/admin-trade-verification-postgres.test.js
+      - name: Verify calendar publisher decisions and permission receipts on isolated PostgreSQL
+        env:
+          ADMIN_CALENDAR_DECISIONS_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-calendar-decisions-postgres.test.js
       - name: Verify both notification inboxes and staff paging on isolated PostgreSQL
         run: node --test scripts/neon-adapter/admin-bell-acceptance.test.js
       - run: npx playwright test e2e/nowtrades-acceptance.spec.js e2e/nowtrades-brand-surface.spec.js e2e/nowtrades-theme.spec.js e2e/nowtrades-signed-in-brand.spec.js e2e/nowtrades-auth-admin.spec.js e2e/nowtrades-admin-journey.spec.js e2e/nowtrades-admin-overview.spec.js e2e/nowtrades-admin-supplier-actions.spec.js e2e/nowtrades-customer-journey.spec.js e2e/nowtrades-quote-project-draft.spec.js e2e/nowtrades-dashboard-budget-link.spec.js e2e/nowtrades-trade-journey.spec.js e2e/nowtrades-dashboard-keyboard.spec.js e2e/nowtrades-live-details.spec.js e2e/nowtrades-messenger-navigation.spec.js e2e/nowtrades-password-recovery.spec.js e2e/nowtrades-signup-verification.spec.js e2e/email-verification-link.spec.js e2e/nowtrades-nav-parity.spec.js e2e/supplier-earned-recognition.spec.js --project=chromium --grep @backend

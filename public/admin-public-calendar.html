@@ -131,6 +131,9 @@
         <div class="calendar-admin-field" style="margin-top:.75rem;"><label for="eventFormDescription">Description</label><textarea id="eventFormDescription" maxlength="5000" rows="4"></textarea></div>
         <div class="calendar-admin-field" style="margin-top:.75rem;"><label for="eventFormCancelledReason">Cancelled reason</label><textarea id="eventFormCancelledReason" maxlength="500" rows="2"></textarea></div>
         <div id="adminCalendarEventFormError" class="calendar-admin-error" role="alert"></div>
+        <button type="button" id="adminCalendarReviewLatest" class="ef-cta btn-sm" hidden>Review current event</button>
+        <p id="adminCalendarLatestSummary" hidden role="status" style="overflow-wrap:anywhere;white-space:pre-wrap"></p>
+        <button type="button" id="adminCalendarKeepDraft" class="ef-cta btn-sm" hidden>Use latest revision and keep draft</button>
         <div class="calendar-admin-actions" style="justify-content:flex-end;"><button type="button" id="adminCalendarEventCancel" class="ef-cta btn btn-secondary">Cancel</button><button type="submit" id="adminCalendarEventSave" class="ef-cta btn btn-primary">Save event</button></div>
       </form>
     </div>
@@ -139,6 +142,6 @@
   <footer class="admin-footer">
     <div class="footer-content"><span>NowTrades Admin</span><span>Shared calendar management</span></div>
   </footer>
-  <script src="/assets/js/pages/admin-public-calendar-init.js?v=18.3.1" defer></script>
+  <script src="/assets/js/pages/admin-public-calendar-init.js?v=7d6983ec9cac" defer></script>
 </body>
 </html>

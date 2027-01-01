@@ -77,6 +77,7 @@ const {
   packageFailure,
   invalidateConfirmedPackageChange,
 } = require('../services/adminPackagePersistence.service');
+const { canPublishPublicCalendar } = require('../utils/calendarPermissions');
 const { buildPaymentsView } = require('../services/adminPaymentsView');
 const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
 const { reportSummary } = require('../utils/reportEvidence');
@@ -1075,10 +1076,7 @@ router.post('/suppliers/:id/action-prompts/set-enabled', (_req, _res, next) => n
  */
 router.get('/suppliers/:id', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    // Prefer findOne (O(1) index lookup) when available; fall back to read+find
-    const supplier = dbUnified.findOne
-      ? await dbUnified.findOne('suppliers', { id: req.params.id })
-      : await dbUnified.findOne('suppliers', { id: req.params.id });
+    const supplier = await dbUnified.findOne('suppliers', { id: req.params.id }, { throwOnError: true, requireCurrent: true });
 
     if (!supplier) {
       return res.status(404).json({ error: 'Supplier not found' });
@@ -1089,6 +1087,12 @@ router.get('/suppliers/:id', authRequired, roleRequired('admin'), async (req, re
       ...supplier,
       isPro: supplierIsProActiveFn ? await supplierIsProActiveFn(supplier) : supplier.isPro,
       proExpiresAt: supplier.proExpiresAt || null,
+      calendarPublishing: {
+        override: supplier.publicCalendarPublisherOverride ?? null,
+        canPublish: canPublishPublicCalendar(supplier),
+        defaultCanPublish: canPublishPublicCalendar({ ...supplier, publicCalendarPublisherOverride: null }),
+        updatedAt: supplier.updatedAt ?? null,
+      },
     };
 
     return res.json({ supplier: addPublicProfilePath(enrichedSupplier) });

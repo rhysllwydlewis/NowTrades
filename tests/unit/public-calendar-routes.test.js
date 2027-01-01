@@ -1182,15 +1182,21 @@ describe('Public calendar lifecycle, richer fields, export and publishing reques
   });
 
   it('admin approval updates the supplier override to true', async () => {
-    setupReadMock({
-      public_calendar_publisher_requests: [
-        {
-          id: 'pcpr_1',
-          supplierId: NON_PUBLISHER_SUPPLIER_DOC.id,
-          status: 'pending',
-          createdAt: '2026-01-01T00:00:00.000Z',
-        },
-      ],
+    const supplier = { ...NON_PUBLISHER_SUPPLIER_DOC };
+    const pending = {
+      id: 'pcpr_1',
+      supplierId: supplier.id,
+      status: 'pending',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+    setupReadMock({ suppliers: [supplier], public_calendar_publisher_requests: [pending] });
+    dbUnified.updateOne.mockImplementationOnce(async (_collection, _filter, update) => {
+      Object.assign(pending, update.$set);
+      return true;
+    });
+    dbUnified.updateOne.mockImplementationOnce(async (_collection, _filter, update) => {
+      Object.assign(supplier, update.$set);
+      return true;
     });
     const res = await withAuth(
       request(app)
@@ -1199,13 +1205,18 @@ describe('Public calendar lifecycle, richer fields, export and publishing reques
       ADMIN_USER
     );
     expect(res.status).toBe(200);
-    expect(res.body.request.status).toBe('approved');
+    expect(res.body).toMatchObject({
+      request: { status: 'approved' },
+      changed: true,
+      canPublish: true,
+    });
     expect(dbUnified.updateOne).toHaveBeenCalledWith(
       'suppliers',
-      { id: NON_PUBLISHER_SUPPLIER_DOC.id },
+      expect.objectContaining({ id: supplier.id }),
       expect.objectContaining({
         $set: expect.objectContaining({ publicCalendarPublisherOverride: true }),
-      })
+      }),
+      { throwOnError: true, requireCurrent: true }
     );
   });
 });

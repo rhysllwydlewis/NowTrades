@@ -81,6 +81,8 @@
   async function loadTickets() {
     const container = document.getElementById('ticketsContainer');
     const summary = document.getElementById('ticketSummaryCards');
+    const status = document.getElementById('ticketQueueStatus');
+    status.textContent = '';
     const version = ++ticketLoadVersion;
     ticketsAvailable = false;
     const pager = container.nextElementSibling;
@@ -103,9 +105,6 @@
       ticketsAvailable = true;
       renderSummary();
       renderTickets();
-      if (pager?.classList.contains('admin-pager')) {
-        pager.hidden = false;
-      }
       openLinkedTicket();
       return true;
     } catch (error) {
@@ -265,19 +264,22 @@
       return !tierFilter || (ticket.accountTier || 'free') === tierFilter;
     });
 
+    const status = document.getElementById('ticketQueueStatus');
+    const pager = container.nextElementSibling;
     if (!filtered.length) {
-      container.innerHTML = `
-        <div class="data-section">
-          <div class="empty-state">
-            <h3>No tickets found</h3>
-            <p class="small">
-              ${allTickets.length === 0 ? 'Support tickets will appear here when users submit them.' : 'No tickets match your current filters.'}
-            </p>
-          </div>
-        </div>
-      `;
-      ticketPager.update({ page: 1, size: TICKET_PAGE_SIZE, total: 0, noun: 'tickets' });
+      if (pager?.classList.contains('admin-pager')) {
+        pager.hidden = true;
+      }
+      container.replaceChildren();
+      status.textContent =
+        allTickets.length === 0
+          ? 'No support tickets yet.'
+          : 'No tickets match your current filters.';
       return;
+    }
+    status.textContent = '';
+    if (pager?.classList.contains('admin-pager')) {
+      pager.hidden = false;
     }
 
     // The API returns canonical triage order. Filtering and pagination keep
@@ -725,7 +727,7 @@
           .map(key => `${labels[key]}: ${currentFields[key] || 'Unassigned'}`)
           .join('; ');
         const receiptUnconfirmed = result.receiptRecorded !== true;
-        const requiresReview = !!conflicts || receiptUnconfirmed;
+        const requiresReview = Boolean(conflicts) || receiptUnconfirmed;
         const saved = `${result.duplicate ? 'Reply already saved.' : 'Reply saved.'} ${emailMessage}${conflicts ? ` Current saved values: ${conflicts}. Your field draft is retained. Reload and review before saving.` : ''}${receiptUnconfirmed ? ' Email receipt is not confirmed; reload current ticket before further changes.' : ''}`;
         AdminShared.showToast(
           saved,

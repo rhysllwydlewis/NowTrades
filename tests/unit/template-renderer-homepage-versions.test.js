@@ -8,6 +8,17 @@ const {
 } = require('../../utils/template-renderer');
 
 describe('homepage version template routing', () => {
+  test('pins V1 preview independently of live version and stored legacy preview links', () => {
+    const { buildHomepageManager } = require('../../utils/homepage-manager');
+    const manager = buildHomepageManager({ homepageManager: {
+      activeVersion: 'v3', versions: { v1: { previewPath: '/' } }
+    } });
+    expect(manager.versions.v1.previewPath).toBe('/home-v1-preview');
+    expect(resolvePublicTemplatePath(manager.versions.v1.previewPath, 'v3')).toBe('/index.html');
+    expect(resolvePublicTemplatePath('/home-v1-preview.html', 'v2')).toBe('/index.html');
+    expect(resolvePublicTemplatePath('/', 'v3')).toBe('/home-v3.html');
+  });
+
   test('serves the real V2 file for V2 preview and live V2 root', () => {
     expect(resolvePublicTemplatePath('/home-v2-preview', null)).toBe('/home-v2.html');
     expect(resolvePublicTemplatePath('/home-v2-preview.html', null)).toBe('/home-v2.html');

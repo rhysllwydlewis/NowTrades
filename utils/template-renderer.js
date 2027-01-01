@@ -13,10 +13,11 @@ const { getPlaceholders } = require('../config/content-config');
 const { renderPublicOperator } = require('../config/publicOperator');
 const {
   getActiveHomepageVersion,
-  getHomepageToggles,
   normaliseHomepageVersion,
 } = require('./homepage-manager');
 const { renderArticleDates } = require('../services/articleMetadata.service');
+
+const { readHomepageSnapshot, renderHomepagePresentation } = require('./homepage-presentation');
 
 const templateCache = new Map();
 const ANONYMOUS_SANITIZER_COMMENT = '<!-- eventflow-anonymous-sanitizer: active -->';
@@ -160,15 +161,6 @@ function applyHomepageToggles(content, toggles) {
   );
 }
 
-async function readHomepageToggles() {
-  try {
-    return (await getHomepageToggles()) || {};
-  } catch (error) {
-    logger.warn('Failed to read homepage display settings, leaving them on:', error);
-    return {};
-  }
-}
-
 function injectHeadSnippet(content, snippet, marker) {
   if (!/<\/head>/i.test(content) || (marker && content.includes(marker))) {
     return content;
@@ -236,7 +228,9 @@ function buildHomepageV3Preview(content) {
 }
 
 function buildHomepageV2Preview(content) {
-  if (/<body\b[^>]*\bclass="[^"]*\bnt-home\b[^"]*"/i.test(content)) return content;
+  if (/<body\b[^>]*\bclass="[^"]*\bnt-home\b[^"]*"/i.test(content)) {
+    return content;
+  }
   let result = addBodyClass(content, 'home-v2-white-fade-page');
   result = injectHeadSnippet(
     result,
@@ -410,6 +404,10 @@ async function getHomepageVersionForRequest(requestPath) {
   }
 }
 
+function isHomepageV1PreviewPath(requestPath) {
+  return requestPath === '/home-v1-preview' || requestPath === '/home-v1-preview.html';
+}
+
 function isHomepageV2PreviewPath(requestPath) {
   return HOMEPAGE_V2_PREVIEW_PATHS.has(requestPath);
 }
@@ -424,6 +422,10 @@ function resolvePublicTemplatePath(requestPath, activeHomepageVersion) {
       return HOMEPAGE_V3_FILE;
     }
     return activeHomepageVersion === 'v2' ? HOMEPAGE_V2_FILE : HOMEPAGE_INDEX_FILE;
+  }
+
+  if (isHomepageV1PreviewPath(requestPath)) {
+    return HOMEPAGE_INDEX_FILE;
   }
 
   if (isHomepageV2PreviewPath(requestPath)) {
@@ -570,21 +572,76 @@ function clearCache() {
 
 const { renderPreviewLoginRoles } = require('./preview-login-roles.cjs');
 
+async function resolveTemplateRequest(originalRequestPath) {
+  const isHomepageV1Preview = isHomepageV1PreviewPath(originalRequestPath);
+  const isHomepageV2Preview = isHomepageV2PreviewPath(originalRequestPath);
+  const isHomepageV3Preview = isHomepageV3PreviewPath(originalRequestPath);
+  const isHomepagePreview = isHomepageV1Preview || isHomepageV2Preview || isHomepageV3Preview;
+  const isHomepage =
+    ['/', '/index', '/index.html'].includes(originalRequestPath) || isHomepagePreview;
+  const snapshot = isHomepage ? await readHomepageSnapshot() : null;
+  const activeHomepageVersion = snapshot?.manager.activeVersion;
+  return {
+    requestPath: resolvePublicTemplatePath(originalRequestPath, activeHomepageVersion),
+    snapshot,
+    isHomepagePreview,
+    useV2Layout:
+      isHomepageV2Preview || (originalRequestPath === '/' && activeHomepageVersion === 'v2'),
+    useV3Layout:
+      isHomepageV3Preview || (originalRequestPath === '/' && activeHomepageVersion === 'v3'),
+  };
+}
+
+function applyHomepagePresentation(content, template) {
+  let responseContent = content;
+  if (template.useV2Layout) {
+    responseContent = buildHomepageV2Preview(responseContent);
+  }
+  if (template.useV3Layout) {
+    responseContent = buildHomepageV3Preview(responseContent);
+  }
+  if (template.isHomepagePreview) {
+    responseContent = addPreviewRobotsMeta(responseContent);
+  }
+  const { requestPath, snapshot } = template;
+  if ([HOMEPAGE_INDEX_FILE, HOMEPAGE_V2_FILE, HOMEPAGE_V3_FILE].includes(requestPath)) {
+    const version =
+      requestPath === HOMEPAGE_V3_FILE ? 'v3' : requestPath === HOMEPAGE_V2_FILE ? 'v2' : 'v1';
+    responseContent = applyHomepageToggles(responseContent, snapshot.toggles);
+    responseContent = renderHomepagePresentation(
+      responseContent,
+      snapshot.manager.versions[version].settings
+    );
+  }
+  return responseContent;
+}
+
+function renderRequestContent(content, req, template) {
+  const originalRequestPath = req.path;
+  let responseContent =
+    originalRequestPath === '/auth' && process.env.NOWTRADES_PRIVATE_DEMO === 'true'
+      ? renderPreviewLoginRoles(content, req.nowTradesDemoLoginRoles)
+      : content;
+  // Apply approved disclosure after the template cache. Removing approval
+  // must take effect even if the production template was already cached.
+  if (template.requestPath === '/legal.html') {
+    responseContent = renderPublicOperator(responseContent);
+  }
+  const articleMatch = originalRequestPath.match(/^\/articles\/([^/?#]+)(?:\.html)?$/);
+  if (articleMatch) {
+    responseContent = renderArticleDates(responseContent, articleMatch[1]);
+  }
+  return applyHomepagePresentation(responseContent, template);
+}
+
 function templateMiddleware() {
   return async (req, res, next) => {
     if (req.method !== 'GET') {
       return next();
     }
 
-    const originalRequestPath = req.path;
-    const activeHomepageVersion = await getHomepageVersionForRequest(originalRequestPath);
-    const requestPath = resolvePublicTemplatePath(originalRequestPath, activeHomepageVersion);
-    const isHomepageV2Preview = isHomepageV2PreviewPath(originalRequestPath);
-    const isHomepageV3Preview = isHomepageV3PreviewPath(originalRequestPath);
-    const isHomepageV2VariantRoot = originalRequestPath === '/' && activeHomepageVersion === 'v2';
-    const isHomepageV3VariantRoot = originalRequestPath === '/' && activeHomepageVersion === 'v3';
-    const isHomepagePreview = isHomepageV2Preview || isHomepageV3Preview;
-
+    const template = await resolveTemplateRequest(req.path);
+    const { requestPath, isHomepagePreview } = template;
     if (!shouldProcessFile(requestPath)) {
       return next();
     }
@@ -597,29 +654,7 @@ function templateMiddleware() {
 
     try {
       const { content } = await getFile(filePath, requestPath, req);
-      let responseContent =
-        originalRequestPath === '/auth' && process.env.NOWTRADES_PRIVATE_DEMO === 'true'
-          ? renderPreviewLoginRoles(content, req.nowTradesDemoLoginRoles)
-          : content;
-      // Apply approved disclosure after the template cache. Removing approval
-      // must take effect even if the production template was already cached.
-      if (requestPath === '/legal.html') {
-        responseContent = renderPublicOperator(responseContent);
-      }
-      const articleMatch = originalRequestPath.match(/^\/articles\/([^/?#]+)(?:\.html)?$/);
-      if (articleMatch) {
-        responseContent = renderArticleDates(responseContent, articleMatch[1]);
-      }
-      if (isHomepageV2Preview || isHomepageV2VariantRoot) {
-        responseContent = buildHomepageV2Preview(responseContent);
-      }
-      if (isHomepageV3Preview || isHomepageV3VariantRoot) {
-        responseContent = buildHomepageV3Preview(responseContent);
-      }
-      responseContent = isHomepagePreview ? addPreviewRobotsMeta(responseContent) : responseContent;
-      if ([HOMEPAGE_INDEX_FILE, HOMEPAGE_V2_FILE, HOMEPAGE_V3_FILE].includes(requestPath)) {
-        responseContent = applyHomepageToggles(responseContent, await readHomepageToggles());
-      }
+      const responseContent = renderRequestContent(content, req, template);
 
       setHtmlNoStoreHeaders(res);
       if (isHomepagePreview) {

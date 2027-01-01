@@ -297,6 +297,20 @@ describe('Homepage Settings Video Support Integration', () => {
       expect(response.body.collageWidget.heroSelectedMedia.id).toBe('pexels-video-123');
     });
 
+    it('pins the V1 preview and does not report an ineligible primary from a different source', async () => {
+      const settings = await dbUnified.read('settings');
+      settings.homepageManager = { activeVersion:'v3', versions:{ v1:{settings:{
+        mediaLibrary:{mode:'uploads',mediaTypes:{photos:true,videos:false},hero:{selectedMediaId:'outside'},
+        selectedPexels:[{id:'outside',providerId:'1',url:'https://images.pexels.com/photos/1/test.jpg',assignedTargets:['hero']}],
+        selectedUploads:[{id:'fixture',url:'/uploads/homepage-collage/example.jpg',assignedTargets:['hero']}]}
+      }}}};
+      await dbUnified.write('settings',settings);
+      const result = await request(app).get('/api/public/homepage-settings').set('referer','https://example.invalid/home-v1-preview');
+      expect(result.body.homepageVersion).toBe('v1');
+      expect(result.body.activeHomepageVersion).toBe('v3');
+      expect(result.body.collageWidget.heroSelectedMedia.id).toBe('fixture');
+    });
+
     it('should infer the preview homepage version from a V3 referer', async () => {
       const settings = await dbUnified.read('settings');
       settings.homepageManager = {

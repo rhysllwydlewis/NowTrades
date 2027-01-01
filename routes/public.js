@@ -24,6 +24,7 @@ const {
   normaliseHomepageVersion,
   resolveHomepageMedia,
 } = require('../utils/homepage-manager');
+const { selectHero } = require('../utils/homepage-presentation');
 
 function isCollageDebugEnabled() {
   return process.env.NODE_ENV === 'development' || process.env.DEBUG_COLLAGE === 'true';
@@ -126,13 +127,19 @@ function inferHomepageVersionFromReferer(req) {
   const referer = req.get('referer') || req.get('referrer') || '';
   try {
     const pathname = new URL(referer).pathname.toLowerCase();
+    if (/^\/home-v1-preview(?:\.html)?$/.test(pathname)) {
+      return 'v1';
+    }
     if (pathname.includes('home-v3')) {
       return 'v3';
     }
     if (pathname.includes('home-v2')) {
       return 'v2';
     }
-  } catch (_) {
+  } catch {
+    if (/^\/home-v1-preview(?:\.html)?(?:[?#]|$)/i.test(referer)) {
+      return 'v1';
+    }
     if (/home-v3/i.test(referer)) {
       return 'v3';
     }
@@ -147,7 +154,7 @@ function getRequestedHomepageVersion(req) {
   return normaliseHomepageVersion(req.query.version) || inferHomepageVersionFromReferer(req);
 }
 
-function buildPublicCollageWidget(settings = {}, requestedVersion) {
+function buildPublicCollageWidget(settings = {}, requestedVersion = null) {
   const features = settings.features || {};
   const manager = buildHomepageManager(settings);
   const homepageVersion = normaliseHomepageVersion(requestedVersion) || manager.activeVersion;
@@ -209,7 +216,7 @@ function buildPublicCollageWidget(settings = {}, requestedVersion) {
       },
       mediaLibrary: homepageMedia.mediaLibrary,
       selectedMedia: homepageMedia.selected,
-      heroSelectedMedia: homepageMedia.heroMedia,
+      heroSelectedMedia: selectHero(versionSettings),
       effectiveMediaSource: homepageMedia.source,
     },
     pexelsCollageEnabled: legacyPexelsEnabled,
@@ -262,8 +269,8 @@ router.get('/homepage-settings', async (req, res) => {
         source: collageWidgetResponse.source,
         homepageVersion: publicSettings.homepageVersion,
         activeHomepageVersion: publicSettings.activeHomepageVersion,
-        hasQueries: !!collageWidgetResponse.pexelsQueries,
-        hasVideoQueries: !!collageWidgetResponse.pexelsVideoQueries,
+        hasQueries: Boolean(collageWidgetResponse.pexelsQueries),
+        hasVideoQueries: Boolean(collageWidgetResponse.pexelsVideoQueries),
         uploadGalleryCount: collageWidgetResponse.uploadGallery.length,
       });
     }
@@ -378,7 +385,7 @@ router.get('/homepage-video', apiLimiter, async (req, res) => {
 
     const fallbackVideos = getFallbackHomepageVideos(8);
 
-    res.json({
+    return res.json({
       success: true,
       videos: fallbackVideos,
       query,
@@ -388,7 +395,7 @@ router.get('/homepage-video', apiLimiter, async (req, res) => {
     });
   } catch (error) {
     logger.error('[ERROR] Failed to fetch homepage video playlist:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to fetch homepage video playlist',
       message: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       errorType: error.type || 'unknown',
@@ -466,10 +473,10 @@ router.get('/stats', async (req, res) => {
     statsCache = stats;
     statsCacheTime = now;
     res.set('Cache-Control', 'public, max-age=300');
-    res.json(stats);
+    return res.json(stats);
   } catch (error) {
     logger.error('[ERROR] Failed to read public stats:', error.message);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to read public stats',
       suppliersVerified: 0,
       packagesApproved: 0,
@@ -551,10 +558,10 @@ router.post('/faq/vote', writeLimiter, csrfProtection, async (req, res) => {
       logger.error('[PUBLIC] faqVote insertOne failed');
     }
 
-    res.json({ success: true, message: 'Thank you for your feedback!' });
+    return res.json({ success: true, message: 'Thank you for your feedback!' });
   } catch (error) {
     logger.error('Error recording FAQ vote:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to record vote',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
     });
