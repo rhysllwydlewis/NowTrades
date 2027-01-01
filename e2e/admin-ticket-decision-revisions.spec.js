@@ -5,6 +5,7 @@ const scripts = [
   '/assets/js/admin-shared.js',
   '/assets/js/utils/admin-pager.js',
   '/assets/js/utils/admin-tabs.js',
+  '/assets/js/utils/modal-a11y.js',
   '/assets/js/pages/admin-tickets-init.js',
 ];
 

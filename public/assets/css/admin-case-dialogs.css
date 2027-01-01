@@ -1,0 +1,107 @@
+/* Responsive editing dialogs for reports, tickets and marketplace listings. */
+body:has(.admin-case-overlay.active) {
+  overflow: hidden;
+}
+
+.admin-case-overlay {
+  box-sizing: border-box;
+  padding: 8px;
+  z-index: 9999;
+  overscroll-behavior: contain;
+}
+
+.admin-case-overlay > .modal {
+  box-sizing: border-box;
+  width: min(100%, 780px);
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(100dvh - 16px);
+  margin: 0;
+  display: block;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.admin-case-overlay > .admin-case-form-panel {
+  width: min(100%, 600px);
+  padding: clamp(12px, 4vw, 24px);
+  background: #fff;
+}
+
+.admin-case-overlay .admin-case-header,
+.admin-case-overlay .modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-case-overlay .admin-case-header {
+  margin-bottom: 12px;
+}
+
+.admin-case-overlay .admin-case-header > :first-child,
+.admin-case-overlay .modal-header > :first-child {
+  min-width: 0;
+  margin: 0;
+}
+
+.admin-case-overlay [hidden] {
+  display: none !important;
+}
+
+.admin-case-overlay .modal-close {
+  flex: 0 0 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.admin-case-overlay :is(button, input, textarea, select) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+}
+
+.admin-case-overlay :is(input, textarea, select) {
+  width: 100%;
+  font: inherit;
+}
+
+.admin-case-overlay button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.admin-case-overlay .modal-body {
+  flex: none;
+  overflow-y: visible;
+}
+
+.admin-case-overlay :is(.action-buttons, .admin-case-actions, .ticket-modal__footer-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-case-overlay
+  :is(.action-buttons, .admin-case-actions, .ticket-modal__footer-actions)
+  > button {
+  flex: 1 1 min(100%, 9rem);
+}
+
+.admin-case-overlay .ticket-modal__controls {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+@media (max-width: 480px) {
+  .admin-case-overlay :is(.modal-header, .modal-body, .modal-footer) {
+    padding: 12px;
+  }
+
+  .admin-case-overlay .ticket-modal__footer-actions {
+    width: 100%;
+  }
+}
