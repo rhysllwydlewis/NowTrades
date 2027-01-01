@@ -298,7 +298,7 @@ function reviewOutcomeDraft(task, updates) {
   return { status, outcome, note };
 }
 
-async function recordReviewOutcome(task, updates, actorId, now) {
+function recordReviewOutcome(task, updates, actorId, now) {
   const { status, outcome, note } = reviewOutcomeDraft(task, updates);
   if (task.status === 'completed') {
     if (status === task.status && outcome === task.outcome && note === (task.note || '')) {
