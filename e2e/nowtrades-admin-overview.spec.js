@@ -46,19 +46,16 @@ test.describe('Admin overview navigation and queue refresh @backend', () => {
       await actor(page, context, baseURL, runId);
       let refreshStarted = false;
       let reports = 0;
-      await page.route('**/api/admin/photos/pending', route => route.fulfill({ json: { photos: [] } }));
-      await page.route('**/api/admin/reviews/pending', route => route.fulfill({ json: { reviews: [] } }));
       await page.route('**/api/admin/metrics', route => refreshStarted
         ? route.fulfill({ status: 503, json: { error: 'Synthetic metrics outage' } })
         : route.continue());
-      await page.route('**/api/admin/suppliers/pending-verification', route => route.fulfill({ json: { count: refreshStarted ? 0 : 1 } }));
-      await page.route('**/api/admin/reports/pending', async route => {
+      await page.route('**/api/admin/overview/queue-counts', async route => {
         reports++;
         if (refreshStarted) {
           await finished;
-          return route.fulfill({ status: 503, json: { error: 'Synthetic queue outage' } });
+          return route.fulfill({ json: { counts: { photos: 0, reviews: 0, reports: null, suppliers: 0 } } });
         }
-        return route.fulfill({ json: { count: 0 } });
+        return route.fulfill({ json: { counts: { photos: 0, reviews: 0, reports: 0, suppliers: 1 } } });
       });
       await page.goto('/admin');
       const primary = page.locator('#adhPrimary');

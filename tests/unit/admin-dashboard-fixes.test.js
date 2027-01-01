@@ -37,20 +37,20 @@ window.fetch = url => {
   if (u.includes('/auth/me')) return json({ user: { id: 'a1', role: scenario === 'non-admin' ? 'customer' : 'admin', name: 'Rhys Lewis', email: 'a@example.test' } });
   if (u.includes('/users/summary')) return json({ total: scenario === 'many-users' ? 40 : 2, newLast7: scenario === 'many-users' ? 25 : 1, suppliers: { total: 1 }, bySignup: {}, byVerification: {}, issueCount: 0 });
   if (u.includes('/admin/metrics')) return scenario === 'metrics-fail' ? fail() : json({ counts: { usersTotal: 2, suppliersTotal: 1, packagesTotal: 5, activePackages: 2, signupsLast7Days: scenario === 'many-users' ? 25 : 1, signupsLast30Days: scenario === 'many-users' ? 37 : 3 } });
-  if (u.includes('/photos/pending')) {
-    if (scenario === 'photos-fail') return fail();
-    return json({ photos: scenario === 'quiet' || scenario === 'slow-reports' ? [] : [{ approved: false }, { approved: false }, { approved: true }] });
-  }
-  if (u.includes('/reviews/pending')) return json({ reviews: [] });
-  if (u.includes('/reports/pending')) {
+  if (u.includes('/overview/queue-counts')) {
     if (scenario === 'slow-reports') {
       return new Promise(resolve => {
-        resolveReports = () => resolve(json({ count: 0 }));
+        resolveReports = () => resolve(json({ counts: { photos: 0, reviews: 0, reports: 0, suppliers: 0 } }));
       });
     }
-    return scenario === 'reports-fail' ? fail() : json({ count: scenario === 'quiet' ? 0 : 3 });
+    const quiet = scenario === 'quiet';
+    return json({ counts: {
+      photos: scenario === 'photos-fail' ? null : quiet ? 0 : 2,
+      reviews: 0,
+      reports: scenario === 'reports-fail' ? null : quiet ? 0 : 3,
+      suppliers: quiet ? 0 : 1,
+    } });
   }
-  if (u.includes('/pending-verification')) return json({ count: scenario === 'quiet' || scenario === 'slow-reports' ? 0 : 1 });
   if (u.includes('/users/list')) {
     if (scenario === 'users-fail') return fail();
     return json({ items: scenario === 'many-users' ? manyUsers : users });

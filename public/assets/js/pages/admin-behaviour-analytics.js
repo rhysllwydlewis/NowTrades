@@ -94,17 +94,36 @@
     return EVENT_LABELS[raw] || raw.replace(/_/g, ' ').replace(/\b\w/g, char => char.toUpperCase());
   }
 
-  async function fetchJson(url) {
-    const response = await fetch(url, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) {
-      const payload = await response.json().catch(() => ({}));
-      throw new Error(payload.error || `Request failed (${response.status})`);
+  const inFlightReads = new Map();
+
+  function fetchJson(url) {
+    if (inFlightReads.has(url)) {
+      return inFlightReads.get(url);
     }
-    return response.json();
+    const read = (async () => {
+      const response = await fetch(url, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.error || `Request failed (${response.status})`);
+      }
+      return response.json();
+    })().finally(() => inFlightReads.delete(url));
+    inFlightReads.set(url, read);
+    return read;
+  }
+
+  function overviewActive() {
+    if (window.AdminOverviewRefreshManaged === true) {
+      return window.AdminOverviewActive === true;
+    }
+    return (
+      document.visibilityState === 'visible' &&
+      document.getElementById('panel-payments')?.hidden !== false
+    );
   }
 
   function ensureStyles() {
@@ -606,6 +625,9 @@
   }
 
   async function load() {
+    if (!overviewActive()) {
+      return;
+    }
     const section = document.getElementById('behaviourAnalyticsSection');
     const range = document.getElementById('behaviourAnalyticsRange');
     const days = range ? Number(range.value) || 30 : 30;
@@ -627,6 +649,7 @@
         return { status: statusPayload, summary };
       }),
       confirmedSummary,
+      fetchJson,
     };
     window.AdminBehaviourReport = report;
     document.dispatchEvent(new CustomEvent('analytics:period', { detail: report }));
@@ -672,8 +695,13 @@
         'Visitor behaviour, conversions, revenue, user growth, platform performance and payments.';
     }
     document.getElementById('behaviourAnalyticsRange')?.addEventListener('change', load);
-    document.getElementById('analyticsRefreshBtn')?.addEventListener('click', load);
-    load();
+    document.addEventListener('analytics:overview-refresh', load);
+    document.getElementById('analyticsRefreshBtn')?.addEventListener('click', () => {
+      if (window.AdminOverviewRefreshManaged !== true) {
+        void load();
+      }
+    });
+    void load();
   }
 
   if (document.readyState === 'loading') {

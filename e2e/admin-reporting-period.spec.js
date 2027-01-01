@@ -16,8 +16,16 @@ function summary(days, offset = 0) {
   };
 }
 
-async function fixture(page, overview = false, styles = false) {
-  const state = { hold: false, wrong: false };
+function growthSeries() {
+  return Array.from({ length: 14 }, (_, index) => ({
+    date: new Date(Date.UTC(2026, 11, 2 + index)).toISOString().slice(0, 10),
+    signups: index === 13 ? 2 : 0,
+    plans: index === 13 ? 1 : 0,
+  }));
+}
+
+async function fixture(page, overview = false, suffix = '', styles = false) {
+  const state = { hold: false, wrong: false, requests: [] };
   const counts = Object.fromEntries(
     [
       'usersTotal',
@@ -36,6 +44,11 @@ async function fixture(page, overview = false, styles = false) {
   );
   if (overview)
     await page.addInitScript(() => {
+      window.__fixtureHidden = false;
+      Object.defineProperty(document, 'visibilityState', {
+        get: () => (window.__fixtureHidden ? 'hidden' : 'visible'),
+      });
+      window.AdminPayments = { start: () => {}, reload: () => {} };
       window.AdminShared = {
         api: async path => {
           const response = await fetch(path);
@@ -51,7 +64,7 @@ async function fixture(page, overview = false, styles = false) {
   });
   state.release = release;
   const scripts = ['admin-analytics-decision.js', 'admin-behaviour-analytics.js'];
-  if (overview) scripts.push('admin-analytics-init.js');
+  if (overview) scripts.push('admin-analytics-init.js', 'admin-tabs.js');
   const html = readFileSync('public/admin-analytics.html', 'utf8').replace(
     '</body>',
     '<script defer src="/assets/js/pages/admin-behaviour-analytics.js"></script><script defer src="/assets/js/pages/admin-analytics-decision.js"></script></body>'
@@ -60,6 +73,7 @@ async function fixture(page, overview = false, styles = false) {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
     const p = url.pathname;
+    if (p.startsWith('/api/')) state.requests.push(p + url.search);
     if (p === '/admin-analytics') return route.fulfill({ body: html, contentType: 'text/html' });
     if (styles && p.startsWith('/assets/css/') && p.endsWith('.css')) {
       return route.fulfill({ path: 'public' + p });
@@ -87,6 +101,13 @@ async function fixture(page, overview = false, styles = false) {
     if (p.endsWith('/metrics'))
       return route.fulfill({
         json: {
+          ...(state.metricsNoSeries
+            ? {}
+            : {
+                series: Object.hasOwn(state, 'metricsSeries')
+                  ? state.metricsSeries
+                  : growthSeries(),
+              }),
           counts: {
             ...counts,
             messagesTotal: state.messagingUnknown ? null : counts.messagesTotal,
@@ -95,7 +116,14 @@ async function fixture(page, overview = false, styles = false) {
           },
         },
       });
-    if (p.endsWith('/timeseries')) return route.fulfill({ json: { series: [] } });
+    if (p.endsWith('/timeseries'))
+      return route.fulfill({
+        json: {
+          series: growthSeries().map((row, index) =>
+            index === 13 ? { ...row, signups: 99 } : row
+          ),
+        },
+      });
     if (p.endsWith('/revenue'))
       return route.fulfill({
         json: state.invalidReport
@@ -129,7 +157,7 @@ async function fixture(page, overview = false, styles = false) {
       contentType: p.endsWith('.js') ? 'application/javascript' : 'text/plain',
     });
   });
-  await page.goto(origin + '/admin-analytics');
+  await page.goto(origin + '/admin-analytics' + suffix);
   return state;
 }
 
@@ -329,7 +357,7 @@ for (const width of [320, 1440]) {
 test('compact behaviour analytics prioritizes reporting controls and keeps definitions available', async ({
   page,
 }) => {
-  const state = await fixture(page, false, true);
+  const state = await fixture(page, false, '', true);
   state.retentionDays = 7;
   for (const [width, text] of [
     [320, 100],
@@ -383,4 +411,110 @@ test('compact behaviour analytics prioritizes reporting controls and keeps defin
     await expect(help).toContainText('admin traffic is excluded');
     await expect(help.locator('#baHeartbeat')).toBeVisible();
   }
+});
+
+test('deep-linked Payments and hidden Overview issue no background reports; activation reads once', async ({
+  page,
+}) => {
+  await page.clock.install();
+  const state = await fixture(page, true, '?tab=payments');
+  const badge = page.locator('#analyticsLiveRefreshStatus');
+  const currentReads = () =>
+    state.requests.filter(path =>
+      /stripe-analytics|analytics\/behaviour\/admin|homepage\/manager|\/metrics|\/revenue/.test(
+        path
+      )
+    );
+  await expect(page.locator('#panel-payments')).toBeVisible();
+  await expect(badge).toBeHidden();
+  await page.clock.fastForward(31000);
+  expect(currentReads()).toEqual([]);
+  await page.locator('#tab-overview').click();
+  await expect(badge).toContainText('Current');
+  const first = currentReads();
+  expect(first.length).toBe(7);
+  expect(new Set(first).size).toBe(first.length);
+  await page.locator('#tab-payments').click();
+  await page.clock.fastForward(31000);
+  expect(currentReads()).toEqual(first);
+  await page.locator('#tab-overview').click();
+  await expect(badge).toContainText('Current');
+  expect(currentReads().length).toBe(14);
+  await page.evaluate(() => {
+    window.__fixtureHidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(badge).toContainText('Paused');
+  await page.clock.fastForward(31000);
+  expect(currentReads().length).toBe(14);
+  await page.evaluate(() => {
+    window.__fixtureHidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(badge).toContainText('Current');
+  expect(currentReads().length).toBe(21);
+});
+
+test('reselecting an in-flight period shares exact current and previous reads', async ({
+  page,
+}) => {
+  const state = await fixture(page, true);
+  await expect(page.locator('#analyticsExportCsv')).toBeEnabled();
+  const range = page.locator('#behaviourAnalyticsRange');
+  state.hold = true;
+  await range.selectOption('90');
+  await expect.poll(() => state.requests.filter(path => path.includes('days=90')).length).toBe(2);
+  await range.selectOption('7');
+  await expect(page.locator('#baSessions')).toHaveText('70');
+  await range.selectOption('90');
+  await expect(page.locator('#analyticsExportCsv')).toBeDisabled();
+  expect(state.requests.filter(path => path.includes('days=90'))).toHaveLength(2);
+  state.release();
+  await expect(page.locator('#baSessions')).toHaveText('900');
+  await expect(page.locator('#analyticsExportCsv')).toBeEnabled();
+});
+
+test('combined platform report reuses its growth series and falls back only when absent', async ({
+  page,
+}) => {
+  const state = await fixture(page, true);
+  await expect(page.locator('#analyticsLiveRefreshStatus')).toContainText('Current');
+  await expect(page.locator('#an-timeseriesBody')).toContainText('2026-12-15');
+  expect(state.requests.filter(path => path.endsWith('/metrics/timeseries'))).toHaveLength(0);
+  state.metricsNoSeries = true;
+  await page.locator('#analyticsRefreshBtn').click();
+  await expect(page.locator('#an-timeseriesBody tr').last()).toContainText('99');
+  await expect(page.locator('#analyticsLiveRefreshStatus')).toContainText('Current');
+  await expect(page.locator('#an-timeseriesBody tr')).toHaveCount(14);
+  expect(state.requests.filter(path => path.endsWith('/metrics/timeseries'))).toHaveLength(1);
+});
+
+test('an incomplete or malformed growth range cannot make Overview report Current', async ({
+  page,
+}) => {
+  const state = await fixture(page, true);
+  const badge = page.locator('#analyticsLiveRefreshStatus');
+  const body = page.locator('#an-timeseriesBody');
+  const refresh = page.locator('#analyticsRefreshBtn');
+  await expect(badge).toContainText('Current');
+  await expect(body.locator('tr')).toHaveCount(14);
+  for (const series of [
+    [],
+    null,
+    growthSeries().slice(1),
+    growthSeries().map((row, index) => (index === 4 ? { ...row, date: '2026-12-05' } : row)),
+    growthSeries().map((row, index) => (index === 4 ? { ...row, date: '2026-02-31' } : row)),
+    growthSeries().map((row, index) => (index === 4 ? { ...row, signups: null } : row)),
+  ]) {
+    state.metricsSeries = series;
+    await refresh.click();
+    await expect(badge).toContainText('Some reports unavailable');
+    await expect(body).toContainText('Failed to load timeseries data');
+    await expect(page.locator('#an-usersTotal')).toHaveText('2');
+  }
+  expect(state.requests.filter(path => path.endsWith('/metrics/timeseries'))).toHaveLength(0);
+  state.metricsSeries = growthSeries();
+  await refresh.click();
+  await expect(body.locator('tr')).toHaveCount(14);
+  await expect(badge).toContainText('Current');
 });

@@ -40,6 +40,37 @@ function countSignups(users, days, now = Date.now()) {
   }).length;
 }
 
+function buildGrowthSeries(users, plans, today = new Date()) {
+  if (![users, plans].every(Array.isArray)) {
+    throw new Error('Growth report source unavailable');
+  }
+  const dates = [];
+  for (let index = 13; index >= 0; index--) {
+    const date = new Date(today);
+    date.setUTCDate(date.getUTCDate() - index);
+    dates.push(date.toISOString().slice(0, 10));
+  }
+  const counts = rows => {
+    const byDate = new Map(dates.map(date => [date, 0]));
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') {
+        throw new Error('Growth report contains an invalid record');
+      }
+      const time = row.createdAt ? new Date(row.createdAt).getTime() : NaN;
+      if (Number.isFinite(time)) {
+        const key = new Date(time).toISOString().slice(0, 10);
+        if (byDate.has(key)) {
+          byDate.set(key, byDate.get(key) + 1);
+        }
+      }
+    }
+    return byDate;
+  };
+  const signups = counts(users);
+  const createdPlans = counts(plans);
+  return dates.map(date => ({ date, signups: signups.get(date), plans: createdPlans.get(date) }));
+}
+
 async function confirmedCount(db, collection, filter) {
   try {
     const count = await db.count(collection, filter, { throwOnError: true, requireCurrent: true });
@@ -116,10 +147,7 @@ function summariseSupplierAccess(suppliers, subscriptions, now = Date.now()) {
 
 async function supplierAccessCounts(db, suppliers) {
   try {
-    const subscriptions = await db.read('subscriptions', {
-      throwOnError: true,
-      requireCurrent: true,
-    });
+    const subscriptions = await db.readAdminReportFields('platformSubscriptions');
     if (!Array.isArray(subscriptions)) {
       throw new Error('Subscription source unavailable');
     }
@@ -155,6 +183,7 @@ module.exports = {
   supplierReviewMetrics,
   isActiveAdminService,
   countSignups,
+  buildGrowthSeries,
   messengerCounts,
   summariseSupplierAccess,
   supplierAccessCounts,

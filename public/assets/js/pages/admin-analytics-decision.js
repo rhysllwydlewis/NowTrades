@@ -35,19 +35,6 @@
     return `${numeric(value).toFixed(1)}%`;
   }
 
-  async function fetchJson(url) {
-    const response = await fetch(url, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) {
-      const payload = await response.json().catch(() => ({}));
-      throw new Error(payload.error || `Request failed (${response.status})`);
-    }
-    return response.json();
-  }
-
   function reportingDays() {
     return Number(document.getElementById('behaviourAnalyticsRange')?.value) || 30;
   }
@@ -412,7 +399,13 @@
   }
 
   async function load(report) {
-    if (!report || state.report === report || !ensureSection()) {
+    if (
+      !report ||
+      state.report === report ||
+      window.AdminOverviewActive === false ||
+      document.visibilityState !== 'visible' ||
+      !ensureSection()
+    ) {
       return;
     }
     state.report = report;
@@ -425,10 +418,10 @@
     try {
       const [current, previousPayload, manager] = await Promise.all([
         report.read,
-        fetchJson(
+        report.fetchJson(
           `${SUMMARY_ENDPOINT}?days=${encodeURIComponent(days)}&offsetDays=${encodeURIComponent(days)}`
         ),
-        fetchJson(HOMEPAGE_MANAGER_ENDPOINT).catch(() => null),
+        report.fetchJson(HOMEPAGE_MANAGER_ENDPOINT).catch(() => null),
       ]);
       if (report !== window.AdminBehaviourReport) {
         return;

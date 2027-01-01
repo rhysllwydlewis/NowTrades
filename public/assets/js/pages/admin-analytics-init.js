@@ -8,10 +8,12 @@
 (function () {
   const AUTO_REFRESH_INTERVAL_MS = 15 * 1000;
   const DECISION_STYLE = '/assets/css/admin-analytics-decision.css?v=e6c128732704';
-  const DECISION_SCRIPT = '/assets/js/pages/admin-analytics-decision.js?v=e7fc4361894d';
+  const DECISION_SCRIPT = '/assets/js/pages/admin-analytics-decision.js?v=79e78cdb9106';
   let autoRefreshTimer = null;
   let refreshInFlight = false;
   let refreshButton = null;
+  let overviewGeneration = 0;
+  let refreshQueued = false;
 
   let snapshot = ['unknown', 'unknown', 'unknown', 'unknown'];
   let lastGood = '';
@@ -37,11 +39,11 @@
   }
   function displayFreshness() {
     const state = statusFromSources();
-    if (state === 'current' && !refreshInFlight) {
+    if (state === 'current' && !refreshInFlight && window.AdminOverviewActive === true) {
       lastGood = new Date().toLocaleString('en-GB');
     }
     updateLiveRefreshStatus(
-      document.visibilityState !== 'visible' ? 'paused' : refreshInFlight ? 'refreshing' : state
+      window.AdminOverviewActive !== true ? 'paused' : refreshInFlight ? 'refreshing' : state
     );
   }
 
@@ -195,8 +197,11 @@
     }
   }
 
-  async function loadRevenue() {
+  async function loadRevenue(generation) {
     const provider = await loadStripeRevenue();
+    if (generation !== overviewGeneration || window.AdminOverviewActive !== true) {
+      return [provider, 'unknown'];
+    }
     const subscription = await loadSubscriptionRevenue(provider);
     return [provider, subscription];
   }
@@ -268,7 +273,7 @@
       renderPendingCount('an-suppliersPending', counts.pendingSuppliers);
       renderPendingCount('an-packagesPending', counts.pendingPackages);
       renderRoleBreakdown(counts);
-      return availability;
+      return { availability, series: data.series };
     } catch {
       [
         'usersTotal',
@@ -285,15 +290,47 @@
         'packagesPending',
         'roleBreakdown',
       ].forEach(key => setText(`an-${key}`, '—'));
-      return 'unavailable';
+      return { availability: 'unavailable', series: undefined };
     }
   }
 
-  async function loadUserGrowth() {
+  function confirmedGrowthRange(series) {
+    if (!Array.isArray(series) || series.length !== 14) {
+      return false;
+    }
+    let previous = null;
+    return series.every(row => {
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(row?.date) ||
+        !Number.isSafeInteger(row.signups) ||
+        row.signups < 0 ||
+        !Number.isSafeInteger(row.plans) ||
+        row.plans < 0
+      ) {
+        return false;
+      }
+      const day = Date.parse(`${row.date}T00:00:00Z`);
+      if (
+        !Number.isFinite(day) ||
+        new Date(day).toISOString().slice(0, 10) !== row.date ||
+        (previous !== null && day - previous !== 86400000)
+      ) {
+        return false;
+      }
+      previous = day;
+      return true;
+    });
+  }
+
+  async function loadUserGrowth(confirmedSeries) {
     try {
-      const timeseriesData = await AdminShared.api('/api/admin/metrics/timeseries');
-      const series = timeseriesData?.series;
-      if (!Array.isArray(series)) {
+      // A legacy response without a series can use the standalone report.
+      // An explicitly unavailable or incomplete combined series is not a fresh report.
+      const series =
+        confirmedSeries === undefined
+          ? (await AdminShared.api('/api/admin/metrics/timeseries'))?.series
+          : confirmedSeries;
+      if (!confirmedGrowthRange(series)) {
         throw new Error('Incomplete growth report');
       }
       const body = document.getElementById('an-timeseriesBody');
@@ -305,8 +342,8 @@
             .map(
               (row, index) => `<tr style="${index % 2 ? 'background:#f7f6f3' : ''}">
                 <td style="padding:.5rem 1rem;font-size:.875rem;color:#3d4955">${row.date}</td>
-                <td style="padding:.5rem 1rem;text-align:center;font-size:.875rem">${row.signups || 0}</td>
-                <td style="padding:.5rem 1rem;text-align:center;font-size:.875rem">${row.plans || 0}</td>
+                <td style="padding:.5rem 1rem;text-align:center;font-size:.875rem">${row.signups}</td>
+                <td style="padding:.5rem 1rem;text-align:center;font-size:.875rem">${row.plans}</td>
               </tr>`
             )
             .join('')
@@ -322,13 +359,17 @@
     }
   }
 
-  async function loadAll() {
-    const [revenue, metrics, growth] = await Promise.all([
-      loadRevenue().catch(() => ['unavailable', 'unavailable']),
-      loadMetrics().catch(() => 'unavailable'),
-      loadUserGrowth().catch(() => 'unavailable'),
+  async function loadAll(generation) {
+    const [revenue, metrics] = await Promise.all([
+      loadRevenue(generation).catch(() => ['unavailable', 'unavailable']),
+      loadMetrics(),
     ]);
-    snapshot = [...revenue, metrics, growth];
+    if (generation === overviewGeneration && window.AdminOverviewActive === true) {
+      const growth = await loadUserGrowth(metrics.series);
+      if (generation === overviewGeneration && window.AdminOverviewActive === true) {
+        snapshot = [...revenue, metrics.availability, growth];
+      }
+    }
   }
 
   function ensureLiveRefreshStatus() {
@@ -433,19 +474,26 @@
   }
 
   async function runRefresh() {
-    if (refreshInFlight) {
+    if (refreshInFlight || window.AdminOverviewActive !== true) {
       return;
     }
+    const generation = overviewGeneration;
     refreshInFlight = true;
     updateLiveRefreshStatus('refreshing');
     syncRefreshControls();
     try {
-      await loadAll();
+      document.dispatchEvent(new Event('analytics:overview-refresh'));
+      await loadAll(generation);
     } finally {
       refreshInFlight = false;
       syncRefreshControls();
-      window.setTimeout(ensurePostHogGuidance, 250);
-      displayFreshness();
+      if (refreshQueued && window.AdminOverviewActive === true) {
+        refreshQueued = false;
+        void runRefresh();
+      } else {
+        window.setTimeout(ensurePostHogGuidance, 250);
+        displayFreshness();
+      }
     }
   }
 
@@ -458,40 +506,44 @@
 
   function scheduleAutoRefresh() {
     clearAutoRefresh();
-    if (document.visibilityState !== 'visible') {
-      updateLiveRefreshStatus('paused');
+    if (window.AdminOverviewActive !== true) {
       return;
     }
     autoRefreshTimer = window.setTimeout(() => {
-      if (
-        refreshButton &&
-        !refreshButton.disabled &&
-        document.getElementById('panel-payments')?.hidden !== false
-      ) {
-        refreshButton.click();
+      if (window.AdminOverviewActive === true) {
+        void runRefresh();
+        scheduleAutoRefresh();
       }
-      scheduleAutoRefresh();
     }, AUTO_REFRESH_INTERVAL_MS);
   }
 
-  function handleVisibilityChange() {
-    if (document.visibilityState !== 'visible') {
+  function syncOverviewActivity() {
+    syncRefreshControls();
+    const active =
+      document.visibilityState === 'visible' &&
+      document.getElementById('panel-payments')?.hidden !== false;
+    if (window.AdminOverviewActive === active) {
+      return;
+    }
+    window.AdminOverviewActive = active;
+    overviewGeneration++;
+    if (!active) {
+      refreshQueued = false;
       clearAutoRefresh();
       updateLiveRefreshStatus('paused');
       return;
     }
-    if (
-      refreshButton &&
-      !refreshButton.disabled &&
-      document.getElementById('panel-payments')?.hidden !== false
-    ) {
-      refreshButton.click();
+    loadDecisionAssets();
+    if (refreshInFlight) {
+      refreshQueued = true;
+    } else {
+      void runRefresh();
     }
     scheduleAutoRefresh();
   }
 
   function init() {
-    loadDecisionAssets();
+    window.AdminOverviewRefreshManaged = true;
     refreshButton = document.getElementById('analyticsRefreshBtn');
     const paymentsVisible = () => document.getElementById('panel-payments')?.hidden === false;
     // A single dispatcher consults the visible tab even after a deep-link or tab switch.
@@ -517,12 +569,13 @@
       refreshButton.addEventListener('click', runRefresh);
     }
     document.addEventListener('analytics:freshness', displayFreshness);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('pagehide', clearAutoRefresh);
-    runRefresh().finally(() => {
-      window.setTimeout(ensurePostHogGuidance, 500);
-      scheduleAutoRefresh();
+    document.addEventListener('visibilitychange', syncOverviewActivity);
+    window.addEventListener('pagehide', () => {
+      clearAutoRefresh();
+      window.AdminOverviewActive = false;
+      overviewGeneration++;
     });
+    window.addEventListener('pageshow', syncOverviewActivity);
   }
 
   // ── Tabs: Overview and Payments share this page ────────────────────────────────
@@ -538,9 +591,9 @@
     });
     const tabs = window.AdminTabs.mount({
       tabs: [
-        tab('overview', syncRefreshControls),
+        tab('overview', syncOverviewActivity),
         tab('payments', () => {
-          syncRefreshControls();
+          syncOverviewActivity();
           window.AdminPayments?.start();
         }),
       ],
@@ -558,6 +611,8 @@
   function start() {
     init();
     mountTabs();
+    // The selected deep link must be mounted before any overview source is read.
+    syncOverviewActivity();
   }
 
   if (document.readyState === 'loading') {

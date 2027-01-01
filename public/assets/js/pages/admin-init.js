@@ -768,15 +768,18 @@
     el.textContent = first ? `Good ${part}, ${first}` : `Good ${part}`;
   }
 
-  async function loadQueue(key, endpoint) {
+  async function loadQueueCounts() {
+    let counts = null;
     try {
-      const result = await api(endpoint);
-      const count = result?.count;
-      setQueueCount(key, Number.isSafeInteger(count) && count >= 0 ? count : null);
+      const result = await api('/api/admin/overview/queue-counts');
+      counts = result?.counts;
     } catch (error) {
-      console.warn('Failed to load an admin queue:', error.message);
-      setQueueCount(key, null);
+      console.warn('Failed to load admin queue counts:', error.message);
     }
+    QUEUES.forEach(({ key }) => {
+      const count = counts?.[key];
+      setQueueCount(key, Number.isSafeInteger(count) && count >= 0 ? count : null);
+    });
   }
 
   let dashboardLoad = null;
@@ -842,6 +845,7 @@
         }
         setGreeting(user);
 
+        const queueLoad = loadQueueCounts();
         return Promise.all([
           // Use the shared summary service — same source as Users Centre
           api('/api/admin/users/summary').catch(err => {
@@ -852,19 +856,9 @@
             console.warn('Failed to load metrics:', err.message);
             return { counts: {}, __error: true };
           }),
-          api('/api/admin/photos/pending').catch(err => {
-            console.warn('Failed to load pending photos:', err.message);
-            return { photos: [], __error: true };
-          }),
-          api('/api/admin/reviews/pending').catch(err => {
-            console.warn('Failed to load pending reviews:', err.message);
-            return { reviews: [], __error: true };
-          }),
         ]).then(async results => {
           const usersResp = results[0] || {};
           const metricsResp = results[1] || {};
-          const photosResp = results[2] || {};
-          const reviewsResp = results[3] || {};
 
           // results[0] is now the /api/admin/users/summary response (stats only, no items)
           // allUsers is populated separately via the legacy user management section
@@ -896,16 +890,7 @@
             renderAccountHealthFallback();
           }
 
-          const pendingCount = items => Array.isArray(items)
-            ? items.filter(item => item && !item.approved && !item.rejected).length
-            : null;
-          setQueueCount('photos', photosResp.__error ? null : pendingCount(photosResp.photos));
-          setQueueCount('reviews', reviewsResp.__error ? null : pendingCount(reviewsResp.reviews));
-          await Promise.all([
-            loadQueue('reports', '/api/admin/reports/pending'),
-            loadQueue('suppliers', '/api/admin/suppliers/pending-verification'),
-            sideCards,
-          ]);
+          await Promise.all([queueLoad, sideCards]);
 
           if (statusEl) {
             const partial = metricsResp.__error || summaryLoadFailed ||
