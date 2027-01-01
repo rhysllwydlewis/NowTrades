@@ -144,6 +144,7 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/community-admin-api.test.js
+          tests/unit/community-moderation-notice.test.js
           tests/integration/community-api.test.js
       - name: Verify synthetic admin payment and refund receipts
         run: >-

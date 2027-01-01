@@ -448,12 +448,14 @@
             items.length
               ? `<ul class="efc-list">${items
                   .map(
-                    item => `<li class="efc-discussion efc-discussion--stacked">
+                    (item, index) => `<li class="efc-discussion efc-discussion--stacked">
                       <h3 class="efc-discussion__title">${EFC.esc(item.title || 'Reply')}</h3>
                       <p class="efc-discussion__excerpt">${EFC.esc(item.excerpt)}</p>
                       <p class="efc-meta">${EFC.esc(item.author?.displayName || 'Unknown member')} · risk ${item.riskScore} · ${EFC.esc(
                         (item.riskSignals || []).join(', ') || 'no signals'
                       )}</p>
+                      <div><button type="button" class="efc-action" data-held-evidence="${index}" aria-expanded="false" aria-controls="efc-held-evidence-${index}">View full text</button></div>
+                      <div id="efc-held-evidence-${index}" data-held-detail hidden></div>
                       <div class="efc-post__actions">
                         <button type="button" class="efc-action" data-content-action="approve" data-type="${
                           item.kind
@@ -474,6 +476,7 @@
                 )
           }`;
         finishQueue(results, 'content', pagination, 'held items', focusQueue);
+        wireHeldEvidence(results, items);
         wireContentActions();
         return;
       }
@@ -653,6 +656,90 @@
           controls.forEach(control => {
             control.disabled = false;
           });
+        }
+      });
+    });
+  }
+
+  function hasHeldText(value) {
+    return typeof value === 'string' && Boolean(value.trim());
+  }
+
+  function heldEvidenceConfirmed(data, item) {
+    if (
+      data?.id !== item.id ||
+      data.kind !== item.kind ||
+      data.state !== 'quarantined' ||
+      data.updatedAt !== (item.updatedAt ?? null) ||
+      !hasHeldText(data.text)
+    ) {
+      return false;
+    }
+    return item.kind === 'discussion'
+      ? hasHeldText(data.title) && data.parent === null
+      : data.title === null && hasHeldText(data.parent?.title) && hasHeldText(data.parent?.text);
+  }
+
+  function renderHeldEvidence(detail, data) {
+    const fullText = 'white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0;';
+    detail.innerHTML = `<h4 style="overflow-wrap:anywhere;">${data.kind === 'reply' ? 'Full reply text' : `Full discussion: ${EFC.esc(data.title)}`}</h4>
+      <p style="${fullText}">${EFC.esc(data.text)}</p>
+      ${
+        data.parent
+          ? `<h4>Parent discussion: ${EFC.esc(data.parent.title)}</h4>
+        <p style="${fullText}">${EFC.esc(data.parent.text)}</p>`
+          : ''
+      }`;
+    detail.setAttribute('aria-busy', 'false');
+  }
+
+  function closeHeldEvidence(entry) {
+    if (entry) {
+      entry.button.setAttribute('aria-expanded', 'false');
+      entry.button.textContent = 'View full text';
+      entry.detail.hidden = true;
+      entry.detail.textContent = '';
+      entry.detail.removeAttribute('aria-busy');
+    }
+  }
+
+  function wireHeldEvidence(results, items) {
+    let selected = null;
+    results.querySelectorAll('[data-held-evidence]').forEach(button => {
+      const item = items[Number(button.dataset.heldEvidence)];
+      const detail = button.closest('li').querySelector('[data-held-detail]');
+      button.addEventListener('click', async () => {
+        const closing = selected?.button === button;
+        closeHeldEvidence(selected);
+        selected = null;
+        if (closing) {
+          return;
+        }
+        const entry = { button, detail };
+        selected = entry;
+        const current = () => selected === entry && button.isConnected && detail.isConnected;
+        button.setAttribute('aria-expanded', 'true');
+        button.textContent = 'Hide full text';
+        detail.hidden = false;
+        detail.setAttribute('aria-busy', 'true');
+        detail.innerHTML = '<p role="status">Loading selected text…</p>';
+        try {
+          const data = await EFC.api(
+            `${ADMIN}/content/${item.kind}/${encodeURIComponent(item.id)}/evidence?revision=${encodeURIComponent(item.updatedAt ?? '')}`
+          );
+          if (!current()) {
+            return;
+          }
+          if (!heldEvidenceConfirmed(data, item)) {
+            throw new Error('Selected text was not confirmed. Reload the queue.');
+          }
+          renderHeldEvidence(detail, data);
+        } catch {
+          if (current()) {
+            detail.setAttribute('aria-busy', 'false');
+            detail.innerHTML =
+              '<p role="status">Complete selected text unavailable. Reload the queue or close and try again.</p>';
+          }
         }
       });
     });
