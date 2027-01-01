@@ -680,11 +680,24 @@ async function runSystemChecks({ triggeredBy } = {}) {
 /**
  * Return the latest N system-check runs, newest first.
  * @param {number} [limit=30]
+ * @param {{requireCurrent?: boolean}} [options] Require confirmed admin display data
  * @returns {Promise<Array>}
  */
-async function getRecentRuns(limit = 30) {
+async function getRecentRuns(limit = 30, { requireCurrent = false } = {}) {
+  const options = { sort: { startedAt: -1 }, limit };
+  if (requireCurrent) {
+    return dbUnified.findWithOptions(
+      COLLECTION,
+      {},
+      {
+        ...options,
+        requireCurrent: true,
+        throwOnError: true,
+      }
+    );
+  }
   try {
-    return await dbUnified.findWithOptions(COLLECTION, {}, { sort: { startedAt: -1 }, limit });
+    return await dbUnified.findWithOptions(COLLECTION, {}, options);
   } catch (err) {
     logger.error('[SystemCheck] Error fetching recent runs:', err.message);
     return [];

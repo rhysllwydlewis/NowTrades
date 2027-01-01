@@ -38,7 +38,12 @@ describe('admin debug mobile improvements', () => {
   test('adds scrollable tabs, mutually exclusive summary figures and grouped results', () => {
     const script = read('public/assets/js/pages/admin-debug-mobile-improvements.js');
     expect(script).toContain("tabs.classList.add('sc-tabs--mobile-enhanced')");
-    expect(script).toContain("button.scrollIntoView({ behavior: 'smooth'");
+    const controller = read('public/assets/js/pages/admin-debug.js');
+    expect(controller).toContain("chosen.scrollIntoView({ behavior: 'auto'");
+    expect(controller).toContain('button.tabIndex = active ? 0 : -1');
+    expect(controller).toContain("['ArrowLeft', 'ArrowRight', 'Home', 'End']");
+    expect(controller).toContain("address.searchParams.set('tab', name)");
+    expect(script).not.toContain("button.addEventListener('keydown'");
     expect(script).toContain("['Clean passes', counts.passed");
     expect(script).toContain("['Protected', counts.protected");
     expect(script).toContain("['Needs attention'");

@@ -311,7 +311,7 @@ jobs:
       - name: Verify partner state receipts and legacy row in admin UI
         run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js e2e/admin-partner-credit-receipt.spec.js --project=chromium
       - name: Verify system check results across admin debug views
-        run: npx playwright test e2e/admin-debug-result-notes.spec.js --project=chromium
+        run: npx playwright test e2e/admin-debug-result-notes.spec.js e2e/admin-debug-workspace.spec.js --project=chromium
       - name: Verify scoped background job telemetry and persistent stale indicators
         run: npx --no-install playwright test e2e/admin-background-job-evidence.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations

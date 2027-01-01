@@ -9,7 +9,7 @@
  *
  * New features:
  *   - Better error states (409 = already running, 403 = CSRF, 500 = server error)
- *   - "Re-run failed checks only" button
+ *   - View failures and refresh saved results without running new checks
  *   - "Copy/Download latest run as JSON" button
  *   - Shows redirect warnings for admin page checks
  *   - Shows triggeredBy in history table
@@ -33,12 +33,18 @@
   const coverageEl = document.getElementById('sc-coverage-list');
   const coverageRunTime = document.getElementById('sc-coverage-run-time');
   const copyBtn = document.getElementById('sc-copy-btn');
-  const rerunFailedBtn = document.getElementById('sc-rerun-failed-btn');
+  const failuresBtn = document.getElementById('sc-view-failures-btn');
+  const refreshBtn = document.getElementById('sc-refresh-btn');
+  const dataStatus = document.getElementById('sc-data-status');
 
   /* ── State ─────────────────────────────────────────────────────────────── */
   let _catalog = [];
   let _latestRun = null;
   let _activeFilter = 'all';
+  let _readState = 'loading';
+  let _lastKnownRunAt = null;
+  let _reading = false;
+  let _running = false;
 
   /* ── Formatting helpers ─────────────────────────────────────────────────── */
   function fmtDate(dateStr) {
@@ -46,7 +52,10 @@
       return '—';
     }
     try {
-      return new Date(dateStr).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+      const date = new Date(dateStr);
+      return Number.isFinite(date.getTime())
+        ? date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+        : 'Unknown time';
     } catch {
       return dateStr;
     }
@@ -71,21 +80,95 @@
   }
 
   /* ── Tab switching ──────────────────────────────────────────────────────── */
-  const tabBtns = document.querySelectorAll('.sc-tab-btn');
+  const tabBtns = Array.from(document.querySelectorAll('.sc-tab-btn'));
+  const tabStorageKey = 'eventflow-admin-debug-tab';
 
-  tabBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const targetId = btn.getAttribute('aria-controls');
-      tabBtns.forEach(b => b.setAttribute('aria-selected', 'false'));
-      // Use a live query so the Account Tools panel (present from load) is included
-      document.querySelectorAll('.sc-tab-panel').forEach(p => p.classList.remove('active'));
-      btn.setAttribute('aria-selected', 'true');
-      const panel = document.getElementById(targetId);
+  function tabForName(name) {
+    return tabBtns.find(button => button.getAttribute('aria-controls') === `tab-${name}`);
+  }
+
+  function tabInAddress() {
+    const query = new URLSearchParams(window.location.search).get('tab');
+    const fragment = window.location.hash.slice(1);
+    const deepLinked = tabForName(query) || tabForName(fragment);
+    if (deepLinked || query) {
+      return deepLinked || tabBtns[0];
+    }
+    try {
+      const stored = window.sessionStorage.getItem(tabStorageKey);
+      return tabBtns.find(button => button.getAttribute('aria-controls') === stored) || tabBtns[0];
+    } catch {
+      return tabBtns[0];
+    }
+  }
+
+  function rememberTab(name) {
+    try {
+      const address = new URL(window.location.href);
+      address.searchParams.set('tab', name);
+      if (tabForName(address.hash.slice(1))) {
+        address.hash = name;
+      }
+      window.history.replaceState(null, '', address);
+    } catch {
+      // Tab switching still works if address updates are unavailable.
+    }
+    try {
+      window.sessionStorage.setItem(tabStorageKey, `tab-${name}`);
+    } catch {
+      // Private browsing may disallow session storage.
+    }
+  }
+
+  function selectDebugTab(chosen, { focus = false } = {}) {
+    if (!chosen) {
+      return;
+    }
+    const targetId = chosen.getAttribute('aria-controls');
+    tabBtns.forEach(button => {
+      const active = button === chosen;
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+      const panel = document.getElementById(button.getAttribute('aria-controls'));
       if (panel) {
-        panel.classList.add('active');
+        panel.hidden = !active;
+        panel.classList.toggle('active', active);
       }
     });
+    if (focus) {
+      chosen.focus({ preventScroll: true });
+    }
+    chosen.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'center' });
+    const name = targetId.replace(/^tab-/, '');
+    rememberTab(name);
+    document.dispatchEvent(new CustomEvent('debug-tab-selected', { detail: { name } }));
+  }
+
+  function nextTabIndex(key, index) {
+    if (key === 'Home') {
+      return 0;
+    }
+    if (key === 'End') {
+      return tabBtns.length - 1;
+    }
+    const step = key === 'ArrowRight' ? 1 : -1;
+    return (index + step + tabBtns.length) % tabBtns.length;
+  }
+
+  tabBtns.forEach((button, index) => {
+    button.addEventListener('click', () => selectDebugTab(button));
+    button.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+        return;
+      }
+      event.preventDefault();
+      selectDebugTab(tabBtns[nextTabIndex(event.key, index)], { focus: true });
+    });
   });
+
+  selectDebugTab(tabInAddress());
+  window.addEventListener('popstate', () => selectDebugTab(tabInAddress()));
+  window.addEventListener('hashchange', () => selectDebugTab(tabInAddress()));
 
   /* ── Stats bar ──────────────────────────────────────────────────────────── */
   function renderStats(run, total) {
@@ -145,7 +228,7 @@
         <div class="sc-summary-card">
           <div class="sc-summary-meta">
             <p class="sc-summary-title">No runs recorded yet</p>
-            <p class="sc-summary-subtitle">Click "Run Now" to perform the first system check.</p>
+            <p class="sc-summary-subtitle">Select "Run all checks" to perform the first system check.</p>
           </div>
         </div>`;
       return;
@@ -246,8 +329,13 @@
   };
 
   function renderCoverage() {
-    if (!coverageEl) {
+    if (!coverageEl || _readState !== 'confirmed') {
       return;
+    }
+    if (coverageRunTime) {
+      coverageRunTime.textContent = _latestRun
+        ? `Last run: ${fmtDate(_latestRun.startedAt)}.`
+        : 'No run recorded yet — select "Run all checks" to test all.';
     }
 
     // Build result map from latest run
@@ -338,24 +426,21 @@
     });
 
     coverageEl.innerHTML = html;
-
-    if (coverageRunTime) {
-      coverageRunTime.textContent = _latestRun
-        ? `Last run: ${fmtDate(_latestRun.startedAt)}.`
-        : 'No run recorded yet — click "Run Now" to test all.';
-    }
   }
 
   /* ── Filter bar ─────────────────────────────────────────────────────────── */
-  document.querySelectorAll('.sc-filter-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      _activeFilter = btn.dataset.filter || 'all';
-      document
-        .querySelectorAll('.sc-filter-btn')
-        .forEach(b => b.setAttribute('aria-pressed', 'false'));
-      btn.setAttribute('aria-pressed', 'true');
-      renderCoverage();
-    });
+  function setCoverageFilter(filter) {
+    _activeFilter = filter;
+    document
+      .querySelectorAll('.sc-filter-btn')
+      .forEach(button =>
+        button.setAttribute('aria-pressed', String(button.dataset.filter === filter))
+      );
+    renderCoverage();
+  }
+
+  document.querySelectorAll('.sc-filter-btn').forEach(button => {
+    button.addEventListener('click', () => setCoverageFilter(button.dataset.filter || 'all'));
   });
 
   /* ── History table ──────────────────────────────────────────────────────── */
@@ -432,10 +517,11 @@
       return;
     }
     copyBtn.addEventListener('click', () => {
-      if (!_latestRun) {
+      if (copyBtn.disabled || _readState !== 'confirmed' || !_latestRun) {
         return;
       }
-      const json = JSON.stringify(_latestRun, null, 2);
+      const exportedRun = _latestRun;
+      const json = JSON.stringify(exportedRun, null, 2);
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard
           .writeText(json)
@@ -445,7 +531,11 @@
               copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Copy JSON`;
             }, 2000);
           })
-          .catch(() => downloadJson(json));
+          .catch(() => {
+            if (!copyBtn.disabled && _latestRun === exportedRun) {
+              downloadJson(json);
+            }
+          });
       } else {
         downloadJson(json);
       }
@@ -464,80 +554,136 @@
     URL.revokeObjectURL(url);
   }
 
-  /* ── Re-run failed checks button ────────────────────────────────────────── */
-  function setupRerunFailedBtn() {
-    if (!rerunFailedBtn) {
-      return;
-    }
-    rerunFailedBtn.addEventListener('click', async () => {
-      if (!_latestRun) {
+  /* ── Results navigation and confirmed reads ─────────────────────────────── */
+  if (failuresBtn) {
+    failuresBtn.addEventListener('click', () => {
+      if (failuresBtn.disabled) {
         return;
       }
-      const failed = (Array.isArray(_latestRun.checks) ? _latestRun.checks : []).filter(c => !c.ok);
-      if (failed.length === 0) {
-        setRunStatus('✓ No failed checks in the latest run.', false);
-        return;
-      }
-      const names = failed.map(c => c.name).join(', ');
-      const confirmed = await AdminShared.confirm(
-        `Re-run all checks now?\n\nFailed checks: ${names}\n\nNote: selective re-run is not yet supported; this triggers a full run.`
-      );
-      if (!confirmed) {
-        return;
-      }
-      await triggerRun();
+      setCoverageFilter('fail');
+      selectDebugTab(tabForName('coverage'), { focus: true });
     });
   }
 
-  /* ── API calls ──────────────────────────────────────────────────────────── */
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', () => loadData());
+  }
+
+  function updateDataActions() {
+    const current = _readState === 'confirmed' && !_running;
+    if (copyBtn) {
+      copyBtn.style.display = _latestRun || _lastKnownRunAt ? '' : 'none';
+      copyBtn.disabled = !current || !_latestRun;
+    }
+    if (failuresBtn) {
+      const failed = current && _latestRun?.checks.some(check => !check.ok);
+      failuresBtn.style.display = failed ? '' : 'none';
+      failuresBtn.disabled = !failed;
+    }
+    if (refreshBtn) {
+      refreshBtn.disabled = _reading || _running;
+    }
+    if (runBtn) {
+      runBtn.disabled = _reading || _running;
+    }
+  }
+
+  function unavailableRead(state) {
+    _readState = state;
+    _catalog = [];
+    _latestRun = null;
+    renderStats(null);
+    const pending = state === 'loading';
+    const title = pending ? 'Loading saved results…' : 'Results unavailable';
+    const lastKnown = _lastKnownRunAt
+      ? `Last confirmed run: ${fmtDate(_lastKnownRunAt)}.`
+      : 'No previously confirmed run.';
+    const message = pending ? title : `${title}. ${lastKnown} Refresh results to retry.`;
+    if (dataStatus) {
+      dataStatus.textContent = message;
+    }
+    if (summaryEl) {
+      summaryEl.innerHTML = `<div class="sc-summary-card"><div class="sc-summary-meta"><p class="sc-summary-title">${title}</p><p class="sc-summary-subtitle">${escHtml(lastKnown)}</p></div></div>`;
+    }
+    if (checksListEl) {
+      checksListEl.innerHTML = `<div class="sc-empty"><p>${title}</p></div>`;
+    }
+    if (historyBody) {
+      historyBody.innerHTML = `<tr><td colspan="7" class="sc-empty"><p>${title}</p></td></tr>`;
+    }
+    if (coverageEl) {
+      coverageEl.innerHTML = `<div class="sc-empty"><p>${title}</p></div>`;
+    }
+    if (coverageRunTime) {
+      coverageRunTime.textContent = message;
+    }
+    updateDataActions();
+  }
+
+  function validChecks(checks) {
+    return (
+      Array.isArray(checks) &&
+      checks.every(
+        check => check && typeof check.name === 'string' && typeof check.ok === 'boolean'
+      )
+    );
+  }
+
+  function validRun(run) {
+    return (
+      run &&
+      ['pass', 'fail'].includes(run.status) &&
+      typeof run.startedAt === 'string' &&
+      Number.isFinite(Date.parse(run.startedAt)) &&
+      validChecks(run.checks)
+    );
+  }
+
+  function validResults(catalogData, runsData) {
+    return (
+      Array.isArray(catalogData?.catalog) &&
+      Array.isArray(runsData?.runs) &&
+      catalogData.catalog.every(item => item && typeof item.name === 'string') &&
+      runsData.runs.every(validRun)
+    );
+  }
+
   async function loadData() {
+    if (_reading) {
+      return false;
+    }
+    _reading = true;
+    unavailableRead('loading');
+    let confirmed = false;
     try {
       const [catalogData, runsData] = await Promise.all([
         AdminShared.api(CATALOG_URL),
         AdminShared.api(`${API_URL}?limit=30`),
       ]);
-
-      _catalog = Array.isArray(catalogData.catalog) ? catalogData.catalog : [];
-      const runs = Array.isArray(runsData.runs) ? runsData.runs : [];
+      if (!validResults(catalogData, runsData)) {
+        throw new Error('Invalid saved results response');
+      }
+      _catalog = catalogData.catalog;
+      const runs = runsData.runs;
       _latestRun = runs[0] || null;
-
+      _readState = 'confirmed';
+      if (dataStatus) {
+        dataStatus.textContent = '';
+      }
       renderStats(_latestRun, _catalog.length);
       renderSummary(_latestRun);
       renderChecks(_latestRun);
       renderCoverage();
       renderHistory(runs);
-
-      // Show/hide extra action buttons
-      if (copyBtn) {
-        copyBtn.style.display = _latestRun ? '' : 'none';
-      }
-      if (rerunFailedBtn) {
-        const hasFailed =
-          _latestRun && Array.isArray(_latestRun.checks) && _latestRun.checks.some(c => !c.ok);
-        rerunFailedBtn.style.display = hasFailed ? '' : 'none';
-      }
-    } catch (err) {
-      const msg = escHtml(err.message || 'Unknown error');
-      if (summaryEl) {
-        summaryEl.innerHTML = `
-          <div class="sc-summary-card">
-            <div class="sc-badge sc-badge--fail" aria-hidden="true">⚠︎</div>
-            <div class="sc-summary-meta">
-              <p class="sc-summary-title">Failed to load</p>
-              <p class="sc-summary-subtitle">${msg}</p>
-            </div>
-          </div>`;
-      }
-      if (checksListEl) {
-        checksListEl.innerHTML = `<div class="sc-empty"><p>Could not load check data</p></div>`;
-      }
-      if (historyBody) {
-        historyBody.innerHTML = `<tr><td colspan="7" class="sc-empty"><p>Could not load history</p></td></tr>`;
-      }
-      if (coverageEl) {
-        coverageEl.innerHTML = `<div class="sc-empty"><p>Could not load catalog</p></div>`;
-      }
+      _lastKnownRunAt = _latestRun?.startedAt || null;
+      confirmed = true;
+    } catch {
+      unavailableRead('unavailable');
+    } finally {
+      _reading = false;
+      updateDataActions();
     }
+    return confirmed;
   }
 
   function setRunStatus(msg, isError) {
@@ -549,13 +695,12 @@
   }
 
   async function triggerRun() {
-    if (!runBtn) {
+    if (!runBtn || _running || _reading) {
       return;
     }
+    _running = true;
     runBtn.disabled = true;
-    if (rerunFailedBtn) {
-      rerunFailedBtn.disabled = true;
-    }
+    updateDataActions();
     setRunStatus('Running checks…', false);
 
     try {
@@ -572,8 +717,11 @@
       }
 
       setRunStatus('Run complete. Refreshing…', false);
-      await loadData();
-      setRunStatus('', false);
+      const confirmed = await loadData();
+      setRunStatus(
+        confirmed ? '' : 'Latest results could not be confirmed. Refresh results to retry.',
+        !confirmed
+      );
     } catch (err) {
       const status = err && err.status;
       if (status === 409) {
@@ -584,10 +732,9 @@
         setRunStatus(`✗ Error: ${err.message || 'Run failed. Check server logs.'}`, true);
       }
     } finally {
+      _running = false;
       runBtn.disabled = false;
-      if (rerunFailedBtn) {
-        rerunFailedBtn.disabled = false;
-      }
+      updateDataActions();
     }
   }
 
@@ -814,7 +961,6 @@
   }
 
   setupCopyBtn();
-  setupRerunFailedBtn();
 
   // Delegated expand/collapse for history rows
   if (historyBody) {

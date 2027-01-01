@@ -255,8 +255,13 @@
   });
 
   const tabButton = document.getElementById('tab-btn-background-jobs');
-  if (tabButton) {
-    tabButton.addEventListener('click', () => loadBackgroundJobs(false));
+  document.addEventListener('debug-tab-selected', event => {
+    if (event.detail?.name === 'background-jobs') {
+      loadBackgroundJobs(false);
+    }
+  });
+  if (tabButton?.getAttribute('aria-selected') === 'true') {
+    loadBackgroundJobs(false);
   }
   if (refreshBtn) {
     refreshBtn.addEventListener('click', () => loadBackgroundJobs(true));
@@ -264,14 +269,20 @@
 })();
 
 (function loadAdminDebugMobileImprovements() {
-  const stylesheetPath = '/assets/css/admin-debug-mobile-improvements.css?v=dd9edcff5dc8';
-  const scriptPath = '/assets/js/pages/admin-debug-mobile-improvements.js?v=09a7407da7ef';
+  const stylesheetPath = '/assets/css/admin-debug-mobile-improvements.css?v=fff38d47d358';
+  const scriptPath = '/assets/js/pages/admin-debug-mobile-improvements.js?v=4dfeb13e5890';
 
   if (!document.querySelector('link[data-admin-debug-mobile-improvements]')) {
     const stylesheet = document.createElement('link');
     stylesheet.rel = 'stylesheet';
     stylesheet.href = stylesheetPath;
     stylesheet.dataset.adminDebugMobileImprovements = 'true';
+    stylesheet.addEventListener('load', () => {
+      document.querySelector('.sc-tab-btn[aria-selected="true"]')?.scrollIntoView({
+        block: 'nearest',
+        inline: 'center',
+      });
+    });
     document.head.appendChild(stylesheet);
   }
 
