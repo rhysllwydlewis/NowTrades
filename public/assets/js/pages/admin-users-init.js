@@ -902,6 +902,54 @@
     );
   }
 
+  async function saveManualGrant(context, removing, tier, duration, reason) {
+    try {
+      const data = await AdminShared.adminFetch(
+        `/api/admin/users/${encodeURIComponent(context.id)}/subscription`,
+        {
+          method: removing ? 'DELETE' : 'POST',
+          body: JSON.stringify(removing ? { reason } : { tier, duration, reason }),
+        }
+      );
+      if (!confirmedManualReceipt(data, context, removing ? 'free' : tier, reason)) {
+        throw new Error('Manual grant receipt was not confirmed.');
+      }
+      return data;
+    } catch (err) {
+      AdminShared.showToast(
+        `Manual grant change for ${context.label} not confirmed: ${err.message}. Review current status before retrying.`,
+        'error'
+      );
+      await refreshSubscriptionContext(context);
+      await loadData();
+      return null;
+    }
+  }
+
+  async function completeManualGrant(context, removing, receipt) {
+    // Never reuse the pre-change row if the refresh fails.
+    currentUsers = currentUsers.filter(user => user.id !== context.id);
+    const user =
+      subscriptionContext === context
+        ? await refreshSubscriptionContext(context)
+        : await readSubscriptionAccount(context).catch(() => null);
+    await loadData();
+    if (!reflectsManualReceipt(user, receipt)) {
+      AdminShared.showToast(
+        `Manual grant receipt saved for ${context.label}; current plan or record could not be confirmed. Refresh status before another change.`,
+        'warning'
+      );
+      return;
+    }
+    AdminShared.showToast(
+      `Manual grant ${removing ? 'removed' : 'record saved'} for ${context.label}. Effective account plan: ${tierLabel(user.subscriptionView.account.tier)}.`,
+      'success'
+    );
+    if (subscriptionContext === context) {
+      closeSubscriptionModal();
+    }
+  }
+
   async function changeSubscription(remove) {
     const context = subscriptionContext;
     const tier = byId('subscriptionTier').value;
@@ -930,47 +978,9 @@
       if (!confirmed || subscriptionContext !== context) {
         return;
       }
-      let data;
-      try {
-        data = await AdminShared.adminFetch(
-          `/api/admin/users/${encodeURIComponent(context.id)}/subscription`,
-          {
-            method: removing ? 'DELETE' : 'POST',
-            body: JSON.stringify(removing ? { reason } : { tier, duration, reason }),
-          }
-        );
-        if (!confirmedManualReceipt(data, context, removing ? 'free' : tier, reason)) {
-          throw new Error('Manual grant receipt was not confirmed.');
-        }
-      } catch (err) {
-        AdminShared.showToast(
-          `Manual grant change for ${context.label} not confirmed: ${err.message}. Review current status before retrying.`,
-          'error'
-        );
-        await refreshSubscriptionContext(context);
-        await loadData();
-        return;
-      }
-      // Never reuse the pre-change row if the refresh fails.
-      currentUsers = currentUsers.filter(user => user.id !== context.id);
-      const user =
-        subscriptionContext === context
-          ? await refreshSubscriptionContext(context)
-          : await readSubscriptionAccount(context).catch(() => null);
-      await loadData();
-      if (!reflectsManualReceipt(user, data.receipt)) {
-        AdminShared.showToast(
-          `Manual grant receipt saved for ${context.label}; current plan or record could not be confirmed. Refresh status before another change.`,
-          'warning'
-        );
-        return;
-      }
-      AdminShared.showToast(
-        `Manual grant ${removing ? 'removed' : 'record saved'} for ${context.label}. Effective account plan: ${tierLabel(user.subscriptionView.account.tier)}.`,
-        'success'
-      );
-      if (subscriptionContext === context) {
-        closeSubscriptionModal();
+      const data = await saveManualGrant(context, removing, tier, duration, reason);
+      if (data) {
+        await completeManualGrant(context, removing, data.receipt);
       }
     } finally {
       pendingSubscriptionUsers.delete(context.id);

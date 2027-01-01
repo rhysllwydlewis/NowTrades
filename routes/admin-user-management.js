@@ -2626,7 +2626,7 @@ router.get('/users/:id', authRequired, roleRequired('admin'), async (req, res) =
       sanitized.supplierProfile = projection.supplierProfile;
     }
     return res.json(sanitized);
-  } catch (error) {
+  } catch {
     logger.warn('[admin users/:id] Current account detail unavailable', { userId: req.params.id });
     return res.status(503).json({ error: 'Current user details unavailable' });
   }
