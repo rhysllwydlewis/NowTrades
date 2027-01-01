@@ -127,7 +127,9 @@ function inferHomepageVersionFromReferer(req) {
   const referer = req.get('referer') || req.get('referrer') || '';
   try {
     const pathname = new URL(referer).pathname.toLowerCase();
-    if (/^\/home-v1-preview(?:\.html)?$/.test(pathname)) return 'v1';
+    if (/^\/home-v1-preview(?:\.html)?$/.test(pathname)) {
+      return 'v1';
+    }
     if (pathname.includes('home-v3')) {
       return 'v3';
     }
@@ -135,7 +137,9 @@ function inferHomepageVersionFromReferer(req) {
       return 'v2';
     }
   } catch {
-    if (/^\/home-v1-preview(?:\.html)?(?:[?#]|$)/i.test(referer)) return 'v1';
+    if (/^\/home-v1-preview(?:\.html)?(?:[?#]|$)/i.test(referer)) {
+      return 'v1';
+    }
     if (/home-v3/i.test(referer)) {
       return 'v3';
     }
@@ -469,10 +473,10 @@ router.get('/stats', async (req, res) => {
     statsCache = stats;
     statsCacheTime = now;
     res.set('Cache-Control', 'public, max-age=300');
-    res.json(stats);
+    return res.json(stats);
   } catch (error) {
     logger.error('[ERROR] Failed to read public stats:', error.message);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to read public stats',
       suppliersVerified: 0,
       packagesApproved: 0,
@@ -554,10 +558,10 @@ router.post('/faq/vote', writeLimiter, csrfProtection, async (req, res) => {
       logger.error('[PUBLIC] faqVote insertOne failed');
     }
 
-    res.json({ success: true, message: 'Thank you for your feedback!' });
+    return res.json({ success: true, message: 'Thank you for your feedback!' });
   } catch (error) {
     logger.error('Error recording FAQ vote:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to record vote',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
     });

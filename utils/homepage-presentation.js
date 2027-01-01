@@ -129,7 +129,7 @@ async function readHomepageSnapshot() {
   const db = require('../db-unified');
   try {
     return presentationSnapshot(await db.read('settings', { requireCurrent: true }));
-  } catch (err) {
+  } catch {
     require('./logger').warn('Homepage settings unavailable; using built-in art.');
     return presentationSnapshot({
       homepageManager: {
