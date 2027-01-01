@@ -12,17 +12,13 @@
   }
 
   function currentTarget() {
-    let id;
     try {
-      id = decodeURIComponent(window.location.hash.slice(1));
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      const element = document.getElementById(id);
+      return element && workspace.contains(element) ? element : null;
     } catch {
       return null;
     }
-    const element = document.getElementById(id);
-    if (element && workspace.contains(element)) {
-      return element;
-    }
-    return null;
   }
 
   function focusTask(active, target) {
