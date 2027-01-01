@@ -369,8 +369,8 @@
       '        </svg>',
       '      </button>',
       '      <div class="admin-user-dropdown">',
-      '        <button class="ef-cta admin-user-btn" id="adminUserBtn"',
-      '                aria-haspopup="true" aria-expanded="false"',
+      '        <button type="button" class="ef-cta admin-user-btn" id="adminUserBtn"',
+      '                aria-label="Account menu for Admin" aria-expanded="false"',
       '                aria-controls="adminDropdownMenu">',
       '          <div class="admin-user-avatar" aria-hidden="true">A</div>',
       '          <span>Admin</span>',
@@ -379,9 +379,9 @@
       '            <polyline points="6 9 12 15 18 9"></polyline>',
       '          </svg>',
       '        </button>',
-      '        <div class="admin-dropdown-menu" id="adminDropdownMenu"',
-      '             role="menu" aria-labelledby="adminUserBtn">',
-      '          <a href="/admin-settings" class="admin-dropdown-item" role="menuitem">',
+      '        <div class="admin-dropdown-menu" id="adminDropdownMenu" hidden',
+      '             role="group" aria-labelledby="adminUserBtn">',
+      '          <a href="/admin-settings" class="admin-dropdown-item">',
       '            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"',
       '                 stroke="currentColor" stroke-width="2" aria-hidden="true">',
       '              <circle cx="12" cy="12" r="3"></circle>',
@@ -390,7 +390,7 @@
       '            Settings',
       '          </a>',
       '          <div class="admin-dropdown-divider" role="separator"></div>',
-      '          <button class="ef-cta admin-dropdown-item" id="adminLogoutBtn" role="menuitem">',
+      '          <button class="ef-cta admin-dropdown-item" id="adminLogoutBtn" type="button">',
       '            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"',
       '                 stroke="currentColor" stroke-width="2" aria-hidden="true">',
       '              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>',
@@ -727,34 +727,47 @@
   /**
    * User dropdown menu toggle
    */
-  function initUserDropdown() {
-    const userBtn = document.getElementById('adminUserBtn');
-    const dropdownMenu = document.getElementById('adminDropdownMenu');
-
-    if (userBtn && dropdownMenu) {
-      userBtn.addEventListener('click', e => {
-        e.stopPropagation();
-        const isOpen = dropdownMenu.classList.toggle('show');
-        userBtn.setAttribute('aria-expanded', String(isOpen));
-      });
-
-      // Close dropdown when clicking outside
-      document.addEventListener('click', e => {
-        if (!userBtn.contains(e.target) && !dropdownMenu.contains(e.target)) {
-          dropdownMenu.classList.remove('show');
-          userBtn.setAttribute('aria-expanded', 'false');
-        }
-      });
-
-      // Close dropdown when pressing Escape
-      document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && dropdownMenu.classList.contains('show')) {
-          dropdownMenu.classList.remove('show');
-          userBtn.setAttribute('aria-expanded', 'false');
-          userBtn.focus();
-        }
-      });
+  function setAccountMenuOpen(open, restoreFocus = false) {
+    const trigger = document.getElementById('adminUserBtn');
+    const panel = document.getElementById('adminDropdownMenu');
+    if (!trigger || !panel) {
+      return;
     }
+    panel.hidden = !open;
+    panel.classList.toggle('show', open);
+    trigger.setAttribute('aria-expanded', String(open));
+    if (restoreFocus) {
+      trigger.focus();
+    }
+  }
+
+  // A native disclosure: Enter/Space opens it, Tab moves through its link and button.
+  function initUserDropdown() {
+    const trigger = document.getElementById('adminUserBtn');
+    const wrapper = trigger?.closest('.admin-user-dropdown');
+    if (!wrapper) {
+      return;
+    }
+    trigger.addEventListener('click', () => {
+      setAccountMenuOpen(trigger.getAttribute('aria-expanded') !== 'true');
+    });
+    wrapper.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && trigger.getAttribute('aria-expanded') === 'true') {
+        event.preventDefault();
+        event.stopPropagation();
+        setAccountMenuOpen(false, true);
+      }
+    });
+    wrapper.addEventListener('focusout', event => {
+      if (!wrapper.contains(event.relatedTarget)) {
+        setAccountMenuOpen(false);
+      }
+    });
+    document.addEventListener('click', event => {
+      if (!wrapper.contains(event.target)) {
+        setAccountMenuOpen(false);
+      }
+    });
   }
 
   /**
@@ -880,6 +893,9 @@
         const labelEl = document.querySelector('.admin-user-btn > span');
         if (labelEl) {
           labelEl.textContent = displayName.split(' ')[0];
+          document
+            .getElementById('adminUserBtn')
+            ?.setAttribute('aria-label', `Account menu for ${labelEl.textContent}`);
         }
       })
       .catch(() => {
@@ -1010,6 +1026,8 @@
     if (logoutBtn) {
       logoutBtn.addEventListener('click', async e => {
         e.preventDefault();
+        // The confirmation returns focus to the visible trigger, not the hidden Sign Out button.
+        setAccountMenuOpen(false, true);
         // The styled dialog is loaded on every admin page; if it ever is not, signing out is harmless, so carry on
         const shared = window.AdminShared;
         const confirmed =
@@ -1237,6 +1255,122 @@
     }
   }
 
+  function wireNotifItems(body, generation) {
+    // Wire click handlers
+    body.querySelectorAll('.admin-notif-item').forEach(item => {
+      item.addEventListener('click', async () => {
+        notifStatus('');
+        const id = item.dataset.notifId;
+        const url = item.dataset.actionUrl;
+        if (item.dataset.queue !== 'true' && item.classList.contains('admin-notif-item--unread')) {
+          try {
+            await writeNotification(`/api/admin/notifications/${encodeURIComponent(id)}/read`, 'PATCH');
+            if (generation !== notifRequest) {
+              return;
+            }
+            item.classList.remove('admin-notif-item--unread');
+            item.querySelector('.admin-notif-unread-dot')?.remove();
+            await fetchUnreadCount();
+          } catch {
+            if (generation === notifRequest) {
+              notifStatus('Could not mark notification as read.');
+            }
+          }
+        }
+        if (generation !== notifRequest) {
+          return;
+        }
+
+        // Only follow same-site URLs; never javascript:/data: or off-site. Resolve
+        // against the page so URL-parser quirks (stripped tab/CR/LF) can't sneak
+        // a protocol-relative URL past a string check.
+        let target = null;
+        if (url && url !== '#' && url.startsWith('/')) {
+          try {
+            const resolved = new URL(url, window.location.origin);
+            if (resolved.origin === window.location.origin) {
+              target = resolved.pathname + resolved.search + resolved.hash;
+            }
+          } catch {
+            /* invalid URL — stay on page */
+          }
+        }
+        if (target) {
+          window.location.href = target;
+        }
+      });
+      item.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          item.click();
+        }
+      });
+    });
+  }
+
+  function renderNotifPage({ body, data, offset, countRequest, markAll, generation, focusFirst }) {
+    const notifications = data.notifications;
+    notifOffset = offset;
+    const newer = document.getElementById('adminNotifNewer');
+    const older = document.getElementById('adminNotifOlder');
+    if (newer) {
+      newer.hidden = offset === 0;
+    }
+    if (older) {
+      older.hidden = !data.pagination?.hasMore;
+    }
+    if (countRequest === notifCountRequest) {
+      updateNotifBadge(data.unreadCount);
+    }
+    if (markAll) {
+      markAll.disabled = !(data.unreadCount > (data.workQueue?.total ?? 0));
+    }
+
+    if (!notifications.length) {
+      body.innerHTML = '<div class="admin-notif-empty"><p>No notifications yet.</p></div>';
+      return;
+    }
+
+    body.innerHTML = notifications
+      .map(n => {
+        const isUnread = !(n.isRead ?? n.read);
+        const icon = getNotifIcon(n.type, n.metadata);
+        const time = formatNotifTime(n.createdAt);
+        const href = n.actionUrl || '#';
+        return `<div class="admin-notif-item ${isUnread ? 'admin-notif-item--unread' : ''}"
+                   role="button" tabindex="0" data-queue="${n.category === 'admin_queue'}"
+                   data-notif-id="${escapeHtml(String(n.id))}" data-action-url="${escapeHtml(href)}">
+        <span class="admin-notif-item-icon admin-notif-item-icon--${escapeHtml(n.type || 'system')}" aria-hidden="true">${icon}</span>
+        <div class="admin-notif-item-body">
+          <p class="admin-notif-item-title">${escapeHtml(n.title || 'Notification')}</p>
+          <p class="admin-notif-item-msg">${escapeHtml(n.message || '')}</p>
+          <span class="admin-notif-item-time">${time}</span>
+        </div>
+        ${isUnread ? '<span class="admin-notif-unread-dot" aria-label="Unread"></span>' : ''}
+      </div>`;
+      })
+      .join('');
+
+    wireNotifItems(body, generation);
+    if (focusFirst) {
+      body.querySelector('.admin-notif-item')?.focus();
+    }
+  }
+
+  function isNotifPayloadAvailable(data) {
+    return data.ok && Array.isArray(data.notifications) && Number.isSafeInteger(data.unreadCount);
+  }
+
+  function correctedNotifOffset(data, offset) {
+    if (!data.notifications.length && offset && data.pagination) {
+      const lastOffset = Math.max(0, Math.ceil(data.pagination.total / notifPageSize) - 1) * notifPageSize;
+      if (lastOffset < offset) {
+        return lastOffset;
+      }
+    }
+    return offset;
+  }
+
   async function loadNotifPanel(offset = notifOffset, focusFirst = false) {
     const body = document.getElementById('adminNotifPanelBody');
     if (!body || !notifPanelOpen || notifSessionEnded) {
@@ -1267,111 +1401,15 @@
       if (generation !== notifRequest) {
         return;
       }
-      if (!data.ok || !Array.isArray(data.notifications) || !Number.isSafeInteger(data.unreadCount)) {
+      if (!isNotifPayloadAvailable(data)) {
         throw new Error('Notification list unavailable');
       }
-      const notifications = data.notifications;
-      if (!notifications.length && offset && data.pagination) {
-        const lastOffset = Math.max(0, Math.ceil(data.pagination.total / notifPageSize) - 1) * notifPageSize;
-        if (lastOffset < offset) {
-          await loadNotifPanel(lastOffset, focusFirst);
-          return;
-        }
-      }
-      notifOffset = offset;
-      const newer = document.getElementById('adminNotifNewer');
-      const older = document.getElementById('adminNotifOlder');
-      if (newer) {
-        newer.hidden = offset === 0;
-      }
-      if (older) {
-        older.hidden = !data.pagination?.hasMore;
-      }
-      if (countRequest === notifCountRequest) {
-        updateNotifBadge(data.unreadCount);
-      }
-      if (markAll) {
-        markAll.disabled = !(data.unreadCount > (data.workQueue?.total ?? 0));
-      }
-
-      if (!notifications.length) {
-        body.innerHTML = '<div class="admin-notif-empty"><p>No notifications yet.</p></div>';
+      const pageOffset = correctedNotifOffset(data, offset);
+      if (pageOffset < offset) {
+        await loadNotifPanel(pageOffset, focusFirst);
         return;
       }
-
-      body.innerHTML = notifications
-        .map(n => {
-          const isUnread = !(n.isRead ?? n.read);
-          const icon = getNotifIcon(n.type, n.metadata);
-          const time = formatNotifTime(n.createdAt);
-          const href = n.actionUrl || '#';
-          return `<div class="admin-notif-item ${isUnread ? 'admin-notif-item--unread' : ''}"
-                     role="button" tabindex="0" data-queue="${n.category === 'admin_queue'}"
-                     data-notif-id="${escapeHtml(String(n.id))}" data-action-url="${escapeHtml(href)}">
-          <span class="admin-notif-item-icon admin-notif-item-icon--${escapeHtml(n.type || 'system')}" aria-hidden="true">${icon}</span>
-          <div class="admin-notif-item-body">
-            <p class="admin-notif-item-title">${escapeHtml(n.title || 'Notification')}</p>
-            <p class="admin-notif-item-msg">${escapeHtml(n.message || '')}</p>
-            <span class="admin-notif-item-time">${time}</span>
-          </div>
-          ${isUnread ? '<span class="admin-notif-unread-dot" aria-label="Unread"></span>' : ''}
-        </div>`;
-        })
-        .join('');
-
-      // Wire click handlers
-      body.querySelectorAll('.admin-notif-item').forEach(item => {
-        item.addEventListener('click', async () => {
-          notifStatus('');
-          const id = item.dataset.notifId;
-          const url = item.dataset.actionUrl;
-          if (item.dataset.queue !== 'true' && item.classList.contains('admin-notif-item--unread')) {
-            try {
-              await writeNotification(`/api/admin/notifications/${encodeURIComponent(id)}/read`, 'PATCH');
-              if (generation !== notifRequest) {
-                return;
-              }
-              item.classList.remove('admin-notif-item--unread');
-              item.querySelector('.admin-notif-unread-dot')?.remove();
-              await fetchUnreadCount();
-            } catch {
-              if (generation === notifRequest) {
-                notifStatus('Could not mark notification as read.');
-              }
-            }
-          }
-          if (generation !== notifRequest) {
-            return;
-          }
-
-          // Only follow same-site URLs; never javascript:/data: or off-site. Resolve
-          // against the page so URL-parser quirks (stripped tab/CR/LF) can't sneak
-          // a protocol-relative URL past a string check.
-          let target = null;
-          if (url && url !== '#' && url.startsWith('/')) {
-            try {
-              const resolved = new URL(url, window.location.origin);
-              if (resolved.origin === window.location.origin) {
-                target = resolved.pathname + resolved.search + resolved.hash;
-              }
-            } catch {
-              /* invalid URL — stay on page */
-            }
-          }
-          if (target) {
-            window.location.href = target;
-          }
-        });
-        item.addEventListener('keydown', event => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            item.click();
-          }
-        });
-      });
-      if (focusFirst) {
-        body.querySelector('.admin-notif-item')?.focus();
-      }
+      renderNotifPage({ body, data, offset, countRequest, markAll, generation, focusFirst });
     } catch {
       if (generation !== notifRequest) {
         return;

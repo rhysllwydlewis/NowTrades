@@ -265,6 +265,8 @@ jobs:
         run: npx playwright test e2e/admin-directory-compact.spec.js --project=chromium
       - name: Verify admin dirty-field edit and conflict preservation
         run: npx --no-install playwright test e2e/admin-user-edit-dirty-fields.spec.js --project=chromium
+      - name: Verify admin search readability and keyboard account disclosure
+        run: npx --no-install playwright test e2e/admin-search-readability.spec.js e2e/admin-account-disclosure.spec.js --project=chromium
       - name: Verify responsive content, campaign and ticket sections
         run: npx --no-install playwright test e2e/admin-small-screen-sections.spec.js --project=chromium
       - name: Verify campaign receipt evidence in Email Centre
