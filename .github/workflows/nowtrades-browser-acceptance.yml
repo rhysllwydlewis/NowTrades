@@ -319,7 +319,7 @@ jobs:
       - name: Verify trade verification result UI
         run: npx --no-install playwright test e2e/admin-trade-verification-batch.spec.js --project=chromium
       - name: Verify partner state receipts and legacy row in admin UI
-        run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js e2e/admin-partner-credit-receipt.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js e2e/admin-partner-credit-receipt.spec.js e2e/admin-partner-report-paging.spec.js --project=chromium
       - name: Verify system check results across admin debug views
         run: npx playwright test e2e/admin-debug-result-notes.spec.js e2e/admin-debug-workspace.spec.js --project=chromium
       - name: Verify scoped background job telemetry and persistent stale indicators

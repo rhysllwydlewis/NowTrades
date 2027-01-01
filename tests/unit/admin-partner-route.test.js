@@ -73,7 +73,7 @@ describe('GET /api/admin/partners', () => {
   ];
   const users = [
     { id: 'u1', name: 'Ada', email: 'ada@example.com' },
-    { id: 'u2', name: 'Bo', email: 'bo@example.com' },
+    { id: 'u2', name: 'Bo', email: 'bo@example.com', company: 'Bo Roofing' },
   ];
   const transactions = [
     { partnerId: 'p1', type: 'PACKAGE_BONUS', amount: 100, createdAt: long() },
@@ -187,9 +187,90 @@ describe('GET /api/admin/partners', () => {
     );
   });
 
-  it('searches by name or email', async () => {
-    const res = await request(app).get('/api/admin/partners?search=bo@').expect(200);
-    expect(res.body.items.map(item => item.id)).toEqual(['p2']);
+  it.each(['Bo', ' BO ', 'bo@', 'roof', 'Bo Roofing', 'BBB', 'p2'])(
+    'searches the joined partner record by %p without prefiltering on ref code',
+    async search => {
+      partnerService.listPartners.mockImplementation(async ({ status }) =>
+        partners.filter(partner => !status || partner.status === status)
+      );
+      const res = await request(app)
+        .get('/api/admin/partners')
+        .query({ search, status: 'active' })
+        .expect(200);
+      expect(res.body.items.map(item => item.id)).toEqual(['p2']);
+      expect(partnerService.listPartners).toHaveBeenCalledWith(
+        { status: 'active' },
+        { throwOnError: true, requireCurrent: true }
+      );
+      const excluded = await request(app)
+        .get('/api/admin/partners')
+        .query({ search, status: 'disabled' })
+        .expect(200);
+      expect(excluded.body.items).toEqual([]);
+    }
+  );
+});
+
+describe('GET /api/admin/partners/campaign-report', () => {
+  it('filters the complete referral data before totals and keeps all three page scopes consistent', async () => {
+    const referrals = Array.from({ length: 205 }, (_, index) => ({
+      id: `fixture-${String(index).padStart(3, '0')}`,
+      partnerId: `p${index % 30}`,
+      supplierUserId: `s${index}`,
+      source: 'fixture',
+      campaign: `Campaign ${index % 30}`,
+      supplierCreatedAt: new Date(Date.UTC(2027, 0, 1, 0, 0, 205 - index)).toISOString(),
+    }));
+    const partners = Array.from({ length: 30 }, (_, index) => ({
+      id: `p${index}`,
+      userId: `u${index}`,
+      refCode: `CODE-${index}`,
+    }));
+    const users = [
+      ...partners.map(partner => ({ id: partner.userId, name: partner.userId })),
+      ...referrals.map((row, index) => ({
+        id: row.supplierUserId,
+        name: `Supplier ${index}`,
+        company: index === 204 ? 'Oldest fixture trade' : 'Other trade',
+      })),
+    ];
+    const data = { partner_referrals: referrals, partners, users, partner_credit_transactions: [] };
+    dbUnified.read.mockImplementation(async collection => data[collection] || []);
+    const first = await request(app).get('/api/admin/partners/campaign-report').expect(200);
+    expect(first.body.totals).toMatchObject({
+      referrals: 205,
+      campaignCount: 30,
+      partnerCount: 30,
+    });
+    expect(first.body.items).toHaveLength(25);
+    expect(first.body.pagination).toMatchObject({
+      referrals: { page: 1, total: 205, totalPages: 9 },
+      campaigns: { page: 1, total: 30, totalPages: 2 },
+      partners: { page: 1, total: 30, totalPages: 2 },
+    });
+    const ninth = await request(app)
+      .get('/api/admin/partners/campaign-report?page=9&campaignPage=2&partnerPage=2')
+      .expect(200);
+    expect(ninth.body.items.at(-1).id).toBe('fixture-204');
+    expect(ninth.body.items).toHaveLength(5);
+    expect(ninth.body.campaignSummary).toHaveLength(5);
+    expect(ninth.body.partnerSummary).toHaveLength(5);
+    const found = await request(app)
+      .get('/api/admin/partners/campaign-report')
+      .query({ search: ' OLDEST FIXTURE ', page: 9 })
+      .expect(200);
+    expect(found.body.totals).toMatchObject({ referrals: 1, campaignCount: 1, partnerCount: 1 });
+    expect(found.body.items.map(item => item.id)).toEqual(['fixture-204']);
+    expect(found.body.pagination.referrals).toMatchObject({ page: 1, total: 1, totalPages: 1 });
+    expect(found.body.campaignSummary[0].referrals).toBe(1);
+    expect(found.body.partnerSummary[0].referrals).toBe(1);
+    expect(
+      dbUnified.read.mock.calls.every(
+        ([, options]) => options?.throwOnError && options?.requireCurrent
+      )
+    ).toBe(true);
+    dbUnified.read.mockRejectedValueOnce(new Error('unavailable'));
+    await request(app).get('/api/admin/partners/campaign-report').expect(500);
   });
 });
 
@@ -650,6 +731,45 @@ describe('GET /api/admin/partners/:id referral link', () => {
     delete process.env.BASE_URL;
     const res = await request(app).get('/api/admin/partners/p1').expect(200);
     expect(res.body.partner.refLink).toBe('https://nowtrades.com/auth?ref=AAA&role=supplier');
+  });
+
+  it('pages the selected ledger and referrals independently with full balance and stable equal-time order', async () => {
+    const transactions = Array.from({ length: 22 }, (_, n) => ({
+      id: `txn-${String(21 - n).padStart(2, '0')}`,
+      createdAt: '2027-01-01T00:00:00Z',
+      amount: 10,
+    }));
+    const referrals = transactions.map((_, n) => ({
+      id: `ref-${String(21 - n).padStart(2, '0')}`,
+      supplierUserId: 'u1',
+      supplierCreatedAt: '2027-01-01T00:00:00Z',
+    }));
+    partnerService.getBalance.mockResolvedValue({ balance: 220, transactions });
+    partnerService.listReferralsByPartnerId.mockResolvedValue(referrals);
+    const first = await request(app).get('/api/admin/partners/p1').expect(200);
+    expect(first.body.credits.balance).toBe(220);
+    expect(first.body.credits.transactions).toHaveLength(20);
+    expect(first.body.credits.transactions.at(-1).id).toBe('txn-19');
+    expect(first.body.referrals.at(-1).id).toBe('ref-19');
+    const second = await request(app)
+      .get('/api/admin/partners/p1?transactionPage=2&referralPage=1')
+      .expect(200);
+    expect(second.body.credits.transactions.map(row => row.id)).toEqual(['txn-20', 'txn-21']);
+    expect(second.body.credits.balance).toBe(220);
+    expect(second.body.referrals).toEqual(first.body.referrals);
+    expect(second.body.pagination).toMatchObject({
+      transactions: { page: 2, total: 22, totalPages: 2 },
+      referrals: { page: 1, total: 22, totalPages: 2 },
+    });
+    const other = await request(app)
+      .get('/api/admin/partners/p1?transactionPage=2&referralPage=99')
+      .expect(200);
+    expect(other.body.referrals.map(row => row.id)).toEqual(['ref-20', 'ref-21']);
+    expect(other.body.pagination.referrals.page).toBe(2);
+    expect(partnerService.listReferralsByPartnerId).toHaveBeenCalledWith('p1', {
+      throwOnError: true,
+      requireCurrent: true,
+    });
   });
 
   it('uses BASE_URL when it is set', async () => {

@@ -1,7 +1,10 @@
 'use strict';
 (function () {
   let report = null;
-  let filteredItems = [];
+  let pages = { referrals: 1, campaigns: 1, partners: 1 };
+  let loadVersion = 0;
+  let searchTimer;
+  const pageKinds = ['referrals', 'campaigns', 'partners'];
 
   function esc(value) {
     return String(value || '')
@@ -53,7 +56,7 @@
     if (!body) {
       return;
     }
-    const rows = (report.campaignSummary || []).slice(0, 25);
+    const rows = report.campaignSummary;
     if (!rows.length) {
       body.innerHTML = '<tr><td colspan="7" class="pcr-empty">No campaign data yet.</td></tr>';
       return;
@@ -78,7 +81,7 @@
     if (!body) {
       return;
     }
-    const rows = (report.partnerSummary || []).slice(0, 25);
+    const rows = report.partnerSummary;
     if (!rows.length) {
       body.innerHTML =
         '<tr><td colspan="6" class="pcr-empty">No partner referral data yet.</td></tr>';
@@ -103,13 +106,12 @@
     if (!body) {
       return;
     }
-    if (!filteredItems.length) {
+    if (!report.items.length) {
       body.innerHTML =
         '<tr><td colspan="7" class="pcr-empty">No referrals match your search.</td></tr>';
       return;
     }
-    body.innerHTML = filteredItems
-      .slice(0, 100)
+    body.innerHTML = report.items
       .map(
         item => `<tr>
       <td><strong>${esc(item.partnerName)}</strong><div class="pcr-muted">${esc(item.partnerRefCode || '—')}</div></td>
@@ -124,80 +126,114 @@
       .join('');
   }
 
-  function applySearch() {
-    const q = (document.getElementById('pcr-search')?.value || '').toLowerCase().trim();
-    const items = report?.items || [];
-    filteredItems = !q
-      ? items
-      : items.filter(item =>
-          [
-            item.partnerName,
-            item.partnerEmail,
-            item.partnerRefCode,
-            item.supplierName,
-            item.supplierEmail,
-            item.supplierCompany,
-            item.source,
-            item.medium,
-            item.campaign,
-            item.content,
-            item.term,
-          ].some(value =>
-            String(value || '')
-              .toLowerCase()
-              .includes(q)
-          )
-        );
-    renderItems();
+  function renderPaging(pagination, pending = false) {
+    for (const kind of pageKinds) {
+      const meta = pagination?.[kind];
+      const previous = document.getElementById(`pcr-${kind}-previous`);
+      const next = document.getElementById(`pcr-${kind}-next`);
+      previous.disabled = !meta || meta.page <= 1;
+      next.disabled = !meta || meta.page >= meta.totalPages;
+      setText(
+        `pcr-${kind}-page`,
+        meta
+          ? `Page ${meta.page} of ${meta.totalPages} · ${meta.total} total`
+          : pending
+            ? 'Loading…'
+            : 'Unavailable'
+      );
+      if (meta) {
+        pages[kind] = meta.page;
+      }
+    }
   }
 
   function renderReport(data) {
-    report = data || { totals: {}, items: [], campaignSummary: [], partnerSummary: [] };
-    filteredItems = report.items || [];
-    const totals = report.totals || {};
-    setText('pcr-total-referrals', (totals.referrals || 0).toLocaleString());
-    setText('pcr-total-campaigns', (totals.campaignCount || 0).toLocaleString());
-    setText('pcr-total-partners', (totals.partnerCount || 0).toLocaleString());
-    setText('pcr-total-points', (totals.pointsAwarded || 0).toLocaleString());
+    const keys = ['referrals', 'campaignCount', 'partnerCount', 'pointsAwarded'];
+    if (
+      !data?.ok ||
+      !Array.isArray(data.items) ||
+      !Array.isArray(data.campaignSummary) ||
+      !Array.isArray(data.partnerSummary) ||
+      !keys.every(key => Number.isFinite(data.totals?.[key])) ||
+      !pageKinds.every(
+        kind =>
+          Number.isSafeInteger(data.pagination?.[kind]?.page) && data.pagination[kind].page >= 1
+      )
+    ) {
+      throw new Error('Could not confirm campaign report totals.');
+    }
+    report = data;
+    const totals = report.totals;
+    setText('pcr-total-referrals', totals.referrals.toLocaleString());
+    setText('pcr-total-campaigns', totals.campaignCount.toLocaleString());
+    setText('pcr-total-partners', totals.partnerCount.toLocaleString());
+    setText('pcr-total-points', totals.pointsAwarded.toLocaleString());
     renderCampaignSummary();
     renderPartnerSummary();
-    applySearch();
+    renderItems();
+    renderPaging(data.pagination);
+  }
+
+  function renderUnavailable(message, pending) {
+    renderPaging(null, pending);
+    ['referrals', 'campaigns', 'partners', 'points'].forEach(key =>
+      setText(`pcr-total-${key}`, '—')
+    );
+    for (const [id, columns] of [
+      ['pcr-campaign-body', 7],
+      ['pcr-partner-body', 6],
+      ['pcr-items-body', 7],
+    ]) {
+      document.getElementById(id).innerHTML =
+        `<tr><td colspan="${columns}" class="pcr-empty">${esc(message)}</td></tr>`;
+    }
   }
 
   async function loadReport() {
-    const campaignBody = document.getElementById('pcr-campaign-body');
-    const partnerBody = document.getElementById('pcr-partner-body');
-    const itemBody = document.getElementById('pcr-items-body');
-    if (campaignBody) {
-      campaignBody.innerHTML = '<tr><td colspan="7" class="pcr-empty">Loading…</td></tr>';
-    }
-    if (partnerBody) {
-      partnerBody.innerHTML = '<tr><td colspan="6" class="pcr-empty">Loading…</td></tr>';
-    }
-    if (itemBody) {
-      itemBody.innerHTML = '<tr><td colspan="7" class="pcr-empty">Loading…</td></tr>';
-    }
-
+    clearTimeout(searchTimer);
+    const version = ++loadVersion;
+    renderUnavailable('Loading…', true);
+    const search = document.getElementById('pcr-search').value.trim();
+    const params = new URLSearchParams({
+      search,
+      page: String(pages.referrals),
+      campaignPage: String(pages.campaigns),
+      partnerPage: String(pages.partners),
+      limit: '25',
+    });
     try {
-      const data = await AdminShared.api('/api/admin/partners/campaign-report');
-      renderReport(data);
+      const data = await AdminShared.api(`/api/admin/partners/campaign-report?${params}`);
+      if (version === loadVersion) {
+        renderReport(data);
+      }
     } catch (err) {
-      const msg = esc(err.message || 'Failed to load campaign report.');
-      if (campaignBody) {
-        campaignBody.innerHTML = `<tr><td colspan="7" class="pcr-empty">${msg}</td></tr>`;
-      }
-      if (partnerBody) {
-        partnerBody.innerHTML = `<tr><td colspan="6" class="pcr-empty">${msg}</td></tr>`;
-      }
-      if (itemBody) {
-        itemBody.innerHTML = `<tr><td colspan="7" class="pcr-empty">${msg}</td></tr>`;
+      if (version === loadVersion) {
+        renderUnavailable(err.message || 'Failed to load campaign report.', false);
       }
     }
+  }
+
+  function searchReport() {
+    clearTimeout(searchTimer);
+    loadVersion++;
+    pages = { referrals: 1, campaigns: 1, partners: 1 };
+    renderUnavailable('Loading…', true);
+    searchTimer = setTimeout(loadReport, 250);
   }
 
   function init() {
     document.getElementById('pcr-refresh')?.addEventListener('click', loadReport);
-    document.getElementById('pcr-search')?.addEventListener('input', applySearch);
+    document.getElementById('pcr-search')?.addEventListener('input', searchReport);
+    for (const kind of pageKinds) {
+      document.getElementById(`pcr-${kind}-previous`).addEventListener('click', () => {
+        pages[kind]--;
+        loadReport();
+      });
+      document.getElementById(`pcr-${kind}-next`).addEventListener('click', () => {
+        pages[kind]++;
+        loadReport();
+      });
+    }
     loadReport();
   }
 

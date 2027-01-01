@@ -150,17 +150,17 @@
       return;
     }
 
-    const search = (document.getElementById('partnerSearch')?.value || '').toLowerCase();
+    const search = (document.getElementById('partnerSearch')?.value || '').trim().toLowerCase();
     const statusFilter = document.getElementById('statusFilter')?.value || '';
 
     let list = allPartners;
     if (search) {
-      list = list.filter(
-        p =>
-          (p.refCode || '').toLowerCase().includes(search) ||
-          (p.user?.name || '').toLowerCase().includes(search) ||
-          (p.user?.email || '').toLowerCase().includes(search) ||
-          (p.user?.company || '').toLowerCase().includes(search)
+      list = list.filter(p =>
+        [p.refCode, p.id, p.user?.name, p.user?.email, p.user?.company].some(value =>
+          String(value || '')
+            .toLowerCase()
+            .includes(search)
+        )
       );
     }
     if (statusFilter) {
@@ -237,8 +237,17 @@
   // Track whether the current panel load was successful (used to prevent false re-opens)
   let detailPanelLoaded = false;
   let detailLoadGeneration = 0;
+  let detailPages = { transactions: 1, referrals: 1 };
 
-  async function openDetailPanel(partnerId) {
+  function detailPagingMarkup(kind, meta, partnerId) {
+    return `<nav class="admin-partner-paging" aria-label="${kind === 'transactions' ? 'Transaction' : 'Referral'} pages">
+      <button type="button" class="ef-cta ap-action-btn" data-partners-action="detail-page" data-partner-id="${esc(partnerId)}" data-kind="${kind}" data-direction="previous" ${meta.page <= 1 ? 'disabled' : ''}>Previous</button>
+      <span role="status" aria-live="polite" id="partner-${kind}-page">Page ${meta.page} of ${meta.totalPages} · ${meta.total} total</span>
+      <button type="button" class="ef-cta ap-action-btn" data-partners-action="detail-page" data-partner-id="${esc(partnerId)}" data-kind="${kind}" data-direction="next" ${meta.page >= meta.totalPages ? 'disabled' : ''}>Next</button>
+    </nav>`;
+  }
+
+  async function openDetailPanel(partnerId, navigation = null) {
     if (!partnerId || partnerId === 'null' || partnerId === 'undefined') {
       return;
     }
@@ -250,6 +259,12 @@
     }
 
     const generation = ++detailLoadGeneration;
+    const scroller = panel;
+    const samePartner = currentDetailId === partnerId;
+    const scrollTop = samePartner ? scroller?.scrollTop || 0 : 0;
+    if (!samePartner) {
+      detailPages = { transactions: 1, referrals: 1 };
+    }
     currentDetailId = partnerId;
     detailPanelLoaded = false;
     panel.removeAttribute('hidden');
@@ -263,11 +278,37 @@
     const emailEl = document.getElementById('detail-partner-email');
 
     try {
-      const data = await AdminShared.api(`/api/admin/partners/${encodeURIComponent(partnerId)}`);
+      const params = new URLSearchParams({
+        transactionPage: String(detailPages.transactions),
+        referralPage: String(detailPages.referrals),
+      });
+      const data = await AdminShared.api(
+        `/api/admin/partners/${encodeURIComponent(partnerId)}?${params}`
+      );
       if (generation !== detailLoadGeneration || currentDetailId !== partnerId) {
         return;
       }
-      const { partner, credits, referrals } = data;
+      const { partner, credits, referrals, pagination } = data;
+      if (
+        partner?.id !== partnerId ||
+        !Array.isArray(credits?.transactions) ||
+        !Array.isArray(referrals) ||
+        !['transactions', 'referrals'].every(
+          kind =>
+            Number.isSafeInteger(pagination?.[kind]?.page) &&
+            pagination[kind].page >= 1 &&
+            Number.isSafeInteger(pagination[kind].total) &&
+            pagination[kind].total >= 0 &&
+            Number.isSafeInteger(pagination[kind].totalPages) &&
+            pagination[kind].totalPages >= pagination[kind].page
+        )
+      ) {
+        throw new Error('Partner detail page unavailable.');
+      }
+      detailPages = {
+        transactions: pagination.transactions.page,
+        referrals: pagination.referrals.page,
+      };
 
       if (nameEl) {
         nameEl.textContent = partner.user?.name || 'Partner';
@@ -288,8 +329,7 @@
         CASHOUT_RELEASE: 'Hold Released',
       };
 
-      const txnRows = (credits.transactions || [])
-        .slice(0, 20)
+      const txnRows = credits.transactions
         .map(t => {
           const lbl = typeLabels[t.type] || t.type;
           const amtColor = t.amount >= 0 ? '#059669' : '#dc2626';
@@ -303,8 +343,7 @@
         })
         .join('');
 
-      const refRows = (referrals || [])
-        .slice(0, 20)
+      const refRows = referrals
         .map(r => {
           const pkg = r.packageQualified ? '✓' : '—';
           const sub = r.subscriptionQualified ? '✓' : '—';
@@ -368,11 +407,12 @@
           </div>`
               : '<p style="color:#566176;font-size:0.8rem;padding:0.5rem 0">No transactions yet.</p>'
           }
+          ${detailPagingMarkup('transactions', pagination.transactions, partnerId)}
         </div>
 
         <!-- Referrals -->
         <div class="partner-detail-section">
-          <div class="partner-detail-section-title">Referrals (${(referrals || []).length})</div>
+          <div class="partner-detail-section-title">Referrals (${pagination.referrals.total})</div>
           ${
             refRows
               ? `
@@ -391,8 +431,21 @@
           </div>`
               : '<p style="color:#566176;font-size:0.8rem;padding:0.5rem 0">No referrals yet.</p>'
           }
+          ${detailPagingMarkup('referrals', pagination.referrals, partnerId)}
         </div>`;
       detailPanelLoaded = true;
+      if (scroller) {
+        scroller.scrollTop = scrollTop;
+      }
+      if (navigation) {
+        const selector = `[data-kind="${navigation.kind}"][data-partners-action="detail-page"]`;
+        const controls = [...body.querySelectorAll(selector)];
+        const target =
+          controls.find(
+            button => button.dataset.direction === navigation.direction && !button.disabled
+          ) || controls.find(button => !button.disabled);
+        target?.focus();
+      }
     } catch {
       if (generation !== detailLoadGeneration || currentDetailId !== partnerId) {
         return;
@@ -426,8 +479,12 @@
     if (scrim) {
       scrim.classList.remove('show');
     }
+    const opener = [...document.querySelectorAll('[data-action="view"]')].find(
+      button => button.dataset.id === currentDetailId
+    );
     currentDetailId = null;
     detailPanelLoaded = false;
+    opener?.focus();
   }
 
   // ── Status toggle ─────────────────────────────────────────────────────────────
@@ -587,9 +644,10 @@
       }
       const panel = document.getElementById('partner-detail-panel');
       const adjust = panel?.querySelector('[data-partners-action="adjust-credits"]');
-      const target = adjust?.dataset.partnerId === origin.partnerId
-        ? adjust
-        : panel?.querySelector('[data-partners-action="retry-detail"], #close-detail-btn');
+      const target =
+        adjust?.dataset.partnerId === origin.partnerId
+          ? adjust
+          : panel?.querySelector('[data-partners-action="retry-detail"], #close-detail-btn');
       target?.focus();
       return;
     }
@@ -829,16 +887,15 @@
             await togglePartnerStatus(decision, 'active');
             return;
           }
-          const confirmed =
-            window.AdminShared?.showConfirmModal
-              ? await window.AdminShared.showConfirmModal({
-                  title: 'Disable partner?',
-                  message:
-                    'This partner will no longer earn credits. You can re-enable them at any time.',
-                  confirmText: 'Disable',
-                  cancelText: 'Cancel',
-                })
-              : false; // AdminShared always present on admin pages; default false (safe) if unavailable
+          const confirmed = window.AdminShared?.showConfirmModal
+            ? await window.AdminShared.showConfirmModal({
+                title: 'Disable partner?',
+                message:
+                  'This partner will no longer earn credits. You can re-enable them at any time.',
+                confirmText: 'Disable',
+                cancelText: 'Cancel',
+              })
+            : false; // AdminShared always present on admin pages; default false (safe) if unavailable
           if (confirmed) {
             await togglePartnerStatus(decision, 'disabled');
           }
@@ -894,6 +951,18 @@
         case 'adjust-credits':
           openCreditModal(partnerId, button, true);
           break;
+        case 'detail-page': {
+          const { kind, direction } = button.dataset;
+          if (
+            partnerId === currentDetailId &&
+            detailPanelLoaded &&
+            Object.hasOwn(detailPages, kind)
+          ) {
+            detailPages[kind] += direction === 'previous' ? -1 : 1;
+            openDetailPanel(partnerId, { kind, direction });
+          }
+          break;
+        }
         default:
           break;
       }
@@ -955,9 +1024,11 @@
         }
         const first = controls[0];
         const last = controls[controls.length - 1];
-        if (!overlay.contains(document.activeElement) ||
-            (e.shiftKey && document.activeElement === first) ||
-            (!e.shiftKey && document.activeElement === last)) {
+        if (
+          !overlay.contains(document.activeElement) ||
+          (e.shiftKey && document.activeElement === first) ||
+          (!e.shiftKey && document.activeElement === last)
+        ) {
           e.preventDefault();
           (e.shiftKey ? last : first).focus();
         }

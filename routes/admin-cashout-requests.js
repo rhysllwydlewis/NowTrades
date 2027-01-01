@@ -23,6 +23,7 @@ const { auditLog } = require('../middleware/audit');
 const { AUDIT_ACTIONS } = require('../middleware/audit-actions');
 const partnerService = require('../services/partnerService');
 const partnerAntiAbuse = require('../services/partnerAntiAbuseService');
+const { paginatePartnerRows, newestPartnerRows } = require('../utils/adminPartnerPaging');
 const {
   adminCashoutSummary,
   adminCashoutCase,
@@ -177,28 +178,26 @@ async function assessApproval(cashoutRequest, adminInternalNotes, now) {
 
 router.get('/', async (req, res) => {
   try {
-    const { status, partnerId, limit } = req.query;
-    const maxLimit = Math.min(parseInt(limit, 10) || 100, 200);
-    let requests = (await dbUnified.read('partner_cashout_requests')) || [];
-
-    if (status) {
-      if (!VALID_STATUSES.includes(status)) {
-        return res
-          .status(400)
-          .json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
-      }
-      requests = requests.filter(item => item.status === status);
+    const { status, partnerId, limit, page } = req.query;
+    if (status && !VALID_STATUSES.includes(status)) {
+      return res.status(400).json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
     }
+    const strict = { throwOnError: true, requireCurrent: true };
+    let requests = await dbUnified.read('partner_cashout_requests', strict);
     if (partnerId) requests = requests.filter(item => item.partnerId === partnerId);
-
-    requests.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    requests = requests.slice(0, maxLimit);
+    const statusCounts = Object.fromEntries(VALID_STATUSES.map(value => [value, 0]));
+    for (const item of requests) {
+      if (Object.hasOwn(statusCounts, item.status)) statusCounts[item.status]++;
+    }
+    if (status) requests = requests.filter(item => item.status === status);
+    requests.sort(newestPartnerRows(item => item.createdAt));
+    const pagination = paginatePartnerRows(requests, page, limit, 100);
 
     const [users, partners] = await Promise.all([
-      dbUnified.read('users'),
-      dbUnified.read('partners'),
+      dbUnified.read('users', strict),
+      dbUnified.read('partners', strict),
     ]);
-    const enriched = requests.map(item => {
+    const enriched = pagination.items.map(item => {
       const partner = partners.find(candidate => candidate.id === item.partnerId);
       const user = users.find(candidate => candidate.id === item.partnerUserId);
       return {
@@ -209,7 +208,7 @@ router.get('/', async (req, res) => {
       };
     });
 
-    return res.json({ items: enriched, total: enriched.length });
+    return res.json({ ...pagination, items: enriched, statusCounts });
   } catch {
     logger.error('Error listing cashout requests');
     return res.status(500).json({ error: 'Internal server error' });
