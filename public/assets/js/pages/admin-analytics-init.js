@@ -7,8 +7,8 @@
 'use strict';
 (function () {
   const AUTO_REFRESH_INTERVAL_MS = 15 * 1000;
-  const DECISION_STYLE = '/assets/css/admin-analytics-decision.css?v=916c4f5e7e19';
-  const DECISION_SCRIPT = '/assets/js/pages/admin-analytics-decision.js?v=96f02454835f';
+  const DECISION_STYLE = '/assets/css/admin-analytics-decision.css?v=e6c128732704';
+  const DECISION_SCRIPT = '/assets/js/pages/admin-analytics-decision.js?v=e7fc4361894d';
   let autoRefreshTimer = null;
   let refreshInFlight = false;
   let refreshButton = null;

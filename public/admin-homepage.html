@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c">
   <link rel="stylesheet" href="/assets/css/utilities.css?v=18.3.0">
   <link rel="stylesheet" href="/assets/css/components.css?v=5f9437b80062">
-  <link rel="stylesheet" href="/assets/css/admin-homepage-rebuild.css?v=fac61440a9dc">
+  <link rel="stylesheet" href="/assets/css/admin-homepage-rebuild.css?v=7c5a41b6ecb8">
   <link rel="icon" href="/assets/nowtrades/tab-8d1881db107c.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="/assets/nowtrades/tab-9acd1b59e0b0.svg">
   <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png?v=bbb31db0b0e3">
@@ -38,12 +38,12 @@
 <main id="main-content" class="admin-homepage-shell">
   <header class="homepage-admin-hero">
     <div>
-      <h1>Manage Homepage 1, 2 and 3</h1>
+      <h1>Manage homepage</h1>
     </div>
     <div class="homepage-admin-actions">
       <button id="backToDashboard" class="ef-cta btn btn-secondary" type="button">Back to dashboard</button>
       <button id="refreshBtn" class="ef-cta btn btn-secondary" type="button">Refresh</button>
-      <a class="ef-cta btn btn-primary" href="/admin-media">Open Media Centre</a>
+      <a class="ef-cta btn btn-primary" href="/admin-media">Media Centre</a>
     </div>
   </header>
 
@@ -52,56 +52,18 @@
   <section class="homepage-manager-section" aria-labelledby="liveHomepageHeading">
     <div class="homepage-section-heading">
       <div>
-        <h2 id="liveHomepageHeading">Choose the live homepage</h2>
+        <h2 id="liveHomepageHeading">Choose live homepage</h2>
       </div>
-      <p>Homepage 1 is the original site. Homepage 2 and 3 can be edited and previewed before you make either one live.</p>
     </div>
     <div id="homepageVersionCards" class="homepage-version-grid" aria-live="polite"></div>
   </section>
 
-  <section id="homepageGuidanceWorkspace" class="homepage-manager-section homepage-guidance" aria-labelledby="guidanceHeading">
-    <div class="homepage-section-heading">
-      <div>
-        <h2 id="guidanceHeading">Show shortcuts to homepage information</h2>
-      </div>
-      <p>Shows shortcuts to listing standards, customer reviews, quote requests and local coverage. It applies to all three homepage versions and takes effect immediately.</p>
-    </div>
-    <div class="homepage-guidance-control" data-homepage-toggle="guidance" data-on-label="Guidance is on" data-off-label="Guidance is off" data-on-toast="Homepage guidance switched on" data-off-toast="Homepage guidance switched off">
-      <label class="homepage-guidance-switch" for="homepageGuidanceToggle">
-        <input id="homepageGuidanceToggle" type="checkbox" role="switch" disabled aria-describedby="homepageGuidanceMeta" data-toggle-input>
-        <span class="homepage-guidance-track" aria-hidden="true"></span>
-        <span id="homepageGuidanceLabel" class="homepage-guidance-label" data-toggle-label>Loading...</span>
-      </label>
-      <p id="homepageGuidanceMeta" class="homepage-guidance-meta" aria-live="polite" data-toggle-meta></p>
-      <a class="ef-cta btn btn-secondary" href="/" target="_blank" rel="noopener">Open homepage</a>
-    </div>
-  </section>
-
-  <section id="homepageQuickLinksWorkspace" class="homepage-manager-section homepage-guidance" aria-labelledby="quickLinksHeading">
-    <div class="homepage-section-heading">
-      <div>
-        <h2 id="quickLinksHeading">Quick links under the search bar</h2>
-      </div>
-      <p>Shows shortcuts to popular trade searches under the search box. Switching this off hides the row on all three homepage versions and takes effect immediately.</p>
-    </div>
-    <div class="homepage-guidance-control" data-homepage-toggle="quick-links" data-on-label="Quick links are on" data-off-label="Quick links are off" data-on-toast="Quick links switched on" data-off-toast="Quick links switched off">
-      <label class="homepage-guidance-switch" for="homepageQuickLinksToggle">
-        <input id="homepageQuickLinksToggle" type="checkbox" role="switch" disabled aria-describedby="homepageQuickLinksMeta" data-toggle-input>
-        <span class="homepage-guidance-track" aria-hidden="true"></span>
-        <span id="homepageQuickLinksLabel" class="homepage-guidance-label" data-toggle-label>Loading...</span>
-      </label>
-      <p id="homepageQuickLinksMeta" class="homepage-guidance-meta" aria-live="polite" data-toggle-meta></p>
-      <a class="ef-cta btn btn-secondary" href="/" target="_blank" rel="noopener">Open homepage</a>
-    </div>
-    <p class="homepage-guidance-meta" style="padding: 0 24px 20px; margin: 0;">The sign-up popup has its own timing and on/off control under Admin &rarr; Settings.</p>
-  </section>
-
   <section class="homepage-manager-layout" aria-label="Homepage editing workspace">
     <aside class="homepage-version-sidebar">
-      <h2>Edit homepage</h2>
+      <h2>Edit version</h2>
       <div id="heroVersionTabs" class="homepage-version-tabs"></div>
       <div class="homepage-preview-panel">
-        <p class="homepage-admin-eyebrow">Selected homepage</p>
+
         <h3 id="selectedHomepageTitle">Homepage 1</h3>
         <p id="selectedHomepageDescription">Loading homepage settings...</p>
         <div class="homepage-preview-actions">
@@ -109,6 +71,7 @@
           <button id="publishSelectedHomepage" class="ef-cta btn btn-primary" type="button">Set live</button>
         </div>
       </div>
+      <a class="homepage-shared-jump" href="#homepageSharedLinks">Homepage links</a>
     </aside>
 
     <div class="homepage-editor-stack">
@@ -211,6 +174,44 @@
       </section>
     </div>
   </section>
+  <div id="homepageSharedLinks" class="homepage-shared-links">
+  <section id="homepageGuidanceWorkspace" class="homepage-manager-section homepage-guidance" aria-labelledby="guidanceHeading">
+    <div class="homepage-section-heading">
+      <div>
+        <h2 id="guidanceHeading">Homepage information links</h2>
+      </div>
+      <p>Listing standards, reviews, quotes and coverage. Applies immediately to all versions.</p>
+    </div>
+    <div class="homepage-guidance-control" data-homepage-toggle="guidance" data-on-label="Guidance is on" data-off-label="Guidance is off" data-on-toast="Homepage guidance switched on" data-off-toast="Homepage guidance switched off">
+      <label class="homepage-guidance-switch" for="homepageGuidanceToggle">
+        <input id="homepageGuidanceToggle" type="checkbox" role="switch" disabled aria-describedby="homepageGuidanceMeta" data-toggle-input>
+        <span class="homepage-guidance-track" aria-hidden="true"></span>
+        <span id="homepageGuidanceLabel" class="homepage-guidance-label" data-toggle-label>Loading...</span>
+      </label>
+      <p id="homepageGuidanceMeta" class="homepage-guidance-meta" aria-live="polite" data-toggle-meta></p>
+    </div>
+  </section>
+
+  <section id="homepageQuickLinksWorkspace" class="homepage-manager-section homepage-guidance" aria-labelledby="quickLinksHeading">
+    <div class="homepage-section-heading">
+      <div>
+        <h2 id="quickLinksHeading">Quick links under the search bar</h2>
+      </div>
+      <p>Popular trade searches. Applies immediately to all versions.</p>
+    </div>
+    <div class="homepage-guidance-control" data-homepage-toggle="quick-links" data-on-label="Quick links are on" data-off-label="Quick links are off" data-on-toast="Quick links switched on" data-off-toast="Quick links switched off">
+      <label class="homepage-guidance-switch" for="homepageQuickLinksToggle">
+        <input id="homepageQuickLinksToggle" type="checkbox" role="switch" disabled aria-describedby="homepageQuickLinksMeta" data-toggle-input>
+        <span class="homepage-guidance-track" aria-hidden="true"></span>
+        <span id="homepageQuickLinksLabel" class="homepage-guidance-label" data-toggle-label>Loading...</span>
+      </label>
+      <p id="homepageQuickLinksMeta" class="homepage-guidance-meta" aria-live="polite" data-toggle-meta></p>
+      <a class="ef-cta btn btn-secondary" href="/" target="_blank" rel="noopener">Open homepage</a>
+    </div>
+    <p class="homepage-guidance-meta" style="padding: 0 24px 20px; margin: 0;">The sign-up popup has its own timing and on/off control under Admin &rarr; Settings.</p>
+  </section>
+
+  </div>
 </main>
 
 <div id="categoryModal" class="modal homepage-modal" hidden>
@@ -276,7 +277,7 @@
 <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
 <script src="/assets/js/app.js?v=3f14d290f434"></script>
 <script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
-<script src="/assets/js/pages/admin-homepage-rebuild.js?v=2283d43f9314" defer></script>
+<script src="/assets/js/pages/admin-homepage-rebuild.js?v=c101a10fe760" defer></script>
 <script src="/assets/js/pages/admin-homepage-hardening.js?v=1.1.0" defer></script>
 <script src="/assets/js/pages/admin-homepage-guidance.js?v=2.0.0" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>

@@ -186,21 +186,17 @@
       const isLive = version === manager.activeVersion;
       return `
         <article class="homepage-version-card ${isLive ? 'is-live' : ''}">
-          <h3>${escapeHtml(versionName(version))}</h3>
-          <p>${escapeHtml(VERSION_FALLBACKS[version].kind)}</p>
-          <div class="homepage-card-meta">
+          <div class="homepage-card-title">
+            <h3>${escapeHtml(versionName(version))}</h3>
             <span class="homepage-pill ${isLive ? 'is-live' : ''}">${homepageStatusText(version)}</span>
-            <span class="homepage-pill">${escapeHtml(MODE_LABELS[summary.mode] || summary.mode)}</span>
-            <span class="homepage-pill">${summary.total} selected</span>
-            <span class="homepage-pill ${summary.videoCount ? 'is-video' : ''}">${summary.videoCount} videos</span>
-            ${summary.hasPrimary ? '<span class="homepage-pill is-hero">Primary hero set</span>' : ''}
           </div>
-          <p>${escapeHtml(versionDescription(version))}</p>
           <div class="homepage-card-actions">
             <button class="ef-cta btn btn-secondary" type="button" data-edit-version="${version}">Manage</button>
             <a class="ef-cta btn btn-secondary" href="${escapeHtml(isLive ? '/' : versionPreviewPath(version))}" target="_blank" rel="noopener">${isLive ? 'Open live' : 'Preview'}</a>
             <button class="ef-cta btn btn-primary" type="button" data-publish-version="${version}" ${isLive ? 'disabled' : ''}>Set live</button>
           </div>
+          <p class="homepage-card-details">${escapeHtml(VERSION_FALLBACKS[version].kind)} · ${escapeHtml(MODE_LABELS[summary.mode] || summary.mode)}</p>
+          <p class="homepage-card-details">${summary.total} selected · ${summary.videoCount} videos${summary.hasPrimary ? ' · Primary hero set' : ''}</p>
         </article>
       `;
     }).join('');

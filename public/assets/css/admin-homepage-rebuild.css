@@ -1095,3 +1095,28 @@ body.admin-homepage-manager .footer,
 body.admin-homepage-manager .footer .small,
 body.admin-homepage-manager .footer .version { color: #566176; }
 body.admin-homepage-manager .footer a { color: #0a7569; text-decoration: underline; text-underline-offset: 2px; }
+
+
+/* Version decisions first, shared controls below the editor. */
+.homepage-admin-hero { padding: 14px 18px; margin-bottom: 12px; align-items: center; }
+.homepage-admin-actions { min-width: 0; gap: 6px; }
+.homepage-manager-section { padding: 16px; margin-bottom: 16px; }
+.homepage-section-heading { margin-bottom: 12px; padding-bottom: 6px; }
+.homepage-version-grid { gap: 10px; }
+.homepage-version-card { padding: 12px; }
+.homepage-card-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; justify-content: space-between; }
+.homepage-card-title h3 { min-width: 0; overflow-wrap: anywhere; }
+.homepage-version-card p.homepage-card-details { margin: 4px 0; line-height: 1.4; font-size: .85rem; overflow-wrap: anywhere; }
+.homepage-card-actions { margin-block: 8px; gap: 6px; }
+.homepage-shared-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+#homepageSharedLinks { scroll-margin-top: 96px; }
+.homepage-shared-jump { display: inline-flex; align-items: center; min-height: 44px; color: #0a655d; text-decoration: underline; }
+.homepage-shared-links .homepage-manager-section { margin: 0; }
+@media (max-width: 760px) {
+  .admin-homepage-shell { padding-inline: 12px; }
+  .homepage-admin-hero { gap: 10px; }
+  .homepage-admin-hero h1 { font-size: 1.6rem; }
+  .homepage-admin-actions { justify-content: flex-start; margin-top: 10px; }
+  .homepage-version-card .homepage-card-actions .ef-cta { width: auto; flex: 1 1 auto; white-space: normal; }
+  .homepage-admin-actions .ef-cta { width: auto; white-space: normal; padding-inline: 10px; min-height: 44px; margin-top: 0; }
+}
