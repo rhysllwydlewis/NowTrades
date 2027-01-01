@@ -151,7 +151,7 @@ function isAllowedUrl(str) {
   try {
     const url = new URL(str);
     return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch (_) {
+  } catch {
     return false;
   }
 }
@@ -380,11 +380,7 @@ async function requiresPublicCalendarApproval() {
   }
 }
 
-function validateEventBody(body, { partial = false, existing = null, user = null } = {}) {
-  const source = { ...(existing || {}), ...(body || {}) };
-  const errors = [];
-  const data = {};
-
+function validateEventTitle(body, source, data, errors, partial) {
   if (!partial || body.title !== undefined) {
     if (!source.title || !String(source.title).trim()) {
       errors.push('title is required');
@@ -392,7 +388,9 @@ function validateEventBody(body, { partial = false, existing = null, user = null
       data.title = sanitiseText(source.title, MAX_TITLE_LENGTH);
     }
   }
+}
 
+function validateEventDates(body, source, data, errors, partial) {
   let validatedStartDate = null;
   if (!partial || body.startDate !== undefined) {
     if (!source.startDate) {
@@ -435,7 +433,9 @@ function validateEventBody(body, { partial = false, existing = null, user = null
       }
     }
   }
+}
 
+function validateEventText(body, data, errors) {
   const textFields = [
     ['description', MAX_DESCRIPTION_LENGTH],
     ['location', MAX_LOCATION_LENGTH],
@@ -478,6 +478,9 @@ function validateEventBody(body, { partial = false, existing = null, user = null
       data.priceType = priceType || 'unknown';
     }
   }
+}
+
+function validateEventStatus(body, data, errors, existing, user) {
   if (body.status !== undefined) {
     const status = sanitiseText(body.status, 40);
     if (!EVENT_STATUSES.includes(status)) {
@@ -499,7 +502,9 @@ function validateEventBody(body, { partial = false, existing = null, user = null
       errors.push('status change is not permitted');
     }
   }
+}
 
+function validateEventLinks(body, data, errors) {
   ['imageUrl', 'featuredImageUrl', 'externalUrl', 'externalBookingUrl', 'onlineUrl'].forEach(
     field => validateUrlField(body, data, errors, field)
   );
@@ -526,6 +531,9 @@ function validateEventBody(body, { partial = false, existing = null, user = null
       data.contactEmail = email;
     }
   }
+}
+
+function validateEventDetails(body, data, errors) {
   if (body.isOnline !== undefined) {
     data.isOnline = body.isOnline === true || body.isOnline === 'true';
   }
@@ -548,7 +556,18 @@ function validateEventBody(body, { partial = false, existing = null, user = null
       data.ticketPrice = Math.round(n * 100) / 100;
     }
   }
+}
 
+function validateEventBody(body, { partial = false, existing = null, user = null } = {}) {
+  const source = { ...(existing || {}), ...(body || {}) };
+  const errors = [];
+  const data = {};
+  validateEventTitle(body, source, data, errors, partial);
+  validateEventDates(body, source, data, errors, partial);
+  validateEventText(body, data, errors);
+  validateEventStatus(body, data, errors, existing, user);
+  validateEventLinks(body, data, errors);
+  validateEventDetails(body, data, errors);
   return { data, errors };
 }
 
@@ -764,10 +783,10 @@ router.get('/events/:id/ics', apiLimiter, userExtractionMiddleware, async (req, 
     lines.push('END:VEVENT', 'END:VCALENDAR');
     res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${makeSlug(event.title)}.ics"`);
-    res.send(`${lines.join('\r\n')}\r\n`);
+    return res.send(`${lines.join('\r\n')}\r\n`);
   } catch (err) {
     logger.error('GET /public-calendar/events/:id/ics error:', err);
-    res.status(500).json({ error: 'Failed to export event' });
+    return res.status(500).json({ error: 'Failed to export event' });
   }
 });
 

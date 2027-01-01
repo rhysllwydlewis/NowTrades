@@ -160,7 +160,8 @@ async function sendVerificationEmail(supplier, action, notes) {
 
   const config = statusConfig[action];
   if (!config) {
-    return;
+    // No provider call was attempted for an unsupported template action.
+    return 'not_sent';
   }
 
   // Build optional notes section safely — notes are plain text escaped by postmark.js
@@ -236,7 +237,7 @@ router.get('/suppliers', applyAuthRequired, applyRoleRequired('admin'), async (_
         proExpiresAt: s.proExpiresAt || null,
       }))
     );
-    res.json({ items });
+    return res.json({ items });
   } catch (error) {
     logger.error('Error reading suppliers for admin:', error);
     return res.status(500).json({ error: 'Internal server error' });
