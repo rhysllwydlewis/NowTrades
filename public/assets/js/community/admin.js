@@ -316,7 +316,7 @@
    * @returns {string} HTML, empty when there is nothing to page
    */
   function listPagerHtml(tab, pagination, noun) {
-    const total = (pagination && pagination.total) || 0;
+    const total = pagination?.total || 0;
     if (!total) {
       return '';
     }
@@ -399,7 +399,7 @@
                   <p class="efc-meta"><span class="efc-badge">${EFC.esc(report.priority)}</span>
                     ${EFC.esc(report.reasonLabel)} · ${EFC.esc(REPORT_STATUS_LABELS[report.status])} · ${EFC.esc(EFC.timeAgo(report.createdAt))}</p>
                   <p class="efc-discussion__excerpt">${EFC.esc(
-                    (report.snapshot && report.snapshot.body) || ''
+                    report.snapshot?.body || ''
                   )}</p>
                   ${report.detail ? `<p class="efc-meta">Reporter said: ${EFC.esc(report.detail)}</p>` : ''}
                   <div class="efc-post__actions">
