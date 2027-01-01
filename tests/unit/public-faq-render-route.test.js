@@ -35,6 +35,18 @@ describe('Published FAQ request', () => {
     ]);
   });
 
+  test('the JSON-LD preserves Unicode line and paragraph separators safely', async () => {
+    const answer = 'First\u2028Second\u2029Third';
+    db.read.mockResolvedValue({
+      faqs: [{ id: 'fixture', question: 'How?', answer, order: 1 }],
+    });
+    const result = await request(app).get('/faq').expect(200);
+    const json = result.text.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1];
+    expect(json).toContain('\\u2028');
+    expect(json).toContain('\\u2029');
+    expect(JSON.parse(json).mainEntity[0].acceptedAnswer.text).toBe(answer);
+  });
+
   test('a read failure withholds stale FAQ and schema', async () => {
     db.read
       .mockResolvedValueOnce({

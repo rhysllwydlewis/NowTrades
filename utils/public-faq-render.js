@@ -45,8 +45,8 @@ function renderFaqSchema(rows) {
   };
   const json = JSON.stringify(schema)
     .replace(/</g, '\\u003c')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
+    .replace(/\u2028/gu, '\\u2028')
+    .replace(/\u2029/gu, '\\u2029');
   return `<script type="application/ld+json">${json}</script>`;
 }
 function replaceSection(html, name, value) {
