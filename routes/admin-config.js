@@ -499,13 +499,13 @@ router.delete(
         }
       }
 
-      res.json({
+      return res.json({
         ok: true,
         category: categories[categoryIndex],
       });
     } catch (error) {
       logger.error('Error removing category hero image:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to remove image',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -556,13 +556,13 @@ router.post(
         return res.status(500).json({ error: 'Failed to create category.' });
       }
 
-      res.json({
+      return res.json({
         ok: true,
         category: newCategory,
       });
     } catch (error) {
       logger.error('Error creating category:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to create category',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -618,13 +618,13 @@ router.put(
         .map(c => ({ ...c, order: orderMap.get(c.id) ?? c.order }))
         .sort((a, b) => (a.order || 0) - (b.order || 0));
 
-      res.json({
+      return res.json({
         ok: true,
         categories: sorted,
       });
     } catch (error) {
       logger.error('Error reordering categories:', error);
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Failed to reorder categories',
         details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       });
@@ -758,7 +758,7 @@ router.put(
       }
 
       const category = await confirmCategoryFields(categoryId, { visible });
-      res.json({ ok: true, category });
+      return res.json({ ok: true, category });
     } catch (error) {
       return categoryError(res, error, 'Failed to toggle category visibility');
     }
