@@ -713,7 +713,7 @@ router.put(
   async (req, res) => {
     try {
       const category = await saveCategoryMetadata(req.params.id, req.body || {});
-      res.json({ ok: true, category });
+      return res.json({ ok: true, category });
     } catch (error) {
       return categoryError(res, error, 'Failed to update category');
     }
@@ -732,7 +732,7 @@ router.delete(
   async (req, res) => {
     try {
       const category = await confirmCategoryFields(req.params.id, { visible: false });
-      res.json({ ok: true, retired: true, category });
+      return res.json({ ok: true, retired: true, category });
     } catch (error) {
       return categoryError(res, error, 'Failed to hide category');
     }
