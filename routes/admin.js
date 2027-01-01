@@ -1379,7 +1379,7 @@ router.get('/packages', authRequired, roleRequired('admin'), async (req, res) =>
     }
     const { supplierId, featured, state } = req.query;
     if (supplierId) {
-      items = items.filter(pkg => pkg.supplierId === supplierId || pkg.supplier_id === supplierId);
+      items = items.filter(pkg => (pkg.supplierId || pkg.supplier_id) === supplierId);
     }
     if (featured === 'true') {
       items = items.filter(pkg => pkg.featured === true);

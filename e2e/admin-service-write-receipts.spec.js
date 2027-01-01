@@ -399,3 +399,76 @@ test('linked service opens its exact editor and distinguishes missing from unava
   await expect(page.locator('#linkedServiceStatus')).toContainText('could not be loaded');
   await expect(page.locator('#packageFormSection')).toBeHidden();
 });
+
+test('trade-specific services include legacy ownership and retain it in confirmed edits', async ({
+  page,
+}) => {
+  const supplier = { id: 'fixture-trade', name: 'Fixture trade' };
+  const rows = [
+    {
+      id: 'legacy-service',
+      supplier_id: supplier.id,
+      title: 'Legacy boiler service',
+      description: 'Fixture',
+      price: '£100',
+      price_display: '£100',
+      image: '/assets/images/placeholders/package-event.svg',
+      approved: false,
+      featured: false,
+    },
+    {
+      id: 'new-service',
+      supplierId: supplier.id,
+      title: 'New boiler service',
+      description: 'Fixture',
+      price: '£100',
+      price_display: '£100',
+      image: '/assets/images/placeholders/package-event.svg',
+      approved: false,
+      featured: false,
+    },
+    { id: 'other-service', supplierId: 'other-trade', title: 'Other service', approved: false },
+  ];
+  const writes = [];
+  await page.route('**/*', async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/admin-packages')
+      return route.fulfill({ path: 'public/admin-packages.html', contentType: 'text/html' });
+    if (
+      scripts.includes(url.pathname) ||
+      (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))
+    )
+      return route.fulfill({ path: `public${url.pathname}` });
+    if (url.pathname.endsWith('.js'))
+      return route.fulfill({ body: '', contentType: 'application/javascript' });
+    if (url.pathname === '/api/admin/packages' && req.method() === 'GET')
+      return route.fulfill({ json: { items: rows } });
+    if (url.pathname === '/api/admin/suppliers')
+      return route.fulfill({ json: { items: [supplier] } });
+    if (url.pathname === '/api/admin/packages/legacy-service' && req.method() === 'PUT') {
+      const { supplierId, ...body } = req.postDataJSON();
+      writes.push({ supplierId, body });
+      Object.assign(rows[0], body, { price: body.price_display });
+      return route.fulfill({
+        json: { success: true, changed: true, outcome: 'changed', package: rows[0] },
+      });
+    }
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(origin + '/admin-packages?supplierId=' + supplier.id);
+  const list = page.locator('#packagesContainer');
+  await expect(list).toContainText('Legacy boiler service');
+  await expect(list).toContainText('New boiler service');
+  await expect(list).not.toContainText('Other service');
+  await list.locator('[data-action="editPackage"][data-id="legacy-service"]').click();
+  await expect(page.locator('#supplierReadOnlyName')).toHaveText(supplier.name);
+  await expect(page.locator('#supplierReadOnlyId')).toHaveValue(supplier.id);
+  await page.locator('#packagePrice').fill('£125');
+  await page.locator('#savePackageBtn').click();
+  await expect(page.locator('#packageFormSection')).toBeHidden();
+  expect(writes).toHaveLength(1);
+  expect(writes[0].supplierId).toBe(supplier.id);
+  expect(rows[0]).not.toHaveProperty('supplierId');
+});

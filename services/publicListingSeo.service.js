@@ -191,13 +191,13 @@ function buildPublicPackageSlug(pkg) {
   return slugify(pkg?.id || pkg?.packageId || '');
 }
 
-function packageLookupValues(pkg) {
+function packageLookupValues(pkg, includeTitle = true) {
   return [
     pkg?.id,
     pkg?.packageId,
     pkg?.slug,
     buildPublicPackageSlug(pkg),
-    packageTitle(pkg) && slugify(packageTitle(pkg)),
+    includeTitle && packageTitle(pkg) && slugify(packageTitle(pkg)),
   ]
     .filter(Boolean)
     .map(String);
@@ -256,19 +256,21 @@ function getPackageIndexEligibility(pkg, supplier, validOwnerIds) {
   return seoEligibility.canBeIndexed(pkg, { type: 'package', supplier, validOwnerIds: owners });
 }
 
-function packageLookupMatcher(value) {
+function packageLookupMatcher(value, { includeTitle = true } = {}) {
   const raw = safeDecodeURIComponent(value).trim();
   const normalized = slugify(raw);
   return pkg =>
-    packageLookupValues(pkg).some(
+    packageLookupValues(pkg, includeTitle).some(
       candidate => candidate === raw || slugify(candidate) === normalized
     );
 }
 
 function resolvePublicPackage(packages, value, eligibleSupplierIds) {
-  const matches = packageLookupMatcher(value);
+  const eligible = (packages || []).filter(pkg => isPublicPackage(pkg, eligibleSupplierIds));
   return (
-    (packages || []).find(pkg => isPublicPackage(pkg, eligibleSupplierIds) && matches(pkg)) || null
+    eligible.find(packageLookupMatcher(value, { includeTitle: false })) ||
+    eligible.find(packageLookupMatcher(value)) ||
+    null
   );
 }
 

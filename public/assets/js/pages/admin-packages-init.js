@@ -36,6 +36,11 @@
     return window.AdminShared ? window.AdminShared.escapeHtml(text) : String(text || '');
   }
 
+  // The same owner precedence as the admin list and existing service readers.
+  function serviceOwnerId(pkg) {
+    return String(pkg?.supplierId || pkg?.supplier_id || '');
+  }
+
   async function loadPackages() {
     try {
       // Load from MongoDB API
@@ -70,7 +75,7 @@
     }
 
     if (supplierFilterId) {
-      filtered = filtered.filter(pkg => pkg.supplierId === supplierFilterId);
+      filtered = filtered.filter(pkg => serviceOwnerId(pkg) === supplierFilterId);
     }
     showSupplierFilterNote();
 
@@ -417,11 +422,13 @@
     supplierSelect.removeAttribute('required');
 
     // Find the supplier name from allSuppliers
-    const supplier = allSuppliers.find(s => s.id === pkg.supplierId);
-    const supplierName = supplier ? supplier.name : 'Unknown trade business';
+    const ownerId = serviceOwnerId(pkg);
+    const supplier = allSuppliers.find(s => s.id === ownerId);
+    const supplierName =
+      supplier?.name || (ownerId ? 'Trade record unavailable' : 'Trade not recorded');
 
     supplierReadOnlyName.textContent = supplierName;
-    supplierReadOnlyId.value = pkg.supplierId || '';
+    supplierReadOnlyId.value = ownerId;
     supplierReadOnly.classList.remove('hidden');
   }
 
@@ -491,6 +498,10 @@
           .slice(0, 60);
         if (pkg.price_display !== price || pkg.price !== price) {
           throw new Error('Saved service price was not confirmed.');
+        }
+      } else if (key === 'supplierId') {
+        if (serviceOwnerId(pkg) !== value) {
+          throw new Error('Saved trade identity was not confirmed.');
         }
       } else if (
         key === 'image'
@@ -786,9 +797,11 @@
 
     const supplierId = readSupplierId(isEditing);
     if (!supplierId) {
-      if (typeof Toast !== 'undefined') {
-        Toast.error('Please select a trade business');
-      }
+      notifyError(
+        isEditing
+          ? 'This service has no recorded trade identity. Refresh the record before editing.'
+          : 'Please select a trade business'
+      );
       return;
     }
 

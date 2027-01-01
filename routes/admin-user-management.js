@@ -9,7 +9,6 @@ const { writeLimiter } = require('../middleware/rateLimits');
 const { deleteTrade, bulkDeleteTrades } = require('../services/adminTradeDeletion.service');
 const { commitAuditedChange } = require('../services/adminAuditedChange.service');
 const {
-  strictPackageStorage,
   packageError,
   strictBoolean,
   confirmPackageEdit,
@@ -167,18 +166,6 @@ function buildBulkResult(userIds, users, actor, action) {
     result.targets.push(user);
   }
   return result;
-}
-
-// Helper function to generate URL-friendly slugs from titles
-function generateSlug(title) {
-  if (!title) {
-    return '';
-  }
-  return String(title)
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
 }
 
 /**
@@ -1383,21 +1370,8 @@ router.put(
           // Update fields if provided
           if (title !== undefined) {
             setFields.title = title;
-            // Regenerate slug if title changes
-            const newSlug = generateSlug(title);
-            if (newSlug && newSlug !== pkg.slug) {
-              // Check if new slug is already taken
-              const allPkgs = await dbUnified.read('packages', strictPackageStorage);
-              const existingPackage = allPkgs.find(p => p.id !== id && p.slug === newSlug);
-              if (existingPackage) {
-                throw packageError(
-                  400,
-                  'A package with this title already exists. Please use a different title.',
-                  'DUPLICATE_TITLE'
-                );
-              }
-              setFields.slug = newSlug;
-            }
+            // The public permalink belongs to the service record, not its editable title.
+            // Keeping it immutable also permits distinct businesses to use the same title.
           }
           if (description !== undefined) {
             setFields.description = description;
