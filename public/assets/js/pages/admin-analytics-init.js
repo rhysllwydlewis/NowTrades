@@ -211,11 +211,9 @@
           'signupsLast7Days',
           'signupsLast30Days',
           'suppliersTotal',
-          'proSuppliers',
           'packagesTotal',
           'featuredPackages',
           'plansTotal',
-          'messagesTotal',
           'pendingSuppliers',
           'pendingPackages',
         ].every(key => Number.isFinite(counts?.[key]))
@@ -226,11 +224,14 @@
       setText('an-signups7d', String(counts.signupsLast7Days || 0));
       setText('an-signups30d', String(counts.signupsLast30Days || 0));
       setText('an-suppliersTotal', String(counts.suppliersTotal || 0));
-      setText('an-suppliersProTotal', String(counts.proSuppliers || 0));
+      const planKnown = [counts.proSuppliers, counts.proPlusSuppliers].every(value => Number.isSafeInteger(value) && value >= 0);
+      setText('an-suppliersProTotal', planKnown ? String(counts.proSuppliers) : '—');
+      setText('an-suppliersProPlus', `Pro+ access: ${planKnown ? counts.proPlusSuppliers : '—'}`);
       setText('an-packagesTotal', String(counts.packagesTotal || 0));
       setText('an-packagesFeatured', String(counts.featuredPackages || 0));
       setText('an-plansTotal', String(counts.plansTotal || 0));
-      setText('an-messagesTotal', String(counts.messagesTotal || 0));
+      const messagesKnown = Number.isSafeInteger(counts.messagesTotal) && counts.messagesTotal >= 0;
+      setText('an-messagesTotal', messagesKnown ? String(counts.messagesTotal) : '—');
 
       const pendingSuppliers = counts.pendingSuppliers || 0;
       const pendingPackages = counts.pendingPackages || 0;
@@ -262,7 +263,7 @@
               .join('')
           : '<span style="color:#566176;font-size:.875rem">No role data</span>';
       }
-      return 'available';
+      return messagesKnown && planKnown ? 'available' : 'partial';
     } catch {
       [
         'usersTotal',
@@ -270,6 +271,7 @@
         'signups30d',
         'suppliersTotal',
         'suppliersProTotal',
+        'suppliersProPlus',
         'packagesTotal',
         'packagesFeatured',
         'plansTotal',

@@ -25,6 +25,7 @@ async function fixture(page, overview = false) {
       'signupsLast30Days',
       'suppliersTotal',
       'proSuppliers',
+      'proPlusSuppliers',
       'packagesTotal',
       'featuredPackages',
       'plansTotal',
@@ -80,7 +81,17 @@ async function fixture(page, overview = false) {
               : { available: false, status: 'not_configured' },
       });
     }
-    if (p.endsWith('/metrics')) return route.fulfill({ json: { counts } });
+    if (p.endsWith('/metrics'))
+      return route.fulfill({
+        json: {
+          counts: {
+            ...counts,
+            messagesTotal: state.messagingUnknown ? null : counts.messagesTotal,
+            proSuppliers: state.planUnknown ? null : 3,
+            proPlusSuppliers: state.planUnknown ? null : 1,
+          },
+        },
+      });
     if (p.endsWith('/timeseries')) return route.fulfill({ json: { series: [] } });
     if (p.endsWith('/revenue'))
       return route.fulfill({
@@ -220,3 +231,93 @@ test('confirmed Stripe amounts and independent subscription report retain their 
   await expect(page.locator('#an-activeSubs')).toHaveText('7');
   await expect(page.locator('#an-totalRevenue')).toHaveText('£0.00');
 });
+
+test('messenger count outage leaves confirmed platform counts available without reporting zero', async ({
+  page,
+}) => {
+  const state = await fixture(page, true);
+  const badge = page.locator('#analyticsLiveRefreshStatus');
+  await expect(badge).toContainText('Current');
+  await expect(page.locator('#an-messagesTotal')).toHaveText('2');
+  state.messagingUnknown = true;
+  await page.locator('#analyticsRefreshBtn').click();
+  await expect(page.locator('#an-messagesTotal')).toHaveText('—');
+  await expect(page.locator('#an-usersTotal')).toHaveText('2');
+  await expect(badge).toContainText('Some reports unavailable');
+  state.messagingUnknown = false;
+  await page.locator('#analyticsRefreshBtn').click();
+  await expect(page.locator('#an-messagesTotal')).toHaveText('2');
+  await expect(badge).toContainText('Current');
+});
+
+test('trade plan metrics distinguish Pro and Pro+ and keep other counts usable during plan-source failure', async ({
+  page,
+}) => {
+  const state = await fixture(page, true);
+  const badge = page.locator('#analyticsLiveRefreshStatus');
+  await expect(badge).toContainText('Current');
+  await expect(page.locator('#an-suppliersProTotal')).toHaveText('3');
+  await expect(page.locator('#an-suppliersProPlus')).toHaveText('Pro+ access: 1');
+  state.planUnknown = true;
+  await page.locator('#analyticsRefreshBtn').click();
+  await expect(page.locator('#an-suppliersProTotal')).toHaveText('—');
+  await expect(page.locator('#an-suppliersProPlus')).toHaveText('Pro+ access: —');
+  await expect(page.locator('#an-usersTotal')).toHaveText('2');
+  await expect(badge).toContainText('Some reports unavailable');
+  state.planUnknown = false;
+  await page.locator('#analyticsRefreshBtn').click();
+  await expect(badge).toContainText('Current');
+});
+
+for (const width of [320, 1440]) {
+  test(`trade overview distinguishes published reviews, missing ratings and unavailable source at ${width}px`, async ({
+    page,
+  }) => {
+    const id = 'trade-reporting-fixture';
+    let reviewMetrics = { approvedCount: 12, averageRating: 3.5 };
+    await page.setViewportSize({ width, height: 900 });
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      if (url.pathname === '/admin-supplier-detail')
+        return route.fulfill({
+          path: 'public/admin-supplier-detail.html',
+          contentType: 'text/html',
+        });
+      if (
+        ['/assets/js/admin-shared.js', '/assets/js/pages/admin-supplier-detail-init.js'].includes(
+          url.pathname
+        ) ||
+        (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))
+      )
+        return route.fulfill({ path: `public${url.pathname}` });
+      if (url.pathname.endsWith('.js'))
+        return route.fulfill({ body: '', contentType: 'application/javascript' });
+      if (url.pathname === '/api/admin/suppliers/' + id)
+        return route.fulfill({
+          json: { supplier: { id, name: 'Fixture trade', reviewMetrics, healthScore: 0 } },
+        });
+      return route.fulfill({ json: { items: [], packages: [], photos: [], reviews: [] } });
+    });
+    const openAnalytics = async () => {
+      await page.goto(origin + '/admin-supplier-detail?id=' + id);
+      await page.locator('[data-tab="analytics"]').click();
+    };
+    await openAnalytics();
+    await expect(page.locator('#publishedReviews')).toHaveText('12');
+    await expect(page.locator('#avgRating')).toHaveText('3.50');
+    await expect(page.locator('#ratingSource')).toHaveText('Published rating · All time');
+    await expect(page.locator('#healthScore')).toHaveText('0/100');
+    await expect(page.locator('#totalViews, #totalBookings')).toHaveCount(0);
+    reviewMetrics = { approvedCount: 0, averageRating: null };
+    await openAnalytics();
+    await expect(page.locator('#publishedReviews')).toHaveText('0');
+    await expect(page.locator('#avgRating')).toHaveText('—');
+    await expect(page.locator('#ratingSource')).toHaveText('No published ratings');
+    reviewMetrics = null;
+    await openAnalytics();
+    await expect(page.locator('#ratingSource')).toHaveText('Review data unavailable');
+    await expect(page.locator('#publishedReviews')).toHaveText('—');
+    await expect(page.locator('#avgRating')).toHaveText('—');
+  });
+}

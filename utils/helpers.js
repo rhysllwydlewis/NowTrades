@@ -311,6 +311,7 @@ module.exports = {
   generateUid,
   supplierIsProActive,
   supplierPlanTier,
+  hasExplicitActiveGrant,
   ensureDir,
   loadEmailTemplate,
   formatDate,
