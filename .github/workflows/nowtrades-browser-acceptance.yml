@@ -373,7 +373,7 @@ jobs:
       - name: Verify report summaries and selected case details
         run: npx --no-install playwright test e2e/admin-report-case-evidence.spec.js --project=chromium
       - name: Verify separated public announcement and private notification controls
-        run: npx --no-install playwright test e2e/admin-quick-notify-audience.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-quick-notify-audience.spec.js e2e/admin-quick-notify-labels.spec.js --project=chromium
       - name: Verify ordered public FAQ topics and structured content
         run: npx --no-install playwright test e2e/public-faq-cms.spec.js --project=chromium
       - name: Verify FAQ and announcement receipts, conflicts and recovery
