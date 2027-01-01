@@ -139,7 +139,7 @@
       if (data && typeof data.total === 'number') {
         recipientBannerText.textContent = `${data.total.toLocaleString()} opted-in recipient${data.total !== 1 ? 's' : ''} across all audiences`;
       }
-    } catch (_err) {
+    } catch {
       recipientBannerText.textContent = 'Recipient count unavailable';
     }
   }
@@ -264,7 +264,7 @@
         result.outcome === 'accepted' ? 'success' : 'error'
       );
     } catch (err) {
-      const msg = err && err.message ? err.message : 'Test send failed. Please try again.';
+      const msg = err?.message || 'Test send failed. Please try again.';
       setStatus(msg, 'error');
     } finally {
       testBtn.disabled = false;
