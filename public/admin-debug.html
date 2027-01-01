@@ -38,19 +38,20 @@
   <script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
   <script src="/assets/js/admin-navbar.js?v=269bf5e5e8a3" defer></script>
   <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=9e22e880ae39">
+  <link rel="stylesheet" href="/assets/css/admin-compact-task-header.css?v=01eb71e0c0ad">
 </head>
 <body class="has-admin-navbar admin">
 <div id="adminNavbarMount"></div>
 
-<main id="main-content" class="admin-main-content">
+<main id="main-content" class="admin-main-content admin-compact-task-page">
 
   <!-- Page Header -->
-  <div class="dashboard-header">
-    <div class="header-content">
+  <div class="dashboard-header admin-compact-task-header">
+    <div class="header-content admin-compact-task-heading">
       <div>
         <h1 class="dashboard-title">Debug &amp; System Checks</h1>
       </div>
-      <div class="header-actions">
+      <div class="header-actions admin-compact-task-actions">
         <span id="sc-run-status" aria-live="polite" aria-atomic="true"></span>
         <button id="sc-copy-btn" class="ef-cta btn btn-secondary btn-sm" type="button" aria-label="Copy latest run as JSON" style="display:none;" title="Copy latest run as JSON" disabled>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
