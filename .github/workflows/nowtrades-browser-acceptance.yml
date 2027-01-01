@@ -283,6 +283,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-search-readability.spec.js e2e/admin-account-disclosure.spec.js --project=chromium
       - name: Verify responsive content, campaign and ticket sections
         run: npx --no-install playwright test e2e/admin-small-screen-sections.spec.js --project=chromium
+      - name: Verify admin overview hierarchy and eligible Exchange navigation
+        run: npx --no-install playwright test e2e/admin-dashboard-hierarchy.spec.js e2e/admin-exchange-priority-display.spec.js --project=chromium
       - name: Verify campaign receipt evidence in Email Centre
         run: npx --no-install playwright test e2e/admin-campaign-receipt-evidence.spec.js --project=chromium
       - name: Verify Email Centre provider event timeline and receipt times

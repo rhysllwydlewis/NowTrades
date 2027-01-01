@@ -386,6 +386,13 @@ test.describe('Compact admin navigation and recent user identity @backend', () =
           expect(b.width, id).toBeGreaterThanOrEqual(44);
           expect(b.height, id).toBeGreaterThanOrEqual(44);
         }
+        const recentUsers = page.locator('#recentUsersSection');
+        const summary = recentUsers.locator('summary');
+        await expect(recentUsers).toHaveJSProperty('open', false);
+        await expect(summary).toBeVisible();
+        await summary.focus();
+        await page.keyboard.press('Enter');
+        await expect(recentUsers).toHaveJSProperty('open', true);
         const identity = page.locator('#users .adh-user__email').filter({ hasText: fixture.users.customer.email });
         await expect(identity).toBeVisible();
         const row = identity.locator('..');

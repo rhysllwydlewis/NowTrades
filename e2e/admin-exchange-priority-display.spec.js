@@ -153,6 +153,7 @@ for (const scope of allScopes) {
       .locator('main .panel')
       .filter({ has: page.getByRole('heading', { name: 'Priority work' }) });
     await expect(panel).toBeVisible();
+    await expect(page.locator('#nav').getByRole('link', { name: 'Back to admin overview' })).toHaveAttribute('href', '/admin');
     const categories = {
       'Organisation verification': scope === 'verify',
       'Member appointment': scope === 'verify',
