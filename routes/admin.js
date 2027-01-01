@@ -6352,7 +6352,8 @@ router.get('/search', authRequired, roleRequired('admin'), async (req, res) => {
         title: p.title,
         supplierName: p.supplierName,
         price: packagePriceText(p),
-        status: p.status,
+        status: typeof p.status === 'string' && p.status.trim() ? p.status : null,
+        approved: typeof p.approved === 'boolean' ? p.approved : null,
       }));
     }
 
@@ -6368,7 +6369,7 @@ router.get('/search', authRequired, roleRequired('admin'), async (req, res) => {
             (t.userEmail && t.userEmail.toLowerCase().includes(term))
         )
       ).map(t => ({
-        id: t.id,
+        id: typeof (t.id || t.ticketId || t._id) === 'string' ? (t.id || t.ticketId || t._id) : null,
         subject: t.subject,
         status: t.status,
         priority: t.priority,
