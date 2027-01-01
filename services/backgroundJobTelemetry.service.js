@@ -451,7 +451,7 @@ function normaliseReviewActivity(run) {
 // (e.g. `{ info, error }` with no `warn`) into scheduler dependencies. Fall
 // back rather than let a logging call itself crash the process.
 function safeWarn(log, ...args) {
-  const warn = (log && log.warn) || (log && log.error) || logger.warn;
+  const warn = log?.warn || log?.error || logger.warn;
   warn(...args);
 }
 
@@ -478,7 +478,7 @@ function classifyHealth(definition, history, now = new Date()) {
   const latestSuccess = history.find(run => run.status === 'success' || run.status === 'warning');
   const hasReliableFreshness =
     Boolean(definition.legacyFreshnessReliable) || history.some(run => run.source === COLLECTION);
-  const successAt = safeDate(latestSuccess && latestSuccess.finishedAt);
+  const successAt = safeDate(latestSuccess?.finishedAt);
   if (!hasReliableFreshness) {
     return latest.status === 'warning' || latest.status === 'skipped' ? 'warning' : 'unknown';
   }
@@ -773,10 +773,7 @@ async function getDashboardData({
     ),
   ]);
 
-  const actionPromptSettings =
-    settings && settings.emailAutomation && settings.emailAutomation.actionPrompts
-      ? settings.emailAutomation.actionPrompts
-      : {};
+  const actionPromptSettings = settings?.emailAutomation?.actionPrompts || {};
   const actionHistory = Array.isArray(actionPromptSettings.runHistory)
     ? actionPromptSettings.runHistory
     : [];
@@ -895,7 +892,7 @@ async function getLatestRun(jobKey, { db = dbUnified, log = logger, extraFilter 
       { jobKey, ...extraFilter },
       { sort: { finishedAt: -1 }, limit: 1 }
     );
-    return rows && rows[0] ? rows[0] : null;
+    return rows?.[0] || null;
   } catch (error) {
     safeWarn(log, `[background-jobs] Could not load latest run for ${jobKey}:`, error.message);
     return null;

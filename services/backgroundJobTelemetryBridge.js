@@ -138,12 +138,7 @@ function buildActionPromptFailureTelemetry(
   };
 }
 
-function buildDateManagementTelemetry(
-  result,
-  startedAt,
-  finishedAt = new Date(),
-  trigger = 'scheduler'
-) {
+function classifyDateManagementResult(result) {
   const validResult = Boolean(result && typeof result === 'object' && !Array.isArray(result));
   const failed = !validResult || Boolean(result && (result.error || result.success === false));
   const disabled =
@@ -156,6 +151,17 @@ function buildDateManagementTelemetry(
     (result.evidenceAvailable === false ||
       String(result.reason || '').startsWith('No git history available') ||
       result.reason === 'Error checking changes');
+
+  return { validResult, failed, disabled, limited };
+}
+
+function buildDateManagementTelemetry(
+  result,
+  startedAt,
+  finishedAt = new Date(),
+  trigger = 'scheduler'
+) {
+  const { validResult, failed, disabled, limited } = classifyDateManagementResult(result);
 
   return {
     jobKey: telemetry.JOB_KEYS.DATE_MANAGEMENT,
